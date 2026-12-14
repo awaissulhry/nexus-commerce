@@ -97,12 +97,17 @@ describe('To channel cell', () => {
     expect(out).not.toContain('nds-pill')
     expect(text(out)).toBe('—')
   })
+  it('left with a tracking number and no upload: "Not sent", as the Missing tab says it (audit V)', () => {
+    const out = cell('UploadCell', { tab: 'in_transit', rates: {} }, { ...ROW, status: 'IN_TRANSIT', trackingNumber: 'TEST-TRACK-1' })
+    expect(out).toContain('nds-pill warning has-dot')
+    expect(text(out)).toBe('Not sent')
+  })
   it('an upload: a dot Pill, the word in its name (P1 §3.5)', () => {
     const sent = cell('UploadCell', { tab: 'in_transit', rates: {} }, { ...ROW, status: 'IN_TRANSIT', trackingUpload: { id: 'u1', status: 'SUCCESS' } })
     expect(sent).toMatch(/class="nds-pill info has-dot"[^>]*aria-label="Tracking to Amazon IT: Sent"/)
     const pending = cell('UploadCell', { tab: 'in_transit', rates: {} }, { ...ROW, status: 'IN_TRANSIT', trackingUpload: { id: 'u1', status: 'PENDING' } })
     expect(pending).toContain('nds-pill warning has-dot')
-    expect(text(pending)).toBe('Pending')
+    expect(text(pending)).toBe('Waiting')
   })
 })
 
@@ -133,7 +138,7 @@ describe('Where it is cell (stage line)', () => {
   it('Label printed past 48 h: the Shipped step is late with its age; on Exceptions the Problem says it instead', () => {
     const stalled = { ...ROW, status: 'LABEL_PRINTED', labelPrintedAt: new Date(2026, 11, 6, 12, 0).toISOString() }
     const out = cell('StageCell', { tab: 'label_printed', rates: {} }, stalled)
-    expect(out).toContain('Late: 72 h')
+    expect(out).toContain('Late 3 d')
     expect(out).toContain('data-late')
     const exc = cell('StageCell', { tab: 'exceptions', rates: {} }, { ...stalled, exceptionReason: 'NO_PICKUP_48H' })
     expect(exc).not.toContain('Late:')
@@ -141,12 +146,12 @@ describe('Where it is cell (stage line)', () => {
 })
 
 describe('Problem cell (Exceptions)', () => {
-  it('No pickup: a warning dot Pill and the age bar in hours (limit in the tip)', () => {
+  it('No pickup: a warning dot Pill and the age bar in R-V2 words (limit in the tip)', () => {
     const r = { ...ROW, status: 'LABEL_PRINTED', labelPrintedAt: new Date(2026, 11, 7, 9, 0).toISOString(), exceptionReason: 'NO_PICKUP_48H' as const }
     const out = cell('StatusCell', { tab: 'exceptions', rates: {} }, r)
     expect(out).toContain('nds-pill warning has-dot')
-    expect(text(out)).toBe('No pickup 51 h')
-    expect(out).toContain('title="No pickup for 51 h (limit 48 h)"')
+    expect(text(out)).toBe('No pickup Late 2 d')
+    expect(out).toContain('title="No pickup for 2 d (limit 48 h)"')
     expect(out).toContain('nds-duecell-bar')
   })
   it('Upload failed: a danger Pill with the error in its tip and the Tracking detail link', () => {
@@ -271,10 +276,10 @@ describe('Exceptions actions (O20)', () => {
     expect(reasonOf(cell('ActionCell', { tab: 'exceptions', heldReason: 'No permission' }, at({ exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: 'u1', status: 'FAILED' } })))).toBe('No permission')
   })
 
-  it('⋯ in the board’s order: Void label… · Retry tracking · Release (held) · Contact buyer… · Open the order · — · Open the return', () => {
+  it('⋯ in the board’s order: Void label… · Retry tracking · Release (held) · Contact customer… · Open the order · — · Open the return', () => {
     const all = at({ status: 'LABEL_PRINTED', exceptionReason: 'RETURNED_TO_SENDER', trackingUpload: { id: 'u1', status: 'DEAD_LETTER' } })
     const items = excMenuItems(all, ctxOf())
-    expect(items.map((i) => (i.separator ? '—' : i.label))).toEqual(['Void label…', 'Retry tracking', 'Release', 'Contact buyer…', 'Open the order', '—', 'Open the return (opens Returns in Nexus)'])
+    expect(items.map((i) => (i.separator ? '—' : i.label))).toEqual(['Void label…', 'Retry tracking', 'Release', 'Contact customer…', 'Open the order', '—', 'Open the return (opens Returns in Nexus)'])
     expect(items.find((i) => i.id === 'void')?.tone).toBe('danger')
     expect(items.find((i) => i.id === 'release')).toMatchObject({ disabled: true, description: 'Only for held parcels (Ship queue, On hold tab)' })
     expect(items.find((i) => i.id === 'order')?.href).toBe('/fulfillment/outbound/shipments?order=o1')
@@ -283,7 +288,7 @@ describe('Exceptions actions (O20)', () => {
 
   it('⋯ leaves out Void and Retry where they do nothing; Release runs for a parcel on hold; writes held without permission', () => {
     const plain = excMenuItems(at({ exceptionReason: 'NO_SCAN_72H' }), ctxOf())
-    expect(plain.map((i) => i.label)).toEqual(['Release', 'Contact buyer…', 'Open the order'])
+    expect(plain.map((i) => i.label)).toEqual(['Release', 'Contact customer…', 'Open the order'])
     const onHold = excMenuItems(at({ status: 'ON_HOLD' }), ctxOf())
     expect(onHold.find((i) => i.id === 'release')?.disabled).toBeUndefined()
     expect(typeof onHold.find((i) => i.id === 'release')?.onSelect).toBe('function')

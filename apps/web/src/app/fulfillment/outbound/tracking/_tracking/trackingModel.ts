@@ -136,7 +136,7 @@ export interface TabDef {
 
 export const TRACKING_TABS: readonly TabDef[] = [
   { id: 'failed', label: 'Failed', key: '1', statuses: ['FAILED', 'DEAD_LETTER'] },
-  { id: 'pending', label: 'Pending', key: '2', statuses: ['PENDING', 'IN_FLIGHT'] },
+  { id: 'pending', label: 'Waiting', key: '2', statuses: ['PENDING', 'IN_FLIGHT'] },
   { id: 'sent', label: 'Sent', key: '3', statuses: ['SUCCESS'] },
   { id: 'missing', label: 'Missing', key: '4', statuses: [] },
 ]
@@ -393,11 +393,23 @@ export interface TriesView {
   tip: string
 }
 
-export function triesView(r: Pick<UploadRow, 'status' | 'attemptCount' | 'maxAttempts' | 'nextAttemptAt' | 'lastAttemptedAt'>, now: number): TriesView {
+/** The words for a channel switched off on this server, where a row or the detail would name its next try. */
+export const OFF_NO_TRY = 'Off · nothing sent here'
+
+/** True when the API reads the channel's switch as off on this server (`mode` "off …"). */
+export function channelOff(mode: Record<string, string> | null | undefined, channel: string): boolean {
+  return !!mode?.[channel]?.startsWith('off')
+}
+
+/**
+ * `off`: the channel's switch is off on this server (audit V, honest UI): no next try is named, the row says nothing is
+ * sent (the card above says "Not sent on this server").
+ */
+export function triesView(r: Pick<UploadRow, 'status' | 'attemptCount' | 'maxAttempts' | 'nextAttemptAt' | 'lastAttemptedAt'>, now: number, off = false): TriesView {
   const gaveUp = r.status === 'DEAD_LETTER'
   const sent = r.status === 'SUCCESS'
   const used = Math.max(0, Math.min(r.attemptCount, r.maxAttempts))
-  const nextAt = !sent && !gaveUp && r.nextAttemptAt ? Date.parse(r.nextAttemptAt) : NaN
+  const nextAt = !sent && !gaveUp && !off && r.nextAttemptAt ? Date.parse(r.nextAttemptAt) : NaN
   const soon = Number.isFinite(nextAt) && nextAt - now <= NEXT_TRY_COUNTDOWN_MS
   return {
     used,
@@ -408,7 +420,8 @@ export function triesView(r: Pick<UploadRow, 'status' | 'attemptCount' | 'maxAtt
     countdownTo: soon ? new Date(nextAt).toISOString() : null,
     sub: gaveUp
       ? `${r.attemptCount} of ${r.maxAttempts} tries, no more`
-      : Number.isFinite(nextAt) && !soon ? `next try ${whenWords(r.nextAttemptAt, { now })}` : null,
+      : off && !sent ? OFF_NO_TRY
+        : Number.isFinite(nextAt) && !soon ? `next try ${whenWords(r.nextAttemptAt, { now })}` : null,
     tip: r.lastAttemptedAt ? `Last try ${whenWords(r.lastAttemptedAt, { now })}` : 'No try yet',
   }
 }
@@ -427,7 +440,7 @@ function orderSubOf(channel: string | null, market: string | null, buyer: string
   return [channel ? channelWords(channel, market) : null, buyer || null].filter(Boolean).join(' · ')
 }
 
-export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): TrackingRowView {
+export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number, mode?: Record<string, string> | null): TrackingRowView {
   const w = STATUS_WORDS[r.status]
   const carrier = carrierWords(r)
   const chmk = channelWords(r.channel, r.marketplace)
@@ -452,7 +465,7 @@ export function uploadRowView(r: UploadRow, tab: TrackingTab, now: number): Trac
     carrier,
     tracking: r.trackingNumber ?? 'No tracking number',
     status: { label: w.label, tone: w.tone, sub: `${r.attemptCount} of ${r.maxAttempts} tries` },
-    tries: triesView(r, now),
+    tries: triesView(r, now, channelOff(mode, r.channel)),
     a,
     canRetry: RETRYABLE.includes(r.status),
     canSend: false,
@@ -609,7 +622,7 @@ export function sendMissingResult(answer: SendMissingAnswer): Notice {
   if (ok === 0) {
     return { tone: 'warning', title: 'No tracking number was queued', description: skipped.length ? skippedWords(skipped) : 'Nothing was sent.' }
   }
-  const d = 'They show in Pending until the channel accepts them.'
+  const d = 'They show in Waiting until the channel accepts them.'
   return {
     tone: 'success',
     title: `${plural(ok, 'tracking number', 'tracking numbers')} queued for the channel`,
@@ -723,10 +736,10 @@ function modeOf(raw: string | undefined, name: string): { label: string; tone: T
     return { label: 'Dry run', tone: 'warning', warn: true, off: false, tip: `${name}: dry run on this server. Each upload is built and logged, nothing reaches ${name}.` }
   }
   if (raw?.startsWith('off')) {
-    const flag = /\((NEXUS_[A-Z_]+)\)/.exec(raw)?.[1]
+    // R-V4: plain words only, never the switch's code name.
     return {
       label: 'Off', tone: 'neutral', warn: true, off: true,
-      tip: `${name}: nothing is sent on this server. The ${name} ship confirmation switch is off${flag ? ` (${flag})` : ''}. Each ${name} try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.`,
+      tip: `${name}: nothing is sent on this server. Sending ship confirmations to ${name} is switched off here. Each ${name} try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.`,
     }
   }
   return { label: raw ?? 'Not read', tone: 'neutral', warn: !!raw, off: false, tip: raw ?? null }
@@ -852,7 +865,9 @@ export function sendingToWords(mode: Record<string, string> | null | undefined, 
   const tag = modeTags(mode).find((t) => t.channel === channel)
   if (!tag) return null
   const name = channelWords(channel, null)
-  return { label: `Sending to ${name}`, value: tag.label.slice(name.length + 3), tone: tag.tone }
+  // The card pills' case ("Live" / "Dry run" / "Off"), audit V.
+  const value = tag.label.slice(name.length + 3)
+  return { label: `Sending to ${name}`, value: value.charAt(0).toUpperCase() + value.slice(1), tone: tag.tone }
 }
 
 export function uploadDetailView(r: UploadRow, mode: Record<string, string> | null | undefined, now: number): UploadDetailView {
@@ -882,7 +897,7 @@ export function uploadDetailView(r: UploadRow, mode: Record<string, string> | nu
     attempts: `${r.attemptCount} of ${r.maxAttempts}`,
     sendingTo: sendingToWords(mode, r.channel),
     lastTry: r.lastAttemptedAt ? whenWords(r.lastAttemptedAt, { now }) : 'No try yet',
-    nextTry: whenWords(r.nextAttemptAt, { now }),
+    nextTry: channelOff(mode, r.channel) && r.status !== 'SUCCESS' && r.status !== 'DEAD_LETTER' ? OFF_NO_TRY : whenWords(r.nextAttemptAt, { now }),
     accepted: whenWords(r.sentAt, { now }),
     queued: whenWords(r.createdAt, { now }),
     orderHint: [chmk, r.customerName || null].filter(Boolean).join(' · '),

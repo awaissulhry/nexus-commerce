@@ -105,7 +105,7 @@ test.describe('Shipments visual pass @outbound', () => {
     const bar = page.locator('.nds-stagebar').filter({ hasText: 'Why they need a look' })
     await expect(bar).toBeVisible()
     await expect(bar).toContainText(/parcels? · no pickup after 48 h, no scan after 72 h/)
-    for (const name of ['No pickup', 'No scan', 'Upload failed', 'Returned', 'Attempted']) await expect(bar.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(1)
+    for (const name of ['No pickup', 'No carrier scan', 'Upload failed', 'Returned', 'Attempted']) await expect(bar.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(1)
     const part = bar.getByRole('button', { name: /^Upload failed/ })
     if (await part.isDisabled() || (await part.getAttribute('aria-disabled')) === 'true') test.info().annotations.push({ type: 'note', description: 'no upload failure on the stack: the press is not tried' })
     else {

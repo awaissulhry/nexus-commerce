@@ -20,6 +20,8 @@ import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/re
 import { moneyWords } from '../../_lib/money'
 import { dayWords, whenInSentence, whenWords } from '../../_lib/whenWords'
 import { statusTone } from '../../_ui/statusTone'
+import { answerWords } from '../../_lib/readErrorWords'
+import { durationWords, hoursBetween } from '../../_lib/ageWords'
 import type { OrderLineItem } from '../../_lib/orderLineModel'
 import { SHIP_REASONS, reasonApi, type ShipReason } from './stageModel'
 
@@ -212,6 +214,8 @@ export interface ShipRow {
   shippedAt?: string | null
   deliveredAt?: string | null
   deletedAt?: string | null
+  /** Trash: who moved it there (the API's soft-delete audit row); null when unknown. */
+  deletedByName?: string | null
   lastTrackingAt?: string | null
   trackingPushedAt?: string | null
   trackingPushError?: string | null
@@ -319,7 +323,6 @@ export function carrierText(code: string, service: string | null | undefined): s
   return service ? `${carrierWord(code)} · ${service}` : carrierWord(code)
 }
 
-const DAY_MS = 86_400_000
 const hoursSince = (iso: string | null | undefined, now: Date) => (iso ? Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 3_600_000)) : null)
 
 /** Why a parcel is on Exceptions (O20): the problem tag, its tone and the line under it. */
@@ -327,11 +330,11 @@ export function exceptionWords(row: ShipRow, now: Date): { text: string; tone: T
   switch (row.exceptionReason) {
     case 'NO_PICKUP_48H': {
       const h = hoursSince(row.labelPrintedAt ?? row.createdAt, now)
-      return { text: `No pickup for ${h ?? 48} h`, tone: 'warning', sub: 'Label bought, not shipped' }
+      return { text: `No pickup for ${durationWords(h ?? 48)}`, tone: 'warning', sub: 'Label bought, not shipped' }
     }
     case 'NO_SCAN_72H': {
       const h = hoursSince(row.lastTrackingAt ?? row.shippedAt, now)
-      return { text: `No carrier scan for ${h ?? 72} h`, tone: 'warning', sub: row.shippedAt ? `Shipped ${whenInSentence(row.shippedAt, { now })}` : 'Shipped' }
+      return { text: `No carrier scan for ${durationWords(h ?? 72)}`, tone: 'warning', sub: row.shippedAt ? `Shipped ${whenInSentence(row.shippedAt, { now })}` : 'Shipped' }
     }
     case 'DELIVERY_ATTEMPTED':
       return { text: 'Delivery attempted', tone: 'warning', sub: row.lastTrackingAt ? `Last scan ${whenInSentence(row.lastTrackingAt, { now })}` : 'No scan time stored' }
@@ -350,14 +353,23 @@ export function exceptionWords(row: ShipRow, now: Date): { text: string; tone: T
   }
 }
 
-/** The "To channel" tag (O19c, O19d): the newest tracking upload's state. */
+/** The channels the tracking job uploads to (Tracking to channels' TRACKING_CHANNELS). */
+const UPLOAD_CHANNELS: readonly string[] = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']
+
+/**
+ * The "To channel" tag (O19c, O19d): the newest tracking upload's state, in Tracking to channels' words (R-V3 "Waiting").
+ * A parcel that left with a tracking number, for a channel the job serves, and no upload at all says "Not sent" (as the
+ * Missing tab does), never a dash that hides it (audit V).
+ */
 export function uploadWords(row: ShipRow): { tone: Tone; text: string } {
   const s = row.trackingUpload?.status
   const word = (text: string) => ({ tone: statusTone(text), text })
   if (s === 'SUCCESS' || (!s && row.trackingPushedAt)) return word('Sent')
   if (s === 'FAILED' || s === 'DEAD_LETTER' || (!s && row.trackingPushError)) return word('Failed')
-  if (s === 'PENDING' || s === 'IN_FLIGHT') return word('Pending')
+  if (s === 'PENDING' || s === 'IN_FLIGHT') return word('Waiting')
   if (row.status === 'LABEL_PRINTED') return word('On ship')
+  const left = row.status === 'SHIPPED' || row.status === 'IN_TRANSIT' || row.status === 'DELIVERED'
+  if (!s && left && row.trackingNumber?.trim() && UPLOAD_CHANNELS.includes(row.order?.channel ?? '')) return word('Not sent')
   return word('—')
 }
 
@@ -389,14 +401,19 @@ function dateOf(row: ShipRow, tab: ShipTab, now: Date): { date: string; sub: str
     case 'label_printed': return { date: whenWords(row.labelPrintedAt, { now }), sub: row.carrierCode === 'MANUAL' && row.trackingNumber ? 'Tracking typed in' : '' }
     case 'in_transit': return { date: whenWords(row.shippedAt, { now }), sub: row.lastTrackingAt ? `Last scan ${whenInSentence(row.lastTrackingAt, { now })}` : 'No scan yet' }
     case 'delivered': {
-      const days = row.shippedAt && row.deliveredAt ? Math.max(0, Math.round((new Date(row.deliveredAt).getTime() - new Date(row.shippedAt).getTime()) / DAY_MS)) : null
-      return { date: whenWords(row.deliveredAt, { now }), sub: row.shippedAt ? `Shipped ${dayWords(row.shippedAt, { now })}${days != null ? ` · ${days} ${days === 1 ? 'day' : 'days'}` : ''}` : '' }
+      // R-V2: the trip in the one age unit ("20 h", "3 d").
+      const trip = hoursBetween(row.shippedAt, row.deliveredAt)
+      return { date: whenWords(row.deliveredAt, { now }), sub: row.shippedAt ? `Shipped ${dayWords(row.shippedAt, { now })}${trip != null ? ` · ${durationWords(Math.max(0, trip))}` : ''}` : '' }
     }
     case 'exceptions': {
       const since = row.exceptionReason === 'NO_PICKUP_48H' ? row.labelPrintedAt : row.shippedAt ?? row.labelPrintedAt ?? row.createdAt
       return { date: whenWords(since, { now }), sub: row.shippedAt ? 'Shipped' : row.labelPrintedAt ? 'Label bought' : 'Created' }
     }
-    case 'trash': return { date: whenWords(row.deletedAt, { now }), sub: row.labelPrintedAt || row.trackingNumber ? 'Has a label' : '' }
+    case 'trash': return {
+      date: whenWords(row.deletedAt, { now }),
+      // Board O21: "by M. Prova · Has a label".
+      sub: [row.deletedByName ? `by ${row.deletedByName}` : null, row.labelPrintedAt || row.trackingNumber ? 'Has a label' : null].filter(Boolean).join(' · '),
+    }
   }
 }
 
@@ -834,8 +851,9 @@ export function holdResultWords(held: number, skipped: number) {
 }
 
 /** Why a read failed, in the board's words (O18b). */
-export function readErrorWords(status: number | null): string {
-  return status == null ? 'The server did not answer. Your filters are kept.' : `The server answered ${status}. Your filters are kept.`
+/** R-V1: a failed list read in the server's own words (its `error`, else "Nexus answered 500."); no answer → "Nexus did not answer." */
+export function readErrorWords(status: number | null, body?: unknown): string {
+  return status == null ? 'Nexus did not answer.' : answerWords(status, body)
 }
 
 /** What one label buy's answer means: bought (with what the server says was paid), not known, or refused (with words). */
@@ -905,7 +923,7 @@ export function csvColumns(tab: ShipTab) {
   const c = tabColumns(tab)
   const cols: Array<{ header: string; value: (v: ShipRowView) => unknown }> = [
     { header: 'Order', value: (v) => v.orderRef },
-    { header: 'Channel · buyer', value: (v) => v.chanBuyer },
+    { header: 'Channel · customer', value: (v) => v.chanBuyer },
     { header: 'Items', value: (v) => v.lines.map((l) => `${l.sku} × ${l.qty}`).join(' | ') },
   ]
   // The file keeps the status word on every tab (the sheet draws it as the stage line) and the tab's date.

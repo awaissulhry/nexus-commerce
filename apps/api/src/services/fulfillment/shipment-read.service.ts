@@ -401,14 +401,13 @@ export function parseShipmentsTab(value: unknown): ShipmentTab | null {
 }
 
 /**
- * The `where` of each tab (live rows only, apart from the bin). Exceptions overlaps the status tabs on purpose: a
- * shipment in transit with an EXCEPTION scan is in both. One exception to that (lead ruling 2026-12-11, board O19c/O20):
- * a parcel in transit whose tracking upload to the channel failed is in Exceptions ONLY — it moves back to In transit
- * once the upload goes through (trackingPushError cleared), so In transit and Exceptions never count it twice (a
- * DELIVERED parcel with a failed upload stays in both Delivered and Exceptions).
+ * The `where` of each tab (live rows only, apart from the bin). Exceptions overlaps Label printed and Delivered on
+ * purpose (a stale label, a DELIVERED parcel with a failed upload). In transit never overlaps it (lead rulings 12-11 and
+ * R-V7 12-14): a parcel on the way that is an exception — a failed tracking upload, an exception scan, or no carrier
+ * scan for 72 h — is in Exceptions ONLY, and moves back to In transit once the cause clears.
  *   label_to_buy   DRAFT, READY_TO_PICK, PICKED, PACKED (ON_HOLD is the Ship queue's On hold tab)
  *   label_printed  LABEL_PRINTED
- *   in_transit     SHIPPED, IN_TRANSIT, with no failed tracking upload (trackingPushError null)
+ *   in_transit     SHIPPED, IN_TRANSIT, and not an exception (no failed upload, no exception scan, not 72 h unscanned)
  *   delivered      DELIVERED
  *   exceptions     the last scan is EXCEPTION / DELIVERY_ATTEMPTED / RETURNED_TO_SENDER and the shipment is neither
  *                  DELIVERED nor CANCELLED; or RETURNED; or the tracking upload to the channel failed
@@ -422,7 +421,28 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
   switch (tab) {
     case 'label_to_buy': return { ...live, status: { in: ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED'] } }
     case 'label_printed': return { ...live, status: 'LABEL_PRINTED' }
-    case 'in_transit': return { ...live, status: { in: ['SHIPPED', 'IN_TRANSIT'] }, trackingPushError: null }
+    case 'in_transit': {
+      // R-V7 (lead 12-14): a parcel on the way that is an exception (scan code, failed upload, no scan 72 h) is counted
+      // and shown in Exceptions only. The "not" clauses are NULL-safe (see exceptionReasonWhere).
+      const scanCutoff = ago(SHIPPED_NO_SCAN_HOURS)
+      return {
+        ...live,
+        status: { in: ['SHIPPED', 'IN_TRANSIT'] },
+        trackingPushError: null,
+        AND: [
+          { OR: [{ lastTrackingCode: null }, { lastTrackingCode: { notIn: [...EXCEPTION_TRACKING_CODES] } }] },
+          {
+            OR: [
+              { status: { not: 'SHIPPED' } },
+              { carrierCode: { not: 'SENDCLOUD' } },
+              { lastTrackingAt: { gte: scanCutoff } },
+              { lastTrackingAt: null, shippedAt: { gte: scanCutoff } },
+              { lastTrackingAt: null, shippedAt: null },
+            ],
+          },
+        ],
+      }
+    }
     case 'delivered': return { ...live, status: 'DELIVERED' }
     case 'bin': return { deletedAt: { not: null } }
     case 'exceptions': {
@@ -649,11 +669,14 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
   const display = await rowDisplay({ productIds: items.flatMap((s) => s.items.map((it) => it.productId)), orderIds: items.map((s) => s.orderId) })
   // A label whose void has no known outcome (void-unconfirmed.ts): Mark shipped and Void are refused until checked.
   const unconfirmed = await voidUnconfirmedIds(prisma, items)
+  // Trash (board O21 "Moved to trash · by M. Prova"): who moved each row, from its newest soft-delete audit row.
+  const binnedBy = tab === 'bin' ? await binnedByNames(items.map((s) => s.id)) : new Map<string, string | null>()
   return {
     tab,
     items: items.map(({ trackingMessageLogs, ...s }) => ({
       ...s,
       voidUnconfirmed: unconfirmed.has(s.id),
+      ...(tab === 'bin' ? { deletedByName: binnedBy.get(s.id) ?? null } : {}),
       // Outbound v2 — why it is an exception (null when it is not) and its newest tracking upload (null when none).
       exceptionReason: exceptionReasonOf(s, now),
       trackingUpload: trackingMessageLogs[0] ?? null,
@@ -666,6 +689,27 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
     counts: { tabs: { labelToBuy, labelPrinted, inTransit, delivered, exceptions, bin } },
   }
+}
+
+/**
+ * Who moved each shipment to the trash: the display name on its newest `soft-delete` audit row (bulk-soft-delete writes
+ * one per shipment). No row, no user (a system move) or an unknown user → null, never an id. Two reads for the page.
+ */
+export async function binnedByNames(shipmentIds: readonly string[]): Promise<Map<string, string | null>> {
+  if (!shipmentIds.length) return new Map()
+  const logs = await prisma.auditLog.findMany({
+    where: { entityType: 'Shipment', action: 'soft-delete', entityId: { in: [...shipmentIds] } },
+    select: { entityId: true, userId: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  })
+  const newest = new Map<string, string | null>()
+  for (const log of logs) if (!newest.has(log.entityId)) newest.set(log.entityId, log.userId)
+  const userIds = [...new Set([...newest.values()].filter((id): id is string => !!id))]
+  const users = userIds.length
+    ? await prisma.userProfile.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } })
+    : []
+  const names = new Map(users.map((u) => [u.id, u.displayName.trim() || null]))
+  return new Map([...newest].map(([id, userId]) => [id, userId ? names.get(userId) ?? null : null]))
 }
 
 /** The tags a shipment row shows for its order (isPrime is already the order's own column). */

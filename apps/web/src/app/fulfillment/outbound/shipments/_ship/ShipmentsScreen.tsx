@@ -24,7 +24,7 @@
  *   In transit  Mark delivered, Coming later (O19c) · Delivered: Open (O19d)
  *
  *   Exceptions (PR 3, O20)  row: the problem's button (Mark shipped · Retry tracking · Track; Open order when returned)
- *               and ⋯ (Void label… · Retry tracking · Release · Contact buyer… · Open the order · Open the return);
+ *               and ⋯ (Void label… · Retry tracking · Release · Contact customer… · Open the order · Open the return);
  *               ticked: Retry tracking (n) · Void labels (n), n = the ticked rows each takes (useExcTrashSteps)
  *   Trash (PR 3, O21)  row: Restore · ticked: Restore n · Delete permanently (typed DELETE; held where a label exists)
  *               A 409 shows in the board's CONFLICTS words (O22).
@@ -44,12 +44,13 @@ import { Banner, Field, Tabs, useNarrow } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter,
-  NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts,
-  type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
+  GridViewsMenu, NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
+  type GridApi, type GridReadyEvent, type GridShortcut, type GridStateKey, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, Pill, Tag } from '@/design-system/primitives'
+import { Button, Input, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
@@ -57,11 +58,12 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame, useOutboundPipelineReading } from '../../_shell/OutboundShell'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { moneyWords } from '../../_lib/money'
-import { channelWords } from '../../_lib/outboundWords'
+import { STATE_NAMES, channelWords } from '../../_lib/outboundWords'
 import { usePublishOrderList, type OrderList } from '../../_lib/orderList'
 import { orderHref, withOrder } from '../../_lib/orderParam'
 import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
 import { CountConfirm } from '../../_ui/CountConfirm'
+import { ReadError } from '../../_ui/ReadError'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { BuyResultModal } from './BuyResultModal'
 import { EnterTrackingModal } from './EnterTrackingModal'
@@ -88,13 +90,15 @@ import { readUnrecorded, readVoidMarks, writeUnrecorded, writeVoidMarks } from '
 import s from './shipments.module.css'
 
 const SHIP_PATH = outboundHref('shipments')
+/** What a saved view keeps of the grid itself (the tab's columns come from the tab, so not their visibility). */
+const SHIP_VIEW_KEYS: GridStateKey[] = ['columnOrder', 'columnSizing']
 const SEARCH_DEBOUNCE_MS = 300
 const POLL_MS = 60_000
 const PDF_LATER = comingLater('one merged PDF needs a new endpoint. Today each label opens in its own tab')
 const CHANNELS = [{ value: 'AMAZON', label: 'Amazon' }, { value: 'EBAY', label: 'eBay' }, { value: 'SHOPIFY', label: 'Shopify' }]
-/** The date each tab sorts by (the API's TAB_DATE), as the Sort chip says it. */
+/** The date each tab sorts by (the API's TAB_DATE), as the Sort chip's options say it (the chip itself: "Newest ↓", R-V3). */
 const SORT_DATE_WORD: Record<ShipTab, string> = {
-  label_to_buy: 'Created', label_printed: 'Label', in_transit: 'Shipped', delivered: 'Delivered', exceptions: 'Created', trash: 'Binned',
+  label_to_buy: 'created', label_printed: 'label bought', in_transit: 'shipped', delivered: 'delivered', exceptions: 'created', trash: 'moved to trash',
 }
 const CARRIERS = [{ value: '', label: 'All' }, { value: 'SENDCLOUD', label: 'Sendcloud' }, { value: 'AMAZON_BUY_SHIPPING', label: 'Buy Shipping' }, { value: 'MANUAL', label: 'Manual carrier' }]
 
@@ -103,7 +107,7 @@ const SELECTION = gridSelection<ShipRow>({ selectAll: 'all' }) as NexusGridProps
 
 /** `at`: when the read started (ms, for rate freshness); `seq`: its place in the order of reads (settles a buy's wait). */
 /** A list read: `tab` and `complete` (no filter or search, every row of the tab on the page) say what it can prove. */
-interface Read { data: ShipListAnswer | null; error: number | null | 'none'; at: number; seq: number; tab: ShipTab; complete: boolean }
+interface Read { data: ShipListAnswer | null; error: string | null; at: number; seq: number; tab: ShipTab; complete: boolean }
 type Notice = { tone: 'success' | 'warning' | 'danger' | 'info'; title: string; desc: string } | null
 type Conflict = (ConflictWords | { tone: 'warning' | 'danger' | 'info'; title: string; desc: string; action?: undefined }) & { orderId?: string | null }
 
@@ -157,7 +161,7 @@ export default function ShipmentsScreen() {
       if (controller.signal.aborted) return
       setRead((prev) => (list.ok && list.body
         ? { data: list.body, error: null, at: startedAt, seq, tab: now.tab, complete: filtersOn(now) === 0 && list.body.items.length >= list.body.total }
-        : { ...prev, error: list.status ?? 'none' }))
+        : { ...prev, error: readErrorWords(list.status, list.body) }))
       setAllCounts(counts?.ok ? counts.body?.counts?.tabs ?? null : null)
     } catch {
       // Aborted: a newer read is on its way.
@@ -518,7 +522,28 @@ export default function ShipmentsScreen() {
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, runningNow, liveApi])
-  const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => { apiRef.current = e.api }, [])
+  // Views (board O18 / V02: the toolbar ends in Views + Export CSV, as on the Ship queue). A view keeps the tab, the
+  // filters, the sort and the search, plus the column order and widths. The address stays the state: nothing is
+  // restored on load (autoRestore off) and the grid's own hand-over never moves the filters; only a picked view does.
+  const binding = useRef(false)
+  const gridState = useGridState<Omit<ShipParams, 'page'> | Record<string, unknown>>({
+    surface: 'outbound-shipments',
+    baseUrl: getBackendUrl(),
+    autoRestore: false,
+    getPageState: () => { const { page: _page, ...view } = stateRef.current as ShipParams & { page?: unknown }; return view },
+    applyPageState: (view) => {
+      if (binding.current || !view || typeof view !== 'object') return
+      setState((q) => parseShipParams(serializeShipParams({ ...q, ...(view as Partial<ShipParams>) })))
+    },
+    persistKeys: SHIP_VIEW_KEYS,
+  })
+  const bindState = useRef(gridState.bind)
+  bindState.current = gridState.bind
+  const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => {
+    apiRef.current = e.api
+    binding.current = true
+    try { bindState.current(e.api) } finally { binding.current = false }
+  }, [])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<ShipRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, input, [role="note"], .ag-selection-checkbox, .nds-detailpop')) return
@@ -581,17 +606,18 @@ export default function ShipmentsScreen() {
   // Trash leaves the tabs (board O21): the toolbar's "Trash n" chip opens it; pressed there, it goes back to Label to buy.
   const tabs = SHIP_TABS.filter((t) => t.id !== 'trash').map((t) => ({ id: t.id, label: t.label, count: tabCount(counts, t.id) ?? null }))
   const trashCount = tabCount(counts, 'trash')
+  // An outlined toolbar chip like Export CSV (board O21), pressed on Trash; 44 px on a phone (R-V5).
   const trashChip = (
-    <Pill
-      tone={onTrashTab ? 'info' : 'neutral'}
-      size="md"
-      className={phone ? s.touch : undefined}
-      pressed={onTrashTab}
+    <Button
+      size="sm"
+      active={onTrashTab}
+      touch={phone}
+      aria-pressed={onTrashTab}
       onClick={() => setTab(onTrashTab ? 'label_to_buy' : 'trash')}
       aria-label={`Trash${trashCount != null ? `, ${trashCount} ${trashCount === 1 ? 'shipment' : 'shipments'}` : ''}`}
     >
-      Trash{trashCount != null && <b className={s.trashCount}>{trashCount}</b>}
-    </Pill>
+      <Trash2 size={13} aria-hidden /> Trash{trashCount != null && <b className={s.trashCount}>{trashCount}</b>}
+    </Button>
   )
   // The Exceptions reason bar (board O20): the pipeline's split; null (an older API, or past its cap) → no bar.
   const reasons = reasonSegments(pipeline?.exceptions?.byReason)
@@ -638,8 +664,8 @@ export default function ShipmentsScreen() {
   const sortDate = SORT_DATE_WORD[state.tab]
   const sortChip = {
     options: [
-      { value: 'newest', label: `${sortDate}, newest first`, short: `${sortDate} ↓` },
-      { value: 'oldest', label: `${sortDate}, oldest first`, short: `${sortDate} ↑` },
+      { value: 'newest', label: `Newest first (${sortDate})`, short: STATE_NAMES.sortNewest },
+      { value: 'oldest', label: `Oldest first (${sortDate})`, short: 'Oldest ↑' },
     ],
     value: state.sort,
     onChange: (v: string) => setState((q) => ({ ...q, sort: v === 'oldest' ? 'oldest' : 'newest' })),
@@ -651,14 +677,16 @@ export default function ShipmentsScreen() {
         ref={searchRef}
         size="sm"
         type="search"
-        aria-label="Search tracking, order number, buyer or SKU"
-        placeholder="Search tracking, order, buyer or SKU"
+        aria-label="Search tracking, order number, customer or SKU"
+        placeholder="Tracking, order, customer or SKU"
         leadingIcon={<Search size={13} aria-hidden />}
         value={searchDraft}
         onChange={(e) => setSearchDraft(e.target.value)}
       />
     </GridSearchSlot>
   )
+  const canSaveViews = authStatus !== 'authed' || has('products.edit')
+  const viewsMenu = <GridViewsMenu views={gridState} heldReason={authStatus === 'loading' ? 'Checking your access…' : canSaveViews ? null : "You need 'Edit products' to save views."} />
   const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
   const n = tickedRows.length
   const buyHeld = held ?? buyHeldReason(plan, runningNow)
@@ -774,7 +802,7 @@ export default function ShipmentsScreen() {
       {bulk}
     </GridToolbar>
   ) : (
-    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={<>{trashChip}{exportButton}</>}>
+    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={<>{trashChip}{viewsMenu}{exportButton}</>}>
       {searchBox}
       <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={filtersOn(state)} />
     </GridToolbar>
@@ -795,18 +823,14 @@ export default function ShipmentsScreen() {
   const failed = read.error !== null && !answer
   let body
   if (failed) {
-    body = (
-      <div className={s.error}>
-        <Banner tone="danger" title="Shipments did not load" action={<Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : null}><RefreshCw size={13} aria-hidden /> Try again</Button>}>
-          {readErrorWords(read.error === 'none' ? null : read.error)}
-        </Banner>
-      </div>
-    )
+    // R-V1: nothing shown yet → the one empty state "Could not read the shipments" + the server's words + Try again.
+    body = <div className={s.emptyCentre}><ReadError thing="the shipments" error={read.error} shown={false} onRetry={() => void load()} reading={reading} /></div>
   } else if (!answer) {
     body = <GridLoadingOverlay rows={5} />
   } else if (state.tab === 'trash' && rows.length === 0 && !filtered) {
-    // Board O18b: an empty Trash is the empty state alone, no column header and no select-all box over nothing.
-    body = <GridNoRowsOverlay {...noRows} />
+    // Board O18b: an empty Trash is the empty state alone, no column header and no select-all box over nothing; a centred
+    // block, as the grid's own overlay draws it (audit V).
+    body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else {
     body = (
       <NexusGrid<ShipRow>
@@ -847,7 +871,7 @@ export default function ShipmentsScreen() {
           ref={searchRef}
           type="search"
           fieldClassName={s.touch}
-          aria-label="Search tracking, order, buyer or SKU"
+          aria-label="Search tracking, order number, customer or SKU"
           placeholder="Search or scan"
           leadingIcon={<Search size={15} aria-hidden />}
           value={searchDraft}
@@ -921,11 +945,8 @@ export default function ShipmentsScreen() {
               {VOID_UNSURE}
             </Banner>
           ))}
-          {read.error !== null && answer && (
-            <Banner tone="danger" title="Shipments did not load" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {readErrorWords(read.error === 'none' ? null : read.error)} The rows below are from the last read.
-            </Banner>
-          )}
+          {/* R-V1: rows shown → they stay, one warning "Could not refresh the shipments". */}
+          {answer && <ReadError thing="the shipments" error={read.error} shown at={read.at || null} onRetry={() => void load()} reading={reading} />}
           <Tabs ariaLabel="Shipments" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch={phone} />
           {reasonBar}
           {/* A phone keeps the cards inside the band's 16 px edge (board O18p); the sheet runs edge to edge. */}

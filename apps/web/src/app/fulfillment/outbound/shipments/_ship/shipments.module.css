@@ -80,11 +80,6 @@
   text-align: right;
 }
 
-/* The error state inside the sheet (O18b): the banner 16 px in. */
-.error {
-  padding: var(--nds-space-16);
-}
-
 /* The Buy confirm's total line (board .kit-sum). */
 .sum {
   display: flex;
@@ -237,4 +232,13 @@
   gap: 2px;
   min-width: 0;
   max-width: 100%;
+}
+
+/* An empty Trash outside the grid (board O18b): the DS empty block centred in the card, as the grid overlay places it. */
+.emptyCentre {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
 }

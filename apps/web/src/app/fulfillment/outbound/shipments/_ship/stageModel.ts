@@ -10,11 +10,12 @@
  *   reasonSegments the Exceptions reason bar (pipeline `exceptions.byReason`); a part filters the tab (`reason=`).
  */
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
+import { durationWords, lateWords } from '../../_lib/ageWords'
 import { moneyWords } from '../../_lib/money'
+import { STATE_NAMES } from '../../_lib/outboundWords'
 import type { ExceptionReason, ShipRow } from './shipmentsModel'
 
 const HOUR = 3_600_000
-const DAY = 24 * HOUR
 export const NO_PICKUP_HOURS = 48
 export const NO_SCAN_HOURS = 72
 
@@ -28,8 +29,8 @@ const REACHED: Readonly<Record<string, number>> = {
 const hoursBetween = (from: string | null | undefined, now: Date): number | null =>
   from ? Math.max(0, Math.floor((now.getTime() - new Date(from).getTime()) / HOUR)) : null
 
-/** "3 h", "51 h"; "2 days" from 4 days on is not used: a stalled step is read in hours, as the limits are. */
-const hours = (h: number) => `${h} h`
+/** R-V2: "20 h" under 48 h, "3 d" from 48 h — the one Outbound age unit (_lib/ageWords). */
+const hours = (h: number) => durationWords(h)
 
 /** When the row reached its last done step (the current step's start). */
 function stepStart(row: ShipRow, reached: number): string | null | undefined {
@@ -52,11 +53,11 @@ export function stageSteps(row: ShipRow, now: Date): MilestoneStep[] {
   let late: string | null = null
   let since: string | null = h === null ? null : hours(h)
   if (row.status === 'RETURNED' || row.exceptionReason === 'RETURNED_TO_SENDER') late = 'Returned to sender'
-  else if (cur === 3 && h !== null && h > NO_PICKUP_HOURS) late = `Late: ${hours(h)}`
-  else if (cur === 4 && h !== null && h > NO_SCAN_HOURS) late = `Late: ${hours(h)}`
+  else if (cur === 3 && h !== null && h > NO_PICKUP_HOURS) late = lateWords(h)
+  else if (cur === 4 && h !== null && h > NO_SCAN_HOURS) late = lateWords(h)
   if (allDone) {
-    const days = row.shippedAt && row.deliveredAt ? Math.max(0, Math.round((new Date(row.deliveredAt).getTime() - new Date(row.shippedAt).getTime()) / DAY)) : null
-    since = days === null ? null : `${days} ${days === 1 ? 'day' : 'days'}`
+    const trip = row.shippedAt && row.deliveredAt ? Math.max(0, (new Date(row.deliveredAt).getTime() - new Date(row.shippedAt).getTime()) / HOUR) : null
+    since = trip === null ? null : durationWords(trip)
   }
   return STEPS.map((label, i) => ({
     id: label,
@@ -121,7 +122,7 @@ export function problemView(row: ShipRow, now: Date, words: { text: string; sub:
 
 /** To channel's Pill tone for the upload word (uploadWords). */
 export function uploadPillTone(text: string): PillTone {
-  return text === 'Sent' ? 'info' : text === 'Pending' ? 'warning' : text === 'Failed' ? 'danger' : 'neutral'
+  return text === 'Sent' ? 'info' : text === 'Waiting' || text === 'Not sent' ? 'warning' : text === 'Failed' ? 'danger' : 'neutral'
 }
 
 /** Label cost: the amount, an "est." tag when estimated, the title ("Estimated" / "From the carrier" / "No cost stored"). */
@@ -135,7 +136,7 @@ export function costView(row: Pick<ShipRow, 'costCents' | 'currencyCode' | 'cost
 /** The Exceptions reason bar's parts, in `exceptionReasonOf`'s order of interest; `reason=` words each part filters on. */
 export const SHIP_REASONS = [
   { id: 'no_pickup', label: 'No pickup', tone: 'warn', api: ['NO_PICKUP_48H'] },
-  { id: 'no_scan', label: 'No scan', tone: 'seq-4', api: ['NO_SCAN_72H'] },
+  { id: 'no_scan', label: STATE_NAMES.noCarrierScan, tone: 'seq-4', api: ['NO_SCAN_72H'] },
   { id: 'upload', label: 'Upload failed', tone: 'bad', api: ['UPLOAD_FAILED'] },
   { id: 'returned', label: 'Returned', tone: 'neutral', api: ['RETURNED', 'RETURNED_TO_SENDER'] },
   { id: 'attempted', label: 'Attempted', tone: 'seq-3', api: ['DELIVERY_ATTEMPTED'] },

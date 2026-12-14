@@ -27,6 +27,7 @@ import { OrderTags } from '../../_ui/OrderTags'
 import { moneyButtonLabel } from '../../_ui/moneyButtonWords'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { ExcTrashActions } from './ExcTrashActions'
+import { DUE_BAR_WORDS } from '../../_lib/ageWords'
 import { LaterTabActions } from './LaterTabActions'
 import { GiveWay, Keep, SubLine } from './SubLine'
 import { READING_RATE, exceptionWords, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
@@ -132,7 +133,7 @@ function ProblemCell({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
     <div className={s.problem}>
       <Pill tone={p.tone} dot title={p.title}>{p.text}</Pill>
       {p.age ? (
-        <DueCell variant="bar" value={{ due: p.age.since }} now={ctx.now} lateInHours labels={{ lateHours: (h) => `${h} h` }} title={p.age.title} />
+        <DueCell variant="bar" value={{ due: p.age.since }} now={ctx.now} lateInHours labels={DUE_BAR_WORDS} title={p.age.title} />
       ) : p.text === 'Upload failed' ? (
         <Link href={outboundHref('tracking', { tab: 'failed', upload: p.uploadId ?? undefined })} className={`nds-cell-title-link ${s.problemLink}`} title={p.title}>Tracking detail</Link>
       ) : words.sub ? (
@@ -150,7 +151,8 @@ const StageCell = memo(function StageCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   let steps = stageSteps(data, ctx.now)
-  if (ctx.tab === 'exceptions' && steps.some((st) => st.late)) steps = steps.map((st) => ({ ...st, late: undefined, since: st.late ? undefined : st.since }))
+  // The step keeps its age ("First scan 191 h", audit V NIT): every row of the tab says how long it has waited.
+  if (ctx.tab === 'exceptions' && steps.some((st) => st.late)) steps = steps.map((st) => ({ ...st, late: undefined }))
   return <div className={s.stage}><MilestoneTracker steps={steps} layout="compact" stepOf={false} label="Where it is" /></div>
 })
 
@@ -256,8 +258,8 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
   const c = tabColumns(tab)
   const w = SHIP_WIDTHS[tab]
   return [
-    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: w.order, flex: 1.2 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: w.items, flex: 1.4 },
+    { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? '', cellRenderer: OrderCell, minWidth: w.order, flex: 1.3 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.items[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: w.items, flex: 1.3 },
     { colId: 'status', headerName: c.statusHead, valueGetter: (p) => `${p.data?.status ?? ''}|${p.data?.exceptionReason ?? ''}`, cellRenderer: StatusCell, minWidth: 86, width: w.status, hide: !c.showStatus },
     // The value carries the status and the step's start, so the cell redraws when the parcel moves on.
     { colId: 'stage', headerName: 'Where it is', valueGetter: (p) => `${p.data?.status ?? ''}|${p.data?.lastTrackingAt ?? ''}|${p.data?.shippedAt ?? ''}`, cellRenderer: StageCell, minWidth: 140, width: w.stage, hide: !c.showStage },
@@ -273,15 +275,16 @@ export function shipColumns(tab: ShipTab): ColDef<ShipRow>[] {
  * The widths per tab (boards O18–O21 at 1440): every column the tab shows fits the 1372 px sheet without a sideways
  * scroll or a column under the pinned Action. Order, Items and Carrier are minimums (they share what is left); the rest
  * are fixed. Action holds its buttons whole (Label printed: Mark shipped + Reprint; Exceptions: Retry tracking + ⋯; In
- * transit: Mark delivered).
+ * transit: Mark delivered). Audit V: the Order column holds "number FBM Prime Business" whole on every tab (≥ 300 px);
+ * the sum stays under 1372 − the 40 px tick column, so nothing sits under the pinned Action.
  */
 const SHIP_WIDTHS: Record<ShipTab, { order: number; items: number; status: number; stage: number; carrier: number; date: number; money: number; upload: number; action: number }> = {
   label_to_buy: { order: 331, items: 280, status: 0, stage: 200, carrier: 230, date: 0, money: 0, upload: 0, action: 190 },
-  label_printed: { order: 290, items: 240, status: 0, stage: 190, carrier: 220, date: 0, money: 124, upload: 0, action: 190 },
-  in_transit: { order: 250, items: 240, status: 0, stage: 190, carrier: 220, date: 0, money: 124, upload: 100, action: 150 },
-  delivered: { order: 250, items: 240, status: 0, stage: 190, carrier: 220, date: 0, money: 124, upload: 100, action: 130 },
-  exceptions: { order: 230, items: 230, status: 140, stage: 170, carrier: 200, date: 0, money: 124, upload: 0, action: 190 },
-  trash: { order: 290, items: 280, status: 128, stage: 0, carrier: 260, date: 156, money: 0, upload: 0, action: 130 },
+  label_printed: { order: 340, items: 250, status: 0, stage: 180, carrier: 220, date: 0, money: 110, upload: 0, action: 190 },
+  in_transit: { order: 300, items: 230, status: 0, stage: 170, carrier: 220, date: 0, money: 100, upload: 110, action: 160 },
+  delivered: { order: 300, items: 240, status: 0, stage: 170, carrier: 220, date: 0, money: 100, upload: 110, action: 130 },
+  exceptions: { order: 300, items: 220, status: 140, stage: 140, carrier: 190, date: 0, money: 100, upload: 0, action: 190 },
+  trash: { order: 330, items: 290, status: 128, stage: 0, carrier: 250, date: 156, money: 0, upload: 0, action: 130 },
 }
 
 /** The cells, for the markup test. */

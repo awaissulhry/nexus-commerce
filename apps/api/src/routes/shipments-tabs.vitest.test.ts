@@ -52,9 +52,9 @@ const SHIPMENTS: Array<[string, number, string | null, Record<string, unknown>]>
   ['s-hold', -8, 'o-2', { status: 'ON_HOLD', heldAt: hours(-7), heldReason: 'Test hold' }], // none (Ship queue's On hold)
   ['s-label-fresh', -6, 'o-1', { status: 'LABEL_PRINTED', labelPrintedAt: hours(-5), trackingNumber: 'TESTTRACK-FRESH' }], // label_printed
   ['s-label-stale', -60, 'o-3', { status: 'LABEL_PRINTED', labelPrintedAt: hours(-50), trackingNumber: 'TESTTRACK-STALE' }], // label_printed, exceptions
-  ['s-shipped-stale', -100, 'o-1', { status: 'SHIPPED', shippedAt: hours(-80), lastTrackingCode: 'PICKED_UP', lastTrackingAt: hours(-80) }], // in_transit, exceptions
+  ['s-shipped-stale', -100, 'o-1', { status: 'SHIPPED', shippedAt: hours(-80), lastTrackingCode: 'PICKED_UP', lastTrackingAt: hours(-80) }], // exceptions only (R-V7)
   ['s-shipped-manual', -99, 'o-2', { status: 'SHIPPED', carrierCode: 'MANUAL', shippedAt: hours(-81) }], // in_transit
-  ['s-transit-exc', -30, 'o-3', { status: 'IN_TRANSIT', shippedAt: hours(-25), lastTrackingCode: 'EXCEPTION', lastTrackingAt: hours(-2), trackingNumber: 'TESTTRACK-EXC' }], // in_transit, exceptions
+  ['s-transit-exc', -30, 'o-3', { status: 'IN_TRANSIT', shippedAt: hours(-25), lastTrackingCode: 'EXCEPTION', lastTrackingAt: hours(-2), trackingNumber: 'TESTTRACK-EXC' }], // exceptions only (R-V7)
   ['s-transit-ok', -21, 'o-3', { status: 'IN_TRANSIT', shippedAt: hours(-20), lastTrackingCode: 'IN_TRANSIT', lastTrackingAt: hours(-1) }], // in_transit
   ['s-delivered', -40, 'o-1', { status: 'DELIVERED', shippedAt: hours(-38), deliveredAt: hours(-3), lastTrackingCode: 'DELIVERED', lastTrackingAt: hours(-3) }], // delivered
   ['s-delivered-after-exc', -45, 'o-2', { status: 'DELIVERED', shippedAt: hours(-44), deliveredAt: hours(-4), lastTrackingCode: 'EXCEPTION', lastTrackingAt: hours(-5) }], // delivered
@@ -127,12 +127,12 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
   const EXPECTED: Record<string, string[]> = {
     label_to_buy: ['s-packed', 's-draft'],
     label_printed: ['s-label-fresh', 's-label-stale'],
-    in_transit: ['s-transit-ok', 's-transit-exc', 's-shipped-stale', 's-shipped-manual'],
+    in_transit: ['s-transit-ok', 's-shipped-manual'],
     delivered: ['s-delivered', 's-delivered-after-exc', 's-push-failed'],
     exceptions: ['s-transit-exc', 's-push-failed', 's-label-stale', 's-shipped-stale', 's-returned'],
     bin: ['s-binned', 's-binned-transit'],
   }
-  const COUNTS = { labelToBuy: 2, labelPrinted: 2, inTransit: 4, delivered: 3, exceptions: 5, bin: 2 }
+  const COUNTS = { labelToBuy: 2, labelPrinted: 2, inTransit: 2, delivered: 3, exceptions: 5, bin: 2 }
 
   it.each(Object.entries(EXPECTED))('tab %s: its shipments, newest first by the tab\'s date, and every tab\'s count', async (tab, expected) => {
     const answer = await get(`/fulfillment/shipments?tab=${tab}`)
@@ -169,10 +169,10 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
   })
 
   it('paging, oldest-first sort and the row shape (order summary, warehouse, items)', async () => {
-    const page2 = (await get('/fulfillment/shipments?tab=in_transit&page=2&pageSize=2')).json()
-    expect(ids(page2)).toEqual(['s-shipped-stale', 's-shipped-manual'])
-    expect(page2).toMatchObject({ page: 2, pageSize: 2, total: 4, totalPages: 2 })
-    expect(ids((await get('/fulfillment/shipments?tab=in_transit&sort=oldest')).json())).toEqual(['s-shipped-manual', 's-shipped-stale', 's-transit-exc', 's-transit-ok'])
+    const page2 = (await get('/fulfillment/shipments?tab=in_transit&page=2&pageSize=1')).json()
+    expect(ids(page2)).toEqual(['s-shipped-manual'])
+    expect(page2).toMatchObject({ page: 2, pageSize: 1, total: 2, totalPages: 2 })
+    expect(ids((await get('/fulfillment/shipments?tab=in_transit&sort=oldest')).json())).toEqual(['s-shipped-manual', 's-transit-ok'])
     const row = (await get('/fulfillment/shipments?tab=exceptions&search=TESTTRACK-EXC')).json().items[0]
     expect(row).toMatchObject({
       id: 's-transit-exc', lastTrackingCode: 'EXCEPTION', lastTrackingAt: hours(-2).toISOString(),
@@ -292,6 +292,56 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
       expect(ids((await get('/fulfillment/shipments?tab=exceptions&pageSize=200')).json())).not.toContain('s-transit-push-failed')
     } finally {
       await inside(() => db.shipment.deleteMany({ where: { id: { in: ['s-transit-push-failed', 's-shipped-push-failed'] } } }))
+    }
+  })
+
+  it('R-V7 — a parcel on the way that is an exception (scan code, 72 h without a scan) is in Exceptions only, and back in In transit once it clears', async () => {
+    const db = database.client as any
+    const transitIds = async () => ids((await get('/fulfillment/shipments?tab=in_transit&pageSize=200')).json())
+    const exceptionIds = async () => ids((await get('/fulfillment/shipments?tab=exceptions&pageSize=200')).json())
+    // No tab lists a live parcel on the way twice, and every one is in one of the two.
+    const transit = await transitIds()
+    const exceptions = await exceptionIds()
+    expect(transit.filter((id) => exceptions.includes(id))).toEqual([])
+    for (const id of ['s-transit-exc', 's-shipped-stale']) expect([id, exceptions.includes(id), transit.includes(id)]).toEqual([id, true, false])
+    // Edge rows of the NULL-safe "not": no scan code at all, a carrier with no scans, no dates.
+    await inside(async () => {
+      await db.shipment.create({ data: { id: 's-rv7-noscan-fresh', orderId: 'o-1', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'SHIPPED', shippedAt: hours(-10), createdAt: hours(-11) } })
+      await db.shipment.create({ data: { id: 's-rv7-no-carrier', orderId: 'o-2', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: hours(-200), createdAt: hours(-201) } })
+      await db.shipment.create({ data: { id: 's-rv7-no-dates', orderId: 'o-3', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'SHIPPED', createdAt: hours(-300) } })
+    })
+    try {
+      const t = await transitIds()
+      expect(t).toEqual(expect.arrayContaining(['s-rv7-noscan-fresh', 's-rv7-no-carrier', 's-rv7-no-dates']))
+      expect(await exceptionIds()).not.toEqual(expect.arrayContaining(['s-rv7-noscan-fresh']))
+      // The exception scan clears (a new IN_TRANSIT scan): back to In transit, out of Exceptions.
+      await inside(() => db.shipment.update({ where: { id: 's-transit-exc' }, data: { lastTrackingCode: 'IN_TRANSIT', lastTrackingAt: hours(0) } }))
+      expect(await transitIds()).toContain('s-transit-exc')
+      expect(await exceptionIds()).not.toContain('s-transit-exc')
+    } finally {
+      await inside(async () => {
+        await db.shipment.update({ where: { id: 's-transit-exc' }, data: { lastTrackingCode: 'EXCEPTION', lastTrackingAt: hours(-2) } })
+        await db.shipment.deleteMany({ where: { id: { in: ['s-rv7-noscan-fresh', 's-rv7-no-carrier', 's-rv7-no-dates'] } } })
+      })
+    }
+  })
+
+  it('Trash (board O21): deletedByName is who moved it, from the newest soft-delete audit row; none → null; only on the bin', async () => {
+    const db = database.client as any
+    await inside(async () => {
+      await db.userProfile.create({ data: { id: 'test-user-bin', email: 'bin.person@example.test', status: 'active', displayName: 'Test Person' } })
+      await db.auditLog.create({ data: { userId: 'test-user-bin', entityType: 'Shipment', entityId: 's-binned', action: 'soft-delete', createdAt: hours(-1) } })
+      await db.auditLog.create({ data: { userId: null, entityType: 'Shipment', entityId: 's-binned', action: 'soft-delete', createdAt: hours(-3) } })
+    })
+    try {
+      const bin = (await get('/fulfillment/shipments?tab=bin')).json()
+      expect(Object.fromEntries(bin.items.map((r: any) => [r.id, r.deletedByName]))).toEqual({ 's-binned': 'Test Person', 's-binned-transit': null })
+      expect((await get('/fulfillment/shipments?tab=label_to_buy')).json().items[0]).not.toHaveProperty('deletedByName')
+    } finally {
+      await inside(async () => {
+        await db.auditLog.deleteMany({ where: { entityId: 's-binned' } })
+        await db.userProfile.delete({ where: { id: 'test-user-bin' } })
+      })
     }
   })
 

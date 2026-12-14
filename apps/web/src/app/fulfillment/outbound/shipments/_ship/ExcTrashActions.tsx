@@ -6,7 +6,7 @@
  *
  *   Exceptions  [Mark shipped | Retry tracking | Track]  or, for a returned parcel, [Open order]   [⋯]
  *               ⋯  Void label… (label printed) · Retry tracking (a failed upload) · Release (held: "Only for held
- *                  parcels (Ship queue, On hold tab)" unless the parcel is on hold) · Contact buyer… · Open the order ·
+ *                  parcels (Ship queue, On hold tab)" unless the parcel is on hold) · Contact customer… · Open the order ·
  *                  — · Open the return (opens Returns in Nexus), for a returned parcel
  *   Trash       [Restore]
  *
@@ -40,8 +40,8 @@ export function excMenuItems(row: ShipRow, ctx: ShipGridContext): MenuItemDef[] 
     ? { id: 'release', label: EXC_WORDS.release, ...write(() => ctx.release(row)) }
     : { id: 'release', label: EXC_WORDS.release, disabled: true, description: EXC_WORDS.releaseDesc })
   items.push(row.order
-    ? { id: 'contact', label: 'Contact buyer…', onSelect: () => ctx.contact(row) }
-    : { id: 'contact', label: 'Contact buyer…', disabled: true, description: CONTACT_NO_ORDER })
+    ? { id: 'contact', label: 'Contact customer…', onSelect: () => ctx.contact(row) }
+    : { id: 'contact', label: 'Contact customer…', disabled: true, description: CONTACT_NO_ORDER })
   if (row.orderId) items.push({ id: 'order', label: 'Open the order', href: ctx.orderLink(row.orderId) })
   if (isReturned(row)) {
     items.push({ id: 'sep', separator: true }, { id: 'return', label: 'Open the return (opens Returns in Nexus)', href: crossLinkHref('returns') })

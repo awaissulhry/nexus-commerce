@@ -63,7 +63,7 @@ test.describe('Tracking to channels @outbound', () => {
     // The tab key keeps the focus in the page: it lands on the new grid's first row, so the next key works at once.
     await expect(page.locator('.nds-gridcard .ag-cell-focus').first()).toBeVisible()
     await page.keyboard.press('2')
-    await expect(tab(page, 'Pending')).toHaveAttribute('aria-selected', 'true')
+    await expect(tab(page, 'Waiting')).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('.nds-gridcard .ag-cell-focus').or(page.getByText('Nothing waiting')).first()).toBeVisible()
     await page.keyboard.press('1')
     await expect(tab(page, 'Failed')).toHaveAttribute('aria-selected', 'true')
@@ -95,8 +95,10 @@ test.describe('Tracking to channels @outbound', () => {
     fences.allowConsoleError(/500|Failed to load resource/)
     await page.route('**/api/fulfillment/outbound/tracking-uploads?**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }))
     await page.goto(PAGE)
-    await expect(page.getByText('Tracking uploads could not be read')).toBeVisible()
-    await expect(page.getByText('Could not read the list')).toBeVisible()
+    // R-V1: one error, in the card: "Could not read the tracking uploads", the server's words, Try again; no banner too.
+    await expect(page.getByText('Could not read the tracking uploads')).toHaveCount(1)
+    await expect(page.getByText('down', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^Could not refresh/)).toHaveCount(0)
     const cards = page.getByRole('group', { name: 'Channels: press one to show only its uploads' })
     await expect(cards.getByText('Counts not read · the list still works')).toHaveCount(4)
     await expect(cards.locator('.nds-stagebar')).toHaveCount(0)
@@ -312,7 +314,7 @@ test.describe('Tracking to channels @outbound', () => {
     const first = page.locator('.nds-gridcard .ag-row').first().locator('.nds-cell-title-link').first()
     const orderNumber = (await first.textContent())?.trim() ?? ''
     expect(orderNumber).not.toBe('')
-    const box = page.getByRole('searchbox', { name: 'Search order number, tracking number, buyer or SKU' })
+    const box = page.getByRole('searchbox', { name: 'Search order number, tracking number, customer or SKU' })
     await expect(box).toHaveAttribute('placeholder', 'Search order, tracking or SKU')
     await box.click()
     await box.pressSequentially(orderNumber)
@@ -430,7 +432,7 @@ test.describe('Tracking to channels @outbound', () => {
       const [a, b] = await Promise.all([chcards.nth(0).boundingBox(), chcards.nth(1).boundingBox()])
       expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1)
       await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
-      await expect(page.getByRole('searchbox', { name: 'Search order number, tracking number, buyer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
+      await expect(page.getByRole('searchbox', { name: 'Search order number, tracking number, customer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
       // The phone board's header: the shorter sub, no Refresh (the list reads itself every 2 minutes).
       await expect(page.getByText('Tracking we send back to each channel', { exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
