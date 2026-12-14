@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest'
+import { CommandKey } from '@/lib/command-key'
+import {
+  createLabel, dismissReason, draftGroups, draftRequest, draftTotals, moqRaise, moqRaiseWords, resultRows, stepQty, totalsWords,
+} from './bulkModel'
+import { draftIntent, pressGate, rowDraftWords } from './draftPress'
+import type { SuggestionRow } from './suggestionsModel'
+
+function row(over: Partial<SuggestionRow> & { sku: string }): SuggestionRow {
+  return {
+    productId: `p-${over.sku}`, name: over.sku, currentStock: 10, effectiveStock: 10, inboundWithinLeadTime: 0, totalOpenInbound: 0,
+    unitsSold30d: 30, velocity: 1, forecastSource: 'FORECAST', daysOfStockLeft: 10, orderByInDays: 5, reorderPoint: 40, reorderQuantity: 48,
+    urgency: 'HIGH', needsReorder: true, isManufactured: false, parentId: null, parentSku: null, parentName: null, thumbnailUrl: null,
+    fulfillmentMethod: 'FBM', fbaStock: 0, fbmStock: 10, preferredSupplierId: 's-shenzhen-0001', supplierName: 'Shenzhen Ridewear Co.',
+    leadTimeDays: 35, unitCostCents: 1000, unitCostCurrency: 'EUR', fxRateUsed: null, recommendationId: `rec-${over.sku}`,
+    ...over,
+  }
+}
+
+const ticked = [
+  row({ sku: 'GALE-M', reorderQuantity: 168 }),
+  row({ sku: 'GALE-L', openPurchaseOrders: [{ purchaseOrderId: 'po1', poNumber: 'PO-2661', status: 'DRAFT', expectedAt: null, remainingUnits: 48 }] }),
+  row({ sku: 'HELMET', preferredSupplierId: 's-carbon-0002', supplierName: 'Carbonline Srl', reorderQuantity: 64 }),
+  row({ sku: 'GLOVES', isManufactured: true, preferredSupplierId: null, supplierName: null, reorderQuantity: 23 }),
+  row({ sku: 'VEST', preferredSupplierId: null, supplierName: null }),
+]
+
+describe('bulk Draft POs are grouped by supplier NAME', () => {
+  const groups = draftGroups(ticked)
+  it('one group per supplier, named (never the id tail), then work orders, then what cannot be drafted', () => {
+    expect(groups.map(g => g.name)).toEqual(['Carbonline Srl', 'Shenzhen Ridewear Co.', 'Work orders · made in-house', 'Not drafted'])
+    expect(groups.some(g => g.name.includes('0001'))).toBe(false)
+    expect(groups[1].lines.map(l => l.row.sku)).toEqual(['GALE-M', 'GALE-L'])
+  })
+  it('a line already on the supplier\'s open draft is flagged and left out', () => {
+    const g = groups[1]
+    expect(g.openDraft?.poNumber).toBe('PO-2661')
+    expect(g.lines[1]).toMatchObject({ on: false, leftOut: 'already on PO-2661' })
+  })
+  it('sends ONE request with every line, work orders included, and leaves out the rest', () => {
+    const body = draftRequest(groups)
+    expect(body.items.map(i => i.productId)).toEqual(['p-HELMET', 'p-GALE-M', 'p-GLOVES'])
+    const t = draftTotals(groups)
+    expect(t).toMatchObject({ pos: 2, workOrders: 1, skus: 3, leftOut: 2 })
+    expect(createLabel(t)).toBe('Create 2 draft POs + 1 work order')
+    expect(totalsWords(t)).toBe('2 POs · 1 work order · 3 SKUs · 2 left out · €2,550')
+  })
+  it('a changed quantity carries the override and the why', () => {
+    const gs = draftGroups([row({ sku: 'A', reorderQuantity: 48 })])
+    gs[0].lines[0].qty = 60
+    gs[0].note = 'Spring stock arrives late'
+    expect(draftRequest(gs).items[0]).toMatchObject({ quantity: 60, quantityOverride: 60, overrideNotes: 'Spring stock arrives late' })
+  })
+  it('skipping a supplier sends none of its lines', () => {
+    const gs = draftGroups(ticked)
+    gs[0].skipped = true
+    expect(draftRequest(gs).items.map(i => i.productId)).not.toContain('p-HELMET')
+  })
+})
+
+describe('quantities and MOQ', () => {
+  it('steps by the case pack, never below one pack', () => {
+    const r = row({ sku: 'A', casePack: 12 })
+    expect(stepQty(r, 50)).toBe(60)
+    expect(stepQty(r, 0)).toBe(12)
+    expect(stepQty(row({ sku: 'B' }), 7)).toBe(7)
+  })
+  it('names an MOQ raise with its cost', () => {
+    const r = row({ sku: 'BAG', moq: 100, eoqUnits: 47, reorderQuantity: 100, reorderPoint: 20, effectiveStock: 6, unitCostCents: 3100 })
+    const m = moqRaise(r)!
+    expect(m).toMatchObject({ from: 47, to: 100, extra: 53 })
+    expect(moqRaiseWords(m)).toBe('MOQ raised 47 → 100 (+53 units, +€1,643).')
+    expect(moqRaise(row({ sku: 'C', moq: 10, eoqUnits: 48, reorderQuantity: 48 }))).toBeNull()
+  })
+})
+
+describe('one press, one draft', () => {
+  it('a second press while the first runs sends nothing', async () => {
+    const gate = pressGate()
+    let sent = 0
+    let release: () => void = () => {}
+    const first = gate.run(() => new Promise<void>(res => { sent++; release = res }))
+    const second = await gate.run(async () => { sent++ })
+    expect(second).toBe(false)
+    release()
+    expect(await first).toBe(true)
+    expect(sent).toBe(1)
+  })
+  it('a retry after an unknown outcome sends the SAME Idempotency-Key (the server replays, no second PO)', () => {
+    let n = 0
+    const key = new CommandKey(() => `k${++n}`)
+    const k1 = key.take()
+    key.settle(k1, 503, null) // a gateway answer: the outcome is unknown, the key stays
+    expect(key.take()).toBe(k1)
+    key.settle(k1, 200, {}) // done: the next press is a new command
+    expect(key.take()).toBe('k2')
+    expect(draftIntent('p1', 48, 'po')).toBe('repl-po:p1:48')
+  })
+  it('says what the press did, a draft already open as a conflict', () => {
+    expect(rowDraftWords('A', 48, 200, { poNumber: 'PO-1', id: 'x' })).toMatchObject({ kind: 'made', text: 'Draft PO-1 made: 48 × A.' })
+    expect(rowDraftWords('A', 48, 200, { poNumber: 'PO-1', addedToExisting: true })).toMatchObject({ text: '48 × A added to the open draft PO-1.' })
+    expect(rowDraftWords('A', 48, 200, { poNumber: 'PO-2661', alreadyOnDraft: true })).toEqual({ kind: 'conflict', sentence: 'A is already in draft PO-2661. Nothing new was made.' })
+    expect(rowDraftWords('A', 48, 409, { error: 'The same request is still running.' })).toEqual({ kind: 'conflict', sentence: 'The same request is still running.' })
+    expect(rowDraftWords('A', 48, null, null).kind).toBe('failed')
+  })
+})
+
+describe('result and dismiss', () => {
+  it('lists each PO with its supplier, lines and value, then the work orders', () => {
+    const groups = draftGroups(ticked)
+    const rows = resultRows({
+      createdPos: [{ id: 'po9', poNumber: 'PO-2662', supplierId: 's-shenzhen-0001', supplierName: 'Shenzhen Ridewear Co.', supplierEmail: 'a@b.c', itemCount: 1, totalUnits: 168, addedToExisting: false }],
+      createdWorkOrders: [{ id: 'wo-abcd0318', productId: 'p-GLOVES', quantity: 23 }],
+      itemsAccepted: 2, skipped: [],
+    }, groups)
+    expect(rows[0]).toMatchObject({ ref: 'PO-2662', forWhom: 'Shenzhen Ridewear Co.', detail: '1 line · 168 units', valueCents: 168_000 })
+    expect(rows[1]).toMatchObject({ kind: 'wo', ref: 'WO-0318', detail: 'GLOVES · 23 units' })
+  })
+  it('turns the reason list and words into the route\'s one reason', () => {
+    expect(dismissReason('Seasonal: not now', 'Spring stock arrives with PO-2611')).toBe('Seasonal: not now: Spring stock arrives with PO-2611')
+    expect(dismissReason('', '  ')).toBeNull()
+  })
+})
