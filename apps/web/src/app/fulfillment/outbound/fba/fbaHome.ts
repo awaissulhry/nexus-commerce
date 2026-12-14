@@ -30,6 +30,9 @@ export interface FbaHomeParams {
   ask: PlanAsk | null
 }
 
+/** Address keys the non-board views own; another view drops them. */
+export const VIEW_OWN_KEYS = ['proposal', 'sku', 'band', 'rule', 'run', 'calc', 'status', 'day'] as const
+
 const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
 /** The old tabs' `view` values (drafts / active / done), written as their lane on load. */
 export const isOldView = (raw: string | null | undefined): boolean => !!raw && Object.prototype.hasOwnProperty.call(OLD_VIEW_LANE, raw.trim())
@@ -73,7 +76,8 @@ export function withHomeParams(current: string, change: Partial<FbaHomeParams>):
   next.delete('page')
   if (change.view !== undefined) {
     set('view', change.view === 'shipments' ? null : change.view)
-    for (const k of ['lane', 'q', 'market', 'from', 'plan', 'tab', 'do']) next.delete(k)
+    // The views' own keys go too (Proposals `proposal`, SKUs `sku` / `band`, Rules `rule`, Run log `run`, …).
+    for (const k of ['lane', 'q', 'market', 'from', 'plan', 'tab', 'do', ...VIEW_OWN_KEYS]) next.delete(k)
   }
   if (change.lane !== undefined) set('lane', change.lane)
   if (change.q !== undefined) set('q', change.q.trim() ? change.q : null)

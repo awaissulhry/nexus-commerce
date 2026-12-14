@@ -23,7 +23,7 @@ const AUTOMATION = `${FBA_HOME}/automation`
 export const FBA_HOME_VIEWS = ['shipments', 'proposals', 'skus', 'rules', 'runs'] as const
 export type FbaHomeView = (typeof FBA_HOME_VIEWS)[number]
 /** The views the home draws today. The unit that builds a view adds it here, in its last commit. */
-export const FBA_HOME_LIVE_VIEWS: readonly FbaHomeView[] = ['shipments']
+export const FBA_HOME_LIVE_VIEWS: readonly FbaHomeView[] = FBA_HOME_VIEWS
 
 /** Where an old FBA automation address goes now (workspace-free), or null to stay. `path` is workspace-free. */
 export function fbaLegacyRedirect(path: string, query: URLSearchParams, live: readonly FbaHomeView[] = FBA_HOME_LIVE_VIEWS): string | null {
