@@ -112,6 +112,8 @@ test.describe.serial('Pipeline strip + filter chips @outbound', () => {
           await expect(strip(page).getByRole('link', { name: /^Queue: \d/ })).toBeVisible()
           // Phone (V01Phone): the red Exceptions node is off screen, so the row's right edge carries the red dot.
           if (size === '390' && page_ === 'queue') await expect(page.locator('.nds-stagebar-edge')).toBeVisible()
+          // Phone: the page's node is scrolled into the row (Shipments › Label to buy = "Packed, no label", 4th node).
+          if (size === '390' && page_ === 'shipments') await expect(strip(page).locator('[aria-current="page"]')).toBeInViewport()
           await page.waitForTimeout(400)
           await page.screenshot({ path: join(SHOTS, `${page_}-${size}-${mode}.png`) })
         }
