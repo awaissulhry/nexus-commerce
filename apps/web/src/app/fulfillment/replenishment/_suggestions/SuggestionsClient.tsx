@@ -496,7 +496,7 @@ function SuggestionsPage() {
             count={answer ? <span className={s.phoneHead}>{numbers}<span>{tiers.CRITICAL} critical · {sortWords}</span></span> : undefined}
             meta={liveNote}
             search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, title or supplier" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />}
-            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={activeCount} />}
+            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
             state={read === 'failed' ? readFailed : emptyState}
             selected={selectedIds}
             onSelect={ids => setSelectedIds(tickWithFamilies(ids, view.rows))}
@@ -588,7 +588,7 @@ function SuggestionsPage() {
                   <span className={s.search}>
                     <Input ref={searchRef} size="sm" type="search" fieldClassName={s.searchField} aria-label="Search SKU, title or supplier" placeholder="SKU, title, supplier" leadingIcon={<Search size={13} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />
                   </span>
-                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={activeCount} />
+                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />
                 </>
               )}
             </GridToolbar>

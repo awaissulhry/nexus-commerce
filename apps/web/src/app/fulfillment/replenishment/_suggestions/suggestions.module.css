@@ -74,8 +74,8 @@
 
 /* The toolbar's search: shorter than the DS slot (R01: the whole toolbar on one line at 1440). */
 .search {
-  flex: 0 1 190px;
-  min-width: 150px;
+  flex: 0 1 170px;
+  min-width: 140px;
 }
 
 .searchField {
@@ -123,6 +123,11 @@
   align-items: flex-end;
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+/* A right-aligned line never runs out of its cell on the left ("BA 156"): it ends in an ellipsis instead. */
+.num > * {
+  max-width: 100%;
 }
 
 .strong {

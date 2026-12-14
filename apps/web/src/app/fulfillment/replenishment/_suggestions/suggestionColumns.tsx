@@ -315,16 +315,16 @@ const cellTone: NonNullable<ColDef<DisplayRow>['cellClass']> = (p) =>
 export function suggestionColumns(verbs: RefObject<RowVerbs>): ColDef<DisplayRow>[] {
   const p = { verbs }
   const cols: ColDef<DisplayRow>[] = [
-    { colId: 'product', headerName: 'Product', minWidth: 240, flex: 1.8, pinned: 'left', lockPinned: true, cellRenderer: ProductCell, cellRendererParams: p, sortable: false },
-    { colId: 'urgency', headerName: 'Urgency', width: 110, cellRenderer: UrgencyCell, sortable: false },
-    { colId: 'orderBy', headerName: 'Order by', width: 140, cellRenderer: OrderByCell, sortable: false },
-    { colId: 'cover', headerName: 'Cover · sales', width: 145, cellRenderer: CoverCell, cellRendererParams: p, sortable: false },
-    { colId: 'stock', headerName: 'Stock · coming', width: 160, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'suggested', headerName: 'Suggested · value', width: 175, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'supplier', headerName: 'Supplier', minWidth: 180, flex: 1, cellRenderer: SupplierCell, sortable: false },
+    { colId: 'product', headerName: 'Product', minWidth: 225, flex: 1.8, pinned: 'left', lockPinned: true, cellRenderer: ProductCell, cellRendererParams: p, sortable: false },
+    { colId: 'urgency', headerName: 'Urgency', width: 105, cellRenderer: UrgencyCell, sortable: false },
+    { colId: 'orderBy', headerName: 'Order by', width: 125, cellRenderer: OrderByCell, sortable: false },
+    { colId: 'cover', headerName: 'Cover · sales', width: 135, cellRenderer: CoverCell, cellRendererParams: p, sortable: false },
+    { colId: 'stock', headerName: 'Stock · coming', width: 165, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'suggested', headerName: 'Suggested · value', width: 165, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'supplier', headerName: 'Supplier', minWidth: 170, flex: 1, cellRenderer: SupplierCell, sortable: false },
     { colId: 'math', headerName: 'Safety stock · EOQ', width: 180, cellRenderer: MathCell, sortable: false, hide: true },
     { colId: 'asin', headerName: 'ASIN', width: 130, cellRenderer: AsinCell, sortable: false, hide: true },
-    { colId: 'action', headerName: 'Action', width: 150, pinned: 'right', lockPinned: true, cellRenderer: ActionCell, cellRendererParams: p, sortable: false },
+    { colId: 'action', headerName: 'Action', width: 184, pinned: 'right', lockPinned: true, cellRenderer: ActionCell, cellRendererParams: p, sortable: false },
   ]
   return cols.map(c => ({ ...c, cellClass: cellTone }))
 }
