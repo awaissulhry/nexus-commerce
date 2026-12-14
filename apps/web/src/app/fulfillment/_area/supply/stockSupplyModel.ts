@@ -2,8 +2,8 @@
  * FBA v3 FW-6 — the supply status on Stock › Overview (board X05), as pure functions. No React, no Next: the tests import
  * it in Node. Lane F owns it (ISR v2 ruling L9); the Stock page only mounts it (ruling L8, the one-line add-on).
  *
- *   supplyIdsUrl / supplyCountsUrl / familyUrl   the reads: the visible rows' statuses (batched ≤ 200 ids a read), the
- *                                                ladder counts, a family's sizes (to judge a family by its worst size)
+ *   supplyIdsUrl / supplyCountsUrl / familiesUrl the reads: the visible rows' statuses (batched ≤ 200 ids a read), the
+ *                                                ladder counts, the families judged by their worst size (≤ 200 a read)
  *   parseSupplyFilter / withSupplyFilter         the Status filter in the address: `supply=OUT,LOW` + `supplyWhere=OWN`
  *   supplyDimensionOptions / filterFromValues    the Status chip: the five ladder words + Where own / FBA / both
  *   rowSupplyView                                what a row's cell shows: loading, a status (a family: its worst size,
@@ -14,7 +14,7 @@
  * Read only: nothing here writes, and never an Amazon FBA quantity.
  */
 import {
-  SUPPLY_LEVELS, supplySeverity, type SupplyLevel, type SupplyPage, type SupplyStatus, type SupplyWhich,
+  SUPPLY_LEVELS, type SupplyFamilySummary, type SupplyLevel, type SupplyPage, type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { supplyCoverText } from '@/design-system/viz/supply/supplyModel'
@@ -31,6 +31,13 @@ export interface SupplyListAnswer {
   countsByPage?: Record<SupplyPage, number>
   warnings?: Array<{ source: string; message: string }>
   generatedAt?: string
+  /** Only with `parentIds`: one entry per parent asked for. */
+  families?: SupplyFamily[]
+}
+
+/** One family of `parentIds` (FB-3b): its worst size and its judged sizes per level (`familyWorst` on the server). */
+export interface SupplyFamily extends SupplyFamilySummary {
+  parentId: string
 }
 
 /** The API's cap on `ids` and `pageSize`. */
@@ -56,9 +63,9 @@ export function supplyCountsUrl(where: SupplyWhich | null): string {
   return `${SUPPLY_PATH}?pageSize=1${where ? `&where=${where}` : ''}`
 }
 
-/** A family's sizes (their ids, to judge the family by its worst size). */
-export function familyUrl(parentId: string): string {
-  return `/api/stock/products?parentId=${encodeURIComponent(parentId)}&pageSize=200`
+/** One read of these families (≤ 200), each judged by its worst size; the rows are not needed (`pageSize=1`). */
+export function familiesUrl(parentIds: readonly string[]): string {
+  return `${SUPPLY_PATH}?parentIds=${parentIds.map(encodeURIComponent).join(',')}&pageSize=1`
 }
 
 // ── The filter, in the address ──────────────────────────────────────────────────────────────────────────────────────
@@ -152,12 +159,10 @@ export interface SupplyRow {
   tags: readonly string[]
 }
 
-export interface FamilyMember { productId: string; sku: string; size: string }
-
 export interface SupplyReadState {
   statuses: ReadonlyMap<string, SupplyStatus>
-  /** A family's sizes once read; undefined while not read; null when the read failed. */
-  members: Readonly<Record<string, readonly FamilyMember[] | null | undefined>>
+  /** A family once read; undefined while not read; null when the read failed. */
+  families: Readonly<Record<string, SupplyFamily | null | undefined>>
   /** The statuses' first read is under way. */
   loading: boolean
   /** The statuses' read failed and nothing is shown. */
@@ -176,21 +181,6 @@ export const NEUTRAL = {
   noSizes: { word: 'Sizes', cover: 'no sizes judged', note: 'no sales or supplier yet' },
 } as const
 
-const coverKey = (s: SupplyStatus) => Math.min(s.coverDays.own ?? Infinity, s.coverDays.fba ?? Infinity)
-
-/** The worst size of a family: worst level first, then the shortest cover, then the SKU. */
-export function familyWorst(members: readonly FamilyMember[], statuses: ReadonlyMap<string, SupplyStatus>) {
-  const judged = members.flatMap((m) => {
-    const s = statuses.get(m.productId)
-    return s ? [{ member: m, status: s }] : []
-  })
-  if (!judged.length) return null
-  judged.sort((a, b) => supplySeverity(a.status.level) - supplySeverity(b.status.level)
-    || coverKey(a.status) - coverKey(b.status) || a.member.sku.localeCompare(b.member.sku))
-  const out = judged.filter((j) => j.status.level === 'OUT').length
-  return { ...judged[0], out, judged: judged.length }
-}
-
 /** A size's short name under its family ("GALE-JKT-BLK-M" under "GALE-JKT-BLK" → "M"); else its own SKU. */
 export function sizeName(childSku: string, parentSku: string | null | undefined): string {
   if (parentSku && childSku.toUpperCase().startsWith(`${parentSku.toUpperCase()}-`)) {
@@ -200,20 +190,20 @@ export function sizeName(childSku: string, parentSku: string | null | undefined)
   return childSku
 }
 
-/** What the row's Supply status cell shows. */
+/** What the row's Supply status cell shows. A family shows its worst size's full status (read by its id). */
 export function rowSupplyView(row: SupplyRow, read: SupplyReadState): StockSupplyView {
   if (row.kind === 'parent') {
-    const members = read.members[row.productId]
-    if (members === undefined || (read.loading && read.statuses.size === 0)) return { kind: 'loading' }
-    if (members === null) return { kind: 'neutral', ...NEUTRAL.familyUnread }
-    if (read.failed) return { kind: 'neutral', ...NEUTRAL.notRead }
-    const worst = familyWorst(members, read.statuses)
-    if (!worst) return { kind: 'neutral', ...NEUTRAL.noSizes }
-    const sizes = Math.max(row.sizes, members.length)
-    if (worst.out >= 2) {
-      return { kind: 'status', status: worst.status, cover: `${worst.out} of ${sizes} sizes out`, nextWords: `${worst.member.size}: ${worst.status.next.words}` }
-    }
-    return { kind: 'status', status: worst.status, cover: `worst ${worst.member.size} · ${supplyCoverText(worst.status, SUPPLY_LABELS)}` }
+    const family = read.families[row.productId]
+    if (family === undefined) return { kind: 'loading' }
+    if (family === null) return { kind: 'neutral', ...NEUTRAL.familyUnread }
+    if (!family.worst) return { kind: 'neutral', ...NEUTRAL.noSizes }
+    const status = read.statuses.get(family.worst.productId)
+    if (!status) return read.failed ? { kind: 'neutral', ...NEUTRAL.notRead } : { kind: 'loading' }
+    const size = sizeName(family.worst.sku, row.sku)
+    const out = family.counts.OUT ?? 0
+    const sizes = Math.max(row.sizes, family.sizes)
+    if (out >= 2) return { kind: 'status', status, cover: `${out} of ${sizes} sizes out`, nextWords: `${size}: ${status.next.words}` }
+    return { kind: 'status', status, cover: `worst ${size} · ${supplyCoverText(status, SUPPLY_LABELS)}` }
   }
   const status = read.statuses.get(row.productId)
   if (status) return { kind: 'status', status }
@@ -225,44 +215,49 @@ export function rowSupplyView(row: SupplyRow, read: SupplyReadState): StockSuppl
   return { kind: 'neutral', ...NEUTRAL.notJudged }
 }
 
-/** Every product id whose status the page needs: the rows' own products and every family's sizes. */
-export function neededIds(rows: readonly SupplyRow[], members: SupplyReadState['members']): string[] {
+/** The families on the page (their ids, once each, sorted). */
+export function familyIds(rows: readonly SupplyRow[]): string[] {
+  return [...new Set(rows.filter((r) => r.kind === 'parent').map((r) => r.productId))].sort()
+}
+
+/** Every product id whose full status the page needs: the rows' own products and each read family's worst size. */
+export function neededIds(rows: readonly SupplyRow[], families: SupplyReadState['families']): string[] {
   const ids = new Set<string>()
   for (const r of rows) {
     if (r.kind !== 'parent') ids.add(r.productId)
-    else for (const m of members[r.productId] ?? []) ids.add(m.productId)
+    else {
+      const worst = families[r.productId]?.worst
+      if (worst) ids.add(worst.productId)
+    }
   }
   return [...ids].sort()
 }
 
-/** The families on the page whose sizes are not read yet. */
-export function unreadFamilies(rows: readonly SupplyRow[], members: SupplyReadState['members']): string[] {
-  return [...new Set(rows.filter((r) => r.kind === 'parent' && members[r.productId] == null).map((r) => r.productId))]
-}
-
 // ── The filter on the page ──────────────────────────────────────────────────────────────────────────────────────────
-
-function rowStatuses(row: SupplyRow, read: SupplyReadState): SupplyStatus[] {
-  if (row.kind !== 'parent') {
-    const s = read.statuses.get(row.productId)
-    return s ? [s] : []
-  }
-  return (read.members[row.productId] ?? []).flatMap((m) => {
-    const s = read.statuses.get(m.productId)
-    return s ? [s] : []
-  })
-}
 
 const matches = (s: SupplyStatus, f: SupplyFilter) =>
   (!f.levels.length || f.levels.includes(s.level)) && (!f.where || s.where.which === f.where)
 
+/** A family matches when one of its sizes is at a picked level (its counts); Where is judged on its worst size. */
+function familyMatches(family: SupplyFamily | null | undefined, read: SupplyReadState, f: SupplyFilter): boolean {
+  if (!family?.worst) return false
+  if (f.levels.length && !f.levels.some((l) => (family.counts[l] ?? 0) > 0)) return false
+  if (!f.where) return true
+  const worst = read.statuses.get(family.worst.productId)
+  return worst?.where.which === f.where
+}
+
 /**
- * The rows that match: a size or a product by its own status; a family when one of its sizes matches. A row with no
- * status matches no filter. No filter: every row, as given.
+ * The rows that match: a size or a product by its own status; a family when one of its sizes is at a picked level. A
+ * row with no status matches no filter. No filter: every row, as given.
  */
 export function filterSupplyRows<R extends SupplyRow>(rows: R[], f: SupplyFilter, read: SupplyReadState): R[] {
   if (!supplyFiltersOn(f)) return rows
-  return rows.filter((r) => rowStatuses(r, read).some((s) => matches(s, f)))
+  return rows.filter((r) => {
+    if (r.kind === 'parent') return familyMatches(read.families[r.productId], read, f)
+    const s = read.statuses.get(r.productId)
+    return s ? matches(s, f) : false
+  })
 }
 
 /** Under the grid while the filter is on: the Stock list read cannot filter by supply status yet. */

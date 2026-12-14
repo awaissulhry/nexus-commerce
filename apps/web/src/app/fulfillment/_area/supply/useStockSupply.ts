@@ -5,7 +5,7 @@
  *
  *   the rows' statuses     GET /api/fulfillment/supply?ids=… (the visible products and every family's sizes, ≤ 200 a read)
  *   the ladder counts      GET /api/fulfillment/supply?pageSize=1 (every judged SKU; the Where filter applies)
- *   a family's sizes       GET /api/stock/products?parentId=… once per family (a family shows its WORST size)
+ *   the families          GET /api/fulfillment/supply?parentIds=… (≤ 200 a read; a family shows its WORST size)
  *
  * Fresh: the rows' statuses are read again with the page's own stock read (`stamp`: its poll, its invalidation events,
  * Refresh), the counts on the same events and every minute, and both on `supply.status_changed` from the inbound event
@@ -23,10 +23,10 @@ import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import {
-  PAGE_ONLY_NOTE, SUPPLY_EVENT, deskCount, familyUrl, filterFromValues, filterSupplyRows, filterValues,
-  idChunks, neededIds, parseSupplyFilter, rowSupplyView, sizeName, supplyCountsUrl, supplyDimensionOptions, supplyFiltersOn,
-  supplyIdsUrl, toggleLevel, unreadFamilies, withSupplyFilter,
-  type FamilyMember, type StockSupplyView, type SupplyFilter, type SupplyListAnswer, type SupplyReadState, type SupplyRow,
+  PAGE_ONLY_NOTE, SUPPLY_EVENT, deskCount, familiesUrl, familyIds, filterFromValues, filterSupplyRows, filterValues,
+  idChunks, neededIds, parseSupplyFilter, rowSupplyView, supplyCountsUrl, supplyDimensionOptions, supplyFiltersOn,
+  supplyIdsUrl, toggleLevel, withSupplyFilter,
+  type StockSupplyView, type SupplyFamily, type SupplyFilter, type SupplyListAnswer, type SupplyReadState, type SupplyRow,
 } from './stockSupplyModel'
 
 /** The cells' store: they redraw on its version, never the grid. */
@@ -37,7 +37,7 @@ export interface SupplyStore {
 }
 
 function createStore(): SupplyStore & { set: (read: SupplyReadState) => void } {
-  let read: SupplyReadState = { statuses: new Map(), members: {}, loading: true, failed: false }
+  let read: SupplyReadState = { statuses: new Map(), families: {}, loading: true, failed: false }
   let v = 0
   const fns = new Set<() => void>()
   return {
@@ -47,8 +47,6 @@ function createStore(): SupplyStore & { set: (read: SupplyReadState) => void } {
     set: (next) => { read = next; v += 1; for (const fn of fns) fn() },
   }
 }
-
-const FAMILY_READS_AT_ONCE = 4
 
 async function readJson<T>(path: string, signal?: AbortSignal): Promise<T | null> {
   try {
@@ -123,45 +121,40 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
   const countsRead = usePolledList<SupplyListAnswer>({ url: enabled ? supplyCountsUrl(filter.where) : null, intervalMs: 60_000, invalidationTypes })
   const counts = countsRead.data?.counts ?? null
 
-  // ── A family's sizes, once per family ──
-  const [members, setMembers] = useState<Record<string, readonly FamilyMember[] | null>>({})
-  const membersRef = useRef(members)
-  membersRef.current = members
-  const asked = useRef(new Set<string>())
-  const alive = useRef(true)
-  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const [tick, setTick] = useState(0)
+  const refetchCounts = countsRead.refetch
+  const refresh = useCallback(() => { setTick((t) => t + 1); refetchCounts() }, [refetchCounts])
+
+  // ── The families, each judged by its worst size: one parentIds= read per 200 families (FB-3b) ──
+  const [families, setFamilies] = useState<Record<string, SupplyFamily | null>>({})
+  const parentsKey = useMemo(() => familyIds(rows).join(','), [rows])
   useEffect(() => {
     if (!enabled) return
-    const todo = unreadFamilies(rows, membersRef.current).filter((id) => !asked.current.has(id))
-    if (!todo.length) return
-    for (const id of todo) asked.current.add(id)
-    const skus = new Map(rows.filter((r) => r.kind === 'parent').map((r) => [r.productId, r.sku]))
-    const queue = [...todo]
-    const work = async () => {
-      for (let id = queue.shift(); id; id = queue.shift()) {
-        const answer = await readJson<{ items?: Array<{ id: string; sku: string; isParent?: boolean }> }>(familyUrl(id))
-        if (!alive.current) return
-        const parentSku = skus.get(id) ?? null
-        const list = answer && Array.isArray(answer.items)
-          ? answer.items.filter((c) => !c.isParent).map((c) => ({ productId: c.id, sku: c.sku, size: sizeName(c.sku, parentSku) }))
-          : null
-        // A failed read is asked again with the next page read.
-        if (list === null) asked.current.delete(id)
-        setMembers((m) => ({ ...m, [id]: list }))
-      }
-    }
-    for (let i = 0; i < Math.min(FAMILY_READS_AT_ONCE, queue.length); i++) void work()
-  }, [enabled, rows, stamp])
+    const chunks = idChunks(parentsKey ? parentsKey.split(',') : [])
+    if (!chunks.length) return
+    const ac = new AbortController()
+    void Promise.all(chunks.map((c) => readJson<SupplyListAnswer>(familiesUrl(c), ac.signal))).then((answers) => {
+      if (ac.signal.aborted) return
+      setFamilies((prev) => {
+        const next = { ...prev }
+        chunks.forEach((c, i) => {
+          const list = answers[i]?.families
+          if (Array.isArray(list)) for (const f of list) next[f.parentId] = f
+          // A failed read keeps the last good answer; with none, the family says "not read".
+          else for (const id of c) if (next[id] === undefined) next[id] = null
+        })
+        return next
+      })
+    })
+    return () => ac.abort()
+  }, [enabled, parentsKey, stamp, tick])
 
-  // ── The statuses of the page (batched) ──
-  const ids = useMemo(() => neededIds(rows, members), [rows, members])
+  // ── The statuses of the page (batched): the rows' products and each family's worst size ──
+  const ids = useMemo(() => neededIds(rows, families), [rows, families])
   const idsKey = ids.join(',')
   const [statuses, setStatuses] = useState<ReadonlyMap<string, SupplyStatus>>(new Map())
   const [reading, setReading] = useState(true)
   const [failed, setFailed] = useState(false)
-  const [tick, setTick] = useState(0)
-  const refetchCounts = countsRead.refetch
-  const refresh = useCallback(() => { setTick((t) => t + 1); refetchCounts() }, [refetchCounts])
   useEffect(() => {
     if (!enabled) return
     const chunks = idChunks(idsKey ? idsKey.split(',') : [])
@@ -191,10 +184,12 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
   // ── The cells' store ──
   const [store] = useState(createStore)
   useEffect(() => {
-    store.set({ statuses, members, loading: reading && statuses.size === 0, failed: failed && statuses.size === 0 })
-  }, [store, statuses, members, reading, failed])
+    store.set({ statuses, families, loading: reading && statuses.size === 0, failed: failed && statuses.size === 0 })
+  }, [store, statuses, families, reading, failed])
 
-  const read = useMemo<SupplyReadState>(() => ({ statuses, members, loading: reading, failed }), [statuses, members, reading, failed])
+  const read = useMemo<SupplyReadState>(() => ({ statuses, families, loading: reading, failed }), [statuses, families, reading, failed])
+  // TODO(NEED K: `ids=` on GET /api/stock/products): then the filter reads GET /api/fulfillment/supply?idsOnly=1 with
+  // level= / where= and hands the ids to the Stock list read, and PAGE_ONLY_NOTE goes. Until then it narrows this page.
   const shown = useMemo(() => filterSupplyRows(rows, filter, read), [rows, filter, read])
   const on = supplyFiltersOn(filter)
 

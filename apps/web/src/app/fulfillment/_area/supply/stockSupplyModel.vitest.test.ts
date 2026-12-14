@@ -3,12 +3,12 @@
  * Status chip, a row's cell (a family = its worst size), the filter on the page and the desk chip's number.
  */
 import { describe, expect, it } from 'vitest'
-import type { SupplyLevel, SupplyStatus, SupplyWhich } from '@nexus/shared/supply-status'
+import { familyWorst, type SupplyLevel, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
 import {
-  NEUTRAL, deskCount, familyUrl, familyWorst, filterFromValues, filterSupplyRows, filterValues, idChunks, ladderSummary,
+  NEUTRAL, deskCount, familiesUrl, familyIds, filterFromValues, filterSupplyRows, filterValues, idChunks, ladderSummary,
   neededIds, parseSupplyFilter, rowSupplyView, sizeName, supplyCountsUrl, supplyDimensionOptions, supplyFiltersOn,
-  supplyIdsUrl, toggleLevel, unreadFamilies, withSupplyFilter, withoutSupplyFilter,
-  type FamilyMember, type SupplyReadState, type SupplyRow,
+  supplyIdsUrl, toggleLevel, withSupplyFilter, withoutSupplyFilter,
+  type SupplyFamily, type SupplyReadState, type SupplyRow,
 } from './stockSupplyModel'
 
 function status(productId: string, level: SupplyLevel, opts: { which?: SupplyWhich; own?: number | null; words?: string; sku?: string } = {}): SupplyStatus {
@@ -31,11 +31,14 @@ const row = (productId: string, kind: SupplyRow['kind'] = 'single', extra: Parti
   id: `${productId}:L1`, kind, productId, sku: productId.toUpperCase(), sizes: kind === 'parent' ? 5 : 0, shared: null, tags: [], ...extra,
 })
 
-const read = (statuses: SupplyStatus[], members: SupplyReadState['members'] = {}, flags: Partial<SupplyReadState> = {}): SupplyReadState => ({
-  statuses: new Map(statuses.map((s) => [s.productId, s])), members, loading: false, failed: false, ...flags,
+const read = (statuses: SupplyStatus[], families: SupplyReadState['families'] = {}, flags: Partial<SupplyReadState> = {}): SupplyReadState => ({
+  statuses: new Map(statuses.map((s) => [s.productId, s])), families, loading: false, failed: false, ...flags,
 })
 
-const jacket: FamilyMember[] = ['S', 'M', 'L', 'XL', 'XXL'].map((size) => ({ productId: `j-${size}`, sku: `GALE-JKT-BLK-${size}`, size }))
+/** The GALE jacket's sizes; the family as the server judges it (shared familyWorst, FB-3b). */
+const size = (s: string, level: SupplyLevel, opts: Parameters<typeof status>[2] = {}) => status(`j-${s}`, level, { sku: `GALE-JKT-BLK-${s}`, ...opts })
+const family = (parentId: string, sizes: SupplyStatus[]): SupplyFamily => ({ parentId, ...familyWorst(sizes) })
+const fam = (kind: SupplyRow['kind'] = 'parent') => row('fam', kind, { sku: 'GALE-JKT-BLK' })
 
 describe('the reads', () => {
   it('batches the ids, once each, sorted, at most 200 a read', () => {
@@ -44,19 +47,18 @@ describe('the reads', () => {
     expect(chunks.map((c) => c.length)).toEqual([200, 200, 50])
     expect(chunks[0][0]).toBe('p000')
   })
-  it('asks the supply list by ids, the counts with the Where filter only, and a family by its parent', () => {
+  it('asks the supply list by ids, the counts with the Where filter only, and the families in one parentIds= read', () => {
     expect(supplyIdsUrl(['a', 'b c'])).toBe('/api/fulfillment/supply?ids=a,b%20c&pageSize=2')
     expect(supplyCountsUrl(null)).toBe('/api/fulfillment/supply?pageSize=1')
     expect(supplyCountsUrl('FBA')).toBe('/api/fulfillment/supply?pageSize=1&where=FBA')
-    expect(familyUrl('fam 1')).toBe('/api/stock/products?parentId=fam%201&pageSize=200')
+    expect(familiesUrl(['fam 1', 'fam2'])).toBe('/api/fulfillment/supply?parentIds=fam%201,fam2&pageSize=1')
   })
-  it('needs the rows’ own products and every read family’s sizes; a family not read is asked once', () => {
-    const rows = [row('fam', 'parent'), row('j-M', 'child'), row('solo')]
-    expect(unreadFamilies(rows, {})).toEqual(['fam'])
-    expect(unreadFamilies(rows, { fam: jacket })).toEqual([])
-    expect(unreadFamilies(rows, { fam: null })).toEqual(['fam'])
+  it('asks for the page’s families once each; needs the rows’ own products and each read family’s worst size', () => {
+    const rows = [fam(), row('j-M', 'child'), row('solo'), fam()]
+    expect(familyIds(rows)).toEqual(['fam'])
     expect(neededIds(rows, {})).toEqual(['j-M', 'solo'])
-    expect(neededIds(rows, { fam: jacket })).toEqual(['j-L', 'j-M', 'j-S', 'j-XL', 'j-XXL', 'solo'])
+    expect(neededIds(rows, { fam: family('fam', [size('S', 'OK'), size('L', 'OUT')]) })).toEqual(['j-L', 'j-M', 'solo'])
+    expect(neededIds(rows, { fam: null })).toEqual(['j-M', 'solo'])
   })
 })
 
@@ -105,27 +107,24 @@ describe('a row’s cell', () => {
       .toEqual({ kind: 'neutral', word: 'Shared', cover: '27 from the pool', note: 'not ours to reorder' })
   })
   it('a family shows its worst size and says which ("worst M · own 9 d")', () => {
-    const fam = row('fam', 'parent')
-    const view = rowSupplyView(fam, read([status('j-S', 'OK', { own: 40 }), status('j-M', 'LOW', { own: 9 }), status('j-L', 'LOW', { own: 19 })], { fam: jacket }))
+    const sizes = [size('S', 'OK', { own: 40 }), size('M', 'LOW', { own: 9 }), size('L', 'LOW', { own: 19 })]
+    const view = rowSupplyView(fam(), read(sizes, { fam: family('fam', sizes) }))
     expect(view).toMatchObject({ kind: 'status', cover: 'worst M · own 9 d' })
     expect(view.kind === 'status' && view.status.productId).toBe('j-M')
   })
-  it('a family with two or more sizes out says how many, and names the size the next step is for', () => {
-    const fam = row('fam', 'parent')
-    const view = rowSupplyView(fam, read([status('j-M', 'OUT', { words: 'PO-2662 · 18 Dec' }), status('j-XXL', 'OUT', { words: 'PO-2655 5 d late' }), status('j-S', 'LOW')], { fam: jacket }))
+  it('a family with two or more sizes out says how many of its sizes, and names the size the next step is for', () => {
+    const sizes = [size('M', 'OUT', { words: 'PO-2662 · 18 Dec' }), size('XXL', 'OUT', { words: 'PO-2655 5 d late', own: 1 }), size('S', 'LOW')]
+    // Only 3 of the 5 sizes are judged: the row's 5 sizes win.
+    const view = rowSupplyView(fam(), read(sizes, { fam: family('fam', sizes) }))
     expect(view).toMatchObject({ kind: 'status', cover: '2 of 5 sizes out', nextWords: 'M: PO-2662 · 18 Dec' })
   })
-  it('a family whose sizes are not read yet is loading; a failed read or no judged size is neutral', () => {
-    const fam = row('fam', 'parent')
-    expect(rowSupplyView(fam, read([]))).toEqual({ kind: 'loading' })
-    expect(rowSupplyView(fam, read([], { fam: null }))).toEqual({ kind: 'neutral', ...NEUTRAL.familyUnread })
-    expect(rowSupplyView(fam, read([], { fam: jacket }))).toEqual({ kind: 'neutral', ...NEUTRAL.noSizes })
-  })
-  it('the worst size: worst level, then the shortest cover, then the SKU', () => {
-    const w = familyWorst(jacket, new Map([status('j-S', 'CRITICAL', { own: 3 }), status('j-L', 'CRITICAL', { own: 2 }), status('j-M', 'OVER', { own: 300 })].map((s) => [s.productId, s])))
-    expect(w?.member.size).toBe('L')
-    expect(w?.judged).toBe(3)
-    expect(familyWorst(jacket, new Map())).toBeNull()
+  it('a family not read yet, or whose worst size is still being read, is loading; a failed read or no judged size is neutral', () => {
+    expect(rowSupplyView(fam(), read([]))).toEqual({ kind: 'loading' })
+    const judged = family('fam', [size('M', 'LOW')])
+    expect(rowSupplyView(fam(), read([], { fam: judged }))).toEqual({ kind: 'loading' })
+    expect(rowSupplyView(fam(), read([], { fam: judged }, { failed: true }))).toEqual({ kind: 'neutral', ...NEUTRAL.notRead })
+    expect(rowSupplyView(fam(), read([], { fam: null }))).toEqual({ kind: 'neutral', ...NEUTRAL.familyUnread })
+    expect(rowSupplyView(fam(), read([], { fam: family('fam', []) }))).toEqual({ kind: 'neutral', ...NEUTRAL.noSizes })
   })
   it('names a size by its SKU under the family, else its own SKU', () => {
     expect(sizeName('GALE-JKT-BLK-M', 'GALE-JKT-BLK')).toBe('M')
@@ -134,15 +133,19 @@ describe('a row’s cell', () => {
 })
 
 describe('the filter on the page', () => {
-  const rows = [row('fam', 'parent'), row('j-M', 'child'), row('solo'), row('none')]
-  const state = read([status('j-M', 'LOW'), status('j-S', 'OUT', { which: 'BOTH' }), status('solo', 'OK')], { fam: jacket })
+  const sizes = [size('M', 'LOW'), size('S', 'OUT', { which: 'BOTH' })]
+  const rows = [fam(), row('j-M', 'child'), row('solo'), row('none')]
+  const state = read([...sizes, status('solo', 'OK')], { fam: family('fam', sizes) })
   it('keeps every row when off', () => {
     expect(filterSupplyRows(rows, { levels: [], where: null }, state)).toBe(rows)
   })
-  it('keeps a family when one size matches, a size or product by its own status; no status never matches', () => {
+  it('keeps a family when one of its sizes is at a picked level, a size or product by its own status; no status never matches', () => {
     expect(filterSupplyRows(rows, { levels: ['LOW'], where: null }, state).map((r) => r.productId)).toEqual(['fam', 'j-M'])
     expect(filterSupplyRows(rows, { levels: ['OK'], where: null }, state).map((r) => r.productId)).toEqual(['solo'])
+  })
+  it('judges Where on a family’s worst size', () => {
     expect(filterSupplyRows(rows, { levels: [], where: 'BOTH' }, state).map((r) => r.productId)).toEqual(['fam'])
+    expect(filterSupplyRows(rows, { levels: [], where: 'OWN' }, state).map((r) => r.productId)).toEqual(['j-M', 'solo'])
   })
 })
 
