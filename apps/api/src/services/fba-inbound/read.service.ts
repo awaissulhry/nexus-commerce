@@ -9,13 +9,14 @@
  */
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanStatusCounts, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay, unitWeightKg,
-  type FbaAmazonProblem, type FbaChoiceRequest, type FbaMixedBox, type FbaPlanLineView, type FbaPlanListAnswer, type FbaPlanListView,
+  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanCosts, fbaPlanStatusCounts, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay, unitWeightKg,
+  type FbaAmazonProblem, type FbaChoiceRequest, type FbaMixedBox, type FbaPackingSnapshot, type FbaPlanLineView, type FbaPlanListAnswer, type FbaPlanListView,
   type FbaPlanOptions, type FbaPlanStepEntry, type FbaPlanView, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
   type FbaShipmentView,
 } from '@nexus/shared/fba-send'
 import { isCaseSize, type CaseCount } from '@nexus/shared/stock-cases'
 import prisma from '../../db.js'
+import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { FbaSendError, type FbaPlansQuery } from './contract.js'
 
 type Db = Prisma.TransactionClient | typeof prisma
@@ -27,13 +28,13 @@ export const FBA_PLAN_PAGE = { default: 25, max: 100 } as const
 
 export const PLAN_VIEW_SELECT = {
   id: true, name: true, status: true, currentStep: true, source: true, planId: true, marketplaceId: true, sourceLocationId: true,
-  readyToShipOn: true, mixedBox: true, options: true, choice: true, steps: true, lastError: true, nextCheckAt: true,
+  readyToShipOn: true, mixedBox: true, packing: true, options: true, choice: true, steps: true, lastError: true, nextCheckAt: true,
   createdAt: true, createdBy: true, confirmedAt: true, confirmedBy: true, cancelledAt: true, updatedAt: true,
   lines: {
     select: {
       productId: true, msku: true, quantity: true, caseCounts: true, looseUnits: true, prepOwner: true,
       labelOwner: true, shippedQuantity: true, reservationId: true, createdAt: true,
-      product: { select: { sku: true, weightValue: true, weightUnit: true, costPrice: true } },
+      product: { select: { sku: true, fnsku: true, weightValue: true, weightUnit: true, costPrice: true } },
     },
     orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
   },
@@ -93,13 +94,15 @@ function failedProblems(steps: FbaPlanStepEntry[]): FbaAmazonProblem[] {
   return []
 }
 
-/** Full views for these plan rows, in their order: one query each for locations, markets and shipments. */
+/** Full views for these plan rows, in their order: one query each for locations, markets, shipments and the lines'
+ *  holds, and two for the lines' photos (`lineProducts`). */
 export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Date()): Promise<FbaPlanView[]> {
   const known = rows.filter((row) => row.source !== null && isFbaPlanStatus(row.status))
   if (known.length === 0) return []
   const locationIds = [...new Set(known.map((row) => row.sourceLocationId).filter((id): id is string => !!id))]
   const marketplaceIds = [...new Set(known.map((row) => row.marketplaceId).filter((id): id is string => !!id))]
-  const [locations, markets, shipments] = await Promise.all([
+  const reservationIds = [...new Set(known.flatMap((row) => row.lines.map((line) => line.reservationId)).filter((id): id is string => !!id))]
+  const [locations, markets, shipments, holds, products] = await Promise.all([
     db.stockLocation.findMany({ where: { id: { in: locationIds } }, select: { id: true, code: true, name: true } }),
     db.marketplace.findMany({ where: { channel: 'AMAZON', marketplaceId: { in: marketplaceIds } }, select: { code: true, marketplaceId: true } }),
     db.fBAShipment.findMany({
@@ -110,7 +113,14 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
+    // ov2 B4 — the hold timer: the lines' FBA_SEND holds still standing (not released, not consumed).
+    reservationIds.length === 0 ? Promise.resolve([]) : db.stockReservation.findMany({
+      where: { id: { in: reservationIds }, releasedAt: null, consumedAt: null },
+      select: { id: true, expiresAt: true },
+    }),
+    lineProducts(known.flatMap((row) => row.lines.map((line) => line.productId)), db),
   ])
+  const holdEndOf = new Map(holds.map((hold) => [hold.id, hold.expiresAt]))
   const locationOf = new Map(locations.map((location) => [location.id, location]))
   const marketOf = new Map(markets.map((market) => [market.marketplaceId, market.code]))
   const nowIso = now.toISOString()
@@ -144,7 +154,11 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       labelOwner: line.labelOwner,
       shippedQuantity: line.shippedQuantity,
       held: line.reservationId !== null,
+      fnsku: line.product.fnsku ?? null,
+      imageUrl: productOf(products, line.productId).thumbnailUrl,
     }))
+    const holdEnds = row.lines.map((line) => (line.reservationId ? holdEndOf.get(line.reservationId) : undefined)).filter((at): at is Date => !!at)
+    const units = lines.reduce((sum, line) => sum + line.quantity, 0)
     const status = row.status as FbaPlanView['status']
     return {
       id: row.id,
@@ -159,9 +173,18 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       readyToShipOn: day(row.readyToShipOn),
       mixedBox: object<FbaMixedBox>(row.mixedBox),
       skus: lines.length,
-      units: lines.reduce((sum, line) => sum + line.quantity, 0),
+      units,
       shippedUnits: lines.reduce((sum, line) => sum + line.shippedQuantity, 0),
       ...planLineTotals(row.lines),
+      costs: fbaPlanCosts({
+        units,
+        packing: object<FbaPackingSnapshot>(row.packing),
+        options,
+        choice: object<FbaChoiceRequest>(row.choice),
+        confirmed: row.confirmedAt !== null,
+        shipments: shipmentViews.map((shipment) => ({ amazonShipmentId: shipment.amazonShipmentId, transport: shipment.transport })),
+      }),
+      holdEndsAt: holdEnds.length > 0 ? new Date(Math.min(...holdEnds.map((at) => at.getTime()))).toISOString() : null,
       lines,
       steps,
       options,

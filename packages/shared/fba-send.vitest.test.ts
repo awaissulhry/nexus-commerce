@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  fbaPlanCosts,
+  type FbaPlacementOption,
+  type FbaPlanCostsInput,
   FBA_CANCELLABLE_STATUSES, FBA_CLAIMABLE_STATUSES, FBA_CLOSED_STATUSES, FBA_JOB_STATUSES, FBA_PERSON_STATUSES,
   FBA_AMAZON_STATUSES, FBA_PLAN_STATUSES, FBA_PLAN_STEPS, FBA_SEND_COPY, FBA_STEP_STATUS, MIXED_BOX_DEFAULT, MIXED_BOX_FILL,
   addressMissing, effectiveOwners, fbaAmazonPlanName, fbaInboundShown, fbaPlanCan, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanUnderWay, isFbaPlanStatus, lengthCm, lineCases, lineUnits,
@@ -497,5 +500,87 @@ describe('fbaPlanStatusCounts — Outbound v2 visual pass (B2)', () => {
     expect(Object.values(statusCounts).reduce((a, b) => a + b, 0)).toBe(7)
     expect(needsYou).toBe(3)
     expect(fbaPlanStatusCounts([]).needsYou).toBe(0)
+  })
+})
+
+describe('fbaPlanCosts — ov2 B4 plan cost block', () => {
+  const eur = (amount: number) => ({ amount, currency: 'EUR' })
+  const fee = (amount: number, type = 'FEE') => ({ type, target: null, description: null, value: eur(amount) })
+  const transport = (id: string, shipmentId: string, cost: number | null) => ({
+    transportationOptionId: id, shipmentId, carrierName: null, carrierCode: null, shippingMode: 'GROUND_SMALL_PARCEL',
+    shippingSolution: cost === null ? 'USE_YOUR_OWN_CARRIER' : 'AMAZON_PARTNERED_CARRIER',
+    quote: cost === null ? null : { cost: eur(cost), expiresAt: null, voidableUntil: null }, preconditions: [],
+  })
+  const shipment = (shipmentId: string, ...t: ReturnType<typeof transport>[]) => ({ shipmentId, destinationFc: null, destinationTown: null, transport: t, deliveryWindows: [] })
+  const option = (id: string, fees: number[], discounts: number[], shipments: ReturnType<typeof shipment>[]): FbaPlacementOption => ({
+    placementOptionId: id, status: 'OFFERED', expiresAt: '2026-12-15T10:00:00.000Z', fees: fees.map((f) => fee(f)), discounts: discounts.map((d) => fee(d, 'DISCOUNT')), shipments,
+  })
+  // A: 1 shipment, fees 30.10, carrier min(40, 55.55) = 40 → 70.10 (+ packing 4.90 = 75.00)
+  // B: 2 shipments, fees 0 − discount 5, carrier 20 + 25 = 45 → 40 (+ 4.90 = 44.90)
+  const A = option('A', [30.1], [], [shipment('shA', transport('tA1', 'shA', 55.55), transport('tA2', 'shA', 40))])
+  const B = option('B', [0], [5], [shipment('shB1', transport('tB1', 'shB1', 20)), shipment('shB2', transport('tB2', 'shB2', 25))])
+  const base = (over: Partial<FbaPlanCostsInput> = {}): FbaPlanCostsInput => ({
+    units: 100,
+    packing: { fees: [fee(6.4), fee(1.5, 'DISCOUNT')] },
+    options: { readAt: '2026-12-14T10:00:00.000Z', expiresAt: '2026-12-15T10:00:00.000Z', placements: [A, B] },
+    choice: null, confirmed: false, shipments: [], ...over,
+  })
+
+  it('per option: packing + fees − discounts + the cheapest quote per shipment; € per unit; badges', () => {
+    const c = fbaPlanCosts(base())
+    expect(c).toMatchObject({ currency: 'EUR', mixedCurrency: false, basis: 'NONE', packing: 4.9, total: null, perUnit: null, units: 100 })
+    expect(c.options).toEqual([
+      { placementOptionId: 'A', shipments: 1, placementFees: 30.1, placementDiscounts: 0, carrierCheapest: 40, total: 75, perUnit: 0.75,
+        ownCarrierShipments: 0, expiresAt: '2026-12-15T10:00:00.000Z', cheapest: false, fewestShipments: true },
+      { placementOptionId: 'B', shipments: 2, placementFees: 0, placementDiscounts: 5, carrierCheapest: 45, total: 44.9, perUnit: 0.45,
+        ownCarrierShipments: 0, expiresAt: '2026-12-15T10:00:00.000Z', cheapest: true, fewestShipments: false },
+    ])
+  })
+
+  it('a lone option or a tie gets no badge', () => {
+    expect(fbaPlanCosts(base({ options: { readAt: '', expiresAt: null, placements: [A] } })).options[0]).toMatchObject({ cheapest: false, fewestShipments: false })
+    const twin = { ...A, placementOptionId: 'A2' }
+    expect(fbaPlanCosts(base({ options: { readAt: '', expiresAt: null, placements: [A, twin] } })).options.map((o) => [o.cheapest, o.fewestShipments])).toEqual([[false, false], [false, false]])
+  })
+
+  it('a shipment with no quote = own carrier: counted 0 and flagged', () => {
+    const own = option('C', [10], [], [shipment('shC', transport('tC', 'shC', null))])
+    const c = fbaPlanCosts(base({ packing: null, options: { readAt: '', expiresAt: null, placements: [own] }, choice: { placementOptionId: 'C', shipments: [{ shipmentId: 'shC', transportationOptionId: 'tC', deliveryWindowOptionId: 'w' }] } }))
+    expect(c.options[0]).toMatchObject({ carrierCheapest: 0, total: 10, ownCarrierShipments: 1 })
+    expect(c).toMatchObject({ basis: 'CHOICE', packing: null, carrier: 0, total: 10, perUnit: 0.1, ownCarrier: true })
+  })
+
+  it('CHOICE: the chosen option and the chosen quotes (not the cheapest)', () => {
+    const c = fbaPlanCosts(base({ choice: { placementOptionId: 'A', shipments: [{ shipmentId: 'shA', transportationOptionId: 'tA1', deliveryWindowOptionId: null }] } }))
+    expect(c).toMatchObject({ basis: 'CHOICE', packing: 4.9, placementFees: 30.1, placementDiscounts: 0, carrier: 55.55, total: 90.55, perUnit: 0.91, ownCarrier: false })
+  })
+
+  it('CONFIRMED: the carrier is the confirmed shipments\' quote; a shipment without a confirmed transport falls back to the chosen quote', () => {
+    const choice = { placementOptionId: 'B', shipments: [
+      { shipmentId: 'shB1', transportationOptionId: 'tB1', deliveryWindowOptionId: null },
+      { shipmentId: 'shB2', transportationOptionId: 'tB2', deliveryWindowOptionId: null },
+    ] }
+    const confirmedTransport = { transportationOptionId: 'tB1', carrierName: 'UPS', carrierCode: 'UPSN', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', deliveryWindow: null, quote: eur(21.37) }
+    const c = fbaPlanCosts(base({ choice, confirmed: true, shipments: [{ amazonShipmentId: 'shB1', transport: confirmedTransport }, { amazonShipmentId: 'shB2', transport: null }] }))
+    // 4.90 + 0 − 5 + 21.37 + 25 = 46.27
+    expect(c).toMatchObject({ basis: 'CONFIRMED', carrier: 46.37, total: 46.27, perUnit: 0.46 })
+  })
+
+  it('mixed currencies are never summed: every amount null, mixedCurrency true', () => {
+    const gbp = option('G', [], [], [shipment('shG', { ...transport('tG', 'shG', 12), quote: { cost: { amount: 12, currency: 'GBP' }, expiresAt: null, voidableUntil: null } })])
+    const c = fbaPlanCosts(base({ options: { readAt: '', expiresAt: null, placements: [A, gbp] }, choice: { placementOptionId: 'A', shipments: [{ shipmentId: 'shA', transportationOptionId: 'tA2', deliveryWindowOptionId: null }] } }))
+    expect(c).toMatchObject({ currency: null, mixedCurrency: true, basis: 'CHOICE', packing: null, placementFees: null, carrier: null, total: null, perUnit: null })
+    expect(c.options.every((o) => o.total === null && o.perUnit === null && !o.cheapest)).toBe(true)
+    expect(c.options.map((o) => o.fewestShipments)).toEqual([false, false])
+  })
+
+  it('no options, no pick, no packing: nothing to show, nulls not zeros', () => {
+    expect(fbaPlanCosts({ units: 0, packing: null, options: null, choice: null, confirmed: false, shipments: [] }))
+      .toEqual({ currency: null, mixedCurrency: false, basis: 'NONE', packing: null, placementFees: null, placementDiscounts: null, carrier: null, total: null, units: 0, perUnit: null, ownCarrier: false, options: [] })
+  })
+
+  it('sums in cents (0.1 + 0.2 is 0.3)', () => {
+    const c = fbaPlanCosts(base({ packing: null, options: { readAt: '', expiresAt: null, placements: [option('X', [0.1, 0.2], [], [])] } }))
+    expect(c.options[0].total).toBe(0.3)
   })
 })
