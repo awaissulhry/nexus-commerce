@@ -16,8 +16,8 @@
  *  - Plans: DRAFT ×2 (one made by a person, one from an APPROVED proposal) · WAITING_FOR_CHOICE (3 placement options with
  *    fees, quotes, delivery windows, expiring in 2 d 5 h) · READY_TO_SHIP (2 shipments, 4 case + 2 mixed boxes, one at
  *    22.6 kg, quote, its hold 12 days from its end) · READY_TO_SHIP that Amazon shows shipped (amazonShippedSeenAt) ·
- *    SHIPPED (in transit, tracking sent) · AT_AMAZON (receiving 30/48 + 10/24 synced 20 min ago, one shipment closed) ·
- *    CLOSED short (46/48, one shipment cancelled at Amazon) · FAILED · HELD (Amazon writes off) · CANCELLED by a person;
+ *    SHIPPED (in transit, tracking sent) · AT_AMAZON (receiving since 6 d: 30/48 + 10/24 synced 20 min ago, one shipment
+ *    closed 2 d ago, received 5 d ago) · CLOSED short (46/48 received 18 d ago, closed 15 d ago; one shipment cancelled at Amazon) · FAILED · HELD (Amazon writes off) · CANCELLED by a person;
  *    the 3 fixture plans get their FBAShipment rows. Sent, unshipped lines hold IT-MAIN stock (FBA_SEND); the held
  *    units are ADDED to on hand (quantity and reserved both grow), so `available` — and so the Ship queue — is unchanged.
  *  - Automation: switch 'fba-send' PROPOSE; BrandSettings fba* (runs 06:30 Rome, lead ruling R-V8; at most 400 units a day); rules GALE → DE
@@ -354,7 +354,8 @@ async function plan(p: {
   }
   return pid
 }
-type Item = { sku: string; sent: number; received?: number; amazonShipped?: number | null }
+/** `receivedAt`: when Amazon counted the line (the plan's story day); a received line without one falls back to the sync time. */
+type Item = { sku: string; sent: number; received?: number; amazonShipped?: number | null; receivedAt?: Date }
 async function fbaShipment(s: {
   planRowId: string | null; confirmation: string; amazonId: string | null; name: string; fc: string; status: string; amazonStatus?: string | null; createdAt: Date
   boxes?: unknown[]; transport?: unknown; tracking?: unknown; shippedAt?: Date | null; amazonShippedSeenAt?: Date | null; receivedSyncedAt?: Date | null; items: Item[]
@@ -368,7 +369,7 @@ async function fbaShipment(s: {
   for (const it of s.items) {
     const f = FBA_SKUS.find((x) => x.sku === it.sku)
     await insert('FBAShipmentItem', { id: id('fbasitem'), shipmentId: sid, productId: P(it.sku).id, quantitySent: it.sent, quantityReceived: it.received ?? 0,
-      msku: it.sku, fnsku: f?.fnsku ?? null, quantityShippedAmazon: it.amazonShipped ?? null, receivedAt: it.received ? ago(30 * 60_000) : null })
+      msku: it.sku, fnsku: f?.fnsku ?? null, quantityShippedAmazon: it.amazonShipped ?? null, receivedAt: it.received ? (it.receivedAt ?? s.receivedSyncedAt ?? ago(30 * 60_000)) : null })
   }
   return sid
 }
@@ -478,9 +479,10 @@ const pDraft = await plan({ name: 'IT boots top-up', status: 'DRAFT', currentSte
   await fbaShipment({ planRowId: pid, confirmation: 'FBA19AA0001E', amazonId: 'shaa11', name: 'DE GALE restock 1 Dec · 1/2', fc: 'LEJ1', status: 'RECEIVING', amazonStatus: 'RECEIVING',
     createdAt: new Date(sentAt.getTime() + HOUR), shippedAt, receivedSyncedAt: ago(20 * 60_000),
     tracking: { boxes: [{ boxId: 'FBA19AA0001EU000001', trackingId: '1Z0000OV2AA01' }], sentAt: new Date(shippedAt.getTime() + 10 * 60_000).toISOString() },
-    items: [{ sku: 'GALE-JKT-BLK-S', sent: 48, received: 30, amazonShipped: 48 }, { sku: 'GALE-JKT-BLK-L', sent: 24, received: 10, amazonShipped: 24 }] })
+    // Amazon started receiving 6 days ago (3 days after the carrier took it); the L line was last counted 2 days ago.
+    items: [{ sku: 'GALE-JKT-BLK-S', sent: 48, received: 30, amazonShipped: 48, receivedAt: ago(6 * DAY) }, { sku: 'GALE-JKT-BLK-L', sent: 24, received: 10, amazonShipped: 24, receivedAt: ago(2 * DAY) }] })
   await fbaShipment({ planRowId: pid, confirmation: 'FBA19AA0002F', amazonId: 'shaa12', name: 'DE GALE restock 1 Dec · 2/2', fc: 'MUC3', status: 'CLOSED', amazonStatus: 'CLOSED',
-    createdAt: new Date(sentAt.getTime() + HOUR), shippedAt, receivedSyncedAt: ago(2 * DAY), items: [{ sku: 'MOSS-BOOT-BRN-44', sent: 36, received: 36, amazonShipped: 36 }] })
+    createdAt: new Date(sentAt.getTime() + HOUR), shippedAt, receivedSyncedAt: ago(2 * DAY), items: [{ sku: 'MOSS-BOOT-BRN-44', sent: 36, received: 36, amazonShipped: 36, receivedAt: ago(5 * DAY) }] })
 }
 
 // g. CLOSED short — one shipment closed at 46/48, the other cancelled at Amazon.
@@ -490,7 +492,7 @@ const pDraft = await plan({ name: 'IT boots top-up', status: 'DRAFT', currentSte
     steps: sentSteps(sentAt, 'LABELS'), confirmed: true, amazonIds: ['shcs11', 'shcs12'],
     lines: [{ sku: 'AIREON-VEST-YEL-L', qty: 48, cases: 4, shipped: 48 }, { sku: 'MOSS-BOOT-BRN-42', qty: 12, cases: 2, shipped: 0 }] })
   await fbaShipment({ planRowId: pid, confirmation: 'FBA19CS0001G', amazonId: 'shcs11', name: 'IT vests + boots Nov · 1/2', fc: 'MXP5', status: 'CLOSED', amazonStatus: 'CLOSED',
-    createdAt: new Date(sentAt.getTime() + HOUR), shippedAt, receivedSyncedAt: ago(15 * DAY), items: [{ sku: 'AIREON-VEST-YEL-L', sent: 48, received: 46, amazonShipped: 48 }] })
+    createdAt: new Date(sentAt.getTime() + HOUR), shippedAt, receivedSyncedAt: ago(15 * DAY), items: [{ sku: 'AIREON-VEST-YEL-L', sent: 48, received: 46, amazonShipped: 48, receivedAt: ago(18 * DAY) }] })
   await fbaShipment({ planRowId: pid, confirmation: 'FBA19CS0002H', amazonId: 'shcs12', name: 'IT vests + boots Nov · 2/2', fc: 'BLQ1', status: 'CANCELLED', amazonStatus: 'CANCELLED',
     createdAt: new Date(sentAt.getTime() + HOUR), items: [{ sku: 'MOSS-BOOT-BRN-42', sent: 12, received: 0 }] })
 }

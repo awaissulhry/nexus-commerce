@@ -59,7 +59,7 @@ export interface OutboundPipeline {
     toPack: PipelineNode
     /** Shipments PACKED (link: Shipments › Label to buy, `stage=packed`). */
     packedNoLabel: PipelineNode
-    /** Shipments LABEL_PRINTED. */
+    /** The Label printed tab: LABEL_PRINTED and not an exception (R-V7). */
     labelPrinted: PipelineNode
     /** SHIPPED + IN_TRANSIT that is not an exception (= the In transit tab; R-V7: an exception counts in Exceptions only). */
     onTheWay: PipelineNode
@@ -106,7 +106,7 @@ export async function outboundPipeline(now: Date = new Date()): Promise<Outbound
   )
 
   const [
-    toShip, queueLate, held, heldParcelsAlone, snoozed, split, parcelRows, lateRows, tabCounts, exceptionRows, delivered, tracking, trackingWaiting, scanRows,
+    toShip, queueLate, held, heldParcelsAlone, snoozed, split, parcelRows, lateRows, tabCounts, labelPrintedLate, exceptionRows, delivered, tracking, trackingWaiting, scanRows,
   ] = await Promise.all([
     shipQueueToShipCount(now),
     prisma.order.count({ where: { AND: [queueBase, notSnoozed(now), { shipByDate: { lt: now } }] } }),
@@ -122,6 +122,8 @@ export async function outboundPipeline(now: Date = new Date()): Promise<Outbound
       _count: { _all: true },
     }),
     Promise.all((['label_to_buy', 'label_printed', 'in_transit', 'delivered', 'exceptions'] as const).map((t) => prisma.shipment.count({ where: shipmentTabWhere(t, now) }))),
+    // R-V7: the Label printed node is the tab (an old label with no pickup counts in Exceptions only), late by ship-by.
+    prisma.shipment.count({ where: { AND: [shipmentTabWhere('label_printed', now), { order: { shipByDate: { lt: now } } }] } }),
     prisma.shipment.findMany({
       where: shipmentTabWhere('exceptions', now),
       select: {
@@ -171,7 +173,7 @@ export async function outboundPipeline(now: Date = new Date()): Promise<Outbound
       toPick: { count: parcels.draft + parcels.readyToPick, late: parcelsLate.draft + parcelsLate.readyToPick },
       toPack: { count: parcels.picked, late: parcelsLate.picked },
       packedNoLabel: { count: parcels.packed, late: parcelsLate.packed },
-      labelPrinted: { count: parcels.labelPrinted, late: parcelsLate.labelPrinted },
+      labelPrinted: { count: labelPrinted, late: labelPrintedLate },
       onTheWay: { count: inTransit, late: null },
       delivered: { count: delivered, late: null, since: deliveredSince.toISOString(), days: DELIVERED_DAYS },
       exceptions: { count: exceptionsTab, late: null },

@@ -35,7 +35,9 @@ describe('Outbound frame — markup', () => {
     expect(html).toContain('data-area-frame=""')
     expect(html).toContain('nds-pagehdr')
     expect(html).toContain('Fulfillment')
-    expect(html).toMatch(/<h1>Analytics<\/h1>/)
+    expect(html).toMatch(/<h1 title="Analytics">Analytics<\/h1>/)
+    // Fix batch V (F9): on a phone the pinned header is the title and one actions row (DS PageHeader phoneCompact).
+    expect(html).toContain('class="nds-pagehdr phone-compact"')
     expect(html).toContain('PAGE BODY')
     expect(html.indexOf('nds-pagehdr')).toBeLessThan(html.indexOf('PAGE BODY'))
     // No pinned column and no "Outbound" drawer button: the subheader's own toggle opens the menu.
@@ -61,16 +63,16 @@ describe('Outbound frame — markup', () => {
   })
 
   it('the Shipments page is titled Shipments; the root page, with any tab, is the Ship queue', () => {
-    expect(render('/fulfillment/outbound/shipments')).toMatch(/<h1>Shipments<\/h1>/)
-    expect(render('/fulfillment/outbound')).toMatch(/<h1>Ship queue<\/h1>/)
-    expect(render('/fulfillment/outbound', 'tab=snoozed')).toMatch(/<h1>Ship queue<\/h1>/)
+    expect(render('/fulfillment/outbound/shipments')).toMatch(/<h1 title="Shipments">Shipments<\/h1>/)
+    expect(render('/fulfillment/outbound')).toMatch(/<h1 title="Ship queue">Ship queue<\/h1>/)
+    expect(render('/fulfillment/outbound', 'tab=snoozed')).toMatch(/<h1 title="Ship queue">Ship queue<\/h1>/)
   })
 
   it('the crumbs follow the boards, in order', () => {
     // The crumb trail is the first <nav> of the page header; its links and its last (current) item, in order.
     const crumbs = (html: string) => {
       const nav = html.slice(html.indexOf('nds-pagehdr'))
-      const trail = nav.slice(0, nav.indexOf('<h1>'))
+      const trail = nav.slice(0, nav.indexOf("<h1"))
       return [...trail.matchAll(/>([^<>]+)</g)].map(m => m[1].trim()).filter(w => w && w !== '›' && w !== '/')
     }
     expect(crumbs(render('/fulfillment/outbound'))).toEqual(['Fulfillment', 'Outbound'])

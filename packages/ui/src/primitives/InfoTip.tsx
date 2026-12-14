@@ -56,7 +56,8 @@ export function InfoTip({ tip, size = 12, children, shown }: { tip: string; size
   return (
     <span
       ref={iconRef}
-      className={children ? 'h10-tipwrap' : 'info'}
+      // `nds-infotip`: the DS 2 px focus ring and, on a phone, a 44 px hit area (lead ruling R-V5); `info` stays for page sheets.
+      className={children ? 'h10-tipwrap' : 'info nds-infotip'}
       // A wrapped control is already focusable and already labelled; adding a
       // second tab stop and a second accessible name would double both.
       tabIndex={children ? undefined : 0}

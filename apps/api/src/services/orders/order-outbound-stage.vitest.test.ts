@@ -40,6 +40,23 @@ describe('outboundStage', () => {
     expect(stage({ shipments: [parcel({ status: 'RETURNED', ...sent })] })).toBe('returned')
   })
 
+  it('R-V7: a parcel on the Exceptions tab is never In transit or Label printed (the tab\'s own rule)', () => {
+    const sent = { trackingNumber: '0099', shippedAt: '2026-12-10T12:00:00Z', trackingMessageLogs: [{ channel: 'EBAY', status: 'SUCCESS' }] }
+    // In transit with a carrier exception scan, a failed upload, or a Sendcloud parcel with no scan for 72 h.
+    expect(stage({ shipments: [parcel({ status: 'IN_TRANSIT', ...sent, lastTrackingCode: 'EXCEPTION', lastTrackingAt: '2026-12-11T08:00:00Z' })] })).toBe('exceptions')
+    expect(stage({ shipments: [parcel({ status: 'SHIPPED', ...sent, trackingPushError: 'Refused' })] })).toBe('exceptions')
+    expect(stage({ shipments: [parcel({ status: 'SHIPPED', ...sent, carrierCode: 'SENDCLOUD', shippedAt: '2026-12-07T12:00:00Z' })] })).toBe('exceptions')
+    expect(stage({ shipments: [parcel({ status: 'SHIPPED', ...sent, carrierCode: 'MANUAL', shippedAt: '2026-12-07T12:00:00Z' })] })).toBe('inTransit')
+    // A label printed 48 h ago with no pickup; a fresh one stays Label printed.
+    expect(stage({ shipments: [parcel({ status: 'LABEL_PRINTED', labelPrintedAt: '2026-12-09T08:00:00Z' })] })).toBe('exceptions')
+    expect(stage({ shipments: [parcel({ status: 'LABEL_PRINTED', labelPrintedAt: '2026-12-11T08:00:00Z' })] })).toBe('labelPrinted')
+    // RETURNED keeps its own word; a delivered scan after an exception is Delivered.
+    expect(stage({ shipments: [parcel({ status: 'RETURNED', ...sent, lastTrackingCode: 'RETURNED_TO_SENDER' })] })).toBe('returned')
+    expect(stage({ shipments: [parcel({ status: 'DELIVERED', ...sent, lastTrackingCode: 'EXCEPTION' })] })).toBe('delivered')
+    // Work still to do comes first: a parcel to buy beats an exception.
+    expect(stage({ shipments: [parcel({ status: 'IN_TRANSIT', ...sent, lastTrackingCode: 'EXCEPTION' }), parcel({ status: 'PACKED' })] })).toBe('labelToBuy')
+  })
+
   it('a failed or dead upload → Tracking failed, before every other parcel state', () => {
     const failed = parcel({ status: 'SHIPPED', trackingNumber: '1', trackingMessageLogs: [{ channel: 'EBAY', status: 'DEAD_LETTER' }] })
     expect(stage({ shipments: [failed, parcel({ status: 'PACKED' })] })).toBe('trackingFailed')

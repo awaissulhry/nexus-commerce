@@ -43,7 +43,7 @@ export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
     // The Ship queue's Waiting for stock tab, as the Orders list says it (lead L6).
     'Waiting for stock',
   ],
-  danger: ['Failed', 'Stopped', 'Returned', 'Unfulfillable', 'Invalid', 'Overdue', 'Rejected by Amazon', 'Shipped, tracking failed', 'No warehouse'],
+  danger: ['Failed', 'Stopped', 'Returned', 'Exception', 'Unfulfillable', 'Invalid', 'Overdue', 'Rejected by Amazon', 'Shipped, tracking failed', 'No warehouse'],
 }
 
 const key = (word: string) => word.trim().replace(/\s+/g, ' ').toLowerCase()

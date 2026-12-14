@@ -234,6 +234,8 @@ describe('ordersListOutbound — kept from the old list until the Owner decides 
     // Label to buy also lists DRAFT / To pick / Picked parcels: "Packed" would be a guess.
     expect(at('labelToBuy')).toEqual({ word: 'Label to buy', tone: 'warning' })
     expect(at('labelPrinted')).toEqual({ word: 'Label printed', tone: 'info' })
+    // R-V7: a parcel on the Exceptions tab (the API's own rule) says so, never Shipped or Label printed.
+    expect(at('exceptions', 'SHIPPED')).toEqual({ word: 'Exception', tone: 'danger' })
     expect(at('inTransit', 'SHIPPED')).toEqual({ word: 'Shipped', tone: 'success' })
     expect(at('delivered', 'DELIVERED')).toEqual({ word: 'Delivered', tone: 'success' })
     expect(at('mcf')).toEqual({ word: 'Amazon MCF sends it', tone: 'info' })

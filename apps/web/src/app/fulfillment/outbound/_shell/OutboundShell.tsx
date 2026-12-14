@@ -100,6 +100,7 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
           title={frame?.title ?? outboundTitle(path)}
           subtitle={frame?.subtitle}
           actions={frame?.actions}
+          phoneCompact
         />
       }
       tabs={showsStrip(path) ? <PipelineStrip address={path} state={pipeline} /> : undefined}

@@ -26,6 +26,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEven
 import { AlertTriangle, ClipboardList, Inbox, RefreshCw } from 'lucide-react'
 import { usePathname as useAddressPathname } from 'next/navigation'
 import { Banner, Card, EmptyState, Thumbnail, useNarrow } from '@/design-system/components'
+import { AgeBar } from '@/design-system/components/DueCell'
 import { FloorButton, FloorFrame, FloorHeader, FloorList, FloorListRow, FloorTile, FloorTileGrid, ScanInput } from '@/design-system/floor'
 import {
   GridCard, GridLoadingOverlay, GridSheetFooter, NexusGrid, useGridShortcuts,
@@ -410,7 +411,7 @@ export default function PackHome() {
                 <FloorTile
                   label="Next to pack"
                   count={answer && !cut ? rows.length : undefined}
-                  hint={oldest !== null && rows.length > 0 ? `Oldest ${waitWords(oldest / 60)}` : undefined}
+                  hint={oldest !== null && rows.length > 0 ? <AgeBar minutes={oldest} oldestMinutes={oldest} words={waitWords(oldest / 60)} prefix="Oldest " /> : undefined}
                   tone="info"
                   heldReason={!answer ? 'Reading…' : first ? null : EMPTY_TITLE}
                   {...(first ? link(stationHref(first.id)) : {})}

@@ -9,6 +9,10 @@
  *   labelToBuy       a parcel DRAFT … PACKED: Shipments › Label to buy (shipment-read shipmentTabWhere)
  *   trackingMissing  a parcel left with a tracking number and no upload row for its channel, in the Missing tab's
  *                    window (tracking-upload-read missingWhere): Tracking to channels › Missing
+ *   exceptions       a parcel on the Exceptions tab that is not RETURNED (a carrier exception code, a failed
+ *                    upload, a label printed 48 h ago with no pickup, no carrier scan for 72 h): shipment-read
+ *                    exceptionReasonOf, the tab's own rule. Lead ruling R-V7: such a parcel is never also In transit or
+ *                    Label printed, so it comes before both.
  *   labelPrinted     Shipments › Label printed
  *   inTransit        Shipments › In transit
  *   returned         Shipments › Exceptions (RETURNED is listed there)
@@ -21,10 +25,11 @@
 import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
 import { LEFT_STATUSES, MISSING_DEFAULT_DAYS, RETRYABLE_STATUSES } from '../fulfillment/tracking-upload-read.service.js'
 import { TRACKING_UPLOAD_CHANNELS } from '../fulfillment/tracking-upload.service.js'
+import { exceptionReasonOf } from '../fulfillment/shipment-read.service.js'
 
 export type OutboundStage =
-  | 'amazon' | 'mcf' | 'trackingFailed' | 'labelToBuy' | 'trackingMissing' | 'labelPrinted' | 'inTransit' | 'returned'
-  | 'delivered' | 'shipQueue'
+  | 'amazon' | 'mcf' | 'trackingFailed' | 'labelToBuy' | 'trackingMissing' | 'exceptions' | 'labelPrinted' | 'inTransit'
+  | 'returned' | 'delivered' | 'shipQueue'
 
 /** What the reads select of an order's parcels and MCF requests for the stage. */
 export const OUTBOUND_STAGE_SELECT = {
@@ -32,6 +37,8 @@ export const OUTBOUND_STAGE_SELECT = {
     where: { deletedAt: null },
     select: {
       status: true, trackingNumber: true, shippedAt: true, createdAt: true,
+      // What exceptionReasonOf reads (the Exceptions tab's rule).
+      carrierCode: true, lastTrackingCode: true, lastTrackingAt: true, trackingPushError: true, labelPrintedAt: true,
       trackingMessageLogs: { select: { channel: true, status: true } },
     },
   },
@@ -43,6 +50,11 @@ export interface StageShipment {
   trackingNumber: string | null
   shippedAt: Date | string | null
   createdAt: Date | string
+  carrierCode?: string | null
+  lastTrackingCode?: string | null
+  lastTrackingAt?: Date | string | null
+  trackingPushError?: string | null
+  labelPrintedAt?: Date | string | null
   trackingMessageLogs: ReadonlyArray<{ channel: string; status: string }>
 }
 
@@ -71,12 +83,21 @@ export function outboundStage(o: StageOrder, now: Date = new Date()): OutboundSt
   if (uploads && has((s) => (LEFT_STATUSES as readonly string[]).includes(s.status) && !!s.trackingNumber?.trim()
     && new Date(s.shippedAt ?? s.createdAt).getTime() >= from
     && !s.trackingMessageLogs.some((l) => l.channel === o.channel))) return 'trackingMissing'
+  // A RETURNED parcel keeps its own word (it is listed in Exceptions too, below).
+  if (has((s) => s.status !== 'RETURNED' && exceptionReasonOf(exceptionRow(s), now) !== null)) return 'exceptions'
   if (has((s) => s.status === 'LABEL_PRINTED')) return 'labelPrinted'
   if (has((s) => s.status === 'SHIPPED' || s.status === 'IN_TRANSIT')) return 'inTransit'
   if (has((s) => s.status === 'RETURNED')) return 'returned'
   if (has((s) => s.status === 'DELIVERED')) return 'delivered'
   return 'shipQueue'
 }
+
+const date = (d: Date | string | null | undefined): Date | null => (d == null ? null : new Date(d))
+/** A stage parcel as shipment-read's exception row (its dates may come as strings). */
+const exceptionRow = (s: StageShipment) => ({
+  status: s.status, carrierCode: s.carrierCode ?? null, lastTrackingCode: s.lastTrackingCode ?? null, trackingPushError: s.trackingPushError ?? null,
+  lastTrackingAt: date(s.lastTrackingAt), labelPrintedAt: date(s.labelPrintedAt), shippedAt: date(s.shippedAt), createdAt: new Date(s.createdAt),
+})
 
 /**
  * Outbound v2 (lead L6, O33): on the Ship queue, which tab the order is on — the same words the queue and its order popup

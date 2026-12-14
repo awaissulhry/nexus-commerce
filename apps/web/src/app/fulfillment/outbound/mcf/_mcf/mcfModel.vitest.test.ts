@@ -3,6 +3,7 @@
  * board's words, the one cancel ask, and the notices after Sync, Cancel and Refresh (an unknown outcome said so).
  */
 import { describe, expect, it } from 'vitest'
+import { sharePercents } from '@/design-system/charts/stage-bar'
 import {
   MCF_TABS, READ_LIMIT, cancelNotice, cancelOutcome, cancelWords, canCancel, countWords, emptyWords, keyHints, listQuery, mcfRowView, parseMcfTab,
   refreshedNotice, statusWords, syncNotice, withMcfTab, type McfAnswerRow,
@@ -225,6 +226,10 @@ describe('visual pass (boards O27 / O27Phone)', () => {
       'New 0 seq-2', 'Received 0 seq-3', 'Planning 1 seq-4', 'Processing 1 seq-5', 'Complete 3 good', 'Stopped 2 bad',
     ])
     expect(statusSummary(counts)).toBe('7 MCF orders · 2 active')
+    // Equal counts read equal shares through the DS bar's one rule (audit V: Planning 1 "34 %" beside Processing 1 "33 %").
+    expect(sharePercents(statusSegments(counts).map((x) => x.value))).toEqual([0, 0, 14, 14, 43, 29])
+    const three = { byStatus: { PLANNING: 1, PROCESSING: 1, COMPLETE: 1 }, active: 2, done: 1, problem: 0, total: 3 }
+    expect(sharePercents(statusSegments(three).map((x) => x.value))).toEqual([0, 0, 33, 33, 33, 0])
     expect(groupOf('INVALID')).toBe('stopped')
     expect(groupOf('COMPLETE_PARTIALLED')).toBe('COMPLETE')
     expect(groupOf('WEIRD')).toBeNull()

@@ -181,7 +181,8 @@
   border-radius: var(--nds-radius-sm);
 }
 
-/* A narrow column (a phone): the actions take the full width, one under the other. */
+/* A narrow column (a phone): the actions take the full width, one under the other, and every button is a 44 px target
+   whatever its size tier (lead ruling R-V5), the reference's copy button 44 × 44. */
 @container nds-endstate (max-width: 30rem) {
   .nds-endstate-copy > *,
   .nds-endstate-actions > * {
@@ -190,5 +191,12 @@
   .nds-endstate-copy .nds-btn,
   .nds-endstate-actions .nds-btn {
     width: 100%;
+  }
+  .nds-endstate .nds-btn {
+    height: auto;
+    min-height: 44px;
+  }
+  .nds-endstate-ref .nds-btn {
+    min-width: 44px;
   }
 }

@@ -581,7 +581,7 @@ export default function TrackingClient() {
       kind="sheet"
       title="Tracking to channels"
       // The phone board's shorter sub and no Refresh: the list still reads itself every 2 minutes and on focus.
-      subtitle={phone ? 'Tracking we send back to each channel' : 'Tracking numbers we send back to Amazon, eBay, Shopify and Etsy'}
+      subtitle="Tracking numbers we send back to Amazon, eBay, Shopify and Etsy"
       actions={phone ? undefined : (
         <Button size="sm" onClick={() => void refresh()} heldReason={reading ? 'Reading…' : undefined}>
           <RefreshCw size={13} aria-hidden /> Refresh

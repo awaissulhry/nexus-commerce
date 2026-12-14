@@ -991,7 +991,8 @@ test.describe('Shipments @outbound', () => {
           await expectTheme(page, mode)
           await expect(cards(page)).toHaveCount(2)
           await expect(page.locator('.ag-root')).toHaveCount(0)
-          await expect(page.getByText('From label to delivery', { exact: true })).toBeVisible()
+          // Fix batch V (F9, lead): the pinned phone header is the title and one actions row; the subtitle is not drawn.
+          await expect(page.getByText('Parcels from our own warehouses, from label to delivery', { exact: true })).toBeHidden()
           await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
           await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
           await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
