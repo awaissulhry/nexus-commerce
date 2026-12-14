@@ -369,6 +369,7 @@
   gap: 2px;
 }
 
+.phoneStack { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
 .phoneSearch { width: 100%; min-width: 0; }
 .phoneSearch > input { min-width: 0; width: 100%; }
 

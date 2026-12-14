@@ -168,10 +168,22 @@ export interface TransferRow {
 }
 
 /** "a.rossi@x.it" → "a.rossi"; none → "—". */
+/**
+ * Who made a transfer, in words — never a raw actor id. A person's name when there is one (a name, or the part of an
+ * e-mail before the @); otherwise the kind of actor: Claude, Bulk move, Inbound move, Import, System.
+ */
 export function personWords(who: string | null | undefined): string {
   const w = (who ?? '').trim()
-  if (!w) return '—'
-  return w.includes('@') ? w.slice(0, w.indexOf('@')) : w
+  if (!w) return 'System'
+  if (/claude|mcp|agent|assistant/i.test(w)) return 'Claude'
+  if (w.includes('@')) return w.slice(0, w.indexOf('@'))
+  if (/^bulk[-_:]?(transfer|move)/i.test(w)) return 'Bulk move'
+  if (/^bulk[-_:]?import|^import/i.test(w)) return 'Import'
+  if (/inbound|cutover/i.test(w)) return 'Inbound move'
+  if (/^manual[-_:]/i.test(w)) return 'A team member'
+  if (/^(system|cron|sweep|sync|job|worker|stock-transfers)/i.test(w) || /^[a-z]+([-_:][a-z]+)+$/.test(w)) return 'System'
+  if (/^[0-9a-f-]{32,36}$/i.test(w) || /^c[a-z0-9]{20,}$/.test(w) || /^[a-z0-9]+_[a-z0-9_]{12,}$/i.test(w)) return 'A team member'
+  return w
 }
 
 export function transferRow(t: ApiTransfer, now: number = Date.now()): TransferRow {

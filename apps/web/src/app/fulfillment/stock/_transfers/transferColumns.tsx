@@ -121,7 +121,7 @@ export const TRANSFER_COLUMNS: ColDef<TransferRow>[] = [
   { colId: 'products', headerName: 'Products', cellRenderer: ProductsCell, width: 210 },
   { colId: 'units', headerName: 'Units', cellRenderer: UnitsCell, minWidth: 240, flex: 1 },
   { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 210 },
-  { colId: 'by', headerName: 'By', valueGetter: (p) => p.data?.by ?? '', width: 90 },
+  { colId: 'by', headerName: 'By', valueGetter: (p) => p.data?.by ?? '', width: 128, wrapText: true, autoHeight: true },
   { colId: 'next', headerName: '', cellRenderer: NextCell, width: 120, lockVisible: true, pinned: 'right' },
 ]
 

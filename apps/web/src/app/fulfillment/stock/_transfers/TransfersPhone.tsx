@@ -78,7 +78,10 @@ export function TransfersPhone({ rows, windowHref, count, search, tools, state, 
       ) : null),
     },
   }), [onNext, heldReason, receiveHeld, busy])
+  // The search gets the whole row at 390 px; Filters and Select sit on the list's own bar below it.
   return (
+    <div className={s.phoneStack}>
+    {search}
     <GridCardList<TransferRow>
       touch
       className={s.phoneList}
@@ -90,10 +93,10 @@ export function TransfersPhone({ rows, windowHref, count, search, tools, state, 
       hrefOf={(r) => windowHref(r.number)}
       linkAs={Link}
       count={count}
-      search={search}
       tools={tools}
       state={state}
       selection={{ selected, onChange: onSelect, actions }}
     />
+    </div>
   )
 }
