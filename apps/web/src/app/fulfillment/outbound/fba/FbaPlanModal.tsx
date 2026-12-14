@@ -29,7 +29,7 @@ import Link from '@/lib/workspaces/Link'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
 import {
-  DRAWER_COPY, FBA_ROUTES, choiceHeld, choicePayload, commandSlot, defaultPicks, fcOf, fillDown, isPartnered, offeredPlacements,
+  DRAWER_COPY, FBA_ROUTES, canShip as canShipNow, choiceHeld, choicePayload, commandSlot, defaultPicks, fcOf, fillDown, isPartnered, offeredPlacements,
   placementLines, placementTitle, planProductIds, readLabelsAnswer, readPlanAnswer, shippedPayload, timelineItems, timelineTone,
   trackingHeld, trackingRows, transportText, windowText, windowsByStart, withTransport, withWindow, type ChoicePicks, type TrackingDraft,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
@@ -69,10 +69,13 @@ export interface FbaPlanModalProps {
   onGone: () => void
   onNotice: (notice: Notice) => void
   returnFocusTo: () => HTMLElement | null
+  /** A board card's action that asks here (`?do=`): asked once the plan is read, then dropped (`onAskTaken`). */
+  ask?: 'send' | 'delete' | 'ship' | null
+  onAskTaken?: () => void
 }
 
 export function FbaPlanModal(props: FbaPlanModalProps) {
-  const { open, plan, loading, error, onRetryRead, tab, onTab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo } = props
+  const { open, plan, loading, error, onRetryRead, tab, onTab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken } = props
   const [ask, setAsk] = useState<Ask | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [askError, setAskError] = useState<Notice | null>(null)
@@ -198,6 +201,22 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const acts = plan ? planActions(plan) : null
   const working = busy ?? draft.busy
   const writeHeld = heldReason ?? (working ? 'Working…' : null)
+
+  // A board card's action ("Send to Amazon", "Delete draft", "Confirm shipped") asks here, the same confirm as the footer's
+  // button; a plan that cannot do it (held, moved on) just opens. The ask is dropped from the address either way.
+  useEffect(() => {
+    if (!cardAsk || !plan || !acts) return
+    if (!heldReason) {
+      if (cardAsk === 'send' && acts.draft && !draft.send.held) setAsk({ kind: 'send' })
+      if (cardAsk === 'delete' && acts.draft) setAsk({ kind: 'delete' })
+      if (cardAsk === 'ship') {
+        const id = plan.amazonAhead?.shipmentId ?? acts.ship?.id ?? null
+        onTab('shipments')
+        if (id && plan.shipments.some((x) => x.id === id && canShipNow(plan, x))) setAsk({ kind: 'ship', shipmentId: id })
+      }
+    }
+    onAskTaken?.()
+  }, [cardAsk, plan, acts, heldReason, draft.send.held, onTab, onAskTaken])
 
   const headerActions = plan && acts ? (
     <>

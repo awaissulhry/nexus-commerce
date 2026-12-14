@@ -1,7 +1,7 @@
 /**
- * Outbound v2 — FBA shipments (ov2/fba-shipments, plan U9 PR 1; boards O25FbaShipments, O25FbaShipmentsPhone). Real
- * clicks on the local stack. The seed has three Send-to-FBA plans (FIXTURES.json fbaShipments): one Ready to ship, two
- * Shipped; no draft, so the page opens on In progress.
+ * Outbound v2 — the FBA home, Shipments view (visual pass ov2v/w3-fba-home; boards O25FbaShipments, O25FbaShipmentsPhone):
+ * the five-lane board, the cards' one action, the plan window. Real clicks on the local stack. The seed has three
+ * Send-to-FBA plans (FIXTURES.json fbaShipments): one Ready to ship (Needs you, "Pack & mark shipped"), two Shipped (On the way).
  *
  * Nothing here sends to Amazon: "Send to Amazon" and "Cancel plan" are only opened and kept ("Keep the plan", "Cancel");
  * the one write is a local draft (New draft → Delete draft), which never leaves Nexus. Every test fails on a console
@@ -19,14 +19,15 @@ const READY = 'DE restock GALE 12-09'
 async function open(page: Page, query = '') {
   const response = await page.goto(`${PAGE}${query}`)
   expect(response?.status()).toBe(200)
-  await expect(page.getByRole('heading', { name: 'FBA shipments' }).first()).toBeVisible()
-  // The list has answered: the tabs carry the server's counts.
-  await expect(page.getByRole('tab', { name: /In progress/ })).toContainText(/\d/)
+  await expect(page.getByRole('heading', { name: 'FBA', exact: true }).first()).toBeVisible()
+  // The plans have answered: the board has its cards.
+  await expect(page.locator('[data-fba-card]').first()).toBeVisible()
 }
 
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key)
 const planWindow = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
-const openButton = (page: Page, id: string) => page.locator(`[data-fba-open="${id}"]`)
+const card = (page: Page, name: string) => page.locator('[data-fba-card]').filter({ hasText: name })
+const lane = (page: Page, id: string) => page.locator(`[data-fba-lane="${id}"]`)
 /** Every write this page can make, seen while a test runs. */
 function writes(page: Page) {
   const seen: string[] = []
@@ -36,52 +37,59 @@ function writes(page: Page) {
   return seen
 }
 
-test.describe('FBA shipments @outbound', () => {
-  test('the page as drawn: header buttons, R-4, the tabs, the grid with Open and FNSKU labels', async ({ page }) => {
+test.describe('FBA home, Shipments @outbound', () => {
+  test('the page as drawn: header, view tabs, the StageBar, five lanes, the ready plan in Needs you with its one action', async ({ page }) => {
     await open(page)
-    // FBA automation is live (U12 PR 1): a link to its page.
-    await expect(page.getByRole('link', { name: 'FBA automation' }).first()).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation$/)
-    await expect(page.getByRole('link', { name: 'FNSKU labels' }).first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
-
-    await expect(page.getByText('Amazon FBA lives in three places')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'FBA stock', exact: true })).toHaveAttribute('href', /\/fulfillment\/stock\/fba-pan-eu$/)
-    await expect(page.getByRole('link', { name: 'FBA restock', exact: true })).toHaveAttribute('href', /\/fulfillment\/replenishment$/)
-
-    await expect(page.getByRole('tab')).toHaveText([/^Drafts/, /^In progress/, /^Done/])
-    await expect(page.getByRole('tab', { name: /In progress/ })).toHaveAttribute('aria-selected', 'true')
-    for (const header of ['Name', 'To', 'From', 'SKUs', 'Units', 'Boxes', 'Status', 'Updated', 'Action']) {
-      await expect(page.getByRole('columnheader', { name: header, exact: true })).toBeVisible()
-    }
-    const ready = page.getByRole('row').filter({ hasText: READY })
-    await expect(ready.getByText('Ready to ship')).toBeVisible()
-    await expect(ready.getByRole('link', { name: /FNSKU labels/ })).toBeVisible()
-    await expect(page.getByText(/^\d+ shipments?$/).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Print labels' })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/labels$/)
+    const views = page.getByRole('navigation', { name: 'FBA views' })
+    await expect(views.getByRole('link')).toHaveText([/^Shipments/, /^Proposals/, /^SKUs/, /^Rules/, /^Run log/])
+    await expect(views.getByRole('link', { name: /^Shipments/ })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByText('Where they are')).toBeVisible()
+    for (const id of ['needs', 'working', 'way', 'receiving', 'done']) await expect(lane(page, id)).toBeVisible()
+    const ready = card(page, READY)
+    await expect(lane(page, 'needs').locator('[data-fba-card]').filter({ hasText: READY })).toHaveCount(1)
+    await expect(ready.getByText('Pack & mark shipped').first()).toBeVisible()
+    await expect(ready.getByText(/Step 4 of 7/)).toBeVisible()
+    await expect(lane(page, 'way').locator('[data-fba-card]')).toHaveCount(2)
+    await expect(page.getByText('One card per plan. A plan with a flag sits in Needs you only.')).toBeVisible()
   })
 
-  test('a tab by click and by key; the empty Drafts tab points at FBA automation', async ({ page }) => {
+  test('a lane by the StageBar: the board narrows to it and the address keeps it; Clear the lane brings all five back', async ({ page }) => {
     await open(page)
-    await page.getByRole('tab', { name: /^Drafts/ }).click()
-    await expect.poll(() => param(page, 'view')).toBe('drafts')
-    await expect(page.getByText('No drafts')).toBeVisible()
-    await expect(page.getByText(/Let a rule make drafts/)).toBeVisible()
-    // 1–3 work as soon as the page has loaded: nothing has to be clicked or focused first.
-    await page.keyboard.press('2')
-    await expect.poll(() => param(page, 'view')).toBe('active')
+    await page.getByRole('button', { name: /^On the way/ }).first().click()
+    await expect.poll(() => param(page, 'lane')).toBe('way')
+    await expect(lane(page, 'needs')).toHaveCount(0)
+    await page.getByRole('button', { name: /^On the way/ }).first().click()
+    await expect.poll(() => param(page, 'lane')).toBeNull()
+    await expect(lane(page, 'needs')).toBeVisible()
   })
 
-  test('a plan window: opens by click, tabs follow the address, Esc gives the focus back to Open', async ({ page }) => {
+  test('search by plan name: typed fast, the address and the board keep every letter', async ({ page }) => {
     await open(page)
-    const row = page.getByRole('row').filter({ hasText: READY })
-    await row.getByRole('button', { name: 'Open', exact: true }).click()
+    await page.keyboard.press('/')
+    await expect(page.getByRole('searchbox', { name: 'Search a SKU or a plan' })).toBeFocused()
+    await page.keyboard.type('GALE 12-09')
+    await expect.poll(() => param(page, 'q')).toBe('GALE 12-09')
+    await expect(page.locator('[data-fba-card]')).toHaveCount(1)
+  })
+
+  test('views not built here yet open their FBA automation page; the old tabs ?view=… open their lane', async ({ page }) => {
+    await open(page, '?view=done')
+    await expect.poll(() => param(page, 'lane')).toBe('done')
+    await expect(page.getByRole('navigation', { name: 'FBA views' }).getByRole('link', { name: /^Proposals/ })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/automation$/)
+  })
+
+  test('a plan window: opens by its name, tabs follow the address, Esc gives the focus back to the name', async ({ page }) => {
+    await open(page)
+    const name = card(page, READY).locator('[data-fba-open]')
+    const id = await name.getAttribute('data-fba-open')
+    await name.click()
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
-    const id = param(page, 'plan')
-    expect(id).toBeTruthy()
+    expect(param(page, 'plan')).toBe(id)
     await expect(dialog.getByRole('tab')).toHaveText([/^Overview/, /^SKUs/, /^Shipments/, /^Timeline/])
-    await expect(dialog.getByText('Also in Nexus')).toBeVisible()
     await expect(dialog.getByText('Confirmed with Amazon')).toBeVisible()
-    await expect(dialog.getByRole('link', { name: /Print FNSKU labels/ })).toBeVisible()
 
     await dialog.getByRole('tab', { name: /^SKUs/ }).click()
     await expect.poll(() => param(page, 'tab')).toBe('skus')
@@ -93,12 +101,22 @@ test.describe('FBA shipments @outbound', () => {
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect.poll(() => param(page, 'plan')).toBeNull()
-    await expect(openButton(page, id!)).toBeFocused()
+    await expect(name).toBeFocused()
   })
 
-  test('J and K walk the tab\'s plans in the window (from the first row of In progress)', async ({ page }) => {
-    await open(page, '?view=active')
-    const first = page.getByRole('row').locator('[data-fba-open]').first()
+  test('the card\'s one action: Pack & mark shipped opens the plan on its Shipments tab, and writes nothing', async ({ page }) => {
+    const seen = writes(page)
+    await open(page)
+    await card(page, READY).getByRole('button', { name: /Pack & mark shipped/ }).click()
+    const dialog = planWindow(page, READY)
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => param(page, 'tab')).toBe('shipments')
+    expect(seen).toEqual([])
+  })
+
+  test('J and K walk the board\'s plans in the window', async ({ page }) => {
+    await open(page)
+    const first = page.locator('[data-fba-open]').first()
     const firstId = await first.getAttribute('data-fba-open')
     await first.click()
     await expect.poll(() => param(page, 'plan')).toBe(firstId)
@@ -111,32 +129,33 @@ test.describe('FBA shipments @outbound', () => {
     await expect.poll(() => param(page, 'plan')).toBeNull()
   })
 
-  test('fresh load (audit): j takes the first row with nothing focused, j / k walk, Enter opens; rows are compact', async ({ page }) => {
-    await open(page, '?view=active')
-    await expect(page.locator('.ag-row').first()).toBeVisible()
-    // Compact (lead R1): no row taller than the board's 52 px.
-    const heights = await page.locator('.ag-center-cols-container .ag-row').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
-    expect(Math.max(...heights)).toBeLessThanOrEqual(52)
+  test('fresh load: j takes the first card with nothing focused, l the next lane, Enter opens', async ({ page }) => {
+    await open(page)
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('j')
-    await expect(page.locator('.ag-cell-focus')).toHaveCount(1)
-    const rowOf = () => page.locator('.ag-cell-focus').evaluate((c) => c.closest('.ag-row')?.getAttribute('row-index'))
-    expect(await rowOf()).toBe('0')
-    const count = await page.locator('.ag-center-cols-container .ag-row').count()
-    if (count > 1) {
-      await page.keyboard.press('j')
-      await expect.poll(rowOf).toBe('1')
-      await page.keyboard.press('k')
-      await expect.poll(rowOf).toBe('0')
-    }
-    const firstId = await page.locator('.ag-row[row-index="0"] [data-fba-open]').first().getAttribute('data-fba-open')
+    const focusedCard = () => page.evaluate(() => document.activeElement?.closest('[data-fba-card]')?.getAttribute('data-fba-card') ?? null)
+    const focusedLane = () => page.evaluate(() => document.activeElement?.closest('[data-fba-lane]')?.getAttribute('data-fba-lane') ?? null)
+    await expect.poll(focusedLane).toBe('needs')
+    const firstId = await focusedCard()
+    await page.keyboard.press('l')
+    await expect.poll(focusedLane).toBe('way')
+    await page.keyboard.press('h')
+    await expect.poll(focusedCard).toBe(firstId)
     await page.keyboard.press('Enter')
     await expect.poll(() => param(page, 'plan')).toBe(firstId)
   })
 
+  test('an old FBA automation draft address opens the plan window here', async ({ page }) => {
+    await open(page)
+    const id = await card(page, READY).locator('[data-fba-open]').getAttribute('data-fba-open')
+    await page.goto(outbound(`/fba/automation/drafts/${id}`))
+    await expect.poll(() => param(page, 'plan')).toBe(id)
+    await expect(planWindow(page, READY)).toBeVisible()
+  })
+
   test('SKUs tab as the board: Product (title over SKU) · Amazon SKU · Cases · Prep by · Labels by · Units', async ({ page }) => {
     await open(page)
-    await page.getByRole('row').filter({ hasText: READY }).getByRole('button', { name: 'Open', exact: true }).click()
+    await card(page, READY).locator('[data-fba-open]').click()
     const dialog = planWindow(page, READY)
     await dialog.getByRole('tab', { name: /^SKUs/ }).click()
     for (const header of ['Product', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units']) {
@@ -148,7 +167,7 @@ test.describe('FBA shipments @outbound', () => {
   test('Cancel plan asks once; "Keep the plan" sends nothing', async ({ page }) => {
     const seen = writes(page)
     await open(page)
-    await page.getByRole('row').filter({ hasText: READY }).getByRole('button', { name: 'Open', exact: true }).click()
+    await card(page, READY).locator('[data-fba-open]').click()
     const dialog = planWindow(page, READY)
     await dialog.getByRole('button', { name: 'Cancel plan' }).click()
     const confirm = page.getByRole('dialog', { name: `Cancel the plan ${READY}?` })
@@ -198,7 +217,6 @@ test.describe('FBA shipments @outbound', () => {
       await add.click()
 
       await expect(modal).toBeHidden()
-      await expect.poll(() => param(page, 'view')).toBe('drafts')
       await expect.poll(() => param(page, 'tab')).toBe('skus')
       const planId = param(page, 'plan')
       if (planId) created = { origin, id: planId }
@@ -237,8 +255,9 @@ test.describe('FBA shipments @outbound', () => {
 
   test('the old saved state: a plan opened by its address on a tab', async ({ page }) => {
     await open(page)
-    const id = await page.getByRole('row').filter({ hasText: READY }).locator('[data-fba-open]').getAttribute('data-fba-open')
+    const id = await card(page, READY).locator('[data-fba-open]').getAttribute('data-fba-open')
     await open(page, `?view=active&plan=${id}&tab=shipments`)
+    await expect.poll(() => param(page, 'lane')).toBe('working')
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('tab', { name: /^Shipments/ })).toHaveAttribute('aria-selected', 'true')
@@ -250,17 +269,20 @@ test.describe('FBA shipments @outbound', () => {
   })
 })
 
-test.describe('FBA shipments on a phone @outbound', () => {
+test.describe('FBA home on a phone @outbound', () => {
   test.use({ viewport: PHONE })
 
-  test('cards with Open; the window is a full-screen sheet; nothing scrolls sideways', async ({ page }) => {
+  test('one lane at a time (Needs you), + and ⋯ in the header; the window is a full-screen sheet; nothing scrolls sideways', async ({ page }) => {
     await open(page)
-    await expect(page.getByRole('button', { name: 'New draft' })).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'FBA automation' }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'More' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    const card = page.locator('li').filter({ hasText: READY })
-    await expect(card.getByText('Ready to ship')).toBeVisible()
-    await card.getByRole('button', { name: 'Open', exact: true }).click()
+    await expect(page.locator('[data-fba-lane]')).toHaveCount(1)
+    await expect(lane(page, 'needs')).toBeVisible()
+    const ready = card(page, READY)
+    const action = await ready.getByRole('button', { name: /Pack & mark shipped/ }).boundingBox()
+    expect(action?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await ready.locator('[data-fba-open]').click()
     const dialog = planWindow(page, READY)
     const box = await dialog.boundingBox()
     expect(box?.width).toBe(PHONE.width)
@@ -276,12 +298,12 @@ test.describe('FBA shipments on a phone @outbound', () => {
   })
 })
 
-test.describe('FBA shipments in dark @outbound', () => {
+test.describe('FBA home in dark @outbound', () => {
   test('the window and its stacked confirm follow the dark theme', async ({ page }) => {
     await theme(page, 'dark')
     await open(page)
     await expectTheme(page, 'dark')
-    await page.getByRole('row').filter({ hasText: READY }).getByRole('button', { name: 'Open', exact: true }).click()
+    await card(page, READY).locator('[data-fba-open]').click()
     const dialog = planWindow(page, READY)
     await dialog.getByRole('button', { name: 'Cancel plan' }).click()
     const confirm = page.getByRole('dialog', { name: `Cancel the plan ${READY}?` })

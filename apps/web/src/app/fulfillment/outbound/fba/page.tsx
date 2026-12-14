@@ -1,9 +1,9 @@
-import FbaShipmentsClient from './FbaShipmentsClient'
+import FbaHomeClient from './FbaHomeClient'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
-/** FBA shipments (Fulfillment › Outbound, Owner 2026-10-08): every product's FBA drafts and shipments in one list. */
-export default function FbaShipmentsPage() {
-  return <FbaShipmentsClient />
+/** The FBA home (Fulfillment › Outbound, visual pass P2 §A1): Shipments · Proposals · SKUs · Rules · Run log. */
+export default function FbaHomePage() {
+  return <FbaHomeClient />
 }
