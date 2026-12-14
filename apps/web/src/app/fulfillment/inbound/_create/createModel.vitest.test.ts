@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CARRIERS_OFFLINE, CREATE_LOST, carrierOptions, createAttempt, createBody, createRateHint, createRefusal, createTouched, emptyCreate, exactSku, goodsOf,
-  matchPaste, ownLinkHint, problemsWords, productChoices, productSearchPath, readPaste, shortLink, withLine, type ProductChoice,
+  matchPaste, ownLinkHint, problemsWords, productChoices, productSearchPath, readPaste, skuLookupPath, shortLink, withLine, type ProductChoice,
 } from './createModel'
 
 const M: ProductChoice = { productId: 'p_m', sku: 'GALE-JKT-BLK-M', title: 'GALE Touring Jacket', image: null }
@@ -17,6 +17,10 @@ describe('New inbound (I11) — lines', () => {
     ] })).toEqual([{ productId: 'p_m', sku: 'GALE-JKT-BLK-M', title: 'GALE Touring Jacket', image: 'https://x/m.jpg' }])
     expect(productChoices(null)).toEqual([])
     expect(productSearchPath(' gale ')).toBe('/products/search?search=gale&includeChildren=true&limit=12')
+    // IB-7: the database SKU lookup first; its answer has the search's shape, so the same reader takes it.
+    expect(skuLookupPath(' GALE-JKT ')).toBe('/fulfillment/inbound/sku-lookup?q=GALE-JKT&limit=12')
+    expect(productChoices({ items: [{ id: 'p1', productId: 'p1', sku: 'GALE-JKT-M', name: 'GALE Jacket', imageUrl: null, isParent: false, exact: true }] }))
+      .toEqual([{ productId: 'p1', sku: 'GALE-JKT-M', title: 'GALE Jacket', image: null }])
   })
 
   it('adding the same product twice keeps one line and adds the quantities', () => {

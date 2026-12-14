@@ -687,25 +687,44 @@ export async function maybeAutoTransition(shipmentId: string) {
 
 // ─── Manual transitions ─────────────────────────────────────────────
 
+/**
+ * IB-7 — a manual move with the version the screen showed: another version → VERSION_MOVED (409). Absent = as before.
+ */
+export class InboundTransitionVersionError extends Error {
+  readonly code = 'VERSION_MOVED'
+  constructor(public version: number) {
+    super('This shipment changed since you opened it. Reload it and try again.')
+    this.name = 'InboundTransitionVersionError'
+  }
+}
+
 export async function transitionShipmentStatus(args: {
   shipmentId: string
   newStatus: InboundStatus
   actor?: string
+  /** IB-7 — the version the screen showed; another version refuses (VERSION_MOVED). Absent: no check (as before). */
+  expectedVersion?: number
+  /** IB-7 — why (a cancel's reason), kept on the history row. */
+  reason?: string
 }) {
   const ship = await prisma.inboundShipment.findUnique({
     where: { id: args.shipmentId },
-    select: { id: true, status: true, arrivedAt: true },
+    select: { id: true, status: true, arrivedAt: true, version: true },
   })
   if (!ship) throw new NotFoundError('InboundShipment', args.shipmentId)
+  const reason = args.reason?.trim().slice(0, 500) || undefined
   // Every close goes through closeShipment: its locks, its refusals (undecided QC units) and close short.
-  if (args.newStatus === 'CLOSED') return (await closeShipment({ shipmentId: args.shipmentId, actor: args.actor })).shipment
+  if (args.newStatus === 'CLOSED') {
+    return (await closeShipment({ shipmentId: args.shipmentId, actor: args.actor, expectedVersion: args.expectedVersion })).shipment
+  }
 
   const allowed = ALLOWED_MANUAL_TRANSITIONS[ship.status] ?? []
   if (!allowed.includes(args.newStatus)) {
     throw new InvalidTransitionError(ship.status, args.newStatus)
   }
+  if (args.expectedVersion !== undefined && args.expectedVersion !== ship.version) throw new InboundTransitionVersionError(ship.version)
 
-  const data: Prisma.InboundShipmentUpdateInput = {
+  const data: Prisma.InboundShipmentUpdateManyMutationInput = {
     status: args.newStatus,
     version: { increment: 1 },
     // IB-2b — Mark arrived stamps the arrival (supplier on-time reads it); a date already set is kept.
@@ -713,9 +732,21 @@ export async function transitionShipmentStatus(args: {
   }
 
   return prisma.$transaction(async (tx) => {
-    const updated = await tx.inboundShipment.update({ where: { id: args.shipmentId }, data })
-    await recordStatusChanges(tx, [{ shipmentId: args.shipmentId, from: ship.status, to: args.newStatus }], { userId: args.actor, source: 'transition' })
-    return updated
+    // The status (and, when sent, the version) re-checked under the write: a move in between refuses instead of landing twice.
+    const moved = await tx.inboundShipment.updateMany({
+      where: { id: args.shipmentId, status: ship.status, ...(args.expectedVersion !== undefined ? { version: args.expectedVersion } : {}) },
+      data,
+    })
+    if (moved.count !== 1) {
+      const now = await tx.inboundShipment.findUnique({ where: { id: args.shipmentId }, select: { status: true, version: true } })
+      if (!now) throw new NotFoundError('InboundShipment', args.shipmentId)
+      if (args.expectedVersion !== undefined) throw new InboundTransitionVersionError(now.version)
+      throw new InvalidTransitionError(now.status, args.newStatus)
+    }
+    await recordStatusChanges(tx, [{ shipmentId: args.shipmentId, from: ship.status, to: args.newStatus }], {
+      userId: args.actor, source: 'transition', reason: args.newStatus === 'CANCELLED' ? reason : undefined,
+    })
+    return tx.inboundShipment.findUniqueOrThrow({ where: { id: args.shipmentId } })
   })
 }
 

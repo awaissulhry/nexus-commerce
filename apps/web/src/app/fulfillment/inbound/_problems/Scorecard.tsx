@@ -86,7 +86,9 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
         r.defect,
         <span key="m" className={s.money}>{r.spend}{r.spendSub && <span className="nds-summary-sub">{r.spendSub}</span>}</span>,
         String(r.open),
-        <span key="f" title={FILL_RATE_LATER}><Tag tone="neutral">Coming later</Tag></span>,
+        r.fill === null
+          ? <span key="f" title={FILL_RATE_LATER}><Tag tone="neutral">Coming later</Tag></span>
+          : <span key="f" className={s.money}>{r.fill}{r.fillSub && <span className="nds-summary-sub">{r.fillSub}</span>}</span>,
       ],
     }]
   })
@@ -112,7 +114,9 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
       ) : (
         <SummaryTable label={`Supplier scorecard, ${words}`} columns={COLUMNS} rows={rows} align={ALIGN} widths={WIDTHS} stackOnPhone />
       )}
-      <p className={s.muted}>Fill rate: {FILL_RATE_LATER.replace(/^Coming later: /, 'coming later — ')}</p>
+      {answers && [...answers.values()].some((a) => a.fillRate === undefined) && (
+        <p className={s.muted}>Fill rate: {FILL_RATE_LATER.replace(/^Coming later: /, 'coming later — ')}</p>
+      )}
     </Disclosure>
   )
 }
