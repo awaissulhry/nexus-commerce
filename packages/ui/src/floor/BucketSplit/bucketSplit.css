@@ -1,0 +1,124 @@
+/*
+ * DS floor kit — BucketSplit (ISR v2, boards I21, I22, I27, I29, I30). Bucket cards with a 4 px tone stripe on top
+ * (Good success, Hold warning, Failed danger, Scrap the strong border), a big tabular number between 44 px steppers,
+ * a small line under. Four across when the split has room, two, else one per row (name left, steppers right) — by its
+ * own width (container query), never the viewport.
+ */
+.nds-bsplit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.nds-bsplit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nds-space-4) var(--nds-space-12);
+}
+.nds-bsplit-label {
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
+}
+.nds-bsplit-desc {
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+.nds-bsplit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.nds-bsplit-b {
+  container: nds-bsplit-b / inline-size;
+  min-width: 0;
+  padding: var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-top: 4px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.nds-bsplit-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.nds-bsplit-b[data-tone='success'] { border-top-color: var(--nds-success); }
+.nds-bsplit-b[data-tone='warning'] { border-top-color: var(--nds-warning); }
+.nds-bsplit-b[data-tone='danger'] { border-top-color: var(--nds-danger); }
+.nds-bsplit-name {
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
+}
+.nds-bsplit-n {
+  display: grid;
+  grid-template-columns: 44px minmax(3ch, 1fr) 44px;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+.nds-bsplit-n[data-big='true'] {
+  grid-template-columns: 44px 44px minmax(3ch, 1fr) 44px 44px;
+}
+.nds-bsplit-b[data-rest='true'] .nds-bsplit-n {
+  grid-template-columns: minmax(3ch, 1fr);
+  min-height: 44px;
+}
+.nds-bsplit-n > .nds-floor-btn.nds-bsplit-step {
+  min-width: 44px;
+  min-height: max(44px, var(--nds-density-control-h));
+  padding: 0;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.nds-bsplit-v {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--nds-radius-md);
+  font-size: var(--nds-font-size-xl);
+  font-weight: var(--nds-font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
+  color: var(--nds-text-strong);
+}
+.nds-bsplit-v[role='spinbutton']:focus-visible {
+  outline: var(--nds-density-focus-w) solid var(--nds-primary);
+  outline-offset: var(--nds-density-focus-offset);
+}
+.nds-bsplit-hint {
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+.nds-bsplit-status {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--nds-text-2);
+}
+.nds-bsplit-status[data-state='balanced'] { color: var(--nds-success-text); }
+.nds-bsplit-status[data-state='left'] { color: var(--nds-warning-text); }
+.nds-bsplit-status[data-state='over'] { color: var(--nds-danger-text); }
+
+/* One per row (a phone, a narrow column): name and line left, the steppers right — board I27. */
+@container nds-bsplit-b (min-width: 22rem) {
+  .nds-bsplit-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--nds-space-12);
+    align-items: center;
+  }
+  .nds-bsplit-n {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .nds-bsplit-hint {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}

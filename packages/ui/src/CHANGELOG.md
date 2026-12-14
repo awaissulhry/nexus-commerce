@@ -1,3 +1,19 @@
+## ISR v2 W0 — BucketSplit + EquationStrip — 2026-12-14
+
+- **`BucketSplit`** (new, own entry `floor/BucketSplit`): one received quantity split into Pass / On hold / Failed /
+  Scrapped (boards I21, I22, I27, I29, I30). Controlled (`total`, `value`, `onChange`), `buckets` picks and orders the
+  buckets shown, `rest` makes one bucket "the rest" (I21: "Good is the rest", drawn without steppers). Sums checked: a
+  status line says "2 left to place" / "3 over" in words; `bucketHeldReason` holds the host's save with the same words.
+  Each bucket: −10 − [number] + +10 (`bigStep={null}` = ±1 only, as the boards draw it), 44 px targets, a + stops at
+  the room left; the number is a spin button (↑ ↓, Page ↑ ↓ ten, Home / End). Four across, two, or one per row (name
+  left, steppers right) by its own width; tone stripe on top. Words: `BucketSplitLabels.ts` (English from I21). Model
+  `bucketSplitModel.ts`, tested.
+- **`EquationStrip`** (new, own entry `components/EquationStrip`): the "why this number" line — terms with operators
+  (+ − × ÷) and an emphasised result, "On hand 13 − reserved 3 − buffer 1 = 9 to sell" (look of S03 / S03b / S03P
+  `st-calc`), an optional note ("· drift Shopify −1", `noteTone`). Wraps between whole terms on a phone; a screen
+  reader hears one sentence with the operators in words (`labels`); not known = "—". No hook. Model
+  `equationStripModel.ts`, tested.
+
 ## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
 
 - **`NextStepHero`** (new, own entry `components/NextStepHero`): a record's ONE next step at the top of its detail — one
