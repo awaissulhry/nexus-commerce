@@ -605,6 +605,10 @@ export interface SessionRow {
   bin: string | null
   units: number
   refused: string | null
+  /** Words in place of "Stock +n" (a carton's "SKU × 6 · SKU × 2", an undo's correction). */
+  detail?: string | null
+  /** A carton save (I45): several lines in one save. */
+  carton?: boolean
 }
 
 export function sessionRow(args: {

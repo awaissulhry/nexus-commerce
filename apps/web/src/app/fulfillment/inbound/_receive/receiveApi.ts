@@ -64,3 +64,10 @@ export function getCandidates(sku: string) {
 export function findShipments<T>(text: string, statuses: string) {
   return call<{ items?: T[] }>(`${BASE}?search=${enc(text)}&status=${statuses}&pageSize=10`)
 }
+
+/** The catalogue row of a SKU (I44 wrong item: "in the catalogue, not on this PO"); null = not found or no answer. */
+export async function findProduct(sku: string): Promise<{ id: string; sku: string; name?: string | null; title?: string | null } | null> {
+  const res = await call<{ products?: Array<{ id: string; sku: string; name?: string | null; title?: string | null }> }>(`/api/products?search=${enc(sku)}&limit=5`)
+  const want = sku.trim().toLowerCase()
+  return res.body?.products?.find((p) => p.sku?.trim().toLowerCase() === want) ?? null
+}

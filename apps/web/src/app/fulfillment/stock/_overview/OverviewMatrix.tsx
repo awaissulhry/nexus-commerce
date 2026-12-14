@@ -14,6 +14,10 @@ import Link from '@/lib/workspaces/Link'
 import { cardChips, matrixCellWords, type MatrixRow, type MatrixView } from './overviewModel'
 import s from './overview.module.css'
 
+// Stable identities: an inline literal makes AG re-run its column model every render (GDS decision 12).
+const MATRIX_ROW_ID = (p: { data: MatrixRow }) => p.data.id
+const MATRIX_DEFAULT_COLDEF: ColDef<MatrixRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }
+
 interface MatrixCtx { productHref: (sku: string) => string }
 type Cell = ICellRendererParams<MatrixRow, unknown, { ref: RefObject<MatrixCtx> }>
 
@@ -66,9 +70,9 @@ export function OverviewMatrix({ view, ctx }: OverviewMatrixProps) {
       rows="two-line"
       density="compact"
       rowData={view.rows}
-      getRowId={(p) => p.data.id}
+      getRowId={MATRIX_ROW_ID}
       columnDefs={columns}
-      defaultColDef={{ sortable: false, resizable: true, suppressHeaderMenuButton: true }}
+      defaultColDef={MATRIX_DEFAULT_COLDEF}
       context={context}
     />
   )

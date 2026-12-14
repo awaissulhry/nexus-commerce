@@ -13,6 +13,7 @@
  *            toolbar = what it is · search · Note · Export CSV; "Use as reorder qty" is Coming later (it writes the reorder
  *            setting: Rules › Reorder settings, R17)
  *   Signals  Coming later (the detector events are not read by any route yet)
+ *   Slow movers      SlowMoversSection (kept until the list moves to Stock › Analytics and markdowns to Pricing)
  *   Cannibalization  GET …/replenishment/cannibalization (read)
  *   New listing      GET …/replenishment/products/:id/new-listing-demand (on Estimate)
  *   Kept on Stock    links: slow movers, stockouts, Pan-EU distribution · ABC × XYZ Coming later
@@ -38,6 +39,7 @@ import { readFailedWords } from '../_plan/planWords'
 import { ReplFrame } from '../_shell/ReplShell'
 import { LIVE_NOTE_EVERY } from '../_health/healthModel'
 import { postCommand, readOnce } from '../_health/healthWrite'
+import { SlowMoversSection } from './SlowMoversSection'
 import s from '../_health/health.module.css'
 import {
   ABC_MEANING, ABC_TONE, EOQ_NOTE_WORDS, KEPT_ON_STOCK, abcView, cannibalRows, eoqCsv, eoqFootWords, eoqRows, filterEoq,
@@ -54,6 +56,7 @@ const ABC_HELD = 'You can look, not change: a recompute needs the "Adjust invent
 const SUGGEST_HELD = 'Recomputing suggestions now needs the Admin role ("Manage sync"); they pick the new classes up at 04:30.'
 const USE_QTY_HELD = 'Coming later: saving a reorder quantity lands with Rules › Reorder settings (R17).'
 const SIGNALS_HELD = 'Coming later: the demand spike / sales drop / supplier late detector events have no read yet.'
+const SLOW_HELD = 'You can look, not change: this needs the "Run replenishment" permission.'
 const XYZ_HELD = 'Coming later: ABC × XYZ (how steady each SKU sells) needs its own measure.'
 
 export function InsightsClient() {
@@ -89,6 +92,7 @@ function InsightsPage() {
 
   const abcHeld = authed && has('inventory.adjust') ? null : ABC_HELD
   const suggestHeld = authed && has('sync.manage') ? null : SUGGEST_HELD
+  const slowHeld = authed && has('replenishment.run') ? null : SLOW_HELD
 
   const view = abcView(abc.data)
   const rows = useMemo(() => eoqRows(eoq.data), [eoq.data])
@@ -259,6 +263,8 @@ function InsightsPage() {
         >
           {eoqBody}
         </GridCard>
+
+        <SlowMoversSection enabled={on} narrow={narrow} heldReason={slowHeld} />
 
         <div className={s.pair}>
           <Card padded header="Signals · last 7 days" description="Things that change a suggestion before the numbers show it" headerAction={<Tag tone="neutral">Coming later</Tag>}>
