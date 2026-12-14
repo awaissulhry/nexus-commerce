@@ -102,7 +102,7 @@ export function UndoLastModal({ row, onClose, onDone, feedback, held = null }: U
               <div className={s.fact}>
                 <span className={s.factLabel}>Receipt</span>
                 <b>{whenWords(r.receivedAt)}</b>
-                <span className={s.muted}>{r.receivedBy?.trim() || row.who || 'Not recorded'}</span>
+                <span className={s.muted}>{row.who || 'Not recorded'}</span>
               </div>
               <div className={s.fact}>
                 <span className={s.factLabel}>Units</span>

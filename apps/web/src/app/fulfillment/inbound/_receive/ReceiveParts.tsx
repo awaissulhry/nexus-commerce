@@ -168,7 +168,7 @@ const UNDO_LATER = 'Undo opens on the shipment it was received on.'
 
 export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onUndo?: (row: SessionRow) => void; undoHeld?: string | null }) {
   // Undo is offered on the newest save only (I46), and not on a refusal or a correction.
-  const undoable = (r: SessionRow, i: number) => i === 0 && !r.refused && r.units > 0
+  const undoable = (r: SessionRow, i: number) => i === 0 && !r.refused && !r.carton && r.units > 0
   return (
     <SummaryTable
       label="This session"
