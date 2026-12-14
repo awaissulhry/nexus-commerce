@@ -27,6 +27,7 @@ import { centsWords } from '../../_lib/money'
 import { clockWords, whenWords } from '../../_lib/whenWords'
 import { comingLater } from '../../_lib/heldWords'
 import { stockLink } from '../_overview/overviewLinks'
+import { stockHref } from '../_lib/stockRoutes'
 import {
   channelRows, costView, locationCodes, locationRows, lotRows, movementRows, reservationRows, serialSummary, serialWords,
   sizeColumns, sizeRows, toSellEquation, shortDate, type Equation, type LocationRow, type ProductBundle,
@@ -96,8 +97,8 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
   const eq = toSellEquation(bundle)
   const v = bundle.salesVelocity
   const fbaRow = view.apart.find((r) => r.kind === 'fba')
-  const fbaHref = stockLink('amazonFba') ?? '/fulfillment/stock/fba-pan-eu'
-  const locHref = stockLink('locations') ?? '/fulfillment/stock/locations'
+  const fbaHref = stockHref('amazonFba')
+  const locHref = stockHref('locations')
   const countHeld = comingLater('counts open from here when Counts is rebuilt (ST-8)')
   const po = (bundle.atp?.openPurchaseOrders ?? []).find((p) => p.countsAsSupply && p.remainingUnits > 0)
   const ship = (bundle.atp?.openShipments ?? []).find((x) => x.countsAsSupply && x.remainingUnits > 0)
@@ -166,7 +167,7 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
                   ),
                   n(r.reserved),
                   <b key="a">{n(r.available)}</b>,
-                  r.inTransit ? <Link key="t" className={s.link} href={stockLink('transfers') ?? '/fulfillment/stock/transfers'}>{n(r.inTransit)}</Link> : '0',
+                  r.inTransit ? <Link key="t" className={s.link} href={stockHref('transfers')}>{n(r.inTransit)}</Link> : '0',
                   n(r.reorderAt),
                   r.lastUpdatedAt ? whenWords(r.lastUpdatedAt) : '—',
                   <span key="x" className={`${s.row} ${s.nowrap}`}>
@@ -296,7 +297,7 @@ export function ReservedTab({ bundle, now, reserveHeld, onNew, onRelease, phone 
   bundle: ProductBundle; now: number; reserveHeld: string | null; onNew: () => void; onRelease: (id: string, units: number) => void; phone: boolean
 }) {
   const rows = reservationRows(bundle, now)
-  const open = stockLink('reserved') ?? '/fulfillment/stock/reservations'
+  const open = stockHref('reserved')
   const others = bundle.reservations.filter((r) => r.usedBy)
   return (
     <Card title={`Reserved here · ${rows.length}`} actions={<>
@@ -386,7 +387,7 @@ export function LotsTab({ bundle, now, recallHref }: { bundle: ProductBundle; no
   const rows = lotRows(bundle, now)
   const tone = { ok: 'success', expiring: 'warning', expired: 'danger', recalled: 'danger' } as const
   return (
-    <Card title={`Lots & serials · ${rows.length + bundle.serials.length}`} actions={<Link className={s.link} href={stockLink('lots') ?? '/fulfillment/stock/lots'}>Open in Lots & recalls</Link>}
+    <Card title={`Lots & serials · ${rows.length + bundle.serials.length}`} actions={<Link className={s.link} href={stockHref('lots')}>Open in Lots & recalls</Link>}
       foot={serialSummary(bundle)}>
       <div className={s.tableWrap}>
         <SummaryTable label={`Lots of ${bundle.product.sku}`}
