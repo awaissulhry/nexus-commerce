@@ -11,11 +11,17 @@
  * `available` does not move (the units were held); `quantity` drops; following FBM listings are re-advertised by the
  * movement's own cascade. The FBA quantity is never written: the movement is at the From warehouse only, and
  * FBA_TRANSFER_* at an AMAZON_FBA / SHOPIFY_LOCATION location is refused by `protectedLocationRefusal`.
+ * Tracking (FB-1): own carrier — one typed number per box, sent to Amazon by the runner's TRACKING step; Amazon-partnered
+ * carrier (`transport.shippingSolution` AMAZON_PARTNERED_CARRIER) — none is needed (rows sent are ignored): Amazon's carrier
+ * owns the numbers and the runner reads them from getShipment.
  * Twice (double-click, resend, two tabs) = once: `shippedAt` is set only where it is null; the second call is a no-op
  * that answers the plan.
  */
 import type { Prisma } from '@prisma/client'
-import type { FbaLabelsAnswer, FbaPlanStatus, FbaPlanView, FbaShipmentBox, FbaShippedRequest } from '@nexus/shared/fba-send'
+import {
+  fbaIsPartnered,
+  type FbaLabelsAnswer, type FbaPlanStatus, type FbaPlanView, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport, type FbaShippedRequest,
+} from '@nexus/shared/fba-send'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { getInboundShipmentLabels } from '../fba-inbound.service.js'
@@ -31,8 +37,20 @@ import { FbaSendError, type FbaActor } from './contract.js'
 const TX_OPTIONS = { isolationLevel: 'ReadCommitted' as const, maxWait: 5_000, timeout: 60_000 }
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 
-/** The tracking as sent: one entry per box of the shipment, each once, each with a number. */
-function trackingOf(req: FbaShippedRequest, boxes: FbaShipmentBox[]): Array<{ boxId: string; trackingId: string }> {
+/**
+ * The tracking as sent. Own carrier: one entry per box of the shipment, each once, each with a number. Amazon-partnered
+ * carrier (FB-1): none is needed — whatever is sent is ignored (never stored, never sent to Amazon; Amazon owns the
+ * numbers) → null.
+ */
+function trackingOf(req: FbaShippedRequest, boxes: FbaShipmentBox[], partnered: boolean, shipmentId: string): Array<{ boxId: string; trackingId: string }> | null {
+  if (partnered) {
+    const sent = req && typeof req === 'object' ? req.tracking : undefined
+    if (sent !== undefined && sent !== null && (!Array.isArray(sent) || sent.length > 0)) {
+      logger.info('[fba-ship] typed tracking ignored: Amazon\'s partnered carrier gives the numbers', { shipmentId, rows: Array.isArray(sent) ? sent.length : null })
+    }
+    if (boxes.length === 0) throw new FbaSendError('TRACKING_INVALID', 'Amazon has not given this shipment\'s boxes yet: wait for the labels.')
+    return null
+  }
   if (!req || typeof req !== 'object' || !Array.isArray(req.tracking)) throw new FbaSendError('TRACKING_INVALID', 'Send one tracking number for every box')
   if (boxes.length === 0) throw new FbaSendError('TRACKING_INVALID', 'Amazon has not given this shipment\'s boxes yet: wait for the labels.')
   const rows = req.tracking.map((row) => ({
@@ -73,7 +91,7 @@ export async function markShipped(shipmentId: string, req: FbaShippedRequest, wh
       // Read under the plan lock: a Shipped that committed meanwhile is seen here.
       const shipment = await tx.fBAShipment.findUnique({
         where: { id: shipmentId },
-        select: { id: true, shipmentId: true, boxes: true, shippedAt: true, sourceLocationId: true, items: { select: { productId: true, quantitySent: true } } },
+        select: { id: true, shipmentId: true, boxes: true, transport: true, shippedAt: true, sourceLocationId: true, items: { select: { productId: true, quantitySent: true } } },
       })
       if (!shipment) throw new FbaSendError('NOT_FOUND', 'FBA shipment not found')
       if (shipment.shippedAt) return { noop: true }
@@ -81,7 +99,8 @@ export async function markShipped(shipmentId: string, req: FbaShippedRequest, wh
         throw new FbaSendError('WRONG_STATE', 'Mark a shipment Shipped once Amazon\'s labels are ready (the plan is ready to ship).')
       }
       const boxes = list<FbaShipmentBox>(shipment.boxes)
-      const tracking = trackingOf(req, boxes)
+      const partnered = fbaIsPartnered(shipment.transport as unknown as FbaShipmentTransport | null)
+      const tracking = trackingOf(req, boxes, partnered, shipment.id)
       const from = shipment.sourceLocationId ?? plan.sourceLocationId
       if (!from) throw new FbaSendError('WRONG_STATE', 'The plan names no From warehouse.')
 
@@ -99,7 +118,11 @@ export async function markShipped(shipmentId: string, req: FbaShippedRequest, wh
 
       const claimed = await tx.fBAShipment.updateMany({
         where: { id: shipment.id, shippedAt: null },
-        data: { shippedAt: new Date(), shippedBy: who.actor, tracking: { boxes: tracking, sentAt: null } as unknown as Prisma.InputJsonValue },
+        // Partnered: tracking is left as it is (null, or what the runner already read from Amazon).
+        data: {
+          shippedAt: new Date(), shippedBy: who.actor,
+          ...(tracking ? { tracking: { boxes: tracking, sentAt: null, source: 'TYPED' } satisfies FbaShipmentTracking as unknown as Prisma.InputJsonValue } : {}),
+        },
       })
       if (claimed.count !== 1) return { noop: true }
 
@@ -184,7 +207,7 @@ export async function markShipped(shipmentId: string, req: FbaShippedRequest, wh
       logger.warn('[fba-ship] post-commit stock work failed (the drain cron retries)', { productId, error: error instanceof Error ? error.message : String(error) })
     }
   }
-  await dispatchSoon(planRowId) // TRACKING: the job sends the numbers to Amazon
+  await dispatchSoon(planRowId) // TRACKING: the job sends the typed numbers to Amazon, or reads a partnered carrier's
   return outcome.view!
 }
 

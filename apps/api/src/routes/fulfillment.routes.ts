@@ -41,6 +41,7 @@ import { listPurchaseOrders, readPurchaseOrder, readPurchaseOrderMatch } from '.
 import { InboundEditError, updateExpectedQuantity, updateInboundDetails, type InboundEditCode } from '../services/supply/inbound-edit.js'
 import { createInboundShipment, InboundCreateError, type InboundCreateInput } from '../services/supply/inbound-create.js'
 import { arrivingBar } from '../services/supply/inbound-arriving-bar.js'
+import { inboundStrip } from '../services/supply/inbound-strip.js'
 import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, setInboundCompliance, type InboundCostsInput, type InboundComplianceInput } from '../services/supply/inbound-shipment.service.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../services/supply/supplier.service.js'
@@ -3207,7 +3208,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         arrivalsSecondLines(new Date(now)),
       ])
       // IB-3 (N11) — the Arriving and Today bars (each part = the list's eta filter).
-      const bars = await arrivingBar(new Date(now))
+      // IN-1 — the flow strip and the menu badges (one block, same numbers).
+      const [bars, strip] = await Promise.all([arrivingBar(new Date(now)), inboundStrip(second, new Date(now))])
 
       const statusCounts: Record<string, number> = {}
       for (const r of byStatus) statusCounts[r.status] = r._count.status
@@ -3229,6 +3231,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         second,
         arriving: bars.arriving,
         today: bars.today,
+        strip,
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[fulfillment/inbound/kpis] failed')

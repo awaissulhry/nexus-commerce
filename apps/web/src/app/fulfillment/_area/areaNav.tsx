@@ -8,11 +8,12 @@
  * opens the same business; exactly one row is the current page.
  */
 import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { NavBadgeTone } from '@/design-system/patterns/navBadgeTone'
 import type { WorkspaceNavGroup, WorkspaceNavItem } from '@/design-system/patterns/WorkspaceSubheader'
 import { navPagePermission } from '@/lib/auth/nav-permissions'
 import { withoutWorkspace, workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
-import { areaTable, type AreaDef } from './areaRoutes'
+import { areaTable, type AreaDef, type AreaMenuExtra } from './areaRoutes'
 
 export interface AreaNavItem<Id extends string = string, Count extends string = string> {
   id: Id
@@ -26,6 +27,7 @@ export interface AreaNavItem<Id extends string = string, Count extends string = 
   badge?: 'later'
   count?: Count
   countTone?: NavBadgeTone
+  description?: string
 }
 
 export interface AreaNavGroup<Id extends string = string, Count extends string = string> {
@@ -61,7 +63,7 @@ export function areaNavModel<Id extends string, Group extends string, Count exte
   const table = areaTable(def)
   const items = new Map<Id, AreaNavItem<Id, Count>>(table.liveRoutes().map(route => [route.id, {
     id: route.id, label: route.label, href: route.path, icon: route.icon, permission: route.permission,
-    badge: route.badge, count: route.count, countTone: route.countTone,
+    badge: route.badge, count: route.count, countTone: route.countTone, description: route.description,
   }]))
   const model: AreaNavModel<Id, Count> = {
     groups: def.groups.map(group => ({
@@ -86,15 +88,21 @@ export function areaNavItemAllowed(item: AreaNavItem, has: (permission: string) 
   return (!item.permission || has(item.permission)) && (page === null || has(page))
 }
 
+/** How the shell draws a menu card (`AreaMenuExtra.card`; its `href` is workspace-free, the shell's link adds the business). */
+export type AreaMenuCardRenderer = (card: NonNullable<AreaMenuExtra['card']>) => ReactNode
+
 /**
  * The panel of the area's sub-sidebar (DS WorkspaceSubheader). `address` is the address WITH its business prefix, query
- * included. `counts`: the menu counts; a row shows its count only above 0.
+ * included. `counts`: the menu counts; a row shows its count only above 0. After the area's own groups come its
+ * `menuExtras` (outside links, never current; a link the person may not open is dropped, and a card whose place they
+ * may not open too); `renderCard` draws a card (none: the card is left out).
  */
 export function buildAreaNavigation<Id extends string, Group extends string, Count extends string>(
   def: AreaDef<Id, Group, Count>,
   address: string,
   hasPermission?: (permission: string) => boolean,
   counts: AreaCounts<Count> = {},
+  renderCard?: AreaMenuCardRenderer,
 ): WorkspaceNavGroup[] {
   const model = areaNavModel(def)
   const workspaceId = workspaceFromPath(address.split(/[?#]/)[0])
@@ -109,16 +117,43 @@ export function buildAreaNavigation<Id extends string, Group extends string, Cou
       label: item.label,
       icon: <Icon size={16} aria-hidden />,
       active: active === item,
+      ...(item.description ? { description: item.description } : {}),
       // A count only above 0, in the row's tone (O-01: Ship queue blue, Shipments yellow, Tracking red).
       ...(count !== undefined ? { badge: count, badgeTone: item.countTone } : {}),
       // A row the board marks "Later" shows the neutral "Later" tag (lead RULING 03:54).
       ...(item.badge === 'later' ? { badge: 'Later' } : {}),
     }
   }
-  return model.groups.map(group => ({
+  const mayOpen = (href: string) => {
+    if (!hasPermission) return true
+    const page = navPagePermission(href.split(/[?#]/)[0])
+    return page === null || hasPermission(page)
+  }
+  const own = model.groups.map(group => ({
     id: group.id,
     label: group.label,
     hideLabel: group.hideLabel,
     items: group.items.filter(allowed).map(row),
   })).filter(group => group.items.length > 0)
+  const extras = (def.menuExtras ?? []).map((extra): WorkspaceNavGroup => {
+    const card = extra.card && renderCard && mayOpen(extra.card.href)
+      ? renderCard(extra.card)
+      : undefined
+    return {
+      id: `extra-${extra.id}`,
+      label: extra.label,
+      items: (extra.links ?? []).filter(link => mayOpen(link.href)).map(link => {
+        const Icon = link.icon
+        return {
+          id: link.href,
+          href: workspaceHref(workspaceId, link.href),
+          label: link.label,
+          ...(Icon ? { icon: <Icon size={16} aria-hidden /> } : {}),
+          ...(link.description ? { description: link.description } : {}),
+        }
+      }),
+      ...(card != null ? { content: card } : {}),
+    }
+  }).filter(group => group.items.length > 0 || group.content != null)
+  return [...own, ...extras]
 }

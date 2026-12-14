@@ -847,7 +847,7 @@ const DISCREPANCY_REASONS: Array<{ value: string; label: string }> = [
 
 const ATTACHMENT_KINDS = ['INVOICE', 'PACKING', 'CUSTOMS', 'ASN', 'PHOTO', 'OTHER']
 
-function InboundDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+export function InboundDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const { t } = useTranslations()
   const { toast } = useToast()
   const askConfirm = useConfirm()
@@ -1946,7 +1946,7 @@ function parseItemsCsv(text: string): ItemRow[] {
   return rows
 }
 
-function CreateInboundModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+export function CreateInboundModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { toast } = useToast()
   const [source, setSource] = useState<'MANUAL' | 'PO' | 'CSV'>('MANUAL')
   const [type, setType] = useState<'SUPPLIER' | 'MANUFACTURING'>('SUPPLIER')
@@ -2889,7 +2889,7 @@ type ReceiveLogEntry = {
   message?: string
 }
 
-function BulkReceiveModal({ onClose, onReceived }: { onClose: () => void; onReceived: () => void }) {
+export function BulkReceiveModal({ onClose, onReceived }: { onClose: () => void; onReceived: () => void }) {
   const [sku, setSku] = useState('')
   const [qty, setQty] = useState(1)
   const [busy, setBusy] = useState(false)

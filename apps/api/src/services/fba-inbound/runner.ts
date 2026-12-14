@@ -8,7 +8,8 @@
  *   → QUOTING (generateTransportationOptions per option, generateDeliveryWindowOptions per shipment) →
  *   WAITING_FOR_CHOICE ── a person's click (confirmChoice, Part C) ──► CONFIRMING (confirmPlacementOption — FINAL at
  *   Amazon —, FBAShipment rows, confirmDeliveryWindowOptions, confirmTransportationOptions) → LABELS (listShipmentBoxes)
- *   → READY_TO_SHIP ── a person marks each shipment Shipped (Part C) ──► TRACKING (updateShipmentTrackingDetails).
+ *   → READY_TO_SHIP ── a person marks each shipment Shipped (Part C) ──► TRACKING (updateShipmentTrackingDetails for
+ *   an own carrier's typed numbers; an Amazon-partnered carrier's are never sent — getShipment reads them, FB-1).
  *   CANCELLING (cancelPlan, Part C) → cancelInboundPlan → CANCELLED.
  *
  * Rules it keeps:
@@ -35,7 +36,7 @@ import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import * as amazon from '../../clients/amazon-fba-inbound-v2.client.js'
 import {
   FBA_AMAZON_OPERATIONS, FBA_CLAIMABLE_STATUSES, FBA_EVENT_MAX_PRODUCTS, FBA_SEND_COPY, FBA_STEP_STATUS, MIXED_BOX_DEFAULT,
-  addressMissing, fbaAmazonPlanName, isFbaPlanStatus, isFbaPlanStep, lengthCm, planBoxes, unitWeightKg,
+  addressMissing, fbaAmazonPlanName, fbaIsPartnered, fbaTrackingFromAmazon, isFbaPlanStatus, isFbaPlanStep, lengthCm, planBoxes, unitWeightKg,
   type FbaAmazonOperation, type FbaAmazonProblem, type FbaBoxPlan, type FbaBoxSku, type FbaChoiceRequest, type FbaDeliveryWindowOption,
   type FbaFee, type FbaMixedBox, type FbaPackingSnapshot, type FbaPlanOptions, type FbaPlanStatus, type FbaPlanStep,
   type FbaPlanStepEntry, type FbaPlacementOption, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
@@ -48,6 +49,8 @@ import type { CaseCount } from '@nexus/shared/stock-cases'
 
 /** HELD for writes off / sign-in: look again after this long (the resume job re-dispatches it). */
 export const FBA_HELD_RECHECK_MS = 15 * 60_000
+/** A partnered shipment marked Shipped whose tracking Amazon has not given yet: read getShipment again after this long. */
+export const FBA_PARTNERED_TRACKING_RECHECK_MS = 15 * 60_000
 const TRACKING_STATUSES = ['READY_TO_SHIP', 'SHIPPED'] as const
 const MAX_STEPS_PER_RUN = 30
 
@@ -874,18 +877,46 @@ async function labelsStep(ctx: Ctx): Promise<StepResult> {
   return 'stop'
 }
 
-/** Shipments marked Shipped whose tracking has not reached Amazon yet. */
+const shippedRows = (ctx: Ctx) => prisma.fBAShipment.findMany({
+  where: { planRowId: ctx.id, shippedAt: { not: null } }, select: { id: true, amazonShipmentId: true, tracking: true, transport: true }, orderBy: { createdAt: 'asc' },
+})
+const partneredRow = (r: { transport: unknown }) => fbaIsPartnered(r.transport as FbaShipmentTransport | null)
+
+/** Own-carrier shipments marked Shipped whose typed tracking has not reached Amazon yet. A partnered shipment is never
+ *  due (FB-1): Amazon's carrier owns its numbers, so nothing is sent for it. */
 async function trackingDue(ctx: Ctx) {
-  const rows = await prisma.fBAShipment.findMany({ where: { planRowId: ctx.id, shippedAt: { not: null } }, select: { id: true, amazonShipmentId: true, tracking: true }, orderBy: { createdAt: 'asc' } })
-  return rows.filter(r => {
+  return (await shippedRows(ctx)).filter(r => {
     const tracking = r.tracking as unknown as FbaShipmentTracking | null
-    return !!r.amazonShipmentId && !!tracking?.boxes?.length && !tracking.sentAt
+    return !partneredRow(r) && tracking?.source !== 'AMAZON' && !!r.amazonShipmentId && !!tracking?.boxes?.length && !tracking.sentAt
   })
+}
+
+/**
+ * Partnered shipments marked Shipped (FB-1): read Amazon's tracking from getShipment and keep it on the row
+ * (`source: 'AMAZON'`). Answers how many still have none from Amazon (the step looks again later).
+ */
+async function readPartneredTracking(ctx: Ctx): Promise<number> {
+  const rows = (await shippedRows(ctx)).filter(r => partneredRow(r) && !!r.amazonShipmentId && (r.tracking as unknown as FbaShipmentTracking | null)?.source !== 'AMAZON')
+  if (!rows.length) return 0
+  const accountId = accountOf(ctx)
+  const planId = amazonPlanIdOf(ctx)
+  let waiting = 0
+  for (const row of rows) {
+    const shipment = await read(ctx, () => amazon.getShipment(accountId, planId, row.amazonShipmentId!))
+    const tracking = fbaTrackingFromAmazon(shipment.trackingDetails, iso(ctx))
+    if (!tracking) {
+      waiting += 1
+      continue
+    }
+    await prisma.fBAShipment.update({ where: { id: row.id }, data: { tracking: json(tracking) } })
+  }
+  return waiting
 }
 
 async function trackingStep(ctx: Ctx): Promise<StepResult> {
   ctx.expect = TRACKING_STATUSES
   ctx.step = 'TRACKING'
+  const partneredWaiting = await readPartneredTracking(ctx)
   let sent = false
   for (let pass = 0; pass < 5; pass++) {
     const due = await trackingDue(ctx)
@@ -907,6 +938,13 @@ async function trackingStep(ctx: Ctx): Promise<StepResult> {
     }
   }
   if (sent) await syncAfter(ctx)
+  if (partneredWaiting > 0) {
+    // Amazon's carrier has not given the numbers yet: look again later (only when no Shipped click asked for sooner).
+    await prisma.fbaInboundPlanV2.updateMany({
+      where: { id: ctx.id, status: { in: [...TRACKING_STATUSES] }, nextCheckAt: null },
+      data: { nextCheckAt: new Date(ctx.now().getTime() + FBA_PARTNERED_TRACKING_RECHECK_MS) },
+    })
+  }
   return 'stop'
 }
 

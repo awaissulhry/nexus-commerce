@@ -226,6 +226,10 @@
       "types": "./dist/fba-send-demand.d.ts",
       "default": "./dist/fba-send-demand.js"
     },
+    "./supply-status": {
+      "types": "./dist/supply-status.d.ts",
+      "default": "./dist/supply-status.js"
+    },
     "./master-sheet": {
       "types": "./dist/master-sheet.d.ts",
       "default": "./dist/master-sheet.js"

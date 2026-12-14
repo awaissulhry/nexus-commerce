@@ -65,6 +65,8 @@ import replenishmentRulesRoutes from "./routes/replenishment-rules.routes.js";
 // ISR v2 RP-4 — the Replenishment events editor (custom events) and the what-if scenario edit (typed params).
 import replenishmentEventsRoutes from "./routes/replenishment-events.routes.js";
 import replenishmentScenariosRoutes from "./routes/replenishment-scenarios.routes.js";
+// FBA v3 FB-3 — one supply status for every page (GET /api/fulfillment/supply, /:productId, /:productId/story).
+import supplyRoutes from "./routes/supply.routes.js";
 import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
 import outboundOverviewRoutes from "./routes/outbound-overview.routes.js";
 import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
@@ -75,6 +77,7 @@ import stockHoldsRoutes from "./routes/stock-holds.routes.js";
 import stockTransfersRoutes from "./routes/stock-transfers.routes.js";
 import stockNavRoutes from "./routes/stock-nav.routes.js";
 import replenishmentHealthRoutes from "./routes/replenishment-health.routes.js";
+import replenishmentFlowRoutes from "./routes/replenishment-flow.routes.js";
 import pickBatchesRoutes from "./routes/pick-batches.routes.js";
 import supplierAutoPoRoutes from "./routes/supplier-auto-po.routes.js";
 import brandSettingsRoutes from "./routes/brand-settings.routes.js";
@@ -665,6 +668,7 @@ app.register(fulfillmentRoutes, { prefix: '/api' });
 app.register(replenishmentRulesRoutes, { prefix: '/api' }); // ISR v2 RP-2 — /api/fulfillment/replenishment/rules (reorder settings)
 app.register(replenishmentEventsRoutes, { prefix: '/api' });
 app.register(replenishmentScenariosRoutes, { prefix: '/api' });
+app.register(supplyRoutes, { prefix: '/api' }); // FBA v3 FB-3 — /api/fulfillment/supply (kill switch NEXUS_DISABLE_SUPPLY_STATUS)
 // Outbound T10 — Tracking to channels (list, retry, send missing; the paced job sends).
 app.register(trackingUploadsRoutes, { prefix: '/api' });
 // Outbound v2 visual pass (B1) — pipeline strip + today bar counts.
@@ -678,6 +682,7 @@ app.register(stockHoldsRoutes, { prefix: '/api' }); // Stock W2-1 — POST /api/
 app.register(stockNavRoutes, { prefix: '/api' }); // ISR v2 SK-2b — GET /api/stock/nav-counts (the Stock menu's badges in one read)
 app.register(stockTransfersRoutes, { prefix: '/api' }); // Stock W2-3 — /api/stock/transfer-orders (draft → ready → in transit → received / closed, cancelled)
 app.register(replenishmentHealthRoutes, { prefix: '/api' }); // ISR v2 RP-5a — GET /api/fulfillment/replenishment/health (the 11 jobs)
+app.register(replenishmentFlowRoutes, { prefix: '/api' }); // ISR v2 RE-1 — GET /api/fulfillment/replenishment/flow (the buying-flow strip + menu counts)
 app.register(pickBatchesRoutes, { prefix: '/api' }); // Outbound B1 — /api/fulfillment/pick-batches (create, assign, picked, take out, cancel)
 app.register(supplierAutoPoRoutes, { prefix: '/api' }); // ISR v2 RP-3a — PATCH /api/fulfillment/suppliers/:id/auto-po (opt-in + ceilings; the switch stays env-only)
 app.register(brandSettingsRoutes, { prefix: '/api' });
