@@ -37,6 +37,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { parseWindowParam, windowHref, withWindow } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { clockWords } from '../../_lib/whenWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
@@ -52,11 +53,17 @@ import {
   type CreatedChoice, type TransferStage, type TransfersParams,
 } from './transferParams'
 import {
-  CREATED_WORDS, CSV_COLUMNS, READ_LIMIT, STAGE_TONE, STAGE_WORDS, filterRows, loweredLines, pageOf, stepBody, stripOf,
-  transferRow, type ApiTransfer, type TransferRow, type TransfersAnswer, type WriteResult,
+  CREATED_WORDS, CSV_COLUMNS, READ_LIMIT, STAGE_TONE, STAGE_WORDS, closeWords, filterRows, loweredLines, pageOf, receivedWords,
+  routesOf, stepBody, stripOf, suggestionsOf, transferRow,
+  type ApiCutover, type ApiGap, type ApiTransfer, type CloseMode, type NewLine, type Suggestion, type TransferRow,
+  type TransfersAnswer, type WriteResult,
 } from './transferModel'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, TRANSFER_COLUMNS, TRANSFER_DEFAULT_COLDEF, type TransfersGridContext } from './transferColumns'
-import { readTransfer, step, type StepVerb } from './transfersApi'
+import { create, findProducts, readTransfer, step, type StepVerb } from './transfersApi'
+import { newRun } from '../_overview/bulkApi'
+import { CutoverDialog } from './CutoverDialog'
+import { CloseShortDialog, ReceiveDialog } from './ReceiveDialogs'
+import { SuggestedMoves } from './SuggestedMoves'
 import { NewTransferDialog, type NewTransferDone, type NewTransferStart, type Warehouse } from './NewTransferDialog'
 import { TransferWindow } from './TransferWindow'
 import { TransfersPhone } from './TransfersPhone'
@@ -67,7 +74,15 @@ const SUBTITLE = 'Stock moving between our own warehouses: plan it, reserve it, 
 const INVALIDATE: InvalidationType[] = ['stock.transferred', 'stock.adjusted', 'inventory.stock_changed', 'inbound.received']
 const ROW_ID: NonNullable<NexusGridProps<TransferRow>['getRowId']> = (p) => p.data.id
 const READ_WORDS = 'The transfers read did not answer. Check the connection, then try again.'
-const RECEIVE_LATER = comingLater('receiving a transfer is built next (ST-7)')
+const UNDO_LATER = comingLater('the API cannot take a receipt back; close short or move the units back instead')
+const REPLENISH_RULES = '/fulfillment/replenishment/rules'
+
+interface InsightsAnswer { allocationGaps?: ApiGap[] }
+interface CutoverAnswer { items?: ApiCutover[] }
+type Dialog =
+  | { kind: 'receive'; transfer: ApiTransfer; start?: { lineId: string; quantity: number } | null }
+  | { kind: 'close'; transfer: ApiTransfer }
+  | { kind: 'cutover' }
 
 interface LocationsAnswer { locations: Array<{ id: string; code: string; name: string; type: string; isActive?: boolean }> }
 interface ViewPage extends Partial<Omit<TransfersParams, 'page' | 'creating' | 'view'>> { columns?: string[]; density?: GridDensityName }
@@ -117,8 +132,16 @@ export function TransfersScreen() {
     () => (locations.data?.locations ?? []).filter((l) => l.type === 'WAREHOUSE' && l.isActive !== false).map((l) => ({ id: l.id, code: l.code, name: l.name })),
     [locations.data],
   )
+  const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
+  const inboundLeft = usePolledList<CutoverAnswer>({ url: canView ? '/api/stock/transfer-orders/inbound-cutover' : null, intervalMs: 120_000, invalidationTypes: INVALIDATE })
   const reading = live.loading
-  const refreshAll = useCallback(() => { live.refresh(); locations.refetch() }, [live, locations])
+  const refreshAll = useCallback(() => { live.refresh(); locations.refetch(); insights.refetch(); inboundLeft.refetch() }, [live, locations, insights, inboundLeft])
+  const warehouseIds = useMemo(() => new Set(warehouses.map((w) => w.id)), [warehouses])
+  const suggestions = useMemo(
+    () => (insights.data && locations.data ? suggestionsOf(insights.data.allocationGaps ?? [], warehouseIds) : null),
+    [insights.data, locations.data, warehouseIds],
+  )
+  const cutovers = inboundLeft.data?.items ?? []
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => Date.now(), [live.updatedAt])
@@ -159,7 +182,8 @@ export function TransfersScreen() {
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<Refused | null>(null)
   const [cancelling, setCancelling] = useState<ApiTransfer | null>(null)
-  const afterWrite = useCallback(() => { emitInvalidation({ type: 'stock.transferred' }); live.refresh() }, [live])
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const afterWrite = useCallback(() => { emitInvalidation({ type: 'stock.transferred' }); live.refresh(); insights.refetch(); inboundLeft.refetch() }, [live, insights, inboundLeft])
   const runStep = useCallback(async (verb: StepVerb, t: ApiTransfer, body: Record<string, unknown>) => {
     if (busy) return null
     setBusy(t.id)
@@ -185,12 +209,48 @@ export function TransfersScreen() {
   const nextStep = useCallback((t: ApiTransfer) => {
     if (t.status === 'DRAFT') void runStep('ready', t, stepBody(t))
     else if (t.status === 'READY') void runStep('ship', t, stepBody(t))
+    else if (t.status === 'IN_TRANSIT' || t.status === 'PARTLY_RECEIVED') { setRefused(null); setDialog({ kind: 'receive', transfer: t }) }
   }, [runStep])
   const onFix = useCallback((r: Refused) => {
     const fix = r.result.kind === 'conflict' ? r.result.fix : undefined
     if (!fix || !r.transfer) return
     if (fix.kind === 'lower') void runStep('edit', r.transfer, stepBody(r.transfer, { lines: loweredLines(r.transfer, fix.productId, fix.quantity) }))
-  }, [runStep])
+    else {
+      // "Receive 2": the desk again on the numbers read now, with that line set.
+      const fresh = live.data?.items.find((x) => x.id === r.transfer!.id) ?? r.transfer
+      setRefused(null)
+      setDialog({ kind: 'receive', transfer: fresh, start: { lineId: fix.lineId, quantity: fix.quantity } })
+    }
+  }, [runStep, live.data])
+
+  // ── Receive and close short (S06c): the result in one line, then the transfer is read again ──
+  const onReceived = useCallback((t: ApiTransfer, result: WriteResult, got: number) => {
+    setDialog(null)
+    if (result.kind !== 'ok') { setRefused({ transfer: t, verb: 'receive', result }); live.refresh(); return }
+    const words = receivedWords(result.transfer ?? t, got)
+    toast(
+      <span className={s.headerEnd}>
+        <span><b>{words.title}</b><br />{words.line}</span>
+        <Button size="sm" variant="quiet" heldReason={UNDO_LATER}>Undo</Button>
+      </span>,
+      words.tone,
+    )
+    afterWrite()
+  }, [toast, afterWrite, live])
+  const onClosed = useCallback((t: ApiTransfer, result: WriteResult, mode: CloseMode) => {
+    setDialog(null)
+    if (result.kind !== 'ok') { setRefused({ transfer: t, verb: 'close', result }); live.refresh(); return }
+    toast(closeWords(t, mode).done, 'success')
+    afterWrite()
+  }, [toast, afterWrite, live])
+
+  // ── Inbound cutover (W2-4) ──
+  const onMovedHere = useCallback((item: ApiCutover, result: WriteResult) => {
+    if (result.kind !== 'ok') { setDialog(null); setRefused({ transfer: null, verb: 'create', result }); return }
+    const t = result.transfer
+    toast(t ? `${item.reference ?? 'The Inbound row'} is closed in Inbound; ${t.number} is a draft here of the ${item.left} units left.` : 'Moved here.', 'success')
+    afterWrite()
+  }, [toast, afterWrite])
   const reload = useCallback(() => { setRefused(null); refreshAll() }, [refreshAll])
 
   // ── New transfer (`?new=1`) ──
@@ -217,6 +277,36 @@ export function TransfersScreen() {
     setState((q) => ({ ...q, creating: false }))
   }, [toast, afterWrite, setState])
 
+  // ── Suggested moves (S06d) ──
+  const draftRun = useRef(newRun())
+  const [drafting, setDrafting] = useState(false)
+  const onDraft = useCallback(async (x: Suggestion, q: number) => {
+    let levels: NewLine['levels'] = [{ locationId: x.from.id, quantity: x.from.onHand, reserved: 0, available: x.from.onHand }]
+    try {
+      const exact = (await findProducts(x.sku)).find((p) => p.id === x.productId)
+      if (exact) levels = exact.stockLevels
+    } catch { /* the gap's own numbers; the server still checks what is free on Mark ready */ }
+    openNew({ from: x.from.id, to: x.to.id, reference: 'Suggested move', lines: [{ productId: x.productId, sku: x.sku, title: x.title, thumbnailUrl: x.thumbnailUrl, units: q, levels }] })
+  }, [openNew])
+  const onDrafts = useCallback(async (picked: Suggestion[], unitsOf: (x: Suggestion) => number) => {
+    const routes = routesOf(picked, unitsOf)
+    if (!routes.length || drafting) return
+    setDrafting(true)
+    setRefused(null)
+    const made: string[] = []
+    for (const r of routes) {
+      const result = await create(`${draftRun.current}:${r.from.id}>${r.to.id}`, { sourceLocationId: r.from.id, destinationLocationId: r.to.id, lines: r.lines, reference: 'Suggested moves' }, r.from.code)
+      if (result.kind === 'ok' && result.transfer) made.push(result.transfer.number)
+      else if (result.kind !== 'ok') { setRefused({ transfer: null, verb: 'create', result }); break }
+    }
+    draftRun.current = newRun()
+    setDrafting(false)
+    if (made.length) {
+      toast(`${made.length === 1 ? 'Made 1 draft' : `Made ${made.length} drafts`}: ${made.join(', ')}. A draft reserves nothing: mark it ready in Transfers.`, 'success')
+      afterWrite()
+    }
+  }, [drafting, toast, afterWrite])
+
   // ── The grid ──
   const hostRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
@@ -234,9 +324,9 @@ export function TransfersScreen() {
   const ctxRef = useRef<TransfersGridContext>(null as unknown as TransfersGridContext)
   ctxRef.current = {
     open: (row) => openWindow(row.number),
-    next: (row) => (row.next === 'receive' ? undefined : nextStep(row.transfer)),
+    next: (row) => nextStep(row.transfer),
     heldReason: writeHeld,
-    receiveHeld: RECEIVE_LATER,
+    receiveHeld: null,
     busy,
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
@@ -367,7 +457,7 @@ export function TransfersScreen() {
       </div>
     </>
   )
-  const footNote = `newest first · instant moves show as Received${more ? ` · the newest ${READ_LIMIT} are read` : ''}`
+  const footNote = `newest first · instant moves show as Received${more ? ` · the newest ${READ_LIMIT} are read` : ''}${live.updatedAt ? ` · read ${clockWords(live.updatedAt)}` : ''}`
   const footer = (
     <AreaGridFooter
       offset={(state.page - 1) * state.pageSize}
@@ -474,8 +564,8 @@ export function TransfersScreen() {
         ? <RefreshButton phone reading={reading} onRefresh={refreshAll} />
         : <LiveNote updatedAt={live.updatedAt} live={false} failed={live.refreshFailed} reading={reading} onRefresh={refreshAll} />}
       {!phone && (
-        <Button size="sm" heldReason={comingLater('suggested moves are built next (ST-7)')}>
-          <ArrowLeftRight size={14} aria-hidden /> Suggested moves
+        <Button size="sm" asChild>
+          <Link href={stockHref('transfers', { view: 'suggested' })}><ArrowLeftRight size={14} aria-hidden /> Suggested moves{suggestions ? ` · ${suggestions.length}` : ''}</Link>
         </Button>
       )}
       {newButton}
@@ -488,6 +578,42 @@ export function TransfersScreen() {
         <div className={s.emptyCentre}>
           <EmptyState title="You cannot see the transfers" description={needsPermission('See stock', 'see the transfers')} />
         </div>
+      </StockFrame>
+    )
+  }
+
+  if (state.view === 'suggested') {
+    return (
+      <StockFrame
+        kind="sheet"
+        title="Suggested moves"
+        crumb="Suggested moves"
+        subtitle={phone ? undefined : 'Balance stock between our own warehouses'}
+        actions={(
+          <span className={s.headerEnd}>
+            {phone
+              ? <RefreshButton phone reading={insights.loading} onRefresh={refreshAll} />
+              : <LiveNote updatedAt={insights.lastFetchedAt} live={false} failed={!!insights.error && !!insights.data} reading={insights.loading} onRefresh={refreshAll} />}
+            {newButton}
+          </span>
+        )}
+      >
+        {refusedBanner && <div className={s.above}>{refusedBanner}</div>}
+        <SuggestedMoves
+          rows={suggestions}
+          readFailed={!!insights.error}
+          updatedAt={insights.lastFetchedAt}
+          onRetry={refreshAll}
+          reading={insights.loading}
+          heldReason={writeHeld}
+          busy={drafting}
+          onDraft={(x, q) => void onDraft(x, q)}
+          onDrafts={(picked, unitsOf) => void onDrafts(picked, unitsOf)}
+          replenishHref={REPLENISH_RULES}
+        />
+        {state.creating && (
+          <NewTransferDialog warehouses={warehouses} start={start} heldReason={writeHeld} onClose={closeNew} onDone={onCreated} />
+        )}
       </StockFrame>
     )
   }
@@ -525,9 +651,9 @@ export function TransfersScreen() {
       actions={(
         <Button touch onClick={() => exportRows(rows.filter((r) => ticked.has(r.id)), 'ticked')}>Export {ticked.size} ticked</Button>
       )}
-      onNext={(row) => (row.next === 'receive' ? undefined : nextStep(row.transfer))}
+      onNext={(row) => nextStep(row.transfer)}
       heldReason={writeHeld}
-      receiveHeld={RECEIVE_LATER}
+      receiveHeld={null}
       busy={busy}
     />
   )
@@ -539,6 +665,15 @@ export function TransfersScreen() {
           {!openNumber && refusedBanner}
           {live.refreshFailed && <RefreshFailedBanner thing="the transfers" error={READ_WORDS} at={live.updatedAt} onRetry={refreshAll} reading={reading} />}
           {stage}
+          {cutovers.length > 0 && (
+            <Banner
+              tone="info"
+              title={`${cutovers.length} ${cutovers.length === 1 ? 'transfer still sits' : 'transfers still sit'} in Inbound as TRANSFER arrivals`}
+              action={<Button size="sm" touch={phone} heldReason={writeHeld} onClick={() => setDialog({ kind: 'cutover' })}>Move {cutovers.length} here</Button>}
+            >
+              From 12-10 transfers live here. Move each one over: Nexus closes the Inbound row and makes a draft here of what is left to receive. Nothing is booked twice.
+            </Banner>
+          )}
           {phone && phoneSheet}
           {phone && live.data && (
             <AreaGridFooter
@@ -574,12 +709,11 @@ export function TransfersScreen() {
           onClose={closeWindow}
           lead={refused && (refused.transfer?.number === openNumber || !refused.transfer) ? refusedBanner : undefined}
           heldReason={writeHeld}
-          receiveHeld={RECEIVE_LATER}
+          receiveHeld={null}
           busy={!!busy}
-          onNext={(t) => (t.status === 'IN_TRANSIT' || t.status === 'PARTLY_RECEIVED' ? undefined : nextStep(t))}
+          onNext={nextStep}
           onCancel={(t) => setCancelling(t)}
-          onCloseShort={null}
-          closeShortHeld={RECEIVE_LATER}
+          onCloseShort={(t) => { setRefused(null); setDialog({ kind: 'close', transfer: t }) }}
           movementsHref={movementsHref}
           productHref={productHref}
         />
@@ -589,6 +723,22 @@ export function TransfersScreen() {
         <NewTransferDialog warehouses={warehouses} start={start} heldReason={writeHeld} onClose={closeNew} onDone={onCreated} />
       )}
 
+      {dialog?.kind === 'receive' && (
+        <ReceiveDialog
+          transfer={dialog.transfer}
+          start={dialog.start}
+          heldReason={writeHeld}
+          onClose={() => setDialog(null)}
+          onDone={(result, got) => onReceived(dialog.transfer, result, got)}
+          onCloseShort={() => setDialog({ kind: 'close', transfer: dialog.transfer })}
+        />
+      )}
+      {dialog?.kind === 'close' && (
+        <CloseShortDialog transfer={dialog.transfer} heldReason={writeHeld} onClose={() => setDialog(null)} onDone={(result, mode) => onClosed(dialog.transfer, result, mode)} />
+      )}
+      {dialog?.kind === 'cutover' && (
+        <CutoverDialog items={cutovers} warehouses={warehouses} heldReason={writeHeld} onClose={() => setDialog(null)} onDone={onMovedHere} />
+      )}
       {cancelling && (
         <Modal
           open

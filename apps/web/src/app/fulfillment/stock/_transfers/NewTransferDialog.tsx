@@ -49,6 +49,17 @@ export function NewTransferDialog({ warehouses, start, heldReason, onClose, onDo
     reference: start?.reference ?? '',
     note: '',
   }))
+  // Opened straight from the address (?new=1) before the warehouses are read: fill From and To once they arrive,
+  // never the same warehouse on both sides.
+  useEffect(() => {
+    if (!warehouses.length) return
+    setForm((f) => {
+      const known = (id: string) => warehouses.some((w) => w.id === id)
+      const from = known(f.from) ? f.from : warehouses[0].id
+      const to = known(f.to) && f.to !== from ? f.to : warehouses.find((w) => w.id !== from)?.id ?? ''
+      return from === f.from && to === f.to ? f : { ...f, from, to }
+    })
+  }, [warehouses])
   const [query, setQuery] = useState('')
   const [picks, setPicks] = useState<PickProduct[] | null>(null)
   const [searchWords, setSearchWords] = useState<string | null>(null)

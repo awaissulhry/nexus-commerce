@@ -289,6 +289,7 @@
 }
 
 .searchBox { flex: 1 1 auto; max-width: 520px; position: relative; }
+.searchBox > * { width: 100%; }
 
 .picks {
   display: flex;
