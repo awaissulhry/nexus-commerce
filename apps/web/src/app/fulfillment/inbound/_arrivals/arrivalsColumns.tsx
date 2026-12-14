@@ -16,7 +16,7 @@
  *   Action             Receive · Open · Decide QC
  */
 import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
-import { AlertTriangle, ExternalLink, FileText, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ArchiveRestore, ExternalLink, FileText, ShieldCheck } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill, Tag } from '@/design-system/primitives'
@@ -25,6 +25,7 @@ import {
   closedShort, etaView, flagsView, itemsView, receivedSegments, receivedView, rowAction, shipmentSub, shipmentTitle, statusSub,
   statusWords, trackingView, typeTag, type ArrivalRow,
 } from './arrivalsModel'
+import { purgeBlock, trashedWords } from './arrivalsExtras'
 import s from './arrivals.module.css'
 
 export interface ArrivalVerbs {
@@ -34,8 +35,14 @@ export interface ArrivalVerbs {
   open: (id: string) => void
   /** Where "n in QC" and Decide QC go (the Quality check page, or the old QC queue until it is live). */
   qcHref: string
-  /** The list shows the trash: no row action. */
+  /** The list shows the trash: Restore and Delete permanently instead of the row's action (I06). */
   trash: boolean
+  /** Trash: put this one back (bulk-restore). */
+  restore: (row: ArrivalRow) => void
+  /** Trash: ask to delete this one for good (typed DELETE, bulk-hard-delete). */
+  purge: (row: ArrivalRow) => void
+  /** The writes are held now (no right, a write running): the reason. */
+  held?: string | null
 }
 
 type Cell = ICellRendererParams<ArrivalRow> & { verbs: RefObject<ArrivalVerbs> }
@@ -62,7 +69,7 @@ function ShipmentCell({ data, verbs }: Cell) {
   )
 }
 
-const StatusCell = memo(function StatusCell({ data }: ICellRendererParams<ArrivalRow>) {
+export const StatusCell = memo(function StatusCell({ data }: ICellRendererParams<ArrivalRow>) {
   if (!data) return null
   const w = statusWords(data.status)
   const short = closedShort(data)
@@ -81,7 +88,7 @@ const StatusCell = memo(function StatusCell({ data }: ICellRendererParams<Arriva
   )
 })
 
-const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<ArrivalRow>) {
+export const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<ArrivalRow>) {
   if (!data) return null
   const it = itemsView(data)
   return (
@@ -95,7 +102,7 @@ const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<ArrivalR
   )
 })
 
-const ReceivedCell = memo(function ReceivedCell({ data }: ICellRendererParams<ArrivalRow>) {
+export const ReceivedCell = memo(function ReceivedCell({ data }: ICellRendererParams<ArrivalRow>) {
   if (!data) return null
   const r = receivedView(data)
   return (
@@ -113,7 +120,7 @@ const ReceivedCell = memo(function ReceivedCell({ data }: ICellRendererParams<Ar
   )
 })
 
-const EtaCell = memo(function EtaCell({ data }: ICellRendererParams<ArrivalRow>) {
+export const EtaCell = memo(function EtaCell({ data }: ICellRendererParams<ArrivalRow>) {
   if (!data) return null
   const e = etaView(data)
   if (e.kind === 'late') {
@@ -153,7 +160,7 @@ const EtaCell = memo(function EtaCell({ data }: ICellRendererParams<ArrivalRow>)
   )
 })
 
-const TrackingCell = memo(function TrackingCell({ data }: ICellRendererParams<ArrivalRow>) {
+export const TrackingCell = memo(function TrackingCell({ data }: ICellRendererParams<ArrivalRow>) {
   if (!data) return null
   const t = trackingView(data)
   if (!t.number && !t.carrier) return <IdentityCell noImage title={<span className="nds-cell-muted">No tracking yet</span>} />
@@ -208,9 +215,30 @@ function FlagsCell({ data, verbs }: Cell) {
   )
 }
 
+/** Trash's When cell (I06): "Trashed 10 Dec". */
+export const TrashedCell = memo(function TrashedCell({ data }: ICellRendererParams<ArrivalRow>) {
+  if (!data) return null
+  return <IdentityCell noImage title={trashedWords(data)} />
+})
+
+/** Trash's two buttons (I06): Restore, and Delete permanently… held for a shipment that received stock. */
+export function TrashActions({ row, verbs, touch = false }: { row: ArrivalRow; verbs: ArrivalVerbs; touch?: boolean }) {
+  return (
+    <span className={s.trashActions}>
+      <Button size="sm" touch={touch} onClick={(e) => { e.stopPropagation(); verbs.restore(row) }} heldReason={verbs.held ?? null}>
+        <ArchiveRestore size={13} aria-hidden /> Restore
+      </Button>
+      <Button size="sm" touch={touch} variant="danger-outline" aria-label={`Delete ${shipmentTitle(row)} permanently`} title="Delete permanently" onClick={(e) => { e.stopPropagation(); verbs.purge(row) }} heldReason={verbs.held ?? purgeBlock(row)}>
+        Delete…
+      </Button>
+    </span>
+  )
+}
+
 function ActionCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
+  if (v.trash) return <TrashActions row={data} verbs={v} />
   const a = rowAction(data, v.trash)
   if (!a) return null
   if (a.kind === 'decide-qc') {
@@ -243,7 +271,7 @@ export const ARRIVALS_DEFAULT_COLUMNS: readonly string[] = ARRIVALS_COLUMN_SPECS
  * The columns. `done`: the ETA column is "When" (I04). `closedRows`: Status is wide enough for a pill and its "Closed
  * short −n" tag (I04, I05). No header ⋮ menu, as every Outbound grid (lead L5).
  */
-export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, done: boolean, closedRows = done): ColDef<ArrivalRow>[] {
+export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, done: boolean, closedRows = done, trash = false): ColDef<ArrivalRow>[] {
   // Widths at 1440 (board I01): the grid has ~1372 px, the tick 43. Shipment and Items share what is left (1 : 1).
   // Widths at 1440 (board I01, ~1326 px of grid with the 43 px tick): Shipment 260 and Items 250 flex, the rest fixed —
   // Status 124 (200 with closed rows), Received 130, ETA 190, Carrier 130, Flags 110, Action 96 ("Decide QC") — so the
@@ -253,10 +281,12 @@ export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, done: boolean, c
     { colId: 'status', headerName: 'Status', valueGetter: (p) => (p.data ? statusWords(p.data.status).label : ''), cellRenderer: StatusCell, minWidth: closedRows ? 200 : 124, width: closedRows ? 200 : 124 },
     { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsView(p.data).title : ''), cellRenderer: ItemsCell, minWidth: 210, width: 250, flex: 1 },
     { colId: 'received', headerName: 'Received', valueGetter: (p) => (p.data ? receivedView(p.data).received : 0), cellRenderer: ReceivedCell, minWidth: 130, width: 130 },
-    { colId: 'eta', headerName: done ? 'When' : 'ETA', valueGetter: (p) => p.data?.expectedAt ?? '', cellRenderer: EtaCell, minWidth: 190, width: 190 },
+    trash
+      ? { colId: 'eta', headerName: 'When', valueGetter: (p) => p.data?.deletedAt ?? '', cellRenderer: TrashedCell, minWidth: 140, width: 140 }
+      : { colId: 'eta', headerName: done ? 'When' : 'ETA', valueGetter: (p) => p.data?.expectedAt ?? '', cellRenderer: EtaCell, minWidth: 190, width: 190 },
     { colId: 'tracking', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: TrackingCell, minWidth: 130, width: 130 },
     { colId: 'flags', headerName: 'Flags · updated', valueGetter: (p) => p.data?.updatedAt ?? '', cellRenderer: live(FlagsCell, verbs, 'ArrivalFlagsCell'), minWidth: 110, width: 110 },
-    { colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'ArrivalActionCell'), minWidth: 96, width: 96, resizable: false },
+    { colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'ArrivalActionCell'), minWidth: trash ? 200 : 96, width: trash ? 200 : 96, resizable: false },
   ]
   return cols.map((c) => ({ ...c, sortable: false, suppressHeaderMenuButton: true }))
 }

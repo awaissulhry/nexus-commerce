@@ -13,6 +13,7 @@ import cron from '../lib/cron/clustered.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 import { recomputeStoredRecommendations } from '../services/replenishment/suggestions.service.js'
+import { recheckSupplyNow } from '../services/supply/supply-change.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 
@@ -20,7 +21,9 @@ export async function runReplenishmentRecomputeOnce(): Promise<void> {
   try {
     await recordCronRun('replenishment-recompute', async () => {
       const r = await recomputeStoredRecommendations()
-      return `${r.stored} of ${r.products} suggestion(s) stored`
+      // FBA v3 FB-4 — every SKU of the business rechecked: supply.status_changed for the ones that moved (never throws).
+      const changed = await recheckSupplyNow(null, 'recompute')
+      return `${r.stored} of ${r.products} suggestion(s) stored; ${changed} supply change(s)`
     })
   } catch (err) {
     logger.error('replenishment-recompute cron: failure', { error: err instanceof Error ? err.message : String(err) })

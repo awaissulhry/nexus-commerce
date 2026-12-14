@@ -21,13 +21,14 @@ const s = vi.hoisted(() => ({
 vi.mock('../db.js', () => ({
   default: {
     replenishmentRecommendation: {
-      count: vi.fn(async ({ where }: { where: { urgency?: string; status: string } }) => {
+      // Distinct reads only: products (distinct productId) or suppliers (distinct preferredSupplierId).
+      findMany: vi.fn(async ({ where, distinct }: { where: { urgency?: string; status: string }; distinct: string[] }) => {
         if (s.fail) throw new Error('db down')
+        if (distinct[0] === 'preferredSupplierId') return [{ preferredSupplierId: 'a' }, { preferredSupplierId: 'b' }]
         s.counts.push(where)
-        if (where.status === 'DISMISSED') return 11
-        return where.urgency === 'CRITICAL' ? 12 : 47
+        const n = where.status === 'DISMISSED' ? 11 : where.urgency === 'CRITICAL' ? 12 : 47
+        return Array.from({ length: n }, (_, i) => ({ productId: `p${i}` }))
       }),
-      findMany: vi.fn(async () => [{ preferredSupplierId: 'a' }, { preferredSupplierId: 'b' }]),
     },
     purchaseOrder: {
       findMany: vi.fn(async ({ where }: { where: { status: { in: string[] } } }) => {
@@ -83,6 +84,11 @@ describe('GET /api/fulfillment/replenishment/flow', () => {
     expect(body.received7d).toEqual({ count: 3 })
     expect(body.workOrders).toEqual({ count: 2 })
     expect(body.dismissed14d).toEqual({ count: 11 })
+  })
+
+  it('counts products, never suggestion rows (one product may hold a row per channel)', async () => {
+    await get()
+    expect(s.counts).toHaveLength(3)
   })
 
   it('reads live standard POs only; sent excludes a PO with a shipment on the way', async () => {

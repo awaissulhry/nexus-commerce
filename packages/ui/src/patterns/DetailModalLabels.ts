@@ -14,6 +14,9 @@ export interface DetailModalLabels {
   moveBetween: (noun: string) => string
   /** The counter: "3 of 12". */
   position: (place: number, total: number) => string
+  /** The counter with the list it walks (`nav.listLabel`): "Receiving · 3 of 12". Optional, so a host's own full set
+   *  of words (factory Italian) stays valid; missing → the English join "<list> · <counter>". */
+  listPosition?: (list: string, position: string) => string
   /** Both held: the row is not in the table now. */
   notInTable: (noun: string) => string
   /** Prev held at the first row; `onPage` when more rows come before this page. */
@@ -36,6 +39,7 @@ export const DETAIL_MODAL_LABELS: DetailModalLabels = {
   next: (noun) => `Next ${noun}`,
   moveBetween: (noun) => `Move between ${noun}s`,
   position: (place, total) => `${place} of ${total}`,
+  listPosition: (list, position) => `${list} · ${position}`,
   notInTable: (noun) => `This ${noun} is not in the table now`,
   first: (noun, onPage) => `This is the first ${noun}${onPage ? ' on this page' : ''}`,
   last: (noun, onPage) => `This is the last ${noun}${onPage ? ' on this page' : ''}`,

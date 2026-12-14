@@ -22,6 +22,62 @@
   never becomes a fifth tab (`bottomBarLayout` option `keepMore`), and is current when no tab owns the address (S00P).
 - **`AreaFrame bottomBar`**: the area's phone bar after the page; under 720 px the frame keeps 64 px + the safe area clear.
 
+
+## ISR v2 W0 — `LiveNote` and `CameraScan` — 2026-12-14
+
+- **`LiveNote`** (new, `patterns/LiveNote`, in the patterns barrel): the "Updated 10:42 · live" note + a Refresh icon
+  button drawn on every ISR list board (I01–I07, S01–S19, R01–R19; DESIGN-BRIEF Addendum 1). Props `updatedAt` (ms ·
+  Date · ISO · null), `live`, `failed`, `offline`, `reading`, `onRefresh`, `now`, `pollSeconds` (30), `staleMs` (2 min),
+  `touch` (44 px button), `labels`. States, first match: reading / "Not read yet" (no time) · "· offline" (I48) ·
+  "· refresh failed" (R02) · stale "· 30 min old" / "2 h old" / "3 d old" (S14) · "· live" (green dot) · polling
+  "· checking every 30 s" (S14 "Live updates lost"); amber dot for all but live. Times Europe/Rome HH:MM, with the date
+  ("14 Dec 10:42") on another Rome day. The button stays in every state; reading holds it ("Reading…", `aria-busy`, the
+  icon turns). The clock ticks every 15 s, and is null until mount so the server and first render agree. Model
+  `liveNoteModel.ts`, tested.
+- **`CameraScan`** (new, `floor/CameraScan`, in the floor barrel): the camera barcode reader (boards I28, I47,
+  S07PPhoneCount; states I33ReceiveStates), lifted from the web's two copies (`BarcodeScanInput` over ZXing, the phone
+  receive page over `BarcodeDetector`; neither caller moved yet). Open → "Camera scan" card with Close, the rear camera
+  and its aim box; a read calls `onScan(code)` and closes, or with `stayOpen` keeps reading ("Stays open between scans",
+  "Read: CODE", a green ring per read). The same code within 1.5 s counts once. Reader: `nativeBarcodeScanner()`
+  (`BarcodeDetector`, no dependency; also fits `ScanInput camera`) or the host's `scanner` (ZXing). When the camera
+  cannot be used, one banner says why: blocked for this site (warning), this browser cannot read barcodes (info), no
+  camera (warning), did not start (danger + Try again); `typed` adds the floor `ScanInput` under it. `trigger`
+  `button` · `icon` · `none`, controlled `open` / `onOpenChange`, `heldReason`, `labels`. Every button ≥ 44 px. Model
+  `cameraScanModel.ts`, tested.
+
+## ISR v2 W0 — BucketSplit + EquationStrip — 2026-12-14
+
+- **`BucketSplit`** (new, own entry `floor/BucketSplit`): one received quantity split into Pass / On hold / Failed /
+  Scrapped (boards I21, I22, I27, I29, I30). Controlled (`total`, `value`, `onChange`), `buckets` picks and orders the
+  buckets shown, `rest` makes one bucket "the rest" (I21: "Good is the rest", drawn without steppers). Sums checked: a
+  status line says "2 left to place" / "3 over" in words; `bucketHeldReason` holds the host's save with the same words.
+  Each bucket: −10 − [number] + +10 (`bigStep={null}` = ±1 only, as the boards draw it), 44 px targets, a + stops at
+  the room left; the number is a spin button (↑ ↓, Page ↑ ↓ ten, Home / End). Four across, two, or one per row (name
+  left, steppers right) by its own width; tone stripe on top. Words: `BucketSplitLabels.ts` (English from I21). Model
+  `bucketSplitModel.ts`, tested.
+- **`EquationStrip`** (new, own entry `components/EquationStrip`): the "why this number" line — terms with operators
+  (+ − × ÷) and an emphasised result, "On hand 13 − reserved 3 − buffer 1 = 9 to sell" (look of S03 / S03b / S03P
+  `st-calc`), an optional note ("· drift Shopify −1", `noteTone`). Wraps between whole terms on a phone; a screen
+  reader hears one sentence with the operators in words (`labels`); not known = "—". No hook. Model
+  `equationStripModel.ts`, tested.
+
+## ISR v2 W0 — DayBars marker + signed, OfflineBanner phone, DetailModal list label (isr2/w0-ds3) — 2026-12-14
+
+- **`DayBars marker`** (boards R05 forecast tab, S15): `marker={{ at, label, forecastLabel? }}` draws a thin dashed
+  line in the track BEFORE the day `at`; that day and the later ones are the forecast, drawn as a light outline
+  (`--nds-primary-soft` + a 1 px `--nds-primary` inset), so actual vs forecast is never colour alone. `aria-hidden`, not
+  a Tab stop: ← → walk across it. An `at` that names no day draws nothing. Model `forecastStart`, tested.
+- **`DayBars signed`** (board R12 cash flow): a zero baseline; days above zero grow up, days below grow down in
+  `--nds-viz-bad`, on one scale. Plain bars only: `keys` / `parts` are ignored with `signed`. Model
+  `dayBarsSignedView`, tested. Both are additive: without them the markup is unchanged.
+- **`OfflineBanner`** (board I48): `description` (a sentence under the title, or the server's refusal sentence) and
+  `countPlacement="below"` (the waiting count on its own line, the queue button under it, for a phone column). Without
+  them the markup is unchanged. Markup test.
+- **`DetailModal`** (Addendum 1, boards I12, S03, R04): `nav.listLabel` names the list before the counter:
+  "Receiving · 1 of 3". New optional word `listPosition(list, counter)` (a host's own full word set stays valid).
+  Model `detailPosition`, tested.
+
+
 ## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
 
 - **`NextStepHero`** (new, own entry `components/NextStepHero`): a record's ONE next step at the top of its detail — one

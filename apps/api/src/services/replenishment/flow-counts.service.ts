@@ -3,13 +3,13 @@
  * Feeds the strip under every Replenishment page header (board R00) and the menu badges, so the two never disagree.
  * Read only.
  *
- *   toDecide     ACTIVE suggestions that need a reorder (+ how many are CRITICAL, + distinct preferred suppliers)
+ *   toDecide     products with an ACTIVE suggestion that needs a reorder (+ how many are CRITICAL, + distinct preferred suppliers)
  *   drafts       live standard POs not sent yet (DRAFT, REVIEW, APPROVED) — count + € value
  *   sent         sent POs (SUBMITTED, ACKNOWLEDGED, CONFIRMED) with no inbound shipment on the way — count, late, € value
  *   onTheWay     POs with an inbound shipment IN_TRANSIT — count + the next expected arrival
  *   received7d   POs with an inbound shipment that arrived in the last 7 days
  *   workOrders   open work orders (PLANNED, IN_PROGRESS)
- *   dismissed14d suggestions dismissed in the last 14 days (a dismissal holds 14 days)
+ *   dismissed14d products with a suggestion dismissed in the last 14 days (a dismissal holds 14 days)
  *
  * Money: only EUR POs are summed (cents); `foreignCount` says how many POs in another currency were left out, so the
  * screen never shows a mixed sum as €.
@@ -49,13 +49,22 @@ function money(rows: PoRow[]): FlowMoney {
   return { count: rows.length, eurCents, foreignCount }
 }
 
+/**
+ * How many PRODUCTS have a suggestion matching `where`. A product can hold more than one suggestion row (one per channel
+ * or market), so a row count would disagree with the Suggestions page (41 SKUs vs 92 rows in the seed).
+ */
+async function products(where: Record<string, unknown>): Promise<number> {
+  const rows = await prisma.replenishmentRecommendation.findMany({ where, select: { productId: true }, distinct: ['productId'] })
+  return rows.length
+}
+
 export async function readReplenishmentFlow(now: Date = new Date()): Promise<ReplenishmentFlow> {
   const days = (n: number) => new Date(now.getTime() - n * 86_400_000)
   const livePo = { deletedAt: null, poKind: 'STANDARD' }
 
   const [decide, critical, supplierRows, draftRows, sentRows, inTransit, received, workOrders, dismissed] = await Promise.all([
-    prisma.replenishmentRecommendation.count({ where: { status: 'ACTIVE', needsReorder: true } }),
-    prisma.replenishmentRecommendation.count({ where: { status: 'ACTIVE', needsReorder: true, urgency: 'CRITICAL' } }),
+    products({ status: 'ACTIVE', needsReorder: true }),
+    products({ status: 'ACTIVE', needsReorder: true, urgency: 'CRITICAL' }),
     prisma.replenishmentRecommendation.findMany({
       where: { status: 'ACTIVE', needsReorder: true, preferredSupplierId: { not: null } },
       select: { preferredSupplierId: true },
@@ -79,7 +88,7 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
       distinct: ['purchaseOrderId'],
     }),
     prisma.workOrder.count({ where: { status: { in: ['PLANNED', 'IN_PROGRESS'] } } }),
-    prisma.replenishmentRecommendation.count({ where: { status: 'DISMISSED', dismissedAt: { gte: days(14) } } }),
+    products({ status: 'DISMISSED', dismissedAt: { gte: days(14) } }),
   ])
 
   const onTheWayPos = new Set(inTransit.map(r => r.purchaseOrderId))

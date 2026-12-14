@@ -51,6 +51,7 @@ export interface WebhookRow {
 const ALL_EVENTS = [
   { value: 'NEW_ORDER', label: 'New order' },
   { value: 'LOW_STOCK', label: 'Low stock' },
+  { value: 'SUPPLY_STATUS', label: 'Supply status' },
   { value: 'RETURN_REQUEST', label: 'Return request' },
   { value: 'SYNC_FAILURE', label: 'Sync failure' },
   { value: 'AI_COMPLETE', label: 'AI job complete' },

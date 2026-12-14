@@ -4,7 +4,8 @@
  * ISR v2 ST-2 — above the sheet (board S01): the own-warehouse tiles and, apart with a lock, Amazon FBA · Shopify mirror ·
  * shared pool (never added together); the "Stock status" bar (a part = the Status filter; severe said in words, S14) and
  * the "Needs a look" chips. On a phone (S01P) the own tiles sit in one sideways row, the kept-apart group folds into one
- * line with links, and the chips scroll sideways.
+ * line with links, and the chips scroll sideways. The own tiles and the status chips are each ONE row that scrolls
+ * sideways inside itself (ST-3 fix: the first card starts within 600 px at 390 px).
  */
 import { Fragment, type ReactNode } from 'react'
 import { AlertOctagon, ArrowLeftRight, ClipboardCheck, History, Lock, TrendingDown, XCircle, type LucideIcon } from 'lucide-react'
@@ -71,10 +72,9 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
       segments={(bar?.parts ?? []).map((p) => ({ id: p.id, label: p.label, value: p.value, tone: p.tone, heldReason: `No ${p.label.toLowerCase()} SKUs` }))}
       selected={status}
       onSelect={(id) => onStatus((id as StockStatus | null) ?? null)}
-      phone="grid"
+      // S01P: on a phone the chips sit in ONE row that scrolls sideways (never cut, never wrapped), with their shares.
+      phone="scroll"
       size={phone ? 'sm' : undefined}
-      // A phone's half-width chip has no room for "Critical 28 53 %": the share stays in the summary line.
-      percent={!phone}
     />
   )
   const shown = phone ? [] : chips.slice(0, 4)
@@ -111,7 +111,9 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
     const lookItems = [...chips.map((c) => ({ id: c.id, label: `${c.label} · ${c.count}`, href: c.href })), ...(supply?.deskItem ? [supply.deskItem] : [])]
     return (
       <>
-        <MetricStrip size="sm" metrics={tiles.own.map((t) => ({ label: t.label, value: t.value }))} />
+        <div className={s.phoneTiles} role="group" aria-label="Own warehouses (scrolls sideways)">
+          <MetricStrip size="sm" metrics={tiles.own.map((t) => ({ label: t.label, value: t.value }))} />
+        </div>
         <div className={s.apartLine}>
           <Lock size={12} aria-hidden /> <b>Kept apart:</b>
           {apart.map((t) => {
