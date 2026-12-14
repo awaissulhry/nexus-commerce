@@ -118,7 +118,8 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(dialog.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     await expect(dialog.getByText('Channel accepted')).toBeVisible()
     await expect(dialog.getByText('Each failed try waits longer: 5 minutes', { exact: false })).toBeVisible()
-    const total = await rows.count()
+    // The grid draws only the rows in view: the total is the footer's count, not the drawn rows.
+    const total = Number((await page.locator('.nds-grid-sheetfoot .nds-grid-sheet-status-live').textContent())!.replace(/\D/g, ''))
     await expect(dialog.locator('.nds-detail-pos')).toHaveText(`1 of ${total}`)
 
     // The tabs: Items lists the parcel; Request and answer is Coming later.
