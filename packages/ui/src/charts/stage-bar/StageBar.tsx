@@ -56,6 +56,8 @@ export interface StageSegment {
   branch?: boolean
   /** Flow: why this node's count is not read (its title and name). */
   why?: string
+  /** Meter: track before the next part (a pickup window's place in the day); not in the words. */
+  gap?: boolean
 }
 
 export type StageBarLinkComponent = ComponentType<{
@@ -101,6 +103,8 @@ export interface StageBarProps {
   words?: ReactNode
   /** Meter: the words said to a screen reader when `words` is a custom node. */
   wordsText?: string
+  /** Meter: only the markers' words, no bar (a shared time axis under a list of lanes); hidden from a screen reader. */
+  bare?: boolean
   /** The whole read: loading ("…") or failed ("—", never 0). */
   status?: 'ready' | 'loading' | 'failed'
   /** `sm` = an 8 px bar (rows, the Today bar). */
@@ -118,6 +122,8 @@ export interface StageBarProps {
   phone?: 'grid' | 'scroll'
   /** 44 px chips on a phone without an `AreaFrame phoneTouch` host. */
   touch?: boolean
+  /** Share: show each chip's "17 %" (default). Off for a small legend that shows counts only (Tracking channel cards). */
+  percent?: boolean
   format?: (value: number) => string
   labels?: Partial<StageBarLabels>
   linkAs?: StageBarLinkComponent
@@ -240,7 +246,7 @@ function ShareBar(props: StageBarProps) {
               <span className="nds-stagebar-sw" aria-hidden />
               <span className="nds-stagebar-label">{s.label}</span>
               <span className="nds-stagebar-n">{value}</span>
-              <span className="nds-stagebar-pct">{p.pct} %</span>
+              {props.percent !== false && <span className="nds-stagebar-pct">{p.pct} %</span>}
             </>
           )
           const name = words.chip(s.label, value, p.pct, noun)
@@ -314,9 +320,18 @@ function MeterBar(props: StageBarProps) {
   const words = mergeLabels(STAGE_BAR_LABELS, props.labels)
   const format = props.format ?? defaultFormat
   const view = meterView(segments, max, markers)
+  const marks = view.markers.some((m) => m.label) ? (
+    <div className="nds-stagebar-marks" aria-hidden>
+      {view.markers.map((m, i) => (
+        <span key={i} className={`nds-stagebar-mark${m.edge ? ` is-${m.edge}` : ''}`} style={{ '--at': `${m.at}%` } as CSSProperties}>{m.label}</span>
+      ))}
+    </div>
+  ) : null
+  if (props.bare) return <div className={rootClass(props)} data-variant="meter" data-size={size} aria-hidden>{marks}</div>
   const byId = new Map(segments.map((s) => [s.id, s]))
   const end = format(view.scale - (view.over ? view.overBy : 0))
-  const partsText = view.parts.map((p) => `${format(p.value)} ${byId.get(p.id)?.label ?? ''}`.trim())
+  const shown = view.parts.filter((p) => !p.gap)
+  const partsText = shown.map((p) => `${format(p.value)} ${byId.get(p.id)?.label ?? ''}`.trim())
   const text = view.over
     ? [...partsText, words.over(format(view.overBy), end)].join(' · ')
     : `${[...partsText, ...(view.rest > 0 ? [`${format(view.rest)} ${words.rest}`] : [])].join(' · ')} ${words.of(end)}`
@@ -324,10 +339,10 @@ function MeterBar(props: StageBarProps) {
     <span className="is-over">{text}</span>
   ) : (
     <>
-      {view.parts.map((p, i) => (
+      {shown.map((p, i) => (
         <span key={p.id}>{i > 0 ? ' · ' : ''}<b>{format(p.value)}</b> {byId.get(p.id)?.label}</span>
       ))}
-      {view.rest > 0 && <>{view.parts.length > 0 ? ' · ' : ''}<b>{format(view.rest)}</b> {words.rest}</>}
+      {view.rest > 0 && <>{shown.length > 0 ? ' · ' : ''}<b>{format(view.rest)}</b> {words.rest}</>}
       {` ${words.of(end)}`}
     </>
   )
@@ -336,20 +351,14 @@ function MeterBar(props: StageBarProps) {
       <Head title={props.title} summary={props.summary} summaryTitle={props.summaryTitle} />
       <div className="nds-stagebar-track">
         <div className="nds-stagebar-bar" aria-hidden>
-          {view.parts.map((p) => <span key={p.id} className="nds-stagebar-seg" data-tone={p.tone} style={v(p.value)} />)}
+          {view.parts.map((p) => <span key={p.id} className={p.gap ? 'nds-stagebar-rest' : 'nds-stagebar-seg'} data-tone={p.gap ? undefined : p.tone} style={v(p.value)} />)}
           {view.rest > 0 && <span className="nds-stagebar-rest" style={v(view.rest)} />}
         </div>
         {view.markers.map((m, i) => (
           <span key={i} className="nds-stagebar-marker" data-tone={m.tone} style={{ '--at': `${m.at}%` } as CSSProperties} />
         ))}
       </div>
-      {view.markers.length > 0 && (
-        <div className="nds-stagebar-marks" aria-hidden>
-          {view.markers.map((m, i) => (
-            <span key={i} className={`nds-stagebar-mark${m.edge ? ` is-${m.edge}` : ''}`} style={{ '--at': `${m.at}%` } as CSSProperties}>{m.label}</span>
-          ))}
-        </div>
-      )}
+      {marks}
       <div className="nds-stagebar-words">{props.words ?? defaultWords}</div>
     </div>
   )

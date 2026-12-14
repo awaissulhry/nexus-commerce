@@ -2,9 +2,12 @@
  * Outbound › End of day (plan U7; boards O34EndOfDay, O34EndOfDayPhone), as pure functions (no React): Node tests
  * import it.
  *
- *   tiles      Printed, not shipped (Shipments counts.tabs.labelPrinted) · Overdue on the Ship queue and Ship by today,
- *              no parcel yet (pending-orders counts.overdue / counts.today: orders with no live parcel) · Exceptions
- *              (Shipments counts.tabs.exceptions). A count that was not read shows none.
+ *   (visual pass, board O34) the tiles went to the shell's flow strip; the numbered step cards became:
+ *   checklist  Close the day: (1) every printed parcel shipped, (2) a pickup for every carrier with parcels, (3) handover
+ *              list (Coming later, does not hold the day). "Day closed" is held until 1 and 2 hold.
+ *   today bar  GET /fulfillment/outbound/today: due today shipped · labelled · in progress · not started, late from before.
+ *   lanes      one lane per carrier with parcels or a pickup today, 08:00–20:00: its windows, a now marker, its words.
+ *   cards      one card per carrier with parcels: the parcels as icons (10, then "+n"), Mark n shipped, Close and print.
  *   step 1     the Label printed parcels (one read, the newest 200): All printed · Printed today; "Mark all n shipped"
  *              asks once ("Mark n parcels shipped?", per carrier) and sends ≤ 200 ids (bulk-mark-shipped, keyed). A label
  *              whose void has no known outcome never ships from here (the API refuses it): it is left out and said.
@@ -17,35 +20,14 @@ import { comingLater } from '../../_lib/heldWords'
 import { SHIP_MAX, VOID_UNSURE } from '../../shipments/_ship/printedModel'
 import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
 import { daysWords, today as todayYmd, type PickupWarehouse } from '../../carriers/_carriers/pickupForm'
-import { pickupRows, type Pickup } from '../../carriers/_carriers/pickupsMetricsModel'
+import { pickupRows, type Pickup, type PickupRow } from '../../carriers/_carriers/pickupsMetricsModel'
 
 // ── Reads ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The newest Label printed parcels, one read: the API's page cap, which is also bulk-mark-shipped's cap. */
 export const PRINTED_PAGE_SIZE = SHIP_MAX
 export const PRINTED_QUERY = `tab=label_printed&pageSize=${PRINTED_PAGE_SIZE}`
-/** The Ship queue's urgency counts: the legacy pending-orders answer (every order with no live parcel), one row. */
-export const QUEUE_QUERY = 'pageSize=1'
 export const POLL_MS = 60_000
-
-/** GET /fulfillment/outbound/pending-orders (no tab): the two counts the tiles show, or null when not read. */
-export function queueCounts(body: unknown): { overdue: number; today: number } | null {
-  const c = (body as { counts?: { overdue?: unknown; today?: unknown } } | null)?.counts
-  if (!c || typeof c.overdue !== 'number' || typeof c.today !== 'number') return null
-  return { overdue: c.overdue, today: c.today }
-}
-
-/** The four tiles, in the board's order; `value` null = not read (no count is shown). */
-export interface Tile { id: 'printed' | 'overdue' | 'dueToday' | 'exceptions'; label: string; value: number | null; accent: 'warning' | 'danger' | null }
-
-export function tiles(read: { printed: number | null; exceptions: number | null; queue: { overdue: number; today: number } | null }): Tile[] {
-  return [
-    { id: 'printed', label: 'Printed, not shipped', value: read.printed, accent: 'warning' },
-    { id: 'overdue', label: 'Overdue on the Ship queue', value: read.queue?.overdue ?? null, accent: 'danger' },
-    { id: 'dueToday', label: 'Ship by today, no parcel yet', value: read.queue?.today ?? null, accent: null },
-    { id: 'exceptions', label: 'Exceptions', value: read.exceptions, accent: 'danger' },
-  ]
-}
 
 // ── Day words ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -175,6 +157,12 @@ export interface TodayPickup {
   recurring: boolean
   /** Sendcloud holds a booking for it (the cancel asks Sendcloud first). */
   refMono: boolean
+  /** "15:00–17:00" · "From 15:00" · "Carrier's window". */
+  time: PickupRow['time']
+  windowStart: string | null
+  windowEnd: string | null
+  /** The lane's words: "15:00–17:00 · Recurring Mon–Fri · sent to Sendcloud today 08:00". */
+  words: string
 }
 
 const lower = (s: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s)
@@ -200,12 +188,197 @@ export function todayPickups(code: string, pickups: readonly Pickup[], warehouse
       canCancel: row.open && !row.recurring,
       recurring: row.recurring,
       refMono: row.refMono,
+      time: row.time,
+      windowStart: p.windowStart,
+      windowEnd: p.windowEnd,
+      words: [row.time === 'Carrier\'s window' ? 'The carrier\'s window' : row.time, p.isRecurring ? `Recurring ${daysWords(p.daysOfWeek)}` : 'One-time', last && last !== '—' ? last : null].filter(Boolean).join(' · '),
     }
   })
 }
 
 export const PICKUPS_NOTE = 'Buy Shipping and own-courier pickups are recorded in Nexus only: book them with the carrier too. Recurring pickups are set in Settings, Carriers.'
 export const BOOK_ONLY_SENDCLOUD = 'Sendcloud is not connected: a pickup is booked through its connection. Connect it in Settings, Carriers.'
+
+// ── Visual pass (board O34): checklist, today bar, lanes, carrier cards ─────────────────────────────────────────────
+
+/** GET /fulfillment/outbound/today, the part this page reads (the Rome day). */
+export interface TodayAnswer {
+  day: string
+  done: { shipped: number }
+  due: { total: number; shipped: number; labelled: number; inProgress: number; noParcel: number; overdueOpen: number }
+}
+
+export type CloseState = 'done' | 'current' | 'todo'
+export interface CloseStep { id: 'shipped' | 'pickups' | 'handover'; label: string; detail: string; state: CloseState }
+export interface CloseView {
+  steps: CloseStep[]
+  /** Why "Day closed" is held; null = it may be pressed. */
+  held: string | null
+  /** "Close the day · Wed 9 Dec". */
+  title: string
+}
+
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const shortDay = (now: Date) => `${WEEKDAY_SHORT[now.getDay()]} ${now.getDate()} ${MONTH_SHORT[now.getMonth()]}`
+
+/**
+ * The close-the-day checklist. `printed` = parcels printed, not shipped (null = not read); `carriers` = the carriers
+ * with printed parcels and whether each has a pickup today (null = the pickups were not read).
+ */
+export function closeView(now: Date, printed: number | null, carriers: ReadonlyArray<{ name: string; booked: boolean }> | null): CloseView {
+  const shipDone = printed === 0
+  const unbooked = carriers?.filter((c) => !c.booked) ?? []
+  const pickDone = carriers != null && unbooked.length === 0
+  const shipDetail = printed == null ? 'Not read' : printed === 0 ? 'Nothing printed waits' : `${parcelWords(printed)} printed, not shipped`
+  const pickDetail = carriers == null ? 'Pickups not read'
+    : carriers.length === 0 ? 'No carrier has parcels'
+      : `${carriers.length - unbooked.length} of ${carriers.length} booked${unbooked.length ? ` · ${unbooked.map((c) => `${c.name}: none`).join(' · ')}` : ''}`
+  const first = !shipDone ? 'shipped' : !pickDone ? 'pickups' : null
+  const state = (id: CloseStep['id'], done: boolean): CloseState => (done ? 'done' : first === id ? 'current' : 'todo')
+  return {
+    title: `Close the day · ${shortDay(now)}`,
+    steps: [
+      { id: 'shipped', label: 'Every printed parcel shipped', detail: shipDetail, state: state('shipped', shipDone) },
+      { id: 'pickups', label: 'A pickup for every carrier with parcels', detail: pickDetail, state: state('pickups', pickDone) },
+      { id: 'handover', label: 'Handover list printed', detail: 'Coming later · does not hold the day', state: 'todo' },
+    ],
+    held: shipDone && pickDone ? null
+      : !shipDone ? (printed == null ? 'The printed parcels were not read.' : 'Mark every printed parcel shipped first.')
+        : carriers == null ? 'The pickups were not read.' : `Book a pickup for ${unbooked.map((c) => c.name).join(', ')} first.`,
+  }
+}
+
+export interface TodayBarView {
+  segments: Array<{ id: string; label: string; value: number; tone: 'good' | 'seq-1' | 'seq-3' | 'neutral'; heldReason?: string }>
+  shipped: number
+  labelled: number
+  toGo: number
+  due: number
+  lateBefore: number
+}
+
+/** The today bar (the queue's, kit V-03): orders due today in four parts, the open late ones from before. */
+export function todayBar(t: TodayAnswer): TodayBarView {
+  const d = t.due
+  return {
+    segments: [
+      { id: 'shipped', label: 'Shipped', value: d.shipped, tone: 'good', heldReason: 'Nothing due today has shipped yet' },
+      { id: 'labelled', label: 'Labelled', value: d.labelled, tone: 'seq-3', heldReason: 'Nothing due today is labelled, not shipped' },
+      { id: 'inProgress', label: 'In progress', value: d.inProgress, tone: 'seq-1', heldReason: 'Nothing due today is being picked or packed' },
+      { id: 'noParcel', label: 'Not started', value: d.noParcel, tone: 'neutral', heldReason: 'Every order due today has a parcel' },
+    ],
+    shipped: d.shipped,
+    labelled: d.labelled,
+    toGo: d.inProgress + d.noParcel,
+    due: d.total,
+    lateBefore: d.overdueOpen,
+  }
+}
+
+/** The lanes' day: 08:00 → 20:00, in minutes. */
+export const LANE_FROM = 8 * 60
+export const LANE_TO = 20 * 60
+
+const minutesOf = (hhmm: string | null): number | null => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm ?? '')
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+const clampLane = (m: number) => Math.min(LANE_TO, Math.max(LANE_FROM, m))
+/** "13:48". */
+export const clock = (now: Date) => `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+/** Where now sits on a lane, in minutes from 08:00 (clamped to the lane). */
+export const laneNow = (now: Date) => clampLane(now.getHours() * 60 + now.getMinutes()) - LANE_FROM
+
+export interface LaneView {
+  code: string
+  name: string
+  /** Printed parcels waiting for this carrier. */
+  parcels: number
+  nText: string
+  /** Meter parts in minutes from 08:00: track gaps and the windows, in time order (overlaps dropped). */
+  parts: Array<{ id: string; label: string; value: number; gap?: boolean; tone?: 'seq-1' }>
+  /** The words under the bar. */
+  words: string
+  /** The first pickup today, or null: "No pickup booked" + Book. */
+  pickup: TodayPickup | null
+  /** Every pickup today (each its status, a one-time one its Cancel). */
+  pickups: TodayPickup[]
+}
+
+/** One lane per carrier with printed parcels or a pickup today, carriers with parcels first (board order). */
+export function lanes(printed: ReadonlyArray<{ code: string; name: string; count: number }>, pickups: readonly TodayPickup[]): LaneView[] {
+  const codes = [...printed.map((c) => c.code), ...[...new Set(pickups.map((p) => p.carrierCode))].filter((c) => !printed.some((x) => x.code === c))]
+  return codes.map((code) => {
+    const mine = pickups.filter((p) => p.carrierCode === code)
+    const parcels = printed.find((c) => c.code === code)?.count ?? 0
+    const windows = mine
+      .map((p) => {
+        const a = minutesOf(p.windowStart)
+        const b = minutesOf(p.windowEnd)
+        if (a == null && b == null) return null
+        const from = clampLane(a ?? b! - 60)
+        const to = clampLane(b ?? a! + 60)
+        return to > from ? { id: p.id, from: from - LANE_FROM, to: to - LANE_FROM, label: `pickup ${p.time}` } : null
+      })
+      .filter((w): w is NonNullable<typeof w> => !!w)
+      .sort((x, y) => x.from - y.from)
+    const parts: LaneView['parts'] = []
+    let at = 0
+    for (const w of windows) {
+      if (w.from < at) continue
+      if (w.from > at) parts.push({ id: `gap-${w.id}`, label: '', value: w.from - at, gap: true })
+      parts.push({ id: w.id, label: w.label, value: w.to - w.from, tone: 'seq-1' })
+      at = w.to
+    }
+    const first = mine[0] ?? null
+    return {
+      code,
+      name: carrierName(code),
+      parcels,
+      nText: parcels ? `${parcelWords(parcels)} waiting` : 'No parcel waiting',
+      parts,
+      words: first ? mine.map((p) => p.words).join(' · then ') : 'No pickup booked: book one or take the parcels to the carrier',
+      pickup: first,
+      pickups: mine,
+    }
+  })
+}
+
+/** "Next pickup Sendcloud in 1 h 12": the soonest window start still ahead today, or null. */
+export function nextPickup(rows: readonly TodayPickup[], now: Date): { name: string; at: Date } | null {
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+  let best: { name: string; min: number } | null = null
+  for (const p of rows) {
+    const m = minutesOf(p.windowStart)
+    if (m == null || m <= nowMin) continue
+    if (!best || m < best.min) best = { name: carrierName(p.carrierCode), min: m }
+  }
+  if (!best) return null
+  const at = new Date(now)
+  at.setHours(Math.floor(best.min / 60), best.min % 60, 0, 0)
+  return { name: best.name, at }
+}
+
+/** The parcels drawn as icons on a carrier card: up to 10, then "+n". */
+export const PARCEL_ICONS = 10
+export interface CarrierCardView { code: string; name: string; pickup: string; n: number; nText: string; booked: boolean; icons: number; plus: string | null }
+
+export function carrierCards(lanesView: readonly LaneView[]): CarrierCardView[] {
+  return lanesView.filter((l) => l.parcels > 0).map((l) => ({
+    code: l.code,
+    name: l.name,
+    pickup: l.pickup ? `Pickup ${l.pickup.time === 'Carrier\'s window' ? 'in the carrier\'s window' : l.pickup.time}` : 'No pickup booked',
+    n: l.parcels,
+    nText: parcelWords(l.parcels),
+    booked: !!l.pickup,
+    icons: Math.min(l.parcels, PARCEL_ICONS),
+    plus: l.parcels > PARCEL_ICONS ? `+${l.parcels - PARCEL_ICONS}` : null,
+  }))
+}
+
+export const CLOSED_BODY = 'Every printed parcel is marked shipped and every carrier with parcels had a pickup booked.'
+export const closedTitle = (shippedToday: number | null) => (shippedToday == null ? 'Day closed' : `Day closed · ${shippedToday} shipped today`)
 
 // ── Step 3: handover list ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -215,9 +388,7 @@ export const HANDOVER_HELD = comingLater('a manifest per carrier needs a new end
 
 export const PAGE_TITLE = 'End of day'
 export const STEP_WORDS = {
-  ship: { title: 'Ship what is printed', d: 'Parcels with a label that are not marked shipped. Mark them shipped when they leave.' },
-  pickups: { title: 'Pickups today', d: 'Per carrier, from each carrier’s pickup list.' },
-  handover: { title: 'Handover list', d: 'Parcels per carrier with tracking numbers, for the driver to sign.' },
+  ship: { title: 'Ship what is printed', d: 'Parcels with a label that are not marked shipped yet' },
 } as const
 export const KEYS_WORDS = { next: 'Next row', previous: 'Previous row', open: 'Open the order', ship: 'Mark all shipped' } as const
 export const NOTHING_PRINTED = { title: 'Nothing printed waits to ship', d: 'Every parcel with a label is marked shipped.' } as const

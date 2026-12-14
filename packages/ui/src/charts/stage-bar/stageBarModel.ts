@@ -22,6 +22,8 @@ export interface StageInput {
   heldReason?: string
   /** Flow: the node sits after the divider (Exceptions, On hold, Tracking). */
   branch?: boolean
+  /** Meter: track before the next part (a pickup window's place in the day); not a part, not in the words. */
+  gap?: boolean
 }
 
 const count = (n: number | null | undefined): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0)
@@ -121,7 +123,8 @@ export interface MeterMarkerView {
 }
 
 export interface MeterView {
-  parts: { id: string; value: number; tone: StageTone }[]
+  /** In order; a `gap` part is drawn as track and left out of the words. */
+  parts: { id: string; value: number; tone: StageTone; gap: boolean }[]
   /** The sum of the parts. */
   sum: number
   /** max − sum (0 when over). */
@@ -136,7 +139,7 @@ export interface MeterView {
 }
 
 export function meterView(segments: readonly StageInput[], max: number | null | undefined, markers: readonly MeterMarkerInput[] = []): MeterView {
-  const parts = segments.map((s, i) => ({ id: s.id, value: count(s.value), tone: s.tone ?? defaultTone(i) })).filter((p) => p.value > 0)
+  const parts = segments.map((s, i) => ({ id: s.id, value: count(s.value), tone: s.tone ?? defaultTone(i), gap: !!s.gap })).filter((p) => p.value > 0)
   const sum = parts.reduce((a, p) => a + p.value, 0)
   const end = count(max) || sum
   const scale = Math.max(end, sum)

@@ -4586,3 +4586,5 @@ The approved accessibility follow-up is complete: held ScopeBar wrapper/ring is 
 
 - 2026-12-14 P-B (ov2v/w3-settings-pages): `BarList` row with no value — own words (`valueText`) + dashed track (board O30 Default carrier row). Added in packages/ui.
 - 2026-12-14 P-B (ov2v/w3-settings-pages): `StageBar` flow node not counted keeps its `sub` line when the read answered (board O32 Held stock "not logged yet"). Added in packages/ui.
+- 2026-12-14 CLOSED (Outbound visual pass ov2v/w3-tracking, board O23 channel cards): a pressable card could not hold an InfoTip (a button inside a button) and had no warning edge; a share legend always showed percents — `Card` `pressLabel` (stretched press) + `tone="warning"`, `StageBar` `percent` — packages/ui/src/components/Card.tsx, packages/ui/src/styles/components.css, packages/ui/src/charts/stage-bar/StageBar.tsx
+- 2026-12-14 CLOSED (Outbound visual pass ov2v/w3-eod, board O34 pickup lanes): a meter could not place a part away from the start (a pickup window at 15:00) nor draw a shared axis alone — `StageBar` meter `gap` segments + `bare` — packages/ui/src/charts/stage-bar/StageBar.tsx, stageBarModel.ts

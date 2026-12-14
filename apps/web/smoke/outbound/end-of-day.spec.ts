@@ -76,15 +76,23 @@ async function open(page: Page) {
 const step = (page: Page, name: string) => page.getByRole('region', { name }).or(page.locator('.nds-card', { has: page.getByRole('heading', { name, exact: true }) })).first()
 
 test.describe('End of day @outbound', () => {
-  test('desktop as drawn: tiles, three steps, the printed parcels, pickups today, handover held', async ({ page }) => {
+  test('desktop as drawn: close the day, today bar, pickup lanes, carrier cards, the printed parcels', async ({ page }) => {
     reseed()
     const seen = { book: [] as Request[], cancel: [] as Request[] }
     await routePickups(page, seen)
     await open(page)
-    for (const label of ['Printed, not shipped', 'Overdue on the Ship queue', 'Ship by today, no parcel yet', 'Exceptions']) {
-      await expect(page.getByText(label, { exact: true })).toBeVisible()
-    }
-    for (const h of ['Ship what is printed', 'Pickups today', 'Handover list']) await expect(page.getByRole('heading', { name: h, exact: true })).toBeVisible()
+    // Visual pass (board O34): the tiles went to the shell's strip; the numbered steps became the checklist.
+    await expect(page.getByText('Overdue on the Ship queue', { exact: true })).toHaveCount(0)
+    for (const h of ['Ship what is printed', 'Pickups today']) await expect(page.getByRole('heading', { name: h, exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Close the day · \w{3} \d+ \w{3}$/ })).toBeVisible()
+    const steps = page.getByRole('list', { name: 'Close the day' })
+    for (const t of ['Every printed parcel shipped', 'A pickup for every carrier with parcels', 'Handover list printed']) await expect(steps.getByText(t, { exact: true })).toBeVisible()
+    // Printed parcels wait: Day closed is held with its reason, never plain disabled.
+    const closeDay = page.getByRole('button', { name: 'Day closed' })
+    await expect(closeDay).toHaveAttribute('aria-disabled', 'true')
+    await expect(closeDay).toHaveAttribute('aria-description', 'Mark every printed parcel shipped first.')
+    // The today bar from GET /today: the four parts as chips.
+    for (const c of ['Shipped', 'Labelled', 'In progress', 'Not started']) await expect(page.locator('.nds-stagebar-chip', { hasText: c })).toHaveCount(1)
 
     // Step 1: the board's four columns; the count in the toolbar; the chips filter.
     const ship = step(page, 'Ship what is printed')
@@ -96,19 +104,18 @@ test.describe('End of day @outbound', () => {
     await ship.getByRole('button', { name: /^All printed/ }).click()
     await expect(ship.getByRole('link', { name: 'Open in Shipments' })).toHaveAttribute('href', /\/fulfillment\/outbound\/shipments\?tab=label_printed$/)
 
-    // Step 2: today's pickups; only the one-time ones cancel here.
-    const pickups = page.getByRole('list', { name: 'Pickups today' })
-    await expect(pickups.getByText('Sendcloud · Mon–Sun 15:00–17:00')).toBeVisible()
-    await expect(pickups.getByText('Sendcloud · today 16:00–18:00')).toBeVisible()
-    await expect(pickups.getByText('Amazon Buy Shipping · today 17:00–18:00')).toBeVisible()
-    await expect(pickups.getByText('One-time · No warehouse · recorded in Nexus only')).toBeVisible()
-    await expect(pickups.getByRole('button', { name: /^Cancel the pickup/ })).toHaveCount(2)
+    // Pickup lanes, 08:00–20:00: each carrier with parcels or a pickup today; only the one-time pickups cancel here.
+    const lanes = page.getByRole('list', { name: 'Pickup windows, 08:00 to 20:00' })
+    await expect(lanes.getByRole('img', { name: /^Sendcloud, .*15:00–17:00 · Recurring Mon–Sun/ })).toBeVisible()
+    await expect(lanes.getByRole('img', { name: /^Amazon Buy Shipping, .*17:00–18:00 · One-time · recorded in Nexus only$/ })).toBeVisible()
+    await expect(lanes.getByRole('button', { name: /^Cancel the pickup/ })).toHaveCount(2)
 
-    // Step 3: per carrier; printing is Coming later, held with its reason (never plain disabled).
-    const print = page.getByRole('button', { name: 'Print handover list' })
+    // A card per carrier with parcels: Mark n shipped, and Close and print held as Coming later.
+    const print = page.getByRole('button', { name: 'Close and print' }).first()
     await expect(print).toHaveAttribute('aria-disabled', 'true')
     await expect(print).toHaveAttribute('aria-description', 'Coming later: a manifest per carrier needs a new endpoint.')
     await expect(print).not.toHaveAttribute('disabled', '')
+    await expect(page.getByRole('button', { name: /^Mark \d+ shipped$/ }).first()).toBeVisible()
     expect(seen.book.length + seen.cancel.length).toBe(0)
   })
 
@@ -206,7 +213,7 @@ test.describe('End of day @outbound', () => {
 test.describe('End of day on a phone @outbound', () => {
   test.use({ viewport: PHONE })
 
-  test('stacked: tiles, three cards at most with Show n more, no sideways scroll, no key hint', async ({ page }) => {
+  test('stacked: checklist, lanes, three cards at most with Show n more, no sideways scroll, no key hint', async ({ page }) => {
     reseed()
     const seen = { book: [] as Request[], cancel: [] as Request[] }
     await routePickups(page, seen)

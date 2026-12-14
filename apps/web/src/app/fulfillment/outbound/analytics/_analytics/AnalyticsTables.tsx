@@ -1,28 +1,30 @@
 'use client'
 
 /**
- * Outbound › Analytics — the four cards under the trend (plan U13, PR 2 of 2; boards O29Analytics and O29AnalyticsPhone):
+ * Outbound › Analytics — the cards under the trend (visual pass, boards O29Analytics and O29AnalyticsPhone):
  *
- *   Label cost by source   where the cost came from, its share, the coverage meter and what is estimated
- *   Carriers               shipped, average per shipment, total cost, late rate per carrier
- *   On time                By channel · By market (button tabs), the server's late rates
- *   Packed by              who packed the shipped parcels, the median created → packed
+ *   Time to ship           the spread (< 12 h … over 72 h) as a DS BarList, median · p95 · p99 under it
+ *   Carriers               shipped per carrier, on time / late / no ship-by stacked, cost per shipment in the sub line
+ *   On time                By channel · By market (tabs), the same stacked bars
+ *   Label cost by source   the cost per source (estimated in warning), the coverage meter and why some have none
+ *   Packed by              who packed the shipped parcels, the median created → packed (a table on desktop)
  *
- * Desktop: small read-only DS grids (NexusGrid `plain`) in cards, two to a row. Phone (the DS narrow breakpoint): the
- * phone board's lists — Label cost, Carriers, On time by channel, Packed by — so nothing scrolls sideways. Every number
- * is the server's; the words are in `analyticsModel.ts` (tested).
+ * "Show as table" on Carriers and On time keeps the numbers as the earlier small DS grids. The old footnotes are the cards'
+ * info tips. Phone: the same cards stacked; Packed by as a list. Words: `analyticsModel.ts` (tested).
  */
 import { useMemo, useState, type ReactNode } from 'react'
+import { BarList, type BarListKey } from '@/design-system/charts/bar-list'
 import { Card, EmptyState, ProgressBar, Tabs, tabPanelProps } from '@/design-system/components'
-import { IdentityCell, NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { InfoTip, Tag } from '@/design-system/primitives'
+import { NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { Button, InfoTip, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { CARRIER_METRICS_HREF } from '../../_lib/outboundLinks'
 import {
-  BILL_IMPORT_LATER, CARRIERS_NOTE, EMPTY, OLD_ENTRY_TIP, ON_TIME_NOTE, PACKED_NOTE, SLA_TABS, carrierRows, costView,
-  onTimeView, packerRows, type AnalyticsAnswer, type CarrierRow, type ChannelRow, type CostSourceRow, type MarketRow,
-  type PackerRow, type SlaBy,
+  EMPTY, OLD_ENTRY_TIP, ON_TIME_NOTE, PACKED_NOTE, SLA_TABS, TIPS, bucketRows, carrierBars, carrierRows, channelBars, costBars,
+  costView, marketBars, onTimeView, packerRows, spreadWords, type AnalyticsAnswer, type CarrierRow, type ChannelRow,
+  type MarketRow, type PackerRow, type SlaBar, type SlaBy,
 } from './analyticsModel'
+import { centsWords } from '../../_lib/money'
 import s from './analytics.module.css'
 
 // ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -44,12 +46,6 @@ function Share({ bar, words, of }: { bar: number | null; words: string; of: stri
 function Rate({ hot, words, suffix = '' }: { hot: boolean; words: string; suffix?: string }) {
   return hot ? <Tag tone="danger">{`${words}${suffix}`}</Tag> : <>{`${words}${suffix}`}</>
 }
-
-function SourceCell({ data }: ICellRendererParams<CostSourceRow>) {
-  if (!data) return null
-  return <IdentityCell noImage title={<>{data.word}{data.estimated && <> <Estimated /></>}</>} sub={<span>{data.hint}</span>} />
-}
-const SourceShareCell = ({ data }: ICellRendererParams<CostSourceRow>) => (data ? <Share bar={data.bar} words={data.share} of="the cost" /> : null)
 
 function CarrierCell({ data }: ICellRendererParams<CarrierRow>) {
   if (!data) return null
@@ -88,12 +84,6 @@ function CycleCell({ data }: ICellRendererParams<PackerRow>) {
 
 // ── Columns ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const SOURCE_COLUMNS: ColDef<CostSourceRow>[] = [
-  { sortable: false, colId: 'source', headerName: 'Where the cost came from', cellRenderer: SourceCell, minWidth: 220, flex: 1.6 },
-  { sortable: false, colId: 'count', headerName: 'Shipments', field: 'count', minWidth: 100, flex: 0.6, ...numericColumn },
-  { sortable: false, colId: 'cost', headerName: 'Cost', field: 'cost', minWidth: 110, flex: 0.7, ...numericColumn },
-  { sortable: false, colId: 'share', headerName: 'Share', cellRenderer: SourceShareCell, minWidth: 140, flex: 0.9 },
-]
 const CARRIER_COLUMNS: ColDef<CarrierRow>[] = [
   { sortable: false, colId: 'carrier', headerName: 'Carrier', cellRenderer: CarrierCell, minWidth: 170, flex: 1.1 },
   { sortable: false, colId: 'count', headerName: 'Shipped', field: 'count', minWidth: 78, flex: 0.5, ...numericColumn },
@@ -139,131 +129,115 @@ const Empty = ({ text }: { text: string }) => <div className={s.empty}><EmptySta
 const ON_TIME_TABS = SLA_TABS.map((t) => ({ id: t.id, label: t.label }))
 const ON_TIME_ID = 'analytics-on-time'
 
+/** A card title with its info tip (the old footnote). */
+function Titled({ title, tip }: { title: string; tip: string }) {
+  return <span className={s.titled}>{title} <InfoTip tip={tip} /></span>
+}
+
+const count = (v: number) => v.toLocaleString('en-GB')
+const slaKeys = (bars: readonly SlaBar[]): BarListKey[] => [
+  { id: 'onTime', label: 'On time', tone: 'cat-1' },
+  { id: 'late', label: 'Late', tone: 'danger' },
+  ...(bars.some((b) => b.parts.none > 0) ? [{ id: 'none', label: 'No ship-by', tone: 'neutral' as const }] : []),
+]
+const slaItems = (bars: readonly SlaBar[]) => bars.map((b) => ({ id: b.id, label: b.label, sub: b.sub, value: b.value, valueText: b.valueText, parts: b.parts }))
+
 export function AnalyticsTables({ answer, phone }: { answer: AnalyticsAnswer; phone: boolean }) {
   const cost = useMemo(() => costView(answer), [answer])
   const carriers = useMemo(() => carrierRows(answer), [answer])
   const onTime = useMemo(() => onTimeView(answer), [answer])
   const packers = useMemo(() => packerRows(answer), [answer])
+  const buckets = useMemo(() => bucketRows(answer), [answer])
+  const cBars = useMemo(() => carrierBars(answer), [answer])
+  const chBars = useMemo(() => channelBars(answer), [answer])
+  const mBars = useMemo(() => marketBars(answer), [answer])
+  const srcBars = useMemo(() => costBars(answer), [answer])
   const [slaBy, setSlaBy] = useState<SlaBy>('channel')
+  const [carrierTable, setCarrierTable] = useState(false)
+  const [onTimeTable, setOnTimeTable] = useState(false)
+  const shipped = answer.totals.shipped
+  const tableToggle = (on: boolean, set: (v: boolean) => void) => phone ? undefined : (
+    <Button size="sm" aria-pressed={on} onClick={() => set(!on)}>{on ? 'Show as bars' : 'Show as table'}</Button>
+  )
+  const slaBars = slaBy === 'channel' ? chBars : mBars
 
-  if (phone) return <PhoneLists cost={cost} carriers={carriers} onTime={onTime} packers={packers} />
-
-  // One carrier's Metrics tab (`?carrier=&tab=metrics`, the carrier window), as board O31cCarrierMetrics opens it: Sendcloud.
-  const metricsLink = <Link className="nds-cell-title-link" href={CARRIER_METRICS_HREF}>Settings › Carriers › Metrics</Link>
   return (
     <>
-      <TableCard title="Label cost by source" sub={cost.sub}>
-        {cost.rows.length > 0
-          ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<CostSourceRow> plain rows="two-line" rowData={cost.rows} columnDefs={SOURCE_COLUMNS} getRowId={ROW_ID} /></div>
-          : <Empty text={EMPTY.cost} />}
-        <div className={s.coverage}>
-          <div className={s.row}><b>Coverage</b><span className={s.muted}>{cost.coverage}</span></div>
-          <ProgressBar ariaLabel={cost.coverage} value={cost.coverageBar} height={8} />
-          {cost.coverageWhy && <p className={s.noteText}>{cost.coverageWhy}</p>}
-          {cost.estimate && <p className={s.noteText}>{cost.estimate} {BILL_IMPORT_LATER} <Tag tone="neutral">Coming later</Tag></p>}
-        </div>
-      </TableCard>
+      <Card header={<Titled title="Time to ship" tip={TIPS.timeToShip} />} description={`Order placed to shipped · ${count(answer.timeToShipHours.count)} shipped`} headingLevel={3}>
+        {buckets.length > 0 && answer.timeToShipHours.count > 0 ? (
+          <div className={s.body}>
+            <BarList label="Time to ship" format={count} items={buckets} />
+            <p className={s.spread}>{spreadWords(answer)}</p>
+          </div>
+        ) : <Empty text={shipped === 0 ? EMPTY.carriers : 'No shipped order has a purchase date.'} />}
+      </Card>
 
-      <TableCard title="Carriers" sub="Shipped shipments per carrier in this window">
-        {carriers.length > 0
-          ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<CarrierRow> plain rowData={carriers} columnDefs={CARRIER_COLUMNS} getRowId={ROW_ID} /></div>
-          : <Empty text={EMPTY.carriers} />}
-        <Note>{CARRIERS_NOTE} {metricsLink}.</Note>
-      </TableCard>
+      <Card
+        header={<Titled title="Carriers" tip={TIPS.carriers} />}
+        description="Shipped per carrier · late hatched · cost per shipment in the line under the name"
+        headingLevel={3}
+        padded={!carrierTable}
+        headerAction={<span className={s.actions}>{!phone && <Link className="nds-btn quiet sm" href={CARRIER_METRICS_HREF}>Time to deliver</Link>}{tableToggle(carrierTable, setCarrierTable)}</span>}
+      >
+        {carriers.length === 0 ? <Empty text={EMPTY.carriers} />
+          : carrierTable
+            ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<CarrierRow> plain rowData={carriers} columnDefs={CARRIER_COLUMNS} getRowId={ROW_ID} /></div>
+            : <BarList label="Carriers" format={count} keys={slaKeys(cBars)} items={slaItems(cBars)} />}
+      </Card>
 
-      <TableCard title="On time" sub={onTime.sub}>
+      <Card header="On time" description={onTime.sub} headingLevel={3} headerAction={tableToggle(onTimeTable, setOnTimeTable)} padded={false}>
         <div className={s.tabs}>
           <Tabs ariaLabel="Group on-time numbers" tabs={ON_TIME_TABS} active={slaBy} onChange={(id) => setSlaBy(id as SlaBy)} idBase={ON_TIME_ID} />
         </div>
-        <div {...tabPanelProps(ON_TIME_ID, slaBy)}>
+        <div {...tabPanelProps(ON_TIME_ID, slaBy)} className={onTimeTable ? undefined : s.body}>
           {onTime.channels.length === 0 ? <Empty text={EMPTY.onTime} />
-            : slaBy === 'channel'
-              ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<ChannelRow> plain rowData={onTime.channels} columnDefs={CHANNEL_COLUMNS} getRowId={ROW_ID} /></div>
-              : <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<MarketRow> plain rowData={onTime.markets} columnDefs={MARKET_COLUMNS} getRowId={ROW_ID} /></div>}
+            : onTimeTable
+              ? slaBy === 'channel'
+                ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<ChannelRow> plain rowData={onTime.channels} columnDefs={CHANNEL_COLUMNS} getRowId={ROW_ID} /></div>
+                : <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<MarketRow> plain rowData={onTime.markets} columnDefs={MARKET_COLUMNS} getRowId={ROW_ID} /></div>
+              : <BarList label={slaBy === 'channel' ? 'On time by channel' : 'On time by market'} format={count} keys={slaKeys(slaBars)} items={slaItems(slaBars)} />}
         </div>
-        <Note>{ON_TIME_NOTE}{onTime.note && ` ${onTime.note}`}</Note>
-      </TableCard>
-
-      <TableCard title="Packed by" sub="People who packed the shipped parcels">
-        {packers.length > 0
-          ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<PackerRow> plain rowData={packers} columnDefs={PACKER_COLUMNS} getRowId={ROW_ID} /></div>
-          : <Empty text={EMPTY.packed} />}
-        <Note>{PACKED_NOTE}</Note>
-      </TableCard>
-    </>
-  )
-}
-
-// ── Phone (board O29AnalyticsPhone): lists, two lines a row ──────────────────────────────────────────────────────────
-
-function PhoneLists({ cost, carriers, onTime, packers }: {
-  cost: ReturnType<typeof costView>; carriers: CarrierRow[]; onTime: ReturnType<typeof onTimeView>; packers: PackerRow[]
-}) {
-  return (
-    <>
-      <Card header="Label cost" description={cost.coverage} headingLevel={3}>
-        {cost.rows.length > 0 ? (
-          <ul className={s.list} aria-label="Label cost by source">
-            {cost.rows.map((r) => (
-              <li key={r.id} className={s.item}>
-                <div className={s.row}><b>{r.word}</b><span>{r.cost}</span></div>
-                <div className={s.row}>
-                  <span className={s.muted}>{r.countWords}{r.estimated && <> · <Estimated /></>}</span>
-                  <span className={s.muted}>{r.share}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : <p className={s.noteText}>{EMPTY.cost}</p>}
-        {cost.noCost && <p className={`${s.noteText} ${s.after}`}>{cost.noCost}</p>}
+        {onTimeTable && <Note>{ON_TIME_NOTE}{onTime.note && ` ${onTime.note}`}</Note>}
       </Card>
 
-      <Card header="Carriers" headingLevel={3}>
-        {carriers.length > 0 ? (
-          <ul className={s.list} aria-label="Carriers">
-            {carriers.map((r) => (
-              <li key={r.id} className={s.item}>
-                <div className={s.row}><b>{r.name}</b><span className={s.muted}>{r.count} shipped</span></div>
-                <div className={s.row}>
-                  <span>Average {r.avg}{r.estimated && <> <Estimated /></>}</span>
-                  <span className={r.hot ? undefined : s.muted}><Rate hot={r.hot} words={r.late} suffix=" late" /></span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : <p className={s.noteText}>{EMPTY.carriers}</p>}
+      <Card header={<Titled title="Label cost by source" tip={TIPS.cost} />} description={cost.sub} headingLevel={3}>
+        <div className={s.body}>
+          {srcBars.length > 0
+            ? <BarList label="Label cost by source" format={(v) => centsWords(v)} items={srcBars} />
+            : <p className={s.noteText}>{EMPTY.cost}</p>}
+          <div className={s.coverage}>
+            <div className={s.row}><b>Coverage</b><span className={s.muted}>{cost.coverage}</span></div>
+            <ProgressBar ariaLabel={cost.coverage} value={cost.coverageBar} height={8} />
+            {cost.coverageWhy && <p className={s.noteText}>{cost.coverageWhy}</p>}
+          </div>
+        </div>
       </Card>
 
-      <Card header="On time by channel" headingLevel={3}>
-        {onTime.channels.length > 0 ? (
-          <ul className={s.list} aria-label="On time by channel">
-            {onTime.channels.map((r) => (
-              <li key={r.id} className={s.item}>
-                <div className={s.row}><b>{r.name}</b><span className={s.muted}>{r.count} shipped · {r.tts}</span></div>
-                <div className={s.row}>
-                  <ProgressBar ariaLabel={`${r.share} of the shipped`} value={r.bar} height={6} className={s.grow} />
-                  <span className={r.hot ? undefined : s.muted}><Rate hot={r.hot} words={r.rate} suffix=" late" /></span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : <p className={s.noteText}>{EMPTY.onTime}</p>}
-      </Card>
-
-      <Card header="Packed by" headingLevel={3}>
-        {packers.length > 0 ? (
-          <ul className={s.list} aria-label="Packed by">
-            {packers.map((r) => (
-              <li key={r.id} className={s.item}>
-                <div className={s.row}>
-                  <span>{r.old ? <><span className={`${s.muted} ${s.mono}`}>{r.name}</span> <Tag tone="neutral">old entry</Tag></> : <b>{r.name}</b>}</span>
-                  <span className={s.muted}>{r.count} · {r.cycle}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : <p className={s.noteText}>{EMPTY.packed}</p>}
-      </Card>
+      <div className={s.span}>
+        {phone ? (
+          <Card header="Packed by" headingLevel={3}>
+            {packers.length > 0 ? (
+              <ul className={s.list} aria-label="Packed by">
+                {packers.map((r) => (
+                  <li key={r.id} className={s.item}>
+                    <div className={s.row}>
+                      <span>{r.old ? <><span className={`${s.muted} ${s.mono}`}>{r.name}</span> <Tag tone="neutral">old entry</Tag></> : <b>{r.name}</b>}</span>
+                      <span className={s.muted}>{r.count} · {r.cycle}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className={s.noteText}>{EMPTY.packed}</p>}
+          </Card>
+        ) : (
+          <TableCard title="Packed by" sub="People who packed the shipped parcels">
+            {packers.length > 0
+              ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<PackerRow> plain rowData={packers} columnDefs={PACKER_COLUMNS} getRowId={ROW_ID} /></div>
+              : <Empty text={EMPTY.packed} />}
+            <Note>{PACKED_NOTE}</Note>
+          </TableCard>
+        )}
+      </div>
     </>
   )
 }

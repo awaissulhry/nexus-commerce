@@ -3,7 +3,7 @@
  * carriers' keyed pickup calls, imported, never copied):
  *
  *   GET /api/fulfillment/shipments?tab=label_printed&pageSize=200   the printed parcels + counts.tabs (outbound.manage)
- *   GET /api/fulfillment/outbound/pending-orders?pageSize=1          counts.overdue / counts.today      (outbound.manage)
+ *   GET /api/fulfillment/outbound/today                              the Rome day: due today in parts   (outbound.manage)
  *   GET /api/fulfillment/warehouses?shared=include                   codes for the sub-line and pickups (inventory.view)
  *   GET /api/fulfillment/carriers                                    the carriers Nexus holds           (carriers.manage)
  *   GET /api/fulfillment/carriers/:code/pickups                      each carrier's pickups             (carriers.manage)
@@ -13,7 +13,7 @@ import type { PickupWarehouse } from '../../carriers/_carriers/pickupForm'
 import { carrierPickupsPath } from '../../carriers/_carriers/BookPickupForm'
 import type { Pickup } from '../../carriers/_carriers/pickupsMetricsModel'
 import type { ShipListAnswer } from '../../shipments/_ship/shipmentsModel'
-import { PRINTED_QUERY, QUEUE_QUERY, pickupCarriers } from './endOfDayModel'
+import { PRINTED_QUERY, pickupCarriers, type TodayAnswer } from './endOfDayModel'
 
 export interface Read<T> { data: T | null; error: string | null }
 
@@ -38,8 +38,8 @@ export async function readJson<T>(path: string, what: string, permission: string
 export const readPrinted = (signal?: AbortSignal) =>
   readJson<ShipListAnswer>(`/api/fulfillment/shipments?${PRINTED_QUERY}`, 'the printed parcels', 'Manage outbound', signal)
 
-export const readQueue = (signal?: AbortSignal) =>
-  readJson<unknown>(`/api/fulfillment/outbound/pending-orders?${QUEUE_QUERY}`, 'the Ship queue counts', 'Manage outbound', signal)
+export const readToday = (signal?: AbortSignal) =>
+  readJson<TodayAnswer>('/api/fulfillment/outbound/today', 'today\'s counts', 'Manage outbound', signal)
 
 export const readWarehouses = (signal?: AbortSignal) =>
   readJson<{ items?: PickupWarehouse[] }>('/api/fulfillment/warehouses?shared=include', 'the warehouses', 'View inventory', signal)

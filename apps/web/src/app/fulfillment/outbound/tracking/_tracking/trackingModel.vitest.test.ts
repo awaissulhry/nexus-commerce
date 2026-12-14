@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_PARAMS, canTick, carrierWords, clearFilters, countWords, emptyWords, filtersOn, keyHints, linesOf, missingQuery,
-  missingRowView, modeTags, oldBeforeOf, oldPendingQuery, parseTrackingParams, pressTile, rateLimitNotices, retryConfirm,
-  retryResult, rowTickable, sendConfirm, sendMissingResult, switchOffNotices, switchTab, tabColumnHeader, tabCount,
-  tilePressed, uploadRowView, uploadsQuery, withTrackingParams, type MissingRow, type UploadRow,
-  DETAIL_TABS, FIX_CARRIER_HELD, cardLastLine, detailIds, sendingToWords, tileTitle, tileValue, tilesFor, uploadDetailView,
+  DEFAULT_PARAMS, canTick, carrierWords, channelCards, clearFilters, countWords, emptyWords, filtersOn, keyHints, linesOf, missingQuery,
+  missingRowView, modeTags, parseTrackingParams, pressChannel, rateLimitNotices, retryConfirm,
+  retryResult, rowTickable, sendConfirm, sendMissingResult, switchTab, tabColumnHeader, tabCount, triesView,
+  uploadRowView, uploadsQuery, withTrackingParams, type MissingRow, type UploadRow,
+  DETAIL_TABS, FIX_CARRIER_HELD, cardLastLine, detailIds, sendingToWords, uploadDetailView,
 } from './trackingModel'
 import { whenWords } from '../../_lib/whenWords'
 
@@ -36,11 +36,9 @@ describe('the address', () => {
   })
 
   it('reads every key and drops malformed values', () => {
-    const p = parseTrackingParams('?tab=pending&channel=etsy,EBAY,woo&from=2026-12-01&to=bad&q=%2013-1%20&page=2&pageSize=100&old=1&upload=u1')
-    expect(p).toEqual({ tab: 'pending', channel: ['EBAY', 'ETSY'], from: '2026-12-01', to: '', q: '13-1', page: 2, pageSize: 100, old: true, today: false, upload: 'u1' })
+    const p = parseTrackingParams('?tab=pending&channel=etsy,EBAY,woo&from=2026-12-01&to=bad&q=%2013-1%20&page=2&pageSize=100&upload=u1')
+    expect(p).toEqual({ tab: 'pending', channel: ['EBAY', 'ETSY'], from: '2026-12-01', to: '', q: '13-1', page: 2, pageSize: 100, upload: 'u1' })
     expect(parseTrackingParams('tab=nope&page=-1&pageSize=7').tab).toBe('failed')
-    // The tile belongs to Pending.
-    expect(parseTrackingParams('tab=failed&old=1').old).toBe(false)
   })
 
   it('writes its own keys and keeps the order popup\'s', () => {
@@ -48,28 +46,28 @@ describe('the address', () => {
     expect(withTrackingParams('order=o1&parcel=p1&tab=sent&page=3', state)).toBe('?order=o1&parcel=p1&tab=missing&channel=EBAY&q=x')
     expect(withTrackingParams('', DEFAULT_PARAMS)).toBe('')
     // Round trip.
-    const full = { tab: 'pending' as const, channel: ['ETSY'], from: '2026-12-01', to: '2026-12-09', q: 'a', page: 2, pageSize: 200, old: true, today: false, upload: 'u' }
+    const full = { tab: 'pending' as const, channel: ['ETSY'], from: '2026-12-01', to: '2026-12-09', q: 'a', page: 2, pageSize: 200, upload: 'u' }
     expect(parseTrackingParams(withTrackingParams('', full))).toEqual(full)
   })
 
-  it('a tab switch resets the page, the tile and the detail; Clear keeps the tab', () => {
-    const s = { ...DEFAULT_PARAMS, tab: 'pending' as const, page: 3, old: true, upload: 'u', channel: ['EBAY'], q: 'x', from: '2026-12-01' }
-    expect(switchTab(s, 'sent')).toMatchObject({ tab: 'sent', page: 1, old: false, upload: null, channel: ['EBAY'] })
-    expect(clearFilters(s)).toMatchObject({ tab: 'pending', channel: [], q: '', from: '', old: false, page: 1 })
-    expect(filtersOn(s)).toBe(4)
+  it('a tab switch resets the page and the detail; Clear keeps the tab', () => {
+    const s = { ...DEFAULT_PARAMS, tab: 'pending' as const, page: 3, upload: 'u', channel: ['EBAY'], q: 'x', from: '2026-12-01' }
+    expect(switchTab(s, 'sent')).toMatchObject({ tab: 'sent', page: 1, upload: null, channel: ['EBAY'] })
+    expect(clearFilters(s)).toMatchObject({ tab: 'pending', channel: [], q: '', from: '', page: 1 })
+    expect(filtersOn(s)).toBe(3)
     expect(filtersOn(DEFAULT_PARAMS)).toBe(0)
   })
 })
 
 describe('API queries', () => {
   it('an upload tab reads its statuses and page', () => {
-    const q = new URLSearchParams(uploadsQuery({ ...DEFAULT_PARAMS, channel: ['EBAY', 'ETSY'], q: '13-', page: 2 }, null))
+    const q = new URLSearchParams(uploadsQuery({ ...DEFAULT_PARAMS, channel: ['EBAY', 'ETSY'], q: '13-', page: 2 }))
     expect(Object.fromEntries(q)).toEqual({ channel: 'EBAY,ETSY', search: '13-', status: 'FAILED,DEAD_LETTER', page: '2', pageSize: '50' })
   })
 
   it('Missing reads one upload row (counts + mode) and its own list', () => {
     const s = { ...DEFAULT_PARAMS, tab: 'missing' as const, from: '2026-12-01' }
-    const up = new URLSearchParams(uploadsQuery(s, null))
+    const up = new URLSearchParams(uploadsQuery(s))
     expect(up.get('status')).toBeNull()
     expect(up.get('pageSize')).toBe('1')
     const m = new URLSearchParams(missingQuery(s))
@@ -77,57 +75,20 @@ describe('API queries', () => {
     expect(m.get('page')).toBe('1')
   })
 
-  it('"Pending > 24 h" narrows the Pending read to queued before now − 24 h', () => {
-    const before = oldBeforeOf(NOW)
-    expect(before).toBe(new Date(2026, 11, 9, 10, 36).toISOString())
-    const q = new URLSearchParams(uploadsQuery({ ...DEFAULT_PARAMS, tab: 'pending', old: true }, before))
-    expect(q.get('status')).toBe('PENDING,IN_FLIGHT')
-    expect(q.get('to')).toBe(before)
-    expect(Object.fromEntries(new URLSearchParams(oldPendingQuery(DEFAULT_PARAMS, before)))).toEqual({ status: 'PENDING,IN_FLIGHT', to: before, page: '1', pageSize: '1' })
-    // The same filters as the list the press opens: the count and the list agree.
-    const filtered = { ...DEFAULT_PARAMS, tab: 'failed' as const, channel: ['EBAY'], q: 'abc', from: '2026-12-01', page: 3 }
-    const countQ = new URLSearchParams(oldPendingQuery(filtered, before))
-    const listQ = new URLSearchParams(uploadsQuery(pressTile('old', filtered), before))
-    for (const key of ['status', 'channel', 'search', 'from', 'to']) expect(countQ.get(key), key).toBe(listQ.get(key))
-    expect(countQ.get('pageSize')).toBe('1')
-    // A user "to" earlier than the cut-off wins in both.
-    const early = { ...filtered, to: '2020-01-01' }
-    expect(new URLSearchParams(oldPendingQuery(early, before)).get('to')).toBe(new URLSearchParams(uploadsQuery(pressTile('old', early), before)).get('to'))
-  })
 })
 
-describe('tabs and tiles', () => {
+describe('tabs and channel presses', () => {
   const counts = { pending: 1, inFlight: 1, failed: 1, dead: 1, sent: 3, missing: 2 }
   it('counts per tab; none while unread', () => {
     expect(['failed', 'pending', 'sent', 'missing'].map((t) => tabCount(counts, t as never))).toEqual([2, 2, 3, 2])
     expect(tabCount(null, 'failed')).toBeNull()
   })
 
-  it('a tile press opens its tab; Pending > 24 h toggles its filter', () => {
-    const on = pressTile('old', DEFAULT_PARAMS)
-    expect(on).toMatchObject({ tab: 'pending', old: true })
-    expect(tilePressed('old', on)).toBe(true)
-    expect(tilePressed('failed', on)).toBe(false)
-    expect(pressTile('old', on).old).toBe(false)
-    expect(pressTile('failed', on)).toMatchObject({ tab: 'failed', old: false })
-    expect(tilePressed('failed', DEFAULT_PARAMS)).toBe(true)
-  })
-
-  it('Sent today toggles its filter on Sent; the query asks for sentFrom=today; the address keeps it on Sent only', () => {
-    const on = pressTile('today', DEFAULT_PARAMS)
-    expect(on).toMatchObject({ tab: 'sent', today: true, old: false })
-    expect(tilePressed('today', on)).toBe(true)
-    expect(tilePressed('today', { ...DEFAULT_PARAMS, tab: 'sent' })).toBe(false)
-    expect(new URLSearchParams(uploadsQuery(on, null)).get('sentFrom')).toBe('today')
-    expect(new URLSearchParams(uploadsQuery({ ...on, today: false }, null)).get('sentFrom')).toBeNull()
-    expect(withTrackingParams('', on)).toBe('?tab=sent&today=1')
-    expect(parseTrackingParams('?tab=sent&today=1').today).toBe(true)
-    expect(parseTrackingParams('?tab=failed&today=1').today).toBe(false)
-    expect(pressTile('today', on).today).toBe(false)
-    expect(switchTab(on, 'failed').today).toBe(false)
-    expect(filtersOn(on)).toBe(1)
-    expect(clearFilters(on).today).toBe(false)
-    expect(countWords('sent', 3, false, true)).toBe('3 uploads · accepted today')
+  it('a channel card press shows only its channel; pressed again, every channel', () => {
+    const on = pressChannel({ ...DEFAULT_PARAMS, page: 3, channel: ['ETSY', 'EBAY'] }, 'EBAY')
+    expect(on).toMatchObject({ channel: ['EBAY'], page: 1 })
+    expect(pressChannel(on, 'EBAY').channel).toEqual([])
+    expect(pressChannel(on, 'ETSY').channel).toEqual(['ETSY'])
   })
 })
 
@@ -138,7 +99,11 @@ describe('row words', () => {
     expect(v.orderSub).toBe('eBay · Carla Esposito')
     expect(v.carrier).toBe('Sendcloud · BRT Express')
     expect(v.status).toEqual({ label: 'Failed', tone: 'danger', sub: '3 of 8 tries' })
-    expect(v.a).toEqual({ text: 'eBay refused the carrier name: "BRT Express" is not on its list', sub: 'next try Today 10:40 · last Today 10:00' })
+    expect(v.a).toEqual({ text: 'eBay refused the carrier name: "BRT Express" is not on its list', sub: 'last try Today 10:00' })
+    // Board O23 Status cell: 3 of 8 dots, the next try as a countdown (4 min), the last try in the tooltip.
+    expect(v.tries).toEqual({
+      used: 3, max: 8, gaveUp: false, tone: 'neutral', text: '3 of 8 tries', countdownTo: at(10, 10, 40), sub: null, tip: 'Last try Today 10:00',
+    })
     expect(v.lines).toEqual([{ sku: 'GALE-JKT-BLK-M', title: 'GALE Touring Jacket', variant: 'Black · M', qty: 1, image: null }])
     expect([v.channel, v.market]).toEqual(['EBAY', 'IT'])
     expect(v).toMatchObject({ canRetry: true, canSend: false, hasDetails: true, etsy: false })
@@ -148,7 +113,8 @@ describe('row words', () => {
   it('a stopped upload has no more tries', () => {
     const v = uploadRowView(upload({ status: 'DEAD_LETTER', attemptCount: 8, nextAttemptAt: null, lastAttemptedAt: at(7, 19, 10) }), 'failed', NOW)
     expect(v.status.label).toBe('Stopped')
-    expect(v.a.sub).toBe('no more tries · last Mon 7 Dec 19:10')
+    expect(v.a.sub).toBe('last try Mon 7 Dec 19:10')
+    expect(v.tries).toMatchObject({ used: 8, gaveUp: true, tone: 'bad', text: '8 of 8 tries · gave up', countdownTo: null, sub: '8 of 8 tries, no more' })
   })
 
   it('a sent upload shows when the channel accepted it', () => {
@@ -157,6 +123,14 @@ describe('row words', () => {
     expect(v.a).toEqual({ text: 'Tue 8 Dec 16:15', sub: 'queued Tue 8 Dec 16:12' })
     expect(v.etsy).toBe(true)
     expect(v.canRetry).toBe(false)
+    expect(v.tries).toMatchObject({ tone: 'good', countdownTo: null, sub: null })
+  })
+
+  it('tries: a next try more than an hour off is a time in words; none yet = "No try yet"', () => {
+    const t = triesView({ status: 'PENDING', attemptCount: 0, maxAttempts: 8, nextAttemptAt: at(10, 13, 0), lastAttemptedAt: null }, NOW)
+    expect(t).toMatchObject({ used: 0, countdownTo: null, sub: 'next try Today 13:00', tip: 'No try yet' })
+    // A next try already due is still a countdown (it says "now").
+    expect(triesView({ status: 'FAILED', attemptCount: 2, maxAttempts: 8, nextAttemptAt: at(10, 10, 30), lastAttemptedAt: null }, NOW).countdownTo).toBe(at(10, 10, 30))
   })
 
   it('the parcel lines take the shared OrderLine shape', () => {
@@ -251,7 +225,7 @@ describe('confirms and results', () => {
   })
 })
 
-describe('notices and the mode strip', () => {
+describe('notices, modes and the channel cards', () => {
   const mode = { AMAZON: 'live', EBAY: 'dry run (NEXUS_ENABLE_EBAY_SHIP_CONFIRM off)', SHOPIFY: 'live', ETSY: 'off: nothing is sent (NEXUS_ENABLE_ETSY_SHIP_CONFIRM)' }
   it('one tag per channel, in the board order', () => {
     expect(modeTags(mode).map((t) => [t.label, t.tone])).toEqual([
@@ -260,20 +234,37 @@ describe('notices and the mode strip', () => {
     expect(modeTags(null)).toEqual([])
   })
 
-  it('a switched-off channel gets the O23b notice', () => {
-    expect(switchOffNotices(mode)).toEqual([{
-      tone: 'warning', title: 'Etsy: nothing is sent on this server',
-      description: 'The Etsy ship confirmation switch is off (NEXUS_ENABLE_ETSY_SHIP_CONFIRM). Each Etsy try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.',
-    }])
+  it('the four channel cards (board O23): mode, the bar of what is not zero, the press', () => {
+    const byChannel = {
+      AMAZON: { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 1, missing: 0 },
+      EBAY: { pending: 0, inFlight: 0, failed: 1, dead: 1, sent: 1, missing: 1 },
+      SHOPIFY: { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 0, missing: 0 },
+      ETSY: { pending: 1, inFlight: 0, failed: 0, dead: 0, sent: 1, missing: 0 },
+    }
+    const cards = channelCards({ countsByChannel: byChannel, mode }, { channel: ['EBAY'], from: '2026-12-01' }, 'ready')
+    expect(cards.map((c) => [c.name, c.mode.label, c.state, c.warn, c.off])).toEqual([
+      ['Amazon', 'Live', 'bar', false, false], ['eBay', 'Dry run', 'bar', true, false], ['Shopify', 'Live', 'empty', false, false], ['Etsy', 'Off', 'bar', true, true],
+    ])
+    expect(cards[1].segments.map((g) => [g.label, g.value, g.tone])).toEqual([['Sent', 1, 'good'], ['Failed', 2, 'bad'], ['Missing', 1, 'warn']])
+    expect(cards[1].pressed).toBe(true)
+    expect(cards[1].pressLabel).toBe('eBay, dry run: 1 sent, 2 failed, 1 missing. Show every channel')
+    expect(cards[0].pressLabel).toBe('Amazon, live: 1 sent. Show only Amazon')
+    expect(cards[1].barLabel).toBe('eBay uploads since 1 Dec: 1 sent, 2 failed, 1 missing')
+    expect(cards[2].emptyWords).toBe('Nothing queued since 1 Dec')
+    expect(cards[3].segments.map((g) => g.label)).toEqual(['Sent', 'Waiting'])
+    // The switch's words live in the info icon (the banners are gone).
+    expect(cards[0].tip).toBeNull()
+    expect(cards[1].tip).toBe('eBay: dry run on this server. Each upload is built and logged, nothing reaches eBay.')
+    expect(cards[3].tip).toBe('Etsy: nothing is sent on this server. The Etsy ship confirmation switch is off (NEXUS_ENABLE_ETSY_SHIP_CONFIRM). Each Etsy try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.')
   })
 
-  it('on a phone the notice is short: no switch name to break mid-word, the list stays near the top', () => {
-    const [phone] = switchOffNotices(mode, true)
-    expect(phone).toEqual({
-      tone: 'warning', title: 'Etsy: nothing is sent on this server',
-      description: 'The Etsy ship confirmation switch is off. Etsy tries wait until it is on or the tries run out.',
-    })
-    expect(phone.description).not.toContain('NEXUS_')
+  it('channel cards: loading, and counts not read (a failed read or an older API) — never a bar from page rows', () => {
+    expect(channelCards(null, DEFAULT_PARAMS, 'loading').map((c) => c.state)).toEqual(['loading', 'loading', 'loading', 'loading'])
+    const unread = channelCards({ mode }, DEFAULT_PARAMS, 'ready')
+    expect(unread.map((c) => c.state)).toEqual(['unread', 'unread', 'unread', 'unread'])
+    expect(unread[0].pressLabel).toBe('Amazon, live: counts not read. Show only Amazon')
+    expect(channelCards(null, DEFAULT_PARAMS, 'failed')[0]).toMatchObject({ state: 'unread', mode: { label: 'Not read' } })
+    expect(channelCards({ mode, countsByChannel: {} }, DEFAULT_PARAMS, 'ready')[2].emptyWords).toBe('Nothing queued')
   })
 
   it('rate-limited rows give one notice per channel with the earliest next try', () => {
@@ -291,42 +282,14 @@ describe('notices and the mode strip', () => {
 
 describe('words of the list', () => {
   it('counts, empty states, keys', () => {
-    expect(countWords('failed', 2, false)).toBe('2 uploads')
-    expect(countWords('pending', 1, true)).toBe('1 upload · pending more than 24 h')
-    expect(countWords('missing', 2, false)).toBe('2 shipments')
+    expect(countWords('failed', 2)).toBe('2 uploads')
+    expect(countWords('pending', 1)).toBe('1 upload')
+    expect(countWords('missing', 2)).toBe('2 shipments')
     expect(emptyWords('failed')).toEqual({ title: 'No failed uploads', message: 'Every tracking number reached its channel.' })
     expect(emptyWords('missing').title).toBe('Nothing missing')
     const words = (tab: never) => keyHints(tab).filter((h) => !h.disabled).map((h) => `${h.keyLabel} ${h.label}`).join(' · ')
     expect(`Keys: ${words('failed' as never)}`).toBe('Keys: / Search · j Next row · k Previous row · x Tick the row · Enter Open the details · r Retry · 1–4 Tabs · Esc Clear the ticks')
     expect(words('sent' as never)).toBe('/ Search · j Next row · k Previous row · Enter Open the details · 1–4 Tabs')
-  })
-})
-
-describe('the tiles: Sent today (ov2/api-tracking-reads)', () => {
-  const counts = { pending: 1, inFlight: 0, failed: 1, dead: 1, sent: 3, missing: 2 }
-
-  it('desktop draws three tiles, the phone the first two (as drawn)', () => {
-    expect(tilesFor(false).map((t) => t.label)).toEqual(['Failed', 'Pending > 24 h', 'Sent today'])
-    expect(tilesFor(true).map((t) => t.label)).toEqual(['Failed', 'Pending > 24 h'])
-    // Sent today has no dot.
-    expect(tilesFor(false)[2].accent).toBeUndefined()
-  })
-
-  it('Sent today reads counts.sentToday; no number when the API does not serve it', () => {
-    expect(tileValue('today', { ...counts, sentToday: 4 }, null)).toBe(4)
-    expect(tileValue('today', { ...counts, sentToday: 0 }, null)).toBe(0)
-    expect(tileValue('today', counts, null)).toBeNull()
-    expect(tileValue('today', null, null)).toBeNull()
-    expect(tileValue('failed', counts, 7)).toBe(2)
-    expect(tileValue('old', counts, 7)).toBe(7)
-  })
-
-  it('a press opens the Sent tab and never claims a "today" filter it cannot apply', () => {
-    const s = pressTile('today', { ...DEFAULT_PARAMS, tab: 'pending', old: true, page: 3 })
-    expect(s).toMatchObject({ tab: 'sent', old: false, page: 1 })
-    expect(tilePressed('today', s)).toBe(true)
-    expect(tileTitle('today', false)).toBe('Show the uploads the channels accepted today')
-    expect(tileTitle('today', true)).toBe('Show every sent upload')
   })
 })
 
@@ -352,9 +315,9 @@ describe('missing rows carry the buyer, the line and the tags (ov2/api-tracking-
 })
 
 describe('phone card words (board O23TrackingFailedPhone)', () => {
-  it('the last line is the tab column, then the tries', () => {
-    expect(cardLastLine(uploadRowView(upload(), 'failed', NOW))).toBe('eBay refused the carrier name: "BRT Express" is not on its list · 3 / 8')
-    expect(cardLastLine(uploadRowView(upload({ status: 'SUCCESS', sentAt: at(10, 9, 44), attemptCount: 1 }), 'sent', NOW))).toBe('Today 09:44 · 1 / 8')
+  it('the text line is the tab column; the tries follow as dots (row.tries)', () => {
+    expect(cardLastLine(uploadRowView(upload(), 'failed', NOW))).toBe('eBay refused the carrier name: "BRT Express" is not on its list')
+    expect(cardLastLine(uploadRowView(upload({ status: 'SUCCESS', sentAt: at(10, 9, 44), attemptCount: 1 }), 'sent', NOW))).toBe('Today 09:44')
     // A missing shipment has no tries.
     expect(cardLastLine(missingRowView(missing(), NOW))).toBe('Mon 7 Dec 17:20')
   })

@@ -148,6 +148,20 @@ describe('meter', () => {
     expect(over).toContain('<span class="is-over">26 kg · 3 over 23</span>')
     expect(over).not.toContain('nds-stagebar-rest')
   })
+  it('a gap part is track before the next part, left out of the words; a marker with no words draws no marks row', () => {
+    const html = render(h(StageBar, { variant: 'meter', label: 'Sendcloud', max: 720, markers: [{ at: 348, label: '' }], segments: [{ id: 'g', label: '', value: 420, gap: true }, { id: 'w', label: 'pickup', value: 120, tone: 'seq-1' }] }))
+    expect(html).toContain('<span class="nds-stagebar-rest" style="--v:420"></span><span class="nds-stagebar-seg" data-tone="seq-1" style="--v:120"></span><span class="nds-stagebar-rest" style="--v:180"></span>')
+    expect(html).toContain('aria-label="Sendcloud: 120 pickup · 180 open of 720"')
+    expect(html).toContain('class="nds-stagebar-marker" style="--at:48.33%"')
+    expect(html).not.toContain('nds-stagebar-marks')
+  })
+  it('bare: only the marker words (a shared axis), hidden from a screen reader, no bar and no words', () => {
+    const html = render(h(StageBar, { variant: 'meter', bare: true, label: 'Time', max: 720, segments: [], markers: [{ at: 0, label: '08:00' }, { at: 720, label: '20:00' }] }))
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).toContain('<span class="nds-stagebar-mark is-start" style="--at:0%">08:00</span>')
+    expect(html).not.toContain('nds-stagebar-bar')
+    expect(html).not.toContain('nds-stagebar-words')
+  })
 })
 
 const PIPE: StageSegment[] = [
@@ -224,5 +238,17 @@ describe('flow: a node not counted still says its line (Outbound visual pass, bo
     const html = render(h(StageBar, { variant: 'flow', label: 'How a warehouse is chosen', segments: segs, status: 'failed' }))
     expect(html).not.toContain('not logged yet')
     expect(html).not.toContain('2 rules on')
+  })
+})
+
+describe('share percent (Outbound visual pass, Tracking channel cards)', () => {
+  const segs: StageSegment[] = [{ id: 'sent', label: 'Sent', value: 1, tone: 'good' }, { id: 'failed', label: 'Failed', value: 2, tone: 'bad' }]
+  it('shows each chip\'s share by default', () => {
+    expect(render(h(StageBar, { label: 'eBay', segments: segs }))).toContain('nds-stagebar-pct')
+  })
+  it('percent={false}: a counts-only legend', () => {
+    const html = render(h(StageBar, { label: 'eBay', segments: segs, percent: false, size: 'sm' }))
+    expect(html).not.toContain('nds-stagebar-pct')
+    expect(html).toContain('<span class="nds-stagebar-n">2</span>')
   })
 })

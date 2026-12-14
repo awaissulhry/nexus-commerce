@@ -2763,6 +2763,42 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
   cursor: default;
   opacity: 0.55;
 }
+/* A card with a warning edge (`tone="warning"`): a channel in dry run or off. The words inside say it too. */
+.nds-card[data-tone='warning'] {
+  border-color: var(--nds-warning);
+}
+/* A card with ONE stretched press (`pressLabel`): the card stays a <div>, so it may hold an InfoTip or a link; those
+   sit above the press. Pressed (aria-pressed on the press, never a class) outlines the card, as `.nds-card.btn`. */
+.nds-card.has-press {
+  position: relative;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.nds-card.has-press:hover {
+  background: var(--nds-surface-hover);
+}
+.nds-card.has-press:has(> .nds-card-press[aria-pressed='true']) {
+  border-color: var(--nds-primary);
+  background: var(--nds-surface-hover);
+}
+.nds-card-press {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.nds-card-press:focus-visible {
+  outline: 2px solid var(--nds-text);
+  outline-offset: 1px;
+}
+.nds-card.has-press :is(a, button, [tabindex]):not(.nds-card-press) {
+  position: relative;
+  z-index: 1;
+}
 
 /* Listbox option groups. Exists because the rule builder's action picker is 26 actions across
    six <optgroup>s and flattening them loses the only structure that makes the list navigable —

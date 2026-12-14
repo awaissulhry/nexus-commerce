@@ -1,19 +1,25 @@
 'use client'
 
 /**
- * End of day › step 2, Pickups today (board O34EndOfDay): today's pickups of every carrier, one row each —
+ * End of day › Pickups today (visual pass, board O34EndOfDay): one lane per carrier with parcels or a pickup today,
+ * 08:00–20:00 —
  *
- *   <carrier> · <days or today> <window>                                  [status]  [Cancel]
- *   Recurring · IT-MAIN · <last dispatch, or "recorded in Nexus only">
+ *   Sendcloud            [────────│─────■■■■■────]   Active
+ *   1 parcel waiting     15:00–17:00 · Recurring Mon–Fri · booked by the daily job today 04:00
+ *   Manual (own courier) [────────│──────────────]   Book
+ *   1 parcel waiting     No pickup booked: book one or take the parcels to the carrier
+ *                        08:00   11:00   Now 13:48   17:00   20:00
  *
- * Book a pickup opens the carriers' Book a pickup form in a modal (`_ui/BookPickupModal`, a Sendcloud pickup, keyed).
- * Cancel (one-time pickups only) asks first, in the carrier window's words, then POST …/pickups/:id/cancel with an
- * Idempotency-Key (`sendKeyed`, one key per pickup and kind, the same key names as the carrier window); when Sendcloud
- * refuses and the API offers it, a second confirm "Cancel in Nexus only". Reads and writes need Manage carriers.
+ * Each lane is a DS StageBar meter (the windows as parts, the gaps as track, now as a marker); one bare meter under
+ * them is the shared axis. The head says the next pickup with a Countdown. Book a pickup opens the carriers' form in a
+ * modal (`_ui/BookPickupModal`); Cancel (one-time pickups only) asks first, then POST …/pickups/:id/cancel keyed
+ * (`useCancelPickup`); when Sendcloud refuses and the API offers it, a second confirm "Cancel in Nexus only".
+ * Reads and writes need Manage carriers.
  */
 import { useState } from 'react'
 import { Calendar } from 'lucide-react'
-import { Banner, Card, EmptyState, Modal, useNarrow } from '@/design-system/components'
+import { Banner, Card, Countdown, Modal, useNarrow } from '@/design-system/components'
+import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { BookPickupModal } from '../../_ui/BookPickupModal'
@@ -22,13 +28,15 @@ import type { BookNotice } from '../../carriers/_carriers/pickupForm'
 import { NEXUS_ONLY_WORDS, cancelWords, type PickupNotice } from '../../carriers/_carriers/pickupsMetricsModel'
 import { useCancelPickup } from '../../carriers/_carriers/useCancelPickup'
 import { type PickupsByCarrier, type Read } from './endOfDayApi'
-import { PICKUPS_NOTE, STEP_WORDS, carrierName, type TodayPickup } from './endOfDayModel'
-import { StepTitle } from './StepTitle'
+import { LANE_FROM, LANE_TO, PICKUPS_NOTE, carrierName, clock, laneNow, nextPickup, type LaneView, type TodayPickup } from './endOfDayModel'
 import s from './endOfDay.module.css'
 
 export interface PickupsCardProps {
   read: Read<PickupsByCarrier> | null
   rows: TodayPickup[]
+  /** One lane per carrier with parcels or a pickup today. */
+  lanes: LaneView[]
+  now: Date
   /** No Manage carriers: the reason (reads and writes are held). */
   permission: string | null
   /** Why Book a pickup is held (Sendcloud not connected, still reading); null = it may be pressed. */
@@ -36,7 +44,7 @@ export interface PickupsCardProps {
   reload: () => Promise<Read<PickupsByCarrier> | null>
 }
 
-export function PickupsCard({ read, rows, permission, bookHeld, reload }: PickupsCardProps) {
+export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, reload }: PickupsCardProps) {
   // R9: 44 px controls on a phone (board O34EndOfDayPhone; KIT beats the 28 px drawn there).
   const touch = useNarrow() ? s.touch : undefined
   const [notice, setNotice] = useState<PickupNotice | BookNotice | null>(null)
@@ -51,54 +59,96 @@ export function PickupsCard({ read, rows, permission, bookHeld, reload }: Pickup
   const words = cancel ? cancelWords(cancel) : null
   const failedCarriers = read?.data ? Object.entries(read.data.pickups).filter(([, r]) => r.error) : []
 
+  const nowAt = laneNow(now)
+  const span = LANE_TO - LANE_FROM
+  const hour = (h: number) => `${String(h).padStart(2, '0')}:00`
+  const next = nextPickup(rows, now)
+  const bookButton = (label: string) => (
+    <Button size="sm" className={touch} onClick={() => setBook(true)} heldReason={permission ?? bookHeld}>
+      <Calendar size={13} aria-hidden /> {label}
+    </Button>
+  )
+
   let list
   if (permission) list = <p className={s.muted}>{permission}</p>
   else if (read?.error) {
     list = <Banner tone="danger" title="The pickups could not be read" action={<Button size="sm" className={touch} onClick={() => void reload()}>Try again</Button>}>{read.error}</Banner>
   } else if (!read?.data) list = <p className={s.muted}>Reading the pickups…</p>
-  else if (rows.length === 0 && failedCarriers.length === 0) {
-    list = <EmptyState title="No pickup today" description="No carrier is booked to collect today. Book one, or set a recurring pickup in Settings, Carriers." />
+  else if (lanes.length === 0 && failedCarriers.length === 0) {
+    list = <p className={s.muted}>No carrier has parcels or a pickup today.</p>
   } else {
     list = (
-      <ul className={s.pickups} aria-label="Pickups today">
-        {rows.map((p) => (
-          <li key={p.id} className={s.pickup}>
-            <div className={s.pickupMain}>
-              <span className={s.pickupTitle}>{p.title}</span>
-              <span className={s.muted}>{p.detail}</span>
-              {p.error && <span className={s.danger}>{p.error}</span>}
+      <div className={s.lanes} role="list" aria-label={`Pickup windows, ${hour(8)} to ${hour(20)}`}>
+        {lanes.map((l) => (
+          <div key={l.code} className={s.lane} role="listitem">
+            <div className={s.laneHead}>
+              <span className={s.laneName}>{l.name}</span>
+              <span className={s.muted}>{l.nText}</span>
             </div>
-            <span className={s.pickupSide}>
-              <Tag tone={p.status.tone}>{p.status.label}</Tag>
-              {p.canCancel && (
-                <Button size="sm" variant="quiet" className={touch} aria-label={`Cancel the pickup ${p.title}`} onClick={() => setCancel(p)}
-                  heldReason={cancellingId === p.id ? 'Cancelling…' : null}>Cancel</Button>
-              )}
+            <StageBar
+              variant="meter"
+              label={`${l.name}, ${l.nText}`}
+              max={span}
+              segments={l.parts}
+              markers={[{ at: nowAt, label: '' }]}
+              words={<>{l.words}{l.pickup?.error && <span className={s.danger}> · {l.pickup.error}</span>}</>}
+              wordsText={l.words}
+            />
+            <span className={s.laneAct}>
+              {l.pickups.length ? l.pickups.map((p) => (
+                <span key={p.id} className={s.laneAct}>
+                  <Tag tone={p.status.tone}>{p.status.label}</Tag>
+                  {p.canCancel && (
+                    <Button size="sm" variant="quiet" className={touch} aria-label={`Cancel the pickup ${p.title}`} onClick={() => setCancel(p)}
+                      heldReason={cancellingId === p.id ? 'Cancelling…' : null}>Cancel</Button>
+                  )}
+                </span>
+              )) : bookButton('Book')}
             </span>
-          </li>
+          </div>
         ))}
         {failedCarriers.map(([code, r]) => (
-          <li key={code} className={s.pickup}>
-            <div className={s.pickupMain}>
-              <span className={s.pickupTitle}>{carrierName(code)}</span>
-              <span className={s.danger}>Its pickups could not be read: {r.error}</span>
-            </div>
-          </li>
+          <div key={code} className={s.lane} role="listitem">
+            <div className={s.laneHead}><span className={s.laneName}>{carrierName(code)}</span></div>
+            <span className={s.danger}>Its pickups could not be read: {r.error}</span>
+          </div>
         ))}
-      </ul>
+        <div className={s.lane} aria-hidden>
+          <span />
+          <StageBar
+            variant="meter"
+            bare
+            size="sm"
+            label="Time"
+            max={span}
+            segments={[]}
+            markers={[
+              // The hours a little away from now keep their words (they would run into "Now 13:48").
+              ...(nowAt > 60 ? [{ at: 0, label: hour(8) }] : []),
+              ...(Math.abs(nowAt - 180) > 50 ? [{ at: 180, label: hour(11) }] : []),
+              { at: nowAt, label: `Now ${clock(now)}` },
+              ...(Math.abs(nowAt - 540) > 50 ? [{ at: 540, label: hour(17) }] : []),
+              ...(nowAt < span - 60 ? [{ at: span, label: hour(20) }] : []),
+            ]}
+          />
+          <span />
+        </div>
+      </div>
     )
   }
 
+  const head = (
+    <>
+      {next && <>Next pickup <b>{next.name}</b> in <Countdown to={next.at.getTime()} label={(t) => t} doneLabel="now" announce={false} /> · </>}
+      now {clock(now)}
+    </>
+  )
+
   return (
-    <Card header={<StepTitle n={2}>{STEP_WORDS.pickups.title}</StepTitle>} headingLevel={2} description={STEP_WORDS.pickups.d} aria-label={STEP_WORDS.pickups.title}>
+    <Card header="Pickups today" headingLevel={2} description={head} headerAction={bookButton('Book a pickup')} aria-label="Pickups today">
       <div className={s.cardBody}>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
         {list}
-        <div>
-          <Button size="sm" className={touch} onClick={() => setBook(true)} heldReason={permission ?? bookHeld}>
-            <Calendar size={13} aria-hidden /> Book a pickup
-          </Button>
-        </div>
         <p className={s.muted}>{PICKUPS_NOTE}</p>
       </div>
       <BookPickupModal

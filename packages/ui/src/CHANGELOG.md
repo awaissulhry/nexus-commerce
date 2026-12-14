@@ -20,6 +20,21 @@
 - **`StageBar` flow node width** (fix, lead 12-14): a node is never narrower than its words (`minmax(min-content, 1fr)`),
   so "2 orders · 2 parcels" stays whole at 1440; under 1100 px of its own width the nodes are equal again and the second
   line wraps to two lines (the strip stays one row).
+## `Card pressLabel` + `tone="warning"`, `StageBar percent` — 2026-12-14
+
+- **`Card` `pressLabel`** (with `onClick`, no `header`): the card stays a `<div>` and ONE stretched `<button
+  class="nds-card-press">` named by `pressLabel` covers it (`aria-pressed` from `pressed`), so the card may hold its own
+  focusable parts — an InfoTip, a link — which sit above the press. Pressed outlines the card as `.nds-card.btn` does.
+  Without `pressLabel`, `onClick` still makes the whole card the button. **`tone="warning"`**: a warning edge (a channel
+  in dry run or off); the words inside say it too. Outbound visual pass, Tracking channel cards (board O23).
+- **`StageBar` `percent={false}`** (share): a counts-only legend, no "17 %" per chip (Tracking channel cards). Default
+  unchanged.
+## `StageBar` meter `gap` parts + `bare` axis — 2026-12-14
+
+- **Meter segment `gap: true`**: track before the next part, left out of the words — a window's place in a day (End of
+  day pickup lanes, 08:00–20:00, board O34). A marker with empty words draws no marks row (a plain "now" tick).
+- **Meter `bare`**: only the markers' words, no bar and no words, `aria-hidden` — one shared time axis under a list of
+  lanes.
 
 ## Outbound pipeline strip in the band — 2026-12-14
 

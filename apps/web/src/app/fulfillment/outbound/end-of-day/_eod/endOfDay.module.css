@@ -1,7 +1,7 @@
 /*
- * Outbound › End of day — layout only (the parts are the design system's). Board O34EndOfDay: the tiles, then step 1's
- * card across the page, then steps 2 and 3 side by side (each at least 380 px; one column below that), 16 px apart.
- * Board O34EndOfDayPhone: the same, stacked.
+ * Outbound › End of day — layout only (the parts are the design system's). Board O34EndOfDay (visual pass): Close the
+ * day, Pickups today (lanes), one card per carrier with parcels (three across, one column below 380 px each), then
+ * Ship what is printed. 16 px apart. Board O34EndOfDayPhone: the same, stacked.
  */
 .page {
   display: flex;
@@ -10,11 +10,82 @@
   min-width: 0;
 }
 
-.grid {
+.cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: var(--nds-space-16);
-  align-items: stretch;
+}
+
+/* Close the day: the three steps, then the today bar. */
+.close {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+/* A pickup lane: the carrier, its 08:00–20:00 bar with its words, then its status and verb. */
+.lanes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr) minmax(120px, auto);
+  align-items: start;
+  gap: var(--nds-space-16);
+}
+
+.laneHead {
+  font-size: var(--nds-font-size-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.laneName {
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+
+.laneAct {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* Board O34EndOfDayPhone: one column per lane (name, bar, words, then the status and verb). */
+@media (max-width: 760px) {
+  .lane {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nds-space-8);
+  }
+  .laneAct {
+    justify-content: flex-start;
+  }
+}
+
+/* A carrier card: its parcels as icons, then the verbs. */
+.parcels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-2);
+}
+
+.cardActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-12);
 }
 
 /* Step 1's toolbar, grid and pager sit in the step's card: the card draws the frame, not a second one inside it. */
@@ -50,27 +121,6 @@
   padding: var(--nds-space-12);
 }
 
-/* "① Ship what is printed": the step's number in a round primary wash. */
-.step {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
-
-.stepN {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--nds-radius-full);
-  background: var(--nds-wash-primary);
-  color: var(--nds-primary);
-  font-size: var(--nds-font-size-xs);
-  font-weight: var(--nds-font-weight-bold);
-}
-
 .cardBody {
   display: flex;
   flex-direction: column;
@@ -78,52 +128,15 @@
   min-width: 0;
 }
 
-.pickups {
-  display: flex;
-  font-size: var(--nds-font-size-base);
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pickup {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--nds-space-12);
-  padding: var(--nds-space-10) 0;
-  border-top: 1px solid var(--nds-border-subtle);
-}
-
-.pickup:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.pickupMain {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-2);
-  min-width: 0;
-}
-
-.pickupTitle {
-  font-weight: var(--nds-font-weight-semibold);
-  color: var(--nds-text-strong);
-}
-
-.pickupSide {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
-
 .muted {
   margin: 0;
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
+}
+
+.lateWords {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
 }
 
 .danger {

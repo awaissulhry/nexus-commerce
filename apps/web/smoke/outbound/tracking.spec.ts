@@ -39,12 +39,15 @@ const uploadParam = (page: Page) => new URL(page.url()).searchParams.get('upload
 const FIX_HELD = 'Coming later: a shipped parcel keeps its carrier. Settings › Carriers maps carrier names per channel.'
 
 test.describe('Tracking to channels @outbound', () => {
-  test('tabs switch by click and by key; tiles and counts are the server\'s', async ({ page }) => {
+  test('tabs switch by click and by key; channel cards and counts are the server\'s', async ({ page }) => {
     reseed() // Failed has rows: the tab key's focus lands on the first one.
     await open(page)
     await expect(tab(page, 'Failed')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByText('Sending to', { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Failed/ }).first()).toHaveAttribute('aria-pressed', 'true')
+    // Visual pass (board O23): four channel cards replace the tiles, "Sending to" and the switch-off banners.
+    const cards = page.getByRole('group', { name: 'Channels: press one to show only its uploads' })
+    await expect(cards.locator('.nds-card')).toHaveCount(4)
+    await expect(page.getByText('Sending to', { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Pending > 24 h/ })).toHaveCount(0)
 
     await tab(page, 'Missing').click()
     await expect(page).toHaveURL(/tab=missing/)
@@ -65,37 +68,38 @@ test.describe('Tracking to channels @outbound', () => {
     await page.keyboard.press('1')
     await expect(tab(page, 'Failed')).toHaveAttribute('aria-selected', 'true')
 
-    // The "Pending > 24 h" tile opens Pending with its filter, a second press lifts it.
-    const tile = page.getByRole('button', { name: /^Pending > 24 h/ })
-    await tile.click()
-    await expect(tab(page, 'Pending')).toHaveAttribute('aria-selected', 'true')
-    await expect(tile).toHaveAttribute('aria-pressed', 'true')
-    await expect(page).toHaveURL(/old=1/)
-    await tile.click()
-    await expect(tile).toHaveAttribute('aria-pressed', 'false')
-
-    // Sent today (counts.sentToday): a number; a press opens Sent with exactly that many rows (sentFrom=today), pressed.
-    const today = page.getByRole('button', { name: /^Sent today/ })
-    await expect(today).toHaveText(/^Sent today\d+$/)
-    const n = Number((await today.textContent())!.replace(/\D/g, ''))
-    await today.click()
-    await expect(tab(page, 'Sent')).toHaveAttribute('aria-selected', 'true')
-    await expect(today).toHaveAttribute('aria-pressed', 'true')
-    await expect(page).toHaveURL(/today=1/)
-    await expect(page.getByText(new RegExp(`^${n} uploads? · accepted today$`)).first()).toBeVisible()
-    await today.click()
-    await expect(today).toHaveAttribute('aria-pressed', 'false')
-    await expect(page).not.toHaveURL(/today=1/)
+    // A card press shows only its channel (the Channel filter); by keyboard too; pressed again, every channel.
+    const ebay = page.getByRole('button', { name: /^eBay, .*Show only eBay$/ })
+    await ebay.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/channel=EBAY/)
+    const pressed = page.getByRole('button', { name: /^eBay, .*Show every channel$/ })
+    await expect(pressed).toHaveAttribute('aria-pressed', 'true')
+    await pressed.focus()
+    await page.keyboard.press('Space')
+    await expect(page).not.toHaveURL(/channel=/)
+    // A channel in dry run or off says so on its card: the mode pill, the switch's words in the info icon.
+    await expect(cards.getByText(/^(Live|Dry run|Off)$/)).toHaveCount(4)
   })
 
-  test('read failed (O23b): the notice and the card only — no tiles of "—", no pager, no search', async ({ page, fences }) => {
+  test('Status cell: tries as dots ("n of 8 tries"), a stopped upload "Gave up"', async ({ page }) => {
+    reseed()
+    await open(page)
+    const meter = cell(page, 'status').getByRole('meter', { name: 'Tries' })
+    await expect(meter).toBeVisible()
+    await expect(meter).toHaveAttribute('aria-valuemax', '8')
+    await expect(meter).toHaveAttribute('aria-valuetext', /^\d+ of 8 tries( · gave up)?$/)
+  })
+
+  test('read failed (O23b): the notice, the cards with "Counts not read", no pager, no search', async ({ page, fences }) => {
     fences.allowConsoleError(/500|Failed to load resource/)
     await page.route('**/api/fulfillment/outbound/tracking-uploads?**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"down"}' }))
     await page.goto(PAGE)
     await expect(page.getByText('Tracking uploads could not be read')).toBeVisible()
     await expect(page.getByText('Could not read the list')).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Pending > 24 h/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^Sent today/ })).toHaveCount(0)
+    const cards = page.getByRole('group', { name: 'Channels: press one to show only its uploads' })
+    await expect(cards.getByText('Counts not read · the list still works')).toHaveCount(4)
+    await expect(cards.locator('.nds-stagebar')).toHaveCount(0)
     await expect(page.getByText('Rows per page')).toHaveCount(0)
     await expect(page.getByRole('searchbox')).toHaveCount(0)
     await expect(page.locator('.nds-gridcard button.nds-grid-sheet-help')).toHaveCount(1)
@@ -114,7 +118,8 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(dialog.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     await expect(dialog.getByText('Channel accepted')).toBeVisible()
     await expect(dialog.getByText('Each failed try waits longer: 5 minutes', { exact: false })).toBeVisible()
-    const total = await rows.count()
+    // The grid draws only the rows in view: the total is the footer's count, not the drawn rows.
+    const total = Number((await page.locator('.nds-grid-sheetfoot .nds-grid-sheet-status-live').textContent())!.replace(/\D/g, ''))
     await expect(dialog.locator('.nds-detail-pos')).toHaveText(`1 of ${total}`)
 
     // The tabs: Items lists the parcel; Request and answer is Coming later.
@@ -414,13 +419,16 @@ test.describe('Tracking to channels @outbound', () => {
       await expect(page.locator('.nds-cardlist-count')).toHaveText(/\d+ (upload|uploads|shipment|shipments)/)
     }
 
-    test('390 × 844: cards, no grid, no horizontal scroll, no key hint, two tiles', async ({ page }) => {
+    test('390 × 844: channel cards one per row, cards, no grid, no horizontal scroll, no key hint', async ({ page }) => {
       await openPhone(page)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
       await expect(page.locator('.ag-root')).toHaveCount(0)
       await expect(page.locator('.nds-grid-pager .info, button.nds-grid-sheet-help')).toHaveCount(0)
       await expect(page.getByText('Sending to', { exact: true })).toHaveCount(0)
-      await expect(page.getByRole('button', { name: /^Sent today/ })).toHaveCount(0)
+      const chcards = page.getByRole('group', { name: 'Channels: press one to show only its uploads' }).locator('.nds-card')
+      await expect(chcards).toHaveCount(4)
+      const [a, b] = await Promise.all([chcards.nth(0).boundingBox(), chcards.nth(1).boundingBox()])
+      expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1)
       await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
       await expect(page.getByRole('searchbox', { name: 'Search order number, tracking number, buyer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
       // The phone board's header: the shorter sub, no Refresh (the list reads itself every 2 minutes).
@@ -434,7 +442,7 @@ test.describe('Tracking to channels @outbound', () => {
       const card = cards.first()
       await expect(card.locator('.nds-cardlist-link')).toBeVisible()
       await expect(card.locator('.nds-cardlist-aside')).toHaveText('Sent')
-      await expect(card.getByText(/ \/ \d+$/)).toBeVisible()
+      await expect(card.getByRole('meter', { name: 'Tries' })).toHaveAttribute('aria-valuetext', /^\d+ of \d+ tries/)
       // The parcel's line (OrderLine, card size) and the order's tags (OrderTags).
       await expect(card.locator('.nds-cell-sku').first()).toHaveText(/\S/)
       await expect(card.locator('.nds-cell-tags .nds-tag').first()).toBeVisible()
