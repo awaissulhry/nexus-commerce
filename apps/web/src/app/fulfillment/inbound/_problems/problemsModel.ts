@@ -412,14 +412,26 @@ export function reopenBody(fromStatus: string) {
 }
 
 /** "2 problems resolved." and, when some were skipped, who moved them meanwhile, by name. */
+/** What someone did to a problem, as a past verb ("someone acknowledged it meanwhile"). */
+const DID: Record<string, string> = { REPORTED: 'reopened', ACKNOWLEDGED: 'acknowledged', DISPUTED: 'disputed', RESOLVED: 'resolved', WAIVED: 'waived' }
+
+/**
+ * A bulk move's answer in words (I39 "409 · bulk partly done"): "MT-DDT-1102 was skipped: someone acknowledged it
+ * meanwhile." + "Resolved 1 of 2; the other went through. Load the new numbers and resolve it from Acknowledged."
+ */
 export function bulkWords(answer: unknown, to: PageMove, names: ReadonlyMap<string, string>): { done: string; skipped: string | null } {
   const a = answer as { changed?: unknown; skipped?: unknown } | null
   const changed = Array.isArray(a?.changed) ? a!.changed.length : 0
   const skipped = Array.isArray(a?.skipped) ? (a!.skipped as Array<{ id: string; current: string | null }>) : []
   const done = `${changed} ${changed === 1 ? 'problem' : 'problems'} ${PAGE_MOVE_WORDS[to].done}.`
   if (skipped.length === 0) return { done, skipped: null }
-  const list = skipped.map((x) => `${names.get(x.id) ?? 'a problem'} (${x.current ? statusPill(x.current).word : 'gone'})`).join(', ')
-  return { done, skipped: `${skipped.length} ${skipped.length === 1 ? 'was' : 'were'} skipped: someone moved ${skipped.length === 1 ? 'it' : 'them'} meanwhile — ${list}. The others went through.` }
+  const each = skipped.map((x) => `${names.get(x.id) ?? 'A problem'} was skipped: ${x.current ? `someone ${DID[x.current] ?? 'moved'} it meanwhile` : 'it is gone'}.`).join(' ')
+  const verb = PAGE_MOVE_WORDS[to].verb
+  const total = changed + skipped.length
+  const rest = total - changed
+  const from = skipped.length === 1 && skipped[0].current ? ` from ${statusPill(skipped[0].current).word}` : ''
+  const then = `${verb === 'Mark disputed' ? 'Disputed' : `${PAGE_MOVE_WORDS[to].done[0].toUpperCase()}${PAGE_MOVE_WORDS[to].done.slice(1)}`} ${changed} of ${total}; ${changed === 1 ? 'that one' : changed === 0 ? 'none' : 'those'} went through. Load the new numbers and ${verb.toLowerCase()} ${rest === 1 ? 'it' : 'them'}${from} if it still applies.`
+  return { done, skipped: `${each} ${then}` }
 }
 
 /** What a selection is worth: "2 of 6 · €909.40". */
@@ -434,12 +446,34 @@ export function rowLine(r: ProblemRow): string {
 }
 
 /** The empty states (I39 is IN-14; these are the plain ones). */
-export function emptyWords(s: ProblemsParams, filtered: boolean): { title: string; hint: string } {
-  if (filtered) return { title: 'No problems match', hint: 'Clear the filters to see every problem of this tab.' }
+export function emptyWords(s: ProblemsParams, filtered: boolean, tabTotal: number | null = null): { title: string; hint: string } {
+  if (filtered) {
+    const tab = s.status === 'all' ? '' : s.status === 'ack' ? 'acknowledged ' : s.status === 'new' ? 'new ' : `${tabOf(s)} `
+    return { title: 'No problem matches these filters', hint: tabTotal ? `Clear them to see all ${tabTotal} ${tab}problems.` : 'Clear them to see every problem of this tab.' }
+  }
   if (s.status === 'disputed') return { title: 'Nothing disputed', hint: 'A problem you dispute with the supplier waits here until it is resolved or waived.' }
   if (s.status === 'closed') return { title: 'Nothing closed yet', hint: 'Resolved and waived problems show here, with their notes.' }
   if (s.status === 'all') return { title: 'No problems', hint: 'A short, damaged, wrong, late or over-cost delivery shows here once it is reported.' }
   return { title: 'No open problems', hint: 'Every problem is acknowledged, disputed or closed. New ones come from Receive, Quality check and Close short.' }
+}
+
+/** The tab's own total (the tabs' counts): "Clear them to see all 6 open problems". */
+export function tabTotalOf(s: Pick<ProblemsParams, 'status'>, counts: ProblemsAnswer['tabCounts'] | null | undefined): number | null {
+  if (!counts) return null
+  switch (s.status) {
+    case 'open': return counts.open + counts.ack
+    case 'new': return counts.open
+    case 'ack': return counts.ack
+    case 'disputed': return counts.disputed
+    case 'closed': return counts.closed
+    default: return counts.all
+  }
+}
+
+/** I39 "Live · a new problem arrived": the open problems a re-read brought that the page did not have (null = first read). */
+export function arrivedProblems(before: ReadonlySet<string> | null, now: readonly ProblemRow[]): ProblemRow[] {
+  if (!before) return []
+  return now.filter((r) => !before.has(r.id) && r.status === 'REPORTED')
 }
 
 export const CSV_COLUMNS = [
