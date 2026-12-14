@@ -43,10 +43,11 @@ const draw = (over: Partial<Props> = {}) => renderToStaticMarkup(createElement(Q
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
 describe('ship queue phone card', () => {
-  it('draws the board parts in order: urgency + when, stock tag, order link, channel tags, the line, the fields, the button', () => {
+  it('draws the board parts in order: when + stock mark, order link, channel tags, the line, the fields, the button', () => {
     const html = draw()
     const t = text(html)
-    expect(t).toMatch(/Overdue .*Ready .*402-1 .*Amazon IT .*FBM .*Prime .*GALE jacket .*Buyer Ada · IT Stock Stock covers every line Value €59\.90 Create shipment/)
+    expect(t).toMatch(/No ship-by date 402-1 .*Amazon IT .*FBM .*Prime .*GALE jacket .*Customer Ada · IT Value €59\.90 Create shipment/)
+    expect(html).toContain('aria-label="Stock covers every line"')
     expect(html).toContain('href="/fulfillment/outbound?order=o1"')
     expect(html).toMatch(/<\/dl><div class="nds-cardlist-foot"><button[^>]*>Create shipment<\/button><\/div>/)
     expect(t).toContain('1 order · Ship by, soonest first')
@@ -54,14 +55,14 @@ describe('ship queue phone card', () => {
 
   it('a short order: "Create anyway…" (asks first) and Ship what we have; Snoozed adds Wake now; On hold: Release alone', () => {
     const short = text(draw({ rows: [row(SHORT)], verbs: verbs({ tab: 'waiting' }) }))
-    expect(short).toContain('Short 2')
+    expect(short).toContain('0 of 2 · GALE-M')
     expect(short).toContain('Create anyway…')
     expect(short).toContain('Ship what we have')
     const snoozed = text(draw({ rows: [row({ snoozedUntil: '2026-12-12T09:00:00.000Z' })], verbs: verbs({ tab: 'snoozed' }) }))
     expect(snoozed).toContain('Snoozed until')
     expect(snoozed).toContain(WAKE_NOW)
     const held = text(draw({ rows: [row({ hold: { shipmentId: 's1', heldAt: null, reason: 'Address check' } })], verbs: verbs({ tab: 'held' }) }))
-    expect(held).toContain('Held: Address check')
+    expect(held).toContain('Address Address check')
     expect(held).toContain('Release')
     expect(held).not.toContain('Create shipment')
   })
