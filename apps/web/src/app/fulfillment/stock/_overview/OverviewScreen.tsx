@@ -505,8 +505,9 @@ export function OverviewScreen() {
         <Input
           type="search"
           touch
+          fieldClassName={s.phoneSearch}
           aria-label="Search SKU, product name or ASIN"
-          placeholder="Search or scan"
+          placeholder="Search"
           leadingIcon={<Search size={15} aria-hidden />}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

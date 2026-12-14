@@ -384,16 +384,16 @@
 }
 
 /* ── Phone (≤ 760 px, S01P) ──────────────────────────────────────────────────────────────────────────────────────── */
-/* One sideways row (S01P), never two per row: two classes beat the strip's own phone grid. */
-.phoneTiles:global(.nds-metrics) {
-  display: flex;
-  gap: var(--nds-space-8);
-  overflow-x: auto;
-  scrollbar-width: none;
+/* The phone's card search: it takes the bar's free room and never runs under Filters / Select (the field's own
+   minimum width pushed it past its slot at 390 px). */
+.phoneSearch {
+  width: 100%;
+  min-width: 0;
 }
 
-.phoneTiles > :global(.nds-metric) {
-  flex: 0 0 132px;
+.phoneSearch > input {
+  min-width: 0;
+  width: 100%;
 }
 
 .apartLine {
@@ -407,9 +407,8 @@
 
 .phoneChips {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--nds-space-8);
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .phoneChips > * { flex: none; }

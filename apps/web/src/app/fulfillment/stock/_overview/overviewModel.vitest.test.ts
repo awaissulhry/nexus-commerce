@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERVIEW_PARAMS } from '../_lib/stockParams'
 import {
-  CSV_COLUMNS, FAMILY_NOT_COUNTABLE, lastMoveWords, NOT_READ, SEVERE_WORDS, STATUS_TONE, STATUS_WORDS, byProductQuery, cardChips, familyStatus,
+  CSV_COLUMNS, FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, SEVERE_WORDS, STATUS_TONE, STATUS_WORDS, byProductQuery, cardChips, familyStatus,
   lookChips, matrixCellWords, matrixIgnores, matrixOf, overviewRows, productRows, productsQuery, sizeTitle, statusBar, statusOf,
   tagsOf, tilesOf, type ApiLevel, type ApiProduct, type ByProductAnswer, type StockKpis,
 } from './overviewModel'
@@ -214,5 +214,14 @@ describe('last move words (S01)', () => {
     expect(lastMoveWords('2026-12-09T09:00:00Z', now)).toBe('9 Dec')
     expect(lastMoveWords('2025-11-02T09:00:00Z', now)).toBe('2 Nov 2025')
     expect(lastMoveWords(null, now)).toBe('—')
+  })
+})
+
+describe('the Location cell is never cut', () => {
+  it('one code, or the first and +n; the full list for the title and the CSV', () => {
+    expect(rowWhereShort({ locationCode: 'IT-MAIN', locationCodes: [] })).toBe('IT-MAIN')
+    expect(rowWhereShort({ locationCode: null, locationCodes: ['IT-MAIN', 'IT-RICCIONE', 'IT-OVF'] })).toBe('IT-MAIN +2')
+    expect(rowWhere({ locationCode: null, locationCodes: ['IT-MAIN', 'IT-RICCIONE'] })).toBe('IT-MAIN, IT-RICCIONE')
+    expect(rowWhereShort({ locationCode: null, locationCodes: [] })).toBe('—')
   })
 })

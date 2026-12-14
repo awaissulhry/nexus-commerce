@@ -358,8 +358,17 @@ export function lastMoveWords(at: string | null, now: number): string {
 }
 
 /** A row's on-hand words for a screen reader and the CSV. */
+/** Every warehouse of the row, in full ("IT-MAIN, IT-RICCIONE"): the CSV and the cell's title. */
 export function rowWhere(row: Pick<OverviewRow, 'locationCode' | 'locationCodes'>): string {
   return row.locationCode ?? (row.locationCodes.length ? row.locationCodes.join(', ') : '—')
+}
+
+/** The Location cell, never cut: one code, or the first and "+n" ("IT-MAIN +2"); the title names them all. */
+export function rowWhereShort(row: Pick<OverviewRow, 'locationCode' | 'locationCodes'>): string {
+  if (row.locationCode) return row.locationCode
+  const [first, ...rest] = row.locationCodes
+  if (!first) return '—'
+  return rest.length ? `${first} +${rest.length}` : first
 }
 
 // ── Status bar, tiles, needs a look ─────────────────────────────────────────────────────────────────────────────────

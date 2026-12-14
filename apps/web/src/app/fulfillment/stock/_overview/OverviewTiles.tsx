@@ -68,7 +68,10 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
       segments={(bar?.parts ?? []).map((p) => ({ id: p.id, label: p.label, value: p.value, tone: p.tone, heldReason: `No ${p.label.toLowerCase()} SKUs` }))}
       selected={status}
       onSelect={(id) => onStatus((id as StockStatus | null) ?? null)}
-      phone={phone ? 'scroll' : 'grid'}
+      phone="grid"
+      size={phone ? 'sm' : undefined}
+      // A phone's half-width chip has no room for "Critical 28 53 %": the share stays in the summary line.
+      percent={!phone}
     />
   )
   const shown = phone ? [] : chips.slice(0, 4)
@@ -100,7 +103,7 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
     const looks = chips.reduce((sum, c) => sum + c.count, 0)
     return (
       <>
-        <MetricStrip className={s.phoneTiles} size="sm" metrics={tiles.own.map((t) => ({ label: t.label, value: t.value }))} />
+        <MetricStrip size="sm" metrics={tiles.own.map((t) => ({ label: t.label, value: t.value }))} />
         <div className={s.apartLine}>
           <Lock size={12} aria-hidden /> <b>Kept apart:</b>
           {apart.map((t) => {

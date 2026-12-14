@@ -14,7 +14,7 @@ import { Menu } from '@/design-system/components'
 import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { CountCell, type CountCellCtx } from './CountCell'
-import { STATUS_TONE, STATUS_WORDS, lastMoveWords, rowWhere, type OverviewRow } from './overviewModel'
+import { STATUS_TONE, STATUS_WORDS, lastMoveWords, rowWhere, rowWhereShort, type OverviewRow } from './overviewModel'
 import s from './overview.module.css'
 
 export interface OverviewGridContext extends CountCellCtx {
@@ -55,6 +55,12 @@ const ProductCell = memo(function ProductCell({ data, context }: Cell) {
   )
 })
 
+const LocationCell = memo(function LocationCell({ data }: Cell) {
+  if (!data) return null
+  const all = rowWhere(data)
+  return <span title={data.locationCodes.length > 1 ? `In ${all}` : undefined}>{rowWhereShort(data)}</span>
+})
+
 const StatusCell = memo(function StatusCell({ data }: Cell) {
   if (!data) return null
   return <Tag tone={STATUS_TONE[data.status]}>{STATUS_WORDS[data.status]}</Tag>
@@ -76,6 +82,13 @@ const AvailableCell = memo(function AvailableCell({ data }: Cell) {
   )
 })
 
+const ValueCell = memo(function ValueCell({ data }: Cell) {
+  if (!data) return null
+  if (data.value != null) return <span>{euros(data.value)}</span>
+  const why = data.kind === 'parent' ? 'Open the sizes to see the value' : 'No unit cost yet'
+  return <span className={s.muted} title={why}>—</span>
+})
+
 const ReorderCell = memo(function ReorderCell({ data }: Cell) {
   if (!data) return null
   if (data.reorderAt == null) return <span className={s.muted}>—</span>
@@ -91,7 +104,8 @@ const FbaCell = memo(function FbaCell({ data }: Cell) {
 
 const AbcCell = memo(function AbcCell({ data, context }: Cell) {
   const ctx = context?.ref.current
-  if (!data || !ctx || !data.abc) return null
+  if (!data || !ctx) return null
+  if (!data.abc) return <span className={s.muted} title={data.kind === 'parent' ? 'No ABC class on the family: its sizes carry it' : 'No ABC class yet'}>—</span>
   return <Link href={ctx.abcHref(data.sku)} className={s.abc} title={`ABC class ${data.abc}: set by Replenishment (read only here)`} onClick={(e) => e.stopPropagation()}>{data.abc}</Link>
 })
 
@@ -127,7 +141,7 @@ const FbaHead = () => <span className={s.headLock} title="Amazon’s number, rea
 /** Every column, in the board's order; the Columns dialog lists them by these ids. */
 export const OVERVIEW_COLUMNS: ColDef<OverviewRow>[] = [
   { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 240, flex: 1, lockVisible: true, pinned: 'left' },
-  { colId: 'location', headerName: 'Location', valueGetter: (p) => (p.data ? rowWhere(p.data) : ''), width: 96 },
+  { colId: 'location', headerName: 'Location', cellRenderer: LocationCell, width: 96 },
   { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 124 },
   // The editor (9 → [7] (−2) Recount) is wider than the column: it carries a DS tooltip, so the grid unclips the cell (S01b).
   { colId: 'onHand', headerName: 'On hand', cellRenderer: OnHandCell, width: 84, ...numericColumn, suppressKeyboardEvent: rendererOwnsKeyboard },
@@ -136,7 +150,7 @@ export const OVERVIEW_COLUMNS: ColDef<OverviewRow>[] = [
   { colId: 'inTransit', headerName: 'In transit', valueGetter: (p) => p.data?.inTransit ?? null, width: 76, ...numericColumn },
   { colId: 'reorderAt', headerName: 'Reorder at', headerComponent: ReorderHead, cellRenderer: ReorderCell, width: 88, ...numericColumn },
   { colId: 'fba', headerName: 'Amazon FBA', headerComponent: FbaHead, cellRenderer: FbaCell, width: 100, ...numericColumn },
-  { colId: 'value', headerName: 'Value', valueGetter: (p) => p.data?.value ?? null, valueFormatter: (p) => (p.value == null ? '—' : euros(p.value as number)), width: 76, ...numericColumn },
+  { colId: 'value', headerName: 'Value', cellRenderer: ValueCell, width: 76, ...numericColumn },
   { colId: 'abc', headerName: 'ABC', cellRenderer: AbcCell, width: 48 },
   { colId: 'lastMove', headerName: 'Last move', cellRenderer: LastMoveCell, width: 84 },
   { colId: 'menu', headerName: '', cellRenderer: MenuCell, width: 44, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
