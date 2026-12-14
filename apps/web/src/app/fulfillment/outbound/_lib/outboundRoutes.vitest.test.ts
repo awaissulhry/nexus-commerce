@@ -20,7 +20,7 @@ describe('outbound routes — the table', () => {
   it('holds every O-01 row once, in menu order, by group', () => {
     expect(OUTBOUND_ROUTES.map(r => `${r.group}:${r.label}`)).toEqual([
       'work:Ship queue', 'work:Pick lists', 'work:Pack', 'work:Shipments', 'work:End of day', 'work:Tracking to channels',
-      'amazon:FBA shipments', 'amazon:FBA automation', 'amazon:FNSKU labels', 'amazon:MCF orders', 'amazon:Removals',
+      'amazon:FBA', 'amazon:FNSKU labels', 'amazon:MCF orders', 'amazon:Removals',
       'insights:Analytics',
       'settings:Shipping rules', 'settings:Carriers', 'settings:Warehouse routing',
     ])
@@ -32,7 +32,7 @@ describe('outbound routes — the table', () => {
     for (const route of OUTBOUND_ROUTES) expect([route.id, pageOnDisk(route.path)]).toEqual([route.id, route.live])
   })
 
-  it('a live page shows no "Later" unless its board holds it (Removals); FBA automation is live; the counts sit on their rows', () => {
+  it('a live page shows no "Later" unless its board holds it (Removals); the counts sit on their rows', () => {
     expect(OUTBOUND_ROUTES.filter(r => r.badge === 'later').map(r => r.id)).toEqual(['removals'])
     expect(OUTBOUND_ROUTES.filter(r => r.count).map(r => [r.id, r.count, r.countTone])).toEqual([
       ['shipQueue', 'shipQueue', 'blue'], ['shipments', 'labelToBuy', 'yellow'], ['tracking', 'trackingFailed', 'red'],
@@ -48,8 +48,7 @@ describe('outbound routes — the table', () => {
   it('the frame comes from the row, so the server draws the right one', () => {
     expect(outboundFrame(O)).toBe('sheet')
     expect(outboundFrame(`${O}/analytics?days=30`)).toBe('page')
-    expect(outboundFrame(`${O}/fba/automation`)).toBe('page')
-    expect(outboundFrame(`${O}/fba/automation/runs`)).toBe('sheet')
+    expect(outboundFrame(`${O}/fba?view=runs`)).toBe('sheet')
     expect(outboundFrame(`${O}/unknown`)).toBe('page')
   })
 })
@@ -73,9 +72,9 @@ describe('outbound routes — which row an address belongs to', () => {
     expect(trail(`${O}/end-of-day`)).toEqual(['Fulfillment', 'Outbound', 'End of day*'])
     expect(outboundTitle(`${O}/end-of-day?order=o1`)).toBe('End of day')
   })
-  it('FNSKU labels is its own row, under FBA shipments in the crumbs', () => {
+  it('FNSKU labels is its own row, under FBA in the crumbs', () => {
     expect(row(`${O}/fba/labels?plan=pl1`)).toBe('fnskuLabels')
-    expect(trail(`${O}/fba/labels`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments', 'FNSKU labels*'])
+    expect(trail(`${O}/fba/labels`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA', 'FNSKU labels*'])
   })
 })
 
@@ -96,7 +95,7 @@ describe('outbound routes — crumbs as the boards draw them', () => {
     expect(trail(O, 'B-0912')).toEqual(['Fulfillment', 'Outbound*'])
   })
   it('Amazon and Settings rows carry their group (O25, O30)', () => {
-    expect(trail(`${O}/fba`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments*'])
+    expect(trail(`${O}/fba`)).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA*'])
     expect(trail(`${O}/rules`)).toEqual(['Fulfillment', 'Outbound', 'Settings', 'Shipping rules*'])
     const settings = outboundCrumbTrail(`${O}/rules`).find(c => c.label === 'Settings')
     expect(settings?.href).toBe(`${O}/rules`)
@@ -123,7 +122,9 @@ describe('outbound routes — titles and Cmd+K', () => {
   it('lists live rows only and keeps the chords people know', () => {
     const commands = outboundCommands()
     const live = OUTBOUND_ROUTES.filter(r => r.live && r.palette)
-    expect(commands.map(c => c.href)).toEqual(live.map(r => r.path))
+    // One per live row, plus the views of FBA the automation's words open (its menu row is gone, P2 §A1).
+    expect(commands.map(c => c.href)).toEqual(live.flatMap(r => [r.path, ...(r.morePalette ?? []).map(m => `${r.path}?${new URLSearchParams(m.query)}`)]))
+    expect(commands.filter(c => c.href.includes('/fba?view=')).map(c => c.href)).toEqual([`${O}/fba?view=proposals`, `${O}/fba?view=rules`])
     expect(commands.find(c => c.href === O)?.chord).toBe('g f')
     expect(commands.find(c => c.href === `${O}/pick-list`)?.chord).toBe('g k')
     expect(commands.some(c => c.href.endsWith('/end-of-day'))).toBe(true)

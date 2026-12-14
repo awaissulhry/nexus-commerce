@@ -17,8 +17,12 @@ describe('the address', () => {
     expect(parseHomeParams('lane=nope&tab=nope&do=nope')).toMatchObject({ lane: null, tab: 'overview', ask: null })
   })
 
-  it('a view not built yet opens Shipments (its tab links to its old page meanwhile)', () => {
-    expect(parseHomeParams('view=proposals').view).toBe('shipments')
+  it('every view is drawn in the home; an unknown one opens Shipments', () => {
+    expect(['proposals', 'skus', 'rules', 'runs', 'nope'].map((v) => parseHomeParams(`view=${v}`).view)).toEqual(['proposals', 'skus', 'rules', 'runs', 'shipments'])
+  })
+
+  it('another view drops the views\' own keys', () => {
+    expect(withHomeParams('view=proposals&proposal=p1&order=x', { view: 'skus' })).toBe('?view=skus&order=x')
   })
 
   it('the old tabs ?view=drafts|active|done open their lane', () => {
@@ -46,8 +50,9 @@ describe('the old FBA automation addresses', () => {
     expect(fbaLegacyRedirect(`${A}/drafts/pl%201`, q())).toBe('/fulfillment/outbound/fba?plan=pl+1')
   })
 
-  it('the automation pages stay until their view is built', () => {
-    for (const p of [A, `${A}/skus`, `${A}/runs`, `${A}/settings`, `${A}/rules/new`]) expect(fbaLegacyRedirect(p, q())).toBeNull()
+  it('every old automation page goes to its view now (all views are built)', () => {
+    expect(fbaLegacyRedirect(A, q())).toBe('/fulfillment/outbound/fba?view=proposals')
+    expect(fbaLegacyRedirect(`${A}/skus`, q())).toBe('/fulfillment/outbound/fba?view=skus')
   })
 
   it('once built: home → Proposals, tab=skus&band → SKUs with the band, runs, settings and a new rule → Rules', () => {

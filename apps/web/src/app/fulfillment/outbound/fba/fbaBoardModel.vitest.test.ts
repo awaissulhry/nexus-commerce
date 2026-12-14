@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanView, FbaPlanCosts } from '@nexus/shared/fba-send'
 
 import {
-  DONE_DAYS, LANES, ageWords, allClear, leftWords, boardCard, boardCountLine, boardOrder, boardSummary, buildBoard, laneOf, phaseOf, phoneLane,
+  COPY_HELD, DONE_DAYS, LANES, ageWords, allClear, leftWords, boardCard, boardCountLine, boardOrder, boardSummary, buildBoard, laneOf, phaseOf, phoneLane,
   railSteps, shortDay,
 } from './fbaBoardModel'
 
@@ -255,6 +255,8 @@ describe('the cards (board O25)', () => {
     expect(s.outcome).toMatchObject({ pill: 'Closed short', strong: '318', words: ' of 320 received · 2 short' })
     expect(s.reconcile).toBe(true)
     expect(boardCard(cancelledByAmazon(), OPTS).outcome?.pill).toBe('Cancelled by Amazon')
+    // F08: "Copy into a new draft" is drawn, held with its reason (no copy route yet).
+    expect(boardCard(cancelledByAmazon(), OPTS).actions).toEqual([{ id: 'copy', label: 'Copy into a new draft', primary: false, held: COPY_HELD }])
     expect(boardCard(cancelledByYou(), OPTS).outcome).toMatchObject({ pill: 'Cancelled by you', words: 'before it was confirmed. Nothing was charged.' })
   })
 })

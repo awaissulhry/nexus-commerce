@@ -56,9 +56,9 @@ describe('app rail — one Outbound row', () => {
 })
 
 describe('Cmd+K — the Outbound rows come from the route table', () => {
-  it('one "Go to" per live row with a palette entry, nothing else into the area', () => {
+  it('one "Go to" per live row with a palette entry (plus its views\' words), nothing else into the area', () => {
     const want = outboundCommands()
-    expect(want.length).toBe(liveOutboundRoutes().filter((route) => route.palette).length)
+    expect(want.length).toBe(liveOutboundRoutes().reduce((n, route) => n + (route.palette ? 1 : 0) + (route.morePalette?.length ?? 0), 0))
     for (const command of want) {
       expect(COMMANDS.filter((c) => c.href === command.href), command.href).toHaveLength(1)
       expect(COMMANDS.find((c) => c.href === command.href)!.id).toBe(command.id)
