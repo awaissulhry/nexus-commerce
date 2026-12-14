@@ -2822,6 +2822,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         // IM.3.3 — actor attribution from the RBAC session (null for
         // pre-enforce anonymous traffic and scripts).
         actor: request.authUser?.email ?? null,
+        // ISR v2 SK-3 (G8) — a person's apply always follows a preview: a SET row whose on-hand moved since is refused.
+        checkPreviewBase: true,
         onProgress: (p) => { if (startedJobId) updateImportProgress(startedJobId, p) },
         shouldAbort: () => (startedJobId ? isImportCancelRequested(startedJobId) : false),
       })
