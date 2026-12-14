@@ -44,6 +44,7 @@ const R = STOCK_ROOT
 export const STOCK_ROUTES: readonly StockRoute[] = [
   {
     id: 'overview', label: 'Overview', path: R, group: 'work', icon: LayoutList, frame: 'sheet',
+    phoneTab: 'Stock',
     permission: 'inventory.view', live: true, exact: true,
     palette: { label: 'Go to Stock (overview)', chord: 'g s', keywords: 'stock inventory on hand available magazzino giacenza' },
   },
@@ -59,22 +60,26 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   },
   {
     id: 'transfers', label: 'Transfers', path: `${R}/transfers`, group: 'work', icon: ArrowLeftRight, frame: 'sheet',
+    phoneTab: 'Transfers',
     permission: 'inventory.view', live: true, count: 'transfersInTransit', countTone: 'blue',
     palette: { label: 'Go to Transfers', keywords: 'transfers move between warehouses trasferimenti' },
   },
   {
     id: 'counts', label: 'Counts', path: `${R}/counts`, group: 'work', icon: ClipboardCheck, frame: 'sheet',
+    phoneTab: 'Counts',
     permission: 'inventory.view', live: false, count: 'countsDue', countTone: 'yellow',
     subPages: [{ match: '/[id]', label: 'Count', frame: 'page' }],
     palette: { label: 'Go to Counts (cycle counts)', keywords: 'cycle count stocktake inventario conteggio' },
   },
   {
     id: 'lots', label: 'Lots & recalls', path: `${R}/lots`, group: 'work', icon: Layers, frame: 'sheet',
+    phoneTab: 'Lots',
     permission: 'inventory.view', live: true, count: 'recallsOpen', countTone: 'red',
     palette: { label: 'Go to Lots & recalls', keywords: 'lots batches expiry recalls serials lotti richiami scadenza' },
   },
   {
     id: 'amazonFba', label: 'Amazon FBA', path: `${R}/amazon-fba`, group: 'amazon', icon: Lock, frame: 'sheet',
+    description: 'Read only',
     permission: 'inventory.view', live: false,
     palette: { label: 'Go to Amazon FBA stock (read only)', keywords: 'fba amazon stock pan-eu centres aged unfulfillable' },
   },
@@ -85,11 +90,13 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   },
   {
     id: 'insights', label: 'Insights', path: `${R}/insights`, group: 'money', icon: Lightbulb, frame: 'page',
+    description: 'Stockouts · slow movers · write-off',
     permission: 'inventory.view', live: false, count: 'skusOut', countTone: 'yellow',
     palette: { label: 'Go to Stock insights (stockouts, slow movers, write-off)', keywords: 'stockouts slow movers write-off rotture' },
   },
   {
     id: 'syncControl', label: 'Sync control', path: `${R}/sync-control`, group: 'channels', icon: RefreshCw, frame: 'sheet',
+    description: 'Modes · channel reports · push status',
     permission: 'inventory.view', live: true, count: 'pushFailures', countTone: 'red',
     subPages: [{ match: '/product/[masterId]', label: 'Product' }],
     palette: { label: 'Go to Stock sync control', keywords: 'sync control channel stock follow pin buffer push drift sincronizzazione' },
