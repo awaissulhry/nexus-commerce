@@ -17,7 +17,7 @@ describe('CommandPalette Replenishment rows', () => {
       '/fulfillment/replenishment/rules?tab=automation',
       '/fulfillment/replenishment/plan?tab=what-if',
       '/fulfillment/replenishment/insights',
-      '/fulfillment/stock/fba-pan-eu',
+      '/fulfillment/stock/amazon-fba',
       '/fulfillment/replenishment/by-supplier',
       '/fulfillment/replenishment/health',
     ]) expect(source).toContain(`href: '${href}'`)
