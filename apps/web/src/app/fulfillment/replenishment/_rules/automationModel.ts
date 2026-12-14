@@ -73,7 +73,8 @@ export const TRIGGERS: ReadonlyArray<{ value: string; label: string; form: strin
   { value: 'cron_tick', label: 'Every night', form: 'Every night' },
 ]
 
-export const triggerWords = (t: string) => TRIGGERS.find(x => x.value === t)?.label ?? t
+/** A trigger in words. A code the evaluator does not run keeps its code and says so (never blank, never dressed up). */
+export const triggerWords = (t: string) => TRIGGERS.find(x => x.value === t)?.label ?? (t?.trim() ? `"${t}" (not a trigger Nexus runs)` : 'No trigger')
 
 type FieldKind = 'money' | 'number' | 'percent' | 'list' | 'bool' | 'text'
 
@@ -169,13 +170,15 @@ export function actionWords(a: RuleAction): string {
     if (a.tag === 'MARKDOWN_SUGGESTED' && pct != null) return `Suggest −${pct} % on Pricing`
     return LOG_TAGS[String(a.tag)] ?? 'Only note it'
   }
-  return ACTION_KINDS.find(k => k.value === a.type)?.label ?? a.type
+  return ACTION_KINDS.find(k => k.value === a.type)?.label ?? (a.type?.trim() ? a.type : 'unnamed action')
 }
 
 /** "A suggestion is made · value < €500 · urgency HIGH → Approve the suggestion · notify" */
 export function whenDoes(rule: Pick<AutoRule, 'trigger' | 'conditions' | 'actions'>): { when: string; does: string } {
   const conds = conditionsOf(rule).map(conditionWords)
-  const acts = actionsOf(rule).map(actionWords)
+  const list = actionsOf(rule)
+  // Notify alone is the whole action: said in full, not as a trailing "· notify".
+  const acts = list.length === 1 && list[0]!.type === 'notify' ? ['Notify operators'] : list.map(actionWords)
   return {
     when: [triggerWords(rule.trigger), ...conds].join(' · '),
     does: acts.length ? acts.join(' · ') : 'nothing',

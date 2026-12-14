@@ -29,6 +29,17 @@ describe('automation rules', () => {
     expect(small.does).toBe('Approve the suggestion')
   })
 
+  it('every server trigger and action has words; an unknown code stays visible', () => {
+    for (const t of ['recommendation_generated', 'recommendation_approved', 'stockout_imminent', 'demand_spike_detected', 'imbalance_detected', 'cron_tick']) {
+      expect(whenDoes(rule({ trigger: t, conditions: [] })).when).not.toContain('_')
+    }
+    for (const a of ['auto_approve_recommendation', 'create_po_from_recommendation', 'create_po', 'hold_auto_reorder', 'log_only']) {
+      expect(whenDoes(rule({ actions: [{ type: a }] })).does).not.toContain('_')
+    }
+    expect(whenDoes(rule({ trigger: 'stockout_risk', conditions: [], actions: [{ type: 'notify' }] }))).toEqual({ when: '"stockout_risk" (not a trigger Nexus runs)', does: 'Notify operators' })
+    expect(whenDoes(rule({ actions: [{ type: 'mystery_move' }] })).does).toBe('mystery_move')
+  })
+
   it('filters by state, trigger and search, and words the filtered-empty line', () => {
     const rules = [rule(), rule({ id: 'r2', name: 'Demand spike', enabled: false, trigger: 'demand_spike_detected' })]
     expect(filterRules(rules, { q: '', states: ['on'], triggers: [] }).map(r => r.id)).toEqual(['r1'])
