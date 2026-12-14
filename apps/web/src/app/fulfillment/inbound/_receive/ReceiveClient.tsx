@@ -872,6 +872,9 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const el = document.activeElement as HTMLElement | null
       const step = wedge.key(e.key, e.timeStamp, { tag: el?.tagName ?? null, editable: !!el?.isContentEditable, inDialog: !!document.querySelector('[role="dialog"]') })
+      // The card is the scan surface: a scanner's letters must not reach the app's own shortcuts on the way (a code
+      // starting "GA" is the "g a" chord → Audit log). Keys while a field or a dialog has focus are untouched.
+      if (step.kind === 'char') { e.stopPropagation(); return }
       if (step.kind !== 'scan') return
       e.preventDefault()
       e.stopPropagation()
