@@ -53,7 +53,7 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
   },
   {
     id: 'bySupplier', label: 'By supplier', path: `${R}/by-supplier`, group: 'work', icon: Users, frame: 'sheet',
-    permission: 'replenishment.view', live: false, count: 'suppliers',
+    permission: 'replenishment.view', live: true, count: 'suppliers',
     palette: { label: 'Go to Replenishment by supplier', keywords: 'supplier fornitore container draft po in-house work order' },
   },
   {
@@ -111,7 +111,7 @@ export const REPL_AREA: AreaDef<ReplRouteId, ReplRouteGroup, ReplCountKey> = {
  * The rows whose page is the rebuilt (v2) one and draws in the Replenishment frame. Each RE unit adds its row in the PR
  * that replaces the old page; until then the old page keeps its own header. RE-8 removes this list.
  */
-export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions', 'plan'])
+export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions', 'bySupplier', 'plan'])
 
 const TABLE = areaTable(REPL_AREA)
 
