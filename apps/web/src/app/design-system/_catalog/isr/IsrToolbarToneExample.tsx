@@ -24,6 +24,8 @@ const COLS: ColDef<Row>[] = [
   { field: 'product', headerName: 'Product', flex: 1 },
   { field: 'suggested', headerName: 'Suggested', width: 130 },
 ]
+/** Stable across renders (check-grid-option-identity). */
+const rowId = (p: { data: Row }) => p.data.id
 const OPTS = [{ value: 'it', label: 'Riccione' }, { value: 'de', label: 'Berlin' }]
 
 export function IsrToolbarToneExample() {
@@ -49,7 +51,7 @@ export function IsrToolbarToneExample() {
       <div className="nds-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--nds-space-8)' }}>
         <FilterBar layout="chips" dimensions={dims} more={{ dimensions: more, heldReason: 'Coming later: the list cannot filter by this yet' }} />
       </div>
-      <NexusGrid<Row> plain rowData={ROWS} columnDefs={COLS} rowTone={(r) => r.tone} getRowId={(p) => p.data.id} />
+      <NexusGrid<Row> plain rowData={ROWS} columnDefs={COLS} rowTone={(r) => r.tone} getRowId={rowId} />
       <SummaryTable label="Stock by location" columns={['Where', 'On hand']}
         rows={[
           { id: 'it', cells: ['Riccione', '12'] },
