@@ -17,7 +17,7 @@ import { changeWords, euros, type ProblemRow } from './problemsModel'
 
 // ── The supplier report (I38) ──
 
-export type ReportShipment = WindowShipment & { discrepancies?: WindowProblem[] }
+export type ReportShipment = WindowShipment & { discrepancies?: WindowProblem[]; supplierName?: string | null }
 
 export interface ReportRow {
   id: string
@@ -60,7 +60,8 @@ export function shipmentNameOf(s: Pick<WindowShipment, 'reference'> & { purchase
 /** `supplierName`: the list's name for the supplier (the shipment detail sends the PO's supplierId only). */
 export function reportOf(s: ReportShipment, now: number = Date.now(), supplierName?: string | null): ReportView {
   const name = shipmentNameOf(s)
-  const supplier = s.purchaseOrder?.supplier?.name?.trim() || supplierName?.trim() || 'No supplier on the PO'
+  // IB-7: the detail names the supplier (supplierName, purchaseOrder.supplier); the list's name is the fallback.
+  const supplier = s.supplierName?.trim() || s.purchaseOrder?.supplier?.name?.trim() || supplierName?.trim() || 'No supplier on the PO'
   const po = s.purchaseOrder?.poNumber ?? null
   const expected = s.items.reduce((n, l) => n + Math.max(0, l.quantityExpected ?? 0), 0)
   const received = s.items.reduce((n, l) => n + Math.max(0, l.quantityReceived ?? 0), 0)
@@ -139,7 +140,13 @@ export interface ScorecardAnswer {
   onTime?: { arrivedCount?: number; onTimeCount?: number; percent?: number | null }
   defectRate?: { totalUnitsReceived?: number; failHoldUnits?: number; percent?: number | null }
   openPOs?: number
-  spend?: { totalCents?: number; currencyCode?: string | null; poCount?: number }
+  spend?: {
+    totalCents?: number; currencyCode?: string | null; poCount?: number
+    /** IB-7: the POs in euro (× their shipments' rates) and what had no rate, in its own currency. */
+    eurCents?: number; unconverted?: Array<{ currencyCode: string; cents: number; poCount?: number }>
+  }
+  /** IB-7 (BE-in-6): units received ÷ units expected on received and closed shipments; absent on an older API. */
+  fillRate?: { percent?: number | null; unitsExpected?: number; unitsReceived?: number; shipmentCount?: number }
 }
 
 export interface ScorecardRow {
@@ -152,17 +159,32 @@ export interface ScorecardRow {
   defect: string
   spend: string
   spendSub: string | null
+  /** "93 %" · "—" (nothing received and closed yet) · null = the server does not send it (Coming later). */
+  fill: string | null
+  fillSub: string | null
   open: number
 }
 
 const pct = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? '—' : `${n >= 10 || Number.isInteger(n) ? Math.round(n) : n.toFixed(1)} %`)
+
+/** "€24,180.00" + "(+ $5,000.00 with no rate to EUR)"; nothing in euro → the first foreign amount, the rest small. */
+export function spendWords(eurCents: number, unconvertedIn: ReadonlyArray<{ currencyCode: string; cents: number }>): { main: string; original: string | null } {
+  const unconverted = unconvertedIn.filter((u) => u.cents)
+  if (unconverted.length === 0) return { main: centsWords(eurCents, 'EUR'), original: null }
+  const foreign = unconverted.map((u) => centsWords(u.cents, u.currencyCode))
+  if (eurCents) return { main: centsWords(eurCents, 'EUR'), original: `(+ ${foreign.join(' + ')} with no rate to EUR)` }
+  return { main: foreign[0], original: foreign.length > 1 ? `(+ ${foreign.slice(1).join(' + ')}; no rate to EUR)` : '(no rate to EUR)' }
+}
 
 export function scorecardRow(a: ScorecardAnswer, openProblems: number): ScorecardRow {
   const avg = a.leadTime?.observedAvgDays
   const stated = a.leadTime?.stated
   const spendCents = a.spend?.totalCents ?? null
   const cur = (a.spend?.currencyCode || 'EUR').toUpperCase()
-  const money = spendCents == null ? null : cur === 'EUR' ? { main: centsWords(spendCents, 'EUR'), original: null } : moneyPair(spendCents, { currencyCode: cur, exchangeRate: null })
+  const legacy = spendCents == null ? null : cur === 'EUR' ? { main: centsWords(spendCents, 'EUR'), original: null } : moneyPair(spendCents, { currencyCode: cur, exchangeRate: null })
+  // IB-7: € first; a PO with no rate stays in its own currency, small (never a made-up rate).
+  const money = a.spend?.eurCents == null ? legacy : spendWords(a.spend.eurCents, a.spend.unconverted ?? [])
+  const fr = a.fillRate
   return {
     id: a.supplierId,
     supplier: a.supplierName,
@@ -173,6 +195,8 @@ export function scorecardRow(a: ScorecardAnswer, openProblems: number): Scorecar
     defect: pct(a.defectRate?.percent),
     spend: money?.main ?? '—',
     spendSub: money?.original ?? null,
+    fill: fr === undefined ? null : pct(fr.percent),
+    fillSub: fr && fr.unitsExpected ? `${fr.unitsReceived ?? 0} of ${fr.unitsExpected} units` : null,
     open: openProblems,
   }
 }
