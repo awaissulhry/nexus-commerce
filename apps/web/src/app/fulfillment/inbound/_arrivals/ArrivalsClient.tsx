@@ -21,8 +21,9 @@
  * type, sort, page, pageSize), so a reload, a bookmark or a shared link opens the same list. Live: the inbound event
  * stream + a 30 s poll + a read on focus (useAreaLive).
  *
- * Until the window (IN-5), the receive desk (IN-7) and New inbound (IN-4) are built, the old screens keep their jobs:
- * `?shipment=` opens the old shipment drawer, Receive opens the old scan receive, `?new=1` the old create dialog.
+ * `?shipment=` opens THE shipment window (IN-5), mounted once in InboundShell; this page publishes its rows for the window's
+ * ▲▼ (`_window/shipmentList`). Until the receive desk (IN-7) and New inbound (IN-4) are built, Receive opens the old scan
+ * receive and `?new=1` the old create dialog.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -50,7 +51,8 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
-import { BulkReceiveModal, CreateInboundModal, InboundDrawer } from '../InboundWorkspace'
+import { BulkReceiveModal, CreateInboundModal } from '../InboundWorkspace'
+import { usePublishShipmentList, type ShipmentList } from '../_window/shipmentList'
 import {
   ETA_PARTS, INBOUND_STATUSES, OPEN_GROUP, OPEN_STATUSES, SHIPMENT_WINDOW, arrivalsApiQuery, hasLegacyArrivalsKeys, parseArrivalsParams,
   serializeArrivalsParams, type ArrivalsParams, type ArrivalsSort, type EtaPart, type InboundTypeFilter, type StatusPick,
@@ -63,7 +65,7 @@ import { ArrivalsCards } from './ArrivalsCards'
 import { ARRIVALS_COLUMN_SPECS, ARRIVALS_DEFAULT_COLUMNS, arrivalsColumns, type ArrivalVerbs } from './arrivalsColumns'
 import {
   ARRIVALS_CSV_COLUMNS, ARRIVALS_SORT_OPTIONS, ETA_PART_WORDS, STATUS_WORDS, TYPE_WORDS, arrivalsKeyHints, arrivingSelected,
-  clearArrivalsFilters, countWords, emptyWords, hasArrivalsFilters, kpisFrom, liveNoteWords, pressArriving, shipmentTitle,
+  clearArrivalsFilters, countWords, emptyWords, hasArrivalsFilters, kpisFrom, liveNoteWords, pressArriving, senderWords, shipmentTitle,
   trashKeptWords, trashSplit, type ArrivalRow, type ArrivalsAnswer,
 } from './arrivalsModel'
 import {
@@ -73,6 +75,7 @@ import {
 import s from './arrivals.module.css'
 
 const SEARCH_DEBOUNCE_MS = 300
+const STAGE_NAME: Record<ArrivalsParams['stage'], string> = { expected: 'Expected', 'in-transit': 'In transit', receiving: 'Receiving', done: 'Done', all: 'All' }
 const LIST_PATH = '/api/fulfillment/inbound'
 const KPIS_PATH = '/api/fulfillment/inbound/kpis'
 const EVENTS: InvalidationType[] = ['inbound.created', 'inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
@@ -158,6 +161,13 @@ function Arrivals() {
   const answer = list.data && shownUrl === listUrl ? list.data : null
   const rows = useMemo(() => answer?.items ?? [], [answer])
   const total = answer?.total ?? null
+  // The window's ▲▼ walk this page's rows in the order shown, named after the tab ("Receiving · 3 of 22", Addendum 1).
+  const shownList = useMemo<ShipmentList | null>(() => (answer ? {
+    name: state.trash ? 'Trash' : STAGE_NAME[state.stage],
+    rows: answer.items.map((r) => ({ id: r.id, title: shipmentTitle(r), sender: senderWords(r) })),
+    offset: (answer.page - 1) * answer.pageSize, total: answer.total,
+  } : null), [answer, state.trash, state.stage])
+  usePublishShipmentList(shownList)
   // Nothing of this address on screen and its read failed (an older answer of another filter does not count).
   const failed = list.readFailed || (list.refreshFailed && !answer)
   const noAccess = failed && isNoAccess(readError)
@@ -200,7 +210,6 @@ function Arrivals() {
     return `${INBOUND_ROOT}?${qs}`
   }, [])
   const openShipment = useCallback((id: string) => go(withWindow(SHIPMENT_WINDOW, queryRef.current, id)), [go])
-  const closeShipment = useCallback(() => go(withWindow(SHIPMENT_WINDOW, queryRef.current, null)), [go])
   const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
 
   // ── Grid ──
@@ -789,7 +798,6 @@ function Arrivals() {
           )}
         </Modal>
       )}
-      {openId && <InboundDrawer id={openId} onClose={closeShipment} onChanged={refreshAll} />}
       {state.newInbound && (
         <CreateInboundModal
           onClose={() => setState((q) => ({ ...q, newInbound: false }))}

@@ -124,7 +124,7 @@ const WHEN = { timeZone: 'Europe/Rome' } as const
 export const romeDayWords = (at: string | null | undefined, now?: number) => dayWords(at, { ...WHEN, now })
 
 /** "9 Dec" / "Today" (the short form after a verb: "Arrived 9 Dec", "Arrived today"). */
-function shortDay(at: string, now: number): string {
+export function shortDay(at: string, now: number): string {
   const gap = romeDaysBetween(at, now)
   if (gap === 0) return 'today'
   if (gap === 1) return 'yesterday'
