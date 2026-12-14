@@ -137,7 +137,7 @@ test.describe('links: cross-page clicks @outbound', () => {
   test('FBA SKU window: "FBA stock" and "Replenishment" open the Stock and Replenishment pages', async ({ page, fences }) => {
     const { writes } = await readOnly(page, fences)
     // The board (O25) carries no such links any more; the SKU window (F04) does.
-    for (const [words, to] of [['FBA stock', /\/fulfillment\/stock\/fba-pan-eu/], ['Replenishment', /\/fulfillment\/replenishment/]] as const) {
+    for (const [words, to] of [['FBA stock', /\/fulfillment\/stock\/amazon-fba/], ['Replenishment', /\/fulfillment\/replenishment/]] as const) {
       await page.goto(outbound('/fba?view=skus&sku=AIREON-VEST-YEL-L'))
       const link = page.getByRole('dialog').getByRole('link', { name: words }).first()
       await expect(link).toBeVisible()
