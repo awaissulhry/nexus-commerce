@@ -1,0 +1,47 @@
+/** ISR v2 ST-1 — Stock addresses: the Overview state, its old keys, and the product window spec. */
+import { describe, expect, it } from 'vitest'
+import { parseWindowParam, windowHref } from '../../_area/window/windowParam'
+import {
+  DEFAULT_OVERVIEW_PARAMS, PRODUCT_WINDOW, hasLegacyOverviewKeys, parseOverviewParams, parseProductTab, serializeOverviewParams,
+} from './stockParams'
+
+describe('Overview address', () => {
+  it('a plain visit is the default state and writes nothing', () => {
+    expect(parseOverviewParams('')).toEqual(DEFAULT_OVERVIEW_PARAMS)
+    expect(serializeOverviewParams(DEFAULT_OVERVIEW_PARAMS)).toBe('')
+  })
+
+  it('round-trips every filter', () => {
+    const state = { ...DEFAULT_OVERVIEW_PARAMS, q: 'GALE', layout: 'matrix' as const, view: 'v1', location: ['IT-MAIN', 'IT-RICCIONE'],
+      status: ['CRITICAL' as const, 'LOW' as const], abc: ['A' as const], fulfilment: ['FBM' as const], page: 3, pageSize: 50 }
+    expect(parseOverviewParams(serializeOverviewParams(state))).toEqual(state)
+  })
+
+  it('reads the old keys and never writes them', () => {
+    const old = parseOverviewParams('search=jacket&view=cards&abcClass=A,B&fulfillmentMethod=FBA&outOfStock=true')
+    expect(old).toMatchObject({ q: 'jacket', layout: 'cards', view: '', abc: ['A', 'B'], fulfilment: ['FBA'], status: ['OUT_OF_STOCK'] })
+    expect(serializeOverviewParams(old, 'search=jacket&outOfStock=true&product=SKU-1')).toBe('product=SKU-1&q=jacket&layout=cards&status=OUT_OF_STOCK&abc=A%2CB&fulfilment=FBA')
+    expect(hasLegacyOverviewKeys('search=x')).toBe(true)
+    expect(hasLegacyOverviewKeys('view=matrix')).toBe(true)
+    expect(hasLegacyOverviewKeys('view=my-view&q=x')).toBe(false)
+  })
+
+  it('drops unknown values and bad numbers', () => {
+    expect(parseOverviewParams('status=low,nope,out-of-stock,LOW&abc=z&page=-2&pageSize=7&layout=grid')).toMatchObject({
+      status: ['LOW', 'OUT_OF_STOCK'], abc: [], page: 1, pageSize: 200, layout: 'table',
+    })
+  })
+})
+
+describe('Product window', () => {
+  it('?product=<sku>&tab= opens it; other keys stay', () => {
+    expect(parseWindowParam(PRODUCT_WINDOW, 'q=x&product=GALE-M&tab=channels')).toMatchObject({ id: 'GALE-M', tab: 'channels' })
+    expect(windowHref(PRODUCT_WINDOW, '/fulfillment/stock?q=x', 'GALE M/BLK', undefined, 'lots')).toBe('/fulfillment/stock?q=x&product=GALE+M%2FBLK&tab=lots')
+  })
+
+  it('an unknown tab falls back to Stock', () => {
+    expect(parseProductTab('cost')).toBe('cost')
+    expect(parseProductTab('nope')).toBe('stock')
+    expect(parseProductTab(null)).toBe('stock')
+  })
+})
