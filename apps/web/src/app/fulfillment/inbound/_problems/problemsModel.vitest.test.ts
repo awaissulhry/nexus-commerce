@@ -66,6 +66,11 @@ describe('one row', () => {
     expect(euroCentsOf(usd, new Map([['S2', '0.92']]))).toBe(4600)
     expect(problemRow(usd, new Map([['S2', '0.92']]), NOW).money?.original).toBe('($50.00)')
     expect(euroCentsOf(usd, new Map())).toBeNull()
+    // IB-6: the list sends the rate: no shipment read, and the row's rate is used.
+    const sent = item({ shipment: { id: 'S3', currencyCode: 'USD', exchangeRate: '0.5' }, costImpactCents: 5000 })
+    expect(foreignShipments([sent])).toEqual([])
+    expect(euroCentsOf(sent, new Map())).toBe(2500)
+    expect(euroCentsOf(item({ shipment: { id: 'S4', currencyCode: 'USD', exchangeRate: null }, costImpactCents: 5000 }), new Map([['S4', '0.9']]))).toBeNull()
     expect(changeWords({ reasonCode: 'WRONG_ITEM', expectedValue: 'Size 32', actualValue: 'Size 34', quantityImpact: 1 })).toBe('Size 32 → Size 34')
     expect(problemRow(item({ description: 'Closed short: rest cancelled', status: 'ACKNOWLEDGED', acknowledgedAt: '2026-12-10T08:00:00Z' }), new Map(), NOW)).toMatchObject({ source: 'Close short' })
   })

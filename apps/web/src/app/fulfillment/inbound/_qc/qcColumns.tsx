@@ -13,7 +13,7 @@ import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-sy
 import { Button, Pill } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import {
-  atStakeOf, decidedProblem, decidedTitle, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
+  atStakeOf, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
   type DecidedItem, type QcBucket, type QcDetail, type QcRow,
 } from './qcModel'
 import s from './qc.module.css'
@@ -198,7 +198,7 @@ function DecidedShipment({ data, verbs }: Cell<DecidedItem>) {
     <IdentityCell
       noImage
       title={<Link href={v.windowHref(data.shipment.id)} className="nds-cell-title-link" scroll={false} onClick={ownClick}>{decidedTitle(data, d)}</Link>}
-      sub={<span className={s.cut}>{po && <Link href={v.poHref(po)} onClick={ownClick} className={s.poLink}>{po}</Link>}{d?.warehouse?.code ? `${po ? ' · ' : ''}${d.warehouse.code}` : ''}</span>}
+      sub={<span className={s.cut}>{po && <Link href={v.poHref(po)} onClick={ownClick} className={s.poLink}>{po}</Link>}{decidedWarehouse(data, d) ? `${po ? ' · ' : ''}${decidedWarehouse(data, d)}` : ''}</span>}
     />
   )
 }
@@ -211,7 +211,7 @@ function DecisionCell({ data }: ICellRendererParams<DecidedItem>) {
 function StockCell({ data, verbs }: Cell<DecidedItem>) {
   const v = verbs.current
   if (!data || !v) return null
-  const w = stockWords(data, v.details.get(data.shipment.id)?.warehouse?.code ?? null)
+  const w = stockWords(data, decidedWarehouse(data, v.details.get(data.shipment.id)))
   return <span className={w === 'No stock moved' ? s.muted : undefined}>{w}</span>
 }
 
