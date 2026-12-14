@@ -51,7 +51,7 @@ const SHIPMENTS: Array<[string, number, string | null, Record<string, unknown>]>
   ['s-packed', -9, 'o-2', { status: 'PACKED', carrierCode: 'MANUAL', sku: 'TEST-SKU-PACKED' }], // label_to_buy
   ['s-hold', -8, 'o-2', { status: 'ON_HOLD', heldAt: hours(-7), heldReason: 'Test hold' }], // none (Ship queue's On hold)
   ['s-label-fresh', -6, 'o-1', { status: 'LABEL_PRINTED', labelPrintedAt: hours(-5), trackingNumber: 'TESTTRACK-FRESH' }], // label_printed
-  ['s-label-stale', -60, 'o-3', { status: 'LABEL_PRINTED', labelPrintedAt: hours(-50), trackingNumber: 'TESTTRACK-STALE' }], // label_printed, exceptions
+  ['s-label-stale', -60, 'o-3', { status: 'LABEL_PRINTED', labelPrintedAt: hours(-50), trackingNumber: 'TESTTRACK-STALE' }], // exceptions only (R-V7)
   ['s-shipped-stale', -100, 'o-1', { status: 'SHIPPED', shippedAt: hours(-80), lastTrackingCode: 'PICKED_UP', lastTrackingAt: hours(-80) }], // exceptions only (R-V7)
   ['s-shipped-manual', -99, 'o-2', { status: 'SHIPPED', carrierCode: 'MANUAL', shippedAt: hours(-81) }], // in_transit
   ['s-transit-exc', -30, 'o-3', { status: 'IN_TRANSIT', shippedAt: hours(-25), lastTrackingCode: 'EXCEPTION', lastTrackingAt: hours(-2), trackingNumber: 'TESTTRACK-EXC' }], // exceptions only (R-V7)
@@ -126,13 +126,13 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
 
   const EXPECTED: Record<string, string[]> = {
     label_to_buy: ['s-packed', 's-draft'],
-    label_printed: ['s-label-fresh', 's-label-stale'],
+    label_printed: ['s-label-fresh'],
     in_transit: ['s-transit-ok', 's-shipped-manual'],
     delivered: ['s-delivered', 's-delivered-after-exc', 's-push-failed'],
     exceptions: ['s-transit-exc', 's-push-failed', 's-label-stale', 's-shipped-stale', 's-returned'],
     bin: ['s-binned', 's-binned-transit'],
   }
-  const COUNTS = { labelToBuy: 2, labelPrinted: 2, inTransit: 2, delivered: 3, exceptions: 5, bin: 2 }
+  const COUNTS = { labelToBuy: 2, labelPrinted: 1, inTransit: 2, delivered: 3, exceptions: 5, bin: 2 }
 
   it.each(Object.entries(EXPECTED))('tab %s: its shipments, newest first by the tab\'s date, and every tab\'s count', async (tab, expected) => {
     const answer = await get(`/fulfillment/shipments?tab=${tab}`)
@@ -166,6 +166,8 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
     expect(all.has('s-cancelled')).toBe(false)
     expect(EXPECTED.exceptions).not.toContain('s-delivered-after-exc')
     expect(EXPECTED.exceptions).not.toContain('s-shipped-manual')
+    // R-V7: a label printed 50 h ago with no pickup is an exception, listed and counted there only.
+    expect(EXPECTED.label_printed).not.toContain('s-label-stale')
   })
 
   it('paging, oldest-first sort and the row shape (order summary, warehouse, items)', async () => {

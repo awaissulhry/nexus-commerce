@@ -401,12 +401,12 @@ export function parseShipmentsTab(value: unknown): ShipmentTab | null {
 }
 
 /**
- * The `where` of each tab (live rows only, apart from the bin). Exceptions overlaps Label printed and Delivered on
- * purpose (a stale label, a DELIVERED parcel with a failed upload). In transit never overlaps it (lead rulings 12-11 and
- * R-V7 12-14): a parcel on the way that is an exception — a failed tracking upload, an exception scan, or no carrier
- * scan for 72 h — is in Exceptions ONLY, and moves back to In transit once the cause clears.
+ * The `where` of each tab (live rows only, apart from the bin). Exceptions overlaps Delivered on purpose (a DELIVERED
+ * parcel with a failed upload). In transit and Label printed never overlap it (lead rulings 12-11 and R-V7 12-14): a
+ * parcel that is an exception — a failed tracking upload, an exception scan, no pickup 48 h after its label, or no
+ * carrier scan for 72 h — is in Exceptions ONLY, and moves back once the cause clears.
  *   label_to_buy   DRAFT, READY_TO_PICK, PICKED, PACKED (ON_HOLD is the Ship queue's On hold tab)
- *   label_printed  LABEL_PRINTED
+ *   label_printed  LABEL_PRINTED, and not an exception (no failed upload, no exception scan, printed under 48 h ago)
  *   in_transit     SHIPPED, IN_TRANSIT, and not an exception (no failed upload, no exception scan, not 72 h unscanned)
  *   delivered      DELIVERED
  *   exceptions     the last scan is EXCEPTION / DELIVERY_ATTEMPTED / RETURNED_TO_SENDER and the shipment is neither
@@ -420,7 +420,20 @@ export function shipmentTabWhere(tab: ShipmentTab, now: Date): any {
   const ago = (h: number) => new Date(now.getTime() - h * 3_600_000)
   switch (tab) {
     case 'label_to_buy': return { ...live, status: { in: ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED'] } }
-    case 'label_printed': return { ...live, status: 'LABEL_PRINTED' }
+    case 'label_printed': {
+      // R-V7 (lead 12-14): a printed label that is an exception (scan code, failed upload, no pickup 48 h) is shown and
+      // counted in Exceptions only — the complement of the exceptions OR for LABEL_PRINTED, NULL-safe as in_transit.
+      const labelCutoff = ago(LABEL_NO_PICKUP_HOURS)
+      return {
+        ...live,
+        status: 'LABEL_PRINTED',
+        trackingPushError: null,
+        AND: [
+          { OR: [{ lastTrackingCode: null }, { lastTrackingCode: { notIn: [...EXCEPTION_TRACKING_CODES] } }] },
+          { OR: [{ labelPrintedAt: { gte: labelCutoff } }, { labelPrintedAt: null, createdAt: { gte: labelCutoff } }] },
+        ],
+      }
+    }
     case 'in_transit': {
       // R-V7 (lead 12-14): a parcel on the way that is an exception (scan code, failed upload, no scan 72 h) is counted
       // and shown in Exceptions only. The "not" clauses are NULL-safe (see exceptionReasonWhere).
