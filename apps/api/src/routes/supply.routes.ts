@@ -3,6 +3,9 @@
  *
  *   GET /api/fulfillment/supply                      every judged SKU: ?level=OUT,CRITICAL&where=OWN|FBA|BOTH&q=&ids=a,b
  *                                                    &page=&pageSize=(≤200)&sort=level|cover|sku; counts per level
+ *                                                    &parentIds=a,b (≤200): + families[] (each parent's worst size,
+ *                                                    its sizes per level); &idsOnly=1: { ids (≤5,000), total, capped,
+ *                                                    counts } with no row bodies (FB-3b)
  *   GET /api/fulfillment/supply/:productId           one SKU (404 NOT_FOUND / NOT_JUDGED)
  *   GET /api/fulfillment/supply/:productId/story     the supply story: ?range=30|90|365&cursor= (50 a page), ahead,
  *                                                    warnings[] naming a source that could not be read

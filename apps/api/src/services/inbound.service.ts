@@ -47,6 +47,7 @@ import { logger } from '../utils/logger.js'
 import { recordStatusChanges } from './supply/inbound-status-history.js'
 import { receiveIntoLotInTx } from './lot.service.js'
 import { assignReceivedToBinInTx } from './bin.service.js'
+import { recheckSupply } from './supply/supply-change.service.js'
 
 // ─── State machine ──────────────────────────────────────────────────
 
@@ -496,6 +497,8 @@ export async function receiveItems(args: ReceiveArgs) {
 
   // Auto-transition (RECEIVING → PARTIALLY_RECEIVED → RECEIVED → RECONCILED)
   await maybeAutoTransition(shipmentId)
+  // FBA v3 FB-4 — supply.status_changed for the shipment's SKUs (debounced; never throws).
+  recheckSupply(shipment.items.map((it) => it.productId), 'receive')
 
   // After the lines that did book (and their PO and status follow-ups), the ones that moved meanwhile are refused.
   if (conflicts.length > 0) throw new ReceiveConflictError(conflicts)

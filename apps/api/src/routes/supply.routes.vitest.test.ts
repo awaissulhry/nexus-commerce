@@ -54,6 +54,32 @@ describe('GET /api/fulfillment/supply', () => {
     expect(vi.mocked(listSupplyStatuses)).toHaveBeenCalledWith({ level: 'OUT,CRITICAL', where: 'FBA', q: 'gale', page: '2', pageSize: '10', sort: 'cover' })
   })
 
+  it('FB-3b: parentIds and idsOnly pass through; the ids answer and the families come back as the service gives them', async () => {
+    const ids = { ids: ['p1', 'p2'], total: 2, capped: false, counts: { OUT: 1, CRITICAL: 1, LOW: 0, OK: 0, OVER: 0 }, warnings: [], generatedAt: 'x' }
+    vi.mocked(listSupplyStatuses).mockResolvedValueOnce(ids as never)
+    const r = await app.inject({ method: 'GET', url: '/api/fulfillment/supply?idsOnly=1&level=OUT,CRITICAL&where=OWN&q=gale' })
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toEqual(ids)
+    expect(vi.mocked(listSupplyStatuses)).toHaveBeenCalledWith({ idsOnly: '1', level: 'OUT,CRITICAL', where: 'OWN', q: 'gale' })
+
+    const family = { parentId: 'par1', level: 'OUT', worst: { productId: 'p1', sku: 'GALE-M', level: 'OUT', coverDays: { own: 0, fba: null }, next: { words: 'Draft PO', page: 'replenishment', href: '/x', waits: false, late: false } }, counts: { OUT: 1, CRITICAL: 0, LOW: 0, OK: 4, OVER: 0 }, sizes: 5 }
+    vi.mocked(listSupplyStatuses).mockResolvedValueOnce({ rows: [row], total: 1, page: 1, pageSize: 50, sort: 'level', counts: {}, countsByPage: {}, fbaRead: null, warnings: [], generatedAt: 'x', families: [family] } as never)
+    const f = await app.inject({ method: 'GET', url: '/api/fulfillment/supply?parentIds=par1,par2' })
+    expect(f.json().families).toEqual([family])
+    expect(vi.mocked(listSupplyStatuses)).toHaveBeenLastCalledWith({ parentIds: 'par1,par2' })
+  })
+
+  it('FB-3b: too many parentIds or a bad idsOnly → 400 BAD_QUERY (the real parser)', async () => {
+    const real = (await vi.importActual<typeof import('../services/supply/supply-status.service.js')>('../services/supply/supply-status.service.js'))
+    vi.mocked(listSupplyStatuses).mockImplementation(async (q) => { real.parseSupplyListQuery(q); throw new Error('not reached in this test') })
+    const many = Array.from({ length: 201 }, (_, i) => `p${i}`).join(',')
+    const r = await app.inject({ method: 'GET', url: `/api/fulfillment/supply?parentIds=${many}` })
+    expect(r.statusCode).toBe(400)
+    expect(r.json()).toMatchObject({ code: 'BAD_QUERY', error: 'parentIds holds at most 200 products' })
+    expect((await app.inject({ method: 'GET', url: '/api/fulfillment/supply?idsOnly=yes' })).json()).toMatchObject({ code: 'BAD_QUERY' })
+    vi.mocked(listSupplyStatuses).mockReset()
+  })
+
   it('a bad filter → 400 BAD_QUERY', async () => {
     vi.mocked(listSupplyStatuses).mockRejectedValueOnce(new SupplyStatusError('BAD_QUERY', 'level must be …', 400))
     const r = await app.inject({ method: 'GET', url: '/api/fulfillment/supply?level=HIGH' })
@@ -117,7 +143,7 @@ describe('GET /api/fulfillment/supply/:productId/story', () => {
 describe('kill switch and permissions', () => {
   it('NEXUS_DISABLE_SUPPLY_STATUS=1 → 503 SUPPLY_STATUS_OFF on every route, nothing read', async () => {
     process.env.NEXUS_DISABLE_SUPPLY_STATUS = '1'
-    for (const url of ['/api/fulfillment/supply', '/api/fulfillment/supply/p1', '/api/fulfillment/supply/p1/story']) {
+    for (const url of ['/api/fulfillment/supply', '/api/fulfillment/supply?idsOnly=1', '/api/fulfillment/supply?parentIds=a', '/api/fulfillment/supply/p1', '/api/fulfillment/supply/p1/story']) {
       const r = await app.inject({ method: 'GET', url })
       expect(r.statusCode, url).toBe(503)
       expect(r.json()).toMatchObject({ code: 'SUPPLY_STATUS_OFF', error: expect.stringContaining('switched off') })

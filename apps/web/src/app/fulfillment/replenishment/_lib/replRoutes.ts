@@ -111,7 +111,7 @@ export const REPL_AREA: AreaDef<ReplRouteId, ReplRouteGroup, ReplCountKey> = {
  * The rows whose page is the rebuilt (v2) one and draws in the Replenishment frame. Each RE unit adds its row in the PR
  * that replaces the old page; until then the old page keeps its own header. RE-8 removes this list.
  */
-export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>([])
+export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions'])
 
 const TABLE = areaTable(REPL_AREA)
 

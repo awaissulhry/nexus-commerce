@@ -20,6 +20,7 @@
  *                           (whole sealed cases, rounded up / down / nearest) or loose only. The warehouse cap always wins.
  */
 import { sealedUnits, type CaseCount } from './stock-cases.js'
+import type { FbaDemandBasis } from './fba-send-demand.js'
 
 /* ── settings ─────────────────────────────────────────────────────────────────────────────────── */
 
@@ -266,6 +267,12 @@ export interface FbaSendQtyInput {
   freeSealed: readonly CaseCount[]
   soldFbaAndFbm: boolean
   settings: FbaSendSettings
+  /**
+   * FB-8: where the speed came from (fba-send-demand.ts `fbaDemand`). When given, its `fbaDailyDemand` IS the speed v
+   * (forecast or season × OOS-corrected average, × FBA share) and the result carries it as `basis`. Absent → `speed`
+   * as given, no `basis` (the old flat average; back-compat).
+   */
+  demand?: FbaDemandBasis | null
 }
 
 export interface FbaSendQtyResult {
@@ -288,6 +295,8 @@ export interface FbaSendQtyResult {
   flags: Array<{ code: FbaFlagCode; words: string }>
   /** Each number in words, in order (the F04 calculator reads these). */
   steps: string[]
+  /** FB-8: the speed's basis (method, forecast time, OOS days, FBA share, words); only when the input carried one. */
+  basis?: FbaDemandBasis
 }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2))
@@ -295,7 +304,7 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2))
 /** The send quantity of one SKU and every number behind it. */
 export function fbaSendQty(i: FbaSendQtyInput): FbaSendQtyResult {
   const s = i.settings
-  const v = speedOf(i.speed)
+  const v = speedOf(i.demand ? i.demand.fbaDailyDemand : i.speed)
   const available = units(i.fbaAvailable)
   const inTransit = fbaInTransit({ amazonUnits: i.amazonInTransit, markedShipped: i.markedShipped })
   const inOpenPlans = units(i.inOpenPlans)
@@ -307,11 +316,13 @@ export function fbaSendQty(i: FbaSendQtyInput): FbaSendQtyResult {
   const warehouseFree = fbaWarehouseFree({ fromAvailable: i.fromAvailable, inOpenDraftsFromHere: i.inOpenDraftsFromHere, keepBack })
 
   const flags: FbaSendQtyResult['flags'] = []
-  if (i.soldFbaAndFbm) flags.push({ code: 'SOLD_FBA_AND_FBM', words: FBA_FLAG_WORDS.SOLD_FBA_AND_FBM })
+  // With a basis whose FBA share came from FBA/FBM order lines, the FBM part is already out of the speed.
+  if (i.soldFbaAndFbm && !(i.demand && i.demand.fbaShareFrom === 'ORDERS')) flags.push({ code: 'SOLD_FBA_AND_FBM', words: FBA_FLAG_WORDS.SOLD_FBA_AND_FBM })
   if (v === 0) flags.push({ code: 'NO_AMAZON_SALES', words: FBA_FLAG_WORDS.NO_AMAZON_SALES })
 
   const days = fbaTargetDays(s)
   const steps = [
+    ...(i.demand ? [`Speed = ${fmt(v)} a day: ${i.demand.words}`] : []),
     `FBA in transit = max(Amazon ${units(i.amazonInTransit)}, marked shipped ${units(i.markedShipped)}) = ${inTransit}`,
     `FBA cover = floor((${available} + ${inTransit}) ÷ ${fmt(v)}) = ${cover === null ? '—' : `${cover} d`}`,
     `Need = max(0, ceil(${fmt(v)} × (${s.daysToAmazon} + ${s.safetyDays} + ${s.targetCoverDays} = ${days} d)) − ${available} − ${inTransit} − ${planned}) = ${need}`,
@@ -320,6 +331,7 @@ export function fbaSendQty(i: FbaSendQtyInput): FbaSendQtyResult {
   const base = {
     fbaAvailable: available, fbaInTransit: inTransit, fbaInTransitStale: i.amazonInTransitStale, inOpenPlans, inDrafts,
     inOpenPlansOrDrafts: planned, speed: v, fbaCover: cover, band: fbaBand(cover, s), need, keepBack, warehouseFree, flags,
+    ...(i.demand ? { basis: i.demand } : {}),
   }
 
   if (i.amazonInTransitStale) {

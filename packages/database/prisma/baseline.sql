@@ -2415,6 +2415,75 @@ CREATE TABLE "NotificationWebhook" (
 );
 
 -- CreateTable
+CREATE TABLE "SupplyAlertSetting" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "levels" JSONB NOT NULL DEFAULT '{}',
+    "soldWithinDays" INTEGER NOT NULL DEFAULT 60,
+    "brands" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "quietHoursOn" BOOLEAN NOT NULL DEFAULT true,
+    "quietFrom" TEXT NOT NULL DEFAULT '20:00',
+    "quietTo" TEXT NOT NULL DEFAULT '07:30',
+    "outIgnoresQuiet" BOOLEAN NOT NULL DEFAULT true,
+    "timeZone" TEXT NOT NULL DEFAULT 'Europe/Rome',
+    "digestOn" BOOLEAN NOT NULL DEFAULT true,
+    "digestAt" TEXT NOT NULL DEFAULT '07:30',
+    "digestDays" TEXT[] DEFAULT ARRAY['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']::TEXT[],
+    "digestRoles" TEXT[] DEFAULT ARRAY['OWNER', 'OPS_MANAGER']::TEXT[],
+    "digestUserIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "digestEmails" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "webhookId" TEXT,
+    "seededAt" TIMESTAMP(3),
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyAlertSetting_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "SupplyAlertSnooze" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "mode" TEXT NOT NULL,
+    "until" TIMESTAMP(3),
+    "levelAtSnooze" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyAlertSnooze_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "SupplyAlertDelivery" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "productId" TEXT,
+    "sku" TEXT,
+    "fromLevel" TEXT,
+    "level" TEXT,
+    "channel" TEXT NOT NULL,
+    "recipient" TEXT NOT NULL DEFAULT '',
+    "eventId" TEXT,
+    "dayKey" TEXT NOT NULL,
+    "dedupeKey" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "answerStatus" INTEGER,
+    "answerMs" INTEGER,
+    "error" TEXT,
+    "skipReason" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyAlertDelivery_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "ApiKey" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -4645,6 +4714,11 @@ CREATE TABLE "ProductCaseSize" (
     "caseWidthCm" DECIMAL(6,1),
     "caseHeightCm" DECIMAL(6,1),
     "caseWeightKg" DECIMAL(6,2),
+    "fbaTemplate" BOOLEAN NOT NULL DEFAULT false,
+    "templateSavedAt" TIMESTAMP(3),
+    "templateCopiedFrom" TEXT,
+    "weightVerifiedAt" TIMESTAMP(3),
+    "weightVerifiedBy" TEXT,
     "updatedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -5878,6 +5952,21 @@ CREATE TABLE "StockoutEvent" (
     "notes" TEXT,
 
     CONSTRAINT "StockoutEvent_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "SupplyStatusLast" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "nextPage" TEXT,
+    "publishedAt" TIMESTAMP(3),
+    "eventId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyStatusLast_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -13277,6 +13366,33 @@ CREATE INDEX "NotificationWebhook_isActive_idx" ON "NotificationWebhook"("isActi
 CREATE INDEX "NotificationWebhook_workspaceId_idx" ON "NotificationWebhook"("workspaceId");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "SupplyAlertSetting_workspaceId_key" ON "SupplyAlertSetting"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertSnooze_workspaceId_idx" ON "SupplyAlertSnooze"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertSnooze_workspaceId_productId_idx" ON "SupplyAlertSnooze"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "SupplyAlertSnooze_userId_productId_key" ON "SupplyAlertSnooze"("workspaceId", "userId", "productId");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_idx" ON "SupplyAlertDelivery"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_createdAt_idx" ON "SupplyAlertDelivery"("workspaceId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_status_idx" ON "SupplyAlertDelivery"("workspaceId", "status");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_productId_idx" ON "SupplyAlertDelivery"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "SupplyAlertDelivery_dedupe_key" ON "SupplyAlertDelivery"("workspaceId", "dedupeKey", "channel", "recipient");
+
+-- CreateIndex
 CREATE INDEX "ApiKey_workspaceId_idx" ON "ApiKey"("workspaceId");
 
 -- CreateIndex
@@ -15240,6 +15356,15 @@ CREATE INDEX "StockoutEvent_sku_startedAt_idx" ON "StockoutEvent"("sku", "starte
 
 -- CreateIndex
 CREATE INDEX "StockoutEvent_workspaceId_idx" ON "StockoutEvent"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyStatusLast_workspaceId_idx" ON "SupplyStatusLast"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyStatusLast_productId_idx" ON "SupplyStatusLast"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "SupplyStatusLast_workspace_productId_key" ON "SupplyStatusLast"("workspaceId", "productId");
 
 -- CreateIndex
 CREATE INDEX "AutoPoRunLog_startedAt_idx" ON "AutoPoRunLog"("startedAt");
@@ -18891,6 +19016,9 @@ ALTER TABLE "StockoutEvent" ADD CONSTRAINT "StockoutEvent_productId_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "StockoutEvent" ADD CONSTRAINT "StockoutEvent_locationId_fkey" FOREIGN KEY ("locationId") REFERENCES "StockLocation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SupplyStatusLast" ADD CONSTRAINT "SupplyStatusLast_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "FbaRestockRow" ADD CONSTRAINT "FbaRestockRow_reportId_fkey" FOREIGN KEY ("reportId") REFERENCES "FbaRestockReport"("id") ON DELETE CASCADE ON UPDATE CASCADE;

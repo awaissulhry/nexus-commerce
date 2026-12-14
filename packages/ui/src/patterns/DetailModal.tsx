@@ -56,6 +56,8 @@ export interface DetailNav {
    */
   offset?: number
   total?: number | null
+  /** The list the row was opened from, named before the counter: "Receiving · 1 of 3" (ISR v2, boards I12, S03, R04). */
+  listLabel?: string | null
 }
 
 export interface DetailModalProps {

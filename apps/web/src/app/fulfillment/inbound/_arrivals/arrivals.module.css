@@ -194,3 +194,118 @@
 .dialogText {
   margin: var(--nds-space-10) 0 0;
 }
+
+/* Trash's two row buttons (I06): Restore, Delete permanently… */
+.trashActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+/* ── Phone cards (I40 / I40b) ── */
+.cards {
+  padding-block-end: var(--nds-space-8);
+}
+/* The bulk bar sits at the bottom of the screen while cards are ticked (board I40b: "1 ticked · Receive 1 · Move to trash…"). */
+.cards :global(.nds-cardlist-bulk) {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  order: 10;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  padding-inline: var(--nds-space-6);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-pop);
+}
+.cards :global(.nds-cardlist-more) {
+  order: 9;
+}
+.cardShipment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.cardName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+/* The shipment link keeps its line; its hit area is 44 px tall (R-V5). */
+.cardLink {
+  position: relative;
+  color: var(--nds-text-link);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: underline;
+}
+.cardLink::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 22px) 0;
+}
+.cardTrack {
+  display: flex;
+  flex-direction: column;
+}
+.cardActions {
+  display: flex;
+  gap: var(--nds-space-8);
+}
+.cardActions > :global(*) {
+  flex: 1 1 0;
+}
+.bulkCount {
+  font-weight: var(--nds-font-weight-semibold);
+}
+/* The phone header: three 44 px icon buttons (board I40, Addendum 1). */
+.phoneIcon {
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* The page's states (I08) in the grid's place: centred, with room. */
+.stateBox {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 280px;
+  padding: var(--nds-space-24);
+}
+.emptyActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-12);
+}
+/* A phone keeps the cards inside a 12 px edge (board I40). */
+.phonePage {
+  gap: var(--nds-space-12);
+  padding-inline: var(--nds-space-12);
+}
+/* The phone search: 44 px tall, and it may shrink beside Filters and Select (no overlap at 390). */
+.phoneSearch:global(.nds-field) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+}
+.phoneSearch:global(.nds-field) > input {
+  min-inline-size: 0;
+}
+.bulkCount {
+  white-space: nowrap;
+}
+.phoneMeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
