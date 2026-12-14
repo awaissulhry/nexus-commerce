@@ -1,6 +1,6 @@
 /**
  * FBA automation (visual pass B5b) — the daily run's clock. Every 15 minutes, per business (lib/cron/clustered.ts): the
- * kill switch and the business level first, then — once Rome time is at or past BrandSettings.fbaAutoRunAt (06:30) —
+ * kill switch and the business level first, then — once Rome time is at or past BrandSettings.fbaAutoRunAt (default 02:00) —
  * each rule switched on runs once that Rome day (services/fba-automation/run.service.ts; the run row's dedupeKey makes a
  * second tick or a lost lease harmless). Undecided cards past their day expire; runs older than 90 days go.
  *

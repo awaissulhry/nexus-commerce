@@ -5122,6 +5122,10 @@
       ]
     },
     {
+      "name": "FbaMarketSetting",
+      "fields": []
+    },
+    {
       "name": "FbaRemovalOrder",
       "fields": [
         {

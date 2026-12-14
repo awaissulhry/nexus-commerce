@@ -3,7 +3,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { FilterBar, filterSummary, filtersOn, sheetUsesChips, type FilterDimension } from './FilterBar'
-import { chipDay, chipKey, chipPopup, chipWindow, chipWords, clearDimension, moveOption, sortChipWords } from './filterChipsModel'
+import { chipDay, chipKey, chipPopup, chipWindow, chipWords, clearDimension, moreChipWords, moveOption, sortChipWords } from './filterChipsModel'
 
 /** Outbound visual pass (P1 N3, board V02FilterChips) — FilterBar `layout="chips"`. */
 const channel = (value: string[]): FilterDimension => ({
@@ -97,5 +97,41 @@ describe('the phone sheet draws short picks as chips (board V02 phone)', () => {
     expect(sheetUsesChips(multi(many))).toBe(false)
     expect(sheetUsesChips(multi([]))).toBe(false)
     expect(sheetUsesChips({ key: 'd', label: 'Day', kind: 'date', value: '', onChange: () => {} })).toBe(false)
+  })
+})
+
+/** ISR v2 (Inbound boards I01–I04): the "More filters" fold. */
+describe('FilterBar more (the "More filters" fold)', () => {
+  const warehouse = (value: string[]): FilterDimension => ({
+    key: 'wh', label: 'Warehouse', kind: 'multiselect', value, onChange: () => {}, options: [{ value: 'it', label: 'Riccione' }],
+  })
+  const eta = (from: string): FilterDimension => ({ key: 'eta', label: 'ETA', kind: 'dateRange', from, to: '', onChange: () => {} })
+
+  it('words: at rest its name; with fields set pressed with a count', () => {
+    expect(moreChipWords([warehouse([]), eta('')])).toEqual({ pressed: false, value: null, aria: 'More filters, none set' })
+    expect(moreChipWords([warehouse(['it']), eta('2026-12-01')])).toEqual({ pressed: true, value: '2', aria: 'More filters: 2 set. Backspace clears them' })
+    expect(moreChipWords([warehouse(['it'])], 'Other').aria).toBe('Other: 1 set. Backspace clears them')
+  })
+  it('draws one chip after the field chips and before Sort; it opens a dialog', () => {
+    const html = render(h(FilterBar, {
+      layout: 'chips', dimensions: [channel([])], more: { dimensions: [warehouse(['it'])] },
+      sort: { options: [{ value: 'eta', label: 'ETA, soonest' }], value: 'eta', onChange: () => {} },
+    }))
+    const chips = [...html.matchAll(/<span class="t">(.*?)<\/span><svg/g)].map((m) => m[1].replace(/<[^>]+>/g, ''))
+    expect(chips).toEqual(['Channel', 'More filters: 1', 'Sort: ETA, soonest'])
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html).toContain('aria-label="More filters: 1 set. Backspace clears them"')
+  })
+  it('held: a lock, says why, opens nothing; the phone count leaves it out', () => {
+    const why = 'Coming later: the list cannot filter by this yet'
+    const html = render(h(FilterBar, { layout: 'chips', dimensions: [channel(['amazon'])], more: { dimensions: [warehouse(['it'])], heldReason: why } }))
+    expect(html).toContain(`aria-description="${why}"`)
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).toContain('lucide-lock')
+    expect(html).toContain('Filters (1)')
+  })
+  it('the phone count adds the folded fields', () => {
+    const html = render(h(FilterBar, { layout: 'chips', dimensions: [channel(['amazon'])], more: { dimensions: [warehouse(['it']), eta('2026-12-01')] } }))
+    expect(html).toContain('Filters (3)')
   })
 })

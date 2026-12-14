@@ -11,7 +11,7 @@ import { FBA_SETTING_MAX_DAYS, isFbaPackMode, isFbaRounding } from '@nexus/share
 import prisma from '../../db.js'
 import { engineEnv, engineMode } from '../automation/engine-switch.service.js'
 import {
-  FBA_AUTO_LEVELS, FBA_AUTO_SCOPES, FbaAutoError, isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged,
+  FBA_AUTO_LEVELS, FBA_AUTO_RUN_AT_DEFAULT, FBA_AUTO_SCOPES, FbaAutoError, isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged,
   romeDay, dayDate, addDays, type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
 import { overridesOf, triggerOf } from './rule-shape.js'
@@ -292,7 +292,7 @@ export async function automationHome(now: Date = new Date()) {
   const bands = lastRuns.length
     ? await prisma.fbaAutomationSkuSnapshot.groupBy({ by: ['band'], where: { runId: { in: lastRuns.map((r) => r.id) } }, _count: { _all: true } })
     : []
-  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : '06:30'
+  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : FBA_AUTO_RUN_AT_DEFAULT
   const level: FbaAutoLevel = isFbaAutoLevel(mode) ? mode : 'OFF'
   return {
     level, switched, note, env: { ceiling: env.ceiling, reason: env.reason },

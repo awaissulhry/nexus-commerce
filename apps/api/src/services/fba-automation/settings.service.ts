@@ -12,7 +12,7 @@ import {
 } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
 import { auditLogService } from '../audit-log.service.js'
-import { FbaAutoError, isRunAt, type FbaAutoActor } from './common.js'
+import { FBA_AUTO_RUN_AT_DEFAULT, FbaAutoError, isRunAt, type FbaAutoActor } from './common.js'
 
 const SELECT = {
   fbaDaysToAmazon: true, fbaSafetyDays: true, fbaTargetCoverDays: true, fbaKeepBackDays: true, fbaRounding: true, fbaPackMode: true,
@@ -26,7 +26,7 @@ const DEFAULTS: Omit<FbaSettingsView, 'source'> = {
   fbaDaysToAmazon: FBA_SEND_DEFAULTS.daysToAmazon, fbaSafetyDays: FBA_SEND_DEFAULTS.safetyDays,
   fbaTargetCoverDays: FBA_SEND_DEFAULTS.targetCoverDays, fbaKeepBackDays: FBA_SEND_DEFAULTS.keepBackDays,
   fbaRounding: FBA_SEND_DEFAULTS.rounding, fbaPackMode: FBA_SEND_DEFAULTS.packMode,
-  fbaAutoRunAt: '06:30', fbaAutoKill: false, fbaAutoMaxUnitsPerRun: null, fbaAutoMaxUnitsPerSku: null, fbaAutoMinUnits: null,
+  fbaAutoRunAt: FBA_AUTO_RUN_AT_DEFAULT, fbaAutoKill: false, fbaAutoMaxUnitsPerRun: null, fbaAutoMaxUnitsPerSku: null, fbaAutoMinUnits: null,
   fbaAutoStaleHours: 26, fbaAutoIgnoreStuckDays: 30, fbaAutoFeedLocationIds: [],
 }
 

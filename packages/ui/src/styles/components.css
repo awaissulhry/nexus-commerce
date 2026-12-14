@@ -3846,6 +3846,9 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
 .nds-summary-table th[data-align='left'], .nds-summary-table td[data-align='left'] { text-align: left; }
 .nds-summary-table th[data-align='right'], .nds-summary-table td[data-align='right'] { text-align: right; }
 .nds-summary-table.roomy td { height: 44px; padding-top: var(--nds-space-4); padding-bottom: var(--nds-space-4); }
+/* Row tone (ISR v2, board S03 `.st-total` / `.st-kept`): a totals row and a row kept apart, both on the sunken ground. */
+.nds-summary-table tr[data-tone='total'] td { background: var(--nds-surface-sunken); border-top: 1px solid var(--nds-border); }
+.nds-summary-table tr[data-tone='muted'] td { background: var(--nds-surface-sunken); color: var(--nds-text-2); }
 .nds-summary-sub { display: block; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 @media (max-width: 760px) {
   .nds-summary-table.stack-phone, .nds-summary-table.stack-phone tbody, .nds-summary-table.stack-phone tr { display: block; width: 100%; }

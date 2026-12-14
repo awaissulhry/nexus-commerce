@@ -13,6 +13,8 @@
  *   live           the server stream is connected (else the page lives on the poll)
  *   refreshFailed  a read failed while data is shown → RefreshFailedBanner ("Try again")
  *   readFailed     the first read failed, nothing to show → ReadError
+ *   error          the failed read's words (the server's message when it sent one), null when the last read worked —
+ *                  for ReadError / RefreshFailedBanner to say what went wrong
  */
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
@@ -47,6 +49,7 @@ export interface AreaLive<T> {
   loading: boolean
   refreshFailed: boolean
   readFailed: boolean
+  error: string | null
   refresh: () => void
 }
 
@@ -60,6 +63,7 @@ export function useAreaLive<T>({ url, stream, invalidationTypes, intervalMs = 30
     loading,
     refreshFailed: error !== null && data !== null,
     readFailed: error !== null && data === null,
+    error,
     refresh: refetch,
   }
 }

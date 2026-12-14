@@ -81,7 +81,10 @@ export const SelectionNote = memo(function SelectionNote({ children }: { childre
   return <span className="nds-grid-selbar-note">{children}</span>
 })
 
-/** The search field's slot in the toolbar: grows to 340px, never below 220px. */
-export const GridSearchSlot = memo(function GridSearchSlot({ children }: { children: ReactNode }) {
-  return <span className="nds-grid-search">{children}</span>
+/**
+ * The search field's slot in the toolbar: grows to 340px, never below 220px. `compact` (ISR v2 boards I01–I04, R01): a
+ * 230px slot that may shrink to 200px and never grows, so a toolbar with many chips stays on one line at 1440.
+ */
+export const GridSearchSlot = memo(function GridSearchSlot({ children, compact }: { children: ReactNode; compact?: boolean }) {
+  return <span className={compact ? 'nds-grid-search compact' : 'nds-grid-search'}>{children}</span>
 })

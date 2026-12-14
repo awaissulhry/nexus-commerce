@@ -2,6 +2,7 @@
  * FBA v3 FB-6 — the supply-alerts route file: it passes the SESSION user (never a user the body names) to the service,
  * maps the service's refusals to status codes, sits under the settings / notifications permissions, and holds an
  * Idempotency-Key per press. The service is mocked (its own tests cover the rules); its error class stays real.
+ * FB-7: POST …/test ("Send a test") passes the Idempotency-Key as the press id and maps NO_WEBHOOK to 409.
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,11 +19,14 @@ vi.mock('../services/supply/supply-alert-settings.service.js', async () => {
   }
 })
 
+vi.mock('../services/supply/supply-alert-sender.service.js', () => ({ sendSupplyAlertTest: vi.fn() }))
+
 import { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } from '../lib/command-idempotency.js'
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import {
   SupplyAlertError, listDeliveries, readSupplyAlertSettings, saveSupplyAlertSettings, snoozeSku, unsnoozeSku,
 } from '../services/supply/supply-alert-settings.service.js'
+import { sendSupplyAlertTest } from '../services/supply/supply-alert-sender.service.js'
 
 let app: FastifyInstance
 let signedIn = true
@@ -73,6 +77,21 @@ describe('settings', () => {
   })
 })
 
+describe('Send a test (FB-7)', () => {
+  it('the Idempotency-Key is the press id; no webhook picked is 409 with its words', async () => {
+    vi.mocked(sendSupplyAlertTest).mockResolvedValueOnce({ delivery: { id: 'd1', status: 'SENT', attempts: 1, answerStatus: 200, answerMs: 12, error: null } })
+    const r = await app.inject({ method: 'POST', url: '/api/settings/notifications/supply-alerts/test', headers: { 'idempotency-key': 'press-7' } })
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toMatchObject({ delivery: { status: 'SENT', answerStatus: 200 } })
+    expect(vi.mocked(sendSupplyAlertTest)).toHaveBeenCalledWith('press-7')
+    vi.mocked(sendSupplyAlertTest).mockRejectedValueOnce(new SupplyAlertError(409, 'NO_WEBHOOK', 'Pick a webhook for the alerts first'))
+    const none = await app.inject({ method: 'POST', url: '/api/settings/notifications/supply-alerts/test' })
+    expect(none.statusCode).toBe(409)
+    expect(none.json()).toMatchObject({ code: 'NO_WEBHOOK' })
+    expect(vi.mocked(sendSupplyAlertTest).mock.calls[1]![0]).toMatch(/^[0-9a-f-]{36}$/)
+  })
+})
+
 describe('snoozes', () => {
   it('snooze and undo are the session user\'s own', async () => {
     vi.mocked(snoozeSku).mockResolvedValueOnce({ snooze: { productId: 'p1' } } as never)
@@ -103,6 +122,7 @@ describe('permissions and double presses', () => {
     expect(permissionForRoute('GET', '/api/settings/notifications/supply-alerts')).toBe('settings.view')
     expect(permissionForRoute('PUT', '/api/settings/notifications/supply-alerts')).toBe('settings.notifications.edit')
     expect(permissionForRoute('GET', '/api/settings/notifications/supply-alerts/deliveries')).toBe('settings.view')
+    expect(permissionForRoute('POST', '/api/settings/notifications/supply-alerts/test')).toBe('settings.notifications.edit')
     expect(permissionForRoute('GET', '/api/notifications/supply/snoozes')).toBe('pages.dashboard')
     expect(permissionForRoute('PUT', '/api/notifications/supply/snoozes/:productId')).toBe('pages.dashboard')
     expect(permissionForRoute('DELETE', '/api/notifications/supply/snoozes/:productId')).toBe('pages.dashboard')
@@ -115,5 +135,6 @@ describe('permissions and double presses', () => {
       'DELETE /api/notifications/supply/snoozes/:productId',
     ]))
     expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/settings/notifications/supply-alerts')
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/settings/notifications/supply-alerts/test')
   })
 })
