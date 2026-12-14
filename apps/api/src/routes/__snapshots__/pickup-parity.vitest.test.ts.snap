@@ -78,12 +78,6 @@ exports[`07 O17 — pickups: the routes answer exactly as before the move > refu
 [
   {
     "body": {
-      "error": "Carrier not connected",
-    },
-    "status": 404,
-  },
-  {
-    "body": {
       "error": "scheduledFor required for one-time pickup",
     },
     "status": 400,

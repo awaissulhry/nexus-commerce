@@ -8,7 +8,8 @@
  *   Close    Close the day (visual pass, board O34): the three steps (MilestoneTracker) and "Day closed", held until every
  *            printed parcel shipped and every carrier with parcels has a pickup; under them the today bar (GET /today).
  *            Pressed: the EndState "Day closed · n shipped today" (this visit; nothing is stored).
- *   Pickups  PickupsCard: one lane per carrier, 08:00–20:00, the next pickup with a Countdown, Book / Cancel.
+ *   Pickups  PickupsCard: one lane per carrier, 08:00–20:00, the next pickup with a Countdown, Book / Cancel; Amazon
+ *            Buy Shipping's lane: Mark picked up (R-V12, Nexus only; it counts toward Day closed).
  *   Carriers one card per carrier with parcels: the parcels as icons, Mark n shipped (that carrier's parcels, the same
  *            ask and bulk call as Mark all), Close and print (Coming later: no manifest read).
  *   Ship     Ship what is printed: All printed · Printed today; the parcels (Order · Items · Carrier · tracking · Label
@@ -439,7 +440,7 @@ export default function EndOfDayScreen() {
         {refreshError}
         {cutNote}
         {doneBanner}
-        <PickupsCard read={pickups} rows={pickupRowsToday} lanes={laneViews} now={now} permission={canCarriers ? null : NO_CARRIERS} bookHeld={bookHeld} reload={loadPickups} />
+        <PickupsCard read={pickups} rows={pickupRowsToday} lanes={laneViews} now={now} permission={canCarriers ? null : NO_CARRIERS} bookHeld={bookHeld} warehouseId={warehouses?.length === 1 ? warehouses[0].id : null} reload={loadPickups} />
         {cards.length > 0 && (
           <div className={s.cards}>
             {cards.map((c) => {

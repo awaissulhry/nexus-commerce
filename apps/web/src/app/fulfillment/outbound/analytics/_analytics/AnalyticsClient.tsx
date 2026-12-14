@@ -9,12 +9,13 @@
  *   Tiles    Shipped · Median time to ship · Late rate · Average label cost (estimated) · Shipments with a cost: each with
  *            the change against the window before and its readings per day as a sparkline (visual pass, board O29)
  *   Banner   the server's cost check ("Cost check", Open shipping rules), dismissable
- *   Cards    Shipments per day (DS DayBars stacked on time / late; press a day for its numbers) across; then
+ *   Cards    Shipments per day (DS DayBars stacked on time / late; a pressed day = one line "… · press again to clear" and
+ *            "Open this day in Shipments": the parcels shipped that Rome day, `shippedFrom` / `shippedTo`) across; then
  *            `AnalyticsTables.tsx`: Time to ship · Carriers · On time · Label cost by source · Packed by.
  *
- * Two reads, together: GET /api/fulfillment/outbound/analytics?days=N and ?days=2N — the second only for the window
- * before (the double window minus this one). On open, on a window switch and on Refresh (no live feed, R3 §3). A failed
- * second read only drops the deltas. The words and the maths are in `analyticsModel.ts` (tested).
+ * One read: GET /api/fulfillment/outbound/analytics?days=N, with the window before in `previous` (its totals and its
+ * median, W4: every tile's delta). On open, on a window switch and on Refresh (no live feed, R3 §3). The words and the
+ * maths are in `analyticsModel.ts` (tested).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Download, RefreshCw } from 'lucide-react'
@@ -27,8 +28,8 @@ import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import {
-  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, dayDetail, daysQuery, parseDays,
-  previousTotals, readFailedWords, tilesFor, trendView, windowOptions, windowWords, type AnalyticsAnswer, type AnalyticsDays,
+  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, dayShipmentsQuery, daysQuery, parseDays,
+  pickedWords, previousTotals, readFailedWords, tilesFor, trendView, windowOptions, windowWords, type AnalyticsAnswer, type AnalyticsDays,
 } from './analyticsModel'
 import { AnalyticsTables } from './AnalyticsTables'
 import s from './analytics.module.css'
@@ -50,8 +51,6 @@ const WINDOW_OPTIONS = windowOptions()
 interface Loaded {
   days: AnalyticsDays
   answer: AnalyticsAnswer | null
-  /** The same read over twice the days (the window before); null when it failed. */
-  double: AnalyticsAnswer | null
   error: string | null
   /** The read was refused (403): no Try again. */
   refused: boolean
@@ -60,20 +59,10 @@ interface Loaded {
 }
 
 /** After a failed read: the last numbers of this window with the time they were read, else none (read now). */
-function keptOrNone(prev: Loaded | null, want: AnalyticsDays): Pick<Loaded, 'days' | 'answer' | 'double' | 'readAt'> {
+function keptOrNone(prev: Loaded | null, want: AnalyticsDays): Pick<Loaded, 'days' | 'answer' | 'readAt'> {
   return prev?.days === want && prev.answer
-    ? { days: want, answer: prev.answer, double: prev.double, readAt: prev.readAt }
-    : { days: want, answer: null, double: null, readAt: Date.now() }
-}
-
-/** The window before: a failure only drops the deltas. */
-async function readDouble(days: number, signal: AbortSignal): Promise<AnalyticsAnswer | null> {
-  try {
-    const res = await fetch(`${getBackendUrl()}${analyticsUrl(days * 2)}`, { cache: 'no-store', signal })
-    return res.ok ? (await res.json() as AnalyticsAnswer) : null
-  } catch {
-    return null
-  }
+    ? { days: want, answer: prev.answer, readAt: prev.readAt }
+    : { days: want, answer: null, readAt: Date.now() }
 }
 
 export default function AnalyticsClient() {
@@ -93,7 +82,6 @@ export default function AnalyticsClient() {
     const controller = new AbortController()
     abort.current = controller
     try {
-      const doublePromise = readDouble(want, controller.signal)
       const res = await fetch(`${getBackendUrl()}${analyticsUrl(want)}`, { cache: 'no-store', signal: controller.signal })
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { error?: string } | null
@@ -103,9 +91,9 @@ export default function AnalyticsClient() {
         setLoaded((prev) => ({ ...keptOrNone(prev, want), error, refused: res.status === 403 }))
         return
       }
-      const [answer, double] = await Promise.all([res.json() as Promise<AnalyticsAnswer>, doublePromise])
+      const answer = await res.json() as AnalyticsAnswer
       if (controller.signal.aborted) return
-      setLoaded({ days: want, answer, double, error: null, refused: false, readAt: Date.now() })
+      setLoaded({ days: want, answer, error: null, refused: false, readAt: Date.now() })
     } catch (e) {
       if (controller.signal.aborted) return
       const error = e instanceof Error ? e.message : 'The analytics read did not answer.'
@@ -125,8 +113,7 @@ export default function AnalyticsClient() {
 
   const current = loaded?.days === days ? loaded : null
   const answer = current?.answer ?? null
-  const double = current?.double ?? null
-  const tiles = useMemo<Metric[]>(() => (answer ? tilesFor(answer, previousTotals(answer, double)) : []).map((t) => ({
+  const tiles = useMemo<Metric[]>(() => (answer ? tilesFor(answer, previousTotals(answer)) : []).map((t) => ({
     label: t.estimated
       ? <>{t.label} <EstimatedTag /></>
       : t.label,
@@ -135,9 +122,13 @@ export default function AnalyticsClient() {
     accent: t.hot ? 'var(--nds-danger)' : undefined,
     delta: t.delta ? { value: t.delta.value, tone: t.delta.tone } : undefined,
     trend: t.trend ?? undefined,
-  })), [answer, double])
+  })), [answer])
   const trend = useMemo(() => (answer ? trendView(answer) : null), [answer])
   const pickedDay = picked ? answer?.trend.find((d) => d.date === picked) ?? null : null
+  // A pressed day: its own bar and the line under the chart say the one board line (no second line of the same numbers).
+  const dayBars = useMemo(() => (trend && pickedDay
+    ? trend.days.map((d) => (d.id === pickedDay.date ? { ...d, label: pickedWords(pickedDay) } : d))
+    : trend?.days ?? []), [trend, pickedDay])
   const insight = useMemo(() => (answer ? costInsight(answer) : null), [answer])
 
   const tryAgain = <Button size="sm" onClick={() => void load()}>Try again</Button>
@@ -203,7 +194,7 @@ export default function AnalyticsClient() {
                 <DayBars
                   key={days}
                   label={trend.label}
-                  days={trend.days}
+                  days={dayBars}
                   start={trend.start}
                   end={trend.end}
                   height={phone ? 120 : 140}
@@ -214,9 +205,15 @@ export default function AnalyticsClient() {
                   ]}
                   onPick={setPicked}
                   active={picked}
-                  labels={{ idle: trend.foot }}
+                  labels={{ idle: pickedDay ? pickedWords(pickedDay) : trend.foot }}
                 />
-                {pickedDay && <p className={s.foot} aria-live="polite">{dayDetail(pickedDay)}</p>}
+                {pickedDay && (
+                  <p className={s.foot}>
+                    <Button size="sm" variant="link" touch={phone} asChild>
+                      <Link href={outboundHref('shipments', dayShipmentsQuery(pickedDay.date))}>Open this day in Shipments</Link>
+                    </Button>
+                  </p>
+                )}
               </Card>
               <AnalyticsTables answer={answer} phone={phone} />
             </div>

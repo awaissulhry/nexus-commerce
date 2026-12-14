@@ -11,24 +11,30 @@
  *                        08:00   11:00   Now 13:48   17:00   20:00
  *
  * Each lane is a DS StageBar meter (the windows as parts, the gaps as track, now as a marker); one bare meter under
- * them is the shared axis. The head says the next pickup with a Countdown. Book a pickup opens the carriers' form in a
- * modal (`_ui/BookPickupModal`); Cancel (one-time pickups only) asks first, then POST …/pickups/:id/cancel keyed
+ * them is the shared axis (before 08:00 and after 20:00 no Now mark: the head says "before 08:00"). The head says the
+ * next pickup with a Countdown. Book a pickup opens the carriers' form in a modal (`_ui/BookPickupModal`); Amazon Buy
+ * Shipping's lane offers "Mark picked up" instead (R-V12: POST …/AMAZON_BUY_SHIPPING/pickups keyed, a one-time pickup
+ * for today at this minute, recorded in Nexus only); Cancel (one-time pickups only) asks first, then POST …/pickups/:id/cancel keyed
  * (`useCancelPickup`); when Sendcloud refuses and the API offers it, a second confirm "Cancel in Nexus only".
  * Reads and writes need Manage carriers.
  */
 import { useState } from 'react'
-import { Calendar } from 'lucide-react'
+import { Calendar, PackageCheck } from 'lucide-react'
+import { commandKeyFor } from '@/lib/command-key'
 import { Banner, Card, Countdown, Modal, useNarrow } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { BookPickupModal } from '../../_ui/BookPickupModal'
-import { pickupCancelPath } from '../../carriers/_carriers/BookPickupForm'
+import { carrierPickupsPath, pickupCancelPath, sendKeyed } from '../../carriers/_carriers/BookPickupForm'
 import type { BookNotice } from '../../carriers/_carriers/pickupForm'
 import { NEXUS_ONLY_WORDS, cancelWords, type PickupNotice } from '../../carriers/_carriers/pickupsMetricsModel'
 import { useCancelPickup } from '../../carriers/_carriers/useCancelPickup'
 import { type PickupsByCarrier, type Read } from './endOfDayApi'
-import { LANE_FROM, LANE_TO, PICKUPS_NOTE, carrierName, clock, laneNow, nextPickup, type LaneView, type TodayPickup } from './endOfDayModel'
+import {
+  BUY_SHIPPING, LANE_FROM, LANE_TO, PICKED_UP_HELP, PICKUPS_NOTE, axisGap, axisMarkers, carrierName, clock, laneNow, nextPickup,
+  outsideWords, pickedUpBody, type LaneView, type TodayPickup,
+} from './endOfDayModel'
 import s from './endOfDay.module.css'
 
 export interface PickupsCardProps {
@@ -41,12 +47,19 @@ export interface PickupsCardProps {
   permission: string | null
   /** Why Book a pickup is held (Sendcloud not connected, still reading); null = it may be pressed. */
   bookHeld: string | null
+  /** The warehouse a "Mark picked up" names: the business's only one, else none. */
+  warehouseId: string | null
   reload: () => Promise<Read<PickupsByCarrier> | null>
 }
 
-export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, reload }: PickupsCardProps) {
+/** One key per Rome day: a second press the same day after an unknown answer sends the same command. */
+const markKey = (day: string) => commandKeyFor(`carrier-pickup-mark-picked-up:${BUY_SHIPPING}:${day}`)
+
+export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, warehouseId, reload }: PickupsCardProps) {
   // R9: 44 px controls on a phone (board O34EndOfDayPhone; KIT beats the 28 px drawn there).
-  const touch = useNarrow() ? s.touch : undefined
+  const narrow = useNarrow()
+  const touch = narrow ? s.touch : undefined
+  const [marking, setMarking] = useState(false)
   const [notice, setNotice] = useState<PickupNotice | BookNotice | null>(null)
   const [book, setBook] = useState(false)
   const { cancel, askCancel: setCancel, nexusOnly, cancellingId, postCancel, close: closeCancel } = useCancelPickup<TodayPickup, Read<PickupsByCarrier> | null>({
@@ -60,9 +73,38 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, relo
   const failedCarriers = read?.data ? Object.entries(read.data.pickups).filter(([, r]) => r.error) : []
 
   const nowAt = laneNow(now)
+  const outside = outsideWords(now)
   const span = LANE_TO - LANE_FROM
   const hour = (h: number) => `${String(h).padStart(2, '0')}:00`
   const next = nextPickup(rows, now)
+
+  const markPickedUp = async () => {
+    if (marking) return
+    setMarking(true)
+    setNotice(null)
+    const body = pickedUpBody(new Date(), warehouseId)
+    try {
+      const r = await sendKeyed<{ error?: string }>(markKey(body.scheduledFor.slice(0, 10)), `${getBackendUrl()}${carrierPickupsPath(BUY_SHIPPING)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }, (status) => status >= 500)
+      if (r.ok) setNotice({ tone: 'success', title: `Amazon Buy Shipping marked picked up at ${body.windowStart}`, description: 'Recorded in Nexus only.' })
+      else if (r.status >= 500) setNotice({ tone: 'danger', title: 'Outcome unknown', description: `${r.body?.error ?? `Nexus answered ${r.status}.`} Look at the lane after the reload before you press again.` })
+      else setNotice({ tone: 'danger', title: 'Not marked', description: r.body?.error ?? `Nexus answered ${r.status}.` })
+    } catch (e) {
+      setNotice({ tone: 'danger', title: 'Outcome unknown', description: `${e instanceof Error ? e.message : 'No answer from Nexus.'} Look at the lane after the reload before you press again.` })
+    } finally {
+      setMarking(false)
+      await reload()
+    }
+  }
+  const markButton = (
+    <Button size="sm" className={touch} onClick={() => void markPickedUp()} heldReason={permission ?? (!read?.data ? 'Reading the pickups…' : marking ? 'Marking…' : null)}
+      aria-description={PICKED_UP_HELP}>
+      <PackageCheck size={13} aria-hidden /> Mark picked up
+    </Button>
+  )
   const bookButton = (label: string) => (
     <Button size="sm" className={touch} onClick={() => setBook(true)} heldReason={permission ?? bookHeld}>
       <Calendar size={13} aria-hidden /> {label}
@@ -90,7 +132,7 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, relo
               label={`${l.name}, ${l.nText}`}
               max={span}
               segments={l.parts}
-              markers={[{ at: nowAt, label: '' }]}
+              markers={nowAt == null ? [] : [{ at: nowAt, label: '' }]}
               words={<>{l.words}{l.pickup?.error && <span className={s.danger}> · {l.pickup.error}</span>}</>}
               wordsText={l.words}
             />
@@ -103,7 +145,7 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, relo
                       heldReason={cancellingId === p.id ? 'Cancelling…' : null}>Cancel</Button>
                   )}
                 </span>
-              )) : bookButton('Book')}
+              )) : l.code === BUY_SHIPPING ? markButton : bookButton('Book')}
             </span>
           </div>
         ))}
@@ -122,14 +164,8 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, relo
             label="Time"
             max={span}
             segments={[]}
-            markers={[
-              // The hours a little away from now keep their words (they would run into "Now 13:48").
-              ...(nowAt > 60 ? [{ at: 0, label: hour(8) }] : []),
-              ...(Math.abs(nowAt - 180) > 50 ? [{ at: 180, label: hour(11) }] : []),
-              { at: nowAt, label: `Now ${clock(now)}` },
-              ...(Math.abs(nowAt - 540) > 50 ? [{ at: 540, label: hour(17) }] : []),
-              ...(nowAt < span - 60 ? [{ at: span, label: hour(20) }] : []),
-            ]}
+            // The hours away from now keep their words (they would run into "Now 13:48"); the gap is wider on a phone.
+            markers={axisMarkers(nowAt, `Now ${clock(now)}`, axisGap(narrow))}
           />
           <span />
         </div>
@@ -140,7 +176,7 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, relo
   const head = (
     <>
       {next && <>Next pickup <b>{next.name}</b> in <Countdown to={next.at.getTime()} label={(t) => t} doneLabel="now" announce={false} /> · </>}
-      now {clock(now)}
+      now {clock(now)}{outside && <> · {outside}: the pickup day is {hour(8)}–{hour(20)}</>}
     </>
   )
 

@@ -35,9 +35,18 @@ function row(over: Partial<ShipRow> = {}): ShipRow {
 describe('the address', () => {
   it('reads every filter and leaves defaults out when written back', () => {
     const q = parseShipParams('?tab=exceptions&carrier=SENDCLOUD&warehouse=w1&channel=AMAZON,EBAY&from=2026-12-01&to=2026-12-09&sort=oldest&q=rossi&order=o9')
-    expect(q).toEqual({ tab: 'exceptions', carrier: 'SENDCLOUD', warehouse: 'w1', channel: ['AMAZON', 'EBAY'], stage: [], reason: [], from: '2026-12-01', to: '2026-12-09', sort: 'oldest', q: 'rossi' })
+    expect(q).toEqual({ tab: 'exceptions', carrier: 'SENDCLOUD', warehouse: 'w1', channel: ['AMAZON', 'EBAY'], stage: [], reason: [], from: '2026-12-01', to: '2026-12-09', shippedFrom: '', shippedTo: '', sort: 'oldest', q: 'rossi' })
     expect(serializeShipParams(DEFAULT_PARAMS)).toBe('')
     expect(serializeShipParams(q, '?order=o9')).toBe('?order=o9&tab=exceptions&carrier=SENDCLOUD&warehouse=w1&channel=AMAZON%2CEBAY&from=2026-12-01&to=2026-12-09&sort=oldest&q=rossi')
+  })
+
+  it('W4: the shipped day (Analytics "Open this day in Shipments") is read, counted, written back and sent as Rome days', () => {
+    const q = parseShipParams('?tab=delivered&shippedFrom=2026-12-08&shippedTo=2026-12-08')
+    expect([q.shippedFrom, q.shippedTo, filtersOn(q)]).toEqual(['2026-12-08', '2026-12-08', 2])
+    expect(serializeShipParams(q)).toBe('?tab=delivered&shippedFrom=2026-12-08&shippedTo=2026-12-08')
+    expect(shipApiQuery(q)).toContain('shippedFrom=2026-12-08&shippedTo=2026-12-08')
+    expect(parseShipParams('?shippedFrom=monday').shippedFrom).toBe('')
+    expect(clearedParams(q).shippedFrom).toBe('')
   })
 
   it('an unknown tab is Label to buy; a bad date is no date', () => {

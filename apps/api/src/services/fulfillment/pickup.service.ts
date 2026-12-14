@@ -241,7 +241,17 @@ export async function checkSendcloudPickup(
 export async function schedulePickup(code: string, body: PickupBody, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   try {
-    const carrier = await prisma.carrier.findUnique({ where: { workspace_code: workspaceKey({ code: code as any }) } })
+    let carrier = await prisma.carrier.findUnique({ where: { workspace_code: workspaceKey({ code: code as any }) } })
+    // R-V12 (2026-12-14): Amazon Buy Shipping is used through Amazon, never "connected" here, so a business may have no
+    // carrier row for it. Its pickups are recorded in Nexus only: the first one makes the row (inactive: no label, rate
+    // or rule reads it as connected).
+    if (!carrier && code === 'AMAZON_BUY_SHIPPING') {
+      carrier = await prisma.carrier.upsert({
+        where: { workspace_code: workspaceKey({ code: 'AMAZON_BUY_SHIPPING' }) },
+        create: { code: 'AMAZON_BUY_SHIPPING', name: 'Amazon Buy Shipping', isActive: false },
+        update: {},
+      })
+    }
     if (!carrier) return reply.code(404).send({ error: 'Carrier not connected' })
 
     const isRecurring = !!body.isRecurring

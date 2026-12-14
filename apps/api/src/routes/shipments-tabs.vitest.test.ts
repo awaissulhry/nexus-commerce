@@ -199,6 +199,23 @@ describe('Outbound T4 — Shipments tabs and counts on the server', () => {
     expect(ids(recent)).toEqual(['s-label-fresh'])
   })
 
+  it('W4 — shippedFrom / shippedTo: whole Rome days on shippedAt, in the list and every count; a bad day is ignored', async () => {
+    const { romeDayKey } = await import('../services/fulfillment/ship-by-urgency.js')
+    const day = romeDayKey(hours(-20))
+    const onDay = (body: { items: Array<{ id: string; shippedAt: string | null }> }) =>
+      body.items.filter((r) => r.shippedAt && romeDayKey(new Date(r.shippedAt)) === day).map((r) => r.id).sort()
+    for (const tab of ['in_transit', 'delivered']) {
+      const all = (await get(`/fulfillment/shipments?tab=${tab}`)).json()
+      const narrowed = (await get(`/fulfillment/shipments?tab=${tab}&shippedFrom=${day}&shippedTo=${day}`)).json()
+      expect(ids(narrowed).sort()).toEqual(onDay(all))
+    }
+    const counts = (await get(`/fulfillment/shipments?tab=delivered&shippedFrom=${day}&shippedTo=${day}`)).json().counts.tabs
+    expect(counts.labelToBuy).toBe(0)
+    expect(counts.inTransit).toBeGreaterThan(0)
+    expect((await get('/fulfillment/shipments?tab=in_transit&shippedFrom=2026-02-31')).json().total)
+      .toBe((await get('/fulfillment/shipments?tab=in_transit')).json().total)
+  })
+
   it('tab names in kebab or camel case work; an unknown tab falls back to label_to_buy', async () => {
     expect((await get('/fulfillment/shipments?tab=label-printed')).json().tab).toBe('label_printed')
     expect((await get('/fulfillment/shipments?tab=inTransit')).json().tab).toBe('in_transit')

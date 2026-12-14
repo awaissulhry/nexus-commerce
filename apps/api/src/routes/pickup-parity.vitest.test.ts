@@ -84,11 +84,10 @@ describe('07 O17 — pickups: the routes answer exactly as before the move', () 
     const response = await app.inject({ method: 'POST', url: `/api${url}`, payload: payload as object })
     return { status: response.statusCode, body: stable(JSON.parse(response.body || '{}')) }
   }
-  // The first test's bookings: the two refusals, MANUAL one-time and recurring, Sendcloud from the warehouse sender
+  // The first test's bookings: the refusal, MANUAL one-time and recurring, Sendcloud from the warehouse sender
   // (TEST-PU-1), the default sender (TEST-PU-2), and refused. The later tests start from the rows these leave.
   const bookTheFirstPickups = async () => {
     const answers = [
-      await post('/fulfillment/carriers/AMAZON_BUY_SHIPPING/pickups', { scheduledFor: '2026-11-03' }),
       await post('/fulfillment/carriers/MANUAL/pickups', {}),
       await post('/fulfillment/carriers/MANUAL/pickups', { isRecurring: true }),
       await post('/fulfillment/carriers/MANUAL/pickups', { scheduledFor: '2026-11-03T09:00:00Z', windowStart: '09:00', windowEnd: '12:00', notes: 'Gate B' }),
@@ -142,6 +141,21 @@ describe('07 O17 — pickups: the routes answer exactly as before the move', () 
     const answers = await bookTheFirstPickups()
     await firstManualId()
     expect([...answers, carrier.pickups]).toMatchSnapshot()
+  })
+
+  it('R-V12 — Amazon Buy Shipping (no carrier row): the first pickup makes an inactive row and is recorded in Nexus only', async () => {
+    const body = { scheduledFor: '2026-11-03T00:00:00.000Z', windowStart: '13:48', notes: 'Marked picked up at End of day' }
+    const first = await post('/fulfillment/carriers/AMAZON_BUY_SHIPPING/pickups', body)
+    const second = await post('/fulfillment/carriers/AMAZON_BUY_SHIPPING/pickups', body)
+    expect([first.status, second.status]).toEqual([200, 200])
+    expect(first.body.pickup).toMatchObject({ status: 'ACTIVE', isRecurring: false, windowStart: '13:48', notes: 'Marked picked up at End of day', externalRef: null })
+    expect(carrier.pickups).toEqual([])
+    const rows = await inside(() => database.client.carrier.findMany({ where: { code: 'AMAZON_BUY_SHIPPING' }, select: { name: true, isActive: true } }))
+    expect(rows).toEqual([{ name: 'Amazon Buy Shipping', isActive: false }])
+    const list = (await app.inject({ method: 'GET', url: '/api/fulfillment/carriers/AMAZON_BUY_SHIPPING/pickups' })).json()
+    expect(list.items).toHaveLength(2)
+    // The later tests start with no Buy Shipping row.
+    await inside(() => database.client.carrier.deleteMany({ where: { code: 'AMAZON_BUY_SHIPPING' } }))
   })
 
   it('cancel, and a cancel of an unknown pickup', async () => {
