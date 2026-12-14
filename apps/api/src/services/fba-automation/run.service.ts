@@ -33,7 +33,9 @@ import {
   fbaPack, fbaRuleSettings, fbaSendQty, FBA_SEND_DEFAULTS,
   type FbaPack, type FbaSendQtyInput, type FbaSendQtyResult, type FbaSendSettings,
 } from '@nexus/shared/fba-send-qty'
-import { FBA_SEND_MAX_SKUS } from '@nexus/shared/fba-send'
+import { FBA_SEND_MAX_SKUS, FBA_SEND_MAX_UNITS_PER_SKU } from '@nexus/shared/fba-send'
+import { fbaCapReason, type FbaLineCap } from '@nexus/shared/fba-cap-reason'
+import { readRefills, type Refill } from './cap.service.js'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { engineEnv, engineMode } from '../automation/engine-switch.service.js'
@@ -61,6 +63,8 @@ export interface RunDeps {
   amazonAccount: () => Promise<{ ok: boolean; reason: string | null }>
   /** The business level: its 'fba-send' switch under the env ceiling. */
   businessLevel: () => Promise<FbaAutoLevel>
+  /** FB-13a: the earliest open PO / inbound per capped SKU (cap.service.ts `readRefills` when absent). */
+  refills?: (products: ReadonlyArray<{ id: string; sku: string }>) => Promise<Map<string, Refill>>
 }
 
 const STOPPED_AUTH = ['needs_reauth', 'revoked', 'disconnected']
@@ -135,6 +139,10 @@ export interface SkuDecision {
   pack: FbaPack | null
   decision: FbaAutoDecision
   reason: string | null
+  /** FB-13a: the limits that cut this SKU, for the line's cap reason. */
+  skuLimit?: { max: number; left: number } | null
+  sendLimited?: boolean
+  dayCut?: { max: number; left: number } | null
 }
 
 export interface ProposalDraft {
@@ -431,19 +439,29 @@ async function work(
     }
     let decision: FbaAutoDecision = level === 'OBSERVE' ? 'OBSERVE' : 'PROPOSE'
     let reason: string | null = met.why
+    let skuLimit: SkuDecision['skuLimit'] = null
     if (skuCap !== null && pack.units > skuCap) {
       const cut = cutTo(skuCap, input)
       steps.push(`Capped: at most ${perSkuCap} units per SKU${skuCap !== perSkuCap ? ` (${skuCap} left after the first From)` : ''} → ${cut.units}`)
       pack = cut
       decision = 'CAPPED'
       reason = `Capped at ${perSkuCap} units per SKU`
-      if (cut.units === 0) return { ...d, steps, ours: 0, pack: cut, decision, reason }
+      skuLimit = { max: perSkuCap ?? skuCap, left: skuCap }
+      if (cut.units === 0) return { ...d, steps, ours: 0, pack: cut, decision, reason, skuLimit }
+    }
+    // FB-13a: one send carries at most FBA_SEND_MAX_UNITS_PER_SKU of a SKU (Edit refuses more too).
+    const sendLimited = pack.units > FBA_SEND_MAX_UNITS_PER_SKU
+    if (sendLimited) {
+      pack = cutTo(FBA_SEND_MAX_UNITS_PER_SKU, input)
+      steps.push(`Capped: a send takes at most ${FBA_SEND_MAX_UNITS_PER_SKU} units of one SKU → ${pack.units}`)
+      decision = 'CAPPED'
+      reason = `Capped at ${FBA_SEND_MAX_UNITS_PER_SKU} units in one send`
     }
     if (minLine !== null && pack.units < minLine && !URGENT.has(result.band ?? '')) {
       steps.push(`Below the smallest line (${pack.units} < ${minLine}): waits`)
-      return { ...d, steps, ours: pack.units, pack, decision: 'BELOW_MIN', reason: `Too small (${pack.units} < ${minLine} units), waits` }
+      return { ...d, steps, ours: pack.units, pack, decision: 'BELOW_MIN', reason: `Too small (${pack.units} < ${minLine} units), waits`, skuLimit, sendLimited }
     }
-    return { ...d, steps, ours: pack.units, pack, decision, reason }
+    return { ...d, steps, ours: pack.units, pack, decision, reason, skuLimit, sendLimited }
   }
 
   const firstById = new Map<string, FbaSendQtyRow>()
@@ -494,6 +512,7 @@ async function work(
       .sort((a, b) => bandRank(a.band) - bandRank(b.band) || b.need - a.need || a.sku.localeCompare(b.sku))
     for (const d of order) {
       if (d.ours! <= budget) { budget -= d.ours!; continue }
+      d.dayCut = { max: runCap, left: budget }
       const cut = cutTo(budget, d.inputs)
       d.steps.push(`Capped: the business sends at most ${runCap} units a day → ${cut.units}`)
       d.pack = cut
@@ -503,6 +522,9 @@ async function work(
       budget -= cut.units
     }
   }
+
+  // FB-13a: why each line sends less than its need, and the PO that refills own stock when that is short.
+  const caps = await capsOf(decisions.filter((d) => IN_PROPOSAL.has(d.decision)), deps)
 
   // Cards: one per From, the worst first, at most FBA_SEND_MAX_SKUS lines, dropped below the smallest card.
   const minCard = minOf(rule.minDraftUnits, business?.fbaAutoMinUnits)
@@ -519,9 +541,13 @@ async function work(
       for (const d of kept) { d.decision = 'BELOW_MIN'; d.reason = `The card is too small (${units} < ${minCard} units), waits` }
       continue
     }
-    const lines: FbaProposalLine[] = kept.map((d) => ({
+    // FB-13a: a SKU own stock left at 0 (and no other From sends) is on the card as a waiting 0 line with its reason.
+    const waiting = decisions.filter((d) => d.fromLocationId === from.id && d.decision === 'CAPPED' && d.ours === 0
+      && caps.get(d.snapshotId)?.reasons.some((r) => r.code === 'OWN_STOCK' || r.code === 'OWN_FLOOR')
+      && !decisions.some((o) => o.productId === d.productId && IN_PROPOSAL.has(o.decision) && (o.ours ?? 0) > 0))
+    const lines: FbaProposalLine[] = [...kept, ...waiting.slice(0, FBA_SEND_MAX_SKUS - kept.length)].map((d) => ({
       productId: d.productId, sku: d.sku, cases: d.pack?.cases ?? [], looseUnits: d.pack?.looseUnits ?? 0, units: d.ours ?? 0,
-      snapshotId: d.snapshotId, skipped: false, proposedUnits: d.ours ?? 0,
+      snapshotId: d.snapshotId, skipped: false, proposedUnits: d.ours ?? 0, cap: caps.get(d.snapshotId) ?? null,
     }))
     proposals.push({ fromLocationId: from.id, fromCode: from.code, status, lines, ...totalsOf(lines) })
   }
@@ -566,6 +592,23 @@ async function work(
     await publishRunFinished(tx, { runId: runId!, ruleId: rule.id, status: 'DONE', proposals: proposals.length, skipped: counts.skipped })
   }, { isolationLevel: 'ReadCommitted', maxWait: 10_000, timeout: 60_000 })
   return outcome
+}
+
+/** FB-13a: the cap of each decision (by snapshot id), the refill read once for the SKUs own stock left short. */
+async function capsOf(decisions: readonly SkuDecision[], deps: RunDeps): Promise<Map<string, FbaLineCap | null>> {
+  const capOne = (d: SkuDecision, refill: Refill | null) => fbaCapReason({
+    need: d.need,
+    own: { from: d.fromCode, available: d.inputs.fromAvailable, inOpenDrafts: d.inputs.inOpenDraftsFromHere, floorUnits: d.result.keepBack, floorDays: d.inputs.settings.keepBackDays },
+    skuLimit: d.skuLimit ?? null, sendLimit: d.sendLimited ? FBA_SEND_MAX_UNITS_PER_SKU : null, dayUnits: d.dayCut ?? null,
+    sends: d.ours ?? 0, cases: d.pack?.cases ?? [], refill,
+  })
+  const caps = new Map(decisions.map((d) => [d.snapshotId, capOne(d, null)]))
+  const short = decisions.filter((d) => caps.get(d.snapshotId)?.reasons.some((r) => r.code === 'OWN_STOCK' || r.code === 'OWN_FLOOR'))
+  if (short.length === 0) return caps
+  const products = [...new Map(short.map((d) => [d.productId, { id: d.productId, sku: d.sku }])).values()]
+  const refills = await (deps.refills ?? readRefills)(products)
+  for (const d of short) caps.set(d.snapshotId, capOne(d, refills.get(d.productId) ?? null))
+  return caps
 }
 
 /**
