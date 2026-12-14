@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  accuracyOverallWords, accuracyRows, backfillRange, backtestWords, biasRows, countWords, cronWords, didWords, dryRunWords,
+  accuracyOverallWords, accuracyRows, backfillRange, backtestWords, biasRows, countWords, cronWords, didWords, dryRunWords, everyWords,
   filterJobs, filterWords, firstRunWords, gateWords, healthFrom, healthLateCount, jobAction, jobState, lastRunWords,
   lostSalesWords, modelRows, modelWords, needsLook, noRunYet, pipelineWords, rebuildBody, scheduledWords, seasonalityRows,
   signedPercent, whenWords, type BiasAnswer, type HealthJob,
@@ -190,5 +190,14 @@ describe('forecast quality, as the server gives it', () => {
     const words = backtestWords({ holdout: 30, skusEvaluated: 288, skusWithSales: 200, constrained: { overallBias: 0.99 }, unconstrained: { overallBias: 1.03, mape: 0.234 } })
     expect(words?.find(w => w.label === 'Error (MAPE)')?.value).toBe('23 %')
     expect(words?.find(w => w.label === 'Bias, base forecast')?.value).toBe('+3 %')
+  })
+})
+
+describe('the live note interval', () => {
+  it('seconds stay seconds; whole minutes and hours say so', () => {
+    expect(everyWords(30)).toBe('30 s')
+    expect(everyWords(600)).toBe('10 min')
+    expect(everyWords(90)).toBe('90 s')
+    expect(everyWords(3600)).toBe('1 h')
   })
 })

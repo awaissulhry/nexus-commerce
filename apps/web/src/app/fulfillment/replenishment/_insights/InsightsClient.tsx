@@ -36,6 +36,7 @@ import { REPL_ROOT } from '../_lib/replRoutes'
 import { PlanFooter } from '../_plan/PlanFooter'
 import { readFailedWords } from '../_plan/planWords'
 import { ReplFrame } from '../_shell/ReplShell'
+import { LIVE_NOTE_EVERY } from '../_health/healthModel'
 import { postCommand, readOnce } from '../_health/healthWrite'
 import s from '../_health/health.module.css'
 import {
@@ -137,7 +138,7 @@ function InsightsPage() {
     )
   }
 
-  const live = <LiveNote updatedAt={abc.lastFetchedAt ?? eoq.lastFetchedAt} live={false} failed={!!abc.error && !!eoq.error} reading={abc.loading || eoq.loading} onRefresh={narrow ? undefined : refresh} pollSeconds={600} />
+  const live = <LiveNote updatedAt={abc.lastFetchedAt ?? eoq.lastFetchedAt} live={false} failed={!!abc.error && !!eoq.error} reading={abc.loading || eoq.loading} onRefresh={narrow ? undefined : refresh} pollSeconds={600} labels={LIVE_NOTE_EVERY} />
   const actions = narrow
     ? <Button size="sm" touch aria-label="Refresh" title="Refresh" onClick={refresh} heldReason={abc.loading ? 'Reading…' : null}><RefreshCw size={16} aria-hidden /></Button>
     : <span className={s.headActions}>{live}</span>

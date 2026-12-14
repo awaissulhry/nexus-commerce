@@ -217,10 +217,10 @@ export function newListingChoices(rows: readonly EoqRow[] | null): Array<{ produ
   return pick.map(r => ({ productId: r.productId, sku: r.sku })).sort((a, b) => a.sku.localeCompare(b.sku))
 }
 
-// ── Links to what moved to Stock (Owner ruling) ──────────────────────────────────────────────────────────────────
+// ── Links to what moved to Stock (Owner ruling): the Stock pages on disk today; the Stock moves redirect them ──────────────────────────────────────────────────────────────────
 
 export const KEPT_ON_STOCK = [
-  { label: 'Slow movers', href: '/fulfillment/stock/insights?view=slow-movers' },
-  { label: 'Stockouts', href: '/fulfillment/stock/insights?view=stockouts' },
-  { label: 'Pan-EU distribution', href: '/fulfillment/stock/amazon-fba?view=pan-eu' },
+  { label: 'Slow movers', href: '/fulfillment/stock/analytics' },
+  { label: 'Stockouts', href: '/fulfillment/stock/stockouts' },
+  { label: 'Pan-EU distribution', href: '/fulfillment/stock/fba-pan-eu' },
 ] as const

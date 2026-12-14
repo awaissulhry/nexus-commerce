@@ -338,6 +338,27 @@ export type JobAction = { kind: 'run' } | { kind: 'dry-run' } | { kind: 'open'; 
 
 export const OUTBOUND_FBA_HREF = '/fulfillment/outbound/fba'
 
+/**
+ * Stock › Stockouts as it is on disk today. Stock's new Insights page (`/stock/insights?view=stockouts`) is not built yet;
+ * when it is, the Stock move redirects this address there (a link to a page that does not exist answers 404).
+ */
+export const STOCKOUTS_HREF = '/fulfillment/stock/stockouts'
+
+/** A poll interval in words for the live note: 30 → "30 s", 600 → "10 min", 3600 → "1 h". */
+export function everyWords(seconds: number): string {
+  if (seconds < 60 || seconds % 60 !== 0) return `${seconds} s`
+  const m = seconds / 60
+  if (m < 60 || m % 60 !== 0) return `${m} min`
+  return `${m / 60} h`
+}
+
+/** The DS LiveNote's words with the interval in minutes when it is whole minutes ("checking every 10 min"). */
+export const LIVE_NOTE_EVERY = {
+  polling: (seconds: number) => `checking every ${everyWords(seconds)}`,
+  pollingTitle: (seconds: number) => `Live updates are off for now: the page checks every ${everyWords(seconds)} until they come back`,
+  liveTitle: (seconds: number) => `Live: changes arrive on their own (events), with a ${everyWords(seconds)} check and a refresh when you come back to the tab`,
+}
+
 export function jobAction(job: HealthJob): JobAction {
   if (job.area === 'outbound') return { kind: 'open', href: OUTBOUND_FBA_HREF }
   if (job.key === 'autoPo') return { kind: 'dry-run' }

@@ -15,10 +15,9 @@ import { History, Play, RefreshCw } from 'lucide-react'
 import { Card, DateRangePicker, type DateRange } from '@/design-system/components'
 import { Button, Select } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { BACKFILL_DAYS, atWords, durationWords, lostSalesWords, type StockoutSummaryRead } from './healthModel'
+import { BACKFILL_DAYS, STOCKOUTS_HREF, atWords, durationWords, lostSalesWords, type StockoutSummaryRead } from './healthModel'
 import s from './health.module.css'
 
-export const STOCKOUTS_HREF = '/fulfillment/stock/insights?view=stockouts'
 
 export interface CronCardRead {
   cron?: { lastRun?: { startedAt: string; finishedAt: string | null; status?: string } | null; lastRunAt?: string | null } | null

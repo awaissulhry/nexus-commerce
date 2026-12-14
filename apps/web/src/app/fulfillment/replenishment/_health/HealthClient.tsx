@@ -33,7 +33,7 @@ import { REPL_ROOT } from '../_lib/replRoutes'
 import { readFailedWords } from '../_plan/planWords'
 import { ReplFrame } from '../_shell/ReplShell'
 import {
-  backfillRange, dryRunWords, healthFrom, pipelineWords, rebuildBody,
+  LIVE_NOTE_EVERY, backfillRange, dryRunWords, healthFrom, pipelineWords, rebuildBody,
   type AccuracyAnswer, type BiasAnswer, type HealthJob, type ModelsAnswer, type SeasonalityAnswer, type StockoutSummaryRead,
 } from './healthModel'
 import { postCommand, readOnce } from './healthWrite'
@@ -203,7 +203,7 @@ function HealthPage() {
       <Play size={14} aria-hidden /> Run the whole pipeline…
     </Button>
   )
-  const live = <LiveNote updatedAt={health.lastFetchedAt} live={false} failed={!!health.error} reading={health.loading} onRefresh={narrow ? undefined : refreshAll} pollSeconds={30} />
+  const live = <LiveNote updatedAt={health.lastFetchedAt} live={false} failed={!!health.error} reading={health.loading} onRefresh={narrow ? undefined : refreshAll} pollSeconds={30} labels={LIVE_NOTE_EVERY} />
   const actions = narrow
     ? <Button size="sm" touch aria-label="Refresh" title="Refresh" onClick={refreshAll} heldReason={health.loading ? 'Reading…' : null}><RefreshCw size={16} aria-hidden /></Button>
     : <span className={s.headActions}>{live}{pipelineButton}</span>
