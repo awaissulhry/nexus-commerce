@@ -259,15 +259,12 @@ export function WeightGauge({ expectedGrams, typed, parcelRef }: { expectedGrams
   return <LimitMeter {...props} scale={scale} />
 }
 
-/**
- * The scan sound's switch (plan §6.3: on, with an off switch). A label around it: a press on the word or the space
- * around the switch flips it too, so on a phone the whole 44 px line is the target (R-V5, audit V).
- */
+/** The scan sound's switch (plan §6.3: on, with an off switch). On a phone the shell's phoneTouch gives it a 44 px hit area. */
 export function SoundSwitch({ on, onChange }: { on: boolean; onChange: (next: boolean) => void }) {
   return (
-    <label className={s.sound}>
+    <span className={s.sound}>
       <Toggle size="sm" checked={on} onChange={onChange} aria-label="Scan sound" />
       <span className={s.muted} aria-hidden>Sound</span>
-    </label>
+    </span>
   )
 }

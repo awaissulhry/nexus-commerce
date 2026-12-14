@@ -274,15 +274,6 @@
   display: inline-flex;
   gap: var(--nds-space-6);
   align-items: center;
-  cursor: pointer;
-}
-
-/* R-V5: on the floor the switch's line is a 44 px target (the label flips the switch). */
-.phone .sound {
-  align-self: flex-start;
-  min-height: 44px;
-  min-width: 44px;
-  padding-inline-end: var(--nds-space-8);
 }
 
 /* A phone line (board O17): title · variant, then its scan cells. */

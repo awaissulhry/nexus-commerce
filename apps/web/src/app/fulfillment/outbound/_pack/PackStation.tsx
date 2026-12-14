@@ -555,20 +555,20 @@ function Station({ shipmentId }: { shipmentId: string }) {
       subtitle={'It is held with your reason and leaves Pack until someone releases\u00a0it.'}
       footer={(
         <>
-          <Button touch={narrow} onClick={() => setHoldOpen(false)}>Cancel</Button>
-          <Button touch={narrow} variant="warning" onClick={() => void doHold()} heldReason={busy === 'hold' ? 'Working…' : null}>Put on the problem shelf</Button>
+          <Button onClick={() => setHoldOpen(false)}>Cancel</Button>
+          <Button variant="warning" onClick={() => void doHold()} heldReason={busy === 'hold' ? 'Working…' : null}>Put on the problem shelf</Button>
         </>
       )}
     >
       <div className={s.modalBody}>
         {holdError && <Banner tone="danger" title="Not held">{holdError}</Banner>}
         <Field label="Reason" htmlFor="pack-hold-reason">
-          <Select id="pack-hold-reason" touch={narrow} value={reason} onChange={(e) => setReason(e.target.value)}>
+          <Select id="pack-hold-reason" value={reason} onChange={(e) => setReason(e.target.value)}>
             {HOLD_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
           </Select>
         </Field>
         <Field label="Note" htmlFor="pack-hold-note">
-          <Input id="pack-hold-note" touch={narrow} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What is wrong, for the person who fixes it" />
+          <Input id="pack-hold-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What is wrong, for the person who fixes it" />
         </Field>
       </div>
     </Modal>
