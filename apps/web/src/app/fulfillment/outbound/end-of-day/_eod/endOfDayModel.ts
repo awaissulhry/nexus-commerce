@@ -11,8 +11,11 @@
  *   step 1     the Label printed parcels (one read, the newest 200): All printed · Printed today; "Mark all n shipped"
  *              asks once ("Mark n parcels shipped?", per carrier) and sends ≤ 200 ids (bulk-mark-shipped, keyed). A label
  *              whose void has no known outcome never ships from here (the API refuses it): it is left out and said.
- *   step 2     today's pickups of every carrier Nexus holds (GET carriers/:code/pickups): a one-time pickup for today, a
+ *   step 2     today's pickups of every carrier Nexus holds (GET carriers/:code/pickups), and always Amazon Buy Shipping's
+ *              (used through Amazon, it may have no carrier row; the API answers none): a one-time pickup for today, a
  *              weekly one whose days hold today. Sendcloud's are asked of Sendcloud; the others are recorded in Nexus only.
+ *              R-V12: Buy Shipping's lane never opens the Sendcloud form: "Mark picked up" records a one-time pickup for
+ *              today at this minute (Nexus only, `PICKED_UP_NOTE`), and it counts toward Day closed.
  *              Only a one-time pickup is cancelled here; a recurring one is changed in Settings › Carriers.
  *   step 3     the handover list: parcels per carrier from the same read; printing it is Coming later (no manifest read).
  */
@@ -125,9 +128,12 @@ export function shipAsides(plan: ShipPlan): string[] {
 
 // ── Step 2: pickups today ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** The carriers whose pickups the page reads: every carrier row Nexus holds, in the board's order. */
+/** Amazon Buy Shipping: used through Amazon, its pickups are recorded in Nexus only (R-V12). */
+export const BUY_SHIPPING = 'AMAZON_BUY_SHIPPING'
+
+/** The carriers whose pickups the page reads: every carrier row Nexus holds and Buy Shipping, in the board's order. */
 export function pickupCarriers(items: readonly { code: string }[] | null | undefined): string[] {
-  const codes = [...new Set((items ?? []).map((c) => c.code))]
+  const codes = [...new Set([...(items ?? []).map((c) => c.code), BUY_SHIPPING])]
   const known = CARRIER_ORDER.map(([c]) => c)
   return [...known.filter((c) => codes.includes(c)), ...codes.filter((c) => !known.includes(c)).sort()]
 }
@@ -159,6 +165,10 @@ export interface TodayPickup {
   refMono: boolean
   /** "15:00–17:00" · "From 15:00" · "Carrier's window". */
   time: PickupRow['time']
+  /** A "Mark picked up" record (R-V12): no window on the lane, "Picked up 13:48" in words. */
+  pickedUp: boolean
+  /** The carrier card's line: "Pickup 15:00–17:00" · "Picked up 13:48". */
+  cardWords: string
   windowStart: string | null
   windowEnd: string | null
   /** The lane's words: "15:00–17:00 · Recurring Mon–Fri · sent to Sendcloud today 08:00". */
@@ -177,6 +187,26 @@ export function todayPickups(code: string, pickups: readonly Pickup[], warehouse
     const when = p.isRecurring ? daysWords(p.daysOfWeek) : 'today'
     const status = sendcloud ? row.status : p.status === 'ACTIVE' ? { label: 'Recorded', tone: 'neutral' as const } : row.status
     const last = sendcloud ? (row.lastFailed ? null : lower(row.last)) : 'recorded in Nexus only'
+    if (isPickedUpMark(p)) {
+      const at = p.windowStart ?? ''
+      return {
+        id: row.id,
+        carrierCode: code,
+        title: `${carrierName(code)} · picked up today ${at}`.trim(),
+        detail: ['One-time', 'recorded in Nexus only'].join(' · '),
+        error: null,
+        status: p.status === 'ACTIVE' ? { label: 'Picked up', tone: 'success' as const } : row.status,
+        canCancel: row.open && !row.recurring,
+        recurring: false,
+        refMono: false,
+        time: row.time,
+        pickedUp: true,
+        cardWords: `Picked up ${at}`.trim(),
+        windowStart: p.windowStart,
+        windowEnd: p.windowEnd,
+        words: ['Picked up', at].filter(Boolean).join(' ') + ' · recorded in Nexus only',
+      }
+    }
     return {
       id: row.id,
       carrierCode: code,
@@ -189,6 +219,8 @@ export function todayPickups(code: string, pickups: readonly Pickup[], warehouse
       recurring: row.recurring,
       refMono: row.refMono,
       time: row.time,
+      pickedUp: false,
+      cardWords: `Pickup ${row.time === 'Carrier\'s window' ? 'in the carrier\'s window' : row.time}`,
       windowStart: p.windowStart,
       windowEnd: p.windowEnd,
       words: [row.time === 'Carrier\'s window' ? 'The carrier\'s window' : row.time, p.isRecurring ? `Recurring ${daysWords(p.daysOfWeek)}` : 'One-time', last && last !== '—' ? last : null].filter(Boolean).join(' · '),
@@ -197,6 +229,24 @@ export function todayPickups(code: string, pickups: readonly Pickup[], warehouse
 }
 
 export const PICKUPS_NOTE = 'Buy Shipping and own-courier pickups are recorded in Nexus only: book them with the carrier too. Recurring pickups are set in Settings, Carriers.'
+
+/** The `notes` of a "Mark picked up" record: how the lane tells it from a booked pickup. */
+export const PICKED_UP_NOTE = 'Marked picked up at End of day'
+export const isPickedUpMark = (p: Pick<Pickup, 'notes' | 'isRecurring'>) => !p.isRecurring && p.notes === PICKED_UP_NOTE
+
+/** POST carriers/AMAZON_BUY_SHIPPING/pickups for "Mark picked up": one-time, today (midnight UTC of the day, as the form
+ *  sends it), from this minute, Nexus only. */
+export function pickedUpBody(now: Date, warehouseId: string | null) {
+  return {
+    isRecurring: false,
+    scheduledFor: `${todayYmd(now.getTime())}T00:00:00.000Z`,
+    windowStart: clock(now),
+    windowEnd: null,
+    warehouseId,
+    notes: PICKED_UP_NOTE,
+  }
+}
+export const PICKED_UP_HELP = 'Amazon Buy Shipping parcels go with the carrier Amazon chose. Mark them picked up when it collects them: recorded in Nexus only.'
 export const BOOK_ONLY_SENDCLOUD = 'Sendcloud is not connected: a pickup is booked through its connection. Connect it in Settings, Carriers.'
 
 // ── Visual pass (board O34): checklist, today bar, lanes, carrier cards ─────────────────────────────────────────────
@@ -286,9 +336,31 @@ const minutesOf = (hhmm: string | null): number | null => {
 }
 const clampLane = (m: number) => Math.min(LANE_TO, Math.max(LANE_FROM, m))
 /** "13:48". */
-export const clock = (now: Date) => `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-/** Where now sits on a lane, in minutes from 08:00 (clamped to the lane). */
-export const laneNow = (now: Date) => clampLane(now.getHours() * 60 + now.getMinutes()) - LANE_FROM
+export function clock(now: Date): string {
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+/** Where now sits on a lane, in minutes from 08:00; null before 08:00 and after 20:00 (no marker: never pinned to an end). */
+export function laneNow(now: Date): number | null {
+  const m = now.getHours() * 60 + now.getMinutes()
+  return m < LANE_FROM || m > LANE_TO ? null : m - LANE_FROM
+}
+/** Now outside the lanes' day in words ("before 08:00" · "after 20:00"); null inside it. */
+export function outsideWords(now: Date): string | null {
+  const m = now.getHours() * 60 + now.getMinutes()
+  return m < LANE_FROM ? 'before 08:00' : m > LANE_TO ? 'after 20:00' : null
+}
+
+const hourWords = (min: number) => `${String(Math.floor((LANE_FROM + min) / 60)).padStart(2, '0')}:00`
+/** The axis' hours (08:00 · 11:00 · 17:00 · 20:00), in minutes from 08:00. */
+export const AXIS_HOURS = [0, 180, 540, 720] as const
+/** How far (minutes) an hour's words keep from "Now 13:48": about 60 px either way, wide or phone. */
+export const axisGap = (narrow: boolean) => (narrow ? 150 : 60)
+
+/** The shared axis under the lanes: the hours, and "Now 13:48" where now is; an hour too near now gives way to it. */
+export function axisMarkers(nowAt: number | null, nowLabel: string, gap: number): Array<{ at: number; label: string }> {
+  const hours = AXIS_HOURS.filter((h) => nowAt == null || Math.abs(nowAt - h) > gap).map((h) => ({ at: h, label: hourWords(h) }))
+  return nowAt == null ? hours : [...hours, { at: nowAt, label: nowLabel }].sort((a, b) => a.at - b.at)
+}
 
 export interface LaneView {
   code: string
@@ -313,6 +385,7 @@ export function lanes(printed: ReadonlyArray<{ code: string; name: string; count
     const mine = pickups.filter((p) => p.carrierCode === code)
     const parcels = printed.find((c) => c.code === code)?.count ?? 0
     const windows = mine
+      .filter((p) => !p.pickedUp)
       .map((p) => {
         const a = minutesOf(p.windowStart)
         const b = minutesOf(p.windowEnd)
@@ -351,7 +424,7 @@ export function nextPickup(rows: readonly TodayPickup[], now: Date): { name: str
   let best: { name: string; min: number } | null = null
   for (const p of rows) {
     const m = minutesOf(p.windowStart)
-    if (m == null || m <= nowMin) continue
+    if (p.pickedUp || m == null || m <= nowMin) continue
     if (!best || m < best.min) best = { name: carrierName(p.carrierCode), min: m }
   }
   if (!best) return null
@@ -368,7 +441,7 @@ export function carrierCards(lanesView: readonly LaneView[]): CarrierCardView[] 
   return lanesView.filter((l) => l.parcels > 0).map((l) => ({
     code: l.code,
     name: l.name,
-    pickup: l.pickup ? `Pickup ${l.pickup.time === 'Carrier\'s window' ? 'in the carrier\'s window' : l.pickup.time}` : 'No pickup booked',
+    pickup: l.pickup ? l.pickup.cardWords : 'No pickup booked',
     n: l.parcels,
     nText: parcelWords(l.parcels),
     booked: !!l.pickup,
