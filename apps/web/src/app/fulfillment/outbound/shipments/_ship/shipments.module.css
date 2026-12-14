@@ -167,17 +167,6 @@
   min-height: 44px;
 }
 
-/* R-V5: a small link on a phone card ("+1 more") keeps its look and gets a 44 px hit area around it. */
-.touchHit {
-  position: relative;
-}
-
-.touchHit::after {
-  content: '';
-  position: absolute;
-  inset: -14px -4px;
-}
-
 /* Beside "Buy n labels": the ticked parcels it leaves out, in words (audit r2). */
 .leftOut {
   font-size: var(--nds-font-size-xs);
