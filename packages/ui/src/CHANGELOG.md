@@ -1,3 +1,9 @@
+## `BarList` — a row with no value says why — 2026-12-14
+
+- **`BarList`**: a row whose `value` is null prints its own `valueText` when given ("not counted"), else the list's "—" as
+  before, and draws its track as a dashed outline (a place on the scale that is not counted, never a zero bar). Outbound
+  visual pass, Shipping rules waterfall: the last row "Default carrier — everything else · not counted" (board O30).
+
 ## Outbound pipeline strip in the band — 2026-12-14
 
 - **`WorkspaceSubheader` tabs slot + `StageBar` flow** (`styles/patterns.css`): a flow StageBar placed in the band's

@@ -55,7 +55,14 @@ export interface ShippingRule {
 }
 
 export type ChipTone = 'neutral' | 'info' | 'warning'
-export interface Chip { w: string; tone: ChipTone; title?: string; later?: boolean }
+/** The chip's glyph (visual pass, board O30: icon pills instead of words joined with " · "). */
+export type ChipIcon = 'money' | 'globe' | 'store' | 'prime' | 'sku' | 'lines' | 'weight' | 'hazmat' | 'every'
+  | 'carrier' | 'service' | 'hold' | 'signature' | 'insure' | 'box' | 'label'
+/**
+ * `w` = the full words (the editor, the test, a screen reader, the chip's title); `short` = what the pill prints beside
+ * its glyph when the glyph says the rest ("≥ €500" beside €, "GB, US" beside the globe).
+ */
+export interface Chip { w: string; tone: ChipTone; title?: string; later?: boolean; icon?: ChipIcon; short?: string }
 
 /** The channels a rule can name, in the board's words. */
 export const RULE_CHANNELS: readonly (readonly [string, string])[] = [
@@ -72,21 +79,21 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 export function condChips(c: RuleConditions | null | undefined): Chip[] {
   const out: Chip[] = []
   const k = c ?? {}
-  if (k.channel?.length) out.push({ w: k.channel.map((x) => CH_WORD[x] ?? x).join(' or '), tone: 'info' })
-  if (k.marketplace?.length) out.push({ w: 'Market ' + k.marketplace.join(', '), tone: 'neutral' })
-  if (k.destinationCountry?.length) out.push({ w: 'Ships to ' + k.destinationCountry.join(', '), tone: 'neutral' })
-  if (num(k.orderTotalCentsMin)) out.push({ w: 'Total ≥ ' + money(k.orderTotalCentsMin), tone: 'neutral' })
-  if (num(k.orderTotalCentsMax)) out.push({ w: 'Total ≤ ' + money(k.orderTotalCentsMax), tone: 'neutral' })
-  if (num(k.itemCountMin)) out.push({ w: k.itemCountMin + '+ lines', tone: 'neutral' })
-  if (num(k.itemCountMax)) out.push({ w: 'At most ' + k.itemCountMax + ' lines', tone: 'neutral' })
-  if (typeof k.isPrime === 'boolean') out.push({ w: k.isPrime ? 'Prime' : 'Not Prime', tone: 'info' })
-  if (num(k.weightGramsMin)) out.push({ w: 'Weight ≥ ' + k.weightGramsMin + ' g', tone: 'neutral' })
-  if (num(k.weightGramsMax)) out.push({ w: 'Weight ≤ ' + k.weightGramsMax + ' g', tone: 'neutral' })
-  if (typeof k.hasHazmat === 'boolean') out.push({ w: k.hasHazmat ? 'Hazmat' : 'No hazmat', tone: 'neutral' })
+  if (k.channel?.length) out.push({ w: k.channel.map((x) => CH_WORD[x] ?? x).join(' or '), tone: 'info', icon: 'store' })
+  if (k.marketplace?.length) out.push({ w: 'Market ' + k.marketplace.join(', '), tone: 'neutral', icon: 'globe', short: k.marketplace.join(', ') })
+  if (k.destinationCountry?.length) out.push({ w: 'Ships to ' + k.destinationCountry.join(', '), tone: 'neutral', icon: 'globe', short: k.destinationCountry.join(', ') })
+  if (num(k.orderTotalCentsMin)) out.push({ w: 'Total ≥ ' + money(k.orderTotalCentsMin), tone: 'neutral', icon: 'money', short: '≥ ' + money(k.orderTotalCentsMin) })
+  if (num(k.orderTotalCentsMax)) out.push({ w: 'Total ≤ ' + money(k.orderTotalCentsMax), tone: 'neutral', icon: 'money', short: '≤ ' + money(k.orderTotalCentsMax) })
+  if (num(k.itemCountMin)) out.push({ w: k.itemCountMin + '+ lines', tone: 'neutral', icon: 'lines' })
+  if (num(k.itemCountMax)) out.push({ w: 'At most ' + k.itemCountMax + ' lines', tone: 'neutral', icon: 'lines' })
+  if (typeof k.isPrime === 'boolean') out.push({ w: k.isPrime ? 'Prime' : 'Not Prime', tone: 'info', icon: 'prime' })
+  if (num(k.weightGramsMin)) out.push({ w: 'Weight ≥ ' + k.weightGramsMin + ' g', tone: 'neutral', icon: 'weight', short: '≥ ' + k.weightGramsMin + ' g' })
+  if (num(k.weightGramsMax)) out.push({ w: 'Weight ≤ ' + k.weightGramsMax + ' g', tone: 'neutral', icon: 'weight', short: '≤ ' + k.weightGramsMax + ' g' })
+  if (typeof k.hasHazmat === 'boolean') out.push({ w: k.hasHazmat ? 'Hazmat' : 'No hazmat', tone: 'neutral', icon: 'hazmat' })
   if (k.skuMatch?.skus?.length) {
-    out.push({ w: (k.skuMatch.mode === 'all' ? 'All of ' : 'Any of ') + k.skuMatch.skus.length + ' SKUs', tone: 'neutral', title: k.skuMatch.skus.join(', ') })
+    out.push({ w: (k.skuMatch.mode === 'all' ? 'All of ' : 'Any of ') + k.skuMatch.skus.length + ' SKUs', tone: 'neutral', title: k.skuMatch.skus.join(', '), icon: 'sku' })
   }
-  if (!out.length) out.push({ w: 'Every order', tone: 'neutral' })
+  if (!out.length) out.push({ w: 'Every order', tone: 'neutral', icon: 'every' })
   return out
 }
 
@@ -94,17 +101,17 @@ export function condChips(c: RuleConditions | null | undefined): Chip[] {
 export function actChips(a: RuleActions | null | undefined): Chip[] {
   const out: Chip[] = []
   const k = a ?? {}
-  if (k.preferCarrierCode) out.push({ w: CARRIER_WORD[k.preferCarrierCode] ?? k.preferCarrierCode, tone: 'info', later: false })
+  if (k.preferCarrierCode) out.push({ w: CARRIER_WORD[k.preferCarrierCode] ?? k.preferCarrierCode, tone: 'info', later: false, icon: 'carrier' })
   if (k.preferServiceCode) {
     out.push(k.preferCarrierCode
-      ? { w: k.preferServiceCode, tone: 'info', later: false }
-      : { w: k.preferServiceCode + ' · ignored without a carrier', tone: 'warning', later: false })
+      ? { w: k.preferServiceCode, tone: 'info', later: false, icon: 'service' }
+      : { w: k.preferServiceCode + ' · ignored without a carrier', tone: 'warning', later: false, icon: 'service' })
   }
-  if (k.holdForReview) out.push({ w: 'Hold for review', tone: 'warning', later: false })
-  if (k.requireSignature) out.push({ w: 'Signature', tone: 'neutral', later: true })
-  if (k.requireInsurance) out.push({ w: 'Insure ' + (num(k.insuranceCents) && k.insuranceCents ? money(k.insuranceCents) : ''), tone: 'neutral', later: true })
-  if (k.packagingId) out.push({ w: k.packagingId, tone: 'neutral', later: true })
-  if (k.addLabel) out.push({ w: 'Label “' + k.addLabel + '”', tone: 'neutral', later: true })
+  if (k.holdForReview) out.push({ w: 'Hold for review', tone: 'warning', later: false, icon: 'hold' })
+  if (k.requireSignature) out.push({ w: 'Signature', tone: 'neutral', later: true, icon: 'signature' })
+  if (k.requireInsurance) out.push({ w: 'Insure ' + (num(k.insuranceCents) && k.insuranceCents ? money(k.insuranceCents) : ''), tone: 'neutral', later: true, icon: 'insure' })
+  if (k.packagingId) out.push({ w: k.packagingId, tone: 'neutral', later: true, icon: 'box' })
+  if (k.addLabel) out.push({ w: 'Label “' + k.addLabel + '”', tone: 'neutral', later: true, icon: 'label' })
   return out
 }
 
@@ -121,6 +128,16 @@ export function matchedWords(rule: Pick<ShippingRule, 'triggerCount' | 'lastFire
   }
 }
 
+/** The Matched heat dot (board O30): matched in the last 7 days, matched before that, or never. */
+export type Heat = 'recent' | 'older' | 'never'
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+export function heatOf(rule: Pick<ShippingRule, 'triggerCount' | 'lastFiredAt'>, now: Date): Heat {
+  if (!rule.triggerCount) return 'never'
+  const at = rule.lastFiredAt ? Date.parse(rule.lastFiredAt) : Number.NaN
+  return Number.isFinite(at) && now.getTime() - at <= WEEK_MS ? 'recent' : 'older'
+}
+export const HEAT_WORDS: Record<Heat, string> = { recent: 'matched in the last 7 days', older: 'no match in the last 7 days', never: 'never matched' }
+
 /** One grid row: the rule, its place in the whole list (1-based; paused rules count) and its chips. */
 export interface RuleRow {
   rule: ShippingRule
@@ -132,6 +149,7 @@ export interface RuleRow {
   hasLater: boolean
   fired: string
   lastWords: string
+  heat: Heat
 }
 
 /** The rows shown: the active rules (and the paused ones when asked), whose name holds the search. */
@@ -145,11 +163,52 @@ export function ruleRows(rules: readonly ShippingRule[], opts: { showPaused: boo
     return [{
       rule, n: i + 1, first: i === 0, last: i === rules.length - 1,
       conds: condChips(rule.conditions), acts, hasLater: acts.some((a) => a.later), fired: m.fired, lastWords: m.last,
+      heat: heatOf(rule, opts.now),
     }]
   })
 }
 
 export const pausedCount = (rules: readonly ShippingRule[]) => rules.filter((r) => !r.isActive).length
+
+// ── The waterfall (visual pass, board O30): every rule in the order it is checked, then the default ─────────────────
+
+export interface WaterfallRow { id: string; label: string; sub: string; value: number | null; valueText: string; tone: 'cat-1' | 'neutral' }
+
+/** What a rule does, in one short line: "Sendcloud · GLS Business Parcel 0-2 kg", "Hold for review", "label extras only". */
+export function doesWords(a: RuleActions | null | undefined): string {
+  const now = actChips(a).filter((c) => !c.later)
+  if (now.length) return now.map((c) => c.w).join(' · ')
+  return actChips(a).length ? 'label extras only' : 'nothing set'
+}
+
+export const DEFAULT_ROW_ID = 'default-carrier'
+
+/**
+ * One bar per rule in priority order (never sorted by value), paused ones too ("Paused · …", no bar), then the default
+ * carrier: the fall-through is not logged, so it has no number ("not counted"). The bar is `triggerCount`, all time.
+ */
+export function waterfallRows(rules: readonly ShippingRule[]): WaterfallRow[] {
+  const out: WaterfallRow[] = rules.map((r, i) => {
+    const n = r.triggerCount ?? 0
+    const does = doesWords(r.actions)
+    return {
+      id: r.id,
+      label: `${i + 1}. ${r.name}`,
+      sub: r.isActive ? does : `Paused · ${does}`,
+      value: n,
+      valueText: n ? n.toLocaleString('en-GB') : 'never',
+      tone: r.isActive ? 'cat-1' : 'neutral',
+    }
+  })
+  out.push({ id: DEFAULT_ROW_ID, label: 'Default carrier — everything else', sub: 'Shipments no rule matched · not logged', value: null, valueText: 'not counted', tone: 'neutral' })
+  return out
+}
+
+/** "Matched since created · 7 rules, 6 on · checked top to bottom" */
+export function waterfallSub(rules: readonly ShippingRule[]): string {
+  const n = rules.length
+  return `Matched since created · ${n} ${n === 1 ? 'rule' : 'rules'}, ${n - pausedCount(rules)} on · checked top to bottom`
+}
 
 /** "7 rules · 6 on" */
 export function countWords(rules: readonly ShippingRule[]): string {
@@ -225,6 +284,8 @@ export const deleteQuestion = (rule: Pick<ShippingRule, 'name' | 'triggerCount'>
 export const RERUN_HELD = 'Coming later: rules run once, when a shipment is created. Re-running them on open shipments needs a new route.'
 export const RULES_WRITE_HELD = needsPermission('Adjust inventory', 'change the shipping rules')
 export const FOOT_WORDS = 'First match wins. Rules run once, when a shipment is created.'
+/** The waterfall's InfoTip: what the footer said, and why the default has no count. */
+export const WATERFALL_TIP = `${FOOT_WORDS} The default carrier takes every shipment no rule matched; those are not logged, so they have no count.`
 
 /** The answer to a PATCH / DELETE of a rule someone else deleted (the API's 404). */
 export const RULE_GONE_WORDS = 'This rule was deleted by someone else. The list is read again.'

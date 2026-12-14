@@ -32,7 +32,7 @@ export interface BarListItem {
   sub?: ReactNode
   /** The value; null when not known. */
   value: number | null | undefined
-  /** The value written (default `format(value)`). */
+  /** The value written (default `format(value)`); with no value, the words for why ("not counted"; default "—"). */
   valueText?: string
   /** Stacked parts by the legend's id. */
   parts?: Readonly<Record<string, number | null | undefined>>
@@ -101,7 +101,8 @@ export function BarList({ items, label, format, keys = [], max, onPick, active, 
         <tbody>
           {items.map((item, row) => {
             const bar = view.bars[row]!
-            const valueText = bar.known ? (item.valueText ?? format(bar.value)) : words.unknown
+            // An unknown value says so in the list's words, or in the row's own ("not counted").
+            const valueText = bar.known ? (item.valueText ?? format(bar.value)) : (item.valueText ?? words.unknown)
             const partsText = bar.parts.length > 0
               ? words.parts(bar.parts.map((part) => ({ label: keys[part.index]!.label, value: format(part.value) })))
               : null

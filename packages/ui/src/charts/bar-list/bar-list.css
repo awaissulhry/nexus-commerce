@@ -147,6 +147,11 @@
 .nds-barlist-row.is-unknown .nds-barlist-value {
   color: var(--nds-text-2);
 }
+/* A row with no value draws its track as a dashed outline: a place on the scale that is not counted (not a zero). */
+.nds-barlist-row.is-unknown .nds-barlist-track {
+  border: 1px dashed var(--nds-border);
+  background: transparent;
+}
 
 /* Fills by tone (the bar, a part, a legend swatch). */
 .nds-barlist-fill,
