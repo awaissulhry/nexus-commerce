@@ -144,6 +144,7 @@ import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fb
 import {
   runAutoPoSweep,
   getAutoPoStatus,
+  readAutoPoControls,
 } from '../services/auto-po.service.js'
 import { CRON_JOBS, flagIs, leadingCount, readCronCard, readCronJobStatus, schedulerFlagEnabled, summaryCount } from '../services/runtime-status/cron-status.service.js'
 import { readLiveProcesses } from '../lib/runtime-status/process-snapshot.js'
@@ -9907,6 +9908,8 @@ Return ONLY valid JSON, no prose:
       const r = await runAutoPoSweep({ triggeredBy: 'manual', dryRun: !!body.dryRun })
       return r
     } catch (err: any) {
+      // RP-3 — the switch is off: a real run refuses (409), a dry run still previews.
+      if (err?.code === 'AUTO_PO_OFF') return reply.code(409).send({ error: err.message, code: err.code })
       fastify.log.error({ err }, '[replenishment/auto-po/run] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
@@ -9914,10 +9917,12 @@ Return ONLY valid JSON, no prose:
 
   // R.6 — auto-PO status. Returns the latest run + the global config
   // (default ceilings, urgency floor) so the UI can render an "auto-PO
-  // dashboard" without extra calls.
+  // dashboard" without extra calls. RP-3d — also the switch (NEXUS_ENABLE_AUTO_PO_CRON, as the
+  // scheduler and this process read it) and the ceilings; read only, nothing here writes env.
   fastify.get('/fulfillment/replenishment/auto-po/status', async () => {
     return {
       ...await getAutoPoStatus(),
+      ...await readAutoPoControls(await readLiveProcesses()),
       cron: await readCronCard(CRON_JOBS.autoPo, {
         fieldPrefix: 'cron.',
         fields: (status) => ({ lastPosCreated: leadingCount(status.lastSuccess?.outputSummary, /^(\d+) POs from/) }),

@@ -30,6 +30,7 @@ import {
   attachPoToRecommendation,
 } from './replenishment-recommendation.service.js'
 import { convertCostToEur } from './replenishment-math.service.js'
+import { readFlag, type LiveProcesses } from '../lib/runtime-status/process-snapshot.js'
 
 export const DEFAULT_QTY_CEILING_PER_PO =
   Number(process.env.NEXUS_AUTO_PO_QTY_CEILING_DEFAULT) || 5000
@@ -45,6 +46,56 @@ export type AutoPoDeclineReason =
   | 'NO_ELIGIBLE_RULE'
   | 'IS_MANUFACTURED'
 
+/** Why one recommendation line is not ordered (RP-3c). */
+export type AutoPoSkipReason =
+  | 'PER_PRODUCT_OPT_OUT'
+  | 'SHARED_STOCK'
+  | 'DRAFT_PO_EXISTS'
+  | 'NO_SUPPLIER_OPT_IN'
+  | 'QTY_CEILING_EXCEEDED'
+  | 'COST_CEILING_EXCEEDED'
+  | 'FX_RATE_MISSING'
+  | 'PO_CREATE_FAILED'
+
+export interface AutoPoLineDecision {
+  recommendationId: string
+  productId: string
+  sku: string
+  quantity: number
+  /** In the recommendation's own currency (unitCostCurrency). */
+  unitCostCents: number | null
+  currency: string | null
+  decision: 'ORDER' | 'SKIP'
+  skipReason: AutoPoSkipReason | null
+}
+
+/** Per supplier: the PO it would make (dry run) or made, and what happened to each line (RP-3c). */
+export interface AutoPoSupplierDetail {
+  supplierId: string
+  supplierName: string | null
+  optedIn: boolean
+  /** The ceilings that applied: the supplier's own, or the env default when it has none. */
+  ceilings: {
+    maxQtyPerPo: number
+    maxQtySource: 'supplier' | 'default'
+    maxCostCentsEurPerPo: number
+    maxCostSource: 'supplier' | 'default'
+  }
+  decision: 'WOULD_CREATE' | 'CREATED' | 'DECLINED' | 'NOTHING_TO_ORDER' | 'FAILED'
+  declineReason: AutoPoSkipReason | null
+  /** Null when no PO is (or would be) made. */
+  po: {
+    id: string | null
+    status: 'DRAFT'
+    lines: number
+    totalQty: number
+    totalCostCents: number
+    currencyCode: string
+    totalCostCentsEur: number
+  } | null
+  lines: AutoPoLineDecision[]
+}
+
 export interface AutoPoSummary {
   runLogId: string
   triggeredBy: 'cron' | 'manual'
@@ -59,6 +110,29 @@ export interface AutoPoSummary {
   declinedPerProductOptOut: number
   errorCount: number
   createdPoIds: string[]
+  /** RP-3c — the run log's notes, also returned here. */
+  notes: string[]
+  /** RP-3c — per supplier, the PO and its line decisions. */
+  suppliers: AutoPoSupplierDetail[]
+}
+
+// ─── The switch (RP-3) ─────────────────────────────────────────────
+
+export const AUTO_PO_SWITCH_FLAG = 'NEXUS_ENABLE_AUTO_PO_CRON'
+
+/** The auto-PO switch as this process reads it. Unset means on (the scheduler starts the cron unless it is '0'). */
+export function autoPoSwitchInThisProcess(): { flag: string; value: string | null; on: boolean } {
+  const value = process.env[AUTO_PO_SWITCH_FLAG] ?? null
+  return { flag: AUTO_PO_SWITCH_FLAG, value, on: value !== '0' }
+}
+
+/** A real (not dry) run while the switch is off. */
+export class AutoPoSwitchOffError extends Error {
+  readonly statusCode = 409
+  readonly code = 'AUTO_PO_OFF'
+  constructor() {
+    super(`Auto-PO is off (${AUTO_PO_SWITCH_FLAG}=0): no purchase order is made. A dry run still previews what it would do.`)
+  }
 }
 
 interface RecRow {
@@ -147,6 +221,8 @@ export async function runAutoPoSweep(args: {
   dryRun?: boolean
 }): Promise<AutoPoSummary> {
   const dryRun = args.dryRun ?? false
+  // RP-3 — with the switch off a real run makes nothing, not even a run log row. A dry run still previews.
+  if (!dryRun && !autoPoSwitchInThisProcess().on) throw new AutoPoSwitchOffError()
   const startedAt = new Date()
 
   // Open a run-log row up front so we can attribute counts/errors.
@@ -172,6 +248,8 @@ export async function runAutoPoSweep(args: {
   }
   const createdPoIds: string[] = []
   const notes: string[] = []
+  // RP-3c — per supplier, the PO and what happened to each line.
+  const details = new Map<string, AutoPoSupplierDetail>()
 
   try {
     // Replenishment plan R5 — order only from numbers computed this minute,
@@ -184,7 +262,7 @@ export async function runAutoPoSweep(args: {
       notes.push(`stopped: the suggestions could not be recomputed (${err instanceof Error ? err.message : String(err)}); no PO made`)
       logger.error('auto-po: recompute failed, sweep stopped', { error: err instanceof Error ? err.message : String(err) })
       await finalizeRun(runLog.id, counters, createdPoIds, notes)
-      return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds)
+      return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds, notes, details)
     }
 
     // 1. Fetch ACTIVE recommendations matching basic shape.
@@ -211,7 +289,7 @@ export async function runAutoPoSweep(args: {
     counters.eligibleCount = recs.length
     if (recs.length === 0) {
       await finalizeRun(runLog.id, counters, createdPoIds, notes)
-      return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds)
+      return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds, notes, details)
     }
 
     // 2. Resolve per-product opt-out via ReplenishmentRule.
@@ -223,11 +301,14 @@ export async function runAutoPoSweep(args: {
     for (const r of rules) ruleByProduct.set(r.productId, r)
 
     // Filter out per-product opt-outs (default-on so missing rule = allowed).
+    // RP-3c — lines skipped before the supplier grouping, attached to their supplier below.
+    const earlySkips: Array<{ rec: RecRow; reason: AutoPoSkipReason }> = []
     const afterProductOptOut: RecRow[] = []
     for (const rec of recs) {
       const rule = ruleByProduct.get(rec.productId)
       if (rule && rule.autoTriggerEnabled === false) {
         counters.declinedPerProductOptOut++
+        earlySkips.push({ rec: rec as RecRow, reason: 'PER_PRODUCT_OPT_OUT' })
         continue
       }
       afterProductOptOut.push(rec as RecRow)
@@ -239,6 +320,7 @@ export async function runAutoPoSweep(args: {
     const pooled = await pooledProductIds(prisma, afterProductOptOut.map((r) => r.productId))
     if (pooled.ids.size > 0) {
       const skipped = afterProductOptOut.filter((r) => pooled.ids.has(r.productId))
+      for (const rec of skipped) earlySkips.push({ rec, reason: 'SHARED_STOCK' })
       notes.push(`${skipped.length} recommendation(s) skipped: the product sells from shared stock of ${pooled.lenders.join(', ')}, who restocks it (${skipped.map((r) => r.sku).join(', ')})`)
       afterProductOptOut.splice(0, afterProductOptOut.length, ...afterProductOptOut.filter((r) => !pooled.ids.has(r.productId)))
     }
@@ -249,6 +331,7 @@ export async function runAutoPoSweep(args: {
     const drafting = await productsWithDraftPo(afterProductOptOut)
     if (drafting.size > 0) {
       const skipped = afterProductOptOut.filter((r) => drafting.has(r.productId))
+      for (const rec of skipped) earlySkips.push({ rec, reason: 'DRAFT_PO_EXISTS' })
       notes.push(`${skipped.length} recommendation(s) skipped: a draft PO already exists (${skipped.map((r) => r.sku).join(', ')})`)
       afterProductOptOut.splice(0, afterProductOptOut.length, ...dropProductsWithDraftPo(afterProductOptOut, drafting))
     }
@@ -262,8 +345,9 @@ export async function runAutoPoSweep(args: {
       bySupplier.set(sid, arr)
     }
 
-    // 4. Resolve supplier policies for everyone in the candidate set.
-    const supplierIds = [...bySupplier.keys()]
+    // 4. Resolve supplier policies for everyone in the candidate set (and for the
+    //    suppliers whose lines were all skipped above, so the detail names them).
+    const supplierIds = [...new Set(recs.map((r) => r.preferredSupplierId!))]
     const suppliers = await prisma.supplier.findMany({
       where: { id: { in: supplierIds } },
       select: {
@@ -276,12 +360,21 @@ export async function runAutoPoSweep(args: {
       },
     })
     const supplierById = new Map<string, SupplierPolicy>(suppliers.map((s) => [s.id, s]))
+    for (const sid of supplierIds) details.set(sid, newSupplierDetail(sid, supplierById.get(sid) ?? null))
+    for (const skip of earlySkips) details.get(skip.rec.preferredSupplierId!)?.lines.push(lineDecision(skip.rec, skip.reason))
 
     // 5. For each supplier-group, gate + ceiling-check + create one PO.
     for (const [supplierId, group] of bySupplier) {
       const supplier = supplierById.get(supplierId)
+      const detail = details.get(supplierId)!
+      const decline = (reason: AutoPoSkipReason, decision: 'DECLINED' | 'FAILED' = 'DECLINED') => {
+        detail.decision = decision
+        detail.declineReason = reason
+        for (const rec of group) detail.lines.push(lineDecision(rec, reason))
+      }
       if (!supplier || !supplier.autoTriggerEnabled) {
         counters.declinedNoOptIn += group.length
+        decline('NO_SUPPLIER_OPT_IN')
         continue
       }
 
@@ -324,6 +417,7 @@ export async function runAutoPoSweep(args: {
         // either set Supplier.defaultCurrency='EUR' on the rec or
         // wait for the next forecast pass to repopulate fxRateUsed.
         counters.declinedCostCeiling += group.length
+        decline('FX_RATE_MISSING')
         notes.push(
           `${supplier.name}: declined (FX_RATE_MISSING — non-EUR rec without fxRateUsed; cannot validate ceiling)`,
         )
@@ -339,13 +433,26 @@ export async function runAutoPoSweep(args: {
       if (fit.ok === false) {
         if (fit.reason === 'QTY_CEILING_EXCEEDED') counters.declinedQtyCeiling += group.length
         else counters.declinedCostCeiling += group.length
+        decline(fit.reason)
         notes.push(
           `${supplier.name}: declined (${fit.reason}, qty=${totalQty}, costEur=${totalCostCentsEur}c, costSupplier=${totalCostCents}c)`,
         )
         continue
       }
 
+      const plannedPo = {
+        id: null as string | null,
+        status: 'DRAFT' as const,
+        lines: group.length,
+        totalQty,
+        totalCostCents,
+        currencyCode: supplier.defaultCurrency ?? 'EUR',
+        totalCostCentsEur,
+      }
       if (dryRun) {
+        detail.decision = 'WOULD_CREATE'
+        detail.po = plannedPo
+        for (const rec of group) detail.lines.push(lineDecision(rec, null))
         notes.push(
           `${supplier.name}: would create PO (${group.length} lines, ${totalQty} units, ${totalCostCentsEur}c EUR / ${totalCostCents}c supplier)`,
         )
@@ -384,6 +491,9 @@ export async function runAutoPoSweep(args: {
           select: { id: true, poNumber: true },
         })
         createdPoIds.push(po.id)
+        detail.decision = 'CREATED'
+        detail.po = { ...plannedPo, id: po.id }
+        for (const rec of group) detail.lines.push(lineDecision(rec, null))
         counters.posCreated++
         counters.totalUnitsCreated += totalQty
         // Counter is in EUR-cents so sums across multi-currency
@@ -406,6 +516,7 @@ export async function runAutoPoSweep(args: {
         }
       } catch (err) {
         counters.errorCount++
+        decline('PO_CREATE_FAILED', 'FAILED')
         notes.push(`${supplier.name}: PO create failed — ${err instanceof Error ? err.message : String(err)}`)
         logger.error('auto-po: PO create failed', {
           supplierId,
@@ -438,7 +549,40 @@ export async function runAutoPoSweep(args: {
   }
 
   await finalizeRun(runLog.id, counters, createdPoIds, notes)
-  return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds)
+  return summary(runLog.id, args.triggeredBy, dryRun, counters, createdPoIds, notes, details)
+}
+
+function lineDecision(rec: RecRow, skipReason: AutoPoSkipReason | null): AutoPoLineDecision {
+  return {
+    recommendationId: rec.id,
+    productId: rec.productId,
+    sku: rec.sku,
+    quantity: rec.reorderQuantity,
+    unitCostCents: rec.unitCostCents,
+    currency: rec.unitCostCurrency,
+    decision: skipReason ? 'SKIP' : 'ORDER',
+    skipReason,
+  }
+}
+
+function newSupplierDetail(supplierId: string, supplier: SupplierPolicy | null): AutoPoSupplierDetail {
+  const ownQty = supplier?.autoTriggerMaxQtyPerPo ?? null
+  const ownCost = supplier?.autoTriggerMaxCostCentsPerPo ?? null
+  return {
+    supplierId,
+    supplierName: supplier?.name ?? null,
+    optedIn: !!supplier?.autoTriggerEnabled,
+    ceilings: {
+      maxQtyPerPo: ownQty ?? DEFAULT_QTY_CEILING_PER_PO,
+      maxQtySource: ownQty != null ? 'supplier' : 'default',
+      maxCostCentsEurPerPo: ownCost ?? DEFAULT_COST_CEILING_CENTS_PER_PO,
+      maxCostSource: ownCost != null ? 'supplier' : 'default',
+    },
+    decision: 'NOTHING_TO_ORDER',
+    declineReason: null,
+    po: null,
+    lines: [],
+  }
 }
 
 async function finalizeRun(
@@ -464,6 +608,8 @@ function summary(
   dryRun: boolean,
   counters: any,
   createdPoIds: string[],
+  notes: string[],
+  details: Map<string, AutoPoSupplierDetail>,
 ): AutoPoSummary {
   return {
     runLogId,
@@ -471,6 +617,8 @@ function summary(
     dryRun,
     ...counters,
     createdPoIds,
+    notes: [...notes],
+    suppliers: [...details.values()],
   }
 }
 
@@ -483,5 +631,49 @@ export async function getAutoPoStatus() {
     defaultQtyCeiling: DEFAULT_QTY_CEILING_PER_PO,
     defaultCostCeilingCents: DEFAULT_COST_CEILING_CENTS_PER_PO,
     triggerUrgencies: AUTO_TRIGGER_URGENCIES,
+  }
+}
+
+/**
+ * RP-3d — the auto-PO switch and the ceilings, for the status read. Read only: nothing in Nexus writes the env flag.
+ * The cron runs in the scheduler, so its published flag decides whether the cron starts; a manual real run checks
+ * this (API) process's value.
+ */
+export async function readAutoPoControls(live: LiveProcesses) {
+  const scheduler = readFlag(live, 'scheduler', AUTO_PO_SWITCH_FLAG, 'env.scheduler')
+  const apiProcess = autoPoSwitchInThisProcess()
+  const optedIn = await prisma.supplier.findMany({
+    where: { autoTriggerEnabled: true },
+    orderBy: { name: 'asc' },
+    select: { id: true, name: true, autoTriggerMaxQtyPerPo: true, autoTriggerMaxCostCentsPerPo: true, autoTriggerEventPrep: true },
+  })
+  return {
+    env: {
+      flag: AUTO_PO_SWITCH_FLAG,
+      /** The cron's switch: on unless the scheduler's value is '0'. Null when the scheduler has not reported. */
+      cronOn: scheduler.known ? scheduler.raw !== '0' : null,
+      scheduler: scheduler.known
+        ? { value: scheduler.raw, on: scheduler.raw !== '0' }
+        : { value: null, on: null, unknown: scheduler.unknown },
+      /** A manual real run (POST …/auto-po/run without dryRun) refuses when this is off. */
+      apiProcess: { value: apiProcess.value, on: apiProcess.on },
+      writable: false,
+      note: `${AUTO_PO_SWITCH_FLAG} is set in the server environment; nothing in Nexus changes it.`,
+    },
+    ceilings: {
+      defaultQtyPerPo: DEFAULT_QTY_CEILING_PER_PO,
+      defaultQtyFlag: 'NEXUS_AUTO_PO_QTY_CEILING_DEFAULT',
+      defaultCostCentsEurPerPo: DEFAULT_COST_CEILING_CENTS_PER_PO,
+      defaultCostFlag: 'NEXUS_AUTO_PO_COST_CEILING_CENTS_DEFAULT',
+      optedInSuppliers: optedIn.map((s) => ({
+        supplierId: s.id,
+        name: s.name,
+        maxQtyPerPo: s.autoTriggerMaxQtyPerPo ?? DEFAULT_QTY_CEILING_PER_PO,
+        maxQtySource: s.autoTriggerMaxQtyPerPo != null ? 'supplier' as const : 'default' as const,
+        maxCostCentsEurPerPo: s.autoTriggerMaxCostCentsPerPo ?? DEFAULT_COST_CEILING_CENTS_PER_PO,
+        maxCostSource: s.autoTriggerMaxCostCentsPerPo != null ? 'supplier' as const : 'default' as const,
+        eventPrep: s.autoTriggerEventPrep,
+      })),
+    },
   }
 }

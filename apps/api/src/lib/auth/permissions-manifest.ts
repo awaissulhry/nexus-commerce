@@ -538,6 +538,8 @@ export const ENTRIES: Entry[] = [
   P(F.poApprove, (m, p) => p.startsWith('/api/fulfillment/purchase-orders') && (has('/approve')(m, p) || (!isRead(m) && p.endsWith('/:id/submit')))),
   P(F.poReceive, (m, p) => p.startsWith('/api/fulfillment/purchase-orders') && (has('/receiv')(m, p) || has('/quick-receive')(m, p))),
   RW(F.poView, F.poCreate, pfx('/api/fulfillment/purchase-orders')),
+  // ISR v2 RP-3a — a supplier's auto-PO opt-in is a replenishment decision (replenishment.run), not a supplier edit.
+  RW(F.suppliersView, F.replenishmentRun, (_m, p) => p === '/api/fulfillment/suppliers/:id/auto-po'),
   RW(F.suppliersView, F.suppliersManage, pfx('/api/fulfillment/suppliers')),
   RW(F.suppliersView, F.suppliersManage, pfx('/api/fulfillment/development')),
   RW(F.replenishmentView, F.replenishmentRun, pfx('/api/fulfillment/replenishment')),
