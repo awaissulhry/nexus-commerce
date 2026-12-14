@@ -6187,6 +6187,10 @@ CREATE TABLE "FbaAutomationProposal" (
     "decidedAt" TIMESTAMP(3),
     "skipReason" TEXT,
     "expiresAt" TIMESTAMP(3) NOT NULL,
+    "exceptionCode" TEXT,
+    "exceptions" JSONB NOT NULL DEFAULT '[]',
+    "exceptionAt" TIMESTAMP(3),
+    "exceptionDecision" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -15489,6 +15493,9 @@ CREATE INDEX "FbaAutomationProposal_workspaceId_status_idx" ON "FbaAutomationPro
 
 -- CreateIndex
 CREATE INDEX "FbaAutomationProposal_workspaceId_ruleId_status_idx" ON "FbaAutomationProposal"("workspaceId", "ruleId", "status");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationProposal_workspaceId_status_exceptionAt_idx" ON "FbaAutomationProposal"("workspaceId", "status", "exceptionAt");
 
 -- CreateIndex
 CREATE INDEX "FbaAutomationProposal_runId_idx" ON "FbaAutomationProposal"("runId");

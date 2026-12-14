@@ -13687,12 +13687,22 @@ model FbaAutomationProposal {
   decidedAt      DateTime?
   skipReason     String?
   expiresAt      DateTime
+  /// FBA v3 FB-13 — the card's one exception code (@nexus/shared/fba-exceptions `primaryException`); null = none / not decided.
+  exceptionCode     String?
+  /// Every exception of the send as at the run, in card order: [{ code, title, pass, state, override, words, limit, value,
+  /// skus, fixes: [{ id, kind, words, effect, who, picked, insideLimits, comesWith, … }], expiresAt }].
+  exceptions        Json              @default("[]")
+  /// When the run worked them out.
+  exceptionAt       DateTime?
+  /// A person's pick of a fix: { code, fixId, kind, words, by, at, reason }; null = nobody decided yet.
+  exceptionDecision Json?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
   @@index([workspaceId])
   @@index([workspaceId, status])
   @@index([workspaceId, ruleId, status])
+  @@index([workspaceId, status, exceptionAt])
   @@index([runId])
 }
 
