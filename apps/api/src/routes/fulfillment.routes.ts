@@ -39,6 +39,7 @@ import { listCycleCounts, readCycleCount } from '../services/stock/stock-read.se
 import { listSuppliers, readSupplier } from '../services/supply/supplier.service.js'
 import { listPurchaseOrders, readPurchaseOrder, readPurchaseOrderMatch } from '../services/supply/purchase-order.service.js'
 import { InboundEditError, updateExpectedQuantity, updateInboundDetails, type InboundEditCode } from '../services/supply/inbound-edit.js'
+import { createInboundShipment, InboundCreateError, type InboundCreateInput } from '../services/supply/inbound-create.js'
 import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, setInboundCompliance, type InboundCostsInput, type InboundComplianceInput } from '../services/supply/inbound-shipment.service.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../services/supply/supplier.service.js'
@@ -3576,7 +3577,6 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         customsCostCents?: number
         dutiesCostCents?: number
         insuranceCostCents?: number
-        createdById?: string
         items?: Array<{
           productId?: string
           sku: string
@@ -3593,49 +3593,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (body.type === 'FBA') {
         return reply.code(400).send({ error: 'FBA shipments live in Outbound › FBA shipments', code: 'FBA_MOVED' })
       }
-      const items = Array.isArray(body.items) ? body.items : []
-
-      const warehouseId = body.warehouseId ?? (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
-
-      const shipment = await prisma.inboundShipment.create({
-        data: {
-          type: body.type,
-          status: 'DRAFT',
-          warehouseId,
-          purchaseOrderId: body.purchaseOrderId ?? null,
-          workOrderId: body.workOrderId ?? null,
-          fbaShipmentId: body.fbaShipmentId ?? null,
-          reference: body.reference ?? null,
-          expectedAt: body.expectedAt ? new Date(body.expectedAt) : null,
-          notes: body.notes ?? null,
-          // H.1 — pass-through. defaults handle currencyCode + photoUrls.
-          asnNumber: body.asnNumber ?? null,
-          asnFileUrl: body.asnFileUrl ?? null,
-          carrierCode: body.carrierCode ?? null,
-          trackingNumber: body.trackingNumber ?? null,
-          trackingUrl: body.trackingUrl ?? null,
-          ...(body.currencyCode ? { currencyCode: body.currencyCode } : {}),
-          exchangeRate: body.exchangeRate != null ? body.exchangeRate : null,
-          shippingCostCents: body.shippingCostCents ?? null,
-          customsCostCents: body.customsCostCents ?? null,
-          dutiesCostCents: body.dutiesCostCents ?? null,
-          insuranceCostCents: body.insuranceCostCents ?? null,
-          createdById: body.createdById ?? null,
-          items: {
-            create: items.map((it) => ({
-              productId: it.productId ?? null,
-              sku: it.sku,
-              quantityExpected: it.quantityExpected,
-              purchaseOrderItemId: it.purchaseOrderItemId ?? null,
-              unitCostCents: it.unitCostCents ?? null,
-            })),
-          },
-        },
-        include: { items: true },
-      })
-      publishInboundEvent({ type: 'inbound.created', shipmentId: shipment.id, ts: Date.now() })
-      return shipment
+      // IB-2a — a sent PO is already expected: 409 EXPECTED_EXISTS { shipmentId } (the page opens it); unsent PO 400;
+      // OVER_PO on PO lines; createdById from the session. services/supply/inbound-create.ts.
+      return await createInboundShipment(body as InboundCreateInput, sessionActor(request))
     } catch (error: any) {
+      if (error instanceof InboundCreateError) return reply.code(error.status).send({ error: error.message, code: error.code, ...(error.detail ?? {}) })
       fastify.log.error({ err: error }, '[POST /fulfillment/inbound] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }

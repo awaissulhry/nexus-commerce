@@ -659,7 +659,7 @@ const cancelPurchaseOrder: AgentTool = {
 
 // ── receive-stock ─────────────────────────────────────────────────────────────────────────────────────
 
-const RECEIVE_ACTIONS = ['receive', 'release-hold', 'report-discrepancy'] as const
+const RECEIVE_ACTIONS = ['receive', 'release-hold', 'report-discrepancy', 'undo-receive'] as const
 const QC = ['PASS', 'HOLD', 'FAIL'] as const
 const DISCREPANCY_REASONS = ['SHORT_SHIP', 'OVER_SHIP', 'WRONG_ITEM', 'DAMAGED', 'QUALITY_ISSUE', 'LATE_ARRIVAL', 'COST_VARIANCE', 'OTHER'] as const
 const RECEIVE_MAX = 250
@@ -682,7 +682,7 @@ async function receiveLocation(warehouseId: string | null) {
   }
 }
 
-interface ReceiveLine { itemId: string | null; poItemId: string | null; productId: string; sku: string; expected: number; received: number; quantity: number; qc: string; stockNow: number; lotNumber?: string; expiresAt?: string; /** Held + failed units: what a release can take. */ waiting?: number }
+interface ReceiveLine { itemId: string | null; poItemId: string | null; productId: string; sku: string; expected: number; received: number; quantity: number; qc: string; stockNow: number; lotNumber?: string; expiresAt?: string; /** Held + failed units: what a release can take. */ waiting?: number; /** Passed units: what an undo-receive can take back. */ passed?: number }
 interface ReceivePlan {
   action: (typeof RECEIVE_ACTIONS)[number]
   shipment: { id: string | null; reference: string | null; status: string; version: number | null; type: string; purchaseOrder: string | null }
@@ -702,22 +702,22 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
   const action = (args.action ?? 'receive') as ReceivePlan['action']
   const asked = (args.lines ?? []) as Array<{ productId: string; quantity?: number; qc?: string; lotNumber?: string; expiresAt?: string }>
   let shipment: ReceivePlan['shipment']
-  let items: Array<{ id: string | null; poItemId: string | null; productId: string | null; sku: string; expected: number; received: number; qcStatus: string | null; waiting: number }>
+  let items: Array<{ id: string | null; poItemId: string | null; productId: string | null; sku: string; expected: number; received: number; qcStatus: string | null; waiting: number; passed: number }>
   let po: ReceivePlan['po'] = null
   let warehouseId: string | null
   if (args.shipmentId) {
     const found = await prisma.inboundShipment.findFirst({
       where: { id: String(args.shipmentId), deletedAt: null },
-      select: { id: true, reference: true, status: true, version: true, type: true, warehouseId: true, purchaseOrder: { select: { poNumber: true } }, items: { select: { id: true, purchaseOrderItemId: true, productId: true, sku: true, quantityExpected: true, quantityReceived: true, qcStatus: true, quantityHeld: true, quantityFailed: true } } },
+      select: { id: true, reference: true, status: true, version: true, type: true, warehouseId: true, purchaseOrder: { select: { poNumber: true } }, items: { select: { id: true, purchaseOrderItemId: true, productId: true, sku: true, quantityExpected: true, quantityReceived: true, qcStatus: true, quantityHeld: true, quantityFailed: true, quantityPassed: true } } },
     })
     if (!found) return { error: INBOUND_NOT_FOUND }
     shipment = { id: found.id, reference: found.reference, status: found.status, version: found.version, type: found.type, purchaseOrder: found.purchaseOrder?.poNumber ?? null }
-    items = found.items.map((i) => ({ id: i.id, poItemId: i.purchaseOrderItemId, productId: i.productId, sku: i.sku, expected: i.quantityExpected, received: i.quantityReceived, qcStatus: i.qcStatus, waiting: i.quantityHeld + i.quantityFailed }))
+    items = found.items.map((i) => ({ id: i.id, poItemId: i.purchaseOrderItemId, productId: i.productId, sku: i.sku, expected: i.quantityExpected, received: i.quantityReceived, qcStatus: i.qcStatus, waiting: i.quantityHeld + i.quantityFailed, passed: i.quantityPassed }))
     warehouseId = found.warehouseId
   } else if (args.purchaseOrderId) {
     po = await poForReceipt(String(args.purchaseOrderId))
     if (!po) return { error: PO_NOT_FOUND }
-    if (action !== 'receive') return { error: `${po.poNumber}: name the inbound shipment (inbound-shipments lists them) to ${action === 'release-hold' ? 'release a hold' : 'report a discrepancy'}.` }
+    if (action !== 'receive') return { error: `${po.poNumber}: name the inbound shipment (inbound-shipments lists them) to ${action === 'release-hold' ? 'release a hold' : action === 'undo-receive' ? 'take units back' : 'report a discrepancy'}.` }
     if (['DRAFT', 'REVIEW', 'APPROVED', 'CANCELLED'].includes(po.status)) return { error: `${po.poNumber} is ${po.status}: only a purchase order that was sent is received.` }
     // Inbound A3 — a sent PO's units are received on its expected lines. A line found here is shown as it stands; a PO
     // sent before Expected existed has none yet, and the run makes them (ensureExpectedShipment) before it receives.
@@ -725,8 +725,8 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
     items = await Promise.all(po.items.map(async (i) => {
       const line = await receiveLineFor(prisma, i.id)
       return line
-        ? { id: line.id, poItemId: i.id, productId: i.productId, sku: i.sku, expected: line.quantityExpected, received: line.quantityReceived, qcStatus: null, waiting: 0 }
-        : { id: null, poItemId: i.id, productId: i.productId, sku: i.sku, expected: stillOwed(i), received: 0, qcStatus: null, waiting: 0 }
+        ? { id: line.id, poItemId: i.id, productId: i.productId, sku: i.sku, expected: line.quantityExpected, received: line.quantityReceived, qcStatus: null, waiting: 0, passed: 0 }
+        : { id: null, poItemId: i.id, productId: i.productId, sku: i.sku, expected: stillOwed(i), received: 0, qcStatus: null, waiting: 0, passed: 0 }
     }))
     warehouseId = po.warehouseId
   } else {
@@ -743,7 +743,7 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
   const readOnly = readOnlyLocation(location)
   if (readOnly) return { error: `${name}: ${readOnly}` }
   if (action === 'report-discrepancy' && !args.reasonCode) return { error: `reasonCode is required to report a discrepancy on ${name}` }
-  if (!asked.length && action !== 'report-discrepancy') return { error: `Nothing to ${action === 'receive' ? 'receive' : 'release'} on ${name}: give lines (a product and its units).` }
+  if (!asked.length && action !== 'report-discrepancy') return { error: `Nothing to ${action === 'receive' ? 'receive' : action === 'undo-receive' ? 'take back' : 'release'} on ${name}: give lines (a product and its units).` }
   if (action !== 'receive' && asked.length > 1) return { error: `One line at a time to ${action === 'release-hold' ? 'release a hold' : 'report a discrepancy'} on ${name}.` }
   const ids = asked.map((l) => l.productId)
   if (new Set(ids).size !== ids.length) return { error: 'A product is on two lines: give each product one line.' }
@@ -763,6 +763,11 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
       const open = item.expected - item.received
       if (line.quantity! > open) { problems.push(`${sku}: ${open} still expected, ${line.quantity} is more (record an over-delivery with report-discrepancy)`); continue }
       lines.push({ itemId: item.id, poItemId: item.poItemId, productId: line.productId, sku, expected: item.expected, received: item.received, quantity: line.quantity!, qc: line.qc ?? 'PASS', stockNow, lotNumber: line.lotNumber, expiresAt: line.expiresAt })
+    } else if (action === 'undo-receive') {
+      // IB-2d — a receive taken back: the received count goes down with the stock (receiveItems), only passed units.
+      if (!line.quantity) { problems.push(`${sku}: say how many units to take back`); continue }
+      if (line.quantity > (item.passed ?? 0)) { problems.push(`${sku}: ${item.passed ?? 0} unit(s) passed and in stock from ${name}, ${line.quantity} cannot be taken back`); continue }
+      lines.push({ itemId: item.id, poItemId: item.poItemId, productId: line.productId, sku, expected: item.expected, received: item.received, quantity: line.quantity, qc: 'PASS', stockNow, passed: item.passed })
     } else if (action === 'release-hold') {
       // Inbound A2 — only held and failed units can be released, never the whole received count.
       if (item.waiting <= 0) { problems.push(`${sku} is not held (quality check ${item.qcStatus ?? 'not set'})`); continue }
@@ -778,14 +783,30 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
   return { action, shipment, po, location, lines, reasonCode: (args.reasonCode as string | undefined) ?? null, description }
 }
 
-/** What moves stock: a receive that passes its quality check, and a released hold. */
-const movesStock = (plan: ReceivePlan, line: ReceiveLine) => plan.action === 'release-hold' || (plan.action === 'receive' && line.qc === 'PASS')
+/** What moves stock: a receive that passes its quality check, a released hold, and an undo-receive (down). */
+const movesStock = (plan: ReceivePlan, line: ReceiveLine) => plan.action === 'release-hold' || plan.action === 'undo-receive' || (plan.action === 'receive' && line.qc === 'PASS')
+/** Units this plan moves stock by on a line: down for an undo-receive. */
+const stockStep = (plan: ReceivePlan, line: ReceiveLine) => (movesStock(plan, line) ? (plan.action === 'undo-receive' ? -line.quantity : line.quantity) : 0)
 
 const RECEIVE_UNDO: ToolUndo = {
   current: SET_STOCK_UNDO.current,
   request(change) {
-    const before = (change.before ?? {}) as { items?: Array<{ productId: string; location: string; quantity: number }> }
+    const before = (change.before ?? {}) as {
+      action?: string
+      items?: Array<{ productId: string; location: string; quantity: number }>
+      lines?: Array<{ shipmentId: string; productId: string; units: number }>
+    }
     if (!before.items?.length) return { refusal: 'This change moved no stock: a held receipt or a discrepancy is changed in Nexus.' }
+    // IB-2d — a receive (or its undo) goes back through the receive itself, so the shipment's received count follows
+    // the stock. Changes written before IB-2d (no lines) and released holds still set stock back as before.
+    if ((before.action === 'receive' || before.action === 'undo-receive') && before.lines?.length) {
+      const shipments = new Set(before.lines.map((l) => l.shipmentId))
+      if (shipments.size > 1) return { refusal: 'This receive landed on more than one shipment: take the units back on each shipment in Nexus.' }
+      return {
+        tool: 'receive-stock',
+        args: { action: before.action === 'receive' ? 'undo-receive' : 'receive', shipmentId: before.lines[0].shipmentId, lines: before.lines.map((l) => ({ productId: l.productId, quantity: l.units })) },
+      }
+    }
     return {
       tool: 'set-stock',
       args: { items: before.items.map(({ productId, location, quantity }) => ({ productId, location, quantity })), reason: 'MANUAL_ADJUSTMENT', note: 'Undo of a receive (the shipment keeps its received count)' },
@@ -797,12 +818,12 @@ const receiveStock: AgentTool = {
   name: 'receive-stock',
   title: 'Receive stock',
   input: z.object({
-    action: z.preprocess(lower, z.enum(RECEIVE_ACTIONS)).default('receive').describe('receive (default), release-hold (units held at the quality check go into stock) or report-discrepancy'),
+    action: z.preprocess(lower, z.enum(RECEIVE_ACTIONS)).default('receive').describe('receive (default), release-hold (units held at the quality check go into stock), report-discrepancy, or undo-receive (take passed units back: the received count and the stock go down)'),
     shipmentId: z.string().trim().min(1).max(64).optional().describe('the inbound shipment (inbound-shipments lists them)'),
     purchaseOrderId: z.string().trim().min(1).max(64).optional().describe('receive: against a sent purchase order (a receipt shipment is opened for it) when there is no shipment yet'),
     lines: z.array(z.object({
       productId: z.string().trim().min(1).max(64).describe('Nexus product id'),
-      quantity: z.coerce.number().int().min(1).max(100_000).optional().describe('receive: units that arrived now; release-hold: units to release (default all held); report-discrepancy: units short (+) or over (−)'),
+      quantity: z.coerce.number().int().min(1).max(100_000).optional().describe('receive: units that arrived now; release-hold: units to release (default all held); report-discrepancy: units short (+) or over (−); undo-receive: units to take back'),
       qc: z.preprocess(upper, z.enum(QC)).optional().describe('receive: the quality check — PASS (default) goes into stock; HOLD or FAIL is recorded, not stocked'),
       lotNumber: z.string().trim().min(1).max(60).optional().describe('receive: lot number, to track the batch'),
       expiresAt: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('receive: the lot\'s expiry date (YYYY-MM-DD)'),
@@ -827,7 +848,7 @@ const receiveStock: AgentTool = {
     + 'check go into stock at the shipment\'s warehouse (one audited movement each), the shipment and the PO count them, '
     + 'and listings that follow stock show the new number. Never more than is still expected on a line. Also releases '
     + 'units held at the quality check into stock, or records a discrepancy (short, damaged, wrong item). Amazon FBA '
-    + 'shipments are never received here. Undo takes the units back out of stock; the shipment keeps its count. '
+    + 'shipments are never received here. Undo takes the units back out of stock and lowers the shipment\'s received count. '
     + 'Waits for a person: approved in Nexus, or confirmed in Claude with the asker\'s authenticator code when the business set it so.',
   async handler(args): Promise<ToolResult> {
     const plan = await planReceive(args)
@@ -840,14 +861,14 @@ const receiveStock: AgentTool = {
         shipment: { ...plan.shipment, location: plan.location.code },
         lines: plan.lines.slice(0, PREVIEW_LINES).map((l) => ({
           sku: l.sku, expected: l.expected, receivedBefore: l.received,
-          ...(plan.action === 'receive' ? { receiving: l.quantity, receivedAfter: l.received + l.quantity, qc: l.qc } : plan.action === 'release-hold' ? { releasing: l.quantity, heldAs: l.qc } : { unitsShort: l.quantity }),
-          stockNow: l.stockNow, stockAfter: l.stockNow + (movesStock(plan, l) ? l.quantity : 0),
+          ...(plan.action === 'receive' ? { receiving: l.quantity, receivedAfter: l.received + l.quantity, qc: l.qc } : plan.action === 'undo-receive' ? { takingBack: l.quantity, receivedAfter: l.received - l.quantity } : plan.action === 'release-hold' ? { releasing: l.quantity, heldAs: l.qc } : { unitsShort: l.quantity }),
+          stockNow: l.stockNow, stockAfter: l.stockNow + stockStep(plan, l),
         })),
         ...(plan.lines.length > PREVIEW_LINES ? { moreLines: plan.lines.length - PREVIEW_LINES } : {}),
         ...(plan.action === 'report-discrepancy' ? { discrepancy: { reasonCode: plan.reasonCode, description: plan.description } } : {}),
         totals: { lines: plan.lines.length, units: plan.lines.reduce((n, l) => n + l.quantity, 0), unitsToStock: stocked.reduce((n, l) => n + l.quantity, 0) },
         basis: basisOf([plan.shipment.version, plan.lines.map((l) => [l.productId, l.received, l.stockNow, l.quantity])]),
-        note: `${NOT_YET} ${stocked.length ? `Stock goes up at ${plan.location.code}; listings that follow stock are updated and queued to their channels.` : 'No stock moves.'} A receive between the approval and the run stops it (ask again).`,
+        note: `${NOT_YET} ${stocked.length ? `Stock goes ${plan.action === 'undo-receive' ? 'down' : 'up'} at ${plan.location.code}; listings that follow stock are updated and queued to their channels.` : 'No stock moves.'} A receive between the approval and the run stops it (ask again).`,
       },
     }
   },
@@ -867,7 +888,25 @@ const receiveStock: AgentTool = {
       publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: shipmentId!, ts: Date.now() })
       return { ok: true, data: { shipmentId, discrepancyId: made.id }, change: { before: { shipmentId, items: [] }, after: { items: [] } } }
     }
-    if (plan.action === 'release-hold') {
+    // IB-2d — one key per approved request (a retried run of it books nothing twice); a receive → undo → receive again
+    // of the same units is three requests, so three keys. Without an approval id, the version the run saw.
+    const runKey = ctx.approvalId ?? `v${plan.shipment.version ?? 'po'}`
+    /** IB-2d — which shipment each product's units landed on (a PO receive can spread over its shipments). */
+    const landedOn = new Map<string, string>()
+    if (plan.action === 'undo-receive') {
+      // IB-2d — the received total goes down by the units, from the total the run saw (expectedReceived); the key makes
+      // a retried run take nothing twice. Passed units leave stock in the same transaction (receiveItems).
+      await receiveItems({
+        shipmentId: shipmentId!,
+        items: plan.lines.map((l) => ({
+          itemId: l.itemId!, quantityReceived: l.received - l.quantity, expectedReceived: l.received, qcStatus: 'PASS',
+          idempotencyKey: `claude:${runKey}:${l.itemId}:${l.received}->${l.received - l.quantity}`,
+        })),
+        actor,
+        receivedById: ctx.userId ?? undefined,
+      })
+      publishInboundEvent({ type: 'inbound.received', shipmentId: shipmentId!, ts: Date.now() })
+    } else if (plan.action === 'release-hold') {
       const line = plan.lines[0]
       // The held + failed count seen in the preview must still stand; the key makes a retried run do nothing twice.
       // releaseQc publishes inbound.updated itself.
@@ -888,6 +927,7 @@ const receiveStock: AgentTool = {
           line.itemId = at.id
           line.received = at.quantityReceived
           groups.set(at.inboundShipmentId, [...(groups.get(at.inboundShipmentId) ?? []), line])
+          landedOn.set(line.productId, at.inboundShipmentId)
         }
         shipmentId = [...groups.keys()][0]
       }
@@ -897,7 +937,7 @@ const receiveStock: AgentTool = {
           items: lines.map((l) => ({
             itemId: l.itemId!, quantityReceived: l.received + l.quantity, expectedReceived: l.received, qcStatus: l.qc,
             ...(l.lotNumber ? { lotNumber: l.lotNumber, expiresAt: l.expiresAt } : {}),
-            idempotencyKey: `claude:${l.itemId}:${l.received}->${l.received + l.quantity}`,
+            idempotencyKey: `claude:${runKey}:${l.itemId}:${l.received}->${l.received + l.quantity}`,
           })),
           actor,
           receivedById: ctx.userId ?? undefined,
@@ -911,11 +951,18 @@ const receiveStock: AgentTool = {
     }
     const stocked = plan.lines.filter((l) => movesStock(plan, l))
     const after = await Promise.all(stocked.map(async (l) => ({ productId: l.productId, location: plan.location.code, quantity: (await levelOf(l.productId, plan.location.id)).quantity })))
+    const counted = plan.action === 'receive' || plan.action === 'undo-receive'
     return {
       ok: true,
-      data: { shipmentId, lines: plan.lines.length, unitsToStock: stocked.reduce((n, l) => n + l.quantity, 0) },
+      data: { shipmentId, lines: plan.lines.length, unitsToStock: stocked.reduce((n, l) => n + stockStep(plan, l), 0) },
       change: {
-        before: { shipmentId, items: stocked.map((l, i) => ({ productId: l.productId, sku: l.sku, location: plan.location.code, quantity: after[i].quantity - l.quantity })) },
+        before: {
+          action: plan.action,
+          shipmentId,
+          items: stocked.map((l, i) => ({ productId: l.productId, sku: l.sku, location: plan.location.code, quantity: after[i].quantity - stockStep(plan, l) })),
+          // IB-2d — the units per line, so the undo goes back through the receive (the shipment count follows).
+          ...(counted ? { lines: stocked.map((l) => ({ shipmentId: landedOn.get(l.productId) ?? shipmentId, productId: l.productId, units: l.quantity })) } : {}),
+        },
         after: { items: after },
       },
     }

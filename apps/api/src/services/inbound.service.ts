@@ -686,7 +686,7 @@ export async function transitionShipmentStatus(args: {
 }) {
   const ship = await prisma.inboundShipment.findUnique({
     where: { id: args.shipmentId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, arrivedAt: true },
   })
   if (!ship) throw new NotFoundError('InboundShipment', args.shipmentId)
   // Every close goes through closeShipment: its locks, its refusals (undecided QC units) and close short.
@@ -700,6 +700,8 @@ export async function transitionShipmentStatus(args: {
   const data: Prisma.InboundShipmentUpdateInput = {
     status: args.newStatus,
     version: { increment: 1 },
+    // IB-2b — Mark arrived stamps the arrival (supplier on-time reads it); a date already set is kept.
+    ...(args.newStatus === 'ARRIVED' && !ship.arrivedAt ? { arrivedAt: new Date() } : {}),
   }
 
   return prisma.$transaction(async (tx) => {
