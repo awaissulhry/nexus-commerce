@@ -87,7 +87,10 @@ const SERIAL_CSV: Array<{ header: string; value: (r: SerialRow) => string | numb
 const ROW_ID = (p: { data: { id: string } }) => p.data.id
 const LOT_ROW_CLASS = (p: { data?: LotRow }) => (p.data?.status === 'recalled' ? s.rowRecalled : undefined)
 
-const RECALL_CARD_COLS: ColDef<RecallRow>[] = ['ref', 'status', 'product', 'reason', 'opened', 'close'].map((colId) => ({ colId, headerName: colId === 'close' ? '' : colId }))
+const RECALL_CARD_COLS: ColDef<RecallRow>[] = [
+  { colId: 'ref', headerName: 'Recall', valueGetter: (p) => (p.data ? `${p.data.ref} · ${p.data.lotNumber}` : '') },
+  ...['status', 'product', 'reason', 'opened', 'close'].map((colId) => ({ colId, headerName: colId === 'close' ? '' : colId })),
+]
 const SERIAL_CARD_COLS: ColDef<SerialRow>[] = ['serial', 'state', 'product', 'where', 'trace'].map((colId) => ({ colId, headerName: colId === 'trace' ? '' : colId }))
 
 interface SheetView { columns?: string[]; density?: GridDensityName }
