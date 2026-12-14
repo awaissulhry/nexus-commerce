@@ -47,6 +47,21 @@ export interface InboundCreateInput {
   dutiesCostCents?: number
   insuranceCostCents?: number
   items?: Array<{ productId?: string; sku: string; quantityExpected: number; purchaseOrderItemId?: string; unitCostCents?: number }>
+  /** IB-5 — the key of the create tap. A retry with the same key returns the shipment the first try made. */
+  idempotencyKey?: string
+}
+
+/** The shipment a create tap with this key already made, in this business (row security scopes the read). */
+function madeByKey(key: string) {
+  return prisma.inboundShipment.findFirst({ where: { createKey: key }, include: { items: true } })
+}
+
+function createKeyOf(body: InboundCreateInput): string | null {
+  if (body.idempotencyKey == null) return null
+  const key = String(body.idempotencyKey).trim()
+  if (!key) return null
+  if (key.length > 200) throw new InboundCreateError('BAD_INPUT', 'idempotencyKey must be at most 200 characters')
+  return key
 }
 
 /** A sent PO is already expected: make sure its expected shipment stands, and name it. */
@@ -67,6 +82,12 @@ export async function createInboundShipment(body: InboundCreateInput, actor?: st
   for (const it of items) {
     if (!Number.isInteger(it.quantityExpected) || it.quantityExpected < 0) throw new InboundCreateError('BAD_INPUT', `${it.sku ?? 'A line'}: quantityExpected must be a whole number from 0`)
   }
+  // IB-5 — a retried tap (its first answer lost) gets the shipment it already made; nothing is made twice.
+  const createKey = createKeyOf(body)
+  if (createKey) {
+    const made = await madeByKey(createKey)
+    if (made) return made
+  }
 
   if (body.purchaseOrderId) {
     const po = await prisma.purchaseOrder.findFirst({ where: { id: body.purchaseOrderId, deletedAt: null }, select: { id: true, poNumber: true, status: true } })
@@ -78,59 +99,70 @@ export async function createInboundShipment(body: InboundCreateInput, actor?: st
 
   const warehouseId = body.warehouseId ?? (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
 
-  const shipment = await prisma.$transaction(async (tx) => {
-    // OVER_PO — a line on a PO line takes at most what that line still has open (lock the PO as ensureExpectedShipment does).
-    const asked = new Map<string, number>()
-    for (const it of items) if (it.purchaseOrderItemId) asked.set(it.purchaseOrderItemId, (asked.get(it.purchaseOrderItemId) ?? 0) + it.quantityExpected)
-    for (const [poItemId, qty] of asked) {
-      const poItem = await tx.purchaseOrderItem.findUnique({ where: { id: poItemId }, select: { purchaseOrderId: true, quantityOrdered: true, quantityCancelled: true, sku: true } })
-      if (!poItem) throw new InboundCreateError('BAD_INPUT', `PO line ${poItemId} not found`)
-      await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${poItem.purchaseOrderId} FOR UPDATE`
-      const others = await tx.inboundShipmentItem.findMany({
-        where: { purchaseOrderItemId: poItemId, inboundShipment: { status: { not: 'CANCELLED' }, deletedAt: null } },
-        select: { quantityExpected: true, quantityReceived: true, inboundShipment: { select: { status: true } } },
-      })
-      const covered = others.reduce((n, l) => n + (['CLOSED', 'RECONCILED'].includes(l.inboundShipment.status) ? l.quantityReceived : l.quantityExpected), 0)
-      const open = Math.max(poItem.quantityOrdered - (poItem.quantityCancelled ?? 0) - covered, 0)
-      if (qty > open) throw new InboundCreateError('OVER_PO', `${poItem.sku}: the PO line has ${open} unit(s) open, so ${qty} cannot be expected. Change the PO first.`, { purchaseOrderItemId: poItemId, open })
-    }
-    return tx.inboundShipment.create({
-      data: {
-        type: body.type,
-        status: 'DRAFT',
-        warehouseId,
-        purchaseOrderId: null,
-        workOrderId: body.workOrderId ?? null,
-        fbaShipmentId: body.fbaShipmentId ?? null,
-        reference: body.reference ?? null,
-        expectedAt: body.expectedAt ? new Date(body.expectedAt) : null,
-        notes: body.notes ?? null,
-        // H.1 — pass-through. defaults handle currencyCode + photoUrls.
-        asnNumber: body.asnNumber ?? null,
-        asnFileUrl: body.asnFileUrl ?? null,
-        carrierCode: body.carrierCode ?? null,
-        trackingNumber: body.trackingNumber ?? null,
-        trackingUrl: body.trackingUrl ?? null,
-        ...(body.currencyCode ? { currencyCode: body.currencyCode } : {}),
-        exchangeRate: body.exchangeRate != null ? body.exchangeRate : null,
-        shippingCostCents: body.shippingCostCents ?? null,
-        customsCostCents: body.customsCostCents ?? null,
-        dutiesCostCents: body.dutiesCostCents ?? null,
-        insuranceCostCents: body.insuranceCostCents ?? null,
-        createdById: actor ?? null,
-        items: {
-          create: items.map((it) => ({
-            productId: it.productId ?? null,
-            sku: it.sku,
-            quantityExpected: it.quantityExpected,
-            purchaseOrderItemId: it.purchaseOrderItemId ?? null,
-            unitCostCents: it.unitCostCents ?? null,
-          })),
+  let shipment
+  try {
+    shipment = await prisma.$transaction(async (tx) => {
+      // OVER_PO — a line on a PO line takes at most what that line still has open (lock the PO as ensureExpectedShipment does).
+      const asked = new Map<string, number>()
+      for (const it of items) if (it.purchaseOrderItemId) asked.set(it.purchaseOrderItemId, (asked.get(it.purchaseOrderItemId) ?? 0) + it.quantityExpected)
+      for (const [poItemId, qty] of asked) {
+        const poItem = await tx.purchaseOrderItem.findUnique({ where: { id: poItemId }, select: { purchaseOrderId: true, quantityOrdered: true, quantityCancelled: true, sku: true } })
+        if (!poItem) throw new InboundCreateError('BAD_INPUT', `PO line ${poItemId} not found`)
+        await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${poItem.purchaseOrderId} FOR UPDATE`
+        const others = await tx.inboundShipmentItem.findMany({
+          where: { purchaseOrderItemId: poItemId, inboundShipment: { status: { not: 'CANCELLED' }, deletedAt: null } },
+          select: { quantityExpected: true, quantityReceived: true, inboundShipment: { select: { status: true } } },
+        })
+        const covered = others.reduce((n, l) => n + (['CLOSED', 'RECONCILED'].includes(l.inboundShipment.status) ? l.quantityReceived : l.quantityExpected), 0)
+        const open = Math.max(poItem.quantityOrdered - (poItem.quantityCancelled ?? 0) - covered, 0)
+        if (qty > open) throw new InboundCreateError('OVER_PO', `${poItem.sku}: the PO line has ${open} unit(s) open, so ${qty} cannot be expected. Change the PO first.`, { purchaseOrderItemId: poItemId, open })
+      }
+      return tx.inboundShipment.create({
+        data: {
+          type: body.type,
+          status: 'DRAFT',
+          warehouseId,
+          purchaseOrderId: null,
+          workOrderId: body.workOrderId ?? null,
+          fbaShipmentId: body.fbaShipmentId ?? null,
+          reference: body.reference ?? null,
+          expectedAt: body.expectedAt ? new Date(body.expectedAt) : null,
+          notes: body.notes ?? null,
+          // H.1 — pass-through. defaults handle currencyCode + photoUrls.
+          asnNumber: body.asnNumber ?? null,
+          asnFileUrl: body.asnFileUrl ?? null,
+          carrierCode: body.carrierCode ?? null,
+          trackingNumber: body.trackingNumber ?? null,
+          trackingUrl: body.trackingUrl ?? null,
+          ...(body.currencyCode ? { currencyCode: body.currencyCode } : {}),
+          exchangeRate: body.exchangeRate != null ? body.exchangeRate : null,
+          shippingCostCents: body.shippingCostCents ?? null,
+          customsCostCents: body.customsCostCents ?? null,
+          dutiesCostCents: body.dutiesCostCents ?? null,
+          insuranceCostCents: body.insuranceCostCents ?? null,
+          createdById: actor ?? null,
+          createKey,
+          items: {
+            create: items.map((it) => ({
+              productId: it.productId ?? null,
+              sku: it.sku,
+              quantityExpected: it.quantityExpected,
+              purchaseOrderItemId: it.purchaseOrderItemId ?? null,
+              unitCostCents: it.unitCostCents ?? null,
+            })),
+          },
         },
-      },
-      include: { items: true },
+        include: { items: true },
+      })
     })
-  })
+  } catch (error: any) {
+    // Two tries with one key at the same moment: the partial unique index lets one in; the other returns that one.
+    if (createKey && error?.code === 'P2002') {
+      const made = await madeByKey(createKey)
+      if (made) return made
+    }
+    throw error
+  }
   publishInboundEvent({ type: 'inbound.created', shipmentId: shipment.id, ts: Date.now() })
   return shipment
 }

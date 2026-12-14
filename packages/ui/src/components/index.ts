@@ -94,7 +94,7 @@ export { CellAction, type CellActionProps } from './CellAction'
 
 export { RecordListInput, type RecordListInputProps, type RecordListField } from './RecordListInput'
 
-export { SummaryTable, type SummaryTableProps, type SummaryTableAlign, type SummaryTableDensity } from './SummaryTable'
+export { SummaryTable, type SummaryTableProps, type SummaryRowTone, type SummaryTableAlign, type SummaryTableDensity } from './SummaryTable'
 
 export { ActionConfirm, canConfirmAction, useActionConfirm, type ActionConfirmProps, type ActionConfirmApi } from './ActionConfirm'
 // Sheet publish parity (2026-10-04) — the typed confirmation, shared by ActionConfirm, the Publish window and the selling dialogs.

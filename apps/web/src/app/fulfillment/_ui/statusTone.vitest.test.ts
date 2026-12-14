@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STATUS_TONES, statusDot, statusTone, tonedWords, type StatusTone } from './statusTone'
+import { STATUS_TONES, isrStatusTone, statusDot, statusTone, tonedWords, type StatusTone } from './statusTone'
 
 describe('statusTone (R4: one word, one tone)', () => {
   const cases: Array<[string, StatusTone]> = [
@@ -57,5 +57,13 @@ describe('statusTone (R4: one word, one tone)', () => {
       .toEqual(['info', 'neutral', 'neutral', 'warning', 'danger', 'neutral', 'neutral', 'neutral'])
     expect(['Shipped, tracking failed', 'Amazon MCF sends it', 'Shipped by Amazon', 'Shipped by Amazon (MCF)'].map(statusTone))
       .toEqual(['danger', 'info', 'success', 'success'])
+  })
+
+  it('ISR pages: In transit and Received are blue (I01, S01, R00); everything else as Outbound; Outbound unchanged', () => {
+    expect(['In transit', 'Received', 'Received 3', 'Failed', 'Draft', 'On hold', 'Nope'].map(w => isrStatusTone(w)))
+      .toEqual(['info', 'info', 'info', 'danger', 'neutral', 'warning', 'neutral'])
+    expect(['In transit', 'Received'].map(w => statusTone(w))).toEqual(['success', 'warning'])
+    expect(tonedWords({ IN_TRANSIT: 'In transit' }, 'isr')).toEqual({ IN_TRANSIT: { label: 'In transit', tone: 'info' } })
+    expect(isrStatusTone(null)).toBe('neutral')
   })
 })

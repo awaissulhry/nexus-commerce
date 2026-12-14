@@ -12,16 +12,16 @@
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Lock } from 'lucide-react'
 
 import { OptionList } from '../components/OptionList'
 import { useClickAway } from '../components/useClickAway'
 import { usePopoverPosition } from '../components/usePopoverPosition'
 import { opensDark } from '../lib/opens-dark'
 import { phoneTouchClass, usePhoneTouch } from '../lib/phoneTouch'
-import { Button } from '../primitives'
+import { Button, Tooltip } from '../primitives'
 import type { FilterBarOption, FilterDimension } from './FilterBar'
-import { chipKey, chipName, chipPopup, chipWords, clearDimension, moveOption, sortChipWords, type FilterBarSort } from './filterChipsModel'
+import { chipKey, chipName, chipPopup, chipWords, clearDimension, moreChipWords, moveOption, sortChipWords, type FilterBarSort } from './filterChipsModel'
 
 const Caret = () => <ChevronDown className="caret" aria-hidden focusable={false} />
 
@@ -150,17 +150,20 @@ interface FilterChipsRowProps {
   activeCount?: number
   /** The field form a dialog chip opens (dates, a range): FilterBar's own control for the dimension. */
   renderControl: (d: FilterDimension, labelId: string) => ReactNode
+  /** Drawn after the field chips, before Sort: the "More filters" fold (`FilterBar more`). */
+  extra?: ReactNode
 }
 
 /** Why Clear is held. */
 export const NOTHING_SET = 'No filter is set'
 
 /** The desktop chips row: `<span class="nds-fbar-chips" role="group" aria-label="Filters">`. */
-export function FilterChipsRow({ dimensions, sort, onClear, activeCount, renderControl }: FilterChipsRowProps) {
+export function FilterChipsRow({ dimensions, sort, onClear, activeCount, renderControl, extra }: FilterChipsRowProps) {
   const on = activeCount ?? dimensions.filter((d) => chipWords(d).pressed).length
   return (
     <span className="nds-fbar-chips" role="group" aria-label="Filters">
       {dimensions.map((d) => <DimensionChip key={d.key} d={d} renderControl={renderControl} />)}
+      {extra}
       {sort && <SortChip sort={sort} />}
       {onClear && (
         <Button variant="link" size="sm" className="nds-fbar-clear" onClick={onClear} heldReason={on === 0 ? NOTHING_SET : null}>Clear</Button>
@@ -228,5 +231,46 @@ function SortChip({ sort }: { sort: FilterBarSort }) {
       popup="listbox"
       body={(close) => <PickList options={sort.options} value={sort.value} anyLabel={null} onPick={(v) => { sort.onChange(v); close() }} />}
     />
+  )
+}
+
+/**
+ * The "More filters" chip (`FilterBar more`): one Tab stop that opens the folded fields in a dialog (`onOpen`); pressed with
+ * a count while any is set, Backspace / Delete clears them. HELD (`heldReason`): a lock, focusable, says why, opens nothing
+ * (board I01–I04: "Coming later: …").
+ */
+export function MoreChip({ dimensions, label = 'More filters', heldReason, open, onOpen }: {
+  dimensions: FilterDimension[]
+  label?: string
+  heldReason?: string | null
+  open: boolean
+  onOpen: () => void
+}) {
+  const words = moreChipWords(dimensions, label)
+  if (heldReason) {
+    const stop = (e: { preventDefault: () => void }) => e.preventDefault()
+    return (
+      <span className="nds-fbar-chip">
+        <Tooltip label={heldReason} portal>
+          <button type="button" className="nds-fchip" aria-pressed={false} aria-disabled aria-description={heldReason} onClick={stop}>
+            <Lock size={12} aria-hidden focusable={false} /> <span className="t">{label}</span>
+          </button>
+        </Tooltip>
+      </span>
+    )
+  }
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const act = chipKey(e.key, words.pressed)
+    if (act === 'open') { e.preventDefault(); onOpen() }
+    if (act === 'clear') { e.preventDefault(); dimensions.forEach(clearDimension) }
+  }
+  return (
+    <span className="nds-fbar-chip">
+      <button type="button" className="nds-fchip" aria-pressed={words.pressed} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={words.aria} onClick={onOpen} onKeyDown={onKeyDown}>
+        <span className="t">{words.value != null ? <>{label}: <span className="v">{words.value}</span></> : label}</span>
+        <Caret />
+      </button>
+    </span>
   )
 }

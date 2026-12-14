@@ -122,6 +122,10 @@ export type InvalidationType =
   | 'po.deleted'
   | 'po.restored'
   | 'po.received'
+  // ISR v2 (R NEED 310) — a Replenishment suggestion changed in this browser: dismissed, restored, or drafted into a PO.
+  // `id` = the product; `meta.subtype` 'dismissed' | 'restored' | 'drafted'. Suggestions, the ?sku= window and the
+  // flow strip re-read; other tabs see it through the channel.
+  | 'replenishment.suggestion_changed'
   // RT.1 — Rules & Automation. The eleven ads pages were the last silo in the app: a bid band set
   // on Apply Rules was invisible on Bid until a manual reload, and the tab badges were fetched once
   // per session. Nine subjects, not eleven pages, because pages share subjects — a negation shows on

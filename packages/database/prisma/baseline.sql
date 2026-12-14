@@ -5365,6 +5365,7 @@ CREATE TABLE "InboundShipment" (
     "closedAt" TIMESTAMP(3),
     "notes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
+    "createKey" TEXT,
     "asnFileUrl" TEXT,
     "carrierCode" TEXT,
     "trackingNumber" TEXT,

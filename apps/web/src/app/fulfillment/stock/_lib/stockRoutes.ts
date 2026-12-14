@@ -67,7 +67,7 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   {
     id: 'counts', label: 'Counts', path: `${R}/counts`, group: 'work', icon: ClipboardCheck, frame: 'sheet',
     phoneTab: 'Counts',
-    permission: 'inventory.view', live: false, count: 'countsDue', countTone: 'yellow',
+    permission: 'inventory.view', live: true, count: 'countsDue', countTone: 'yellow',
     subPages: [{ match: '/[id]', label: 'Count', frame: 'page' }],
     palette: { label: 'Go to Counts (cycle counts)', keywords: 'cycle count stocktake inventario conteggio' },
   },
@@ -80,7 +80,7 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   {
     id: 'amazonFba', label: 'Amazon FBA', path: `${R}/amazon-fba`, group: 'amazon', icon: Lock, frame: 'sheet',
     description: 'Read only',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to Amazon FBA stock (read only)', keywords: 'fba amazon stock pan-eu centres aged unfulfillable' },
   },
   {
@@ -136,6 +136,10 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'overview',
   'movements',
   'reserved',
+  'transfers',
+  'counts',
+  'lots',
+  'amazonFba',
 ])
 
 const TABLE = areaTable(STOCK_AREA)
