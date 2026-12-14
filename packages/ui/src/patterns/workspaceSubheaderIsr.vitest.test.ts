@@ -17,16 +17,16 @@ const noop = () => {}
 describe('menu sub-line, group block, footer', () => {
   it('a row with a description draws the line inside its link (heard with the label)', () => {
     const html = renderToStaticMarkup(createElement(SecondaryNavRow, {
-      item: { id: 'fba', label: 'Amazon FBA', href: '/s/fba', description: 'Read only' },
+      item: { id: 'fba', label: 'Amazon FBA', href: '/fulfillment/stock/fba-pan-eu', description: 'Read only' },
       listId: 'l', open: false, onToggle: noop, onNavigate: noop,
     }))
-    expect(html).toContain('<a href="/s/fba" class="nds-secondary-nav-link">')
+    expect(html).toContain('<a href="/fulfillment/stock/fba-pan-eu" class="nds-secondary-nav-link">')
     expect(html).toContain('<span class="nds-secondary-nav-label">Amazon FBA<span class="nds-secondary-nav-sub">Read only</span></span>')
   })
 
   it('a row without one is drawn exactly as before', () => {
     const html = renderToStaticMarkup(createElement(SecondaryNavRow, {
-      item: { id: 'v', label: 'Valuation', href: '/s/v' }, listId: 'l', open: false, onToggle: noop, onNavigate: noop,
+      item: { id: 'v', label: 'Valuation', href: '/fulfillment/stock/analytics' }, listId: 'l', open: false, onToggle: noop, onNavigate: noop,
     }))
     expect(html).toContain('<span class="nds-secondary-nav-label">Valuation</span>')
     expect(html).not.toContain('nds-secondary-nav-sub')
@@ -35,7 +35,7 @@ describe('menu sub-line, group block, footer', () => {
   it('draws a group that has only a block, the block under the rows, and the footer last', () => {
     const groups: WorkspaceNavGroup[] = [
       { id: 'work', label: 'Work', hideLabel: true, items: [{ id: 's', label: 'Suggestions', href: '/r' }] },
-      { id: 'amazon', label: 'Amazon', items: [], content: createElement(SecondaryNavCard, { title: 'Send to FBA', action: createElement('a', { href: '/o/fba' }, 'Open Outbound › FBA') }, 'What to send lives in Outbound.') },
+      { id: 'amazon', label: 'Amazon', items: [], content: createElement(SecondaryNavCard, { title: 'Send to FBA', action: createElement('a', { href: '/fulfillment/outbound/fba' }, 'Open Outbound › FBA') }, 'What to send lives in Outbound.') },
       { id: 'empty', label: 'Empty', items: [] },
     ]
     // Pinned draws the column on the server (wide), so the navigation is in the markup.
@@ -44,7 +44,7 @@ describe('menu sub-line, group block, footer', () => {
     }))
     expect(html).toContain('>Amazon</div>')
     expect(html).not.toContain('>Empty<')
-    expect(html).toContain('<div class="nds-secondary-nav-content"><div class="nds-secondary-nav-card"><div class="nds-secondary-nav-card-t">Send to FBA</div><div class="nds-secondary-nav-card-b">What to send lives in Outbound.</div><div class="nds-secondary-nav-card-a"><a href="/o/fba">Open Outbound › FBA</a></div></div></div>')
+    expect(html).toContain('<div class="nds-secondary-nav-content"><div class="nds-secondary-nav-card"><div class="nds-secondary-nav-card-t">Send to FBA</div><div class="nds-secondary-nav-card-b">What to send lives in Outbound.</div><div class="nds-secondary-nav-card-a"><a href="/fulfillment/outbound/fba">Open Outbound › FBA</a></div></div></div>')
     expect(html.indexOf('nds-secondary-nav-footer')).toBeGreaterThan(html.indexOf('Send to FBA'))
     expect(html).toContain('<div class="nds-secondary-nav-footer">Old pages now live here</div></nav>')
   })
