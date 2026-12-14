@@ -177,7 +177,7 @@ test.describe('Ship queue · order line @outbound', () => {
     await row.getByRole('link', { name: 'Holds' }).click()
     const tab = await opened
     await tab.waitForLoadState('domcontentloaded')
-    expect(new URL(tab.url()).pathname).toMatch(/\/fulfillment\/stock\/reservations$/)
+    expect(new URL(tab.url()).pathname).toMatch(/\/fulfillment\/stock\/reserved$/)
     await tab.close()
     await expect(page).not.toHaveURL(/[?&]order=/)
     await expect(page.getByRole('dialog')).toHaveCount(0)
