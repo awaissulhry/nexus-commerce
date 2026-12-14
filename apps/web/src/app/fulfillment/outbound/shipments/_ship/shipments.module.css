@@ -74,6 +74,9 @@
 .money {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
   text-align: right;
 }
 
@@ -163,6 +166,7 @@
 
 /* R9: a phone's band button (End of day) and the card search are 44 px for a thumb (board O18p draws 28 / 34 px). */
 .touch.touch:global(.nds-btn),
+.touch.touch:global(.nds-pill),
 .touch.touch:global(.nds-field) {
   height: auto;
   min-height: 44px;
@@ -172,4 +176,65 @@
 .leftOut {
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-2);
+}
+
+/* Problem (board O20 .ob-prob): the reason Pill, then the age bar or the Tracking detail link, side by side. */
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  height: 100%;
+  align-content: center;
+}
+
+.problemLink {
+  font-size: var(--nds-font-size-xs);
+}
+
+/* Where it is (board .ob-stage): the compact stage line, centred in the 40 px row. */
+.stage {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+/* The carrier's name, then the warehouse Pill (board: "Sendcloud IT-MAIN"). */
+.carrierTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The "Trash n" chip's count (board O21: "Trash 4"). */
+.trashCount {
+  margin-inline-start: 6px;
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* The step's name and its age or late words stay on one line in the 40 px row (board O19: "Shipped ⚠ Late: 21 h"). */
+.stage :global(.nds-milestones-now) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "est." and the amount are whole, never "e…" (board: "est. €6.40"). */
+.money > * {
+  flex: none;
+}
+
+/* Board O18–O20: the dots always sit over the step's name in a row (never beside it on a short line). */
+.stage :global(.nds-milestones[data-layout='compact']) {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
 }

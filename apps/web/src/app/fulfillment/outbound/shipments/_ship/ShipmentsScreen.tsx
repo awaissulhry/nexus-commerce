@@ -5,8 +5,11 @@
  * the band, then the notices, the tabs and the filter bar, then the grid card (toolbar, header) that docks under the band
  * while the page scrolls (as Pick lists).
  *
- *   Tabs        Label to buy · Label printed · In transit · Delivered · Exceptions · Trash, each with the server's count
- *               once read (no count while unknown — never a guessed 0); with a filter on, the counts stay the tab's own
+ *   Tabs        Label to buy · Label printed · In transit · Delivered · Exceptions, each with the server's count
+ *               once read (no count while unknown — never a guessed 0); with a filter on, the counts stay the tab's own.
+ *               Trash is a toolbar chip "Trash n" beside Export CSV (visual pass, board O21; key 6 still opens it).
+ *   Reason bar  Exceptions only (board O20): "Why they need a look", the pipeline's split by reason; a part filters the
+ *               tab (`reason=`).
  *   Filters     Carrier, Warehouse, Channel, Created (one from–to chip), Stage (Label to buy), Sort: chips in the sheet toolbar beside the search (V02). All in the address.
  *   Sheet       the board's columns per tab (shipmentColumns.tsx); a row or its order number opens the order popup
  *               (`?order=`), which walks this list with J / K (usePublishOrderList)
@@ -38,19 +41,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Ban, Download, Pause, Printer, RefreshCw, RotateCcw, Search, Sunset, Tag as TagIcon, Trash2, Truck, Undo2 } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Field, Tabs, useNarrow } from '@/design-system/components'
+import { StageBar } from '@/design-system/charts/stage-bar'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter,
   NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, Tag } from '@/design-system/primitives'
+import { Button, Input, Pill, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useInvalidationChannel, emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { useOutboundEvents } from '@/lib/sync/use-outbound-events'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { OutboundFrame } from '../../_shell/OutboundShell'
+import { OutboundFrame, useOutboundPipelineReading } from '../../_shell/OutboundShell'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { moneyWords } from '../../_lib/money'
 import { channelWords } from '../../_lib/outboundWords'
@@ -68,6 +72,7 @@ import { usePrintedSteps } from './usePrintedSteps'
 import { useExcTrashSteps } from './useExcTrashSteps'
 import { ShipmentCards } from './ShipmentCards'
 import { cardsShown, phoneBulkTabs, phoneTicks } from './phoneModel'
+import { isShipReason, reasonSegments, reasonSummary } from './stageModel'
 import { SHIP_DEFAULT_COLDEF, shipColumns, type ShipGridContext } from './shipmentColumns'
 import {
   buyLabel, holdShipments, packSlipsHref, readRates, readShipments, readWarehouses, trashShipments, voidChecked, type WarehouseRow,
@@ -111,6 +116,7 @@ export default function ShipmentsScreen() {
   useOutboundEvents()
   // A phone (≤ 760 px, board O18LabelToBuyPhone): the card list instead of the grid (ShipmentCards).
   const phone = useNarrow()
+  const pipeline = useOutboundPipelineReading()
 
   // ── The address is the state ──
   const query = search?.toString() ?? ''
@@ -551,7 +557,7 @@ export default function ShipmentsScreen() {
     api.ensureIndexVisible(index)
     api.setFocusedCell(index, cell?.column ?? 'order')
   }, [liveApi])
-  const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipTab })), [setState])
+  const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipTab, reason: [] })), [setState])
   const onBuyTab = state.tab === 'label_to_buy'
   const onPrintedTab = state.tab === 'label_printed'
   const onExcTab = state.tab === 'exceptions'
@@ -572,7 +578,36 @@ export default function ShipmentsScreen() {
   const keyHints = useMemo(() => KEY_HINTS.filter((h) => (h.keyLabel !== 'l' && h.keyLabel !== 'h') || onBuyTab).filter((h) => h.keyLabel !== 's' || onPrintedTab), [onBuyTab, onPrintedTab])
 
   // ── Words ──
-  const tabs = SHIP_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(counts, t.id) ?? null }))
+  // Trash leaves the tabs (board O21): the toolbar's "Trash n" chip opens it; pressed there, it goes back to Label to buy.
+  const tabs = SHIP_TABS.filter((t) => t.id !== 'trash').map((t) => ({ id: t.id, label: t.label, count: tabCount(counts, t.id) ?? null }))
+  const trashCount = tabCount(counts, 'trash')
+  const trashChip = (
+    <Pill
+      tone={onTrashTab ? 'info' : 'neutral'}
+      size="md"
+      className={phone ? s.touch : undefined}
+      pressed={onTrashTab}
+      onClick={() => setTab(onTrashTab ? 'label_to_buy' : 'trash')}
+      aria-label={`Trash${trashCount != null ? `, ${trashCount} ${trashCount === 1 ? 'shipment' : 'shipments'}` : ''}`}
+    >
+      Trash{trashCount != null && <b className={s.trashCount}>{trashCount}</b>}
+    </Pill>
+  )
+  // The Exceptions reason bar (board O20): the pipeline's split; null (an older API, or past its cap) → no bar.
+  const reasons = reasonSegments(pipeline?.exceptions?.byReason)
+  const reasonBar = onExcTab && reasons ? (
+    <StageBar
+      label="Why they need a look"
+      title="Why they need a look"
+      summary={<><b>{pipeline?.exceptions?.total ?? 0}</b> {reasonSummary(pipeline?.exceptions?.total ?? 0).replace(/^\d+ /, '')}</>}
+      summaryTitle={reasonSummary(pipeline?.exceptions?.total ?? 0)}
+      segments={reasons}
+      noun="parcels"
+      selected={state.reason[0] ?? null}
+      onSelect={(id) => setState((q) => ({ ...q, reason: id && isShipReason(id) ? [id] : [] }))}
+      phone={phone ? 'scroll' : undefined}
+    />
+  ) : null
   const def = tabDef(state.tab)
   const exportRows = useCallback((list: readonly ShipRow[], suffix?: string) => {
     const now = new Date()
@@ -729,6 +764,7 @@ export default function ShipmentsScreen() {
     <GridToolbar
       count={<>Selected <b>{n}</b>{tabTotal !== undefined ? ` of ${tabTotal}` : ''}</>}
       right={<>
+        {trashChip}
         <Button size="sm" onClick={() => exportRows(tickedRows, 'ticked')}><Download size={13} aria-hidden /> Export ticked</Button>
         <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
       </>}
@@ -736,7 +772,7 @@ export default function ShipmentsScreen() {
       {bulk}
     </GridToolbar>
   ) : (
-    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={exportButton}>
+    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={<>{trashChip}{exportButton}</>}>
       {searchBox}
       <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={filtersOn(state)} />
     </GridToolbar>
@@ -803,6 +839,7 @@ export default function ShipmentsScreen() {
       rows={failed ? [] : answer ? cardRows : null}
       ctx={ctxRef.current}
       count={answer ? countLabel(shown, tabTotal, filtered) : undefined}
+      meta={trashChip}
       search={(
         <Input
           ref={searchRef}
@@ -888,6 +925,7 @@ export default function ShipmentsScreen() {
             </Banner>
           )}
           <Tabs ariaLabel="Shipments" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch={phone} />
+          {reasonBar}
           {/* A phone keeps the cards inside the band's 16 px edge (board O18p); the sheet runs edge to edge. */}
           {phone && sheet}
         </div>

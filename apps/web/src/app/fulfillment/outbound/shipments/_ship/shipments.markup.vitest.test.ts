@@ -59,17 +59,19 @@ describe('Order cell', () => {
 
 describe('Carrier cell', () => {
   it('the rate read names the carrier and service on Label to buy', () => {
-    expect(text(cell('CarrierCell'))).toBe('Sendcloud GLS Business Parcel 0-2 kg')
+    expect(text(cell('CarrierCell'))).toBe('Sendcloud IT-MAIN GLS Business Parcel 0-2 kg')
+    // The warehouse is a small Pill beside the carrier (P1 §3.5).
+    expect(cell('CarrierCell')).toContain('<span class="nds-pill neutral" title="Ships from warehouse IT-MAIN">IT-MAIN</span>')
   })
 
   it('the tracking number is whole (no give-way class); no service → no empty span before it (audit NIT: stray gap)', () => {
     const manual: Row = { ...ROW, status: 'DELIVERED', carrierCode: 'MANUAL', serviceName: null, trackingNumber: '3SNXPL0091884' }
     const out = cell('CarrierCell', { tab: 'delivered', rates: {} }, manual)
     // The sub-line holds only the number, whole (Keep), no empty service span before it.
-    expect(text(out)).toBe('Manual carrier 3SNXPL0091884')
+    expect(text(out)).toBe('Manual carrier IT-MAIN 3SNXPL0091884')
     expect(out).toMatch(/<span class="[^"]*subLine[^"]*"[^>]*><span class="nds-cell-sku [^"]*keep[^"]*" title="3SNXPL0091884">3SNXPL0091884<\/span><\/span>/)
     const withService: Row = { ...ROW, status: 'IN_TRANSIT', serviceName: 'BRT Express', trackingNumber: '00009921447301' }
-    expect(text(cell('CarrierCell', { tab: 'in_transit', rates: {} }, withService))).toBe('Sendcloud BRT Express · 00009921447301')
+    expect(text(cell('CarrierCell', { tab: 'in_transit', rates: {} }, withService))).toBe('Sendcloud IT-MAIN BRT Express · 00009921447301')
   })
 
   it('End of day (O34): "carrier · service" over the tracking number', () => {
@@ -92,7 +94,71 @@ describe('To channel cell', () => {
   it('no upload: a plain dash, never an empty pill', () => {
     const out = cell('UploadCell', { tab: 'delivered', rates: {} }, { ...ROW, status: 'DELIVERED' })
     expect(out).not.toContain('nds-tag')
+    expect(out).not.toContain('nds-pill')
     expect(text(out)).toBe('—')
+  })
+  it('an upload: a dot Pill, the word in its name (P1 §3.5)', () => {
+    const sent = cell('UploadCell', { tab: 'in_transit', rates: {} }, { ...ROW, status: 'IN_TRANSIT', trackingUpload: { id: 'u1', status: 'SUCCESS' } })
+    expect(sent).toMatch(/class="nds-pill info has-dot"[^>]*aria-label="Tracking to Amazon IT: Sent"/)
+    const pending = cell('UploadCell', { tab: 'in_transit', rates: {} }, { ...ROW, status: 'IN_TRANSIT', trackingUpload: { id: 'u1', status: 'PENDING' } })
+    expect(pending).toContain('nds-pill warning has-dot')
+    expect(text(pending)).toBe('Pending')
+  })
+})
+
+describe('Label cost cell', () => {
+  it('"€9.85" and an "est." Pill when estimated; from the carrier: no Pill; none: "—" with its title', () => {
+    const est = cell('MoneyCell', { tab: 'in_transit', rates: {} }, { ...ROW, costCents: 985, currencyCode: 'EUR', costSource: 'SENDCLOUD_ESTIMATE' })
+    expect(est).toContain('<span class="nds-pill neutral" title="Estimated: the carrier has not sent the real cost yet">est.</span>')
+    expect(text(est)).toBe('est. €9.85')
+    const real = cell('MoneyCell', { tab: 'in_transit', rates: {} }, { ...ROW, costCents: 592, currencyCode: 'EUR', costSource: 'CARRIER' })
+    expect(real).not.toContain('nds-pill')
+    expect(real).toContain('title="From the carrier"')
+    const none = cell('MoneyCell', { tab: 'in_transit', rates: {} }, { ...ROW, costCents: null })
+    expect(none).toContain('title="No cost stored"')
+    expect(text(none)).toBe('—')
+  })
+})
+
+describe('Where it is cell (stage line)', () => {
+  it('Label to buy, packed 3 h ago: two done dots, "Label" current with "3 h", no step count', () => {
+    const packed = { ...ROW, status: 'PACKED', packedAt: new Date(2026, 11, 9, 9, 0).toISOString() }
+    const out = cell('StageCell', { tab: 'label_to_buy', rates: {} }, packed)
+    expect(out).toContain('data-layout="compact"')
+    expect(out).toContain('<span class="nds-milestones-now-label">Label</span>')
+    expect(out).toContain('3 h')
+    expect(out).not.toContain('nds-milestones-now-of')
+    expect(out).toContain('aria-label="Where it is"')
+  })
+  it('Label printed past 48 h: the Shipped step is late with its age; on Exceptions the Problem says it instead', () => {
+    const stalled = { ...ROW, status: 'LABEL_PRINTED', labelPrintedAt: new Date(2026, 11, 6, 12, 0).toISOString() }
+    const out = cell('StageCell', { tab: 'label_printed', rates: {} }, stalled)
+    expect(out).toContain('Late: 72 h')
+    expect(out).toContain('data-late')
+    const exc = cell('StageCell', { tab: 'exceptions', rates: {} }, { ...stalled, exceptionReason: 'NO_PICKUP_48H' })
+    expect(exc).not.toContain('Late:')
+  })
+})
+
+describe('Problem cell (Exceptions)', () => {
+  it('No pickup: a warning dot Pill and the age bar in hours (limit in the tip)', () => {
+    const r = { ...ROW, status: 'LABEL_PRINTED', labelPrintedAt: new Date(2026, 11, 7, 9, 0).toISOString(), exceptionReason: 'NO_PICKUP_48H' as const }
+    const out = cell('StatusCell', { tab: 'exceptions', rates: {} }, r)
+    expect(out).toContain('nds-pill warning has-dot')
+    expect(text(out)).toBe('No pickup 51 h')
+    expect(out).toContain('title="No pickup for 51 h (limit 48 h)"')
+    expect(out).toContain('nds-duecell-bar')
+  })
+  it('Upload failed: a danger Pill with the error in its tip and the Tracking detail link', () => {
+    const r = { ...ROW, status: 'IN_TRANSIT', exceptionReason: 'UPLOAD_FAILED' as const, trackingUpload: { id: 'u7', status: 'FAILED', lastError: 'eBay refused the carrier name' } }
+    const out = cell('StatusCell', { tab: 'exceptions', rates: {} }, r)
+    expect(out).toContain('nds-pill danger has-dot')
+    expect(out).toContain('title="Tracking upload failed · eBay refused the carrier name"')
+    expect(out).toMatch(/href="\/fulfillment\/outbound\/tracking\?tab=failed&amp;upload=u7"/)
+    expect(text(out)).toBe('Upload failed Tracking detail')
+  })
+  it('Trash keeps the Status tag and its "Was …" line', () => {
+    expect(text(cell('StatusCell', { tab: 'trash', rates: {} }, { ...ROW, deletedAt: ROW.createdAt }))).toBe('Packed Was packed')
   })
 })
 

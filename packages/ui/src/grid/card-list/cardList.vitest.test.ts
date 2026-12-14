@@ -199,3 +199,10 @@ describe('a SKU in a card stays whole (boards O33OrdersListPhone, O18LabelToBuyP
     expect(grid).toMatch(/\.nds-cell-sub > \.nds-cell-sku \{[^}]*text-overflow: ellipsis/)
   })
 })
+
+describe('GridCardList meta slot (Shipments\' "Trash 4" chip, board O18LabelToBuyPhone)', () => {
+  it('draws beside the count, outside its live region', () => {
+    const html = render(h(GridCardList<Order>, { label: 'Orders', rows: ROWS, rowId: (row) => row.id, columns: COLUMNS, count: '2 of 2', meta: h('button', { type: 'button' }, 'Trash 4'), linkAs: Link }))
+    expect(html).toContain('aria-live="polite">2 of 2</span><span class="nds-cardlist-meta-end"><button type="button">Trash 4</button></span>')
+  })
+})

@@ -44,6 +44,10 @@ export interface DueCellProps {
   capHours?: number
   /** `bar`: the hours before the due time the amber bar fills over (default 24). */
   windowHours?: number
+  /** `bar`: late words in hours only ("51h late", never "2d late"): an age against an hour limit (Shipments' Problem). */
+  lateInHours?: boolean
+  /** The whole words, as a tip ("No pickup for 51 h (limit 48 h)"). */
+  title?: string
 }
 
 const ICON: Partial<Record<DueTone, typeof Check>> = { overdue: AlertTriangle, needed: CircleDashed, soon: Clock, valid: CheckCircle2, done: Check }
@@ -74,21 +78,21 @@ export function dueWords(status: DueStatus, input: unknown, words: DueCellLabels
 }
 
 /** The bar variant's short words: "21h late" / "4d late", "Today, 3h left", "Tomorrow, 21h", else the cell's words. */
-export function dueBarWords(bar: DueBar, input: unknown, words: DueCellLabels, formatDate: (iso: string) => string): string {
-  if (bar.hours !== null && bar.tone === 'overdue') return bar.hours < 24 ? words.lateHours(bar.hours) : words.lateDays(Math.floor(bar.hours / 24))
+export function dueBarWords(bar: DueBar, input: unknown, words: DueCellLabels, formatDate: (iso: string) => string, lateInHours = false): string {
+  if (bar.hours !== null && bar.tone === 'overdue') return bar.hours < 24 || lateInHours ? words.lateHours(bar.hours) : words.lateDays(Math.floor(bar.hours / 24))
   if (bar.hours !== null && bar.days === 0) return words.todayLeft(bar.hours)
   if (bar.hours !== null && bar.days === 1) return words.tomorrowIn(bar.hours)
   return dueWords({ tone: bar.tone, days: bar.days }, input, words, formatDate)
 }
 
-export function DueCell({ value, today, soonDays, formatDate, locale = 'en-GB', labels, variant, now, capHours, windowHours }: DueCellProps) {
+export function DueCell({ value, today, soonDays, formatDate, locale = 'en-GB', labels, variant, now, capHours, windowHours, lateInHours, title }: DueCellProps) {
   const lw = mergeLabels(DUE_CELL_LABELS, labels)
   if (variant === 'bar') {
     const bar = dueBar(value, { today, soonDays, now, capHours, windowHours })
-    const words = dueBarWords(bar, value, lw, formatDate ?? ((iso) => defaultDate(iso, locale)))
+    const words = dueBarWords(bar, value, lw, formatDate ?? ((iso) => defaultDate(iso, locale)), lateInHours)
     const icon = ICON[bar.tone]
     return (
-      <span className="nds-duecell" data-tone={bar.tone} data-variant="bar">
+      <span className="nds-duecell" data-tone={bar.tone} data-variant="bar" title={title}>
         {icon ? createElement(icon, { className: 'nds-duecell-icon', 'aria-hidden': true }) : null}
         <span className="nds-duecell-words">{words}</span>
         {bar.fill !== null ? (
@@ -103,7 +107,7 @@ export function DueCell({ value, today, soonDays, formatDate, locale = 'en-GB', 
   const words = dueWords(status, value, lw, formatDate ?? ((iso) => defaultDate(iso, locale)))
   const icon = ICON[status.tone]
   return (
-    <span className="nds-duecell" data-tone={status.tone}>
+    <span className="nds-duecell" data-tone={status.tone} title={title}>
       {icon ? createElement(icon, { className: 'nds-duecell-icon', 'aria-hidden': true }) : null}
       <span className="nds-duecell-words">{words}</span>
     </span>

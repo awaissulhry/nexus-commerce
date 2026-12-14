@@ -139,3 +139,23 @@ describe('MilestoneTracker since / late / yourTurn', () => {
     expect(renderToStaticMarkup(createElement(MilestoneTracker, { steps: plain, layout: 'compact' }))).toContain('<li>Packed: Done · 7 Dec</li>')
   })
 })
+
+describe('compact in a grid row (Outbound Shipments, board O19c / O19d)', () => {
+  const steps = (states: MilestoneStep['state'][], since?: string): MilestoneStep[] =>
+    ['Created', 'Packed', 'Label', 'Shipped', 'First scan', 'Delivered'].map((label, i) => ({ id: label, label, state: states[i], since: i === states.length - 1 ? since : undefined }))
+
+  it('stepOf={false}: no "Step n of 6"; the name and its since stay', () => {
+    const html = renderToStaticMarkup(createElement(MilestoneTracker, { steps: steps(['done', 'done', 'todo', 'todo', 'todo', 'todo']).map((x, i) => (i === 2 ? { ...x, since: '3 h' } : x)), layout: 'compact', stepOf: false }))
+    expect(html).toContain('<span class="nds-milestones-now-label">Label</span>')
+    expect(html).toContain('3 h')
+    expect(html).not.toContain('nds-milestones-now-of')
+  })
+
+  it('every step done: the last step is named with its since, every dot done, no step count', () => {
+    const html = renderToStaticMarkup(createElement(MilestoneTracker, { steps: steps(['done', 'done', 'done', 'done', 'done', 'done'], '2 days'), layout: 'compact' }))
+    expect(html).toContain('<span class="nds-milestones-now-label">Delivered</span>')
+    expect(html).toContain('2 days')
+    expect(html).not.toContain('nds-milestones-now-of')
+    expect((html.match(/data-state="done"/g) ?? []).length).toBe(6)
+  })
+})
