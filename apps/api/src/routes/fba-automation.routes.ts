@@ -1,0 +1,109 @@
+/**
+ * FBA automation (visual pass B5c) — rules, runs, proposals (Approve → a DRAFT), the business level and the FBA settings
+ * save. Spec: docs/fulfillment-redesign/outbound-v2/visual/notes/P3-backend.md PR5c.
+ * All under `/api/fba/inbound` → permission `inbound.manage` (permissions-manifest.ts, no change). Zero database calls here
+ * (check-route-prisma-ratchet): parse, call `services/fba-automation/*`, map a thrown error to `{ ok: false, code, error }`.
+ *
+ *   GET    /fba/inbound/automation                                   → home: level + env, kill, run time, rules, counts
+ *   GET    /fba/inbound/automation/rules                             → rules
+ *   POST   /fba/inbound/automation/rules             (Idempotency-Key) → 201 rule (starts OFF)
+ *   PATCH  /fba/inbound/automation/rules/:id                         → rule (level OFF | OBSERVE | PROPOSE)
+ *   DELETE /fba/inbound/automation/rules/:id                         → { id, deleted } (soft)
+ *   POST   /fba/inbound/automation/rules/:id/test                    → the run's answer, nothing saved
+ *   POST   /fba/inbound/automation/rules/:id/run     (Idempotency-Key) → Run now (watch only)
+ *   GET    /fba/inbound/automation/runs?ruleId=&cursor=&limit=&days= → run log
+ *   GET    /fba/inbound/automation/runs/:id?cursor=&limit=&decision= → one run + its SKU lines
+ *   GET    /fba/inbound/automation/skus/:productId/history?days=60   → a SKU's decisions per day
+ *   GET    /fba/inbound/automation/proposals?status=&ruleId=&cursor=&limit= → cards + counts per status
+ *   GET    /fba/inbound/automation/proposals/:id                     → one card (lines with snapshot, image, FNSKU)
+ *   PATCH  /fba/inbound/automation/proposals/:id                     → Edit quantities { lines: [{ productId, units, reason }] }
+ *   POST   /fba/inbound/automation/proposals/:id/skip   (Idempotency-Key) → { reason, productIds? }
+ *   POST   /fba/inbound/automation/proposals/:id/approve (Idempotency-Key) → { proposal, planId, added, refused }
+ *   POST   /fba/inbound/automation/proposals/:id/undo   (Idempotency-Key) → card open again (+ removed lines)
+ *   PUT    /fba/inbound/automation/level                             → { mode, reason?, confirm? } the business switch
+ *   GET    /fba/inbound/settings                                     → BrandSettings.fba* + fbaAuto*
+ *   PUT    /fba/inbound/settings                                     → save them (kill switch: Owner only)
+ */
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
+import { FbaAutoError, type FbaAutoActor } from '../services/fba-automation/common.js'
+import {
+  approveProposal, editProposal, listProposals, readProposal, skipProposal, undoProposal,
+} from '../services/fba-automation/proposals.service.js'
+import {
+  automationHome, createRule, deleteRule, listRules, listRuns, readRun, skuHistory, updateRule,
+} from '../services/fba-automation/rules.service.js'
+import { runNow, testRule } from '../services/fba-automation/run.service.js'
+import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
+
+function actorOf(request: FastifyRequest): FbaAutoActor {
+  const user = request.authUser
+  return { actor: user?.email ?? user?.id ?? 'fba-automation', userId: user?.id ?? null, isOwner: user?.roleKeys?.includes('OWNER') ?? false }
+}
+
+const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
+const int = (value: unknown): number | null => {
+  const n = typeof value === 'string' && value.trim() ? Number(value) : NaN
+  return Number.isInteger(n) ? n : null
+}
+
+async function answer<T>(reply: FastifyReply, work: () => Promise<T>, okStatus = 200) {
+  try {
+    return reply.code(okStatus).send(await work())
+  } catch (error) {
+    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
+    // Never log a request body: only the route and the message.
+    reply.request.log.error({ route: reply.request.routeOptions.url, message: error instanceof Error ? error.message : String(error) }, '[fba-automation] failed')
+    return reply.code(500).send({ ok: false, code: 'FAILED', error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+const body = (request: FastifyRequest) => (request.body ?? {}) as Record<string, unknown>
+const idOf = (request: FastifyRequest) => (request.params as { id: string }).id
+
+export default async function fbaAutomationRoutes(app: FastifyInstance) {
+  app.get('/fba/inbound/automation', async (_request, reply) => answer(reply, () => automationHome()))
+
+  app.get('/fba/inbound/automation/rules', async (_request, reply) => answer(reply, async () => ({ rules: await listRules() })))
+  app.post('/fba/inbound/automation/rules', async (request, reply) => answer(reply, () => createRule(body(request), actorOf(request)), 201))
+  app.patch('/fba/inbound/automation/rules/:id', async (request, reply) => answer(reply, () => updateRule(idOf(request), body(request), actorOf(request))))
+  app.delete('/fba/inbound/automation/rules/:id', async (request, reply) => answer(reply, () => deleteRule(idOf(request), actorOf(request))))
+  app.post('/fba/inbound/automation/rules/:id/test', async (request, reply) => answer(reply, () => testRule(idOf(request))))
+  app.post('/fba/inbound/automation/rules/:id/run', async (request, reply) => answer(reply, () => runNow(idOf(request), actorOf(request))))
+
+  app.get('/fba/inbound/automation/runs', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, unknown>
+    return answer(reply, () => listRuns({ ruleId: text(q.ruleId), cursor: text(q.cursor), limit: int(q.limit), days: int(q.days) }))
+  })
+  app.get('/fba/inbound/automation/runs/:id', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, unknown>
+    return answer(reply, () => readRun(idOf(request), { cursor: text(q.cursor), limit: int(q.limit), decision: text(q.decision) }))
+  })
+  app.get('/fba/inbound/automation/skus/:productId/history', async (request, reply) => {
+    const { productId } = request.params as { productId: string }
+    return answer(reply, () => skuHistory(productId, int(((request.query ?? {}) as Record<string, unknown>).days)))
+  })
+
+  app.get('/fba/inbound/automation/proposals', async (request, reply) => {
+    const q = (request.query ?? {}) as Record<string, unknown>
+    return answer(reply, () => listProposals({ status: text(q.status), ruleId: text(q.ruleId), cursor: text(q.cursor), limit: int(q.limit) }))
+  })
+  app.get('/fba/inbound/automation/proposals/:id', async (request, reply) => answer(reply, () => readProposal(idOf(request))))
+  app.patch('/fba/inbound/automation/proposals/:id', async (request, reply) => answer(reply, () => editProposal(idOf(request), body(request), actorOf(request))))
+  app.post('/fba/inbound/automation/proposals/:id/skip', async (request, reply) => answer(reply, () => skipProposal(idOf(request), body(request), actorOf(request))))
+  app.post('/fba/inbound/automation/proposals/:id/approve', async (request, reply) => answer(reply, () => approveProposal(idOf(request), actorOf(request))))
+  app.post('/fba/inbound/automation/proposals/:id/undo', async (request, reply) => answer(reply, () => undoProposal(idOf(request), actorOf(request))))
+
+  app.put('/fba/inbound/automation/level', async (request, reply) => {
+    const b = body(request)
+    return answer(reply, async () => {
+      const who = actorOf(request)
+      const result = await changeEngineSwitch('fba-send', typeof b.mode === 'string' ? b.mode : '', who.userId, { reason: text(b.reason), confirmUp: b.confirm === true })
+      if ('error' in result) throw new FbaAutoError(result.status === 404 ? 'NOT_FOUND' : result.status === 400 ? 'REFUSED' : 'CONFLICT', result.error)
+      return result
+    })
+  })
+
+  app.get('/fba/inbound/settings', async (_request, reply) => answer(reply, () => readFbaSettings()))
+  app.put('/fba/inbound/settings', async (request, reply) => answer(reply, () => saveFbaSettings(body(request), actorOf(request))))
+}

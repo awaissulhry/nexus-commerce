@@ -54,6 +54,8 @@ export interface FbaSendQtyQuery {
   market?: string | null
   /** Only these products (Outbound's automation); every FBA SKU when absent. */
   productIds?: readonly string[] | null
+  /** Numbers laid over the business's (Outbound's FBA automation: a rule's overrides); absent = the business's own. */
+  settings?: Partial<FbaSendSettings> | null
   now?: Date
 }
 
@@ -161,12 +163,14 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
   const stored = await db.brandSettings.findFirst({
     select: { fbaDaysToAmazon: true, fbaSafetyDays: true, fbaTargetCoverDays: true, fbaKeepBackDays: true, fbaRounding: true, fbaPackMode: true },
   })
-  const settings = stored
+  const business = stored
     ? fbaSendSettingsOf({
         daysToAmazon: stored.fbaDaysToAmazon, safetyDays: stored.fbaSafetyDays, targetCoverDays: stored.fbaTargetCoverDays,
         keepBackDays: stored.fbaKeepBackDays, rounding: stored.fbaRounding, packMode: stored.fbaPackMode,
       })
     : { ...FBA_SEND_DEFAULTS }
+  // Overrides go through the same check (the rule service refuses an invalid one before it is stored).
+  const settings = query.settings ? fbaSendSettingsOf({ ...business, ...query.settings }) : business
 
   const askedFrom = (query.from ?? '').trim()
   const from = askedFrom

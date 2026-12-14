@@ -92,6 +92,7 @@ import { startSavedViewAlertsCron } from "../jobs/saved-view-alerts.job.js";
 import { startSyncDriftDetectionCron } from "../jobs/sync-drift-detection.job.js";
 import { startStockPushHealCron } from "../jobs/stock-push-heal.job.js";
 import { startFbaStatusPollCron } from "../jobs/fba-status-poll.job.js";
+import { startFbaAutomationCron } from "../jobs/fba-automation.job.js";
 import { startFbaInboundResumeCron } from "../jobs/fba-inbound-resume.job.js";
 import { startForecastAccuracyCron } from "../jobs/forecast-accuracy.job.js";
 import { startAutoPoCron } from "../jobs/auto-po-replenishment.job.js";
@@ -714,6 +715,11 @@ export async function startScheduler(): Promise<void> {
   if (process.env.NEXUS_ENABLE_FBA_STATUS_POLL_CRON !== '0') {
     startFbaStatusPollCron();
   }
+
+  // Visual pass B5b — the FBA automation's daily run (proposals a person approves into a DRAFT; never sends, never writes
+  // an FBA quantity). Every 15 min per business, each rule once a day at the business's run time (06:30 Rome). Off unless
+  // NEXUS_ENABLE_FBA_AUTOMATION_CRON=1 (checked inside).
+  startFbaAutomationCron();
 
   // Step 4 Send to FBA — every minute, queue the plans whose next look is due (an Amazon operation still running, a
   // hold, a run that stopped mid-way, tracking to send). Off with NEXUS_FBA_INBOUND_RESUME=0 (checked inside).

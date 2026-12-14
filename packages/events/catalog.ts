@@ -522,6 +522,44 @@ export const EVENTS = {
     }),
     subject: (p) => p.planId,
   }),
+  // Outbound visual pass B5d (visual/notes/P3-backend.md PR5d). The FBA automation's daily run (or a person's Run now)
+  // finished: published in the transaction that closes the run row (DONE / SKIPPED / FAILED). The FBA pages re-read.
+  'fba.automation_run': defineEvent({
+    type: 'fba.automation_run',
+    context: 'fulfillment',
+    description: 'An FBA automation run finished (done, skipped on stale data, or failed).',
+    schema: z.strictObject({
+      /** FbaAutomationRun.id */
+      runId: z.string().min(1),
+      /** FbaAutomationRule.id */
+      ruleId: z.string().min(1),
+      status: z.enum(['DONE', 'SKIPPED', 'FAILED']),
+      /** Proposals the run left (PENDING or OBSERVED). */
+      proposals: z.number().int().min(0),
+      /** SKUs it skipped (stale inbound, rule off, inbound stuck, no case size). */
+      skipped: z.number().int().min(0),
+    }),
+    subject: (p) => p.runId,
+  }),
+  // B5d — an FBA automation proposal changed: made by a run, edited, approved into a DRAFT (planId), skipped, undone or
+  // expired. Published in the transaction that changes it. `status` is the proposal's status after the change.
+  'fba.proposal_changed': defineEvent({
+    type: 'fba.proposal_changed',
+    context: 'fulfillment',
+    description: 'An FBA automation proposal was made, edited, approved into a draft, skipped, undone or expired.',
+    schema: z.strictObject({
+      /** FbaAutomationProposal.id */
+      proposalId: z.string().min(1),
+      /** FbaAutomationRule.id */
+      ruleId: z.string().min(1),
+      status: z.enum(['PENDING', 'OBSERVED', 'APPROVED', 'SKIPPED', 'EXPIRED']),
+      /** The DRAFT plan an approve made or added to (FbaInboundPlanV2.id); null otherwise. */
+      planId: z.string().min(1).nullable(),
+      /** The SKUs (product ids) on the proposal, so pages showing them re-read. */
+      productIds: z.array(z.string().min(1)).max(200),
+    }),
+    subject: (p) => p.proposalId,
+  }),
   // Outbound R1 (notes/P4-removals-batches-plan.md §A6). Published in the transaction that changes an FBA removal
   // (publishEvent(tx, …), outbox): created, edited, sent, Amazon's feed result, a report sync changed it. `status` is
   // @nexus/shared/fba-removal's FBA_REMOVAL_STATUSES word. No publisher yet: R2 (send) and R3 (sync) add them.
