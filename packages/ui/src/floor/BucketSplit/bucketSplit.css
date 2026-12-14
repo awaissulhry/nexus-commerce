@@ -122,3 +122,18 @@
     grid-row: 2;
   }
 }
+
+/* Too narrow for −10 − [n] + +10 in one line (a 320–390 px phone in a padded column): ±1 beside the number,
+ * ±10 on a second line under them, so nothing leaves the card and every target stays 44 px. */
+@container nds-bsplit-b (max-width: 14rem) {
+  .nds-bsplit-n[data-big='true'] {
+    grid-template-columns: 44px minmax(3ch, 1fr) 44px;
+    grid-template-areas: 'minus value plus' 'minusbig . plusbig';
+    row-gap: var(--nds-space-4);
+  }
+  .nds-bsplit-n[data-big='true'] > :nth-child(1) { grid-area: minusbig; }
+  .nds-bsplit-n[data-big='true'] > :nth-child(2) { grid-area: minus; }
+  .nds-bsplit-n[data-big='true'] > :nth-child(3) { grid-area: value; }
+  .nds-bsplit-n[data-big='true'] > :nth-child(4) { grid-area: plus; }
+  .nds-bsplit-n[data-big='true'] > :nth-child(5) { grid-area: plusbig; }
+}
