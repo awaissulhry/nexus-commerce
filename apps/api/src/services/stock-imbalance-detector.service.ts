@@ -1,7 +1,8 @@
 /**
  * W4.13 — Stock-imbalance detector.
  *
- * Walks per-product StockLevel rows across locations, computes the
+ * Walks per-product StockLevel rows across ACTIVE own locations (never FBA or
+ * channel-reserved: no transfer can use them), computes the
  * imbalance ratio (max - min) / max, and returns products where:
  *   - ≥ 2 active locations have stock for the SKU
  *   - imbalance ratio >= threshold (default 0.5 — i.e. one location
@@ -27,6 +28,9 @@
  */
 
 import prisma from '../db.js'
+
+/** RP-5b — locations a transfer can never come from or go to: FBA is Amazon's (read-only to us), reserved is a channel's. */
+const NOT_TRANSFERABLE = ['AMAZON_FBA', 'CHANNEL_RESERVED'] as const
 
 export interface DetectedImbalance {
   imbalance: {
@@ -86,7 +90,9 @@ export async function detectStockImbalances(
       MIN(sl.available) AS min_avail
     FROM "StockLevel" sl
     JOIN "Product" p ON p.id = sl."productId"
+    JOIN "StockLocation" loc ON loc.id = sl."locationId"
     WHERE p.status = 'ACTIVE' AND p."isParent" = false
+      AND loc."isActive" = true AND loc.type NOT IN ('AMAZON_FBA', 'CHANNEL_RESERVED')
     GROUP BY sl."productId", p.sku
     HAVING count(*) >= 2 AND MAX(sl.available) > 0
   `
@@ -106,6 +112,7 @@ export async function detectStockImbalances(
       where: {
         productId: c.productId,
         OR: [{ available: max }, { available: min }],
+        location: { isActive: true, type: { notIn: [...NOT_TRANSFERABLE] } },
       },
       select: {
         locationId: true,

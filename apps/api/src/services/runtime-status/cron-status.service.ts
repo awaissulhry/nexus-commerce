@@ -165,6 +165,9 @@ export const CRON_JOBS = {
   syncDriftDetection: { jobName: 'sync-drift-detection', module: 'jobs/sync-drift-detection.job' },
   reservationSweep: { jobName: 'reservation-sweep', module: 'jobs/reservation-sweep.job' },
   advertisingRuleEvaluator: { jobName: 'advertising-rule-evaluator', module: 'jobs/advertising-rule-evaluator.job' },
+  // RP-5a — the replenishment health read lists these too (services/replenishment/replenishment-health.service.ts).
+  forecast: { jobName: 'forecast', module: 'jobs/forecast.job' },
+  fbaAutomation: { jobName: 'fba-automation', module: 'jobs/fba-automation.job' },
 } as const satisfies Record<string, CronJobSpec>
 
 /** The parsers the scheduler itself applies to its gates, so the answer matches what it did. */

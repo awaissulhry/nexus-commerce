@@ -17,9 +17,10 @@
  *   8. AUTO-DISPOSAL dead stock                 — write-off candidate
  *
  * The conditions DSL references trigger-payload fields the evaluator
- * is expected to populate (e.g. context.recommendation.totalCents).
- * Evaluator-side population is W4.6+; today these templates are
- * structurally complete and pass schema validation.
+ * populates (automation-rule-evaluator.job.ts builds every trigger's
+ * context, the detector triggers included), so every template can match.
+ * The seeder never rewrites a rule already seeded: a business that seeded
+ * before RP-5 keeps the old conditions/actions until it re-adds the template.
  */
 
 import prisma from '../db.js'
@@ -127,7 +128,8 @@ export const TEMPLATES: AutomationRuleTemplate[] = [
       { field: 'product.velocityTrend', op: 'lt', value: 0 },
     ],
     actions: [
-      { type: 'log_only', tag: 'OVERSTOCK_PAUSE' },
+      // RP-5c — really holds: ReplenishmentRule.autoTriggerEnabled = false for the SKU, audited (was log_only).
+      { type: 'hold_auto_reorder', tag: 'OVERSTOCK_PAUSE' },
       { type: 'notify', target: 'operator', message: 'Overstock detected — auto-reorder paused' },
     ],
     maxExecutionsPerDay: 100,
@@ -172,13 +174,15 @@ export const TEMPLATES: AutomationRuleTemplate[] = [
   {
     name: 'Auto-disposal dead stock',
     description:
-      'No movement in 365 days with no future demand suggests a write-off. Surfaces to /reports → tax/inventory write-off workflow. Never executes — operator confirms.',
+      'ABC class D (no sales in the ABC window) and no stock movement in 365 days suggests a write-off. Surfaces to /reports → tax/inventory write-off workflow. Never executes — operator confirms.',
     domain: 'replenishment',
     trigger: 'cron_tick',
+    // RP-5d — the two facts the evaluator knows for every product: Product.abcClass (the weekly ABC job writes D for
+    // zero sales) and the last StockMovement. The former "forecastedDemand90d = 0" check never matched a dead SKU:
+    // dead SKUs have no forecast rows, and no row is unknown, not zero.
     conditions: [
-      { field: 'product.daysSinceLastMovement', op: 'gte', value: 365 },
-      { field: 'product.forecastedDemand90d', op: 'eq', value: 0 },
       { field: 'product.abcClass', op: 'eq', value: 'D' },
+      { field: 'product.daysSinceLastMovement', op: 'gte', value: 365 },
     ],
     actions: [
       { type: 'log_only', tag: 'DISPOSAL_CANDIDATE' },
