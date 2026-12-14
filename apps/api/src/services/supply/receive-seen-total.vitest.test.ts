@@ -51,7 +51,7 @@ const ids = { warehouse: '', location: '' }
 let app: FastifyInstance
 let made = 0
 
-type Line = { itemId: string; quantityReceived: unknown; expectedReceived?: unknown; qcStatus?: string }
+type Line = { itemId: string; quantityReceived: unknown; expectedReceived?: unknown; qcStatus?: string; idempotencyKey?: string }
 async function receive(shipmentId: string, items: Line[]): Promise<{ status: number; body: Json }> {
   const response = await app.inject({ method: 'POST', url: `/api/fulfillment/inbound/${shipmentId}/receive`, payload: { items } })
   return { status: response.statusCode, body: response.json() }
@@ -139,6 +139,22 @@ describe('inbound receive — the line must still stand at the total the screen 
     expect(await line(gloves.itemId)).toEqual({ quantityReceived: 5, qcStatus: 'PASS' })
     expect(await receipts(gloves.itemId)).toEqual([5])
     expect(await movements(gloves.productId)).toEqual([5])
+  })
+
+  it('IB-4: a retried tap (same key, its first answer lost) finds its own receipt and books nothing: no false 409', async () => {
+    const { id, lines: [vest] } = await arrived('VEST')
+    const tap = { itemId: vest.itemId, quantityReceived: 5, expectedReceived: 0, idempotencyKey: 'tap-vest-1' }
+    expect((await receive(id, [tap])).status).toBe(200)
+    // The screen never saw the answer and sends the same tap again: it still says it saw 0.
+    const retry = await receive(id, [tap])
+    expect(retry.status).toBe(200)
+    expect(await stock(vest.productId)).toBe(5)
+    expect(await receipts(vest.itemId)).toEqual([5])
+    expect(await movements(vest.productId)).toEqual([5])
+    // A different tap from a screen that saw 0 is still refused: the seen total keeps guarding other people's counts.
+    const other = await receive(id, [{ ...tap, idempotencyKey: 'tap-vest-2' }])
+    expect(other.status).toBe(409)
+    expect(await stock(vest.productId)).toBe(5)
   })
 
   it("a fresh screen's correction down is the person's own and still books (5 seen, 4 set: −1)", async () => {
