@@ -95,15 +95,15 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, relo
               wordsText={l.words}
             />
             <span className={s.laneAct}>
-              {l.pickup ? (
-                <>
-                  <Tag tone={l.pickup.status.tone}>{l.pickup.status.label}</Tag>
-                  {l.pickup.canCancel && (
-                    <Button size="sm" variant="quiet" className={touch} aria-label={`Cancel the pickup ${l.pickup.title}`} onClick={() => setCancel(l.pickup)}
-                      heldReason={cancellingId === l.pickup.id ? 'Cancelling…' : null}>Cancel</Button>
+              {l.pickups.length ? l.pickups.map((p) => (
+                <span key={p.id} className={s.laneAct}>
+                  <Tag tone={p.status.tone}>{p.status.label}</Tag>
+                  {p.canCancel && (
+                    <Button size="sm" variant="quiet" className={touch} aria-label={`Cancel the pickup ${p.title}`} onClick={() => setCancel(p)}
+                      heldReason={cancellingId === p.id ? 'Cancelling…' : null}>Cancel</Button>
                   )}
-                </>
-              ) : bookButton('Book')}
+                </span>
+              )) : bookButton('Book')}
             </span>
           </div>
         ))}

@@ -40,6 +40,7 @@
 }
 
 .laneHead {
+  font-size: var(--nds-font-size-sm);
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-2);
@@ -47,12 +48,14 @@
 }
 
 .laneName {
+  font-size: var(--nds-font-size-base);
   font-weight: var(--nds-font-weight-semibold);
   color: var(--nds-text-strong);
 }
 
 .laneAct {
   display: inline-flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: var(--nds-space-8);

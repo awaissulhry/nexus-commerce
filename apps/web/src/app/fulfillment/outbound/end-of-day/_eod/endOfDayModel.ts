@@ -264,8 +264,8 @@ export function todayBar(t: TodayAnswer): TodayBarView {
   return {
     segments: [
       { id: 'shipped', label: 'Shipped', value: d.shipped, tone: 'good', heldReason: 'Nothing due today has shipped yet' },
-      { id: 'labelled', label: 'Labelled', value: d.labelled, tone: 'seq-1', heldReason: 'Nothing due today is labelled, not shipped' },
-      { id: 'inProgress', label: 'In progress', value: d.inProgress, tone: 'seq-3', heldReason: 'Nothing due today is being picked or packed' },
+      { id: 'labelled', label: 'Labelled', value: d.labelled, tone: 'seq-3', heldReason: 'Nothing due today is labelled, not shipped' },
+      { id: 'inProgress', label: 'In progress', value: d.inProgress, tone: 'seq-1', heldReason: 'Nothing due today is being picked or packed' },
       { id: 'noParcel', label: 'Not started', value: d.noParcel, tone: 'neutral', heldReason: 'Every order due today has a parcel' },
     ],
     shipped: d.shipped,
@@ -300,8 +300,10 @@ export interface LaneView {
   parts: Array<{ id: string; label: string; value: number; gap?: boolean; tone?: 'seq-1' }>
   /** The words under the bar. */
   words: string
-  /** The first pickup today (its status, its Cancel), or null: "No pickup booked" + Book. */
+  /** The first pickup today, or null: "No pickup booked" + Book. */
   pickup: TodayPickup | null
+  /** Every pickup today (each its status, a one-time one its Cancel). */
+  pickups: TodayPickup[]
 }
 
 /** One lane per carrier with printed parcels or a pickup today, carriers with parcels first (board order). */
@@ -338,6 +340,7 @@ export function lanes(printed: ReadonlyArray<{ code: string; name: string; count
       parts,
       words: first ? mine.map((p) => p.words).join(' · then ') : 'No pickup booked: book one or take the parcels to the carrier',
       pickup: first,
+      pickups: mine,
     }
   })
 }

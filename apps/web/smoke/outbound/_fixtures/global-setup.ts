@@ -76,7 +76,9 @@ export default async function globalSetup(_config: FullConfig) {
   const base = outboundBaseUrl()
   const seed = ov2Seed()
   if (seed.workspace !== WORKSPACE) throw new Error(`ov2-seed.json is for ${seed.workspace}, not ${WORKSPACE}`)
-  if (seed.counts.orders !== 34) throw new Error(`ov2-seed.json says ${seed.counts.orders} orders, not 34: run stack.sh reseed`)
+  // 34 orders of the screens' seed + the visual pass's hero and history orders (delivered, for the analytics trends).
+  const orders = 34 + (Number(seed.counts.heroOrders) || 0) + (Number(seed.counts.historyOrders) || 0)
+  if (seed.counts.orders !== orders) throw new Error(`ov2-seed.json says ${seed.counts.orders} orders, not ${orders}: run stack.sh reseed`)
   if (seed.counts.connectionsWithCredentials !== 0) throw new Error('A channel connection with credentials is on the stack: refusing to run')
 
   process.env.SMOKE_SEED ??= `${stackDir()}/smoke.json`
