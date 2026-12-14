@@ -188,6 +188,8 @@ main() {
 
   prune "$current"
   record deployed "$current" "$sha"
+  # The next deploy runs this release's own scripts. `install` writes a new file, so the copy running now is untouched.
+  install -m 755 "$BASE/repo/deploy/deploy.sh" "$BASE/repo/deploy/deploy-entry.sh" "$HERE/"
   say "✓ deployed ${sha:0:8} in $(( $(date +%s) - START ))s"
 }
 
