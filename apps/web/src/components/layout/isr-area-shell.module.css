@@ -1,0 +1,17 @@
+/*
+ * ISR v2 (I NEED 373 (6)): Inbound, Stock and Replenishment own their edge-to-edge frame (AppShell `subheaderShell`), as
+ * Outbound does: a page drawn in its area frame (the DS AreaFrame, `[data-area-frame]`) gets the frame's own room.
+ * Until every page of these areas renders the frame (each area's *_FRAMED list), an old page keeps exactly the room
+ * AppShell gave it before (`p-3 md:p-6`, a block wrapper) — the Bulk operations fallback. Remove this rule when every
+ * page of the three areas renders the frame.
+ */
+.area:not(:has(> [data-area-frame])) {
+  display: block;
+  padding: var(--nds-space-12);
+}
+
+@media (min-width: 768px) {
+  .area:not(:has(> [data-area-frame])) {
+    padding: var(--nds-space-24);
+  }
+}
