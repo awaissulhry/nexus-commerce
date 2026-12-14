@@ -114,6 +114,13 @@ describe('AgeBar (board O15aPackHome: how long a picked parcel has waited)', () 
     expect(html).toContain('aria-label="Oldest wait 2 h 10"')
     expect(html).toContain('--fill:100%')
   })
+
+  it('words: the host units replace "2 h 10"; fill and tone stay the bar ones', () => {
+    const html = render(h(AgeBar, { minutes: 3000, oldestMinutes: 3000, prefix: 'Oldest wait ', words: '2 d' }))
+    expect(html).toContain('aria-label="Oldest wait 2 d"')
+    expect(html).toContain('data-tone="soon"')
+    expect(html).toContain('--fill:100%')
+  })
 })
 
 describe('DueCell bar — an age against an hour limit (Shipments Problem, board O20)', () => {
