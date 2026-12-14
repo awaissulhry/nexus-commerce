@@ -3,8 +3,8 @@
 import { useId, useState, type ReactNode } from 'react'
 import { ListFilter } from 'lucide-react'
 import { FilterPanel, FilterField } from './FilterPanel'
-import { FilterChipsRow } from './FilterChips'
-import { chipWindow, type FilterBarSort } from './filterChipsModel'
+import { FilterChipsRow, MoreChip } from './FilterChips'
+import { chipWindow, clearDimension, type FilterBarSort } from './filterChipsModel'
 import { MultiSelect, Combobox, Listbox, Modal } from '../components'
 import { Button, Input, Toggle } from '../primitives'
 
@@ -35,6 +35,10 @@ import { Button, Input, Toggle } from '../primitives'
  * GridToolbar row (no extra row), a `sort` chip at the end and Clear last; a phone (≤ 760 px) keeps the one "Filters (n)"
  * button and the full-screen sheet. A `dateRange` dimension is ONE from–to window (one chip "Created: 1–9 Dec"; two date
  * boxes in the panel, the inline row and the sheet).
+ *
+ * 2026-12-14 (ISR v2, Inbound boards I01–I04, density rule): `layout="chips"` takes `more` — the less used filters folded
+ * behind ONE "More filters" chip that opens them in a dialog (Clear these · Done); pressed with a count while any is set. It
+ * may be HELD with its reason (a lock, opens nothing). On a phone the folded fields join the sheet after the others.
  */
 
 export interface FilterBarOption {
@@ -139,11 +143,22 @@ export type FilterDimension =
  */
 export type FilterBarLayout = 'panel' | 'inline' | 'chips'
 
+/** `layout="chips"`: the filters folded behind one "More filters" chip. */
+export interface FilterBarMore {
+  dimensions: FilterDimension[]
+  /** The chip's and the dialog's name. Default "More filters". */
+  label?: string
+  /** HELD: why these cannot filter yet ("Coming later: …"). The chip shows a lock and opens nothing. */
+  heldReason?: string | null
+}
+
 export interface FilterBarProps {
   /** `panel` (default, unchanged), `inline` or `chips` (place it inside a `GridToolbar`) — see `FilterBarLayout`. */
   layout?: FilterBarLayout
   /** `chips` only: the Sort chip at the end of the row ("Sort: Ship by ↑"); in the phone sheet a "Sort" field. */
   sort?: FilterBarSort
+  /** `chips` only: the less used filters behind one "More filters" chip (see `FilterBarMore`). */
+  more?: FilterBarMore
   /** Panel title (default "Filters"). */
   title?: ReactNode
   /** Declarative filter dimensions, rendered in order across the 6-col grid. */
@@ -419,27 +434,43 @@ function InlineFilterBar({ dimensions, presets, onClear, activeCount }: FilterBa
  * `layout="chips"`: the chips row for a GridToolbar (desktop) and, at ≤ 760 px, one "Filters (n)" button that opens the
  * fields in the DS full-screen sheet (the inline bar's phone form). Both are drawn; the stylesheet shows one.
  */
-function ChipsFilterBar({ dimensions, sort, onClear, activeCount }: FilterBarProps) {
+function ChipsFilterBar({ dimensions, sort, more, onClear, activeCount }: FilterBarProps) {
   const [sheet, setSheet] = useState(false)
-  const on = filtersOn(dimensions)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const folded = more && !more.heldReason ? more.dimensions : []
+  const on = filtersOn(dimensions) + filtersOn(folded)
   const held = (activeCount ?? on) === 0 ? 'No filter is set' : null
+  const moreLabel = more?.label ?? 'More filters'
+  const moreHeld = filtersOn(folded) === 0 ? 'No filter is set' : null
   const sortField: FilterDimension | null = sort
     ? { key: '__sort', label: sort.label ?? 'Sort', kind: 'listbox', options: sort.options, value: sort.value, onChange: sort.onChange }
     : null
+  const sheetField = (d: FilterDimension) => (sheetUsesChips(d) ? <SheetChipsField key={d.key} d={d} /> : <DimensionField key={d.key} d={d} />)
   return (
     <>
       <FilterChipsRow dimensions={dimensions} sort={sort} onClear={onClear} activeCount={activeCount}
-        renderControl={(d, labelId) => <DimensionControl d={d} labelId={labelId} />} />
+        renderControl={(d, labelId) => <DimensionControl d={d} labelId={labelId} />}
+        extra={more && <MoreChip dimensions={more.dimensions} label={moreLabel} heldReason={more.heldReason} open={moreOpen} onOpen={() => setMoreOpen(true)} />} />
       <span className="nds-fbar-chips-phone">
         <Button size="sm" touch onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}>
           <ListFilter size={14} aria-hidden /> {filtersButtonWords(on)}
         </Button>
       </span>
+      {folded.length > 0 && (
+        <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title={moreLabel} size="detail"
+          footer={<><Button className="nds-fbar-clear" onClick={() => folded.forEach(clearDimension)} heldReason={moreHeld}>Clear these</Button><span className="grow" /><Button variant="primary" onClick={() => setMoreOpen(false)}>Done</Button></>}>
+          <div className="nds-fbar-sheet-fields">{folded.map((d) => <DimensionField key={d.key} d={d} />)}</div>
+        </Modal>
+      )}
       <Modal open={sheet} onClose={() => setSheet(false)} title="Filters" size="detail"
         footer={<>{onClear && <Button className="nds-fbar-clear" onClick={onClear} heldReason={held}>Clear</Button>}<span className="grow" /><Button variant="primary" onClick={() => setSheet(false)}>Done</Button></>}>
         <div className="nds-fbar-sheet-fields">
-          {dimensions.map((d) => (sheetUsesChips(d) ? <SheetChipsField key={d.key} d={d} /> : <DimensionField key={d.key} d={d} />))}
-          {sortField && (sheetUsesChips(sortField) ? <SheetChipsField d={sortField} /> : <DimensionField d={sortField} />)}
+          {dimensions.map(sheetField)}
+          {folded.map(sheetField)}
+          {more?.heldReason && (
+            <FilterField label={moreLabel}><Button size="sm" touch heldReason={more.heldReason}>{moreLabel}</Button></FilterField>
+          )}
+          {sortField && sheetField(sortField)}
         </div>
       </Modal>
     </>
