@@ -338,7 +338,7 @@ function SuggestionsPage() {
   const metrics = tileList.map(t => {
     const f = tileFilter[t.id]
     if (f) return { label: t.label, value: t.value, hint: t.hint, active: state.filter === f, onClick: () => setState(q => ({ ...q, filter: q.filter === f ? null : f, page: 1 })) }
-    if (t.id === 'lost') return { label: t.label, value: t.value, hint: t.hint, href: '/fulfillment/stock/stockouts' }
+    if (t.id === 'lost') return { label: t.label, value: t.value, hint: t.hint, href: '/fulfillment/stock/insights' }
     return { label: t.label, value: t.value, hint: t.hint }
   })
   const tiers = tierCounts(beforeUrgency)

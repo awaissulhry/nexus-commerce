@@ -14,7 +14,8 @@ const { FULFILLMENT_MOVES, fulfillmentRedirects } = require('./moves.cjs') as {
 
 const APP = join(__dirname, '..', '..')
 const WEB = join(APP, '..', '..')
-const folder = (address: string) => join(APP, ...address.split('?')[0].split('/').filter(Boolean))
+// A `:param` segment (a detail page's move, ST-18a) is the route folder `[param]`.
+const folder = (address: string) => join(APP, ...address.split('?')[0].split('/').filter(Boolean).map((seg) => (seg.startsWith(':') ? `[${seg.slice(1)}]` : seg)))
 
 interface NextRedirect { source: string; destination: string; permanent?: boolean }
 async function configRedirects(workspaces: boolean): Promise<NextRedirect[]> {

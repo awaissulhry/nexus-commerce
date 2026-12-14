@@ -28,7 +28,7 @@ import {
 } from './slowMoversModel'
 
 export const SLOW_MOVES_LATER = 'Moves later: the slow-movers list to Stock › Analytics, markdowns to Pricing. Kept here until they do.'
-const ANALYTICS_HREF = '/fulfillment/stock/analytics'
+const ANALYTICS_HREF = '/fulfillment/stock/valuation'
 
 function serverWords(body: unknown, status: number): string {
   const e = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined
