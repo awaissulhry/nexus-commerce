@@ -110,6 +110,7 @@ describe('planViews — ov2 B4: costs, hold end, FNSKU and photo', () => {
       id: 'S1', planRowId: 'P', amazonShipmentId: 'sh1', shipmentId: 'FBA15X', destinationFC: 'MXP5', status: 'WORKING', boxes: [],
       transport: { transportationOptionId: 't1', carrierName: 'UPS', carrierCode: 'UPSN', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', deliveryWindow: null, quote: eur(17.5) },
       tracking: null, shippedAt: null, shippedBy: null, createdAt: NOW, items: [],
+      amazonStatus: null, amazonStatusAt: null, receivedSyncedAt: null, amazonShippedSeenAt: null,
     }] as never)
     db.stockReservation.findMany.mockResolvedValue([
       { id: 'r1', expiresAt: new Date('2027-01-20T10:00:00Z') }, { id: 'r2', expiresAt: new Date('2027-01-10T10:00:00Z') },

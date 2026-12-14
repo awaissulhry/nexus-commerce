@@ -5,7 +5,7 @@
 #
 #   stack.sh up                         start (or create) the Postgres and Redis containers
 #   stack.sh db [--scenario picking]    create + bootstrap both databases, smoke owner, Outbound seed (first time / after reset)
-#   stack.sh reseed [--scenario …]      the Outbound seed again (no restart): run it before every board comparison
+#   stack.sh reseed [--scenario …]      the Outbound seed + the FBA seed (seed-fba.mts) again (no restart): before every board comparison
 #                                       (waits while another worktree's `stack.sh e2e` runs; see E2E LOCK below)
 #   stack.sh e2e <playwright args…>     `npx playwright test <args>` from this tree's apps/web, holding the E2E LOCK
 #                                       e.g. OUTBOUND_BASE_URL=http://localhost:3201 stack.sh e2e -c smoke/outbound.config.ts smoke/outbound/pick.spec.ts
@@ -61,7 +61,8 @@ cmd_up() {
 
 seed() {
   ( cd $SEED_TREE && $CLEAN_ENV npx tsx scripts/ov2/seed-outbound.mts --url $ADMIN --fixtures $FIXTURES \
-      --enc-key-file $S/enc.key --out $S/ov2-seed.json $(scenario_args "$@") )
+      --enc-key-file $S/enc.key --out $S/ov2-seed.json $(scenario_args "$@") \
+    && $CLEAN_ENV npx tsx scripts/ov2/seed-fba.mts --url $ADMIN --out $S/ov2-seed.json )
 }
 
 cmd_db() {
@@ -201,7 +202,8 @@ cmd_prove() {
   local p5; p5=$(psql_admin -c "SELECT (SELECT count(*) FROM \"Order\" WHERE id LIKE 'ov2\\_%') || ' / ' ||
     (SELECT count(*) FROM \"ChannelConnection\" WHERE COALESCE(\"accessToken\",\"refreshToken\",\"ebayAccessToken\",\"ebayRefreshToken\",\"credentialsEnc\") IS NOT NULL) || ' / ' ||
     (SELECT count(*) FROM \"Product\" WHERE id LIKE 'ov2\\_%')")
-  print "P5 orders ov2 / connections with credentials / products ov2: $p5 (expected 34 / 0 / 49)"; [[ "$p5" == "34 / 0 / 49" ]] || ok=0
+  local orders_expected; orders_expected=$(node -p "require('$S/ov2-seed.json').counts.orders ?? 34")   # 34 fixture + hero + history orders
+  print "P5 orders ov2 / connections with credentials / products ov2: $p5 (expected $orders_expected / 0 / 49)"; [[ "$p5" == "$orders_expected / 0 / 49" ]] || ok=0
   # P6 — the browser: nonce, tab counts, upload counts, orders, no request leaves the Mac
   print "P6 browser on $base:"
   if ( cd $SEED_TREE && $CLEAN_ENV node scripts/ov2/prove-local.mjs --base $base --seed $S/smoke.json --ov2 $S/ov2-seed.json ); then :; else ok=0; fi
