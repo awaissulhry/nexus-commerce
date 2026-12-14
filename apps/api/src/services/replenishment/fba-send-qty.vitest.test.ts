@@ -11,13 +11,14 @@ vi.mock('../../db.js', () => ({ default: {} }))
 
 import { FBA_SEND_DEFAULTS } from '@nexus/shared/fba-send-qty'
 import { computeFbaSendQty, FbaSendQtyError, type FbaSendQtyDeps } from './fba-send-qty.service.js'
+import type { SendDemandFacts } from '../fba-automation/send-demand.service.js'
 
 const NOW = new Date('2026-12-10T10:00:00Z')
 const DE = 'A1PA6795UKMFR9'
 const IT = 'APJ6JRA9NG5V4'
 
 type CronRunRow = { startedAt: Date; finishedAt: Date | null; status: string; outputSummary: string | null; errorMessage: string | null }
-type Over = { cronRun?: CronRunRow | null; brand?: Record<string, unknown> | null; listings?: Array<{ productId: string; marketplace: string; fulfillmentMethod: string | null }>; fbaPools?: Array<{ id: string; code: string; servesMarketplaces: string[] }> }
+type Over = { cronRun?: CronRunRow | null; brand?: Record<string, unknown> | null; listings?: Array<{ productId: string; marketplace: string; fulfillmentMethod: string | null }>; fbaPools?: Array<{ id: string; code: string; servesMarketplaces: string[] }>; demandFacts?: SendDemandFacts }
 
 function setup(over: Over = {}) {
   const writes: string[] = []
@@ -74,6 +75,8 @@ function setup(over: Over = {}) {
     sealedByLevel: vi.fn(async () => new Map([['lvl-vest', [{ unitsPerCase: 10, cases: 5 }]], ['lvl-helm', []]])),
     loadLatestRowsForCohort: vi.fn(async () => new Map([[`AIREON-VEST-YEL-L:${DE}`, { sku: 'AIREON-VEST-YEL-L', marketplace: DE, recommendedReplenishmentQty: 60, daysOfSupply: 20, asOf: new Date('2026-12-08T00:00:00Z') }]])),
     defaultStockLocation: vi.fn(async () => ({ id: 'loc-it', code: 'IT-MAIN' })),
+    // FB-8: no forecast, no OOS days, no FBA/FBM split, no season → the basis is the flat average (AVG), as before.
+    readSendDemandFacts: vi.fn(async () => over.demandFacts ?? { forecast: new Map(), oosDays: new Map(), split: new Map(), season: new Map() }),
   }
   return { db, deps: deps as unknown as FbaSendQtyDeps, writes, groupBy, rawDeps: deps }
 }
@@ -214,5 +217,45 @@ describe('computeFbaSendQty — fbaSync, the latest Amazon FBA stock read', () =
     const { db, deps } = setup()
     const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
     expect(answer.fbaSync).toEqual({ lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null })
+  })
+
+  it('FB-8: every row carries a basis; with no forecast it is the flat average and the numbers do not move', async () => {
+    const { db, deps, rawDeps } = setup()
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', market: 'DE', now: NOW }, db as never, deps)
+    const vest = answer.rows.find((r) => r.sku === 'AIREON-VEST-YEL-L')!
+    expect(vest.basis).toMatchObject({ method: 'AVG', forecastState: 'NONE', forecastAt: null, windowDays: 30, oosDaysCorrected: 0, fbaShare: 1, coverTargetDays: 51 })
+    expect(vest.basis.dailyDemand).toBeCloseTo(5.4, 6)
+    expect(vest.basis.words).toBe('5.4 a day on Amazon over the last 30 d · for 51 d (no forecast yet)')
+    expect(vest.steps[0]).toBe(`Speed = 5.40 a day: ${vest.basis.words}`)
+    // One batched read for every SKU, scoped to the pool and the speed window.
+    expect(rawDeps.readSendDemandFacts).toHaveBeenCalledTimes(1)
+    const [scope] = rawDeps.readSendDemandFacts.mock.calls[0] as unknown as [{ products: unknown[]; poolLocationId: string; poolMarkets: string[]; windowDays: number; coverTargetDays: number; since: Date }]
+    expect(scope.products).toHaveLength(2)
+    expect(scope).toMatchObject({ poolLocationId: 'loc-fba', poolMarkets: ['IT', 'DE', 'FR', 'ES', 'NL'], windowDays: 30, coverTargetDays: 51 })
+    expect(scope.since.toISOString()).toBe('2026-11-10T10:00:00.000Z')
+  })
+
+  it('FB-8: a fresh forecast, OOS days and the FBA share size the send; the basis says so', async () => {
+    const at = new Date('2026-12-10T02:00:00Z')
+    const { db, deps } = setup({
+      demandFacts: {
+        // vest: fresh forecast for IT and DE (the two selling markets): 153 units over 51 d = 3 a day.
+        forecast: new Map([['AIREON-VEST-YEL-L', new Map([['IT', { units: 102, daysCovered: 51, generatedAt: at }], ['DE', { units: 51, daysCovered: 51, generatedAt: at }]])]]),
+        oosDays: new Map([['p-helm', 3]]),
+        // IT: 50 of its 100 Amazon units were FBM order lines → IT 2 a day × 0.5 + DE 1 a day × 1 = 2 a day FBA.
+        split: new Map([['AIREON-VEST-YEL-L', new Map([['IT', { fba: 0, fbm: 50 }]])]]),
+        season: new Map(),
+      },
+    })
+    const answer = await computeFbaSendQty({ from: 'IT-MAIN', market: 'IT', now: NOW }, db as never, deps)
+    const vest = answer.rows.find((r) => r.sku === 'AIREON-VEST-YEL-L')!
+    expect(vest.basis).toMatchObject({ method: 'FORECAST', forecastState: 'FRESH', forecastAt: at.toISOString(), dailyDemand: 3, fbaDailyDemand: 2, fbaShareFrom: 'ORDERS' })
+    expect(vest.speed).toBe(2)
+    expect(vest.fbaCover).toBe(Math.floor((124 + 24) / 2))
+    expect(vest.need).toBe(Math.max(0, 2 * 51 - 124 - 24 - 17))
+    // helm: 81 units, 3 OOS days → 81 / 27 = 3 a day (was 2.7).
+    const helm = answer.rows.find((r) => r.sku === 'XAVIA-HLM-WHT-S')!
+    expect(helm.basis).toMatchObject({ method: 'AVG', oosDaysCorrected: 3, dailyDemand: 3 })
+    expect(helm.fbaCover).toBe(Math.floor(101 / 3))
   })
 })

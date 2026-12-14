@@ -28,7 +28,7 @@ import { lockProductStock } from '../stock-lock.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { auditLogService, type AuditWriteInput } from '../audit-log.service.js'
 import {
-  CASE_COPY, caseCountProblem, casesAfterMove, countsFor, isCaseOwner, isCaseSize, ownersProblem, sealedCases, sizesProblem, withCounts,
+  CASE_COPY, MAX_CASE_SIZES, caseCountProblem, casesAfterMove, countsFor, isCaseOwner, isCaseSize, ownersProblem, sealedCases, sizesProblem, withCounts,
   type CaseChange, type CaseCount, type CaseOwner, type CaseOwnerValues, type CaseProblemCode, type CaseSizeValues,
 } from '@nexus/shared/stock-cases'
 import type { AdjustReason } from './location-adjust.service.js'
@@ -322,7 +322,7 @@ export async function setCasePacks(a: SetCasePacksInput): Promise<CasePackResult
       before: CasePackState
       after: CasePackState
       removeIds: string[]
-      update: Array<{ id: string; values: CaseSizeValues }>
+      update: Array<{ id: string; values: CaseSizeValues; weightChanged: boolean }>
       create: CaseSizeValues[]
       ownersChanged: boolean
       opened: SealedCasesDetail[]
@@ -346,7 +346,7 @@ export async function setCasePacks(a: SetCasePacksInput): Promise<CasePackResult
       const removed = own.filter((row) => !keptUnits.has(row.unitsPerCase))
       const update = own.flatMap((row) => {
         const next = after.sizes.find((v) => v.unitsPerCase === row.unitsPerCase)
-        return next && !sameSize(sizeValuesOf(row), next) ? [{ id: row.id, values: next }] : []
+        return next && !sameSize(sizeValuesOf(row), next) ? [{ id: row.id, values: next, weightChanged: sizeValuesOf(row).caseWeightKg !== next.caseWeightKg }] : []
       })
       const create = after.sizes.filter((v) => !own.some((row) => row.unitsPerCase === v.unitsPerCase))
       // What a removed size holds now, as a reader shows it (every size of the level clamped by its units).
@@ -379,7 +379,9 @@ export async function setCasePacks(a: SetCasePacksInput): Promise<CasePackResult
     if (removeIds.length > 0) await tx.productCaseSize.deleteMany({ where: { id: { in: removeIds } } })
     for (const plan of plans) {
       for (const change of plan.update) {
-        await tx.productCaseSize.update({ where: { id: change.id }, data: { ...change.values, updatedBy: a.actor } })
+        // FB-9: a new case weight is no longer the weighed one (WEIGHT_UNVERIFIED until a real case is weighed again).
+        const unverified = change.weightChanged ? { weightVerifiedAt: null, weightVerifiedBy: null } : {}
+        await tx.productCaseSize.update({ where: { id: change.id }, data: { ...change.values, ...unverified, updatedBy: a.actor } })
       }
       if (plan.create.length > 0) {
         await tx.productCaseSize.createMany({ data: plan.create.map((values) => ({ productId: plan.productId, ...values, updatedBy: a.actor })) })
@@ -497,4 +499,111 @@ export async function sealedByLevel(db: CaseReadDb, levels: ReadonlyArray<{ id: 
     out.set(level.id, sealedCases(countsFor(units, stored), level.quantity))
   }
   return out
+}
+
+/* ── FBA v3 FB-9 — case-pack templates ──────────────────────────────────────────────────────────── */
+
+/** A template write that could not be made; `code` maps to the route's status (NOT_FOUND 404, the rest 400). */
+export type CaseTemplateRefusal = { ok: false; code: 'NOT_FOUND' | 'INVALID_TEMPLATE' | 'TOO_MANY_SIZES' | 'NO_TEMPLATE'; error: string }
+
+export interface SetCaseTemplateInput {
+  productId: string
+  unitsPerCase: number
+  lengthCm: number
+  widthCm: number
+  heightCm: number
+  weightKg: number
+  /** The SKU it was copied from ("Copied from … · check it"); absent / null = saved by hand. */
+  copiedFromProductId?: string | null
+  actor: string
+  userId?: string | null
+}
+
+/**
+ * Save a SKU's FBA case-pack template (F51 "Edit a case template"): the case size with these units per case becomes the
+ * template (made when the SKU has no such size; its size and weight set), every other size of the SKU stops being it.
+ * All four values are required (a template the builder can use). A new weight clears the weighed mark. The same save
+ * again is a noop. Locks the product (sealed counts of the size are kept: units per case never change here).
+ * Audit (ProductCaseSize, before/after) after the commit; publishes inventory.cases_changed (reason case-pack).
+ */
+export async function setCaseTemplate(a: SetCaseTemplateInput): Promise<{ ok: true; noop: boolean; caseSizeId: string } | CaseTemplateRefusal> {
+  const values = normalisedSize({ unitsPerCase: a.unitsPerCase, caseLengthCm: a.lengthCm, caseWidthCm: a.widthCm, caseHeightCm: a.heightCm, caseWeightKg: a.weightKg })
+  const invalid = [values.caseLengthCm, values.caseWidthCm, values.caseHeightCm, values.caseWeightKg].some((v) => v === null || !Number.isFinite(v))
+    ? 'A template needs units per case, length, width, height and weight'
+    : sizesProblem([values])
+  if (invalid) return { ok: false, code: 'INVALID_TEMPLATE', error: invalid }
+  let audit: AuditWriteInput | null = null
+  const answer = await prisma.$transaction(async (tx): Promise<{ ok: true; noop: boolean; caseSizeId: string } | CaseTemplateRefusal> => {
+    await lockProductStock(tx, [a.productId])
+    const product = await tx.product.findFirst({ where: { id: a.productId }, select: { id: true } })
+    if (!product) return { ok: false, code: 'NOT_FOUND', error: 'Product not found' }
+    let copiedFrom: string | null = null
+    if (a.copiedFromProductId) {
+      const source = await tx.product.findFirst({ where: { id: a.copiedFromProductId }, select: { sku: true } })
+      if (!source) return { ok: false, code: 'NOT_FOUND', error: 'The product to copy from was not found' }
+      copiedFrom = source.sku
+    }
+    const own = await tx.productCaseSize.findMany({ where: { productId: a.productId }, select: { ...SIZE_SELECT, fbaTemplate: true, templateCopiedFrom: true } })
+    const same = own.find((row) => row.unitsPerCase === values.unitsPerCase)
+    const others = own.filter((row) => row.id !== same?.id && row.fbaTemplate)
+    if (same && same.fbaTemplate && sameSize(sizeValuesOf(same), values) && same.templateCopiedFrom === copiedFrom && others.length === 0) {
+      return { ok: true, noop: true, caseSizeId: same.id }
+    }
+    if (!same && own.length >= MAX_CASE_SIZES) return { ok: false, code: 'TOO_MANY_SIZES', error: CASE_COPY.tooManySizes }
+    const template = { fbaTemplate: true, templateSavedAt: new Date(), templateCopiedFrom: copiedFrom, updatedBy: a.actor }
+    let caseSizeId: string
+    if (same) {
+      const unverified = sizeValuesOf(same).caseWeightKg !== values.caseWeightKg ? { weightVerifiedAt: null, weightVerifiedBy: null } : {}
+      await tx.productCaseSize.update({ where: { id: same.id }, data: { ...values, ...template, ...unverified } })
+      caseSizeId = same.id
+    } else {
+      caseSizeId = (await tx.productCaseSize.create({ data: { productId: a.productId, ...values, ...template }, select: { id: true } })).id
+    }
+    if (others.length) {
+      await tx.productCaseSize.updateMany({ where: { id: { in: others.map((row) => row.id) } }, data: { fbaTemplate: false, updatedBy: a.actor } })
+    }
+    const sizes = [...new Set([...own.map((row) => row.unitsPerCase), values.unitsPerCase])].sort((x, y) => y - x)
+    await publishEvent(tx, 'inventory.cases_changed', { productId: a.productId, locationId: null, counts: [], sizes, reason: 'case-pack' })
+    audit = {
+      userId: a.userId ?? null, entityType: 'ProductCaseSize', entityId: caseSizeId, action: same ? 'update' : 'create',
+      before: same ? { ...sizeValuesOf(same), fbaTemplate: same.fbaTemplate } : null,
+      after: { ...values, fbaTemplate: true, templateCopiedFrom: copiedFrom },
+      metadata: { actor: a.actor, productId: a.productId, reason: 'fba-case-template', ...(others.length ? { replacedTemplates: others.map((row) => row.unitsPerCase) } : {}) },
+    }
+    return { ok: true, noop: false, caseSizeId }
+  }, { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 30_000 })
+  if (audit) await auditLogService.writeMany([audit])
+  return answer
+}
+
+/**
+ * "Weigh one real case" (F51 → F52): the weighed kg becomes the template's case weight and the weight is marked weighed
+ * (by whom, when). The SKU must have a template (NO_TEMPLATE otherwise). Locks the product.
+ */
+export async function verifyCaseWeight(a: { productId: string; weightKg: number; actor: string; userId?: string | null }): Promise<{ ok: true; caseSizeId: string; weightKg: number; weightVerifiedAt: string } | CaseTemplateRefusal> {
+  const kg = round(a.weightKg, 2)
+  const problem = kg === null || !Number.isFinite(kg) ? 'Case weight must be more than 0 and at most 1000 kg'
+    : sizesProblem([{ unitsPerCase: 1, caseLengthCm: null, caseWidthCm: null, caseHeightCm: null, caseWeightKg: kg }])
+  if (problem) return { ok: false, code: 'INVALID_TEMPLATE', error: problem }
+  let audit: AuditWriteInput | null = null
+  const answer = await prisma.$transaction(async (tx): Promise<{ ok: true; caseSizeId: string; weightKg: number; weightVerifiedAt: string } | CaseTemplateRefusal> => {
+    await lockProductStock(tx, [a.productId])
+    const product = await tx.product.findFirst({ where: { id: a.productId }, select: { id: true } })
+    if (!product) return { ok: false, code: 'NOT_FOUND', error: 'Product not found' }
+    const template = await tx.productCaseSize.findFirst({ where: { productId: a.productId, fbaTemplate: true }, select: { id: true, caseWeightKg: true, unitsPerCase: true } })
+    if (!template) return { ok: false, code: 'NO_TEMPLATE', error: 'This SKU has no case-pack template: save one first' }
+    const at = new Date()
+    await tx.productCaseSize.update({ where: { id: template.id }, data: { caseWeightKg: kg!, weightVerifiedAt: at, weightVerifiedBy: a.actor, updatedBy: a.actor } })
+    const sizes = (await tx.productCaseSize.findMany({ where: { productId: a.productId }, select: { unitsPerCase: true } })).map((row) => row.unitsPerCase).sort((x, y) => y - x)
+    await publishEvent(tx, 'inventory.cases_changed', { productId: a.productId, locationId: null, counts: [], sizes, reason: 'case-pack' })
+    audit = {
+      userId: a.userId ?? null, entityType: 'ProductCaseSize', entityId: template.id, action: 'update',
+      before: { caseWeightKg: template.caseWeightKg === null ? null : Number(template.caseWeightKg) },
+      after: { caseWeightKg: kg, weightVerifiedAt: at.toISOString() },
+      metadata: { actor: a.actor, productId: a.productId, reason: 'fba-case-weighed' },
+    }
+    return { ok: true, caseSizeId: template.id, weightKg: kg!, weightVerifiedAt: at.toISOString() }
+  }, { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 30_000 })
+  if (audit) await auditLogService.writeMany([audit])
+  return answer
 }

@@ -37,6 +37,7 @@ import { applyStockMovement } from './stock-movement.service.js'
 import { logger } from '../utils/logger.js'
 import { amazonAccountIdFor, productByOwnSku } from './listings/reported-sku.js'
 import { FBA_ALL_CENTRES } from './fba-pan-eu.service.js'
+import { recheckSupply } from './supply/supply-change.service.js'
 
 const FBA_LOCATION_CODE = 'AMAZON-EU-FBA'
 const INBOUND = 'INBOUND'
@@ -333,6 +334,8 @@ export class AmazonInventoryService {
 
     // Pass 3 — Step 4: Amazon's inbound numbers, apart from the FBA number above (which a `delta === 0` row skips).
     await this.applyInbound(rows, matched, summary, options)
+    // FBA v3 FB-4 — supply.status_changed for every matched SKU (debounced; never throws).
+    recheckSupply(matched.map((m) => m.productId), 'amazon_inventory')
   }
 
   /**
