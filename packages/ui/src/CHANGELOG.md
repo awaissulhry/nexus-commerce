@@ -18,6 +18,12 @@
   in dry run or off); the words inside say it too. Outbound visual pass, Tracking channel cards (board O23).
 - **`StageBar` `percent={false}`** (share): a counts-only legend, no "17 %" per chip (Tracking channel cards). Default
   unchanged.
+## `StageBar` meter `gap` parts + `bare` axis — 2026-12-14
+
+- **Meter segment `gap: true`**: track before the next part, left out of the words — a window's place in a day (End of
+  day pickup lanes, 08:00–20:00, board O34). A marker with empty words draws no marks row (a plain "now" tick).
+- **Meter `bare`**: only the markers' words, no bar and no words, `aria-hidden` — one shared time axis under a list of
+  lanes.
 
 ## Outbound pipeline strip in the band — 2026-12-14
 
