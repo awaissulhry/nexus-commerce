@@ -145,7 +145,8 @@ describe('the inventory editor and the single cell: the on-hand the person saw',
     expect(out.body).toEqual({
       ok: false,
       results: [{
-        productId: ids.editor, locationId: ids.main, ok: false, code: 'STALE_ON_HAND', current: 9,
+        // ISR v2 SK-1d — a refused row also carries `reserved` now beside `current`.
+        productId: ids.editor, locationId: ids.main, ok: false, code: 'STALE_ON_HAND', current: 9, reserved: 0,
         error: 'On hand changed from 10 to 9 while you were editing (a sale, a return or another person). Nothing was saved: check the new number and save again.',
       }],
     })

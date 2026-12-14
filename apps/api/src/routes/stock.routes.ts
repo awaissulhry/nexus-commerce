@@ -7,7 +7,8 @@ import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.se
 import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge } from '../services/stock/stock-movement-query.service.js'
 import { LocationAdjustmentError } from '../services/location-adjustment.js'
 import { listStockLocations, listStockReservations, listStockRows, listStockTransfers, readProductStock } from '../services/stock/stock-read.service.js'
-import { adjustOneLocation, adjustReasonOf, NoLocationError, pauseOwnStock, PauseTooLargeError } from '../services/stock/location-adjust.service.js'
+import { adjustOneLocation, adjustReasonOf, changeLevelChecked, isAllowedAdjustReason, levelNow, NoLocationError, pauseOwnStock, PauseTooLargeError } from '../services/stock/location-adjust.service.js'
+import { BulkMoveDestinationError, bulkMoveStock } from '../services/stock/bulk-transfer.service.js'
 import { CaseCountError } from '../services/stock/stock-cases.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 import { placeHold, PooledHoldRefusal, releaseHold } from '../services/stock/stock-hold.service.js'
@@ -2297,6 +2298,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         change?: number
         notes?: string
         reason?: string
+        /** SK-1c — the on-hand the person saw at this level; sent → a moved number answers 409 STALE_ON_HAND. */
+        expected?: number
         reorderThreshold?: number | null
       }
 
@@ -2344,17 +2347,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         })
       }
 
-      const movement = await applyStockMovement({
-        productId: sl.productId,
-        variationId: sl.variationId ?? undefined,
-        locationId: sl.locationId,
-        change,
-        reason: (body.reason as any) ?? 'MANUAL_ADJUSTMENT',
-        notes: body.notes,
-        actor: 'manual-adjust',
-      })
+      // ISR v2 SK-1c — only the reasons a person chooses (G1: a channel reason like SYNC_RECONCILIATION could write a
+      // Shopify level through this door). Omitted = MANUAL_ADJUSTMENT, as before.
+      const reason = body.reason === undefined || body.reason === null ? 'MANUAL_ADJUSTMENT' : body.reason
+      if (!isAllowedAdjustReason(reason)) {
+        return reply.code(400).send({ error: `Reason ${String(reason)} is not one a person can choose here.`, code: 'REASON_NOT_ALLOWED' })
+      }
+      const base = { productId: sl.productId, variationId: sl.variationId ?? undefined, locationId: sl.locationId, change, reason, notes: body.notes, actor: 'manual-adjust' }
+      // SK-1c — with `expected` (the on-hand the person saw) the change is checked inside the stock lock (409 STALE_ON_HAND).
+      const movement = body.expected === undefined
+        ? await applyStockMovement(base)
+        : await changeLevelChecked({ ...base, expected: Number(body.expected) })
       return { ok: true, movement }
     } catch (error: any) {
+      if (error instanceof LocationAdjustmentError) return reply.code(error.code === 'STALE_ON_HAND' ? 409 : 400).send(refusalOf(error))
+      if (error instanceof ProtectedLocationError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/:id] adjust failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
@@ -2424,12 +2431,15 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(raw), reason, notes, actor: 'products-next-inventory-editor' })
         results.push({ productId, locationId, ok: true, noop: r.noop, quantity: r.quantity, reserved: r.reserved, available: r.available, ...(r.cases === undefined ? {} : { cases: r.cases }) })
       } catch (error: any) {
+        // ISR v2 SK-1d — every refused row carries the numbers it holds NOW (`current` on hand, `reserved`), so the
+        // result window can say "it is 0 now" and offer the fix; a stale row's own `current` wins.
+        const now = await levelNow(productId, locationId).catch(() => null)
         if (error instanceof NoLocationError || error instanceof LocationAdjustmentError || error instanceof CaseCountError) {
-          results.push({ productId, locationId, ok: false, ...refusalOf(error) })
+          results.push({ productId, locationId, ok: false, ...(now ?? {}), ...refusalOf(error) })
           continue
         }
         fastify.log.error({ err: error, productId, locationId }, '[stock/adjust-locations] change failed')
-        results.push({ productId, locationId, ok: false, error: error?.message ?? String(error), code: 'FAILED' })
+        results.push({ productId, locationId, ok: false, ...(now ?? {}), error: error?.message ?? String(error), code: 'FAILED' })
       }
     }
     return { ok: results.every((r) => r.ok), results }
@@ -2455,89 +2465,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── POST /api/stock/bulk-transfer ───────────────────────────────
-  // S.21 — move N units from each (productId × fromLocationId) row
-  // to a single destination. Body shape:
-  //   { toLocationId, items: [{ productId, fromLocationId, quantity }] }
-  // Each item runs through transferStock; results are aggregated so
-  // the operator sees per-row success/failure. Idempotency is left to
-  // transferStock (each transfer creates fresh OUT/IN audit rows).
+  // S.21 — move units from each (productId × fromLocationId) row to ONE destination:
+  //   { toLocationId, items: [{ productId, fromLocationId, quantity, notes? }] }
+  // ISR v2 SK-1b (services/stock/bulk-transfer.service.ts): the destination must be our own warehouse (Amazon FBA and
+  // Shopify refused for the whole request); each row moves at most what is FREE (on hand − reserved), checked in its
+  // own transaction; the answer names every row (saved / notSaved with the code and `free` / skipped) and keeps the old
+  // keys. One press = one run (Idempotency-Key, lib/command-idempotency.ts).
   fastify.post('/stock/bulk-transfer', async (request, reply) => {
     try {
-      const body = (request.body ?? {}) as {
-        toLocationId?: string
-        items?: Array<{
-          productId: string
-          fromLocationId: string
-          quantity: number
-          notes?: string
-        }>
-      }
-      if (!body.toLocationId || !Array.isArray(body.items) || body.items.length === 0) {
+      const body = (request.body ?? {}) as { toLocationId?: unknown; items?: unknown }
+      if (typeof body.toLocationId !== 'string' || !body.toLocationId || !Array.isArray(body.items) || body.items.length === 0) {
         return reply.code(400).send({ error: 'toLocationId and items[] required' })
       }
-
-      // Look up source-location types in one go so we can refuse
-      // outbound transfers FROM an FBA location (Amazon owns that
-      // stock). Transferring INTO an FBA location stays allowed —
-      // that's the canonical "ship to FBA" flow.
-      const fromLocationIds = [...new Set(body.items.map((it) => it.fromLocationId).filter(Boolean))]
-      const fromLocationTypes = new Map<string, string>()
-      if (fromLocationIds.length > 0) {
-        const rows = await prisma.stockLocation.findMany({
-          where: { id: { in: fromLocationIds } },
-          select: { id: true, type: true },
-        })
-        for (const r of rows) fromLocationTypes.set(r.id, r.type)
-      }
-
-      let succeeded = 0
-      let failed = 0
-      const errors: Array<{ productId: string; fromLocationId: string; error: string }> = []
-      // W2-5 — each item is its own move (its own transaction, as before), so each writes its own RECEIVED transfer.
-      const transfers: Array<{ productId: string; fromLocationId: string; transferId: string }> = []
-      for (const it of body.items) {
-        const qty = Number(it.quantity)
-        if (!it.productId || !it.fromLocationId || !Number.isFinite(qty) || qty <= 0) {
-          failed++
-          errors.push({ productId: it.productId, fromLocationId: it.fromLocationId, error: 'invalid item' })
-          continue
-        }
-        if (it.fromLocationId === body.toLocationId) {
-          failed++
-          errors.push({ productId: it.productId, fromLocationId: it.fromLocationId, error: 'from === to' })
-          continue
-        }
-        if (fromLocationTypes.get(it.fromLocationId) === 'AMAZON_FBA') {
-          failed++
-          errors.push({
-            productId: it.productId,
-            fromLocationId: it.fromLocationId,
-            error: 'FBA stock cannot be transferred out — use an Amazon removal order',
-          })
-          continue
-        }
-        try {
-          const moved = await transferStock({
-            productId: it.productId,
-            fromLocationId: it.fromLocationId,
-            toLocationId: body.toLocationId,
-            quantity: qty,
-            notes: it.notes,
-            actor: 'bulk-transfer',
-          })
-          transfers.push({ productId: it.productId, fromLocationId: it.fromLocationId, transferId: moved.transferId })
-          succeeded++
-        } catch (err: any) {
-          failed++
-          errors.push({
-            productId: it.productId,
-            fromLocationId: it.fromLocationId,
-            error: err?.message ?? String(err),
-          })
-        }
-      }
-      return { succeeded, failed, errors, requested: body.items.length, transfers }
+      return await bulkMoveStock({ toLocationId: body.toLocationId, items: body.items, actor: 'bulk-transfer' })
     } catch (error: any) {
+      if (error instanceof BulkMoveDestinationError) return reply.code(error.code === 'NO_LOCATION' ? 404 : 400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/bulk-transfer] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
