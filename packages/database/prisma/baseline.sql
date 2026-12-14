@@ -5881,6 +5881,21 @@ CREATE TABLE "StockoutEvent" (
 );
 
 -- CreateTable
+CREATE TABLE "SupplyStatusLast" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "nextPage" TEXT,
+    "publishedAt" TIMESTAMP(3),
+    "eventId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyStatusLast_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "AutoPoRunLog" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -15223,6 +15238,15 @@ CREATE INDEX "StockoutEvent_sku_startedAt_idx" ON "StockoutEvent"("sku", "starte
 CREATE INDEX "StockoutEvent_workspaceId_idx" ON "StockoutEvent"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "SupplyStatusLast_workspaceId_idx" ON "SupplyStatusLast"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyStatusLast_productId_idx" ON "SupplyStatusLast"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "SupplyStatusLast_workspace_productId_key" ON "SupplyStatusLast"("workspaceId", "productId");
+
+-- CreateIndex
 CREATE INDEX "AutoPoRunLog_startedAt_idx" ON "AutoPoRunLog"("startedAt");
 
 -- CreateIndex
@@ -18866,6 +18890,9 @@ ALTER TABLE "StockoutEvent" ADD CONSTRAINT "StockoutEvent_productId_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "StockoutEvent" ADD CONSTRAINT "StockoutEvent_locationId_fkey" FOREIGN KEY ("locationId") REFERENCES "StockLocation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SupplyStatusLast" ADD CONSTRAINT "SupplyStatusLast_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "FbaRestockRow" ADD CONSTRAINT "FbaRestockRow_reportId_fkey" FOREIGN KEY ("reportId") REFERENCES "FbaRestockReport"("id") ON DELETE CASCADE ON UPDATE CASCADE;

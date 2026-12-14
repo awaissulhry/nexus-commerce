@@ -19,23 +19,26 @@
  * writes movements; the event names the more specific cause). Lost on a process exit: the nightly recompute is the
  * backstop (it rechecks every SKU).
  *
- * Change detection = the LAST `supply.status_changed` event of the product in the outbox (EventOutbox, read through its
- * `subject` index: subject = productId). Publish only when the level or the next page changed; numbers alone (cover
- * days, units, the words of the step) never publish. The read and the publish run in ONE short transaction of their
- * own under a per-business advisory lock, so two processes that notice the same change publish it once.
+ * Change detection = the product's row in `SupplyStatusLast` (FB-4b, ruling O10a): the level and next page last
+ * published, or the silent first-seen state. Publish only when the level or the next page changed; numbers alone (cover
+ * days, units, the words of the step) never publish. The read, the publish AND the row's upsert run in ONE short
+ * transaction of their own under a per-business advisory lock, so two processes that notice the same change publish it
+ * once, and an event is never published without its row (nor a row moved without its event).
  *
- * No last event (a SKU never published, or its events were pruned — the outbox keeps published rows
- * EVENT_OUTBOX_RETENTION_DAYS, 7 by default): from = null, and it publishes ONLY when the level is at risk (Out,
- * Critical, Low). This is the silent first seed (P1 §4 "alert storm at switch-on"): the hundreds of OK / Over SKUs say
- * nothing when the event is switched on. Known gap, by design until a `SupplyStatusLast` table exists: a SKU whose last
- * event was pruned and that recovers to OK says nothing; an at-risk SKU that stays at risk longer than the retention is
- * published again (from = null) on its next trigger.
+ * No row: the last `supply.status_changed` event in the outbox (EventOutbox, read through its `subject` index) stands in
+ * ONCE — the SKUs published before the table existed; the row is written on that check. The outbox keeps events only
+ * EVENT_OUTBOX_RETENTION_DAYS (7), which is why the table, not the outbox, is the source of truth.
+ *
+ * Neither (a SKU never seen): from = null, and it publishes ONLY when the level is at risk (Out, Critical, Low). This is
+ * the silent first seed (P1 §4 "alert storm at switch-on"): the hundreds of OK / Over SKUs say nothing when the event is
+ * switched on, but their row IS written (eventId null), so a later drop to Low is a real change with from = OK.
  *
  * Kill switch: NEXUS_DISABLE_SUPPLY_STATUS=1 (FB-3's switch) → nothing is read, collected or published.
  * Never an Amazon FBA quantity: nothing here writes stock.
  */
 import { isAtRisk, isSupplyLevel, SUPPLY_PAGES, type SupplyLevel, type SupplyPage, type SupplyStatus } from '@nexus/shared/supply-status'
 import type { EventPayload } from '@nexus/events'
+import { randomUUID } from 'node:crypto'
 import prisma from '../../db.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { outsideDatabaseTransaction } from '../../lib/database-context.js'
@@ -44,7 +47,24 @@ import { logger } from '../../utils/logger.js'
 
 export type SupplyChangeCause = EventPayload<'supply.status_changed'>['cause']
 export type SupplyChangePayload = EventPayload<'supply.status_changed'>
-export interface LastSupplyStatus { level: SupplyLevel; nextPage: SupplyPage | null }
+export interface LastSupplyStatus {
+  level: SupplyLevel
+  nextPage: SupplyPage | null
+  /** Where it was read: the `SupplyStatusLast` row, or the outbox fallback (no row yet). Absent = the row. */
+  source?: 'row' | 'outbox'
+  /** The outbox fallback's event (copied into the new row). */
+  eventId?: string | null
+  publishedAt?: Date | null
+}
+/** One `SupplyStatusLast` row to write (insert or update). */
+export interface SupplyStatusLastWrite {
+  productId: string
+  level: SupplyLevel
+  nextPage: SupplyPage | null
+  /** null = a silent first-seen row. */
+  eventId: string | null
+  publishedAt: Date | null
+}
 
 /** Collect ids this long before ONE status read per business. */
 export const RECHECK_DEBOUNCE_MS = 5_000
@@ -67,9 +87,12 @@ export interface SupplyChangeDeps {
   transaction: <T>(work: (db: Db) => Promise<T>) => Promise<T>
   /** Serialises the compare-and-publish of one business across processes (inside `transaction`). */
   lock: (db: Db, workspaceId: string) => Promise<void>
-  /** The last published status per product id (absent = none in the outbox). */
+  /** The last state per product id: its SupplyStatusLast row, else its last outbox event (absent = neither). */
   readLast: (db: Db, productIds: readonly string[]) => Promise<Map<string, LastSupplyStatus>>
-  publish: (db: Db, payload: SupplyChangePayload) => Promise<void>
+  /** Publishes the event; returns its event id. */
+  publish: (db: Db, payload: SupplyChangePayload) => Promise<string | null | void>
+  /** Upserts the SupplyStatusLast rows (inside `transaction`, after the publishes). */
+  saveLast: (db: Db, rows: readonly SupplyStatusLastWrite[]) => Promise<void>
 }
 
 const DEFAULT_DEPS: SupplyChangeDeps = {
@@ -82,7 +105,8 @@ const DEFAULT_DEPS: SupplyChangeDeps = {
     await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`supply.status_changed:${workspaceId}`}, 0))`
   },
   readLast: readLastSupplyStatuses,
-  publish: async (db, payload) => { await publishEvent(db, 'supply.status_changed', payload) },
+  publish: async (db, payload) => (await publishEvent(db, 'supply.status_changed', payload)).id,
+  saveLast: saveSupplyStatusLast,
 }
 let deps: SupplyChangeDeps = DEFAULT_DEPS
 /** Tests only: replace some deps (null puts the real ones back). */
@@ -90,25 +114,58 @@ export function setSupplyChangeDeps(partial: Partial<SupplyChangeDeps> | null): 
   deps = partial ? { ...DEFAULT_DEPS, ...partial } : DEFAULT_DEPS
 }
 
+const pageOf = (value: unknown): SupplyPage | null => (SUPPLY_PAGES as readonly unknown[]).includes(value) ? (value as SupplyPage) : null
+
 /**
- * The newest `supply.status_changed` payload per product, from the outbox (DISTINCT ON over the subject index; the
- * workspace filter is explicit as well as the row policy's). A payload that does not parse counts as none.
+ * The last state per product: its `SupplyStatusLast` row (ONE query for the batch); for the ids without a row, the newest
+ * `supply.status_changed` payload in the outbox (DISTINCT ON over the subject index), marked `source: 'outbox'`. The
+ * workspace filter is explicit as well as the row policy's. A row or payload whose level does not parse counts as none.
  */
 export async function readLastSupplyStatuses(db: Db, productIds: readonly string[]): Promise<Map<string, LastSupplyStatus>> {
   const out = new Map<string, LastSupplyStatus>()
   if (productIds.length === 0) return out
-  const rows = await db.$queryRaw<Array<{ subject: string; payload: unknown }>>`
-    SELECT DISTINCT ON (subject) subject, payload
-    FROM "EventOutbox"
-    WHERE type = 'supply.status_changed' AND "workspaceId" = ${workspaceIdForQuery()} AND subject = ANY(${[...productIds]}::text[])
-    ORDER BY subject, "occurredAt" DESC, "createdAt" DESC`
+  const workspaceId = workspaceIdForQuery()
+  const rows = await db.$queryRaw<Array<{ productId: string; level: string; nextPage: string | null }>>`
+    SELECT "productId", level, "nextPage"
+    FROM "SupplyStatusLast"
+    WHERE "workspaceId" = ${workspaceId} AND "productId" = ANY(${[...productIds]}::text[])`
   for (const row of rows) {
-    const to = (row.payload as { to?: { level?: unknown; nextPage?: unknown } } | null)?.to
+    if (!isSupplyLevel(row.level)) continue
+    out.set(row.productId, { level: row.level, nextPage: pageOf(row.nextPage), source: 'row' })
+  }
+  const missing = productIds.filter((id) => !out.has(id))
+  if (missing.length === 0) return out
+  // Backfill: the SKUs published before the table existed (their row is written on this check).
+  const events = await db.$queryRaw<Array<{ subject: string; payload: unknown; eventId: string; occurredAt: Date }>>`
+    SELECT DISTINCT ON (subject) subject, payload, "eventId", "occurredAt"
+    FROM "EventOutbox"
+    WHERE type = 'supply.status_changed' AND "workspaceId" = ${workspaceId} AND subject = ANY(${missing}::text[])
+    ORDER BY subject, "occurredAt" DESC, "createdAt" DESC`
+  for (const event of events) {
+    const to = (event.payload as { to?: { level?: unknown; nextPage?: unknown } } | null)?.to
     if (!to || !isSupplyLevel(to.level)) continue
-    const page = (SUPPLY_PAGES as readonly unknown[]).includes(to.nextPage) ? (to.nextPage as SupplyPage) : null
-    out.set(row.subject, { level: to.level, nextPage: page })
+    out.set(event.subject, { level: to.level, nextPage: pageOf(to.nextPage), source: 'outbox', eventId: event.eventId, publishedAt: event.occurredAt })
   }
   return out
+}
+
+/**
+ * Upsert the `SupplyStatusLast` rows of one transaction in ONE statement (unique workspaceId + productId). The business
+ * is explicit as well as the column default's; the row policy checks it.
+ */
+export async function saveSupplyStatusLast(db: Db, rows: readonly SupplyStatusLastWrite[]): Promise<void> {
+  if (rows.length === 0) return
+  // Times travel as UTC ISO text: a timestamp(3) column (Prisma's UTC) drops the zone suffix on the cast.
+  const at = new Date().toISOString()
+  await db.$executeRaw`
+    INSERT INTO "SupplyStatusLast" ("workspaceId", id, "productId", level, "nextPage", "publishedAt", "eventId", "updatedAt")
+    SELECT ${workspaceIdForQuery()}, r.id, r."productId", r.level, r."nextPage", r."publishedAt"::timestamp(3), r."eventId", ${at}::timestamp(3)
+    FROM unnest(${rows.map(() => randomUUID())}::text[], ${rows.map((r) => r.productId)}::text[], ${rows.map((r) => r.level)}::text[],
+                ${rows.map((r) => r.nextPage)}::text[], ${rows.map((r) => r.publishedAt?.toISOString() ?? null)}::text[], ${rows.map((r) => r.eventId)}::text[])
+      AS r(id, "productId", level, "nextPage", "publishedAt", "eventId")
+    ON CONFLICT ("workspaceId", "productId") DO UPDATE SET
+      level = EXCLUDED.level, "nextPage" = EXCLUDED."nextPage", "publishedAt" = EXCLUDED."publishedAt",
+      "eventId" = EXCLUDED."eventId", "updatedAt" = EXCLUDED."updatedAt"`
 }
 
 /**
@@ -144,13 +201,25 @@ export async function recheckSupplyNow(ids: readonly string[] | ReadonlyMap<stri
       published += await deps.transaction(async (db) => {
         await deps.lock(db, workspaceId)
         const last = await deps.readLast(db, chunk.map((s) => s.productId))
+        const writes: SupplyStatusLastWrite[] = []
         let n = 0
         for (const s of chunk) {
-          const payload = supplyChangeFor(s, last.get(s.productId), causes?.get(s.productId) ?? cause, now)
-          if (!payload) continue
-          await deps.publish(db, payload)
-          n += 1
+          const had = last.get(s.productId)
+          const payload = supplyChangeFor(s, had, causes?.get(s.productId) ?? cause, now)
+          if (payload) {
+            const eventId = await deps.publish(db, payload)
+            writes.push({ productId: s.productId, level: payload.to.level, nextPage: payload.to.nextPage, eventId: eventId || null, publishedAt: now })
+            n += 1
+          } else if (!had) {
+            // First seen at OK / Over: silent, but remembered, so a later drop is a real change.
+            writes.push({ productId: s.productId, level: s.level, nextPage: s.next.page ?? null, eventId: null, publishedAt: null })
+          } else if (had.source === 'outbox') {
+            // Unchanged since an event from before the table: the row takes it over (once).
+            writes.push({ productId: s.productId, level: had.level, nextPage: had.nextPage, eventId: had.eventId ?? null, publishedAt: had.publishedAt ?? null })
+          }
+          // Unchanged against its row: nothing is written.
         }
+        await deps.saveLast(db, writes)
         return n
       })
     }

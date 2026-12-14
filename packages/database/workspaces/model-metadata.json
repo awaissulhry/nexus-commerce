@@ -482,6 +482,12 @@
           "kind": "object",
           "type": "FbaRemovalLine",
           "relationFromFields": []
+        },
+        {
+          "name": "supplyStatusLast",
+          "kind": "object",
+          "type": "SupplyStatusLast",
+          "relationFromFields": []
         }
       ]
     },
@@ -4949,6 +4955,20 @@
           "relationFromFields": [
             "locationId"
           ]
+        }
+      ]
+    },
+    {
+      "name": "SupplyStatusLast",
+      "fields": [
+        {
+          "name": "product",
+          "kind": "object",
+          "type": "Product",
+          "relationFromFields": [
+            "productId"
+          ],
+          "relationOnDelete": "Cascade"
         }
       ]
     },

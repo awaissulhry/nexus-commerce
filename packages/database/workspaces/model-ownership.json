@@ -273,6 +273,7 @@
     "AlertEvent",
     "ProductSubstitution",
     "StockoutEvent",
+    "SupplyStatusLast",
     "AutoPoRunLog",
     "FbaRestockReport",
     "FbaRestockRow",
