@@ -543,6 +543,8 @@ export const ENTRIES: Entry[] = [
   RW(F.suppliersView, F.suppliersManage, pfx('/api/fulfillment/suppliers')),
   RW(F.suppliersView, F.suppliersManage, pfx('/api/fulfillment/development')),
   RW(F.replenishmentView, F.replenishmentRun, pfx('/api/fulfillment/replenishment')),
+  // FBA v3 FB-3 — the one supply status (read only) sits with the replenishment read, not the /api/fulfillment fallback.
+  RW(F.replenishmentView, F.replenishmentRun, pfx('/api/fulfillment/supply')),
   RW(F.carriersManage, F.carriersManage, pfx('/api/fulfillment/carriers')),
   RW(F.carriersManage, F.carriersManage, pfx('/api/fulfillment/routing')),
   RW(F.fnskuGenerate, F.fnskuGenerate, pfx('/api/fulfillment/fnsku')),

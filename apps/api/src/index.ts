@@ -65,6 +65,8 @@ import replenishmentRulesRoutes from "./routes/replenishment-rules.routes.js";
 // ISR v2 RP-4 — the Replenishment events editor (custom events) and the what-if scenario edit (typed params).
 import replenishmentEventsRoutes from "./routes/replenishment-events.routes.js";
 import replenishmentScenariosRoutes from "./routes/replenishment-scenarios.routes.js";
+// FBA v3 FB-3 — one supply status for every page (GET /api/fulfillment/supply, /:productId, /:productId/story).
+import supplyRoutes from "./routes/supply.routes.js";
 import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
 import outboundOverviewRoutes from "./routes/outbound-overview.routes.js";
 import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
@@ -664,6 +666,7 @@ app.register(fulfillmentRoutes, { prefix: '/api' });
 app.register(replenishmentRulesRoutes, { prefix: '/api' }); // ISR v2 RP-2 — /api/fulfillment/replenishment/rules (reorder settings)
 app.register(replenishmentEventsRoutes, { prefix: '/api' });
 app.register(replenishmentScenariosRoutes, { prefix: '/api' });
+app.register(supplyRoutes, { prefix: '/api' }); // FBA v3 FB-3 — /api/fulfillment/supply (kill switch NEXUS_DISABLE_SUPPLY_STATUS)
 // Outbound T10 — Tracking to channels (list, retry, send missing; the paced job sends).
 app.register(trackingUploadsRoutes, { prefix: '/api' });
 // Outbound v2 visual pass (B1) — pipeline strip + today bar counts.
