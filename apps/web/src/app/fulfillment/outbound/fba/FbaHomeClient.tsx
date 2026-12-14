@@ -124,13 +124,16 @@ export default function FbaHomeClient() {
 
   // ── the header's reads: the automation and the Restock report's age ──
   const [auto, setAuto] = useState<AutomationHomeAnswer | null>(null)
+  const [autoFailed, setAutoFailed] = useState(false)
   const [ages, setAges] = useState<string | null>(null)
   const readHeader = useCallback(async () => {
     const get = async (url: string) => {
       try { const res = await fetch(`${getBackendUrl()}${url}`, { cache: 'no-store' }); return { status: res.status, body: await res.json().catch(() => null) } } catch { return { status: 0, body: null } }
     }
     const [a, r] = await Promise.all([get(AUTOMATION_ROUTE), get(RESTOCK_STATUS_ROUTE)])
-    setAuto(readAutomationHome(a.status, a.body))
+    const home = readAutomationHome(a.status, a.body)
+    setAuto(home)
+    setAutoFailed(home === null)
     setAges(restockAge(r.status, r.body, Date.now()))
   }, [])
   useEffect(() => { void readHeader() }, [readHeader])
@@ -285,7 +288,7 @@ export default function FbaHomeClient() {
   // ── render ──
   const narrow = useNarrow()
   const phone = narrow
-  const pill = automationPill(auto, { timeZone: TIME_ZONE })
+  const pill = automationPill(auto, { timeZone: TIME_ZONE, failed: autoFailed })
   const shipmentsCount = board ? board.total : null
   const tabs = FBA_HOME_VIEWS.map((v) => ({
     id: v,

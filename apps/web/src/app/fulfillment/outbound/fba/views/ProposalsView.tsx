@@ -13,7 +13,7 @@
  * Approve only makes or adds to a DRAFT; Send to Amazon stays a person's click in the plan window.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Clock, Info, Play, X } from 'lucide-react'
+import { AlertTriangle, Check, Clock, Info, Inbox, Play, RotateCcw, X } from 'lucide-react'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, EmptyState } from '@/design-system/components'
@@ -24,7 +24,7 @@ import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/comman
 import { ProposalCard, type CardActions } from './proposals/ProposalCard'
 import {
   COPY, PROPOSAL_ROUTES, bandSegments, bandSummary, changedLines, decidedThisWeek, draftFor, editBody, errorWords, inboxOrder, keyAction,
-  openCard, proposalSlot, readApprove, readAutomation, readOpenDrafts, readProposal, readProposalList, readRuns, runLine, stepCard,
+  levelNotice, openCard, proposalSlot, readApprove, readAutomation, readOpenDrafts, readProposal, readProposalList, readRuns, runLine, stepCard,
   type ApproveOutcome, type AutomationRead, type Edits, type OpenDraft, type Proposal, type ProposalStatus, type RunRow,
 } from './proposals/proposalsModel'
 import s from './proposals/proposals.module.css'
@@ -51,7 +51,8 @@ interface Reads {
 export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   const { phone, timeZone, heldReason } = ctx
   const [reads, setReads] = useState<Reads | null>(null)
-  const [failed, setFailed] = useState(false)
+  /** The proposals read failed: the server's words (null = the last read was good). */
+  const [failed, setFailed] = useState<string | null>(null)
   const [details, setDetails] = useState<Record<string, Proposal>>({})
   const [decided, setDecided] = useState<Record<string, ApproveOutcome | null>>({})
   const [edits, setEdits] = useState<{ id: string; edits: Edits } | null>(null)
@@ -66,14 +67,19 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   const asked = new URLSearchParams(ctx.query).get('proposal')
 
   const load = useCallback(async () => {
+    let refusal: string | null = null
     const [lists, drafts, runs, auto] = await Promise.all([
-      Promise.all(STATUSES.map((st) => get(PROPOSAL_ROUTES.list(st)).then((r) => readProposalList(r.status, r.body)))),
+      Promise.all(STATUSES.map((st) => get(PROPOSAL_ROUTES.list(st)).then((r) => {
+        const list = readProposalList(r.status, r.body)
+        if (!list && refusal === null) refusal = r.status === 0 ? 'No answer from the server.' : errorWords(r.body, `Nexus answered ${r.status}.`)
+        return list
+      }))),
       get(PROPOSAL_ROUTES.drafts).then((r) => readOpenDrafts(r.status, r.body)),
       get(PROPOSAL_ROUTES.runs).then((r) => readRuns(r.status, r.body)),
       get(PROPOSAL_ROUTES.automation).then((r) => readAutomation(r.status, r.body)),
     ])
-    if (!lists[0]) { setFailed(true); return }
-    setFailed(false)
+    if (!lists[0]) { setFailed(refusal ?? 'The proposals could not be read.'); return }
+    setFailed(null)
     const byStatus = Object.fromEntries(STATUSES.map((st, i) => [st, lists[i]?.proposals ?? []])) as Record<ProposalStatus, Proposal[]>
     setReads({ lists: byStatus, drafts, runs, auto })
     // The cards drawn in full need their snapshot (inputs, result, steps): one read each.
@@ -271,12 +277,16 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   }
 
   /* ── render ── */
-  if (failed && !reads) {
-    return <Banner tone="danger" title={COPY.readFailed} action={<Button variant="secondary" onClick={() => void load()}>{COPY.retry}</Button>}>The proposals could not be read. Nothing was changed.</Banner>
+  // R-V1: nothing shown yet → the EmptyState with the server's words and one Try again; cards already shown stay, with one
+  // warning banner over them.
+  const retry = <Button size="sm" onClick={() => void load()}><RotateCcw size={14} aria-hidden /> {COPY.retry}</Button>
+  if (failed !== null && !reads) {
+    return <EmptyState icon={<AlertTriangle size={20} aria-hidden />} title={COPY.readFailed} description={`${failed} ${COPY.readFailedMore}`} action={retry} />
   }
   if (!reads) return <p className={s.muted} aria-busy="true">Reading proposals…</p>
 
   const run = runLine(reads.runs, timeZone)
+  const notice = levelNotice(reads.auto)
   const bands = reads.auto?.bands ?? null
   const week = decidedThisWeek(reads.lists, new Date())
 
@@ -325,8 +335,20 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
         )
       })()}
 
+      {failed !== null && <Banner tone="warning" title={COPY.refreshFailed} action={retry}>{failed} The cards below are from the last read.</Banner>}
+      {notice && (
+        <Banner tone="warning" title={notice.title} action={<Button size="sm" onClick={() => ctx.setParams({ view: 'rules', rule: 'settings', proposal: null })}>{COPY.openSettings}</Button>}>
+          {notice.text}
+        </Banner>
+      )}
+
       {cards.length === 0 ? (
-        <EmptyState title={phone ? COPY.emptyPhone : COPY.empty} />
+        <EmptyState
+          icon={<Inbox size={20} aria-hidden />}
+          title={COPY.empty}
+          description={run ? `${COPY.emptyWhy} Last run ${run.when}: ${run.parts.join(' · ')}.` : COPY.noRun}
+          action={<Button size="sm" onClick={() => ctx.setParams({ view: 'runs', proposal: null })}>{COPY.openRunLog}</Button>}
+        />
       ) : (
         <div className={s.cards}>
           {cards.map((p) => (
@@ -353,7 +375,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
       <p className={s.decided}>
         <span>Decided this week:</span>
         <span className={s.decidedItem}><Check size={14} aria-hidden /> approved {week.approved}
-          {week.approved > 0 && <> (<Button variant="link" inline onClick={() => ctx.setParams({ view: null, proposal: null, lane: 'needs' })}>open the drafts</Button>)</>}</span>
+          {week.approved > 0 && <> <Button variant="link" inline onClick={() => ctx.setParams({ view: null, proposal: null, lane: 'needs' })}>(open the drafts)</Button></>}</span>
         <span aria-hidden>·</span>
         <span className={s.decidedItem}><X size={14} aria-hidden /> skipped {week.skipped}</span>
         <span aria-hidden>·</span>
@@ -361,7 +383,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
         {!phone && <span className={s.muted}>· cards older than 3 days expire.</span>}
       </p>
       <p className={s.foot}>
-        <Info size={14} aria-hidden /> {phone ? COPY.footnotePhone : COPY.footnote}
+        {phone && <Info size={14} aria-hidden />} {phone ? COPY.footnotePhone : COPY.footnote}
         {!phone && <InfoTip tip={COPY.keys.map((k) => `${k.keyLabel}: ${k.label}`).join(' · ')} />}
       </p>
     </div>

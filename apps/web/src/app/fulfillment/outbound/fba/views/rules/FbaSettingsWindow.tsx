@@ -16,12 +16,15 @@
  * then PUT …/automation/level with `confirm: true`), at once — it is the business's switch, not one of these numbers.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, RotateCcw } from 'lucide-react'
 
-import { Banner, Field, Modal } from '@/design-system/components'
+import { Banner, EmptyState, Field, Modal } from '@/design-system/components'
 import { Button, FilterChip, Input, Select, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { sendCommand, useCommandKey } from '@/lib/command-key'
 
+import { statusTone } from '../../../_ui/statusTone'
+import { serverSwitchWords } from '../fbaLevel'
 import { useGet } from '../useGet'
 import { writeOutcome } from '../../fbaShipments'
 import { LOCATIONS_ROUTE, readWarehouses } from './ruleEditorModel'
@@ -35,9 +38,11 @@ import s from './rules.module.css'
 
 type Notice = { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; description?: string }
 
-export default function FbaSettingsWindow({ settings, settingsError, automation, heldReason, onLevel, onClose, onSaved }: {
+export default function FbaSettingsWindow({ settings, settingsError, onRetry, automation, heldReason, onLevel, onClose, onSaved }: {
   settings: FbaSettings | null
   settingsError: string | null
+  /** Read the settings again (the window's own Try again when nothing is shown yet). */
+  onRetry?: () => void
   automation: AutomationRead | null
   heldReason: string | null
   onLevel: (level: Level) => void
@@ -98,7 +103,14 @@ export default function FbaSettingsWindow({ settings, settingsError, automation,
       )}
     >
       {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
-      {!settings && settingsError && <Banner tone="warning" title="Could not read the FBA settings">{settingsError}</Banner>}
+      {!settings && settingsError && (
+        <EmptyState
+          icon={<AlertTriangle size={20} aria-hidden />}
+          title="Could not read the FBA settings"
+          description={`${settingsError} Nothing was changed.`}
+          action={onRetry ? <Button size="sm" onClick={onRetry}><RotateCcw size={14} aria-hidden /> Try again</Button> : undefined}
+        />
+      )}
       {warehouses.error && <Banner tone="warning" title="Could not read the warehouses">{warehouses.error}</Banner>}
       {form && days && (
         <div className={s.windowSplit}>
@@ -157,8 +169,8 @@ export default function FbaSettingsWindow({ settings, settingsError, automation,
             <div className={s.group}>
               <span className="nds-field-lbl">Daily run on this server</span>
               <span className={s.inline}>
-                {automation ? <Tag tone={serverRunOn(automation) ? 'success' : 'neutral'}>{serverRunOn(automation) ? 'On' : 'Off'}</Tag> : '—'}
-                <span className={s.muted}>{SETTINGS_COPY.serverRun}{automation?.ceilingReason ? ` — ${automation.ceilingReason}` : ''}</span>
+                {automation ? <Tag tone={serverRunOn(automation) ? 'success' : statusTone('Off')}>{serverRunOn(automation) ? 'On' : 'Off'}</Tag> : '—'}
+                <span className={s.muted}>{SETTINGS_COPY.serverRun}{automation && serverSwitchWords(automation.ceiling) ? ` — ${serverSwitchWords(automation.ceiling)}` : ''}</span>
               </span>
             </div>
           </div>

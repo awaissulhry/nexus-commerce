@@ -3,11 +3,15 @@
 /**
  * FBA home › SKUs view (`?view=skus`; visual pass spec P2 §B3, boards F03FbaSkuSettings + F04FbaCalculator).
  *
- *   strip    Cover at Amazon, every FBA SKU · N SKUs · n below the reorder point — the band strip (a chip = `&band=`)
+ *   strip    Cover at Amazon, every SKU in a rule · N SKUs · n below the reorder point — the band strip (a chip = `&band=`);
+ *            it counts the SKUs in a rule that runs, as the run's bands on Proposals do (fix batch V)
  *   note     where the numbers come from
  *   list     the SKU grid (1440) / SKU cards (390) — `views/skus/SkusGrid.tsx`
  *   window   `&sku=<sku>` (old `?calc=` read the same) — `views/skus/SkuWindow.tsx`
  *
+ * Markets: no `market` = every market a rule names (one read each; a SKU is listed once per market, each with its own
+ * rule), so the SKU a DE proposal is about opens here too. The Market / Rule / Decision chips are the DS FilterBar's
+ * (board V02, lead ruling R-V10); a phone keeps one "Filters (n)" button.
  * The address is the state (`q`, `band`, `market`, `srule`, `decision`, `sku`). Reads (GET only) are re-read when
  * `ctx.automationTick` moves: the per-SKU maths, the rules and each rule's last run; the window adds the SKU's history
  * and the open proposals. Nothing here writes.
@@ -17,8 +21,8 @@ import { Download, Search } from 'lucide-react'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, EmptyState } from '@/design-system/components'
-import type { DetailNav } from '@/design-system/patterns'
-import { Button, Input, Select } from '@/design-system/primitives'
+import { FilterBar, type DetailNav, type FilterDimension } from '@/design-system/patterns'
+import { Button, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 
 import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
@@ -26,9 +30,9 @@ import { SkusGrid } from './skus/SkusGrid'
 import { SkuWindow } from './skus/SkuWindow'
 import {
   COPY, DECISION_FILTER_WORDS, DECISION_KEYS, READS, SKUS_EMPTY, SKUS_NO_MATCH, bandSegments, countText, csvName, filterRows, footText,
-  lastRuns, marketToRead, parseSkusParams, pendingFor, proposalHref, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
-  skuRefusalState, skuRows, skusChange, skusCsv, stripSummary, unknownSku, windowView,
-  type AutoRead, type BandKey, type DecisionKey, type PendingProposal, type RunLine, type SkuRead, type SkusParams,
+  lastRuns, marketsToRead, parseSkusParams, pendingFor, proposalHref, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
+  skuRefusalState, skuRows, skusChange, skusCsv, stripRows, stripSummary, unknownSku, windowRow, windowView,
+  type AutoRead, type BandKey, type DecisionKey, type FbaSkuAnswer, type PendingProposal, type RunLine, type SkuRead, type SkusParams,
 } from './skus/skusModel'
 import { withViewParams, type FbaViewContext } from './viewContext'
 import s from './skus/skus.module.css'
@@ -49,52 +53,51 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   const state = useMemo(() => parseSkusParams(query), [query])
   const go = useCallback((change: Partial<SkusParams>) => setParams(skusChange(change)), [setParams])
 
-  // ── The reads: the maths [Q] (kept with its last good answer), the rules [R] and their last runs [RL] ──
-  const [read, setRead] = useState<{ data: SkuRead | null; url: string | null; error: string | null }>({ data: null, url: null, error: null })
+  // ── The reads: the rules [R] and their last runs [RL] first (they name the markets), then the maths [Q] per market
+  //    (kept with its last good answer) ──
+  const [read, setRead] = useState<{ answers: FbaSkuAnswer[] | null; refusal: Extract<SkuRead, { ok: false }> | null; key: string | null; error: string | null }>({ answers: null, refusal: null, key: null, error: null })
   const [auto, setAuto] = useState<{ data: AutoRead | null; error: string | null }>({ data: null, error: null })
-  const [poolMarkets, setPoolMarkets] = useState<readonly string[] | null>(null)
-  const url = READS.skus(marketToRead(state.market, poolMarkets))
+  const readKey = state.market ?? '*'
   const abort = useRef<AbortController | null>(null)
   const load = useCallback(async () => {
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     const signal = controller.signal
-    const maths = (async () => {
-      try {
-        const { status, body } = await getJson(url, signal)
-        if (signal.aborted) return
-        const data = readSkuAnswer(status, body)
-        if (data.ok) setPoolMarkets(data.answer.pool.markets)
-        setRead({ data, url, error: null })
-      } catch (e) {
-        if (signal.aborted) return
-        setRead((prev) => ({ data: prev.data, url: prev.url, error: e instanceof Error ? e.message : String(e) }))
-      }
-    })()
-    const rules = (async () => {
-      try {
-        const r = await getJson(READS.rules(), signal)
-        const list = readRules(r.status, r.body)
-        if (!list) throw new Error(r.status === 403 ? 'You may not see the FBA rules.' : `The rules answered ${r.status}.`)
-        const runIds = [...new Set(list.flatMap((x) => (x.lastRunId ? [x.lastRunId] : [])))]
-        const runs = await Promise.all(runIds.map((id) => getJson(READS.run(id), signal).then((a) => readRunLines(a.status, a.body)).catch(() => [] as RunLine[])))
-        if (signal.aborted) return
-        setAuto({ data: { rules: list, lines: runs.flat() }, error: null })
-      } catch (e) {
-        if (signal.aborted) return
-        setAuto((prev) => ({ data: prev.data, error: e instanceof Error ? e.message : String(e) }))
-      }
-    })()
-    await Promise.all([maths, rules])
-  }, [url])
+    let rules: AutoRead['rules'] | null = null
+    try {
+      const r = await getJson(READS.rules(), signal)
+      const list = readRules(r.status, r.body)
+      if (!list) throw new Error(r.status === 403 ? 'You may not see the FBA rules.' : `The rules answered ${r.status}.`)
+      rules = list
+      const runIds = [...new Set(list.flatMap((x) => (x.lastRunId ? [x.lastRunId] : [])))]
+      const runs = await Promise.all(runIds.map((id) => getJson(READS.run(id), signal).then((a) => readRunLines(a.status, a.body)).catch(() => [] as RunLine[])))
+      if (signal.aborted) return
+      setAuto({ data: { rules: list, lines: runs.flat() }, error: null })
+    } catch (e) {
+      if (signal.aborted) return
+      setAuto((prev) => ({ data: prev.data, error: e instanceof Error ? e.message : String(e) }))
+    }
+    try {
+      const markets = marketsToRead(state.market, rules)
+      const answers = await Promise.all(markets.map(async (m) => { const { status, body } = await getJson(READS.skus(m), signal); return readSkuAnswer(status, body) }))
+      if (signal.aborted) return
+      const ok = answers.flatMap((a) => (a.ok ? [a.answer] : []))
+      const refusal = answers.find((a): a is Extract<SkuRead, { ok: false }> => !a.ok) ?? null
+      setRead({ answers: ok.length ? ok : null, refusal: ok.length ? null : refusal, key: readKey, error: null })
+    } catch (e) {
+      if (signal.aborted) return
+      setRead((prev) => ({ ...prev, error: e instanceof Error ? e.message : String(e) }))
+    }
+  }, [state.market, readKey])
   useEffect(() => { void load() }, [load, automationTick])
   useEffect(() => () => abort.current?.abort(), [])
 
-  const current = read.url === url
-  const answer = current && read.data?.ok ? read.data.answer : null
-  const refusal = current && read.data && !read.data.ok ? read.data : null
-  const all = useMemo(() => (answer ? skuRows(answer, auto.data) : []), [answer, auto.data])
+  const current = read.key === readKey
+  const answers = current ? read.answers : null
+  const answer = answers?.[0] ?? null
+  const refusal = current ? read.refusal : null
+  const all = useMemo(() => (answers ? skuRows(answers, auto.data) : []), [answers, auto.data])
   const rows = useMemo(() => filterRows(all, state), [all, state])
 
   // ── The search box: typed here, written to the address a moment later ──
@@ -108,8 +111,9 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   const searchRef = useRef<HTMLInputElement>(null)
 
   // ── The window: its row, the SKU's history [H] and the open proposals [P] ──
-  const winRow = state.sku && answer ? answer.rows.find((r) => r.sku === state.sku) ?? null : null
-  const view = useMemo(() => (winRow && answer ? windowView(winRow, answer, auto.data, timeZone) : null), [winRow, answer, auto.data, timeZone])
+  const win = useMemo(() => (state.sku && answers ? windowRow(state.sku, answers, all, state.market) : null), [state.sku, answers, all, state.market])
+  const winRow = win?.row ?? null
+  const view = useMemo(() => (win ? windowView(win.row, win.answer, auto.data, timeZone) : null), [win, auto.data, timeZone])
   const [hist, setHist] = useState<{ productId: string; lines: RunLine[] | null; pending: PendingProposal[]; error: string | null } | null>(null)
   const winProduct = winRow?.productId ?? null
   useEffect(() => {
@@ -140,7 +144,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
       : refusal ? skuRefusalState(refusal.refusal, refusal.message).description
         : read.error && !answer ? `${read.error} Nothing was changed.` : null
     : null
-  const navIds = useMemo(() => rows.map((r) => r.sku), [rows])
+  const navIds = useMemo(() => [...new Set(rows.map((r) => r.sku))], [rows])
   const nav: DetailNav | undefined = winRow && navIds.includes(winRow.sku)
     ? { ids: navIds, current: winRow.sku, onGo: (sku) => go({ sku }), noun: 'SKU' }
     : undefined
@@ -187,28 +191,31 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
       onChange={(e) => setDraft(e.target.value)}
     />
   )
-  const rules = auto.data?.rules.filter((r) => !answer || r.market === answer.market) ?? []
+  const markets = useMemo(() => [...new Set([...(auto.data?.rules.map((r) => r.market) ?? []), ...(answers ?? []).flatMap((a) => [a.market, ...a.pool.markets]), ...(state.market ? [state.market] : [])])].filter(Boolean).sort(), [auto.data, answers, state.market])
+  const rules = auto.data?.rules.filter((r) => !state.market || r.market === state.market) ?? []
+  const dimensions: FilterDimension[] = [
+    {
+      key: 'market', label: COPY.market, kind: 'listbox', value: state.market ?? '', onChange: (v) => go({ market: v || null }),
+      options: [{ value: '', label: 'All markets' }, ...markets.map((m) => ({ value: m, label: `Amazon ${m}`, short: m }))],
+    },
+    {
+      key: 'rule', label: COPY.rule, kind: 'listbox', value: state.rule ?? '', onChange: (v) => go({ rule: v || null }),
+      options: [{ value: '', label: 'All rules' }, ...rules.map((r) => ({ value: r.id, label: ruleWords(r) })), { value: 'none', label: 'No rule' }],
+    },
+    {
+      key: 'decision', label: COPY.decision, kind: 'listbox', value: state.decision ?? '', onChange: (v) => go({ decision: (v || null) as DecisionKey | null }),
+      options: [{ value: '', label: 'All decisions' }, ...DECISION_KEYS.map((k) => ({ value: k, label: DECISION_FILTER_WORDS[k] }))],
+    },
+  ]
+  const activeFilters = (state.market ? 1 : 0) + (state.rule ? 1 : 0) + (state.decision ? 1 : 0)
   const filters = (
-    <>
-      <Select size="sm" aria-label={COPY.market} value={answer?.market ?? state.market ?? ''} onChange={(e) => go({ market: e.target.value || null })}>
-        {(answer?.pool.markets.length ? answer.pool.markets : [answer?.market ?? state.market ?? '']).filter(Boolean).map((m) => <option key={m} value={m}>{COPY.market}: {m}</option>)}
-        {!answer && !state.market && <option value="">{COPY.market}</option>}
-      </Select>
-      <Select size="sm" aria-label={COPY.rule} value={state.rule ?? ''} onChange={(e) => go({ rule: e.target.value || null })}>
-        <option value="">{COPY.rule}: all</option>
-        {rules.map((r) => <option key={r.id} value={r.id}>{ruleWords(r)} · {r.name}</option>)}
-        <option value="none">No rule</option>
-      </Select>
-      <Select size="sm" aria-label={COPY.decision} value={state.decision ?? ''} onChange={(e) => go({ decision: (e.target.value || null) as DecisionKey | null })}>
-        <option value="">{COPY.decision}: all</option>
-        {DECISION_KEYS.map((k) => <option key={k} value={k}>{DECISION_FILTER_WORDS[k]}</option>)}
-      </Select>
-    </>
+    <FilterBar layout="chips" dimensions={dimensions} activeCount={activeFilters} onClear={() => go({ market: null, rule: null, decision: null })} />
   )
   const tools = <Button size="sm" onClick={exportCsv} heldReason={answer ? null : 'The FBA numbers are not read yet.'}><Download size={13} aria-hidden /> {COPY.exportCsv}</Button>
 
-  const segments = bandSegments(all)
-  const summary = stripSummary(all)
+  const counted = stripRows(all)
+  const segments = bandSegments(counted)
+  const summary = stripSummary(counted)
 
   return (
     <div className={s.view}>
@@ -216,7 +223,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
         <StageBar
           label={COPY.stripTitle}
           title={COPY.stripTitle}
-          summary={answer ? <><span className={s.stripCount}>{summary.count}</span>{summary.below && <> · <span className={s.stripBelow}>{summary.below}</span></>}</> : undefined}
+          summary={answer ? <><span className={s.stripCount}>{summary.count}</span>{summary.below && <> · <span className={s.stripBelow}>{summary.below}</span></>}{summary.noBand && <> · {summary.noBand}</>}</> : undefined}
           noun="SKUs"
           status={answer ? 'ready' : failed ? 'failed' : 'loading'}
           segments={segments.map((g) => ({ ...g, heldReason: `No SKU is ${g.label}` }))}

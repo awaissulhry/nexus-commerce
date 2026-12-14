@@ -37,6 +37,9 @@ describe('the automation read', () => {
     expect(a.chosen).toBe('PROPOSE')
     expect(serverRunOn(a)).toBe(false)
     expect(cappedWords(a)).toContain('Chosen: Propose. In force: Off')
+    // R-V4: the server switch in plain words, never the env variable the API names.
+    expect(cappedWords(a)).toContain('Automatic runs are off on this server')
+    expect(cappedWords(a)).not.toMatch(/NEXUS_|ENABLE|CRON/)
     expect(changedLine(a, 'Europe/Rome')).toBe('8 Dec 03:36 · set to Propose · Seeded')
     expect(runLine(a, 'Europe/Rome').text).toBe('No daily run: the level in force is Off')
     expect(runLine({ ...a, level: 'PROPOSE' }, 'Europe/Rome').last).toEqual({ at: '13 Dec 07:00', status: 'done' })
@@ -139,7 +142,8 @@ describe('FBA settings', () => {
   it('a raise asks first; above the server switch it is refused before asking', () => {
     expect(needsConfirm('OFF', 'PROPOSE')).toBe(true)
     expect(needsConfirm('PROPOSE', 'OBSERVE')).toBe(false)
-    expect(aboveCeiling('PROPOSE', 'OFF', 'cron off')).toMatch(/no higher than Off \(cron off\)/)
+    expect(aboveCeiling('PROPOSE', 'OFF', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON is not 1')).toBe("Automatic runs are off on this server. It is the Owner's server setting and is not changed here.")
+    expect(aboveCeiling('PROPOSE', 'OBSERVE', 'x')).toMatch(/^This server lets it go no higher than Observe\./)
     expect(aboveCeiling('OBSERVE', 'PROPOSE', null)).toBeNull()
   })
 })

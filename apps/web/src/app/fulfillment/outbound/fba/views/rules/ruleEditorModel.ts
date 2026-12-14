@@ -7,6 +7,8 @@
  */
 import { isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding } from '@nexus/shared/fba-send-qty'
 
+import type { StatusTone } from '../../../_ui/statusTone'
+import { fbaLevelTone } from '../fbaLevel'
 import { LEVEL_WORDS, PACK_WORDS, ROUNDING_WORDS, isLevel, targetDays, wholeOf, type Days, type Level } from './settingsModel'
 
 export interface RuleTrigger { reorderPoint: boolean; unitsAtOrBelow: number | null; coverAtOrBelowDays: number | null }
@@ -76,7 +78,8 @@ export const readRules = (v: unknown): Rule[] => (Array.isArray(v) ? v.map(readR
 
 /* ── the table's words (board F02) ──────────────────────────────────────────────────────────── */
 
-export const LEVEL_TONE: Record<Level, 'success' | 'info' | 'neutral'> = { PROPOSE: 'success', OBSERVE: 'info', OFF: 'neutral' }
+/** A level's tone: the Outbound tone map (lead ruling R4: Off = warning), through the FBA views' one level map. */
+export const LEVEL_TONE: Record<Level, StatusTone> = { PROPOSE: fbaLevelTone('PROPOSE'), OBSERVE: fbaLevelTone('OBSERVE'), OFF: fbaLevelTone('OFF') }
 
 const fromCodes = (r: Rule) => r.from.map((f) => f.code ?? '?').join(', ') || '—'
 /** "Amazon DE · from IT-MAIN". */
