@@ -28,7 +28,7 @@ import s from './problems.module.css'
 
 const COLUMNS = ['Reason', 'SKU', 'What', 'Expected → found', 'Amount', 'Status'] as const
 const ALIGN = [undefined, undefined, undefined, undefined, 'right', undefined] as const
-const WIDTHS = ['12%', '19%', '23%', '17%', '12%', '17%'] as const
+const WIDTHS = ['12%', '20%', '22%', '16%', '12%', '18%'] as const
 const LANGUAGES = [
   { value: 'en', label: 'English' },
   { value: 'it', label: 'Italiano', disabled: true, title: ITALIAN_LATER },
@@ -101,7 +101,7 @@ export function SupplierReport({ shipmentId, supplierName, onClose }: { shipment
     <Modal
       open
       onClose={onClose}
-      size="xl"
+      size="xxl"
       title={report ? `Supplier report · ${report.name}` : 'Supplier report'}
       subtitle={report ? report.subtitle : readFailed ? 'Not read' : 'Reading the shipment…'}
       footer={(
