@@ -164,9 +164,11 @@ export function LineTile({ line, open, moved, href, onOpen }: { line: ReceiveLin
 
 // ── This session (I21) ──
 
-const UNDO_LATER = 'Coming later: undo of a receipt comes with the scan edges (IN-8).'
+const UNDO_LATER = 'Undo opens on the shipment it was received on.'
 
-export function SessionLog({ rows }: { rows: SessionRow[] }) {
+export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onUndo?: (row: SessionRow) => void; undoHeld?: string | null }) {
+  // Undo is offered on the newest save only (I46), and not on a refusal or a correction.
+  const undoable = (r: SessionRow, i: number) => i === 0 && !r.refused && !r.carton && r.units > 0
   return (
     <SummaryTable
       label="This session"
@@ -183,15 +185,15 @@ export function SessionLog({ rows }: { rows: SessionRow[] }) {
             <span className={s.tileSku}>{r.sku}</span>
             <span className={s.logTags}>
               <LineTagList tags={r.results} />
-              {r.refused ? <span>{r.refused}</span> : r.stock ? <span>Stock +{r.stock}{r.movementId ? ` · ${r.movementId}` : ''}</span> : null}
+              {r.refused ? <span>{r.refused}</span> : r.detail ? <span>{r.detail}</span> : r.stock ? <span>Stock +{r.stock}{r.movementId ? ` · ${r.movementId}` : ''}</span> : null}
             </span>
             {!r.refused && (r.who || r.lot || r.bin) && (
               <span className={s.muted}>{[r.who, r.lot ? `lot ${r.lot}` : '', r.bin ? `bin ${r.bin}` : ''].filter(Boolean).join(' · ')}</span>
             )}
           </span>,
           r.units > 0 ? `+${r.units}` : String(r.units),
-          i === 0 && !r.refused
-            ? <Button key="undo" size="sm" variant="quiet" heldReason={UNDO_LATER}><Undo2 size={14} aria-hidden /> Undo</Button>
+          undoable(r, i)
+            ? <Button key="undo" size="sm" variant="quiet" onClick={onUndo ? () => onUndo(r) : undefined} heldReason={onUndo ? undoHeld ?? null : UNDO_LATER} aria-keyshortcuts="U"><Undo2 size={14} aria-hidden /> Undo</Button>
             : null,
         ],
       }))}
@@ -266,7 +268,7 @@ function Fact({ label, value, sub }: { label: string; value: ReactNode; sub?: st
 
 // ── Done (I43) ──
 
-export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen }: { summary: DoneSummary | null; onClose: () => void; qcHref: string; onKeepOpen: () => void }) {
+export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen, onCloseShort }: { summary: DoneSummary | null; onClose: () => void; qcHref: string; onKeepOpen: () => void; onCloseShort?: () => void }) {
   if (!summary) return null
   return (
     <Modal
@@ -279,6 +281,7 @@ export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen }: { sum
         <>
           <Button variant="quiet" onClick={onClose}>Back to receiving</Button>
           <span className="grow" />
+          {summary.toGo > 0 && onCloseShort && <Button onClick={onCloseShort}>Close short… · {summary.toGo} {summary.toGo === 1 ? 'unit' : 'units'}</Button>}
           {summary.qc > 0 && <Button asChild><Link href={qcHref}>Open Quality check</Link></Button>}
           <Button variant="primary" onClick={onKeepOpen}><Check size={14} aria-hidden /> {summary.toGo > 0 ? 'More coming · keep it open' : 'Back to the desk'}</Button>
         </>

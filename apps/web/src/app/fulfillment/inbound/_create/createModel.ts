@@ -259,6 +259,21 @@ export interface CreateBody {
 
 const text = (v: string) => (v.trim() ? v.trim() : undefined)
 
+/** One Create attempt: its idempotency key and the body it was made for (IB-5). */
+export interface CreateAttempt { key: string; sig: string }
+
+/**
+ * The key for a Create tap (POST /fulfillment/inbound takes `idempotencyKey`; a retry with the same key returns the first
+ * shipment). Made at the tap; the same body again ("Try again" after a lost answer) keeps it; a changed form gets a new one.
+ */
+export function createAttempt(prev: CreateAttempt | null, body: CreateBody, mint: () => string): CreateAttempt {
+  const sig = JSON.stringify(body)
+  return prev && prev.sig === sig ? prev : { key: mint(), sig }
+}
+
+/** A lost answer: safe to tap again, the same key makes it once. */
+export const CREATE_LOST = 'Nexus did not answer. Try again: the same tap is sent again, so it is made once.'
+
 /** A calendar day (yyyy-mm-dd) as the start of that day on this computer (the ETA days the lists show are local). */
 export function dayToIso(day: string): string {
   return new Date(`${day}T00:00:00`).toISOString()

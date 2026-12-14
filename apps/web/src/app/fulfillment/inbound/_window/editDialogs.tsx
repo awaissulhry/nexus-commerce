@@ -19,7 +19,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { carrierOptions, ownLinkHint } from '../_create/createModel'
 import {
-  CANCEL_REASONS, CANCEL_REASON_HELD, CLOSE_SHORT_HELD, PO_QTY_HELD, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
+  CANCEL_REASONS, CANCEL_REASON_HELD, PO_QTY_HELD, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
   type EditDraft, type EditPlan,
 } from './editModel'
 import { Product } from './linesTab'
@@ -193,9 +193,11 @@ export interface CancelDialogProps {
   held: string | null
   onKeep: () => void
   onCancel: () => void
+  /** "Close it short instead": THE Close short dialog (IN-9). */
+  onCloseShort: () => void
 }
 
-export function CancelDialog({ shipment, name, subtitle, refused, busy, held, onKeep, onCancel }: CancelDialogProps) {
+export function CancelDialog({ shipment, name, subtitle, refused, busy, held, onKeep, onCancel, onCloseShort }: CancelDialogProps) {
   const narrow = useNarrow()
   const [reason, setReason] = useState<string>(CANCEL_REASONS[0])
   return (
@@ -220,7 +222,7 @@ export function CancelDialog({ shipment, name, subtitle, refused, busy, held, on
       <div className={s.stack}>
         {refused ? (
           <Banner tone="warning" title={refused}
-            action={<Button size="sm" touch={narrow} heldReason={CLOSE_SHORT_HELD}>Close short…</Button>}>
+            action={<Button size="sm" touch={narrow} onClick={onCloseShort} heldReason={held}>Close short…</Button>}>
             A shipment that received units is closed short: the missing units are closed on the PO line too.
           </Banner>
         ) : (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CARRIERS_OFFLINE, carrierOptions, createBody, createRateHint, createRefusal, createTouched, emptyCreate, exactSku, goodsOf,
+  CARRIERS_OFFLINE, CREATE_LOST, carrierOptions, createAttempt, createBody, createRateHint, createRefusal, createTouched, emptyCreate, exactSku, goodsOf,
   matchPaste, ownLinkHint, problemsWords, productChoices, productSearchPath, readPaste, shortLink, withLine, type ProductChoice,
 } from './createModel'
 
@@ -113,5 +113,27 @@ describe('New inbound (I11) — the form', () => {
     expect(createRefusal({ error: 'FBA shipments live in Outbound › FBA shipments', code: 'FBA_MOVED' }, 400)).toBe('FBA shipments live in Outbound › FBA shipments')
     expect(createRefusal(null, 403)).toBe('You need the "Manage inbound" right (inbound.manage) to make a shipment.')
     expect(createRefusal(null, 500)).toBe('Nexus answered 500. Nothing was made.')
+  })
+})
+
+describe('New inbound — one idempotency key per Create attempt (IB-5)', () => {
+  const body = (qty: string) => {
+    const out = createBody({ ...emptyCreate('wh'), lines: withLine([], M, qty, '42.50') })
+    if (!out.ok) throw new Error('form')
+    return out.body
+  }
+  it('the same form again (Try again after a lost answer) keeps the key; a changed form gets a new one', () => {
+    let n = 0
+    const mint = () => `k${++n}`
+    const first = createAttempt(null, body('24'), mint)
+    expect(first.key).toBe('k1')
+    const retry = createAttempt(first, body('24'), mint)
+    expect(retry.key).toBe('k1')
+    const edited = createAttempt(retry, body('25'), mint)
+    expect(edited.key).toBe('k2')
+    expect(createAttempt(edited, body('25'), mint).key).toBe('k2')
+  })
+  it('a lost answer says Try again, plainly', () => {
+    expect(CREATE_LOST).toBe('Nexus did not answer. Try again: the same tap is sent again, so it is made once.')
   })
 })

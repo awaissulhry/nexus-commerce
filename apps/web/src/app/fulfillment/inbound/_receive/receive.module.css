@@ -683,3 +683,60 @@
 .phonePage [role='group'] :global(button) {
   min-width: 44px;
 }
+
+/* ── IN-8 scan edges ── */
+.noMatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.noMatchBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1px solid var(--nds-danger);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+}
+
+.noMatchBox > :nth-child(2) {
+  flex: 1 1 240px;
+}
+
+.wrongGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--nds-space-12);
+}
+
+.happens {
+  margin: var(--nds-space-4) 0 0;
+  padding-left: var(--nds-space-18);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  font-size: var(--nds-font-size-sm);
+}
+
+.cartonRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.cartonRow > :nth-child(2) {
+  flex: 1 1 180px;
+}
+
+@media (max-width: 767px) {
+  .wrongGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

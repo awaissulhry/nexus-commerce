@@ -138,6 +138,7 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'reserved',
   'transfers',
   'counts',
+  'lots',
   'amazonFba',
 ])
 
