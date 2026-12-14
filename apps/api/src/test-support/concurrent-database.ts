@@ -1,5 +1,6 @@
 import { workspacePrisma } from '@nexus/database/workspace-router'
 import { workspacePolicySql } from '../../../../packages/database/scripts/workspace-policies.mjs'
+import { PRODUCTION_DATABASE_NAME, isProductionDatabaseName, refuseProductionServer } from '../../../../packages/database/scripts/production-database-guard.mjs'
 import { Pool } from 'pg'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -17,7 +18,9 @@ import { auditRuntimeRole } from '@nexus/database/runtime-role'
  * It never touches an existing database. It connects to the server named by
  * `NEXUS_TEST_CONCURRENT_PG_URL`, creates a new database with a random name, applies the
  * schema and the generated production policies, and drops that database on close.
- * The server must be on this machine (127.0.0.1 / localhost / ::1).
+ * The server must be on this machine (127.0.0.1 / localhost / ::1), and it must not hold the
+ * production database `nexus_production` (production may itself run on loopback): that server is
+ * refused before the first CREATE.
  */
 export const CONCURRENT_PG_ENV = 'NEXUS_TEST_CONCURRENT_PG_URL'
 
@@ -30,6 +33,9 @@ export function concurrentDatabaseUrl(): URL | null {
   const url = new URL(raw)
   if (!LOCAL_HOSTS.has(url.hostname)) {
     throw new Error(`${CONCURRENT_PG_ENV} must point at a PostgreSQL server on this machine; got host "${url.hostname}".`)
+  }
+  if (isProductionDatabaseName(decodeURIComponent(url.pathname.replace(/^\//, '')))) {
+    throw new Error(`${CONCURRENT_PG_ENV} names the production database "${PRODUCTION_DATABASE_NAME}"; point it at a disposable local server.`)
   }
   return url
 }
@@ -172,6 +178,7 @@ export async function concurrentDatabase(options: { maxConnections?: number; tim
     } finally { await admin.end() }
   }
   try {
+    await refuseProductionServer(admin, CONCURRENT_PG_ENV)
     await admin.query(`CREATE DATABASE ${name}`)
     databaseCreated = true
     if (options.timeZone !== undefined) {

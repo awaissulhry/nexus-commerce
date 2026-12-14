@@ -1,0 +1,15 @@
+# EXAMPLE (README.md § Alarms): every 5 minutes, ask the public API whether it is healthy and, only when it is, fetch the
+# uptime check's ping address. The uptime check alarms when the pings stop: the server, the tunnel, the API or the
+# database is down. The env file (mode 600) names COMMERCE_HEALTH_URL (https://<the API>/api/health/ready) and
+# COMMERCE_HEALTH_PING_URL (the check's ping address). Copy to /etc/systemd/system/ with commerce-health-ping.timer, then:
+#   systemctl daemon-reload && systemctl enable --now commerce-health-ping.timer
+[Unit]
+Description=Nexus Commerce health ping (API healthy -> uptime check)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=nobody
+EnvironmentFile=/etc/commerce/secrets/health-ping.env
+ExecStart=/bin/sh -c 'curl -fsS -m 20 "$COMMERCE_HEALTH_URL" | grep -q "\"status\":\"healthy\"" && curl -fsS -m 10 --retry 3 -o /dev/null "$COMMERCE_HEALTH_PING_URL"'

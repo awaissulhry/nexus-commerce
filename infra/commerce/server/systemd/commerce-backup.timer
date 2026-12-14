@@ -1,0 +1,12 @@
+# EXAMPLE: starts commerce-backup.service every 2 hours (UTC, like the containers). Persistent: a run missed while the
+# server was off happens at the next boot.
+[Unit]
+Description=Nexus Commerce backup every 2 hours
+
+[Timer]
+OnCalendar=*-*-* 00/2:15:00 UTC
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

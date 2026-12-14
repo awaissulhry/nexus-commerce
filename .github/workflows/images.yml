@@ -14,6 +14,12 @@
 # server's /backend rewrite) are read from the nexus-web service on Railway, the one place production values live.
 # They stay in the image: a later change on nexus-web reaches the web with its next image, and rolling the web back
 # (rollback.yml) brings back the values of that build. A pull request builds with local values instead.
+#
+# ghcr.io/<owner>/nexus-web-home:<commit sha> is the same web for Commerce's own server (infra/commerce/server/): its
+# build-time values come from the repository variables HOME_NEXT_PUBLIC_API_URL, HOME_NEXT_PUBLIC_WORKSPACES_ENABLED,
+# HOME_NEXT_PUBLIC_AUTH_ENFORCE and the secret HOME_AG_GRID_LICENSE_KEY, and its /backend rewrite goes to the compose
+# service `api` (http://api:8080). A push run without HOME_NEXT_PUBLIC_API_URL skips it (the job ends green, nothing
+# built), so Railway releases are unchanged until those variables exist. A pull request builds it with example values.
 
 name: Images
 
@@ -30,6 +36,7 @@ on:
       - 'apps/api/Dockerfile.dockerignore'
       - 'apps/web/Dockerfile.dockerignore'
       - 'scripts/ci/check-image-secrets.sh'
+      - 'infra/commerce/server/check-web-image.sh'
       - '.github/workflows/images.yml'
   workflow_call:
     inputs:
@@ -57,16 +64,21 @@ jobs:
     name: ${{ matrix.image }} image
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # A failed nexus-web-home never holds back a Railway release (deploy-api.yml waits for this workflow's success);
+    # its leg still shows red. Until Commerce runs on its own server, only api and web are production.
+    continue-on-error: ${{ matrix.image == 'web-home' }}
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
       matrix:
-        image: [api, web]
+        image: [api, web, web-home]
     env:
       PUSH: ${{ inputs.push == true }}
       IMAGE: ghcr.io/${{ github.repository_owner }}/nexus-${{ matrix.image }}:${{ github.sha }}
+      # web-home is built from the web's Dockerfile.
+      DOCKERFILE: apps/${{ matrix.image == 'web-home' && 'web' || matrix.image }}/Dockerfile
     steps:
       - uses: actions/checkout@v4
 
@@ -76,11 +88,38 @@ jobs:
           IMAGE_NAME: ${{ matrix.image }}
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           WEB_SERVICE: ${{ secrets.RAILWAY_WEB_SERVICE }}
+          HOME_API_URL: ${{ vars.HOME_NEXT_PUBLIC_API_URL }}
+          HOME_WORKSPACES_ENABLED: ${{ vars.HOME_NEXT_PUBLIC_WORKSPACES_ENABLED }}
+          HOME_AUTH_ENFORCE: ${{ vars.HOME_NEXT_PUBLIC_AUTH_ENFORCE }}
+          HOME_AG_GRID_LICENSE_KEY: ${{ secrets.HOME_AG_GRID_LICENSE_KEY }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/build-args"
+          skip=false
           if [ "$IMAGE_NAME" = api ]; then
             echo "RELEASE_SHA=$GITHUB_SHA" > "$out"
+          elif [ "$IMAGE_NAME" = web-home ]; then
+            # The compose service name of the API on Commerce's own server: frozen into the /backend rewrite.
+            proxy=http://api:8080
+            if [ "$PUSH" != true ]; then
+              # A check build: example values, never a real address.
+              printf '%s\n' NEXT_PUBLIC_API_URL=https://api.example.com NEXT_PUBLIC_WORKSPACES_ENABLED=1 \
+                NEXUS_API_PROXY_TARGET=$proxy > "$out"
+            elif [ -z "$HOME_API_URL" ]; then
+              skip=true
+              : > "$out"
+              echo "::notice::nexus-web-home skipped: the repository variable HOME_NEXT_PUBLIC_API_URL is not set"
+            else
+              case "$HOME_API_URL" in https://*) ;; *) echo "✗ HOME_NEXT_PUBLIC_API_URL must be an https:// address"; exit 1 ;; esac
+              case "$HOME_API_URL" in *railway.app*|*railway.internal*) echo "✗ HOME_NEXT_PUBLIC_API_URL names Railway"; exit 1 ;; esac
+              {
+                printf 'NEXT_PUBLIC_API_URL=%s\n' "$HOME_API_URL"
+                if [ -n "$HOME_WORKSPACES_ENABLED" ]; then printf 'NEXT_PUBLIC_WORKSPACES_ENABLED=%s\n' "$HOME_WORKSPACES_ENABLED"; fi
+                if [ -n "$HOME_AUTH_ENFORCE" ]; then printf 'NEXT_PUBLIC_AUTH_ENFORCE=%s\n' "$HOME_AUTH_ENFORCE"; fi
+                if [ -n "$HOME_AG_GRID_LICENSE_KEY" ]; then printf 'NEXT_PUBLIC_AG_GRID_LICENSE_KEY=%s\n' "$HOME_AG_GRID_LICENSE_KEY"; fi
+                printf 'NEXUS_API_PROXY_TARGET=%s\n' "$proxy"
+              } > "$out"
+            fi
           elif [ "$PUSH" != true ]; then
             # Local values, as CI's smoke build uses: a check build must never point at production.
             printf '%s\n' NEXT_PUBLIC_API_URL=http://localhost:8080 NEXT_PUBLIC_WORKSPACES_ENABLED=1 \
@@ -102,15 +141,18 @@ jobs:
             grep -q '^NEXT_PUBLIC_API_URL=' "$out" || { echo "✗ nexus-web has no NEXT_PUBLIC_API_URL"; exit 1; }
           fi
           echo "Build arguments: $(cut -d= -f1 "$out" | paste -sd' ' -)"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
           { echo 'list<<EOF'; cat "$out"; echo 'EOF'; } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
+        if: steps.args.outputs.skip != 'true'
 
       - name: Build
+        if: steps.args.outputs.skip != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: apps/${{ matrix.image }}/Dockerfile
+          file: ${{ env.DOCKERFILE }}
           build-args: ${{ steps.args.outputs.list }}
           tags: ${{ env.IMAGE }}
           labels: |
@@ -123,15 +165,24 @@ jobs:
           # 36878007487). Only a rebuild of the same commit gained from it.
 
       - name: No secret in the image
+        if: steps.args.outputs.skip != 'true'
         run: scripts/ci/check-image-secrets.sh "$IMAGE"
 
+      # The home web must not call Railway: its manifests hold the compose rewrite target and no Railway address.
+      - name: No Railway address in the home web
+        if: matrix.image == 'web-home' && steps.args.outputs.skip != 'true'
+        env:
+          EXPECTED_API_URL: ${{ env.PUSH == 'true' && vars.HOME_NEXT_PUBLIC_API_URL || 'https://api.example.com' }}
+        run: infra/commerce/server/check-web-image.sh "$IMAGE" "$EXPECTED_API_URL"
+
       - name: Size
+        if: steps.args.outputs.skip != 'true'
         run: |
           bytes=$(docker image inspect "$IMAGE" --format '{{.Size}}')
           echo "$IMAGE: $((bytes / 1048576)) MB unpacked"
 
       - name: Log in to GHCR
-        if: env.PUSH == 'true'
+        if: env.PUSH == 'true' && steps.args.outputs.skip != 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -139,5 +190,5 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push
-        if: env.PUSH == 'true'
+        if: env.PUSH == 'true' && steps.args.outputs.skip != 'true'
         run: docker push "$IMAGE"

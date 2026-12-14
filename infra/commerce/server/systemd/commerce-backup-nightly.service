@@ -1,0 +1,17 @@
+# EXAMPLE (README.md § Backups): the nightly backup (+ exports + secrets, copy to R2). Same paths as
+# commerce-backup.service. Enable with: systemctl enable --now commerce-backup-nightly.timer
+[Unit]
+Description=Nexus Commerce nightly backup (database, roles, exports, secrets; off-site copy)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# The admin user bootstrap.sh made (README: `ops`; replace it). It owns the restic repository, the backup password
+# file and the secrets files, and is in group docker. Never run backups as root: root-owned files in the repository
+# would lock the admin out of later runs and prunes.
+User=ops
+Group=ops
+ExecStart=/bin/bash /srv/nexus-commerce/infra/commerce/server/backup.sh /etc/commerce/settings.env nightly
+Nice=10
+IOSchedulingClass=idle

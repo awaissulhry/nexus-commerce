@@ -1,0 +1,11 @@
+# EXAMPLE: the nightly backup at 03:45 UTC, after the 02:00 cron batch and between two of the every-2-hours runs (the
+# script's lock makes a late run wait for the other).
+[Unit]
+Description=Nexus Commerce nightly backup
+
+[Timer]
+OnCalendar=*-*-* 03:45:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -8,7 +8,8 @@
  * 🔴 DATABASE TARGET. The DB-backed arms create a THROWAWAY schema on the LOCAL development
  * Postgres and drop it again. They never touch `public`, and they never touch production:
  * the connection string is read from apps/api/.env (local Docker) and the test refuses outright
- * if the resolved host is not loopback. Both facts are asserted, not assumed.
+ * if the resolved host is not loopback, or if the server holds the production database
+ * `nexus_production`. Both facts are asserted, not assumed.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
@@ -16,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
 import { checkAppliedButMissing, classifyMigrations } from './check-applied-but-missing.mjs'
+import { refuseProductionServer } from './production-database-guard.mjs'
 
 const row = (name: string, extra: Partial<{ finished_at: Date | null; rolled_back_at: Date | null }> = {}) => ({
   migration_name: name,
@@ -90,6 +92,8 @@ describe.runIf(canRun)('checkAppliedButMissing — against a throwaway schema', 
     await client.connect()
     const who = await client.query('SELECT current_database() AS d')
     expect(who.rows[0].d).not.toBe('neondb')
+    // Production may itself run on loopback: a server that holds `nexus_production` is refused before the schema.
+    await refuseProductionServer(client, 'check-applied-but-missing.vitest.test.ts')
     await client.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`)
     await client.query(`CREATE SCHEMA ${SCHEMA}`)
     await client.query(

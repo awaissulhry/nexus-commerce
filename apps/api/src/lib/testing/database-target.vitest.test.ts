@@ -134,6 +134,15 @@ describe('testDatabaseVerdict — it only ever refuses, so a weak confirmation c
     expect(testDatabaseVerdict('postgresql://u:p@127.0.0.1:55439/nexus_development').allowed).toBe(true)
     expect(testDatabaseVerdict('postgresql://u:p@localhost:55439/vtf2_test_db').allowed).toBe(true)
   })
+
+  it('names the self-hosted production database as production, on loopback and off it', () => {
+    const local = testDatabaseVerdict('postgresql://u:p@127.0.0.1:5432/nexus_production')
+    expect(local).toMatchObject({ allowed: false, looksLikeProduction: true, database: 'nexus_production' })
+    expect(local.reason).toContain('PRODUCTION database')
+    expect(testDatabaseVerdict('postgresql://u:p@db.example.com/nexus_production')).toMatchObject({ allowed: false, looksLikeProduction: true })
+    // positive control: a local test database is still allowed and not called production
+    expect(testDatabaseVerdict('postgresql://u:p@127.0.0.1:5432/nexus_test_guard')).toMatchObject({ allowed: true, looksLikeProduction: false })
+  })
 })
 
 describe('R-VT-12 · the guard is WIRED, not merely defined', () => {

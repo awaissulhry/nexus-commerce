@@ -8,9 +8,12 @@
  *   E2E_DATABASE_URL=postgresql://…@127.0.0.1:<port>/<db> node tests/fixtures/bulk-autosave-seed.mjs [rows]
  *
  * 🔴 LOCAL ONLY. It refuses any database that is not on this machine (hard rule 1: nothing from this machine touches
- * production). Idempotent: it deletes and recreates its own family, and only that.
+ * production), any database that is neither `nexus_development` nor a name containing `test`, and any server that
+ * holds the production database `nexus_production` (production may itself run on loopback). Idempotent: it deletes
+ * and recreates its own family, and only that.
  */
 import pg from 'pg'
+import { isProductionDatabaseName, refuseProductionServer } from '../../../../packages/database/scripts/production-database-guard.mjs'
 
 const FAMILY = 'e2e_bulk_autosave'
 const THEMES = [{ id: 'e2e_theme_a', name: 'E2E Theme A' }, { id: 'e2e_theme_b', name: 'E2E Theme B' }]
@@ -19,11 +22,16 @@ const url = process.env.E2E_DATABASE_URL
 if (!url) throw new Error('Set E2E_DATABASE_URL to a LOCAL database.')
 const host = new URL(url).hostname
 if (!['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host)) throw new Error(`Refusing ${host}: this seed writes only to a database on this machine.`)
+const database = decodeURIComponent(new URL(url).pathname.replace(/^\//, ''))
+if (isProductionDatabaseName(database) || (database !== 'nexus_development' && !/test/i.test(database))) {
+  throw new Error(`Refusing database "${database}": this seed writes only to "nexus_development" or a database whose name contains "test".`)
+}
 const workspaceId = process.env.E2E_WORKSPACE_ID ?? 'nexus_legacy_workspace'
 
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 try {
+  await refuseProductionServer(db, 'bulk-autosave-seed')
   await db.query('BEGIN')
   await db.query(`SELECT set_config('nexus.workspace_id', $1, true)`, [workspaceId])
   const market = await db.query(`SELECT 1 FROM "Marketplace" WHERE channel = 'EBAY' AND code = 'IT' AND "workspaceId" = $1`, [workspaceId])

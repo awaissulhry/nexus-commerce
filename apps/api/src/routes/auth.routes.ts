@@ -139,7 +139,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
         })
 
       // Per-IP throttle (distributed guessing across accounts). Relies on
-      // trustProxy=1 so ipTrunc is the real client, not the Railway proxy.
+      // trustProxy (NEXUS_TRUST_PROXY, default 1) so ipTrunc is the real client, not the proxy.
       if ((await ipRecentFailureCount(ipTrunc)) > IP_MAX_FAILURES) {
         return reply.code(429).send({
           error: 'Too many failed attempts from this network. Try again later.',

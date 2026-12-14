@@ -34,6 +34,17 @@ describe('a failed DROP of the disposable database', () => {
   })
 })
 
+describe('the server URL', () => {
+  it('refuses the production database name even on loopback, and still accepts a local server', () => {
+    vi.stubEnv(CONCURRENT_PG_ENV, 'postgresql://u:p@127.0.0.1:5432/nexus_production')
+    try {
+      expect(() => concurrentDatabaseUrl()).toThrow('production database "nexus_production"')
+      vi.stubEnv(CONCURRENT_PG_ENV, 'postgresql://u:p@127.0.0.1:5432/postgres')
+      expect(concurrentDatabaseUrl()?.hostname).toBe('127.0.0.1')
+    } finally { vi.unstubAllEnvs() }
+  })
+})
+
 describe.skipIf(!server)(`disposable database teardown on a real server (needs ${CONCURRENT_PG_ENV})`, () => {
   it('a leaked connection of a role the owner may not terminate fails teardown at once, names it, and survives', async () => {
     const database = await concurrentDatabase({ maxConnections: 2 })
