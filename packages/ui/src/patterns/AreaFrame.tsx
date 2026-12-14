@@ -35,19 +35,25 @@ export interface AreaFrameProps {
   phoneTouch?: boolean
   /** `page` only: `tight` keeps the 16 px inset of a sheet at every width (Outbound ruling R-V6: one page inset). */
   inset?: 'default' | 'tight'
+  /**
+   * ISR v2 (Stock board S00P): the area's phone bottom bar (a DS `BottomBar`), drawn after the page. Under 720 px the
+   * frame keeps its last content clear of the fixed bar. Absent: as before.
+   */
+  bottomBar?: ReactNode
   children?: ReactNode
 }
 
-export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', phoneTouch = false, inset = 'default', children }, ref) {
+export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', phoneTouch = false, inset = 'default', bottomBar, children }, ref) {
   const band = useRef<HTMLDivElement>(null)
   const dock = useSheetDock(band, kind === 'sheet')
   const end = useSheetDockEnd(band, kind === 'sheet')
   return (
     <PhoneTouchProvider value={phoneTouch}>
-      <div ref={ref} className={phoneTouch ? `nds-area-frame ${PHONE_TOUCH_CLASS}` : 'nds-area-frame'} data-area-frame="">
+      <div ref={ref} className={['nds-area-frame', phoneTouch ? PHONE_TOUCH_CLASS : '', bottomBar != null ? 'has-bottombar' : ''].filter(Boolean).join(' ')} data-area-frame="">
         {kind === 'sheet' ? <div ref={band} className="nds-area-frame-band">{subheader}</div> : subheader}
         <div className={kind === 'sheet' ? 'nds-area-frame-sheet' : inset === 'tight' ? 'nds-area-frame-content tight' : 'nds-area-frame-content'}
           style={kind === 'sheet' ? sheetDockStyle(dock, end) : undefined}>{children}</div>
+        {bottomBar}
       </div>
     </PhoneTouchProvider>
   )

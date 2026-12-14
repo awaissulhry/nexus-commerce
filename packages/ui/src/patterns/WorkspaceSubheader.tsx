@@ -47,6 +47,11 @@ export interface WorkspaceNavItem {
   target?: '_blank'
   /** Said after the label of a `target` row, in the person's language: "opens in a new tab". */
   targetLabel?: string
+  /**
+   * ISR v2: a smaller line under the label (Stock board S00: "Read only" under Amazon FBA, "Stockouts · slow movers ·
+   * write-off" under Insights). It is part of the link, so a screen reader hears it with the label. Absent: as before.
+   */
+  description?: ReactNode
 }
 
 export interface WorkspaceNavGroup {
@@ -57,6 +62,11 @@ export interface WorkspaceNavGroup {
   collapsible?: boolean
   /** No label on screen (the label stays the group's accessible name); such a group is never collapsible. */
   hideLabel?: boolean
+  /**
+   * ISR v2: a block drawn under the group's rows (Replenishment board R00: the "Send to FBA" link card in the Amazon
+   * group). A group with `content` is drawn even with no rows.
+   */
+  content?: ReactNode
 }
 
 export interface WorkspaceSubheaderProps {
@@ -95,6 +105,11 @@ export interface WorkspaceSubheaderProps {
   labels?: Partial<WorkspaceSubheaderLabels>
   /** Row pitch of the menu: `default` (the control height) or `roomy` (46 px, Outbound board O01). */
   rowSize?: 'default' | 'roomy'
+  /**
+   * ISR v2: a note under the last group, inside the menu (Stock board S00: "Old pages now live here (old links
+   * redirect): …"). It scrolls with the rows. Absent: nothing is drawn.
+   */
+  footer?: ReactNode
 }
 
 interface SecondaryNavRowProps {
@@ -121,7 +136,12 @@ function SecondaryNavLink({ item, onNavigate, children }: Pick<SecondaryNavRowPr
       onClick={event => onNavigate(event, item)}
     >
       {item.icon && <span className="nds-secondary-nav-icon" aria-hidden>{item.icon}</span>}
-      <span className="nds-secondary-nav-label">{item.label}</span>
+      {item.description != null ? (
+        <span className="nds-secondary-nav-label">
+          {item.label}
+          <span className="nds-secondary-nav-sub">{item.description}</span>
+        </span>
+      ) : <span className="nds-secondary-nav-label">{item.label}</span>}
       {item.badge != null && <Tag className={item.badgeTone ? `nds-nav-count-${item.badgeTone}` : undefined}>{item.badge}</Tag>}
       {item.target && <>
         <ExternalLink size={12} aria-hidden className="nds-secondary-nav-newtab" />
@@ -165,6 +185,28 @@ export function SecondaryNavRow({ item, listId, open, onToggle, onNavigate, word
   )
 }
 
+export interface SecondaryNavCardProps {
+  title: ReactNode
+  /** One or two short lines under the title. */
+  children?: ReactNode
+  /** The card's one action: a DS `Button asChild` around the app's link. */
+  action?: ReactNode
+}
+
+/**
+ * ISR v2 (Replenishment board R00): a small card in the menu that sends the person to another area ("Send to FBA" →
+ * Outbound › FBA). Put it in a group's `content`. Title, words, then the action on its own line.
+ */
+export function SecondaryNavCard({ title, children, action }: SecondaryNavCardProps) {
+  return (
+    <div className="nds-secondary-nav-card">
+      <div className="nds-secondary-nav-card-t">{title}</div>
+      {children != null && <div className="nds-secondary-nav-card-b">{children}</div>}
+      {action != null && <div className="nds-secondary-nav-card-a">{action}</div>}
+    </div>
+  )
+}
+
 /** Where a pinned subheader becomes a column (the drawer below). Matches `.nds-workspace-subheader.pinned` in patterns.css. */
 const PINNED_QUERY = '(min-width: 1024px)'
 function subscribeWide(onChange: () => void): () => void {
@@ -182,7 +224,7 @@ const wideOnServer = () => true
  */
 export function WorkspaceSubheader({
   header, tabs, navigationLabel, groups, views, onNavigate, chrome,
-  pinned = false, title, subtitle, navigationOpen, onNavigationOpenChange, navigationId, labels, rowSize = 'default',
+  pinned = false, title, subtitle, navigationOpen, onNavigationOpenChange, navigationId, labels, rowSize = 'default', footer,
 }: WorkspaceSubheaderProps) {
   const words = mergeLabels(WORKSPACE_SUBHEADER_LABELS, labels)
   const id = useId()
@@ -294,7 +336,7 @@ export function WorkspaceSubheader({
 
   const navigation = (scope: string) => (
     <nav aria-label={navigationLabel} className={rowSize === 'roomy' ? 'nds-secondary-nav-roomy' : undefined}>
-      {groups.filter(group => group.items.length > 0).map(group => {
+      {groups.filter(group => group.items.length > 0 || group.content != null).map(group => {
         const expanded = !!group.hideLabel || !collapsedGroups.has(group.id)
         const groupId = `${id}-${scope}-${group.id}`
         return (
@@ -325,10 +367,12 @@ export function WorkspaceSubheader({
                   words={words}
                 />
               ))}
+              {group.content != null && <div className="nds-secondary-nav-content">{group.content}</div>}
             </div>
           </section>
         )
       })}
+      {footer != null && <div className="nds-secondary-nav-footer">{footer}</div>}
     </nav>
   )
   // A pinned subheader's drawer (below 1024 px) opens from a page button and closes away: "Close Reviews navigation".
