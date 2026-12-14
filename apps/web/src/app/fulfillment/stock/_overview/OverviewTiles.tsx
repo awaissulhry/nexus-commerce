@@ -7,8 +7,9 @@
  * line with links, and the chips scroll sideways. The own tiles and the status chips are each ONE row that scrolls
  * sideways inside itself (ST-3 fix: the first card starts within 600 px at 390 px).
  */
+import { Fragment, type ReactNode } from 'react'
 import { AlertOctagon, ArrowLeftRight, ClipboardCheck, History, Lock, TrendingDown, XCircle, type LucideIcon } from 'lucide-react'
-import { MetricStrip, Menu, type Metric } from '@/design-system/components'
+import { MetricStrip, Menu, type MenuItemDef, type Metric } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -47,9 +48,11 @@ export interface OverviewTilesProps {
   chips: readonly LookChip[]
   readFailed: boolean
   phone: boolean
+  /** FBA v3 X05 (lane F): the supply ladder in place of the stock status bar, and the "Supply desk" chip. */
+  supply?: { ladder: ReactNode; desk: ReactNode; deskItem: MenuItemDef | null }
 }
 
-export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readFailed, phone }: OverviewTilesProps) {
+export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readFailed, phone, supply }: OverviewTilesProps) {
   const tiles = tilesOf(readFailed ? null : kpis, warehouses)
   const bar = kpis && !readFailed ? statusBar(kpis) : null
   const barSummary = bar ? (
@@ -58,7 +61,7 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
       {bar.severe && <span className={s.severe}> · severe: a quarter or more is out</span>}
     </>
   ) : readFailed ? 'Not read' : 'Reading…'
-  const stage = (
+  const stage = supply ? supply.ladder : (
     <StageBar
       label="Stock status"
       title="Stock status"
@@ -76,17 +79,21 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
   )
   const shown = phone ? [] : chips.slice(0, 4)
   const rest = phone ? [] : chips.slice(4)
-  const look = !phone && chips.length > 0 && (
+  const look = !phone && (chips.length > 0 || supply?.desk) && (
     <div className={s.look} aria-label="Needs a look">
       <span className={s.lookTitle}>Needs a look</span>
-      {shown.map((c) => {
+      {shown.map((c, i) => {
         const Icon = LOOK_ICON[c.id]
         return (
-          <Button key={c.id} size="sm" variant={c.tone === 'danger' ? 'danger-outline' : 'secondary'} asChild>
-            <Link href={c.href}>{Icon && <Icon size={13} aria-hidden />} {c.label} <b>{c.count}</b></Link>
-          </Button>
+          <Fragment key={c.id}>
+            {i === 3 && supply?.desk}
+            <Button size="sm" variant={c.tone === 'danger' ? 'danger-outline' : 'secondary'} asChild>
+              <Link href={c.href}>{Icon && <Icon size={13} aria-hidden />} {c.label} <b>{c.count}</b></Link>
+            </Button>
+          </Fragment>
         )
       })}
+      {shown.length < 4 && supply?.desk}
       {rest.length > 0 && (
         <Menu
           label={`+${rest.length} more`}
@@ -101,6 +108,7 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
   if (phone) {
     const apart = tiles.apart
     const looks = chips.reduce((sum, c) => sum + c.count, 0)
+    const lookItems = [...chips.map((c) => ({ id: c.id, label: `${c.label} · ${c.count}`, href: c.href })), ...(supply?.deskItem ? [supply.deskItem] : [])]
     return (
       <>
         <div className={s.phoneTiles} role="group" aria-label="Own warehouses (scrolls sideways)">
@@ -114,13 +122,13 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
             return href ? <Link key={t.id} href={href} className={s.apartLink}>{words}</Link> : <span key={t.id}>{words}</span>
           })}
         </div>
-        {chips.length > 0 && (
+        {lookItems.length > 0 && (
           <div className={s.phoneChips}>
             <Menu
               touch
               label={<><AlertOctagon size={13} aria-hidden /> Needs a look <b>{looks}</b></>}
               triggerProps={{ className: 'nds-btn danger-outline sm touch', 'aria-label': `Needs a look: ${looks}` }}
-              items={chips.map((c) => ({ id: c.id, label: `${c.label} · ${c.count}`, href: c.href }))}
+              items={lookItems}
             />
           </div>
         )}

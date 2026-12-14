@@ -21,6 +21,7 @@ import { useToast } from '@/components/ui/Toast'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import FreshnessIndicator from '@/components/filters/FreshnessIndicator'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { useOrderEventsRefresh } from '@/hooks/use-order-events-refresh'
@@ -154,8 +155,8 @@ export default function ReservationsClient() {
     }))) return
     setActingId(r.id)
     try {
-      const res = await fetch(`${getBackendUrl()}/api/stock/release/${r.id}`, { method: 'POST' })
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`)
+      const { response: res, body: sent } = await sendCommand<{ error?: string }>(commandKeyFor(`stock-release:${r.id}`), `${getBackendUrl()}/api/stock/release/${r.id}`, { method: 'POST' })
+      if (!res.ok) throw new Error(sent?.error ?? `HTTP ${res.status}`)
       toast.success(t('stock.reservations.releasedToast'))
       await fetchData()
     } catch (err) {

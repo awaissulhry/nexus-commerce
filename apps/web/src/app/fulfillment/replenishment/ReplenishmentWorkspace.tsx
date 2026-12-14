@@ -48,6 +48,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { useToast } from '@/components/ui/Toast'
 import { Modal, ModalFooter } from '@/components/ui/Modal'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { cn } from '@/lib/utils'
 import {
@@ -904,7 +905,9 @@ export default function ReplenishmentWorkspace() {
       } else pushToast('error', 'Work order create failed')
       return
     }
-    const res = await fetch(
+    // One press, one draft PO (RP-1): one key per product, kept for a retry whose outcome is unknown.
+    const { response: res, body: po } = await sendCommand<{ poNumber?: string }>(
+      commandKeyFor(`replenishment-draft-po:${s.productId}`),
       `${getBackendUrl()}/api/fulfillment/replenishment/${s.productId}/draft-po`,
       {
         method: 'POST',
@@ -918,8 +921,7 @@ export default function ReplenishmentWorkspace() {
       },
     )
     if (res.ok) {
-      const po = await res.json()
-      pushToast('ok', `Draft PO ${po.poNumber} created`)
+      pushToast('ok', `Draft PO ${po?.poNumber ?? ''} created`)
       fetchData()
     } else {
       pushToast('error', 'Draft PO failed')
