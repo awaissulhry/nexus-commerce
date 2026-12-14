@@ -16,7 +16,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { ORDER_FLAG_SELECT, rowDisplay } from './row-display.js'
-import { SHIP_BY_TIME_ZONE, zoneMidnight } from './ship-by-urgency.js'
+import { romeTodayStart } from './ship-by-urgency.js'
 import { ACTIVE_TRACKING_STATUSES, enqueueTrackingUpload, isOneActiveTrackingViolation, trackingUploadMode, TRACKING_UPLOAD_CHANNELS, type TrackingUploadOutcome } from './tracking-upload.service.js'
 
 export const TRACKING_UPLOAD_STATUSES = ['PENDING', 'IN_FLIGHT', 'FAILED', 'DEAD_LETTER', 'SUCCESS'] as const
@@ -53,12 +53,8 @@ function paging(q: Record<string, unknown>) {
 }
 const channelsOf = (q: Record<string, unknown>) => list(q.channel).map((c) => c.toUpperCase())
 
-/** 00:00 today in Europe/Rome (the business's day, as the ship-by words use it). */
-export function romeTodayStart(now: Date = new Date()): Date {
-  const [year, month, day] = new Intl.DateTimeFormat('en-CA', { timeZone: SHIP_BY_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
-    .format(now).split('-').map(Number)
-  return zoneMidnight(year, month - 1, day)
-}
+/** 00:00 today in Europe/Rome — moved to ship-by-urgency.ts (Outbound v2 visual pass B1); re-exported for old callers. */
+export { romeTodayStart }
 
 /** Outbound v2 — what the search box finds on a shipment: order number, tracking number, a line's SKU, the buyer's name. */
 function shipmentSearch(search: string): Prisma.ShipmentWhereInput[] {
@@ -114,6 +110,50 @@ function uploadWhere(q: Record<string, unknown>): Prisma.TrackingMessageLogWhere
   }
 }
 
+export interface TrackingUploadCounts {
+  pending: number; inFlight: number; failed: number; dead: number; sent: number; missing: number; sentToday: number
+}
+
+/**
+ * The Tracking screen's counts (moved out of `listTrackingUploads`, Outbound v2 visual pass B1, so the pipeline read
+ * counts the same way): per status under the list's filters without the status, `missing` (shipments that left with
+ * tracking and no upload row), and `sentToday` (SUCCESS since 00:00 Rome, channel and search filters only).
+ */
+export async function trackingUploadCounts(q: Record<string, unknown>, now: Date = new Date()): Promise<TrackingUploadCounts> {
+  const { from: _from, to: _to, ...noDates } = q
+  const [grouped, missing, sentToday] = await Promise.all([
+    prisma.trackingMessageLog.groupBy({ by: ['status'], where: uploadWhere(q), _count: { _all: true } }),
+    prisma.shipment.count({ where: missingWhere(q, now).where }),
+    // The row turned SUCCESS in its last write, so updatedAt is when the channel accepted it.
+    prisma.trackingMessageLog.count({ where: { ...uploadWhere(noDates), status: 'SUCCESS', updatedAt: { gte: romeTodayStart(now) } } }),
+  ])
+  const counts: TrackingUploadCounts = { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 0, missing, sentToday }
+  for (const g of grouped) counts[COUNT_KEY[g.status as UploadStatus]] = g._count._all
+  return counts
+}
+
+export type TrackingChannelCounts = Omit<TrackingUploadCounts, 'sentToday'>
+
+/**
+ * Outbound v2 visual pass (B2) — the four channel cards: per channel the job serves, the upload rows per status and the
+ * missing uploads, under the list's filters WITHOUT the channel filter (a card stays filled when another channel is
+ * chosen) and without the status. One groupBy (channel × status) + one missing count per channel.
+ */
+export async function trackingUploadCountsByChannel(q: Record<string, unknown>, now: Date = new Date()): Promise<Record<string, TrackingChannelCounts>> {
+  const { channel: _channel, ...allChannels } = q
+  const [grouped, ...missing] = await Promise.all([
+    prisma.trackingMessageLog.groupBy({ by: ['channel', 'status'], where: uploadWhere(allChannels), _count: { _all: true } }),
+    ...TRACKING_UPLOAD_CHANNELS.map((c) => prisma.shipment.count({ where: missingWhere({ ...allChannels, channel: c }, now).where })),
+  ])
+  const out: Record<string, TrackingChannelCounts> = {}
+  TRACKING_UPLOAD_CHANNELS.forEach((c, i) => { out[c] = { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 0, missing: missing[i] } })
+  for (const g of grouped) {
+    const row = out[g.channel as string]
+    if (row) row[COUNT_KEY[g.status as UploadStatus]] = g._count._all
+  }
+  return out
+}
+
 /**
  * GET /fulfillment/outbound/tracking-uploads — `status` (comma list of PENDING, IN_FLIGHT, FAILED, DEAD_LETTER, SUCCESS;
  * none = all), `channel` (comma list), `from` / `to` (created at), `search` (order number, tracking number, SKU, buyer
@@ -135,8 +175,7 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
     // The row turned SUCCESS in its last write, so updatedAt is when the channel accepted it (as `sentAt` below).
     ...(sentFrom ? { AND: [{ status: 'SUCCESS' }, { updatedAt: { gte: sentFrom } }] } : {}),
   }
-  const { from: _from, to: _to, ...noDates } = q
-  const [total, rows, grouped, missing, sentToday] = await Promise.all([
+  const [total, rows, counts, countsByChannel] = await Promise.all([
     prisma.trackingMessageLog.count({ where }),
     prisma.trackingMessageLog.findMany({
       where,
@@ -155,13 +194,9 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
         },
       },
     }),
-    prisma.trackingMessageLog.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
-    prisma.shipment.count({ where: missingWhere(q, now).where }),
-    // The row turned SUCCESS in its last write, so updatedAt is when the channel accepted it.
-    prisma.trackingMessageLog.count({ where: { ...uploadWhere(noDates), status: 'SUCCESS', updatedAt: { gte: romeTodayStart(now) } } }),
+    trackingUploadCounts(q, now),
+    trackingUploadCountsByChannel(q, now),
   ])
-  const counts = { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 0, missing, sentToday }
-  for (const g of grouped) counts[COUNT_KEY[g.status as UploadStatus]] = g._count._all
   // Outbound v2 — the buyer, the parcel's lines (title · variant · photo) and the order's tags: 3 queries for the page.
   const display = await rowDisplay({
     productIds: rows.flatMap((r) => r.shipment?.items.map((it) => it.productId) ?? []),
@@ -202,6 +237,7 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
     page,
     pageSize,
     counts,
+    countsByChannel,
     mode: trackingUploadModes(),
   }
 }

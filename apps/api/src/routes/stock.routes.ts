@@ -90,6 +90,7 @@ import {
   cancelMCFShipment,
   McfCancelError,
   listMCFShipments,
+  mcfStatusCounts,
   resolveMcfAdapter,
   type MCFAdapter,
 } from '../services/amazon-mcf.service.js'
@@ -2072,8 +2073,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const q = request.query as { status?: string; limit?: string }
       const limit = q.limit ? Math.min(500, Math.max(1, parseInt(q.limit, 10) || 100)) : 100
-      const list = await listMCFShipments({ status: q.status, limit })
-      return { shipments: list, status: q.status ?? 'all' }
+      // Outbound v2 visual pass (B2) — `counts`: per status over every MCF shipment (not the status filter).
+      const [list, counts] = await Promise.all([listMCFShipments({ status: q.status, limit }), mcfStatusCounts()])
+      return { shipments: list, status: q.status ?? 'all', counts }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/mcf] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

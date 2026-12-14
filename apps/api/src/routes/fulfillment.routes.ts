@@ -1460,7 +1460,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const q = request.query as { days?: string }
       const days = Math.min(365, Math.max(1, Number(q.days) || 30))
-      const since = new Date(Date.now() - days * 86_400_000)
+      // Outbound v2 visual pass (B2) — whole Rome days: the window starts at 00:00 Rome of the first of `days` days
+      // ending today (it was now − days × 24 h), so the trend and the totals cover the same shipments.
+      const { trendWindow, dailyTrend, timeToShipBuckets } = await import('../services/fulfillment/outbound-analytics-trend.js')
+      const { keys: trendKeys, since } = trendWindow(new Date(), days)
 
       // Pull shipped shipments in window with the fields we need. T3 (S3): a shipment in the bin does not count.
       const shipments = await prisma.shipment.findMany({
@@ -1519,8 +1522,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         string,
         { count: number; lateCount: number; onTimeCount: number; channel: string; marketplace: string | null }
       > = {}
-      // Daily trend — yyyy-mm-dd → ships
-      const dailyShips: Record<string, number> = {}
+      // Daily trend — one row per shipment, bucketed by Rome day in dailyTrend (outbound-analytics-trend.ts).
+      const trendRows: Array<{ shippedAt: Date | null; purchaseDate: Date | null; shipByDate: Date | null; costEurCents: number | null }> = []
 
       // FX-normalize shipping costs to EUR before summing — shipments span
       // EUR/GBP/SEK/PLN across the 11 markets, so a raw sum mixed currencies
@@ -1609,10 +1612,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           if (slaOutcome === 'late') byMarketplaceSLA[mpKey].lateCount++
           else if (slaOutcome === 'onTime') byMarketplaceSLA[mpKey].onTimeCount++
         }
-        if (s.shippedAt) {
-          const day = s.shippedAt.toISOString().slice(0, 10)
-          dailyShips[day] = (dailyShips[day] ?? 0) + 1
-        }
+        trendRows.push({ shippedAt: s.shippedAt, purchaseDate: s.order?.purchaseDate ?? null, shipByDate: s.order?.shipByDate ?? null, costEurCents: costEur })
       }
 
       const sortedTimes = [...timeToShipHours].sort((a, b) => a - b)
@@ -1623,13 +1623,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const totalShippedWithSlA = lateCount + onTimeCount
       const lateRate = totalShippedWithSlA > 0 ? lateCount / totalShippedWithSlA : null
 
-      // Build daily series sorted ascending; fill gaps with 0 so the
-      // chart renders a continuous line.
-      const trend: Array<{ date: string; ships: number }> = []
-      for (let i = days - 1; i >= 0; i--) {
-        const d = new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10)
-        trend.push({ date: d, ships: dailyShips[d] ?? 0 })
-      }
+      // Daily series in Rome days, oldest first, gaps filled with 0 (ships, late, onTime, costCents, costCount,
+      // medianHours per day; Σ over the trend = the totals).
+      const trend = dailyTrend(trendRows, trendKeys)
 
       // O.56: picker performance aggregation. For each non-null
       // packedBy operator, accumulate count + cycle-time samples
@@ -1802,6 +1798,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           p99: pct(0.99),
           count: sortedTimes.length,
         },
+        // Outbound v2 visual pass (B2) — the spread behind the percentiles: < 12 h · 12–24 · 24–48 · 48–72 · ≥ 72 h.
+        timeToShipBuckets: timeToShipBuckets(sortedTimes),
         sla: {
           onTime: onTimeCount,
           late: lateCount,
@@ -1833,6 +1831,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           .sort((a, b) => b.count - a.count),
         byPicker: pickersOut,
         trend,
+        trendZone: 'Europe/Rome',
         insights,
       }
     } catch (error: any) {

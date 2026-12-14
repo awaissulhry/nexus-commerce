@@ -68,3 +68,25 @@ describe('planViews — weight and cost of a plan', () => {
     expect(view).toMatchObject({ totalWeightKg: null, weightMissingLines: 0, totalCostPrice: null, costMissingLines: 0 })
   })
 })
+
+describe('readPlanList — Outbound v2 visual pass (B2): raw status counts and needsYou', () => {
+  it('all 18 statuses (0 when none), Σ person statuses = needsYou; the view counts unchanged; an old wizard word is left out', async () => {
+    const { default: prisma } = await import('../../db.js')
+    const groups = [
+      { status: 'DRAFT', _count: { _all: 2 } }, { status: 'WAITING_FOR_CHOICE', _count: { _all: 1 } }, { status: 'FAILED', _count: { _all: 1 } },
+      { status: 'PLACING', _count: { _all: 3 } }, { status: 'CLOSED', _count: { _all: 5 } }, { status: 'working', _count: { _all: 9 } },
+    ]
+    Object.assign(prisma as object, {
+      ...fakeDb(),
+      fbaInboundPlanV2: { findMany: vi.fn(async () => []), groupBy: vi.fn(async () => groups) },
+    })
+    const { readPlanList } = await import('./read.service.js')
+    const { FBA_PLAN_STATUSES } = await import('@nexus/shared/fba-send')
+    const answer = await readPlanList({} as never)
+    expect(Object.keys(answer.statusCounts!)).toEqual([...FBA_PLAN_STATUSES])
+    expect(answer.statusCounts).toMatchObject({ DRAFT: 2, WAITING_FOR_CHOICE: 1, FAILED: 1, PLACING: 3, CLOSED: 5, READY_TO_SHIP: 0, CANCELLED: 0 })
+    expect(Object.values(answer.statusCounts!).reduce((a, b) => a + b, 0)).toBe(12)
+    expect(answer.needsYou).toBe(4)
+    expect(Object.values(answer.counts).reduce((a, b) => a + b, 0)).toBe(12)
+  })
+})

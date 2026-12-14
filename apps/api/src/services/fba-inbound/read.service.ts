@@ -9,7 +9,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay, unitWeightKg,
+  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanStatusCounts, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay, unitWeightKg,
   type FbaAmazonProblem, type FbaChoiceRequest, type FbaMixedBox, type FbaPlanLineView, type FbaPlanListAnswer, type FbaPlanListView,
   type FbaPlanOptions, type FbaPlanStepEntry, type FbaPlanView, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
   type FbaShipmentView,
@@ -250,7 +250,9 @@ export async function readPlanList(query: FbaPlansQuery): Promise<FbaPlanListAns
   const page = rows.slice(0, limit)
   const counts = Object.fromEntries(FBA_PLAN_VIEWS.map((view) => [view, 0])) as Record<FbaPlanListView, number>
   for (const group of grouped) if (isFbaPlanStatus(group.status)) counts[fbaPlanViewOf(group.status)] += group._count._all
-  return { plans: await planViews(prisma, page), next: rows.length > limit ? encodeCursor(page[page.length - 1]) : null, counts }
+  // Outbound v2 visual pass (B2) — the same groupBy, per raw status (the FBA board's lanes) and the "needs you" sum.
+  const { statusCounts, needsYou } = fbaPlanStatusCounts(grouped.map((group) => ({ status: group.status, count: group._count._all })))
+  return { plans: await planViews(prisma, page), next: rows.length > limit ? encodeCursor(page[page.length - 1]) : null, counts, statusCounts, needsYou }
 }
 
 /** The open DRAFT of this business for one From warehouse and Amazon market (its id), or null. */

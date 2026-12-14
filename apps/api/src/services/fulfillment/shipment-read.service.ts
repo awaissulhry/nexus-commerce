@@ -488,6 +488,78 @@ export function exceptionReasonOf(row: ExceptionReasonRow, now: Date): Exception
   return null
 }
 
+// ── Outbound v2 visual pass (B2) — the Stage and Reason chips (`stage=` / `reason=` on GET /fulfillment/shipments?tab=…) ──
+
+/** The statuses inside Label to buy that the Stage chip (and the pipeline strip's To pick / To pack / Packed) picks. */
+export const SHIPMENT_STAGES = ['draft', 'ready_to_pick', 'picked', 'packed'] as const
+export type ShipmentStage = (typeof SHIPMENT_STAGES)[number]
+const STAGE_STATUS: Record<ShipmentStage, string> = { draft: 'DRAFT', ready_to_pick: 'READY_TO_PICK', picked: 'PICKED', packed: 'PACKED' }
+
+/** `stage` from the query: a comma list, any case, `-` or `_` (`packed`, `ready-to-pick`); unknown words dropped. */
+export function parseShipmentStages(value: unknown): ShipmentStage[] {
+  if (value == null) return []
+  const words = String(value).split(',').map((w) => w.trim().toLowerCase().replace(/-/g, '_')).filter(Boolean)
+  return SHIPMENT_STAGES.filter((stage) => words.includes(stage))
+}
+
+/** Every exception reason, in `exceptionReasonOf`'s order. */
+export const EXCEPTION_REASONS: readonly ExceptionReason[] = [
+  'EXCEPTION', 'DELIVERY_ATTEMPTED', 'RETURNED_TO_SENDER', 'RETURNED', 'UPLOAD_FAILED', 'NO_PICKUP_48H', 'NO_SCAN_72H',
+]
+
+/** `reason` from the query: a comma list of ExceptionReason, any case, `-` or `_`; unknown words dropped. */
+export function parseExceptionReasons(value: unknown): ExceptionReason[] {
+  if (value == null) return []
+  const words = String(value).split(',').map((w) => w.trim().toUpperCase().replace(/-/g, '_')).filter(Boolean)
+  return EXCEPTION_REASONS.filter((reason) => words.includes(reason))
+}
+
+/**
+ * The `where` of the shipments whose `exceptionReasonOf` is exactly `reason`: that rule's own test AND "not" every rule
+ * before it (the function's order: scan code › RETURNED › upload failed › no pickup 48 h › no scan 72 h), so a row
+ * matches one reason only and Σ over the reasons = the Exceptions tab. Live rows only.
+ * The "not" clauses are written out NULL-safe: a plain NOT over `lastTrackingCode IN (…)` is NULL for a row with no
+ * scan, and SQL would drop that row.
+ */
+export function exceptionReasonWhere(reason: ExceptionReason, now: Date): any {
+  const ago = (h: number) => new Date(now.getTime() - h * 3_600_000)
+  const labelCutoff = ago(LABEL_NO_PICKUP_HOURS)
+  const scanCutoff = ago(SHIPPED_NO_SCAN_HOURS)
+  const codes = [...EXCEPTION_TRACKING_CODES] as string[]
+  // [the rule's own test, its NULL-safe opposite]
+  const scanRule = (only: string[]) => ({ lastTrackingCode: { in: only }, status: { notIn: ['DELIVERED', 'CANCELLED'] } })
+  const rules: Array<{ reasons: ExceptionReason[]; is: any; isNot: any }> = [
+    {
+      reasons: ['EXCEPTION', 'DELIVERY_ATTEMPTED', 'RETURNED_TO_SENDER'],
+      is: scanRule(codes),
+      isNot: { OR: [{ lastTrackingCode: null }, { lastTrackingCode: { notIn: codes } }, { status: { in: ['DELIVERED', 'CANCELLED'] } }] },
+    },
+    { reasons: ['RETURNED'], is: { status: 'RETURNED' }, isNot: { status: { not: 'RETURNED' } } },
+    {
+      reasons: ['UPLOAD_FAILED'],
+      is: { trackingPushError: { not: null }, status: { not: 'CANCELLED' } },
+      isNot: { OR: [{ trackingPushError: null }, { status: 'CANCELLED' }] },
+    },
+    {
+      reasons: ['NO_PICKUP_48H'],
+      is: { status: 'LABEL_PRINTED', OR: [{ labelPrintedAt: { lt: labelCutoff } }, { labelPrintedAt: null, createdAt: { lt: labelCutoff } }] },
+      isNot: { OR: [{ status: { not: 'LABEL_PRINTED' } }, { labelPrintedAt: { gte: labelCutoff } }, { labelPrintedAt: null, createdAt: { gte: labelCutoff } }] },
+    },
+    {
+      reasons: ['NO_SCAN_72H'],
+      is: {
+        status: 'SHIPPED',
+        carrierCode: 'SENDCLOUD',
+        OR: [{ lastTrackingAt: { lt: scanCutoff } }, { lastTrackingAt: null, shippedAt: { lt: scanCutoff } }],
+      },
+      isNot: null, // the last rule: nothing comes after it
+    },
+  ]
+  const index = rules.findIndex((rule) => rule.reasons.includes(reason))
+  const own = index === 0 ? scanRule([reason]) : rules[index].is
+  return { deletedAt: null, AND: [own, ...rules.slice(0, index).map((rule) => rule.isNot)] }
+}
+
 /** The newest tracking upload of a shipment, as the Shipments screen shows it (Retry takes its id). */
 const TRACKING_UPLOAD_SELECT = {
   id: true, status: true, channel: true, attemptCount: true, maxAttempts: true, lastError: true, lastErrorCode: true, nextAttemptAt: true,
@@ -534,7 +606,17 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
   const now = new Date()
   const filters = shipmentFiltersWhere(q)
   const tabWhere = (t: ShipmentTab) => ({ AND: [shipmentTabWhere(t, now), ...filters] })
-  const where = tabWhere(tab)
+  // Outbound v2 visual pass (B2) — `stage` (statuses inside Label to buy) and `reason` (why it is an exception) narrow
+  // the tab's rows and `total` only; `counts.tabs` stay the tabs' own counts under the shared filters.
+  const stages = parseShipmentStages(q.stage)
+  const reasons = parseExceptionReasons(q.reason)
+  const where: any = {
+    AND: [
+      tabWhere(tab),
+      ...(stages.length ? [{ status: { in: stages.map((stage) => STAGE_STATUS[stage]) } }] : []),
+      ...(reasons.length ? [{ OR: reasons.map((reason) => exceptionReasonWhere(reason, now)) }] : []),
+    ],
+  }
   const dateField = TAB_DATE[tab]
   const orderBy: any[] = dateField === 'createdAt'
     ? [{ createdAt: direction }, { id: direction }]

@@ -75,3 +75,47 @@ export function urgencyShipByWhere(urgency: Urgency, w: UrgencyWindows) {
     case 'UNKNOWN': return { shipByDate: null }
   }
 }
+
+// ── Outbound v2 visual pass (B1) — the business's day in Rome, for the pipeline / today reads and the analytics trend ──
+
+/** The zone's civil date of an instant as [year, month 1–12, day]. */
+function zoneDateParts(at: Date, timeZone: string): [number, number, number] {
+  const [year, month, day] = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(at).split('-').map(Number)
+  return [year, month, day]
+}
+
+/** 00:00 today in Europe/Rome (the business's day, as the ship-by words use it). */
+export function romeTodayStart(now: Date = new Date()): Date {
+  const [year, month, day] = zoneDateParts(now, SHIP_BY_TIME_ZONE)
+  return zoneMidnight(year, month - 1, day)
+}
+
+/** 00:00 in Rome `days` days after (negative: before) the Rome day of `now`. DST-safe: steps civil days, not 24 h. */
+export function romeDayStart(now: Date, plusDays: number): Date {
+  const [year, month, day] = zoneDateParts(now, SHIP_BY_TIME_ZONE)
+  return zoneMidnight(year, month - 1, day + plusDays)
+}
+
+/** The Rome civil date of an instant, `YYYY-MM-DD` (23:30 UTC on a winter day is already the next day in Rome). */
+export function romeDayKey(at: Date): string {
+  const [year, month, day] = zoneDateParts(at, SHIP_BY_TIME_ZONE)
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+/** The Rome wall-clock hour of an instant, 0–23. */
+export function romeHour(at: Date): number {
+  const hour = new Intl.DateTimeFormat('en-GB', { timeZone: SHIP_BY_TIME_ZONE, hourCycle: 'h23', hour: '2-digit' }).format(at)
+  return Number(hour) % 24
+}
+
+/**
+ * The `days` Rome day keys ending with the Rome day of `now` (oldest first), and 00:00 Rome of the first one. Civil-day
+ * steps, so a window across a clock change still has one key per day.
+ */
+export function romeDayWindow(now: Date, days: number): { keys: string[]; since: Date } {
+  const [year, month, day] = zoneDateParts(now, SHIP_BY_TIME_ZONE)
+  const keys: string[] = []
+  for (let i = days - 1; i >= 0; i--) keys.push(new Date(Date.UTC(year, month - 1, day - i)).toISOString().slice(0, 10))
+  return { keys, since: zoneMidnight(year, month - 1, day - (days - 1)) }
+}
