@@ -784,6 +784,10 @@ function floorPeopleLabels(t: Translate): Pick<
       done: dc('done'),
       doneOn: (date) => dc('doneOn', { date }),
       none: dc('none'),
+      lateHours: (hours) => dc('lateHours', { hours }),
+      lateDays: (days) => dc('lateDays', { days }),
+      todayLeft: (hours) => dc('todayLeft', { hours }),
+      tomorrowIn: (hours) => dc('tomorrowIn', { hours }),
     },
     documentSeal: {
       version: seal('version'),
@@ -871,6 +875,8 @@ function portalLinkLabels(t: Translate): Pick<
       history: mt('history'),
       move: (on, from, to) => mt('move', { on, from, to }),
       set: (on, to) => mt('set', { on, to }),
+      late: mt('late'),
+      yourTurn: mt('yourTurn'),
     },
     paymentPanel: {
       amount: pp('amount'),
