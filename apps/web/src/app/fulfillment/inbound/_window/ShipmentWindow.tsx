@@ -56,6 +56,7 @@ import { isOldFba, oldFbaMilestones, oldFbaSubtitle } from './oldFbaModel'
 import { OldFbaBanner, OldFbaLinesTab } from './oldFbaTab'
 import { problemsSummary, type WindowProblem } from './problemsModel'
 import { ProblemsTab } from './problemsTab'
+import { problemsPageHref } from '../_problems/problemsModel'
 import type { WriteAsk } from './windowWrite'
 import { ReceiptsTab, LotDialog, UndoDialog } from './receiptsTab'
 import { positionWords, shipmentListRow, useShipmentList } from './shipmentList'
@@ -200,7 +201,8 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
 
   const qcHref = qcPage({ shipment: shipmentId })
   const decidedHref = qcPage({ tab: 'decided' })
-  const problemsHref = inboundRoute('problems').live ? `${INBOUND_ROOT}/problems?q=${encodeURIComponent(shipmentId)}` : null
+  // All problems → the Problems page searched by this shipment's PO number or reference (`?shipment=` opens this window).
+  const problemsHref = inboundRoute('problems').live ? problemsPageHref(data) : null
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null
   // The Receive desk (IN-7) with this shipment open; a line's "Receive n" adds `&line=` (linesTab).

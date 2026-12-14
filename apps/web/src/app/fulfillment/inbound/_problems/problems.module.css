@@ -1,0 +1,217 @@
+/*
+ * ISR v2 IN-13 — Inbound › Problems, layout only (the parts are the design system's), the Arrivals sheet: above the grid
+ * the tiles, the tabs and the two bar lists; the DS grid card runs edge to edge.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+/* The two bar lists side by side (I34): by reason · by supplier. */
+.bars {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-space-10) var(--nds-space-24);
+  align-items: start;
+}
+.barHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--nds-space-8);
+  margin: 0 0 var(--nds-space-6);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.barHead > span {
+  color: var(--nds-text-muted);
+  font-weight: var(--nds-font-weight-regular);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+.liveDot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-viz-neutral);
+}
+.liveDot[data-live='true'] {
+  background: var(--nds-viz-good);
+}
+
+.reason {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.nameLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.cut {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sku {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+}
+
+.money {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+
+.stateBox {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 280px;
+  padding: var(--nds-space-24);
+}
+
+.phoneIcon {
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+.dialogList {
+  margin: 0;
+  padding-left: var(--nds-space-18);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  font-size: var(--nds-font-size-sm);
+}
+.info {
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+.muted {
+  color: var(--nds-text-muted);
+}
+.bulkSum {
+  white-space: nowrap;
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* ── Phone cards (I34P) ── */
+.cards {
+  padding-block-end: var(--nds-space-8);
+}
+.cards :global(.nds-cardlist-bulk) {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  order: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  padding-inline: var(--nds-space-6);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-pop);
+}
+.cards :global(.nds-cardlist-more) {
+  order: 9;
+}
+.cardText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.cardLink {
+  position: relative;
+  color: var(--nds-text-link);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: underline;
+}
+.cardLink::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 22px) 0;
+}
+.cardActions {
+  display: flex;
+  gap: var(--nds-space-8);
+}
+.cardActions > :global(*) {
+  flex: 1 1 0;
+}
+.phonePage {
+  gap: var(--nds-space-12);
+  padding-inline: var(--nds-space-12);
+}
+.phoneSearch:global(.nds-field) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+}
+.phoneMeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+@media (max-width: 760px) {
+  .bars {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .above {
+    padding-inline: var(--nds-space-12);
+  }
+}
