@@ -38,6 +38,9 @@ import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
+import { parseSupplyFilter, supplyFiltersOn, withoutSupplyFilter } from '../../_area/supply/stockSupplyModel'
+import { StockSupplyLadder, SupplyDeskChip, SupplyPhonePill, supplyDeskItem, supplyStatusColumn } from '../../_area/supply/StockSupplyParts'
+import { useStockSupply } from '../../_area/supply/useStockSupply'
 import { windowHref } from '../../_area/window/windowParam'
 import { usePublishProductList } from '../_window/productList'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -47,9 +50,9 @@ import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
 import { StockFrame } from '../_shell/StockShell'
 import {
-  ABC_CLASSES, FULFILMENT_METHODS, OVERVIEW_SORTS, PRODUCT_WINDOW, STOCK_STATUSES, clearedOverview, hasLegacyOverviewKeys,
+  ABC_CLASSES, FULFILMENT_METHODS, OVERVIEW_SORTS, PRODUCT_WINDOW, clearedOverview, hasLegacyOverviewKeys,
   hasOverviewState, overviewFiltersOn, parseOverviewParams, serializeOverviewParams,
-  type OverviewLayout, type OverviewParams, type OverviewSort, type StockStatus,
+  type OverviewLayout, type OverviewParams, type OverviewSort,
 } from '../_lib/stockParams'
 import { stockHref } from '../_lib/stockRoutes'
 import { UNDO_MS, countKeyName, countPayload, savedWords, staleWords, undoKeyName, undoPayload, undoStaleWords, type CountAnswer } from './countModel'
@@ -57,7 +60,7 @@ import { readFamily, sendCount } from './overviewApi'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, type OverviewGridContext } from './overviewColumns'
 import { lookHrefs, stockLink } from './overviewLinks'
 import {
-  CSV_COLUMNS, STATUS_WORDS, SORT_WORDS, byProductQuery, lookChips, matrixIgnores, matrixOf, overviewRows, productRows, productsQuery,
+  CSV_COLUMNS, SORT_WORDS, byProductQuery, lookChips, matrixIgnores, matrixOf, overviewRows, productRows, productsQuery,
   type ApiLocation, type ApiProduct, type ByProductAnswer, type OverviewRow, type ProductsAnswer, type StockKpis,
 } from './overviewModel'
 import { LiveNote, RefreshButton, SyncChip } from './OverviewHeader'
@@ -121,9 +124,10 @@ export function OverviewScreen() {
       router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false })
     }
   }, [query, router])
-  const filtersOn = overviewFiltersOn(state)
+  const filtersOn = overviewFiltersOn(state) + supplyFiltersOn(parseSupplyFilter(query))
   const filtered = filtersOn > 0
-  const clearAll = useCallback(() => setState(clearedOverview), [setState])
+  const navigate = useCallback((next: string) => router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false }), [router])
+  const clearAll = useCallback(() => navigate(serializeOverviewParams(clearedOverview(stateRef.current), withoutSupplyFilter(queryRef.current))), [navigate])
 
   // ── Reads ──
   const { connected } = useListingEvents(canView && streamsEnabled())
@@ -181,6 +185,9 @@ export function OverviewScreen() {
     () => (products.data ? overviewRows(products.data.items, kids, open, state) : []),
     [products.data, kids, open, state],
   )
+  // FBA v3 X05 (lane F): the rows' supply status, the ladder bar's counts and the Status filter (`supply=`).
+  const supply = useStockSupply({ rows, query, navigate, enabled: canView, stamp: products.updatedAt, invalidationTypes: INVALIDATE })
+  const phoneStatus = useCallback((r: OverviewRow) => <SupplyPhonePill store={supply.store} row={r} />, [supply.store])
   // A ticked family stands for its sizes (ST-3): the size rows the page would show for it, once read.
   const sizesOf = useCallback((parentId: string) => {
     const children = kids[parentId]
@@ -254,8 +261,9 @@ export function OverviewScreen() {
     const byId = new Map(OVERVIEW_COLUMNS.map((c) => [c.colId as string, c]))
     const product = byId.get('product')!
     const shown = visible.filter((id) => id !== 'product').flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
+      .map((c) => (c.colId === 'status' ? supplyStatusColumn(c, supply.store) : c))
     return [product, ...shown, byId.get('menu')!]
-  }, [visible])
+  }, [visible, supply.store])
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<OverviewRow>['onSelectionChanged']>>((e) => {
     setTicked(new Set(e.api.getSelectedRows().map((r) => r.id)))
@@ -359,11 +367,7 @@ export function OverviewScreen() {
       value: state.location, onChange: (location) => setState((q) => ({ ...q, location, page: 1 })),
       heldReason: warehouses.length ? null : 'Reading the warehouses…',
     },
-    {
-      key: 'status', label: 'Status', kind: 'listbox',
-      options: [{ value: '', label: 'All' }, ...STOCK_STATUSES.map((v) => ({ value: v, label: STATUS_WORDS[v] }))],
-      value: state.status[0] ?? '', onChange: (v) => setState((q) => ({ ...q, status: v ? [v as StockStatus] : [], page: 1 })),
-    },
+    supply.dimension,
     {
       key: 'abc', label: 'ABC', kind: 'multiselect', options: ABC_CLASSES.map((v) => ({ value: v, label: v })),
       value: state.abc, onChange: (abc) => setState((q) => ({ ...q, abc: ABC_CLASSES.filter((v) => abc.includes(v)), page: 1 })),
@@ -475,7 +479,7 @@ export function OverviewScreen() {
     body = matrix.rows.length ? <OverviewMatrix view={matrix} ctx={ctxRef} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else if (state.layout === 'cards' && matrix) {
     body = matrix.rows.length ? <OverviewCards view={matrix} productHref={productHref} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
-  } else if (rows.length === 0) {
+  } else if (supply.rows.length === 0) {
     body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else {
     body = (
@@ -483,7 +487,7 @@ export function OverviewScreen() {
         fill
         rows="two-line"
         density={density}
-        rowData={rows}
+        rowData={supply.rows}
         getRowId={ROW_ID}
         columnDefs={columnDefs}
         defaultColDef={OVERVIEW_DEFAULT_COLDEF}
@@ -501,10 +505,11 @@ export function OverviewScreen() {
   const ignores = !table ? matrixIgnores(state) : null
 
   // ── Phone (S01P) ──
-  const phoneState = list.readFailed ? body : products.data && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
+  const phoneState = list.readFailed ? body : products.data && supply.rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
   const phoneSheet = (
     <OverviewPhone
-      rows={list.readFailed ? [] : products.data ? rows : null}
+      rows={list.readFailed ? [] : products.data ? supply.rows : null}
+      statusOf={phoneStatus}
       ctx={ctxRef.current}
       productHref={productHref}
       count={(
@@ -605,6 +610,11 @@ export function OverviewScreen() {
             chips={chips}
             readFailed={kpis.readFailed}
             phone={phone}
+            supply={{
+              ladder: <StockSupplyLadder counts={supply.counts} state={supply.countsState} filter={supply.filter} onToggle={supply.toggle} phone={phone} />,
+              desk: <SupplyDeskChip count={supply.desk} />,
+              deskItem: supplyDeskItem(supply.desk),
+            }}
           />
           {phone && phoneSheet}
           {phone && products.data && (
@@ -622,6 +632,7 @@ export function OverviewScreen() {
           <div className={s.sheet}>
             <GridCard dock toolbar={toolbar} footer={footer}>
               {ignores && <p className={s.note} role="note">{ignores}</p>}
+              {table && supply.note && <p className={s.note} role="note">{supply.note}</p>}
               {body}
             </GridCard>
           </div>

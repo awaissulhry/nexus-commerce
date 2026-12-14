@@ -47,6 +47,13 @@ describe('Stock route table', () => {
     expect(rows.find(r => r.label === 'Lots & recalls')?.badge).toBeUndefined()
   })
 
+  it('S00 sub-lines and the S00P phone bar (Stock · Transfers · Counts · Lots, More opens the menu)', () => {
+    expect(STOCK_ROUTES.filter(r => r.description).map(r => [r.id, r.description])).toEqual([
+      ['amazonFba', 'Read only'], ['insights', 'Stockouts · slow movers · write-off'], ['syncControl', 'Modes · channel reports · push status'],
+    ])
+    expect(STOCK_ROUTES.filter(r => r.phoneTab).map(r => r.phoneTab)).toEqual(['Stock', 'Transfers', 'Counts', 'Lots'])
+  })
+
   it('crumbs: "Fulfillment › Stock" on the Overview, "› <row>" elsewhere, no group crumb', () => {
     expect(stockCrumbTrail(S).map(c => c.label)).toEqual(['Fulfillment', 'Stock'])
     expect(stockCrumbTrail(`${S}/transfers`).map(c => c.label)).toEqual(['Fulfillment', 'Stock', 'Transfers'])

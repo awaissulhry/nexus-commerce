@@ -1,3 +1,28 @@
+## FBA v3 FW-1 — supply status parts — 2026-12-14
+
+- **`viz/supply`** (new, own entry `viz/supply`, lane F): the ONE supply ladder (Out · Critical · Low · OK · Over,
+  `@nexus/shared/supply-status`) drawn the same on every page (board X01). `SupplyLevelPill` — the word in its tone, Out
+  solid red so Out and Critical differ by more than colour, Low amber, OK green, Over blue. `SupplyCell` (S) — two lines
+  ≤ 240 px: level · where (Own/FBA/Both) · cover days; five pipeline dots (an image with words) · the next step as the
+  cell's ONE link to the page that acts (amber when late) · that page; `compact` for list columns, `note`, `neutral`
+  (New / Shared), `loading`. `SupplyCard` (M) — both lanes with their nodes and links, one next step, ONE button, the
+  read-only ads line, "Supply story" link; stacks under 560 px (container query) or `layout="phone"`. `SupplyLadderBar`
+  — a share `StageBar` with the ladder's parts (toggles = the list's filter, or links). Model `supplyModel.ts`, sample
+  statuses `supplySamples.ts` (built through the shared rules), tested. Read only: nothing changes a quantity.
+
+## ISR v2 area needs, round 2 (isr2/w0-7-area-needs-2) — 2026-12-14
+
+- **`FilterBar more`** (`layout="chips"`): the less used filters folded behind ONE "More filters" chip (Inbound I01–I04,
+  density rule). It opens the fields in a dialog (Clear these · Done); pressed with a count while any is set ("More
+  filters: 2"), Backspace clears them; `heldReason` draws it held with a lock (opens nothing). On a phone the folded
+  fields join the Filters sheet. Words `moreChipWords`, tested.
+- **`GridSearchSlot compact`**: the board's 230 px search slot that may shrink to 200 px and never grows, so a toolbar
+  with many chips stays on one line at 1440.
+- **`NexusGrid rowTone`**: `(row) => 'group' | 'dim' | null` — a group's header row on the sunken ground (a family over
+  its sizes, R01), a row whose decision is taken in muted ink (on a draft PO). Joins the page's own `getRowClass`.
+- **`SummaryTable` row `tone`**: `total` (sunken ground, a rule above) and `muted` (sunken ground, quieter ink) — S03
+  "Own stock" total and the read-only Amazon FBA / mirror rows.
+
 ## ISR v2 area menu needs (isr2/w0-6-area-needs) — 2026-12-14
 
 - **`WorkspaceNavItem description`**: a smaller line under a menu row's label, inside its link (Stock S00: "Read only",

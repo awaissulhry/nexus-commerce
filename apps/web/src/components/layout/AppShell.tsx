@@ -37,6 +37,7 @@ import type { ReactNode } from 'react'
 import '@/app/_shared/shared-shell.css'
 import '@/app/_shared/app-topbar.css'
 import { AppTopBar } from '@/app/_shared/AppTopBar'
+import isrShell from './isr-area-shell.module.css'
 
 /**
  * Routes that bring their own shell and rail, and so render the top bar but not the app rail.
@@ -46,6 +47,8 @@ import { AppTopBar } from '@/app/_shared/AppTopBar'
  * and rail are one dark surface on every route, so this list no longer needs to mark them.
  */
 const NO_RAIL_PREFIXES = ['/marketing/ads', '/products/next']
+/** ISR v2 areas that own their frame like Outbound (I NEED 373 (6)). */
+const ISR_AREAS = ['/fulfillment/inbound', '/fulfillment/stock', '/fulfillment/replenishment']
 
 /**
  * The same family, for routes with a DYNAMIC segment.
@@ -96,9 +99,11 @@ export default function AppShell({
   // Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding (Reviews: the
   // pinned sub-sidebar column; Bulk operations, Outbound and Orders: the band with its toggle before the page title).
   // Orders: the list, Trash AND an order's page (`/orders/<id>`, board O35 draws the list's band; OrdersSubheader).
+  // ISR v2: Inbound, Stock and Replenishment draw the same band; their old pages keep the padding (isr-area-shell.module.css).
+  const isrArea = ISR_AREAS.some((root) => hrefMatchesPath(root, pathname))
   const subheaderShell =
     hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
-    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/orders', pathname)
+    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/orders', pathname) || isrArea
 
   if (noChrome) {
     // Full-bleed: no bar, no rail, no banners, no command palette. Byte-identical to the
@@ -152,7 +157,7 @@ export default function AppShell({
             <main id="main-content" className="flex-1 overflow-auto" tabIndex={-1}>
               <div data-print-hide>{banners}</div>
               {/* Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding. */}
-              <div className={subheaderShell ? 'min-h-full flex flex-col' : 'p-3 md:p-6'}>{children}</div>
+              <div className={subheaderShell ? (isrArea ? `min-h-full flex flex-col ${isrShell.area}` : 'min-h-full flex flex-col') : 'p-3 md:p-6'}>{children}</div>
             </main>
           </div>
         </div>

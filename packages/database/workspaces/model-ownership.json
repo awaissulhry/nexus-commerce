@@ -279,6 +279,7 @@
     "FbaRestockRow",
     "FbaInboundPlanV2",
     "FbaInboundPlanLine",
+    "FbaMarketSetting",
     "FbaAutomationRule",
     "FbaAutomationRun",
     "FbaAutomationSkuSnapshot",

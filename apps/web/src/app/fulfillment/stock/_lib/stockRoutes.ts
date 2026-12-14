@@ -44,37 +44,42 @@ const R = STOCK_ROOT
 export const STOCK_ROUTES: readonly StockRoute[] = [
   {
     id: 'overview', label: 'Overview', path: R, group: 'work', icon: LayoutList, frame: 'sheet',
+    phoneTab: 'Stock',
     permission: 'inventory.view', live: true, exact: true,
     palette: { label: 'Go to Stock (overview)', chord: 'g s', keywords: 'stock inventory on hand available magazzino giacenza' },
   },
   {
     id: 'movements', label: 'Movements', path: `${R}/movements`, group: 'work', icon: History, frame: 'sheet',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to Stock movements', keywords: 'movements ledger history as of movimenti storico' },
   },
   {
     id: 'reserved', label: 'Reserved', path: `${R}/reserved`, group: 'work', icon: Hand, frame: 'sheet',
-    permission: 'inventory.view', live: false, count: 'reserved', countTone: 'blue',
+    permission: 'inventory.view', live: true, count: 'reserved', countTone: 'blue',
     palette: { label: 'Go to Reserved stock', keywords: 'reserved reservations kept back prenotazioni riservato' },
   },
   {
     id: 'transfers', label: 'Transfers', path: `${R}/transfers`, group: 'work', icon: ArrowLeftRight, frame: 'sheet',
+    phoneTab: 'Transfers',
     permission: 'inventory.view', live: true, count: 'transfersInTransit', countTone: 'blue',
     palette: { label: 'Go to Transfers', keywords: 'transfers move between warehouses trasferimenti' },
   },
   {
     id: 'counts', label: 'Counts', path: `${R}/counts`, group: 'work', icon: ClipboardCheck, frame: 'sheet',
-    permission: 'inventory.view', live: false, count: 'countsDue', countTone: 'yellow',
+    phoneTab: 'Counts',
+    permission: 'inventory.view', live: true, count: 'countsDue', countTone: 'yellow',
     subPages: [{ match: '/[id]', label: 'Count', frame: 'page' }],
     palette: { label: 'Go to Counts (cycle counts)', keywords: 'cycle count stocktake inventario conteggio' },
   },
   {
     id: 'lots', label: 'Lots & recalls', path: `${R}/lots`, group: 'work', icon: Layers, frame: 'sheet',
+    phoneTab: 'Lots',
     permission: 'inventory.view', live: true, count: 'recallsOpen', countTone: 'red',
     palette: { label: 'Go to Lots & recalls', keywords: 'lots batches expiry recalls serials lotti richiami scadenza' },
   },
   {
     id: 'amazonFba', label: 'Amazon FBA', path: `${R}/amazon-fba`, group: 'amazon', icon: Lock, frame: 'sheet',
+    description: 'Read only',
     permission: 'inventory.view', live: false,
     palette: { label: 'Go to Amazon FBA stock (read only)', keywords: 'fba amazon stock pan-eu centres aged unfulfillable' },
   },
@@ -85,11 +90,13 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   },
   {
     id: 'insights', label: 'Insights', path: `${R}/insights`, group: 'money', icon: Lightbulb, frame: 'page',
+    description: 'Stockouts · slow movers · write-off',
     permission: 'inventory.view', live: false, count: 'skusOut', countTone: 'yellow',
     palette: { label: 'Go to Stock insights (stockouts, slow movers, write-off)', keywords: 'stockouts slow movers write-off rotture' },
   },
   {
     id: 'syncControl', label: 'Sync control', path: `${R}/sync-control`, group: 'channels', icon: RefreshCw, frame: 'sheet',
+    description: 'Modes · channel reports · push status',
     permission: 'inventory.view', live: true, count: 'pushFailures', countTone: 'red',
     subPages: [{ match: '/product/[masterId]', label: 'Product' }],
     palette: { label: 'Go to Stock sync control', keywords: 'sync control channel stock follow pin buffer push drift sincronizzazione' },
@@ -125,7 +132,13 @@ export const STOCK_AREA: AreaDef<StockRouteId, StockRouteGroup, StockCountKey> =
  * The rows whose page is the rebuilt (v2) one and draws in the Stock frame. Each ST unit adds its row in the PR that
  * replaces the old page; until then the old page keeps its own header and `StockSubNav`. ST-18 removes this list.
  */
-export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>(['overview'])
+export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
+  'overview',
+  'movements',
+  'reserved',
+  'transfers',
+  'counts',
+])
 
 const TABLE = areaTable(STOCK_AREA)
 

@@ -355,8 +355,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   // A size is not a row of the Overview (it lists families): it stands at its parent's place, and ▲▼ walk the families.
   const parentRowId = read.state === 'ok' ? read.parentId : row?.parentId ?? null
   const place = ids.includes(sku) ? sku : (list && parentRowId ? list.rows.find((r) => r.productId === parentRowId)?.sku ?? null : null)
-  const nav = { ids: place ? ids : [sku], current: place ?? sku, onGo, noun: 'product' }
-  const position = (at: number, total: number) => `${at} of ${total}${list && place ? ` · ${list.name}` : ''}`
+  const nav = { ids: place ? ids : [sku], current: place ?? sku, onGo, noun: 'product', listLabel: list && place ? list.name : null }
   const rows = view ? [...view.own, ...view.apart] : []
 
   return (
@@ -374,7 +373,6 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
         onTabChange={(id) => onTab(id as WindowTabId)}
         tabsLabel="Product sections"
         nav={nav}
-        labels={{ position }}
         footer={footer}
         fixedHeight
       >

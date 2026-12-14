@@ -242,3 +242,38 @@ export function arrivalsApiQuery(state: ArrivalsParams): string {
   p.set('pageSize', String(state.pageSize))
   return p.toString()
 }
+
+// ── Receive (IN-7, boards I20–I23, I43): `/fulfillment/inbound/receive?shipment=<id>&line=<id>` ──
+
+export const RECEIVE_PATH = '/fulfillment/inbound/receive'
+
+/** The Receive desk's address: one shipment open (I21) and its open line; neither = the desk start (I20). */
+export interface ReceiveParams {
+  shipment: string | null
+  line: string | null
+}
+
+const idOf = (value: string | null) => {
+  const v = (value ?? '').trim()
+  return v && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : null
+}
+
+/** A line without its shipment means nothing: it is dropped. Ids with other characters are not ids. */
+export function parseReceiveParams(search: SearchInput): ReceiveParams {
+  const p = toParams(search)
+  const shipment = idOf(p.get('shipment'))
+  return { shipment, line: shipment ? idOf(p.get('line')) : null }
+}
+
+/** The workspace-free address of the desk, a shipment on it, or one of its lines. */
+export function receiveHref(params: Partial<ReceiveParams> = {}): string {
+  const p = new URLSearchParams()
+  const shipment = idOf(params.shipment ?? null)
+  if (shipment) {
+    p.set('shipment', shipment)
+    const line = idOf(params.line ?? null)
+    if (line) p.set('line', line)
+  }
+  const qs = p.toString()
+  return qs ? `${RECEIVE_PATH}?${qs}` : RECEIVE_PATH
+}
