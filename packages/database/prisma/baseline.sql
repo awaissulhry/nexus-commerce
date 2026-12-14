@@ -6218,6 +6218,36 @@ CREATE TABLE "FbaSendDecision" (
 );
 
 -- CreateTable
+CREATE TABLE "FbaProofFile" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "shipmentId" TEXT,
+    "boxRef" TEXT,
+    "productId" TEXT,
+    "kind" TEXT NOT NULL,
+    "storageKey" TEXT,
+    "url" TEXT,
+    "filename" TEXT,
+    "mime" TEXT,
+    "bytes" INTEGER,
+    "sha256" TEXT,
+    "weightGrams" INTEGER,
+    "takenAt" TIMESTAMP(3),
+    "uploadedBy" TEXT NOT NULL,
+    "note" TEXT,
+    "heldBy" TEXT,
+    "keepUntil" TIMESTAMP(3) NOT NULL DEFAULT (CURRENT_TIMESTAMP + '18 mons'::interval),
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
+    "deleteReason" TEXT,
+    "purgedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "FbaProofFile_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "FbaMarketSetting" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -15511,6 +15541,15 @@ CREATE INDEX "FbaSendDecision_workspaceId_proposalId_idx" ON "FbaSendDecision"("
 
 -- CreateIndex
 CREATE INDEX "FbaSendDecision_workspaceId_runId_idx" ON "FbaSendDecision"("workspaceId", "runId");
+
+-- CreateIndex
+CREATE INDEX "FbaProofFile_workspaceId_idx" ON "FbaProofFile"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaProofFile_workspaceId_planId_idx" ON "FbaProofFile"("workspaceId", "planId");
+
+-- CreateIndex
+CREATE INDEX "FbaProofFile_workspaceId_keepUntil_idx" ON "FbaProofFile"("workspaceId", "keepUntil");
 
 -- CreateIndex
 CREATE INDEX "FbaMarketSetting_workspaceId_idx" ON "FbaMarketSetting"("workspaceId");
