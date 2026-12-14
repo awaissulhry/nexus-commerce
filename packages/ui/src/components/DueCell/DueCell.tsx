@@ -133,14 +133,17 @@ export interface AgeBarProps {
   warnMinutes?: number
   /** Before the age ("Oldest wait "). */
   prefix?: string
+  /** The age in the host's own units ("3 h", "2 d"); default the bar's "2 h 10" / "40 min". */
+  words?: string
   /** What it says to a screen reader ("Waiting 2 h 10 since picked"). Default: the words. */
   label?: string
   title?: string
 }
 
 /** An age as a short bar (board O15aPackHome): "2 h 10" and a 48 px bar, its fill relative to the oldest. */
-export function AgeBar({ minutes, oldestMinutes, warnMinutes, prefix = '', label, title }: AgeBarProps) {
-  const view = ageBar(minutes, oldestMinutes, warnMinutes)
+export function AgeBar({ minutes, oldestMinutes, warnMinutes, prefix = '', words, label, title }: AgeBarProps) {
+  const base = ageBar(minutes, oldestMinutes, warnMinutes)
+  const view = words ? { ...base, words } : base
   return (
     <span className="nds-duecell" data-tone={view.tone} data-variant="bar" role="img" aria-label={label ?? `${prefix}${view.words}`} title={title}>
       <span className="nds-duecell-words" aria-hidden>{prefix}{view.words}</span>
