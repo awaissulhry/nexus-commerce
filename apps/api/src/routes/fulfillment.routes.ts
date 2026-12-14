@@ -142,6 +142,7 @@ import {
 } from '../services/supplier-comparison.service.js'
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
 import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fba-send-qty.service.js'
+import { toSlowMoverRow, type SlowMoverSqlRow } from '../services/replenishment/slow-movers.service.js'
 import {
   runAutoPoSweep,
   getAutoPoStatus,
@@ -10022,19 +10023,7 @@ Return ONLY valid JSON, no prose:
       // grabs the most recent unit cost per SKU; LEFT JOIN to
       // StockMovement aggregate gets last-movement timestamp without
       // an N+1 row read.
-      const rows = await prisma.$queryRaw<
-        Array<{
-          id: string
-          sku: string
-          name: string | null
-          abcClass: string | null
-          totalStock: number
-          unit_cost_cents: number | null
-          last_movement_at: Date | null
-          days_since_last_movement: number | null
-          capital_cents: number | null
-        }>
-      >`
+      const rows = await prisma.$queryRaw<SlowMoverSqlRow[]>`
         SELECT
           p.id,
           p.sku,
@@ -10071,30 +10060,9 @@ Return ONLY valid JSON, no prose:
         LIMIT ${limit}
       `
 
+      // BIGINT columns → numbers (a raw bigint made this route answer 500).
       const filtered = rows
-        .map((r) => {
-          const days = r.days_since_last_movement ?? null
-          const dormancy: 'DORMANT' | 'SLOW' | 'OK' =
-            days == null
-              ? 'DORMANT'
-              : days > 180
-                ? 'DORMANT'
-                : days > 90
-                  ? 'SLOW'
-                  : 'OK'
-          return {
-            id: r.id,
-            sku: r.sku,
-            name: r.name,
-            abcClass: r.abcClass,
-            totalStock: r.totalStock,
-            unitCostCents: r.unit_cost_cents,
-            capitalTiedUpCents: Number(r.capital_cents ?? 0),
-            lastMovementAt: r.last_movement_at,
-            daysSinceLastMovement: days,
-            bucket: dormancy,
-          }
-        })
+        .map(toSlowMoverRow)
         .filter((r) => bucket === 'ALL' || r.bucket === bucket)
         .filter((r) => r.capitalTiedUpCents >= minCapital)
 
