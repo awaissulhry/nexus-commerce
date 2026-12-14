@@ -230,6 +230,10 @@
       "types": "./dist/fba-limits.d.ts",
       "default": "./dist/fba-limits.js"
     },
+    "./fba-limits-replay": {
+      "types": "./dist/fba-limits-replay.d.ts",
+      "default": "./dist/fba-limits-replay.js"
+    },
     "./fba-send-demand": {
       "types": "./dist/fba-send-demand.d.ts",
       "default": "./dist/fba-send-demand.js"
