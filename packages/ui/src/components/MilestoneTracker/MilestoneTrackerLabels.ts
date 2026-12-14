@@ -27,6 +27,10 @@ export interface MilestoneTrackerLabels {
   move: (on: string, from: string, to: string) => string
   /** The first date set: "3 Nov: set to 10 Nov". */
   set: (on: string, to: string) => string
+  /** A step marked `late: true` (a step's own late words win). */
+  late: string
+  /** The tag of a step that waits on a person here. */
+  yourTurn: string
 }
 
 export const MILESTONE_TRACKER_LABELS: MilestoneTrackerLabels = {
@@ -41,4 +45,6 @@ export const MILESTONE_TRACKER_LABELS: MilestoneTrackerLabels = {
   history: 'How the date moved',
   move: (on, from, to) => `${on}: ${from} → ${to}`,
   set: (on, to) => `${on}: set to ${to}`,
+  late: 'Late',
+  yourTurn: 'Your turn',
 }

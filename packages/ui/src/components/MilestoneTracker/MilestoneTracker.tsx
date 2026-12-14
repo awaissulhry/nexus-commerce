@@ -12,9 +12,11 @@
  *   estimate ("Usually by 12 Nov" — never a promise); the current one is `aria-current="step"`.
  * - The promise: "Promised for 14 Nov"; when it moved, "Date moved 2 times" opens the history: each move from → to with
  *   its reason. Dates come written from the page (its language, the site's zone).
+ * - Per step (Outbound visual pass D3): `since` ("51 h in this step"), `late` (danger tone, a warning icon AND words, in
+ *   every layout incl. `compact`) and `yourTurn` (a "Your turn" tag). A step without them draws as before.
  */
 import { createElement } from 'react'
-import { Check, CircleDot, Circle, Contrast, Minus } from 'lucide-react'
+import { AlertTriangle, Check, CircleDot, Circle, Contrast, Minus } from 'lucide-react'
 
 import { mergeLabels } from '../../lib/labels'
 import { MILESTONE_TRACKER_LABELS, type MilestoneTrackerLabels } from './MilestoneTrackerLabels'
@@ -48,19 +50,27 @@ export function MilestoneTracker({ steps, promise, layout = 'auto', label, class
       <div className={['nds-milestones', className].filter(Boolean).join(' ')} data-layout="compact">
         <span className="nds-milestones-dots" aria-hidden>
           {views.map((v) => (
-            <span key={v.step.id} className="nds-milestones-dot" data-state={v.shown} />
+            <span key={v.step.id} className="nds-milestones-dot" data-state={v.shown} data-late={v.late ? '' : undefined} />
           ))}
         </span>
         {now ? (
           <span className="nds-milestones-now">
             <span className="nds-milestones-now-label">{now.step.label}</span>
             <span className="nds-milestones-now-of">{lw.stepOf(current + 1, views.length)}</span>
+            {now.late ? (
+              <span className="nds-milestone-late">
+                <AlertTriangle size={13} aria-hidden />
+                {now.late}
+              </span>
+            ) : now.step.since ? (
+              <span className="nds-milestone-since">{now.step.since}</span>
+            ) : null}
           </span>
         ) : null}
         <ol className="nds-vh" aria-label={name}>
           {views.map((v) => (
             <li key={v.step.id} aria-current={v.isCurrent ? 'step' : undefined}>
-              {`${v.step.label}: ${v.detail}`}
+              {v.line}
             </li>
           ))}
         </ol>
@@ -73,13 +83,21 @@ export function MilestoneTracker({ steps, promise, layout = 'auto', label, class
     <div className={['nds-milestones', className].filter(Boolean).join(' ')} data-layout={layout}>
       <ol className="nds-milestones-list" aria-label={name}>
         {views.map((v) => (
-          <li key={v.step.id} className="nds-milestone" data-state={v.shown} aria-current={v.isCurrent ? 'step' : undefined}>
+          <li key={v.step.id} className="nds-milestone" data-state={v.shown} data-late={v.late ? '' : undefined} aria-current={v.isCurrent ? 'step' : undefined}>
             <span className="nds-milestone-mark" aria-hidden>
-              {createElement(MARK[v.shown], { size: 14, 'aria-hidden': true })}
+              {createElement(v.late ? AlertTriangle : MARK[v.shown], { size: 14, 'aria-hidden': true })}
             </span>
             <span className="nds-milestone-text">
               <span className="nds-milestone-label">{v.step.label}</span>
+              {v.step.yourTurn ? <span className="nds-tag warning nds-milestone-turn">{lw.yourTurn}</span> : null}
               <span className="nds-milestone-detail">{v.detail}</span>
+              {v.step.since ? <span className="nds-milestone-since">{v.step.since}</span> : null}
+              {v.late ? (
+                <span className="nds-milestone-late">
+                  <AlertTriangle size={14} aria-hidden />
+                  {v.late}
+                </span>
+              ) : null}
               {v.step.note ? <span className="nds-milestone-note">{v.step.note}</span> : null}
             </span>
           </li>

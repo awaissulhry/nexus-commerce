@@ -17,6 +17,7 @@ export {
 } from './ScopeBar'
 export { FilterPanel, FilterField, type FilterPanelProps } from './FilterPanel'
 export { FilterBar, filtersButtonWords, type FilterBarProps, type FilterBarOption, type FilterDimension, type FilterBarLayout } from './FilterBar'
+export { chipWords, chipWindow, sortChipWords, type ChipWords, type FilterBarSort } from './filterChipsModel'
 export { GridToolbar, type GridToolbarProps } from './GridToolbar'
 export {
   PREFERENCES_DEFAULTS,

@@ -238,3 +238,55 @@
   font-size: var(--nds-density-font-label);
   color: var(--nds-text-2);
 }
+
+/* `since` (time in the step), `late` (danger tone + icon + words), `yourTurn` (a tag on the step). Outbound visual pass
+   D3, kit viz.css Part B §5. A step without them draws as before. */
+.nds-milestone-since {
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+  font-variant-numeric: tabular-nums;
+}
+.nds-milestone[data-late] .nds-milestone-mark {
+  border-color: transparent;
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+}
+.nds-milestone[data-late][data-state='current'] .nds-milestone-mark {
+  background: var(--nds-danger);
+  color: var(--nds-text-inverse);
+}
+.nds-milestone-late {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-danger-text);
+  font-size: var(--nds-density-font-label);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.nds-milestone-late svg {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+}
+.nds-milestone-turn {
+  align-self: flex-start;
+}
+/* A step that grows (since / late / your turn) must not push its neighbours down: rows start at the top. */
+.nds-milestones[data-layout='horizontal'] .nds-milestone,
+.nds-milestones[data-layout='auto'] .nds-milestone {
+  align-content: start;
+}
+/* The connector into a late step turns red too (horizontal and vertical). */
+.nds-milestone:has(+ .nds-milestone[data-late])::before {
+  background: var(--nds-danger) !important;
+}
+/* Compact: the late step's dot is red and ringed; its words follow the step name. */
+.nds-milestones-dot[data-late] {
+  border-color: var(--nds-danger);
+  background: var(--nds-danger);
+  box-shadow: 0 0 0 2px var(--nds-danger-soft);
+}
+.nds-milestones-now .nds-milestone-late,
+.nds-milestones-now .nds-milestone-since {
+  white-space: nowrap;
+}

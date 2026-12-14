@@ -476,6 +476,80 @@
   .nds-fbar-inline { padding: 0; border: 0; background: none; }
   .nds-fbar-inline > .nds-fbar-phone { display: flex; }
 }
+/* ── FilterBar layout="chips" (Outbound visual pass, P1 N3, board V02; kit viz.css Part B §6) ────────────────────
+   Field chips inside the GridToolbar row: at rest a chip shows its field name + a caret; with values it is pressed and
+   shows them. Popover = the DS MultiSelect panel (.nds-ms-pop, portalled). Phone (≤ 760 px): the chips hide and the one
+   "Filters (n)" button shows. */
+.nds-fbar-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.nds-fbar-chip {
+  position: relative;
+  display: inline-flex;
+}
+.nds-fbar-chip > .nds-fchip .v {
+  max-width: 180px;
+  overflow: hidden;
+  font-weight: var(--nds-font-weight-bold);
+  text-overflow: ellipsis;
+}
+.nds-fbar-chip > .nds-fchip svg.caret {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--nds-text-2);
+}
+.nds-fbar-chip > .nds-fchip[aria-pressed='true'] svg.caret {
+  color: inherit;
+}
+.nds-fbar-chips .nds-fbar-clear[aria-disabled='true'] {
+  color: var(--nds-text-2);
+  cursor: default;
+}
+.nds-fbar-chips-phone {
+  display: none;
+}
+@media (max-width: 760px) {
+  .nds-fbar-chips {
+    display: none;
+  }
+  .nds-fbar-chips-phone {
+    display: inline-flex;
+  }
+}
+/* A single-pick row in a chip's list is a button drawn as the MultiSelect's option row. */
+.nds-fbar-pop button.nds-ms-opt {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+}
+.nds-fbar-pop button.nds-ms-opt.sel {
+  background: var(--nds-wash-primary);
+}
+.nds-fbar-pop button.nds-ms-opt:hover {
+  background: var(--nds-surface-hover);
+}
+.nds-fbar-opt-label {
+  flex: 1 1 auto;
+}
+/* A date or range chip opens its field: the field's name over its control. */
+.nds-fbar-pop-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-6);
+}
+.nds-fbar-pop-label {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
 .nds-fbar-sheet-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

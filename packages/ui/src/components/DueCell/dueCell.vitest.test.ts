@@ -60,3 +60,40 @@ describe('DueCell', () => {
     expect(render(h(DueCellRenderer, { value: { state: 'needed' }, today, labels: { needed: 'Da fare' } }))).toContain('Da fare')
   })
 })
+
+/** Outbound visual pass D3 — DueCell `variant="bar"`: the lateness bar of a ship-by column. */
+describe('DueCell variant bar', () => {
+  const now = '2026-12-14T12:00:00Z'
+  const today = '2026-12-14'
+  it('dueBar: red fill = hours late over 72, capped at 72 h; amber = share of the last 24 h used', async () => {
+    const { dueBar } = await import('./dueCellModel')
+    expect(dueBar({ due: '2026-12-13T15:00:00Z' }, { now, today })).toEqual({ tone: 'overdue', days: -1, hours: 21, fill: 29, capped: false })
+    expect(dueBar({ due: '2026-12-10T12:00:00Z' }, { now, today })).toMatchObject({ tone: 'overdue', hours: 96, fill: 100, capped: true })
+    expect(dueBar({ due: '2026-12-11T12:00:00Z' }, { now, today })).toMatchObject({ fill: 100, capped: true })
+    expect(dueBar({ due: '2026-12-14T15:00:00Z' }, { now, today })).toEqual({ tone: 'soon', days: 0, hours: 3, fill: 88, capped: false })
+    expect(dueBar({ due: '2026-12-15T09:00:00Z' }, { now, today })).toMatchObject({ tone: 'soon', days: 1, hours: 21, fill: 13 })
+    // Late by the clock on the same day: overdue, not "due today".
+    expect(dueBar({ due: '2026-12-14T09:00:00Z' }, { now, today })).toMatchObject({ tone: 'overdue', days: 0, hours: 3 })
+    expect(dueBar({ due: '2027-03-01T09:00:00Z' }, { now, today })).toMatchObject({ tone: 'valid', fill: 0 })
+    expect(dueBar(null, { now, today })).toEqual({ tone: 'none', days: null, hours: null, fill: null, capped: false })
+    expect(dueBar({ due: '2026-12-10', state: 'done' }, { now, today }).fill).toBeNull()
+  })
+  it('draws the board markup: words, then the bar; the capped end; no bar without a date', async () => {
+    const { DueCell } = await import('./DueCell')
+    const late = render(h(DueCell, { value: { due: '2026-12-13T15:00:00Z' }, variant: 'bar', now, today }))
+    expect(late).toMatch(/^<span class="nds-duecell" data-tone="overdue" data-variant="bar"><svg[^]*?<\/svg><span class="nds-duecell-words">21h late<\/span><span class="nds-duecell-bar" aria-hidden="true"><span class="nds-duecell-fill" style="--fill:29%"><\/span><\/span><\/span>$/)
+    const capped = render(h(DueCell, { value: '2026-12-10T12:00:00Z', variant: 'bar', now, today }))
+    expect(capped).toContain('4d late</span><span class="nds-duecell-bar is-capped" aria-hidden="true">')
+    const soon = render(h(DueCell, { value: '2026-12-14T15:00:00Z', variant: 'bar', now, today }))
+    expect(soon).toContain('Today, 3h left')
+    expect(render(h(DueCell, { value: '2026-12-15T09:00:00Z', variant: 'bar', now, today }))).toContain('Tomorrow, 21h')
+    const none = render(h(DueCell, { value: null, variant: 'bar', now, today, labels: { none: 'No ship-by date' } }))
+    expect(none).toBe('<span class="nds-duecell" data-tone="none" data-variant="bar"><span class="nds-duecell-words">No ship-by date</span></span>')
+  })
+  it('the default variant is unchanged (no data-variant, no bar)', async () => {
+    const { DueCell } = await import('./DueCell')
+    const html = render(h(DueCell, { value: '2026-12-10', today }))
+    expect(html).not.toMatch(/data-variant|nds-duecell-bar/)
+    expect(html).toContain('Overdue by 4 days')
+  })
+})

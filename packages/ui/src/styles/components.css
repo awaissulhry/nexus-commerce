@@ -1611,6 +1611,28 @@ body.nds-drawer-resizing * {
   color: var(--nds-text-muted);
   margin-top: 2px;
 }
+/* MetricStrip `trend` (Outbound visual pass D3, kit viz.css Part B §5): a fluid Sparkline under the number in
+   .nds-metric-body; the line is the secondary text tone, the delta keeps its own tone. No trend → markup unchanged. */
+.nds-metric-trend {
+  display: block;
+  margin-top: var(--nds-space-6);
+  min-width: 0;
+}
+.nds-metric-trend .nds-spark {
+  color: var(--nds-text-2);
+}
+.nds-metric-body:has(> .nds-metric-trend) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--nds-space-8);
+}
+.nds-metric-body > .nds-metric-trend {
+  flex: 1 0 100%;
+}
+.nds-metric-body:has(> .nds-metric-trend) > .dlt {
+  margin-top: 0;
+}
 /* Status key on the label. */
 .nds-metric .lbl .dot {
   width: 8px;

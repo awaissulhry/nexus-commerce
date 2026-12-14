@@ -13,13 +13,16 @@
  *   never colour alone; overdue and needed in the danger tone, soon in warning, valid in success, done quiet.
  * - Sorted by urgency with `dueComparator` (most urgent first when ascending), not by the date string.
  * - `today` is the site's date; the default is the browser's local date.
+ * - `variant="bar"` (Outbound visual pass D3, plan V4): short words ("21h late", "Today, 3h left") and a 48 px bar —
+ *   red with the hours past the due instant (full at 72 h, with an end tick), amber as the due time nears. It reads the
+ *   due INSTANT against `now`; no date = words only, no bar. The default (`tag`) is unchanged.
  */
-import { createElement } from 'react'
+import { createElement, type CSSProperties } from 'react'
 import { AlertTriangle, Check, CheckCircle2, CircleDashed, Clock } from 'lucide-react'
 
 import { mergeLabels } from '../../lib/labels'
 import { DUE_CELL_LABELS, type DueCellLabels } from './DueCellLabels'
-import { dueDay, dueStatus, dueValueOf, type DueInput, type DueStatus, type DueTone } from './dueCellModel'
+import { dueBar, dueDay, dueStatus, dueValueOf, type DueBar, type DueInput, type DueStatus, type DueTone } from './dueCellModel'
 import './dueCell.css'
 
 export interface DueCellProps {
@@ -33,6 +36,14 @@ export interface DueCellProps {
   /** For the default date (default `en-GB`). */
   locale?: string
   labels?: Partial<DueCellLabels>
+  /** `tag` (default, unchanged): tone and words. `bar`: short words and the lateness bar (a ship-by column). */
+  variant?: 'tag' | 'bar'
+  /** `bar`: the moment now (an ISO instant, a Date or ms). Default: the clock. */
+  now?: string | number | Date
+  /** `bar`: hours late at which the bar is full (default 72). */
+  capHours?: number
+  /** `bar`: the hours before the due time the amber bar fills over (default 24). */
+  windowHours?: number
 }
 
 const ICON: Partial<Record<DueTone, typeof Check>> = { overdue: AlertTriangle, needed: CircleDashed, soon: Clock, valid: CheckCircle2, done: Check }
@@ -62,8 +73,32 @@ export function dueWords(status: DueStatus, input: unknown, words: DueCellLabels
   }
 }
 
-export function DueCell({ value, today, soonDays, formatDate, locale = 'en-GB', labels }: DueCellProps) {
+/** The bar variant's short words: "21h late" / "4d late", "Today, 3h left", "Tomorrow, 21h", else the cell's words. */
+export function dueBarWords(bar: DueBar, input: unknown, words: DueCellLabels, formatDate: (iso: string) => string): string {
+  if (bar.hours !== null && bar.tone === 'overdue') return bar.hours < 24 ? words.lateHours(bar.hours) : words.lateDays(Math.floor(bar.hours / 24))
+  if (bar.hours !== null && bar.days === 0) return words.todayLeft(bar.hours)
+  if (bar.hours !== null && bar.days === 1) return words.tomorrowIn(bar.hours)
+  return dueWords({ tone: bar.tone, days: bar.days }, input, words, formatDate)
+}
+
+export function DueCell({ value, today, soonDays, formatDate, locale = 'en-GB', labels, variant, now, capHours, windowHours }: DueCellProps) {
   const lw = mergeLabels(DUE_CELL_LABELS, labels)
+  if (variant === 'bar') {
+    const bar = dueBar(value, { today, soonDays, now, capHours, windowHours })
+    const words = dueBarWords(bar, value, lw, formatDate ?? ((iso) => defaultDate(iso, locale)))
+    const icon = ICON[bar.tone]
+    return (
+      <span className="nds-duecell" data-tone={bar.tone} data-variant="bar">
+        {icon ? createElement(icon, { className: 'nds-duecell-icon', 'aria-hidden': true }) : null}
+        <span className="nds-duecell-words">{words}</span>
+        {bar.fill !== null ? (
+          <span className={`nds-duecell-bar${bar.capped ? ' is-capped' : ''}`} aria-hidden>
+            <span className="nds-duecell-fill" style={{ '--fill': `${bar.fill}%` } as CSSProperties} />
+          </span>
+        ) : null}
+      </span>
+    )
+  }
   const status = dueStatus(value, { today, soonDays })
   const words = dueWords(status, value, lw, formatDate ?? ((iso) => defaultDate(iso, locale)))
   const icon = ICON[status.tone]

@@ -53,3 +53,60 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
+
+/* Stacked parts (`keys` + each day's `parts`, fixed order, a key with words) and `onPick` (bars are toggle buttons, one
+   Tab stop kept). Outbound visual pass D3, kit viz.css Part B §5. Tones: `data-tone` → --nds-viz-c (components.css). */
+.nds-daybars-bar.is-stacked {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  overflow: hidden;
+  background: none;
+  opacity: 1;
+}
+.nds-daybars-part {
+  flex: var(--v, 1) 1 0;
+  min-height: 1px;
+  background: var(--nds-viz-c, var(--nds-primary));
+}
+button.nds-daybars-bar {
+  align-self: flex-end;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.nds-daybars-track.has-pick .nds-daybars-bar:not([aria-pressed='true']) {
+  opacity: 0.38;
+}
+.nds-daybars-bar[aria-pressed='true'] {
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--nds-surface), 0 0 0 3px var(--nds-text);
+}
+.nds-daybars-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  margin: 0 0 var(--nds-space-6);
+  padding: 0;
+  list-style: none;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.nds-daybars-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+/* Late parts are hatched too, so neighbours differ by more than colour (the BarList pattern-1). */
+.nds-daybars-part.pattern-1,
+.nds-daybars-swatch.pattern-1 {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--nds-surface) 3px 4.5px);
+}
+.nds-daybars-swatch {
+  display: inline-block;
+  width: var(--nds-space-12);
+  height: var(--nds-space-10);
+  border-radius: var(--nds-radius-xs);
+  background: var(--nds-viz-c, var(--nds-primary));
+}

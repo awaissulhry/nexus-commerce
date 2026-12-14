@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { DayBars } from './DayBars'
+import { DayBars, type DayBarsDay } from './DayBars'
 import { dayBarsView, moveDay, tabStop } from './dayBarsModel'
 
 /** Outbound v2 analytics — DayBars: one bar per day on the busiest day's scale, one Tab stop, the day named in words. */
@@ -70,5 +70,57 @@ describe('DayBars', () => {
     expect(css).toContain('height: var(--nds-daybars-height, 120px)')
     expect(css).toContain('padding: var(--nds-space-8) var(--nds-space-4) var(--nds-space-4)')
     expect(css).not.toMatch(/outline:[^;]*--nds-focus-ring/)
+  })
+})
+
+/** Outbound visual pass D3 — DayBars `keys` + `parts` (stacked) and `onPick` / `active` (click a day). */
+describe('DayBars stacked + pick', () => {
+  const keys = [{ id: 'onTime', label: 'On time', tone: 'cat-1' }, { id: 'late', label: 'Late', tone: 'bad' }] as const
+  const days: DayBarsDay[] = [
+    { id: '2026-12-02', value: 16, label: '2 Dec: 16 shipped, 0 late', parts: { onTime: 16, late: 0 } },
+    { id: '2026-12-03', value: 21, label: '3 Dec: 21 shipped, 3 late', parts: { late: 3, onTime: 18 } },
+    { id: '2026-12-04', value: 0, label: '4 Dec: 0 shipped, 0 late', parts: {} },
+  ]
+  it('stacks a day in the keys order, leaves out empty parts, and the shares fill the bar (sum 100)', async () => {
+    const { dayBarsParts } = await import('./dayBarsModel')
+    const parts = dayBarsParts({ late: 3, onTime: 18, other: 9 }, keys)
+    expect(parts.map((p) => [p.id, p.value, p.hatch])).toEqual([['onTime', 18, false], ['late', 3, true]])
+    expect(parts.reduce((a, p) => a + p.share, 0)).toBe(100)
+    expect(dayBarsParts({ a: 1, b: 1, c: 1 }, [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }]).map((p) => p.share)).toEqual([34, 33, 33])
+    expect(dayBarsParts({ onTime: 0 }, keys)).toEqual([])
+    expect(dayBarsParts(undefined, keys)).toEqual([])
+  })
+  it('press again clears; the picked day is the Tab stop', async () => {
+    const { pickNext } = await import('./dayBarsModel')
+    expect(pickNext('a', null)).toBe('a')
+    expect(pickNext('a', 'a')).toBeNull()
+    expect(pickNext('b', 'a')).toBe('b')
+    expect(tabStop(null, 3, 1)).toBe(1)
+    expect(tabStop(2, 3, 1)).toBe(2)
+    expect(tabStop(null, 3, null)).toBe(2)
+  })
+  it('draws the key in words, stacked parts with tones, the late part hatched', () => {
+    const html = render(h(DayBars, { label: 'Shipped per day', days, keys }))
+    expect(html).toContain('<ul class="nds-daybars-key" aria-hidden="true"><li><span class="nds-daybars-swatch" data-tone="cat-1"></span>On time</li><li><span class="nds-daybars-swatch pattern-1" data-tone="bad"></span>Late</li></ul>')
+    expect(html).toContain('<span class="nds-daybars-part" data-tone="cat-1" style="--v:18"></span><span class="nds-daybars-part pattern-1" data-tone="bad" style="--v:3"></span>')
+    // Without onPick the bars stay pictures, not buttons.
+    expect(html).not.toContain('<button')
+    expect((html.match(/role="img"/g) ?? []).length).toBe(3)
+  })
+  it('with onPick: toggle buttons, the picked one pressed and the Tab stop, the track dims the rest', () => {
+    const html = render(h(DayBars, { label: 'Shipped per day', days, keys, onPick: () => {}, active: '2026-12-03' }))
+    expect((html.match(/<button type="button"/g) ?? []).length).toBe(3)
+    expect(html).toContain('class="nds-daybars-track has-pick"')
+    expect(html).toMatch(/<button type="button" aria-pressed="true" class="nds-daybars-bar is-stacked" style="height:100%" aria-label="3 Dec: 21 shipped, 3 late" title="3 Dec: 21 shipped, 3 late" tabindex="0"/)
+    expect((html.match(/tabindex="0"/g) ?? []).length).toBe(1)
+    expect(html).not.toContain('role="img"')
+    const none = render(h(DayBars, { label: 'Shipped per day', days, onPick: () => {}, active: null }))
+    expect(none).not.toContain('has-pick')
+    expect((none.match(/aria-pressed="false"/g) ?? []).length).toBe(3)
+  })
+  it('the stylesheet carries the stack, the dimmed rest and the hatch', () => {
+    const css = readFileSync(new URL('./day-bars.css', import.meta.url), 'utf8')
+    expect(css).toContain('.nds-daybars-track.has-pick .nds-daybars-bar:not([aria-pressed=\'true\'])')
+    expect(css).toContain('.nds-daybars-part.pattern-1')
   })
 })

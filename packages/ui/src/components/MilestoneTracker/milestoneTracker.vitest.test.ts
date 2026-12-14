@@ -93,3 +93,49 @@ describe('MilestoneTracker markup', () => {
     expect(renderToStaticMarkup(createElement(MilestoneTracker, { steps: [] }))).toBe('')
   })
 })
+
+/** Outbound visual pass D3 — per step `since`, `late` and `yourTurn`. */
+describe('MilestoneTracker since / late / yourTurn', () => {
+  const steps = [
+    { id: 'p', label: 'Packed', state: 'done' as const, date: '7 Dec' },
+    { id: 's', label: 'Shipped', state: 'done' as const, date: '7 Dec' },
+    { id: 'f', label: 'First scan', state: 'current' as const, since: '51 h in this step', late: 'Late: 27 h over 24 h' },
+    { id: 'd', label: 'Delivered', state: 'todo' as const, expected: '10 Dec', yourTurn: true },
+  ]
+  it('the view carries the late words and one line with since and late', async () => {
+    const { milestoneViews } = await import('./milestoneTrackerModel')
+    const { MILESTONE_TRACKER_LABELS } = await import('./MilestoneTrackerLabels')
+    const v = milestoneViews(steps, MILESTONE_TRACKER_LABELS)
+    expect(v[2].late).toBe('Late: 27 h over 24 h')
+    expect(v[2].line).toBe('First scan: Now, 51 h in this step, Late: 27 h over 24 h')
+    expect(v[3].line).toBe('Delivered: Usually by 10 Dec, Your turn')
+    expect(v[0].late).toBeNull()
+    expect(v[0].line).toBe('Packed: Done · 7 Dec')
+    expect(milestoneViews([{ id: 'x', label: 'X', state: 'current', late: true }], MILESTONE_TRACKER_LABELS)[0].late).toBe('Late')
+  })
+  it('horizontal: the late step is marked, has the icon and the words; since and the tag are drawn', async () => {
+    const { MilestoneTracker } = await import('./MilestoneTracker')
+    const html = renderToStaticMarkup(createElement(MilestoneTracker, { steps, layout: 'horizontal', label: 'Where it is' }))
+    expect(html).toContain('<li class="nds-milestone" data-state="current" data-late="" aria-current="step">')
+    expect(html).toContain('lucide-triangle-alert')
+    expect(html).toContain('<span class="nds-milestone-since">51 h in this step</span><span class="nds-milestone-late"><svg')
+    expect(html).toContain('Late: 27 h over 24 h</span>')
+    expect(html).toContain('<span class="nds-milestone-label">Delivered</span><span class="nds-tag warning nds-milestone-turn">Your turn</span>')
+  })
+  it('compact: the late dot, the icon and the words beside the step; a screen reader hears the whole line', async () => {
+    const { MilestoneTracker } = await import('./MilestoneTracker')
+    const html = renderToStaticMarkup(createElement(MilestoneTracker, { steps, layout: 'compact', label: 'Where it is' }))
+    expect(html).toContain('<span class="nds-milestones-dot" data-state="current" data-late=""></span>')
+    expect(html).toMatch(/<span class="nds-milestones-now-of">Step 3 of 4<\/span><span class="nds-milestone-late"><svg[^]*?<\/svg>Late: 27 h over 24 h<\/span>/)
+    expect(html).toContain('<li aria-current="step">First scan: Now, 51 h in this step, Late: 27 h over 24 h</li>')
+    const onTime = renderToStaticMarkup(createElement(MilestoneTracker, { steps: [{ id: 'a', label: 'Shipped', state: 'current', since: '6 h' }], layout: 'compact' }))
+    expect(onTime).toContain('<span class="nds-milestone-since">6 h</span>')
+  })
+  it('a step without the new fields draws exactly as before', async () => {
+    const { MilestoneTracker } = await import('./MilestoneTracker')
+    const plain = [{ id: 'a', label: 'Packed', state: 'done' as const, date: '7 Dec' }, { id: 'b', label: 'Shipped', state: 'todo' as const }]
+    const html = renderToStaticMarkup(createElement(MilestoneTracker, { steps: plain, layout: 'horizontal' }))
+    expect(html).not.toMatch(/data-late|nds-milestone-since|nds-milestone-late|nds-milestone-turn/)
+    expect(renderToStaticMarkup(createElement(MilestoneTracker, { steps: plain, layout: 'compact' }))).toContain('<li>Packed: Done · 7 Dec</li>')
+  })
+})

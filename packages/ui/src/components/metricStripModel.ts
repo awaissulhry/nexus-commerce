@@ -38,3 +38,22 @@ export function metricDeltaClass(delta: { positive?: boolean; tone?: MetricDelta
   const tone = delta.tone ?? (delta.positive ? 'positive' : 'negative')
   return tone === 'positive' ? 'up' : tone === 'negative' ? 'down' : 'neutral'
 }
+
+/**
+ * A tile's trend (Outbound visual pass D3): the readings behind the number, oldest first, drawn as a fluid `Sparkline`
+ * under it. `label` names the line ("Shipped per day, 14 days"); `shape` defaults to `line` (a count per day moves
+ * between readings, it does not hold like a bid).
+ */
+export interface MetricTrend {
+  values: ReadonlyArray<number | null | undefined>
+  label: string
+  shape?: 'line' | 'step'
+  /** How a reading is said in the line's name. */
+  format?: (n: number) => string
+}
+
+/** Whether a tile draws its trend: only with two or more readings (one point is not a line; none is "no trend"). */
+export function metricTrendShown(trend: MetricTrend | null | undefined): boolean {
+  if (!trend) return false
+  return trend.values.filter((v) => typeof v === 'number' && Number.isFinite(v)).length >= 2
+}

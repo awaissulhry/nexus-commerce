@@ -11,21 +11,27 @@
  * - **Never colour alone**: each bar is named by its day's own words (`role="img"`); the line under the chart says the
  *   day pointed at (aria-live, hidden from a screen reader while a bar has focus: the bar's name is read once).
  * - **Height**: `height`, else `--nds-daybars-height` from the host, else 120 px.
+ * - **Stacked** (Outbound visual pass D3, board V00 "DayBars parts + onPick"): `keys` + each day's `parts` stack the day
+ *   in fixed key order, with the key in words above the bars; a `bad` part is hatched too.
+ * - **Pick a day**: `onPick` makes each bar a toggle `<button aria-pressed>` (Enter / Space / click; press the picked day
+ *   again to clear), `active` says which day is picked; the others step back. Still one Tab stop.
  * Its own entry point (`charts/day-bars`). Words: `labels`; each day brings its own `label`.
  */
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 
 import { mergeLabels } from '../../lib/labels'
 import { DAY_BARS_LABELS, type DayBarsLabels } from './DayBarsLabels'
-import { dayBarsView, moveDay, tabStop } from './dayBarsModel'
+import { dayBarsParts, dayBarsView, moveDay, pickNext, tabStop, type DayBarsKey } from './dayBarsModel'
 import './day-bars.css'
 
 export interface DayBarsDay {
   /** The day's key (an ISO date). */
   id: string
   value: number
-  /** The day in words with its count: "Yesterday, Tue 8 Dec: 21 shipped". */
+  /** The day in words with its count: "Yesterday, Tue 8 Dec: 21 shipped". With parts, say them too ("…, 3 late"). */
   label: string
+  /** The day's count per series (`keys`), stacked bottom first in the keys' order: `{ onTime: 18, late: 3 }`. */
+  parts?: Readonly<Record<string, number>>
 }
 
 export interface DayBarsProps {
@@ -40,19 +46,28 @@ export interface DayBarsProps {
   height?: number | string
   labels?: Partial<DayBarsLabels>
   className?: string
+  /** The series of a stacked day, bottom first; drawn as a key with words above the bars. Without it: one plain bar a day. */
+  keys?: readonly DayBarsKey[]
+  /** Makes each day a toggle button: called with the day's `id`, or null when the picked day is pressed again. */
+  onPick?: (id: string | null) => void
+  /** The picked day's `id` (with `onPick`); the other days step back. */
+  active?: string | null
 }
 
-export function DayBars({ label, days, start, end, height, labels, className }: DayBarsProps) {
+export function DayBars({ label, days, start, end, height, labels, className, keys, onPick, active }: DayBarsProps) {
   const words = mergeLabels(DAY_BARS_LABELS, labels)
   const view = dayBarsView(days)
   const [pointed, setPointed] = useState<number | null>(null)
   // While a bar has focus its own name is read; the line under the chart is not read a second time.
   const [focused, setFocused] = useState(false)
-  const bars = useRef<(HTMLSpanElement | null)[]>([])
-  const stop = tabStop(pointed, days.length)
+  const bars = useRef<(HTMLElement | null)[]>([])
+  const picked = active != null ? days.findIndex((d) => d.id === active) : -1
+  const stop = tabStop(pointed, days.length, picked >= 0 ? picked : null)
   const shown = pointed != null && pointed < days.length ? days[pointed] : undefined
+  const stacked = keys != null && keys.length > 0
+  const hasPick = onPick != null && picked >= 0
 
-  const onKeyDown = (index: number) => (e: KeyboardEvent<HTMLSpanElement>) => {
+  const onKeyDown = (index: number) => (e: KeyboardEvent<HTMLElement>) => {
     const next = moveDay(index, e.key, days.length)
     if (next == null) return
     e.preventDefault()
@@ -65,23 +80,45 @@ export function DayBars({ label, days, start, end, height, labels, className }: 
       className={['nds-daybars', className].filter(Boolean).join(' ')}
       style={height != null ? ({ '--nds-daybars-height': typeof height === 'number' ? `${height}px` : height } as CSSProperties) : undefined}
     >
-      <div className="nds-daybars-track" role="group" aria-label={label}>
-        {view.bars.map((bar, i) => (
-          <span
-            key={bar.id}
-            ref={(el) => { bars.current[i] = el }}
-            className={`nds-daybars-bar${pointed === i ? ' is-on' : ''}`}
-            style={{ height: `${bar.height}%` }}
-            role="img"
-            aria-label={days[i].label}
-            title={days[i].label}
-            tabIndex={i === stop ? 0 : -1}
-            onMouseEnter={() => setPointed(i)}
-            onFocus={() => { setPointed(i); setFocused(true) }}
-            onBlur={() => setFocused(false)}
-            onKeyDown={onKeyDown(i)}
-          />
-        ))}
+      {stacked && (
+        <ul className="nds-daybars-key" aria-hidden>
+          {keys.map((k) => (
+            <li key={k.id}>
+              <span className={`nds-daybars-swatch${(k.hatch ?? k.tone === 'bad') ? ' pattern-1' : ''}`} data-tone={k.tone ?? 'cat-1'} />
+              {k.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={`nds-daybars-track${hasPick ? ' has-pick' : ''}`} role="group" aria-label={label}>
+        {view.bars.map((bar, i) => {
+          const day = days[i]
+          const common = {
+            ref: (el: HTMLElement | null) => { bars.current[i] = el },
+            className: `nds-daybars-bar${stacked ? ' is-stacked' : ''}${pointed === i ? ' is-on' : ''}`,
+            style: { height: `${bar.height}%` },
+            role: onPick ? undefined : 'img',
+            'aria-label': day.label,
+            title: day.label,
+            tabIndex: i === stop ? 0 : -1,
+            onMouseEnter: () => setPointed(i),
+            onFocus: () => { setPointed(i); setFocused(true) },
+            onBlur: () => setFocused(false),
+            onKeyDown: onKeyDown(i),
+          }
+          const parts = stacked
+            ? dayBarsParts(day.parts, keys).map((p) => (
+                <span key={p.id} className={`nds-daybars-part${p.hatch ? ' pattern-1' : ''}`} data-tone={p.tone} style={{ '--v': p.value } as CSSProperties} />
+              ))
+            : null
+          return onPick ? (
+            <button key={bar.id} type="button" aria-pressed={active === day.id} onClick={() => onPick(pickNext(day.id, active))} {...common}>
+              {parts}
+            </button>
+          ) : (
+            <span key={bar.id} {...common}>{parts}</span>
+          )
+        })}
       </div>
       {(start || end) && <div className="nds-daybars-axis"><span>{start}</span><span>{end}</span></div>}
       <div className="nds-daybars-tip" aria-live="polite" aria-hidden={focused || undefined}>{shown ? shown.label : words.idle}</div>

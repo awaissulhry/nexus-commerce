@@ -1,3 +1,30 @@
+## Viz extensions (D3): MetricStrip `trend`, DayBars stacked + pick, MilestoneTracker `since` / `late` / `yourTurn`, LimitMeter `lg`, DueCell `bar`, FilterBar `chips` — 2026-12-14
+
+All additive (Outbound visual pass, plan §2 D3 + P1 N3 / N7 + ruling V4; the approved boards V00VizParts and
+V02FilterChips, kit `viz.css` Part B §5–§6). A caller that passes none of the new props renders as before.
+- **`MetricStrip` `trend`** `{ values, label, shape?, format? }` on a tile: a fluid `Sparkline` (`line` by default) in
+  `.nds-metric-body`, secondary text tone; fewer than two readings draw nothing (`metricTrendShown`).
+- **`DayBars` `keys` + each day's `parts`**: stacked in fixed key order with a key in words; a `bad` part is hatched
+  (`dayBarsParts`, shares sum to 100). **`onPick` / `active`**: bars become toggle `<button aria-pressed>` (press again
+  clears, `pickNext`), the rest dim; still one Tab stop (the picked day).
+- **`MilestoneTracker`** per step `since` ("51 h in this step"), `late` (`true` or words: danger mark with a warning icon,
+  the words, a red connector; in `compact` a red ringed dot and the words beside the step) and `yourTurn` (a "Your turn"
+  tag). The screen-reader line says them (`MilestoneView.line`). Labels `late`, `yourTurn`.
+- **`LimitMeter` `size="lg"`**: the pack station weight gauge — a 44 px bar, bigger value, a scale of words under the bar
+  (`limitScaleWords`, or the host's `scale`).
+- **`DueCell` `variant="bar"`** + `now`, `capHours` (72), `windowHours` (24): short words ("21h late", "4d late",
+  "Today, 3h left", "Tomorrow, 21h") and a 48 px bar — red with the hours past the due instant (full + end tick at 72 h),
+  amber as the due time nears; no date = words only (`dueBar`, `dueBarWords`). Labels `lateHours`, `lateDays`,
+  `todayLeft`, `tomorrowIn`.
+- **`FilterBar` `layout="chips"`** (place it in a `GridToolbar`): one field chip per filter ("Channel", pressed
+  "Channel: Amazon, eBay", more than two "Market: 3"), a `sort` chip ("Sort: Ship by ↑"), Clear held while nothing is set
+  ("No filter is set"). Click / Enter / Space / ↓ opens the DS MultiSelect panel (ticks, one pick, or the date / range
+  fields); Esc closes; Backspace / Delete clears a pressed chip. ≤ 760 px: one "Filters (n)" button and the full-screen
+  sheet (with a Sort field). New dimension kind **`dateRange`** (one from–to window: one chip "Created: 1–9 Dec", two date
+  boxes in the panel, inline row and sheet); `FilterBarOption.short`. Words: `filterChipsModel.ts`.
+
+Catalog: `VizExtensionsExample.tsx` (every extension, light and dark, 1440 and 390).
+
 ## Data-viz palette `--nds-viz-*`; Heatmap steps + `cellTone`; theme-aware chart inks — 2026-12-14
 
 - **`--nds-viz-*` tokens** (Outbound visual pass D1; values = the approved boards' kit `viz.css` Part B §1, light and
