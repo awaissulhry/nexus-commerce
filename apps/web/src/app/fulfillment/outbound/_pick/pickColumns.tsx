@@ -152,12 +152,13 @@ export const CHEVRON_COL = 'open'
  * Shipments 285): the flex columns share what is left in the board's proportions, and each stops at a floor that still
  * reads when the window narrows (the have / need bar and the DueCell bar need their width).
  */
-export function pickColumns(showWarehouse: boolean): ColDef<PickLine>[] {
+/** On the Picked tab the quantity is already picked: "Qty picked". */
+export function pickColumns(showWarehouse: boolean, picked = false): ColDef<PickLine>[] {
   return [
     { colId: CHEVRON_COL, headerName: '', headerTooltip: 'Shipments', cellClass: s.chevronCell, cellRenderer: ExpandCell, width: 68, minWidth: 48, maxWidth: 68, resizable: false, lockPosition: 'left' },
     { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 102 },
     { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 295 },
-    { colId: 'quantity', headerName: 'Qty to pick', field: 'quantity', cellRenderer: QtyCell, minWidth: 90, flex: 106, type: 'rightAligned' },
+    { colId: 'quantity', headerName: picked ? 'Qty picked' : 'Qty to pick', field: 'quantity', cellRenderer: QtyCell, minWidth: 90, flex: 106, type: 'rightAligned' },
     { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 176, flex: 215 },
     { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipBy ?? '', cellRenderer: ShipByCell, minWidth: 170, flex: 225 },
     { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouseCode', minWidth: 110, width: 130, hide: !showWarehouse },
@@ -171,14 +172,17 @@ const ForCell = memo(function ForCell({ data }: Cell) {
   return <span className="nds-cell-muted" title={words}>{words}</span>
 })
 
-/** A batch's Pile tab (board O13Batch): the same cells, no chevron, the orders it is for as words. */
+/**
+ * A batch's Pile tab (board O13Batch): the same cells, no chevron, the orders it is for as words. Ship by keeps the
+ * DueCell bar's whole words ("Today, 3 h left"): its floor is the bar's, Item gives up the room.
+ */
 export function pileColumns(): ColDef<PickLine>[] {
   return [
     { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 110 },
-    { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 1.6 },
+    { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 1.1 },
     { colId: 'quantity', headerName: 'Qty', field: 'quantity', cellRenderer: QtyCell, minWidth: 70, width: 90, type: 'rightAligned' },
     { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 176, flex: 1 },
-    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipBy ?? '', cellRenderer: ShipByCell, minWidth: 150, flex: 0.9 },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipBy ?? '', cellRenderer: ShipByCell, minWidth: 220, flex: 1.2 },
     { colId: 'for', headerName: 'For', valueGetter: (p) => (p.data ? lineForWords(p.data) : ''), cellRenderer: ForCell, minWidth: 160, flex: 1.2 },
   ]
 }

@@ -36,6 +36,7 @@ import { readErrorWords, type PickListAnswer } from './pickModel'
 import { batchSizeWords } from './walkModel'
 import s from './batch.module.css'
 import ps from './pick.module.css'
+import { asSentence } from '../_lib/sentence'
 
 export interface BatchesTabProps {
   /** The To pick read (New batch's warehouses and shipments). */
@@ -66,7 +67,7 @@ const BatchCell = memo(function BatchCell({ data, context }: Cell) {
     <div className="nds-cell-identity">
       <div className="nds-cell-identity-meta">
         <div className="nds-cell-title-row">
-          <Button variant="link" size="sm" className={s.mono} aria-label={`Open batch ${data.code}`} onClick={() => context?.ref.current?.open(data.id)}>{data.code}</Button>
+          <Button variant="link" size="sm" inline className={s.code} aria-label={`Open batch ${data.code}`} onClick={() => context?.ref.current?.open(data.id)}>{data.code}</Button>
         </div>
         <div className="nds-cell-sub"><span>{batchWhenWords(data)}</span></div>
       </div>
@@ -224,7 +225,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
       <EmptyState
         icon={<AlertTriangle size={20} aria-hidden />}
         title="The batches could not be read"
-        description={`${read.error} Nothing changed.`}
+        description={`${asSentence(read.error)} Nothing changed.`}
         action={<Button size="sm" onClick={onChanged}>Try again</Button>}
       />
     )
@@ -259,7 +260,7 @@ export function BatchesTab({ toPick, me, canCreate, readTick, onChanged, keyHint
       {read.error && data && (
         <div className={s.notice}>
           <Banner tone="danger" title="The batches could not be refreshed" action={<Button size="sm" onClick={onChanged}>Try again</Button>}>
-            {read.error} The rows below are from the last read.
+            {asSentence(read.error)} The rows below are from the last read.
           </Banner>
         </div>
       )}

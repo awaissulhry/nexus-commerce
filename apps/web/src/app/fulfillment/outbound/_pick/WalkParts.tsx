@@ -5,7 +5,7 @@
  *
  *   ProgressLine   CountMeter ring "2/6" + "2 of 6 shipments picked today" + "7 units to pick in 5 bins"
  *   WalkStrip      "Walk  A [A-03-2] [A-05-3]  B [B-01-4] …  1 of 5 bins ticked on this device · next A-05-3": a bin
- *                  pill per row in walk order, the ticked ones filled (green with a dot), the next one lit; a press
+ *                  pill per bin in walk order (every row without a bin is one "No bin" pill), the ticked ones filled (green with a dot), the next one lit; a press
  *                  goes to that row
  *   OnHandMeter    the have / need bar of a row (StageBar meter sm): "1 of 9 on hand"; red "to pick · only 1 on hand"
  *   ShipByWhen     the DueCell bar for a ship-by today or passed, else "Fri 11 Dec 18:00"
@@ -52,10 +52,10 @@ export function WalkStrip({ walk, onGo }: { walk: { aisles: WalkAisle[]; words: 
       <ol>
         {walk.aisles.map((a, i) => (
           <li key={`${a.letter}-${i}`}>
-            <span className={s.aisle} aria-hidden>{a.letter}</span>
+            {a.letter && <span className={s.aisle} aria-hidden>{a.letter}</span>}
             {a.bins.map((b) => (
               <Pill
-                key={b.key}
+                key={b.bin}
                 tone={PILL_TONE[b.state]}
                 dot={b.state === 'done'}
                 size={b.state === 'next' ? 'md' : undefined}

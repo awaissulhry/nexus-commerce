@@ -16,10 +16,29 @@ import type { PickLine } from './pickModel'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** Distinct bins of these rows (a row without a bin counts as one "No bin"). */
-function binCount(lines: readonly Pick<PickLine, 'bin'>[]): number {
-  return new Set(lines.map((l) => l.bin ?? '')).size
+/**
+ * The walk's stops: one per distinct bin, in walk order (the list's own order); every row without a bin is ONE "No bin"
+ * stop. A stop is ticked when all its rows are. The desktop's "in n bins", the walk strip and the phone's ring all count
+ * these, so one list never says two bin counts (audit V).
+ */
+interface WalkStop { bin: string | null; lines: PickLine[] }
+function walkStops(lines: readonly PickLine[]): WalkStop[] {
+  const byBin = new Map<string, WalkStop>()
+  const stops: WalkStop[] = []
+  for (const l of lines) {
+    const id = `${l.warehouse}|${l.bin ?? ''}`
+    let stop = byBin.get(id)
+    if (!stop) { stop = { bin: l.bin ?? null, lines: [] }; byBin.set(id, stop); stops.push(stop) }
+    stop.lines.push(l)
+  }
+  return stops
 }
+
+function binCount(lines: readonly PickLine[]): number {
+  return walkStops(lines).length
+}
+
+const stopDone = (stop: WalkStop, ticked: ReadonlySet<string>) => stop.lines.every((l) => ticked.has(l.key))
 
 function unitCount(lines: readonly Pick<PickLine, 'quantity'>[]): number {
   return lines.reduce((sum, l) => sum + l.quantity, 0)
@@ -33,33 +52,37 @@ export interface ProgressView {
 }
 
 /**
- * The desktop progress line. `pickedToday` is GET /outbound/today `done.picked` (null: not read). The ring counts
- * shipments: picked today of (picked today + still to pick).
+ * The desktop progress line. `pickedToday` is GET /outbound/today `done.picked` (null: not read); `toPickShipments` is
+ * the To pick list's shipment count (same warehouse filter; null: not read). The ring counts shipments: picked today of
+ * (picked today + still to pick) — the same ring on both tabs.
  */
-export function pickProgressView(pickedToday: number | null, tab: 'to-pick' | 'picked', lines: readonly PickLine[], shipmentsShown: number): ProgressView {
+export function pickProgressView(
+  pickedToday: number | null, tab: 'to-pick' | 'picked', lines: readonly PickLine[], shipmentsShown: number, toPickShipments: number | null,
+): ProgressView {
   const sub = tab === 'picked'
     ? `${plural(shipmentsShown, 'shipment waits', 'shipments wait')} for Pack`
     : `${plural(unitCount(lines), 'unit', 'units')} to pick in ${plural(binCount(lines), 'bin', 'bins')}`
-  if (pickedToday === null) return { ring: null, sub }
-  const toPick = tab === 'to-pick' ? shipmentsShown : 0
-  const max = pickedToday + toPick
+  if (pickedToday === null || toPickShipments === null) return { ring: null, sub }
+  const max = pickedToday + toPickShipments
   const words = `of ${plural(max, 'shipment', 'shipments')} picked today`
   return { ring: { value: pickedToday, max, words, text: `${pickedToday} ${words}` }, sub }
 }
 
-/** The phone's progress: rows ticked on this device, and the units in the basket. */
+/** The phone's progress: bins ticked on this device (a bin is ticked when all its rows are), and the units in the basket. */
 export function floorProgressView(lines: readonly PickLine[], ticked: ReadonlySet<string>): ProgressView {
-  const done = lines.filter((l) => ticked.has(l.key))
-  const words = `of ${plural(lines.length, 'bin', 'bins')} ticked`
+  const stops = walkStops(lines)
+  const done = stops.filter((s) => stopDone(s, ticked)).length
+  const words = `of ${plural(stops.length, 'bin', 'bins')} ticked`
   return {
-    ring: { value: done.length, max: lines.length, words, text: `${done.length} ${words}` },
-    sub: `${unitCount(done)} of ${plural(unitCount(lines), 'unit', 'units')} in the basket`,
+    ring: { value: done, max: stops.length, words, text: `${done} ${words}` },
+    sub: `${unitCount(lines.filter((l) => ticked.has(l.key)))} of ${plural(unitCount(lines), 'unit', 'units')} in the basket`,
   }
 }
 
 export type WalkState = 'done' | 'next' | 'todo'
 
 export interface WalkBin {
+  /** The row a press goes to: the bin's first row not yet ticked (all ticked: its first row). */
   key: string
   bin: string
   state: WalkState
@@ -68,26 +91,29 @@ export interface WalkBin {
 }
 
 export interface WalkAisle {
-  /** The bin's first letter ("?" for a row without a bin). */
+  /** The bin's first letter; '' for the "No bin" stop (it is its own label). */
   letter: string
   bins: WalkBin[]
 }
 
-/** The walk strip: rows in walk order (the list's own order), grouped by aisle; null when there is nothing to walk. */
+/** The walk strip: one pill per bin in walk order, grouped by aisle; null when there is nothing to walk. */
 export function walkView(lines: readonly PickLine[], ticked: ReadonlySet<string>): { aisles: WalkAisle[]; words: string } | null {
   if (lines.length === 0) return null
-  const next = lines.find((l) => !ticked.has(l.key)) ?? null
+  const stops = walkStops(lines)
+  const next = stops.find((s) => !stopDone(s, ticked)) ?? null
   const aisles: WalkAisle[] = []
-  for (const l of lines) {
-    const letter = l.bin ? l.bin.charAt(0).toUpperCase() : '?'
+  for (const stop of stops) {
+    const letter = stop.bin ? stop.bin.charAt(0).toUpperCase() : ''
     let aisle = aisles[aisles.length - 1]
     if (!aisle || aisle.letter !== letter) { aisle = { letter, bins: [] }; aisles.push(aisle) }
-    const state: WalkState = ticked.has(l.key) ? 'done' : l === next ? 'next' : 'todo'
-    const bin = l.bin ?? 'No bin'
-    aisle.bins.push({ key: l.key, bin, state, aria: `${bin}, ${l.sku} × ${l.quantity}${state === 'done' ? ', ticked' : state === 'next' ? ', next bin' : ''}` })
+    const state: WalkState = stopDone(stop, ticked) ? 'done' : stop === next ? 'next' : 'todo'
+    const bin = stop.bin ?? 'No bin'
+    const what = stop.lines.map((l) => `${l.sku} × ${l.quantity}`).join(', ')
+    const go = stop.lines.find((l) => !ticked.has(l.key)) ?? stop.lines[0]
+    aisle.bins.push({ key: go.key, bin, state, aria: `${bin}, ${what}${state === 'done' ? ', ticked' : state === 'next' ? ', next bin' : ''}` })
   }
-  const n = lines.filter((l) => ticked.has(l.key)).length
-  return { aisles, words: `${n} of ${plural(lines.length, 'bin', 'bins')} ticked on this device${next ? ` · next ${next.bin ?? 'No bin'}` : ''}` }
+  const n = stops.filter((s) => stopDone(s, ticked)).length
+  return { aisles, words: `${n} of ${plural(stops.length, 'bin', 'bins')} ticked on this device${next ? ` · next ${next.bin ?? 'No bin'}` : ''}` }
 }
 
 export interface OnHandView {

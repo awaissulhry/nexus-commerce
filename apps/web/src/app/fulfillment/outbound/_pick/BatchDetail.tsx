@@ -45,7 +45,7 @@ import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import { batchListPath, batchPath, cancelBatch, markBatchPicked, patchBatch, removeFromBatch, usePickerRead, type BatchPatch } from './batchApi'
 import {
   BATCH_EDIT_PERMISSION, NOTES_MAX, OPEN_BATCHES_QUERY, BATCH_NAV_LABELS, REREAD_WORDS, batchIntent, modeChoice, modeNote, releaseAfter, STALE_TITLE, batchHead, batchWriteHeld, cancelWords, cancelledWords, doneWords,
-  batchPrintSheet, heldBanner, pileApartWords, holdNote, isPickable, markBatchLabel, markHeldWords, markSkipWords, notesBody, notesLostWords, notesView, orderCardWords, pickedResult, pickerView,
+  batchPrintSheet, heldBanner, pileApartWords, holdNote, isPickable, markBatchLabel, markHeldWords, notesBody, notesLostWords, notesView, orderCardWords, pickedResult, pickerView,
   pileLines, pileTickWords, printHeld, settleNotesDraft, staleWords, viewOfMode, writeOutcome,
   type BatchDetailAnswer, type BatchShipment, type BatchView, type NotesDraft, type PickedAnswerBody, type PickedResult, type PrintLine, type PrintSheet, type WriteOutcome,
 } from './batchDetailModel'
@@ -56,6 +56,7 @@ import { PickFloor } from './PickFloor'
 import { itemWords, lineStamp, liveTicks, readErrorWords, scanTick, type PickLine, type PickShipment } from './pickModel'
 import s from './batch.module.css'
 import ps from './pick.module.css'
+import { asSentence } from '../_lib/sentence'
 
 export interface BatchDetailProps {
   batchId: string
@@ -322,7 +323,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
     <>
       {readError && answer && (
         <Banner tone="danger" title="The batch could not be refreshed" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>
-          {readError} What shows is from the last read.
+          {asSentence(readError)} What shows is from the last read.
         </Banner>
       )}
       {stale && (
@@ -382,7 +383,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
       return (
         <div className={s.phoneState}>
           {readError
-            ? <Banner tone="danger" title="The batch could not be read" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>{readError} Nothing changed.</Banner>
+            ? <Banner tone="danger" title="The batch could not be read" action={<Button size="sm" touch={narrow} onClick={() => setReadAgain((n) => n + 1)}>Try again</Button>}>{asSentence(readError)} Nothing changed.</Banner>
             : <p className={s.muted}>Reading…</p>}
         </div>
       )
@@ -416,12 +417,11 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
 
   // ── Desktop (O13Batch) ──
   const openIds = (openList?.rows ?? []).map((b) => b.id)
-  const skip = head ? markSkipWords(head.held) : null
   const footer = head && (head.live ? (
     <>
       <Button variant="danger-outline" onClick={askCancel} heldReason={writeHeld}>Cancel batch</Button>
+      {/* Audit V: no held words here — the banner and the header's "1 on hold" Pill say it (board O13). */}
       <span className={s.grow} />
-      {skip && <span className={s.muted}>{skip}</span>}
       {head.open && <Button onClick={startPicking} heldReason={writeHeld}><Play size={13} aria-hidden /> Start picking</Button>}
       <Button variant="primary" onClick={markPicked} heldReason={markHeld}><CheckCircle2 size={13} aria-hidden /> {markBatchLabel(head.movable)}</Button>
     </>
@@ -454,7 +454,7 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         activeTab={shown}
         onTabChange={chooseView}
         loading={!answer && !readError}
-        error={!answer && readError ? `${readError} Nothing changed.` : undefined}
+        error={!answer && readError ? `${asSentence(readError)} Nothing changed.` : undefined}
         onRetry={() => setReadAgain((n) => n + 1)}
         footer={footer}
       >

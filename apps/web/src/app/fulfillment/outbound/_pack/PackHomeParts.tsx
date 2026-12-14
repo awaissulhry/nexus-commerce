@@ -50,7 +50,8 @@ export function OrderIdentity({ row, next }: { row: PackRow; next: boolean }) {
           {next && <> <Tag tone="info">Next</Tag></>}
         </div>
         <div className="nds-cell-sub">
-          <span className={s.sub}>{whoWords(row)} <RowTags row={row} /></span>
+          {/* Audit V (L9): the tags never cut; the channel · buyer words give way with an ellipsis, whole in a title. */}
+          <span className={s.sub}><span className={s.who} title={whoWords(row)}>{whoWords(row)}</span><span className={s.tags}><RowTags row={row} /></span></span>
         </div>
       </div>
     </div>
@@ -181,7 +182,9 @@ export function WaitRow({ picked, packed, shelf, oldest, oldestAt }: { picked: n
         <StageBar variant="flow" label="Pack flow" segments={waitRowSegments({ picked, packed, shelf, hrefs: { picked: PACK_PATH, packed: outboundHref('shipments', { stage: 'packed' }), shelf: SHELF_PATH } })} current="picked" linkAs={FlowLink} />
       </div>
       {oldest !== null && (
-        <AgeBar minutes={oldest} oldestMinutes={oldest} prefix="Oldest wait " title={oldestAt ? `The oldest picked parcel was picked ${whenWords(oldestAt)}` : undefined} />
+        <span className={s.oldest}>
+          <AgeBar minutes={oldest} oldestMinutes={oldest} prefix="Oldest wait " title={oldestAt ? `The oldest picked parcel was picked ${whenWords(oldestAt)}` : undefined} />
+        </span>
       )}
     </div>
   )

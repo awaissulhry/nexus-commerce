@@ -59,6 +59,7 @@ import {
 } from './packHomeModel'
 import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, SHELF_PATH, ScanNotice, WaitBar, WaitRow, stationHref, type Notice } from './PackHomeParts'
 import s from './packHome.module.css'
+import { asSentence } from '../_lib/sentence'
 
 const SHIPMENTS_PATH = outboundHref('shipments')
 const PICK_PATH = outboundHref('pickLists')
@@ -123,9 +124,9 @@ const PackCell = memo(function PackCell({ data }: Cell) {
 })
 
 const COLUMNS: ColDef<PackRow>[] = [
-  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.orderRef ?? '', cellRenderer: OrderCell, minWidth: 240, flex: 300 },
+  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.orderRef ?? '', cellRenderer: OrderCell, minWidth: 280, flex: 320 },
   { colId: 'wait', headerName: 'Waiting', valueGetter: (p) => p.data?.pickedAt ?? '', cellRenderer: WaitCell, minWidth: 130, width: 133 },
-  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 240, flex: 350 },
+  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 220, flex: 330 },
   { colId: 'units', headerName: 'Units', field: 'units', type: 'rightAligned', minWidth: 64, width: 72 },
   { colId: 'batch', headerName: 'Batch', valueGetter: (p) => p.data?.batch ?? '', cellRenderer: BatchCell, minWidth: 120, width: 128 },
   { colId: 'label', headerName: 'Label (shipping rule)', valueGetter: (p) => p.data?.id ?? '', cellRenderer: LabelCell, minWidth: 220, flex: 238 },
@@ -355,14 +356,14 @@ export default function PackHome() {
   )
   const refreshError = picked.error && answer ? (
     <Banner tone="danger" title="The picked parcels could not be refreshed" action={<Button size="sm" touch={narrow} onClick={refresh}>Try again</Button>}>
-      {picked.error} The rows below are from the last read.
+      {asSentence(picked.error)} The rows below are from the last read.
     </Banner>
   ) : null
   const errorState = (
     <EmptyState
       icon={<AlertTriangle size={20} aria-hidden />}
       title="The picked parcels could not be read"
-      description={`${picked.error ?? ''} Nothing changed.`.trim()}
+      description={`${asSentence(picked.error)} Nothing changed.`.trim()}
       action={<Button size="sm" touch={narrow} onClick={refresh}>Try again</Button>}
     />
   )

@@ -9,7 +9,7 @@ import {
 import type { PickBatchRow } from './batchModel'
 import { liveTicks, lineStamp, type PickListAnswer, type PickShipment } from './pickModel'
 import {
-  ALL_HELD, NOTES_MAX, PICKERS_FAILED, PICKERS_READING, batchPrintSheet, heldBanner, heldOrders, holdNote, markHeldWords, markSkipWords, notesBody,
+  ALL_HELD, NOTES_MAX, PICKERS_FAILED, PICKERS_READING, batchPrintSheet, heldBanner, heldOrders, holdNote, markHeldWords, notesBody,
   notesLostWords, notesView, pickerReadOutcome, pickerView, printHeld, settleNotesDraft, type BatchShipment,
 } from './batchDetailModel'
 import {
@@ -426,13 +426,10 @@ describe('On hold: said before Mark picked', () => {
     ],
   }
 
-  it('counts only held shipments Mark picked would otherwise move; the head and the footer say how many are skipped', () => {
+  it('counts only held shipments Mark picked would otherwise move; the head says how many are skipped', () => {
     expect(heldOrders(held.orders).map((o) => o.orderRef)).toEqual(['402-1'])
     expect(batchHead(held)).toMatchObject({ pickable: 2, held: 1, movable: 1, subtitle: 'IT-MAIN · Pick to pile · 3 shipments · 3 units · 1 on hold' })
     expect(markBatchLabel(batchHead(held).movable)).toBe('Mark 1 shipment picked')
-    expect(markSkipWords(1)).toBe('1 shipment on hold is skipped')
-    expect(markSkipWords(2)).toBe('2 shipments on hold are skipped')
-    expect(markSkipWords(0)).toBeNull()
   })
 
   it('the banner names each held shipment with its hold note', () => {

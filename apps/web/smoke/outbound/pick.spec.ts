@@ -536,7 +536,7 @@ test.describe('Pick lists @outbound', () => {
       await expect(save).toHaveAttribute('aria-disabled', 'true')
     })
 
-    test('On hold: a held shipment shows its tag and hold note, and Mark picked says it is skipped', async ({ page }) => {
+    test('On hold: a held shipment shows its tag and hold note, and the banner says Mark picked skips it', async ({ page }) => {
       let held = ''
       await page.route(/\/api\/fulfillment\/pick-batches\/[^/?]+$/, async (route) => {
         if (route.request().method() !== 'GET') return route.continue()
@@ -553,7 +553,7 @@ test.describe('Pick lists @outbound', () => {
       await expect(dialog.getByLabel(/^IT-MAIN · Pick to pile · 4 shipments · \d+ units · 1 on hold$/)).toBeVisible()
       await expect(dialog.getByText('1 shipment on hold: Mark picked skips it')).toBeVisible()
       await expect(dialog.getByText(`${held} — Hold note: Address check`)).toBeVisible()
-      await expect(dialog.getByText('1 shipment on hold is skipped')).toBeVisible()
+      await expect(dialog.getByText('1 shipment on hold is skipped')).toHaveCount(0)
       await expect(dialog.getByRole('button', { name: 'Mark 3 shipments picked' })).toBeVisible()
       await dialog.getByRole('tab', { name: /^Per order/ }).click()
       await expect(dialog.getByText('On hold', { exact: true })).toBeVisible()
