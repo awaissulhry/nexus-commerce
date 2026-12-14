@@ -124,3 +124,14 @@
   font-size: var(--nds-font-size-sm);
   line-height: 1.5;
 }
+
+/* The phone's card search takes the bar's free room and never runs under Filters / Select (as ST-2's Overview). */
+.phoneSearch {
+  width: 100%;
+  min-width: 0;
+}
+
+.phoneSearch > input {
+  min-width: 0;
+  width: 100%;
+}

@@ -535,7 +535,7 @@ export function ReservedScreen() {
                   <LiveNote updatedAt={listRead.updatedAt} live={connected} failed={listRead.refreshFailed} reading={reading} onRefresh={refreshAll} phone />
                 </span>
               )}
-              search={<Input type="search" touch aria-label="Search SKU, product or order number" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={!open} />}
+              search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, product or order number" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={!open} />}
               tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn} />}
               state={readFailed ? body : tabRows && rows.length === 0 && (!open || openComplete) ? <GridNoRowsOverlay {...noRows} /> : null}
               isRowSelectable={(r) => (r.canRelease ? null : r.settlesBy ?? 'Only a reservation made by hand can be released here.')}

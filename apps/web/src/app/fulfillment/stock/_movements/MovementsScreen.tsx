@@ -423,7 +423,7 @@ export function MovementsScreen() {
                   <LiveNote updatedAt={main.updatedAt} live={connected} failed={main.refreshFailed} reading={reading} onRefresh={refreshAll} phone />
                 </span>
               )}
-              search={<Input type="search" touch aria-label="Search SKU or product name" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}
+              search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU or product name" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}
               tools={<FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn} />}
               state={readFailed ? body : main.data && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null}
             />
