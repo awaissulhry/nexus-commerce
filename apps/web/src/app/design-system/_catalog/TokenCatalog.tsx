@@ -166,6 +166,8 @@ import { PlanningBoardExample } from './planning/PlanningBoardExample'
 import { BoardViewExample } from './board-view/BoardViewExample'
 import { CalendarGridExample } from './calendar/CalendarGridExample'
 import { ReasonGridExample } from './floor/ReasonGridExample'
+import { DayBarsIsrExample } from './isr/DayBarsIsrExample'
+import { IsrBannerWindowExample } from './isr/IsrBannerWindowExample'
 import { PhotoCaptureExample } from './photo/PhotoCaptureExample'
 
 const ramps: Array<[string, Record<string, string>]> = [
@@ -1609,6 +1611,8 @@ export function TokenCatalog() {
       <Section title="Board view" desc="A list's rows as a board by status: one column per status with its count and the app's line, cards with the list's fields; drag, keyboard moves (Space or M, left and right, Enter, Escape) or the Move to… menu, every refusal in words (the board's, the card's, the column's, the app's rule), the app's dialog before a move, Show more, the stacked phone list (gap D19; packages/ui/src/grid/views/board)."><BoardViewExample /></Section>
       <Section title="Calendar grid" desc="A month or a year of days with their state: working days, weekends, public holidays, closures and dated exceptions (an extra shift, a short day, a line closed), each with its tone and a pattern and named in words; today in words; a key with the count of each kind; click or Enter opens a day, a drag or Shift + arrows selects days; read-only holds the selection with its reason; the list of the days that differ from the weekly pattern is the screen-reader and phone twin (factory part CalendarGrid; packages/ui/src/components/CalendarGrid)."><CalendarGridExample /></Section>
       <Section title="Reason grid" desc="The floor's icon reason grid on the floor tier: big tiles with an icon or an example photo, a colour and a word; pick one (a radio group) or count (each tap adds one, − takes one off), nine a page with More reasons, held reasons with their reason, a reason that needs a photo (gap D20; packages/ui/src/floor/ReasonGrid)."><ReasonGridExample /></Section>
+      <Section title="Day bars · today marker and signed" desc="DayBars for ISR v2: marker draws a dashed Today line before the first forecast day, its words on the line, the forecast days as a light outline (board R05, S15); signed draws a zero baseline with weeks below zero hanging down in the danger tone, one scale for both sides (board R12). One Tab stop, ← → walk across the marker; each day is named in its own words (packages/ui/src/charts/day-bars)."><DayBarsIsrExample /></Section>
+      <Section title="Offline banner on a phone and the window's list label" desc="OfflineBanner with the sentence under the title and the waiting count on its own line, and back online the refusal with the server's sentence and its button (board I48); DetailModal's counter names the list it walks: 'Receiving · 1 of 3' (board I12; packages/ui/src/floor/OfflineBanner, patterns/DetailModal)."><IsrBannerWindowExample /></Section>
       <Section title="Photo capture" desc="A photo from the camera or a file with arrows and circles drawn on it: the outline guide and the faces hint, a blocked or missing camera said in words with Use a file, drag or tap to mark, a keyboard crosshair (arrows, Enter, Escape), Undo / Clear held with their reason, each mark numbered and listed in words; Use photo returns the photo, its marks and a marked copy — nothing is uploaded (gap D21; packages/ui/src/components/PhotoCapture)."><PhotoCaptureExample /></Section>
 
       <Section title="Radius">
