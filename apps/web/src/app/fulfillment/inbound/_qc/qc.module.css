@@ -81,6 +81,53 @@
 .cardHead[data-tone='bad'] { color: var(--nds-danger-text); }
 .cardMain { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
 
+/* IN-12 the row window (I32): the lines beside the line's decide pane */
+.winTwo { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: var(--nds-space-16); align-items: start; }
+.winStack { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.winScroll { overflow-x: auto; min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
+.winTable { min-width: 520px; }
+.winTr {
+  display: grid;
+  gap: var(--nds-space-10);
+  align-items: center;
+  min-height: 44px;
+  padding: 4px var(--nds-space-10);
+  border-bottom: 1px solid var(--nds-grid-row-rule);
+  font-size: var(--nds-grid-cell-size);
+}
+.winTr:last-child { border-bottom: 0; }
+.winTr[data-current='true'] { background: var(--nds-grid-selected-bg); }
+.winTh {
+  min-height: 34px;
+  background: var(--nds-grid-header-bg);
+  color: var(--nds-grid-header-fg);
+  font-size: var(--nds-grid-header-size);
+  font-weight: var(--nds-grid-header-weight);
+}
+/* Line · Expected · Received · QC split · QC */
+.winLineRow { grid-template-columns: minmax(170px, 2fr) 64px 64px minmax(120px, 1.3fr) 104px; }
+/* When · Who · Qty · QC · Lot · bin · Stock */
+.winReceiptRow { grid-template-columns: 96px minmax(70px, 1fr) 44px 72px minmax(110px, 1.2fr) minmax(96px, 1fr); }
+.winHead { margin: 0; font-size: var(--nds-font-size-base); font-weight: 600; }
+.right { text-align: right; font-variant-numeric: tabular-nums; justify-self: end; }
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-12) var(--nds-space-16);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+}
+.pane:focus-visible { outline: 2px solid var(--nds-focus-ring); outline-offset: 2px; }
+.paneHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px var(--nds-space-12); padding-bottom: var(--nds-space-10); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); }
+.paneTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.bucket { display: flex; flex-direction: column; gap: 6px; padding-bottom: var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); }
+.bucketRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.photos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.decisions { margin: 0; padding-left: var(--nds-space-16); list-style: disc; font-size: var(--nds-font-size-sm-plus); }
+.viewerTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin-top: var(--nds-space-8); }
+
 @media (max-width: 760px) {
   .bars { grid-template-columns: minmax(0, 1fr); }
   .line { grid-template-columns: minmax(0, 1fr); }

@@ -159,3 +159,37 @@ describe('compact in a grid row (Outbound Shipments, board O19c / O19d)', () => 
     expect((html.match(/data-state="done"/g) ?? []).length).toBe(6)
   })
 })
+
+/** 2026-12-14 (ISR v2, boards I12 / I12b) — `hideStateWords`: no visible Done / Now / To come; the note in that line. */
+describe('hideStateWords (Inbound window, boards I12 / I12b)', () => {
+  const steps: MilestoneStep[] = [
+    { id: 'e', label: 'Expected', state: 'done', date: '21 Nov', note: 'PO sent 21 Nov' },
+    { id: 't', label: 'In transit', state: 'current', note: 'Shipped 3 Dec · DHL', since: '11 d', late: '3 d past ETA' },
+    { id: 'r', label: 'Receiving', state: 'todo', note: 'ETA Fri 11 Dec' },
+    { id: 'q', label: 'Quality check', state: 'todo' },
+  ]
+  const html = renderToStaticMarkup(createElement(MilestoneTracker, { steps, layout: 'horizontal', label: 'Where it is', hideStateWords: true }))
+
+  it('the note sits in the detail line, as on the board; no separate note line', () => {
+    expect(html).toContain('<span class="nds-milestone-label">Expected</span><span class="nds-vh">Done · 21 Nov</span><span class="nds-milestone-detail">PO sent 21 Nov</span>')
+    expect(html).toContain('<span class="nds-milestone-detail">Shipped 3 Dec · DHL</span><span class="nds-milestone-since">11 d</span><span class="nds-milestone-late">')
+    expect(html).not.toContain('nds-milestone-note')
+  })
+  it('no visible state words; a screen reader still hears each state', () => {
+    expect(html).not.toMatch(/class="nds-milestone-detail">(Done|Now|To come)/)
+    expect(html).toContain('<span class="nds-vh">Now</span>')
+    expect(html).toContain('<span class="nds-vh">To come</span>')
+    // A step without a note: only the hidden state, no empty line.
+    expect(html).toMatch(/<span class="nds-milestone-label">Quality check<\/span><span class="nds-vh">To come<\/span><\/span>/)
+  })
+  it('the mark, aria-current and late stay', () => {
+    expect(html).toContain('<li class="nds-milestone" data-state="current" data-late="" aria-current="step">')
+    expect((html.match(/class="nds-milestone-mark" aria-hidden="true"/g) ?? []).length).toBe(4)
+  })
+  it('default: unchanged (the state words show, the note on its own line)', () => {
+    const plain = renderToStaticMarkup(createElement(MilestoneTracker, { steps, layout: 'horizontal' }))
+    expect(plain).toContain('<span class="nds-milestone-detail">Done · 21 Nov</span>')
+    expect(plain).toContain('<span class="nds-milestone-note">PO sent 21 Nov</span>')
+    expect(plain).not.toContain('nds-vh')
+  })
+})

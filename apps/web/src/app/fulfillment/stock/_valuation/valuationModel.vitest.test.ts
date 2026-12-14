@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_VALUATION_PARAMS, asOfLocationRows, byWarehouse, channelWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams,
+  serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, yearEnd, yearEndState, type ApiStockLevel, type TurnoverProduct,
+} from './valuationModel'
+
+const loc = (code: string, type = 'WAREHOUSE') => ({ id: `loc_${code}`, code, name: code === 'IT-MAIN' ? 'Main warehouse' : code, type })
+const level = (sku: string, code: string, quantity: number, costPrice: number | null, type?: string): ApiStockLevel => ({
+  id: `${sku}:${code}`, quantity, location: loc(code, type), product: { id: `p_${sku}`, sku, name: `Product ${sku}`, costPrice, thumbnailUrl: null },
+})
+
+describe('the address', () => {
+  it('reads defaults and round-trips every key, keeping the window keys', () => {
+    expect(parseValuationParams('')).toEqual(DEFAULT_VALUATION_PARAMS)
+    const s = { ...DEFAULT_VALUATION_PARAMS, view: 'layers' as const, q: 'gale', wh: 'IT-MAIN', noCost: true, page: 2, pageSize: 100, days: 30, asOf: '2026-11-30', awh: 'IT-RICCIONE', fba: true, aq: 'x', apage: 3, sku: 'GALE-1', lpage: 2, year: 2025 }
+    const q = serializeValuationParams(s, 'product=ABC&tab=cost')
+    expect(q).toContain('product=ABC')
+    expect(parseValuationParams(q)).toEqual(s)
+    expect(serializeValuationParams(DEFAULT_VALUATION_PARAMS)).toBe('')
+  })
+  it('refuses bad values and reads the plan’s ?view=history as As of', () => {
+    const p = parseValuationParams('view=history&days=12&pageSize=7&asOf=2026-02-30&year=12')
+    expect(p.view).toBe('as-of')
+    expect(p.days).toBe(365)
+    expect(p.pageSize).toBe(50)
+    expect(p.asOf).toBe('')
+    expect(p.year).toBe(0)
+    expect(viewGroup('turnover')).toBe('value')
+    expect(viewGroup('year-end')).toBe('history')
+  })
+  it('defaults the As of day to the end of last month', () => {
+    expect(defaultAsOf('2026-12-14')).toBe('2026-11-30')
+    expect(defaultAsOf('2026-01-05')).toBe('2025-12-31')
+  })
+})
+
+describe('value now', () => {
+  const levels = [
+    level('A', 'IT-MAIN', 6, 268), level('A', 'IT-RICCIONE', 2, 268), level('B', 'IT-MAIN', 9, 96.4),
+    level('C', 'IT-MAIN', 4, null), level('D', 'IT-MAIN', 0, 10), level('F', 'AMAZON-EU', 50, 10, 'AMAZON_FBA'),
+  ]
+  it('one row per product, own warehouses only, biggest value first; no cost is "—", never €0', () => {
+    const rows = valueRows(levels)
+    expect(rows.map((r) => r.sku)).toEqual(['A', 'B', 'C'])
+    expect(rows[0]).toMatchObject({ onHand: 8, cost: 268, value: 2144 })
+    expect(rows[1]!.value).toBe(867.6)
+    expect(rows[2]).toMatchObject({ onHand: 4, cost: null, value: null, share: null })
+    expect(rows[0]!.share! + rows[1]!.share!).toBeCloseTo(100, 0)
+  })
+  it('a warehouse narrows the on hand', () => {
+    expect(valueRows(levels, 'IT-RICCIONE')).toEqual([expect.objectContaining({ sku: 'A', onHand: 2, value: 536 })])
+  })
+  it('totals count no-cost units apart, and FBA is never added', () => {
+    expect(valueTotals(valueRows(levels))).toEqual({ units: 21, value: 3011.6, products: 3, noCost: 1, noCostUnits: 4 })
+    expect(byWarehouse(levels).map((w) => [w.code, w.units, w.value, w.noCost])).toEqual([['IT-MAIN', 19, 2475.6, 4], ['IT-RICCIONE', 2, 536, 0]])
+  })
+})
+
+describe('turnover', () => {
+  const p = (sku: string, over: Partial<TurnoverProduct>): TurnoverProduct => ({
+    productId: sku, sku, name: sku, thumbnailUrl: null, unitsSold: 0, revenueCents: 0, costPriceCents: 1000, totalStock: 0,
+    currentInventoryValueCents: 0, cogsCents: 0, turnoverRatio: null, daysOfInventory: null, ...over,
+  })
+  it('fastest first, idle products out, no turnover last with its reason', () => {
+    const rows = turnoverRows([p('slow', { totalStock: 5, allTurnoverRatio: 0.4, allDaysOfInventory: 912 }), p('idle', {}), p('fast', { unitsSold: 9, totalStock: 2, allTurnoverRatio: 9.4 }), p('gone', { unitsSold: 3 })])
+    expect(rows.map((r) => r.sku)).toEqual(['fast', 'slow', 'gone'])
+    expect(rows[2]!.why).toMatch(/No stock now, own or at Amazon/)
+  })
+  it('one scope: all-channel sales over own + Amazon FBA stock, never over own stock only (ST-11b)', () => {
+    // 9 sold, 1 own + 8 at Amazon: the own-only ratio (the old 76.8× bug) must not show.
+    const [row] = turnoverRows([p('fba', { unitsSold: 9, totalStock: 1, fbaStock: 8, turnoverRatio: 9, allTurnoverRatio: 1, allDaysOfInventory: 365 })])
+    expect(row!.ratio).toBe(1)
+    expect(row!.doh).toBe(365)
+    // Stock only at Amazon still counts as stock.
+    expect(turnoverRows([p('amz', { fbaStock: 4 })]).map((r) => r.why)).toEqual(['Nothing sold in this window.'])
+  })
+  it('names channels by market', () => {
+    expect(channelWords({ channel: 'AMAZON', marketplace: 'IT' })).toBe('Amazon IT')
+    expect(channelWords({ channel: 'SHOPIFY', marketplace: 'GLOBAL' })).toBe('Shopify')
+  })
+})
+
+describe('as of, layers, year-end', () => {
+  it('product × location rows beside today; the gap lines', () => {
+    const rows = asOfLocationRows(
+      [{ productId: 'p1', sku: 'S1', name: 'One', onHand: 5, exact: false, locations: [{ locationId: 'l1', code: 'IT-MAIN', name: '', type: 'WAREHOUSE', onHand: 3 }, { locationId: 'l2', code: 'IT-RICCIONE', name: '', type: 'WAREHOUSE', onHand: 2 }] }],
+      [{ productId: 'p1', sku: 'S1', name: 'One', onHand: 4, exact: true, locations: [{ locationId: 'l1', code: 'IT-MAIN', name: '', type: 'WAREHOUSE', onHand: 4 }] }],
+    )
+    expect(rows.map((r) => [r.code, r.then, r.now, r.exact])).toEqual([['IT-MAIN', 3, 4, false], ['IT-RICCIONE', 2, 0, false]])
+    expect(gapLines([{ productId: 'p1', sku: 'S1', levels: [{ code: 'IT-MAIN', quantity: 4, ledgerSum: 3, unexplained: 1 }] }])).toEqual(['S1 at IT-MAIN: the movements add up to 3, the shelf says 4.'])
+  })
+  it('layers newest first with value left; every layer counts', () => {
+    const rows = layerRows([
+      { id: 'a', receivedAt: '2026-11-02T00:00:00Z', unitCostCents: 9580, unitsReceived: 12, unitsRemaining: 3, inboundShipmentId: 'x', stockMovementId: null, notes: null, locationCode: 'IT-MAIN' },
+      { id: 'b', receivedAt: '2026-12-08T00:00:00Z', unitCostCents: 9670, unitsReceived: 10, unitsRemaining: 6, inboundShipmentId: null, stockMovementId: null, notes: 'IN-2026-1204 · PO-1301', locationCode: null },
+      { id: 'c', receivedAt: '2026-09-14T00:00:00Z', unitCostCents: 9200, unitsReceived: 8, unitsRemaining: 0, inboundShipmentId: null, stockMovementId: null, notes: null, locationCode: null },
+    ])
+    expect(rows.map((r) => [r.id, r.from, r.valueLeft, r.usedUp])).toEqual([['b', 'IN-2026-1204 · PO-1301', 580.2, false], ['a', 'Inbound receipt · IT-MAIN', 287.4, false], ['c', 'Receipt', 0, true]])
+    expect(layerTotals(rows)).toEqual({ left: 9, value: 867.6 })
+  })
+  it('reads the live shape and a saved snapshot’s shape; a past year answered live is "missing"', () => {
+    const live = yearEnd({
+      year: 2026, asOf: '2026-12-14T00:00:00Z', source: 'live', total: { units: 238, valueEurCents: 1250090 },
+      byLocation: [{ locationCode: 'IT-MAIN', locationName: 'Main warehouse', units: 229, valueEurCents: 1170270 }],
+      byMethod: { FIFO: { units: 0, valueEurCents: 0 }, WAC: { units: 238, valueEurCents: 1250090 } },
+      byCurrency: [{ currency: 'EUR', units: 238 }], vatTreatment: { netCapitalised: { units: 0 }, grossCapitalised: { units: 0 }, unknownVat: { units: 238 } },
+    })
+    expect(live).toMatchObject({ units: 238, valueCents: 1250090, methods: ['WAC'], currencies: ['EUR'], vat: 'Not recorded on the receipts' })
+    const saved = yearEnd({
+      year: 2025, asOf: '2025-12-31T22:59:00Z', source: 'snapshot', total: { units: 1112, valueEurCents: 5384220 },
+      byLocation: { 'IT-MAIN': { units: 902, valueCents: 4310400 }, 'IT-RICCIONE': { units: 210, valueCents: 1073820 } },
+      byMethod: { method: 'WAC' }, byCurrency: { EUR: 5384220 }, vatTreatment: { excluded: true }, notes: 'Rimanenze finali 2025',
+    })
+    expect(saved).toMatchObject({ methods: ['WAC'], currencies: ['EUR'], vat: 'Excluded (cost net of VAT)', notes: 'Rimanenze finali 2025' })
+    expect(saved!.byLocation.map((l) => [l.code, l.valueCents])).toEqual([['IT-MAIN', 4310400], ['IT-RICCIONE', 1073820]])
+    expect(yearEndState(saved, 2025, 2026)).toBe('snapshot')
+    expect(yearEndState(live, 2026, 2026)).toBe('live')
+    expect(yearEndState({ ...live!, year: 2024 }, 2024, 2026)).toBe('missing')
+    expect(yearEnd(null)).toBeNull()
+  })
+})

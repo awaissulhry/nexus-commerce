@@ -13,7 +13,7 @@ import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-sy
 import { Button, Pill } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import {
-  atStakeOf, decidedProblem, decidedTitle, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
+  atStakeOf, decidedProblem, decidedTitle, decidedWarehouse, euro, fromWords, heldDays, splitWords, stockWords, unitsIn, whenWords,
   type DecidedItem, type QcBucket, type QcDetail, type QcRow,
 } from './qcModel'
 import s from './qc.module.css'
@@ -21,8 +21,10 @@ import s from './qc.module.css'
 export interface QcVerbs {
   bucket: QcBucket
   now: number
-  /** The shipment window over this page (`?shipment=` on Arrivals). */
+  /** The shipment window over this page (`?shipment=`): the Decided rows. */
   windowHref: (shipmentId: string) => string
+  /** IN-12: the row window, THE shipment window on the row's line (`?shipment=&line=`). */
+  rowHref: (row: QcRow) => string
   poHref: (po: string) => string
   pass: (row: QcRow) => void
   scrap: (row: QcRow) => void
@@ -43,11 +45,17 @@ function bound<T>(Render: (p: Cell<T>) => ReactElement | null, verbs: RefObject<
 }
 
 function ProductCell({ data, verbs }: Cell<QcRow>) {
-  if (!data) return null
+  const v = verbs.current
+  if (!data || !v) return null
   return (
     <IdentityCell
       image={data.image}
-      title={<span className={verbs.current?.line === data.id ? s.marked : undefined}>{data.title}</span>}
+      title={(
+        <Link href={v.rowHref(data)} scroll={false} onClick={ownClick} data-qc-line={data.id} title={`Open ${data.sku} in its shipment window`}
+          className={`nds-cell-title-link${v.line === data.id ? ` ${s.marked}` : ''}`}>
+          {data.title}
+        </Link>
+      )}
       titleAttr={data.title}
       sub={<><span className="nds-cell-sku">{data.sku}</span>{data.variant ? ` · ${data.variant}` : ''}</>}
     />
@@ -61,7 +69,7 @@ function ShipmentCell({ data, verbs }: Cell<QcRow>) {
   return (
     <IdentityCell
       noImage
-      title={<Link href={v.windowHref(data.shipmentId)} className="nds-cell-title-link" scroll={false} onClick={ownClick} title="Open the shipment">{data.shipmentTitle}</Link>}
+      title={<Link href={v.rowHref(data)} className="nds-cell-title-link" scroll={false} onClick={ownClick} title="Open the shipment on this line">{data.shipmentTitle}</Link>}
       sub={<span className={s.cut}>{data.po && <><Link href={v.poHref(data.po)} onClick={ownClick} className={s.poLink}>{data.po}</Link>{rest ? ' · ' : ''}</>}{rest}</span>}
     />
   )
@@ -134,7 +142,7 @@ function ActionCell({ data, verbs }: Cell<QcRow>) {
       ? { id: 'scrap', label: `Scrap ${data.held} held…`, onSelect: () => v.scrap(data), disabled: !!v.held, description: v.held ?? undefined }
       : { id: 'pass', label: `Pass ${data.failed} failed…`, onSelect: () => v.pass(data), disabled: !!v.held, description: v.held ?? undefined },
     ...(data.photos.length ? [{ id: 'photos', label: `Photos (${data.photos.length})`, onSelect: () => v.photos(data) }] : []),
-    { id: 'open', label: 'Open the shipment', href: v.windowHref(data.shipmentId) },
+    { id: 'open', label: 'Open the line', href: v.rowHref(data) },
   ]
   return (
     <span className={s.actionCell} onClick={ownClick}>
@@ -190,7 +198,7 @@ function DecidedShipment({ data, verbs }: Cell<DecidedItem>) {
     <IdentityCell
       noImage
       title={<Link href={v.windowHref(data.shipment.id)} className="nds-cell-title-link" scroll={false} onClick={ownClick}>{decidedTitle(data, d)}</Link>}
-      sub={<span className={s.cut}>{po && <Link href={v.poHref(po)} onClick={ownClick} className={s.poLink}>{po}</Link>}{d?.warehouse?.code ? `${po ? ' · ' : ''}${d.warehouse.code}` : ''}</span>}
+      sub={<span className={s.cut}>{po && <Link href={v.poHref(po)} onClick={ownClick} className={s.poLink}>{po}</Link>}{decidedWarehouse(data, d) ? `${po ? ' · ' : ''}${decidedWarehouse(data, d)}` : ''}</span>}
     />
   )
 }
@@ -203,7 +211,7 @@ function DecisionCell({ data }: ICellRendererParams<DecidedItem>) {
 function StockCell({ data, verbs }: Cell<DecidedItem>) {
   const v = verbs.current
   if (!data || !v) return null
-  const w = stockWords(data, v.details.get(data.shipment.id)?.warehouse?.code ?? null)
+  const w = stockWords(data, decidedWarehouse(data, v.details.get(data.shipment.id)))
   return <span className={w === 'No stock moved' ? s.muted : undefined}>{w}</span>
 }
 

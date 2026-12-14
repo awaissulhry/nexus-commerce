@@ -142,6 +142,7 @@ import {
 } from '../services/supplier-comparison.service.js'
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
 import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fba-send-qty.service.js'
+import { toSlowMoverRow, type SlowMoverSqlRow } from '../services/replenishment/slow-movers.service.js'
 import {
   runAutoPoSweep,
   getAutoPoStatus,
@@ -267,7 +268,7 @@ import { lineProducts, productOf } from '../services/supply/inbound-line-product
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
 import { isOnTimeArrival } from '../services/supply/supplier-on-time.js'
 import { listQcDecided, QC_DECIDED_ACTIONS, QC_DECIDED_DAYS, QC_DECIDED_FROM } from '../services/supply/inbound-qc-decided.js'
-import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS } from '../services/supply/inbound-problems.js'
+import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS, ProblemQueryError } from '../services/supply/inbound-problems.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
 import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
 import { preflightAddressIssues, type PreflightAddressIssue } from '../services/address-validation/index.js'
@@ -3305,7 +3306,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     if (q.days !== undefined && !(QC_DECIDED_DAYS as readonly string[]).includes(q.days)) return reply.code(400).send({ error: `days must be one of ${QC_DECIDED_DAYS.join(', ')}` })
     try {
       return await listQcDecided({
-        action: q.action, from: q.from, q: q.q, days: q.days,
+        action: q.action, from: q.from, q: q.q, days: q.days, supplierId: q.supplierId,
         page: q.page ? Number(q.page) : undefined, pageSize: q.pageSize ? Number(q.pageSize) : undefined,
       })
     } catch (error: any) {
@@ -3314,6 +3315,17 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // IB-6 (additive): each row also carries heldSince (the oldest held / failed receipt), unitCostCents, lotNumber and
+  // binCode (the newest held / failed receipt), and its shipment currencyCode, exchangeRate, warehouseCode, purchaseOrder.
+  const qcQueueExtras = (it: { unitCostCents: number | null; receipts: Array<{ receivedAt: Date; lotNumber: string | null; binCode: string | null }> }) => {
+    const newest = it.receipts[it.receipts.length - 1]
+    return {
+      heldSince: it.receipts[0]?.receivedAt ?? null,
+      unitCostCents: it.unitCostCents,
+      lotNumber: newest?.lotNumber ?? null,
+      binCode: newest?.binCode ?? null,
+    }
+  }
   fastify.get('/fulfillment/inbound/qc-queue', async (_request, reply) => {
     try {
       const items = await prisma.inboundShipmentItem.findMany({
@@ -3330,8 +3342,18 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
               reference: true,
               expectedAt: true,
               warehouseId: true,
-              purchaseOrder: { select: { supplier: { select: { id: true, name: true } } } },
+              // IB-6: the money, the warehouse and the PO the Quality check rows show.
+              currencyCode: true,
+              exchangeRate: true,
+              warehouse: { select: { code: true } },
+              purchaseOrder: { select: { id: true, poNumber: true, supplier: { select: { id: true, name: true } } } },
             },
+          },
+          // IB-6: the receipts still waiting (held / failed): since when, and the lot and bin of the newest one.
+          receipts: {
+            where: { qcStatus: { in: ['HOLD', 'FAIL'] } },
+            orderBy: { receivedAt: 'asc' },
+            select: { receivedAt: true, lotNumber: true, binCode: true },
           },
         },
         orderBy: [
@@ -3363,6 +3385,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           // QC supervisor can review damage evidence before deciding
           // pass vs scrap.
           photoUrls: it.photoUrls ?? [],
+          ...qcQueueExtras(it),
           shipment: {
             id: it.inboundShipment.id,
             type: it.inboundShipment.type,
@@ -3370,6 +3393,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             reference: it.inboundShipment.reference,
             expectedAt: it.inboundShipment.expectedAt,
             supplier: it.inboundShipment.purchaseOrder?.supplier ?? null,
+            // IB-6 (additive)
+            currencyCode: it.inboundShipment.currencyCode,
+            exchangeRate: it.inboundShipment.exchangeRate == null ? null : String(it.inboundShipment.exchangeRate),
+            warehouseCode: it.inboundShipment.warehouse?.code ?? null,
+            purchaseOrder: it.inboundShipment.purchaseOrder ? { id: it.inboundShipment.purchaseOrder.id, poNumber: it.inboundShipment.purchaseOrder.poNumber } : null,
           },
         })),
       }
@@ -4016,8 +4044,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       return await listProblems({
         tab: q.tab, reason: q.reason, supplierId: q.supplierId, warehouseId: q.warehouseId, q: q.q, sort: q.sort,
         page: q.page ? Number(q.page) : undefined, pageSize: q.pageSize ? Number(q.pageSize) : undefined,
+        status: q.status, shipmentId: q.shipmentId, reportedFrom: q.reportedFrom, reportedTo: q.reportedTo, closedFrom: q.closedFrom, closedTo: q.closedTo,
       })
     } catch (error: any) {
+      if (error instanceof ProblemQueryError) return reply.code(400).send({ error: error.message })
       fastify.log.error({ err: error }, '[inbound/discrepancies] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -10022,19 +10052,7 @@ Return ONLY valid JSON, no prose:
       // grabs the most recent unit cost per SKU; LEFT JOIN to
       // StockMovement aggregate gets last-movement timestamp without
       // an N+1 row read.
-      const rows = await prisma.$queryRaw<
-        Array<{
-          id: string
-          sku: string
-          name: string | null
-          abcClass: string | null
-          totalStock: number
-          unit_cost_cents: number | null
-          last_movement_at: Date | null
-          days_since_last_movement: number | null
-          capital_cents: number | null
-        }>
-      >`
+      const rows = await prisma.$queryRaw<SlowMoverSqlRow[]>`
         SELECT
           p.id,
           p.sku,
@@ -10071,30 +10089,9 @@ Return ONLY valid JSON, no prose:
         LIMIT ${limit}
       `
 
+      // BIGINT columns → numbers (a raw bigint made this route answer 500).
       const filtered = rows
-        .map((r) => {
-          const days = r.days_since_last_movement ?? null
-          const dormancy: 'DORMANT' | 'SLOW' | 'OK' =
-            days == null
-              ? 'DORMANT'
-              : days > 180
-                ? 'DORMANT'
-                : days > 90
-                  ? 'SLOW'
-                  : 'OK'
-          return {
-            id: r.id,
-            sku: r.sku,
-            name: r.name,
-            abcClass: r.abcClass,
-            totalStock: r.totalStock,
-            unitCostCents: r.unit_cost_cents,
-            capitalTiedUpCents: Number(r.capital_cents ?? 0),
-            lastMovementAt: r.last_movement_at,
-            daysSinceLastMovement: days,
-            bucket: dormancy,
-          }
-        })
+        .map(toSlowMoverRow)
         .filter((r) => bucket === 'ALL' || r.bucket === bucket)
         .filter((r) => r.capitalTiedUpCents >= minCapital)
 

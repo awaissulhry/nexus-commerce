@@ -59,7 +59,7 @@ export function StockSubNav({ cycleCountActive = 0, recallsOpen = 0, channelDrif
     { href: '/fulfillment/stock', labelKey: 'stock.subnav.inventory', icon: Boxes, exact: true },
     { href: '/fulfillment/stock/cycle-count', labelKey: 'stock.action.cycleCounts', icon: ClipboardCheck, badge: cycleCountActive },
     { href: '/fulfillment/stock/transfers', labelKey: 'stock.transfers.title', icon: ArrowRightLeft },
-    { href: '/fulfillment/stock/reservations', labelKey: 'stock.reservations.title', icon: LockIcon },
+    { href: '/fulfillment/stock/reserved', labelKey: 'stock.reservations.title', icon: LockIcon },
     { href: '/fulfillment/stock/analytics', labelKey: 'stock.analytics.title', icon: Activity },
     { href: '/fulfillment/stock/stockouts', labelKey: 'stock.stockouts.title', icon: AlertTriangle },
     { href: '/fulfillment/stock/lots', labelKey: 'stock.lots.subnav', icon: Package },

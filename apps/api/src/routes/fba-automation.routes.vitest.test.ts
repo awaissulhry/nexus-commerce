@@ -45,6 +45,7 @@ vi.mock('../services/fba-automation/settings.service.js', () => ({ readFbaSettin
 vi.mock('../services/automation/engine-switch.service.js', () => ({ changeEngineSwitch: vi.fn() }))
 vi.mock('../services/fba-automation/auto-limits.service.js', () => ({ listDecisions: vi.fn(), readLimits: vi.fn(), replayLimits: vi.fn(), saveLimits: vi.fn() }))
 vi.mock('../services/fba-automation/today.service.js', () => ({ fbaToday: vi.fn() }))
+vi.mock('../services/fba-automation/exceptions.service.js', () => ({ decideException: vi.fn(), listExceptions: vi.fn(), readException: vi.fn() }))
 
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
@@ -57,6 +58,7 @@ import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/set
 import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
 import { listDecisions, readLimits, replayLimits, saveLimits } from '../services/fba-automation/auto-limits.service.js'
 import { fbaToday } from '../services/fba-automation/today.service.js'
+import { decideException, listExceptions, readException } from '../services/fba-automation/exceptions.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const MANAGER = [F.inboundManage].join(',')
@@ -83,6 +85,8 @@ const ROUTES: Array<[string, string]> = [
   ['PUT', '/api/fba/inbound/automation/level'], ['GET', '/api/fba/inbound/settings'], ['PUT', '/api/fba/inbound/settings'],
   ['GET', '/api/fba/inbound/automation/limits'], ['PUT', '/api/fba/inbound/automation/limits'], ['GET', '/api/fba/inbound/automation/decisions'],
   ['POST', '/api/fba/inbound/automation/limits/replay'], ['GET', '/api/fba/inbound/automation/today'],
+  ['GET', '/api/fba/inbound/automation/exceptions'], ['GET', '/api/fba/inbound/automation/exceptions/:id'],
+  ['POST', '/api/fba/inbound/automation/exceptions/:id/decide'],
 ]
 
 beforeAll(async () => {
@@ -263,5 +267,48 @@ describe('FB-12 replay and today', () => {
     expect(fbaToday).toHaveBeenCalledWith(WHO)
     expect((await call('GET', '/api/fba/inbound/automation/today', undefined, { 'x-test-permissions': VIEWER })).status).toBe(403)
     expect(fbaToday).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('FB-13 exceptions', () => {
+  const CARD = { proposalId: 'p1', version: '2026-12-14T06:00:00.000Z', code: 'EUR_PER_SEND', title: '€ per send', state: 'STOP', override: 'OWNER', fixes: [], exceptions: [] }
+
+  it('the list passes its filters; the window answers its shape; a missing one is 404; a bad filter 400', async () => {
+    vi.mocked(listExceptions).mockResolvedValueOnce({ exceptions: [CARD], byCode: { EUR_PER_SEND: 1 }, next: null } as never)
+    expect(await call('GET', '/api/fba/inbound/automation/exceptions?code=EUR_PER_SEND&market=IT&ruleId=r1&status=ALL&limit=5&cursor=c1'))
+      .toEqual({ status: 200, body: { exceptions: [CARD], byCode: { EUR_PER_SEND: 1 }, next: null } })
+    expect(listExceptions).toHaveBeenCalledWith({ code: 'EUR_PER_SEND', market: 'IT', ruleId: 'r1', status: 'ALL', cursor: 'c1', limit: 5 })
+    vi.mocked(listExceptions).mockRejectedValueOnce(new FbaAutoError('REFUSED', 'code must be one of …'))
+    expect((await call('GET', '/api/fba/inbound/automation/exceptions?code=NOPE')).status).toBe(400)
+    const window = { card: CARD, position: { index: 1, of: 2, prevId: null, nextId: 'p2' } }
+    vi.mocked(readException).mockResolvedValueOnce(window as never)
+    expect(await call('GET', '/api/fba/inbound/automation/exceptions/p1')).toEqual({ status: 200, body: window })
+    expect(readException).toHaveBeenCalledWith('p1')
+    vi.mocked(readException).mockRejectedValueOnce(new FbaAutoError('NOT_FOUND', 'Proposal not found'))
+    expect(await call('GET', '/api/fba/inbound/automation/exceptions/nope')).toEqual({ status: 404, body: { ok: false, code: 'NOT_FOUND', error: 'Proposal not found' } })
+    expect((await call('GET', '/api/fba/inbound/automation/exceptions', undefined, { 'x-test-permissions': VIEWER })).status).toBe(403)
+  })
+
+  it('decide runs once per Idempotency-Key as the signed-in person; 400 / 403 / 409 (changed, comes with FB-17) keep their status', async () => {
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/fba/inbound/automation/exceptions/:id/decide')
+    const body = { code: 'UNITS_PER_SKU', fixId: 'SET_UNITS', version: '2026-12-14T06:00:00.000Z' }
+    vi.mocked(decideException).mockResolvedValue({ decision: { fixId: 'SET_UNITS' }, card: CARD } as never)
+    const first = await call('POST', '/api/fba/inbound/automation/exceptions/p1/decide', body, { 'idempotency-key': 'decide-once' })
+    expect(first).toEqual({ status: 200, body: { decision: { fixId: 'SET_UNITS' }, card: CARD } })
+    expect(await call('POST', '/api/fba/inbound/automation/exceptions/p1/decide', body, { 'idempotency-key': 'decide-once' })).toEqual(first)
+    expect(decideException).toHaveBeenCalledTimes(1)
+    expect(decideException).toHaveBeenCalledWith('p1', body, WHO)
+    const cases: Array<[ConstructorParameters<typeof FbaAutoError>[0], number, string]> = [
+      ['REFUSED', 400, '"Create the listing" opens a page (LISTING): nothing is decided here'],
+      ['FORBIDDEN', 403, 'Only the Owner picks "Raise the limit to €350 a send"'],
+      ['CONFLICT', 409, 'Decided by someone else: anna@example.test picked "Send 120 now" at 08:05. Read it again.'],
+      ['COMES_LATER', 409, '"Approve once · book €312.40" comes with FB-17: it books or asks Amazon. Nothing was changed.'],
+      ['NOT_FOUND', 404, 'Proposal not found'],
+    ]
+    for (const [code, status, error] of cases) {
+      vi.mocked(decideException).mockRejectedValueOnce(new FbaAutoError(code, error))
+      expect(await call('POST', '/api/fba/inbound/automation/exceptions/p2/decide', body, { 'idempotency-key': `d-${code}` })).toEqual({ status, body: { ok: false, code, error } })
+    }
+    expect((await call('POST', '/api/fba/inbound/automation/exceptions/p1/decide', body, { 'x-test-permissions': VIEWER, 'idempotency-key': 'v' })).status).toBe(403)
   })
 })

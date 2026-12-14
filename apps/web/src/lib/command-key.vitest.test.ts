@@ -287,6 +287,8 @@ describe('the API’s command receipts', () => {
       '/api/claude/resume',
       // ISR v2 F (FB-9) — a case pack marked as weighed.
       '/api/fba/case-packs/:productId/weighed',
+      // ISR v2 F (FB-13) — a person's fix on an exception card or in its window (one call for both).
+      '/api/fba/inbound/automation/exceptions/:id/decide',
       // Outbound visual pass B5c — the FBA home's automation views: a proposal's Approve → draft / Skip / Undo (Proposals),
       // a new rule and its Run now — watch only (Rules), all through sendCommand.
       '/api/fba/inbound/automation/proposals/:id/approve',
@@ -301,6 +303,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/choice',
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
+      // ISR v2 F (FB-14) — a proof file kept for a plan (box photo, scale weight, label / BOL PDF, carrier or receipt proof).
+      '/api/fba/inbound/plans/:planId/proof',
       '/api/fba/inbound/shipments/:id/shipped',
       // Outbound v2 Carriers — "Refresh carrier numbers" (fulfillment/outbound/carriers/_carriers/CarriersClient.tsx, through
       // sendCommand).
@@ -459,6 +463,8 @@ describe('the API’s command receipts', () => {
 
   it('honours a PATCH / PUT / DELETE key on exactly the routes the web keys', () => {
     expect(methodRoutes.sort()).toEqual([
+      // ISR v2 F (FB-14) — a proof file deleted (soft; refused while a claim holds it).
+      'DELETE /api/fba/inbound/proof/:id',
       // Outbound v2 order page (B7) — a note's Delete and Pin / Unpin (orders/[id]/_outbound/NotesCard.tsx `change`), a
       // line's VAT rate (OrderDetailClient.tsx `setVat`), all through sendCommand.
       // Outbound v2 FNSKU labels (PR 6) — Save over a template, Set as default, Rename, Delete (FnskuLabelsClient.tsx
