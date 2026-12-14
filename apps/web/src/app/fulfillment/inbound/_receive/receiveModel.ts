@@ -449,6 +449,18 @@ export function scrapBody(key: string, split: Split, failedBefore: number, reaso
   }
 }
 
+/** Release (phone I26 "Release n"): every held unit of the line into stock, at the held count the screen saw. */
+export function releaseBody(key: string, line: Pick<ReceiveLine, 'quantityHeld'>) {
+  const held = whole(line.quantityHeld ?? 0)
+  return { from: 'HELD' as const, quantity: held, expectedQuantity: held, idempotencyKey: `${key}:release` }
+}
+
+/** The words of a Release button and its result: the held count, never the received total (board I26 note). */
+export function releaseWords(line: Pick<ReceiveLine, 'quantityHeld'>): string | null {
+  const held = whole(line.quantityHeld ?? 0)
+  return held > 0 ? `Release ${held}` : null
+}
+
 /** Which receipts of a save the line already holds, by key (a retry after a lost answer finds its own booking). */
 export function keysBooked(line: Pick<ReceiveLine, 'receipts'> | null | undefined, key: string, split: Split): 'all' | 'some' | 'none' {
   const parts = partKeys(key, split)
