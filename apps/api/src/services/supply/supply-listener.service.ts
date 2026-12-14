@@ -16,6 +16,10 @@
  *                   PROPOSE only. The run's dedupeKey (`low:<rule>:<product>:<day>`) is the second guard once the job is
  *                   gone from Redis.
  *
+ *   d. Alerts (FB-7)  supply-alert-sender.service.ts sendSupplyAlerts: the bell, e-mail and webhook per the business's
+ *                   alert settings (FB-6), deduped on the delivery table's unique key, so a redelivery sends nothing. Runs
+ *                   first and never stops (c); a database failure in it is thrown AFTER (c), so the broker redelivers.
+ *
  * Gates for (c), all needed: NEXUS_ENABLE_FBA_LOW_STOCK_RUN on (default OFF), the FBA automation kill switch off, the
  * business level ('fba-send' switch under NEXUS_ENABLE_FBA_AUTOMATION_CRON) at PROPOSE, the event under
  * LOW_STOCK_MAX_AGE_MS old (a new consumer group reads the stream from its start). NEXUS_DISABLE_SUPPLY_STATUS=1 → nothing.
@@ -71,6 +75,8 @@ export interface SupplyListenerDeps {
   allowed: () => Promise<{ ok: boolean; why: string | null }>
   enqueue: (data: FbaLowStockJobData, jobId: string) => Promise<void>
   now: () => Date
+  /** d. The alerts of one event (FB-7). */
+  sendAlerts: (envelope: Pick<EventEnvelope, 'id' | 'type' | 'payload'>) => Promise<unknown>
 }
 
 let queue: import('../../lib/workspace-jobs.js').WorkspaceQueue<FbaLowStockJobData> | null = null
@@ -87,6 +93,7 @@ const DEFAULT_DEPS: SupplyListenerDeps = {
     await queue.add('run', data, { jobId })
   },
   now: () => new Date(),
+  sendAlerts: async (envelope) => (await import('./supply-alert-sender.service.js')).sendSupplyAlerts(envelope),
 }
 let deps: SupplyListenerDeps = DEFAULT_DEPS
 /** Tests only: replace some deps (null puts the real ones back). */
@@ -100,6 +107,20 @@ export type SupplyListenerResult = 'disabled' | 'run-off' | 'not-wanted' | 'too-
 export async function handleSupplyStatusChanged(envelope: Pick<EventEnvelope, 'id' | 'type' | 'payload'>): Promise<SupplyListenerResult> {
   if (supplyDisabled()) return 'disabled'
   if (envelope.type !== 'supply.status_changed') return 'not-wanted'
+  // d. Alerts first; a failure is thrown once (c) has run (both are idempotent on redelivery).
+  let alertError: unknown = null
+  try {
+    await deps.sendAlerts(envelope)
+  } catch (error) {
+    alertError = error
+    logger.warn('supply listener: alerts failed; the event will be redelivered', { error: String(error).slice(0, 200) })
+  }
+  const result = await lowStockStep(envelope)
+  if (alertError) throw alertError
+  return result
+}
+
+async function lowStockStep(envelope: Pick<EventEnvelope, 'id' | 'type' | 'payload'>): Promise<SupplyListenerResult> {
   const p = envelope.payload as Payload
   // b. Single-SKU recompute: none exists (see the header); the nightly recompute refreshes the stored recommendation.
   // c. The on-low-stock FBA run.

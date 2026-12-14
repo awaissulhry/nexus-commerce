@@ -264,6 +264,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   // hands the order back to the warehouse twice. Never the MCF Sync: it is a read at Amazon, and a replayed answer would
   // show an old status.
   '/api/stock/mcf/:id/cancel': 'mcf-cancel',
+  // FBA v3 FB-7 — one "Send a test" of the low-stock alerts' webhook per press: a resend replays the answer.
+  '/api/settings/notifications/supply-alerts/test': 'supply-alert-test',
 }
 
 /**

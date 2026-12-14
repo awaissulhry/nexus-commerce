@@ -94,6 +94,7 @@ import { startStockPushHealCron } from "../jobs/stock-push-heal.job.js";
 import { startFbaStatusPollCron } from "../jobs/fba-status-poll.job.js";
 import { startFbaAutomationCron } from "../jobs/fba-automation.job.js";
 import { startFbaInboundResumeCron } from "../jobs/fba-inbound-resume.job.js";
+import { startSupplyDigestCron } from "../jobs/supply-alert-digest.job.js";
 import { startForecastAccuracyCron } from "../jobs/forecast-accuracy.job.js";
 import { startAutoPoCron } from "../jobs/auto-po-replenishment.job.js";
 import { startReplenishmentRecomputeCron } from "../jobs/replenishment-recompute.job.js";
@@ -724,6 +725,11 @@ export async function startScheduler(): Promise<void> {
   // Step 4 Send to FBA — every minute, queue the plans whose next look is due (an Amazon operation still running, a
   // hold, a run that stopped mid-way, tracking to send). Off with NEXUS_FBA_INBOUND_RESUME=0 (checked inside).
   startFbaInboundResumeCron();
+
+  // FBA v3 FB-7 — low-stock alerts: every 5 min per business, the e-mails / webhooks quiet hours held go at the end of
+  // quiet hours, and the daily digest at the business's digestAt (07:30 Europe/Rome by default), once a day. Off unless
+  // NEXUS_ENABLE_SUPPLY_DIGEST_CRON=1 (checked inside).
+  startSupplyDigestCron();
 
   // R.1 — forecast accuracy (MAPE) cron. Daily at 04:00 UTC, after
   // sales-ingest (02:00) + forecast (03:30). For each (sku, channel,
