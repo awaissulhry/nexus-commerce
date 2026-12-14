@@ -15,8 +15,8 @@ const { COMMANDS, commandAllowed, pendingOrderCommand } = await import('@/compon
 const { filterNavByPermission, navPagePermission } = await import('@/lib/auth/nav-permissions')
 const { OUTBOUND_ROOT, liveOutboundRoutes, outboundCommands, outboundRoute } = await import('../_lib/outboundRoutes')
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { OUTBOUND_MOVES } = require('../_lib/outboundMoves.cjs') as {
-  OUTBOUND_MOVES: { source: string; destination: string; live: boolean }[]
+const { FULFILLMENT_MOVES } = require('../../_area/moves.cjs') as {
+  FULFILLMENT_MOVES: { source: string; destination: string; live: boolean }[]
 }
 
 type Row = { label: string; href?: string; badge?: number; children?: Row[] }
@@ -36,7 +36,7 @@ describe('app rail — one Outbound row', () => {
   })
 
   it('no other row leads into the Outbound area or to a page that moved there', () => {
-    const moved = OUTBOUND_MOVES.filter((move) => move.live).map((move) => move.source)
+    const moved = FULFILLMENT_MOVES.filter((move) => move.live).map((move) => move.source)
     const others = flat(nav).filter((row) => row !== outboundRow() && row.href)
     for (const row of others) {
       expect(pathOf(row.href!).startsWith(`${OUTBOUND_ROOT}/`), row.label).toBe(false)
@@ -68,7 +68,7 @@ describe('Cmd+K — the Outbound rows come from the route table', () => {
   })
 
   it('no command points at an address that moved into the area', () => {
-    const moved = OUTBOUND_MOVES.filter((move) => move.live).map((move) => move.source)
+    const moved = FULFILLMENT_MOVES.filter((move) => move.live).map((move) => move.source)
     expect(COMMANDS.filter((c) => c.href && moved.includes(pathOf(c.href))).map((c) => c.id)).toEqual([])
     // MCF orders live in the Outbound menu (ov2/mcf): the old Stock goto is gone, the route table's one stays.
     expect(COMMANDS.filter((c) => c.href === '/fulfillment/stock/mcf')).toEqual([])

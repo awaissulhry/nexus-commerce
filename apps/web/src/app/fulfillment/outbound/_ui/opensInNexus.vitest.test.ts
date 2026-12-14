@@ -8,7 +8,7 @@ vi.mock('@/lib/workspaces/Link', () => ({
 }))
 
 const { OpensInNexus } = await import('./OpensInNexus')
-const { CROSS_LINKS, crossLinkHref } = await import('../_lib/outboundLinks')
+const { CROSS_LINKS, crossLinkHref } = await import('../../_area/links')
 
 describe('OpensInNexus markup', () => {
   it('links to the cross link with its board words, drawn as the DS link button', () => {

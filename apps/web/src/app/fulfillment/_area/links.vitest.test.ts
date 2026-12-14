@@ -5,14 +5,14 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { parseCarrierParams } from '../carriers/_carriers/carrierWindowModel'
-import { CARRIER_METRICS_HREF, CROSS_LINKS, crossLinkHref, O99_LINKS, orderOutboundHref, returnsSearchHref, stageWhere, STAGE_WHERE, type CrossLinkId, type OutboundStage } from './outboundLinks'
-import { parseShipParams } from '../shipments/_ship/shipmentsModel'
-import { parseTrackingParams } from '../tracking/_tracking/trackingModel'
-import { parseMcfTab } from '../mcf/_mcf/mcfModel'
+import { parseCarrierParams } from '../outbound/carriers/_carriers/carrierWindowModel'
+import { CARRIER_METRICS_HREF, CROSS_LINKS, crossLinkHref, O99_LINKS, orderOutboundHref, returnsSearchHref, stageWhere, STAGE_WHERE, type CrossLinkId, type OutboundStage } from './links'
+import { parseShipParams } from '../outbound/shipments/_ship/shipmentsModel'
+import { parseTrackingParams } from '../outbound/tracking/_tracking/trackingModel'
+import { parseMcfTab } from '../outbound/mcf/_mcf/mcfModel'
 
-const APP = join(__dirname, '..', '..', '..')
-const OUTBOUND = join(__dirname, '..')
+const APP = join(__dirname, '..', '..')
+const OUTBOUND = join(__dirname, '..', 'outbound')
 
 /** The page a workspace-free address lands on; a dynamic folder `[x]` stands for any one segment. */
 function pageExists(address: string): boolean {
@@ -128,12 +128,12 @@ describe('Open in Outbound: each order stage opens its own page (O33 / O35, O99 
   })
 })
 
-/** Every source file under the Outbound area; tests, this map and the redirect table (old addresses) left out. */
+/** Every source file under the Outbound area; tests left out. */
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap(name => {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) return sources(path)
-    return /\.(tsx?|cjs)$/.test(name) && !/\.vitest\.test\.ts$/.test(name) && !/(outboundLinks\.ts|outboundMoves\.cjs)$/.test(name) ? [path] : []
+    return /\.(tsx?|cjs)$/.test(name) && !/\.vitest\.test\.ts$/.test(name) ? [path] : []
   })
 }
 

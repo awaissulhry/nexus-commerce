@@ -37,7 +37,7 @@ import { ActivityTab } from './ActivityTab'
 import type { OverviewOrder } from './overviewModel'
 import { moneyButtonHeld } from '../_ui/moneyButtonWords'
 import { moneyWords } from '../../_lib/money'
-import { crossLinkHref } from '../_lib/outboundLinks'
+import { crossLinkHref } from '../../_area/links'
 import { dueOf, headerOf, heroOf, tabFlags, type Hero, type HeroAction, type WindowOrder } from './windowModel'
 import styles from './orderModal.module.css'
 

@@ -6,7 +6,7 @@
  */
 import Link from '@/lib/workspaces/Link'
 import { Button } from '@/design-system/primitives'
-import { CROSS_LINKS, crossLinkHref, type CrossLinkId } from '../_lib/outboundLinks'
+import { CROSS_LINKS, crossLinkHref, type CrossLinkId } from '../../_area/links'
 
 export interface OpensInNexusProps {
   to: CrossLinkId

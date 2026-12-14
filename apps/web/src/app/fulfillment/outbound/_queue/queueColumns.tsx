@@ -24,7 +24,7 @@ import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-sy
 import { Button, Pill, Tag, Tooltip } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { moneyWords } from '../../_lib/money'
-import { crossLinkHref } from '../_lib/outboundLinks'
+import { crossLinkHref } from '../../_area/links'
 import { whenInSentence, whenWords } from '../../_lib/whenWords'
 import { OrderLine } from '../_ui/OrderLine'
 import { OrderTags, TipTag } from '../_ui/OrderTags'

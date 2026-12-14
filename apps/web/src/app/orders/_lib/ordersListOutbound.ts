@@ -13,7 +13,7 @@ import { channelWords } from '../../fulfillment/outbound/_lib/outboundWords'
 import { moneyWords } from '../../fulfillment/_lib/money'
 import { whenWords } from '../../fulfillment/_lib/whenWords'
 import { statusTone, type StatusTone } from '../../fulfillment/_ui/statusTone'
-import { orderOutboundHref, stageWhere } from '../../fulfillment/outbound/_lib/outboundLinks'
+import { orderOutboundHref, stageWhere } from '../../fulfillment/_area/links'
 import { orderTotalString } from './money'
 import type { OrderLineItem } from '../../fulfillment/outbound/_lib/orderLineModel'
 

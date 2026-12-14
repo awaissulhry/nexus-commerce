@@ -20,7 +20,7 @@ import type { Tone } from '@/design-system/primitives'
 
 import { whenWords } from '../../../../_lib/whenWords'
 import { needsPermission } from '../../../../_lib/heldWords'
-import { crossLinkHref } from '../../../_lib/outboundLinks'
+import { crossLinkHref } from '../../../../_area/links'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
 import { fbaLevelTone, fbaLevelWords } from '../fbaLevel'
 import { needWaterfall, type NeedWaterfallStep } from '../fbaWaterfall'

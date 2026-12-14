@@ -10,7 +10,7 @@ import { moneyWords } from '../../_lib/money'
 import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
 import { gone, liveParcels, type OutboundOrder, type Tone } from './orderModalModel'
 import type { OrderLineItem, ParcelShipment } from './parcelsModel'
-import { crossLinkHref } from '../_lib/outboundLinks'
+import { crossLinkHref } from '../../_area/links'
 import { dayWords, whenWords } from '../../_lib/whenWords'
 
 export interface OverviewOrder extends OutboundOrder {
