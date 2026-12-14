@@ -53,6 +53,8 @@ export interface BottomBarLayout {
 export interface BottomBarOptions {
   /** Tabs before More (1–4, default 4). A fifth tab appears only in place of a More with one entry. */
   maxTabs?: number
+  /** Never turn a one-entry More into a fifth tab (the host's More opens its own menu: `BottomBar onMore`). */
+  keepMore?: boolean
 }
 
 /** Every entry the bar can show, in manifest order, with its phone mark. */
@@ -98,7 +100,7 @@ export function bottomBarLayout(nav: AreaNav, path: string, options: BottomBarOp
   let more = all
     .filter(({ entry, phone }) => !tabIds.has(entry.id) && (entry.kind === 'area' || phone === 'more' || overflow.has(entry.id)))
     .map((e) => e.entry)
-  if (more.length === 1 && tabs.length < BOTTOM_BAR_MAX_SLOTS) {
+  if (!options.keepMore && more.length === 1 && tabs.length < BOTTOM_BAR_MAX_SLOTS) {
     tabs = [...tabs, more[0]].sort((a, b) => order.get(a.id)! - order.get(b.id)!)
     more = []
   }

@@ -19,6 +19,8 @@
  *   cancel       CANCELLING → cancelInboundPlan → CANCELLED; a cancel asked mid-step is seen before the next call;
  *                a plan Amazon never saw is CANCELLED with no call.
  *   tracking     a shipment marked Shipped → updateShipmentTrackingDetails with one tracking id per box.
+ *   partnered    (FB-1) an Amazon-partnered shipment marked Shipped: updateShipmentTrackingDetails is never called;
+ *                getShipment's tracking is copied onto the row (source AMAZON); none yet → looked at again later.
  *
  * Real SQL (PGlite with the production schema and row-level security).
  */
@@ -89,19 +91,21 @@ const events = (id: string) => inside(async () => (await db().eventOutbox.findMa
 const amazonPlanOf = async (id: string) => fake.plans.get((await planOf(id)).planId!)!
 
 /** Part C's confirmChoice, as it writes the plan: the person's pick, WAITING_FOR_CHOICE → CONFIRMING. */
-async function choose(id: string, placementIndex = 1): Promise<void> {
+async function choose(id: string, placementIndex = 1, partnered = false): Promise<void> {
   const options = (await planOf(id)).options as unknown as FbaPlanOptions
   const placement = options.placements[placementIndex]
   const choice = {
     placementOptionId: placement.placementOptionId,
-    shipments: placement.shipments.map(s => ({ shipmentId: s.shipmentId, transportationOptionId: s.transport[0].transportationOptionId, deliveryWindowOptionId: s.deliveryWindows[0].deliveryWindowOptionId })),
+    shipments: placement.shipments.map(s => partnered
+      ? { shipmentId: s.shipmentId, transportationOptionId: s.transport.find(t => t.shippingSolution === 'AMAZON_PARTNERED_CARRIER')!.transportationOptionId, deliveryWindowOptionId: null }
+      : { shipmentId: s.shipmentId, transportationOptionId: s.transport[0].transportationOptionId, deliveryWindowOptionId: s.deliveryWindows[0].deliveryWindowOptionId }),
   }
   await setPlan(id, { choice, confirmedBy: 'u-owner', confirmedAt: clock.now(), status: 'CONFIRMING', currentStep: 'CONFIRM', nextCheckAt: null })
 }
-async function readyToShip(): Promise<string> {
+async function readyToShip(partnered = false): Promise<string> {
   const id = await newPlan()
   expect((await run(id)).status).toBe('WAITING_FOR_CHOICE')
-  await choose(id)
+  await choose(id, 1, partnered)
   expect(await run(id)).toMatchObject({ claimed: true, status: 'READY_TO_SHIP', step: 'TRACKING', nextCheckAt: null })
   return id
 }
@@ -290,6 +294,64 @@ describe('a person\'s choice → READY_TO_SHIP', () => {
     await setPlan(id, { nextCheckAt: clock.now() })
     await run(id)
     expect(fake.calls('updateShipmentTrackingDetails')).toHaveLength(1)
+  })
+})
+
+describe('Amazon-partnered carrier: Amazon gives the tracking (FB-1)', () => {
+  const shipped = async (id: string, tracking: unknown = null) => {
+    const [shipment] = await inside(() => db().fBAShipment.findMany({ where: { planRowId: id }, orderBy: { destinationFC: 'desc' } }))
+    // Part C's markShipped for a partnered shipment: no typed tracking.
+    await inside(() => db().fBAShipment.update({ where: { id: shipment.id }, data: { shippedAt: clock.now(), shippedBy: 'owner@example.test', tracking: tracking as never } }))
+    await setPlan(id, { nextCheckAt: clock.now() })
+    return shipment
+  }
+  const rowOf = (id: string) => inside(() => db().fBAShipment.findUniqueOrThrow({ where: { id } }))
+
+  it('marked Shipped: never sends tracking; copies the numbers getShipment gives, one per box, source AMAZON', async () => {
+    fake.script = { partnered: true }
+    const id = await readyToShip(true)
+    const shipment = await shipped(id)
+    expect(shipment.transport).toMatchObject({ shippingSolution: 'AMAZON_PARTNERED_CARRIER' })
+    expect(await run(id)).toMatchObject({ claimed: true, status: 'READY_TO_SHIP', nextCheckAt: null })
+    expect(fake.calls('updateShipmentTrackingDetails')).toEqual([])
+    const boxes = shipment.boxes as unknown as FbaShipmentBox[]
+    const after = await rowOf(shipment.id)
+    expect(after.tracking).toEqual({
+      boxes: boxes.map((b, i) => ({ boxId: b.boxId, trackingId: `1ZPC${shipment.amazonShipmentId!.toUpperCase()}${String(i + 1).padStart(3, '0')}` })),
+      sentAt: clock.now().toISOString(), source: 'AMAZON',
+    })
+    // Read once: a later run reads and sends nothing for it.
+    const reads = fake.calls('getShipment').length
+    await setPlan(id, { nextCheckAt: clock.now() })
+    await run(id)
+    expect(fake.calls('getShipment')).toHaveLength(reads)
+    expect(fake.calls('updateShipmentTrackingDetails')).toEqual([])
+  })
+
+  it('Amazon has no tracking yet: nothing is sent, the step looks again in 15 min, then copies it', async () => {
+    fake.script = { partnered: true, partneredTrackingLate: true }
+    const id = await readyToShip(true)
+    const shipment = await shipped(id)
+    await run(id)
+    expect(fake.calls('updateShipmentTrackingDetails')).toEqual([])
+    expect((await rowOf(shipment.id)).tracking).toBeNull()
+    expect((await planOf(id)).nextCheckAt?.toISOString()).toBe(new Date(clock.t + 15 * 60_000).toISOString())
+    fake.givePartneredTracking()
+    clock.advance(15 * 60_000)
+    expect(await run(id)).toMatchObject({ claimed: true, status: 'READY_TO_SHIP', nextCheckAt: null })
+    expect((await rowOf(shipment.id)).tracking).toMatchObject({ source: 'AMAZON', boxes: expect.arrayContaining([expect.objectContaining({ trackingId: expect.stringMatching(/^1ZPC/) })]) })
+    expect(fake.calls('updateShipmentTrackingDetails')).toEqual([])
+  })
+
+  it('typed numbers on a partnered row (written before FB-1) are never sent to Amazon', async () => {
+    fake.script = { partnered: true }
+    const id = await readyToShip(true)
+    const [first] = await inside(() => db().fBAShipment.findMany({ where: { planRowId: id }, orderBy: { destinationFC: 'desc' } }))
+    const typed = (first.boxes as unknown as FbaShipmentBox[]).map((b, i) => ({ boxId: b.boxId, trackingId: `TYPED${i}` }))
+    const shipment = await shipped(id, { boxes: typed, sentAt: null })
+    await run(id)
+    expect(fake.calls('updateShipmentTrackingDetails')).toEqual([])
+    expect((await rowOf(shipment.id)).tracking).toMatchObject({ source: 'AMAZON' })
   })
 })
 

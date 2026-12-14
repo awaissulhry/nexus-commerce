@@ -1,0 +1,311 @@
+/*
+ * ISR v2 IN-2 — Inbound › Arrivals, layout only (the parts are the design system's), the Outbound Ship queue's sheet:
+ * above the grid the Arriving bar beside the Today bar at the band's 16 px inner edge; the DS grid card runs edge to edge.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+/* The Arriving bar beside the Today bar (board I01): 1.9 : 1 at 1440, one column on a phone. */
+.bars {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: var(--nds-space-10) var(--nds-space-24);
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .bars {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nds-space-6);
+  }
+  .above {
+    padding-inline: var(--nds-space-16);
+  }
+}
+
+/* The header's live note: "Updated 10:42 · live" before the Refresh icon (Addendum 1). */
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+.liveDot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-viz-neutral);
+}
+.liveDot[data-live='true'] {
+  background: var(--nds-viz-good);
+}
+
+/* The header scan box: 300 px, the full width on a phone. */
+.scan {
+  flex: none;
+  inline-size: 300px;
+  max-inline-size: 100%;
+}
+@media (max-width: 760px) {
+  .scan {
+    inline-size: 100%;
+  }
+}
+
+/* A name and its tag on one line. */
+.nameLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.nameLine > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nameLine > :not(:first-child) {
+  flex: none;
+}
+
+/* A sub-line that may not fit its column: one line, cut with "…", the whole text in its title. */
+.cut {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sku {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+}
+
+.meterCell {
+  inline-size: 100%;
+  min-width: 0;
+}
+
+/* ETA: late = danger words + a bar that fills over 7 days (I07); today = warning words + a half bar. */
+.late,
+.today {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+}
+.late {
+  color: var(--nds-danger-text);
+}
+.today {
+  color: var(--nds-warning-text);
+}
+.lateBar,
+.todayBar {
+  display: inline-block;
+  inline-size: 48px;
+  block-size: 4px;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-viz-bad-light);
+  overflow: hidden;
+}
+.todayBar {
+  background: var(--nds-viz-warn-light);
+}
+.lateBar > span,
+.todayBar > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--nds-viz-bad);
+}
+.todayBar > span {
+  inline-size: 50%;
+  background: var(--nds-viz-warn);
+}
+
+.track {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-link);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.track:hover { text-decoration: underline; }
+.track:focus-visible,
+.qcLink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; border-radius: var(--nds-radius-xs); }
+
+.flags {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  white-space: nowrap;
+}
+/* A flag (board I01: "⚠ 1", "📄 1"): one 18 px line, so the date fits under it inside the row. */
+.flagTag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-2);
+  block-size: 18px;
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+.flagTag[data-tone='warning'] {
+  background: var(--nds-warning-soft);
+  color: var(--nds-warning-text);
+}
+.qcLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-2);
+  color: var(--nds-text-link);
+  font-size: var(--nds-font-size-xs);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The trash dialog's sentence under its warning (I02). */
+.dialogText {
+  margin: var(--nds-space-10) 0 0;
+}
+
+/* Trash's two row buttons (I06): Restore, Delete permanently… */
+.trashActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+/* ── Phone cards (I40 / I40b) ── */
+.cards {
+  padding-block-end: var(--nds-space-8);
+}
+/* The bulk bar sits at the bottom of the screen while cards are ticked (board I40b: "1 ticked · Receive 1 · Move to trash…"). */
+.cards :global(.nds-cardlist-bulk) {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 2;
+  order: 10;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  padding-inline: var(--nds-space-6);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-pop);
+}
+.cards :global(.nds-cardlist-more) {
+  order: 9;
+}
+.cardShipment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+.cardName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+/* The shipment link keeps its line; its hit area is 44 px tall (R-V5). */
+.cardLink {
+  position: relative;
+  color: var(--nds-text-link);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: underline;
+}
+.cardLink::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 22px) 0;
+}
+.cardTrack {
+  display: flex;
+  flex-direction: column;
+}
+.cardActions {
+  display: flex;
+  gap: var(--nds-space-8);
+}
+.cardActions > :global(*) {
+  flex: 1 1 0;
+}
+.bulkCount {
+  font-weight: var(--nds-font-weight-semibold);
+}
+/* The phone header: three 44 px icon buttons (board I40, Addendum 1). */
+.phoneIcon {
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* The page's states (I08) in the grid's place: centred, with room. */
+.stateBox {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 280px;
+  padding: var(--nds-space-24);
+}
+.emptyActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-12);
+}
+/* A phone keeps the cards inside a 12 px edge (board I40). */
+.phonePage {
+  gap: var(--nds-space-12);
+  padding-inline: var(--nds-space-12);
+}
+/* The phone search: 44 px tall, and it may shrink beside Filters and Select (no overlap at 390). */
+.phoneSearch:global(.nds-field) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+}
+.phoneSearch:global(.nds-field) > input {
+  min-inline-size: 0;
+}
+.bulkCount {
+  white-space: nowrap;
+}
+.phoneMeta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}

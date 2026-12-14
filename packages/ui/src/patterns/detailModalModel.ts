@@ -13,7 +13,7 @@
 import { DETAIL_MODAL_LABELS, type DetailModalLabels } from './DetailModalLabels'
 
 /** The words these rules write (B-W2b-04: `DetailModal`'s `labels`); English by default. */
-type DetailWords = Pick<DetailModalLabels, 'position' | 'previous' | 'next' | 'notInTable' | 'first' | 'last'>
+type DetailWords = Pick<DetailModalLabels, 'position' | 'listPosition' | 'previous' | 'next' | 'notInTable' | 'first' | 'last'>
 
 export interface DetailPosition {
   /** 0-based place of the current row in `ids`; -1 when it is not in the list. */
@@ -34,11 +34,19 @@ export interface DetailPosition {
 export interface DetailPlace {
   offset?: number
   total?: number | null
+  /** The list the row was opened from ("Receiving"): the counter says "Receiving · 1 of 3" (ISR v2 Addendum 1). */
+  listLabel?: string | null
 }
 
 function placeOf(ids: readonly string[], place: DetailPlace = {}): { offset: number; total: number } {
   const offset = Math.max(0, Math.floor(place.offset ?? 0))
   return { offset, total: Math.max(place.total ?? 0, offset + ids.length) }
+}
+
+/** "Receiving · 1 of 3" with a list label, else the plain counter. */
+function listWords(list: string | null | undefined, counter: string, words: DetailWords): string {
+  if (!list) return counter
+  return (words.listPosition ?? DETAIL_MODAL_LABELS.listPosition ?? ((l: string, c: string) => `${l} · ${c}`))(list, counter)
 }
 
 export function detailPosition(ids: readonly string[], current: string | null | undefined, place?: DetailPlace, words: DetailWords = DETAIL_MODAL_LABELS): DetailPosition {
@@ -50,7 +58,7 @@ export function detailPosition(ids: readonly string[], current: string | null | 
     total,
     prevId: index > 0 ? ids[index - 1] : null,
     nextId: index < ids.length - 1 ? ids[index + 1] : null,
-    words: words.position(offset + index + 1, total),
+    words: listWords(place?.listLabel, words.position(offset + index + 1, total), words),
   }
 }
 

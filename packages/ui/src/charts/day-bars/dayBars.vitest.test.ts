@@ -3,7 +3,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DayBars, type DayBarsDay } from './DayBars'
-import { dayAt, dayBarsView, moveDay, tabStop } from './dayBarsModel'
+import { dayAt, dayBarsSignedView, dayBarsView, forecastStart, moveDay, tabStop } from './dayBarsModel'
 import { DAY_BARS_LABELS } from './DayBarsLabels'
 
 /** Outbound v2 analytics — DayBars: one bar per day on the busiest day's scale, one Tab stop, the day named in words. */
@@ -141,5 +141,98 @@ describe('touch (R-V5): the whole track is the hit area', () => {
     expect(DAY_BARS_LABELS.idle).toMatch(/^Point/)
     const css = readFileSync(new URL('./day-bars.css', import.meta.url), 'utf8')
     expect(css).toContain('touch-action: pan-y')
+  })
+})
+
+/** ISR v2 (boards R05 forecast, R12 cash flow, S15 insights) — the "today" marker and signed bars. */
+describe('forecastStart (the marker)', () => {
+  const ds = [{ id: 'd1' }, { id: 'd2' }, { id: 'd3' }, { id: 'd4' }]
+  it('the marker stands before day `at`: that day and the later ones are the forecast', () => {
+    expect(forecastStart(ds, 'd3')).toBe(2)
+    expect(forecastStart(ds, 'd1')).toBe(0)
+  })
+  it('an `at` not in the days, or none, is no marker and no forecast', () => {
+    expect(forecastStart(ds, 'nope')).toBe(-1)
+    expect(forecastStart(ds, undefined)).toBe(-1)
+    expect(forecastStart([], 'd1')).toBe(-1)
+  })
+})
+
+describe('dayBarsSignedView', () => {
+  it('one scale for both sides: the baseline sits between the highest and the lowest day', () => {
+    const v = dayBarsSignedView([{ id: 'a', value: 30 }, { id: 'b', value: -10 }, { id: 'c', value: 15 }])
+    expect(v.baseline).toBe(25)
+    expect([v.most, v.least, v.total]).toEqual([30, -10, 35])
+    expect(v.bars.map((b) => [b.height, b.bottom, b.negative])).toEqual([[75, 25, false], [25, 0, true], [37.5, 25, false]])
+  })
+  it('all positive: the baseline is the floor, like plain bars', () => {
+    const v = dayBarsSignedView([{ id: 'a', value: 4 }, { id: 'b', value: 8 }])
+    expect(v.baseline).toBe(0)
+    expect(v.bars.map((b) => [b.height, b.bottom])).toEqual([[50, 0], [100, 0]])
+  })
+  it('all negative: the baseline is the top, the bars hang down from it', () => {
+    const v = dayBarsSignedView([{ id: 'a', value: -5 }, { id: 'b', value: -20 }, { id: 'c', value: 0 }])
+    expect(v.baseline).toBe(100)
+    expect(v.bars.map((b) => [b.height, b.bottom, b.negative])).toEqual([[25, 75, true], [100, 0, true], [2, 98, false]])
+  })
+  it('zeros: stubs on the baseline; all zero (or broken) draws stubs on the floor, no divide by zero', () => {
+    const mixed = dayBarsSignedView([{ id: 'a', value: 10 }, { id: 'b', value: 0 }, { id: 'c', value: -10 }])
+    expect(mixed.bars[1]).toEqual({ id: 'b', value: 0, height: 2, bottom: 50, negative: false })
+    const none = dayBarsSignedView([{ id: 'a', value: 0 }, { id: 'b', value: Number.NaN }])
+    expect(none.baseline).toBe(0)
+    expect(none.bars.map((b) => [b.value, b.height, b.bottom])).toEqual([[0, 2, 0], [0, 2, 0]])
+    expect(dayBarsSignedView([])).toEqual({ bars: [], baseline: 0, most: 0, least: 0, total: 0 })
+  })
+  it('every bar stays inside the track (0–100 %)', () => {
+    const v = dayBarsSignedView([{ id: 'a', value: 1000 }, { id: 'b', value: -1 }, { id: 'c', value: -0.001 }])
+    for (const b of v.bars) {
+      expect(b.bottom).toBeGreaterThanOrEqual(0)
+      expect(b.bottom + b.height).toBeLessThanOrEqual(100)
+    }
+  })
+})
+
+describe('DayBars marker + signed', () => {
+  const days: DayBarsDay[] = [
+    { id: '2026-12-13', value: 5, label: 'Sun 13 Dec: 5 sold' },
+    { id: '2026-12-14', value: 7, label: 'Today, Mon 14 Dec: 7 sold' },
+    { id: '2026-12-15', value: 6, label: 'Tue 15 Dec: 6 forecast' },
+    { id: '2026-12-16', value: 6, label: 'Wed 16 Dec: 6 forecast' },
+  ]
+  it('without marker or signed the markup is unchanged (no new classes or nodes)', () => {
+    const html = render(h(DayBars, { label: 'x', days }))
+    expect(html).not.toMatch(/is-forecast|has-marker|nds-daybars-marker|is-signed|nds-daybars-zero|bottom:/)
+    expect(html).toContain('class="nds-daybars-track"')
+  })
+  it('draws the marker before day `at`, its words, the later days as forecast, and one Tab stop', () => {
+    const html = render(h(DayBars, { label: 'Units a day', days, marker: { at: '2026-12-15', label: 'Today', forecastLabel: 'Forecast' } }))
+    expect(html).toContain('class="nds-daybars-track has-marker"')
+    expect(html).toMatch(/aria-label="Today, Mon 14 Dec: 7 sold"[^>]*><\/span><span class="nds-daybars-marker" aria-hidden="true"><span class="nds-daybars-marker-label">Today<\/span><span class="nds-daybars-marker-next">Forecast<\/span><\/span><span class="nds-daybars-bar is-forecast"[^>]*aria-label="Tue 15 Dec: 6 forecast"/)
+    expect((html.match(/is-forecast/g) ?? []).length).toBe(2)
+    expect((html.match(/tabindex="0"/g) ?? []).length).toBe(1)
+    expect((html.match(/role="img"/g) ?? []).length).toBe(4)
+  })
+  it('a marker naming no day draws nothing', () => {
+    const html = render(h(DayBars, { label: 'x', days, marker: { at: 'nope', label: 'Today' } }))
+    expect(html).not.toMatch(/has-marker|nds-daybars-marker|is-forecast/)
+  })
+  it('signed: a zero line, negative bars down in their own class, keys ignored', () => {
+    const cash: DayBarsDay[] = [
+      { id: 'w1', value: 30, label: 'Week 1: +€30', parts: { a: 30 } },
+      { id: 'w2', value: -10, label: 'Week 2: −€10', parts: { a: 10 } },
+    ]
+    const html = render(h(DayBars, { label: 'Cash per week', days: cash, signed: true, keys: [{ id: 'a', label: 'A' }] }))
+    expect(html).toContain('class="nds-daybars-track is-signed"')
+    expect(html).toContain('<span class="nds-daybars-zero" aria-hidden="true" style="--z:25"></span>')
+    expect(html).toMatch(/class="nds-daybars-bar is-signed" style="height:75%;bottom:25%"[^>]*aria-label="Week 1: \+€30"/)
+    expect(html).toMatch(/class="nds-daybars-bar is-signed is-negative" style="height:25%;bottom:0%"[^>]*aria-label="Week 2: −€10"/)
+    expect(html).not.toMatch(/nds-daybars-key|nds-daybars-part|is-stacked/)
+  })
+  it('the stylesheet: a dashed marker, outlined forecast, the danger tone below zero, tokens only', () => {
+    const css = readFileSync(new URL('./day-bars.css', import.meta.url), 'utf8')
+    expect(css).toContain('border-left: 1px dashed var(--nds-text-2)')
+    expect(css).toContain('box-shadow: inset 0 0 0 1px var(--nds-primary)')
+    expect(css).toContain('background: var(--nds-viz-bad)')
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
   })
 })

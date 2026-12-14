@@ -10581,19 +10581,27 @@ model ProductPackage {
 /// identify the size within its SKU (unique). Written only by stock/stock-cases.service.ts (setCasePacks).
 model ProductCaseSize {
   // Business ownership comes from verified database context.
-  workspaceId  String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String           @id @default(cuid())
-  productId    String
-  product      Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
-  unitsPerCase Int
-  caseLengthCm Decimal?         @db.Decimal(6, 1)
-  caseWidthCm  Decimal?         @db.Decimal(6, 1)
-  caseHeightCm Decimal?         @db.Decimal(6, 1)
-  caseWeightKg Decimal?         @db.Decimal(6, 2)
-  updatedBy    String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  counts       StockCaseCount[]
+  workspaceId        String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                 String           @id @default(cuid())
+  productId          String
+  product            Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  unitsPerCase       Int
+  caseLengthCm       Decimal?         @db.Decimal(6, 1)
+  caseWidthCm        Decimal?         @db.Decimal(6, 1)
+  caseHeightCm       Decimal?         @db.Decimal(6, 1)
+  caseWeightKg       Decimal?         @db.Decimal(6, 2)
+  /// FBA v3 FB-9 — this size is the SKU's FBA case-pack template (at most one per SKU, kept by stock-cases.service.ts).
+  fbaTemplate        Boolean          @default(false)
+  /// When the template was last saved, and the SKU it was copied from ("Copied from … · check it"; null once saved by hand).
+  templateSavedAt    DateTime?
+  templateCopiedFrom String?
+  /// The case weight was confirmed by weighing one real case (F52 Pack & weigh); null = from the template only (WEIGHT_UNVERIFIED).
+  weightVerifiedAt   DateTime?
+  weightVerifiedBy   String?
+  updatedBy          String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  counts             StockCaseCount[]
 
   @@unique([workspaceId, productId, unitsPerCase], name: "productId_unitsPerCase", map: "ProductCaseSize_productId_unitsPerCase_key")
   @@index([workspaceId])

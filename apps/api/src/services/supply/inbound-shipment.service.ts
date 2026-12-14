@@ -38,6 +38,8 @@ const listOf = (v: unknown) => (v == null ? [] : String(v).split(',').map((x) =>
  */
 export const ETA_BUCKETS = ['late', 'today', 'week', 'later', 'none'] as const
 export type EtaBucket = (typeof ETA_BUCKETS)[number]
+/** A shipment that ended (board I04 Done): received, reconciled, closed or cancelled. */
+export const DONE_STATUSES = ['RECEIVED', 'RECONCILED', 'CLOSED', 'CANCELLED'] as const
 export const NOT_RECEIVED_STATUSES = ['DRAFT', 'SUBMITTED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'PARTIALLY_RECEIVED'] as const
 
 export function etaBucketWhere(bucket: EtaBucket, now = new Date()): Prisma.InboundShipmentWhereInput {
@@ -56,6 +58,7 @@ export function etaBucketWhere(bucket: EtaBucket, now = new Date()): Prisma.Inbo
 /**
  * Query of GET /api/fulfillment/inbound: deleted, type, status, search, delayed, page, pageSize, sortBy, sortDir.
  * IB-3 (N11), each a comma list, all optional: warehouseId · supplierId (`own` = own manufacturing) · eta (ETA_BUCKETS).
+ * IN-1b: doneDays (whole days) keeps ended shipments only when they ended in that window.
  */
 export async function listInboundShipments(q: Record<string, any>) {
   const where: any = {}
@@ -113,6 +116,17 @@ export async function listInboundShipments(q: Record<string, any>) {
   if (etas.length) {
     const now = new Date()
     and.push({ OR: etas.map((b) => etaBucketWhere(b, now)) })
+  }
+  // IN-1b (board I04) — doneDays=N: shipments that ended (Received, Reconciled, Closed, Cancelled) only when they ended in
+  // the last N days (closedAt, else updatedAt); shipments still open are not touched by it.
+  const doneDays = Math.floor(safeNum(q.doneDays, 0) ?? 0)
+  if (doneDays > 0) {
+    const since = new Date(Date.now() - doneDays * 86_400_000)
+    and.push({ OR: [
+      { status: { notIn: [...DONE_STATUSES] } },
+      { closedAt: { gte: since } },
+      { closedAt: null, updatedAt: { gte: since } },
+    ] })
   }
   if (and.length) where.AND = and
 

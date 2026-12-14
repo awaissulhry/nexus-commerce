@@ -39,6 +39,7 @@ import { matrixRoutes } from "./routes/matrix.routes.js";
 import fbaInboundV2Routes from "./routes/fba-inbound-v2.routes.js";
 import fbaSendRoutes from "./routes/fba-send.routes.js";
 import fbaAutomationRoutes from "./routes/fba-automation.routes.js";
+import fbaCasePacksRoutes from "./routes/fba-case-packs.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
@@ -76,6 +77,8 @@ import stockCasesRoutes from "./routes/stock-cases.routes.js";
 import stockHoldsRoutes from "./routes/stock-holds.routes.js";
 import stockTransfersRoutes from "./routes/stock-transfers.routes.js";
 import stockNavRoutes from "./routes/stock-nav.routes.js";
+import replenishmentHealthRoutes from "./routes/replenishment-health.routes.js";
+import replenishmentFlowRoutes from "./routes/replenishment-flow.routes.js";
 import pickBatchesRoutes from "./routes/pick-batches.routes.js";
 import supplierAutoPoRoutes from "./routes/supplier-auto-po.routes.js";
 import brandSettingsRoutes from "./routes/brand-settings.routes.js";
@@ -643,6 +646,7 @@ app.register(matrixRoutes);
 app.register(fbaInboundV2Routes, { prefix: '/api' });
 app.register(fbaSendRoutes, { prefix: '/api' }); // Step 4 — Send to FBA from the Matrix: /api/fba/inbound/send-draft, /plans…, /shipments/:id/…
 app.register(fbaAutomationRoutes, { prefix: '/api' }); // Visual pass B5c — FBA automation: /api/fba/inbound/automation/* + /api/fba/inbound/settings
+app.register(fbaCasePacksRoutes, { prefix: '/api' }); // FBA v3 FB-9 — case-pack templates + the carton/pallet plan: /api/fba/case-packs*
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
 app.register(orderBuyerMessagesRoutes, { prefix: '/api' }); // Outbound v2 — Contact buyer saves a DRAFT (never sends)
@@ -680,6 +684,8 @@ app.register(stockCasesRoutes, { prefix: '/api' }); // Step 3 — PUT /api/stock
 app.register(stockHoldsRoutes, { prefix: '/api' }); // Stock W2-1 — POST /api/stock/holds, /holds/:id/release, /holds/:id/write-off (non-sellable holds)
 app.register(stockNavRoutes, { prefix: '/api' }); // ISR v2 SK-2b — GET /api/stock/nav-counts (the Stock menu's badges in one read)
 app.register(stockTransfersRoutes, { prefix: '/api' }); // Stock W2-3 — /api/stock/transfer-orders (draft → ready → in transit → received / closed, cancelled)
+app.register(replenishmentHealthRoutes, { prefix: '/api' }); // ISR v2 RP-5a — GET /api/fulfillment/replenishment/health (the 11 jobs)
+app.register(replenishmentFlowRoutes, { prefix: '/api' }); // ISR v2 RE-1 — GET /api/fulfillment/replenishment/flow (the buying-flow strip + menu counts)
 app.register(pickBatchesRoutes, { prefix: '/api' }); // Outbound B1 — /api/fulfillment/pick-batches (create, assign, picked, take out, cancel)
 app.register(supplierAutoPoRoutes, { prefix: '/api' }); // ISR v2 RP-3a — PATCH /api/fulfillment/suppliers/:id/auto-po (opt-in + ceilings; the switch stays env-only)
 app.register(brandSettingsRoutes, { prefix: '/api' });

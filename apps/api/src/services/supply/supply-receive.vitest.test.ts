@@ -144,7 +144,8 @@ describe('08 S10 — the inbound and PO receive routes answer as before', () => 
     expect(await inside(() => database.client.inboundShipment.count({ where: { purchaseOrderId: ids.po } }))).toBe(1)
     expect(shipment.items.map((i) => [i.sku, i.quantityExpected, i.quantityReceived])).toEqual([['TEST-SKU-S10-GLOVES', 4, 0], ['TEST-SKU-S10-JACKET', 10, 6]])
     expect(await inside(() => database.client.purchaseOrder.findUniqueOrThrow({ where: { id: ids.po }, select: { status: true } }))).toEqual({ status: 'PARTIAL' })
-    expect(events.po.map((e) => e.type)).toEqual(['po.received'])
+    // FB-2: the receive moves the PO SUBMITTED → PARTIAL, so syncPoState announces it before the receipt.
+    expect(events.po.map((e) => e.type)).toEqual(['po.transitioned', 'po.received'])
     expect(events.inbound.map((e) => e.type)).toEqual(['inbound.received'])
     expect(await send('POST', `/api/fulfillment/purchase-orders/${ids.po}/quick-receive`, { items: [] })).toEqual({ status: 400, body: { error: 'items[] required' } })
   })
