@@ -105,7 +105,8 @@ export function expandTicked(
   return out
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+/** "1 row" / "3 rows" (en-GB digits); the one plural for every bulk sentence. */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
 /** "7 rows · 5 sizes of 1 product + 2 products" (S02 selection line). */
 export function tickedWords(e: TickExpansion): string {
@@ -184,8 +185,7 @@ export function adjustSummary(lines: readonly AdjustLine[]): AdjustSummary {
 
 /** "−5 units" / "+3 units" / "0 units" with a true minus. */
 export function signedUnits(n: number): string {
-  const abs = Math.abs(n).toLocaleString('en-GB')
-  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${abs} ${Math.abs(n) === 1 ? 'unit' : 'units'}`
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${plural(Math.abs(n), 'unit')}`
 }
 
 export interface AdjustChange { productId: string; locationId: string; value: number; expected: number }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ADJUST_REASONS, adjustBody, adjustLines, adjustOutcome, adjustSummary, expandTicked, fixableIds, mergeResults, moveBody,
   moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, reasonLabel, reorderLines, reserveBody, reserveLines,
-  reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, targetOf, tickedWords, transferOutcome,
+  reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, plural, targetOf, tickedWords, transferOutcome,
   transferSource, undoBody, undoOutcome, undoable, type BulkTarget,
 } from './bulkModel'
 import type { OverviewRow } from './overviewModel'
@@ -75,6 +75,8 @@ describe('Adjust (S02): the same 10 reasons, one change per row, checked writes'
     ])
     expect(adjustSummary(lines)).toEqual({ change: 5, skipped: 2, units: -5, underReserved: 1 })
     expect(signedUnits(-5)).toBe('−5 units')
+    expect(signedUnits(-1)).toBe('−1 unit')
+    expect([plural(1, 'unit'), plural(1, 'row'), plural(2, 'row'), plural(1200, 'unit')]).toEqual(['1 unit', '1 row', '2 rows', '1,200 units'])
     expect(adjustLines(targets(), 'delta', -1, false).find((l) => l.target.sku === 'GALE-JKT-BLK-M')!.send).toBe(true)
   })
 

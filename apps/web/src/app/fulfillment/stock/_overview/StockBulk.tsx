@@ -29,7 +29,7 @@ import { newRun, send } from './bulkApi'
 import {
   ADJUST_REASONS, CHECK_WORDS, DEFAULT_ADJUST_REASON, RESERVE_REASONS, adjustBody, adjustLines, adjustOutcome, adjustReason,
   adjustSummary, defaultQuantities, expandTicked, fixableIds, mergeResults, moveBody, moveCheck, moveLines, moveOutcome,
-  overWords, parseAmount, pauseProductIds, reasonLabel, reorderLines, reorderOutcome, reserveBody, reserveLines,
+  overWords, parseAmount, pauseProductIds, plural, reasonLabel, reorderLines, reorderOutcome, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, tickedWords, toastWords, transferBody,
   transferOutcome, transferSource, undoBody, undoOutcome, undoable,
   type AdjustBody, type AdjustLine, type AdjustMode, type BulkTarget, type MoveLine, type ReserveReason, type ResultRow,
@@ -150,7 +150,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     if (how === 'now') {
       const body = moveBody(lines, qty, toId)
       const slot = `stock-bulk-move:${newRun()}`
-      setRunning(`Moving ${fmt(units)} units…`)
+      setRunning(`Moving ${plural(units, 'unit')}…`)
       const answer = await send(slot, 'POST', '/api/stock/bulk-transfer', body)
       setRunning(null)
       const rows = moveOutcome(lines, qty, toCode, answer.status, answer.body)
@@ -185,7 +185,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     const now = Date.now()
     const bodies = new Map<string, unknown>()
     const rows: ResultRow[] = [...skipped]
-    setRunning(`Reserving on ${fmt(list.length)} rows…`)
+    setRunning(`Reserving on ${plural(list.length, 'row')}…`)
     for (const t of list) {
       const body = reserveBody(t, units, reason, orderId, untilMs, Date.now())
       if (!body) { rows.push({ id: t.id, productId: t.productId, locationId: t.locationId, sku: t.sku, where: t.locationCode, state: 'notSaved', code: 'PAST_UNTIL', detail: 'The end time is in the past. Nothing was reserved.' }); continue }
@@ -204,7 +204,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
   const runReorder = useCallback(async (list: BulkTarget[], skipped: ResultRow[], value: number | null) => {
     const now = Date.now()
     const rows: ResultRow[] = [...skipped]
-    setRunning(`Setting ${fmt(list.length)} reorder points…`)
+    setRunning(`Setting ${plural(list.length, 'reorder point')}…`)
     for (const t of list) {
       const answer = await send(`stock-bulk-reorder:${newRun()}`, 'PATCH', `/api/stock/${encodeURIComponent(t.levelId!)}`, { reorderThreshold: value })
       rows.push(reorderOutcome(t, value, answer.status, answer.body))
@@ -217,7 +217,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
 
   // ── Pause selling (the old bulk bar): one write for the press ──
   const runPause = useCallback(async (productIds: string[]) => {
-    setRunning(`Pausing ${fmt(productIds.length)} products…`)
+    setRunning(`Pausing ${plural(productIds.length, 'product')}…`)
     const answer = await send(`stock-bulk-pause:${newRun()}`, 'POST', '/api/stock/pause', { productIds })
     setRunning(null)
     setDialog(null)
@@ -318,7 +318,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     undoSource.current = rows
     const body: AdjustBody = undoBody(rows)
     const slot = `stock-bulk-undo:${newRun()}`
-    setRunning(`Putting back ${fmt(rows.length)} rows…`)
+    setRunning(`Putting back ${plural(rows.length, 'row')}…`)
     const answer = await send(slot, 'POST', '/api/stock/adjust-locations', body)
     setRunning(null)
     const out = undoOutcome(rows, answer.status, answer.body)
@@ -484,9 +484,9 @@ function AdjustDialog({ targets, phone, running, onClose, onRun }: DialogBase & 
       title={`Adjust ${fmt(targets.length)} ticked ${targets.length === 1 ? 'row' : 'rows'}`}
       subtitle="Write-off, adjustment or count — the same 10 reasons as one row"
       footer={(
-        <Foot summary={<><b>{fmt(sum.change)}</b> rows change · {fmt(sum.skipped)} skipped · {signedUnits(sum.units)}</>}>
+        <Foot summary={<><b>{fmt(sum.change)}</b> {sum.change === 1 ? 'row changes' : 'rows change'} · {fmt(sum.skipped)} skipped · {signedUnits(sum.units)}</>}>
           {phone
-            ? <Button touch onClick={() => setShowRows((v) => !v)}>{showRows ? 'Hide the rows' : `Show the ${fmt(lines.length)} rows`}</Button>
+            ? <Button touch onClick={() => setShowRows((v) => !v)}>{showRows ? 'Hide the rows' : (lines.length === 1 ? 'Show the row' : `Show the ${fmt(lines.length)} rows`)}</Button>
             : <Button onClick={onClose} heldReason={running ? 'The change is being sent.' : null}>Cancel</Button>}
           <Button variant="primary" touch={phone} heldReason={held} onClick={() => amount != null && void onRun(lines, mode, reasonId, note, amount)}>
             {`Adjust ${fmt(sum.change)} ${sum.change === 1 ? 'row' : 'rows'}`}
@@ -568,10 +568,10 @@ function MoveDialog({ targets, warehouses, phone, running, onClose, onRun }: Dia
       title={`Move ${fmt(targets.length)} ticked ${targets.length === 1 ? 'row' : 'rows'}`}
       subtitle="Between our own warehouses"
       footer={(
-        <Foot summary={check.over.length ? `${check.over.length} ${check.over.length === 1 ? 'row asks' : 'rows ask'} for more than is free` : <><b>{fmt(check.units)}</b> units in {fmt(check.rows)} rows · {fromCodes.join(', ')} → {to?.code ?? '—'}</>}>
+        <Foot summary={check.over.length ? `${check.over.length} ${check.over.length === 1 ? 'row asks' : 'rows ask'} for more than is free` : <><b>{fmt(check.units)}</b> {check.units === 1 ? 'unit' : 'units'} in {plural(check.rows, 'row')} · {fromCodes.join(', ')} → {to?.code ?? '—'}</>}>
           {!phone && <Button onClick={onClose} heldReason={running ? 'The move is being sent.' : null}>Cancel</Button>}
           <Button variant="primary" touch={phone} heldReason={held} onClick={() => to && void onRun(lines, qty, to.id, to.code, how)}>
-            {how === 'transfer' ? `Make a transfer of ${fmt(check.units)} units` : check.over.length ? 'Move units' : `Move ${fmt(check.units)} units`}
+            {how === 'transfer' ? `Make a transfer of ${plural(check.units, 'unit')}` : check.over.length ? 'Move units' : `Move ${plural(check.units, 'unit')}`}
           </Button>
         </Foot>
       )}
@@ -628,7 +628,7 @@ function MoveDialog({ targets, warehouses, phone, running, onClose, onRun }: Dia
                     {over && <span className={s.overWords} role="alert">{overWords(l.target)}</span>}
                   </span>
                 ) : <span key="w" className="nds-summary-sub">{l.why}</span>,
-                l.offered && !over ? `${l.target.onHand} → ${l.target.onHand - q} · ${to?.code ?? ''} +${q}` : '—',
+                l.offered && !over && q > 0 ? `${l.target.onHand} → ${l.target.onHand - q} · ${to?.code ?? ''} +${q}` : '—',
               ],
             }
           })}
@@ -663,7 +663,7 @@ function ReserveDialog({ targets, phone, running, onClose, onRun }: DialogBase &
       busy={!!running}
       title={`Reserve units on ${fmt(targets.length)} ticked ${targets.length === 1 ? 'row' : 'rows'}`}
       footer={(
-        <Foot summary={`${fmt(sending.length)} rows · ${fmt(sending.length * units)} units · skips rows with fewer free`}>
+        <Foot summary={`${plural(sending.length, 'row')} · ${plural(sending.length * units, 'unit')} · skips rows with fewer free`}>
           {!phone && <Button onClick={onClose} heldReason={running ? 'The reserve is being sent.' : null}>Cancel</Button>}
           <Button variant="primary" touch={phone} heldReason={held} onClick={() => void onRun(sending.map((l) => l.target), skipped, units, reason, orderId, untilMs)}>
             {`Reserve ${fmt(sending.length * units)} ${sending.length * units === 1 ? 'unit' : 'units'}`}
@@ -720,7 +720,7 @@ function ReorderDialog({ targets, phone, running, onClose, onRun }: DialogBase &
       busy={!!running}
       title="Set reorder point"
       footer={(
-        <Foot summary={`${fmt(lines.length)} rows · ${fmt(sending.length)} change${already ? `, ${fmt(already)} already there` : ''}.`}>
+        <Foot summary={`${plural(lines.length, 'row')} · ${plural(sending.length, 'change')}${already ? `, ${fmt(already)} already there` : ''}.`}>
           {!phone && <Button onClick={onClose} heldReason={running ? 'The change is being sent.' : null}>Cancel</Button>}
           <Button variant="primary" touch={phone} heldReason={held} onClick={() => void onRun(sending.map((l) => l.target), skipped, value)}>{`Set on ${fmt(sending.length)} ${sending.length === 1 ? 'row' : 'rows'}`}</Button>
         </Foot>
