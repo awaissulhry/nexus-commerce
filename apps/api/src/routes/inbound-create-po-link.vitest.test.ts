@@ -136,7 +136,7 @@ describe('IB-5 — a create tap has one key: a retry never makes a second shipme
 
   // The test database is built from schema.prisma, which cannot hold a partial unique index: apply the migration's own.
   beforeAll(async () => {
-    const sql = readFileSync(new URL('../../../../packages/database/prisma/migrations/20261214h_inbound_create_key/migration.sql', import.meta.url), 'utf8')
+    const sql = readFileSync(new URL('../../../../packages/database/prisma/migrations/20261214k_inbound_create_key/migration.sql', import.meta.url), 'utf8')
     const index = sql.slice(sql.indexOf('CREATE UNIQUE INDEX'))
     expect(index).toContain('WHERE "createKey" IS NOT NULL')
     await database.db.exec(index)
