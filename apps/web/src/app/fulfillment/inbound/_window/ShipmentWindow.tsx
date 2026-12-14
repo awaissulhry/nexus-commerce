@@ -201,7 +201,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
 
   const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
   const decidedHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc?tab=decided` : OLD_QC_QUEUE
-  // All problems → the Problems page searched by this shipment's reference or PO number (`?shipment=` opens this window).
+  // All problems → the Problems page searched by this shipment's PO number or reference (`?shipment=` opens this window).
   const problemsHref = inboundRoute('problems').live ? problemsPageHref(data) : null
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null

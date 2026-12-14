@@ -85,6 +85,9 @@ const TABS: Array<{ id: 'open' | 'disputed' | 'closed' | 'all'; label: string }>
   { id: 'open', label: 'Open' }, { id: 'disputed', label: 'Disputed' }, { id: 'closed', label: 'Closed' }, { id: 'all', label: 'All' },
 ]
 
+/** The phone (board I34P): Open · Disputed · Closed. */
+const PHONE_TABS = TABS.slice(0, 3)
+
 type ViewState = Pick<ProblemsParams, 'status' | 'reason' | 'supplier' | 'q' | 'sort' | 'pageSize'>
 
 const cleanLanding = (query: string) => serializeProblemsParams(parseProblemsParams(query), '') === ''
@@ -421,7 +424,7 @@ function Problems() {
   const tabsBar = (
     <Tabs
       ariaLabel="Problems by status"
-      tabs={TABS.map((t) => ({ id: t.id, label: t.label, count: tabCounts ? tabCounts[t.id] : null }))}
+      tabs={(narrow ? PHONE_TABS : TABS).map((t) => ({ id: t.id, label: t.label, count: tabCounts ? tabCounts[t.id] : null }))}
       active={tab}
       onChange={(id) => pickStatus(id as ProblemStatusPick)}
       size="lg"
@@ -430,7 +433,7 @@ function Problems() {
       idBase="problems"
     />
   )
-  const openChips = tab === 'open' && counts ? (
+  const openChips = tab === 'open' && counts && !narrow ? (
     <span className={s.chips}>
       <SegmentedControl
         ariaLabel="Which open problems"
@@ -481,7 +484,7 @@ function Problems() {
   )
 
   // ── States ──
-  const count = selected.length ? `${selected.length} ticked` : failed ? 'Not read' : total !== null ? `${total} ${total === 1 ? 'problem' : 'problems'}` : 'Reading…'
+  const count = failed ? 'Not read' : total !== null ? `${total} ${total === 1 ? 'problem' : 'problems'}` : 'Reading…'
   const empty = emptyWords(state, filtered)
   const noRowsParams = useMemo(() => (filtered
     ? { title: empty.title, message: empty.hint, action: { label: 'Clear filters', onClick: clearAll } }
@@ -530,7 +533,7 @@ function Problems() {
         <div className={s.above}>
           <RefreshFailedBanner thing="the problems" error={refreshFailed ? errorWords : null} at={updatedAt} onRetry={refreshAll} reading={loading} />
           <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refreshAll() }} reading={loading} />
-          {!noAccess && !narrow && <MetricStrip size="sm" metrics={metrics} />}
+          {!noAccess && <MetricStrip size="sm" metrics={narrow ? metrics.slice(0, 3) : metrics} />}
           {!noAccess && tabsBar}
           {!noAccess && openChips}
           {!noAccess && tab === 'open' && !narrow && <div className={s.bars}>{reasonList}{supplierList}</div>}

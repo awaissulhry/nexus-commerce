@@ -107,9 +107,9 @@ export function problemsApiQueries(s: ProblemsParams): { queries: string[]; merg
   return { queries: [one(SERVER_TAB[s.status], s.page, s.pageSize)], merged: false }
 }
 
-/** The window's "All problems →": every status, searched by the shipment's reference or PO number. */
+/** The window's "All problems →": every status, searched by the shipment's PO number (else its reference). */
 export function problemsPageHref(ship: { reference?: string | null; purchaseOrder?: { poNumber?: string | null } | null } | null): string {
-  const q = ship?.reference?.trim() || ship?.purchaseOrder?.poNumber?.trim() || ''
+  const q = ship?.purchaseOrder?.poNumber?.trim() || ship?.reference?.trim() || ''
   return `/fulfillment/inbound/problems?status=all${q ? `&q=${encodeURIComponent(q)}` : ''}`
 }
 

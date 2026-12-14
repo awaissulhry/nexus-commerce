@@ -32,6 +32,8 @@ describe('the address', () => {
     expect(serializeProblemsParams(parseProblemsParams(''))).toBe('')
     expect(tabOf({ status: 'new' })).toBe('open')
     expect(problemsPageHref({ reference: null, purchaseOrder: { poNumber: 'PO-1' } })).toBe('/fulfillment/inbound/problems?status=all&q=PO-1')
+    expect(problemsPageHref({ reference: 'PKL-2598', purchaseOrder: { poNumber: 'PO-1' } })).toBe('/fulfillment/inbound/problems?status=all&q=PO-1')
+    expect(problemsPageHref({ reference: 'PKL-2598', purchaseOrder: null })).toBe('/fulfillment/inbound/problems?status=all&q=PKL-2598')
   })
 })
 
