@@ -58,12 +58,12 @@ describe('cost, upload tone, reasons', () => {
     expect(costView({ costCents: 0 })).toEqual({ money: '—', est: false, title: 'No cost stored' })
   })
   it('uploadPillTone', () => {
-    expect(['Sent', 'Pending', 'Failed', 'On ship'].map(uploadPillTone)).toEqual(['info', 'warning', 'danger', 'neutral'])
+    expect(['Sent', 'Waiting', 'Not sent', 'Failed', 'On ship'].map(uploadPillTone)).toEqual(['info', 'warning', 'warning', 'danger', 'neutral'])
   })
   it('reason parts: the board\'s five, a carrier exception only when there is one; Σ = the split', () => {
     expect(reasonSegments(null)).toBeNull()
     const five = reasonSegments({ UPLOAD_FAILED: 1 })!
-    expect(five.map((p) => [p.label, p.value])).toEqual([['No pickup', 0], ['No scan', 0], ['Upload failed', 1], ['Returned', 0], ['Attempted', 0]])
+    expect(five.map((p) => [p.label, p.value])).toEqual([['No pickup', 0], ['No carrier scan', 0], ['Upload failed', 1], ['Returned', 0], ['Attempted', 0]])
     const six = reasonSegments({ RETURNED: 1, RETURNED_TO_SENDER: 2, EXCEPTION: 1 })!
     expect(six.find((p) => p.id === 'returned')?.value).toBe(3)
     expect(six.find((p) => p.id === 'carrier')?.value).toBe(1)

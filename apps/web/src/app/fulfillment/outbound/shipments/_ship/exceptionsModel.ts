@@ -4,7 +4,7 @@
  *
  *   Exceptions  row: the problem's button (No pickup → Mark shipped · Upload failed → Retry tracking · otherwise Track;
  *               a returned parcel → Open order) and the ⋯ menu: Void label… (label printed) · Retry tracking (a failed
- *               upload) · Release (held unless the parcel is on hold) · Contact buyer… · Open the order · Open the return
+ *               upload) · Release (held unless the parcel is on hold) · Contact customer… · Open the order · Open the return
  *               ticked: "Retry tracking (n)" · "Void labels (n)" — n counts only the ticked rows each verb takes
  *   Trash       row: Restore · ticked: "Restore n" · "Delete permanently" (typed DELETE), held while a ticked
  *               shipment has a label or left already (the server's guard refuses them too: 409 SHIPMENT_LABELLED)
@@ -173,7 +173,7 @@ export function releaseAnswer(row: ShipRow, status: number | null, body: ({ rele
 
 // ── Contact buyer (R8: the order page's draft modal, orders/[id]/_outbound/ContactBuyerModal) ─────────────────────
 
-/** The order Contact buyer… writes about; none when the parcel has no order. */
+/** The order Contact customer… writes about; none when the parcel has no order. */
 export function contactOrderOf(row: ShipRow): ContactOrder | null {
   const o = row.order
   return o ? { id: o.id, channel: o.channel, marketplace: o.marketplace ?? null, customerName: o.customerName ?? '' } : null

@@ -8,7 +8,7 @@
  *   Retry tracking   row (problem button or ⋯) and ticked: at once, as the board (no confirm); one KEYED call
  *                    (retryUploads) for the failed uploads only; it only queues, the paced job sends
  *   Release          ⋯, a parcel on hold only: bulk-release with its id
- *   Contact buyer…   the order page's draft modal (R8): Cancel · Save draft, keyed; the saved notice shows here
+ *   Contact customer…   the order page's draft modal (R8): Cancel · Save draft, keyed; the saved notice shows here
  *   Track            the carrier's tracking page in a new tab (opened inside the press)
  *   Restore          row and ticked: at once (board); a 409 SHIPMENT_SECOND_ROOT in the O22 words
  *   Delete           ticked: "Delete n shipments permanently?" with typed DELETE; a 409 SHIPMENT_LABELLED in the O22 words

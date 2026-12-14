@@ -114,7 +114,8 @@ describe('GET /fulfillment/outbound/pipeline — outboundPipeline', () => {
       toPack: { count: 1, late: 0 },
       packedNoLabel: { count: 1, late: 1 },
       labelPrinted: { count: 2, late: 0 },
-      onTheWay: { count: 2, late: null },
+      // R-V7: both parcels on the way are exceptions (scan EXCEPTION, 80 h without a scan), so they count there only.
+      onTheWay: { count: 0, late: null },
       delivered: { count: 1, late: null, since: '2026-12-04T23:00:00.000Z', days: 7 },
       exceptions: { count: 5, late: null },
       onHold: { orders: 1, parcels: 1 },
@@ -131,7 +132,7 @@ describe('GET /fulfillment/outbound/pipeline — outboundPipeline', () => {
       draft: 1, readyToPick: 0, picked: 1, packed: 1, onHold: 1, labelPrinted: 2, shipped: 2, inTransit: 1, delivered: 2, returned: 1,
     })
     expect(answer.parcelsLate).toEqual({ draft: 1, readyToPick: 0, picked: 0, packed: 1, onHold: 1, labelPrinted: 0 })
-    expect(answer.tabs).toEqual({ labelToBuy: 3, labelPrinted: 2, inTransit: 2, delivered: 2, exceptions: 5 })
+    expect(answer.tabs).toEqual({ labelToBuy: 3, labelPrinted: 2, inTransit: 0, delivered: 2, exceptions: 5 })
     const n = answer.nodes
     expect(n.toPick.count + n.toPack.count + n.packedNoLabel.count).toBe(answer.tabs.labelToBuy)
   })

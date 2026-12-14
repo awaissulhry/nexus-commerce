@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PARAMS, canTick, carrierWords, channelCards, clearFilters, countWords, emptyWords, filtersOn, keyHints, linesOf, missingQuery,
   missingRowView, modeTags, parseTrackingParams, pressChannel, rateLimitNotices, retryConfirm,
-  retryResult, rowTickable, sendConfirm, sendMissingResult, switchTab, tabColumnHeader, tabCount, triesView,
+  OFF_NO_TRY, retryResult, rowTickable, sendConfirm, sendMissingResult, switchTab, tabColumnHeader, tabCount, triesView,
   uploadRowView, uploadsQuery, withTrackingParams, type MissingRow, type UploadRow,
   DETAIL_TABS, FIX_CARRIER_HELD, cardLastLine, detailIds, sendingToWords, uploadDetailView,
 } from './trackingModel'
@@ -133,6 +133,17 @@ describe('row words', () => {
     expect(triesView({ status: 'FAILED', attemptCount: 2, maxAttempts: 8, nextAttemptAt: at(10, 10, 30), lastAttemptedAt: null }, NOW).countdownTo).toBe(at(10, 10, 30))
   })
 
+  it('tries on a channel switched off here: no next try named, "nothing is sent" instead (audit V, honest UI)', () => {
+    const off = triesView({ status: 'PENDING', attemptCount: 0, maxAttempts: 8, nextAttemptAt: at(10, 10, 30), lastAttemptedAt: null }, NOW, true)
+    expect(off).toMatchObject({ countdownTo: null, sub: OFF_NO_TRY })
+    expect(OFF_NO_TRY).toBe('Off · nothing sent here')
+    const row = uploadRowView(upload({ channel: 'ETSY', status: 'PENDING' }), 'pending', NOW, { ETSY: 'off: nothing is sent (NEXUS_X)' })
+    expect(row.tries?.sub).toBe(OFF_NO_TRY)
+    expect(uploadRowView(upload({ channel: 'ETSY', status: 'PENDING' }), 'pending', NOW, { ETSY: 'live' }).tries?.sub).not.toBe(OFF_NO_TRY)
+    // A stopped upload keeps its own words.
+    expect(triesView({ status: 'DEAD_LETTER', attemptCount: 8, maxAttempts: 8, nextAttemptAt: null, lastAttemptedAt: null }, NOW, true).sub).toBe('8 of 8 tries, no more')
+  })
+
   it('the parcel lines take the shared OrderLine shape', () => {
     expect(linesOf([
       { sku: 'A', quantity: 2, title: null, variant: null, thumbnailUrl: 'x.jpg' },
@@ -220,7 +231,7 @@ describe('confirms and results', () => {
   it('the send answer in words', () => {
     expect(sendMissingResult({ queued: 1, results: [{ shipmentId: 'a', queued: true }, { shipmentId: 'b', queued: false, reason: 'its tracking upload is already queued or sent' }] })).toEqual({
       tone: 'success', title: '1 tracking number queued for the channel',
-      description: 'They show in Pending until the channel accepts them. Skipped 1: its tracking upload is already queued or sent.',
+      description: 'They show in Waiting until the channel accepts them. Skipped 1: its tracking upload is already queued or sent.',
     })
   })
 })
@@ -255,7 +266,9 @@ describe('notices, modes and the channel cards', () => {
     // The switch's words live in the info icon (the banners are gone).
     expect(cards[0].tip).toBeNull()
     expect(cards[1].tip).toBe('eBay: dry run on this server. Each upload is built and logged, nothing reaches eBay.')
-    expect(cards[3].tip).toBe('Etsy: nothing is sent on this server. The Etsy ship confirmation switch is off (NEXUS_ENABLE_ETSY_SHIP_CONFIRM). Each Etsy try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.')
+    expect(cards[3].tip).toBe('Etsy: nothing is sent on this server. Sending ship confirmations to Etsy is switched off here. Each Etsy try fails with “Nothing was sent” and waits longer, until the switch is on or the tries run out.')
+    // R-V4: never a switch's code name in words an operator reads.
+    expect(cards.map((c) => c.tip ?? '').join(' ')).not.toMatch(/NEXUS_/)
   })
 
   it('channel cards: loading, and counts not read (a failed read or an older API) — never a bar from page rows', () => {
@@ -353,7 +366,7 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
   it('the Upload and Parcel cards', () => {
     const d = uploadDetailView(upload(), mode, NOW)
     expect(d.attempts).toBe('3 of 8')
-    expect(d.sendingTo).toEqual({ label: 'Sending to eBay', value: 'live', tone: 'success' })
+    expect(d.sendingTo).toEqual({ label: 'Sending to eBay', value: 'Live', tone: 'success' })
     expect([d.lastTry, d.nextTry, d.accepted, d.queued]).toEqual(['Today 10:00', 'Today 10:40', '—', 'Today 08:59'])
     expect(d.orderHint).toBe('eBay · Carla Esposito')
     expect(d.carrier).toBe('Sendcloud · BRT Express')
@@ -368,13 +381,15 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
     expect(dead.error?.text).toBe('eBay refused the carrier name: "BRT Express" is not on its list')
     expect(dead.status.label).toBe('Stopped')
     expect(dead.nextTry).toBe('—')
+    // Shopify is off on this server: its pending upload names no next try.
+    expect(uploadDetailView(upload({ channel: 'SHOPIFY', marketplace: null, status: 'PENDING' }), mode, NOW).nextTry).toBe(OFF_NO_TRY)
 
     const etsy = uploadDetailView(upload({ channel: 'ETSY', marketplace: null, status: 'PENDING', attemptCount: 0, lastAttemptedAt: null, lastError: null }), mode, NOW)
     expect(etsy.etsy).toBe(true)
     expect(etsy.canRetry || etsy.canFix).toBe(false)
     expect(etsy.error).toBeNull()
     expect(etsy.lastTry).toBe('No try yet')
-    expect(etsy.sendingTo).toEqual({ label: 'Sending to Etsy', value: 'dry run', tone: 'warning' })
+    expect(etsy.sendingTo).toEqual({ label: 'Sending to Etsy', value: 'Dry run', tone: 'warning' })
     expect(etsy.payloadNote).toBe('Nexus stores what it sent and what Etsy answered for each try, but no read serves it to this screen yet.')
 
     // A pending row's rate-limit note is not an error from the channel.
@@ -413,7 +428,7 @@ describe('the upload detail (board O24bTrackingDetail)', () => {
   })
 
   it('"Sending to" reads the channel\'s own mode', () => {
-    expect(sendingToWords(mode, 'SHOPIFY')).toEqual({ label: 'Sending to Shopify', value: 'off', tone: 'warning' })
+    expect(sendingToWords(mode, 'SHOPIFY')).toEqual({ label: 'Sending to Shopify', value: 'Off', tone: 'warning' })
     expect(sendingToWords({}, 'EBAY')).toBeNull()
   })
 })

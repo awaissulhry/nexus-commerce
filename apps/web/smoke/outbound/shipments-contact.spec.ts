@@ -69,7 +69,7 @@ test.describe('Shipments › Exceptions — Contact buyer… (R8) @outbound', ()
 
     // Cancel: nothing is saved.
     await trigger.click()
-    await page.getByRole('menuitem', { name: 'Contact buyer…' }).click()
+    await page.getByRole('menuitem', { name: 'Contact customer…' }).click()
     let dialog = page.getByRole('dialog', { name: /^Message to / })
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('saved as a draft')
@@ -88,7 +88,7 @@ test.describe('Shipments › Exceptions — Contact buyer… (R8) @outbound', ()
 
     // Save draft: the draft is there again; held with an empty box; then one keyed draft of the exception's words.
     await trigger.click()
-    await page.getByRole('menuitem', { name: 'Contact buyer…' }).click()
+    await page.getByRole('menuitem', { name: 'Contact customer…' }).click()
     dialog = page.getByRole('dialog', { name: /^Message to / })
     const save = dialog.getByRole('button', { name: 'Save draft' })
     const message = dialog.getByLabel('Message', { exact: true })

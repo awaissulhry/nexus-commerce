@@ -29,7 +29,7 @@ export function CardLine({ lines }: { lines: readonly OrderLineItem[] }) {
       sub={<SubLine wrap>
         <Keep mono title={w.sku}>{w.sku}</Keep>
         <Keep>{w.qty}</Keep>
-        {w.more > 0 && <Keep>· <MoreLines lines={lines} more={w.more} /></Keep>}
+        {w.more > 0 && <Keep>· <MoreLines lines={lines} more={w.more} triggerClassName={s.touchHit} /></Keep>}
       </SubLine>}
     />
   )

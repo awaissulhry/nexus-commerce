@@ -99,7 +99,7 @@ test.describe('Shipments @outbound', () => {
       expect(await heads(page)).toEqual(['Order', 'Items', 'Where it is', 'Carrier · tracking', 'Action'])
       await expect(page.locator('.nds-toolbar .cnt')).toHaveText('2 shipments')
       await expect(page.getByText('shipments in Label to buy')).toBeVisible()
-      await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, buyer or SKU' })).toBeVisible()
+      await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' })).toBeVisible()
     })
 
     test('the rate on the row: Buy label · €6.20; the manual parcel: Enter tracking', async ({ page }) => {
@@ -140,7 +140,7 @@ test.describe('Shipments @outbound', () => {
       await expect(page).toHaveURL(/carrier=MANUAL/)
       await expect(rows(page)).toHaveCount(1)
       await expect(page.locator('.nds-toolbar .cnt')).toHaveText('1 shown of 2')
-      await page.getByRole('searchbox', { name: 'Search tracking, order number, buyer or SKU' }).fill('no-such-order-zzz')
+      await page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' }).fill('no-such-order-zzz')
       await expect(page).toHaveURL(/q=no-such-order-zzz/)
       await expect(page.getByText('No shipments match')).toBeVisible()
       await page.getByRole('button', { name: 'Clear filters' }).click()
@@ -677,7 +677,7 @@ test.describe('Shipments @outbound', () => {
 
       // The board's O-20b: a label-printed parcel's menu.
       const trigger = await menuOf(page, NOPICKUP)
-      await expect(page.getByRole('menuitem')).toHaveText(['Void label…', /^Release/, 'Contact buyer…', 'Open the order'])
+      await expect(page.getByRole('menuitem')).toHaveText(['Void label…', /^Release/, 'Contact customer…', 'Open the order'])
       const release = page.getByRole('menuitem', { name: /^Release/ })
       await expect(release).toHaveAttribute('aria-disabled', 'true')
       await expect(release).toContainText('Only for held parcels (Ship queue, On hold tab)')
@@ -980,7 +980,7 @@ test.describe('Shipments @outbound', () => {
           await expect(page.locator('.ag-root')).toHaveCount(0)
           await expect(page.getByText('From label to delivery', { exact: true })).toBeVisible()
           await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
-          await expect(page.getByRole('searchbox', { name: 'Search tracking, order, buyer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
+          await expect(page.getByRole('searchbox', { name: 'Search tracking, order number, customer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
           await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
           await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeVisible()
           await expect(page.locator('.nds-cardlist-count')).toHaveText('2 shipments')

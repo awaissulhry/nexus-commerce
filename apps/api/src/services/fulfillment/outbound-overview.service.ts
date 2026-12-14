@@ -61,7 +61,7 @@ export interface OutboundPipeline {
     packedNoLabel: PipelineNode
     /** Shipments LABEL_PRINTED. */
     labelPrinted: PipelineNode
-    /** SHIPPED + IN_TRANSIT with no failed tracking upload (= the In transit tab). */
+    /** SHIPPED + IN_TRANSIT that is not an exception (= the In transit tab; R-V7: an exception counts in Exceptions only). */
     onTheWay: PipelineNode
     /** DELIVERED with deliveredAt since `since` (00:00 Rome, 7 days ago including today). */
     delivered: PipelineNode & { since: string; days: number }

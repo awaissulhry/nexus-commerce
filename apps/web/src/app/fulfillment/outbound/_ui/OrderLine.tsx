@@ -40,11 +40,13 @@ function LineSub({ line, form, tail }: { line: OrderLineItem; form: OrderLineFor
 }
 
 /** The "+n more" trigger and its panel of every line; a screen that draws its own first line (Pack home) ends it with this. */
-export function MoreLines({ lines, more, form = 'list' }: { lines: readonly OrderLineItem[]; more: number; form?: OrderLineForm }) {
+/** `triggerClassName`: a phone card passes its 44 px hit area (R-V5). */
+export function MoreLines({ lines, more, form = 'list', triggerClassName }: { lines: readonly OrderLineItem[]; more: number; form?: OrderLineForm; triggerClassName?: string }) {
   return (
     <span onClick={keepInCell}>
       <DetailPopover
         trigger={`+${more} more`}
+        triggerClassName={triggerClassName}
         triggerLabel={`Show all ${lines.length} lines of this order`}
         label={`All ${lines.length} lines of this order`}
         panelClassName="nds-detailpop-scroll"

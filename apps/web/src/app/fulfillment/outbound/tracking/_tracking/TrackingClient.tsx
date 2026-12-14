@@ -68,9 +68,9 @@ const CHANNEL_OPTIONS = TRACKING_CHANNELS.map((c) => ({ value: c, label: { AMAZO
 const ROW_ID: NonNullable<NexusGridProps<TrackingRowView>['getRowId']> = (p) => p.data.id
 /** The search box, as drawn: the desktop toolbar (O23) and the phone cards' bar (O23 phone). */
 const SEARCH_WORDS = {
-  desk: { placeholder: 'Search order, tracking or SKU', label: 'Search order number, tracking number, buyer or SKU' },
+  desk: { placeholder: 'Search order, tracking or SKU', label: 'Search order number, tracking number, customer or SKU' },
   // The phone bar is the ruled one (R7 / R9, as Ship queue and Shipments): "Search or scan", full size, 44 px.
-  phone: { placeholder: 'Search or scan', label: 'Search order number, tracking number, buyer or SKU' },
+  phone: { placeholder: 'Search or scan', label: 'Search order number, tracking number, customer or SKU' },
 }
 
 /** The Details button of an upload (grid row or phone card): where the detail gives the focus back. */
@@ -107,12 +107,12 @@ const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
   if (!data) return null
   const href = verbs.current?.orderLink(data) ?? null
   const number = href
-    ? <Link href={href} className="nds-cell-title-link" title={data.orderNumber} onClick={(e) => e.stopPropagation()}>{data.orderNumber}</Link>
-    : data.orderNumber
+    ? <Link href={href} className={`nds-cell-title-link ${s.orderNo}`} title={data.orderNumber} onClick={(e) => e.stopPropagation()}>{data.orderNumber}</Link>
+    : <span className={s.orderNo}>{data.orderNumber}</span>
   const tags = data.channel ? (
     <span className={s.tags}>
       <OrderTags channel={data.channel} fulfilment={data.fulfilment} prime={data.prime} business={data.business} hideChannel>
-        {data.etsy && <Tag tone="warning" title={ETSY_ONCE.tip}>{ETSY_ONCE.label}</Tag>}
+        {data.etsy && <Tag tone="warning" title={`${ETSY_ONCE.label}: ${ETSY_ONCE.tip}`}>{ETSY_ONCE.label}</Tag>}
       </OrderTags>
     </span>
   ) : null
@@ -276,7 +276,7 @@ export default function TrackingClient() {
   const rows = useMemo<TrackingRowView[]>(() => {
     const now = Date.now()
     if (state.tab === 'missing') return (missing?.items ?? []).map((r) => missingRowView(r, now))
-    return (uploads?.items ?? []).map((r) => uploadRowView(r, state.tab, now))
+    return (uploads?.items ?? []).map((r) => uploadRowView(r, state.tab, now, uploads?.mode))
   }, [uploads, missing, state.tab])
   const total = state.tab === 'missing' ? missing?.total ?? 0 : uploads?.total ?? 0
   const pageSize = state.tab === 'missing' ? missing?.pageSize ?? state.pageSize : uploads?.pageSize ?? state.pageSize

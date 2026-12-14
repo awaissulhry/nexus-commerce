@@ -202,6 +202,8 @@ export interface ShipRow {
   shippedAt?: string | null
   deliveredAt?: string | null
   deletedAt?: string | null
+  /** Trash: who moved it there (the API's soft-delete audit row); null when unknown. */
+  deletedByName?: string | null
   lastTrackingAt?: string | null
   trackingPushedAt?: string | null
   trackingPushError?: string | null
@@ -340,14 +342,23 @@ export function exceptionWords(row: ShipRow, now: Date): { text: string; tone: T
   }
 }
 
-/** The "To channel" tag (O19c, O19d): the newest tracking upload's state. */
+/** The channels the tracking job uploads to (Tracking to channels' TRACKING_CHANNELS). */
+const UPLOAD_CHANNELS: readonly string[] = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']
+
+/**
+ * The "To channel" tag (O19c, O19d): the newest tracking upload's state, in Tracking to channels' words (R-V3 "Waiting").
+ * A parcel that left with a tracking number, for a channel the job serves, and no upload at all says "Not sent" (as the
+ * Missing tab does), never a dash that hides it (audit V).
+ */
 export function uploadWords(row: ShipRow): { tone: Tone; text: string } {
   const s = row.trackingUpload?.status
   const word = (text: string) => ({ tone: statusTone(text), text })
   if (s === 'SUCCESS' || (!s && row.trackingPushedAt)) return word('Sent')
   if (s === 'FAILED' || s === 'DEAD_LETTER' || (!s && row.trackingPushError)) return word('Failed')
-  if (s === 'PENDING' || s === 'IN_FLIGHT') return word('Pending')
+  if (s === 'PENDING' || s === 'IN_FLIGHT') return word('Waiting')
   if (row.status === 'LABEL_PRINTED') return word('On ship')
+  const left = row.status === 'SHIPPED' || row.status === 'IN_TRANSIT' || row.status === 'DELIVERED'
+  if (!s && left && row.trackingNumber?.trim() && UPLOAD_CHANNELS.includes(row.order?.channel ?? '')) return word('Not sent')
   return word('—')
 }
 
@@ -386,7 +397,11 @@ function dateOf(row: ShipRow, tab: ShipTab, now: Date): { date: string; sub: str
       const since = row.exceptionReason === 'NO_PICKUP_48H' ? row.labelPrintedAt : row.shippedAt ?? row.labelPrintedAt ?? row.createdAt
       return { date: whenWords(since, { now }), sub: row.shippedAt ? 'Shipped' : row.labelPrintedAt ? 'Label bought' : 'Created' }
     }
-    case 'trash': return { date: whenWords(row.deletedAt, { now }), sub: row.labelPrintedAt || row.trackingNumber ? 'Has a label' : '' }
+    case 'trash': return {
+      date: whenWords(row.deletedAt, { now }),
+      // Board O21: "by M. Prova · Has a label".
+      sub: [row.deletedByName ? `by ${row.deletedByName}` : null, row.labelPrintedAt || row.trackingNumber ? 'Has a label' : null].filter(Boolean).join(' · '),
+    }
   }
 }
 
@@ -895,7 +910,7 @@ export function csvColumns(tab: ShipTab) {
   const c = tabColumns(tab)
   const cols: Array<{ header: string; value: (v: ShipRowView) => unknown }> = [
     { header: 'Order', value: (v) => v.orderRef },
-    { header: 'Channel · buyer', value: (v) => v.chanBuyer },
+    { header: 'Channel · customer', value: (v) => v.chanBuyer },
     { header: 'Items', value: (v) => v.lines.map((l) => `${l.sku} × ${l.qty}`).join(' | ') },
   ]
   // The file keeps the status word on every tab (the sheet draws it as the stage line) and the tab's date.

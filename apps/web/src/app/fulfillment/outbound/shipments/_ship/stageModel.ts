@@ -121,7 +121,7 @@ export function problemView(row: ShipRow, now: Date, words: { text: string; sub:
 
 /** To channel's Pill tone for the upload word (uploadWords). */
 export function uploadPillTone(text: string): PillTone {
-  return text === 'Sent' ? 'info' : text === 'Pending' ? 'warning' : text === 'Failed' ? 'danger' : 'neutral'
+  return text === 'Sent' ? 'info' : text === 'Waiting' || text === 'Not sent' ? 'warning' : text === 'Failed' ? 'danger' : 'neutral'
 }
 
 /** Label cost: the amount, an "est." tag when estimated, the title ("Estimated" / "From the carrier" / "No cost stored"). */
@@ -135,7 +135,7 @@ export function costView(row: Pick<ShipRow, 'costCents' | 'currencyCode' | 'cost
 /** The Exceptions reason bar's parts, in `exceptionReasonOf`'s order of interest; `reason=` words each part filters on. */
 export const SHIP_REASONS = [
   { id: 'no_pickup', label: 'No pickup', tone: 'warn', api: ['NO_PICKUP_48H'] },
-  { id: 'no_scan', label: 'No scan', tone: 'seq-4', api: ['NO_SCAN_72H'] },
+  { id: 'no_scan', label: 'No carrier scan', tone: 'seq-4', api: ['NO_SCAN_72H'] },
   { id: 'upload', label: 'Upload failed', tone: 'bad', api: ['UPLOAD_FAILED'] },
   { id: 'returned', label: 'Returned', tone: 'neutral', api: ['RETURNED', 'RETURNED_TO_SENDER'] },
   { id: 'attempted', label: 'Attempted', tone: 'seq-3', api: ['DELIVERY_ATTEMPTED'] },

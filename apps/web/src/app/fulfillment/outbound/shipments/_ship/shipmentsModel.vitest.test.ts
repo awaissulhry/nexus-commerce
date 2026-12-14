@@ -125,8 +125,8 @@ describe('columns per tab (board rules)', () => {
   })
 
   it('the CSV follows the same columns', () => {
-    expect(csvColumns('label_to_buy').map((c) => c.header)).toEqual(['Order', 'Channel · buyer', 'Items', 'Status', 'Carrier', 'Service', 'Tracking', 'Created'])
-    expect(csvColumns('delivered').map((c) => c.header)).toEqual(['Order', 'Channel · buyer', 'Items', 'Status', 'Carrier', 'Service', 'Tracking', 'Delivered', 'Label cost', 'To channel'])
+    expect(csvColumns('label_to_buy').map((c) => c.header)).toEqual(['Order', 'Channel · customer', 'Items', 'Status', 'Carrier', 'Service', 'Tracking', 'Created'])
+    expect(csvColumns('delivered').map((c) => c.header)).toEqual(['Order', 'Channel · customer', 'Items', 'Status', 'Carrier', 'Service', 'Tracking', 'Delivered', 'Label cost', 'To channel'])
   })
 })
 
@@ -156,6 +156,10 @@ describe('row words', () => {
   it('an unknown fulfilment is no tag; no order reads "No order"', () => {
     expect(shipRowView(row({ order: { id: 'o1', channel: 'EBAY', fulfilment: 'WHAT' } }), 'in_transit', NOW).fulfilment).toBeNull()
     expect(shipRowView(row({ order: null, orderId: null }), 'trash', NOW)).toMatchObject({ orderRef: 'No order', tracking: 'No label', stSub: 'Was packed' })
+    // Board O21: who moved it, then "Has a label".
+    const deletedAt = new Date(2026, 11, 8, 16, 10).toISOString()
+    expect(shipRowView(row({ deletedAt, deletedByName: 'M. Prova', trackingNumber: 'T1' }), 'trash', NOW).dateSub).toBe('by M. Prova · Has a label')
+    expect(shipRowView(row({ deletedAt, deletedByName: null, trackingNumber: null }), 'trash', NOW).dateSub).toBe('')
   })
 
   it('days (R5: the one whenWords, weekday and no comma)', () => {
@@ -167,7 +171,11 @@ describe('row words', () => {
     expect(exceptionWords(row({ exceptionReason: 'NO_PICKUP_48H', labelPrintedAt: new Date(2026, 11, 7, 10, 0).toISOString() }), NOW)).toMatchObject({ text: 'No pickup for 50 h', tone: 'warning' })
     expect(exceptionWords(row({ exceptionReason: 'UPLOAD_FAILED', trackingUpload: { id: 't', status: 'FAILED', lastError: 'Invalid carrier' } }), NOW)).toMatchObject({ text: 'Tracking upload failed', sub: 'Invalid carrier' })
     expect(uploadWords(row({ trackingUpload: { id: 't', status: 'SUCCESS' } }))).toEqual({ tone: 'success', text: 'Sent' })
-    expect(uploadWords(row({ trackingUpload: { id: 't', status: 'IN_FLIGHT' } }))).toEqual({ tone: 'neutral', text: 'Pending' })
+    expect(uploadWords(row({ trackingUpload: { id: 't', status: 'IN_FLIGHT' } }))).toEqual({ tone: 'warning', text: 'Waiting' })
+    // No upload at all for a parcel that left with a number: "Not sent" (a channel the job serves), else a dash.
+    expect(uploadWords(row({ status: 'IN_TRANSIT', trackingNumber: 'T1' }))).toEqual({ tone: 'warning', text: 'Not sent' })
+    expect(uploadWords(row({ status: 'IN_TRANSIT', trackingNumber: null }))).toEqual({ tone: 'neutral', text: '—' })
+    expect(uploadWords(row({ status: 'IN_TRANSIT', trackingNumber: 'T1', order: null }))).toEqual({ tone: 'neutral', text: '—' })
     expect(uploadWords(row({ trackingUpload: { id: 't', status: 'DEAD_LETTER' } }))).toEqual({ tone: 'danger', text: 'Failed' })
   })
 })

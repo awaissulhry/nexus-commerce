@@ -63,7 +63,7 @@ test.describe('Tracking to channels @outbound', () => {
     // The tab key keeps the focus in the page: it lands on the new grid's first row, so the next key works at once.
     await expect(page.locator('.nds-gridcard .ag-cell-focus').first()).toBeVisible()
     await page.keyboard.press('2')
-    await expect(tab(page, 'Pending')).toHaveAttribute('aria-selected', 'true')
+    await expect(tab(page, 'Waiting')).toHaveAttribute('aria-selected', 'true')
     await expect(page.locator('.nds-gridcard .ag-cell-focus').or(page.getByText('Nothing waiting')).first()).toBeVisible()
     await page.keyboard.press('1')
     await expect(tab(page, 'Failed')).toHaveAttribute('aria-selected', 'true')
@@ -312,7 +312,7 @@ test.describe('Tracking to channels @outbound', () => {
     const first = page.locator('.nds-gridcard .ag-row').first().locator('.nds-cell-title-link').first()
     const orderNumber = (await first.textContent())?.trim() ?? ''
     expect(orderNumber).not.toBe('')
-    const box = page.getByRole('searchbox', { name: 'Search order number, tracking number, buyer or SKU' })
+    const box = page.getByRole('searchbox', { name: 'Search order number, tracking number, customer or SKU' })
     await expect(box).toHaveAttribute('placeholder', 'Search order, tracking or SKU')
     await box.click()
     await box.pressSequentially(orderNumber)
@@ -430,7 +430,7 @@ test.describe('Tracking to channels @outbound', () => {
       const [a, b] = await Promise.all([chcards.nth(0).boundingBox(), chcards.nth(1).boundingBox()])
       expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1)
       await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
-      await expect(page.getByRole('searchbox', { name: 'Search order number, tracking number, buyer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
+      await expect(page.getByRole('searchbox', { name: 'Search order number, tracking number, customer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
       // The phone board's header: the shorter sub, no Refresh (the list reads itself every 2 minutes).
       await expect(page.getByText('Tracking we send back to each channel', { exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)

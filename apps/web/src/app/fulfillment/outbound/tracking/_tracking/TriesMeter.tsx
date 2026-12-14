@@ -8,6 +8,7 @@
 import { Countdown } from '@/design-system/components'
 import { CountMeter } from '@/design-system/charts/count-meter'
 import type { TriesView } from './trackingModel'
+import s from './tracking.module.css'
 
 export function TriesDots({ tries }: { tries: TriesView }) {
   return (
@@ -28,5 +29,6 @@ export function TriesDots({ tries }: { tries: TriesView }) {
 /** "next try in 4 min" / "next try Tue 15 Dec 09:00" / "8 of 8 tries, no more"; null when there is nothing to say. */
 export function TriesNext({ tries }: { tries: TriesView }) {
   if (tries.countdownTo) return <span><Countdown to={tries.countdownTo} label={(left) => `next try in ${left}`} doneLabel="next try now" announce={false} /></span>
-  return tries.sub ? <span>{tries.sub}</span> : null
+  // R-V5: a long line ends in "…" with its whole words on hover.
+  return tries.sub ? <span className={s.clip} title={tries.sub}>{tries.sub}</span> : null
 }

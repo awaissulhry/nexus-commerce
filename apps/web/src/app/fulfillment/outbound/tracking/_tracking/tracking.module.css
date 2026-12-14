@@ -87,12 +87,29 @@
   white-space: nowrap;
 }
 
+/* The order number leads its cell and is never squeezed (board O24b; audit V MUST): the tags after it give way, each
+   ending in "…" with its whole words on hover. */
+.orderNo {
+  flex: none;
+}
+
 /* The order's tags after its number. */
 .tags {
   display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   gap: 4px;
   margin-left: 6px;
   vertical-align: middle;
+}
+
+.tags :global(.nds-tag) {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .actions {

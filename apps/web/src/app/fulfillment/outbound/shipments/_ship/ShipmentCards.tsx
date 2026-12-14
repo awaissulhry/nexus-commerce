@@ -7,6 +7,7 @@
  *   <order link>                                        [status]   (Exceptions: the problem; Trash: the status)
  *   ●●◉○○○ Label  Step 3 of 6  3 h                                  (the stage line; not on Trash)
  *   Amazon IT · [FBM] [Prime]
+ *   Moved to trash Yesterday 16:10 · by M. Prova                    (Trash only)
  *   [thumb]  XAVIA Summer Gloves · Red · S / XAVIA-GLV-RED-S × 1 · +1 more   (CardLine: the SKU whole)
  *   Sendcloud · GLS Business Parcel 0-2 kg · rate €6.20         (grey; other tabs: the tracking number)
  *   [ Buy label · €6.20 ] / [ Enter tracking ] / Tracking saved      Label to buy
@@ -38,6 +39,7 @@ const CARD_COLUMNS: ColDef<ShipRow>[] = [
   { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.order?.channelOrderId ?? 'No order' },
   { colId: 'status', headerName: 'Status' },
   { colId: 'stage', headerName: 'Where it is' },
+  { colId: 'moved', headerName: 'Moved to trash' },
   { colId: 'channel', headerName: 'Channel' },
   { colId: 'items', headerName: 'Items' },
   { colId: 'carrier', headerName: 'Carrier · tracking' },
@@ -130,6 +132,10 @@ export function ShipmentCards({ rows, ctx, count, meta, search, tools, state, se
       // The stage line (P1 §3.5: "Step 3 of 6 · label 51 h"), compact, at the top of the card.
       ...(ctx.tab !== 'trash'
         ? { stage: { role: 'subtitle' as const, draw: (r: ShipRow) => <MilestoneTracker steps={stageSteps(r, ctx.now)} layout="compact" label="Where it is" /> } }
+        : {}),
+      // Trash (audit V): when it was moved and by whom, as the desktop's "Moved to trash" column says it.
+      ...(ctx.tab === 'trash'
+        ? { moved: { role: 'subtitle' as const, draw: (r: ShipRow) => { const w = v(r); const words = [`Moved to trash ${w.date}`, w.dateSub].filter(Boolean).join(' · '); return <span className="nds-cell-sub" title={words}>{words}</span> } } }
         : {}),
       channel: {
         role: 'subtitle' as const,
