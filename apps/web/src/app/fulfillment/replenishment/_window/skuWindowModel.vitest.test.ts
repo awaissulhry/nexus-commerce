@@ -3,7 +3,7 @@ import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
 import { SKU_WINDOW, parseSkuTab } from '../_lib/replParams'
 import {
   accuracyTiles, biasPct, bracketTab, casesWords, chosenSupplier, coverRows, draftHeldReason, draftOutcome, euros, eventLine, findRowBySku, forecastDays,
-  foreignWords, heroOf, historyRows, legacyDrawerSku, listPosition, marketsWords, onTheWayRows, parseQuantity, shareFraction, stepQuantity,
+  foreignWords, heroOf, historyRows, legacyDrawerSku, listPosition, marketsWords, noEuroWhy, noForecastWords, onTheWayRows, parseQuantity, runwayBands, shareFraction, stepQuantity,
   supplyWord, unitCentsFor, unitEuros, whyInputOf, whyRunningTotal, whySteps, windowRowFrom, type WindowRow,
 } from './skuWindowModel'
 
@@ -76,6 +76,16 @@ describe('header words', () => {
     expect(marketsWords([
       { channel: 'AMAZON', marketplace: 'IT' }, { channel: 'AMAZON', marketplace: 'DE' }, { channel: 'EBAY', marketplace: 'IT' }, { channel: 'SHARED_POOL', marketplace: 'B' },
     ])).toBe('Amazon IT · DE · eBay IT')
+  })
+})
+
+describe('runway bands', () => {
+  it('keeps both labels while a 7-day band is wide enough, drops the second on a long runway (no overlap)', () => {
+    expect(runwayBands(40, 520).map((b) => b.label)).toEqual(['Under 7 d', '7–14 d'])
+    expect(runwayBands(85, 520).map((b) => b.label)).toEqual(['Under 7 d', ''])
+    expect(runwayBands(30, 330).map((b) => b.label)).toEqual(['Under 7 d', '7–14 d'])
+    expect(runwayBands(45, 330).map((b) => b.label)).toEqual(['Under 7 d', ''])
+    expect(runwayBands(85, 520).map((b) => [b.until, b.tone])).toEqual([[7, 'bad'], [14, 'warn']])
   })
 })
 
@@ -176,6 +186,12 @@ describe('footer quantity and money', () => {
     expect(draftHeldReason(168, {})).toBeNull()
   })
 
+  it('a "—" for money says why', () => {
+    expect(noEuroWhy('USD')).toBe('No € cost: the supplier price is in USD and no rate is set')
+    expect(noEuroWhy('EUR')).toBe('No € cost: the supplier has no price for this SKU')
+    expect(noEuroWhy(null)).toBe('No € cost: the supplier has no price for this SKU')
+  })
+
   it('supplier: the picked one, else the preferred; the preferred one costs the suggestion\'s landed price', () => {
     const list = [
       { supplierId: 's2', supplierName: 'Guangzhou', unitCostCentsEur: 3120, leadTimeDays: 45, moq: 200, casePack: 20, currencyCode: 'CNY', isCurrentlyPreferred: false },
@@ -229,12 +245,23 @@ describe('Forecast tab', () => {
     ...Array.from({ length: 90 }, (_, i) => ({ day: new Date(Date.UTC(2026, 11, 14 + i)).toISOString(), actual: null, forecast: 4, upper80: 5 })),
   ]
 
-  it('draws 60 days sold and 60 of the 90 forecast days, the band on top of the forecast', () => {
+  it('draws 60 days sold and the 90 forecast days (R05), the band on top of the forecast', () => {
     const f = forecastDays(series, { ...UTC, now: NOW })
-    expect([f.soldDays, f.aheadDays, f.readAhead, f.days.length]).toEqual([60, 60, 90, 120])
+    expect([f.soldDays, f.aheadDays, f.readAhead, f.days.length]).toEqual([60, 90, 90, 150])
     expect(f.today).toBe('14 Dec')
     expect(f.days[60].parts).toEqual({ forecast: 4, band: 1 })
     expect(f.days[0].parts).toEqual({ sold: f.days[0].value })
+  })
+
+  it('no stored forecast (GALE-JKT-BLK-S: 150 days, every forecast null): sales only, and the tab says why', () => {
+    const onlySales = series.map((p) => ({ ...p, forecast: null, upper80: null }))
+    const f = forecastDays(onlySales, { ...UTC, now: NOW })
+    expect([f.soldDays, f.aheadDays]).toEqual([60, 0])
+    expect(noForecastWords(f.aheadDays, null, 3.7)).toEqual({
+      title: 'No forecast stored for this SKU yet',
+      desc: 'The forecast job has not stored days ahead for this SKU (no model in the read), so only the sales are drawn. The suggestion uses the speed of the last 30 days instead: 3.7 a day.',
+    })
+    expect(noForecastWords(90, 'HOLT_WINTERS', 3.8)).toBeNull()
   })
 
   it('accuracy tiles; bias from the read\'s own days', () => {

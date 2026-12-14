@@ -11,11 +11,11 @@ import { AlertTriangle, CalendarDays } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Disclosure, SummaryTable } from '@/design-system/components'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
-import { RunwayChart } from '@/design-system/charts/runway'
+import { RunwayChart, runwayView } from '@/design-system/charts/runway'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Button } from '@/design-system/primitives'
 import {
-  atRiskWords, eventLine, foreignWords, heroOf, onTheWayRows, shortDay, stockRows, unitEuros, whyInputOf, whySteps,
+  atRiskWords, eventLine, foreignWords, heroOf, onTheWayRows, runwayBands, shortDay, stockRows, unitEuros, whyInputOf, whySteps,
   type DraftOutcome, type WindowRow,
 } from './skuWindowModel'
 import type { DetailBody } from './windowTypes'
@@ -77,18 +77,21 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome }
     .filter((x) => Number.isFinite(x.day) && x.units > 0)
   const lead = Math.max(0, row.leadTimeDays)
   const risk = atRiskWords(row)
+  const speed = Math.max(0, row.velocity)
+  const send = qty > 0 ? { units: qty, arriveDay: lead } : null
+  const horizon = runwayView({ speed, onHand, inbound, send, targetDays: lead }).horizon
   const runway = (
     <section className={styles.sec} aria-labelledby="sw-runway">
       <h3 className={styles.h3} id="sw-runway">Runway · units in stock by day</h3>
       <RunwayChart
         label={`Runway ${row.sku}`}
-        speed={Math.max(0, row.velocity)}
+        speed={speed}
         onHand={onHand}
         inbound={inbound}
-        send={qty > 0 ? { units: qty, arriveDay: lead } : null}
+        send={send}
         targetDays={lead}
         startDate={new Date(now)}
-        bands={[{ until: 7, tone: 'bad', label: 'Under 7 d' }, { until: 14, tone: 'warn', label: '7–14 d' }]}
+        bands={runwayBands(horizon, narrow ? 330 : 520)}
         emptyText="No sales in the window: no runway to draw."
         labels={{
           now: (cover, left) => (cover != null ? `Now · out from day ${cover}` : `Now · ${left} left`),

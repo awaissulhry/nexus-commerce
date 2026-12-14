@@ -14,7 +14,7 @@ import { Banner, SummaryTable } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { ReadError } from '../../_ui/ReadError'
 import { answerWords } from '../../_lib/readErrorWords'
-import { foreignWords, leadWords, perDay, shareFraction, unitEuros, type WindowRow } from './skuWindowModel'
+import { foreignWords, leadWords, noEuroWhy, perDay, shareFraction, unitEuros, type WindowRow } from './skuWindowModel'
 import { sendJson, type WindowRead } from './useWindowRead'
 import type { ComparisonBody, DetailBody, DetailSubstitution } from './windowTypes'
 import styles from './skuWindow.module.css'
@@ -70,7 +70,13 @@ export function SupplierTab({ row, detail, narrow, productId, comparison, onChan
                     <span className={styles.row}><span className={styles.strong}>{c.supplierName}</span>{c.isCurrentlyPreferred && <Tag tone="success">Preferred</Tag>}</span>
                     {sub && <span className="nds-summary-sub">{sub}</span>}
                   </>,
-                  <><span className={styles.strong}>{unitEuros(euro)}</span>{foreign && <span className="nds-summary-sub">{foreign}</span>}</>,
+                  <>
+                    {euro == null
+                      ? <span className={styles.strong} title={noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode)}>—</span>
+                      : <span className={styles.strong}>{unitEuros(euro)}</span>}
+                    {foreign && <span className="nds-summary-sub">{foreign}</span>}
+                    {euro == null && <span className="nds-summary-sub">{noEuroWhy(rec?.unitCostCurrency ?? c.currencyCode).replace('No € cost: ', '')}</span>}
+                  </>,
                   leadWords(c),
                   c.moq,
                   c.casePack ?? '—',
