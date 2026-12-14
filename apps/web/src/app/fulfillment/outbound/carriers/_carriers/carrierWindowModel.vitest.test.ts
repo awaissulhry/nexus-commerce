@@ -9,7 +9,7 @@ import {
   marketCountry, reusedNotice, servicesForForm, servicesPath, EMPTY_MAPPING, NOT_CONNECTED_HELD, accountRows, accountTestNotice, addAccountNotice, cardView,
   carrierTabs, connectNotice, connectView, disconnectNotice, keysWords, mappingHint, mappingNotice, mappingRows, modeWords,
   newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, ordersFromWords, parseCarrierParams, preferenceRows, refreshNotice,
-  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView,
+  rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, viaView, webhookView, onTimeView, accountMapRows,
   withCarrierParams, type CarrierAccount, type CarrierRow, type CarriersAnswer, type Mapping, type Service, type Warehouse,
 } from './carrierWindowModel'
 import { moneyWords } from '../../_lib/money'
@@ -99,14 +99,23 @@ describe('the cards', () => {
     expect(modeWords(FULL, 'MANUAL')).toBeNull()
   })
 
-  it('shows 8 of the 11 Sendcloud carriers until Show all 11, tagged by the connection', () => {
-    const first = viaView(true, false)
-    expect(first).toMatchObject({ count: '8 of 11', more: 'Show all 11' })
-    expect(first.items).toHaveLength(8)
-    expect(first.items[0]).toMatchObject({ name: 'BRT (Bartolini)', word: 'Via Sendcloud', tone: 'success' })
-    const all = viaView(false, true)
-    expect(all).toMatchObject({ count: '11', more: null })
-    expect(all.items.at(-1)).toMatchObject({ name: 'DSV', word: 'Needs Sendcloud', tone: 'neutral' })
+  it('board O31: all 11 Sendcloud carriers as chips with what each does; the full words in the title', () => {
+    const on = viaView(true)
+    expect(on).toMatchObject({ count: '11', note: 'All 11 print through Sendcloud' })
+    expect(on.items).toHaveLength(11)
+    expect(on.items[0]).toMatchObject({ short: 'BRT', caps: ['label', 'rates', 'pickup', 'cod'], title: 'BRT (Bartolini) · Via Sendcloud · Italy · labels, rates, pickup, cash on delivery', tone: 'neutral' })
+    expect(on.items.find((v) => v.code === 'DPD')!.caps).toEqual(['label', 'pickup'])
+    const off = viaView(false)
+    expect(off.note).toBe('Connect Sendcloud to print these 11')
+    expect(off.items.at(-1)).toMatchObject({ short: 'DSV', title: 'DSV · Needs Sendcloud · EU + world · heavy goods', tone: 'muted' })
+  })
+
+  it('the connection card\'s on-time bar: on time of the shipments with a ship-by', () => {
+    expect(onTimeView({ onTimeCount: 231, lateCount: 17 })).toEqual({ pct: '93.1 %', value: (231 / 248) * 100, line: '231 of 248 shipments · 17 late' })
+    expect(onTimeView({ onTimeCount: 0, lateCount: 0 })).toBeNull()
+    expect(onTimeView({ onTimeCount: 1, lateCount: 0 })!.line).toBe('1 of 1 shipment · 0 late')
+    expect(onTimeView({ onTimeCount: 231, lateCount: 17 }, { onTime: true })!.line).toBe('231 of 248 shipments on time · 17 late')
+    expect(onTimeView(null)).toBeNull()
   })
 })
 
@@ -401,5 +410,25 @@ describe('unknown outcomes (lead FIX C 1, 2)', () => {
     const n = reusedNotice('Save mapping', 'the mappings')
     expect(n).toMatchObject({ tone: 'warning', title: 'Save mapping: this press was not sent again' })
     expect(JSON.stringify(n)).not.toMatch(/not saved|was not added/i)
+  })
+})
+
+describe('the accounts map (board O31d: warehouse → account)', () => {
+  it('one row per warehouse with its account (none = the main account), then the accounts no warehouse uses', () => {
+    const rows = [
+      { id: 'main', main: true, name: 'Main account', mode: null, usedBy: '', lastTest: 'Today 07:00', lastTestTitle: null, testHeld: null },
+      { id: 'a2', main: false, name: 'North warehouse', mode: null, usedBy: '', lastTest: 'Mon', lastTestTitle: null, testHeld: null },
+      { id: 'a3', main: false, name: 'Sandbox test', mode: null, usedBy: '', lastTest: 'Fri', lastTestTitle: null, testHeld: null },
+    ]
+    const wh = [
+      { id: 'w1', code: 'IT-MAIN', name: 'Riccione main warehouse', isDefault: true, sendcloudSenderId: null, defaultCarrierAccountId: null },
+      { id: 'w2', code: 'IT-NORD', name: 'North warehouse', sendcloudSenderId: null, defaultCarrierAccountId: 'a2' },
+    ]
+    expect(accountMapRows(rows, wh).map((r) => [r.key, r.warehouse, r.name])).toEqual([
+      ['w:w1', { code: 'IT-MAIN', name: 'Riccione main warehouse (default)' }, 'Main account'],
+      ['w:w2', { code: 'IT-NORD', name: 'North warehouse' }, 'North warehouse'],
+      ['a:a3', null, 'Sandbox test'],
+    ])
+    expect(accountMapRows(rows, []).map((r) => r.key)).toEqual(['a:main', 'a:a2', 'a:a3'])
   })
 })

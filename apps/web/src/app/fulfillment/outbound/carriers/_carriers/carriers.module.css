@@ -1,6 +1,6 @@
 /*
  * Outbound › Carriers — layout only (the parts are the design system's). Board O31Carriers: two sections 20 px apart,
- * a heading over each, three connection cards in a row (one under 900 px), the Sendcloud carriers four in a row; the
+ * a heading over each, three connection cards in a row (one under 900 px), the Sendcloud carriers as wrapping chips; the
  * window's tabs a column of cards and lines 16 px apart; the New account and Add mapping forms two fields a row (one
  * under 760 px).
  */
@@ -39,11 +39,6 @@
   gap: 16px;
 }
 
-.cardsSm {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
 
 .card {
   display: flex;
@@ -53,12 +48,6 @@
   box-sizing: border-box;
 }
 
-.mini {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-}
 
 .top {
   display: flex;
@@ -93,23 +82,14 @@
   font-weight: 700;
 }
 
-.d {
-  margin: 2px 0 0;
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-}
 
-.dMini {
-  margin: 0;
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-}
 
 .meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 12px;
-  font-size: var(--nds-font-size-xs);
+  font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
 
@@ -222,8 +202,7 @@
 }
 
 @media (max-width: 900px) {
-  .cards,
-  .cardsSm {
+  .cards {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -258,4 +237,88 @@
   display: flex;
   align-self: flex-start;
   max-width: 100%;
+}
+
+/* Visual pass (board O31): the status dot by the carrier's name, the mode Pill and last label under it. */
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.dot {
+  flex: none;
+  width: var(--nds-space-6);
+  height: var(--nds-space-6);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-text-3);
+}
+.dot[data-tone='success'] {
+  background: var(--nds-success);
+}
+.dot[data-tone='danger'] {
+  background: var(--nds-danger);
+}
+
+/* The on-time bar: "On time · 30 days" and the percentage, the bar, then "231 of 248 shipments · 17 late". */
+.onTime {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+.onTimeHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--nds-font-size-sm);
+}
+
+/* "Through Sendcloud": one chip per carrier with its glyphs; the legend under them. */
+.via {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.viaChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-4) var(--nds-space-12);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.viaChip svg {
+  color: var(--nds-text-2);
+}
+.viaChip[data-muted] {
+  color: var(--nds-text-2);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-16);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* Accounts (board O31d): the warehouse code in mono, an arrow to its account. */
+.mono {
+  font-family: var(--nds-font-mono);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--nds-text-2);
 }

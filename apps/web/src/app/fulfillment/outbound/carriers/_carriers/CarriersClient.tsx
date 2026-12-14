@@ -5,9 +5,11 @@
  *
  *   header       "Refresh carrier numbers" (rebuilds every carrier's kept numbers; `sendCommand`)
  *   notices      the last press's answer; "Sendcloud is not connected" + Connect Sendcloud; a failed read + Try again
- *   Connections  a card per carrier (Sendcloud, Amazon Buy Shipping, Manual labels): status, mode, last check, last label,
- *                Settings / Connect (opens its window)
- *   Through      the carriers Sendcloud prints for, 8 of 11 until "Show all 11"
+ *   Connections  a card per carrier (Sendcloud, Amazon Buy Shipping, Manual labels): a status dot by the name (the words in
+ *                its InfoTip with what it does and the last check), the mode Pill, last label, and the on-time bar of the
+ *                last 30 days (GET /carriers/:code/metrics, one read per connected carrier), Settings / Connect
+ *   Through      visual pass (board O31): the 11 carriers Sendcloud prints for as chips, a glyph per thing they do
+ *                (labels, rates, pickup, cash on delivery) and the legend under them; the full words in each chip's title
  *   Window       `?carrier=<code>&tab=<tab>` opens the carrier's DetailModal (`CarrierWindow`); J / K walk the carriers;
  *                Esc and Done give the focus back to the carrier's card button
  *
@@ -16,11 +18,11 @@
  * address. The page reads GET /fulfillment/carriers (rows, label modes, key ends, the webhook's state).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, Settings, Truck } from 'lucide-react'
+import { Banknote, Euro, RefreshCw, Settings, Tag as TagIcon, Truck, type LucideIcon } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, Card } from '@/design-system/components'
+import { Banner, Card, ProgressBar } from '@/design-system/components'
 import type { DetailNav } from '@/design-system/patterns'
-import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, InfoTip, Pill, Skeleton } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, keepsKey, sendCommand } from '@/lib/command-key'
@@ -30,10 +32,14 @@ import { outboundHref } from '../../_lib/outboundRoutes'
 import { needsPermission } from '../../_lib/heldWords'
 import { CarrierWindow } from './CarrierWindow'
 import {
-  CARRIER_CODES, cardView, carrierTabs, isOn, parseCarrierParams, refreshNotice, viaView, withCarrierParams,
-  type CarrierCode, type CarrierParams, type CarrierTab, type CarriersAnswer, type Notice,
+  CARRIER_CODES, NO_ON_TIME, ON_TIME_DAYS, VIA_CAP_WORDS, cardView, carrierTabs, isOn, onTimeView, parseCarrierParams, refreshNotice,
+  viaView, withCarrierParams, type CarrierCode, type ViaCap, type CarrierParams, type CarrierTab, type CarriersAnswer, type Notice,
 } from './carrierWindowModel'
+import { metricsPath, type CarrierMetrics } from './pickupsMetricsModel'
 import s from './carriers.module.css'
+
+/** A glyph per thing a carrier does through Sendcloud (board O31). */
+const CAP_ICON: Record<ViaCap, LucideIcon> = { label: TagIcon, rates: Euro, pickup: Truck, cod: Banknote }
 
 const CARRIERS_PATH = outboundHref('carriers')
 
@@ -83,11 +89,25 @@ export default function CarriersClient() {
   const answer = loaded?.answer ?? null
   const forbidden = loaded?.status === 403
 
-  // ── Notices, "Show all 11" ──
+  // ── The on-time bars: the last 30 days of each connected carrier (its kept numbers; a failed read draws no bar) ──
+  const [onTime, setOnTime] = useState<Partial<Record<CarrierCode, CarrierMetrics | 'failed'>>>({})
+  const onCodes = CARRIER_CODES.filter((code) => isOn(answer, code)).join(',')
+  useEffect(() => {
+    if (!onCodes) return
+    const controller = new AbortController()
+    for (const code of onCodes.split(',') as CarrierCode[]) {
+      void fetch(`${getBackendUrl()}${metricsPath(code, ON_TIME_DAYS, false)}`, { cache: 'no-store', signal: controller.signal })
+        .then(async (res) => (res.ok ? ((await res.json()) as CarrierMetrics) : 'failed' as const))
+        .catch(() => 'failed' as const)
+        .then((m) => { if (!controller.signal.aborted) setOnTime((prev) => ({ ...prev, [code]: m })) })
+    }
+    return () => controller.abort()
+  }, [onCodes])
+
+  // ── Notices ──
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [viaAll, setViaAll] = useState(false)
   const sendcloudOn = isOn(answer, 'SENDCLOUD')
-  const via = viaView(sendcloudOn, viaAll)
+  const via = viaView(sendcloudOn)
   const now = Date.now()
   const cards = CARRIER_CODES.map((code) => cardView(answer, code, now))
 
@@ -171,52 +191,87 @@ export default function CarriersClient() {
         <section className={s.sec} aria-labelledby="carriers-connections">
           <h2 className={s.h} id="carriers-connections">Connections <span className={s.count}>{cards.length}</span></h2>
           <div className={s.cards}>
-            {cards.map((c) => (
-              <Card key={c.code} padded className={s.card} aria-label={c.name} role="region">
-                <div className={s.top}>
-                  <span className={`${s.ico}${c.on ? ` ${s.icoOn}` : ''}`}><Truck size={18} aria-hidden /></span>
-                  <div>
-                    <div className={s.name}>
-                      {c.name}
-                      {answer ? <Tag tone={c.status.tone} title={c.status.title}>{c.status.label}</Tag> : <Skeleton width={70} height={18} />}
-                      {c.mode && <Tag tone={c.mode.tone} title={c.mode.title}>{c.mode.label}</Tag>}
+            {cards.map((c) => {
+              const m = onTime[c.code]
+              const bar = m && m !== 'failed' ? onTimeView(m) : null
+              const pill = c.mode ?? (c.on ? c.status : null)
+              const tip = [c.d, c.status.title, c.verified].filter(Boolean).join(' · ')
+              return (
+                <Card key={c.code} padded className={s.card} aria-label={c.name} role="region">
+                  <div className={s.top}>
+                    <span className={`${s.ico}${c.on ? ` ${s.icoOn}` : ''}`}><Truck size={18} aria-hidden /></span>
+                    <div className={s.who}>
+                      <div className={s.name}>
+                        {answer
+                          ? <span className={s.dot} data-tone={c.status.tone} aria-hidden />
+                          : <Skeleton width={8} height={8} />}
+                        {c.name}
+                        {answer && <span className="nds-vh">{` · ${c.status.label}`}</span>}
+                        <InfoTip tip={tip} />
+                      </div>
+                      <div className={s.meta}>
+                        {pill && <Pill tone={!c.mode ? 'neutral' : pill.tone === 'warning' ? 'warning' : 'info'} dot title={pill.title}>{pill.label}</Pill>}
+                        {answer && !c.on && <span>{c.status.label}</span>}
+                        {c.used && <span>{c.used}</span>}
+                      </div>
                     </div>
-                    <p className={s.d}>{c.d}</p>
                   </div>
-                </div>
-                {(c.verified || c.used) && (
-                  <div className={s.meta}>
-                    {c.verified && <span>{c.verified}</span>}
-                    {c.used && <span>{c.used}</span>}
+                  {c.on && (
+                    <div className={s.onTime}>
+                      <div className={s.onTimeHead}>
+                        <span>On time · {ON_TIME_DAYS} days</span>
+                        {bar && <b>{bar.pct}</b>}
+                      </div>
+                      {bar ? (
+                        <>
+                          <ProgressBar ariaLabel={`${c.name} on time, last ${ON_TIME_DAYS} days`} value={bar.value} tone="complete" />
+                          <span className={s.p}>{bar.line}</span>
+                        </>
+                      ) : (
+                        <span className={s.p}>{m === undefined ? 'Reading…' : m === 'failed' ? 'The numbers could not be read' : NO_ON_TIME}</span>
+                      )}
+                    </div>
+                  )}
+                  <div className={s.foot}>
+                    <Button
+                      size="sm"
+                      data-carrier-open={c.code}
+                      onClick={() => open(c.code)}
+                      heldReason={answer ? null : forbidden ? needsPermission('Manage carriers', 'open carrier settings') : 'Reading the carriers…'}
+                    >
+                      <Settings size={13} aria-hidden /> {c.button}
+                    </Button>
                   </div>
-                )}
-                <div className={s.foot}>
-                  <Button
-                    size="sm"
-                    data-carrier-open={c.code}
-                    onClick={() => open(c.code)}
-                    heldReason={answer ? null : forbidden ? needsPermission('Manage carriers', 'open carrier settings') : 'Reading the carriers…'}
-                  >
-                    <Settings size={13} aria-hidden /> {c.button}
-                  </Button>
-                </div>
-              </Card>
-            ))}
+                </Card>
+              )
+            })}
           </div>
         </section>
 
         <section className={s.sec} aria-labelledby="carriers-via">
-          <h2 className={s.h} id="carriers-via">Through Sendcloud <span className={s.count}>{via.count}</span></h2>
-          <p className={s.p}>These carriers need no keys of their own: the Sendcloud connection prints their labels.</p>
-          <div className={s.cardsSm}>
+          <h2 className={s.h} id="carriers-via">
+            Through Sendcloud <span className={s.count}>{via.count}</span>
+            <InfoTip tip="These carriers need no keys of their own: the Sendcloud connection prints their labels." />
+          </h2>
+          <ul className={s.via} aria-label="Carriers through Sendcloud">
             {via.items.map((v) => (
-              <Card key={v.code} className={s.mini}>
-                <div className={s.name}>{v.name}{answer && <Tag tone={v.tone}>{v.word}</Tag>}</div>
-                <p className={s.dMini}>{v.d}</p>
-              </Card>
+              <li key={v.code} className={s.viaChip} data-muted={v.tone === 'muted' || undefined} title={v.title}>
+                <span>{v.short}</span>
+                {v.caps.map((cap) => {
+                  const Icon = CAP_ICON[cap]
+                  return <Icon key={cap} size={13} aria-hidden />
+                })}
+                <span className="nds-vh">{`: ${v.caps.map((cap) => VIA_CAP_WORDS[cap].toLowerCase()).join(', ')}`}</span>
+              </li>
             ))}
+          </ul>
+          <div className={s.legend} aria-hidden>
+            {(Object.keys(VIA_CAP_WORDS) as ViaCap[]).map((cap) => {
+              const Icon = CAP_ICON[cap]
+              return <span key={cap}><Icon size={12} /> {VIA_CAP_WORDS[cap]}</span>
+            })}
+            <span>{via.note}</span>
           </div>
-          {via.more && <div><Button size="sm" onClick={() => setViaAll(true)}>{via.more}</Button></div>}
         </section>
       </div>
 

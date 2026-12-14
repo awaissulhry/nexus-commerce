@@ -368,7 +368,8 @@ export default function RulesScreen() {
               {ORDER_UNSURE.description}
             </Banner>
           )}
-          {rules && rules.length > 0 && (
+          {/* Empty too: the default carrier row alone, so the picture is complete (P1 §3.9). */}
+          {rules && (
             <Card
               header="Rules in the order they are checked"
               description={waterfallSub(rules)}

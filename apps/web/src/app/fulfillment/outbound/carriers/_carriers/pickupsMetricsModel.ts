@@ -186,7 +186,7 @@ export const metricsPath = (code: string, windowDays: number, fresh: boolean) =>
   `/api/fulfillment/carriers/${encodeURIComponent(code)}/metrics?windowDays=${windowDays}${fresh ? '&fresh=1' : ''}`
 
 /**
- * The six tiles, as drawn; '—' when not known (Delivered is not kept in the nightly numbers). The kept numbers hold the
+ * The five tiles, as drawn (board O31c; on time is its own bar under them, `onTimeView`); '—' when not known (Delivered is not kept in the nightly numbers). The kept numbers hold the
  * MEDIAN time to deliver, a fresh read the average: the tile says which.
  */
 export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: string; title?: string }> {
@@ -197,7 +197,6 @@ export function metricTiles(m: CarrierMetrics): Array<{ label: string; value: st
     m.avgCostCents != null
       ? { label: 'Average cost', value: centsWords(m.avgCostCents) }
       : { label: 'Average cost', value: '—', title: 'No cost stored' },
-    { label: 'On time', value: m.lateRate != null ? `${((1 - m.lateRate) * 100).toFixed(1)}%` : '—' },
     { label: 'Late', value: timed ? m.lateCount.toLocaleString('en-GB') : '—' },
     { label: 'Delivered', value: m._cache ? '—' : m.deliveredCount.toLocaleString('en-GB') },
     {
@@ -227,13 +226,12 @@ export function marketWords(raw: string | null | undefined): string {
   return wide ? ordersFromWords(wide[1].toUpperCase(), 'GLOBAL') : key
 }
 
-/** The By market card's lines; null when the answer is the kept numbers (no split there). */
-export function marketLines(m: CarrierMetrics): Array<{ label: string; value: string }> | null {
+/** The By market card's bars, most first (board O31c); null when the answer is the kept numbers (no split there). */
+export function marketBars(m: CarrierMetrics): Array<{ id: string; label: string; value: number; valueText: string; tone: 'cat-1' }> | null {
   if (m._cache) return null
-  return m.byMarketplace.map((r) => ({
-    label: marketWords(r.marketplace),
-    value: `${r.count.toLocaleString('en-GB')} ${r.count === 1 ? 'shipment' : 'shipments'}`,
-  }))
+  return [...m.byMarketplace]
+    .sort((a, b) => b.count - a.count)
+    .map((r) => ({ id: r.marketplace || 'none', label: marketWords(r.marketplace), value: r.count, valueText: r.count.toLocaleString('en-GB'), tone: 'cat-1' as const }))
 }
 
 export const METRICS_WORDS = {

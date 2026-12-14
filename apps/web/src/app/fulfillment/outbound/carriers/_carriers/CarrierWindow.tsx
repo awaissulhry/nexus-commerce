@@ -29,11 +29,11 @@
  * password field, and the form is emptied after a save (and when the tab closes).
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { Check, Key, Plus, RefreshCw } from 'lucide-react'
+import { ArrowRight, Check, Key, Plus, RefreshCw } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Modal } from '@/design-system/components'
 import { GridCard, NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { DetailModal, GridToolbar, type DetailNav } from '@/design-system/patterns'
-import { Button, Input, Select, Tag, Toggle } from '@/design-system/primitives'
+import { Button, InfoTip, Input, Pill, Select, Tag, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandKeyFor, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
@@ -44,11 +44,11 @@ import { PickupsTab } from './PickupsTab'
 import {
   ACCOUNTS_INTRO, ACCOUNT_MODE_HINT, ACCOUNT_MODE_OPTIONS, AMAZON_TEST_HELD, CHANNEL_OPTIONS, DISCONNECT_WORDS, EMPTY_ACCOUNT, EMPTY_MAPPING,
   MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE, TEST_MODE_HELD, WEBHOOK_PATH,
-  accountRows, accountShown, accountTestNotice, loadMappingServices, mappingSaved, mappingServicesCountry,
+  accountMapRows, accountRows, accountShown, accountTestNotice, loadMappingServices, mappingSaved, mappingServicesCountry,
   mappingServicesNote, reusedNotice, servicesForForm, addAccountNotice, carrierName, carrierTabs, connectNotice, connectView, disconnectNotice, isOn,
   keysWords, mappingHint, mappingNotice, mappingRows, newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, preferenceRows,
   prefsHeld, rotateNotice, senderRows, serviceOptions, serviceRows, statusWords, syncNotice, testNotice, webhookView,
-  type AccountRow, type CarrierAccount, type CarrierCode, type CarrierPreferences, type CarrierTab, type CarriersAnswer, type Mapping,
+  type AccountMapRow, type AccountRow, type CarrierAccount, type CarrierCode, type CarrierPreferences, type CarrierTab, type CarriersAnswer, type Mapping,
   type MappingRow, type MappingServices, type NewAccount, type NewMapping, type Notice, type Option, type PreferenceKey, type SenderAddress, type SenderRow,
   type Service, type ServiceRow, type Warehouse,
 } from './carrierWindowModel'
@@ -257,7 +257,27 @@ function AccountNameCell({ data }: ICellRendererParams<AccountRow>) {
 
 function AccountModeCell({ data }: ICellRendererParams<AccountRow>) {
   if (!data) return null
-  return data.mode ? <Tag tone={data.mode.tone} title={data.mode.title}>{data.mode.label}</Tag> : <>—</>
+  if (!data.mode) return <>—</>
+  // Board O31d: a mode Pill with its dot ("● Live" blue, "● Test" amber).
+  const tone = data.mode.tone === 'warning' ? 'warning' : data.mode.tone === 'danger' ? 'danger' : 'info'
+  return <Pill tone={tone} dot title={data.mode.title}>{data.mode.label}</Pill>
+}
+
+/** The warehouse (its code in mono, its name under it), or "—" / "No warehouse" for an account none uses. */
+function AccountWarehouseCell({ data }: ICellRendererParams<AccountMapRow>) {
+  if (!data) return null
+  return (
+    <div className="nds-cell-identity">
+      <div className="nds-cell-identity-meta">
+        <div className="nds-cell-title-row"><span className={s.mono}>{data.warehouse?.code ?? '—'}</span></div>
+        <div className="nds-cell-sub"><span>{data.warehouse ? data.warehouse.name : 'No warehouse'}</span></div>
+      </div>
+    </div>
+  )
+}
+
+function AccountArrowCell() {
+  return <span className={s.arrow} aria-label="uses"><ArrowRight size={13} aria-hidden /></span>
 }
 
 function AccountLastTestCell({ data }: ICellRendererParams<AccountRow>) {
@@ -271,14 +291,16 @@ function AccountTestCell({ data, context }: ICellRendererParams<AccountRow, unkn
   return <Button size="sm" aria-label={`Test ${data.name}`} onClick={() => context.test(data)} heldReason={held}>Test</Button>
 }
 
-const ACCOUNT_COLUMNS: ColDef<AccountRow>[] = [
+// Board O31d: Warehouse → Account · Mode · Last test · Action.
+const ACCOUNT_COLUMNS: ColDef<AccountMapRow>[] = [
+  { colId: 'warehouse', headerName: 'Warehouse', cellRenderer: AccountWarehouseCell, minWidth: 200, flex: 1.3 },
+  { colId: 'arrow', headerName: '', cellRenderer: AccountArrowCell, width: 44, minWidth: 44, resizable: false },
   { colId: 'name', headerName: 'Account', cellRenderer: AccountNameCell, minWidth: 200, flex: 1.1 },
   { colId: 'mode', headerName: 'Mode', cellRenderer: AccountModeCell, minWidth: 100, flex: 0.5 },
-  { colId: 'usedBy', headerName: 'Used by', field: 'usedBy', minWidth: 240, flex: 1.6, tooltipField: 'usedBy' },
-  { colId: 'lastTest', headerName: 'Last test', cellRenderer: AccountLastTestCell, minWidth: 150, flex: 0.8, cellClass: 'nds-cell-muted' },
+  { colId: 'lastTest', headerName: 'Last test', cellRenderer: AccountLastTestCell, minWidth: 150, flex: 0.8 },
   { colId: 'action', headerName: 'Action', cellRenderer: AccountTestCell, minWidth: 100, flex: 0.5 },
 ]
-const ACCOUNT_ROW_ID = (p: { data: AccountRow }) => p.data.id
+const ACCOUNT_ROW_ID = (p: { data: AccountMapRow }) => p.data.key
 
 function AccountsTab({ answer, heldReason, say, reload }: {
   answer: CarriersAnswer; heldReason: string | null; say: (n: Notice | null) => void; reload: () => Promise<unknown>
@@ -311,7 +333,7 @@ function AccountsTab({ answer, heldReason, say, reload }: {
   }, [])
   useEffect(() => { void read() }, [read])
 
-  const rows = useMemo(() => (data ? accountRows(answer, data.accounts, data.warehouses, Date.now()) : []), [answer, data])
+  const rows = useMemo(() => (data ? accountMapRows(accountRows(answer, data.accounts, data.warehouses, Date.now()), data.warehouses) : []), [answer, data])
 
   const test = useCallback((row: AccountRow) => {
     void (async () => {
@@ -388,7 +410,6 @@ function AccountsTab({ answer, heldReason, say, reload }: {
 
   return (
     <div className={s.body}>
-      <p className={s.p}>{ACCOUNTS_INTRO}</p>
       {!connected && <Banner tone="warning" title="Sendcloud is not connected">The accounts print through its connection: connect it on the Connect tab first.</Banner>}
       {error ? (
         <Banner tone="danger" title="The accounts could not be read" action={<Button size="sm" onClick={() => void read()}>Try again</Button>}>{error}</Banner>
@@ -398,12 +419,12 @@ function AccountsTab({ answer, heldReason, say, reload }: {
         <GridCard
           toolbar={(
             <GridToolbar
-              count="Accounts"
+              count={<span className={s.row}>Warehouse → account <InfoTip tip={ACCOUNTS_INTRO} /></span>}
               right={<Button size="sm" onClick={() => setAdding(true)} heldReason={addHeld ?? (adding ? 'The New account card is open below.' : null)}><Plus size={13} aria-hidden /> Add account</Button>}
             />
           )}
         >
-          <NexusGrid<AccountRow> plain rowData={rows} columnDefs={ACCOUNT_COLUMNS} getRowId={ACCOUNT_ROW_ID} context={context} />
+          <NexusGrid<AccountMapRow> plain rows="two-line" rowData={rows} columnDefs={ACCOUNT_COLUMNS} getRowId={ACCOUNT_ROW_ID} context={context} />
         </GridCard>
       )}
       {adding && (

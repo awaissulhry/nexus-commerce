@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { carrierTabs, parseCarrierParams } from './carrierWindowModel'
 import type { PickupWarehouse } from './pickupForm'
 import {
-  cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, marketLines, marketWords, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupRows, freshNotice,
+  cancelKeepsKey, cancelNotice, cancelOutcome, cancelWords, isOpenPickup, marketBars, marketWords, metricTiles, metricsAge, metricsPath, offersNexusOnly, pickupRows, freshNotice,
   type CarrierMetrics, type Pickup,
 } from './pickupsMetricsModel'
 import { dayWords } from '../../_lib/whenWords'
@@ -99,17 +99,17 @@ const live: CarrierMetrics = {
 const kept: CarrierMetrics = { ...live, deliveredCount: 0, byMarketplace: [], _cache: { hit: true, computedAt: '2026-12-11T06:00:00.000Z', ageHours: 3 } }
 
 describe('the metrics', () => {
-  it('six tiles as drawn; Delivered is not known from the kept numbers', () => {
+  it('five tiles as drawn (O31c: on time is its own bar); Delivered is not known from the kept numbers', () => {
     expect(metricTiles(live).map(({ label, value }) => ({ label, value }))).toEqual([
-      { label: 'Shipments', value: '1,284' }, { label: 'Average cost', value: '€6.20' }, { label: 'On time', value: '94.2%' },
+      { label: 'Shipments', value: '1,284' }, { label: 'Average cost', value: '€6.20' },
       { label: 'Late', value: '74' }, { label: 'Delivered', value: '1,200' }, { label: 'Time to deliver', value: '31 h' },
     ])
     expect(metricTiles(kept).find((t) => t.label === 'Delivered')?.value).toBe('—')
     // The kept numbers hold the median, a fresh read the average: the tile says which.
-    expect(metricTiles(kept)[5]).toMatchObject({ label: 'Median time to deliver', value: '31 h' })
-    expect(metricTiles(live)[5].title).toMatch(/average/)
+    expect(metricTiles(kept)[4]).toMatchObject({ label: 'Median time to deliver', value: '31 h' })
+    expect(metricTiles(live)[4].title).toMatch(/average/)
     const none = metricTiles({ ...live, avgCostCents: null, lateRate: null, onTimeCount: 0, lateCount: 0, avgDeliveryHours: null })
-    expect(none.map((t) => t.value)).toEqual(['1,284', '—', '—', '—', '1,200', '—'])
+    expect(none.map((t) => t.value)).toEqual(['1,284', '—', '—', '1,200', '—'])
     // R12: no stored cost reads '—' and says why.
     expect(none[1]).toEqual({ label: 'Average cost', value: '—', title: 'No cost stored' })
   })
@@ -118,10 +118,10 @@ describe('the metrics', () => {
     expect(metricsAge(live)).toBe('Read just now')
     expect(metricsAge(kept)).toBe('Saved 3 h ago · kept up to 25 h')
     expect(metricsAge({ ...kept, _cache: { computedAt: '', ageHours: 0 } })).toBe('Saved just now · kept up to 25 h')
-    expect(marketLines(live)).toEqual([{ label: 'IT', value: '900 shipments' }, { label: 'No market', value: '1 shipment' }])
-    expect(marketLines(kept)).toBeNull()
+    expect(marketBars(live)).toEqual([{ id: 'IT', label: 'IT', value: 900, valueText: '900', tone: 'cat-1' }, { id: 'unknown', label: 'No market', value: 1, valueText: '1', tone: 'cat-1' }])
+    expect(marketBars(kept)).toBeNull()
     // Raw keys are said as people say them: the market code stays, eBay's channel-wide key is "any market".
-    expect(marketLines({ ...live, byMarketplace: [{ marketplace: 'EBAY-GLOBAL', count: 3 }, { marketplace: 'DE', count: 2 }] })?.map((m) => m.label))
+    expect(marketBars({ ...live, byMarketplace: [{ marketplace: 'DE', count: 2 }, { marketplace: 'EBAY-GLOBAL', count: 3 }] })?.map((m) => m.label))
       .toEqual(['eBay · any market', 'DE'])
     expect(marketWords('EBAY-GLOBAL')).toBe('eBay · any market')
     expect(marketWords('shopify-global')).toBe('Shopify · any market')

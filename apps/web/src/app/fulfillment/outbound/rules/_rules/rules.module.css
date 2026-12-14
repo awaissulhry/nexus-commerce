@@ -232,8 +232,14 @@
   box-shadow: inset 0 0 0 1px var(--nds-text-3);
 }
 
-/* The waterfall card: at most 240 px of rules, then it scrolls (P1 §3.9). */
+/* The waterfall card: the board's seven rules and the default whole (≈ 300 px; P1 §3.9 said 240), then it scrolls. */
 .waterfall {
-  max-height: 240px;
+  max-height: 340px;
   overflow-y: auto;
+}
+/* A phone shows the whole waterfall, as drawn (board O30 390): the page scrolls, not the card. */
+@media (max-width: 719px) {
+  .waterfall {
+    max-height: none;
+  }
 }
