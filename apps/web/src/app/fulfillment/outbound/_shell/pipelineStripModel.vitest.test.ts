@@ -1,9 +1,10 @@
 /** The pipeline strip's model (P1 §1, boards V01): nodes, the page's node, the bracket, the end words, the menu counts. */
 import { describe, expect, it } from 'vitest'
 import {
-  STALE_AFTER_MS, allClearCandidate, bracketFor, countsFromPipeline, currentNode, pipelineFrom, shippedTodayFrom, showsStrip,
+  allClearCandidate, bracketFor, countsFromPipeline, currentNode, pipelineFrom, shippedTodayFrom, showsStrip,
   stripEnd, stripSegments, type OutboundPipelineBody,
 } from './pipelineStripModel'
+import { STALE_AFTER_MS } from '../../_area/strip/stripModel'
 
 const R = '/fulfillment/outbound'
 const n = (count: number, late: number | null = 0) => ({ count, late })
