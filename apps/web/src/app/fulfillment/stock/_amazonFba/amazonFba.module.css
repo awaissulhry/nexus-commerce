@@ -180,9 +180,11 @@
 .phonePage .readEnd { width: 100%; justify-content: flex-end; }
 .phoneView { display: flex; flex-direction: column; gap: 4px; }
 .phoneViewLabel { font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
-.phoneMarket { display: flex; flex-direction: column; gap: 6px; }
+.phoneMarkets { min-width: 0; }
+.phoneMarket { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.touchLink { min-height: 44px; }
 .phoneMarketHead { display: flex; justify-content: space-between; align-items: baseline; }
-.phoneMarketNum { font-size: var(--nds-font-size-lg, 18px); font-variant-numeric: tabular-nums; }
+.phoneMarketNum { font-variant-numeric: tabular-nums; }
 
 .phoneMeta {
   display: flex;

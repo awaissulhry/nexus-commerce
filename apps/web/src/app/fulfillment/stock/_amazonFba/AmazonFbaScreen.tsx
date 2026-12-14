@@ -255,7 +255,7 @@ export function AmazonFbaScreen() {
       <Lock size={14} aria-hidden className={s.readIcon} />
       <span className={s.readWords}><b>{readHeadline}</b>{readTail}</span>
       <span className={s.readEnd}>
-        {read === 'noAccount' && <Link href="/settings/channels" className={s.textLink}>Open Settings › Channels</Link>}
+        {read === 'noAccount' && <Link href="/settings/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>}
         <Button size="sm" touch={phone} heldReason={READ_AGAIN_HELD}><RefreshCw size={13} aria-hidden /> Read again now</Button>
       </span>
     </div>
@@ -342,7 +342,7 @@ export function AmazonFbaScreen() {
   else if (rows.length === 0) gridBody = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   else gridBody = (
     <NexusGrid<FbaRow>
-      fill
+      domLayout="autoHeight"
       rows="two-line"
       density={density}
       rowData={rows}
@@ -470,13 +470,18 @@ export function AmazonFbaScreen() {
           {readLine}
           {state.view === 'sku' && (
             <>
-              {markets.map((m) => (
-                <Card key={m.id} padded className={s.phoneMarket}>
-                  <span className={s.phoneMarketHead}><b>{m.label}</b><b className={s.phoneMarketNum}>{n(m.available)}</b></span>
-                  <ProgressBar ariaLabel={`${m.label}: ${n(m.available)} available`} value={marketShare(m, markets)} />
-                  <span className={s.muted}>available · {n(m.reserved)} reserved</span>
+              {markets.length > 0 && (
+                <Card padded className={s.phoneMarkets}>
+                  <ul className={s.markets}>
+                    {markets.map((m) => (
+                      <li key={m.id} className={s.phoneMarket}>
+                        <span className={s.phoneMarketHead}><b>{m.label}</b><span><b className={s.phoneMarketNum}>{n(m.available)}</b> <span className={s.muted}>· {n(m.reserved)} reserved</span></span></span>
+                        <ProgressBar ariaLabel={`${m.label}: ${n(m.available)} available`} value={marketShare(m, markets)} height={4} />
+                      </li>
+                    ))}
+                  </ul>
                 </Card>
-              ))}
+              )}
               <GridCardList<FbaRow>
                 touch
                 label="Amazon FBA"
