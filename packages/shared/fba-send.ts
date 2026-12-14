@@ -551,6 +551,11 @@ export interface FbaPlanLineView {
   shippedQuantity: number
   /** A hold stands for the units not shipped yet. */
   held: boolean
+  // ov2 B4 — the plan read always sends the two below; optional so other builders of a line view (web fixtures) need not.
+  /** Product.fnsku (the FNSKU label's code); null when Nexus has none. */
+  fnsku?: string | null
+  /** The product's first photo (a variant without one: its parent's); null when none. */
+  imageUrl?: string | null
 }
 export interface FbaShipmentView {
   /** FBAShipment.id — `:id` of the labels and shipped routes. */
@@ -608,6 +613,12 @@ export interface FbaPlanView {
   totalCostPrice?: number | null
   /** Lines whose product has no costPrice (left out of totalCostPrice). */
   costMissingLines?: number
+  // ov2 B4 — the plan read always sends the two below.
+  /** Packing, placement, carrier and € per unit, per option and for the pick (`fbaPlanCosts`). */
+  costs?: FbaPlanCosts
+  /** When the earliest FBA_SEND hold of the lines still held ends (StockReservation.expiresAt; a hold lasts
+   *  FBA_SEND_HOLD.days and is made again for what is left when a shipment ships). null = nothing held. */
+  holdEndsAt?: string | null
   lines: FbaPlanLineView[]
   steps: FbaPlanStepEntry[]
   options: FbaPlanOptions | null
@@ -639,6 +650,167 @@ export function fbaPlanCan(i: { status: string; shippedShipments: number; option
     newOptions: waiting && expired,
     retry: i.status === 'FAILED',
     cancel: i.shippedShipments === 0 && (FBA_CANCELLABLE_STATUSES as readonly string[]).includes(i.status),
+  }
+}
+
+/* ── the plan's costs (ov2 B4) ────────────────────────────────────────────────────────────────── */
+
+/** One placement option's costs, as the plan window's option cards and their bars (one scale) show them. */
+export interface FbaPlanOptionCosts {
+  placementOptionId: string
+  /** Amazon's shipments in this option (one per fulfilment centre). */
+  shipments: number
+  /** Σ the option's fees; null = mixed currencies. */
+  placementFees: number | null
+  /** Σ the option's discounts (taken off). */
+  placementDiscounts: number | null
+  /** Σ per shipment of its cheapest quoted carrier; a shipment with no quote counts 0 (own carrier, `ownCarrierShipments`). */
+  carrierCheapest: number | null
+  /** packing + placementFees − placementDiscounts + carrierCheapest. */
+  total: number | null
+  /** total / the plan's units, 2 decimals; null when no units. */
+  perUnit: number | null
+  /** Shipments with no carrier quote: counted 0 (own carrier — its cost is not known to Nexus). */
+  ownCarrierShipments: number
+  expiresAt: string | null
+  /** The lowest total, and lower than another option's (never on a lone option or when all tie). */
+  cheapest: boolean
+  /** The fewest shipments, and fewer than another option's. */
+  fewestShipments: boolean
+}
+
+/**
+ * `FbaPlanView.costs` — ONE maths for the plan window, the list card and Claude. Amounts in the plan's currency (major
+ * units, 2 decimals), summed in cents. Mixed currencies are never summed: every amount is null and `mixedCurrency` true.
+ * `basis`: CONFIRMED = Amazon confirmed the pick (carrier = the shipments' confirmed quotes); CHOICE = a pick stored, not
+ * confirmed yet; NONE = no pick (only `options` may have numbers; the top amounts are null).
+ */
+export interface FbaPlanCosts {
+  currency: string | null
+  mixedCurrency: boolean
+  basis: 'CONFIRMED' | 'CHOICE' | 'NONE'
+  /** Σ the packing option's fees minus its discounts (Amazon's type DISCOUNT); null when no packing was chosen. */
+  packing: number | null
+  placementFees: number | null
+  placementDiscounts: number | null
+  carrier: number | null
+  /** packing + placementFees − placementDiscounts + carrier; null when the pick's placement is unknown. */
+  total: number | null
+  units: number
+  perUnit: number | null
+  /** A shipment of the pick has no carrier quote: counted 0 (own carrier). */
+  ownCarrier: boolean
+  options: FbaPlanOptionCosts[]
+}
+
+export interface FbaPlanCostsInput {
+  /** The plan's units (Σ line quantity). */
+  units: number
+  packing: Pick<FbaPackingSnapshot, 'fees'> | null
+  options: FbaPlanOptions | null
+  choice: FbaChoiceRequest | null
+  /** Amazon confirmed the pick (the plan's `confirmedAt`). */
+  confirmed: boolean
+  /** The plan's FBAShipment rows: Amazon's sh… id and the confirmed transport. */
+  shipments: ReadonlyArray<{ amazonShipmentId: string | null; transport: FbaShipmentTransport | null }>
+}
+
+const cents = (amount: number) => Math.round(amount * 100)
+const major = (c: number | null) => (c === null ? null : c / 100)
+const perUnitOf = (c: number | null, units: number) => (c === null || units <= 0 ? null : Math.round(c / units) / 100)
+const isDiscount = (fee: FbaFee) => (fee.type ?? '').toUpperCase() === 'DISCOUNT'
+
+/** The plan's costs, per placement option and for the pick. Pure. Amazon's fee `target` / `type` words vary: fees are
+ *  summed as they come; only the packing list (fees and discounts in one list) is split by `type` DISCOUNT. */
+export function fbaPlanCosts(i: FbaPlanCostsInput): FbaPlanCosts {
+  const currencies = new Set<string>()
+  const see = (money: FbaMoney | null | undefined) => { if (money) currencies.add(money.currency) }
+  const sum = (fees: readonly FbaFee[] | null | undefined) => (fees ?? []).reduce((s, f) => { see(f.value); return s + (f.value ? cents(f.value.amount) : 0) }, 0)
+
+  const packingFees = i.packing ? i.packing.fees ?? [] : null
+  const packing = packingFees === null ? null : sum(packingFees.filter((f) => !isDiscount(f))) - sum(packingFees.filter(isDiscount))
+  const placements = i.options?.placements ?? []
+  const quoteOf = (transportationOptionId: string): { cost: number; own: boolean } | null => {
+    for (const p of placements) for (const s of p.shipments) for (const t of s.transport) {
+      if (t.transportationOptionId !== transportationOptionId) continue
+      if (!t.quote) return { cost: 0, own: true }
+      see(t.quote.cost)
+      return { cost: cents(t.quote.cost.amount), own: false }
+    }
+    return null
+  }
+
+  const optionRaw = placements.map((p) => {
+    const fees = sum(p.fees)
+    const discounts = sum(p.discounts)
+    let carrier = 0, own = 0
+    for (const s of p.shipments) {
+      const quoted = s.transport.filter((t) => t.quote).map((t) => { see(t.quote!.cost); return cents(t.quote!.cost.amount) })
+      if (quoted.length === 0) own++
+      else carrier += Math.min(...quoted)
+    }
+    return { p, fees, discounts, carrier, own, total: (packing ?? 0) + fees - discounts + carrier }
+  })
+
+  // The pick: placement of the chosen option; carrier from the confirmed shipments, else the chosen quotes.
+  let basis: FbaPlanCosts['basis'] = 'NONE'
+  let pick: { fees: number | null; discounts: number | null; carrier: number; own: boolean } | null = null
+  if (i.choice || i.confirmed) {
+    basis = i.confirmed ? 'CONFIRMED' : 'CHOICE'
+    const chosen = i.choice ? placements.find((p) => p.placementOptionId === i.choice!.placementOptionId) : undefined
+    let carrier = 0, own = false
+    const confirmedOf = (amazonShipmentId: string) => (i.confirmed ? i.shipments.find((s) => s.amazonShipmentId === amazonShipmentId && s.transport) : undefined)
+    if (i.choice) {
+      for (const s of i.choice.shipments) {
+        const shipment = confirmedOf(s.shipmentId)
+        if (shipment?.transport) {
+          if (shipment.transport.quote) { see(shipment.transport.quote); carrier += cents(shipment.transport.quote.amount) } else own = true
+          continue
+        }
+        const quote = quoteOf(s.transportationOptionId)
+        if (!quote || quote.own) own = true
+        else carrier += quote.cost
+      }
+    } else {
+      for (const s of i.shipments) {
+        if (s.transport?.quote) { see(s.transport.quote); carrier += cents(s.transport.quote.amount) } else own = true
+      }
+    }
+    pick = { fees: chosen ? sum(chosen.fees) : null, discounts: chosen ? sum(chosen.discounts) : null, carrier, own }
+  }
+
+  const mixedCurrency = currencies.size > 1
+  const known = (c: number | null) => (mixedCurrency ? null : c)
+  const totals = optionRaw.map((o) => o.total)
+  const counts = optionRaw.map((o) => o.p.shipments.length)
+  const lowest = (values: number[], v: number) => values.length > 1 && v === Math.min(...values) && Math.min(...values) < Math.max(...values)
+  const options: FbaPlanOptionCosts[] = optionRaw.map((o) => ({
+    placementOptionId: o.p.placementOptionId,
+    shipments: o.p.shipments.length,
+    placementFees: major(known(o.fees)),
+    placementDiscounts: major(known(o.discounts)),
+    carrierCheapest: major(known(o.carrier)),
+    total: major(known(o.total)),
+    perUnit: perUnitOf(known(o.total), i.units),
+    ownCarrierShipments: o.own,
+    expiresAt: o.p.expiresAt,
+    cheapest: !mixedCurrency && lowest(totals, o.total),
+    fewestShipments: lowest(counts, o.p.shipments.length),
+  }))
+  const total = pick && pick.fees !== null && pick.discounts !== null ? (packing ?? 0) + pick.fees - pick.discounts + pick.carrier : null
+  return {
+    currency: mixedCurrency ? null : [...currencies][0] ?? null,
+    mixedCurrency,
+    basis,
+    packing: major(known(packing)),
+    placementFees: major(known(pick?.fees ?? null)),
+    placementDiscounts: major(known(pick?.discounts ?? null)),
+    carrier: major(known(pick ? pick.carrier : null)),
+    total: major(known(total)),
+    units: i.units,
+    perUnit: perUnitOf(known(total), i.units),
+    ownCarrier: pick?.own ?? false,
+    options,
   }
 }
 
