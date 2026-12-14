@@ -1,7 +1,10 @@
 'use client'
 
 import { useId, useState, type ReactNode } from 'react'
+import { ListFilter } from 'lucide-react'
 import { FilterPanel, FilterField } from './FilterPanel'
+import { FilterChipsRow } from './FilterChips'
+import { chipWindow, type FilterBarSort } from './filterChipsModel'
 import { MultiSelect, Combobox, Listbox, Modal } from '../components'
 import { Button, Input, Toggle } from '../primitives'
 
@@ -27,6 +30,11 @@ import { Button, Input, Toggle } from '../primitives'
  * 2026-12-10 (Outbound v2 tracking, board O23): a `date` dimension is ONE date box (`yyyy-mm-dd`), the board's
  * `<span class="nds-field sm"><input type="date">`, named by its label. A from–to window is two fields ("Queued from",
  * "to"), as drawn; `min` / `max` keep the two in order.
+ *
+ * 2026-12-14 (Outbound visual pass, P1 N3, board V02FilterChips): `layout="chips"` draws one field chip per filter in the
+ * GridToolbar row (no extra row), a `sort` chip at the end and Clear last; a phone (≤ 760 px) keeps the one "Filters (n)"
+ * button and the full-screen sheet. A `dateRange` dimension is ONE from–to window (one chip "Created: 1–9 Dec"; two date
+ * boxes in the panel, the inline row and the sheet).
  */
 
 export interface FilterBarOption {
@@ -36,6 +44,8 @@ export interface FilterBarOption {
   count?: number
   /** The words the in-popover search matches. Default: `label`. */
   searchText?: string
+  /** A short form a chip shows (`sort`: "Ship by ↑" for "Ship by, soonest first"). Default: `label`. */
+  short?: string
 }
 
 export type FilterDimension =
@@ -104,6 +114,16 @@ export type FilterDimension =
   | {
       key: string
       label: ReactNode
+      /** A from–to window of days, ISO `yyyy-mm-dd`; '' = that end open. One chip ("Created: 1–9 Dec"), two date boxes. */
+      kind: 'dateRange'
+      from: string
+      to: string
+      onChange: (from: string, to: string) => void
+      wide?: boolean
+    }
+  | {
+      key: string
+      label: ReactNode
       kind: 'toggle'
       value: boolean
       onChange: (next: boolean) => void
@@ -115,11 +135,13 @@ export type FilterDimension =
  * no collapse — the fields in one row (`repeat(auto-fit, minmax(170px, 1fr))`) and Clear at its end; on a phone one
  * "Filters" button that opens them in a full-screen sheet.
  */
-export type FilterBarLayout = 'panel' | 'inline'
+export type FilterBarLayout = 'panel' | 'inline' | 'chips'
 
 export interface FilterBarProps {
-  /** `panel` (default, unchanged) or `inline` — see `FilterBarLayout`. */
+  /** `panel` (default, unchanged), `inline` or `chips` (place it inside a `GridToolbar`) — see `FilterBarLayout`. */
   layout?: FilterBarLayout
+  /** `chips` only: the Sort chip at the end of the row ("Sort: Ship by ↑"); in the phone sheet a "Sort" field. */
+  sort?: FilterBarSort
   /** Panel title (default "Filters"). */
   title?: ReactNode
   /** Declarative filter dimensions, rendered in order across the 6-col grid. */
@@ -166,6 +188,8 @@ export function filterSummary(dimensions: readonly FilterDimension[]): string {
       say(d.min && d.max ? `${d.min}–${d.max}` : d.min ? `≥ ${d.min}` : `≤ ${d.max}`)
     } else if (d.kind === 'date' && d.value) {
       say(dateWords(d.value))
+    } else if (d.kind === 'dateRange' && (d.from || d.to)) {
+      say(chipWindow(d.from, d.to))
     } else if (d.kind === 'toggle' && d.value && name) {
       parts.push(name)
     }
@@ -179,7 +203,8 @@ export function filtersOn(dimensions: readonly FilterDimension[]): number {
     : d.kind === 'select' || d.kind === 'listbox' ? !!d.value
       : d.kind === 'range' ? !!(d.min || d.max)
         : d.kind === 'date' ? !!d.value
-          : d.value)).length
+          : d.kind === 'dateRange' ? !!(d.from || d.to)
+            : d.value)).length
 }
 
 /** The phone trigger of an inline bar: "Filters", or "Filters (2)" while two fields filter. PURE. */
@@ -292,6 +317,15 @@ function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; lab
           onChange={(e) => d.onChange(e.target.value)}
         />
       )
+    case 'dateRange':
+      return (
+        <div className="nds-range">
+          <Input size="sm" type="date" aria-label="From" value={d.from} max={d.to || undefined}
+            onChange={(e) => d.onChange(e.target.value, d.to)} />
+          <Input size="sm" type="date" aria-label="To" value={d.to} min={d.from || undefined}
+            onChange={(e) => d.onChange(d.from, e.target.value)} />
+        </div>
+      )
     case 'toggle':
       return (
         <div className="nds-field nds-toggle-field">
@@ -342,8 +376,40 @@ function InlineFilterBar({ dimensions, presets, onClear, activeCount }: FilterBa
   )
 }
 
+/**
+ * `layout="chips"`: the chips row for a GridToolbar (desktop) and, at ≤ 760 px, one "Filters (n)" button that opens the
+ * fields in the DS full-screen sheet (the inline bar's phone form). Both are drawn; the stylesheet shows one.
+ */
+function ChipsFilterBar({ dimensions, sort, onClear, activeCount }: FilterBarProps) {
+  const [sheet, setSheet] = useState(false)
+  const on = filtersOn(dimensions)
+  const held = (activeCount ?? on) === 0 ? 'No filter is set' : null
+  const sortField: FilterDimension | null = sort
+    ? { key: '__sort', label: sort.label ?? 'Sort', kind: 'listbox', options: sort.options, value: sort.value, onChange: sort.onChange }
+    : null
+  return (
+    <>
+      <FilterChipsRow dimensions={dimensions} sort={sort} onClear={onClear} activeCount={activeCount}
+        renderControl={(d, labelId) => <DimensionControl d={d} labelId={labelId} />} />
+      <span className="nds-fbar-chips-phone">
+        <Button size="sm" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}>
+          <ListFilter size={14} aria-hidden /> {filtersButtonWords(on)}
+        </Button>
+      </span>
+      <Modal open={sheet} onClose={() => setSheet(false)} title="Filters" size="detail"
+        footer={<>{onClear && <Button className="nds-fbar-clear" onClick={onClear} heldReason={held}>Clear</Button>}<span className="grow" /><Button variant="primary" onClick={() => setSheet(false)}>Done</Button></>}>
+        <div className="nds-fbar-sheet-fields">
+          {dimensions.map((d) => <DimensionField key={d.key} d={d} />)}
+          {sortField && <DimensionField d={sortField} />}
+        </div>
+      </Modal>
+    </>
+  )
+}
+
 export function FilterBar(props: FilterBarProps) {
   if (props.layout === 'inline') return <InlineFilterBar {...props} />
+  if (props.layout === 'chips') return <ChipsFilterBar {...props} />
   const { title, dimensions, presets, onClear, activeCount, defaultOpen = true, open, onOpenChange } = props
   return (
     <FilterPanel

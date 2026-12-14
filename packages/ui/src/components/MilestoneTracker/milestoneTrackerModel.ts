@@ -21,6 +21,15 @@ export interface MilestoneStep {
   expected?: string | null
   /** A line more ("2 of 3 cartons"). */
   note?: string | null
+  /** How long the record has been in this step, written by the host ("51 h in this step"; "6 h" in a row). */
+  since?: string | null
+  /**
+   * The step is late: `true` (the word "Late") or the host's words ("Late: 27 h over 24 h"). Drawn in the danger tone
+   * with an icon AND the words, in every layout — never colour alone.
+   */
+  late?: boolean | string | null
+  /** A step that waits on a person here (the FBA person-steps): a "Your turn" tag on the step. */
+  yourTurn?: boolean
 }
 
 export interface PromiseMove {
@@ -61,6 +70,10 @@ export interface MilestoneView {
   isCurrent: boolean
   /** The words under the label (the state with its date, or the estimate). */
   detail: string
+  /** The late words ("Late", or the host's), null when the step is not late. */
+  late: string | null
+  /** The step in one line for a screen reader: "First scan: Now, 51 h, Late: 27 h over 24 h". */
+  line: string
 }
 
 export interface MilestoneWords {
@@ -68,6 +81,10 @@ export interface MilestoneWords {
   doneOn: (date: string) => string
   partlyOn: (date: string) => string
   usually: (date: string) => string
+  /** The word for a late step given as `late: true`. Default "Late". */
+  late?: string
+  /** The tag of a step that waits on a person. Default "Your turn". */
+  yourTurn?: string
 }
 
 /** Each step as it is drawn. */
@@ -83,7 +100,9 @@ export function milestoneViews(steps: readonly MilestoneStep[], words: Milestone
     else if (shown === 'skipped') detail = words.states.skipped
     else if (step.expected) detail = shown === 'current' ? `${words.states.current} · ${words.usually(step.expected)}` : words.usually(step.expected)
     else detail = words.states[shown]
-    return { step, shown, isCurrent, detail }
+    const late = step.late ? (typeof step.late === 'string' ? step.late : words.late ?? 'Late') : null
+    const line = [`${step.label}: ${detail}`, step.yourTurn ? words.yourTurn ?? 'Your turn' : null, step.since || null, late].filter(Boolean).join(', ')
+    return { step, shown, isCurrent, detail, late, line }
   })
 }
 

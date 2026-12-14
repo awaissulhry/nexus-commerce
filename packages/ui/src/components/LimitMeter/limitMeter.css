@@ -170,3 +170,37 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* `size="lg"`: the pack station weight gauge, a 44 px bar, bigger words and a scale of words under the bar. md is
+   unchanged. Outbound visual pass D3, kit viz.css Part B §5. */
+.nds-limit[data-size='lg'] {
+  gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-md);
+}
+.nds-limit[data-size='lg'] .nds-limit-bar {
+  height: 44px;
+  border-radius: var(--nds-radius-md);
+}
+.nds-limit[data-size='lg'] .nds-limit-band,
+.nds-limit[data-size='lg'] .nds-limit-fill {
+  border-radius: var(--nds-radius-md);
+}
+.nds-limit[data-size='lg'] .nds-limit-mark {
+  width: 22px;
+  height: 22px;
+  border-width: 3px;
+}
+.nds-limit[data-size='lg'] .nds-limit-nominal {
+  border-inline-start-width: 2px;
+}
+.nds-limit[data-size='lg'] .nds-limit-value {
+  font-size: var(--nds-font-size-xl);
+  font-weight: var(--nds-font-weight-bold);
+}
+.nds-limit[data-size='lg'] .nds-limit-scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}

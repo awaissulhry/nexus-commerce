@@ -1,7 +1,8 @@
 import type { ComponentType, CSSProperties, ReactNode } from 'react'
 import NextLink from 'next/link'
 import { ChevronRight } from 'lucide-react'
-import { metricDeltaClass, metricKind, metricMinWidth, metricStripClass, type MetricDeltaTone } from './metricStripModel'
+import { metricDeltaClass, metricKind, metricMinWidth, metricStripClass, metricTrendShown, type MetricDeltaTone, type MetricTrend } from './metricStripModel'
+import { Sparkline } from './Sparkline'
 
 interface MetricBase {
   label: ReactNode
@@ -31,6 +32,12 @@ interface MetricBase {
    * tile without it renders as before.
    */
   title?: string
+  /**
+   * A small line of the readings behind the number (Outbound visual pass D3, board V00 "MetricStrip trend"): a fluid
+   * `Sparkline` under the number, in the secondary text tone; the delta keeps its own tone. Additive: a tile without it
+   * renders exactly as before. Fewer than two readings draw nothing (a line needs two points).
+   */
+  trend?: MetricTrend
 }
 
 interface MetricFilter {
@@ -94,6 +101,11 @@ export function MetricStrip({ metrics, className, linkAs, minTileWidth, size }: 
               <div className="val">{m.value}</div>
               {m.delta != null && <div className={`dlt ${metricDeltaClass(m.delta)}`}>{m.delta.value}</div>}
               {m.hint != null && <div className="hint">{m.hint}</div>}
+              {metricTrendShown(m.trend) && m.trend && (
+                <span className="nds-metric-trend">
+                  <Sparkline values={m.trend.values} label={m.trend.label} shape={m.trend.shape ?? 'line'} format={m.trend.format} fluid />
+                </span>
+              )}
             </div>
           </>
         )

@@ -14,6 +14,8 @@
  * - The rules (which side passes, below detection, the LOQ, tolerance and deviation) are `limitMeterModel.ts`.
  * - Numbers are written by `format` (the page's language), else `locale` (default en-GB), up to 3 decimals.
  * - Sized by the density (`--nds-density-*`): console size at standard, bigger on the floor tier.
+ * - `size="lg"` (Outbound visual pass D3, the pack station's weight gauge): a 44 px bar, a bigger value and a scale of
+ *   words under the bar (low end · band low · nominal · band high · top end; `scale` replaces them). `md` is unchanged.
  */
 import { createElement, type CSSProperties, type ReactNode } from 'react'
 import { CheckCircle2, CircleHelp, MinusCircle, XCircle } from 'lucide-react'
@@ -57,6 +59,10 @@ export interface LimitMeterProps {
   plus?: number | null
   /** `bar` (default): the drawing and the words; `cell`: one compact line for a grid or a list cell. */
   variant?: 'bar' | 'cell'
+  /** `md` (default, unchanged) | `lg`: the floor gauge — a 44 px bar with a scale of words under it (bar variant only). */
+  size?: 'md' | 'lg'
+  /** The `lg` scale's words, left to right, spread evenly ("0.82 kg", "×0.75 · 1.65", "2.20", …). Default `limitScaleWords`. */
+  scale?: readonly string[]
   /** Where the bar's scale ends (default: a round number past the largest value drawn). */
   max?: number
   /** Writes a number in the page's language. */
@@ -152,6 +158,22 @@ export function limitMeterView(props: LimitMeterProps): LimitMeterView {
   }
 }
 
+/**
+ * The `lg` scale's default words: against a tolerance the bar's low end, the band's low edge, the nominal, the band's
+ * high edge and the bar's top end; against a limit 0, the limit and the top end. The ends carry the unit. PURE.
+ */
+export function limitScaleWords(props: LimitMeterProps): string[] {
+  const fmt = props.format ?? numberFormat(props.locale)
+  const ends = (list: number[]) => list.map((n, i) => (i === 0 || i === list.length - 1 ? withUnit(fmt(n), props.unit) : fmt(n)))
+  if (typeof props.nominal === 'number' && Number.isFinite(props.nominal)) {
+    const r = toleranceResult({ value: props.value, nominal: props.nominal, tolerance: props.tolerance, minus: props.minus, plus: props.plus })
+    const { min, max } = toleranceScale(r, props.nominal, props.value)
+    return ends([min, r.low, props.nominal, r.high, max])
+  }
+  const top = props.max ?? scaleMax(props.value, props.limit, props.loq)
+  return ends(typeof props.limit === 'number' && Number.isFinite(props.limit) ? [0, props.limit, top] : [0, top])
+}
+
 const at = (name: string, percent: number) => ({ [name]: `${percent.toFixed(2)}%` }) as CSSProperties
 
 function Bar(props: LimitMeterProps & { view: LimitMeterView }) {
@@ -201,9 +223,14 @@ export function LimitMeter(props: LimitMeterProps) {
     )
   }
   return (
-    <div id={props.id} className={cls} data-variant="bar" data-tone={view.tone} data-verdict={view.verdict}>
+    <div id={props.id} className={cls} data-variant="bar" data-size={props.size === 'lg' ? 'lg' : undefined} data-tone={view.tone} data-verdict={view.verdict}>
       {props.label ? <span className="nds-limit-name">{props.label}</span> : null}
       <Bar {...props} view={view} />
+      {props.size === 'lg' ? (
+        <span className="nds-limit-scale" aria-hidden>
+          {(props.scale ?? limitScaleWords(props)).map((w, i) => <span key={i}>{w}</span>)}
+        </span>
+      ) : null}
       <span className="nds-limit-words">
         {view.valueText ? <span className="nds-limit-value">{view.valueText}</span> : null}
         {view.targetText ? <span className="nds-limit-target">{view.targetText}</span> : null}

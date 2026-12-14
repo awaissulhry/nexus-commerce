@@ -19,6 +19,14 @@ export interface DueCellLabels {
   doneOn: (date: string) => string
   /** No date, nothing required. */
   none: string
+  /** `variant="bar"`, late under a day: "21h late". */
+  lateHours: (hours: number) => string
+  /** `variant="bar"`, late a day or more: "4d late". */
+  lateDays: (days: number) => string
+  /** `variant="bar"`, due later today: "Today, 3h left". */
+  todayLeft: (hours: number) => string
+  /** `variant="bar"`, due tomorrow: "Tomorrow, 21h". */
+  tomorrowIn: (hours: number) => string
 }
 
 export const DUE_CELL_LABELS: DueCellLabels = {
@@ -30,4 +38,8 @@ export const DUE_CELL_LABELS: DueCellLabels = {
   done: 'Done',
   doneOn: (date) => `Done ${date}`,
   none: '—',
+  lateHours: (hours) => `${hours}h late`,
+  lateDays: (days) => `${days}d late`,
+  todayLeft: (hours) => `Today, ${hours}h left`,
+  tomorrowIn: (hours) => `Tomorrow, ${hours}h`,
 }

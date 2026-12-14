@@ -9,6 +9,7 @@ export {
   LimitMeterCellRenderer,
   ToleranceCell,
   limitMeterView,
+  limitScaleWords,
   type LimitMeterCellRendererParams,
   type LimitMeterProps,
   type LimitMeterView,
