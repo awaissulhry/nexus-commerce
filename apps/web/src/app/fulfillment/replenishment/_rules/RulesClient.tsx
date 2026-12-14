@@ -3,11 +3,11 @@
 /**
  * ISR v2 RE-6 — Replenishment › Rules (boards R14 Automation, R14b states, R15 Auto-PO, R15P phone, R17 Reorder settings).
  *
- *   /fulfillment/replenishment/rules?tab=automation|auto-po|reorder   (parseRulesTab; anything else → Reorder settings)
+ *   /fulfillment/replenishment/rules?tab=automation|auto-po|reorder   (parseRulesTab; none or anything else → Automation)
  *
  *   Header   "Rules" · "Automation rules, automatic draft POs and per-SKU reorder settings" · LiveNote (updated,
  *            refresh) · the tab's buttons (Automation: Run now + New rule; Auto-PO: Dry run now; Reorder: none)
- *   Tabs     Automation <rules> · Auto-PO · Reorder settings <stored settings>
+ *   Tabs     Automation <rules> · Auto-PO · Reorder settings <SKUs listed there>
  *
  * The rule list and the stored reorder settings are read here (their counts sit on the tabs). Each tab draws its own
  * states (R14b): loading, empty, read failed ≠ empty (Try again), refresh failed, 409, no permission. Writes need the
@@ -32,7 +32,7 @@ import { AutomationTab } from './AutomationTab'
 import { AutoPoTab } from './AutoPoTab'
 import { ReorderTab } from './ReorderTab'
 import type { AutoRule } from './automationModel'
-import type { StoredRule } from './reorderModel'
+import type { ReorderSource, StoredRule } from './reorderModel'
 import s from './rules.module.css'
 import { RULES_API, RULES_PATH, RUN_HELD, type RulesContext, type RulesHead, type StoredRulesRead } from './rulesShared'
 
@@ -99,10 +99,14 @@ function RulesPage() {
 
   const rules = usePolledList<{ rules: AutoRule[] }>({ url: on ? `${RULES_API}/automation/rules?domain=replenishment` : null, intervalMs: 60_000 })
   const stored = useStoredRules(on)
+  // One suggestions read for the Reorder list, its tab count (the same rows) and Auto-PO's SKUs due.
+  const suggestions = usePolledList<{ suggestions: ReorderSource[] }>({ url: on ? RULES_API : null, intervalMs: 120_000 })
+  const skuCount = Array.isArray(suggestions.data?.suggestions) && stored.data ? suggestions.data!.suggestions.length : null
   const ruleList = Array.isArray(rules.data?.rules) ? rules.data!.rules : null
 
   const go = useCallback((next: string) => {
-    router.replace(`${RULES_PATH}?tab=${parseRulesTab(next)}`, { scroll: false })
+    const t = parseRulesTab(next)
+    router.replace(t === 'automation' ? RULES_PATH : `${RULES_PATH}?tab=${t}`, { scroll: false })
   }, [router])
 
   const heldReason = canRun ? null : RUN_HELD
@@ -116,7 +120,7 @@ function RulesPage() {
     const tabs = TAB_ORDER.map(id => ({
       id,
       label: TAB_WORDS[id],
-      count: id === 'automation' ? ruleList?.length ?? null : id === 'reorder' ? stored.data?.size ?? null : undefined,
+      count: id === 'automation' ? ruleList?.length ?? null : id === 'reorder' ? skuCount : undefined,
     }))
     return (
       <ReplFrame kind="page" title={TITLE} subtitle={narrow ? undefined : SUBTITLE} actions={actions}>
@@ -127,7 +131,7 @@ function RulesPage() {
         </div>
       </ReplFrame>
     )
-  }, [narrow, po.connected, ruleList, stored.data, tab, go])
+  }, [narrow, po.connected, ruleList, skuCount, tab, go])
 
   if (authed && !canView) {
     return (
@@ -141,6 +145,6 @@ function RulesPage() {
 
   const ctx: RulesContext = { tab, narrow, canRun, heldReason, frame }
   if (tab === 'automation') return <AutomationTab ctx={ctx} read={rules} list={ruleList} />
-  if (tab === 'auto-po') return <AutoPoTab ctx={ctx} enabled={on} />
-  return <ReorderTab ctx={ctx} enabled={on} stored={stored} />
+  if (tab === 'auto-po') return <AutoPoTab ctx={ctx} enabled={on} suggestions={suggestions} />
+  return <ReorderTab ctx={ctx} enabled={on} stored={stored} read={suggestions} />
 }
