@@ -244,6 +244,33 @@ span.nds-stagebar-chip {
     margin-left: auto;
   }
 }
+/* Share `phone="scroll"` (the phone's Due bar, board O02ShipQueuePhone): the chips stay one row that scrolls sideways. */
+@container nds-stagebar (max-width: 480px) {
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-chips {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-chips > li {
+    flex: none;
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-chip .nds-stagebar-label {
+    overflow: visible;
+  }
+}
+/* Share `headOnly` (the phone's one-line Today): the summary cuts with "…" (its full words in its title). */
+.nds-stagebar[data-variant='share'] > .nds-stagebar-head:only-child {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.nds-stagebar[data-variant='share'] > .nds-stagebar-head:only-child .nds-stagebar-sum {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
 
 /* Flow: equal nodes joined by chevrons; branch nodes after a divider; an optional bracket row under some nodes. */
 .nds-stagebar[data-variant='flow'] {
@@ -256,7 +283,8 @@ span.nds-stagebar-chip {
   display: grid;
   flex: 1 1 0;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* A node is never narrower than its words ("2 orders · 2 parcels" stays whole, lead 12-14); the rest share the room. */
+  grid-auto-columns: minmax(min-content, 1fr);
   column-gap: var(--nds-space-16);
   row-gap: 0;
   min-width: 0;
@@ -441,6 +469,19 @@ button.nds-stagebar-node:hover {
   display: none;
 }
 
+/* A narrow desktop (under 1100 px of its own width): equal nodes again, and a node's second line wraps to two lines
+   instead of cutting, so the strip stays one row. */
+@container nds-stagebar (max-width: 1100px) {
+  .nds-stagebar-flow {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .nds-stagebar-node-sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
 /* Below 640 px of its own width (P4): a 2-column grid of nodes, order kept, no chevrons, no bracket row. */
 @container nds-stagebar (max-width: 640px) {
   .nds-stagebar-flow {

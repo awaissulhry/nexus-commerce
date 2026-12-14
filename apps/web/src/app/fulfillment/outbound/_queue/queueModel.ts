@@ -16,7 +16,7 @@
  */
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
 import { URGENCY_DEFS, urgencyOfRow } from '../_lib/statusWords'
-import { whenInSentence } from '../_lib/whenWords'
+import { clockWords, dayWords, whenInSentence, whenWords } from '../_lib/whenWords'
 import { channelWords } from '../_lib/outboundWords'
 import type { OrderList } from '../_lib/orderList'
 import type { FulfilmentInput } from '../_lib/outboundWords'
@@ -522,3 +522,37 @@ export function queueKeyHints(hints: ReadonlyArray<{ keyLabel: string; label: st
   return out
 }
 
+
+// ── Visual pass cells (P1 §3.1) ──
+
+/** The hold's kind on its Pill (board O02 On hold): Rule / Address / Stock / Manual; the full reason rides in its tooltip. */
+export type HoldKind = 'Rule' | 'Address' | 'Stock' | 'Manual'
+export function holdKindOf(reason: string | null | undefined): HoldKind {
+  const r = (reason ?? '').toLowerCase()
+  if (r.startsWith('auto-held by rule')) return 'Rule'
+  if (r.includes('address')) return 'Address'
+  if (r.includes('stock')) return 'Stock'
+  return 'Manual'
+}
+
+/** How many short lines a Stock cell draws (then "+n"; the full list rides in the cell's title). */
+export const STOCK_LINES_SHOWN = 2
+
+/**
+ * Ship by past tomorrow (no bar, board O02): "Tomorrow 18:00", "Sat 12 Dec"; none → "No ship-by date". Overdue and today
+ * draw the DueCell bar instead.
+ */
+export function shipByPlainWords(iso: string | null, now: number, timeZone?: string): string {
+  if (!iso || Number.isNaN(new Date(iso).getTime())) return 'No ship-by date'
+  const when = whenWords(iso, { now, timeZone })
+  const day = dayWords(iso, { now, timeZone })
+  const tomorrow = dayWords(now + 86_400_000, { now, timeZone })
+  if (day === tomorrow) return `Tomorrow ${clockWords(iso, { timeZone })}`
+  if (when.startsWith('Today ')) return when
+  return day
+}
+
+/** The ship-by cell draws the DueCell bar for an overdue or due-today order (API urgency). */
+export function shipByHasBar(urgency: string): boolean {
+  return urgency === 'OVERDUE' || urgency === 'TODAY'
+}

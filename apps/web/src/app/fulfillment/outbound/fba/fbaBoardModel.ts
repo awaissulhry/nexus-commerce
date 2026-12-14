@@ -11,6 +11,7 @@
 import {
   FBA_JOB_STATUSES, FBA_PERSON_STATUSES, type FbaPlanStatus, type FbaPlanView, type FbaShipmentView,
 } from '@nexus/shared/fba-send'
+import { FBA_LANES, FBA_PHASES, FBA_PHASE_SLA, fbaHomeLane, fbaPhaseOf, fbaPlanCard, fbaStepSince, type FbaLane } from '@nexus/shared/fba-plan-card'
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 import type { StageTone } from '@/design-system/charts/stage-bar'
 
@@ -28,8 +29,9 @@ const msOf = (iso: string | null | undefined): number | null => {
 
 /* ── lanes ────────────────────────────────────────────────────────────────────────────────────── */
 
-export const LANES = ['needs', 'working', 'way', 'receiving', 'done'] as const
-export type Lane = (typeof LANES)[number]
+// The lane, phase and SLA rules are the API's (`@nexus/shared/fba-plan-card`, the list's `card`): one source.
+export const LANES = FBA_LANES
+export type Lane = FbaLane
 export const isLane = (v: unknown): v is Lane => (LANES as readonly unknown[]).includes(v)
 
 /** Lane words: the board's column heads, the StageBar chips (wide and phone) and their tones. */
@@ -43,20 +45,11 @@ export const LANE_COPY: Record<Lane, { head: string; chip: string; phone: string
 
 /** Days the Done lane looks back. */
 export const DONE_DAYS = 30
-/** Phase SLAs (spec §A3): amber / red, in ms. */
-export const FBA_PHASE_SLA = {
-  draft: { warn: 3 * DAY, late: 7 * DAY },
-  amazonPlans: { warn: 30 * 60_000, late: 2 * HOUR },
-  pick: { warn: 24 * HOUR, late: 4 * HOUR },
-  hold: { warn: 7 * DAY, late: 2 * DAY },
-  shipped: { warn: 7 * DAY, late: 14 * DAY },
-  receiving: { warn: 10 * DAY, late: 25 * DAY },
-} as const
+/** Phase SLAs (spec §A3), from the shared card rules. */
+export { FBA_PHASE_SLA }
 
 const PERSON = new Set<string>(FBA_PERSON_STATUSES)
 const JOB = new Set<string>(FBA_JOB_STATUSES)
-const AMAZON_ERROR = new Set(['ERROR'])
-const AMAZON_CANCELLED = new Set(['CANCELLED', 'DELETED'])
 
 /** When the plan last moved to where it is: the newest step time, else the plan's own times. */
 function movedAt(plan: FbaPlanView): number | null {
@@ -85,63 +78,34 @@ export interface PlanFlags {
 }
 
 export function planFlags(plan: FbaPlanView, now: number): PlanFlags {
+  // The yes/no flags are the shared card's; the times left are for the words ("Hold ends in 4 d").
+  const f = fbaPlanCard(plan, now).flags
   const open = plan.status !== 'CLOSED' && plan.status !== 'CANCELLED'
   const hold = msOf(plan.holdEndsAt)
-  const holdEndsInMs = open && hold !== null ? hold - now : null
   const exp = plan.status === 'WAITING_FOR_CHOICE' ? msOf(plan.options?.expiresAt) : null
-  const optionsEndInMs = exp === null ? null : exp - now
   return {
-    amazonAhead: open && !!plan.amazonAhead,
-    holdEndsInMs,
-    holdEnding: holdEndsInMs !== null && holdEndsInMs <= FBA_PHASE_SLA.hold.warn,
-    holdEnded: holdEndsInMs !== null && holdEndsInMs <= 0,
-    optionsEndInMs,
-    optionsEnding: optionsEndInMs !== null && optionsEndInMs <= FBA_PHASE_SLA.pick.warn,
-    amazonError: open ? plan.shipments.find((s) => AMAZON_ERROR.has((s.amazonStatus ?? '').toUpperCase())) ?? null : null,
+    amazonAhead: f.amazonAhead,
+    holdEndsInMs: open && hold !== null ? hold - now : null,
+    holdEnding: f.holdEnding,
+    holdEnded: f.holdEnded,
+    optionsEndInMs: exp === null ? null : exp - now,
+    optionsEnding: f.optionsEnding,
+    amazonError: f.amazonError ? plan.shipments.find((s) => (s.amazonStatus ?? '').toUpperCase() === 'ERROR') ?? null : null,
   }
 }
 
-/** The plan's lane: a person's status or any flag → Needs you; else where Amazon / the job has it. */
+/** The plan's lane (the shared card rule): a person's status or any flag → Needs you; else where Amazon / the job has it. */
 export function laneOf(plan: FbaPlanView, now: number): Lane {
-  const f = planFlags(plan, now)
-  if (PERSON.has(plan.status) || f.amazonAhead || f.holdEnding || f.optionsEnding || f.amazonError) return 'needs'
-  if (JOB.has(plan.status)) return 'working'
-  if (plan.status === 'SHIPPED') return 'way'
-  if (plan.status === 'AT_AMAZON') return 'receiving'
-  return 'done'
-}
-
-/** The lane a flagged plan would sit in without its flag (the ghost chip "also: Receiving"). */
-function homeLane(plan: FbaPlanView): Lane {
-  if (PERSON.has(plan.status)) return 'needs'
-  if (JOB.has(plan.status)) return 'working'
-  if (plan.status === 'SHIPPED') return 'way'
-  if (plan.status === 'AT_AMAZON') return 'receiving'
-  return 'done'
+  return fbaPlanCard(plan, now).lane
 }
 
 /* ── the lifecycle rail (seven phases) ────────────────────────────────────────────────────────── */
 
-export const PHASES = ['Draft', 'Amazon plans', 'Your pick', 'Pack & label', 'Shipped', 'Receiving', 'Closed'] as const
+export const PHASES = FBA_PHASES
 const PERSON_PHASE = new Set([0, 2, 3])
 
-/** Which phase (0–6) a plan is in. A FAILED / CANCELLED plan sits where it stopped. */
-export function phaseOf(plan: FbaPlanView): number {
-  switch (plan.status) {
-    case 'DRAFT': return 0
-    case 'WAITING_FOR_CHOICE': return 2
-    case 'CONFIRMING': case 'LABELS': case 'READY_TO_SHIP': return 3
-    case 'SHIPPED': return 4
-    case 'AT_AMAZON': return 5
-    case 'CLOSED': return 6
-    case 'FAILED': case 'HELD': case 'CANCELLING':
-      return plan.step === 'CONFIRM' || plan.step === 'LABELS' || plan.step === 'TRACKING' || plan.confirmedAt ? 3 : 1
-    case 'CANCELLED':
-      if (plan.confirmedAt) return 3
-      return plan.steps.length > 0 ? 1 : 0
-    default: return 1
-  }
-}
+/** Which phase (0–6) a plan is in (shared). A FAILED / CANCELLED plan sits where it stopped. */
+export const phaseOf = (plan: FbaPlanView): number => fbaPhaseOf(plan)
 
 /** "1 min" · "18 h" · "2 d". */
 export function ageWords(ms: number): string {
@@ -166,39 +130,8 @@ export function shortDay(ms: number, now: number, timeZone?: string): string {
   return f(ms, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-/** When the plan entered its current phase. */
-function phaseSince(plan: FbaPlanView): number | null {
-  const steps = plan.steps
-  const first = (pred: (s: (typeof steps)[number]) => boolean) => {
-    let at: number | null = null
-    for (const s of steps) if (pred(s)) { const t = msOf(s.startedAt); if (t !== null && (at === null || t < at)) at = t }
-    return at
-  }
-  const lastFinished = (pred: (s: (typeof steps)[number]) => boolean) => {
-    let at: number | null = null
-    for (const s of steps) if (pred(s)) { const t = msOf(s.finishedAt); if (t !== null && (at === null || t > at)) at = t }
-    return at
-  }
-  const shipped = plan.shipments.map((s) => msOf(s.shippedAt)).filter((t): t is number => t !== null)
-  switch (plan.status) {
-    case 'DRAFT': return msOf(plan.createdAt)
-    case 'WAITING_FOR_CHOICE': return lastFinished((s) => s.step === 'QUOTE' || s.step === 'PLACE') ?? movedAt(plan)
-    case 'READY_TO_SHIP': return lastFinished((s) => s.step === 'LABELS') ?? msOf(plan.confirmedAt) ?? movedAt(plan)
-    case 'SHIPPED': return shipped.length ? Math.min(...shipped) : movedAt(plan)
-    case 'AT_AMAZON': {
-      const at = plan.shipments.map((s) => (/RECEIV|CHECKED/i.test(s.amazonStatus ?? '') ? msOf(s.amazonStatusAt) : null)).filter((t): t is number => t !== null)
-      return at.length ? Math.min(...at) : movedAt(plan)
-    }
-    case 'FAILED': case 'HELD': {
-      const failed = steps.filter((s) => s.result === 'FAILED' || s.result === 'IN_PROGRESS' || s.result === null)
-      const t = failed.map((s) => msOf(s.finishedAt) ?? msOf(s.startedAt)).filter((x): x is number => x !== null)
-      return t.length ? Math.max(...t) : movedAt(plan)
-    }
-    default:
-      if (JOB.has(plan.status)) return first((s) => s.finishedAt === null) ?? movedAt(plan)
-      return movedAt(plan)
-  }
-}
+/** When the plan entered its current phase (shared). */
+export const phaseSince = (plan: FbaPlanView): number | null => fbaStepSince(plan)
 
 export interface RailOptions { now: number; timeZone?: string }
 
@@ -350,7 +283,7 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
     searchText: [name, ...plan.lines.map((l) => l.sku), ...plan.lines.map((l) => l.msku ?? ''), ...plan.shipments.map((s) => s.shipmentConfirmationId)].join(' ').toLowerCase(),
   }
   const open: CardAction = { id: 'open', label: 'Open', primary: false }
-  const home = homeLane(plan)
+  const home = fbaHomeLane(plan.status)
   if (lane === 'needs' && home !== 'needs') card.alsoIn = home
 
   if (lane === 'needs') {
@@ -459,7 +392,7 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
   const at = doneAt(plan)
   const r = plan.receiving
   if (plan.status === 'CANCELLED') {
-    const byAmazon = plan.shipments.length > 0 && plan.shipments.every((s) => AMAZON_CANCELLED.has((s.amazonStatus ?? s.status ?? '').toUpperCase())) && !plan.cancelledAt
+    const byAmazon = fbaPlanCard(plan, now).cancelledBy === 'amazon'
     card.closedLine = at !== null ? `Cancelled ${shortDay(at, now, opts.timeZone)}` : 'Cancelled'
     card.outcome = byAmazon
       ? { tone: 'neutral', pill: 'Cancelled by Amazon', words: `Amazon cancelled every shipment.${plan.units ? ` The hold on ${plural(plan.units, 'unit')} was released.` : ''}` }
@@ -476,18 +409,8 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
   return card
 }
 
-/* ── what the list does not carry ── */
-
-/**
- * The plan list (GET /fba/inbound/plans) carries no costs, hold end, Amazon-ahead or receiving: only the plan read does.
- * The board reads the plans whose card needs them (a placement to pick, a hold, Amazon ahead, receiving, a close) one by
- * one, at most READ_CAP of them, so the flags that move a card to Needs you are there.
- */
-const READ_FOR_CARD = new Set(['WAITING_FOR_CHOICE', 'READY_TO_SHIP', 'SHIPPED', 'AT_AMAZON', 'CLOSED'])
-export const READ_CAP = 60
-export function plansToRead(plans: readonly FbaPlanView[]): string[] {
-  return plans.filter((p) => READ_FOR_CARD.has(p.status)).map((p) => p.id).slice(0, READ_CAP)
-}
+/** Amazon's Reconcile page (Seller Central, read-only link; Nexus files no case). */
+export const RECONCILE_HREF = 'https://sellercentral.amazon.it/fba/inbound-shipment/reconcile'
 
 /* ── the board ────────────────────────────────────────────────────────────────────────────────── */
 

@@ -9,7 +9,8 @@
  *   On hold             the order's shipment is held (release it to ship)
  *   Snoozed             put aside until a time; it comes back by itself
  *
- *   Above the grid (scrolls away)  the carrier onboarding banner, the tabs, the ship-by tiles (filters), the filter bar
+ *   Above the grid (scrolls away)  the carrier onboarding banner, the tabs, the Due bar (its chips filter by ship-by)
+ *                                  beside the Today bar (GET /outbound/today; QueueBars, visual pass P1 §3.1)
  *   Grid (GridCard dock, fill)     one API page at a time; real multi-select; ticking the whole page offers "Select all
  *                                  N matching" (O02d: the bulk then reads every matching order, 200 a page, and acts in
  *                                  calls of 200); the bulk bar (O04): Create n shipments · Hold (held: it works through
@@ -19,11 +20,12 @@
  *                                  tab but On hold also offers Ship what we have, O03); a row (or Enter) opens the
  *                                  order. A create that left orders without a shipment opens the bulk result (the API's
  *                                  reasons, "Retry n failed" for only those).
- *   Empty / error (O05)            "Nothing to ship — all caught up" (+ "Show waiting for stock (n)"), "No orders match"
+ *   Empty / error (O05)            the earned "All ready orders out · n shipped today" when parcels left today, else
+ *                                  "Nothing to ship — all caught up" (+ "Show waiting for stock (n)"), "No orders match"
  *                                  + Clear filters, the skeleton, the read error + Try again, the refresh-error banner
  *   Footer                         the pager, and ONE info icon with the keys
  *   Phone (≤ 760 px)               board O02ShipQueuePhone: the scan box in the page, the banners, scrolling tabs, the
- *                                  tiles 2 a row, then the DS card list (QueueCards) instead of the grid — search,
+ *                                  Due bar (chips scroll sideways) and a one-line Today, then the DS card list (QueueCards) instead of the grid — search,
  *                                  "Filters (n)", Select → ticks → Create n shipments / Release / Snooze… / Clear; each
  *                                  card's own buttons are the grid's Action cell; the pager only past one page; no keys
  *
@@ -39,7 +41,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, BellOff, BellRing, Download, Inbox, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, Menu, MetricStrip, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, Menu, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridPager, GridSearchSlot, GridSheetFooter, GridSelectionActions, GridViewsMenu, NexusGrid,
   SelectAllMatching, SelectionLabel, csvFileName, downloadCsv, gridSelection, pickGridState, toCsv, useGridShortcuts, useGridState,
@@ -66,9 +68,9 @@ import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
 import { outboundHref } from '../_lib/outboundRoutes'
 import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
-  type ShipQueueParams, type ShipQueueSort, type ShipQueueTab,
+  type ShipQueueParams, type ShipQueueSort, type ShipQueueTab, type Urgency,
 } from '../_lib/outboundParams'
-import { actionWidthToSet, partShipShown, rateWidthToSet, shipQueueColumns, type RowVerbs } from './queueColumns'
+import { actionWidthToSet, partShipShown, rateWidthToSet, shipQueueColumns, stockWidthToSet, type RowVerbs } from './queueColumns'
 import {
   CHANNEL_LABEL, HOLD_HELD_REASON, SHIP_QUEUE_CSV_COLUMNS, SNOOZE_CHOICES, TAB_DEFS, URGENCY_DEFS, carrierBanner, createResultWords, partShipConfirm, partShipResultWords,
   queueOrderList, shipQueueApiQuery, skipWords, snoozeUntil, tabActions, tabCount, tabDef, toggleUrgency, urgencyCount, verbResultWords,
@@ -77,6 +79,9 @@ import {
 } from './queueModel'
 import { PartShipButton } from './PartShipButton'
 import { QueueCards } from './QueueCards'
+import { EndState } from '@/design-system/components/EndState'
+import { QueueBars, type TodayRead } from './QueueBars'
+import { earnedAllClear, todayFrom } from './queueBarsModel'
 import {
   BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery, oneRun,
   rateColumnShown, refreshErrorWords, retryOrders, uniqueOrders, verbFailedWords, waitingOffer, type BulkVerbWords, type CreateTally, type ResultKind,
@@ -213,7 +218,21 @@ function ShipQueue() {
   }, [])
   useEffect(() => { void load() }, [readKey, load])
   useEffect(() => () => abort.current?.abort(), [])
-  useInvalidationChannel(['shipment.created', 'shipment.updated', 'shipment.deleted', 'order.shipped'], () => { void load() })
+  useInvalidationChannel(['shipment.created', 'shipment.updated', 'shipment.deleted', 'order.shipped'], () => { void load(); void loadToday() })
+
+  // ── Today (GET /outbound/today): the Today bar and the earned all-clear; read with the queue, kept when a re-read fails ──
+  const [today, setToday] = useState<TodayRead>({ kind: 'loading' })
+  const loadToday = useCallback(async () => {
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/fulfillment/outbound/today`, { cache: 'no-store' })
+      const t = res.ok ? todayFrom(await res.json()) : null
+      setToday((prev) => (t ? { kind: 'ok', today: t } : prev.kind === 'ok' ? prev : { kind: 'failed' }))
+    } catch {
+      setToday((prev) => (prev.kind === 'ok' ? prev : { kind: 'failed' }))
+    }
+  }, [])
+  useEffect(() => { void loadToday() }, [readKey, loadToday])
+  const refresh = useCallback(() => { void load(); void loadToday() }, [load, loadToday])
 
   const current = list && list.key === readKey ? list : null
   const answer = current?.data ?? null
@@ -221,6 +240,9 @@ function ShipQueue() {
   // The order popup's J / K walk this page of the tab, in the order shown.
   usePublishOrderList(useMemo(() => (answer ? queueOrderList(answer) : null), [answer]))
   const failed = !!current?.error && !answer
+  // The Due bar keeps the tab's last counts while a filter re-reads (its counts do not change with the filters), so its
+  // chips stay on screen and a chip pressed by the keyboard keeps the focus.
+  const barsAnswer = answer ?? (list?.data && list.data.tab === state.tab ? list.data : null)
 
   // ── Carriers: the onboarding banner when none is connected ──
   const [carrierConnected, setCarrierConnected] = useState<boolean | null>(null)
@@ -354,6 +376,9 @@ function ShipQueue() {
     const rate = api.getColumn('rate')
     const rateNext = rate && rate.isVisible() ? rateWidthToSet(tabRef.current, rate.getActualWidth()) : null
     if (rateNext !== null) widths.push({ colId: 'rate', width: rateNext })
+    const stock = api.getColumn('stock')
+    const stockNext = stock && stock.isVisible() ? stockWidthToSet(tabRef.current, stock.getActualWidth()) : null
+    if (stockNext !== null) widths.push({ colId: 'stock', width: stockNext })
     const col = api.getColumn('action')
     const next = col && col.isVisible() ? actionWidthToSet(tabRef.current, col.getActualWidth(), shortRef.current) : null
     if (next !== null) widths.push({ colId: 'action', width: next })
@@ -756,14 +781,8 @@ function ShipQueue() {
   // ── Tabs, tiles, filters ──
   const setTab = useCallback((id: string) => setState((q) => ({ ...q, tab: id as ShipQueueTab, page: 1 })), [setState])
   const tabs = useMemo(() => TAB_DEFS.map((t) => ({ id: t.id, label: t.label, count: tabCount(answer, t.id) })), [answer])
-  const metrics = useMemo<Metric[]>(() => URGENCY_DEFS.map((d) => ({
-    label: d.label,
-    value: urgencyCount(answer, d.id) ?? '—',
-    onClick: () => setState((q) => toggleUrgency(q, d.id)),
-    active: state.urgency.includes(d.id),
-    title: state.urgency.includes(d.id) ? `Stop filtering by ${d.label.toLowerCase()}` : `Show only ${d.label.toLowerCase()} orders`,
-    ...(d.tone === 'danger' ? { accent: 'var(--nds-danger)' } : d.tone === 'warning' ? { accent: 'var(--nds-warning)' } : {}),
-  })), [answer, state.urgency, setState])
+  // The Due bar's chips are the Due filter (a press adds or drops that part; Esc clears it).
+  const onDue = useCallback((u: Urgency | null) => setState((q) => (u ? toggleUrgency(q, u) : { ...q, urgency: [], page: 1 })), [setState])
   const channelOptions = useMemo(() => {
     const seen = new Set([...KNOWN_CHANNELS, ...Object.keys(answer?.counts.byChannel ?? {}), ...state.channel])
     return [...seen].map((c) => ({ value: c, label: CHANNEL_LABEL[c] ?? c, count: answer?.counts.byChannel[c] || undefined }))
@@ -796,6 +815,27 @@ function ShipQueue() {
   ), [clearAll])
   const emptyTab = !!answer && rows.length === 0 && !filtered
   const offerWaiting = waitingOffer(state.tab, filtered, answer)
+  // Board O05: an empty Ready tab after parcels left today earns the all-clear; with none shipped the plain empty state.
+  const earned = answer ? earnedAllClear(state.tab, rows.length, filtered, today.kind === 'ok' ? today.today : null) : null
+  const emptyTabState = earned !== null ? (
+    <EndState
+      title={`All ready orders out · ${earned} shipped today`}
+      body="Nothing is ready to ship. Shipped today counts parcels since 00:00 Rome time."
+      headingLevel={2}
+      focusOnMount={false}
+      actions={[
+        ...(offerWaiting ? [{ label: offerWaiting, onClick: () => setTab('waiting') }] : []),
+        { label: 'Open End of day', onClick: () => router.push(outboundHref('endOfDay')) },
+      ]}
+    />
+  ) : (
+    <EmptyState
+      icon={<Inbox size={20} aria-hidden />}
+      title={tabDef(state.tab).empty}
+      description={tabDef(state.tab).emptyHint}
+      action={offerWaiting ? <Button size="sm" onClick={() => setTab('waiting')}>{offerWaiting}</Button> : undefined}
+    />
+  )
 
   // ── Bulk bar ──
   const held = !canManage ? MANAGE : checking ? CHECKING : running || busy.size > 0 ? WORKING : undefined
@@ -932,20 +972,18 @@ function ShipQueue() {
     )
     const cardState = failed ? readFailed : !answer || rows.length > 0 ? null : filtered ? (
       <EmptyState title="No orders match" description="Clear a filter or the search to see more." action={<Button onClick={clearAll}>Clear filters</Button>} />
-    ) : (
-      <EmptyState icon={<Inbox size={20} aria-hidden />} title={tabDef(state.tab).empty} description={tabDef(state.tab).emptyHint} />
-    )
+    ) : emptyTabState
     return (
       <OutboundFrame
         kind="sheet"
         title="Ship queue"
-        actions={<Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
+        actions={<Button size="sm" onClick={refresh} heldReason={reading ? 'Reading…' : undefined}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
       >
         <div ref={hostRef} className={s.phone}>
           <ScanBox scope={scanScope} />
           {banners}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch />
-          <MetricStrip metrics={metrics} minTileWidth={120} />
+          <QueueBars phone tab={state.tab} answer={barsAnswer} failed={failed} urgency={state.urgency} onUrgency={onDue} today={today} />
           <QueueCards
             rows={failed ? [] : answer ? rows : null}
             verbs={verbsRef.current}
@@ -983,7 +1021,7 @@ function ShipQueue() {
       actions={(
         <>
           <ScanBox scope={scanScope} />
-          <Button size="sm" onClick={() => void load()} heldReason={reading ? 'Reading…' : undefined}>
+          <Button size="sm" onClick={refresh} heldReason={reading ? 'Reading…' : undefined}>
             <RefreshCw size={13} aria-hidden /> Refresh
           </Button>
         </>
@@ -993,7 +1031,7 @@ function ShipQueue() {
         <div className={s.above}>
           {banners}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} />
-          <MetricStrip metrics={metrics} minTileWidth={120} />
+          <QueueBars tab={state.tab} answer={barsAnswer} failed={failed} urgency={state.urgency} onUrgency={onDue} today={today} />
         </div>
 
         <GridCard
@@ -1031,14 +1069,7 @@ function ShipQueue() {
           )}
           footer={failed ? undefined : sheetFooter}
         >
-          {failed ? readFailed : emptyTab ? (
-            <EmptyState
-              icon={<Inbox size={20} aria-hidden />}
-              title={tabDef(state.tab).empty}
-              description={tabDef(state.tab).emptyHint}
-              action={offerWaiting ? <Button size="sm" onClick={() => setTab('waiting')}>{offerWaiting}</Button> : undefined}
-            />
-          ) : (
+          {failed ? readFailed : emptyTab ? emptyTabState : (
             // Compact (board O02, lead RULING R1): 40 px two-line rows with the 32 px photo, which reads the density from
             // context (a NexusGrid `density` prop sizes the rows only).
             <GridDensityProvider value="compact">

@@ -47,6 +47,14 @@ async function stubBulkRates(page: Page) {
   return asked
 }
 
+/** Nothing shipped today: an empty Ready tab shows the plain empty state (the earned all-clear is queue-bars.spec.ts). */
+async function noneShippedToday(page: Page) {
+  await page.route(/\/api\/fulfillment\/outbound\/today$/, async (route) => {
+    const body = await (await route.fetch()).json() as { done: Record<string, number> }
+    return route.fulfill({ json: { ...body, done: { ...body.done, shipped: 0 } } })
+  })
+}
+
 // In file order (one worker); not serial, so one failure does not hide the others.
 test.describe('Ship queue · order line @outbound', () => {
   test.beforeAll(() => {
@@ -69,7 +77,7 @@ test.describe('Ship queue · order line @outbound', () => {
     const tabs = page.getByRole('tablist', { name: 'Ship queue' })
     await expect(tabs.getByRole('tab')).toHaveText([/^Ready to ship\s*12$/, /^Waiting for stock\s*4$/, /^On hold\s*2$/, /^Snoozed\s*2$/])
     await expect(tabs.getByRole('tab', { name: /^Ready to ship/ })).toHaveAttribute('aria-selected', 'true')
-    await expect(grid(page).getByRole('columnheader')).toContainText(['Order', 'Buyer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
+    await expect(grid(page).getByRole('columnheader')).toContainText(['Order', 'Customer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
     await tabs.getByRole('tab', { name: /^Waiting for stock/ }).click()
     await expect(page).toHaveURL(/[?&]tab=waiting/)
     await expect(dataRows(page)).toHaveCount(4)
@@ -156,7 +164,7 @@ test.describe('Ship queue · order line @outbound', () => {
   test('Waiting for stock: "Create anyway…" asks first; the Holds link opens a new tab and no popup', async ({ page, context }) => {
     await openTab(page, 'waiting')
     const row = rowOf(page, '402-7710023-9910442')
-    await expect(row.locator('[col-id="stock"]')).toContainText('Short 2')
+    await expect(row.locator('[col-id="stock"]')).toContainText(/\d+ of \d+\s*· /)
     await row.getByRole('button', { name: /Create a shipment for the whole order although 2 units are short/ }).click()
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
     await expect(ask).toContainText('Create a shipment while stock is short?')
@@ -243,7 +251,8 @@ test.describe('Ship queue · order line @outbound', () => {
     if ((await ready.getAttribute('aria-selected')) !== 'true') await page.keyboard.press('Enter')
     await expect(ready).toHaveAttribute('aria-selected', 'true')
     await expect(page).not.toHaveURL(/[?&]tab=waiting/)
-    const overdue = page.getByRole('button', { name: /^Overdue\s*\d+/ })
+    // The Due bar's chip is the Due filter (visual pass): Enter presses it, Enter again drops it.
+    const overdue = page.getByRole('group', { name: 'Due', exact: true }).getByRole('button', { name: /^Overdue: \d+ orders/ })
     await overdue.focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/[?&]urgency=overdue/)
@@ -439,7 +448,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await openTab(page, 'waiting')
     await expect(grid(page).getByRole('columnheader', { name: 'Carrier · rate' })).toHaveCount(0)
     const row = rowOf(page, '402-7710023-9910442')
-    await expect(row.locator('[col-id="stock"]')).toContainText('need 2, have 0')
+    await expect(row.locator('[col-id="stock"]')).toContainText(/0 of 2\s*· MOSS-BOOT-BRN-43/)
     await row.getByRole('button', { name: 'Ship what we have' }).click()
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
     await expect(ask).toContainText('Ship what we have for 402-7710023-9910442?')
@@ -451,6 +460,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
 
   test('O05: empty Ready offers the waiting orders; a failed read says so and Try again reads; a failed refresh keeps the rows', async ({ page, fences }) => {
     fences.allowConsoleError(/503|Failed to load resource/) // the 503s below are this test's own stubs
+    await noneShippedToday(page)
     await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?.*tab=ready/, async (route) => {
       const body = await (await route.fetch()).json() as Record<string, unknown>
       return route.fulfill({ json: { ...body, items: [], total: 0, totalPages: 1 } })
@@ -485,6 +495,7 @@ test.describe('Ship queue · select and bulk @outbound', () => {
     await expect(selected()).toHaveText(/^Snoozed/)
     await page.getByRole('tablist', { name: 'Ship queue' }).getByRole('tab', { name: /^Ready to ship/ }).click()
     await expect(dataRows(page).first()).toBeVisible()
+    await noneShippedToday(page)
     await page.route(/\/api\/fulfillment\/outbound\/pending-orders\?.*tab=ready/, async (route) => {
       const body = await (await route.fetch()).json() as Record<string, unknown>
       return route.fulfill({ json: { ...body, items: [], total: 0, totalPages: 1 } })
@@ -574,7 +585,8 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     await expect(page.getByRole('grid')).toHaveCount(0)
     await expect(cards(page)).toHaveCount(12)
     const card = cardOf(page, '402-8812345-1102231')
-    for (const words of ['Amazon IT', 'FBM', 'Prime', 'GALE Touring Jacket', 'Buyer', 'Stock', 'Value']) await expect(card).toContainText(words)
+    for (const words of ['Amazon IT', 'FBM', 'Prime', 'GALE Touring Jacket', 'Customer', 'Value']) await expect(card).toContainText(words)
+    await expect(card.getByRole('img', { name: 'Stock covers every line' })).toBeVisible()
     await expect(card.getByRole('button', { name: 'Create shipment' })).toBeVisible()
     expect(await tapHeight(page, 'Create shipment')).toBeGreaterThanOrEqual(44)
     await expect(page.getByText(/^\d+ orders · Ship by, soonest first$/)).toBeVisible()
@@ -637,7 +649,7 @@ test.describe('Ship queue · phone 390 @outbound', () => {
     const calls = await stubCreate(page)
     await openPhone(page, 'waiting')
     const card = cardOf(page, '402-7710023-9910442')
-    await expect(card).toContainText('Short 2')
+    await expect(card).toContainText(/\d+ of \d+\s*· /)
     await card.getByRole('button', { name: /Create a shipment for the whole order although 2 units are short/ }).tap()
     const ask = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
     await expect(ask).toContainText('Create a shipment while stock is short?')

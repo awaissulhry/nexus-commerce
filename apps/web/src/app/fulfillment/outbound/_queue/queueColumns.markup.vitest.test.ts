@@ -65,7 +65,7 @@ describe('ship queue cells', () => {
   })
 
   it('columns in board order', () => {
-    expect(shipQueueColumns(verbs()).map((c) => c.headerName)).toEqual(['Order', 'Buyer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
+    expect(shipQueueColumns(verbs()).map((c) => c.headerName)).toEqual(['Order', 'Customer', 'Ship to', 'Items', 'Stock', 'Value', 'Ship by', 'Carrier · rate', 'Action'])
   })
 
   it('Order: the order number links to the popup; tags Amazon IT · FBM · Prime · Business', () => {
@@ -88,14 +88,37 @@ describe('ship queue cells', () => {
     expect(waiting).toContain('href="/fulfillment/stock/reservations"')
     expect(waiting).toContain('target="_blank"')
     expect(waiting).toContain('title="Opens Stock › Holds: which orders hold these units"')
-    expect(text(waiting)).toContain('Short 2')
+    expect(text(waiting)).toContain('0 of 2 · GALE-M')
+    expect(waiting).toContain('role="meter"')
+    expect(waiting).toContain('aria-valuetext="0 of 2"')
     expect(cell('stock', short, verbs({ tab: 'ready' }))).not.toContain('reservations')
   })
 
-  it('Carrier · rate: no shipment → "Create shipment first" with a keyboard tip', () => {
+  it('Stock (visual pass): a check named "Stock covers every line"; a line with no product says Not linked; past two lines "+n"', () => {
+    expect(cell('stock', row())).toContain('aria-label="Stock covers every line"')
+    const unlinked = row({ stockState: 'SHORT', shortUnits: 0, shortLines: [{ sku: 'MOSS-KEY-OLV', productId: null, need: 1, have: 0, reason: 'UNLINKED' }] })
+    expect(text(cell('stock', unlinked))).toBe('Not linked MOSS-KEY-OLV')
+    const three = row({ stockState: 'SHORT', shortUnits: 4, shortLines: ['A', 'B', 'C'].map((sku) => ({ sku, productId: 'p', need: 2, have: 1, reason: 'SHORT' as const })) })
+    expect(text(cell('stock', three))).toBe('1 of 2 · A 1 of 2 · B +1')
+  })
+
+  it('Stock on hold: the hold kind as a Pill, the full reason in its tooltip and name', () => {
+    const out = cell('stock', row({ hold: { shipmentId: 's1', heldAt: null, reason: 'Auto-held by rule "Orders over €500"' } }), verbs({ tab: 'held' }))
+    expect(text(out)).toContain('Rule')
+    expect(out).toContain('aria-label="On hold: Auto-held by rule &quot;Orders over €500&quot;"')
+  })
+
+  it('Ship by (visual pass): the DueCell bar for an overdue order; plain words for later', () => {
+    const late = cell('shipBy', row({ urgency: 'OVERDUE', shipByDate: new Date(Date.now() - 5 * 3_600_000).toISOString() }))
+    expect(late).toContain('data-variant="bar"')
+    expect(text(late)).toMatch(/^[45]h late$/)
+    expect(text(cell('shipBy', row({ urgency: 'UNKNOWN', shipByDate: null })))).toBe('No ship-by date')
+  })
+
+  it('Carrier · rate: no shipment → one dimmed "—", the reason in its title (visual pass)', () => {
     const out = cell('rate', row())
-    expect(out).toContain('tabindex="0"')
-    expect(out).toContain('aria-label="Create shipment first: Coming later: a rate before the shipment exists needs a queue-level rate read."')
+    expect(text(out)).toBe('—')
+    expect(out).toContain('title="Create shipment first. Coming later: a rate before the shipment exists needs a queue-level rate read."')
   })
 
   it('Carrier · rate on hold: reading, the chip, no rate, needs a carrier', () => {

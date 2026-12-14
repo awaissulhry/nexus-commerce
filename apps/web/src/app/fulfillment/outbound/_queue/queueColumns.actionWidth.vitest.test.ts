@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children?: unknown }) => createElement('a', { href }, children as never) }))
 vi.mock('@/lib/workspaces/Link', () => ({ default: ({ href, children }: { href: string; children?: unknown }) => createElement('a', { href }, children as never) }))
 
-const { ACTION_WIDTH, actionWidthFor, actionWidthToSet, rateWidthToSet, stockSubParts } = await import('./queueColumns')
-const { queueKeyHints } = await import('./queueModel')
+const { ACTION_WIDTH, STOCK_WIDTH, actionWidthFor, actionWidthToSet, rateWidthToSet, stockWidthToSet } = await import('./queueColumns')
+const { holdKindOf, queueKeyHints, shipByHasBar, shipByPlainWords } = await import('./queueModel')
 
 describe('Action column width per tab (boards O02 / O03, measured at 1440)', () => {
   it('is 150 on one-button tabs, 94 on On hold (Release alone, board O02b), 292 on Waiting, 206 on Snoozed and 352 on Snoozed with a short row', () => {
@@ -37,10 +37,11 @@ describe('Action column width per tab (boards O02 / O03, measured at 1440)', () 
   })
 })
 
-describe('Carrier · rate width per tab (board O02b: 195 on On hold, else 148)', () => {
+describe('Carrier · rate width per tab (board O02b: 195 on On hold, else 100 for one dimmed "—")', () => {
   it('widens on On hold and narrows back; keeps a width a person set', () => {
-    expect(rateWidthToSet('held', 148)).toBe(195)
-    expect(rateWidthToSet('ready', 195)).toBe(148)
+    expect(rateWidthToSet('held', 100)).toBe(195)
+    expect(rateWidthToSet('ready', 195)).toBe(100)
+    expect(rateWidthToSet('ready', 148)).toBe(100)
     expect(rateWidthToSet('held', 195)).toBeNull()
     expect(rateWidthToSet('held', 230)).toBeNull()
     expect(actionWidthToSet('held', ACTION_WIDTH.one)).toBe(94)
@@ -48,17 +49,32 @@ describe('Carrier · rate width per tab (board O02b: 195 on On hold, else 148)',
   })
 })
 
-describe('Stock sub-line keeps its meaning whole (board O03 "need 2, have 0")', () => {
-  const short = (lines: Array<{ sku: string; need: number; have: number; reason: 'SHORT' | 'UNLINKED' }>) =>
-    ({ stockState: 'SHORT' as const, shortLines: lines.map((l) => ({ ...l, productId: null })), snoozedUntil: null })
-  it('splits the SKU (it cuts first) from the need/have words (never cut)', () => {
-    expect(stockSubParts(short([{ sku: 'MOSS-BOOT-BRN-43', need: 2, have: 0, reason: 'SHORT' }]))).toEqual({ head: 'MOSS-BOOT-BRN-43:', tail: '\u00a0need 2, have 0' })
-    expect(stockSubParts(short([{ sku: 'MOSS-KEY-OLV', need: 1, have: 0, reason: 'UNLINKED' }]))?.tail).toBe('\u00a0no product linked')
-    expect(stockSubParts(short([{ sku: 'A', need: 1, have: 0, reason: 'SHORT' }, { sku: 'B', need: 3, have: 1, reason: 'SHORT' }]))?.tail).toBe('\u00a0need 1, have 0 · 1 more')
+describe('Stock width per tab (visual pass: a check 64, Waiting cells 220, On hold + Pill 120, Snoozed 184)', () => {
+  it('follows the tab from any default and keeps a width a person set', () => {
+    expect(stockWidthToSet('waiting', STOCK_WIDTH.ready)).toBe(220)
+    expect(stockWidthToSet('ready', STOCK_WIDTH.waiting)).toBe(64)
+    expect(stockWidthToSet('held', 184)).toBe(120)
+    expect(stockWidthToSet('snoozed', 184)).toBeNull()
+    expect(stockWidthToSet('ready', 250)).toBeNull()
   })
-  it('one run of words (Ready, held, snoozed) is not split: it cuts with "…" and its title', () => {
-    expect(stockSubParts({ stockState: 'READY', shortLines: [], snoozedUntil: null })).toBeNull()
-    expect(stockSubParts({ ...short([{ sku: 'A', need: 1, have: 0, reason: 'SHORT' }]), hold: { shipmentId: 's', heldAt: null, reason: 'x' } } as never)).toBeNull()
+})
+
+describe('visual pass cell words (P1 §3.1)', () => {
+  it('names the hold kind on its Pill', () => {
+    expect(holdKindOf('Auto-held by rule "Orders over €500"')).toBe('Rule')
+    expect(holdKindOf('Address could not be checked')).toBe('Address')
+    expect(holdKindOf('Waiting for stock')).toBe('Stock')
+    expect(holdKindOf('Customer asked to wait')).toBe('Manual')
+    expect(holdKindOf(null)).toBe('Manual')
+  })
+  it('draws the DueCell bar only for overdue and due-today orders; later ones read plain', () => {
+    expect(shipByHasBar('OVERDUE')).toBe(true)
+    expect(shipByHasBar('TODAY')).toBe(true)
+    expect(shipByHasBar('TOMORROW')).toBe(false)
+    const now = Date.UTC(2026, 11, 10, 9, 0)
+    expect(shipByPlainWords('2026-12-11T17:00:00Z', now, 'UTC')).toBe('Tomorrow 17:00')
+    expect(shipByPlainWords('2026-12-12T09:00:00Z', now, 'UTC')).toBe('Sat 12 Dec')
+    expect(shipByPlainWords(null, now, 'UTC')).toBe('No ship-by date')
   })
 })
 

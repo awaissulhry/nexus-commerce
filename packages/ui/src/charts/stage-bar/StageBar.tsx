@@ -80,10 +80,17 @@ export interface StageBarProps {
   title?: ReactNode
   /** Share / meter: the words beside the title ("12 ready · 2 late"; when failed, why + Retry). */
   summary?: ReactNode
-  /** Share: the pressed part. */
-  selected?: string | null
-  /** Share: chips become toggles; flow: nodes become buttons. Pressing the pressed chip sends null. */
+  /**
+   * Share: the pressed part, or the pressed parts (a list: several chips may be pressed, as a multi-select filter is;
+   * then a press sends the chip's own id and the host toggles it, Esc sends null).
+   */
+  selected?: string | readonly string[] | null
+  /** Share: chips become toggles; flow: nodes become buttons. Pressing the pressed chip sends null (one pick). */
   onSelect?: (id: string | null) => void
+  /** Share: the head row alone (title + summary), no bar and no chips (the phone's one-line Today). */
+  headOnly?: boolean
+  /** Share / meter: the summary's title (its full words when the line is cut). */
+  summaryTitle?: string
   /** Share: the counted thing in a chip's name ("orders" → "Overdue: 2 orders, 17 %"). */
   noun?: string
   /** Meter: the bar's end (the rest is track). Default: the sum. */
@@ -104,7 +111,10 @@ export interface StageBarProps {
   bracket?: { from: string; to: string; words: ReactNode }
   /** Flow: the end slot (as of, "Counts not read · Retry", the earned all-clear). */
   end?: ReactNode
-  /** Flow under 640 px: a 2-column grid (default) or one sideways-scrolling row (the header strip). */
+  /**
+   * Under 640 px (flow) / 480 px (share): a 2-column grid (default) or one sideways-scrolling row (the header strip; the
+   * share chips of the phone's Due bar).
+   */
   phone?: 'grid' | 'scroll'
   /** 44 px chips on a phone without an `AreaFrame phoneTouch` host. */
   touch?: boolean
@@ -128,12 +138,12 @@ function rootClass(props: StageBarProps) {
   return ['nds-stagebar', props.touch ? 'is-touch' : '', props.className ?? ''].filter(Boolean).join(' ')
 }
 
-function Head({ title, summary }: { title?: ReactNode; summary?: ReactNode }) {
+function Head({ title, summary, summaryTitle }: { title?: ReactNode; summary?: ReactNode; summaryTitle?: string }) {
   if (title == null && summary == null) return null
   return (
     <div className="nds-stagebar-head">
       {title != null && <span className="nds-stagebar-title">{title}</span>}
-      {summary != null && <span className="nds-stagebar-sum">{summary}</span>}
+      {summary != null && <span className="nds-stagebar-sum" title={summaryTitle}>{summary}</span>}
     </div>
   )
 }
@@ -141,7 +151,10 @@ function Head({ title, summary }: { title?: ReactNode; summary?: ReactNode }) {
 // ── share ──
 
 function ShareBar(props: StageBarProps) {
-  const { label, segments, selected = null, onSelect, noun = '', status = 'ready', size = 'md' } = props
+  const { label, segments, selected = null, onSelect, noun = '', status = 'ready', size = 'md', phone } = props
+  const multi = Array.isArray(selected)
+  const picked: readonly string[] = multi ? (selected as readonly string[]) : selected == null ? [] : [selected as string]
+  const isOn = (id: string) => picked.includes(id)
   const words = mergeLabels(STAGE_BAR_LABELS, props.labels)
   const format = props.format ?? defaultFormat
   const Link = props.linkAs ?? (NextLink as unknown as StageBarLinkComponent)
@@ -149,13 +162,18 @@ function ShareBar(props: StageBarProps) {
   const chips = useRef<(HTMLElement | null)[]>([])
   const [pointed, setPointed] = useState<number | null>(null)
   const cls = rootClass(props)
-  const common = { className: cls, 'data-variant': 'share', 'data-size': size, role: 'group', 'aria-label': label } as const
+  const common = {
+    className: cls, 'data-variant': 'share', 'data-size': size, 'data-phone': phone === 'scroll' ? 'scroll' : undefined, role: 'group', 'aria-label': label,
+  } as const
+  const head = <Head title={props.title} summary={props.summary} summaryTitle={props.summaryTitle} />
+
+  if (props.headOnly) return <div {...common}>{head}</div>
 
   if (status !== 'ready') {
     const mark = status === 'loading' ? words.loading : words.unknown
     return (
       <div {...common} aria-busy={status === 'loading' || undefined}>
-        <Head title={props.title} summary={props.summary} />
+        {head}
         <div className="nds-stagebar-bar is-loading" aria-hidden />
         <ul className="nds-stagebar-chips">
           {segments.map((s, i) => (
@@ -174,16 +192,16 @@ function ShareBar(props: StageBarProps) {
   if (view.empty) {
     return (
       <div {...common}>
-        <Head title={props.title} summary={props.summary} />
+        {head}
         <div className="nds-stagebar-bar is-empty" aria-hidden />
         <p className="nds-stagebar-empty" style={{ margin: 0 }}>{words.empty}</p>
       </div>
     )
   }
 
-  const stop = pointed ?? shareTabStop(view.parts, selected)
+  const stop = pointed ?? shareTabStop(view.parts, picked.find((id) => view.parts.some((p) => p.id === id && !p.held)) ?? null)
   const onKeyDown = (index: number) => (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key === 'Escape' && onSelect && selected != null) {
+    if (e.key === 'Escape' && onSelect && picked.length > 0) {
       e.preventDefault()
       onSelect(null)
       return
@@ -197,14 +215,14 @@ function ShareBar(props: StageBarProps) {
   const press = (i: number) => chips.current[i]?.click()
 
   return (
-    <div {...common} data-selected={selected != null && view.parts.some((p) => p.id === selected) ? '' : undefined}>
-      <Head title={props.title} summary={props.summary} />
+    <div {...common} data-selected={view.parts.some((p) => isOn(p.id)) ? '' : undefined}>
+      {head}
       <div className="nds-stagebar-track">
         <div className="nds-stagebar-bar" aria-hidden>
           {view.parts.map((p, i) => p.held ? null : (
             <span
               key={p.id}
-              className={`nds-stagebar-seg${selected === p.id ? ' is-on' : ''}`}
+              className={`nds-stagebar-seg${isOn(p.id) ? ' is-on' : ''}`}
               data-tone={p.tone}
               style={v(p.value)}
               title={`${segments[i].label}: ${format(p.value)}`}
@@ -264,10 +282,10 @@ function ShareBar(props: StageBarProps) {
                   type="button"
                   className="nds-stagebar-chip"
                   data-tone={p.tone}
-                  aria-pressed={selected === s.id}
+                  aria-pressed={isOn(s.id)}
                   aria-label={name}
                   tabIndex={tab}
-                  onClick={() => onSelect(nextStage(selected, s.id))}
+                  onClick={() => onSelect(multi ? s.id : nextStage(picked[0] ?? null, s.id))}
                   onFocus={focus}
                   onKeyDown={onKeyDown(i)}
                 >
@@ -315,7 +333,7 @@ function MeterBar(props: StageBarProps) {
   )
   return (
     <div className={rootClass(props)} data-variant="meter" data-size={size} role="img" aria-label={`${label}: ${props.wordsText ?? text}`}>
-      <Head title={props.title} summary={props.summary} />
+      <Head title={props.title} summary={props.summary} summaryTitle={props.summaryTitle} />
       <div className="nds-stagebar-track">
         <div className="nds-stagebar-bar" aria-hidden>
           {view.parts.map((p) => <span key={p.id} className="nds-stagebar-seg" data-tone={p.tone} style={v(p.value)} />)}

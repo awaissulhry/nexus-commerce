@@ -26,13 +26,12 @@ import { FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill, Tag } from '@/design-system/primitives'
 
 import {
-  LANES, LANE_COPY, allClear, boardCountLine, boardSummary, phoneLane, type Board, type BoardCard, type CardAction, type CardActionId, type Lane,
+  LANES, LANE_COPY, RECONCILE_HREF, allClear, boardCountLine, boardSummary, phoneLane, type Board, type BoardCard, type CardAction, type CardActionId, type Lane,
 } from './fbaBoardModel'
 import { BOARD_KEYS, HOME_COPY } from './fbaHome'
 import s from './fbaHome.module.css'
 
 /** Amazon's Reconcile in Seller Central (external, read-only: Nexus files no case). */
-const RECONCILE_HREF = 'https://sellercentral.amazon.it/fba/inbound-shipment/reconcile'
 /** Cards the Done column shows before "Show all N done". */
 const DONE_PREVIEW = 4
 

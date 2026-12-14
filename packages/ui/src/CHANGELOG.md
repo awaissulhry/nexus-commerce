@@ -9,6 +9,17 @@
 - **`BarList`**: a row whose `value` is null prints its own `valueText` when given ("not counted"), else the list's "—" as
   before, and draws its track as a dashed outline (a place on the scale that is not counted, never a zero bar). Outbound
   visual pass, Shipping rules waterfall: the last row "Default carrier — everything else · not counted" (board O30).
+## Ship queue Due / Today bars — 2026-12-14
+
+- **`StageBar` share, several picks**: `selected` may be a list (a multi-select filter, the Ship queue's Due chip); each
+  listed chip is pressed and a press sends that chip's id for the host to toggle; Esc still sends null (board O02).
+- **`StageBar` share, `phone="scroll"`**: under 480 px the chips stay one row that scrolls sideways (board
+  O02ShipQueuePhone's Due bar); default (`grid`) unchanged.
+- **`StageBar` share, `headOnly` + `summaryTitle`**: the head row alone, its summary cut with "…" and its full words in the
+  title (the phone's one-line Today bar). `summaryTitle` works on every share and meter head.
+- **`StageBar` flow node width** (fix, lead 12-14): a node is never narrower than its words (`minmax(min-content, 1fr)`),
+  so "2 orders · 2 parcels" stays whole at 1440; under 1100 px of its own width the nodes are equal again and the second
+  line wraps to two lines (the strip stays one row).
 
 ## Outbound pipeline strip in the band — 2026-12-14
 
