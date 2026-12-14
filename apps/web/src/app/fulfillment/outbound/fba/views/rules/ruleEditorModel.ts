@@ -9,7 +9,7 @@ import { isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding } from
 
 import type { StatusTone } from '../../../../_ui/statusTone'
 import { fbaLevelTone } from '../fbaLevel'
-import { LEVEL_WORDS, PACK_WORDS, ROUNDING_WORDS, isLevel, targetDays, wholeOf, type Days, type Level } from './settingsModel'
+import { LEVEL_WORDS, PACK_WORDS, ROUNDING_WORDS, asLevel, targetDays, wholeOf, type Days, type Level } from './settingsModel'
 
 export interface RuleTrigger { reorderPoint: boolean; unitsAtOrBelow: number | null; coverAtOrBelowDays: number | null }
 export interface RuleOverrides {
@@ -60,7 +60,7 @@ export function readRule(v: unknown): Rule | null {
   const scope = v.scope === 'BRAND' || v.scope === 'SKU' ? v.scope : 'BUSINESS'
   const last = isRecord(v.lastRun) ? v.lastRun : null
   return {
-    id: v.id, name: v.name, level: isLevel(v.level) ? v.level : 'OFF', scope, market: str(v.market) ?? '',
+    id: v.id, name: v.name, level: asLevel(v.level) ?? 'OFF', scope, market: str(v.market) ?? '',
     fromLocationIds: strs(v.fromLocationIds),
     from: Array.isArray(v.from) ? v.from.filter(isRecord).map((f) => ({ id: String(f.id ?? ''), code: str(f.code) })) : [],
     brands: strs(v.brands), productTypes: strs(v.productTypes), productIds: strs(v.productIds),

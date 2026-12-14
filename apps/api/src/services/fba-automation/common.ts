@@ -16,8 +16,20 @@ import { publishEvent } from '../../lib/events/publish.js'
 
 export type Tx = Prisma.TransactionClient
 
-export const FBA_AUTO_LEVELS = ['OFF', 'OBSERVE', 'PROPOSE'] as const
+/**
+ * The levels (FB-11, boards F32/F34): Off · Watch · Propose · Auto within limits. "Watch" is stored as OBSERVE (the
+ * shared automation vocabulary, automation-levels.ts): both words are accepted, the FBA routes answer WATCH.
+ * AUTO is born OFF and needs the server switch NEXUS_ENABLE_FBA_AUTO_LEVEL=1 AND the Owner to be set (O11). With the
+ * switch off a stored AUTO acts exactly as PROPOSE. In this build AUTO acts as PROPOSE in every way (cards a person
+ * approves) and in addition records one limits decision per send (FbaSendDecision); booking a send is FB-17.
+ */
+export const FBA_AUTO_LEVELS = ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'] as const
 export type FbaAutoLevel = (typeof FBA_AUTO_LEVELS)[number]
+/** The words on the page (F32 ladder). */
+export const FBA_LEVEL_WORDS: Record<FbaAutoLevel, string> = { OFF: 'Off', OBSERVE: 'Watch', PROPOSE: 'Propose', AUTO: 'Auto within limits' }
+/** The server switch for AUTO (default off). */
+export const FBA_AUTO_LEVEL_FLAG = 'NEXUS_ENABLE_FBA_AUTO_LEVEL'
+export const fbaAutoLevelEnabled = (): boolean => process.env[FBA_AUTO_LEVEL_FLAG] === '1'
 export const FBA_AUTO_SCOPES = ['BUSINESS', 'BRAND', 'SKU'] as const
 export type FbaAutoScope = (typeof FBA_AUTO_SCOPES)[number]
 export const FBA_AUTO_DECISIONS = ['PROPOSE', 'OBSERVE', 'OK', 'SKIP', 'IN_DRAFT', 'CAPPED', 'BELOW_MIN'] as const
@@ -34,11 +46,30 @@ export const FBA_PROPOSAL_TTL_DAYS = 3
 export const FBA_RUN_KEEP_DAYS = 90
 export const DAY_MS = 24 * 60 * 60 * 1000
 
-const RANK: Record<FbaAutoLevel, number> = { OFF: 0, OBSERVE: 1, PROPOSE: 2 }
+const RANK: Record<FbaAutoLevel, number> = { OFF: 0, OBSERVE: 1, PROPOSE: 2, AUTO: 3 }
 export const isFbaAutoLevel = (v: unknown): v is FbaAutoLevel => typeof v === 'string' && (FBA_AUTO_LEVELS as readonly string[]).includes(v)
 /** The lowest of the levels: a rule never does more than its business, its server, or what was asked. */
 export function lowestLevel(...levels: FbaAutoLevel[]): FbaAutoLevel {
-  return levels.reduce((low, level) => (RANK[level] < RANK[low] ? level : low), 'PROPOSE' as FbaAutoLevel)
+  return levels.reduce((low, level) => (RANK[level] < RANK[low] ? level : low), 'AUTO' as FbaAutoLevel)
+}
+/** A level as sent: WATCH (the new word) or OBSERVE → OBSERVE; null when it is no level. */
+export function fbaLevelIn(v: unknown): FbaAutoLevel | null {
+  if (v === 'WATCH') return 'OBSERVE'
+  return isFbaAutoLevel(v) ? v : null
+}
+/** A level as the FBA routes answer it: OBSERVE → WATCH (no stored row is rewritten). */
+export function fbaLevelOut(level: string): string {
+  return level === 'OBSERVE' ? 'WATCH' : level
+}
+/** With the server switch off, AUTO acts exactly as PROPOSE. */
+export const underAutoSwitch = (level: FbaAutoLevel): FbaAutoLevel => (level === 'AUTO' && !fbaAutoLevelEnabled() ? 'PROPOSE' : level)
+/**
+ * Turning on Auto within limits (a rule or the business): the server switch must be on AND the actor the Owner.
+ * Throws REFUSED (switch off) or FORBIDDEN (not the Owner).
+ */
+export function assertMayTurnOnAuto(who: { isOwner?: boolean }): void {
+  if (!fbaAutoLevelEnabled()) throw new FbaAutoError('REFUSED', 'Auto within limits is off on this server: it acts as Propose until the Owner turns the server switch on')
+  if (!who.isOwner) throw new FbaAutoError('FORBIDDEN', 'Only the Owner turns on Auto within limits')
 }
 
 /** One line of a proposal (FbaAutomationProposal.lines). */

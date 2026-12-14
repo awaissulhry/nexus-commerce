@@ -172,6 +172,8 @@ export function settingsBody(saved: FbaSettings, form: SettingsForm): Record<str
 export const LEVELS = ['OFF', 'OBSERVE', 'PROPOSE'] as const
 export type Level = (typeof LEVELS)[number]
 export const isLevel = (v: unknown): v is Level => typeof v === 'string' && (LEVELS as readonly string[]).includes(v)
+/** A level as the API answers it (FB-11: a stored OBSERVE comes back as WATCH); null when it is none of these. */
+export const asLevel = (v: unknown): Level | null => (v === 'WATCH' ? 'OBSERVE' : isLevel(v) ? v : null)
 /** The level words: the FBA views' one map (`../fbaLevel.ts`). */
 export const LEVEL_WORDS: Record<Level, string> = FBA_LEVEL_WORDS
 export const rankOf = (l: Level) => LEVELS.indexOf(l)
@@ -194,9 +196,10 @@ export const needsConfirm = (from: Level, to: Level) => rankOf(to) > rankOf(from
 
 /** Why the server would refuse this level now: it is above the server switch (env). Null when it may go there. */
 export function aboveCeiling(to: Level, ceiling: string | null | undefined, _reason?: string | null): string | null {
-  if (!isLevel(ceiling) || rankOf(to) <= rankOf(ceiling)) return null
+  const top = asLevel(ceiling)
+  if (!top || rankOf(to) <= rankOf(top)) return null
   // R-V4: never the env variable the API's reason names (`_reason`); the server switch in plain words.
-  return `${serverSwitchWords(ceiling) ?? `This server lets the FBA automation go no higher than ${LEVEL_WORDS[ceiling]}`}. It is the Owner's server setting and is not changed here.`
+  return `${serverSwitchWords(ceiling) ?? `This server lets the FBA automation go no higher than ${LEVEL_WORDS[top]}`}. It is the Owner's server setting and is not changed here.`
 }
 
 export const LEVEL_CONFIRM = {

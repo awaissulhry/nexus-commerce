@@ -6,7 +6,7 @@
  */
 import { readRules, type Rule } from './ruleEditorModel'
 import { serverSwitchWords } from '../fbaLevel'
-import { LEVEL_WORDS, isLevel, type FbaSettings, type Level } from './settingsModel'
+import { LEVEL_WORDS, asLevel, type FbaSettings, type Level } from './settingsModel'
 
 export const AUTOMATION_ROUTE = '/api/fba/inbound/automation'
 
@@ -32,12 +32,12 @@ export function readAutomation(status: number, body: unknown): AutomationRead {
   if (status < 200 || status >= 300 || !isRecord(body)) {
     throw new Error(isRecord(body) && typeof body.error === 'string' ? body.error : `The server answered ${status}.`)
   }
-  const level: Level = isLevel(body.level) ? body.level : 'OFF'
+  const level: Level = asLevel(body.level) ?? 'OFF'
   const sw = isRecord(body.switched) ? body.switched : null
   const env = isRecord(body.env) ? body.env : {}
   return {
     level,
-    chosen: sw && isLevel(sw.mode) ? sw.mode : level,
+    chosen: (sw && asLevel(sw.mode)) || level,
     changed: sw ? { at: str(sw.setAt), by: str(sw.setBy), reason: str(sw.reason) } : null,
     ceiling: str(env.ceiling),
     ceilingReason: str(env.reason),

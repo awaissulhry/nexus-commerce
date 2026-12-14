@@ -3270,6 +3270,7 @@ CREATE TABLE "BrandSettings" (
     "fbaAutoStaleHours" INTEGER NOT NULL DEFAULT 26,
     "fbaAutoIgnoreStuckDays" INTEGER NOT NULL DEFAULT 30,
     "fbaAutoFeedLocationIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "fbaAutoLimits" JSONB NOT NULL DEFAULT '{}',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -6108,6 +6109,7 @@ CREATE TABLE "FbaAutomationRule" (
     "maxUnitsPerSku" INTEGER,
     "minLineUnits" INTEGER,
     "minDraftUnits" INTEGER,
+    "limits" JSONB NOT NULL DEFAULT '{}',
     "note" TEXT,
     "createdBy" TEXT NOT NULL,
     "updatedBy" TEXT,
@@ -6190,6 +6192,26 @@ CREATE TABLE "FbaAutomationProposal" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "FbaAutomationProposal_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaSendDecision" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "runId" TEXT,
+    "proposalId" TEXT,
+    "planRowId" TEXT,
+    "ruleId" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "verdict" TEXT NOT NULL,
+    "checks" JSONB NOT NULL DEFAULT '[]',
+    "money" JSONB NOT NULL DEFAULT '{}',
+    "decidedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "decidedBy" TEXT NOT NULL,
+    "notes" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "FbaSendDecision_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -15471,6 +15493,18 @@ CREATE INDEX "FbaAutomationProposal_workspaceId_ruleId_status_idx" ON "FbaAutoma
 
 -- CreateIndex
 CREATE INDEX "FbaAutomationProposal_runId_idx" ON "FbaAutomationProposal"("runId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendDecision_workspaceId_idx" ON "FbaSendDecision"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendDecision_workspaceId_decidedAt_idx" ON "FbaSendDecision"("workspaceId", "decidedAt");
+
+-- CreateIndex
+CREATE INDEX "FbaSendDecision_workspaceId_proposalId_idx" ON "FbaSendDecision"("workspaceId", "proposalId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendDecision_workspaceId_runId_idx" ON "FbaSendDecision"("workspaceId", "runId");
 
 -- CreateIndex
 CREATE INDEX "FbaMarketSetting_workspaceId_idx" ON "FbaMarketSetting"("workspaceId");
