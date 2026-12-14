@@ -41,7 +41,7 @@ describe('crossPageLinks: the one map', () => {
   })
 
   it('lands where the boards point', () => {
-    expect(crossLinkHref('stockHolds')).toBe('/fulfillment/stock/reservations')
+    expect(crossLinkHref('stockHolds')).toBe('/fulfillment/stock/reserved')
     expect(crossLinkHref('stockProduct', 'GALE-JKT M/BLK')).toBe('/fulfillment/stock?search=GALE-JKT%20M%2FBLK')
     expect(crossLinkHref('stockFba')).toBe('/fulfillment/stock/fba-pan-eu')
     expect(crossLinkHref('replenishFba')).toBe('/fulfillment/replenishment')

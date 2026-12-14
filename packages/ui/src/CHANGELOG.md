@@ -1,3 +1,20 @@
+## ISR v2 area needs, round 3 (isr2/w0-8-area-needs-3) — 2026-12-14
+
+- **`GridCardList beforeHeader` / `cardMeta`** (lane R, board R16): `beforeHeader` is a slot between the search bar and
+  the count/sort line (urgency chips, the "Numbers" fold). `cardMeta(row)` draws a card's meta at the right end of its
+  head line: one line, at most 60 %, the title shrinks beside it, never wraps under it at 390. Left out, nothing changes.
+- **`RunwayChart` phone tag spacing** (boards R04 / R16WindowPhone): when the plot is 480 px wide or less (measured), the
+  words on the plot keep 6 px apart; a tag that would touch another moves by whole lines; one with no free line is for a
+  screen reader only (the page says it under the chart, as R16WindowPhone). Model `runwayTagLayout`, tested. 1440 and
+  the server render unchanged.
+- **`MilestoneTracker hideStateWords`** (boards I12 / I12b): leaves out the visible Done · Now · To come line; the step's
+  note takes that line; a screen reader still hears the state. Default unchanged; no effect in compact.
+- **`DetailModal` ↑ / ↓** move between records like K / J, with the same guards; the arrows stay with a grid, list,
+  menu, tab row, radio group, slider, spin box, tree, toolbar or a popover inside. Hints say "(K / ↑)", "(J / ↓)".
+  `detailNavKey` takes an options argument (arrows off by default, so the page's RecordNav keeps letters only).
+- **`AreaFrame` phone bar** (K, st-5 at 390): the bar starts after the app rail (`--rail-reserve`, else
+  `--nds-rail-collapsed`) and the Ask AI button rides just above it while an area bar is on the page.
+
 ## FBA v3 FW-1 — supply status parts — 2026-12-14
 
 - **`viz/supply`** (new, own entry `viz/supply`, lane F): the ONE supply ladder (Out · Critical · Low · OK · Over,

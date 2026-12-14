@@ -206,3 +206,48 @@ describe('GridCardList meta slot (Shipments\' "Trash 4" chip, board O18LabelToBu
     expect(html).toContain('aria-live="polite">2 of 2</span><span class="nds-cardlist-meta-end"><button type="button">Trash 4</button></span>')
   })
 })
+
+describe('2026-12-14 (ISR v2, board R16): a slot before the header, a meta on the right of each card head', () => {
+  const base = { label: 'Suggestions', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS, linkAs: Link, count: '12 critical' }
+  it('beforeHeader sits between the search bar and the count / sort line', () => {
+    const html = render(h(GridCardList<Order>, {
+      ...base,
+      search: h('input', { type: 'search', 'aria-label': 'Search' }),
+      beforeHeader: h('details', { className: 'numbers' }, h('summary', null, 'Numbers · €148,920 to order')),
+    }))
+    const bar = html.indexOf('type="search"')
+    const slot = html.indexOf('class="nds-cardlist-before"')
+    const header = html.indexOf('class="nds-cardlist-meta"')
+    expect(bar).toBeGreaterThan(-1)
+    expect(slot).toBeGreaterThan(bar)
+    expect(header).toBeGreaterThan(slot)
+    expect(html.slice(slot, header)).toContain('Numbers · €148,920 to order')
+  })
+  it('cardMeta is drawn in the head line after the title, before the aside and the ⋯', () => {
+    const html = render(h(GridCardList<Order>, {
+      ...base,
+      fields: { total: { role: 'aside' } },
+      cardMeta: (row) => (row.status === 'OPEN' ? h('span', { className: 'pill' }, '32 d late') : null),
+    }))
+    const first = html.slice(html.indexOf('SO-0001'), html.indexOf('SO-0002'))
+    const top = first.slice(0, first.indexOf('nds-cardlist-fields'))
+    expect(top).toContain('<span class="nds-cardlist-cardmeta"><span class="pill">32 d late</span></span>')
+    expect(top.indexOf('nds-cardlist-cardmeta')).toBeLessThan(top.indexOf('nds-cardlist-aside'))
+    expect(top.indexOf('nds-cardlist-aside')).toBeLessThan(top.indexOf('nds-cardlist-actions'))
+    // A row with no meta draws no empty box.
+    expect(html.match(/nds-cardlist-cardmeta/g)).toHaveLength(1)
+  })
+  it('left out, nothing changes', () => {
+    const html = render(h(GridCardList<Order>, base))
+    expect(html).not.toContain('nds-cardlist-before')
+    expect(html).not.toContain('nds-cardlist-cardmeta')
+  })
+  it('the meta keeps one line at the right end; the title shrinks beside it (no wrap of the head line at 390)', () => {
+    const css = readFileSync(new URL('./card-list.css', import.meta.url), 'utf8')
+    const rule = (selector: string) => css.slice(css.indexOf(`${selector} {`), css.indexOf('}', css.indexOf(`${selector} {`)))
+    expect(rule('.nds-cardlist-cardmeta')).toMatch(/flex: 0 0 auto;[\s\S]*max-width: 60%;[\s\S]*margin-inline-start: auto;[\s\S]*white-space: nowrap;/)
+    expect(rule('.nds-cardlist-top')).not.toContain('flex-wrap')
+    expect(rule('.nds-cardlist-title')).toMatch(/min-width: 0;/)
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+})

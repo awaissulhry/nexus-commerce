@@ -130,7 +130,7 @@ export const COMMANDS: Command[] = [
   { id: 'goto-cycle-count', label: 'Go to Cycle Counts (physical inventory)', icon: ClipboardList, href: '/fulfillment/stock/cycle-count', group: 'Navigation' },
   { id: 'goto-recalls', label: 'Go to Lot Recalls (GPSR compliance)', icon: ShieldAlert, href: '/fulfillment/stock/recalls', group: 'Navigation', keywords: 'recall richiamo gpsr lot batch defect compliance safety helmet agv' },
   { id: 'goto-stock-transfers', label: 'Go to Stock Transfers (inter-location)', icon: ArrowRightLeft, href: '/fulfillment/stock/transfers', group: 'Navigation', keywords: 'transfer trasferimenti location move' },
-  { id: 'goto-stock-reservations', label: 'Go to Stock Reservations (active holds)', icon: Boxes, href: '/fulfillment/stock/reservations', group: 'Navigation', keywords: 'reservations prenotazioni hold cart pending order' },
+  { id: 'goto-stock-reservations', label: 'Go to Stock Reserved (active holds)', icon: Boxes, href: '/fulfillment/stock/reserved', group: 'Navigation', keywords: 'reservations prenotazioni hold cart pending order' },
   { id: 'goto-stockouts', label: 'Go to Stockouts (loss tracking)', icon: AlertTriangle, href: '/fulfillment/stock/stockouts', group: 'Navigation', keywords: 'stockout esauriti out of stock loss revenue margin' },
   { id: 'goto-stock-analytics', label: 'Go to Stock Analytics (turnover, DoH, ABC, year-end)', icon: Activity, href: '/fulfillment/stock/analytics', group: 'Navigation', keywords: 'turnover rotazione doh abc rimanenze fiscal year-end valutazione' },
   // CS.3 — channel→us inbound drift triage queue.
