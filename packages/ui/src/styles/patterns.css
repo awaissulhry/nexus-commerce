@@ -261,6 +261,43 @@
     align-self: flex-end;
   }
 }
+/* `phoneCompact` (Outbound fix batch V): on a phone the header is the title and ONE actions row, so a pinned header
+   leaves the page its room. No eyebrow, no subtitle; the title on one line (ellipsis, full words in its title); the
+   actions one row that scrolls sideways (2 px of room so a focus ring is not clipped). Icon-only actions keep the rule
+   above (beside the title). */
+@media (max-width: 760px) {
+  .nds-pagehdr.phone-compact {
+    gap: var(--nds-space-8);
+  }
+  .nds-workspace-subheader-main > .nds-pagehdr.phone-compact {
+    padding: var(--nds-space-10) var(--nds-space-16);
+  }
+  .nds-pagehdr.phone-compact .eyebrow,
+  .nds-pagehdr.phone-compact .sub {
+    display: none;
+  }
+  .nds-pagehdr.phone-compact > div:first-child {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .nds-pagehdr.phone-compact h1 {
+    font-size: var(--nds-font-size-xl);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nds-pagehdr.phone-compact > .nds-pagehdr-actions {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px;
+    margin: -2px;
+  }
+  .nds-pagehdr.phone-compact > .nds-pagehdr-actions > * {
+    flex: none;
+  }
+}
 @media (min-width: 761px) {
   .nds-pagehdr:has(> div > .sub):not(:has(> div > .eyebrow)) > .nds-pagehdr-actions {
     margin-top: calc((var(--nds-font-size-2xl) * 1.5 - var(--nds-control-h-sm)) / 2);
@@ -2462,15 +2499,17 @@
   .nds-phone-touch .nds-check {
     min-height: 44px;
   }
-  /* A hit area without a new layout: the switch, a crumb and the "+n more" trigger. */
+  /* A hit area without a new layout: the switch, a crumb, the "+n more" trigger and an info tip's icon. */
   .nds-phone-touch .nds-toggle,
   .nds-phone-touch .nds-breadcrumbs a,
-  .nds-phone-touch .nds-detailpop-trigger {
+  .nds-phone-touch .nds-detailpop-trigger,
+  .nds-phone-touch .nds-infotip {
     position: relative;
   }
   .nds-phone-touch .nds-toggle::before,
   .nds-phone-touch .nds-breadcrumbs a::before,
-  .nds-phone-touch .nds-detailpop-trigger::before {
+  .nds-phone-touch .nds-detailpop-trigger::before,
+  .nds-phone-touch .nds-infotip::before {
     content: '';
     position: absolute;
     top: 50%;
@@ -2481,9 +2520,10 @@
   }
 }
 
-/* One focus ring for the area's crumbs, select triggers and links in a dialog (round 2): 2 px of the DS blue. The
-   multiselect trigger had no rule (the browser's 1 px auto ring). */
+/* One focus ring for the area's crumbs, select triggers, info tips and links in a dialog (round 2): 2 px of the DS blue.
+   The multiselect trigger and the info tip had no rule (the browser's 1 px auto ring). */
 .nds-breadcrumbs a:focus-visible,
+.nds-infotip:focus-visible,
 .nds-ms-btn:focus-visible,
 .nds-select select:focus-visible,
 .nds-listbox-btn:focus-visible,

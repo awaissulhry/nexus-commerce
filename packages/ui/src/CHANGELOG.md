@@ -1,3 +1,13 @@
+## Outbound fix batch V (F9, leftovers) — 2026-12-14
+
+- **`PageHeader phoneCompact`**: on a phone (≤ 760 px) the header is the title (one line, ellipsis, its words in a
+  `title`) and ONE actions row that scrolls sideways; the eyebrow and the subtitle are not drawn. Desktop unchanged. The
+  Outbound shell sets it (a pinned header took 330–400 of 844 px at 390).
+- **`FloorTile hint`**: takes a node as well as words (the Pack phone tile draws the oldest-wait `AgeBar`, board O15a).
+- **`EndState`**: in a narrow column (a phone) every button is a 44 px target, the reference's copy button 44 × 44 (R-V5).
+- **`InfoTip`**: its icon carries `nds-infotip`: the standard 2 px focus ring (was the browser's 1 px) and, under
+  `phoneTouch`, a 44 px hit area centred on it.
+
 ## Outbound fix batch V (F1) — 2026-12-14
 
 - **`StageBar`**: share percents give equal counts equal percents (2 and 2 are never "16 %" and "15 %"; the sum may stay a

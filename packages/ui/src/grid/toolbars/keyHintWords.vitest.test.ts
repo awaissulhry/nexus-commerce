@@ -45,7 +45,7 @@ describe('GridKeyHint — markup', () => {
   })
   it('pager: the info glyph, focusable, the words as its name', () => {
     const html = renderToStaticMarkup(h(GridKeyHint, { hints, placement: 'pager' }))
-    expect(html).toMatch(/^<span><span class="info" tabindex="0" aria-label="Keys: \/ Search · j Next row · 1–4 Tabs">/)
+    expect(html).toMatch(/^<span><span class="info nds-infotip" tabindex="0" aria-label="Keys: \/ Search · j Next row · 1–4 Tabs">/)
   })
   it('draws nothing without a hint', () => {
     expect(renderToStaticMarkup(h(GridKeyHint, { hints: [], placement: 'sheet' }))).toBe('')

@@ -135,6 +135,13 @@ describe('tiles, action bar, list rows (G5)', () => {
     expect(out).toContain('4 in coda')
   })
 
+  it('a hint is words or a node (the Pack phone tile draws an age bar), and none draws no hint slot', () => {
+    expect(render(h(FloorTile, { label: 'Next', hint: 'Oldest 3 h' }))).toMatch(/nds-floor-tile-hint">Oldest 3 h</)
+    const node = render(h(FloorTile, { label: 'Next', hint: h('span', { className: 'nds-duecell' }, 'Oldest 3 h') }))
+    expect(node).toMatch(/nds-floor-tile-hint"><span class="nds-duecell">Oldest 3 h<\/span>/)
+    expect(render(h(FloorTile, { label: 'Next', hint: '' }))).not.toContain('nds-floor-tile-hint')
+  })
+
   it('the action bar puts the main action last, primary by default', () => {
     const out = render(
       h(FloorActionBar, {

@@ -31,8 +31,8 @@ export interface FloorTileProps {
   count?: number | string
   /** The number in words for a screen reader ("4 fasci in coda"). */
   countLabel?: string
-  /** A short line under the label. */
-  hint?: string
+  /** A short line under the label: words, or a small node such as a DS `AgeBar` (board O15a phone: the oldest wait). */
+  hint?: ReactNode
   /** Default `neutral`. */
   tone?: FloorTone
   onPress?: (event: MouseEvent<HTMLElement>) => void
@@ -59,7 +59,7 @@ export function FloorTile({ icon, label, count, countLabel, hint, tone = 'neutra
         </span>
       ) : null}
       <span className="nds-floor-tile-label">{label}</span>
-      {hint ? <span className="nds-floor-tile-hint">{hint}</span> : null}
+      {hint !== undefined && hint !== null && hint !== false && hint !== '' ? <span className="nds-floor-tile-hint">{hint}</span> : null}
       {countLabel ? <span className="nds-floor-sr">{countLabel}</span> : null}
     </>
   )

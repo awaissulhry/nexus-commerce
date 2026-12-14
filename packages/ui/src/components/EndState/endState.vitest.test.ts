@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 
 import { EndState } from './EndState'
 import { END_STATE_LABELS } from './EndStateLabels'
@@ -83,5 +84,15 @@ describe('EndState markup', () => {
     expect(dead).toContain('data-tone="neutral"')
     expect(dead).not.toContain('nds-endstate-block')
     expect(dead).toContain('class="nds-btn primary"')
+  })
+})
+
+describe('EndState on a phone (lead ruling R-V5)', () => {
+  const css = readFileSync(new URL('./endState.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const narrow = css.slice(css.indexOf('@container nds-endstate (max-width: 30rem)'))
+
+  it('in a narrow column every button is a 44 px target, the reference copy button 44 × 44', () => {
+    expect(narrow).toMatch(/\.nds-endstate \.nds-btn \{[^}]*min-height: 44px/)
+    expect(narrow).toMatch(/\.nds-endstate-ref \.nds-btn \{[^}]*min-width: 44px/)
   })
 })
