@@ -3,7 +3,7 @@ import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
 import { SKU_WINDOW, parseSkuTab } from '../_lib/replParams'
 import {
   accuracyTiles, biasPct, bracketTab, casesWords, chosenSupplier, coverRows, draftHeldReason, draftOutcome, euros, eventLine, findRowBySku, forecastDays,
-  foreignWords, heroOf, historyRows, legacyDrawerSku, listPosition, marketsWords, noEuroWhy, noForecastWords, onTheWayRows, parseQuantity, runwayBands, shareFraction, stepQuantity,
+  foreignWords, heroOf, historyRows, legacyDrawerSku, listPosition, marketsWords, noEuroWhy, noForecastWords, onTheWayRows, outsideListWords, runwayDayWords, suggestedOf, whyBridge, parseQuantity, runwayBands, shareFraction, stepQuantity,
   supplyWord, unitCentsFor, unitEuros, whyInputOf, whyRunningTotal, whySteps, windowRowFrom, type WindowRow,
 } from './skuWindowModel'
 
@@ -89,6 +89,20 @@ describe('runway bands', () => {
   })
 })
 
+describe('crumb and axis words', () => {
+  it('a SKU the page\'s filter hides says so (the DS counter only counts rows in the list)', () => {
+    expect(outsideListWords('Suggestions', true, false)).toBe('Suggestions · not in this list now')
+    expect(outsideListWords('Suggestions', true, true)).toBeNull()
+    expect(outsideListWords(null, false, false)).toBeNull()
+  })
+
+  it('the quarter tick says nothing when it sits under ~40 px from the PO-lands tick', () => {
+    const w = runwayDayWords(144, 45, 520)
+    expect([w(36), w(45), w(144)]).toEqual(['', 'Day 45', 'Day 144'])
+    expect(runwayDayWords(85, 45, 520)(21)).toBe('Day 21')
+  })
+})
+
 describe('hero', () => {
   it('Order 168 today · 32 days late, with when it runs out and when a PO lands', () => {
     const h = heroOf(ROW, { now: NOW, storedAt: '2026-12-14T04:30:00Z', ...UTC })
@@ -110,14 +124,41 @@ describe('hero', () => {
 })
 
 describe('why this quantity (Waterfall)', () => {
-  it('draws the board: 133 + 38 = 171 − 12 − 0 − 0 = 159 + 9 = 168', () => {
+  it('draws the board: 133 + 38 = 171 − 12 − 0 − 0 = 159, + 9 case-pack round-up = 168', () => {
     const steps = whySteps(whyInputOf(ROW, { casePack: 12 }))
     expect(steps.map((s) => [s.id, s.amount])).toEqual([
-      ['demand', 133], ['safety', 38], ['rop', 171], ['onhand', -12], ['onorder', 0], ['transit', 0], ['shortfall', 159], ['round', 9], ['suggested', 168],
+      ['demand', 133], ['safety', 38], ['rop', 171], ['onhand', -12], ['onorder', 0], ['transit', 0], ['shortfall', 159], ['case', 9], ['suggested', 168],
     ])
     expect(steps[3].label).toBe('− On hand · own 1 + Amazon FBA 11')
-    expect(steps[6].label).toBe('= Shortfall (EOQ 48 is smaller → top up)')
-    expect(steps[7].label).toBe('MOQ 48 met · case pack 12')
+    expect(steps[6].label).toBe('= Shortfall')
+    expect(steps[7].label).toBe('+ Case pack round-up to 168 (12 a case)')
+  })
+
+  it('BLK-M: stock and POs cover the reorder point → suggested 0, no invented MOQ bridge, Draft PO held', () => {
+    const blkM = { ...ROW, sku: 'GALE-JKT-BLK-M', needsReorder: false, reorderQuantity: 120, reorderPoint: 215, safetyStockUnits: 43,
+      totalAvailable: 11, fbaStock: 11, onOrder: 240, inboundWithinLeadTime: 370, eoqUnits: 0, moq: 12 }
+    expect(suggestedOf(blkM)).toBe(0)
+    const steps = whySteps(whyInputOf(blkM, { casePack: 12 }))
+    expect(steps.map((s) => [s.id, s.amount])).toEqual([
+      ['demand', 172], ['safety', 43], ['rop', 215], ['onhand', -11], ['onorder', -240], ['transit', -130], ['shortfall', -166], ['covered', 166], ['suggested', 0],
+    ])
+    expect(steps[7].label).toBe('Covered · 166 above the reorder point, nothing to order')
+    expect(steps.some((s) => /MOQ/.test(s.label))).toBe(false)
+    expect(heroOf(blkM, { now: NOW, ...UTC }).title).toBe('No order needed now')
+    expect(draftHeldReason(parseQuantity('0'), { nothingToOrder: true })).toBe('Nothing to order now: type a quantity to order anyway')
+    expect(draftHeldReason(parseQuantity('24'), { nothingToOrder: true })).toBeNull()
+    // The shortfall alone says nothing to order even when the flag says yes.
+    expect(suggestedOf({ ...blkM, needsReorder: true })).toBe(0)
+  })
+
+  it('names the gap by its cause (EOQ top-up, MOQ raise, case round-up), else "Server rule: ±N"', () => {
+    const tail = (shortfall: number, i: { eoq?: number; moq?: number; casePack?: number; suggested: number }) =>
+      whyBridge(shortfall, i).map((s) => [s.label, s.amount])
+    expect(tail(30, { eoq: 48, moq: 12, casePack: 12, suggested: 48 })).toEqual([['+ EOQ top-up to 48', 18]])
+    expect(tail(30, { moq: 60, casePack: 12, suggested: 60 })).toEqual([['+ MOQ raise to 60', 30]])
+    expect(tail(7, { suggested: 12 })).toEqual([['Server rule: +5', 5]])
+    expect(tail(100, { casePack: 12, suggested: 96 })).toEqual([['Server rule: −4', -4]])
+    expect(tail(-20, { suggested: 0 })).toEqual([['Covered · 20 above the reorder point, nothing to order', 20]])
   })
 
   it('the parts always sum to the suggestion, whatever the numbers', () => {
@@ -131,8 +172,8 @@ describe('why this quantity (Waterfall)', () => {
     for (const c of cases) {
       const row = { ...ROW, ...c }
       const steps = whySteps(whyInputOf(row))
-      expect(whyRunningTotal(steps)).toBe(row.reorderQuantity)
-      expect(steps[steps.length - 1].amount).toBe(row.reorderQuantity)
+      expect(whyRunningTotal(steps)).toBe(suggestedOf(row))
+      expect(steps[steps.length - 1].amount).toBe(suggestedOf(row))
       // Each total equals the running total at its place.
       let running = 0
       for (const s of steps) {

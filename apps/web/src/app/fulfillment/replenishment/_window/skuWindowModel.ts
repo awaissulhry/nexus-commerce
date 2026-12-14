@@ -211,6 +211,25 @@ export function runwayBands(horizonDays: number, plotPx: number): Array<{ until:
   ]
 }
 
+/**
+ * The runway's axis words: "Day N", but the quarter tick (the DS's minor one, day round(horizon ÷ 4)) says nothing when it
+ * sits closer than ~40 px to the PO-lands tick ("Day 36Day 45" on a 144-day runway).
+ */
+export function runwayDayWords(horizonDays: number, targetDay: number, plotPx: number): (n: number) => string {
+  const minor = Math.round(horizonDays / 4)
+  const close = horizonDays > 0 && minor !== targetDay && (Math.abs(minor - targetDay) / horizonDays) * plotPx < 40
+  return (n) => (close && n === minor ? '' : `Day ${n}`)
+}
+
+/**
+ * The crumb words when the window's SKU is not in the page's list (its filter hides it, or a pasted link): the DS
+ * counter draws "Suggestions · 2 of 41" only for a row in the list, so the window says where it is instead.
+ */
+export function outsideListWords(listName: string | null, hasList: boolean, inList: boolean): string | null {
+  if (!hasList || inList) return null
+  return `${listName ? `${listName} · ` : ''}not in this list now`
+}
+
 /* ─── hero ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 export interface Hero { tone: WordTone; title: string; desc: string }
@@ -219,7 +238,7 @@ const URGENCY_TONE: Record<Urgency, WordTone> = { CRITICAL: 'danger', HIGH: 'war
 
 /** R04 hero: the decision in one line and why. `storedAt`: the stored suggestion's time ("Stored suggestion of 04:30"). */
 export function heroOf(row: WindowRow, opts: { now: number; storedAt?: string | null; qty?: number } & WhenOptions): Hero {
-  const qty = opts.qty ?? row.reorderQuantity
+  const qty = opts.qty ?? suggestedOf(row)
   const stored = opts.storedAt ? ` Stored suggestion of ${clockWords(opts.storedAt, opts)}.` : ''
   if (!row.needsReorder || qty <= 0) {
     return { tone: 'success', title: 'No order needed now', desc: `Stock covers the lead time and the safety stock.${stored}` }
@@ -289,7 +308,7 @@ export function whyInputOf(row: WindowRow, opts: { suggested?: number; casePack?
     eoq: row.eoqUnits ?? null,
     moq: opts.moq ?? row.moq ?? null,
     casePack: opts.casePack ?? null,
-    suggested: opts.suggested ?? row.reorderQuantity,
+    suggested: opts.suggested ?? suggestedOf(row),
   }
 }
 
@@ -303,26 +322,55 @@ export function whySteps(i: WhyInput): WhyStep[] {
   const demand = i.reorderPoint - i.safety
   const onHand = i.onHandOwn + i.onHandFba
   const shortfall = i.reorderPoint - onHand - i.onOrder - i.inTransit
-  const round = i.suggested - shortfall
   const service = i.servicePct != null && Number.isFinite(i.servicePct) ? ` · ${Math.round(i.servicePct)} % service` : ''
-  const eoq = i.eoq != null && i.eoq > 0
-    ? shortfall > i.eoq ? ` (EOQ ${i.eoq} is smaller → top up)` : ` (EOQ ${i.eoq})`
-    : ''
-  const roundWords: string[] = []
-  if (i.moq != null && i.moq > 1) roundWords.push(i.suggested >= i.moq ? `MOQ ${i.moq} met` : `MOQ ${i.moq}`)
-  if (i.casePack != null && i.casePack > 1) roundWords.push(`case pack ${i.casePack}`)
-  if (!roundWords.length) roundWords.push(shortfall <= 0 && i.suggested === 0 ? 'Stock covers the reorder point' : 'Rounding')
-  return [
+  const head: WhyStep[] = [
     { id: 'demand', kind: 'start', label: `Demand over lead time · ${perDay(i.velocity)} × ${i.leadTimeDays} d`, amount: sign(demand), tone: 'info' },
     { id: 'safety', kind: 'step', label: `+ Safety stock${service}`, amount: sign(i.safety) },
     { id: 'rop', kind: 'total', label: '= Reorder point', amount: sign(i.reorderPoint) },
     { id: 'onhand', kind: 'step', label: `− On hand · own ${i.onHandOwn} + Amazon FBA ${i.onHandFba}`, amount: sign(-onHand) },
     { id: 'onorder', kind: 'step', label: '− On order · open POs', amount: sign(-i.onOrder) },
     { id: 'transit', kind: 'step', label: '− In transit · inbound, transfers, Amazon receiving', amount: sign(-i.inTransit) },
-    { id: 'shortfall', kind: 'total', label: `= Shortfall${eoq}`, amount: sign(shortfall) },
-    { id: 'round', kind: 'step', label: roundWords.join(' · '), amount: sign(round) },
-    { id: 'suggested', kind: 'total', label: 'Suggested', amount: sign(i.suggested), tone: 'good' },
+    { id: 'shortfall', kind: 'total', label: '= Shortfall', amount: sign(shortfall) },
   ]
+  return [...head, ...whyBridge(shortfall, i), { id: 'suggested', kind: 'total', label: 'Suggested', amount: sign(i.suggested), tone: 'good' }]
+}
+
+/**
+ * From the shortfall to the suggestion, each step named by its cause — never a made-up line to reach a number:
+ * - covered (shortfall ≤ 0, nothing to order): "Covered · N above the reorder point, nothing to order" up to 0;
+ * - EOQ top-up, MOQ raise, case-pack round-up, each only when it is what the server's number shows (it does not pass it);
+ * - what is left over: "Server rule: ±N".
+ */
+export function whyBridge(shortfall: number, i: Pick<WhyInput, 'eoq' | 'moq' | 'casePack' | 'suggested'>): WhyStep[] {
+  const out: WhyStep[] = []
+  let q = shortfall
+  if (q <= 0) {
+    if (q < 0 && i.suggested >= 0) {
+      out.push({ id: 'covered', kind: 'step', label: `Covered · ${-q} above the reorder point, nothing to order`, amount: sign(-q) })
+      q = 0
+    }
+  } else {
+    const raise = (id: string, label: string, to: number) => {
+      if (to > q && to <= i.suggested) { out.push({ id, kind: 'step', label, amount: to - q }); q = to }
+    }
+    if (i.eoq != null && i.eoq > 0) raise('eoq', `+ EOQ top-up to ${i.eoq}`, i.eoq)
+    if (i.moq != null && i.moq > 1) raise('moq', `+ MOQ raise to ${i.moq}`, i.moq)
+    if (i.casePack != null && i.casePack > 1) raise('case', `+ Case pack round-up to ${Math.ceil(q / i.casePack) * i.casePack} (${i.casePack} a case)`, Math.ceil(q / i.casePack) * i.casePack)
+  }
+  const gap = i.suggested - q
+  if (gap !== 0) out.push({ id: 'server', kind: 'step', label: `Server rule: ${gap > 0 ? '+' : '−'}${Math.abs(gap)}`, amount: gap })
+  return out
+}
+
+/**
+ * The quantity the window suggests: the server's, unless the stored suggestion says nothing to order (needsReorder
+ * false, or the parts leave no shortfall) — then 0, and Draft PO waits for a typed quantity.
+ */
+export function suggestedOf(row: WindowRow): number {
+  if (row.needsReorder === false) return 0
+  const i = whyInputOf(row, { suggested: 0 })
+  const shortfall = i.reorderPoint - i.onHandOwn - i.onHandFba - i.onOrder - i.inTransit
+  return shortfall <= 0 ? 0 : Math.max(0, row.reorderQuantity)
 }
 
 /** The running total after the last step (start + steps); equals the last total's amount. */
@@ -363,10 +411,11 @@ export function parseQuantity(text: string): number | null {
 }
 
 /** Why the primary is held, or null. */
-export function draftHeldReason(qty: number | null, opts: { busy?: boolean; reading?: boolean; done?: boolean }): string | null {
+export function draftHeldReason(qty: number | null, opts: { busy?: boolean; reading?: boolean; done?: boolean; nothingToOrder?: boolean }): string | null {
   if (opts.reading) return 'Reading the suggestion…'
   if (opts.busy) return 'Working…'
   if (opts.done) return 'Already on a draft: open it'
+  if (qty == null && opts.nothingToOrder) return 'Nothing to order now: type a quantity to order anyway'
   if (qty == null) return 'Type a whole number of units above 0'
   return null
 }
