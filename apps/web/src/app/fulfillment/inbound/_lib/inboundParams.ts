@@ -44,7 +44,7 @@ const STAGE_STATUSES: Record<Exclude<ArrivalsStage, 'all'>, readonly string[]> =
   expected: ['DRAFT', 'SUBMITTED'],
   'in-transit': ['IN_TRANSIT'],
   receiving: ['ARRIVED', 'RECEIVING', 'PARTIALLY_RECEIVED'],
-  done: ['RECEIVED', 'CLOSED'],
+  done: ['RECEIVED', 'RECONCILED', 'CLOSED', 'CANCELLED'],
 }
 
 /** The API `status` list of a stage; empty for `all`. */
@@ -234,6 +234,8 @@ export function arrivalsApiQuery(state: ArrivalsParams): string {
   if (state.type.length === 1) p.set('type', state.type[0])
   p.set('sortBy', SORT_API[state.sort].sortBy)
   p.set('sortDir', SORT_API[state.sort].sortDir)
+  // Board I04: Done = ended in the last 30 days (= the strip's Done · 30 d; API IN-1b doneDays). Older ones: All stages.
+  if (state.stage === 'done' && !state.trash) p.set('doneDays', '30')
   p.set('page', String(state.page))
   p.set('pageSize', String(state.pageSize))
   return p.toString()

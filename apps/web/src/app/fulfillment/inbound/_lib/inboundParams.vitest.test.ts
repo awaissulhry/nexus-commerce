@@ -39,7 +39,8 @@ describe('Arrivals address', () => {
     expect(stageOfStatuses('ARRIVED,PARTIALLY_RECEIVED')).toBe('receiving')
     expect(stageOfStatuses('CLOSED')).toBe('done')
     expect(stageOfStatuses('SUBMITTED,CLOSED')).toBe('all')
-    expect(stageOfStatuses('CANCELLED')).toBe('all')
+    expect(stageOfStatuses('CANCELLED')).toBe('done')
+    expect(stageOfStatuses('NOPE')).toBe('all')
   })
 })
 
@@ -60,6 +61,8 @@ describe('the Arrivals API query', () => {
     expect(q('')).toMatchObject({ status: 'DRAFT,SUBMITTED', page: '1', pageSize: '50' })
     expect(q('stage=receiving').status).toBe('ARRIVED,RECEIVING,PARTIALLY_RECEIVED')
     expect(q('stage=all').status).toBeUndefined()
+    expect(q('stage=done')).toMatchObject({ status: 'RECEIVED,RECONCILED,CLOSED,CANCELLED', doneDays: '30' })
+    expect(q('stage=all').doneDays).toBeUndefined()
   })
 
   it('Late = eta=late on the on-the-way stages (the strip\'s number), whatever eta parts were picked', () => {
