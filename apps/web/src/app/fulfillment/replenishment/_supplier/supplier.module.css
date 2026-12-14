@@ -407,8 +407,29 @@
   position: sticky;
   bottom: 0;
   z-index: 2;
-  padding: var(--nds-space-8) 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--nds-space-12));
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-top: 1px solid var(--nds-border);
   background: var(--nds-surface);
+}
+
+/* A phone card's foot: "› 9 lines · Call · E-mail" on one line, the lines, then the card's one button. */
+.phoneFoot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  width: 100%;
+}
+
+.phoneLinksRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-height: 44px;
+  font-size: var(--nds-font-size-sm);
 }
 
 .phoneLines {
@@ -429,4 +450,51 @@
   .below {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Small inline links (Call · E-mail · Supplier page, the auto-PO opener): text, not buttons, so a row keeps its height. */
+.textLinks {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nds-text-link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.textLink:hover {
+  color: var(--nds-text);
+}
+
+.textLink:focus-visible {
+  border-radius: var(--nds-radius-sm);
+  outline: none;
+  box-shadow: var(--nds-focus-ring);
+}
+
+.textHeld {
+  color: var(--nds-text-disabled);
+  cursor: default;
+}
+
+.nameLink {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
