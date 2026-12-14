@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { WORKSPACES_ENABLED, isIdentityPath, withoutNextInternals, workspaceFromPath, withoutWorkspace, workspaceHref } from './lib/workspaces/paths'
 import { legacyRootRedirect } from './app/fulfillment/outbound/_lib/legacyRootRedirect'
+import { FBA_HOME, fbaLegacyRedirect } from './app/fulfillment/outbound/_lib/fbaLegacyRedirect'
 import { OUTBOUND_ROOT } from './app/fulfillment/outbound/_lib/outboundRoot'
 
 export function proxy(request: NextRequest) {
@@ -57,9 +58,12 @@ export function proxy(request: NextRequest) {
 function outboundLegacyRedirect(request: NextRequest, visibleUrl: URL): NextResponse | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null
   const path = request.nextUrl.pathname
-  if (withoutWorkspace(path) !== OUTBOUND_ROOT) return null
-  const query = new URL(withoutNextInternals(OUTBOUND_ROOT + request.nextUrl.search), 'http://local').searchParams
-  const target = legacyRootRedirect(query)
+  const bare = withoutWorkspace(path)
+  // The old FBA automation pages → the FBA home's views (visual pass P2 §A1; only views already built move).
+  const fba = bare.startsWith(`${FBA_HOME}/automation`)
+  if (bare !== OUTBOUND_ROOT && !fba) return null
+  const query = new URL(withoutNextInternals(bare + request.nextUrl.search), 'http://local').searchParams
+  const target = fba ? fbaLegacyRedirect(bare, query) : legacyRootRedirect(query)
   if (!target) return null
   const destination = new URL(visibleUrl)
   const next = new URL(workspaceHref(workspaceFromPath(path), target), 'http://local')
