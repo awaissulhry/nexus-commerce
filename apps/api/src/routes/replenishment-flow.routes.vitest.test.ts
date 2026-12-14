@@ -1,0 +1,109 @@
+/**
+ * ISR v2 RE-1 — `GET /api/fulfillment/replenishment/flow`: the buying-flow counts. The Prisma client is a stand-in that
+ * records each query's `where`; the route and the service run for real. Also: a replenishment VIEW read in the manifest.
+ */
+import Fastify from 'fastify'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const NOW = Date.now()
+const day = (n: number) => new Date(NOW + n * 86_400_000)
+
+const s = vi.hoisted(() => ({
+  counts: [] as unknown[],
+  poWhere: [] as unknown[],
+  drafts: [] as unknown[],
+  sent: [] as unknown[],
+  inTransit: [] as unknown[],
+  received: [] as unknown[],
+  fail: false,
+}))
+
+vi.mock('../db.js', () => ({
+  default: {
+    replenishmentRecommendation: {
+      count: vi.fn(async ({ where }: { where: { urgency?: string; status: string } }) => {
+        if (s.fail) throw new Error('db down')
+        s.counts.push(where)
+        if (where.status === 'DISMISSED') return 11
+        return where.urgency === 'CRITICAL' ? 12 : 47
+      }),
+      findMany: vi.fn(async () => [{ preferredSupplierId: 'a' }, { preferredSupplierId: 'b' }]),
+    },
+    purchaseOrder: {
+      findMany: vi.fn(async ({ where }: { where: { status: { in: string[] } } }) => {
+        s.poWhere.push(where)
+        return where.status.in.includes('DRAFT') ? s.drafts : s.sent
+      }),
+    },
+    inboundShipment: {
+      findMany: vi.fn(async ({ where }: { where: { status?: string } }) => (where.status === 'IN_TRANSIT' ? s.inTransit : s.received)),
+    },
+    workOrder: { count: vi.fn(async () => 2) },
+  },
+}))
+
+import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
+import { FEATURES } from '@nexus/shared/permissions'
+import replenishmentFlowRoutes from './replenishment-flow.routes.js'
+
+async function get() {
+  const app = Fastify()
+  await app.register(replenishmentFlowRoutes, { prefix: '/api' })
+  const res = await app.inject({ method: 'GET', url: '/api/fulfillment/replenishment/flow' })
+  await app.close()
+  return res
+}
+
+const po = (currencyCode: string, totalCents: number, expected: Date | null = null) =>
+  ({ status: 'X', currencyCode, totalCents, expectedDeliveryDate: expected })
+
+beforeEach(() => {
+  Object.assign(s, { counts: [], poWhere: [], drafts: [], sent: [], inTransit: [], received: [], fail: false })
+})
+
+describe('GET /api/fulfillment/replenishment/flow', () => {
+  it('counts each step of the buying flow', async () => {
+    s.drafts = [po('EUR', 1_000_00), po('EUR', 824_000), po('USD', 50_000)]
+    s.sent = [po('EUR', 6_130_000, day(-2)), po('EUR', 0, day(5)), po('eur', 1)]
+    s.inTransit = [
+      { purchaseOrderId: 'p1', expectedAt: day(4) },
+      { purchaseOrderId: 'p1', expectedAt: day(2) },
+      { purchaseOrderId: 'p2', expectedAt: day(-3) },
+    ]
+    s.received = [{ purchaseOrderId: 'p9' }, { purchaseOrderId: 'p8' }, { purchaseOrderId: 'p7' }]
+    const res = await get()
+    expect(res.statusCode).toBe(200)
+    const body = res.json()
+    expect(body.toDecide).toEqual({ count: 47, critical: 12, suppliers: 2 })
+    expect(body.drafts).toEqual({ count: 3, eurCents: 924_000, foreignCount: 1 })
+    expect(body.sent).toEqual({ count: 3, eurCents: 6_130_001, foreignCount: 0, late: 1 })
+    expect(body.onTheWay.count).toBe(2)
+    // A long-overdue ETA is not "next": the earliest one from yesterday on.
+    expect(body.onTheWay.nextExpectedAt).toBe(day(2).toISOString())
+    expect(body.received7d).toEqual({ count: 3 })
+    expect(body.workOrders).toEqual({ count: 2 })
+    expect(body.dismissed14d).toEqual({ count: 11 })
+  })
+
+  it('reads live standard POs only; sent excludes a PO with a shipment on the way', async () => {
+    await get()
+    for (const where of s.poWhere) expect(where).toMatchObject({ deletedAt: null, poKind: 'STANDARD' })
+    expect(s.poWhere[1]).toMatchObject({ inboundShipments: { none: { status: 'IN_TRANSIT' } } })
+  })
+
+  it('no ETA on the way → next is null', async () => {
+    s.inTransit = [{ purchaseOrderId: 'p1', expectedAt: null }]
+    expect((await get()).json().onTheWay).toEqual({ count: 1, nextExpectedAt: null })
+  })
+
+  it('a failed read is a 500 with a code, never zeros', async () => {
+    s.fail = true
+    const res = await get()
+    expect(res.statusCode).toBe(500)
+    expect(res.json().code).toBe('replenishment_flow_failed')
+  })
+
+  it('is a replenishment view read', () => {
+    expect(permissionForRoute('GET', '/api/fulfillment/replenishment/flow')).toBe(FEATURES.replenishmentView)
+  })
+})
