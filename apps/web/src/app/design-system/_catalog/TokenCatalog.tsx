@@ -229,6 +229,13 @@ function Swatch({ name, value }: { name: string; value: string }) {
   )
 }
 
+/** The data-viz roles (D1, 2026-12-14), drawn as `var()` so a swatch follows the theme. */
+const VIZ_ROLES = [
+  ...[1, 2, 3, 4, 5, 6].map((n) => `--nds-viz-cat-${n}`),
+  ...[1, 2, 3, 4, 5].map((n) => `--nds-viz-seq-${n}`),
+  ...['good', 'warn', 'bad', 'neutral', 'track', 'grid', 'axis', 'target', 'gap'].map((s) => `--nds-viz-${s}`),
+]
+
 function SwatchGrid({ children }: { children: ReactNode }) {
   return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(108px, 1fr))', gap: 12 }}>{children}</div>
 }
@@ -572,6 +579,16 @@ export function TokenCatalog() {
           <SwatchGrid>
             {Object.entries(color).map(([k, v]) => (
               <Swatch key={k} name={k} value={v} />
+            ))}
+          </SwatchGrid>
+        </Card>
+      </Section>
+
+      <Section title="Color — data viz" desc="--nds-viz-* (D1): series in a fixed order, one intensity ramp, status marks, chart chrome. Follows the dark toggle.">
+        <Card>
+          <SwatchGrid>
+            {VIZ_ROLES.map((name) => (
+              <Swatch key={name} name={name.replace('--nds-viz-', '')} value={`var(${name})`} />
             ))}
           </SwatchGrid>
         </Card>

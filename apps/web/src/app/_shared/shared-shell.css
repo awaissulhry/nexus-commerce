@@ -317,6 +317,27 @@ body:has(.h10-shell),
   --nds-progress-partial: var(--nds-signal-yellow);
   --nds-progress-partial-edge: var(--nds-signal-yellow-edge);
   --nds-progress-track: var(--nds-grey-200);
+  /* Data-viz roles (D1, 2026-12-14) — their light values through the `-light` twins (tokens/css-vars.ts); the chrome aliases re-resolve here. */
+  --nds-viz-cat-1: var(--nds-viz-cat-1-light);
+  --nds-viz-cat-2: var(--nds-viz-cat-2-light);
+  --nds-viz-cat-3: var(--nds-viz-cat-3-light);
+  --nds-viz-cat-4: var(--nds-viz-cat-4-light);
+  --nds-viz-cat-5: var(--nds-viz-cat-5-light);
+  --nds-viz-cat-6: var(--nds-viz-cat-6-light);
+  --nds-viz-seq-1: var(--nds-viz-seq-1-light);
+  --nds-viz-seq-2: var(--nds-viz-seq-2-light);
+  --nds-viz-seq-3: var(--nds-viz-seq-3-light);
+  --nds-viz-seq-4: var(--nds-viz-seq-4-light);
+  --nds-viz-seq-5: var(--nds-viz-seq-5-light);
+  --nds-viz-good: var(--nds-viz-good-light);
+  --nds-viz-warn: var(--nds-viz-warn-light);
+  --nds-viz-bad: var(--nds-viz-bad-light);
+  --nds-viz-neutral: var(--nds-viz-neutral-light);
+  --nds-viz-track: var(--nds-viz-track-light);
+  --nds-viz-grid: var(--nds-border-subtle);
+  --nds-viz-axis: var(--nds-border-strong);
+  --nds-viz-target: var(--nds-text);
+  --nds-viz-gap: var(--nds-surface);
   --nds-rail-bg: var(--nds-rail-surface);
   --nds-rail-border: var(--nds-rail-line);
   --nds-rail-chev: var(--nds-grey-450);

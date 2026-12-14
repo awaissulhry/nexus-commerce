@@ -167,24 +167,70 @@ export const tagSwatches = [
 ] as const satisfies ReadonlyArray<{ name: string; hex: string }>
 
 /**
- * Chart inks. Recharts takes colour as a prop, not a class, so an SVG
- * presentation attribute cannot resolve `var(--nds-*)` — these must reach the
- * component as literals. Four are exact ramp steps; `cap` and `reference` are
- * chart-only hues with no ramp counterpart, pinned at their measured values.
+ * @deprecated Chart inks as light-only literals — use the data-viz roles instead: `'var(--nds-viz-cat-1)'` (actual),
+ * `'var(--nds-viz-bad)'` (cap), `'var(--nds-viz-neutral)'` (reference). A `var()` string resolves in a recharts
+ * presentation attribute, so it follows `.dark` (D1, 2026-12-14; the DS charts BurnDownChart and PerformanceGraph moved).
+ * Kept for the app callers that still pass a series colour from here (ads Google / Meta, reviews trend cards).
  */
 export const chart = {
   actual: palette.blue[600],
   cap: '#b3261e',
   reference: '#667080',
-  axis: palette.grey[500],
-  grid: palette.grey[100],
-  cursor: palette.grey[300],
-  // Parts of a stacked "by type" bar (eBay feedback: positive, neutral, negative; 2026-10-26). Ramp steps of the
-  // success and danger roles; neutral is the reference grey.
-  positive: palette.green[600],
-  neutral: '#667080',
-  negative: palette.red[500],
 } as const
+
+/**
+ * Data-viz palette (Outbound visual pass D1, 2026-12-14; values = the approved boards' kit
+ * `design/fulfillment-2026-12-09/canvas/kit/viz.css` Part B §1, measured in P4-ds.md §1). Tier 1: the literal of every
+ * `--nds-viz-*` role, light and dark. Parts read the CSS roles; this twin is for tests and code that needs a literal.
+ *  - `cat1…cat6` categorical, fixed order, never cycled; a 7th series folds into "Other" (= `neutral`). Every slot is
+ *    3:1 or more on surface and sunken in both themes. Only slots 1–3 tell apart all-pairs under colour blindness: a part
+ *    with more than 3 series also names them in words (a legend or direct labels).
+ *  - `seq1…seq5` one blue ramp, light → strong (dark: dark → light). seq1/seq2 are under 3:1 on purpose (near zero
+ *    recedes); every cell has words.
+ *  - `good / warn / bad / neutral` status marks, always with an icon or words.
+ *  - `track` the empty part of a bar: a hint, not a meaning (the number beside it carries the value).
+ * The chart chrome (grid, axis, target, gap) aliases semantic roles, so it has no literal here (css-vars.ts).
+ */
+export const viz = {
+  light: {
+    cat1: '#1f6fde',
+    cat2: '#d4581e',
+    cat3: '#00866c',
+    cat4: '#a87400',
+    cat5: '#c8457f',
+    cat6: '#5b3fd4',
+    seq1: '#cce3fd',
+    seq2: '#84b9f3',
+    seq3: '#338ced',
+    seq4: '#1b64be',
+    seq5: '#0e3d7e',
+    good: '#15803d',
+    warn: '#b87503',
+    bad: '#d4493f',
+    neutral: '#667080',
+    track: '#d8dde4',
+  },
+  dark: {
+    cat1: '#4d94f0',
+    cat2: '#e76624',
+    cat3: '#00a888',
+    cat4: '#d28e05',
+    cat5: '#e24d8b',
+    cat6: '#9887ef',
+    seq1: '#1e3350',
+    seq2: '#1f64be',
+    seq3: '#338ced',
+    seq4: '#84b9f3',
+    seq5: '#cce3fd',
+    good: '#22c55e',
+    warn: '#facc15',
+    bad: '#f87171',
+    neutral: '#8a93a1',
+    track: '#3a4758',
+  },
+} as const
+
+export type VizSlot = keyof typeof viz.light
 
 // ── Tier 2: semantic roles (consume these) ──────────────────────────
 

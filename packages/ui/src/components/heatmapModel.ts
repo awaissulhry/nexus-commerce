@@ -21,11 +21,21 @@ export function heatMax(data: ReadonlyArray<ReadonlyArray<number | null>>): numb
   return max
 }
 
-/** The shade's opacity: 0.05 for zero up to 1 at the largest value. */
-export function heatAlpha(value: number, max: number): number {
-  const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0
-  return Number((0.05 + ratio * 0.95).toFixed(3))
+/** The number of shade steps: the data-viz sequential ramp `--nds-viz-seq-1 … -5` (D1, 2026-12-14). */
+export const HEAT_STEPS = 5
+
+/**
+ * The shade step of a measured value, 1 (zero, the palest) to 5 (the largest): equal fifths of `value / max`, so
+ * 0–19 % → 1, 20–39 % → 2, … 80–100 % → 5. Out of range clamps. The step is a class (`.s1` … `.s5`) on
+ * `var(--nds-viz-seq-N)`, so `.dark` swaps the ramp; a null cell takes no step (it is hatched: no measurement).
+ */
+export function heatStep(value: number, max: number): 1 | 2 | 3 | 4 | 5 {
+  const ratio = max > 0 && Number.isFinite(value) ? Math.max(0, Math.min(1, value / max)) : 0
+  return (1 + Math.min(HEAT_STEPS - 1, Math.floor(ratio * HEAT_STEPS))) as 1 | 2 | 3 | 4 | 5
 }
+
+/** A status tone a caller may set on a cell instead of its step (`cellTone`; the FBA band heat strip, V8). */
+export type HeatTone = 'good' | 'warn' | 'bad' | 'neutral'
 
 /** The default words of a cell: "Mon · 14:00: 12" (no column name: "Fit: 9"); a null cell says `emptyLabel`. */
 export function heatCellWords(

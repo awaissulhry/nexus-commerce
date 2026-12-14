@@ -26,7 +26,6 @@
  */
 
 import type { CSSProperties } from 'react'
-import { chart } from '../tokens/colors'
 import {
   ComposedChart, Line, ReferenceLine, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
@@ -53,11 +52,17 @@ export interface BurnDownChartProps {
   className?: string
 }
 
-const HUE_ACTUAL = chart.actual
-const HUE_CAP = chart.cap
-const INK_REFERENCE = chart.reference
-const INK_AXIS = chart.axis
-const GRID = chart.grid
+// Theme-aware: `var()` strings resolve in SVG presentation attributes and in inline styles, so `.dark` (also a scoped
+// `.dark`, e.g. a Modal or the catalog toggle) swaps every ink (D1 data-viz palette, 2026-12-14; was literal hexes).
+const HUE_ACTUAL = 'var(--nds-viz-cat-1)'
+const HUE_CAP = 'var(--nds-viz-bad)'
+/** The cap's words: a text role (AA for 10 px text in both themes), the rule beside it keeps the mark colour. */
+const INK_CAP_TEXT = 'var(--nds-danger-strong)'
+const INK_REFERENCE = 'var(--nds-viz-neutral)'
+const INK_AXIS = 'var(--nds-text-3)'
+const GRID = 'var(--nds-viz-grid)'
+const BASELINE = 'var(--nds-viz-axis)'
+const CURSOR = 'var(--nds-viz-axis)'
 
 function BurnTooltip({ active, payload, label, format }: {
   active?: boolean
@@ -104,7 +109,7 @@ export function BurnDownChart({
             dataKey="day"
             tick={{ fontSize: 10, fill: INK_AXIS }}
             tickLine={false}
-            axisLine={{ stroke: GRID }}
+            axisLine={{ stroke: BASELINE }}
             interval="preserveStartEnd"
             minTickGap={18}
           />
@@ -118,14 +123,14 @@ export function BurnDownChart({
             tickFormatter={format}
           />
           <Tooltip
-            cursor={{ stroke: chart.cursor }}
+            cursor={{ stroke: CURSOR }}
             content={(p) => (
               <BurnTooltip active={p.active} payload={p.payload as never} label={p.label as never} format={format} />
             )}
           />
 
           {todayDay != null && (
-            <ReferenceLine x={todayDay} stroke={chart.cursor} strokeDasharray="2 3" />
+            <ReferenceLine x={todayDay} stroke={CURSOR} strokeDasharray="2 3" />
           )}
           {capValue != null && capValue > 0 && (
             <ReferenceLine
@@ -135,7 +140,7 @@ export function BurnDownChart({
               // Left, not right: a cumulative chart's lines END high, so a right-aligned label sits
               // exactly where the actual and projected series arrive. The left of the plot is empty
               // by construction — day 1 of a cumulative series is always at the bottom.
-              label={{ value: capLabel ?? format(capValue), position: 'insideTopLeft', fontSize: 10, fill: HUE_CAP }}
+              label={{ value: capLabel ?? format(capValue), position: 'insideTopLeft', fontSize: 10, fill: INK_CAP_TEXT }}
             />
           )}
 

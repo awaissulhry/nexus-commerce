@@ -1,3 +1,19 @@
+## Data-viz palette `--nds-viz-*`; Heatmap steps + `cellTone`; theme-aware chart inks — 2026-12-14
+
+- **`--nds-viz-*` tokens** (Outbound visual pass D1; values = the approved boards' kit `viz.css` Part B §1, light and
+  `.dark`): `cat-1 … cat-6` categorical (fixed order, a 7th series is "Other" = `neutral`), `seq-1 … seq-5` one blue
+  ramp, `good / warn / bad / neutral` status marks, chrome `track / grid / axis / target / gap`. TS twin `viz` in
+  `tokens/colors.ts`. Every categorical, seq-3…5 and status mark clears 3:1 on surface and sunken in both themes
+  (`tokens/viz.vitest.test.ts`). Pinned light in `shared-shell.css`. `data-tone="cat-N | seq-N | good | warn | bad |
+  neutral"` sets `--nds-viz-c` on any element (`components.css`) for the new chart parts.
+- **`Heatmap`**: 5 steps of `--nds-viz-seq-*` through a class (`.s1 … .s5`, `heatStep` in `heatmapModel.ts`; was one
+  fixed blue at an opacity, `heatAlpha` removed), so dark mode swaps the ramp; **`cellTone`** paints a measured cell
+  `good / warn / bad / neutral`; `'use client'` (hooks in the `components` barrel).
+- **`BurnDownChart`, `PerformanceGraph`**: inks and chrome are `var(--nds-viz-*)` / `var(--nds-text-3)` strings, so they
+  follow `.dark` (were light literals). `chart` in `tokens/colors.ts` is deprecated and keeps only `actual`, `cap`,
+  `reference` for app callers; `positive / neutral / negative` moved to `var(--nds-viz-good | neutral | bad)`.
+- **`BarList`**: series tones `cat-1 … cat-6` for "by carrier / by channel" (status tones stay for status).
+
 ## One sheet footer; an area's phone touch sizes; one focus ring for crumbs, selects and dialog links — 2026-12-11
 
 - **`GridSheetFooter`** (`grid/toolbars`, Outbound v2 round 2, lead ruling L2): the ONE footer of a docked sheet page —

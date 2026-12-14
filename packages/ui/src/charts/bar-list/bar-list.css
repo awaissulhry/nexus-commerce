@@ -179,6 +179,15 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 
+/* Series tones `cat-1` … `cat-6` (D1, 2026-12-14): the data-viz categorical palette for "by carrier / by channel" parts;
+   status tones stay for status. */
+.nds-barlist-row.tone-cat-1 .nds-barlist-fill, .tone-cat-1.nds-barlist-part, .tone-cat-1.nds-barlist-swatch { background-color: var(--nds-viz-cat-1); }
+.nds-barlist-row.tone-cat-2 .nds-barlist-fill, .tone-cat-2.nds-barlist-part, .tone-cat-2.nds-barlist-swatch { background-color: var(--nds-viz-cat-2); }
+.nds-barlist-row.tone-cat-3 .nds-barlist-fill, .tone-cat-3.nds-barlist-part, .tone-cat-3.nds-barlist-swatch { background-color: var(--nds-viz-cat-3); }
+.nds-barlist-row.tone-cat-4 .nds-barlist-fill, .tone-cat-4.nds-barlist-part, .tone-cat-4.nds-barlist-swatch { background-color: var(--nds-viz-cat-4); }
+.nds-barlist-row.tone-cat-5 .nds-barlist-fill, .tone-cat-5.nds-barlist-part, .tone-cat-5.nds-barlist-swatch { background-color: var(--nds-viz-cat-5); }
+.nds-barlist-row.tone-cat-6 .nds-barlist-fill, .tone-cat-6.nds-barlist-part, .tone-cat-6.nds-barlist-swatch { background-color: var(--nds-viz-cat-6); }
+
 /* Patterns for stacked parts: every other part hatched, so neighbours differ by more than colour. */
 .pattern-1.nds-barlist-part,
 .pattern-1.nds-barlist-swatch {

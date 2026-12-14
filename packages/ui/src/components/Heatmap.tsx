@@ -1,5 +1,8 @@
+'use client'
+
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { firstHeatCell, heatAlpha, heatCellWords, heatKey, heatLabelWidth, heatMax, heatMove, isHeatMarked, isHeatPressable } from './heatmapModel'
+export type { HeatTone } from './heatmapModel'
+import { firstHeatCell, heatCellWords, heatKey, heatLabelWidth, heatMax, heatMove, heatStep, isHeatMarked, isHeatPressable, type HeatTone } from './heatmapModel'
 
 export interface HeatmapProps {
   /**
@@ -42,16 +45,24 @@ export interface HeatmapProps {
    * go to a row's ends, Enter or Space presses. A null cell has nothing to open and stays a plain cell.
    */
   onCellClick?: (row: number, col: number) => void
+  /**
+   * A status tone for a measured cell instead of its blue step (D1, 2026-12-14; the FBA band heat strip, V8): `good`,
+   * `warn`, `bad` or `neutral` from `--nds-viz-*`; `undefined` keeps the step. Colour is never alone — say the tone in
+   * the cell's words (`cellWords`). A null cell stays hatched (no measurement) and is not asked.
+   */
+  cellTone?: (row: number, col: number, value: number) => HeatTone | undefined
   /** The map's name for a reader when its cells are buttons ("When themes come up"). */
   label?: string
   className?: string
 }
 
-/** Intensity heatmap (H10 dayparting): cell opacity scales with value/max. */
-export function Heatmap({ data, rowLabels, colLabels, colTitles, format, emptyLabel = 'no data', marked, cellWords, labelWidth, onCellClick, label, className }: HeatmapProps) {
+/**
+ * Intensity heatmap (H10 dayparting): a cell's shade is one of 5 steps of the data-viz sequential ramp by value/max
+ * (`--nds-viz-seq-1 … -5`, a class, so dark mode swaps it); `cellTone` paints a status tone instead.
+ */
+export function Heatmap({ data, rowLabels, colLabels, colTitles, format, emptyLabel = 'no data', marked, cellWords, labelWidth, onCellClick, cellTone, label, className }: HeatmapProps) {
   // Nulls are excluded from the scale — one absent cell must not flatten the whole ramp.
   const max = heatMax(data)
-  const cellColor = (v: number) => `rgba(31, 111, 222, ${heatAlpha(v, max).toFixed(3)})`
   // Falls back to the axis label, so a fully-labelled axis needs no second array.
   const colName = (c: number) => colTitles?.[c] ?? colLabels?.[c] ?? ''
   const words = (r: number, c: number, v: number | null) => (cellWords ? cellWords(r, c, v) : heatCellWords(rowLabels[r], colName(c), v, format, emptyLabel))
@@ -88,8 +99,9 @@ export function Heatmap({ data, rowLabels, colLabels, colTitles, format, emptyLa
         <div className="nds-heat-row" key={r}>
           <span className="nds-heat-lbl" title={rowLabels[r]}>{rowLabels[r]}</span>
           {row.map((v, c) => {
-            const cls = `nds-heat-cell${v == null ? ' is-empty' : ''}${isHeatMarked(marked, r, c) ? ' is-marked' : ''}`
-            const shade = v == null ? undefined : { background: cellColor(v) }
+            const tone = v == null ? undefined : cellTone?.(r, c, v)
+            const shade = v == null ? ' is-empty' : tone ? '' : ` s${heatStep(v, max)}`
+            const cls = `nds-heat-cell${shade}${isHeatMarked(marked, r, c) ? ' is-marked' : ''}`
             const text = words(r, c, v)
             if (onCellClick && isHeatPressable(v)) {
               const key = heatKey(r, c)
@@ -102,7 +114,7 @@ export function Heatmap({ data, rowLabels, colLabels, colTitles, format, emptyLa
                     else cells.current.delete(key)
                   }}
                   className={`${cls} is-button`}
-                  style={shade}
+                  data-tone={tone}
                   title={text}
                   aria-label={text}
                   tabIndex={tabStop && tabStop.row === r && tabStop.col === c ? 0 : -1}
@@ -112,7 +124,7 @@ export function Heatmap({ data, rowLabels, colLabels, colTitles, format, emptyLa
                 />
               )
             }
-            return <span key={c} className={cls} style={shade} title={text} />
+            return <span key={c} className={cls} data-tone={tone} title={text} />
           })}
         </div>
       ))}

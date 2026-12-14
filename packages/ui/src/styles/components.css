@@ -2907,6 +2907,37 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
   );
 }
 
+/* Heatmap steps (D1, 2026-12-14): 5 steps of the data-viz sequential ramp through a class, so `.dark` swaps them (was
+   one fixed blue at an opacity); `cellTone` paints a status tone instead (the FBA band heat strip). */
+.nds-heat-cell.s1 { background: var(--nds-viz-seq-1); }
+.nds-heat-cell.s2 { background: var(--nds-viz-seq-2); }
+.nds-heat-cell.s3 { background: var(--nds-viz-seq-3); }
+.nds-heat-cell.s4 { background: var(--nds-viz-seq-4); }
+.nds-heat-cell.s5 { background: var(--nds-viz-seq-5); }
+.nds-heat-cell[data-tone='good'] { background: var(--nds-viz-good); }
+.nds-heat-cell[data-tone='warn'] { background: var(--nds-viz-warn); }
+.nds-heat-cell[data-tone='bad'] { background: var(--nds-viz-bad); }
+.nds-heat-cell[data-tone='neutral'] { background: var(--nds-viz-neutral); }
+
+/* Data-viz tone hook (D1, 2026-12-14; kit viz.css Part B §1): `data-tone="cat-1…cat-6 | seq-1…seq-5 | good | warn |
+   bad | neutral"` sets --nds-viz-c on any element, for the new chart parts to paint with. Zero specificity: it only
+   sets a custom property, never a colour. */
+:where([data-tone='cat-1']) { --nds-viz-c: var(--nds-viz-cat-1); }
+:where([data-tone='cat-2']) { --nds-viz-c: var(--nds-viz-cat-2); }
+:where([data-tone='cat-3']) { --nds-viz-c: var(--nds-viz-cat-3); }
+:where([data-tone='cat-4']) { --nds-viz-c: var(--nds-viz-cat-4); }
+:where([data-tone='cat-5']) { --nds-viz-c: var(--nds-viz-cat-5); }
+:where([data-tone='cat-6']) { --nds-viz-c: var(--nds-viz-cat-6); }
+:where([data-tone='good']) { --nds-viz-c: var(--nds-viz-good); }
+:where([data-tone='warn']) { --nds-viz-c: var(--nds-viz-warn); }
+:where([data-tone='bad']) { --nds-viz-c: var(--nds-viz-bad); }
+:where([data-tone='neutral']) { --nds-viz-c: var(--nds-viz-neutral); }
+:where([data-tone='seq-1']) { --nds-viz-c: var(--nds-viz-seq-1); }
+:where([data-tone='seq-2']) { --nds-viz-c: var(--nds-viz-seq-2); }
+:where([data-tone='seq-3']) { --nds-viz-c: var(--nds-viz-seq-3); }
+:where([data-tone='seq-4']) { --nds-viz-c: var(--nds-viz-seq-4); }
+:where([data-tone='seq-5']) { --nds-viz-c: var(--nds-viz-seq-5); }
+
 /* ── SavedChip (GX.8) ─────────────────────────────────────────────────────────
    One bordered pill holding a name you click to load and a few small actions.
    Shared by the reporting page's saved-report and saved-view strips, which were

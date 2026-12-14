@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { firstHeatCell, heatAlpha, heatCellWords, heatKey, heatLabelWidth, heatMax, heatMove, isHeatMarked, isHeatPressable } from './heatmapModel'
+import { readFileSync } from 'node:fs'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup as render } from 'react-dom/server'
+import { Heatmap } from './Heatmap'
+import { firstHeatCell, heatCellWords, heatKey, heatLabelWidth, heatMax, heatMove, heatStep, isHeatMarked, isHeatPressable } from './heatmapModel'
 
 describe('marks', () => {
   it('keys a cell as row:col and finds it in the marked set', () => {
@@ -16,11 +20,17 @@ describe('scale', () => {
     expect(heatMax([[null, 3], [8, null]])).toBe(8)
     expect(heatMax([[null, 0]])).toBe(1)
   })
-  it('shades from 5% to 100%', () => {
-    expect(heatAlpha(0, 10)).toBe(0.05)
-    expect(heatAlpha(10, 10)).toBe(1)
-    expect(heatAlpha(5, 10)).toBe(0.525)
-    expect(heatAlpha(20, 10)).toBe(1)
+  it('steps from 1 (zero) to 5 (the largest) in equal fifths, clamped', () => {
+    expect(heatStep(0, 10)).toBe(1)
+    expect(heatStep(1.9, 10)).toBe(1)
+    expect(heatStep(2, 10)).toBe(2)
+    expect(heatStep(5, 10)).toBe(3)
+    expect(heatStep(7.9, 10)).toBe(4)
+    expect(heatStep(8, 10)).toBe(5)
+    expect(heatStep(10, 10)).toBe(5)
+    expect(heatStep(20, 10)).toBe(5)
+    expect(heatStep(-3, 10)).toBe(1)
+    expect(heatStep(5, 0)).toBe(1)
   })
 })
 
@@ -71,5 +81,44 @@ describe('label width and pressable cells (Reviews Insights)', () => {
     expect(heatMove(data, 2, 0, 'End')).toEqual({ row: 2, col: 2 })
     expect(heatMove(data, 2, 2, 'End')).toBeNull()
     expect(heatMove(data, 0, 0, 'Enter')).toBeNull()
+  })
+})
+
+describe('render: steps and tones from the data-viz palette (D1)', () => {
+  it('a measured cell takes a step class, a null stays hatched, and no literal colour is written', () => {
+    const html = render(h(Heatmap, { data: [[0, 5, 10, null]], rowLabels: ['Mon'] }))
+    expect(html).toContain('class="nds-heat-cell s1"')
+    expect(html).toContain('class="nds-heat-cell s3"')
+    expect(html).toContain('class="nds-heat-cell s5"')
+    expect(html).toContain('class="nds-heat-cell is-empty"')
+    expect(html).not.toContain('rgba(')
+    expect(html).not.toContain('style="background')
+  })
+  it('cellTone paints a status tone instead of the step; undefined keeps the step; a null is not asked', () => {
+    const asked: Array<number | null> = []
+    const html = render(
+      h(Heatmap, {
+        data: [[2, 8, null]],
+        rowLabels: ['SKU'],
+        cellTone: (_r: number, _c: number, v: number) => {
+          asked.push(v)
+          return v > 5 ? 'bad' : undefined
+        },
+      }),
+    )
+    expect(asked).toEqual([2, 8])
+    expect(html).toContain('class="nds-heat-cell" data-tone="bad"')
+    expect(html).toContain('class="nds-heat-cell s2"')
+  })
+  it('a pressable cell keeps its tone', () => {
+    const html = render(h(Heatmap, { data: [[3]], rowLabels: ['A'], onCellClick: () => {}, label: 'Map', cellTone: () => 'good' as const }))
+    expect(html).toContain('class="nds-heat-cell is-button" data-tone="good"')
+  })
+  it('the stylesheet maps every step and tone to its --nds-viz role, and the file is a client module', () => {
+    const css = readFileSync(new URL('../styles/components.css', import.meta.url), 'utf8')
+    for (let n = 1; n <= 5; n++) expect(css).toContain(`.nds-heat-cell.s${n} { background: var(--nds-viz-seq-${n}); }`)
+    for (const t of ['good', 'warn', 'bad', 'neutral']) expect(css).toContain(`.nds-heat-cell[data-tone='${t}'] { background: var(--nds-viz-${t}); }`)
+    const tsx = readFileSync(new URL('./Heatmap.tsx', import.meta.url), 'utf8')
+    expect(tsx.startsWith("'use client'")).toBe(true)
   })
 })

@@ -392,6 +392,44 @@
   --nds-wsgrid-live-dot: var(--nds-green-500);
   --nds-wsgrid-on-accent: var(--nds-white);
 
+  /* ── Data-viz roles (tokens/colors.ts `viz` — D1): categorical, sequential, status, chrome ── */
+  --nds-viz-cat-1: #1f6fde;
+  --nds-viz-cat-2: #d4581e;
+  --nds-viz-cat-3: #00866c;
+  --nds-viz-cat-4: #a87400;
+  --nds-viz-cat-5: #c8457f;
+  --nds-viz-cat-6: #5b3fd4;
+  --nds-viz-seq-1: #cce3fd;
+  --nds-viz-seq-2: #84b9f3;
+  --nds-viz-seq-3: #338ced;
+  --nds-viz-seq-4: #1b64be;
+  --nds-viz-seq-5: #0e3d7e;
+  --nds-viz-good: #15803d;
+  --nds-viz-warn: #b87503;
+  --nds-viz-bad: #d4493f;
+  --nds-viz-neutral: #667080;
+  --nds-viz-track: #d8dde4;
+  --nds-viz-grid: var(--nds-border-subtle);
+  --nds-viz-axis: var(--nds-border-strong);
+  --nds-viz-target: var(--nds-text);
+  --nds-viz-gap: var(--nds-surface);
+  --nds-viz-cat-1-light: #1f6fde;
+  --nds-viz-cat-2-light: #d4581e;
+  --nds-viz-cat-3-light: #00866c;
+  --nds-viz-cat-4-light: #a87400;
+  --nds-viz-cat-5-light: #c8457f;
+  --nds-viz-cat-6-light: #5b3fd4;
+  --nds-viz-seq-1-light: #cce3fd;
+  --nds-viz-seq-2-light: #84b9f3;
+  --nds-viz-seq-3-light: #338ced;
+  --nds-viz-seq-4-light: #1b64be;
+  --nds-viz-seq-5-light: #0e3d7e;
+  --nds-viz-good-light: #15803d;
+  --nds-viz-warn-light: #b87503;
+  --nds-viz-bad-light: #d4493f;
+  --nds-viz-neutral-light: #667080;
+  --nds-viz-track-light: #d8dde4;
+
   /* ── Tier 3: app chrome (tokens/chrome.ts — top bar + rail, ONE dark surface; literals so there is no alias scope to resolve. 🔴 NO LONGER FULLY THEME-INDEPENDENT: --nds-chrome-bg takes a DARK value from the dark list in css-vars.ts (D-#540), because in dark the page is #14223a and this ground was #18263b — 1.05:1, a rail with no boundary. Every OTHER chrome token here is still theme-independent by design.) ── */
   --nds-chrome-bg: #18263b;
   --nds-chrome-border: #6b7f99;
@@ -689,6 +727,28 @@
   --nds-grid-tone-indigo-solid: #4338ca;
   --nds-grid-tone-brown-solid: #92400e;
   --nds-grid-tone-lime-solid: #4d7c0f;
+
+  /* ── Dark data-viz roles (tokens/colors.ts `viz.dark`) ── */
+  --nds-viz-cat-1: #4d94f0;
+  --nds-viz-cat-2: #e76624;
+  --nds-viz-cat-3: #00a888;
+  --nds-viz-cat-4: #d28e05;
+  --nds-viz-cat-5: #e24d8b;
+  --nds-viz-cat-6: #9887ef;
+  --nds-viz-seq-1: #1e3350;
+  --nds-viz-seq-2: #1f64be;
+  --nds-viz-seq-3: #338ced;
+  --nds-viz-seq-4: #84b9f3;
+  --nds-viz-seq-5: #cce3fd;
+  --nds-viz-good: #22c55e;
+  --nds-viz-warn: #facc15;
+  --nds-viz-bad: #f87171;
+  --nds-viz-neutral: #8a93a1;
+  --nds-viz-track: #3a4758;
+  --nds-viz-grid: var(--nds-border-subtle);
+  --nds-viz-axis: var(--nds-border-strong);
+  --nds-viz-target: var(--nds-text);
+  --nds-viz-gap: var(--nds-surface);
 }
 
 :root, [data-density='standard'] {

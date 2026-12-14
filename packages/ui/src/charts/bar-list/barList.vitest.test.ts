@@ -58,3 +58,16 @@ describe('a name reads whole in two lines (glitch hunt V12-P04#3)', () => {
     expect(css).not.toMatch(/\.nds-barlist-(label|pick) \{[^}]*white-space: nowrap/)
   })
 })
+
+describe('series tones cat-1 … cat-6 (D1 data-viz palette)', () => {
+  it('a row, a part and a legend swatch take the series class', () => {
+    const html = render(h(BarList, { label: 'By carrier', format: pct, keys: [{ id: 'a', label: 'Morning', tone: 'cat-1' }, { id: 'b', label: 'Afternoon', tone: 'cat-2' }], items: [{ id: 'brt', label: 'BRT', value: 10, tone: 'cat-3', parts: { a: 6, b: 4 } }] }))
+    expect(html).toContain('nds-barlist-row tone-cat-3')
+    expect(html).toContain('nds-barlist-part tone-cat-1')
+    expect(html).toContain('nds-barlist-swatch tone-cat-2')
+  })
+  it('every series tone fills from its --nds-viz-cat role', () => {
+    const css = readFileSync(new URL('./bar-list.css', import.meta.url), 'utf8')
+    for (let i = 1; i <= 6; i++) expect(css).toContain(`.tone-cat-${i}.nds-barlist-swatch { background-color: var(--nds-viz-cat-${i}); }`)
+  })
+})

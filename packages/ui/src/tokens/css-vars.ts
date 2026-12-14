@@ -11,7 +11,7 @@
  * Tier-2 roles are `var(--…)` reference strings (no hex to duplicate). Radius /
  * shadow / structural / type / the dark block are literals here (their only home).
  */
-import { palette, pill, badge } from './colors'
+import { palette, pill, badge, viz, type VizSlot } from './colors'
 import { space } from './spacing'
 import { duration, easing } from './motion'
 import { fontSize, fontWeight } from './typography'
@@ -30,6 +30,34 @@ export interface CssVar {
   name: string
   value: string
 }
+
+/**
+ * Data-viz roles (Outbound visual pass D1, 2026-12-14): `--nds-viz-cat-1…6`, `-seq-1…5`, `-good / -warn / -bad /
+ * -neutral`, `-track` from the literals in ./colors (`viz`), light in `:root`, dark in `.dark`; then the chart chrome,
+ * which aliases semantic roles and is restated in `.dark` so each alias resolves against the dark tier
+ * (scripts/check-dark-alias-scope.mjs). Contrast: tokens/viz.vitest.test.ts.
+ */
+const vizName = (slot: VizSlot): string => `--nds-viz-${slot.replace(/(\d)$/, '-$1')}`
+const vizChrome: ReadonlyArray<CssVar> = [
+  { name: '--nds-viz-grid', value: 'var(--nds-border-subtle)' },
+  { name: '--nds-viz-axis', value: 'var(--nds-border-strong)' },
+  { name: '--nds-viz-target', value: 'var(--nds-text)' },
+  { name: '--nds-viz-gap', value: 'var(--nds-surface)' },
+]
+const vizRows = (theme: 'light' | 'dark', section: string): ReadonlyArray<CssVar> => [
+  ...(Object.entries(viz[theme]) as Array<[VizSlot, string]>).map(([slot, value], i) => ({
+    ...(i === 0 ? { section } : {}),
+    name: vizName(slot),
+    value,
+  })),
+  ...vizChrome,
+]
+export const vizVars: ReadonlyArray<CssVar> = [
+  ...vizRows('light', 'Data-viz roles (tokens/colors.ts `viz` — D1): categorical, sequential, status, chrome'),
+  // The `-light` twins: :root only, never flipped, so the light pin (shared-shell.css) names a token, not a hex.
+  ...(Object.entries(viz.light) as Array<[VizSlot, string]>).map(([slot, value]) => ({ name: `${vizName(slot)}-light`, value })),
+]
+export const vizVarsDark = vizRows('dark', 'Dark data-viz roles (tokens/colors.ts `viz.dark`)')
 
 /** `px12` -> `12`, `xsPlus` -> `xs-plus`, `2xl` -> `2xl`. */
 const kebab = (k: string): string =>
@@ -578,6 +606,7 @@ export const cssVars: ReadonlyArray<CssVar> = [
   // owr-b-7 (D8): the design's extra tones and every tone's solid step — new names only, light here and dark below.
   ...toneStepVars,
   ...workspaceVars,
+  ...vizVars,
 
   // TB — the app-wide top bar's own tokens (tokens/topbar.ts). Colours alias the RAIL rather
   // than the general surfaces, so the bar and the rail below it resolve the same ground, rule
@@ -825,6 +854,7 @@ export const cssVarsDark: ReadonlyArray<CssVar> = [
   ...gridVarsDark,
   ...groupToneVarsDark,
   ...toneStepVarsDark,
+  ...vizVarsDark,
 
   // No top-bar or chrome entries here: chrome is theme-independent literals (tokens/chrome.ts)
   // and the bar aliases only those, so there is nothing to re-resolve in the dark scope.
