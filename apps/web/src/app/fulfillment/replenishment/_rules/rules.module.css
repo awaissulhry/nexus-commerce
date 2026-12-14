@@ -1,0 +1,199 @@
+/*
+ * Replenishment › Rules — layout only (the parts are the design system's), the Plan page's recipe: the tab bar and
+ * every card at the band's 16 px inner edge, 12 px apart. Phone (R15P): one column, 44 px targets.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-24);
+  font-size: var(--nds-font-size-base);
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.liveLine {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.toolbarSearch {
+  min-width: 200px;
+  flex: 0 1 300px;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.cellSub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.muted {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.bad {
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-xs);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--nds-font-size-lg);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* Three facts a row (R14 level card, R15 switch card); one column on a phone. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-10) var(--nds-space-16);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  text-transform: uppercase;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-space-12);
+}
+
+/* Rule form (R14): the left column (name, trigger, conditions) and the right one (then, caps, dry run). */
+.formGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-space-16);
+}
+
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.condition {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: var(--nds-space-6);
+  align-items: center;
+}
+
+.footerSplit {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+
+/* Reorder form (R17): four fields a row. */
+.formFour {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--nds-space-12);
+}
+
+.phoneList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.phoneCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+  min-height: 44px;
+}
+
+.stickyBar {
+  position: sticky;
+  bottom: 0;
+  padding: var(--nds-space-8) 0;
+  background: var(--nds-surface);
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-24);
+  }
+
+  .facts,
+  .two,
+  .formGrid,
+  .formFour {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .condition {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
