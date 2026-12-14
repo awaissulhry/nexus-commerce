@@ -11701,9 +11701,13 @@ Return ONLY valid JSON, no prose:
       // cash-flow.service (loadOpenPosForCashFlow).
       const openPos: OpenPo[] = await loadOpenPosForCashFlow(prisma)
 
-      // Speculative recs: every active recommendation flagged needsReorder.
+      // Speculative recs: the newest ACTIVE recommendation per product flagged needsReorder and with no PO made from it.
+      // ISR v2 RE-5: a product holds several ACTIVE rows (one per channel scope), and a row whose PO exists is already in
+      // the open POs above, so without these limits the same money was counted twice.
       const activeRecs = await prisma.replenishmentRecommendation.findMany({
-        where: { status: 'ACTIVE', needsReorder: true },
+        where: { status: 'ACTIVE', needsReorder: true, resultingPoId: null },
+        orderBy: { generatedAt: 'desc' },
+        distinct: ['productId'],
         select: {
           productId: true,
           sku: true,
