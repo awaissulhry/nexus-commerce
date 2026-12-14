@@ -23,6 +23,7 @@ import { DetailModal, type DetailModalProps, type DetailNav } from '@/design-sys
 import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
+import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
 import { BAND_PILL, BAND_WORDS, COPY, NEW_RULE_HREF, ruleHref, type LastRunRow, type WindowView } from './skusModel'
 import s from './skus.module.css'
 
@@ -116,7 +117,7 @@ export function WindowBody({ view, runs, runsError, today }: { view: WindowView;
           <section className={s.block} aria-label={view.whyTitle}>
             <h3 className={s.head}>{view.whyTitle} <Tag tone="neutral">Waterfall</Tag></h3>
             {view.waterfall
-              ? <Waterfall label={view.whyTitle} steps={view.waterfall} format={n0} good="none" />
+              ? <Waterfall label={view.whyTitle} steps={view.waterfall} format={n0} good={NEED_WATERFALL_GOOD} />
               : <p className={s.muted}>{view.whyEmpty}</p>}
             <Disclosure summary={COPY.showMaths}>
               <ol className={s.maths}>
@@ -147,14 +148,14 @@ export function WindowBody({ view, runs, runsError, today }: { view: WindowView;
               <>
                 <div className={s.headRow}>
                   <h3 className={s.head}>{view.rule.heading}</h3>
-                  <Button size="sm" variant="quiet" asChild><Link href={ruleHref(view.rule.id)}>{COPY.editRule}</Link></Button>
+                  <Button size="sm" variant="link" asChild><Link href={ruleHref(view.rule.id)}>{COPY.editRule}</Link></Button>
                 </div>
                 <p className={s.line}>{view.rule.line}</p>
               </>
             ) : (
               <div className={s.headRow}>
                 <p className={s.line}>{view.noRule}</p>
-                <Button size="sm" variant="quiet" asChild><Link href={NEW_RULE_HREF}>{COPY.makeRule}</Link></Button>
+                <Button size="sm" variant="link" asChild><Link href={NEW_RULE_HREF}>{COPY.makeRule}</Link></Button>
               </div>
             )}
           </section>

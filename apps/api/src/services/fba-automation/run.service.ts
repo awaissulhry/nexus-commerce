@@ -24,7 +24,7 @@
 import { randomUUID } from 'node:crypto'
 import { Prisma, type FbaAutomationRule } from '@prisma/client'
 import {
-  fbaPack, fbaSendQty, FBA_SEND_DEFAULTS, fbaSendSettingsOf,
+  fbaPack, fbaRuleSettings, fbaSendQty, FBA_SEND_DEFAULTS,
   type FbaPack, type FbaSendQtyInput, type FbaSendQtyResult, type FbaSendSettings,
 } from '@nexus/shared/fba-send-qty'
 import { FBA_SEND_MAX_SKUS } from '@nexus/shared/fba-send'
@@ -42,7 +42,7 @@ import {
   lockProposalKey, lowestLevel, publishProposalChanged, publishRunFinished, romeDay, romeTime, totalsOf,
   type FbaAutoDecision, type FbaAutoLevel, type FbaProposalLine, type FbaProposalStatus, type Tx,
 } from './common.js'
-import { overridesOf, ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
+import { ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
 
 /* ── what a run reads, so a test can hand in fakes ────────────────────────────────────────────── */
 
@@ -274,14 +274,11 @@ export async function runRule(ruleId: string, opts: RunOptions, deps: RunDeps = 
     }
   }
 
-  const overrides = overridesOf(rule.overrides)
-  const settings = fbaSendSettingsOf({
-    ...(business ? {
-      daysToAmazon: business.fbaDaysToAmazon, safetyDays: business.fbaSafetyDays, targetCoverDays: business.fbaTargetCoverDays,
-      keepBackDays: business.fbaKeepBackDays, rounding: business.fbaRounding, packMode: business.fbaPackMode,
-    } : FBA_SEND_DEFAULTS),
-    ...overrides,
-  })
+  // The one place a rule's numbers are made (shared with the SKU window): the business's, the rule's own laid over.
+  const settings = fbaRuleSettings(business ? {
+    daysToAmazon: business.fbaDaysToAmazon, safetyDays: business.fbaSafetyDays, targetCoverDays: business.fbaTargetCoverDays,
+    keepBackDays: business.fbaKeepBackDays, rounding: business.fbaRounding, packMode: business.fbaPackMode,
+  } : FBA_SEND_DEFAULTS, rule.overrides)
 
   // The run row first: the dedupeKey makes a lost lease or a second tick harmless.
   let runId: string | null = null

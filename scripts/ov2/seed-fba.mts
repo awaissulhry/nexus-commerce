@@ -20,7 +20,7 @@
  *    CLOSED short (46/48, one shipment cancelled at Amazon) · FAILED · HELD (Amazon writes off) · CANCELLED by a person;
  *    the 3 fixture plans get their FBAShipment rows. Sent, unshipped lines hold IT-MAIN stock (FBA_SEND); the held
  *    units are ADDED to on hand (quantity and reserved both grow), so `available` — and so the Ship queue — is unchanged.
- *  - Automation: switch 'fba-send' PROPOSE; BrandSettings fba* (runs 06:00, at most 400 units a day); rules GALE → DE
+ *  - Automation: switch 'fba-send' PROPOSE; BrandSettings fba* (runs 06:30 Rome, lead ruling R-V8; at most 400 units a day); rules GALE → DE
  *    (PROPOSE, brand), AIREON-VEST-YEL-L → IT (OBSERVE, SKU), MOSS → IT (PROPOSE, brand), everything else → DE (OFF,
  *    business); runs on the last 3 Rome days (DONE · SKIPPED stale FBA data · DONE) with a snapshot per SKU per run;
  *    proposals PENDING (one line edited) · APPROVED (→ the automation draft) · SKIPPED · OBSERVED · EXPIRED.
@@ -64,9 +64,12 @@ function romeAt(day: string, hh: number, mm = 0): Date {
 }
 const addDays = (day: string, n: number) => new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)) + n * DAY).toISOString().slice(0, 10)
 const dayDate = (day: string) => new Date(`${day}T00:00:00Z`)
-// The latest daily run is today's 06:00 Rome once it has passed (10 min margin), else yesterday's.
+// The daily run time (lead ruling R-V8: 06:30 Rome everywhere — the settings, the rule window, the run log, the header).
+const RUN_HH = 6, RUN_MM = 30
+const runAt = (day: string) => romeAt(day, RUN_HH, RUN_MM)
+// The latest daily run is today's 06:30 Rome once it has passed (10 min margin), else yesterday's.
 const TODAY = romeDay(NOW)
-const D0 = romeAt(TODAY, 6, 10).getTime() <= NOW.getTime() ? TODAY : addDays(TODAY, -1)
+const D0 = romeAt(TODAY, RUN_HH, RUN_MM + 10).getTime() <= NOW.getTime() ? TODAY : addDays(TODAY, -1)
 const RUN_DAYS = [addDays(D0, -2), addDays(D0, -1), D0] as const
 
 /* ── the data set ─────────────────────────────────────────────────────────────────────────────── */
@@ -110,6 +113,9 @@ const PERSON = 'S. Demo' // the made-up operator the boards use
 
 /* ── the database ─────────────────────────────────────────────────────────────────────────────── */
 
+// The columns are `timestamp` (no zone) holding UTC, as Prisma writes them. node-pg sends a Date in the machine's zone by
+// default, so on a CET Mac every seeded time was stored an hour late (a 06:30 Rome run read 07:30): send UTC.
+pg.defaults.parseInputDatesAsUTC = true
 const client = new pg.Client(database)
 await client.connect()
 const q = (sql: string, params: unknown[] = []) => client.query(sql, params)
@@ -528,7 +534,7 @@ for (const [sku, cases] of [['AIREON-VEST-YEL-L', 3], ['GALE-JKT-BLK-L', 1], ['X
 /* ── FBA automation: switch, business numbers, rules ──────────────────────────────────────────── */
 
 await insert('AutomationSwitch', { id: 'ov2_switch_fba_send', key: 'fba-send', mode: 'PROPOSE', reason: 'Seeded: proposals after 2 OBSERVE runs', setBy: 'user:ov2-demo', setAt: ago(6 * DAY) })
-const brandValues = { ...settingsRow, fbaAutoRunAt: '06:00', fbaAutoKill: false, fbaAutoMaxUnitsPerRun: 400, fbaAutoMaxUnitsPerSku: 60, fbaAutoMinUnits: 2,
+const brandValues = { ...settingsRow, fbaAutoRunAt: `${String(RUN_HH).padStart(2, '0')}:${String(RUN_MM).padStart(2, '0')}`, fbaAutoKill: false, fbaAutoMaxUnitsPerRun: 400, fbaAutoMaxUnitsPerSku: 60, fbaAutoMinUnits: 2,
   fbaAutoStaleHours: 26, fbaAutoIgnoreStuckDays: 30, fbaAutoFeedLocationIds: [MAIN] }
 const brand = (await q(`SELECT id FROM "BrandSettings" WHERE "workspaceId" = $1 ORDER BY "createdAt" LIMIT 1`, ws)).rows[0]
 if (brand) {
@@ -644,14 +650,14 @@ const BEFORE: Record<string, Partial<FbaSendQtyInput>> = {
 }
 const dataAges = (day: string, ok: boolean) => {
   const read = ok ? (day === D0 ? lastRead : romeAt(RUN_DAYS[0], 1, 0)) : romeAt(RUN_DAYS[0], 1, 0)
-  const hours = Math.floor((romeAt(day, 6).getTime() - read.getTime()) / HOUR)
+  const hours = Math.floor((runAt(day).getTime() - read.getTime()) / HOUR)
   return { fbaStockAt: read.toISOString(), fbaStockHours: hours, fbaStockFailed: false, staleHours: 26, salesDay: addDays(day, -1), salesOk: true, amazonAccountOk: true }
 }
 let runs = 0, snapshots = 0
 const proposalIds: Record<string, string> = {}
 async function run(rule: Rule, day: string): Promise<{ runId: string; decisions: Decision[] }> {
   const runId = id('fbarun'); runs++
-  const startedAt = romeAt(day, 6)
+  const startedAt = runAt(day)
   const settings = fbaSendSettingsOf({ ...BUSINESS, ...(rule.overrides ?? {}) })
   const stale = day === RUN_DAYS[1]
   const ages = dataAges(day, !stale)
@@ -695,8 +701,8 @@ async function card(rule: Rule, day: string, runId: string, decisions: Decision[
   const active = lines.filter((l) => !l.skipped && (l.units as number) > 0)
   const pid = id('fbaprop')
   await insert('FbaAutomationProposal', { id: pid, runId, ruleId: rule.id, market: rule.market, fromLocationId: MAIN, runDay: dayDate(day), status, lines,
-    units: active.reduce((n, l) => n + (l.units as number), 0), skus: active.length, expiresAt: new Date(romeAt(day, 6).getTime() + 3 * DAY),
-    createdAt: new Date(romeAt(day, 6).getTime() + 40_000), updatedAt: new Date(), ...extra })
+    units: active.reduce((n, l) => n + (l.units as number), 0), skus: active.length, expiresAt: new Date(runAt(day).getTime() + 3 * DAY),
+    createdAt: new Date(runAt(day).getTime() + 40_000), updatedAt: new Date(), ...extra })
   return pid
 }
 

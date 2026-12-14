@@ -20,13 +20,18 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, CircleStop, Info, Lock, MoreHorizontal, Play, Plus, Settings } from 'lucide-react'
 
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable } from '@/design-system/components'
+import { GridCardList } from '@/design-system/grid/card-list'
+import type { ColDef } from '@/design-system/grid'
+import Link from '@/lib/workspaces/Link'
 import { Button, InfoTip, Pill, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 
+import { statusTone } from '../../_ui/statusTone'
 import { useGet } from './useGet'
+import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { writeOutcome } from '../fbaShipments'
-import type { FbaViewContext } from './viewContext'
+import { withViewParams, type FbaViewContext } from './viewContext'
 import FbaSettingsWindow from './rules/FbaSettingsWindow'
 import RuleEditor from './rules/RuleEditor'
 import {
@@ -44,6 +49,16 @@ import {
 import s from './rules/rules.module.css'
 
 const UNKNOWN = 'The server did not answer in time. It may have done it: look again before you press again.'
+
+/** The phone cards' fields (L4): name, level, where and which SKUs, when it proposes, target, the last run. */
+const RULE_CARD_COLUMNS: ColDef<Rule>[] = [
+  { colId: 'name', headerName: 'Rule' },
+  { colId: 'level', headerName: 'Level' },
+  { colId: 'sub', headerName: 'Which SKUs' },
+  { colId: 'when', headerName: 'Proposes when' },
+  { colId: 'target', headerName: 'Target' },
+  { colId: 'run', headerName: 'Last run' },
+]
 
 export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
   const auto = useGet(AUTOMATION_ROUTE, readAutomation)
@@ -197,7 +212,7 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
               {
                 label: RULES_COPY.serverRun,
                 value: a
-                  ? <span className={s.inline}><Tag tone={serverRunOn(a) ? 'success' : 'neutral'}>{serverRunOn(a) ? 'On' : 'Off'}</Tag> <span className={s.muted}>{RULES_COPY.serverRunWords}</span></span>
+                  ? <span className={s.inline}><Tag tone={serverRunOn(a) ? 'success' : statusTone('Off')}>{serverRunOn(a) ? 'On' : 'Off'}</Tag> <span className={s.muted}>{RULES_COPY.serverRunWords}</span></span>
                   : '—',
               },
               { label: RULES_COPY.changed, value: changed ?? (a ? 'Never changed: it is where the business started' : '—') },
@@ -237,6 +252,25 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
         </div>
         {a && rules.length === 0 ? (
           <EmptyState title={RULES_COPY.emptyTitle} description={RULES_COPY.emptyText} />
+        ) : ctx.phone ? (
+          // L4: a phone shows cards on every page, the settings pages too — one card per rule, its name opens the window.
+          <GridCardList<Rule>
+            label="FBA rules"
+            rows={a ? rules : null}
+            rowId={(r) => r.id}
+            columns={RULE_CARD_COLUMNS}
+            hrefOf={(r) => `${FBA_HOME}${withViewParams(ctx.query, { rule: r.id })}`}
+            linkAs={Link}
+            touch
+            fields={{
+              name: { role: 'title', draw: (r) => r.name },
+              level: { role: 'aside', draw: (r) => <Pill tone={LEVEL_TONE[r.level]} dot>{LEVEL_WORDS[r.level]}</Pill> },
+              sub: { role: 'subtitle', draw: (r) => `${ruleSub(r)} · ${whichSkus(r)}` },
+              when: { role: 'field', label: 'Proposes when', draw: (r) => proposesWhen(r.trigger) },
+              target: { role: 'field', label: 'Target', draw: (r) => { const t = targetWords(r, days); return `${t.main} ${t.sub}`.trim() } },
+              run: { role: 'footer', draw: (r) => { const run = lastRunWords(r); return `${run.text}${run.units !== null ? `${run.units} u` : ''}` } },
+            }}
+          />
         ) : (
           <SummaryTable
             label="FBA rules"
@@ -304,6 +338,7 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
         <FbaSettingsWindow
           settings={set ?? null}
           settingsError={settings.error}
+          onRetry={settings.reload}
           automation={a ?? null}
           heldReason={heldReason}
           onLevel={pressLevel}
