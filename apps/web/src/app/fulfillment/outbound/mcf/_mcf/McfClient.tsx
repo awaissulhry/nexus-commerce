@@ -398,7 +398,7 @@ export default function McfClient() {
     <OutboundFrame
       kind="sheet"
       title="MCF orders"
-      subtitle={phone ? 'Amazon ships these from FBA stock' : 'Orders from other channels that Amazon ships from FBA stock'}
+      subtitle="Orders from other channels that Amazon ships from FBA stock"
       actions={phone ? undefined : (
         <Button size="sm" onClick={() => void refresh()} heldReason={reading ? 'Reading…' : undefined}>
           <RefreshCw size={13} aria-hidden /> Refresh

@@ -434,7 +434,8 @@ test.describe('Tracking to channels @outbound', () => {
       await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible()
       await expect(page.getByRole('searchbox', { name: 'Search order number, tracking number, customer or SKU' })).toHaveAttribute('placeholder', 'Search or scan')
       // The phone board's header: the shorter sub, no Refresh (the list reads itself every 2 minutes).
-      await expect(page.getByText('Tracking we send back to each channel', { exact: true })).toBeVisible()
+      // Fix batch V (F9, lead): the pinned phone header is the title and one actions row; no subtitle on a phone.
+      await expect(page.getByText('Tracking numbers we send back to Amazon, eBay, Shopify and Etsy', { exact: true })).toBeHidden()
       await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
       // The Failed rows were retried by the tests above: the cards are read on Sent (always seeded).
       await tab(page, 'Sent').click()

@@ -191,7 +191,8 @@ test.describe('MCF orders on a phone @outbound', () => {
 
   test('cards, no Refresh, no key hint, no horizontal scroll; a card\'s Cancel asks and Keep it keeps', async ({ page }) => {
     await open(page)
-    await expect(page.getByText('Amazon ships these from FBA stock')).toBeVisible()
+    // Fix batch V (F9, lead): the pinned phone header is the title and one actions row; no subtitle on a phone.
+    await expect(page.getByRole('heading', { level: 1, name: 'MCF orders' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
     const cards = page.getByRole('list', { name: 'MCF orders' })
     // The cards are the list's own items (each card's step line has its own hidden list of steps).

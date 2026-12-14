@@ -29,7 +29,7 @@
  *   Trash (PR 3, O21)  row: Restore · ticked: Restore n · Delete permanently (typed DELETE; held where a label exists)
  *               A 409 shows in the board's CONFLICTS words (O22).
  *
- *   Phone (PR 4, ≤ 760 px, O18LabelToBuyPhone)  the band "From label to delivery" · End of day; the notices, the tabs
+ *   Phone (PR 4, ≤ 760 px, O18LabelToBuyPhone)  the band: the title and End of day (no subtitle on a phone, F9); the notices, the tabs
  *               and the cards inside the band's 16 px edge (ShipmentCards: one button per card, 44 px); five cards, then
  *               "Show n more"; the sort on the cards (Newest / Oldest first; not in the phone's Filters); Select →
  *               the tab's bulk button (Buy n labels · € / Mark n shipped / Exceptions' and Trash's two); no Select on
@@ -905,7 +905,7 @@ export default function ShipmentsScreen() {
   )
 
   return (
-    <OutboundFrame kind="sheet" title="Shipments" subtitle={phone ? 'From label to delivery' : 'Parcels from our own warehouses, from label to delivery'} actions={actions}>
+    <OutboundFrame kind="sheet" title="Shipments" subtitle="Parcels from our own warehouses, from label to delivery" actions={actions}>
       <div ref={hostRef} className={s.page}>
         <div className={phone ? `${s.above} ${s.phoneAbove}` : s.above}>
           {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.desc}</Banner>}
