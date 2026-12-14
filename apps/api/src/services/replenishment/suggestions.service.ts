@@ -663,7 +663,10 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
     else if (effectiveStock <= reorderPoint) globalUrgency = 'MEDIUM'
     else globalUrgency = 'LOW'
 
-    const needsReorder = effectiveStock <= reorderPoint && velocity > 0
+    // ISR v2 RP-2c (S13) — a reorder setting switched off (isActive=false) means "do not suggest this product": the
+    // row stays visible (ruleActive=false) but never needs a reorder, so no draft, no auto-PO and no container line.
+    const ruleActive = rule?.isActive !== false
+    const needsReorder = ruleActive && effectiveStock <= reorderPoint && velocity > 0
 
     // R.2 — per-channel days-of-cover. For each (channel,
     // marketplace) tuple this product sold on, resolve which
@@ -839,6 +842,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
       substitutionAdjustedDelta,
       substitutionLinkCount: linksForThisProduct.length,
       needsReorder,
+      ruleActive,
       // F.2 — surface lead-time provenance so the UI can show
       // "from supplier override" vs "from supplier default" vs "fallback".
       leadTimeDays,
