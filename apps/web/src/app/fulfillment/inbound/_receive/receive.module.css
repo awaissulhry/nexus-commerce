@@ -59,6 +59,17 @@
   width: 100%;
 }
 
+.scanBox:has(> :nth-child(2)) {
+  display: flex;
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+.scanBox:has(> :nth-child(2)) > :not(:first-child) {
+  width: auto;
+  flex: none;
+}
+
 .nameLink {
   color: var(--nds-text-link);
   text-decoration: underline;
@@ -569,4 +580,102 @@
   .tile:has(.tileThumb) .tileBar {
     grid-column: 1 / -1;
   }
+}
+
+/* ── The phone (IN-10, boards I26 lines, I27 line, I28 camera scan) ── */
+.phonePage {
+  gap: var(--nds-space-12);
+  padding-bottom: 0;
+}
+
+.phoneShip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-12) var(--nds-space-16);
+}
+
+.phoneLive {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.phoneLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.phoneLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+.phoneRelease {
+  align-self: flex-start;
+}
+
+.phoneInfo {
+  display: flex;
+  gap: var(--nds-space-6);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs-plus);
+}
+
+/* The bar of the phone: always in reach, under the last line of the page (44 px targets). */
+.phoneBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-inline: calc(-1 * var(--nds-space-12));
+  padding: var(--nds-space-8) var(--nds-space-12) calc(var(--nds-space-8) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--nds-border);
+  background: var(--nds-surface);
+}
+
+.phoneGrow {
+  flex: 1;
+  justify-content: center;
+}
+
+.phonePage .lineHead {
+  display: flex;
+  padding: var(--nds-space-10) var(--nds-space-12);
+}
+
+.phonePage .lineHead .tileMain {
+  flex: 1;
+}
+
+.phonePage .countRow {
+  grid-template-columns: 1fr 1fr;
+}
+
+.phonePage .countRow .countInput {
+  grid-column: 1 / -1;
+  order: -1;
+}
+
+.phonePage .countRow > :global(button) {
+  width: 100%;
+  justify-content: center;
+}
+
+.phonePage .section {
+  padding-inline: var(--nds-space-12);
+}
+
+.phonePage .hero {
+  flex-wrap: nowrap;
+  gap: var(--nds-space-12);
+}
+
+.phoneShip > .spread:first-child {
+  flex-wrap: nowrap;
+  align-items: flex-start;
 }
