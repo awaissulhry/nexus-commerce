@@ -325,7 +325,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
         : `${current?.words ?? 'Nexus did not answer.'} Nothing was changed.`}
       action={current?.status === 404 ? undefined : <Button variant="primary" touch={narrow} onClick={() => void load()}><RotateCw size={14} aria-hidden /> Try again</Button>} />
   ) : loading || !hero ? (
-    <NextStepHero loading due={rowDue ?? undefined} labels={{ reading: 'Reading the order…' }} />
+    <NextStepHero loading due={rowDue ?? undefined} labels={{ reading: current?.retrying ? 'Reading the order again…' : 'Reading the order…' }} />
   ) : (
     <NextStepHero tone={hero.tone} icon={hero.icon} title={hero.title} description={hero.desc} due={dueNode ?? undefined} action={button ?? undefined} />
   )

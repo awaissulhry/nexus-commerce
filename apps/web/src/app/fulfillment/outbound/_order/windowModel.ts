@@ -394,9 +394,10 @@ export function whereSteps(o: WindowOrder, now: number, hero: Pick<Hero, 'action
     const counted = id === 'packed' ? nPacked : id === 'label' ? nLabel : nShipped
     let note: string | null
     if (done && (cur < 0 || i < cur)) note = null
-    else if (isCur) note = partly ? `${counted} of ${count}` : held && i <= 4 ? STATE_NAMES.onHold : 'Now'
+    // The tracker writes "Now" / "To come" itself: a note only says more ("1 of 2", "On hold", the deliver-by).
+    else if (isCur) note = partly ? `${counted} of ${count}` : held && i <= 4 ? STATE_NAMES.onHold : null
     else if (partly) note = `${counted} of ${count}`
-    else note = id === 'delivered' ? (o.latestDeliveryDate ? `By ${dayWords(o.latestDeliveryDate, { now })}` : 'No date sent') : 'To come'
+    else note = id === 'delivered' ? (o.latestDeliveryDate ? `By ${dayWords(o.latestDeliveryDate, { now })}` : 'No date sent') : null
     const sinceH = isCur && prevAt ? hoursBetween(prevAt, now) : null
     const since = sinceH == null ? null : id === 'delivered' ? `${durationWords(sinceH)} since shipped` : `${durationWords(sinceH)} in this step`
     let late: string | null = null

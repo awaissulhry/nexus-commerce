@@ -2,8 +2,8 @@
  * Outbound v2 ov2/order-modal-frame (U3; boards O07, O10) — the order popup frame by real keys and clicks: a queue row
  * opens it with focus inside, the first Esc closes it and gives focus back to the row (C's NEED); J / K walk the tab's
  * list ("n of m · Ready to ship"); ←/→ move between the tabs (`&section=`); O10a "Reading the order…" while it is read;
- * O10b "Could not read this order" with the row's words in the header, Try again reads again; the one primary
- * (Release the order) runs (Buy label / Enter tracking: order-parcels.spec.ts). The file reseeds first. Looks: 1440 and 390, light and dark (~/nexus-archive/outbound-v2/order-modal-frame/).
+ * O10b "Could not read this order" with the row's words in the header, Try again reads again (both in the hero,
+ * Layout B); the hero's ONE button (Release) runs (Buy label / Enter tracking: order-parcels.spec.ts). The file reseeds first. Looks: 1440 and 390, light and dark (~/nexus-archive/outbound-v2/order-modal-frame/).
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -82,7 +82,8 @@ test.describe('Order popup frame @outbound', () => {
     await expect(dialog(page).getByText('Reading the order…')).toBeVisible()
     await expect(dialog(page).getByText('Could not read this order')).toBeVisible()
     await expect(dialog(page)).toContainText('From the Ship queue row:')
-    await expect(dialog(page)).toContainText('The server did not answer (500)')
+    // R-V1: the server's own words ("boom"), in the hero, with Try again.
+    await expect(dialog(page)).toContainText('boom')
     fail = false
     await dialog(page).getByRole('button', { name: 'Try again' }).click()
     await expect(dialog(page).getByText('Reading the order again…')).toBeVisible()
@@ -90,9 +91,10 @@ test.describe('Order popup frame @outbound', () => {
     await expect(dialog(page).getByRole('tab', { name: 'Overview' })).toBeVisible()
   })
 
-  test('the one primary of a held order releases it', async ({ page }) => {
+  test('the hero\'s ONE button of a held order releases it; the Parcels tab carries the "On hold" flag', async ({ page }) => {
     await openFirst(page, 'held')
-    const release = dialog(page).getByRole('button', { name: 'Release the order' })
+    await expect(dialog(page).getByRole('tab', { name: /Parcels.*On hold/ })).toBeVisible()
+    const release = dialog(page).getByRole('region', { name: 'Next step' }).getByRole('button', { name: 'Release', exact: true })
     await expect(release).toBeVisible()
     await release.click()
     await expect(dialog(page).getByText('Order released')).toBeVisible()
