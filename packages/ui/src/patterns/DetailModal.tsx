@@ -15,6 +15,8 @@
  * Prev / Next (`nav`): the host passes the ids of the table's rows in the order shown now (filtered, sorted) and the
  * current id; ▲ / ▼ and the keys K / J call `nav.onGo(id)`. At either end the button is held (focusable, says why), never
  * wraps. A paged table also passes `offset` and `total`, so the counter counts the whole list ("53 of 56"). J / K never fire with a modifier held, nor while the focus is in a text field, a grid or a list.
+ * 2026-12-14 (ISR v2, lane I): the arrow keys ↑ / ↓ do the same as K / J, with the same guards; they stay with a part
+ * that uses them itself (grid, list, menu, tab row, radio group, slider, tree, toolbar, a popover inside).
  *
  * Stacking and focus come from `Modal`: a ReviewChangesModal opened from inside opens ABOVE this one, Esc closes only
  * the top dialog, and when the review closes the focus goes back to the control that opened it inside this detail (or
@@ -29,7 +31,7 @@ import { Banner } from '../components/Banner'
 import { Modal, isTopModal, type ModalProps } from '../components/Modal'
 import { Tabs, tabPanelProps, type TabItem, type TabLinkComponent } from '../components/Tabs'
 import {
-  DETAIL_NAV_KEYS, KEY_TARGET_SELECTORS, detailBodyState, detailNavHeld, detailNavKey, detailNavLabel, detailPosition, nextTallest,
+  ARROW_KEY_OWNERS, DETAIL_NAV_ARROWS, DETAIL_NAV_KEYS, KEY_TARGET_SELECTORS, detailBodyState, detailNavHeld, detailNavKey, detailNavLabel, detailPosition, nextTallest,
   onlyEmptyState, type DetailDirection, type KeyTargetKind,
 } from './detailModalModel'
 import { mergeLabels } from '../lib/labels'
@@ -40,6 +42,17 @@ function keyTargetKind(target: EventTarget | null): KeyTargetKind {
   for (const [kind, selector] of KEY_TARGET_SELECTORS) if (target.closest(selector)) return kind
   return 'other'
 }
+
+/** The focus is in a part that uses ↑ / ↓ itself, or in a popover (a dialog of its own) inside this dialog. */
+function arrowsTakenAt(target: EventTarget | null, dialog: Element): boolean {
+  if (!(target instanceof Element)) return false
+  if (target.closest(ARROW_KEY_OWNERS)) return true
+  const nearestDialog = target.closest('[role="dialog"], [role="alertdialog"]')
+  return nearestDialog != null && nearestDialog !== dialog
+}
+
+/** The arrows as the tooltips write them. */
+const ARROW_GLYPH: Readonly<Record<DetailDirection, string>> = { prev: '↑', next: '↓' }
 
 export interface DetailNav {
   /** The ids of the table's rows in the order shown now (filtered, sorted). */
@@ -110,12 +123,12 @@ function NavButton({ dir, noun, held, onGo, words }: { dir: DetailDirection; nou
   const label = detailNavLabel(dir, noun, words)
   const key = DETAIL_NAV_KEYS[dir]
   return (
-    <Tooltip label={held ?? `${label} (${key})`} portal>
+    <Tooltip label={held ?? `${label} (${key} / ${ARROW_GLYPH[dir]})`} portal>
       <Button
         size="sm"
         variant="quiet"
         aria-label={label}
-        aria-keyshortcuts={key}
+        aria-keyshortcuts={`${key} ${DETAIL_NAV_ARROWS[dir]}`}
         aria-disabled={held ? true : undefined}
         aria-description={held ?? undefined}
         onClick={held ? undefined : onGo}
@@ -156,7 +169,7 @@ export function DetailModal({
       if (!dialog || !isTopModal(dialog)) return
       const target = event.target
       if (target instanceof Node && target !== document.body && !dialog.contains(target)) return
-      const dir = detailNavKey(event, keyTargetKind(target))
+      const dir = detailNavKey(event, keyTargetKind(target), { arrows: true, arrowsTaken: arrowsTakenAt(target, dialog) })
       if (!dir) return
       event.preventDefault()
       const p = latest.current.pos
