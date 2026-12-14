@@ -1,0 +1,458 @@
+/*
+ * Stock › Overview — layout only (the parts are the design system's). Boards S01, S01b, S01c, S01P, S14: the frame's
+ * sheet slot is full width; above the sheet the tiles, the status bar and "Needs a look" at the band's 16 px inner edge;
+ * the sheet runs edge to edge under them and docks under the band.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.phoneSheet {
+  padding: 0 var(--nds-space-12) var(--nds-space-16);
+}
+
+/* ── Header (right side): sync chip · live note · Refresh ─────────────────────────────────────────────────────────── */
+.headerEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-success);
+  flex: none;
+}
+
+.dotWarn { background: var(--nds-warning); }
+.dotDanger { background: var(--nds-danger); }
+.dotInfo { background: var(--nds-primary); }
+.dotNeutral { background: var(--nds-text-3); }
+
+.syncChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+}
+
+/* The chip is a DetailPopover trigger (`all: unset` in the DS): the outlined small-button look, drawn here. */
+.syncTrigger.syncTrigger {
+  padding: 4px 10px;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-surface);
+}
+
+.syncTrigger.syncTrigger:hover { background: var(--nds-surface-hover); }
+
+.syncDanger { color: var(--nds-danger-text); }
+.syncWarning { color: var(--nds-warning-text); }
+.syncInfo { color: var(--nds-info-text); }
+.syncNeutral { color: var(--nds-text-2); }
+
+.pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 300px;
+  max-width: 420px;
+  padding: var(--nds-space-4);
+  font-size: var(--nds-font-size-sm);
+}
+
+.popTitle {
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+
+.popSection {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.popHead {
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nds-text-2);
+}
+
+.popLineDanger { color: var(--nds-danger-text); }
+.popLineWarning { color: var(--nds-warning-text); }
+
+.popActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+/* ── Tiles: own warehouses | kept apart ─────────────────────────────────────────────────────────────────────────── */
+.tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  gap: var(--nds-space-12);
+  align-items: start;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.groupHead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nds-text-2);
+}
+
+.apart :global(.nds-metric) {
+  background: var(--nds-surface-sunken);
+}
+
+.lockLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── Status bar + Needs a look ───────────────────────────────────────────────────────────────────────────────────── */
+.statusRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+
+.severe {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.lookTitle {
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+
+/* ── Grid cells ──────────────────────────────────────────────────────────────────────────────────────────────────── */
+.tags {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-left: var(--nds-space-6);
+  overflow: hidden;
+}
+
+.subLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.childTitle {
+  padding-left: var(--nds-space-4);
+}
+
+.count {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-6);
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.pencil {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--nds-radius-sm);
+  background: none;
+  color: var(--nds-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.pencil:hover,
+.pencil:focus-visible {
+  border-color: var(--nds-border-strong);
+  background: var(--nds-surface-hover);
+}
+
+.pencil svg { color: var(--nds-text-3); }
+
+.countEdit {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-6);
+  margin-left: auto;
+  padding: 2px 0 2px var(--nds-space-6);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface);
+  box-shadow: 0 0 0 1px var(--nds-border-subtle);
+}
+
+.countInput {
+  width: 64px;
+}
+
+.seen {
+  color: var(--nds-text-2);
+  white-space: nowrap;
+}
+
+.minus { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.plus { color: var(--nds-success-text); font-weight: var(--nds-font-weight-semibold); }
+
+.shared {
+  display: block;
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+  line-height: 1.2;
+}
+
+.availCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+  line-height: 1.2;
+}
+
+.zero { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.atReorder { color: var(--nds-warning-text); }
+
+.fba {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 100%;
+  color: var(--nds-text-2);
+}
+
+.headLock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.abc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-full);
+  color: var(--nds-text-link);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: underline;
+}
+
+.muted { color: var(--nds-text-2); }
+
+/* ── Matrix and Cards ────────────────────────────────────────────────────────────────────────────────────────────── */
+.mCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.mSub {
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+
+.mBad { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.mWarn { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+
+.cardChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--nds-space-12) var(--nds-space-10);
+}
+
+.note {
+  padding: var(--nds-space-8) var(--nds-space-12) 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* ── States ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.emptyCentre {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding: var(--nds-space-24);
+}
+
+.conflictLine {
+  margin: 0;
+}
+
+/* ── Phone (≤ 760 px, S01P) ──────────────────────────────────────────────────────────────────────────────────────── */
+/* One sideways row (S01P), never two per row: two classes beat the strip's own phone grid. */
+.phoneTiles:global(.nds-metrics) {
+  display: flex;
+  gap: var(--nds-space-8);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.phoneTiles > :global(.nds-metric) {
+  flex: 0 0 132px;
+}
+
+.apartLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.phoneChips {
+  display: flex;
+  gap: var(--nds-space-8);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.phoneChips > * { flex: none; }
+
+.apartLink {
+  color: var(--nds-text-link);
+  text-decoration: underline;
+}
+
+.cardLine .count { justify-content: flex-start; }
+
+.cardNote {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.phoneMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cardLine {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardLabel {
+  display: block;
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+
+.touch { min-height: 44px; }
+
+@media (max-width: 1100px) {
+  .tiles, .statusRow { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The reason pick in the row editor: as wide as "Recount ▾" on the board, never the select's natural 100 %. */
+.countEdit :global(.nds-select) {
+  flex: none;
+  width: 116px;
+}

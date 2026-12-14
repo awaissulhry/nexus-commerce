@@ -3,7 +3,7 @@
  *
  *   PRODUCT_WINDOW                     the area's ONE window: `?product=<sku>&tab=` (S03*), shared WindowHost spec
  *   parseOverviewParams(search)        the Overview's state from its address (q, layout, view, location, status, abc,
- *                                      fulfilment, page, pageSize); the old StockWorkspace keys still read
+ *                                      fulfilment, sort, page, pageSize); the old StockWorkspace keys still read
  *   serializeOverviewParams(state)     back to a query string; defaults are left out, so a plain visit stays `/fulfillment/stock`
  *
  * Old keys (the 12-09 StockWorkspace and the links into it), read and never written again:
@@ -40,6 +40,14 @@ export type AbcClass = (typeof ABC_CLASSES)[number]
 export const FULFILMENT_METHODS = ['FBA', 'FBM'] as const
 export type FulfilmentMethod = (typeof FULFILMENT_METHODS)[number]
 
+/**
+ * The Overview's orders (ST-2, board S01 "Sort: Product A–Z"). `product` is the server's own order (parents first, then
+ * SKU A–Z) and the default; the others order the rows of the page on screen (the API has no sort), a family's sizes
+ * staying under their parent.
+ */
+export const OVERVIEW_SORTS = ['product', 'on-hand', 'available', 'value', 'last-move'] as const
+export type OverviewSort = (typeof OVERVIEW_SORTS)[number]
+
 /** The shared grid footer's choices (DESIGN-BRIEF Addendum 1). */
 export const OVERVIEW_PAGE_SIZES = [25, 50, 100, 200] as const
 export const DEFAULT_OVERVIEW_PAGE_SIZE = 200
@@ -54,12 +62,13 @@ export interface OverviewParams {
   status: StockStatus[]
   abc: AbcClass[]
   fulfilment: FulfilmentMethod[]
+  sort: OverviewSort
   page: number
   pageSize: number
 }
 
 export const DEFAULT_OVERVIEW_PARAMS: OverviewParams = {
-  q: '', layout: 'table', view: '', location: [], status: [], abc: [], fulfilment: [], page: 1,
+  q: '', layout: 'table', view: '', location: [], status: [], abc: [], fulfilment: [], sort: 'product', page: 1,
   pageSize: DEFAULT_OVERVIEW_PAGE_SIZE,
 }
 
@@ -92,6 +101,7 @@ export function parseOverviewParams(search: SearchInput): OverviewParams {
   const status = pick(p.get('status'), STOCK_STATUSES)
   if (p.get('outOfStock') === 'true' && !status.includes('OUT_OF_STOCK')) status.push('OUT_OF_STOCK')
   const pageSize = positive(p.get('pageSize'), DEFAULT_OVERVIEW_PAGE_SIZE)
+  const sort = (p.get('sort') ?? '').trim().toLowerCase()
   return {
     q: (p.get('q') ?? p.get('search') ?? '').trim(),
     layout: (OVERVIEW_LAYOUTS as readonly string[]).includes(layoutValue) ? (layoutValue as OverviewLayout) : 'table',
@@ -100,6 +110,7 @@ export function parseOverviewParams(search: SearchInput): OverviewParams {
     status,
     abc: pick(p.get('abc') ?? p.get('abcClass'), ABC_CLASSES),
     fulfilment: pick(p.get('fulfilment') ?? p.get('fulfillmentMethod'), FULFILMENT_METHODS),
+    sort: (OVERVIEW_SORTS as readonly string[]).includes(sort) ? (sort as OverviewSort) : 'product',
     page: positive(p.get('page'), 1),
     pageSize: (OVERVIEW_PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : DEFAULT_OVERVIEW_PAGE_SIZE,
   }
@@ -107,7 +118,7 @@ export function parseOverviewParams(search: SearchInput): OverviewParams {
 
 /** Keys this file owns (old ones included): written fresh by `serializeOverviewParams`, every other key kept. */
 const OWN_KEYS = [
-  'q', 'layout', 'view', 'location', 'status', 'abc', 'fulfilment', 'page', 'pageSize',
+  'q', 'layout', 'view', 'location', 'status', 'abc', 'fulfilment', 'sort', 'page', 'pageSize',
   'search', 'abcClass', 'fulfillmentMethod', 'outOfStock',
 ] as const
 
@@ -125,6 +136,7 @@ export function serializeOverviewParams(state: OverviewParams, keep: SearchInput
   if (state.status.length) p.set('status', state.status.join(','))
   if (state.abc.length) p.set('abc', state.abc.join(','))
   if (state.fulfilment.length) p.set('fulfilment', state.fulfilment.join(','))
+  if (state.sort !== 'product') p.set('sort', state.sort)
   if (state.page > 1) p.set('page', String(state.page))
   if (state.pageSize !== DEFAULT_OVERVIEW_PAGE_SIZE) p.set('pageSize', String(state.pageSize))
   return p.toString()
@@ -136,4 +148,26 @@ export function hasLegacyOverviewKeys(search: SearchInput): boolean {
   const view = (p.get('view') ?? '').trim().toLowerCase()
   return ['search', 'abcClass', 'fulfillmentMethod', 'outOfStock'].some(key => p.has(key))
     || (OVERVIEW_LAYOUTS as readonly string[]).includes(view)
+}
+
+/**
+ * How many filters narrow the list (S01: the count Clear acts on): the search, location, status, ABC and fulfilment
+ * each count once. ABC and fulfilment count too (the old page left them out, ST-1 §6.2 #10).
+ */
+export function overviewFiltersOn(state: OverviewParams): number {
+  return [state.q, state.location.length, state.status.length, state.abc.length, state.fulfilment.length].filter(Boolean).length
+}
+
+/** Clear: the search and every filter off, back to the first page; layout, sort, rows per page and the view stay. */
+export function clearedOverview(state: OverviewParams): OverviewParams {
+  return { ...state, q: '', location: [], status: [], abc: [], fulfilment: [], page: 1 }
+}
+
+/**
+ * The address carries Overview state (any of its keys, old ones included). A saved default view is applied only to a
+ * bare address: a link with filters beats the default (S01c).
+ */
+export function hasOverviewState(search: SearchInput): boolean {
+  const p = toParams(search)
+  return OWN_KEYS.some(key => p.has(key))
 }
