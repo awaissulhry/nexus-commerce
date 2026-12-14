@@ -1,0 +1,69 @@
+/*
+ * DS floor kit — CameraScan (ISR v2, 2026-12-14; board I28 `.rx-cam`): a card with its heading and Close, the picture
+ * 240 px tall with the aim box, a green ring per read, the "Stays open between scans" tag top-left. Every button is at
+ * least 44 px, whatever the density tier.
+ */
+.nds-camscan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.nds-camscan .nds-floor-btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+.nds-camscan-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.nds-camscan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+.nds-camscan-title {
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
+}
+.nds-camscan-view {
+  border-radius: var(--nds-radius-xl);
+  transition: box-shadow 120ms ease;
+}
+.nds-camscan-view > video {
+  height: 15rem;
+  max-height: none;
+}
+.nds-camscan-view[data-scanned='true'] {
+  box-shadow: 0 0 0 4px var(--nds-success-soft), 0 0 0 6px var(--nds-success);
+}
+.nds-camscan-tag {
+  position: absolute;
+  top: var(--nds-space-10);
+  left: var(--nds-space-10);
+}
+.nds-camscan-starting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-label);
+}
+.nds-camscan-code {
+  font-family: var(--nds-font-mono);
+}
+.nds-camscan-hint {
+  margin: 0;
+  font-size: var(--nds-density-font-label);
+  color: var(--nds-text-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nds-camscan-view {
+    transition: none;
+  }
+}

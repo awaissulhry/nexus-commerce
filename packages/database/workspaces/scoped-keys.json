@@ -3968,6 +3968,24 @@
       }
     ]
   },
+  "SupplyStatusLast": {
+    "scalar": {
+      "productId": "workspace_productId"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "product",
+        "model": "Product",
+        "from": [
+          "productId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
   "AutoPoRunLog": {
     "scalar": {},
     "compound": {},
@@ -4105,6 +4123,32 @@
         ]
       }
     ]
+  },
+  "SupplyAlertSetting": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "SupplyAlertSnooze": {
+    "scalar": {},
+    "compound": {
+      "userId_productId": [
+        "userId",
+        "productId"
+      ]
+    },
+    "relations": []
+  },
+  "SupplyAlertDelivery": {
+    "scalar": {},
+    "compound": {
+      "dedupe": [
+        "dedupeKey",
+        "channel",
+        "recipient"
+      ]
+    },
+    "relations": []
   },
   "FbaSendDecision": {
     "scalar": {},

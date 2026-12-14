@@ -69,9 +69,9 @@
   },
   "caseFiles": {
     "apps/api/src/services/stock/stock-cases.service.ts": {
-      "writes": 11,
+      "writes": 15,
       "lock": true,
-      "why": "The one owner of case counts, case sizes and case packs (Step 3 cases; several case sizes per SKU, 2026-10-08): keepCasesInTx clamps or moves a level's sealed cases per size (update, create; the caller — applyStockMovementInTx, the import chunk, the pool settle — holds the product lock), setCasesInTx sets absolute counts per size (upsert, after lockProductStock), setCasePacks replaces a SKU's case sizes and owners (productCaseSize deleteMany, update, createMany — a removed size's counts go with it by cascade — and productPackage deleteMany / upsert, after lockProductStock), setFbaOwnersIfUnset (Step 4 Send to FBA) writes only the null prep/label owner columns (a createMany and two updateMany, after lockProductStock)."
+      "why": "The one owner of case counts, case sizes and case packs (Step 3 cases; several case sizes per SKU, 2026-10-08): keepCasesInTx clamps or moves a level's sealed cases per size (update, create; the caller — applyStockMovementInTx, the import chunk, the pool settle — holds the product lock), setCasesInTx sets absolute counts per size (upsert, after lockProductStock), setCasePacks replaces a SKU's case sizes and owners (productCaseSize deleteMany, update, createMany — a removed size's counts go with it by cascade — and productPackage deleteMany / upsert, after lockProductStock), setFbaOwnersIfUnset (Step 4 Send to FBA) writes only the null prep/label owner columns (a createMany and two updateMany, after lockProductStock), setCaseTemplate (FBA v3 FB-9) marks one case size as the SKU's case-pack template (productCaseSize update or create, then updateMany unmarks the others; units per case never change, so no sealed count moves; after lockProductStock), verifyCaseWeight (FB-9) writes the weighed case weight on the template (one update, after lockProductStock)."
     }
   },
   "orderMovementFiles": {

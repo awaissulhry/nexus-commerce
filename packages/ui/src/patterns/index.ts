@@ -99,3 +99,5 @@ export { REPLY_COMPOSER_LABELS, type ReplyComposerLabels } from './ReplyComposer
 // Outbound v2 (2026-12-10) — what a bulk action did, row by row, with Retry for the failed rows (boards O02d, O19b).
 export { BulkResultModal, BULK_RESULT_LABELS, type BulkResultModalProps, type BulkResultLabels } from './BulkResultModal'
 export { bulkResultWords, failedIds, bulkResultLine, type BulkResultRow, type BulkNoun } from './bulkResult'
+// ISR v2 (2026-12-14) — "Updated 10:42 · live" + Refresh, the same note on every fulfillment list (boards I01–R19).
+export * from './LiveNote'

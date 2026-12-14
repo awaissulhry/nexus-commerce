@@ -15,7 +15,8 @@
  */
 import { toParams, type SearchInput, type WindowSpec } from '../../_area/window/windowParam'
 
-export const PRODUCT_WINDOW_TABS = ['stock', 'channels', 'movements', 'lots', 'cost', 'sizes'] as const
+/** The window's tabs (boards S03, S03b, S03c): a product's six, and a parent's Sizes. */
+export const PRODUCT_WINDOW_TABS = ['stock', 'reserved', 'channels', 'movements', 'lots', 'cost', 'sizes'] as const
 export type ProductWindowTab = (typeof PRODUCT_WINDOW_TABS)[number]
 
 /** The Stock window (S03*): `?product=<sku>&tab=<tab>`. */

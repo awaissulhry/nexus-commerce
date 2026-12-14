@@ -101,6 +101,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/automation/proposals/:id/approve': 'fba-auto-approve',
   '/api/fba/inbound/automation/proposals/:id/skip': 'fba-auto-skip',
   '/api/fba/inbound/automation/proposals/:id/undo': 'fba-auto-undo',
+  // FBA v3 FB-9 — one "weighed a real case" per press: a resend replays it, never stamps the weight twice.
+  '/api/fba/case-packs/:productId/weighed': 'fba-case-weighed',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
@@ -285,6 +287,8 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   'PUT /api/fba/inbound/settings': 'fba-settings-save',
   // FBA v3 FB-11 — one limits Save per press (a resend replays the answer, no second audit row).
   'PUT /api/fba/inbound/automation/limits': 'fba-auto-limits-save',
+  // FBA v3 FB-9 — one case-pack template Save per press (a resend replays its answer).
+  'PUT /api/fba/case-packs/:productId': 'fba-case-template',
   // ISR v2 SK-1a — one Adjust (a signed change on one stock level) per press: a resend replays, never moves stock twice.
   'PATCH /api/stock/:id': 'stock-level-change',
   // ISR v2 RP-4 — one event Save / Delete and one scenario Save per press: a resend replays the answer (never a
@@ -292,6 +296,10 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   'PATCH /api/fulfillment/replenishment/events/:id': 'replenishment-event-update',
   'DELETE /api/fulfillment/replenishment/events/:id': 'replenishment-event-delete',
   'PATCH /api/fulfillment/replenishment/scenarios/:id': 'replenishment-scenario-update',
+  // FBA v3 FB-6 — one alert-settings Save, one snooze and one Undo / unmute per press (a resend replays the answer).
+  'PUT /api/settings/notifications/supply-alerts': 'supply-alert-settings-save',
+  'PUT /api/notifications/supply/snoozes/:productId': 'supply-alert-snooze',
+  'DELETE /api/notifications/supply/snoozes/:productId': 'supply-alert-unsnooze',
 }
 
 /**

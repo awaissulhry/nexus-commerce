@@ -19,6 +19,7 @@ import { REPL_AREA, REPL_ROOT, replFramed } from '../_lib/replRoutes'
 import { countsFromFlow } from './replFlow'
 import { ReplStrip } from './ReplStrip'
 import { useReplFlow } from './useReplFlow'
+import { SkuWindowHost } from '../_window/SkuWindowHost'
 
 /** A page's header and room, handed to the Replenishment frame (the shared `AreaPage`). */
 export const ReplFrame = AreaPage
@@ -31,6 +32,7 @@ function FramedRepl({ children }: { children?: ReactNode }) {
       area={REPL_AREA}
       counts={countsFromFlow(flow.reading)}
       strip={path => <ReplStrip address={path} state={flow} />}
+      host={<SkuWindowHost />}
     >
       {children}
     </AreaShell>

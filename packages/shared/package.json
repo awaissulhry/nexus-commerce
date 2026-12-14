@@ -206,6 +206,10 @@
       "types": "./dist/fba-send.d.ts",
       "default": "./dist/fba-send.js"
     },
+    "./fba-cartons": {
+      "types": "./dist/fba-cartons.d.ts",
+      "default": "./dist/fba-cartons.js"
+    },
     "./fba-receiving": {
       "types": "./dist/fba-receiving.d.ts",
       "default": "./dist/fba-receiving.js"
@@ -225,6 +229,10 @@
     "./fba-limits": {
       "types": "./dist/fba-limits.d.ts",
       "default": "./dist/fba-limits.js"
+    },
+    "./fba-send-demand": {
+      "types": "./dist/fba-send-demand.d.ts",
+      "default": "./dist/fba-send-demand.js"
     },
     "./supply-status": {
       "types": "./dist/supply-status.d.ts",
@@ -269,6 +277,10 @@
     "./fba-removal": {
       "types": "./dist/fba-removal.d.ts",
       "import": "./dist/fba-removal.js"
+    },
+    "./fba-cap-reason": {
+      "types": "./dist/fba-cap-reason.d.ts",
+      "default": "./dist/fba-cap-reason.js"
     },
     "./channel-label": {
       "types": "./dist/channel-label.d.ts",

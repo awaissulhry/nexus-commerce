@@ -104,3 +104,19 @@ describe('the body keeps its tallest height while open (run 3)', () => {
     expect(nextTallest(640, 3000, 640)).toBe(640)
   })
 })
+
+describe('listLabel (ISR v2 Addendum 1: "<list> · 3 of 22")', () => {
+  it('names the list before the counter', () => {
+    expect(detailPosition(['a', 'b', 'c'], 'a', { listLabel: 'Receiving' }).words).toBe('Receiving · 1 of 3')
+  })
+  it('counts the whole list with offset and total', () => {
+    expect(detailPosition(['x', 'y'], 'y', { offset: 20, total: 22, listLabel: 'Expected' }).words).toBe('Expected · 22 of 22')
+  })
+  it('keeps the plain counter without a list label', () => {
+    expect(detailPosition(['a', 'b'], 'b', { listLabel: '' }).words).toBe('2 of 2')
+    expect(detailPosition(['a', 'b'], 'b').words).toBe('2 of 2')
+  })
+  it('says nothing for a row not in the list', () => {
+    expect(detailPosition(['a'], 'z', { listLabel: 'Receiving' }).words).toBeNull()
+  })
+})

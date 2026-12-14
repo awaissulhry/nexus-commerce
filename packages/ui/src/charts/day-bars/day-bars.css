@@ -112,3 +112,79 @@ button.nds-daybars-bar {
   border-radius: var(--nds-radius-xs);
   background: var(--nds-viz-c, var(--nds-primary));
 }
+
+/* ISR v2 (boards R05 forecast, S15 insights) — the "today" marker (`marker`): a thin dashed line between the actual and
+   the forecast days, its word left of it, the optional forecast word right of it, in the top padding (raised for it).
+   It sits in the gap between two bars (the negative margin takes back the extra gap it would add). Forecast bars are a
+   light fill with the bar colour as an outline, so actual vs forecast reads by shape and by the words, not colour alone. */
+.nds-daybars-track.has-marker {
+  padding-top: var(--nds-space-24);
+}
+.nds-daybars-marker {
+  position: relative;
+  flex: 0 0 0;
+  align-self: stretch;
+  margin-inline: calc(var(--nds-space-2) / -2);
+  border-left: 1px dashed var(--nds-text-2);
+}
+.nds-daybars-marker-label,
+.nds-daybars-marker-next {
+  position: absolute;
+  bottom: 100%;
+  padding-bottom: var(--nds-space-2);
+  font-size: var(--nds-font-size-xs);
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--nds-text-2);
+}
+.nds-daybars-marker-label {
+  right: var(--nds-space-3);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text);
+}
+.nds-daybars-marker-next {
+  left: var(--nds-space-3);
+}
+.nds-daybars-bar.is-forecast {
+  background: var(--nds-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--nds-primary);
+  opacity: 1;
+}
+.nds-daybars-bar.is-forecast.is-stacked .nds-daybars-part {
+  opacity: 0.45;
+}
+@media (max-width: 719px) {
+  .nds-daybars-marker {
+    margin-inline: calc(var(--nds-space-1) / -2);
+  }
+}
+
+/* ISR v2 (board R12 cash flow) — signed bars (`signed`): the zero baseline across the track at --z % of its content
+   height; a day above zero grows up from it, a day below zero grows down from it in the danger tone (rounded at the
+   bottom). The bars move with `bottom` (relative), so the row stays one flex row and the touch hit area is unchanged. */
+.nds-daybars-track.is-signed {
+  position: relative;
+}
+.nds-daybars-bar.is-signed {
+  position: relative;
+}
+.nds-daybars-zero {
+  --pt: var(--nds-space-8);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--nds-space-4) + (100% - var(--pt) - var(--nds-space-4)) * var(--z, 0) / 100);
+  border-top: 1px solid var(--nds-viz-axis);
+  pointer-events: none;
+}
+.nds-daybars-track.has-marker .nds-daybars-zero {
+  --pt: var(--nds-space-24);
+}
+.nds-daybars-bar.is-negative {
+  border-radius: 0 0 var(--nds-radius-xs) var(--nds-radius-xs);
+  background: var(--nds-viz-bad);
+}
+.nds-daybars-bar.is-negative.is-forecast {
+  background: var(--nds-danger-soft);
+  box-shadow: inset 0 0 0 1px var(--nds-viz-bad);
+}

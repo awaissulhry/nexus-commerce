@@ -9,6 +9,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import type { CaseCount } from '@nexus/shared/stock-cases'
+import type { FbaLineCap } from '@nexus/shared/fba-cap-reason'
 import { FBA_EVENT_MAX_PRODUCTS } from '@nexus/shared/fba-send'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import { publishEvent } from '../../lib/events/publish.js'
@@ -91,6 +92,8 @@ export interface FbaProposalLine {
   /** Set by Approve: added to the draft, or refused (the SKU was already in the open draft). */
   inDraft?: boolean
   refused?: string | null
+  /** FB-13a: why the run sent less than Amazon needs, as it was at the run (and which PO refills it); null = not capped. */
+  cap?: FbaLineCap | null
 }
 
 export function linesOf(value: unknown): FbaProposalLine[] {
