@@ -158,6 +158,10 @@ describe('Outbound T10 — Tracking to channels API', () => {
     })
     expect(r.items.find((i: { id: string }) => i.id === 'test-log-sent').sentAt).not.toBeNull()
     expect(Object.keys(r.mode).sort()).toEqual(['AMAZON', 'EBAY', 'ETSY', 'SHOPIFY'])
+    // Outbound v2 visual pass: the job's next run (its own schedule), within the next 2 minutes by default.
+    const next = new Date(r.nextRunAt).getTime() - Date.now()
+    expect(next).toBeGreaterThan(-1000)
+    expect(next).toBeLessThanOrEqual(120_000)
   })
 
   it('Outbound v2 — each row carries the buyer, the parcel\'s lines (title · variant · photo) and the order\'s tags', async () => {

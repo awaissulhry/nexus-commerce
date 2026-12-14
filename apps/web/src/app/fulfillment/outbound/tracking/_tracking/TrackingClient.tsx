@@ -4,13 +4,14 @@
  * Outbound › Tracking to channels (`/fulfillment/outbound/tracking`, plan U8; boards O23TrackingFailed, O24TrackingMissing,
  * O23bTrackingStates): the tracking numbers Nexus sends back to Amazon, eBay, Shopify and Etsy, and the ones it never sent.
  *
- *   Above the card   the notice of the last action, the read-failed / rate-limit / switch-off notices, "Sending to" per
- *                    channel, the tiles (Failed · Pending > 24 h · Sent today), the tabs Failed · Pending · Sent · Missing with the
- *                    server's counts, the filter bar (Channel)
+ *   Above the card   the notice of the last action, the read-failed / rate-limit notices, the four channel cards (mode,
+ *                    sent / waiting / failed / missing per channel, next run; a press = that channel only — visual pass
+ *                    12-14, they replace the tiles, "Sending to" and the switch-off banners), the tabs Failed · Pending ·
+ *                    Sent · Missing with the server's counts, the filter bar (Channel)
  *   Card (GridCard)  the count and the search, or the ticked rows' verb (Retry n · Send n missing) and Clear; one API page;
  *                    a row's Retry / Send + Open the order / Details; the pager with the ONE key hint
- *   Phone (< 720 px) the DS card list instead of the grid (board O23TrackingFailedPhone, `TrackingCards`); two tiles, no
- *                    "Sending to" strip, the filter button in the cards' bar, no key hint
+ *   Phone (< 720 px) the DS card list instead of the grid (board O23TrackingFailedPhone, `TrackingCards`); the channel
+ *                    cards one per row, the filter button in the cards' bar, no key hint
  *   Detail           `?upload=` opens the upload's DetailModal (board O24bTrackingDetail, `UploadDetail`) from the row on
  *                    screen; J / K walk the tab's rows; Esc / Close give the focus back to the row's Details button
  *
@@ -21,7 +22,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AlertTriangle, CircleCheck, RefreshCw, RotateCcw, Search, Send } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, MetricStrip, Tabs, useNarrow, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, Tabs, useNarrow } from '@/design-system/components'
 import { useCardList } from '@/design-system/grid/card-list'
 import type { DetailNav } from '@/design-system/patterns'
 import {
@@ -45,14 +46,16 @@ import { CountConfirm } from '../../_ui/CountConfirm'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import {
-  DETAIL_NOT_HERE, ETSY_ONCE, MODE_NOTE, POLL_MS, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, clearFilters, countWords,
-  detailIds, emptyWords, filtersOn, footWords, dateLabel, keyHints, missingQuery, missingRowView, modeTags, oldBeforeOf, oldPendingQuery,
-  parseTrackingParams, pressTile, rateLimitNotices, refreshedNotice, retryConfirm, retryResult, rowTickable, sendConfirm,
-  sendMissingResult, statusHeader, switchOffNotices, switchTab, tabColumnHeader, tabCount, tabDef, tilePressed, tileTitle, tileValue,
-  tilesFor, uploadDetailView, uploadRowView, uploadsQuery, withTrackingParams, type ConfirmWords, type DetailTab, type MissingAnswer,
-  type Notice, type RetryAnswer, type SendMissingAnswer, type TrackingParams, type TrackingRowView, type TrackingTab, type UploadsAnswer,
+  DETAIL_NOT_HERE, ETSY_ONCE, POLL_MS, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, channelCards, clearFilters, countWords,
+  detailIds, emptyWords, filtersOn, footWords, dateLabel, keyHints, missingQuery, missingRowView, parseTrackingParams, pressChannel,
+  rateLimitNotices, refreshedNotice, retryConfirm, retryResult, rowTickable, sendConfirm, sendMissingResult, statusHeader, switchTab,
+  tabColumnHeader, tabCount, tabDef, uploadDetailView, uploadRowView, uploadsQuery, withTrackingParams, type ConfirmWords, type DetailTab,
+  type MissingAnswer, type Notice, type RetryAnswer, type SendMissingAnswer, type TrackingParams, type TrackingRowView, type TrackingTab,
+  type UploadsAnswer,
 } from './trackingModel'
+import { ChannelCards } from './ChannelCards'
 import { TrackingCards } from './TrackingCards'
+import { TriesDots, TriesNext } from './TriesMeter'
 import { UploadDetail } from './UploadDetail'
 import s from './tracking.module.css'
 
@@ -129,8 +132,13 @@ const CarrierCell = memo(function CarrierCell({ data }: Cell) {
   return <IdentityCell noImage title={data.carrier} sub={<span className="nds-cell-sku">{data.tracking}</span>} />
 })
 
+/** Board O23: an upload's tries as dots + the next try; a missing shipment keeps its "Not sent" tag. */
 const StatusCell = memo(function StatusCell({ data }: Cell) {
   if (!data) return null
+  if (data.tries) {
+    const next = <TriesNext tries={data.tries} />
+    return <IdentityCell noImage title={<TriesDots tries={data.tries} />} sub={next} />
+  }
   return <IdentityCell noImage title={<Tag tone={data.status.tone}>{data.status.label}</Tag>} sub={<span>{data.status.sub}</span>} />
 })
 
@@ -168,13 +176,14 @@ function ActionCell({ data, verbs }: Cell) {
 function trackingColumns(tab: TrackingTab, verbs: RefObject<RowVerbs>): ColDef<TrackingRowView>[] {
   const params = { verbs }
   return [
-    // Board O23 widths (248 · 275 · 220 · 90 · 308 · action): order, items and carrier keep a set width so the order
-    // number with its tag, the SKU and "Sendcloud · GLS Euro Business" are whole; the tab's own column (Last error,
-    // Shipped …) takes what is left, and the Action column always fits at 1440 (Missing: Send + Open the order).
+    // Board O23 widths (242 · 270 · 221 · 186 · rest · action): order, items and carrier keep a set width so the order
+    // number with its tag, the SKU and "Sendcloud · GLS Euro Business" are whole; Status holds the 8 tries' dots and
+    // "3 of 8 tries"; the tab's own column (Last error, Shipped …) takes what is left, and the Action column always fits
+    // at 1440 (Missing: Send + Open the order).
     { colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, cellRendererParams: params, minWidth: 245, width: 245, sortable: false, suppressHeaderMenuButton: true, lockPosition: 'left' },
     { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.title ?? p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, cellRendererParams: params, minWidth: 285, width: 285, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'carrier', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.carrier ?? '', cellRenderer: CarrierCell, cellRendererParams: params, minWidth: 225, width: 225, sortable: false, suppressHeaderMenuButton: true },
-    { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 100, width: tab === 'missing' ? 145 : 100, sortable: false, suppressHeaderMenuButton: true },
+    { colId: 'status', headerName: statusHeader(tab), valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, cellRendererParams: params, minWidth: 145, width: tab === 'missing' ? 145 : 186, sortable: false, suppressHeaderMenuButton: true },
     { colId: 'a', headerName: tabColumnHeader(tab), valueGetter: (p) => p.data?.a.text ?? '', cellRenderer: TabColumnCell, cellRendererParams: params, minWidth: 140, flex: 1, sortable: false, suppressHeaderMenuButton: true },
     {
       colId: 'action', headerName: 'Action', cellRenderer: ActionCell, cellRendererParams: params, minWidth: 180, width: tab === 'missing' ? 228 : 180,
@@ -207,38 +216,32 @@ export default function TrackingClient() {
     router.replace(`${TRACKING_PATH}${withTrackingParams(queryRef.current, update(stateRef.current))}`, { scroll: false })
   }, [router])
 
-  // ── The reads: the tab's rows (or Missing's), the counts and modes, the "Pending > 24 h" count ──
-  // The 24 h line moves with each new read key (a tab, a filter), not with every render.
+  // ── The reads: the tab's rows (or Missing's), the counts per tab and per channel, the modes, the next run ──
   const readStateKey = withTrackingParams('', { ...state, upload: null })
   const readState = useMemo(() => parseTrackingParams(readStateKey), [readStateKey])
-  const oldBefore = useMemo(() => oldBeforeOf(Date.now()), [readState])
-  const readKey = `${uploadsQuery(readState, oldBefore)}|${readState.tab === 'missing' ? missingQuery(readState) : ''}`
-  const readKeyRef = useRef({ key: readKey, state: readState, oldBefore })
-  readKeyRef.current = { key: readKey, state: readState, oldBefore }
+  const readKey = `${uploadsQuery(readState)}|${readState.tab === 'missing' ? missingQuery(readState) : ''}`
+  const readKeyRef = useRef({ key: readKey, state: readState })
+  readKeyRef.current = { key: readKey, state: readState }
   const [list, setList] = useState<Loaded | null>(null)
-  const [oldCount, setOldCount] = useState<number | null>(null)
   const [reading, setReading] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const abort = useRef<AbortController | null>(null)
   const load = useCallback(async (): Promise<boolean> => {
-    const { key, state: st, oldBefore: before } = readKeyRef.current
+    const { key, state: st } = readKeyRef.current
     abort.current?.abort()
     const controller = new AbortController()
     abort.current = controller
     const get = (path: string) => fetch(`${getBackendUrl()}${path}`, { cache: 'no-store', signal: controller.signal })
     setReading(true)
     try {
-      const [up, mi, old] = await Promise.all([
-        get(`${API}?${uploadsQuery(st, before)}`),
+      const [up, mi] = await Promise.all([
+        get(`${API}?${uploadsQuery(st)}`),
         st.tab === 'missing' ? get(`${API}/missing?${missingQuery(st)}`) : Promise.resolve(null),
-        get(`${API}?${oldPendingQuery(st, before)}`),
       ])
       const error = !up.ok ? await readError(up) : mi && !mi.ok ? await readError(mi) : null
       const uploads = up.ok ? await up.json() as UploadsAnswer : null
       const missing = mi && mi.ok ? await mi.json() as MissingAnswer : null
-      const oldTotal = old.ok ? (await old.json() as UploadsAnswer).total : null
       if (controller.signal.aborted) return false
-      setOldCount(oldTotal)
       // A failed refresh keeps the rows it has (and says so); with no rows the error shows in the card.
       setList((prev) => (error && prev?.key === key && prev.uploads ? { ...prev, error } : { key, uploads: error ? null : uploads, missing, error }))
       return !error
@@ -501,20 +504,18 @@ export default function TrackingClient() {
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !ask && !state.upload, fromPage: true })
 
-  // ── Tabs, tiles, filters ──
+  // ── Tabs, channel cards, filters ──
   const counts = uploads?.counts ?? null
   const tabs = useMemo(() => TRACKING_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(counts, t.id) })), [counts])
-  const metrics = useMemo<Metric[]>(() => tilesFor(phone).map((t) => {
-    const pressed = tilePressed(t.id, state)
-    return {
-      label: t.label,
-      value: tileValue(t.id, counts, oldCount) ?? '—',
-      accent: t.accent,
-      onClick: () => setState((q) => pressTile(t.id, q)),
-      active: pressed,
-      title: tileTitle(t.id, pressed),
-    }
-  }), [phone, counts, oldCount, state, setState])
+  // The cards read the upload answer (`countsByChannel`, `mode`, `nextRunAt`); the last answer stays while a new tab reads.
+  const lastUploads = useRef<UploadsAnswer | null>(null)
+  if (uploads) lastUploads.current = uploads
+  const cardAnswer = uploads ?? (failed ? null : lastUploads.current)
+  const cards = useMemo(
+    () => channelCards(cardAnswer, state, cardAnswer ? 'ready' : failed ? 'failed' : 'loading'),
+    [cardAnswer, state, failed],
+  )
+  const pressCard = useCallback((channel: string) => setState((q) => pressChannel(q, channel)), [setState])
   const dimensions = useMemo<FilterDimension[]>(() => [
     { key: 'channel', label: 'Channel', kind: 'multiselect', options: CHANNEL_OPTIONS, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
     // Visual pass (P1 §2, board V02): ONE date chip, "Queued" (upload tabs) or "Shipped" (Missing), a from–to window.
@@ -526,9 +527,7 @@ export default function TrackingClient() {
   }, [setState])
 
   // ── Notices above the card ──
-  const switchOff = useMemo(() => switchOffNotices(mode, phone), [mode, phone])
   const rateLimited = useMemo(() => rateLimitNotices(uploads?.items ?? [], Date.now()), [uploads])
-  const tags = useMemo(() => modeTags(mode), [mode])
 
   // ── Toolbar and pager ──
   const pageCount = Math.max(1, Math.ceil(total / Math.max(1, pageSize)))
@@ -537,7 +536,7 @@ export default function TrackingClient() {
   const def = tabDef(state.tab)
   const count = ticked.length
     ? <>Selected <b>{ticked.length}</b> of {rows.length}</>
-    : answered ? countWords(state.tab, total, state.old, state.today) : def.label
+    : answered ? countWords(state.tab, total) : def.label
   const bulk = ticked.length > 0 ? (
     <GridSelectionActions>
       {state.tab === 'failed' && (
@@ -605,16 +604,7 @@ export default function TrackingClient() {
             </Banner>
           )}
           {rateLimited.map((n) => <Banner key={n.title} tone={n.tone} title={n.title}><span className={s.wrap}>{n.description}</span></Banner>)}
-          {switchOff.map((n) => <Banner key={n.title} tone={n.tone} title={n.title}><span className={s.wrap}>{n.description}</span></Banner>)}
-          {!phone && tags.length > 0 && (
-            <div className={s.modes} role="note" aria-label="What each channel gets">
-              <span>Sending to</span>
-              {tags.map((t) => <Tag key={t.channel} tone={t.tone} title={t.title}>{t.label}</Tag>)}
-              <span>{MODE_NOTE}</span>
-            </div>
-          )}
-          {/* A read that failed knows no count: no tiles of "—" (board O23b "Read failed": the notice and the card only). */}
-          {!failed && <MetricStrip metrics={metrics} />}
+          <ChannelCards cards={cards} nextRunAt={cardAnswer?.nextRunAt ?? null} onPress={pressCard} onRun={() => void load()} />
           <Tabs ariaLabel="Tracking to channels" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
         </div>
 
@@ -624,7 +614,7 @@ export default function TrackingClient() {
               <TrackingCards
                 rows={failed ? [] : answered ? rows : null}
                 label="Uploads"
-                count={answered ? countWords(state.tab, total, state.old, state.today) : undefined}
+                count={answered ? countWords(state.tab, total) : undefined}
                 search={failed ? null : searchBox}
                 tools={filterBar}
                 state={failed ? failedCard : answered && rows.length === 0 ? emptyCard : null}

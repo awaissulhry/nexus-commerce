@@ -118,6 +118,8 @@ export interface StageBarProps {
   phone?: 'grid' | 'scroll'
   /** 44 px chips on a phone without an `AreaFrame phoneTouch` host. */
   touch?: boolean
+  /** Share: show each chip's "17 %" (default). Off for a small legend that shows counts only (Tracking channel cards). */
+  percent?: boolean
   format?: (value: number) => string
   labels?: Partial<StageBarLabels>
   linkAs?: StageBarLinkComponent
@@ -240,7 +242,7 @@ function ShareBar(props: StageBarProps) {
               <span className="nds-stagebar-sw" aria-hidden />
               <span className="nds-stagebar-label">{s.label}</span>
               <span className="nds-stagebar-n">{value}</span>
-              <span className="nds-stagebar-pct">{p.pct} %</span>
+              {props.percent !== false && <span className="nds-stagebar-pct">{p.pct} %</span>}
             </>
           )
           const name = words.chip(s.label, value, p.pct, noun)
