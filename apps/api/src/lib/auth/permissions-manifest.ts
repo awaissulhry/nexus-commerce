@@ -148,6 +148,8 @@ export const ENTRIES: Entry[] = [
   // An identity route (personalSettingsRoute); the service reads and revokes the signed-in person's only.
   P(PG.dashboard, (_m, p) => p === '/api/settings/connected-apps' || p.startsWith('/api/settings/connected-apps/')),
   RW(F.settingsView, F.settingsSecurityManage, pfx('/api/settings/login-history')),
+  // FBA v3 FB-6 — supply alert settings + their delivery log: read with settings, changed by Owner / admins (X17).
+  RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications/supply-alerts')),
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications')),
   RW(F.settingsView, F.settingsWorkspaceEdit, pfx('/api/settings/profile')),
   RW(F.settingsView, F.settingsWorkspaceEdit, pfx('/api/settings')),
@@ -747,6 +749,8 @@ export const ENTRIES: Entry[] = [
   // Reading and dismissing your OWN notifications is not an admin act, and it is safe
   // at dashboard level because the route scopes every query to the session's user id
   // and the Notification isolation policy scopes it to the business in context.
+  // FBA v3 FB-6 — a supply snooze is the person's own (per person + SKU, scoped to the session user), like the bell.
+  RW(PG.dashboard, PG.dashboard, pfx('/api/notifications/supply/snoozes')),
   RW(PG.dashboard, PG.dashboard, pfx('/api/notifications')),
   RW(F.adminView, F.settingsNotificationsEdit, pfx('/api/saved-view-alerts')),
   RW(F.adminView, F.jobsManage, pfx('/api/cockpit-telemetry')),
