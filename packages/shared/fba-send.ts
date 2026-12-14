@@ -356,9 +356,13 @@ export interface FbaChoiceRequest {
   }>
 }
 
-/** POST /api/fba/inbound/shipments/:id/shipped (`:id` = FBAShipment.id) — one tracking number per box. */
+/**
+ * POST /api/fba/inbound/shipments/:id/shipped (`:id` = FBAShipment.id). Own carrier: one tracking number per box.
+ * Amazon-partnered carrier (`fbaIsPartnered`): no tracking at all — Amazon's carrier gives the numbers (FB-1); rows sent
+ * for a partnered shipment are refused.
+ */
 export interface FbaShippedRequest {
-  tracking: Array<{ boxId: string; trackingId: string }>
+  tracking?: Array<{ boxId: string; trackingId: string }>
 }
 /** GET /api/fba/inbound/shipments/:id/labels → a fresh link (never stored: it expires in minutes). */
 export interface FbaLabelsAnswer {
@@ -531,11 +535,41 @@ export interface FbaShipmentTransport {
   deliveryWindow: { deliveryWindowOptionId: string; start: string; end: string } | null
   quote: FbaMoney | null
 }
-/** `FBAShipment.tracking` — the numbers the person typed at "Mark shipped" and when they reached Amazon. */
+/**
+ * `FBAShipment.tracking` — own carrier: the numbers the person typed at "Mark shipped" and when they reached Amazon;
+ * Amazon-partnered carrier (FB-1): the numbers Amazon's carrier gave, as the runner read them from getShipment.
+ */
 export interface FbaShipmentTracking {
   boxes: Array<{ boxId: string; trackingId: string }>
-  /** null = not sent to Amazon yet (the TRACKING step sends it). */
+  /** TYPED: null = not sent to Amazon yet (the TRACKING step sends it). AMAZON: when Nexus read them (Amazon has them). */
   sentAt: string | null
+  /** Who gave the numbers; absent = TYPED (rows written before FB-1). */
+  source?: FbaTrackingSource
+  /** Partnered LTL / pallets: Amazon's freight numbers (no per-box ids). */
+  freight?: { billOfLadingNumber: string | null; freightBillNumbers: string[] } | null
+}
+export type FbaTrackingSource = 'AMAZON' | 'TYPED'
+export const FBA_PARTNERED_CARRIER = 'AMAZON_PARTNERED_CARRIER'
+/** The confirmed transport is Amazon's partnered carrier: Amazon gives the tracking, the person types none. Pure. */
+export const fbaIsPartnered = (transport: Pick<FbaShipmentTransport, 'shippingSolution'> | null | undefined): boolean =>
+  transport?.shippingSolution === FBA_PARTNERED_CARRIER
+/**
+ * The tracking in Amazon's getShipment answer (`trackingDetails`: spdTrackingDetail per box, ltlTrackingDetail for
+ * freight), or null when Amazon gives none yet. Pure.
+ */
+export function fbaTrackingFromAmazon(details: unknown, readAt: string): FbaShipmentTracking | null {
+  if (!details || typeof details !== 'object') return null
+  const d = details as { spdTrackingDetail?: { spdTrackingItems?: unknown }; ltlTrackingDetail?: { billOfLadingNumber?: unknown; freightBillNumber?: unknown } }
+  const items = Array.isArray(d.spdTrackingDetail?.spdTrackingItems) ? (d.spdTrackingDetail!.spdTrackingItems as Array<Record<string, unknown>>) : []
+  const boxes = items
+    .map((i) => ({ boxId: typeof i?.boxId === 'string' ? i.boxId.trim() : '', trackingId: typeof i?.trackingId === 'string' ? i.trackingId.trim() : '' }))
+    .filter((b) => b.boxId && b.trackingId)
+  const bol = typeof d.ltlTrackingDetail?.billOfLadingNumber === 'string' && d.ltlTrackingDetail.billOfLadingNumber.trim() ? d.ltlTrackingDetail.billOfLadingNumber.trim() : null
+  const bills = Array.isArray(d.ltlTrackingDetail?.freightBillNumber)
+    ? (d.ltlTrackingDetail!.freightBillNumber as unknown[]).filter((n): n is string => typeof n === 'string' && n.trim().length > 0).map((n) => n.trim())
+    : []
+  if (!boxes.length && !bol && !bills.length) return null
+  return { boxes, sentAt: readAt, source: 'AMAZON', ...(bol || bills.length ? { freight: { billOfLadingNumber: bol, freightBillNumbers: bills } } : {}) }
 }
 
 export interface FbaPlanLineView {
