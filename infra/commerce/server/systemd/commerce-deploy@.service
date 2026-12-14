@@ -1,0 +1,14 @@
+# One release deploy: instance = the full commit SHA (deploy/deploy-entry.sh starts it; never two at once: deploy.sh
+# holds a lock). Install: sudo cp to /etc/systemd/system/ && sudo systemctl daemon-reload.
+[Unit]
+Description=Commerce release deploy %i
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ops
+Group=ops
+WorkingDirectory=/opt/commerce-server
+ExecStart=/opt/commerce-server/deploy/deploy.sh deploy %i
+TimeoutStartSec=45min

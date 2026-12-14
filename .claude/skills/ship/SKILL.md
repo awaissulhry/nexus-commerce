@@ -12,10 +12,10 @@ The Owner's note, if any: $ARGUMENTS
 Since 2026-10-01 (the Owner, for speed) **no CI runs on pull requests and no check is required to merge**. The
 ruleset on `main` still requires a pull request and forbids force-pushes and deleting `main`. So **your local checks
 in step 2 are the only checks** before the change is live. A merge to `main` is a release:
-- `.github/workflows/deploy-api.yml` runs when the change touches its `paths` (apps/api, apps/web, packages/*,
-  package*.json, patches, Docker and Railway files). It builds the images and ships to Railway **without running
-  CI first**: the API (which applies new migrations to production), then worker, scheduler and web. Live in about
-  7 minutes. A read-only production smoke runs after the web ships.
+- `.github/workflows/release.yml` runs when the change touches its `paths` (apps/api, apps/web, packages/*,
+  package*.json, patches, infra/commerce/server). It builds the images and deploys them to Commerce's own server
+  **without running CI first**: backup when there are new migrations, migrations (production), then API, web, worker
+  and scheduler; it rolls back by itself when the new version is not healthy. Live in about 10 minutes.
 - Anything else (docs, `.claude/`, `.github/`, scripts) merges and deploys nothing.
 
 Never: push `main`, force-push, `gh pr merge --admin`, `--no-verify`, or change the ruleset or repo settings.
@@ -128,10 +128,10 @@ whole CI on `main` and emails the Owner on a failure.
 ## 8. After the merge
 
 - The merge commit: `gh pr view <number> --json mergeCommit --jq .mergeCommit.oid`.
-- **Deploy** (if the change touches its paths): `gh run list --workflow deploy-api.yml --branch main -L 3`, pick
-  the run for the merge commit (none at all → `gh workflow run deploy-api.yml --ref main -f ship=changed`), and
-  watch it in the background with `gh run watch <run-id> --exit-status`. It builds the images and ships (API,
-  worker, scheduler, web), then runs the read-only production smoke. About 8 minutes.
+- **Deploy** (if the change touches its paths): `gh run list --workflow release.yml --branch main -L 3`, pick
+  the run for the merge commit (none at all → `gh workflow run release.yml --ref main`), and watch it in the
+  background with `gh run watch <run-id> --exit-status`. It builds the images and deploys them to the server
+  (API, web, worker, scheduler). About 10 minutes.
   - An image build that fails with `Can't resolve '@vercel/turbopack-next/internal/font/google/font'` is a Google
     Fonts download failure on the runner, not your change: `gh run rerun <run-id> --failed` once.
   - Then check production: `curl -fsS https://nexusapi-production-b7bb.up.railway.app/api/health/ready` must say

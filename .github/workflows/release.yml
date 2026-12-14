@@ -1,0 +1,103 @@
+# A merge to main goes live on Commerce's own server (docs/local-hosting/deploy/plan.md).
+#
+#   images   build, check and push nexus-api:<sha> and nexus-web-home:<sha> (images.yml, push: true)
+#   ebay     eBay still accepts every consent scope of the app (apps/api/scripts/check-ebay-consent-scopes.mts)
+#   deploy   SSH to the server with a key that can do ONE thing: start infra/commerce/server/deploy/deploy.sh for this
+#            commit (deploy-entry.sh, the key's forced command). The server pulls, backs up when there are new
+#            migrations, migrates, switches api → web → worker + scheduler, checks, and rolls back by itself on failure.
+#
+# Only app and server paths start a release: CI-, docs- and Markdown-only merges deploy nothing (the Owner, 2026-09-30).
+# One release at a time; a newer merge replaces a release still waiting. A failed run e-mails the Owner (GitHub default).
+#
+# Secrets of the GitHub environment `production` (main only; pull requests and forks never see them):
+#   DEPLOY_HOST, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+# Repository variables: HOME_NEXT_PUBLIC_API_URL, HOME_NEXT_PUBLIC_WORKSPACES_ENABLED, HOME_NEXT_PUBLIC_AUTH_ENFORCE
+# (the web image's build values; images.yml), EBAY_CLIENT_ID, EBAY_RUNAME.
+#
+# The run log is PUBLIC: deploy.sh prints SHAs, names and timings only; the host comes from a masked secret.
+# By hand: `gh workflow run release.yml --ref main` re-releases main's newest commit (a no-op when it is live already).
+# Roll back by hand on the server: /opt/commerce-server/deploy/deploy.sh rollback <sha>.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'packages/database/**'
+      - 'packages/shared/**'
+      - 'packages/events/**'
+      # The design system (@nexus/ui), which the web compiles from source.
+      - 'packages/ui/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'patches/**'
+      - 'turbo.json'
+      # The one file outside the workspaces that the web imports (the /design-system catalogue).
+      - 'docs/fixtures/vt1/fixtures.ts'
+      - '.dockerignore'
+      - '.npmrc'
+      # The server's compose file and scripts: deploy.sh copies them from the release.
+      - 'infra/commerce/server/**'
+      - '!**/*.md'
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    name: Images
+    uses: ./.github/workflows/images.yml
+    with:
+      push: true
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: write
+
+  ebay:
+    name: eBay accepts every consent scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Check eBay accepts every consent scope
+        working-directory: apps/api
+        env:
+          EBAY_CLIENT_ID: ${{ vars.EBAY_CLIENT_ID }}
+          EBAY_RUNAME: ${{ vars.EBAY_RUNAME }}
+        run: npx tsx scripts/check-ebay-consent-scopes.mts
+
+  deploy:
+    name: Deploy to the server
+    needs: [images, ebay]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: production
+    steps:
+      - name: Deploy
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for v in DEPLOY_HOST DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            test -n "${!v}" || { echo "✗ the production environment has no $v"; exit 1; }
+          done
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          # The key's forced command ignores what is asked except "deploy <sha>"; -T: no terminal.
+          ssh -T -i "$RUNNER_TEMP/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" -o ServerAliveInterval=30 -o LogLevel=ERROR \
+            "ops@$DEPLOY_HOST" "deploy $GITHUB_SHA"

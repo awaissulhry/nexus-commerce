@@ -24,8 +24,8 @@
  * Exit: 0 eBay accepts every scope · 1 eBay refuses the list · 2 could not measure.
  *
  * Run from apps/api:  npx tsx scripts/check-ebay-consent-scopes.mts
- * Runs in .github/workflows/deploy-api.yml before the Railway deploy, which reads both values from
- * Railway (the one place production values live).
+ * Runs in .github/workflows/release.yml before the server deploy, with both values from the repository variables
+ * EBAY_CLIENT_ID and EBAY_RUNAME (they must equal the server's).
  */
 
 import { EBAY_REQUIRED_SCOPES, EBAY_SCOPE_BASE } from '../src/services/cx/connectors/ebay/scopes.js'
