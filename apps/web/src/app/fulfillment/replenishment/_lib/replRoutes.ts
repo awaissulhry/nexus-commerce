@@ -58,7 +58,7 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
   },
   {
     id: 'plan', label: 'Plan', path: `${R}/plan`, group: 'planRules', icon: CalendarDays, frame: 'page',
-    permission: 'replenishment.view', live: false,
+    permission: 'replenishment.view', live: true,
     palette: { label: 'Go to Replenishment plan (what-if, cash flow, events)', keywords: 'scenario what-if simulazione cash flow events eventi promo' },
   },
   {
@@ -111,7 +111,7 @@ export const REPL_AREA: AreaDef<ReplRouteId, ReplRouteGroup, ReplCountKey> = {
  * The rows whose page is the rebuilt (v2) one and draws in the Replenishment frame. Each RE unit adds its row in the PR
  * that replaces the old page; until then the old page keeps its own header. RE-8 removes this list.
  */
-export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions'])
+export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions', 'plan'])
 
 const TABLE = areaTable(REPL_AREA)
 
