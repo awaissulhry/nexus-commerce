@@ -45,6 +45,7 @@ import { keyHintWords } from '../../_lib/keyHintWords'
 import { orderHref } from '../../_lib/orderParam'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { CountConfirm } from '../../_ui/CountConfirm'
+import { ReadError } from '../../_ui/ReadError'
 import { OrderTags } from '../../_ui/OrderTags'
 import type { PickupWarehouse } from '../../carriers/_carriers/pickupForm'
 import { StepResultModal } from '../../shipments/_ship/StepResultModal'
@@ -271,11 +272,8 @@ export default function EndOfDayScreen() {
   }
 
   const failed = !!page?.printed.error && !answer
-  const refreshError = page?.printed.error && answer ? (
-    <Banner tone="danger" title="The printed parcels could not be refreshed" action={<Button size="sm" className={touch} onClick={() => void load()}>Try again</Button>}>
-      {page.printed.error} The rows below are from the last read.
-    </Banner>
-  ) : null
+  // R-V1: one ReadError for the page's main read (rows shown → the warning banner, none → the empty state).
+  const refreshError = answer ? <ReadError thing="the printed parcels" error={page?.printed.error} shown onRetry={() => void load()} reading={reading} /> : null
   const markButton = (
     <Button size="sm" variant="primary" className={touch} onClick={openAsk} heldReason={held}>
       <Truck size={13} aria-hidden /> {plan.rows.length ? `Mark all ${plan.rows.length} shipped` : 'Mark all shipped'}
@@ -305,14 +303,7 @@ export default function EndOfDayScreen() {
   const empty = answer && view.shown.length === 0 && !doneEnd ? (
     <EmptyState title={filter === 'today' ? NOTHING_TODAY.title : NOTHING_PRINTED.title} description={filter === 'today' ? NOTHING_TODAY.d : NOTHING_PRINTED.d} />
   ) : null
-  const readError = failed ? (
-    <EmptyState
-      icon={<AlertTriangle size={20} aria-hidden />}
-      title="The printed parcels could not be read"
-      description={`${page?.printed.error ?? ''} Nothing changed.`.trim()}
-      action={<Button size="sm" className={touch} onClick={() => void load()}>Try again</Button>}
-    />
-  ) : null
+  const readError = failed ? <ReadError thing="the printed parcels" error={page?.printed.error} shown={false} onRetry={() => void load()} reading={reading} /> : null
   const cutNote = answer && !view.complete ? (
     <Banner tone="info" title={`The newest ${rows.length} printed parcels`}>
       More are printed: Nexus reads the newest {rows.length} at a time. Mark these shipped; the rest show as these go.

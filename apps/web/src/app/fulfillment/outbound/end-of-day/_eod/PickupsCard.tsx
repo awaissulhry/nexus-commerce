@@ -26,6 +26,7 @@ import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { BookPickupModal } from '../../_ui/BookPickupModal'
+import { ReadError } from '../../_ui/ReadError'
 import { carrierPickupsPath, pickupCancelPath, sendKeyed } from '../../carriers/_carriers/BookPickupForm'
 import type { BookNotice } from '../../carriers/_carriers/pickupForm'
 import { NEXUS_ONLY_WORDS, cancelWords, type PickupNotice } from '../../carriers/_carriers/pickupsMetricsModel'
@@ -114,7 +115,7 @@ export function PickupsCard({ read, rows, lanes, now, permission, bookHeld, ware
   let list
   if (permission) list = <p className={s.muted}>{permission}</p>
   else if (read?.error) {
-    list = <Banner tone="danger" title="The pickups could not be read" action={<Button size="sm" className={touch} onClick={() => void reload()}>Try again</Button>}>{read.error}</Banner>
+    list = <ReadError thing="the pickups" error={read.error} shown={false} onRetry={() => void reload()} />
   } else if (!read?.data) list = <p className={s.muted}>Reading the pickups…</p>
   else if (lanes.length === 0 && failedCarriers.length === 0) {
     list = <p className={s.muted}>No carrier has parcels or a pickup today.</p>

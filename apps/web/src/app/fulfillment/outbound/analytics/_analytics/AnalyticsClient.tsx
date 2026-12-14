@@ -18,14 +18,15 @@
  * maths are in `analyticsModel.ts` (tested).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Download, RefreshCw } from 'lucide-react'
-import { Banner, Card, EmptyState, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
+import { Download, RefreshCw } from 'lucide-react'
+import { Banner, Card, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
 import { DayBars } from '@/design-system/charts/day-bars'
 import { Button, InfoTip, SegmentedControl, Skeleton, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
+import { ReadError } from '../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import {
   ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, dayShipmentsQuery, daysQuery, parseDays,
@@ -52,8 +53,6 @@ interface Loaded {
   days: AnalyticsDays
   answer: AnalyticsAnswer | null
   error: string | null
-  /** The read was refused (403): no Try again. */
-  refused: boolean
   /** When the answer was read (the window's dates). */
   readAt: number
 }
@@ -88,16 +87,16 @@ export default function AnalyticsClient() {
         if (controller.signal.aborted) return
         const error = readFailedWords(res.status, body?.error ?? null)
         // A failed refresh keeps the numbers it has (and says so).
-        setLoaded((prev) => ({ ...keptOrNone(prev, want), error, refused: res.status === 403 }))
+        setLoaded((prev) => ({ ...keptOrNone(prev, want), error }))
         return
       }
       const answer = await res.json() as AnalyticsAnswer
       if (controller.signal.aborted) return
-      setLoaded({ days: want, answer, error: null, refused: false, readAt: Date.now() })
+      setLoaded({ days: want, answer, error: null, readAt: Date.now() })
     } catch (e) {
       if (controller.signal.aborted) return
       const error = e instanceof Error ? e.message : 'The analytics read did not answer.'
-      setLoaded((prev) => ({ ...keptOrNone(prev, want), error, refused: false }))
+      setLoaded((prev) => ({ ...keptOrNone(prev, want), error }))
     }
   }, [])
 
@@ -131,7 +130,6 @@ export default function AnalyticsClient() {
     : trend?.days ?? []), [trend, pickedDay])
   const insight = useMemo(() => (answer ? costInsight(answer) : null), [answer])
 
-  const tryAgain = <Button size="sm" onClick={() => void load()}>Try again</Button>
 
   return (
     <OutboundFrame
@@ -158,19 +156,13 @@ export default function AnalyticsClient() {
           {answer && current && <span className={s.muted}>{windowWords(answer)}</span>}
         </div>
 
+        {/* R-V1: one ReadError — numbers shown → the warning banner (they stay), none → the empty state. */}
         {current?.error && answer && (
-          <Banner tone="danger" title="Analytics could not be read" action={current.refused ? undefined : tryAgain}>
-            {current.error} The numbers below are from the last read.
-          </Banner>
+          <ReadError thing="the analytics" error={current.error} shown at={current.readAt} onRetry={() => void load()} />
         )}
 
         {!answer && current?.error ? (
-          <EmptyState
-            icon={<AlertTriangle size={20} aria-hidden />}
-            title="Could not read the analytics"
-            description={current.refused ? current.error : `${current.error} Try again in a moment.`}
-            action={current.refused ? undefined : tryAgain}
-          />
+          <ReadError thing="the analytics" error={current.error} shown={false} onRetry={() => void load()} />
         ) : !answer || !trend ? (
           <div className={s.loading} aria-busy="true" aria-label="Reading the analytics">
             <Skeleton height={86} />
