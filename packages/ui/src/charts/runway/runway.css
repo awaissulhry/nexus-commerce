@@ -118,7 +118,12 @@
   pointer-events: none;
 }
 .nds-runway-tag {
+  max-width: var(--room, none);
   transform: translate(var(--tx, 4px), -50%);
+}
+/* A tag given its room (`--room`) wraps inside it instead of running off the plot (fix batch V, the SKU window at 390). */
+.nds-runway-tag[style*='--room'] {
+  white-space: normal;
 }
 .nds-runway-tag[data-line='now'] { color: var(--nds-viz-cat-1); }
 .nds-runway-tag[data-line='after'] { color: var(--nds-viz-cat-3); }
@@ -193,13 +198,15 @@
 .nds-runway[data-size='row'] .nds-runway-live {
   display: none;
 }
-/* Phone: 140 px; band words move to the legend row under the plot; ticks only at 0 / target / horizon. */
+/* Phone: 140 px; band words move to the legend row under the plot; ticks only at 0 / target / horizon, the target
+   left out when it would run into an end ("Day 51Day 65", fix batch V). */
 @container nds-runway (max-width: 480px) {
   .nds-runway[data-size='md'] .nds-runway-plot {
     height: 140px;
   }
   .nds-runway[data-size='md'] .nds-runway-bandlbl,
-  .nds-runway-tick.is-minor {
+  .nds-runway-tick.is-minor,
+  .nds-runway-tick.is-crowded {
     display: none;
   }
   .nds-runway[data-size='md'] .nds-runway-legend {

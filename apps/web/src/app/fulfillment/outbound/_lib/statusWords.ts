@@ -4,12 +4,13 @@
  * them). Tones come from the ONE map (`_ui/statusTone.ts`, R4); dates from `whenWords.ts` (R5).
  *
  *   urgencyOfRow(api) / URGENCY_DEFS   the ship-by bucket of a row: label + tone
- *   shipByWords(iso, now)              "in 5h", "2d late", "now"
+ *   shipByWords(iso, now)              "in 5 h", "Late 3 d", "now" (R-V2)
  *   stockWords(row)                    Ready / Short n / Not linked
  *   shipmentStatusWords(status)        a Shipment's status (ShipmentStatusFBM): label + tone
  */
 import { statusTone, type StatusTone } from '../_ui/statusTone'
 import type { Urgency } from './outboundParams'
+import { durationWords, lateWords } from './ageWords'
 import { dayWords } from './whenWords'
 
 export type { StatusTone }
@@ -40,16 +41,16 @@ export function urgencyOfRow(api: string): UrgencyDef {
   return URGENCY_DEFS.find((d) => d.api === api) ?? URGENCY_DEFS[URGENCY_DEFS.length - 1]
 }
 
-/** "in 5h", "2d late", "now"; past two weeks the date. */
+/** "in 5 h", "Late 3 d", "now"; past two weeks the date. */
 export function shipByWords(iso: string | null, now: number): string {
   if (!iso) return 'No date'
   const t = new Date(iso).getTime()
   if (Number.isNaN(t)) return 'No date'
   const hours = (t - now) / 3_600_000
   if (Math.abs(hours) < 1) return 'now'
-  if (hours < 0) return -hours < 24 ? `${Math.round(-hours)}h late` : `${Math.round(-hours / 24)}d late`
-  if (hours < 24) return `in ${Math.round(hours)}h`
-  if (hours < 24 * 14) return `in ${Math.round(hours / 24)}d`
+  // R-V2 (`ageWords`): hours under 48 h, whole days from 48 h, a space before the unit.
+  if (hours < 0) return lateWords(-hours)
+  if (hours < 24 * 14) return `in ${durationWords(hours)}`
   return dayWords(iso, { now })
 }
 

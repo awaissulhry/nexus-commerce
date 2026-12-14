@@ -1368,6 +1368,17 @@ body.nds-drawer-resizing * {
 .nds-ms-btn[aria-disabled="true"]:hover {
   border-color: var(--nds-border);
 }
+/* A row whose label carries a count (FilterBar `count`, board V02): the count sits at the row's right end. */
+.nds-ms-opt > span:has(> .nds-ms-count) {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--nds-space-12);
+}
+.nds-ms-opt > span > .nds-ms-count {
+  margin-left: auto;
+}
 /* Facet count rendered after an option label (FilterBar `count`). */
 .nds-ms-count {
   color: var(--nds-text-muted);

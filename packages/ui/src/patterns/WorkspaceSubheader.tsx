@@ -93,6 +93,8 @@ export interface WorkspaceSubheaderProps {
   navigationId?: string
   /** B-W2b-F41: the subheader's own words in the person's language; a word left out stays English. */
   labels?: Partial<WorkspaceSubheaderLabels>
+  /** Row pitch of the menu: `default` (the control height) or `roomy` (46 px, Outbound board O01). */
+  rowSize?: 'default' | 'roomy'
 }
 
 interface SecondaryNavRowProps {
@@ -180,7 +182,7 @@ const wideOnServer = () => true
  */
 export function WorkspaceSubheader({
   header, tabs, navigationLabel, groups, views, onNavigate, chrome,
-  pinned = false, title, subtitle, navigationOpen, onNavigationOpenChange, navigationId, labels,
+  pinned = false, title, subtitle, navigationOpen, onNavigationOpenChange, navigationId, labels, rowSize = 'default',
 }: WorkspaceSubheaderProps) {
   const words = mergeLabels(WORKSPACE_SUBHEADER_LABELS, labels)
   const id = useId()
@@ -291,7 +293,7 @@ export function WorkspaceSubheader({
   ) : null
 
   const navigation = (scope: string) => (
-    <nav aria-label={navigationLabel}>
+    <nav aria-label={navigationLabel} className={rowSize === 'roomy' ? 'nds-secondary-nav-roomy' : undefined}>
       {groups.filter(group => group.items.length > 0).map(group => {
         const expanded = !!group.hideLabel || !collapsedGroups.has(group.id)
         const groupId = `${id}-${scope}-${group.id}`

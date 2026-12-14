@@ -3,9 +3,7 @@
  * Scope: a SKU rule beats a brand rule beats a business rule (P2-fba-spec §B4); on a tie the older rule wins.
  * A rule switched OFF still owns its SKUs: a broader rule never sends what a narrower one switched off.
  */
-import {
-  FBA_SETTING_MAX_DAYS, isFbaPackMode, isFbaRounding, type FbaSendSettings,
-} from '@nexus/shared/fba-send-qty'
+import { FBA_SETTING_MAX_DAYS, fbaOverridesOf, type FbaSendOverrides } from '@nexus/shared/fba-send-qty'
 import type { FbaAutoScope } from './common.js'
 
 /** When a SKU is due: any of the set conditions. */
@@ -48,21 +46,9 @@ export function triggerMet(trigger: FbaTrigger, r: { band: string | null; fbaCov
   return { due: false, why: `Not due: ${words.join(', ')}` }
 }
 
-export type FbaOverrides = Partial<FbaSendSettings>
-const DAY_KEYS = ['daysToAmazon', 'safetyDays', 'targetCoverDays', 'keepBackDays'] as const
-
-/** The stored overrides, the valid ones only. */
-export function overridesOf(value: unknown): FbaOverrides {
-  const o = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
-  const out: FbaOverrides = {}
-  for (const key of DAY_KEYS) {
-    const n = wholeOrNull(o[key], FBA_SETTING_MAX_DAYS)
-    if (n !== null) out[key] = n
-  }
-  if (isFbaPackMode(o.packMode)) out.packMode = o.packMode
-  if (isFbaRounding(o.rounding)) out.rounding = o.rounding
-  return out
-}
+export type FbaOverrides = FbaSendOverrides
+/** The stored overrides, the valid ones only (the shared check: the SKU window lays the same ones over). */
+export const overridesOf = (value: unknown): FbaOverrides => fbaOverridesOf(value)
 
 /* ── which rule owns a SKU ────────────────────────────────────────────────────────────────────── */
 

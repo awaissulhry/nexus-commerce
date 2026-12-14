@@ -111,7 +111,7 @@ describe('ship queue cells', () => {
   it('Ship by (visual pass): the DueCell bar for an overdue order; plain words for later', () => {
     const late = cell('shipBy', row({ urgency: 'OVERDUE', shipByDate: new Date(Date.now() - 5 * 3_600_000).toISOString() }))
     expect(late).toContain('data-variant="bar"')
-    expect(text(late)).toMatch(/^[45]h late$/)
+    expect(text(late)).toMatch(/^Late [45] h$/)
     expect(text(cell('shipBy', row({ urgency: 'UNKNOWN', shipByDate: null })))).toBe('No ship-by date')
   })
 

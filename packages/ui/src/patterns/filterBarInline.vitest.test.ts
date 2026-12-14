@@ -52,7 +52,7 @@ describe('layout="inline"', () => {
   })
   it('draws the phone button too (the stylesheet shows it at ≤ 760 px), the sheet only once opened', () => {
     const html = render({ layout: 'inline', dimensions: dims('') })
-    expect(html).toMatch(/<div class="nds-fbar-phone"><button[^>]*aria-haspopup="dialog" aria-expanded="false"[^>]*>Filters<\/button><\/div>/)
+    expect(html).toMatch(/<div class="nds-fbar-phone"><button[^>]*aria-haspopup="dialog" aria-expanded="false"[^>]*>Filters \(0\)<\/button><\/div>/)
     expect(html).not.toContain('nds-fbar-sheet')
   })
   it('holds Clear at 0 on, and says why', () => {
@@ -67,7 +67,7 @@ describe('layout="inline"', () => {
     expect(render()).not.toContain('nds-fbar-')
   })
   it('the phone button counts what filters', () => {
-    expect(filtersButtonWords(0)).toBe('Filters')
+    expect(filtersButtonWords(0)).toBe('Filters (0)')
     expect(filtersButtonWords(2)).toBe('Filters (2)')
   })
 })

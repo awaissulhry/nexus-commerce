@@ -1089,6 +1089,10 @@ input.nds-tracetree-box:not(:checked):not(:indeterminate):disabled {
   height: auto;
   min-height: 44px;
 }
+/* The input itself is the hit area (a tap on the 1 px border does not focus it): 44 px inside the border (R9 / R-V5). */
+.nds-field.touch > input {
+  min-height: 44px;
+}
 
 /* Inline — for a button inside running text. MUST stay last: it unsets the box that every
    variant above sets, and at equal specificity source order is what decides. */

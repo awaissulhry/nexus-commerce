@@ -3,7 +3,8 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DayBars, type DayBarsDay } from './DayBars'
-import { dayBarsView, moveDay, tabStop } from './dayBarsModel'
+import { dayAt, dayBarsView, moveDay, tabStop } from './dayBarsModel'
+import { DAY_BARS_LABELS } from './DayBarsLabels'
 
 /** Outbound v2 analytics — DayBars: one bar per day on the busiest day's scale, one Tab stop, the day named in words. */
 describe('dayBarsView', () => {
@@ -122,5 +123,23 @@ describe('DayBars stacked + pick', () => {
     const css = readFileSync(new URL('./day-bars.css', import.meta.url), 'utf8')
     expect(css).toContain('.nds-daybars-track.has-pick .nds-daybars-bar:not([aria-pressed=\'true\'])')
     expect(css).toContain('.nds-daybars-part.pattern-1')
+  })
+})
+
+describe('touch (R-V5): the whole track is the hit area', () => {
+  it('dayAt: the day under a point, clamped to the ends; nothing without days or width', () => {
+    expect(dayAt(0, 300, 90)).toBe(0)
+    expect(dayAt(150, 300, 90)).toBe(45)
+    expect(dayAt(299.9, 300, 90)).toBe(89)
+    expect(dayAt(-5, 300, 90)).toBe(0)
+    expect(dayAt(400, 300, 90)).toBe(89)
+    expect(dayAt(10, 0, 90)).toBeNull()
+    expect(dayAt(10, 300, 0)).toBeNull()
+  })
+  it('the touch words say tap, the pointer words point; the track slides sideways only', () => {
+    expect(DAY_BARS_LABELS.idleTouch).toMatch(/^Tap/)
+    expect(DAY_BARS_LABELS.idle).toMatch(/^Point/)
+    const css = readFileSync(new URL('./day-bars.css', import.meta.url), 'utf8')
+    expect(css).toContain('touch-action: pan-y')
   })
 })

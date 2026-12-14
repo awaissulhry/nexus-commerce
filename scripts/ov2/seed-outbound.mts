@@ -17,6 +17,11 @@
  * Dates: the fixture clock is Wed 9 Dec 2026 15:00 Europe/Rome; every date moves by (now − that), so "Due today" is
  * due today on the day you seed. Reseed before every board comparison.
  * --scenario picking: the 4 orders of pick list PL-0912 get READY_TO_PICK parcels in one open pick batch (Ready 8).
+ * --scenario review (fix batch V, F8): the base seed plus what the Owner's review server and the auditors need to see and
+ * the e2e specs do not pin (they reseed base): 12 made-up orders on the pick floor (to pick across the bins + 2 lines with
+ * no bin, picked today, 2 pick batches), 3 parcels in the Trash (cancelled orders), 3 shipping rules and 20 warehouse
+ * routing decisions. The Ship queue tabs stay ready 12 · waiting 4 · held 2 · snoozed 2: every new order has a live
+ * parcel or is cancelled, and no stock moves (`available` is unchanged). seed-fba.mts adds its own review part.
  * Beyond the fixture (visual pass B6): carrier scans of the fixture parcels that left before today, 2 order-window hero
  * orders (two labels printed · shipped 8 days ago with no scan and its upload waiting) and 32 Rome days of delivered
  * history (Analytics trend). They add to the Delivered / Label printed counts; `counts` says by how much.
@@ -25,7 +30,7 @@
  * then inserts, in one transaction.
  *
  *   npx tsx scripts/ov2/seed-outbound.mts --url postgresql://postgres@127.0.0.1:55450/nexus_ov2_test \
- *     --fixtures <abs FIXTURES.json> --enc-key-file <file> --out <file> [--workspace <id>] [--scenario base|picking]
+ *     --fixtures <abs FIXTURES.json> --enc-key-file <file> --out <file> [--workspace <id>] [--scenario base|picking|review]
  */
 import { createCipheriv, randomBytes } from 'node:crypto'
 import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
@@ -44,7 +49,7 @@ const out = value('--out') ?? fail('--out <file> is required')
 const encKeyFile = value('--enc-key-file') ?? fail('--enc-key-file <file> is required (the API key: openssl rand -base64 32)')
 const workspace = value('--workspace') ?? 'nexus_legacy_workspace'
 const scenario = value('--scenario') ?? 'base'
-if (!['base', 'picking'].includes(scenario)) fail('--scenario must be base or picking')
+if (!['base', 'picking', 'review'].includes(scenario)) fail('--scenario must be base, picking or review')
 
 const encKey = Buffer.from(readFileSync(encKeyFile, 'utf8').trim(), 'base64')
 if (encKey.length !== 32) fail('--enc-key-file must hold 32 bytes in base64')
@@ -138,6 +143,11 @@ function address(buyer: FixtureOrder['buyer']) {
 
 /* ── the database ─────────────────────────────────────────────────────────────────────────────── */
 
+// Prisma keeps every DateTime as UTC in a timestamp-without-zone column. node-pg writes and reads such a column in the
+// process's zone (this Mac: Europe/Rome), which stored every seeded time 1 h late (runs read 07:00 for 06:00). Fix batch V
+// F8: write and read them as UTC.
+pg.defaults.parseInputDatesAsUTC = true
+pg.types.setTypeParser(pg.types.builtins.TIMESTAMP, (v: string) => new Date(`${v.replace(' ', 'T')}Z`))
 const client = new pg.Client(database)
 await client.connect()
 const q = (sql: string, params: unknown[] = []) => client.query(sql, params)
@@ -207,6 +217,7 @@ await purge('StockLocation', `"workspaceId" = $1 AND id LIKE 'ov2\\_%'`, ws)
 await purge('Warehouse', `"workspaceId" = $1 AND id LIKE 'ov2\\_%'`, ws)
 await purge('ChannelConnection', `"workspaceId" = $1 AND id LIKE 'ov2\\_%'`, ws)
 await purge('Carrier', `"workspaceId" = $1 AND id = 'ov2_carrier_sendcloud'`, ws)
+await purge('ShippingRule', `"workspaceId" = $1 AND id LIKE 'ov2\\_shiprule\\_%'`, ws)
 counters.clear()
 
 /* ── connections, warehouse, locations, carrier ───────────────────────────────────────────────── */
@@ -562,6 +573,120 @@ let historyOrders = 0, extraSent = 0
   }
 }
 
+/* ── scenario "review": the pick floor, the Trash, shipping rules, routing decisions (made-up buyers) ────────── */
+// Every review order has a live parcel (or is cancelled), so none enters a Ship queue tab; no stock moves.
+
+const review = { orders: 0, toPick: 0, pickedToday: 0, pickBatches: 0, noBinLines: 0, trash: 0, shippingRules: 0, routingDecisions: 0 }
+if (scenario === 'review') {
+  const now = Date.now()
+  // 00:00 today in Rome (CET/CEST), so "picked today" stays today whatever the hour of the reseed.
+  const romeOffset = (d: Date) => {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Rome', timeZoneName: 'shortOffset' }).formatToParts(d).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+1'
+    return Number(/GMT([+-]\d+)/.exec(name)?.[1] ?? 1) * HOUR
+  }
+  const midnight = Date.UTC(+todayRome.slice(0, 4), +todayRome.slice(5, 7) - 1, +todayRome.slice(8, 10)) - romeOffset(new Date(now))
+  const todayAgo = (ms: number) => new Date(Math.max(midnight + 60_000, now - ms))
+  const binSkus = F.pick.bins.map((b) => b.sku)
+  const noBin = F.products.filter((p) => p.onHand >= 3 && !binSkus.includes(p.sku)).map((p) => p.sku).sort().slice(0, 2)
+  if (binSkus.length < 9 || noBin.length < 2) fail('review: the fixture has too few bins or SKUs without a bin')
+  const BUYERS = [['Elena Prova', 'IT', 'Bologna', '40121'], ['Tobias Beispiel', 'DE', 'München', '80331'], ['Claire Exemple', 'FR', 'Lille', '59000'],
+    ['Diego Ejemplo', 'ES', 'Sevilla', '41001'], ['Marco Esempio', 'IT', 'Napoli', '80121'], ['Lena Muster', 'DE', 'Hamburg', '20095']] as const
+  const CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'AMAZON', 'ETSY', 'EBAY'] as const
+  const p = (sku: string) => F.products.find((x) => x.sku === sku) ?? fail(`review: unknown SKU ${sku}`)
+  let n = 0
+  /** One made-up order with one parcel; returns the parcel id. */
+  const floorOrder = async (o: { lines: Array<[string, number]>; shipBy: Date; orderStatus?: string; parcel: Record<string, unknown> }) => {
+    n++; review.orders++
+    const channel = CHANNELS[n % CHANNELS.length]
+    const [buyer, country, city, postal] = BUYERS[n % BUYERS.length]
+    const no = channel === 'AMAZON' ? `407-55${String(n).padStart(5, '0')}-${String(2000000 + n * 7717).slice(-7)}` : channel === 'EBAY' ? `24-55${String(n).padStart(3, '0')}-${String(30000 + n * 13)}`
+      : channel === 'SHOPIFY' ? `#48${String(n).padStart(2, '0')}` : `34${String(55000000 + n * 41)}`
+    const purchase = new Date(Math.min(o.shipBy.getTime() - 30 * HOUR, now - 26 * HOUR))
+    const oid = id('order')
+    await insert('Order', { id: oid, channel, marketplace: channel === 'AMAZON' ? country : channel === 'EBAY' ? 'EBAY-GLOBAL' : null, channelOrderId: no,
+      channelConnectionId: connection[channel], status: o.orderStatus ?? 'PROCESSING', totalPrice: o.lines.reduce((t, [sku, q]) => t + q * p(sku).unitPrice, 0),
+      currencyCode: 'EUR', customerName: buyer, customerEmail: `${buyer.split(' ')[0].toLowerCase()}.r${n}@example.test`,
+      shippingAddress: { name: buyer, addressLine1: 'Via Esempio 3', city, postalCode: postal, stateOrProvince: null, countryCode: country, phone: null },
+      purchaseDate: purchase, paidAt: purchase, shipByDate: o.shipBy, shipBySource: 'CHANNEL', isPrime: false,
+      fulfillmentMethod: channel === 'AMAZON' ? 'FBM' : null, amazonMetadata: channel === 'AMAZON' ? { IsBusinessOrder: false, IsPrime: false } : null,
+      cancelledAt: o.orderStatus === 'CANCELLED' ? new Date(purchase.getTime() + 2 * HOUR) : null, createdAt: purchase, updatedAt: new Date() })
+    const sid = id('shipment'); shipments++
+    await insert('Shipment', { id: sid, orderId: oid, warehouseId, carrierCode: channel === 'AMAZON' ? 'AMAZON_BUY_SHIPPING' : 'SENDCLOUD', currencyCode: 'EUR',
+      createdAt: new Date(purchase.getTime() + HOUR), updatedAt: new Date(), ...o.parcel })
+    for (const [i, [sku, qty]] of o.lines.entries()) {
+      const iid = id('item')
+      await insert('OrderItem', { id: iid, orderId: oid, productId: productId[sku], sku, quantity: qty, price: p(sku).unitPrice, externalLineItemId: `${no}-${i + 1}`, updatedAt: new Date() })
+      await insert('ShipmentItem', { id: id('shipitem'), shipmentId: sid, orderItemId: iid, productId: productId[sku], sku, quantity: qty })
+      if (!binSkus.includes(sku) && ['DRAFT', 'READY_TO_PICK'].includes(String(o.parcel.status))) review.noBinLines++
+    }
+    return sid
+  }
+  const code = (k: number) => `B-${todayRome.slice(2, 4)}${todayRome.slice(5, 7)}${todayRome.slice(8, 10)}-0${k}`
+  // Batch 1 — being picked now (PICKING, pile mode): 3 parcels to pick.
+  const b1 = 'ov2_pickbatch_r1', b2 = 'ov2_pickbatch_r2'
+  await insert('PickBatch', { id: b1, code: code(1), warehouseId, status: 'PICKING', mode: 'PILE', assignedToName: 'Sara M.', startedAt: todayAgo(25 * 60_000),
+    notes: 'Morning wave', createdAt: todayAgo(40 * 60_000), updatedAt: new Date() })
+  // Batch 2 — picked earlier today (PICKED, order by order): its 3 parcels wait at Pack.
+  await insert('PickBatch', { id: b2, code: code(2), warehouseId, status: 'PICKED', mode: 'ORDER', assignedToName: 'Luca B.', startedAt: todayAgo(150 * 60_000),
+    pickedAt: todayAgo(95 * 60_000), notes: 'Eight o\'clock pickup', createdAt: todayAgo(170 * 60_000), updatedAt: new Date() })
+  review.pickBatches = 2
+  const toPick = (batch: string | null) => ({ status: 'READY_TO_PICK', pickBatchId: batch })
+  const picked = (batch: string | null, ago: number) => ({ status: 'PICKED', pickBatchId: batch, pickedAt: todayAgo(ago), pickedBy: batch === b2 ? 'Luca B.' : 'Sara M.' })
+  const FLOOR: Array<{ lines: Array<[string, number]>; shipBy: Date; parcel: Record<string, unknown> }> = [
+    { lines: [[binSkus[0], 1], [binSkus[2], 2]], shipBy: new Date(now + 4 * HOUR), parcel: toPick(b1) },
+    { lines: [[binSkus[3], 1]], shipBy: new Date(now + 5 * HOUR), parcel: toPick(b1) },
+    { lines: [[binSkus[5], 1], [binSkus[7], 1]], shipBy: new Date(now - 2 * HOUR), parcel: toPick(b1) },
+    { lines: [[binSkus[1], 1]], shipBy: new Date(now + 3 * HOUR), parcel: picked(b2, 95 * 60_000) },
+    { lines: [[binSkus[4], 1]], shipBy: new Date(now + 6 * HOUR), parcel: picked(b2, 100 * 60_000) },
+    { lines: [[binSkus[6], 1]], shipBy: new Date(now + 26 * HOUR), parcel: picked(b2, 105 * 60_000) },
+    { lines: [[binSkus[8], 1]], shipBy: new Date(now + 7 * HOUR), parcel: toPick(null) },
+    { lines: [[noBin[0], 1]], shipBy: new Date(now + 27 * HOUR), parcel: toPick(null) },
+    { lines: [[noBin[1], 2], [binSkus[0], 1]], shipBy: new Date(now + 30 * HOUR), parcel: toPick(null) },
+    { lines: [[binSkus[2], 1]], shipBy: new Date(now + 50 * HOUR), parcel: toPick(null) },
+    { lines: [[binSkus[3], 1]], shipBy: new Date(now + 8 * HOUR), parcel: picked(null, 45 * 60_000) },
+    { lines: [[binSkus[5], 1]], shipBy: new Date(now + 28 * HOUR), parcel: picked(null, 20 * 60_000) },
+  ]
+  for (const f of FLOOR) {
+    await floorOrder(f)
+    if (f.parcel.status === 'PICKED') review.pickedToday++
+    else review.toPick++
+  }
+  // The Trash — 3 parcels moved to the trash after their order was cancelled (no label: only unlabelled parcels go there).
+  for (const [k, [status, days]] of ([['DRAFT', 1], ['PACKED', 2], ['CANCELLED', 3]] as const).entries()) {
+    const shipBy = new Date(now - days * DAY_MS + 20 * HOUR)
+    await floorOrder({ lines: [[binSkus[k + 1], 1]], shipBy, orderStatus: 'CANCELLED',
+      parcel: { status, deletedAt: new Date(now - days * DAY_MS + 6 * HOUR), packedAt: status === 'PACKED' ? new Date(now - days * DAY_MS) : null } })
+    review.trash++
+  }
+  // Shipping rules — three of the board's kinds; none holds a parcel (a hold would surprise a clicked label buy).
+  const RULES = [
+    { name: 'Outside the EU', description: 'Customs paperwork: we print these labels ourselves', c: { destinationCountry: ['GB', 'US', 'CH', 'NO'] },
+      a: { preferCarrierCode: 'MANUAL' }, fired: 9, last: 42 },
+    { name: 'Small parcels IT', description: 'Cheapest small-parcel service inside Italy', c: { destinationCountry: ['IT'], orderTotalCentsMax: 10000 },
+      a: { preferCarrierCode: 'SENDCLOUD', preferServiceCode: 'GLS Business Parcel 0-2 kg' }, fired: 86, last: 1 },
+    { name: 'Helmets insured', description: 'Helmets go insured and signed for', c: { skuMatch: { mode: 'any', skus: ['XAVIA-HLM-WHT-S', 'XAVIA-HLM-WHT-M', 'XAVIA-HLM-WHT-L'] } },
+      a: { requireSignature: true, requireInsurance: true, insuranceCents: 45000 }, fired: 22, last: 30 },
+  ]
+  for (const [i, r] of RULES.entries()) {
+    review.shippingRules++
+    await insert('ShippingRule', { id: `ov2_shiprule_${i + 1}`, name: r.name, description: r.description, priority: (i + 1) * 10, isActive: true, conditions: r.c,
+      actions: r.a, triggerCount: r.fired, lastFiredAt: new Date(now - r.last * HOUR), createdBy: 'user:ov2-demo', createdAt: new Date(now - (20 - i) * DAY_MS), updatedAt: new Date() })
+  }
+  // Warehouse routing — one decision per parcel made, for the 20 newest parcels at IT-MAIN (one warehouse, so the
+  // engine's methods: the default warehouse, a score, a person's choice, the hold warehouse).
+  const made = (await q(`SELECT s."orderId", s."createdAt", o."shippingAddress"->>'countryCode' AS country FROM "Shipment" s JOIN "Order" o ON o.id = s."orderId"
+    WHERE s."workspaceId" = $1 AND s."orderId" LIKE 'ov2\\_%' AND s."warehouseId" = $2 AND s."createdAt" <= now() ORDER BY s."createdAt" DESC, s.id LIMIT 20`, [workspace, warehouseId])).rows as
+    Array<{ orderId: string; createdAt: Date; country: string | null }>
+  const METHODS = ['default', 'scored', 'default', 'scored', 'default', 'explicit', 'default', 'scored', 'default', 'hold']
+  for (const [k, m] of made.entries()) {
+    const method = METHODS[k % METHODS.length]
+    const proximity = m.country === 'IT' ? 10 : 0
+    review.routingDecisions++
+    await insert('RoutingDecision', { id: id('routing'), orderId: m.orderId, warehouseId, method, ruleId: null,
+      scoreSummary: method === 'scored' ? { [warehouseId]: { proximityScore: proximity, stockScore: 1, total: proximity + 1 } } : null, createdAt: m.createdAt })
+  }
+}
+
 /* ── scenario "picking": PL-0912's 4 orders get READY_TO_PICK parcels in one open pick batch ────────────────── */
 
 let pickBatch: string | null = null
@@ -588,6 +713,8 @@ const counts = {
     AND COALESCE("accessToken","refreshToken","ebayAccessToken","ebayRefreshToken","credentialsEnc") IS NOT NULL`),
   shipments, trackingUploads: uploads, mcf, notes, holds, fbaPlans: F.fbaShipments.length, bins: F.pick.bins.length, pickBatch: pickBatch ? 1 : 0,
   heroOrders, historyOrders, scans,
+  // --scenario review: its made-up orders (on top of the 34 + hero + history) and what they show.
+  reviewOrders: review.orders, review,
   // What the hero + history orders add to the fixture's tracking-upload counts (prove-local adds these to the board's).
   extraUploads: { pending: extraPending, sent: extraSent },
   purgedRows: purged,

@@ -4,8 +4,8 @@
  * - `meter`: the same parts against a `max` (the rest is track), with goal / cut-off markers;
  * - `flow`: equal nodes joined by chevrons (the pipeline strip), branch nodes after a divider.
  *
- * Shares are whole percents that add up to 100 (largest remainder, the earlier part first on a tie — the RatingBars
- * rounding). A part with nothing is HELD: no width in the bar, its chip stays and says why. A count below 0 or not
+ * Shares are whole percents by largest remainder, equal counts always equal percents (the sum may stay a point or two
+ * under 100 then). A part with nothing is HELD: no width in the bar, its chip stays and says why. A count below 0 or not
  * finite counts as 0. The keyboard moves one chip / node (← →) or to the ends (Home / End); the row is one Tab stop.
  */
 
@@ -33,7 +33,12 @@ export function defaultTone(index: number): StageTone {
   return `cat-${(index % 6) + 1}` as StageTone
 }
 
-/** Whole percents that add up to 100 (largest remainder; the earlier part first on a tie); all 0 when the sum is 0. */
+/**
+ * Whole percents by largest remainder, with ONE rule for ties: equal counts always get equal percents (fix batch V: two
+ * parts of 2 read "17 %" and "17 %", never "16 %" and "15 %"). The remaining points go to the parts with the largest
+ * remainders, a group of equal counts at once; a group that does not fit in what is left gets none, so the sum may stay
+ * a point or two under 100. All 0 when the sum is 0.
+ */
 export function sharePercents(values: readonly number[]): number[] {
   const clean = values.map(count)
   const total = clean.reduce((a, b) => a + b, 0)
@@ -41,11 +46,19 @@ export function sharePercents(values: readonly number[]): number[] {
   const exact = clean.map((n) => (n / total) * 100)
   const pct = exact.map(Math.floor)
   let left = 100 - pct.reduce((a, b) => a + b, 0)
-  const order = exact.map((x, i) => ({ i, rest: x - Math.floor(x) })).sort((a, b) => b.rest - a.rest || a.i - b.i)
-  for (const { i } of order) {
+  // Equal counts share one remainder: group them, the largest remainder first (the earlier group on a tie).
+  const groups = new Map<number, number[]>()
+  clean.forEach((n, i) => { if (n > 0) groups.set(n, [...(groups.get(n) ?? []), i]) })
+  const order = [...groups.values()].sort((a, b) => {
+    const ra = exact[a[0]] - pct[a[0]]
+    const rb = exact[b[0]] - pct[b[0]]
+    return rb - ra || a[0] - b[0]
+  })
+  for (const members of order) {
     if (left <= 0) break
-    pct[i] += 1
-    left -= 1
+    if (exact[members[0]] - pct[members[0]] <= 0 || members.length > left) continue
+    for (const i of members) pct[i] += 1
+    left -= members.length
   }
   return pct
 }
