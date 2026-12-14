@@ -668,7 +668,7 @@ test.describe('Shipments @outbound', () => {
       await expect(upload.getByRole('link', { name: 'Tracking detail' })).toHaveAttribute('href', /\/fulfillment\/outbound\/tracking\?tab=failed&upload=exc-up-1/)
       const noscan = rowOf(page, NOSCAN).first()
       await expect(noscan.locator('.nds-pill.has-dot')).toHaveText('No carrier scan')
-      await expect(noscan.locator('.nds-duecell[data-variant="bar"]')).toHaveText(/^(79|80) h$/)
+      await expect(noscan.locator('.nds-duecell[data-variant="bar"]')).toHaveText(/^Late 3 d$/)
       await expect(noscan.locator('.nds-duecell-bar')).toHaveClass(/is-capped/)
       await expect((await actionOf(page, NOPICKUP)).getByRole('button', { name: 'Mark shipped' })).toBeVisible()
       await expect((await actionOf(page, UPLOAD)).getByRole('button', { name: 'Retry tracking' })).toBeVisible()
@@ -686,11 +686,11 @@ test.describe('Shipments @outbound', () => {
       await expect(trigger).toBeFocused()
 
       await menuOf(page, UPLOAD)
-      await expect(page.getByRole('menuitem')).toHaveText(['Retry tracking', /^Release/, 'Contact buyer…', 'Open the order'])
+      await expect(page.getByRole('menuitem')).toHaveText(['Retry tracking', /^Release/, 'Contact customer…', 'Open the order'])
       await page.keyboard.press('Escape')
 
       await menuOf(page, RETURNED)
-      await expect(page.getByRole('menuitem')).toHaveText([/^Release/, 'Contact buyer…', 'Open the order', 'Open the return (opens Returns in Nexus)'])
+      await expect(page.getByRole('menuitem')).toHaveText([/^Release/, 'Contact customer…', 'Open the order', 'Open the return (opens Returns in Nexus)'])
       await expect(page.getByRole('menuitem', { name: 'Open the return (opens Returns in Nexus)' })).toHaveAttribute('href', /\/fulfillment\/returns$/)
       await page.getByRole('menuitem', { name: 'Open the order' }).click()
       await expect(page).toHaveURL(/[?&]order=/)
@@ -804,7 +804,7 @@ test.describe('Shipments @outbound', () => {
       await expect(page.getByText('Opened the tracking page')).toBeVisible()
     })
 
-    test('Contact buyer…: the order page’s draft modal (R8), Cancel · Save draft, one keyed draft (answered here)', async ({ page }) => {
+    test('Contact customer…: the order page’s draft modal (R8), Cancel · Save draft, one keyed draft (answered here)', async ({ page }) => {
       const drafts: Array<{ key: string | undefined; body: unknown }> = []
       await page.route('**/api/orders/*/buyer-messages/draft', async (route: Route) => {
         drafts.push({ key: route.request().headers()['idempotency-key'], body: route.request().postDataJSON() })
@@ -812,7 +812,7 @@ test.describe('Shipments @outbound', () => {
       })
       await exceptions(page)
       await menuOf(page, UPLOAD)
-      await page.getByRole('menuitem', { name: 'Contact buyer…' }).click()
+      await page.getByRole('menuitem', { name: 'Contact customer…' }).click()
       const dialog = page.getByRole('dialog', { name: /^Message to / })
       await expect(dialog).toBeVisible()
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible()
