@@ -1,5 +1,6 @@
 /**
- * Outbound v2 — the ONE map of the links that leave the Outbound area (P1 §2f, R5 §2, board O99Links). Every Outbound page
+ * fulfillmentLinks (ISR v2 W0-5; absorbs Outbound v2's outboundLinks) — the ONE map of the links between the fulfillment
+ * areas and to the rest of Nexus. Outbound v2 (P1 §2f, R5 §2, board O99Links): Every Outbound page
  * builds a link to another Nexus page through `crossLinkHref` (or `OpensInNexus`, which also draws the board words), so a
  * board's `#play-<Board>` link and an "Opens … in Nexus" link land on the same real page everywhere.
  *
@@ -8,11 +9,11 @@
  * changes. Pages outside every canvas (R-9) keep their own address.
  *
  * `O99_LINKS` is the board's link list, row by row, each with the live address the build uses for it today.
- * `outboundLinks.vitest.test.ts` pins that every address is a page on disk.
+ * `links.vitest.test.ts` pins that every address is a page on disk.
  *
  * Framework-free: the tests import it in Node. Addresses are workspace-free; the app's Link adds `/w/<id>`.
  */
-import { outboundHref, OUTBOUND_ROOT } from './outboundRoutes'
+import { outboundHref, OUTBOUND_ROOT } from '../outbound/_lib/outboundRoutes'
 
 const enc = encodeURIComponent
 

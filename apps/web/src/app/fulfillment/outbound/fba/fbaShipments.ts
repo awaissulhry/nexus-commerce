@@ -15,7 +15,7 @@ import { keepsKey } from '@/lib/command-key'
 import {
   amazonWord, canPrintLabels, canShip, packedText, planName, shipmentTransportText, statusText, timelineItems, type TimelineItem,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import { crossLinkHref } from '../_lib/outboundLinks'
+import { crossLinkHref } from '../../_area/links'
 import { dayWords, whenWords, type WhenOptions } from '../../_lib/whenWords'
 import { needsPermission } from '../../_lib/heldWords'
 import { statusTone } from '../../_ui/statusTone'

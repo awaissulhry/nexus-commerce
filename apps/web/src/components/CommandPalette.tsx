@@ -124,7 +124,7 @@ export const COMMANDS: Command[] = [
   { id: 'pos-drafts', label: 'PO drafts', icon: FileEdit, href: '/fulfillment/purchase-orders?status=DRAFT', group: 'Replenishment', keywords: 'po draft bozza' },
   { id: 'pos-received', label: 'Recently received POs', icon: Activity, href: '/fulfillment/purchase-orders?status=RECEIVED', group: 'Replenishment', keywords: 'po received ricevuto' },
   // Outbound v2 — one command per live Outbound page, from the area's route table (keeps g f, g k). Carriers, Warehouse
-  // routing and FNSKU labels live there; their old addresses redirect (outboundMoves.cjs).
+  // routing and FNSKU labels live there; their old addresses redirect (fulfillment/_area/moves.cjs).
   ...outboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-qc-queue', label: 'Go to QC Queue (inbound supervisor review)', icon: ClipboardList, href: '/fulfillment/inbound/qc-queue', group: 'Navigation', chord: 'g q' },
   { id: 'goto-cycle-count', label: 'Go to Cycle Counts (physical inventory)', icon: ClipboardList, href: '/fulfillment/stock/cycle-count', group: 'Navigation' },

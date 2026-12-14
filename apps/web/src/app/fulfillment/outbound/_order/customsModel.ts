@@ -16,7 +16,7 @@
 import { moneyWords } from '../../_lib/money'
 import type { Tone } from './orderModalModel'
 import { kgWords, type OrderLineItem } from './parcelsModel'
-import { crossLinkHref } from '../_lib/outboundLinks'
+import { crossLinkHref } from '../../_area/links'
 
 export interface PreflightLine {
   sku: string

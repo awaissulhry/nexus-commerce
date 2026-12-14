@@ -7,7 +7,7 @@ const { backendRewrites } = require('./src/lib/workspaces/backendRewrite.cjs');
 // MCP.5 — connecting Claude: the OAuth metadata rewrite and the consent page's headers.
 const { oauthRewrites, oauthHeaders } = require('./src/lib/oauth/oauthRoutes.cjs');
 // Outbound v2 (P1 §2g) — pages that move into the Outbound area; only the moves a unit flipped live redirect.
-const { outboundRedirects } = require('./src/app/fulfillment/outbound/_lib/outboundMoves.cjs');
+const { fulfillmentRedirects } = require('./src/app/fulfillment/_area/moves.cjs');
 const path = require('node:path');
 
 /** @type {import('next').NextConfig} */
@@ -371,8 +371,8 @@ const nextConfig = {
       { source: '/outbound', destination: '/sync-logs/outbound-queue', permanent: true },
 
       // ── Outbound v2 (2026-12-10) — Carriers, routing, FNSKU labels and MCF move under /fulfillment/outbound ──
-      // One entry per move in outboundMoves.cjs; each unit flips its own entry live with the PR that deletes the old page.
-      ...outboundRedirects(),
+      // One entry per move in fulfillment/_area/moves.cjs; each unit flips its own entry live with the PR that deletes the old page.
+      ...fulfillmentRedirects(),
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.

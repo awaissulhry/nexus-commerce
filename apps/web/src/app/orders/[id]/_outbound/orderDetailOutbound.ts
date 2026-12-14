@@ -12,7 +12,7 @@
  *   reviewHeld · contactHeld · issueAnswer · TRASH words
  */
 import { channelWords, fulfilmentWord } from '../../../fulfillment/outbound/_lib/outboundWords'
-import { orderOutboundHref, returnsSearchHref, stageWhere } from '../../../fulfillment/outbound/_lib/outboundLinks'
+import { orderOutboundHref, returnsSearchHref, stageWhere } from '../../../fulfillment/_area/links'
 import { outboundHref as outboundRouteHref } from '../../../fulfillment/outbound/_lib/outboundRoutes'
 import { comingLater } from '../../../fulfillment/_lib/heldWords'
 import { moneyWords } from '../../../fulfillment/_lib/money'

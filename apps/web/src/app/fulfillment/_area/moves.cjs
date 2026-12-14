@@ -1,21 +1,23 @@
 /**
- * Outbound v2 — pages that move INTO the Outbound area (P1 §2g), in the one format `next.config.js` can read.
+ * fulfillmentMoves (ISR v2 W0-5; absorbs Outbound v2's outboundMoves) — the ONE list of pages that move into a
+ * fulfillment area (Outbound, Inbound, Stock, Replenishment), in the one format `next.config.js` can read. Outbound's
+ * rows (P1 §2g) stay as they are; each ISR page adds its own rows (owner: lane S, NEED).
  * Precedent: `marketing/ads/rules-automation/_shared/rulesTabRoutes.cjs` (a CommonJS config cannot require a TS module).
  *
  * Every move starts `live: false`: its old page still works and nothing redirects. The unit that builds the new page
  * flips ONLY its own entry to `live: true` in the same PR that deletes the old folder and fixes the hard links to it
  * (U9 FNSKU labels, U10 MCF, U15 Carriers, U16 Routing). Only live entries become redirects, permanent (308).
- * `next.config.js` spreads `outboundRedirects()` before its `/w/:workspaceId` copy step, so business addresses move too.
+ * `next.config.js` spreads `fulfillmentRedirects()` before its `/w/:workspaceId` copy step, so business addresses move too.
  * A query on the old address is passed on by Next (FNSKU `?plan=`, `?shipmentId=`).
  *
- * `outboundMoves.vitest.test.ts` pins it: a live move's destination is a page on disk and its source folder is gone;
+ * `moves.vitest.test.ts` pins it: a live move's destination is a page on disk and its source folder is gone;
  * a not-live move's source page still exists; the config holds the plain and the `/w` copies.
  */
 
 const OUTBOUND_ROOT = '/fulfillment/outbound'
 
 /** `{ source, destination, unit, live }`, in P1 §2g order. */
-const OUTBOUND_MOVES = [
+const FULFILLMENT_MOVES = [
   { source: '/fulfillment/carriers', destination: `${OUTBOUND_ROOT}/carriers`, unit: 'U15', live: true },
   { source: '/fulfillment/routing-rules', destination: `${OUTBOUND_ROOT}/routing`, unit: 'U16', live: true },
   { source: '/fulfillment/routing-log', destination: `${OUTBOUND_ROOT}/routing?tab=log`, unit: 'U16', live: true },
@@ -24,8 +26,8 @@ const OUTBOUND_MOVES = [
 ]
 
 /** The redirects of the live moves, for `next.config.js`. */
-function outboundRedirects() {
-  return OUTBOUND_MOVES.filter(move => move.live).map(move => ({ source: move.source, destination: move.destination, permanent: true }))
+function fulfillmentRedirects() {
+  return FULFILLMENT_MOVES.filter(move => move.live).map(move => ({ source: move.source, destination: move.destination, permanent: true }))
 }
 
-module.exports = { OUTBOUND_ROOT, OUTBOUND_MOVES, outboundRedirects }
+module.exports = { FULFILLMENT_MOVES, fulfillmentRedirects }
