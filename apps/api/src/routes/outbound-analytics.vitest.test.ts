@@ -354,3 +354,78 @@ carrierSet(
     expect(body.cost.estimatedCostCents).toBe(2700)
   },
 )
+
+describe('Outbound v2 visual pass (B2) — the trend in Rome days; Σ trend = the totals; the time-to-ship spread', () => {
+  let app: FastifyInstance
+  let romeKey = ''
+  let utcKey = ''
+
+  beforeAll(async () => {
+    database = await formulaDatabase()
+    const { romeDayStart, romeDayKey } = await import('../services/fulfillment/ship-by-urgency.js')
+    const now = new Date()
+    // 00:30 Rome two days ago = 23:30 (winter) / 22:30 (summer) UTC the day before: the UTC day and the Rome day differ.
+    // Two days back, so the other rows (now − 1 h, now − 2 h) never share its Rome day, whatever the clock says.
+    const lateNight = new Date(romeDayStart(now, -2).getTime() + 30 * 60_000)
+    romeKey = romeDayKey(lateNight)
+    utcKey = lateNight.toISOString().slice(0, 10)
+    await inside(async () => {
+      const make = async (key: string, shippedAt: Date, order: Record<string, unknown>, shipment: Record<string, unknown> = {}) => {
+        await database.client.order.create({
+          data: {
+            id: `test-order-tr-${key}`, channel: 'EBAY', channelOrderId: `TEST-TR-${key}`, marketplace: 'IT', status: 'SHIPPED', currencyCode: 'EUR',
+            totalPrice: '20.00', customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: {}, ...order,
+          } as never,
+        })
+        await database.client.shipment.create({
+          data: { orderId: `test-order-tr-${key}`, status: 'SHIPPED', shippedAt, currencyCode: 'EUR', carrierCode: 'SENDCLOUD', ...shipment } as never,
+        })
+      }
+      await make('late', lateNight, { purchaseDate: new Date(lateNight.getTime() - 10 * HOUR), shipByDate: new Date(lateNight.getTime() - HOUR) },
+        { costCents: 500, costSource: 'BUY_SHIPPING_QUOTE' })
+      await make('ontime', new Date(now.getTime() - HOUR), { purchaseDate: new Date(now.getTime() - 30 * HOUR), shipByDate: new Date(now.getTime() + HOUR) })
+      await make('noshipby', new Date(now.getTime() - 2 * HOUR), { purchaseDate: new Date(now.getTime() - 80 * HOUR) },
+        { costCents: 300, costSource: 'BUY_SHIPPING_QUOTE' })
+    })
+    app = Fastify()
+    app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+    const { default: fulfillmentRoutes } = await import('./fulfillment.routes.js')
+    await app.register(fulfillmentRoutes, { prefix: '/api' })
+    await app.ready()
+  }, 180_000)
+
+  afterAll(async () => {
+    await app?.close()
+    await database?.close()
+  })
+
+  it('a shipment at 00:30 Rome counts on its Rome day, never on the UTC day before', async () => {
+    const body = JSON.parse((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })).body)
+    expect(body.trendZone).toBe('Europe/Rome')
+    expect(body.trend).toHaveLength(7)
+    const { romeDayKey } = await import('../services/fulfillment/ship-by-urgency.js')
+    expect(body.trend[6].date).toBe(romeDayKey(new Date()))
+    const point = (date: string) => body.trend.find((p: { date: string }) => p.date === date)
+    expect(point(romeKey)).toMatchObject({ late: 1, costCents: 500, costCount: 1, medianHours: 10 })
+    expect(point(utcKey)?.late ?? 0).toBe(0)
+  })
+
+  it('Σ over the trend = the totals: ships, late, on time, cost; a cost-less shipment is in ships, not costCount', async () => {
+    const body = JSON.parse((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })).body)
+    const sum = (k: string) => body.trend.reduce((s: number, p: Record<string, number>) => s + p[k], 0)
+    expect(sum('ships')).toBe(body.totals.shipped)
+    expect(sum('ships')).toBe(3)
+    expect({ late: sum('late'), onTime: sum('onTime') }).toEqual({ late: body.sla.late, onTime: body.sla.onTime })
+    expect(sum('costCount')).toBe(body.cost.coverage.withCost)
+    expect(sum('costCount')).toBe(2)
+    expect(sum('costCents')).toBe(body.totals.totalCostCents)
+  })
+
+  it('timeToShipBuckets: the spread behind the percentiles, Σ = the samples', async () => {
+    const body = JSON.parse((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })).body)
+    expect(body.timeToShipBuckets.map((b: { key: string; count: number }) => [b.key, b.count])).toEqual([
+      ['LT_12H', 1], ['H12_24', 0], ['H24_48', 1], ['H48_72', 0], ['GT_72H', 1],
+    ])
+    expect(body.timeToShipBuckets.reduce((s: number, b: { count: number }) => s + b.count, 0)).toBe(body.timeToShipHours.count)
+  })
+})

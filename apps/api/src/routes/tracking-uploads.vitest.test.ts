@@ -213,6 +213,21 @@ describe('Outbound T10 — Tracking to channels API', () => {
     expect((await get('?status=SUCCESS&sentFrom=junk')).total).toBe(plain.total)
   })
 
+  it('Outbound v2 visual pass (B2) — countsByChannel: per channel the job serves; Σ = the counts; the channel filter leaves it alone', async () => {
+    const all = await get('')
+    const channels = Object.keys(all.countsByChannel)
+    expect(channels).toEqual(['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'])
+    for (const key of ['pending', 'inFlight', 'failed', 'dead', 'sent', 'missing'] as const) {
+      const sum = channels.reduce((s, c) => s + all.countsByChannel[c][key], 0)
+      expect([key, sum]).toEqual([key, all.counts[key]])
+    }
+    const ebay = await get('?channel=EBAY')
+    expect(ebay.countsByChannel).toEqual(all.countsByChannel)
+    // One channel's card = that channel's own counts (the filtered answer's counts, without sentToday).
+    const { sentToday: _sentToday, ...ebayCounts } = ebay.counts
+    expect(all.countsByChannel.EBAY).toEqual(ebayCounts)
+  })
+
   it('Outbound v2 — romeTodayStart is 00:00 in Rome (CET in winter, CEST in summer)', async () => {
     const { romeTodayStart } = await import('../services/fulfillment/tracking-upload-read.service.js')
     expect(romeTodayStart(new Date('2026-12-10T22:30:00Z')).toISOString()).toBe('2026-12-09T23:00:00.000Z')

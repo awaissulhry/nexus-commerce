@@ -57,6 +57,25 @@ describe('Outbound v2 — MCF list rows', () => {
     })
     expect(row.order).not.toHaveProperty('amazonMetadata')
   })
+
+  it('Outbound v2 visual pass (B2) — mcfStatusCounts: per status; active / done / problem add up to the total', async () => {
+    const db = database.client as any
+    await inside(async () => {
+      await db.mCFShipment.create({ data: { id: 'test-mcf-3', orderId: 'test-order-mcf', amazonFulfillmentOrderId: 'TEST-MCF-3', status: 'UNFULFILLABLE' } })
+      await db.mCFShipment.create({ data: { id: 'test-mcf-4', orderId: 'test-order-mcf', amazonFulfillmentOrderId: 'TEST-MCF-4', status: 'COMPLETE' } })
+    })
+    try {
+      const { mcfStatusCounts, listMCFShipments } = await import('./amazon-mcf.service.js')
+      const counts = await inside(() => mcfStatusCounts())
+      expect(counts).toEqual({
+        byStatus: { PROCESSING: 1, PLANNING: 1, UNFULFILLABLE: 1, COMPLETE: 1 }, active: 2, done: 1, problem: 1, total: 4,
+      })
+      // `active` is the list's own active filter.
+      expect((await inside(() => listMCFShipments({ status: 'active' }))).length).toBe(counts.active)
+    } finally {
+      await inside(() => db.mCFShipment.deleteMany({ where: { id: { in: ['test-mcf-3', 'test-mcf-4'] } } }))
+    }
+  })
 })
 
 describe('Outbound v2 — MCF cancel answers a code the screen can trust', () => {

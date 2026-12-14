@@ -485,3 +485,17 @@ describe('small helpers', () => {
     expect(Object.keys(FBA_SEND_COPY.status).sort()).toEqual([...FBA_PLAN_STATUSES].sort())
   })
 })
+
+describe('fbaPlanStatusCounts — Outbound v2 visual pass (B2)', () => {
+  it('every status as a key (0 when absent), unknown words dropped, needsYou = DRAFT + WAITING_FOR_CHOICE + READY_TO_SHIP + FAILED', async () => {
+    const { fbaPlanStatusCounts, FBA_PLAN_STATUSES } = await import('./fba-send.js')
+    const { statusCounts, needsYou } = fbaPlanStatusCounts([
+      { status: 'DRAFT', count: 2 }, { status: 'READY_TO_SHIP', count: 1 }, { status: 'SHIPPED', count: 4 }, { status: 'old-word', count: 7 },
+    ])
+    expect(Object.keys(statusCounts)).toEqual([...FBA_PLAN_STATUSES])
+    expect(statusCounts).toMatchObject({ DRAFT: 2, READY_TO_SHIP: 1, SHIPPED: 4, FAILED: 0 })
+    expect(Object.values(statusCounts).reduce((a, b) => a + b, 0)).toBe(7)
+    expect(needsYou).toBe(3)
+    expect(fbaPlanStatusCounts([]).needsYou).toBe(0)
+  })
+})

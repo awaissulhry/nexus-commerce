@@ -60,6 +60,7 @@ import flatFileImportRoutes from "./routes/flat-file-import.routes.js";
 import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
 import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
+import outboundOverviewRoutes from "./routes/outbound-overview.routes.js";
 import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
 import returnsRoutes from "./routes/returns.routes.js";
 import stockRoutes from "./routes/stock.routes.js";
@@ -651,6 +652,8 @@ app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
 // Outbound T10 — Tracking to channels (list, retry, send missing; the paced job sends).
 app.register(trackingUploadsRoutes, { prefix: '/api' });
+// Outbound v2 visual pass (B1) — pipeline strip + today bar counts.
+app.register(outboundOverviewRoutes, { prefix: '/api' });
 // Outbound T13 — ship-by backfill for open orders (the Owner runs it; dry run first).
 app.register(shipByBackfillRoutes, { prefix: '/api' });
 app.register(returnsRoutes, { prefix: '/api' });

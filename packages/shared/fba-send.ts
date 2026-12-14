@@ -319,6 +319,21 @@ export interface FbaPlanListAnswer {
   plans: FbaPlanView[]
   next: string | null
   counts: Record<FbaPlanListView, number>
+  /**
+   * Outbound v2 visual pass (B2) — the plans per raw status (all 18 keys, 0 when none), under the list's product filter
+   * and not its view / open / cursor. Optional so older answers still type-check.
+   */
+  statusCounts?: Record<FbaPlanStatus, number>
+  /** Plans a person acts on next: Σ statusCounts over FBA_PERSON_STATUSES (DRAFT, WAITING_FOR_CHOICE, READY_TO_SHIP, FAILED). */
+  needsYou?: number
+}
+
+/** The plans per raw status as a full record (every status, 0 when absent) and the "needs you" sum. Pure. */
+export function fbaPlanStatusCounts(groups: ReadonlyArray<{ status: string; count: number }>): { statusCounts: Record<FbaPlanStatus, number>; needsYou: number } {
+  const statusCounts = Object.fromEntries(FBA_PLAN_STATUSES.map((status) => [status, 0])) as Record<FbaPlanStatus, number>
+  for (const group of groups) if (isFbaPlanStatus(group.status)) statusCounts[group.status] += group.count
+  const needsYou = FBA_PERSON_STATUSES.reduce((sum, status) => sum + statusCounts[status], 0)
+  return { statusCounts, needsYou }
 }
 
 /** POST /api/fba/inbound/plans/:id/choice — the Owner's pick (stored as `plan.choice`). */

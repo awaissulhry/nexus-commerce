@@ -550,6 +550,38 @@ export async function cancelMCFShipment(
   return { id: shipment.id, status: 'CANCELLED' }
 }
 
+/** The MCF statuses that end a shipment (the list's `active` filter is everything else). */
+export const MCF_DONE_STATUSES = ['COMPLETE', 'COMPLETE_PARTIALLED', 'CANCELLED', 'UNFULFILLABLE', 'INVALID'] as const
+/** Of the ended ones, those where Amazon did not fulfil it. */
+export const MCF_PROBLEM_STATUSES = ['UNFULFILLABLE', 'INVALID'] as const
+
+export interface McfStatusCounts {
+  /** Every status present, as stored. */
+  byStatus: Record<string, number>
+  /** Not ended (the list's `status=active`). */
+  active: number
+  /** Ended well or by a person: COMPLETE, COMPLETE_PARTIALLED, CANCELLED. */
+  done: number
+  /** UNFULFILLABLE + INVALID. */
+  problem: number
+  total: number
+}
+
+/** Outbound v2 visual pass (B2) — the MCF screen's status bar: one groupBy over the business's MCF shipments. */
+export async function mcfStatusCounts(): Promise<McfStatusCounts> {
+  const rows = await prisma.mCFShipment.groupBy({ by: ['status'], _count: { _all: true } })
+  const out: McfStatusCounts = { byStatus: {}, active: 0, done: 0, problem: 0, total: 0 }
+  for (const row of rows) {
+    const n = row._count._all
+    out.byStatus[row.status] = n
+    out.total += n
+    if ((MCF_PROBLEM_STATUSES as readonly string[]).includes(row.status)) out.problem += n
+    else if ((MCF_DONE_STATUSES as readonly string[]).includes(row.status)) out.done += n
+    else out.active += n
+  }
+  return out
+}
+
 /**
  * List MCF shipments for the dashboard. Filterable by status.
  */
@@ -579,7 +611,7 @@ export async function listMCFShipments(opts: {
   const where: any = {}
   if (opts.status && opts.status !== 'all') {
     if (opts.status === 'active') {
-      where.status = { notIn: ['COMPLETE', 'COMPLETE_PARTIALLED', 'CANCELLED', 'UNFULFILLABLE', 'INVALID'] }
+      where.status = { notIn: [...MCF_DONE_STATUSES] }
     } else {
       where.status = opts.status
     }

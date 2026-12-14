@@ -93,3 +93,42 @@ describe('ship-by urgency — calendar days in Europe/Rome', () => {
     }
   })
 })
+
+describe('Outbound v2 visual pass (B1) — the Rome day helpers', () => {
+  it('romeDayKey: 23:30 UTC on a winter day is already the next Rome day; summer is UTC+2', async () => {
+    const { romeDayKey } = await import('./ship-by-urgency.js')
+    expect(romeDayKey(at('2026-12-10T22:59:59Z'))).toBe('2026-12-10')
+    expect(romeDayKey(at('2026-12-10T23:30:00Z'))).toBe('2026-12-11')
+    expect(romeDayKey(at('2026-07-01T21:59:00Z'))).toBe('2026-07-01')
+    expect(romeDayKey(at('2026-07-01T22:00:00Z'))).toBe('2026-07-02')
+    expect(romeDayKey(at('2026-12-31T23:30:00Z'))).toBe('2027-01-01')
+  })
+
+  it('romeHour: the Rome wall clock, 0–23, across the March clock change', async () => {
+    const { romeHour } = await import('./ship-by-urgency.js')
+    expect(romeHour(at('2026-12-10T23:30:00Z'))).toBe(0)
+    expect(romeHour(at('2026-12-10T22:30:00Z'))).toBe(23)
+    // 2026-03-29: 02:00 → 03:00 Rome at 01:00 UTC.
+    expect(romeHour(at('2026-03-29T00:30:00Z'))).toBe(1)
+    expect(romeHour(at('2026-03-29T01:30:00Z'))).toBe(3)
+    expect(romeHour(at('2026-03-29T21:30:00Z'))).toBe(23)
+    expect(romeHour(at('2026-03-29T22:30:00Z'))).toBe(0)
+  })
+
+  it('romeTodayStart / romeDayStart: Rome midnights, a 23-hour day on 2026-03-29', async () => {
+    const { romeTodayStart, romeDayStart } = await import('./ship-by-urgency.js')
+    const now = at('2026-03-29T12:00:00Z')
+    expect(romeTodayStart(now).toISOString()).toBe('2026-03-28T23:00:00.000Z')
+    expect(romeDayStart(now, 1).toISOString()).toBe('2026-03-29T22:00:00.000Z')
+    expect(romeDayStart(now, -6).toISOString()).toBe('2026-03-22T23:00:00.000Z')
+    expect(romeTodayStart(at('2026-12-10T23:30:00Z')).toISOString()).toBe('2026-12-10T23:00:00.000Z')
+  })
+
+  it('romeDayWindow: one key per civil day across a clock change, since = 00:00 Rome of the first', async () => {
+    const { romeDayWindow } = await import('./ship-by-urgency.js')
+    const w = romeDayWindow(at('2026-03-30T10:00:00Z'), 3)
+    expect(w.keys).toEqual(['2026-03-28', '2026-03-29', '2026-03-30'])
+    expect(w.since.toISOString()).toBe('2026-03-27T23:00:00.000Z')
+    expect(romeDayWindow(at('2026-12-10T23:30:00Z'), 1)).toEqual({ keys: ['2026-12-11'], since: at('2026-12-10T23:00:00.000Z') })
+  })
+})
