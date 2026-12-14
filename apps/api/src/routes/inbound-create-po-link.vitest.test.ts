@@ -25,6 +25,7 @@ vi.mock('../lib/queue.js', () => {
   }
 })
 
+import { readFileSync } from 'node:fs'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 
 const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
@@ -126,5 +127,47 @@ describe('IB-2c — a late flag is one history row', () => {
     expect(rows[0].after).toMatchObject({ daysLate: 10 })
     const flags = await scoped(() => db().inboundDiscrepancy.findMany({ where: { inboundShipmentId: 'ic-late', reasonCode: 'LATE_ARRIVAL' } }))
     expect(flags).toHaveLength(1)
+  })
+})
+
+describe('IB-5 — a create tap has one key: a retry never makes a second shipment', () => {
+  const tap = (key: string, reference: string) => ({ type: 'SUPPLIER', reference, idempotencyKey: key, items: [{ sku: 'SKU-IC', productId: id.product, quantityExpected: 2 }] })
+  const made = (reference: string) => scoped(() => db().inboundShipment.count({ where: { reference } }))
+
+  // The test database is built from schema.prisma, which cannot hold a partial unique index: apply the migration's own.
+  beforeAll(async () => {
+    const sql = readFileSync(new URL('../../../../packages/database/prisma/migrations/20261214k_inbound_create_key/migration.sql', import.meta.url), 'utf8')
+    const index = sql.slice(sql.indexOf('CREATE UNIQUE INDEX'))
+    expect(index).toContain('WHERE "createKey" IS NOT NULL')
+    await database.db.exec(index)
+  })
+
+  it('🔴 the same key again (first answer lost) returns the first shipment; one row', async () => {
+    const first = await post('/api/fulfillment/inbound', tap('tap-ib5-a', 'TEST-IB5-A'))
+    expect(first.statusCode, first.body).toBe(200)
+    const retry = await post('/api/fulfillment/inbound', tap('tap-ib5-a', 'TEST-IB5-A'))
+    expect(retry.statusCode, retry.body).toBe(200)
+    expect(retry.json().id).toBe(first.json().id)
+    expect(retry.json().items).toHaveLength(1)
+    expect(await made('TEST-IB5-A')).toBe(1)
+  })
+
+  it('🔴 two tries with one key at the same moment: one shipment, both answers name it', async () => {
+    const [a, b] = await Promise.all([
+      post('/api/fulfillment/inbound', tap('tap-ib5-b', 'TEST-IB5-B')),
+      post('/api/fulfillment/inbound', tap('tap-ib5-b', 'TEST-IB5-B')),
+    ])
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200])
+    expect(a.json().id).toBe(b.json().id)
+    expect(await made('TEST-IB5-B')).toBe(1)
+  })
+
+  it('🔴 a new tap (new key) makes a new shipment; no key keeps the old behaviour', async () => {
+    await post('/api/fulfillment/inbound', tap('tap-ib5-c1', 'TEST-IB5-C'))
+    await post('/api/fulfillment/inbound', tap('tap-ib5-c2', 'TEST-IB5-C'))
+    const noKey = { type: 'SUPPLIER', reference: 'TEST-IB5-C', items: [] }
+    await post('/api/fulfillment/inbound', noKey)
+    await post('/api/fulfillment/inbound', noKey)
+    expect(await made('TEST-IB5-C')).toBe(4)
   })
 })

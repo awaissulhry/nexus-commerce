@@ -67,7 +67,7 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   {
     id: 'counts', label: 'Counts', path: `${R}/counts`, group: 'work', icon: ClipboardCheck, frame: 'sheet',
     phoneTab: 'Counts',
-    permission: 'inventory.view', live: false, count: 'countsDue', countTone: 'yellow',
+    permission: 'inventory.view', live: true, count: 'countsDue', countTone: 'yellow',
     subPages: [{ match: '/[id]', label: 'Count', frame: 'page' }],
     palette: { label: 'Go to Counts (cycle counts)', keywords: 'cycle count stocktake inventario conteggio' },
   },
@@ -137,6 +137,8 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'movements',
   'reserved',
   'transfers',
+  'counts',
+  'lots',
 ])
 
 const TABLE = areaTable(STOCK_AREA)

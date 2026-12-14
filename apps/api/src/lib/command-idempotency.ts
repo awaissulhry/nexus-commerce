@@ -234,6 +234,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   // a resend after a lost answer replays it, never a second draft.
   '/api/fulfillment/replenishment/bulk-draft-po': 'replenishment-bulk-draft-po',
   '/api/fulfillment/replenishment/:productId/draft-po': 'replenishment-draft-po',
+  // ISR v2 RE-8: the slow-movers actions kept on Replenishment › Insights — one markdown suggestion / write-off flag per press.
+  '/api/fulfillment/replenishment/slow-movers/:id/suggest-markdown': 'replenishment-slow-movers-markdown',
+  '/api/fulfillment/replenishment/slow-movers/:id/flag-write-off': 'replenishment-slow-movers-write-off',
   // Stock breach #2 — one Restock press, one restock: a resend with the same key replays its answer (the Return row lock
   // answers a second, keyless press with 409 ALREADY_RESTOCKED).
   '/api/fulfillment/returns/:id/restock': 'return-restock',

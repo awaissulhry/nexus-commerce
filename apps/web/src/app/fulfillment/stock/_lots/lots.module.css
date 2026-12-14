@@ -1,0 +1,88 @@
+/*
+ * Stock › Lots & recalls — layout only (the parts are the design system's). Boards S08, S08b, S08P, S08s: tabs, tiles
+ * and the note above the sheet at the band's 16 px inner edge; the sheet edge to edge; the recall panel and the lookup
+ * under it.
+ */
+.page { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--nds-space-10); min-width: 0; font-size: var(--nds-font-size-base); }
+.above, .below { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; }
+.below { padding: 0 var(--nds-space-16) var(--nds-space-16); gap: var(--nds-space-16); }
+.sheet { display: flex; flex-direction: column; min-width: 0; padding: 0 var(--nds-space-16); }
+.headerEnd { display: inline-flex; align-items: center; gap: var(--nds-space-10); }
+.filterRow { display: flex; align-items: center; min-width: 0; padding: 0 var(--nds-space-12) var(--nds-space-10); }
+.emptyCentre { display: flex; align-items: center; justify-content: center; min-height: 280px; padding: var(--nds-space-24); }
+.tabCount { margin-left: 4px; font-size: var(--nds-font-size-xs); color: var(--nds-danger-text); font-weight: 600; }
+
+/* ── Cells ── */
+.twoLine { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); font-weight: 400; }
+.muted { color: var(--nds-text-2); }
+.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
+.warn { color: var(--nds-warning-text); }
+.danger { color: var(--nds-danger-text); }
+.units { display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; width: 100%; line-height: 1.2; }
+.track { display: block; height: 6px; border-radius: var(--nds-radius-pill); background: var(--nds-border); overflow: hidden; max-width: 180px; }
+.fill { display: block; height: 100%; background: var(--nds-primary); }
+.recalledLink { text-decoration: underline; text-decoration-color: var(--nds-danger); }
+.rowRecalled { background: var(--nds-danger-soft); }
+.rowPicked { background: var(--nds-info-soft); }
+
+/* ── Recall lookup / trace ── */
+.lookup { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; scroll-margin-top: 120px; }
+.lookupTitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nds-space-8); margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
+.lookupForm { display: flex; gap: var(--nds-space-8); align-items: center; max-width: 440px; }
+.lookupForm > :first-child { flex: 1 1 auto; min-width: 0; }
+.choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.traceRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-16); }
+.card { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-12) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); min-width: 0; }
+.card p { margin: 0; }
+.cardTag { align-self: flex-start; padding: 2px 8px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: 600; }
+.cardActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); margin-top: auto; }
+.facts { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 0; }
+.facts dt { margin-top: var(--nds-space-6); font-size: var(--nds-font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--nds-text-2); }
+.facts dd { margin: 0; }
+.dangerLine { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); font-weight: 500; }
+.split { display: flex; flex-direction: column; gap: 6px; }
+.splitBar { display: flex; gap: 2px; height: 10px; border-radius: var(--nds-radius-pill); overflow: hidden; background: var(--nds-border); }
+.splitBar > span { flex-basis: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--nds-font-size-sm); }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: var(--nds-radius-xs); }
+.segBuyers { background: var(--nds-primary); }
+.segReturned { background: var(--nds-warning); }
+.segShelf { background: var(--nds-success); }
+.segOther { background: var(--nds-text-3); }
+
+/* ── Recall panel ── */
+.panel { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.panel p { margin: 0; }
+.panelHead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--nds-space-10); }
+.panelTitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
+.headActions { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-8); align-items: flex-start; }
+.panelBody { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.ordersBox { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); overflow: hidden; }
+.ordersHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); font-size: var(--nds-font-size-sm); }
+
+/* ── Dialogs ── */
+.form { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-12); }
+.note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.picker { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.picks { margin: 0; padding: 4px; list-style: none; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface-raised); max-height: 240px; overflow: auto; }
+.pick { display: flex; justify-content: space-between; gap: var(--nds-space-8); text-align: left; }
+.confirmLine { margin: 0; font-size: var(--nds-font-size-sm); line-height: 1.5; }
+.resList { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: var(--nds-space-10) 0 0; padding: 0; list-style: none; }
+.resList li { display: flex; flex-direction: column; }
+.label { font-size: var(--nds-font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--nds-text-2); }
+.pageNote { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+
+/* ── Phone (S08P) ── */
+.viewPick { display: flex; flex-direction: column; gap: 4px; }
+.phoneTiles :global(.nds-metrics) { grid-template-columns: 1fr 1fr; }
+.phoneList { min-width: 0; }
+.phoneSheet { display: flex; flex-direction: column; min-height: 320px; }
+.phoneMeta { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+
+@media (max-width: 900px) {
+  .traceRow { grid-template-columns: 1fr; }
+  .pair { grid-template-columns: 1fr; }
+}

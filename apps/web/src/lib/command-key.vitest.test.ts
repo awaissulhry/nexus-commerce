@@ -337,6 +337,9 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/replenishment/bulk-draft-po',
       // ISR v2 R (RP-4a) — a custom event created.
       '/api/fulfillment/replenishment/events',
+      // ISR v2 R (RE-8) — the slow-movers actions on Replenishment › Insights (_insights/SlowMoversSection.tsx).
+      '/api/fulfillment/replenishment/slow-movers/:id/flag-write-off',
+      '/api/fulfillment/replenishment/slow-movers/:id/suggest-markdown',
       // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
       '/api/fulfillment/returns/:id/restock',
       // Outbound v2 Warehouse routing — Save of a NEW rule (fulfillment/outbound/routing/_routing/RoutingClient.tsx `save`,
