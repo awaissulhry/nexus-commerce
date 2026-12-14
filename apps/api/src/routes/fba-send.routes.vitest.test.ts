@@ -47,6 +47,8 @@ vi.mock('../services/fba-inbound/ship.service.js', () => ({ markShipped: vi.fn()
 vi.mock('../services/fba-inbound/read.service.js', () => ({
   readPlans: vi.fn(), readPlan: vi.fn(), readPlanList: vi.fn(),
   wizardPlanRows: vi.fn(async () => [{ id: 'wiz-1', status: 'ACTIVE' }]), wizardPlanRow: vi.fn(async (id: string) => (id === 'wiz-1' ? { id, status: 'ACTIVE' } : null)),
+  // Read at import by fba-send-qty.service (DEFAULT_DEPS), which fulfillment.routes pulls in; these routes never call them.
+  openPlanUnits: vi.fn(async () => new Map()), openDraftLineUnits: vi.fn(async () => new Map()), markedShippedUnits: vi.fn(async () => new Map()),
 }))
 
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
