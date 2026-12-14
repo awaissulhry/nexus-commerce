@@ -34,6 +34,8 @@ export interface WaterfallStep {
   label: string
   /** start: the opening value; step: the signed change; total: the server's value (checked against the steps). */
   amount?: number | null
+  /** The bar's own tone over the one its sign gives: `info` blue, `good` green (board F01 / F04: "Ours" in green). */
+  tone?: 'good' | 'info'
   /** A real link: the record or page that explains this step. */
   href?: string
   /** A popover: how this step is made. */

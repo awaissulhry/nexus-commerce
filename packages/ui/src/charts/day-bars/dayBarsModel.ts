@@ -110,3 +110,12 @@ export function dayBarsParts(parts: Readonly<Record<string, number>> | undefined
 export function pickNext(id: string, active: string | null | undefined): string | null {
   return active === id ? null : id
 }
+
+/**
+ * The day under a point of the track (touch: the whole track height is the hit area, R-V5): `x` from the track's left
+ * edge, `width` the track's width; clamped to the first and last day. Null with no days or no width.
+ */
+export function dayAt(x: number, width: number, length: number): number | null {
+  if (length <= 0 || !(width > 0) || !Number.isFinite(x)) return null
+  return Math.min(length - 1, Math.max(0, Math.floor((x / width) * length)))
+}

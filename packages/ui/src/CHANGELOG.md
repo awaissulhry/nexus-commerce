@@ -1,3 +1,25 @@
+## Outbound fix batch V (F1) — 2026-12-14
+
+- **`StageBar`**: share percents give equal counts equal percents (2 and 2 are never "16 %" and "15 %"; the sum may stay a
+  point or two under 100 then). Phone share chips (two to a row) wrap a long label at a space instead of cutting it ("In
+  progress"). `phone="scroll"` flow nodes are 44 px tall (label over number; the sub line stays in the name only).
+- **`FilterBar`**: the phone button always reads "Filters (n)", 44 px; the phone sheet draws short multiselect / listbox
+  fields as pressable chips (`sheetUsesChips`); a multiselect's `allLabel` names its first row ("All channels"); option
+  counts sit at the row's right end.
+- **Touch inputs**: `Input touch` and fields under `phoneTouch` make the input itself 44 px. `SuggestField touch`.
+- **`PageHeader`**: icon-only actions stay on the title's row on a phone.
+- **`WorkspaceSubheader rowSize="roomy"`**: menu rows on a 46 px pitch (Outbound board O01).
+- **`AreaFrame inset="tight"`**: a `page` frame keeps the 16 px inset at every width (Outbound R-V6).
+- **`GridCardList`**: the search shares the bar with the tools and Select on a phone (basis 6rem).
+- **`AgeBar words`**: the age in the host's own units ("2 d").
+- **`DayBars`**: on touch the whole track is the hit area (a finger names the day under it, slides along the days,
+  lifting picks it with `onPick`); the idle line reads `idleTouch` ("Tap or slide …") on a touch screen.
+- **`RunwayChart`**: on a phone the target tick is left out when it would run into an end ("Day 51Day 65"); the "Now"
+  words right of their line wrap within the plot instead of running off it.
+- **`Tabs` overflow="scroll"**: follows the strip's own width too, and a reveal that would stop short of an end by less
+  than the fade goes to the end, so the active last tab is never left under the end arrow (FBA "Run log" on a phone).
+- **`Waterfall` step `tone`**: `info` (blue) and `good` (green) override the tone the sign gives (boards F01 / F04).
+
 ## Shipments visuals — 2026-12-14
 
 - **`MilestoneTracker` compact, `stepOf`** (default true): `stepOf={false}` drops "Step 3 of 6" after the step's name (a

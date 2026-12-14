@@ -11,13 +11,16 @@
 export type WaterfallKind = 'start' | 'step' | 'total'
 /** Which way is good: a price or a margin rises well (`up`); a cost falls well (`down`); `none` draws both neutral. */
 export type WaterfallGood = 'up' | 'down' | 'none'
-export type WaterfallTone = 'up-good' | 'up-bad' | 'down-good' | 'down-bad' | 'neutral' | 'total'
+export type WaterfallTone = 'up-good' | 'up-bad' | 'down-good' | 'down-bad' | 'neutral' | 'total' | 'good' | 'info'
 
 export interface WaterfallStepInput {
   id: string
   kind: WaterfallKind
   /** start: the opening value; step: the signed change; total: the server's value (optional, checked). */
   amount?: number | null
+  /** The bar's own tone, over the one its sign gives (board F01 / F04): `info` blue (a quantity that is neither good nor
+   *  bad: speed × days, stock at Amazon), `good` green (the result we send: "Ours"). */
+  tone?: 'good' | 'info'
 }
 
 export interface WaterfallBar {
@@ -82,6 +85,7 @@ export function waterfallView(steps: readonly WaterfallStepInput[], good: Waterf
       else if (amount > 0) tone = good === 'up' ? 'up-good' : 'up-bad'
       else tone = good === 'up' ? 'down-bad' : 'down-good'
     }
+    if (step.tone) tone = step.tone
     return { id: step.id, kind: step.kind, from, to, amount, tone, left: Math.min(left, 100 - width), width, mismatch }
   })
   return { bars, min, max, zero: at(0), result: running }

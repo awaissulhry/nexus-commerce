@@ -4,7 +4,7 @@
  *   dueSegments(answer)        the six ship-by parts of the tab on screen (counts.overdue … counts.unknown), the
  *                              StageBar share segments; a part with nothing is held with its reason
  *   dueSummary(answer, tab)    "12 ready · 2 late" (null before a read)
- *   dueEmptyWords(tab)         "No orders to ship in this tab"
+ *   dueEmptyWords(tab, filtered) "No orders to ship in this tab"; with a search or filter on, "No orders match …"
  *   todayFrom(body)            GET /fulfillment/outbound/today → the Today bar's numbers, or null (a read that fails
  *                              shows "—", never 0)
  *   todaySegments(t)           shipped / labelled / in progress / not started of the orders due today
@@ -47,9 +47,13 @@ export function dueSummary(answer: Pick<QueueAnswer, 'counts'> | null, tab: Ship
   return { total, noun: TAB_NOUN[tab], late: countOf(answer.counts, 'overdue') }
 }
 
-export function dueEmptyWords(tab: ShipQueueTab): string {
-  return `No orders ${TAB_EMPTY[tab]} in this tab`
+/** The Due bar with nothing in it. A search or filter that hides every order says so (fix batch V): never "no orders". */
+export function dueEmptyWords(tab: ShipQueueTab, filtered = false): string {
+  return filtered ? NO_MATCH : `No orders ${TAB_EMPTY[tab]} in this tab`
 }
+
+/** A search or filter hides every order of the tab. */
+export const NO_MATCH = 'No orders match the search or filters'
 
 // ── Today ──
 

@@ -38,7 +38,7 @@ export function PipelineStrip({ address, state }: { address: string; state: Outb
         ) : end?.kind === 'stale' ? (
           <span className="nds-stagebar-end"><span className="nds-stagebar-staledot" aria-hidden />as of {end.at}</span>
         ) : end?.kind === 'clear' ? (
-          <span className="nds-stagebar-end is-clear"><CircleCheck aria-hidden /> All out today · {end.shipped} shipped</span>
+          <span className="nds-stagebar-end is-clear"><CircleCheck aria-hidden /> All out today · {end.shipped} {end.shipped === 1 ? 'parcel' : 'parcels'} shipped</span>
         ) : undefined
       }
     />

@@ -49,6 +49,8 @@ export interface SuggestFieldProps {
   /** A link match was chosen: call `event.preventDefault()` and route on the client. */
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>, item: SuggestItem) => void
   className?: string
+  /** Touch size (a phone, a floor screen): the box is at least 44 px tall, as Input's `touch`. */
+  touch?: boolean
 }
 
 /** The list shows when the box has words and either matches or a note to say. PURE. */
@@ -58,7 +60,7 @@ export function suggestListShown(value: string, items: readonly unknown[], note:
 }
 
 export const SuggestField = forwardRef<HTMLInputElement, SuggestFieldProps>(function SuggestField(
-  { value, onChange, items, note = null, open, ariaLabel, placeholder, leadingIcon, onEnter, onNavigate, className },
+  { value, onChange, items, note = null, open, ariaLabel, placeholder, leadingIcon, onEnter, onNavigate, className, touch },
   ref,
 ) {
   const listId = useId()
@@ -87,6 +89,7 @@ export const SuggestField = forwardRef<HTMLInputElement, SuggestFieldProps>(func
       <Input
         ref={ref}
         size="sm"
+        touch={touch}
         type="search"
         role="combobox"
         aria-label={ariaLabel}

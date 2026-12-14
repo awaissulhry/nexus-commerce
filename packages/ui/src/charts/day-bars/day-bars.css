@@ -16,6 +16,8 @@
   border-bottom: 1px solid var(--nds-border-subtle);
   min-width: 0;
   overflow: hidden;
+  /* Touch slides along the days (the track is the hit area); the page still scrolls up and down. */
+  touch-action: pan-y;
 }
 .nds-daybars-bar {
   flex: 1 1 0;
