@@ -44,8 +44,8 @@ import { Banner, Field, Tabs, useNarrow } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter,
-  NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts,
-  type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
+  GridViewsMenu, NexusGrid, SelectionLabel, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
+  type GridApi, type GridReadyEvent, type GridShortcut, type GridStateKey, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Tag } from '@/design-system/primitives'
@@ -89,6 +89,8 @@ import { readUnrecorded, readVoidMarks, writeUnrecorded, writeVoidMarks } from '
 import s from './shipments.module.css'
 
 const SHIP_PATH = outboundHref('shipments')
+/** What a saved view keeps of the grid itself (the tab's columns come from the tab, so not their visibility). */
+const SHIP_VIEW_KEYS: GridStateKey[] = ['columnOrder', 'columnSizing']
 const SEARCH_DEBOUNCE_MS = 300
 const POLL_MS = 60_000
 const PDF_LATER = comingLater('one merged PDF needs a new endpoint. Today each label opens in its own tab')
@@ -519,7 +521,28 @@ export default function ShipmentsScreen() {
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [rates, blocked, tracked, held, runningNow, liveApi])
-  const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => { apiRef.current = e.api }, [])
+  // Views (board O18 / V02: the toolbar ends in Views + Export CSV, as on the Ship queue). A view keeps the tab, the
+  // filters, the sort and the search, plus the column order and widths. The address stays the state: nothing is
+  // restored on load (autoRestore off) and the grid's own hand-over never moves the filters; only a picked view does.
+  const binding = useRef(false)
+  const gridState = useGridState<Omit<ShipParams, 'page'> | Record<string, unknown>>({
+    surface: 'outbound-shipments',
+    baseUrl: getBackendUrl(),
+    autoRestore: false,
+    getPageState: () => { const { page: _page, ...view } = stateRef.current as ShipParams & { page?: unknown }; return view },
+    applyPageState: (view) => {
+      if (binding.current || !view || typeof view !== 'object') return
+      setState((q) => parseShipParams(serializeShipParams({ ...q, ...(view as Partial<ShipParams>) })))
+    },
+    persistKeys: SHIP_VIEW_KEYS,
+  })
+  const bindState = useRef(gridState.bind)
+  bindState.current = gridState.bind
+  const onGridReady = useCallback((e: GridReadyEvent<ShipRow>) => {
+    apiRef.current = e.api
+    binding.current = true
+    try { bindState.current(e.api) } finally { binding.current = false }
+  }, [])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<ShipRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, input, [role="note"], .ag-selection-checkbox, .nds-detailpop')) return
@@ -661,6 +684,8 @@ export default function ShipmentsScreen() {
       />
     </GridSearchSlot>
   )
+  const canSaveViews = authStatus !== 'authed' || has('products.edit')
+  const viewsMenu = <GridViewsMenu views={gridState} heldReason={authStatus === 'loading' ? 'Checking your access…' : canSaveViews ? null : "You need 'Edit products' to save views."} />
   const exportButton = <Button size="sm" onClick={() => exportRows(rows)} heldReason={rows.length ? null : 'No rows to export'}><Download size={13} aria-hidden /> Export CSV</Button>
   const n = tickedRows.length
   const buyHeld = held ?? buyHeldReason(plan, runningNow)
@@ -776,7 +801,7 @@ export default function ShipmentsScreen() {
       {bulk}
     </GridToolbar>
   ) : (
-    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={<>{trashChip}{exportButton}</>}>
+    <GridToolbar count={answer ? countLabel(shown, tabTotal, filtered) : undefined} right={<>{trashChip}{viewsMenu}{exportButton}</>}>
       {searchBox}
       <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={clearAll} activeCount={filtersOn(state)} />
     </GridToolbar>
