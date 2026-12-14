@@ -461,9 +461,9 @@ export function countWords(total: number, trash: boolean): string {
 }
 
 const STAGE_EMPTY: Record<ArrivalsStage, { title: string; hint: string }> = {
-  expected: { title: 'Nothing expected', hint: 'A sent purchase order, or New inbound, adds a shipment here.' },
+  expected: { title: 'Nothing expected right now', hint: 'A purchase order shows here as soon as it is sent. Shipments without a PO: New inbound.' },
   'in-transit': { title: 'Nothing in transit', hint: 'Shipments marked in transit show here until they arrive.' },
-  receiving: { title: 'Nothing to receive', hint: 'Arrived shipments wait here until every unit is counted.' },
+  receiving: { title: 'Nothing is being counted', hint: 'Arrived shipments wait here until every unit is counted.' },
   done: { title: 'Nothing done yet', hint: 'Received and closed shipments show here.' },
   all: { title: 'No shipments yet', hint: 'Use New inbound, or send a purchase order, to expect goods.' },
 }

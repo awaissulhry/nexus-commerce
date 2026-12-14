@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { withoutWorkspace } from '@/lib/workspaces/paths'
 import { AreaPage, AreaShell } from '../../_area/AreaShell'
 import { STOCK_AREA, STOCK_ROOT, stockFramed } from '../_lib/stockRoutes'
+import { ProductWindowHost } from '../_window/ProductWindowHost'
 import { useStockNavCounts } from './useStockNavCounts'
 
 /** A page's header and room, handed to the Stock frame (the shared `AreaPage`). */
@@ -24,7 +25,7 @@ export const StockFrame = AreaPage
 function FramedStock({ children }: { children?: ReactNode }) {
   const { status } = useAuth()
   const counts = useStockNavCounts(status === 'authed')
-  return <AreaShell area={STOCK_AREA} counts={counts}>{children}</AreaShell>
+  return <AreaShell area={STOCK_AREA} counts={counts} host={<ProductWindowHost />}>{children}</AreaShell>
 }
 
 export function StockShell({ children }: { children?: ReactNode }) {

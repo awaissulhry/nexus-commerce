@@ -8,8 +8,8 @@
  *   On hand ✎ 9      Reserved 3      Available 6 (+ 27 shared)
  *   🔒 FBA 14 · In transit 2
  *
- * The bar holds the search, Filters and Select; Select ticks cards and the bottom bar offers the bulk actions, drawn
- * held "Coming later" until ST-3 builds them. A card opens the product window (`?product=`).
+ * The bar holds the search, Filters and Select; Select ticks cards and the bulk bar, kept at the bottom of the screen
+ * (S02 phone), offers Adjust · Move · Reserve · ⋯ (ST-3). A card opens the product window (`?product=`).
  */
 import { useMemo, type ReactNode } from 'react'
 import { Lock } from 'lucide-react'
@@ -82,6 +82,7 @@ export function OverviewPhone({ rows, ctx, productHref, count, search, tools, st
   return (
     <GridCardList<OverviewRow>
       touch
+      className={s.phoneList}
       label="Stock"
       rows={rows}
       rowId={(r) => r.id}

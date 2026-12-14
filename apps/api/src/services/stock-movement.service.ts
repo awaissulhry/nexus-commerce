@@ -23,6 +23,7 @@ import { ledgerInputs, loadSyncLedgers } from './stock-pool/sync-ledgers.js'
 import { pooledNow, PooledProductError } from './stock-pool/pool-guard.js'
 import { StockLocationUnresolved } from './default-stock-location.js'
 import { isStillDraftListing } from '@nexus/shared/push-lock'
+import { recheckSupply } from './supply/supply-change.service.js'
 
 // S.20 — reasons that consume cost layers (decrease quantity AND
 // realise COGS). Manual-adjustment subtractions also consume; the
@@ -836,6 +837,9 @@ export async function afterStockMovementCommit(
       err: err instanceof Error ? err.message : String(err),
     })
   }
+
+  // FBA v3 FB-4 — supply.status_changed if the SKU's level or next step moved (debounced; never throws).
+  recheckSupply([productId], 'movement')
 
   // Shared stock — wake the pool worker: if this product is lent, the database queued work for the
   // borrowers' listings in the same transaction (stock-pool.sql). One cheap query when nothing waits;

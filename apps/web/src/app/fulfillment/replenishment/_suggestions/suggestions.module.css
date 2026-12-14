@@ -1,0 +1,382 @@
+/*
+ * Replenishment › Suggestions — layout only (the parts are the design system's), the Outbound Ship queue's recipe
+ * (`outbound/_queue/queue.module.css`): above the grid at the band's 16 px inner edge, 10 px apart; the DS grid card
+ * below runs edge to edge. Density (Addendum 1): the first grid row within 900 px at 1440, the first card within 600 px
+ * on a phone.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* Urgency bar (left) beside the presets, Basis chip and shared-stock line (right), as on R01. */
+.tierRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-space-10) var(--nds-space-24);
+  align-items: start;
+}
+
+.presetSide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.presetsLabel {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.basisLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.mutedLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* The toolbar's search: shorter than the DS slot (R01: the whole toolbar on one line at 1440). */
+.search {
+  flex: 0 1 170px;
+  min-width: 140px;
+}
+
+.searchField {
+  width: 100%;
+  min-width: 0;
+}
+
+.searchField > input {
+  min-width: 0;
+}
+
+/* ── cells ── */
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.cellMain {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.clamp2 {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+}
+
+.cellSub {
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.num {
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* A right-aligned line never runs out of its cell on the left ("BA 156"): it ends in an ellipsis instead. */
+.num > * {
+  max-width: 100%;
+}
+
+.strong {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+}
+
+.late {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.soon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-warning-text, var(--nds-text));
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.productSub {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.familyName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.qtyLine {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--nds-space-6);
+}
+
+.actionCell {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  height: 100%;
+}
+
+/* A family row reads as the group's header; a row already on a draft is dimmed (its decision sticks). Set per cell
+   (`cellClass`) until the DS grid offers a row tone (NEED for lane S). */
+.familyCell {
+  background: var(--nds-surface-sunken);
+}
+
+.dimCell {
+  color: var(--nds-text-3);
+}
+
+/* ── Why? popover ── */
+.why {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--nds-space-2) var(--nds-space-16);
+  min-width: 300px;
+  max-width: 380px;
+  font-size: var(--nds-font-size-sm);
+}
+
+.why dt { color: var(--nds-text); }
+.why dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.whyStrong { font-weight: var(--nds-font-weight-semibold); }
+
+.whyNote {
+  margin-top: var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.popBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-12);
+}
+
+.popTitle {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* ── Basis popover ── */
+.basisForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 320px;
+}
+
+.basisRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.upliftBox {
+  width: 84px;
+}
+
+/* ── Bulk dialog ── */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}
+
+.groupWarn {
+  border-color: var(--nds-warning, var(--nds-border-strong));
+}
+
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+
+.groupMeta {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.lineOff { color: var(--nds-text-3); }
+
+.groupActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.footRow {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+
+.reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+/* ── Phone (≤ 760 px, board R16) ── */
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
+}
+
+.chipsScroll {
+  display: flex;
+  gap: var(--nds-space-6);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chipsScroll > * { flex: none; }
+
+/* Search · Filters (n) · Select side by side: the field shrinks, never lies under the Filters button. */
+.phoneSearch {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.phoneSearch > input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* The list header (R16): the folded Numbers line, then "12 critical · Order by, soonest"; the live note on the right. */
+.phoneHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+.phone :global(.nds-cardlist-meta-end) {
+  margin-inline: auto 0;
+}
+
+.tierDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-text-3);
+}
+
+.tierDot[data-tier='CRITICAL'] { background: var(--nds-danger); }
+.tierDot[data-tier='HIGH'] { background: var(--nds-warning, var(--nds-text-2)); }
+.tierDot[data-tier='MEDIUM'] { background: var(--nds-info); }
+
+.phoneCount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.cardHead {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.cardActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  width: 100%;
+}
+
+.cardActions > :first-child { flex: 1; }
+
+@media (max-width: 1200px) {
+  .tierRow { grid-template-columns: minmax(0, 1fr); }
+}

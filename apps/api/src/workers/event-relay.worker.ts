@@ -11,6 +11,7 @@ import { startMarketingEventIntake, stopMarketingEventIntake } from '../services
 import { startReviewEventIntake, stopReviewEventIntake } from '../services/review-events.service.js'
 import { startAdsExecutionEventIntake, stopAdsExecutionEventIntake } from '../services/ads-execution-events.service.js'
 import { startOversellWatchdog } from '../services/inventory-oversell-watchdog.service.js'
+import { startSupplyListener } from '../services/supply/supply-listener.service.js'
 
 type Stop = () => Promise<void>
 const intakes: Array<[() => Promise<void>, Stop]> = [
@@ -57,6 +58,10 @@ export async function startEventInfrastructure(options: { relay?: boolean; intak
       }
       if (options.watchdog !== false && process.env.NEXUS_DISABLE_OVERSELL_WATCHDOG !== '1') {
         stops.push(await startOversellWatchdog(broker))
+      }
+      // FBA v3 FB-5: the durable consumer of supply.status_changed (the on-low-stock FBA proposal). Worker role only.
+      if (options.watchdog !== false && process.env.NEXUS_DISABLE_SUPPLY_STATUS !== '1') {
+        stops.push(await startSupplyListener(broker))
       }
       started = true
       const stats = await outboxStats().catch(() => null)

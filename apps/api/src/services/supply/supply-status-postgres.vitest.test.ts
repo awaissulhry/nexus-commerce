@@ -143,6 +143,72 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     await expect(inBusiness(() => status.listSupplyStatuses({ level: 'HIGH' }))).rejects.toMatchObject({ code: 'BAD_QUERY', status: 400 })
   }, 60_000)
 
+  it('FB-3b: idsOnly answers the matching ids in the sort order, the counts, no row bodies', async () => {
+    const risk = await inBusiness(() => status.listSupplyStatuses({ idsOnly: '1', level: 'OUT,CRITICAL' }))
+    expect(risk).toEqual({
+      ids: [ids.out, ids.fba], total: 2, capped: false, counts: { OUT: 1, CRITICAL: 1, LOW: 2, OK: 0, OVER: 1 },
+      warnings: [], generatedAt: expect.any(String),
+    })
+    expect(risk).not.toHaveProperty('rows')
+    expect((await inBusiness(() => status.listSupplyStatuses({ idsOnly: '1', where: 'FBA' }))).ids).toEqual([ids.fba])
+    expect((await inBusiness(() => status.listSupplyStatuses({ idsOnly: '1', q: 'sup-low' }))).ids).toEqual([ids.low])
+    expect((await inBusiness(() => status.listSupplyStatuses({ idsOnly: '0', pageSize: '1' }))).rows).toHaveLength(1)
+  }, 60_000)
+
+  it('FB-3b: idsOnly stops at 5,000 ids and says capped (one computation, no second read)', async () => {
+    const many = Array.from({ length: status.SUPPLY_IDS_ONLY_MAX + 3 }, (_, i) => ({
+      productId: `cap-${String(i).padStart(5, '0')}`, sku: `CAP-${String(i).padStart(5, '0')}`, name: null, parentId: null,
+      velocity: 1, daysOfStockLeft: 0, leadTimeDays: 14, effectiveStock: 0, reorderPoint: 14, reorderQuantity: 30, needsReorder: true,
+      byLocation: [], openShipments: [], openPurchaseOrders: [], totalOnOrder: 0, draftOnOrder: 0, fulfillmentMethod: 'FBM', fbaStock: 0, fbaInbound: 0,
+    }))
+    const computeReplenishmentSuggestions = vi.fn(async () => ({ suggestions: many, pooledHere: null }))
+    const computeFbaSendQty = vi.fn()
+    const answer = await status.listSupplyStatuses({ idsOnly: '1' }, {}, { computeReplenishmentSuggestions, computeFbaSendQty } as never)
+    expect(answer).toMatchObject({ total: status.SUPPLY_IDS_ONLY_MAX + 3, capped: true, counts: { OUT: status.SUPPLY_IDS_ONLY_MAX + 3 } })
+    expect(answer.ids).toHaveLength(status.SUPPLY_IDS_ONLY_MAX)
+    expect(answer.ids[0]).toBe('cap-00000')
+    expect(computeReplenishmentSuggestions).toHaveBeenCalledTimes(1)
+    expect(computeFbaSendQty).not.toHaveBeenCalled()
+  }, 60_000)
+
+  it('FB-3b: parentIds answers each family by its worst size, from the same read; rows are the sizes', async () => {
+    const parent = await product('fam', 'SUP-FAM')
+    await q(`UPDATE "Product" SET "isParent" = true WHERE id = $1`, [parent])
+    const empty = await product('famEmpty', 'SUP-FAM-EMPTY')
+    await q(`UPDATE "Product" SET "isParent" = true WHERE id = $1`, [empty])
+    const size = async (key: string, sku: string, units: number) => {
+      const id = await product(key, sku)
+      await q(`UPDATE "Product" SET "parentId" = $2 WHERE id = $1`, [id, parent])
+      await level(id, own, units)
+      await sales(sku, 'EBAY', 1)
+    }
+    await size('famS', 'SUP-FAM-S', 0)
+    await size('famM', 'SUP-FAM-M', 5)
+    await size('famL', 'SUP-FAM-L', 0)
+    const otherParent = await product('otherParent', 'SUP-OTHER-FAM', { ws: OTHER_WS })
+
+    const answer = await inBusiness(() => status.listSupplyStatuses({ parentIds: `${parent},${empty},${otherParent}`, sort: 'sku' }))
+    expect(answer.rows.map((r) => r.sku)).toEqual(['SUP-FAM-L', 'SUP-FAM-M', 'SUP-FAM-S'])
+    expect(answer.counts).toEqual({ OUT: 2, CRITICAL: 1, LOW: 0, OK: 0, OVER: 0 })
+    expect(answer.families).toEqual([
+      {
+        parentId: parent, level: 'OUT', sizes: 3, counts: { OUT: 2, CRITICAL: 1, LOW: 0, OK: 0, OVER: 0 },
+        worst: { productId: ids.famL, sku: 'SUP-FAM-L', level: 'OUT', coverDays: { own: 0, fba: null }, next: expect.objectContaining({ page: 'replenishment' }) },
+      },
+      { parentId: empty, level: null, worst: null, sizes: 0, counts: { OUT: 0, CRITICAL: 0, LOW: 0, OK: 0, OVER: 0 } },
+      { parentId: otherParent, level: null, worst: null, sizes: 0, counts: { OUT: 0, CRITICAL: 0, LOW: 0, OK: 0, OVER: 0 } },
+    ])
+
+    // With ids too: the rows are those ids and the sizes; the family is judged by ALL its sizes whatever the filters.
+    const mixed = await inBusiness(() => status.listSupplyStatuses({ ids: ids.over!, parentIds: parent, level: 'OVER' }))
+    expect(mixed.rows.map((r) => r.sku)).toEqual(['SUP-OVER'])
+    expect(mixed.families?.[0]).toMatchObject({ level: 'OUT', sizes: 3 })
+    // idsOnly + parentIds: the ids and the families together.
+    const both = await inBusiness(() => status.listSupplyStatuses({ idsOnly: '1', parentIds: parent, level: 'CRITICAL' }))
+    expect(both.ids).toEqual([ids.famM])
+    expect(both.families?.[0]?.worst?.sku).toBe('SUP-FAM-L')
+  }, 60_000)
+
   it('one SKU: unknown → 404 NOT_FOUND; another business\'s product is unknown here', async () => {
     await expect(inBusiness(() => status.getSupplyStatus(randomUUID()))).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 })
     await expect(inBusiness(() => status.getSupplyStatus(ids.other!))).rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 })
