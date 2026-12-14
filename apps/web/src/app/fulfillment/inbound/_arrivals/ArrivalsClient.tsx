@@ -58,9 +58,9 @@ import {
   ETA_PARTS, INBOUND_STATUSES, OPEN_GROUP, OPEN_STATUSES, SHIPMENT_WINDOW, arrivalsApiQuery, hasLegacyArrivalsKeys, parseArrivalsParams,
   serializeArrivalsParams, type ArrivalsParams, type ArrivalsSort, type EtaPart, type InboundTypeFilter, type StatusPick,
 } from '../_lib/inboundParams'
-import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
+import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { InboundFrame } from '../_shell/InboundShell'
-import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
+import { qcHref as qcPage } from '../_qc/qcModel'
 import { ArrivalsBars } from './ArrivalsBars'
 import { ArrivalsCards } from './ArrivalsCards'
 import { ARRIVALS_COLUMN_SPECS, ARRIVALS_DEFAULT_COLUMNS, arrivalsColumns, type ArrivalVerbs } from './arrivalsColumns'
@@ -211,7 +211,7 @@ function Arrivals() {
     return `${INBOUND_ROOT}?${qs}`
   }, [])
   const openShipment = useCallback((id: string) => go(withWindow(SHIPMENT_WINDOW, queryRef.current, id)), [go])
-  const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
+  const qcHref = qcPage()
 
   // ── Grid ──
   const hostRef = useRef<HTMLDivElement>(null)

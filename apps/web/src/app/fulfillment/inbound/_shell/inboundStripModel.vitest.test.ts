@@ -1,7 +1,7 @@
 /** ISR v2 IN-1 — the Inbound flow strip (boards I00, I00P): nodes, words, links, current node, badges, broken answers. */
 import { describe, expect, it } from 'vitest'
 import {
-  OLD_QC_QUEUE, atStakeWords, countsFromStrip, currentInboundNode, inboundStripEnd, inboundStripFrom, inboundStripSegments,
+  atStakeWords, countsFromStrip, currentInboundNode, inboundStripEnd, inboundStripFrom, inboundStripSegments,
   showsInboundStrip, type InboundStripBody,
 } from './inboundStripModel'
 
@@ -33,10 +33,10 @@ describe('Inbound strip', () => {
     expect(segs.filter(s => s.tone === 'bad').map(s => s.id)).toEqual(['late', 'problems'])
   })
 
-  it('nodes link to the list they count; QC to the old queue and Problems unlinked until their pages are live', () => {
+  it('nodes link to the list they count; QC to /qc (IN-11) and Problems unlinked until its page is live', () => {
     const href = Object.fromEntries(inboundStripSegments(BOARD).map(s => [s.id, s.href]))
     expect(href).toEqual({
-      expected: I, inTransit: `${I}?stage=in-transit`, receiving: `${I}?stage=receiving`, qc: OLD_QC_QUEUE,
+      expected: I, inTransit: `${I}?stage=in-transit`, receiving: `${I}?stage=receiving`, qc: `${I}/qc`,
       done: `${I}?stage=done`, late: `${I}?stage=all&late=1`, problems: undefined,
     })
   })

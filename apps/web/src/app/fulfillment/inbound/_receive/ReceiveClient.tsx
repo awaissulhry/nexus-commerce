@@ -49,7 +49,8 @@ import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { parseReceiveParams, receiveHref } from '../_lib/inboundParams'
 import { withWindow } from '../../_area/window/windowParam'
 import { InboundFrame, useInboundStripReading } from '../_shell/InboundShell'
-import { OLD_QC_QUEUE, atStakeWords } from '../_shell/inboundStripModel'
+import { atStakeWords } from '../_shell/inboundStripModel'
+import { qcHref as qcPage } from '../_qc/qcModel'
 import { getCandidates, findShipments, getShipment, postPhoto, postProblem, postReceive, postRelease, postScrap, type CallAnswer } from './receiveApi'
 import {
   DESK_LIST_QUERY, HERE_STATUSES, NO_SPLIT, ON_THE_WAY_STATUSES,
@@ -270,7 +271,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
       <Button asChild size="sm"><Link href={INBOUND_ROOT}>Arrivals</Link></Button>
     </>
   )
-  const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
+  const qcHref = qcPage()
   const problemsLive = inboundRoute('problems').live
   const noAccess = list.readFailed && isNoAccess(list.readError)
   const total = dock.here + dock.onTheWay
@@ -1198,7 +1199,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       <DoneSummaryModal
         summary={doneOpen ? doneSummary(ship) : null}
         onClose={() => { setDoneOpen(false); focusScan() }}
-        qcHref={inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE}
+        qcHref={qcPage({ shipment: shipmentId })}
         onKeepOpen={() => { setDoneOpen(false); go(null) }}
         onCloseShort={() => { setDoneOpen(false); setCloseOpen(true) }}
       />
