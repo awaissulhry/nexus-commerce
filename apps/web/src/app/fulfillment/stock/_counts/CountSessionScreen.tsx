@@ -74,7 +74,8 @@ type Pending =
 
 class Refused extends Error { constructor(readonly r: WriteResult) { super(r.error ?? 'refused') } }
 
-const isoDay = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+/** The day before `iso` (the ledger's day is the operator's zone; a day early never misses the count's first move). */
+const isoDay = (iso: string) => { const d = new Date(new Date(iso).getTime() - 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 export function CountSessionScreen({ countId }: { countId: string }) {
   const search = useSearchParams()
@@ -329,7 +330,8 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     { key: 'r', label: 'Refresh', run: () => refresh() },
     { key: 'Escape', label: 'Clear', run: () => { liveApi()?.deselectAll(); setTicked([]) } },
   ]
-  useGridShortcuts(hostRef, shortcuts, { fromPage: true })
+  // The host draws once the count is read: bind the keys then.
+  useGridShortcuts(hostRef, shortcuts, { fromPage: true, enabled: !!data && !phone })
   const keyHints = [
     { keyLabel: '/', label: 'Scan or search' }, { keyLabel: 'J', label: 'Next line' }, { keyLabel: 'K', label: 'Previous line' },
     { keyLabel: 'X', label: 'Tick' }, { keyLabel: 'Enter', label: 'Type the count' }, { keyLabel: 'A', label: 'Apply the line' },

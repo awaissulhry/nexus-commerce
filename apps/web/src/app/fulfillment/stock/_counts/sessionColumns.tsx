@@ -120,7 +120,7 @@ const StatusCell = memo(function StatusCell({ data, context }: Cell) {
     <span className={s.statusCell}>
       <Tag tone={data.statusTone}>{data.statusWords}</Tag>
       {data.booked && <span className={s.sub}>{data.booked.change === 0 ? 'nothing booked' : `${signed(data.booked.change)} booked`} {clock(data.booked.at)} · <Link href={ctx.movementHref(data.sku)} onClick={(e) => e.stopPropagation()}>movement</Link></span>}
-      {data.status === 'RECONCILED' && !data.booked && ctx.ledgerRead && <span className={s.sub}>nothing booked (shelf matched)</span>}
+      {data.status === 'RECONCILED' && !data.booked && ctx.ledgerRead && <span className={s.sub}>nothing booked</span>}
       {data.ignoredWhy && <span className={s.sub} title={data.ignoredWhy}>“{data.ignoredWhy}”</span>}
     </span>
   )

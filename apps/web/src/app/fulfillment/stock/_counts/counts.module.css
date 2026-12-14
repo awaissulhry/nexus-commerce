@@ -152,3 +152,5 @@
   grid-auto-columns: minmax(112px, max-content);
   overflow-x: auto;
 }
+/* In the phone's column the desktop field's 520 px basis would become its height. */
+.phone > .scanField { flex: 0 0 auto; }
