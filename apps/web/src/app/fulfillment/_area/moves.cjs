@@ -25,6 +25,10 @@ const FULFILLMENT_MOVES = [
   { source: '/fulfillment/stock/mcf', destination: `${OUTBOUND_ROOT}/mcf`, unit: 'U10', live: true },
   // ISR v2 Stock (P2 §3b): the old Reservations tab is Stock › Reserved (ST-5). Flips live with the old folder's removal.
   { source: '/fulfillment/stock/reservations', destination: '/fulfillment/stock/reserved', unit: 'ST-5', live: false },
+  // ISR v2 Inbound (IN-15): the old QC queue, per-shipment receive and v2 pages. Live in the SAME merge as their deletes.
+  { source: '/fulfillment/inbound/qc-queue', destination: '/fulfillment/inbound/qc', unit: 'IN-15', live: true },
+  { source: '/fulfillment/inbound/:id/receive', destination: '/fulfillment/inbound/receive?shipment=:id', unit: 'IN-15', live: true },
+  { source: '/fulfillment/inbound/v2', destination: '/fulfillment/outbound/fba', unit: 'IN-15', live: true },
 ]
 
 /** The redirects of the live moves, for `next.config.js`. */
