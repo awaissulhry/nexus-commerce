@@ -17,7 +17,7 @@
  *            numbers" · a receipt that came in while open (info banner; the numbers are already new) · refused codes
  *            in words.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink, Inbox, Lock, MoreHorizontal, ScanLine, Truck } from 'lucide-react'
 import { Banner, EmptyState, Menu, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
@@ -40,9 +40,9 @@ import { LinesTab, ReceiveLink } from './linesTab'
 import { ReceiptsTab, LotDialog, UndoDialog } from './receiptsTab'
 import { positionWords, shipmentListRow, useShipmentList } from './shipmentList'
 import {
-  NO_ACCESS_WORDS, NOT_FOUND_WORDS, canReceive, conflictWords, headerOf, heroOf, liveReceiptWords, loadStateOf,
-  milestonesOf, receiptCount, receivingSheetHtml, refusalWords, undoBody, undoOf, windowTab,
-  type WindowLine, type WindowShipment, type WindowTab,
+  NO_ACCESS_WORDS, NOT_FOUND_WORDS, NO_NOTES, canReceive, conflictWords, headerOf, heroOf, liveReceiptWords, loadStateOf,
+  milestonesOf, receiptCount, receivingSheetHtml, notesOn, refusalWords, undoBody, undoOf, windowTab,
+  type ExpectedEditOutcome, type WindowFlash, type WindowLine, type WindowShipment, type WindowTab,
 } from './windowModel'
 import s from './window.module.css'
 
@@ -56,7 +56,7 @@ export interface ShipmentWindowProps {
 }
 
 type Read = { id: string; data: WindowShipment | null; status: number | null; words: string | null; retrying: boolean; at: number | null; refreshError: string | null }
-type Flash = { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; desc?: string }
+type Flash = WindowFlash
 
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 const EVENTS: InvalidationType[] = ['inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
@@ -103,8 +103,10 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const canManage = authStatus !== 'authed' || has('inbound.manage')
   const stream = useInboundEvents()
   const [read, setRead] = useState<Read | null>(null)
-  const [flash, setFlash] = useState<Flash | null>(null)
-  const [conflict, setConflict] = useState<string | null>(null)
+  const [notes, note] = useReducer(notesOn, NO_NOTES)
+  const { flash, conflict } = notes
+  const setFlash = (f: Flash) => note({ type: 'flash', flash: f })
+  const setConflict = (sentence: string) => note({ type: 'conflict', sentence })
   const [liveNews, setLiveNews] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -145,8 +147,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
 
   // Another shipment: forget the last one's banners and dialogs, read it.
   useEffect(() => {
-    setFlash(null)
-    setConflict(null)
+    note({ type: 'reset' })
     setLiveNews(null)
     setMenuOpen(false)
     setUndoOpen(false)
@@ -181,7 +182,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const run = useCallback(async (step: () => Promise<Flash | null>) => {
     setBusy(true)
     setMenuOpen(false)
-    setConflict(null)
+    note({ type: 'write' })
     ownWriteAt.current = Date.now()
     try {
       const out = await step()
@@ -206,23 +207,23 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   })
 
   // I12 pencil: the expected quantity of one line, at the version shown; a 409 says the server's sentence.
-  const editExpected = useCallback(async (line: WindowLine, quantity: number): Promise<boolean> => {
+  const editExpected = useCallback(async (line: WindowLine, quantity: number): Promise<ExpectedEditOutcome> => {
     const version = dataRef.current?.version
-    if (version == null) return false
-    let saved = false
+    if (version == null) return 'refused'
+    let outcome: ExpectedEditOutcome = 'refused'
     await run(async () => {
       const res = await fetch(api(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/items/${encodeURIComponent(line.id)}`), {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedVersion: version, quantityExpected: quantity }),
       })
       const body = await res.json().catch(() => null)
       if (!res.ok) {
-        if (res.status === 409) { setConflict(refusalWords(body, res.status)); return null }
+        if (res.status === 409) { outcome = 'conflict'; setConflict(refusalWords(body, res.status)); return null }
         return { tone: 'danger', title: 'The expected quantity was not changed', desc: refusalWords(body, res.status) }
       }
-      saved = true
+      outcome = 'saved'
       return { tone: 'success', title: `${line.sku} now expects ${quantity}`, desc: `It was ${line.quantityExpected}. The change is in the shipment's history.` }
     })
-    return saved
+    return outcome
   }, [run, shipmentId])
 
   const undo = data ? undoOf(data) : null
@@ -312,11 +313,11 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     body = (
       <div className={s.stack}>
         <ReadError thing="this shipment" error={current?.refreshError} shown at={current?.at} onRetry={() => void load()} reading={busy} />
-        <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); void load() }} reading={!!current?.retrying} />
+        <ConflictBanner sentence={conflict} onReload={() => { note({ type: 'reload' }); void load() }} reading={!!current?.retrying} />
         {liveNews && (
           <Banner tone="info" title={liveNews} onDismiss={() => setLiveNews(null)}>The numbers below are up to date. Your typing is kept.</Banner>
         )}
-        {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => setFlash(null)}>{flash.desc}</Banner>}
+        {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => note({ type: 'dismiss' })}>{flash.desc}</Banner>}
         {tab === 'receipts' ? (
           <ReceiptsTab shipment={data} undo={undo} undoHeld={receiveHeld} onUndo={() => setUndoOpen(true)} onLot={setLot} />
         ) : (

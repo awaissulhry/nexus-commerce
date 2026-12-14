@@ -23,8 +23,8 @@ import Link from '@/lib/workspaces/Link'
 import { dayWords } from '../../_lib/whenWords'
 import { trackingView } from '../_arrivals/arrivalsModel'
 import {
-  costOf, lineNext, lineTitle, lineUnits, lotOf, unitsOf,
-  type UnitsView, type WindowLine, type WindowShipment,
+  costOf, expectedEditCloses, lineNext, lineTitle, lineUnits, lotOf, unitsOf,
+  type ExpectedEditOutcome, type UnitsView, type WindowLine, type WindowShipment,
 } from './windowModel'
 import s from './window.module.css'
 
@@ -39,7 +39,7 @@ export interface LinesTabProps {
   /** Why editing an expected quantity is held; null = it can. */
   editHeld: string | null
   /** Save a line's expected quantity (PATCH …/items/:itemId with the version shown); true when saved. */
-  onEditExpected: (line: WindowLine, quantity: number) => Promise<boolean>
+  onEditExpected: (line: WindowLine, quantity: number) => Promise<ExpectedEditOutcome>
   onPrint: () => void
   qcHref: string
   /** Opens the lot's recall lookup. */
@@ -240,15 +240,15 @@ function ExpectedCell({ line, held, onSave }: { line: WindowLine; held: string |
     if (bad || saving) return
     if (n === line.quantityExpected) { setDraft(null); return }
     setSaving(true)
-    const ok = await onSave(line, n)
+    const outcome = await onSave(line, n)
     setSaving(false)
-    if (ok) setDraft(null)
+    if (expectedEditCloses(outcome)) setDraft(null)
   }
   return (
     <Input
       type="number" inputMode="numeric" min={0} step={1} autoFocus className={s.expectedInput}
       aria-label={`Expected quantity of ${line.sku}: Enter saves, Escape cancels`} aria-invalid={bad || undefined}
-      value={draft} disabled={saving}
+      value={draft} readOnly={saving} aria-busy={saving || undefined}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => { if (!saving) setDraft(null) }}
       onKeyDown={(e) => {

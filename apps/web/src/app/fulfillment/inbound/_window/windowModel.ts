@@ -525,6 +525,34 @@ export const REFUSAL_WORDS: Record<string, string> = {
   NOTHING_RECEIVED: 'Nothing was received. Cancel it instead.',
 }
 
+// ── The window's notes: one flash and one conflict, and what clears them ─────────────────────────────────────
+export type WindowFlash = { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; desc?: string }
+export interface WindowNotes { flash: WindowFlash | null; conflict: string | null }
+export const NO_NOTES: WindowNotes = { flash: null, conflict: null }
+export type NotesEvent =
+  | { type: 'write' }                      // a write starts: the last answer no longer stands
+  | { type: 'conflict'; sentence: string } // a 409: the server's sentence, no older note beside it
+  | { type: 'flash'; flash: WindowFlash }
+  | { type: 'dismiss' }
+  | { type: 'reload' }                     // "Load the new numbers": fresh numbers, nothing old said over them
+  | { type: 'reset' }                      // another shipment
+
+export function notesOn(n: WindowNotes, e: NotesEvent): WindowNotes {
+  switch (e.type) {
+    case 'write': case 'reload': case 'reset': return NO_NOTES
+    case 'conflict': return { flash: null, conflict: e.sentence }
+    case 'flash': return { ...n, flash: e.flash }
+    case 'dismiss': return { ...n, flash: null }
+  }
+}
+
+/** How a pencil save ended. A saved or stale (409) edit closes the cell: after a 409 the banner asks for the
+ *  new numbers, and a draft typed over the old ones must not stay open over them. A refusal keeps the draft. */
+export type ExpectedEditOutcome = 'saved' | 'conflict' | 'refused'
+export function expectedEditCloses(outcome: ExpectedEditOutcome): boolean {
+  return outcome !== 'refused'
+}
+
 export function refusalWords(body: { code?: unknown; error?: unknown } | null, status: number): string {
   const code = typeof body?.code === 'string' ? body.code : null
   const error = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : null

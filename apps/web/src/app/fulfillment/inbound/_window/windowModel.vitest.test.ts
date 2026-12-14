@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   arrivalWords, canReceive, conflictWords, costOf, headerOf, heroOf, lineNext, liveReceiptWords, loadStateOf, lotOf,
-  milestonesOf, receiptCount, receiptRows, receivingSheetHtml, refusalWords, undoBody, undoOf,
+  NO_NOTES, expectedEditCloses, milestonesOf, notesOn, receiptCount, receiptRows, receivingSheetHtml, refusalWords, undoBody, undoOf,
   unitsOf, windowTab, type WindowLine, type WindowReceipt, type WindowShipment,
 } from './windowModel'
 
@@ -248,5 +248,30 @@ describe('I19 states and words', () => {
     expect(html).toContain('Receiving sheet · PO-2026-0412')
     expect(html).toContain('A &lt;b&gt;')
     expect(html.match(/<tr>/g)).toHaveLength(7)
+  })
+})
+
+describe('window notes and the Expected pencil after a 409', () => {
+  const saved = { tone: 'success' as const, title: 'GALE-JKT-BLK-XL now expects 6', desc: 'It was 7.' }
+  it('a 409 shows only the server sentence, not the older save note beside it', () => {
+    const afterSave = notesOn(NO_NOTES, { type: 'flash', flash: saved })
+    const stale = notesOn(notesOn(afterSave, { type: 'write' }), { type: 'conflict', sentence: 'This shipment changed since you opened it.' })
+    expect(stale).toEqual({ flash: null, conflict: 'This shipment changed since you opened it.' })
+  })
+  it('"Load the new numbers" clears the banner and any old note; a second stale save shows the banner again', () => {
+    const shown = { flash: saved, conflict: 'This shipment changed since you opened it.' }
+    const reloaded = notesOn(shown, { type: 'reload' })
+    expect(reloaded).toEqual(NO_NOTES)
+    const again = notesOn(notesOn(reloaded, { type: 'write' }), { type: 'conflict', sentence: 'Changed again.' })
+    expect(again.conflict).toBe('Changed again.')
+  })
+  it('a write clears the last answer; dismiss clears only the note', () => {
+    expect(notesOn({ flash: saved, conflict: 'x' }, { type: 'write' })).toEqual(NO_NOTES)
+    expect(notesOn({ flash: saved, conflict: 'x' }, { type: 'dismiss' })).toEqual({ flash: null, conflict: 'x' })
+  })
+  it('the pencil closes after a save and after a 409 (no stale draft over the new numbers), stays open on a refusal', () => {
+    expect(expectedEditCloses('saved')).toBe(true)
+    expect(expectedEditCloses('conflict')).toBe(true)
+    expect(expectedEditCloses('refused')).toBe(false)
   })
 })
