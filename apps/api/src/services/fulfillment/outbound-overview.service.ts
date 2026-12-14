@@ -67,7 +67,8 @@ export interface OutboundPipeline {
     delivered: PipelineNode & { since: string; days: number }
     /** = the Exceptions tab. */
     exceptions: PipelineNode
-    /** Orders on the Ship queue's On hold tab, and shipments ON_HOLD. */
+    /** Orders on the Ship queue's On hold tab (= Pack's Problem shelf), and the ON_HOLD shipments whose order is not on
+     *  that tab (no order, or the order left the queue) — so orders + parcels counts every hold once (R-V7). */
     onHold: { orders: number; parcels: number }
     /** Uploads FAILED + DEAD_LETTER, and PENDING for more than 24 h. */
     tracking: { failed: number; waiting: number }
@@ -90,7 +91,7 @@ export interface OutboundPipeline {
 
 const notSnoozed = (now: Date) => ({ OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }] })
 
-/** GET /fulfillment/outbound/pipeline — 13 small reads in parallel (plus the readiness read). */
+/** GET /fulfillment/outbound/pipeline — 14 small reads in parallel (plus the readiness read). */
 export async function outboundPipeline(now: Date = new Date()): Promise<OutboundPipeline> {
   const queueBase = pendingOrdersWhere({}).where
   const heldBase = pendingOrdersWhere({}, { shipments: 'onHold' }).where
@@ -105,11 +106,13 @@ export async function outboundPipeline(now: Date = new Date()): Promise<Outbound
   )
 
   const [
-    toShip, queueLate, held, snoozed, split, parcelRows, lateRows, tabCounts, exceptionRows, delivered, tracking, trackingWaiting, scanRows,
+    toShip, queueLate, held, heldParcelsAlone, snoozed, split, parcelRows, lateRows, tabCounts, exceptionRows, delivered, tracking, trackingWaiting, scanRows,
   ] = await Promise.all([
     shipQueueToShipCount(now),
     prisma.order.count({ where: { AND: [queueBase, notSnoozed(now), { shipByDate: { lt: now } }] } }),
     prisma.order.count({ where: heldBase }),
+    // A held parcel of a held order is that order's hold: count it once, on the order.
+    prisma.shipment.count({ where: { deletedAt: null, status: 'ON_HOLD', OR: [{ orderId: null }, { NOT: { order: heldBase } }] } }),
     prisma.order.count({ where: { AND: [queueBase, { shipSnoozedUntil: { gt: now } }] } }),
     readinessRead,
     prisma.shipment.groupBy({ by: ['status'], where: { deletedAt: null, status: { not: 'CANCELLED' } }, _count: { _all: true } }),
@@ -172,7 +175,7 @@ export async function outboundPipeline(now: Date = new Date()): Promise<Outbound
       onTheWay: { count: inTransit, late: null },
       delivered: { count: delivered, late: null, since: deliveredSince.toISOString(), days: DELIVERED_DAYS },
       exceptions: { count: exceptionsTab, late: null },
-      onHold: { orders: held, parcels: parcels.onHold },
+      onHold: { orders: held, parcels: heldParcelsAlone },
       tracking: { failed: tracking.failed + tracking.dead, waiting: trackingWaiting },
     },
     queue: { toShip, late: queueLate, held, snoozed, ...split },

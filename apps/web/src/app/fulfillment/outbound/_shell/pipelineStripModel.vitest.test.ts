@@ -53,10 +53,15 @@ describe('pipeline strip — the nodes', () => {
     ])
     expect(segs.filter((s) => s.branch).map((s) => s.id)).toEqual(['exceptions', 'onHold', 'tracking'])
     expect(segs.find((s) => s.id === 'delivered')?.label).toBe('Delivered · 7 d')
-    expect(segs.find((s) => s.id === 'onHold')?.sub).toBe('2 orders · 1 parcel')
+    expect(segs.find((s) => s.id === 'onHold')?.sub).toBe('2 orders · 1 more parcel')
     expect(segs.find((s) => s.id === 'tracking')?.sub).toBe('2 failed · 1 waiting')
     expect(segs.find((s) => s.id === 'exceptions')?.tone).toBe('bad')
     expect(segs.find((s) => s.id === 'tracking')?.tone).toBe('bad')
+  })
+
+  it('On hold counts every hold once (R-V7): 2 held orders with their own held parcels = 2, the Problem shelf', () => {
+    const segs = stripSegments(body({ onHold: { orders: 2, parcels: 0 } }))
+    expect(segs.find((s) => s.id === 'onHold')).toMatchObject({ value: 2, sub: '2 orders' })
   })
 
   it('zeros carry no red and no sub', () => {

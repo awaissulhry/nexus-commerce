@@ -78,6 +78,8 @@ describe('GET /fulfillment/outbound/pipeline — outboundPipeline', () => {
         await seedShipment(key, data)
       }
       await parcel('hold', ago(2), { status: 'ON_HOLD' })
+      // R-V7: a held parcel whose order left the queue (cancelled) is a hold of its own; 'hold' above is one hold, not two.
+      await parcel('hold-alone', ago(-24), { status: 'ON_HOLD' }, { status: 'CANCELLED' })
       await parcel('draft', ago(1), { status: 'DRAFT' })
       await parcel('picked', ago(-24), { status: 'PICKED', pickedAt: ago(1) })
       await parcel('packed', ago(3), { status: 'PACKED', packedAt: ago(1) })
@@ -118,6 +120,7 @@ describe('GET /fulfillment/outbound/pipeline — outboundPipeline', () => {
       onTheWay: { count: 0, late: null },
       delivered: { count: 1, late: null, since: '2026-12-04T23:00:00.000Z', days: 7 },
       exceptions: { count: 5, late: null },
+      // R-V7: 'hold' counts once (on its order, = Pack's Problem shelf); only 'hold-alone' counts as a parcel.
       onHold: { orders: 1, parcels: 1 },
       tracking: { failed: 2, waiting: 1 },
     })
@@ -127,9 +130,10 @@ describe('GET /fulfillment/outbound/pipeline — outboundPipeline', () => {
 
   it('parcels per status leave the bin and CANCELLED out; the main nodes add up to the tabs', async () => {
     const { outboundPipeline } = await import('./outbound-overview.service.js')
+    // 'hold' and 'hold-alone' are both ON_HOLD parcels; the On hold node counts 'hold' once, on its order.
     const answer = await inside(() => outboundPipeline(P))
     expect(answer.parcels).toEqual({
-      draft: 1, readyToPick: 0, picked: 1, packed: 1, onHold: 1, labelPrinted: 2, shipped: 2, inTransit: 1, delivered: 2, returned: 1,
+      draft: 1, readyToPick: 0, picked: 1, packed: 1, onHold: 2, labelPrinted: 2, shipped: 2, inTransit: 1, delivered: 2, returned: 1,
     })
     expect(answer.parcelsLate).toEqual({ draft: 1, readyToPick: 0, picked: 0, packed: 1, onHold: 1, labelPrinted: 0 })
     expect(answer.tabs).toEqual({ labelToBuy: 3, labelPrinted: 2, inTransit: 0, delivered: 2, exceptions: 5 })

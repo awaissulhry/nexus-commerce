@@ -31,6 +31,7 @@ export interface OutboundPipelineBody {
     onTheWay: PipelineNodeCount
     delivered: PipelineNodeCount & { since: string; days: number }
     exceptions: PipelineNodeCount
+    /** orders = the Ship queue's On hold tab (= Pack's Problem shelf); parcels = held parcels with no held order (R-V7). */
     onHold: { orders: number; parcels: number }
     tracking: { failed: number; waiting: number }
   }
@@ -131,6 +132,7 @@ export function stripSegments(p: OutboundPipelineBody | null): StageSegment[] {
   const n = p?.nodes
   const count = (x: PipelineNodeCount | undefined) => (x ? x.count : null)
   const late = (x: PipelineNodeCount | undefined) => (x && x.late ? x.late : undefined)
+  // R-V7: every hold once — a held order's own held parcel is not in `parcels` (the API counts it on the order).
   const held = n ? n.onHold.orders + n.onHold.parcels : null
   const tracking = n ? n.tracking.failed + n.tracking.waiting : null
   return [
@@ -147,7 +149,9 @@ export function stripSegments(p: OutboundPipelineBody | null): StageSegment[] {
     },
     {
       id: 'onHold', label: 'On hold', value: held, branch: true, href: `${OUTBOUND_ROOT}?tab=held`,
-      sub: n && held ? `${plural(n.onHold.orders, 'order', 'orders')} · ${plural(n.onHold.parcels, 'parcel', 'parcels')}` : undefined,
+      sub: n && held
+        ? [plural(n.onHold.orders, 'order', 'orders'), n.onHold.parcels ? plural(n.onHold.parcels, 'more parcel', 'more parcels') : ''].filter(Boolean).join(' · ')
+        : undefined,
     },
     {
       id: 'tracking', label: 'Tracking', value: tracking, branch: true, href: `${OUTBOUND_ROOT}/tracking`,
