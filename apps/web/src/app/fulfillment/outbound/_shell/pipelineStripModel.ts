@@ -15,6 +15,7 @@
  */
 import type { StageSegment } from '@/design-system/charts/stage-bar'
 import { OUTBOUND_ROOT, type OutboundCounts } from '../_lib/outboundRoutes'
+import { areaStripEnd, isWhole as whole, splitAddress as split } from '../../_area/strip/stripModel'
 
 export interface PipelineNodeCount { count: number; late: number | null }
 
@@ -43,10 +44,6 @@ export type StripNodeId =
   | 'queue' | 'toPick' | 'toPack' | 'packed' | 'labelPrinted' | 'onTheWay' | 'delivered'
   | 'exceptions' | 'onHold' | 'tracking'
 
-/** Older than this, the strip says "as of hh:mm". */
-export const STALE_AFTER_MS = 2 * 60_000
-
-const whole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
 const node = (v: unknown): v is PipelineNodeCount => {
   const n = v as PipelineNodeCount | null
   return !!n && whole(n.count) && (n.late === null || whole(n.late))
@@ -77,12 +74,6 @@ export function countsFromPipeline(p: OutboundPipelineBody | null): OutboundCoun
 }
 
 const SHIPMENTS = `${OUTBOUND_ROOT}/shipments`
-
-/** Split a workspace-free address into its path (no trailing slash) and its query. */
-function split(address: string): { path: string; q: URLSearchParams } {
-  const [path, query = ''] = address.split('#')[0].split('?')
-  return { path: path.replace(/\/+$/, '') || '/', q: new URLSearchParams(query) }
-}
 
 /**
  * Is the strip drawn on this (workspace-free) address? Every Outbound page but FBA (its own flow) and the pack station
@@ -167,25 +158,13 @@ export function allClearCandidate(p: OutboundPipelineBody | null): boolean {
   return [n.queue, n.toPick, n.toPack, n.packedNoLabel, n.labelPrinted, n.exceptions].every((x) => x.count === 0)
 }
 
-export type StripEnd =
-  | { kind: 'failed' }
-  | { kind: 'stale'; at: string }
-  | { kind: 'clear'; shipped: number }
-  | null
-
-/** "14:52" in Rome time (the business's day). */
-export function romeClock(iso: string): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
-}
-
 /**
- * What the end of the strip says. `readAt` = when the shown reading arrived (ms); `failed` = the last read failed.
- * Failed with no reading → failed; a reading older than 2 min → stale (the honest age wins over praise); then the earned
- * all-clear; else nothing.
+ * What the end of the strip says (the shared `areaStripEnd`): failed with no reading, then stale past 2 min, then the
+ * earned all-clear — Queue → Label printed and Exceptions all 0 AND /today shipped > 0.
  */
-export function stripEnd(p: OutboundPipelineBody | null, opts: { failed: boolean; readAt: number | null; now: number; shippedToday?: number }): StripEnd {
-  if (!p) return opts.failed ? { kind: 'failed' } : null
-  if (opts.readAt !== null && opts.now - opts.readAt > STALE_AFTER_MS) return { kind: 'stale', at: romeClock(new Date(opts.readAt).toISOString()) }
-  if (allClearCandidate(p) && opts.shippedToday !== undefined && opts.shippedToday > 0) return { kind: 'clear', shipped: opts.shippedToday }
-  return null
+export function stripEnd(p: OutboundPipelineBody | null, opts: { failed: boolean; readAt: number | null; now: number; shippedToday?: number }) {
+  return areaStripEnd(!!p, opts, () =>
+    allClearCandidate(p) && opts.shippedToday !== undefined && opts.shippedToday > 0
+      ? { kind: 'clear' as const, shipped: opts.shippedToday }
+      : null)
 }

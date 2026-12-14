@@ -16,7 +16,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { AreaPage, AreaShell } from '../../_area/AreaShell'
 import { OUTBOUND_AREA } from '../_lib/outboundRoutes'
 import { OrderModalHost } from '../_ui/OrderModalHost'
-import { PipelineStrip } from './PipelineStrip'
+import { OutboundStrip } from './OutboundStrip'
 import { showsStrip, type OutboundPipelineBody } from './pipelineStripModel'
 import { useOutboundPipeline } from './useOutboundPipeline'
 
@@ -37,7 +37,7 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
       <AreaShell
         area={OUTBOUND_AREA}
         counts={pipeline.counts}
-        strip={path => (showsStrip(path) ? <PipelineStrip address={path} state={pipeline} /> : undefined)}
+        strip={path => (showsStrip(path) ? <OutboundStrip address={path} state={pipeline} /> : undefined)}
         host={<OrderModalHost />}
       >
         {children}
