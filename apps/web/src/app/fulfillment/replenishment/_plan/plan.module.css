@@ -1,0 +1,222 @@
+/*
+ * Replenishment › Plan — layout only (the parts are the design system's), the Suggestions page's recipe: the tab bar and
+ * every card at the band's 16 px inner edge, 12 px apart. Phone (R12P): one column, the first card within 600 px.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-24);
+  font-size: var(--nds-font-size-base);
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.liveLine {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.toolbarSearch {
+  min-width: 220px;
+  flex: 0 1 320px;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.cellSub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.bad {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-xs);
+}
+
+/* Result card (R11): head line, tiles, the changed SKUs. */
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: var(--nds-font-size-lg);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.muted {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.later {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-space-12);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+/* Cash flow (R12): cash on hand, five tiles, the chart beside the week's payments, the week table. */
+.cashRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+
+.cashField {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+}
+
+.cashInput {
+  width: 190px;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--nds-space-12);
+  align-items: start;
+}
+
+.chartLine {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+}
+
+.lowest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+.lowestTitle {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* Phone (R12P): stacked, 44 px targets, one card per week. */
+.phoneTiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-space-8);
+}
+
+.weekCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.weekCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.weekCardLine {
+  margin: var(--nds-space-4) 0 0;
+  font-size: var(--nds-font-size-sm);
+}
+
+/* Event and scenario forms (R11, R13). */
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-12);
+}
+
+.formTwo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-12);
+}
+
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.footerSplit {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-24);
+  }
+  .twoCol,
+  .later,
+  .formGrid,
+  .formTwo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toolbarSearch {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+}
