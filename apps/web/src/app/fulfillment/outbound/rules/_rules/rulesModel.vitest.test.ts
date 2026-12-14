@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  RULE_GONE_WORDS, DEFAULT_ROW_ID, actChips, condChips, doesWords, heatOf, waterfallRows, waterfallSub, copyBody, copyPlaceFailedNotice, countWords, deleteQuestion, errorWords, failedNotice,
+  RULE_GONE_WORDS, DEFAULT_ROW_ID, actChips, condChips, doesWords, heatOf, waterfallRows, waterfallSub, copyBody, copyPlaceFailedNotice, deleteQuestion, errorWords, failedNotice,
   matchedWords, moved, movedNotice, notMovedNotice, orderFailedNotice, parseRulesParams, priorityPatches, ruleRows, toggledNotice,
   withCopy, withRulesParams, type ShippingRule,
 } from './rulesModel'
@@ -78,10 +78,6 @@ describe('rows', () => {
     expect(matchedWords(RULES[2]!, NOW)).toEqual({ fired: '86 times', last: 'last Today 07:02' })
     expect(matchedWords(RULES[0]!, NOW).last).toBe('last Yesterday 19:56')
     expect(matchedWords({ triggerCount: 1, lastFiredAt: null }, NOW)).toEqual({ fired: '1 time', last: 'no match yet' })
-  })
-  it('count: n rules · n on', () => {
-    expect(countWords(RULES)).toBe('7 rules · 6 on')
-    expect(countWords([RULES[0]!])).toBe('1 rule · 1 on')
   })
 })
 

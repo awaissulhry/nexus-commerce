@@ -26,8 +26,8 @@ async function open(page: Page, query = '') {
   const response = await page.goto(`${PAGE}${query}`)
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'Carriers' }).first()).toBeVisible()
-  // The list has answered: Sendcloud's card has its status.
-  await expect(card(page, 'Sendcloud').locator('.nds-tag').first()).toHaveText(/Connected|Not connected|Check failed/)
+  // The list has answered: Sendcloud's card has its status (visual pass O31: a dot, its words for a screen reader).
+  await expect(card(page, 'Sendcloud').locator('.nds-vh').first()).toHaveText(/Connected|Not connected|Check failed/)
 }
 
 const card = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
@@ -43,22 +43,22 @@ const nextPost = (page: Page, path: RegExp) =>
   page.waitForRequest((r: Request) => r.method() === 'POST' && path.test(new URL(r.url()).pathname))
 
 test.describe('Carriers @outbound', () => {
-  test('the list as drawn: three connections, 8 of the 11 Sendcloud carriers until Show all 11', async ({ page }) => {
+  test('the list as drawn: three connections, all 11 Sendcloud carriers as chips with what each can do', async ({ page }) => {
     reseed()
     await open(page)
     await expect(page.getByRole('heading', { name: /^Connections/ })).toHaveText('Connections 3')
     for (const name of ['Sendcloud', 'Amazon Buy Shipping', 'Manual labels']) await expect(card(page, name)).toBeVisible()
-    await expect(card(page, 'Sendcloud').getByText('Connected', { exact: true })).toBeVisible()
+    // Visual pass (O31): the status is a dot with its word for a screen reader.
+    await expect(card(page, 'Sendcloud').locator('.nds-vh').first()).toHaveText(' · Connected')
     await expect(card(page, 'Manual labels').getByText('Always on', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Refresh carrier numbers' })).toBeVisible()
 
     const via = page.getByRole('heading', { name: /^Through Sendcloud/ })
-    await expect(via).toHaveText('Through Sendcloud 8 of 11')
-    await expect(page.getByText('Chronopost')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Show all 11' }).click()
-    await expect(via).toHaveText('Through Sendcloud 11')
-    await expect(page.getByText('Chronopost')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Show all 11' })).toHaveCount(0)
+    await expect(via).toHaveText(/^Through Sendcloud 11/)
+    const chips = page.getByRole('list', { name: 'Carriers through Sendcloud' }).getByRole('listitem')
+    await expect(chips).toHaveCount(11)
+    await expect(chips.filter({ hasText: 'Chronopost' })).toBeVisible()
+    await expect(chips.filter({ hasText: /^BRT/ })).toContainText('pickup')
   })
 
   test('a window opens by click, its tabs follow the address, Esc gives the focus back to the card', async ({ page }) => {
@@ -211,9 +211,10 @@ test.describe('Carriers @outbound', () => {
     reseed()
     await open(page, '?carrier=SENDCLOUD&tab=accounts')
     const dialog = carrierWindow(page, 'Sendcloud')
-    await expect(dialog.getByText(/^Each warehouse can print with its own Sendcloud account\./)).toBeVisible()
-    for (const name of ['Account', 'Mode', 'Used by', 'Last test', 'Action']) await expect(dialog.getByRole('columnheader', { name, exact: true })).toBeVisible()
-    const main = dialog.getByRole('row').filter({ hasText: 'Main account' })
+    // Visual pass (O31d): a warehouse → account map; the intro is the toolbar's InfoTip.
+    await expect(dialog.getByText('Warehouse → account', { exact: true })).toBeVisible()
+    for (const name of ['Warehouse', 'Account', 'Mode', 'Last test', 'Action']) await expect(dialog.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    const main = dialog.getByRole('row').filter({ hasText: 'Main account' }).filter({ hasText: 'IT-MAIN' }).first()
     await expect(main.getByText('Main', { exact: true })).toBeVisible()
     await expect(main.getByText(/IT-MAIN/)).toBeVisible()
 

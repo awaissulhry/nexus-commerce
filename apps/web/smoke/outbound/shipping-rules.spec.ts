@@ -78,12 +78,13 @@ test.describe('Shipping rules @outbound', () => {
 
   test('the list: first match wins, chips in the board words, paused hidden until asked, search', async ({ page }) => {
     await open(page)
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText('7 rules · 6 on')
+    // Visual pass (O30): the count moved to the waterfall's line.
+    await expect(page.getByText(/7 rules, 6 on · checked top to bottom/)).toBeVisible()
     expect(await rowNames(page)).toEqual(RULES.filter((r) => r.on).map((r) => r.name))
     await expect(row(page, 'Small parcels IT')).toContainText('Ships to IT')
     await expect(row(page, 'Small parcels IT')).toContainText('Total ≤ €100')
     await expect(row(page, 'Small parcels IT')).toContainText('GLS Business Parcel 0-2 kg')
-    await expect(row(page, 'Small parcels IT')).toContainText('86 times')
+    await expect(row(page, 'Small parcels IT').locator('[col-id="matched"]')).toContainText('86')
     await expect(row(page, 'Small parcels IT')).toContainText(/last Today \d\d:\d\d/)
     await expect(row(page, 'Helmets insured')).toContainText('Any of 4 SKUs')
     await expect(row(page, 'Helmets insured')).toContainText('Insure €450')
@@ -97,7 +98,7 @@ test.describe('Shipping rules @outbound', () => {
     await paused.click()
     await expect(paused).toHaveAttribute('aria-pressed', 'true')
     await expect(row(page, 'Heavy parcels (over 2 kg)')).toContainText('Weight ≥ 2000 g')
-    await expect(row(page, 'Heavy parcels (over 2 kg)')).toContainText('Never')
+    await expect(row(page, 'Heavy parcels (over 2 kg)').locator('[col-id="matched"]')).toContainText('never')
     await expect(row(page, 'Heavy parcels (over 2 kg)').getByRole('switch')).toHaveAttribute('aria-checked', 'false')
 
     await page.getByRole('searchbox', { name: 'Search rule names' }).fill('helmet')
@@ -110,7 +111,7 @@ test.describe('Shipping rules @outbound', () => {
     await open(page)
     await row(page, 'Helmets insured').getByRole('switch', { name: 'Helmets insured on' }).click()
     await expect(page.getByText('“Helmets insured” paused')).toBeVisible()
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText('7 rules · 5 on')
+    await expect(page.getByText(/7 rules, 5 on · checked top to bottom/)).toBeVisible()
     expect((await stored()).find((r) => r.name === 'Helmets insured')?.isActive).toBe(false)
   })
 

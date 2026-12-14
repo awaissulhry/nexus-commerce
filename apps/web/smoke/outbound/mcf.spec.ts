@@ -34,7 +34,8 @@ test.describe('MCF orders @outbound', () => {
     await open(page)
     await expect(tab(page, 'Active')).toHaveAttribute('aria-selected', 'true')
     await expect(count(page)).toHaveText('2 MCF orders')
-    await expect(page.getByText('Amazon is read every 15 minutes')).toBeVisible()
+    // Never read: the cron's step; once a row was read (a Sync on this stack), when and the next read (visual pass).
+    await expect(page.locator('.nds-gridcard .nds-toolbar')).toContainText(/Amazon is read every 15 minutes|Read from Amazon .+ · next read/)
     await expect(rowOf(page, '#4460')).toContainText('Processing')
     await expect(rowOf(page, '#4463')).toContainText('Planning')
 
@@ -50,6 +51,29 @@ test.describe('MCF orders @outbound', () => {
     await expect(rowOf(page, '13-11900-70415').getByRole('button', { name: 'Cancel…' })).toHaveCount(0)
     await page.keyboard.press('2')
     await expect(tab(page, 'Active')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('visual pass (O27): tab counts, the At Amazon bar filters by status, the row step line', async ({ page }) => {
+    await open(page)
+    await expect(tab(page, 'All')).toContainText('3')
+    await expect(tab(page, 'Active')).toContainText('2')
+    await expect(tab(page, 'Complete')).toContainText('1')
+    const bar = page.getByRole('group', { name: 'MCF orders at Amazon by status' })
+    await expect(bar).toContainText('3 MCF orders · 2 active')
+    await expect(rowOf(page, '#4460')).toContainText('Step 4 of 5')
+    // Planning sits in Active: the tab stays, the rows narrow.
+    await bar.getByRole('button', { name: /^Planning/ }).click()
+    await expect(page).toHaveURL(/[?&]status=PLANNING/)
+    await expect(count(page)).toHaveText('1 MCF order')
+    await expect(rowOf(page, '#4463')).toHaveCount(1)
+    // Complete is not in Active: the page goes to All.
+    await bar.getByRole('button', { name: /^Complete/ }).click()
+    await expect(page).toHaveURL(/[?&]tab=all/)
+    await expect(rowOf(page, '13-11900-70415')).toHaveCount(1)
+    await expect(count(page)).toHaveText('1 MCF order')
+    await bar.getByRole('button', { name: /^Complete/ }).click()
+    await expect(page).not.toHaveURL(/status=/)
+    await expect(count(page)).toHaveText('3 MCF orders')
   })
 
   test('Refresh reads the list again and says so', async ({ page }) => {
@@ -170,8 +194,9 @@ test.describe('MCF orders on a phone @outbound', () => {
     await expect(page.getByText('Amazon ships these from FBA stock')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0)
     const cards = page.getByRole('list', { name: 'MCF orders' })
-    await expect(cards.getByRole('listitem')).toHaveCount(2)
-    const card = cards.getByRole('listitem').filter({ hasText: '#4463' })
+    // The cards are the list's own items (each card's step line has its own hidden list of steps).
+    await expect(cards.locator(':scope > li')).toHaveCount(2)
+    const card = cards.locator(':scope > li').filter({ hasText: '#4463' })
     await expect(card).toContainText('Shopify · ')
     await expect(card).toContainText('No tracking yet')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

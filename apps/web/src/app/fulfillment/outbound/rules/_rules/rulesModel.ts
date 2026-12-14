@@ -210,11 +210,6 @@ export function waterfallSub(rules: readonly ShippingRule[]): string {
   return `Matched since created · ${n} ${n === 1 ? 'rule' : 'rules'}, ${n - pausedCount(rules)} on · checked top to bottom`
 }
 
-/** "7 rules · 6 on" */
-export function countWords(rules: readonly ShippingRule[]): string {
-  const n = rules.length
-  return `${n} ${n === 1 ? 'rule' : 'rules'} · ${n - pausedCount(rules)} on`
-}
 
 // ── Order: first match wins ──────────────────────────────────────────────────────────────────────────────────────────
 
