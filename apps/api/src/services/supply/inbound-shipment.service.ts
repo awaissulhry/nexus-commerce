@@ -18,7 +18,7 @@ import { publishInboundEvent } from '../inbound-events.service.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
 import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
-import { arrivalsRowFlags } from './inbound-arrivals-tiles.js'
+import { arrivalsRowFlags, dayStart } from './inbound-arrivals-tiles.js'
 import { InboundEditError } from './inbound-edit.js'
 
 /** A query number: the fallback when absent or not a number (as the fulfillment routes read them). */
@@ -28,7 +28,35 @@ function safeNum(v: unknown, fallback?: number): number | undefined {
   return Number.isFinite(n) ? n : fallback
 }
 
-/** Query of GET /api/fulfillment/inbound: deleted, type, status, search, delayed, page, pageSize, sortBy, sortDir. */
+/** A comma list from the query: trimmed, no empties. */
+const listOf = (v: unknown) => (v == null ? [] : String(v).split(',').map((x) => x.trim()).filter(Boolean))
+
+/**
+ * IB-3 (N11) — the ETA parts of the Arriving bar, as list filters. Days are Rome days (dayStart):
+ *   late  = ETA before today and not received yet (any stage before Received)
+ *   today = ETA today · week = the next 6 days after today · later = after that · none = no ETA.
+ */
+export const ETA_BUCKETS = ['late', 'today', 'week', 'later', 'none'] as const
+export type EtaBucket = (typeof ETA_BUCKETS)[number]
+export const NOT_RECEIVED_STATUSES = ['DRAFT', 'SUBMITTED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'PARTIALLY_RECEIVED'] as const
+
+export function etaBucketWhere(bucket: EtaBucket, now = new Date()): Prisma.InboundShipmentWhereInput {
+  const today = dayStart(now)
+  const tomorrow = dayStart(new Date(today.getTime() + 36 * 3_600_000))
+  const weekEnd = dayStart(new Date(today.getTime() + 7 * 86_400_000 + 12 * 3_600_000))
+  switch (bucket) {
+    case 'late': return { expectedAt: { lt: today }, status: { in: [...NOT_RECEIVED_STATUSES] } }
+    case 'today': return { expectedAt: { gte: today, lt: tomorrow } }
+    case 'week': return { expectedAt: { gte: tomorrow, lt: weekEnd } }
+    case 'later': return { expectedAt: { gte: weekEnd } }
+    case 'none': return { expectedAt: null }
+  }
+}
+
+/**
+ * Query of GET /api/fulfillment/inbound: deleted, type, status, search, delayed, page, pageSize, sortBy, sortDir.
+ * IB-3 (N11), each a comma list, all optional: warehouseId · supplierId (`own` = own manufacturing) · eta (ETA_BUCKETS).
+ */
 export async function listInboundShipments(q: Record<string, any>) {
   const where: any = {}
   // RB.1 — recycle-bin scope. Default = live-only.
@@ -68,6 +96,25 @@ export async function listInboundShipments(q: Record<string, any>) {
       where.status = { in: nonTerminal as any }
     }
   }
+
+  // IB-3 (N11) — warehouse, supplier and ETA filters. Each is its own AND part, so it never overwrites the ones above.
+  const and: Prisma.InboundShipmentWhereInput[] = []
+  const warehouses = listOf(q.warehouseId)
+  if (warehouses.length) and.push({ warehouseId: { in: warehouses } })
+  const suppliers = listOf(q.supplierId)
+  if (suppliers.length) {
+    const ids = suppliers.filter((x) => x !== 'own')
+    and.push({ OR: [
+      ...(ids.length ? [{ purchaseOrder: { supplierId: { in: ids } } }] : []),
+      ...(suppliers.includes('own') ? [{ type: 'MANUFACTURING' as const }] : []),
+    ] })
+  }
+  const etas = listOf(q.eta).filter((x): x is EtaBucket => (ETA_BUCKETS as readonly string[]).includes(x))
+  if (etas.length) {
+    const now = new Date()
+    and.push({ OR: etas.map((b) => etaBucketWhere(b, now)) })
+  }
+  if (and.length) where.AND = and
 
   // H.3: pagination + sort.
   const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
