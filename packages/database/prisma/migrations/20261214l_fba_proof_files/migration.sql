@@ -30,7 +30,7 @@ CREATE TABLE "FbaProofFile" (
     "uploadedBy" TEXT NOT NULL,
     "note" TEXT,
     "heldBy" TEXT,
-    "keepUntil" TIMESTAMP(3) NOT NULL DEFAULT (CURRENT_TIMESTAMP + '18 mons'::interval),
+    "keepUntil" TIMESTAMP(3) NOT NULL DEFAULT (CURRENT_TIMESTAMP + '1 year 6 mons'::interval),
     "deletedAt" TIMESTAMP(3),
     "deletedBy" TEXT,
     "deleteReason" TEXT,

@@ -13772,7 +13772,7 @@ model FbaProofFile {
   note         String?
   /// Set by a claim that needs this proof (FB-19): a held row is never deleted, by a person or by the retention cron.
   heldBy       String?
-  keepUntil    DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP + '18 mons'::interval)"))
+  keepUntil    DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP + '1 year 6 mons'::interval)"))
   deletedAt    DateTime?
   deletedBy    String?
   /// Why it went: a person's words, or RETENTION.
