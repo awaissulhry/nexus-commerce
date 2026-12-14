@@ -7,7 +7,7 @@ import { parseReceiveParams, receiveHref } from '../_lib/inboundParams'
 import {
   NO_ANSWER, NO_SPLIT, afterSaveWords, applyOverChoice, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked, lastReceiptValues,
   lineForCode, lineTags, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overChoices, overReceipt, overShipmentBody, partKeys,
-  qcLeader, receiveAnswer, receiveBody, saveHeld, saveLine, saveWords, scrapBody, shipmentTotals, splitChanged, splitForCount, splitSum,
+  qcLeader, receiveAnswer, receiveBody, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, shipmentTotals, splitChanged, splitForCount, splitSum,
   totalsWords, unitCostWords,
   type ReceiveLine, type ReceiveShipment,
 } from './receiveModel'
@@ -83,6 +83,15 @@ describe('the payload: running totals from the total the screen saw', () => {
       { itemId: 'L', quantityReceived: 12, expectedReceived: 10, qcStatus: 'PASS', idempotencyKey: 'f:L' },
       { itemId: 'X', quantityReceived: 8, expectedReceived: 6, qcStatus: 'PASS', idempotencyKey: 'f:X' },
     ])
+  })
+})
+
+describe('release on the phone (I26)', () => {
+  it('every held unit, from HELD, at the held count the screen saw, one key per tap', () => {
+    expect(releaseBody('rcv-7', { quantityHeld: 3 })).toEqual({ from: 'HELD', quantity: 3, expectedQuantity: 3, idempotencyKey: 'rcv-7:release' })
+    expect(releaseWords({ quantityHeld: 3 })).toBe('Release 3')
+    expect(releaseWords({ quantityHeld: 0 })).toBeNull()
+    expect(releaseWords({})).toBeNull()
   })
 })
 

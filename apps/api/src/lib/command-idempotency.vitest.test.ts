@@ -441,6 +441,7 @@ describe('durable API command idempotency', () => {
         'PUT /api/fba/case-packs/:productId',
         'PUT /api/fba/inbound/automation/level',
         'PUT /api/fba/inbound/settings',
+        'PUT /api/fba/inbound/settings/markets/:marketplace',
         'PUT /api/fulfillment/fnsku/templates/:id',
         'PUT /api/notifications/supply/snoozes/:productId',
         'PUT /api/settings/notifications/supply-alerts',

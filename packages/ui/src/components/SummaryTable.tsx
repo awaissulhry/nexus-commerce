@@ -3,10 +3,17 @@ import { summaryCellAlign, summaryTableClass, type SummaryTableAlign, type Summa
 
 export type { SummaryTableAlign, SummaryTableDensity } from './summaryTableModel'
 
+/** A SummaryTable row's tone: a totals row, or a row kept apart. */
+export type SummaryRowTone = 'total' | 'muted'
+
 export interface SummaryTableProps {
   label: string
   columns: readonly string[]
-  rows: ReadonlyArray<{ id: string; cells: readonly ReactNode[] }>
+  /**
+   * `tone` (ISR v2, board S03, 2026-12-14): `total` = a totals row (sunken ground, a rule above it); `muted` = a row kept
+   * apart (sunken ground, quieter ink: a read-only Amazon FBA or mirror row). Words in the cells still say why.
+   */
+  rows: ReadonlyArray<{ id: string; cells: readonly ReactNode[]; tone?: SummaryRowTone }>
   /**
    * `compact` (default, 24px rows) or `roomy` (2026-10-26): 44px rows, for a table whose rows carry buttons (Undo, Open).
    */
@@ -39,7 +46,7 @@ export function SummaryTable({ label, columns, rows, density, align, stackOnPhon
   return <table className={cls} aria-label={label}>
     {widths?.some(Boolean) && <colgroup>{columns.map((column, index) => <col key={`${index}:${column}`} style={widths[index] ? { width: widths[index] } : undefined} />)}</colgroup>}
     <thead><tr>{columns.map((column, index) => <th key={column} scope="col" data-align={alignOf(index)}>{column}</th>)}</tr></thead>
-    <tbody>{rows.map(row => <tr key={row.id}>{row.cells.map((cell, index) =>
+    <tbody>{rows.map(row => <tr key={row.id} data-tone={row.tone}>{row.cells.map((cell, index) =>
       <td key={index} data-align={alignOf(index)} data-label={stackOnPhone ? columns[index] : undefined}>{cell}</td>)}</tr>)}</tbody>
   </table>
 }
