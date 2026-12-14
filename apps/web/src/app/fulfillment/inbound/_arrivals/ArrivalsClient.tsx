@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Ban, Inbox, Plus, RefreshCw, RotateCcw, ScanLine, Search, Trash2, Truck } from 'lucide-react'
+import { ArchiveRestore, Ban, Inbox, Lock, Plus, RefreshCw, ScanLine, Search, Trash2, Truck } from 'lucide-react'
 import { Banner, EmptyState, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, SelectionLabel,
@@ -36,15 +36,18 @@ import {
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
+import { useInboundEvents } from '@/lib/sync/use-inbound-events'
+import { usePolledList } from '@/lib/sync/use-polled-list'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
-import { RefreshFailedBanner } from '../../_ui/AreaStates'
+import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
 import { BulkReceiveModal, CreateInboundModal, InboundDrawer } from '../InboundWorkspace'
@@ -56,12 +59,17 @@ import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { InboundFrame } from '../_shell/InboundShell'
 import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
 import { ArrivalsBars } from './ArrivalsBars'
+import { ArrivalsCards } from './ArrivalsCards'
 import { ARRIVALS_COLUMN_SPECS, ARRIVALS_DEFAULT_COLUMNS, arrivalsColumns, type ArrivalVerbs } from './arrivalsColumns'
 import {
   ARRIVALS_CSV_COLUMNS, ARRIVALS_SORT_OPTIONS, ETA_PART_WORDS, STATUS_WORDS, TYPE_WORDS, arrivalsKeyHints, arrivingSelected,
   clearArrivalsFilters, countWords, emptyWords, hasArrivalsFilters, kpisFrom, liveNoteWords, pressArriving, shipmentTitle,
   trashKeptWords, trashSplit, type ArrivalRow, type ArrivalsAnswer,
 } from './arrivalsModel'
+import {
+  NO_ACCESS, PHONE_CARDS, PURGE_WORD, binAnswerOf, filteredWords, isNoAccess, moreCardsWords, purgeBlock, purgeKeptWords, readErrorOf,
+  refusedSentence,
+} from './arrivalsExtras'
 import s from './arrivals.module.css'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -77,8 +85,7 @@ const BULK_STATUS_LATER = comingLater('no bulk status change on the server yet (
 const SCAN_PLACEHOLDER = 'Scan PO, reference, tracking or SKU'
 const SEARCH_PLACEHOLDER = 'Search ref, PO, SKU, tracking'
 const DENSITY_KEY = 'inbound.arrivals.density'
-/** useAreaLive gives no server words yet (NEED lane S): the read's own words until it does. */
-const NO_ANSWER = 'Nexus did not answer. Check the connection, then try again.'
+const PO_LIST = '/fulfillment/purchase-orders'
 const SUBTITLE = 'Deliveries we expect from suppliers and from our own manufacturing'
 
 const ROW_ID: NonNullable<NexusGridProps<ArrivalRow>['getRowId']> = (p) => p.data.id
@@ -86,8 +93,8 @@ const SELECTION = gridSelection<ArrivalRow>({ selectAll: 'currentPage' }) as Nex
 const LOADING_PARAMS = { rows: 6 }
 const REF_COLUMNS = ['shipment', 'flags', 'action']
 
-/** What a saved view keeps: the filters, never the page or an open shipment. */
-type ViewState = Pick<ArrivalsParams, 'stage' | 'statuses' | 'sort' | 'late' | 'trash' | 'q' | 'warehouse' | 'supplier' | 'eta' | 'type' | 'pageSize'>
+/** What a saved view keeps: the filters, never the page, an open shipment or the trash (board I07b). */
+type ViewState = Pick<ArrivalsParams, 'stage' | 'statuses' | 'sort' | 'late' | 'q' | 'warehouse' | 'supplier' | 'eta' | 'type' | 'pageSize'>
 
 /** The filters a landing address names: a saved view or the remembered state may apply only on a clean address. */
 const cleanLanding = (query: string) => serializeArrivalsParams(parseArrivalsParams(query)) === ''
@@ -134,7 +141,15 @@ function Arrivals() {
 
   // ── Reads: the list (live), the bars (kpis), the trash count, the filter lists ──
   const listUrl = `${LIST_PATH}?${arrivalsApiQuery(state)}`
-  const list = useAreaLive<ArrivalsAnswer>({ url: listUrl, stream: 'inbound', invalidationTypes: EVENTS })
+  // The list's own live read (the inbound stream + a 30 s poll + focus), as useAreaLive, with the server's words kept for
+  // the states (I08: "Nexus answered 503.", a 403 = no permission). NEED lane S: useAreaLive to expose its `error`.
+  const stream = useInboundEvents()
+  const poll = usePolledList<ArrivalsAnswer>({ url: listUrl, intervalMs: 30_000, invalidationTypes: EVENTS })
+  const list = {
+    data: poll.data, updatedAt: poll.lastFetchedAt, live: stream.connected, loading: poll.loading, refresh: poll.refetch,
+    refreshFailed: poll.error !== null && poll.data !== null, readFailed: poll.error !== null && poll.data === null,
+  }
+  const readError = readErrorOf(poll.error)
   // usePolledList keeps the last answer while a new address is read: rows of another filter are never shown as this one's.
   const [shownUrl, setShownUrl] = useState<string | null>(null)
   const listUrlRef = useRef(listUrl)
@@ -145,6 +160,8 @@ function Arrivals() {
   const total = answer?.total ?? null
   // Nothing of this address on screen and its read failed (an older answer of another filter does not count).
   const failed = list.readFailed || (list.refreshFailed && !answer)
+  const noAccess = failed && isNoAccess(readError)
+  const errorWords = readError?.words ?? 'Nexus did not answer.'
 
   const kpisLive = useAreaLive<unknown>({ url: KPIS_PATH, stream: 'none', invalidationTypes: EVENTS, intervalMs: 60_000 })
   const kpis = useMemo(() => (kpisLive.data ? kpisFrom(kpisLive.data) : null), [kpisLive.data])
@@ -162,7 +179,8 @@ function Arrivals() {
     return () => { live = false }
   }, [])
 
-  const refreshAll = useCallback(() => { list.refresh(); kpisLive.refresh(); trashLive.refresh() }, [list, kpisLive, trashLive])
+  const refreshList = poll.refetch
+  const refreshAll = useCallback(() => { refreshList(); kpisLive.refresh(); trashLive.refresh() }, [refreshList, kpisLive, trashLive])
   const refreshRef = useRef(refreshAll)
   refreshRef.current = refreshAll
 
@@ -189,12 +207,19 @@ function Arrivals() {
   const hostRef = useRef<HTMLDivElement>(null)
   const apiRef = useRef<GridApi<ArrivalRow> | null>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
-  const verbsRef = useRef<ArrivalVerbs>({ shipmentHref, open: openShipment, qcHref, trash: state.trash })
-  verbsRef.current = { shipmentHref, open: openShipment, qcHref, trash: state.trash }
+  const restoreRef = useRef<(row: ArrivalRow) => void>(() => {})
+  const purgeRef = useRef<(row: ArrivalRow) => void>(() => {})
+  const heldRef = useRef<string | null>(null)
+  const verbs = useMemo<ArrivalVerbs>(() => ({
+    shipmentHref, open: openShipment, qcHref, trash: state.trash,
+    restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current },
+  }), [shipmentHref, openShipment, qcHref, state.trash])
+  const verbsRef = useRef<ArrivalVerbs>(verbs)
+  verbsRef.current = verbs
   const done = state.stage === 'done'
   // All and Done show closed rows: Status carries the pill and its "Closed short −n" tag (boards I04, I05).
   const closedRows = done || state.stage === 'all'
-  const columnDefs = useMemo(() => arrivalsColumns(verbsRef, done, closedRows), [done, closedRows])
+  const columnDefs = useMemo(() => arrivalsColumns(verbsRef, done, closedRows, state.trash), [done, closedRows, state.trash])
   useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [query, state.trash, liveApi])
 
   const [density, setDensity] = useState<GridDensityName>('compact')
@@ -214,15 +239,15 @@ function Arrivals() {
     surface: 'inbound-arrivals',
     baseUrl: getBackendUrl(),
     getPageState: () => {
-      const { stage, statuses, sort, late, trash, q, warehouse, supplier, eta, type, pageSize } = stateRef.current
-      return { stage, statuses, sort, late, trash, q, warehouse, supplier, eta, type, pageSize }
+      const { stage, statuses, sort, late, q, warehouse, supplier, eta, type, pageSize } = stateRef.current
+      return { stage, statuses, sort, late, q, warehouse, supplier, eta, type, pageSize }
     },
     // A view's filters go back through the address parser (a bad value cannot get in). The default view and the
     // remembered state apply once, on a clean address only: a deep link always wins (kept from the old page).
     applyPageState: (view) => {
       if (restoring.current === 'again') return
       if (restoring.current === 'first' && !cleanLanding(landing.current)) return
-      setState((q) => parseArrivalsParams(serializeArrivalsParams({ ...q, ...view, page: 1, newInbound: false })))
+      setState((q) => parseArrivalsParams(serializeArrivalsParams({ ...q, ...view, trash: false, page: 1, newInbound: false })))
     },
   })
   const bindState = useRef(gridState.bind)
@@ -259,21 +284,42 @@ function Arrivals() {
     if (e.data) openShipment(e.data.id)
   }, [openShipment])
 
-  // ── Move to trash (I02) / Restore ──
+  // ── Move to trash (I02) / Restore / Delete permanently (I06) ──
   const [running, setRunning] = useState(false)
   const [trashAsk, setTrashAsk] = useState<ArrivalRow[] | null>(null)
+  const [purgeAsk, setPurgeAsk] = useState<ArrivalRow[] | null>(null)
+  const [purgeTyped, setPurgeTyped] = useState('')
+  // A write the server refused or partly kept (a 409, or shipments that received stock meanwhile): ONE banner (I08).
+  const [conflict, setConflict] = useState<string | null>(null)
   const held = !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : undefined
-  const flipBin = useCallback(async (verb: 'bulk-soft-delete' | 'bulk-restore', picked: ArrivalRow[]) => {
+  heldRef.current = held ?? null
+  const flipBin = useCallback(async (verb: 'bulk-soft-delete' | 'bulk-restore' | 'bulk-hard-delete', picked: ArrivalRow[]) => {
     if (picked.length === 0) return
     setRunning(true)
+    setConflict(null)
     try {
       const res = await fetch(`${getBackendUrl()}${LIST_PATH}/${verb}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: picked.map((r) => r.id) }),
       })
+      if (res.status === 409) { setConflict(await readAnswerWords(res)); return }
       if (!res.ok) { toast(await readAnswerWords(res), 'danger'); return }
-      const n = picked.length
-      toast(verb === 'bulk-restore' ? `${n} ${n === 1 ? 'shipment' : 'shipments'} restored.` : `${n} ${n === 1 ? 'shipment' : 'shipments'} moved to trash.`, 'success')
-      emitInvalidation({ type: 'inbound.updated', meta: { count: n } })
+      const answer = binAnswerOf(await res.json().catch(() => null))
+      const n = answer.changed
+      const things = (k: number) => `${k} ${k === 1 ? 'shipment' : 'shipments'}`
+      if (verb === 'bulk-soft-delete') {
+        const names = new Map(picked.map((r) => [r.id, shipmentTitle(r)]))
+        const sentence = refusedSentence(answer.refused, n, names)
+        if (sentence) setConflict(sentence)
+        else if (n > 0) toast(`${things(n)} moved to trash.`, 'success')
+      } else if (verb === 'bulk-restore') {
+        if (n > 0) toast(`${things(n)} restored.`, 'success')
+        if (n < picked.length) toast(`${things(picked.length - n)} had already left the trash.`, 'warning')
+      } else {
+        if (n > 0) toast(`${things(n)} deleted permanently.`, 'success')
+        const kept = purgeKeptWords(picked.length, answer)
+        if (kept) toast(kept, 'warning')
+      }
+      if (n > 0) emitInvalidation({ type: 'inbound.updated', meta: { count: n } })
       clearSelection()
       refreshRef.current()
     } catch (e) {
@@ -282,6 +328,8 @@ function Arrivals() {
       setRunning(false)
     }
   }, [toast, clearSelection])
+  restoreRef.current = (row) => { void flipBin('bulk-restore', [row]) }
+  purgeRef.current = (row) => { setPurgeTyped(''); setPurgeAsk([row]) }
 
   // ── Export ──
   const exportCsv = useCallback(() => {
@@ -308,7 +356,7 @@ function Arrivals() {
     api.setFocusedCell(index, cell?.column ?? 'shipment')
   }, [liveApi])
   const [receiveOpen, setReceiveOpen] = useState(false)
-  const dialogOpen = !!openId || state.newInbound || receiveOpen || !!trashAsk
+  const dialogOpen = !!openId || state.newInbound || receiveOpen || !!trashAsk || !!purgeAsk
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
@@ -318,6 +366,10 @@ function Arrivals() {
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !dialogOpen && !narrow, fromPage: true })
+  const names = useMemo(() => ({
+    warehouses: new Map((warehouses ?? []).map((w) => [w.id, w.code])),
+    suppliers: new Map((suppliers ?? []).map((x) => [x.id, x.name])),
+  }), [warehouses, suppliers])
   const keyHints = useMemo(() => arrivalsKeyHints(hints), [hints])
 
   // ── Filters ──
@@ -395,18 +447,24 @@ function Arrivals() {
   const onScanKey = (e: ReactKeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') { e.preventDefault(); void runScan() } }
 
   // ── Header ──
-  const liveWords = liveNoteWords(list.updatedAt, list.live)
+  const liveWords = failed && list.updatedAt == null ? 'Not read' : liveNoteWords(list.updatedAt, list.live)
   const refreshButton = (
-    <Button size="sm" variant="quiet" className="icon" touch={narrow} aria-label="Refresh" title="Refresh" onClick={refreshAll} heldReason={list.loading && !list.data ? 'Reading…' : undefined}>
+    <Button size="sm" variant="quiet" className={narrow ? `icon ${s.phoneIcon}` : 'icon'} touch={narrow} aria-label="Refresh" title="Refresh" onClick={refreshAll} heldReason={list.loading && !list.data ? 'Reading…' : undefined}>
       <RefreshCw size={narrow ? 18 : 14} aria-hidden />
     </Button>
   )
   const newInbound = () => setState((q) => ({ ...q, newInbound: true }))
+  // A phone (board I40, Addendum 1): three 44 px icons — Refresh, Scan (the scan receive), New inbound; the live note
+  // sits above the cards, beside Select.
   const headerActions = narrow ? (
     <>
       {refreshButton}
-      <Button size="sm" touch onClick={() => setReceiveOpen(true)}><ScanLine size={15} aria-hidden /> Receive</Button>
-      <Button size="sm" touch variant="primary" onClick={newInbound} heldReason={held}><Plus size={15} aria-hidden /> New inbound</Button>
+      <Button size="sm" variant="quiet" className={`icon ${s.phoneIcon}`} touch aria-label="Scan to receive" title="Scan to receive" onClick={() => setReceiveOpen(true)}>
+        <ScanLine size={18} aria-hidden />
+      </Button>
+      <Button size="sm" variant="quiet" className={`icon ${s.phoneIcon}`} touch aria-label="New inbound" title="New inbound" onClick={newInbound} heldReason={held}>
+        <Plus size={18} aria-hidden />
+      </Button>
     </>
   ) : (
     <>
@@ -435,16 +493,29 @@ function Arrivals() {
 
   // ── Toolbar ──
   const trashButton = (
-    <Button size="sm" variant="quiet" aria-pressed={state.trash} onClick={() => setState((q) => ({ ...q, trash: !q.trash, late: false, page: 1 }))}>
-      <Trash2 size={13} aria-hidden /> {state.trash ? 'Back to arrivals' : `Trash${trashCount !== null ? ` · ${trashCount}` : ''}`}
+    <Button
+      size="sm"
+      variant="quiet"
+      touch={narrow}
+      active={state.trash}
+      aria-pressed={state.trash}
+      title={state.trash ? 'Back to the arrivals' : 'Open the trash'}
+      onClick={() => setState((q) => ({ ...q, trash: !q.trash, late: false, page: 1 }))}
+    >
+      <Trash2 size={13} aria-hidden /> {`Trash${trashCount !== null ? ` · ${trashCount}` : ''}`}
     </Button>
   )
   const bulkActions = selected.length === 0 ? null : (
     <GridSelectionActions>
       {state.trash ? (
-        <Button size="sm" variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>
-          <RotateCcw size={13} aria-hidden /> <SelectionLabel>Restore {selected.length}</SelectionLabel>
-        </Button>
+        <>
+          <Button size="sm" variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>
+            <ArchiveRestore size={13} aria-hidden /> <SelectionLabel>Restore {selected.length}</SelectionLabel>
+          </Button>
+          <Button size="sm" variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={held}>
+            <Trash2 size={13} aria-hidden /> <SelectionLabel>Delete permanently…</SelectionLabel>
+          </Button>
+        </>
       ) : (
         <>
           <Button size="sm" variant="primary" heldReason={RECEIVE_DESK_LATER}><ScanLine size={13} aria-hidden /> <SelectionLabel>Receive {selected.length}</SelectionLabel></Button>
@@ -456,11 +527,22 @@ function Arrivals() {
       <Button size="sm" variant="link" onClick={clearSelection}>Clear</Button>
     </GridSelectionActions>
   )
-  const count = selected.length ? `${selected.length} ticked` : failed ? 'Not read' : total !== null ? countWords(total, state.trash) : 'Reading…'
+  const count = selected.length ? `${selected.length} ticked` : failed ? 'Not read' : total !== null ? countWords(total, false) : 'Reading…'
   const empty = emptyWords(state, filtered)
+  const emptyHint = filtered ? filteredWords(state, names) : empty.hint
   const noRowsParams = useMemo(() => (filtered
-    ? { title: empty.title, message: empty.hint, action: { label: 'Clear filters', onClick: clearAll } }
-    : { title: empty.title, message: empty.hint }), [filtered, empty.title, empty.hint, clearAll])
+    ? { title: empty.title, message: emptyHint, action: { label: 'Clear filters', onClick: clearAll } }
+    : { title: empty.title, message: emptyHint }), [filtered, empty.title, emptyHint, clearAll])
+  // Expected with nothing in it (board I08): the two ways a shipment gets here.
+  const emptyActions = state.stage === 'expected' && !state.trash && !state.late ? (
+    <span className={s.emptyActions}>
+      <Button size="sm" touch={narrow} onClick={newInbound} heldReason={held}><Plus size={13} aria-hidden /> New inbound</Button>
+      <Button size="sm" touch={narrow} variant="link" asChild><Link href={PO_LIST}>Open Purchase orders</Link></Button>
+    </span>
+  ) : undefined
+  const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title={NO_ACCESS.title} description={NO_ACCESS.hint} />
+  const readFailedState = <ReadError thing="the arrivals" error={errorWords} shown={false} onRetry={refreshAll} reading={list.loading} />
+  const emptyState = <EmptyState icon={state.trash ? <Trash2 size={20} aria-hidden /> : <Inbox size={20} aria-hidden />} title={empty.title} description={emptyHint} action={emptyActions} />
 
   const offset = (state.page - 1) * state.pageSize
   const footer = (
@@ -475,15 +557,73 @@ function Arrivals() {
   )
 
   const split = trashAsk ? trashSplit(trashAsk) : null
+  const purgeable = purgeAsk ? purgeAsk.filter((r) => !purgeBlock(r)) : []
+  const purgeKept = purgeAsk ? purgeAsk.filter((r) => !!purgeBlock(r)) : []
+
+  // ── A phone (I40 / I40b): the cards ──
+  const [allCards, setAllCards] = useState(false)
+  useEffect(() => { setAllCards(false) }, [listUrl])
+  const cardRows = allCards ? rows : rows.slice(0, PHONE_CARDS)
+  const moreCards = answer ? moreCardsWords(rows.length, cardRows.length) : null
+  const phoneBulk = (
+    <>
+      <span className={s.bulkCount}>{selected.length} ticked</span>
+      {state.trash ? (
+        <>
+          <Button touch variant="primary" onClick={() => void flipBin('bulk-restore', selected)} heldReason={held}>Restore {selected.length}</Button>
+          <Button touch variant="danger-outline" onClick={() => { setPurgeTyped(''); setPurgeAsk(selected) }} heldReason={held}>Delete permanently…</Button>
+        </>
+      ) : (
+        <>
+          <Button touch variant="primary" heldReason={RECEIVE_DESK_LATER}>Receive {selected.length}</Button>
+          <Button touch onClick={() => setTrashAsk(selected)} heldReason={held}>Move to trash…</Button>
+        </>
+      )}
+    </>
+  )
+  const cards = narrow ? (
+    <ArrivalsCards
+      key={state.trash ? 'trash' : 'arrivals'}
+      rows={failed ? [] : answer ? cardRows : null}
+      verbs={verbs}
+      count={failed ? 'Not read' : total !== null ? countWords(total, false) : undefined}
+      meta={(
+        <span className={s.phoneMeta}>
+          {!failed && <span className={s.live} role="status" aria-live="polite"><span className={s.liveDot} data-live={list.live ? 'true' : 'false'} aria-hidden />{liveWords}</span>}
+          {trashButton}
+        </span>
+      )}
+      search={(
+        <Input
+          ref={searchRef}
+          type="search"
+          fieldClassName={s.phoneSearch}
+          aria-label="Search reference, PO number, SKU or tracking number"
+          placeholder="Search ref, PO, SKU"
+          leadingIcon={<Search size={15} aria-hidden />}
+          value={searchDraft}
+          onChange={(e) => setSearchDraft(e.target.value)}
+        />
+      )}
+      tools={<FilterBar layout="inline" dimensions={dimensions} onClear={activeCount > 0 ? clearAll : undefined} activeCount={activeCount} />}
+      state={noAccess ? noAccessState : failed ? readFailedState : answer && rows.length === 0 ? emptyState : null}
+      selected={selectedIds}
+      onSelect={(ids) => setSelectedIds(ids)}
+      actions={phoneBulk}
+      more={moreCards ? { label: moreCards, onMore: () => setAllCards(true) } : null}
+      sort={state.sort}
+      onSort={(sort) => setState((q) => ({ ...q, sort, page: 1 }))}
+    />
+  ) : null
 
   return (
     <InboundFrame kind="sheet" title="Arrivals" subtitle={SUBTITLE} actions={headerActions}>
-      <div ref={hostRef} className={s.page}>
+      <div ref={hostRef} className={narrow ? `${s.page} ${s.phonePage}` : s.page}>
         <div className={s.above}>
-          <RefreshFailedBanner thing="the arrivals" error={list.refreshFailed && answer ? NO_ANSWER : null} at={list.updatedAt} onRetry={refreshAll} reading={list.loading} />
-          {narrow && <span className={s.live} role="status">{liveWords}</span>}
+          <RefreshFailedBanner thing="the arrivals" error={list.refreshFailed && answer ? errorWords : null} at={list.updatedAt} onRetry={refreshAll} reading={list.loading} />
+          <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refreshAll() }} reading={list.loading} />
           {/* The Arriving and Today bars: Expected, In transit and the Late filter (boards I01, I03, I07; not on I02, I04, I05). */}
-          {!state.trash && (state.late || state.stage === 'expected' || state.stage === 'in-transit') && (
+          {!state.trash && !noAccess && (state.late || state.stage === 'expected' || state.stage === 'in-transit') && (
             <ArrivalsBars
               kpis={kpis}
               failed={kpisLive.readFailed || (!!kpisLive.data && !kpis?.arriving)}
@@ -495,77 +635,127 @@ function Arrivals() {
           )}
         </div>
 
-        <GridCard
-          dock
-          toolbar={(
-            <GridToolbar
-              count={count}
-              right={(
-                <AreaToolbarEnd
-                  views={gridState}
-                  viewsHeldReason={checking ? CHECKING : canSaveViews ? null : SAVE_VIEWS}
-                  columns={ARRIVALS_COLUMN_SPECS}
-                  defaultVisible={ARRIVALS_DEFAULT_COLUMNS}
-                  visible={shown}
-                  onColumns={onColumns}
-                  density={density}
-                  onDensity={changeDensity}
-                  onExport={exportCsv}
-                  exportHeldReason={rows.length === 0 ? 'No shipments to export' : null}
+        {narrow ? (
+          <>
+            {cards}
+            {answer && total !== null && total > state.pageSize && footer}
+          </>
+        ) : noAccess ? (
+          <div className={s.stateBox}>{noAccessState}</div>
+        ) : (
+          <GridCard
+            dock
+            toolbar={(
+              <GridToolbar
+                count={count}
+                right={(
+                  <AreaToolbarEnd
+                    views={gridState}
+                    viewsHeldReason={checking ? CHECKING : canSaveViews ? null : SAVE_VIEWS}
+                    columns={ARRIVALS_COLUMN_SPECS}
+                    defaultVisible={ARRIVALS_DEFAULT_COLUMNS}
+                    visible={shown}
+                    onColumns={onColumns}
+                    density={density}
+                    onDensity={changeDensity}
+                    onExport={exportCsv}
+                    exportHeldReason={rows.length === 0 ? 'No shipments to export' : null}
+                  />
+                )}
+              >
+                {bulkActions ?? (
+                  <>
+                    <GridSearchSlot>
+                      <Input
+                        ref={searchRef}
+                        size="sm"
+                        type="search"
+                        aria-label="Search reference, PO number, SKU or tracking number"
+                        placeholder={SEARCH_PLACEHOLDER}
+                        leadingIcon={<Search size={13} aria-hidden />}
+                        value={searchDraft}
+                        onChange={(e) => setSearchDraft(e.target.value)}
+                      />
+                    </GridSearchSlot>
+                    <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount > 0 ? clearAll : undefined} activeCount={activeCount} />
+                    {trashButton}
+                  </>
+                )}
+              </GridToolbar>
+            )}
+            footer={footer}
+          >
+            {failed ? (
+              <div className={s.stateBox}>{readFailedState}</div>
+            ) : answer && rows.length === 0 && !filtered ? (
+              <div className={s.stateBox}>{emptyState}</div>
+            ) : (
+              <GridDensityProvider value={density}>
+                <NexusGrid<ArrivalRow>
+                  key={state.trash ? 'trash' : 'arrivals'}
+                  fill
+                  rows="media"
+                  rowData={rows}
+                  getRowId={ROW_ID}
+                  columnDefs={columnDefs}
+                  rowSelection={SELECTION}
+                  initialState={gridState.initialState}
+                  loading={!answer}
+                  loadingOverlayComponent={GridLoadingOverlay}
+                  loadingOverlayComponentParams={LOADING_PARAMS}
+                  noRowsOverlayComponent={GridNoRowsOverlay}
+                  noRowsOverlayComponentParams={noRowsParams}
+                  suppressCellFocus={false}
+                  onGridReady={onGridReady}
+                  onSelectionChanged={onSelectionChanged}
+                  onRowClicked={onRowClicked}
                 />
-              )}
-            >
-              {bulkActions ?? (
-                <>
-                  <GridSearchSlot>
-                    <Input
-                      ref={searchRef}
-                      size="sm"
-                      type="search"
-                      aria-label="Search reference, PO number, SKU or tracking number"
-                      placeholder={SEARCH_PLACEHOLDER}
-                      leadingIcon={<Search size={13} aria-hidden />}
-                      value={searchDraft}
-                      onChange={(e) => setSearchDraft(e.target.value)}
-                    />
-                  </GridSearchSlot>
-                  <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount > 0 ? clearAll : undefined} activeCount={activeCount} />
-                  {trashButton}
-                </>
-              )}
-            </GridToolbar>
-          )}
-          footer={failed ? undefined : footer}
-        >
-          {failed ? (
-            <ReadError thing="the arrivals" error={NO_ANSWER} shown={false} onRetry={refreshAll} reading={list.loading} />
-          ) : answer && rows.length === 0 && !filtered ? (
-            <EmptyState icon={<Inbox size={20} aria-hidden />} title={empty.title} description={empty.hint} />
-          ) : (
-            <GridDensityProvider value={density}>
-              <NexusGrid<ArrivalRow>
-                fill
-                rows="media"
-                rowData={rows}
-                getRowId={ROW_ID}
-                columnDefs={columnDefs}
-                rowSelection={SELECTION}
-                initialState={gridState.initialState}
-                loading={!answer}
-                loadingOverlayComponent={GridLoadingOverlay}
-                loadingOverlayComponentParams={LOADING_PARAMS}
-                noRowsOverlayComponent={GridNoRowsOverlay}
-                noRowsOverlayComponentParams={noRowsParams}
-                suppressCellFocus={false}
-                onGridReady={onGridReady}
-                onSelectionChanged={onSelectionChanged}
-                onRowClicked={onRowClicked}
-              />
-            </GridDensityProvider>
-          )}
-        </GridCard>
+              </GridDensityProvider>
+            )}
+          </GridCard>
+        )}
       </div>
 
+      {purgeAsk && (
+        <Modal
+          open
+          onClose={() => setPurgeAsk(null)}
+          size="md"
+          title={`Delete ${purgeAsk.length} ${purgeAsk.length === 1 ? 'shipment' : 'shipments'} permanently?`}
+          subtitle="This cannot be undone: the shipment, its lines and its files are gone. A purchase order stays as it is."
+          footer={(
+            <>
+              <Button size="sm" onClick={() => setPurgeAsk(null)}>Keep {purgeAsk.length === 1 ? 'it' : 'them'}</Button>
+              <Button
+                size="sm"
+                variant="danger"
+                heldReason={held ?? (purgeable.length === 0 ? 'None of them can be deleted' : purgeTyped.trim() !== PURGE_WORD ? `Type ${PURGE_WORD} to confirm` : undefined)}
+                onClick={() => { const picked = purgeable; setPurgeAsk(null); void flipBin('bulk-hard-delete', picked) }}
+              >
+                <Trash2 size={13} aria-hidden /> Delete {purgeable.length} permanently
+              </Button>
+            </>
+          )}
+        >
+          {purgeKept.length > 0 && (
+            <Banner tone="warning" title={`${purgeKept.length} of the ${purgeAsk.length} cannot be deleted`}>
+              {purgeKept.map((r) => purgeBlock(r)).join(' ')}
+            </Banner>
+          )}
+          {purgeable.length > 0 && (
+            <>
+              <p className={s.dialogText}>{purgeable.map(shipmentTitle).join(', ')} {purgeable.length === 1 ? 'is' : 'are'} deleted for good.</p>
+              <Input
+                autoFocus
+                aria-label={`Type ${PURGE_WORD} to confirm`}
+                placeholder={`Type ${PURGE_WORD}`}
+                value={purgeTyped}
+                onChange={(e) => setPurgeTyped(e.target.value)}
+              />
+            </>
+          )}
+        </Modal>
+      )}
       {trashAsk && split && (
         <Modal
           open
