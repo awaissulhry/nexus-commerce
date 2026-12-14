@@ -51,6 +51,7 @@ import RunsView from './views/RunsView'
 import SkusView from './views/SkusView'
 import { withViewParams, type FbaViewContext } from './views/viewContext'
 import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, writeOutcome, type Notice } from './fbaShipments'
+import { ReadError } from '../_ui/ReadError'
 import s from './fbaHome.module.css'
 
 const FBA_PATH = outboundHref('fbaShipments')
@@ -348,11 +349,8 @@ export default function FbaHomeClient() {
         {state.view === 'runs' && <RunsView ctx={{ ...viewCtx, phone }} />}
         {state.view === 'shipments' && (
           <>
-          {list?.error && list.plans.length > 0 && (
-            <Banner tone="warning" title={HOME_COPY.readFailed} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-              {list.error} The cards below are from the last read.
-            </Banner>
-          )}
+          {/* R-V1: cards already shown → they stay, one "Could not refresh …" banner. */}
+          {list?.error && list.plans.length > 0 && <ReadError thing="the FBA plans" error={list.error} shown onRetry={() => void load()} />}
           {list?.capped && <p className={s.muted}>{HOME_COPY.newest(READ_LIMIT)}</p>}
           <FbaBoard
             board={board}

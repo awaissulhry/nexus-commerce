@@ -13,7 +13,7 @@ import type { Tone } from '@/design-system/primitives'
 import { keepsKey } from '@/lib/command-key'
 
 import {
-  amazonWord, canPrintLabels, canShip, packedText, planName, shipmentTransportText, statusText,
+  amazonWord, canPrintLabels, canShip, packedText, planName, shipmentTransportText, statusText, timelineItems, type TimelineItem,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { crossLinkHref } from '../_lib/outboundLinks'
 import { dayWords, whenWords, type WhenOptions } from '../_lib/whenWords'
@@ -467,3 +467,29 @@ export function linesWithAdded(current: readonly FbaSendLine[], added: readonly 
 /** A plan's lines as the PATCH sends them back (cases and loose units as stored). */
 export const linesOfPlan = (plan: Pick<FbaPlanView, 'lines'>): FbaSendLine[] =>
   plan.lines.map((l) => ({ productId: l.productId, cases: l.cases ?? [], looseUnits: l.looseUnits }))
+
+/* ── Activity (the window's last section) ─────────────────────────────────────────────────────── */
+
+/**
+ * The plan's activity with real times (audit V: every event read "4 weeks ago", Shipped / At Amazon had none, Closed and
+ * Amazon's cancels were missing). The shared steps, then: Shipped at the first shipment's shippedAt, At Amazon at the
+ * first receipt, one line per shipment Amazon cancelled, and Closed. Each dated step carries its day and time in words.
+ */
+export function activityItems(plan: FbaPlanView, opts: WhenOptions = {}): TimelineItem[] {
+  const first = (xs: Array<string | null | undefined>) => xs.filter((x): x is string => !!x).sort()[0] ?? null
+  const shipped = first(plan.shipments.map((s) => s.shippedAt))
+  const received = first(plan.shipments.map((s) => s.receivingSince ?? null))
+  const items = timelineItems(plan).map((item) => {
+    const at = item.key === 'SHIPPED' && item.state === 'done' ? item.at ?? shipped : item.key === 'AT_AMAZON' && item.state === 'done' ? item.at ?? received : item.at
+    return { ...item, at, detail: [item.detail, at ? whenWords(at, opts) : null].filter(Boolean).join(' · ') || null }
+  })
+  for (const s of plan.shipments.filter(isAmazonCancelled)) {
+    items.push({ key: `cancelled-${s.id}`, label: `Amazon cancelled ${s.destinationFc || s.shipmentConfirmationId || 'a shipment'}`, state: 'cancelled', at: undefined,
+      detail: `${plural(s.units, 'unit')}${s.shipmentConfirmationId ? ` · ${s.shipmentConfirmationId}` : ''}` })
+  }
+  if (plan.status === 'CLOSED') {
+    const at = plan.receiving?.syncedAt ?? null
+    items.push({ key: 'CLOSED', label: plan.receiving?.closedShort ? 'Closed short' : 'Closed', state: 'done', at: at ?? undefined, detail: at ? whenWords(at, opts) : null })
+  }
+  return items
+}

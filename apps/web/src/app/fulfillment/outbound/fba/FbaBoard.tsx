@@ -20,7 +20,7 @@ import { AlertTriangle, ArrowRight, Check, ChevronRight, Copy, ExternalLink, Inf
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
-import { EmptyState, ProgressBar } from '@/design-system/components'
+import { ProgressBar } from '@/design-system/components'
 import { GridKeyHint } from '@/design-system/grid'
 import { FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill, Tag } from '@/design-system/primitives'
@@ -29,6 +29,7 @@ import {
   LANES, LANE_COPY, RECONCILE_HREF, allClear, boardCountLine, boardSummary, phoneLane, type Board, type BoardCard, type CardAction, type CardActionId, type Lane,
 } from './fbaBoardModel'
 import { BOARD_KEYS, HOME_COPY } from './fbaHome'
+import { ReadError } from '../_ui/ReadError'
 import s from './fbaHome.module.css'
 
 /** Amazon's Reconcile in Seller Central (external, read-only: Nexus files no case). */
@@ -135,7 +136,8 @@ export function FbaBoard(props: FbaBoardProps) {
         label={HOME_COPY.boardLabel}
         title={HOME_COPY.boardLabel}
         noun="plans"
-        summary={status === 'failed' ? <>{HOME_COPY.readFailed} · <Button size="sm" variant="link" inline onClick={onRetry}>Try again</Button></> : summary ? <><b>{summary.total.split(' ')[0]}</b> {summary.total.split(' ').slice(1).join(' ')}{summary.needs && <> · <span className="is-late">{summary.needs}</span></>}</> : undefined}
+        // One error per failed read (R-V1): the strip shows no second "could not be read".
+        summary={status === 'failed' ? undefined : summary ? <><b>{summary.total.split(' ')[0]}</b> {summary.total.split(' ').slice(1).join(' ')}{summary.needs && <> · <span className="is-late">{summary.needs}</span></>}</> : undefined}
         segments={segments}
         selected={phone ? shownLane : lane}
         onSelect={(id) => onLane(phone ? ((id ?? 'needs') as Lane) : (id as Lane | null))}
@@ -166,7 +168,8 @@ export function FbaBoard(props: FbaBoardProps) {
       )}
 
       {status === 'failed' && !board ? (
-        <EmptyState title={HOME_COPY.readFailed} description={`${error ?? ''} Nothing was changed.`} action={<Button size="sm" onClick={onRetry}>Try again</Button>} />
+        // R-V1: nothing shown yet → one EmptyState "Could not read …" with the server's words and one Try again.
+        <ReadError thing="the FBA plans" error={error || 'No answer from Nexus.'} shown={false} onRetry={onRetry} />
       ) : (
         <div className={s.lanes} data-one={shownLane ? '' : undefined}>
           {lanesShown.map((l) => (

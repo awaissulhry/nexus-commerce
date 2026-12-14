@@ -7,7 +7,7 @@ import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 import { OUTBOUND_NAV } from '../_shell/outbound-nav'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
-  NOTICES, R4, WRITES_OFF_WORDS, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
+  NOTICES, R4, WRITES_OFF_WORDS, activityItems, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
   linesWithAdded, overviewItems, planActions, planHead, planSections, productChoices, productSearchUrl, sectionFor, sendAsk, shipAsk, shipmentCards,
   skuRows, SKU_COLUMNS, statusPill, statusWord,
 } from './fbaShipments'
@@ -344,5 +344,24 @@ describe('a board card\'s action asked in the window (?do=) — audit V MUST: th
     expect(src).toContain('cardAskOnce(askTaken.current')
     // The old loop: an effect on the fresh `acts` object that set a new ask object on every render.
     expect(src).not.toMatch(/\[cardAsk, plan, acts/)
+  })
+})
+
+describe('Activity: real times, Closed and Amazon\'s cancels (audit V)', () => {
+  it('Shipped and At Amazon carry their times; a cancelled shipment and Closed are listed', () => {
+    const closed = plan({
+      status: 'CLOSED',
+      receiving: { sent: 48, received: 46, missing: 2, extra: 0, final: true, closedShort: true, syncedAt: '2026-11-29T10:00:00Z', lines: [] } as unknown as FbaPlanView['receiving'],
+      shipments: [
+        shipment({ shippedAt: '2026-11-22T09:00:00Z', receivingSince: '2026-11-25T08:00:00Z', amazonStatus: 'CLOSED' }),
+        shipment({ id: 's9', destinationFc: 'BLQ1', units: 12, status: 'CANCELLED', amazonStatus: 'CANCELLED' }),
+      ],
+    })
+    const items = activityItems(closed, UTC)
+    const by = Object.fromEntries(items.map((i) => [i.key, i]))
+    expect(by.SHIPPED.at).toBe('2026-11-22T09:00:00Z')
+    expect(by.SHIPPED.detail).toMatch(/22 Nov/)
+    expect(by['cancelled-s9']).toMatchObject({ label: 'Amazon cancelled BLQ1', state: 'cancelled' })
+    expect(by.CLOSED).toMatchObject({ label: 'Closed short', at: '2026-11-29T10:00:00Z' })
   })
 })

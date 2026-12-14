@@ -31,7 +31,7 @@ import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
 import {
   DRAWER_COPY, FBA_ROUTES, choiceHeld, choicePayload, commandSlot, fcOf, fillDown, isPartnered, offeredPlacements,
-  placementLines, placementTitle, planProductIds, readLabelsAnswer, readPlanAnswer, shippedPayload, timelineItems, timelineTone,
+  placementLines, placementTitle, planProductIds, readLabelsAnswer, readPlanAnswer, shippedPayload, timelineTone,
   trackingHeld, trackingRows, transportText, windowText, windowsByStart, withTransport, withWindow, type ChoicePicks, type TrackingDraft,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
@@ -39,7 +39,7 @@ import { useFbaDraftEditor } from './FbaDraftEditor'
 import { PlanNowPick, PlanNowRail, PlanNowReady, PlanNowReceiving, PlanNowWay } from './FbaPlanNow'
 import { cancelledWords, cheapestPicks, nowKind, optionCards, pickButtonLabel, windowLine } from './fbaPlanNowModel'
 import {
-  DELETE_ASK, NOTICES, PAGE_COPY, R4, READY_NOTE, SKU_COLUMNS, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
+  DELETE_ASK, NOTICES, PAGE_COPY, R4, READY_NOTE, SKU_COLUMNS, activityItems, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
   planActions, planHead, planSections, sectionFor, sectionId, sendAsk, shipAsk, shipmentCards, skuRows, writeOutcome, type CardAsk, type Notice,
   type PlanTab,
 } from './fbaShipments'
@@ -519,7 +519,7 @@ export function PlanShipments({ plan, heldReason, onShip, onLabels, labelsBusy, 
 }
 
 export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
-  const steps: TimelineStep[] = timelineItems(plan).map((item) => ({
+  const steps: TimelineStep[] = activityItems(plan, { timeZone: 'Europe/Rome' }).map((item) => ({
     key: item.key,
     label: item.label,
     tone: timelineTone(item.state),

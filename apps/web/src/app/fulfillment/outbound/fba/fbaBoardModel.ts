@@ -16,6 +16,7 @@ import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 import type { StageTone } from '@/design-system/charts/stage-bar'
 
 import { countdownText } from '@/design-system/components/countdownTicker'
+import { durationWords } from '../_lib/ageWords'
 import { moneyWords } from '../_lib/money'
 import { heldWords, isAmazonCancelled } from './fbaShipments'
 import { planName } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
@@ -114,10 +115,10 @@ export const phaseOf = (plan: FbaPlanView): number => fbaPhaseOf(plan)
 
 /** "1 min" · "18 h" · "2 d". */
 export function ageWords(ms: number): string {
+  // R-V2: the one Outbound age rule (`_lib/ageWords`): under 48 h in hours, from 48 h in whole days; never "0 min".
   const m = Math.max(0, ms)
   if (m < HOUR) return `${Math.max(1, Math.round(m / 60_000))} min`
-  if (m < 48 * HOUR) return `${Math.round(m / HOUR)} h`
-  return `${Math.floor(m / DAY)} d`
+  return durationWords(m / HOUR)
 }
 
 /** Time LEFT to a deadline, rounded up so it never promises less than there is: "21 h", "4 d" (the hold bar says the same). */
