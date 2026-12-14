@@ -13,7 +13,7 @@
  *   New      `?new=1` (S06a)
  *   Phone    cards with the next step, Select → Export ticked (S06P)
  *
- * The transfers are the W2-3 transfer orders (`GET /api/stock/transfer-orders`, newest 200). Every step sends the
+ * The transfers are the W2-3 transfer orders (the GET in transfersApi.ts, newest 200). Every step sends the
  * version it read and one Idempotency-Key per press; a refusal keeps its words (S06s) with its one fix.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -59,7 +59,7 @@ import {
   type TransfersAnswer, type WriteResult,
 } from './transferModel'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, TRANSFER_COLUMNS, TRANSFER_DEFAULT_COLDEF, type TransfersGridContext } from './transferColumns'
-import { create, findProducts, readTransfer, step, type StepVerb } from './transfersApi'
+import { CUTOVER_READ_URL, TRANSFERS_READ_URL, create, findProducts, readTransfer, step, type StepVerb } from './transfersApi'
 import { newRun } from '../_overview/bulkApi'
 import { CutoverDialog } from './CutoverDialog'
 import { CloseShortDialog, ReceiveDialog } from './ReceiveDialogs'
@@ -126,14 +126,14 @@ export function TransfersScreen() {
   const clearAll = useCallback(() => setState(clearedTransfers), [setState])
 
   // ── Reads ──
-  const live = useAreaLive<TransfersAnswer>({ url: canView ? `/api/stock/transfer-orders?limit=${READ_LIMIT}` : null, stream: 'none', invalidationTypes: INVALIDATE })
+  const live = useAreaLive<TransfersAnswer>({ url: canView ? TRANSFERS_READ_URL : null, stream: 'none', invalidationTypes: INVALIDATE })
   const locations = usePolledList<LocationsAnswer>({ url: canView ? '/api/stock/locations' : null, intervalMs: 120_000 })
   const warehouses: Warehouse[] = useMemo(
     () => (locations.data?.locations ?? []).filter((l) => l.type === 'WAREHOUSE' && l.isActive !== false).map((l) => ({ id: l.id, code: l.code, name: l.name })),
     [locations.data],
   )
   const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
-  const inboundLeft = usePolledList<CutoverAnswer>({ url: canView ? '/api/stock/transfer-orders/inbound-cutover' : null, intervalMs: 120_000, invalidationTypes: INVALIDATE })
+  const inboundLeft = usePolledList<CutoverAnswer>({ url: canView ? CUTOVER_READ_URL : null, intervalMs: 120_000, invalidationTypes: INVALIDATE })
   const reading = live.loading
   const refreshAll = useCallback(() => { live.refresh(); locations.refetch(); insights.refetch(); inboundLeft.refetch() }, [live, locations, insights, inboundLeft])
   const warehouseIds = useMemo(() => new Set(warehouses.map((w) => w.id)), [warehouses])

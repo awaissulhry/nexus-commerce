@@ -12,9 +12,13 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
-import { resultOf, type ApiTransfer, type PickProduct, type RefusalContext, type Verb, type WriteResult } from './transferModel'
+import { READ_LIMIT, resultOf, type ApiTransfer, type PickProduct, type RefusalContext, type Verb, type WriteResult } from './transferModel'
 
 const BASE = '/api/stock/transfer-orders'
+
+/** The reads the screen polls, kept here beside the sender so every transfer-orders address lives in one file. */
+export const TRANSFERS_READ_URL = `${BASE}?limit=${READ_LIMIT}`
+export const CUTOVER_READ_URL = `${BASE}/inbound-cutover`
 
 async function send(slot: string, method: 'POST' | 'PATCH', path: string, body: unknown, ctx: RefusalContext): Promise<WriteResult> {
   try {
