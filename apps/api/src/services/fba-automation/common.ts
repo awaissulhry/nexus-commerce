@@ -1,0 +1,143 @@
+/**
+ * FBA automation (visual pass B5b–d) — the words, shapes and small helpers the run, the proposals, the rules and the
+ * routes share. Spec: docs/fulfillment-redesign/outbound-v2/visual/notes/P3-backend.md PR5b–5d, P2-fba-spec.md §B.
+ * Tables (20261214c): FbaAutomationRule, FbaAutomationRun, FbaAutomationSkuSnapshot, FbaAutomationProposal; business
+ * numbers BrandSettings.fba* / fbaAuto*; business level AutomationSwitch 'fba-send' (catalog N18).
+ *
+ * Hard rules every file here keeps: the run never calls Amazon and never writes an FBA quantity; Approve only makes or
+ * adds to a DRAFT (draft.service.ts `addToDraftIn`), it never sends.
+ */
+import type { Prisma } from '@prisma/client'
+import type { CaseCount } from '@nexus/shared/stock-cases'
+import { FBA_EVENT_MAX_PRODUCTS } from '@nexus/shared/fba-send'
+import { workspaceIdForQuery } from '@nexus/database/workspace-context'
+import { publishEvent } from '../../lib/events/publish.js'
+
+export type Tx = Prisma.TransactionClient
+
+export const FBA_AUTO_LEVELS = ['OFF', 'OBSERVE', 'PROPOSE'] as const
+export type FbaAutoLevel = (typeof FBA_AUTO_LEVELS)[number]
+export const FBA_AUTO_SCOPES = ['BUSINESS', 'BRAND', 'SKU'] as const
+export type FbaAutoScope = (typeof FBA_AUTO_SCOPES)[number]
+export const FBA_AUTO_DECISIONS = ['PROPOSE', 'OBSERVE', 'OK', 'SKIP', 'IN_DRAFT', 'CAPPED', 'BELOW_MIN'] as const
+export type FbaAutoDecision = (typeof FBA_AUTO_DECISIONS)[number]
+export const FBA_PROPOSAL_STATUSES = ['PENDING', 'OBSERVED', 'APPROVED', 'SKIPPED', 'EXPIRED'] as const
+export type FbaProposalStatus = (typeof FBA_PROPOSAL_STATUSES)[number]
+export type FbaRunStatus = 'RUNNING' | 'DONE' | 'SKIPPED' | 'FAILED'
+
+/** The CronRun.jobName and the catalog's cron name (N18). */
+export const FBA_AUTOMATION_JOB = 'fba-automation'
+/** An undecided proposal expires after this many days (a rerun expires it sooner). */
+export const FBA_PROPOSAL_TTL_DAYS = 3
+/** Runs (and their snapshots) are kept this long; approved proposals outlive them. */
+export const FBA_RUN_KEEP_DAYS = 90
+export const DAY_MS = 24 * 60 * 60 * 1000
+
+const RANK: Record<FbaAutoLevel, number> = { OFF: 0, OBSERVE: 1, PROPOSE: 2 }
+export const isFbaAutoLevel = (v: unknown): v is FbaAutoLevel => typeof v === 'string' && (FBA_AUTO_LEVELS as readonly string[]).includes(v)
+/** The lowest of the levels: a rule never does more than its business, its server, or what was asked. */
+export function lowestLevel(...levels: FbaAutoLevel[]): FbaAutoLevel {
+  return levels.reduce((low, level) => (RANK[level] < RANK[low] ? level : low), 'PROPOSE' as FbaAutoLevel)
+}
+
+/** One line of a proposal (FbaAutomationProposal.lines). */
+export interface FbaProposalLine {
+  productId: string
+  sku: string
+  cases: CaseCount[]
+  looseUnits: number
+  units: number
+  /** The snapshot that explains it (FbaAutomationSkuSnapshot.id); null for a line carried from an earlier proposal. */
+  snapshotId: string | null
+  /** A person took this line out (Skip on one row); never added to the draft. */
+  skipped: boolean
+  skipReason?: string | null
+  /** What the run proposed, kept when a person edits the line. */
+  proposedUnits: number
+  editedBy?: string | null
+  editedAt?: string | null
+  editReason?: string | null
+  /** Set by Approve: added to the draft, or refused (the SKU was already in the open draft). */
+  inDraft?: boolean
+  refused?: string | null
+}
+
+export function linesOf(value: unknown): FbaProposalLine[] {
+  return Array.isArray(value) ? (value as FbaProposalLine[]) : []
+}
+
+export const activeLines = (lines: readonly FbaProposalLine[]) => lines.filter((line) => !line.skipped && line.units > 0)
+export const totalsOf = (lines: readonly FbaProposalLine[]) => {
+  const active = activeLines(lines)
+  return { units: active.reduce((n, line) => n + line.units, 0), skus: active.length }
+}
+
+/** An answer the routes map to a status: `{ ok: false, code, error }`. */
+export type FbaAutoErrorCode = 'NOT_FOUND' | 'REFUSED' | 'WRONG_STATE' | 'KILL_SWITCH' | 'FORBIDDEN' | 'CONFLICT' | 'ALREADY_IN_DRAFT'
+const HTTP: Record<FbaAutoErrorCode, number> = {
+  NOT_FOUND: 404, REFUSED: 400, WRONG_STATE: 409, KILL_SWITCH: 409, FORBIDDEN: 403, CONFLICT: 409, ALREADY_IN_DRAFT: 409,
+}
+export class FbaAutoError extends Error {
+  constructor(readonly code: FbaAutoErrorCode, message: string) {
+    super(message)
+    this.name = 'FbaAutoError'
+  }
+  get httpStatus(): number { return HTTP[this.code] }
+}
+
+/** Who acts: a person's e-mail (or id), or the cron. */
+export interface FbaAutoActor { actor: string; userId: string | null; isOwner?: boolean }
+
+/* ── Rome time ────────────────────────────────────────────────────────────────────────────────── */
+
+const romeParts = (now: Date) => {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00'
+  return { day: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
+}
+/** The Rome day of an instant, YYYY-MM-DD. */
+export const romeDay = (now: Date): string => romeParts(now).day
+/** The Rome wall-clock time of an instant, HH:MM (24 h). */
+export const romeTime = (now: Date): string => romeParts(now).time
+/** A YYYY-MM-DD day as the Date a `@db.Date` column stores. */
+export const dayDate = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
+export const addDays = (day: string, n: number): string => new Date(dayDate(day).getTime() + n * DAY_MS).toISOString().slice(0, 10)
+
+/** "HH:MM", 00:00–23:59. */
+export const isRunAt = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+
+/**
+ * The next time the daily run is due, as an instant: today's Rome `runAt` when it is still ahead, else tomorrow's.
+ * Works across summer time: it searches the UTC hour that shows `runAt` in Rome on that day.
+ */
+export function nextRunAt(now: Date, runAt: string): string {
+  const today = romeDay(now)
+  for (const day of [today, addDays(today, 1), addDays(today, 2)]) {
+    for (const offsetHours of [1, 2]) {
+      const [h, m] = runAt.split(':').map(Number)
+      const at = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), h - offsetHours, m))
+      if (romeDay(at) === day && romeTime(at) === runAt && at.getTime() > now.getTime()) return at.toISOString()
+    }
+  }
+  return new Date(now.getTime() + DAY_MS).toISOString()
+}
+
+/* ── events ───────────────────────────────────────────────────────────────────────────────────── */
+
+export async function publishRunFinished(tx: Tx, run: { runId: string; ruleId: string; status: 'DONE' | 'SKIPPED' | 'FAILED'; proposals: number; skipped: number }): Promise<void> {
+  await publishEvent(tx, 'fba.automation_run', run)
+}
+
+export async function publishProposalChanged(tx: Tx, p: { id: string; ruleId: string; status: FbaProposalStatus; planId: string | null; lines: readonly FbaProposalLine[] }): Promise<void> {
+  await publishEvent(tx, 'fba.proposal_changed', {
+    proposalId: p.id, ruleId: p.ruleId, status: p.status, planId: p.planId,
+    productIds: [...new Set(p.lines.map((line) => line.productId))].slice(0, FBA_EVENT_MAX_PRODUCTS),
+  })
+}
+
+/** One PENDING per rule + From + market: every writer of a proposal for that key waits for the others here. */
+export async function lockProposalKey(tx: Tx, ruleId: string, fromLocationId: string, market: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-fba-auto-proposal', workspaceIdForQuery(), ruleId, fromLocationId, market])}, 0))`
+}

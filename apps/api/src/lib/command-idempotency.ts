@@ -94,6 +94,13 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
   '/api/fba/inbound/plans/:id/retry': 'fba-plan-retry',
   '/api/fba/inbound/shipments/:id/shipped': 'fba-shipment-shipped',
+  // Visual pass B5c — FBA automation: one new rule per Save, one Run now, one Approve (one change of the draft), one Skip
+  // and one Undo per press, even when the answer is lost. The Test (…/test) saves nothing and carries no key.
+  '/api/fba/inbound/automation/rules': 'fba-auto-rule-create',
+  '/api/fba/inbound/automation/rules/:id/run': 'fba-auto-run-now',
+  '/api/fba/inbound/automation/proposals/:id/approve': 'fba-auto-approve',
+  '/api/fba/inbound/automation/proposals/:id/skip': 'fba-auto-skip',
+  '/api/fba/inbound/automation/proposals/:id/undo': 'fba-auto-undo',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
@@ -257,6 +264,9 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   // after a lost answer replays it (a second Delete never answers 404, a second Set default never flips twice).
   'PUT /api/fulfillment/fnsku/templates/:id': 'fnsku-template-update',
   'DELETE /api/fulfillment/fnsku/templates/:id': 'fnsku-template-delete',
+  // Visual pass B5c — one level move and one settings save per press (a resend replays, never moves the switch twice).
+  'PUT /api/fba/inbound/automation/level': 'fba-auto-level',
+  'PUT /api/fba/inbound/settings': 'fba-settings-save',
 }
 
 /**

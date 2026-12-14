@@ -273,6 +273,8 @@ describe('subject derivation', () => {
       'inbound.cancelled': { shipmentId: 's1' },
       'fba.plan_changed': { planId: 'pl1', status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', productIds: ['p1', 'p2'] },
       'fba.removal_changed': { removalId: 'r1', status: 'DRAFT', productIds: ['p1'] },
+      'fba.automation_run': { runId: 'run1', ruleId: 'ru1', status: 'DONE', proposals: 1, skipped: 0 },
+      'fba.proposal_changed': { proposalId: 'pr1', ruleId: 'ru1', status: 'PENDING', planId: null, productIds: ['p1'] },
       'fba.removal_shipment': { removalId: 'r1', removalShipmentId: 'rs1' },
       'shipment.created': { shipmentId: 's1' },
       'shipment.updated': { shipmentId: 's1' },
@@ -457,5 +459,25 @@ describe('sheet publish, build shape v2 — a waiting Action or Status value cha
     expect(() => parseEventPayload('listing.publish_action_changed', { ...set, value: 'paused' })).toThrow()
     expect(() => parseEventPayload('listing.publish_action_changed', { ...set, listingIds: [] })).toThrow()
     expect(() => parseEventPayload('listing.publish_action_changed', { ...set, setBy: 'u1' })).toThrow()
+  })
+})
+
+describe('fba.automation_run / fba.proposal_changed (visual pass B5d)', () => {
+  it('a run carries its rule, status and counts, partitioned by run', () => {
+    const run = parseEventPayload('fba.automation_run', { runId: 'r1', ruleId: 'ru1', status: 'DONE', proposals: 2, skipped: 1 })
+    expect(deriveSubject('fba.automation_run', run)).toBe('r1')
+    expect(getEventDefinition('fba.automation_run').context).toBe('fulfillment')
+    expect(() => parseEventPayload('fba.automation_run', { ...run, status: 'RUNNING' })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('fba.automation_run', { ...run, proposals: -1 })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('fba.automation_run', { ...run, extra: 1 })).toThrow(/Invalid payload/)
+  })
+
+  it('a proposal carries its status, the draft and up to 200 SKUs, partitioned by proposal', () => {
+    const valid = { proposalId: 'pr1', ruleId: 'ru1', status: 'APPROVED', planId: 'pl1', productIds: ['p1'] }
+    expect(deriveSubject('fba.proposal_changed', parseEventPayload('fba.proposal_changed', valid))).toBe('pr1')
+    expect(parseEventPayload('fba.proposal_changed', { ...valid, status: 'PENDING', planId: null }).planId).toBeNull()
+    expect(() => parseEventPayload('fba.proposal_changed', { ...valid, status: 'SENT' })).toThrow(/Invalid payload/)
+    const many = Array.from({ length: 201 }, (_, i) => `p${i}`)
+    expect(() => parseEventPayload('fba.proposal_changed', { ...valid, productIds: many })).toThrow(/Invalid payload/)
   })
 })

@@ -60,7 +60,7 @@ async function resolveTarget(fromCode: unknown, marketCode: unknown): Promise<Ta
 }
 
 /** One open draft per business + From + To: two "add to draft" at once wait for each other here. */
-async function lockDraftKey(tx: Tx, locationId: string, marketplaceId: string): Promise<void> {
+export async function lockDraftKey(tx: Tx, locationId: string, marketplaceId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['nexus-fba-draft', workspaceIdForQuery(), locationId, marketplaceId])}, 0))`
 }
 
@@ -170,12 +170,16 @@ async function saveOwners(tx: Tx, owners: FbaSendOwners | null, productIds: read
 
 /* ── add to draft ─────────────────────────────────────────────────────────────────────────────── */
 
-/**
- * "Add to draft" (the Matrix dialog, Claude's tool): these lines go into the ONE open draft for this From + To, made
- * when none. A SKU already in it takes the new numbers; a line with 0 units takes the SKU out; `lines: []` only makes or
- * finds the draft (the page's "New draft"). No Amazon call, no hold. → the draft's planId.
- */
-export async function addToDraft(req: FbaDraftAddRequest, who: FbaActor, source: FbaPlanSource): Promise<FbaCreateAnswer> {
+/** An "add to draft" checked for shape (where it goes, its lines, day, box, owners), before any lock is taken. */
+export interface PreparedAdd {
+  target: Target
+  lines: FbaSendLine[]
+  readyToShipOn: string | null
+  mixedBox: FbaMixedBox | null
+  owners: FbaSendOwners | null
+}
+
+export async function prepareAdd(req: FbaDraftAddRequest, source: FbaPlanSource): Promise<PreparedAdd> {
   if (!isFbaPlanSource(source)) throw refused('Unknown plan source')
   if (!req || typeof req !== 'object') throw refused('Send the draft: from, market and lines')
   const target = await resolveTarget(req.from, req.market)
@@ -183,36 +187,60 @@ export async function addToDraft(req: FbaDraftAddRequest, who: FbaActor, source:
   const readyToShipOn = req.readyToShipOn == null ? null : parseDay(req.readyToShipOn)
   const mixedBox: FbaMixedBox | null = req.mixedBox == null ? null : parseMixedBox(req.mixedBox)
   const owners = req.owners == null ? null : parseOwners(req.owners)
+  return { target, lines, readyToShipOn, mixedBox, owners }
+}
 
-  const outcome = await prisma.$transaction(async (tx) => {
-    await lockDraftKey(tx, target.location.id, target.market.marketplaceId)
-    let planId = await openDraftOf(tx, target.location.id, target.market.marketplaceId)
-    const set: Prisma.FbaInboundPlanV2UpdateInput = { updatedAt: new Date() }
-    if (readyToShipOn) set.readyToShipOn = new Date(`${readyToShipOn}T00:00:00.000Z`)
-    if (mixedBox) set.mixedBox = mixedBox as unknown as Prisma.InputJsonValue
-    if (!planId) {
-      planId = (await tx.fbaInboundPlanV2.create({
-        data: {
-          status: 'DRAFT', currentStep: 'CREATE', source, createdBy: who.actor, name: draftName(target),
-          channelConnectionId: target.market.accountId, marketplaceId: target.market.marketplaceId, sourceLocationId: target.location.id,
-          steps: [] as unknown as Prisma.InputJsonValue,
-          ...(readyToShipOn ? { readyToShipOn: new Date(`${readyToShipOn}T00:00:00.000Z`) } : {}),
-          ...(mixedBox ? { mixedBox: mixedBox as unknown as Prisma.InputJsonValue } : {}),
-        },
-        select: { id: true },
-      })).id
-    } else {
-      await tx.fbaInboundPlanV2.update({ where: { id: planId }, data: set })
-    }
-    for (const line of lines) {
-      if (lineUnits(line) > 0) await putLine(tx, planId, line)
-      else await tx.fbaInboundPlanLine.deleteMany({ where: { planRowId: planId, productId: line.productId } })
-    }
-    await checkSkuCount(tx, planId)
-    const changed = await saveOwners(tx, owners, lines.filter((line) => lineUnits(line) > 0).map((line) => line.productId), who)
-    await publishPlanChanged(tx, planId, 'DRAFT', null, lines.map((line) => line.productId))
-    return { planId, owners: changed }
-  }, TX_OPTIONS)
+/** The body of "add to draft" inside the caller's transaction: lock From + To, find or make the open draft, put the lines. */
+async function addPreparedIn(tx: Tx, prepared: PreparedAdd, who: FbaActor, source: FbaPlanSource): Promise<{ planId: string; owners: OwnersChanged }> {
+  const { target, lines, readyToShipOn, mixedBox, owners } = prepared
+  await lockDraftKey(tx, target.location.id, target.market.marketplaceId)
+  let planId = await openDraftOf(tx, target.location.id, target.market.marketplaceId)
+  const set: Prisma.FbaInboundPlanV2UpdateInput = { updatedAt: new Date() }
+  if (readyToShipOn) set.readyToShipOn = new Date(`${readyToShipOn}T00:00:00.000Z`)
+  if (mixedBox) set.mixedBox = mixedBox as unknown as Prisma.InputJsonValue
+  if (!planId) {
+    planId = (await tx.fbaInboundPlanV2.create({
+      data: {
+        status: 'DRAFT', currentStep: 'CREATE', source, createdBy: who.actor, name: draftName(target),
+        channelConnectionId: target.market.accountId, marketplaceId: target.market.marketplaceId, sourceLocationId: target.location.id,
+        steps: [] as unknown as Prisma.InputJsonValue,
+        ...(readyToShipOn ? { readyToShipOn: new Date(`${readyToShipOn}T00:00:00.000Z`) } : {}),
+        ...(mixedBox ? { mixedBox: mixedBox as unknown as Prisma.InputJsonValue } : {}),
+      },
+      select: { id: true },
+    })).id
+  } else {
+    await tx.fbaInboundPlanV2.update({ where: { id: planId }, data: set })
+  }
+  for (const line of lines) {
+    if (lineUnits(line) > 0) await putLine(tx, planId, line)
+    else await tx.fbaInboundPlanLine.deleteMany({ where: { planRowId: planId, productId: line.productId } })
+  }
+  await checkSkuCount(tx, planId)
+  const changed = await saveOwners(tx, owners, lines.filter((line) => lineUnits(line) > 0).map((line) => line.productId), who)
+  await publishPlanChanged(tx, planId, 'DRAFT', null, lines.map((line) => line.productId))
+  return { planId, owners: changed }
+}
+
+/**
+ * "Add to draft" inside a transaction the caller holds (the FBA automation's Approve: the proposal and the draft change
+ * together). Check the request first with `prepareAdd` (it reads, so outside the transaction); then this takes the same
+ * lock, makes or finds the open draft, puts the lines and publishes the same event as `addToDraft`. The caller writes the
+ * owners' audit (`auditOwners`) after commit.
+ */
+export async function addToDraftIn(tx: Tx, prepared: PreparedAdd, who: FbaActor, source: FbaPlanSource): Promise<{ planId: string; owners: OwnersChanged }> {
+  if (!isFbaPlanSource(source)) throw refused('Unknown plan source')
+  return addPreparedIn(tx, prepared, who, source)
+}
+
+/**
+ * "Add to draft" (the Matrix dialog, Claude's tool): these lines go into the ONE open draft for this From + To, made
+ * when none. A SKU already in it takes the new numbers; a line with 0 units takes the SKU out; `lines: []` only makes or
+ * finds the draft (the page's "New draft"). No Amazon call, no hold. → the draft's planId.
+ */
+export async function addToDraft(req: FbaDraftAddRequest, who: FbaActor, source: FbaPlanSource): Promise<FbaCreateAnswer> {
+  const prepared = await prepareAdd(req, source)
+  const outcome = await prisma.$transaction((tx) => addPreparedIn(tx, prepared, who, source), TX_OPTIONS)
   await auditOwners(outcome.owners, who, outcome.planId)
   return { planId: outcome.planId }
 }
