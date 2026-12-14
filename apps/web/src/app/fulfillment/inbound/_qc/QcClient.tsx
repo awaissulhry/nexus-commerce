@@ -347,8 +347,9 @@ function Qc() {
         title="€ at stake by supplier"
         summary="unit cost × units waiting"
         status={queue.data ? 'ready' : queue.readFailed ? 'failed' : 'loading'}
-        segments={supplierParts(rows, bucket).map((x) => ({ id: x.id, label: `${x.label} ${x.money}`, value: x.value, tone: x.tone }))}
-        noun="cents"
+        segments={supplierParts(rows, bucket).map((x) => ({ id: x.id, label: x.label, value: x.value, tone: x.tone }))}
+        format={(cents) => euro(cents)}
+        noun="euros"
         labels={{ empty: 'Nothing priced waits' }}
         phone={narrow ? 'scroll' : undefined}
       />
@@ -476,7 +477,7 @@ function Qc() {
 
   const headerActions = (
     <>
-      <LiveNote updatedAt={queue.updatedAt} live={queue.live} failed={queue.refreshFailed} reading={queue.loading} onRefresh={refreshAll} touch={narrow} />
+      {!narrow && <LiveNote updatedAt={queue.updatedAt} live={queue.live} failed={queue.refreshFailed} reading={queue.loading} onRefresh={refreshAll} />}
       {narrow && <Button size="sm" variant="quiet" className="icon" touch aria-label="Refresh" title="Refresh" onClick={refreshAll}><RefreshCw size={18} aria-hidden /></Button>}
     </>
   )

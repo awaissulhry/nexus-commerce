@@ -235,16 +235,16 @@ export const DECIDED_DEFAULT_COLUMNS: readonly string[] = DECIDED_COLUMN_SPECS.m
 
 export function decidedColumns(verbs: RefObject<QcVerbs>): ColDef<DecidedItem>[] {
   const cols: ColDef<DecidedItem>[] = [
-    { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.line.sku ?? '', cellRenderer: DecidedProduct, minWidth: 200, width: 220, flex: 1, lockPosition: 'left' },
+    { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.line.sku ?? '', cellRenderer: DecidedProduct, minWidth: 230, width: 250, flex: 1.2, lockPosition: 'left' },
     { colId: 'shipment', headerName: 'Shipment · PO', valueGetter: (p) => p.data?.shipment.reference ?? '', cellRenderer: bound(DecidedShipment, verbs, 'QcDecidedShipment'), minWidth: 150, width: 160 },
-    { colId: 'decision', headerName: 'Decision', valueGetter: (p) => p.data?.action ?? '', cellRenderer: DecisionCell, minWidth: 110, width: 110 },
+    { colId: 'decision', headerName: 'Decision', valueGetter: (p) => p.data?.action ?? '', cellRenderer: DecisionCell, minWidth: 104, width: 104 },
     { colId: 'units', headerName: 'Units', valueGetter: (p) => p.data?.quantity ?? 0, minWidth: 70, width: 70, type: 'rightAligned' },
-    { colId: 'from', headerName: 'From', valueGetter: (p) => (p.data ? fromWords(p.data) : ''), minWidth: 120, width: 130 },
-    { colId: 'reason', headerName: 'Reason', valueGetter: (p) => p.data?.reason ?? '—', minWidth: 180, width: 210, flex: 1, tooltipValueGetter: (p) => p.data?.reason ?? null },
-    { colId: 'who', headerName: 'Who', valueGetter: (p) => p.data?.decidedBy?.name ?? '—', minWidth: 80, width: 90 },
+    { colId: 'from', headerName: 'From', valueGetter: (p) => (p.data ? fromWords(p.data) : ''), minWidth: 150, width: 150 },
+    { colId: 'reason', headerName: 'Reason', valueGetter: (p) => p.data?.reason ?? '—', minWidth: 170, width: 200, flex: 1, tooltipValueGetter: (p) => p.data?.reason ?? null },
+    { colId: 'who', headerName: 'Who', valueGetter: (p) => p.data?.decidedBy?.name ?? '—', minWidth: 80, width: 84 },
     { colId: 'when', headerName: 'When', valueGetter: (p) => p.data?.decidedAt ?? '', cellRenderer: bound(WhenCell, verbs, 'QcWhenCell'), minWidth: 110, width: 120 },
     { colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.action ?? '', cellRenderer: bound(StockCell, verbs, 'QcStockCell'), minWidth: 140, width: 150 },
-    { colId: 'problem', headerName: 'Problem', valueGetter: (p) => p.data?.action ?? '', cellRenderer: bound(ProblemCell, verbs, 'QcProblemCell'), minWidth: 120, width: 130 },
+    { colId: 'problem', headerName: 'Problem', valueGetter: (p) => p.data?.action ?? '', cellRenderer: bound(ProblemCell, verbs, 'QcProblemCell'), minWidth: 150, width: 150 },
   ]
   return cols.map((c) => ({ ...c, sortable: false, suppressHeaderMenuButton: true }))
 }

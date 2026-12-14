@@ -59,12 +59,21 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
 
   // "Load the new numbers": the rows come back with new counts → plan again from them.
   const rowsSig = rows.map((r) => `${r.id}:${r.held}:${r.failed}`).join('|')
+  // The read may have landed already (the live stream): then the counts differ from the plan and it plans at once.
+  const reloadFrom = useRef('')
   useEffect(() => {
     if (!reloading) return
+    const stale = plan.some((l) => { const r = rows.find((x) => x.id === l.row.id); return !r || unitsIn(r, bucket) !== l.seen })
+    if (!stale && rowsSig === reloadFrom.current) return
     setPlan(planOf(rows, bucket))
     setStopped({})
     setReloading(false)
-  }, [rowsSig]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rowsSig, reloading]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!reloading) return
+    const t = window.setTimeout(() => setReloading(false), 8000)
+    return () => window.clearTimeout(t)
+  }, [reloading])
 
   const switchBucket = (b: string) => { const next = b as QcBucket; setBucket(next); setPlan(planOf(rows, next)); setStopped({}) }
   const setTake = (id: string, v: string | number) => setPlan((p) => p.map((l) => (l.row.id === id ? { ...l, take: clampTake(v, l.seen) } : l)))
@@ -148,9 +157,9 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
           <Banner
             tone={lostOnly ? 'warning' : 'danger'}
             title={`${stoppedLines.length} ${stoppedLines.length === 1 ? 'line' : 'lines'} stopped; the others went through`}
-            action={lostOnly ? undefined : <Button size="sm" onClick={() => { setReloading(true); onReload() }} heldReason={reloading ? 'Reading…' : null}>Load the new numbers</Button>}
+            action={lostOnly ? undefined : <Button size="sm" onClick={() => { reloadFrom.current = rowsSig; setReloading(true); onReload() }} heldReason={reloading ? 'Reading…' : null}>Load the new numbers</Button>}
           >
-            {stoppedLines.join(' ')}
+            {lostOnly ? stoppedLines.join(' ') : 'Nothing moved on the stopped lines: each says why under its count.'}
           </Banner>
         )}
         {kind === 'scrap' && (

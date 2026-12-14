@@ -76,7 +76,7 @@
 
 /* A phone (I29OnHoldPhone) */
 .cards { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: 0 var(--nds-space-12); }
-.card { display: flex; flex-direction: column; gap: 6px; }
+.card { display: flex; flex-direction: column; gap: 6px; padding: var(--nds-space-12); }
 .cardHead { font-weight: 600; font-size: var(--nds-font-size-sm); color: var(--nds-warning-text); }
 .cardHead[data-tone='bad'] { color: var(--nds-danger-text); }
 .cardMain { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
