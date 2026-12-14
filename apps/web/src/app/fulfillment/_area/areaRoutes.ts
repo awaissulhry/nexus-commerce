@@ -40,6 +40,13 @@ export interface AreaRoute<Id extends string = string, Group extends string = st
   live: boolean
   /** "Later" on the board's menu row (a page that holds what Nexus cannot do yet). */
   badge?: 'later'
+  /** A smaller line under the menu row's label (Stock board S00: "Read only", "Stockouts · slow movers · write-off"). */
+  description?: string
+  /**
+   * The row is a tab of the area's phone bottom bar (Stock board S00P: Stock · Transfers · Counts · Lots · More), with
+   * this word under its icon. At most 4 rows; More opens the area menu. No row has it: no bottom bar.
+   */
+  phoneTab?: string
   /** The menu count this row shows (only when > 0). */
   count?: Count
   countTone?: NavBadgeTone
@@ -74,6 +81,26 @@ export interface AreaDef<Id extends string = string, Group extends string = stri
   routes: readonly AreaRoute<Id, Group, Count>[]
   /** The menu groups, in order. */
   groups: readonly AreaGroup<Group>[]
+  /** Menu groups after the area's own: doors to other places (Replenishment board R00: Amazon, Elsewhere in Nexus). */
+  menuExtras?: readonly AreaMenuExtra[]
+}
+
+/** A menu row that leads out of the area (never the current page). */
+export interface AreaMenuLink {
+  label: string
+  /** Workspace-free address. Hidden from a person without the page permission of where it goes. */
+  href: string
+  icon?: LucideIcon
+  description?: string
+}
+
+/** A menu group after the area's own groups: a link card, outside links, or both (card first). */
+export interface AreaMenuExtra {
+  id: string
+  label: string
+  /** A small card (R00 "Send to FBA"): title, words and one action link. */
+  card?: { title: string; words: string; action: string; href: string }
+  links?: readonly AreaMenuLink[]
 }
 
 export interface AreaLocation<R extends AreaRoute = AreaRoute> {
