@@ -1114,10 +1114,17 @@ const updateInboundShipment: AgentTool = {
     }
     const to = Object.fromEntries(Object.entries(plan.changes).map(([f, c]) => [f, c!.to]))
     if (plan.action === 'costs') {
-      // The version seen in the run claims the shipment: a change in between refuses this one.
-      const claimed = await prisma.inboundShipment.updateMany({ where: { id, version: plan.shipment.version! }, data: { version: { increment: 1 } } })
-      if (claimed.count === 0) return { ok: false, error: `${plan.shipment.reference ?? 'The shipment'} changed meanwhile: nothing was written. Ask again.` }
-      await setInboundCosts(id, { ...to, items: plan.lineCosts.map((l) => ({ id: l.itemId, unitCostCents: l.to })) } as InboundCostsInput)
+      // The version seen in the run claims the shipment: a change in between refuses this one (IB-1b: same checks and
+      // history row as the page).
+      try {
+        await setInboundCosts(id, { ...to, items: plan.lineCosts.map((l) => ({ id: l.itemId, unitCostCents: l.to })) } as InboundCostsInput,
+          { expectedVersion: plan.shipment.version!, actor: ctx.userId ?? null, source: 'claude' })
+      } catch (error) {
+        if (error instanceof InboundEditError) {
+          return { ok: false, error: error.code === 'VERSION_MOVED' ? `${plan.shipment.reference ?? 'The shipment'} changed meanwhile: nothing was written. Ask again.` : error.message }
+        }
+        throw error
+      }
     } else {
       // Inbound A5 — the page's own edit: version check, closed / binned refused, one history row, one live event.
       try {

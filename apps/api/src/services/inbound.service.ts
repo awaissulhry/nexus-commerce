@@ -1203,12 +1203,14 @@ export async function addAttachment(args: {
   })
 }
 
+/** IB-1b — the line must be on the shipment named in the address (a line of another shipment: not found). */
 export async function appendItemPhoto(args: {
+  shipmentId: string
   shipmentItemId: string
   url: string
 }) {
-  const item = await prisma.inboundShipmentItem.findUnique({
-    where: { id: args.shipmentItemId },
+  const item = await prisma.inboundShipmentItem.findFirst({
+    where: { id: args.shipmentItemId, inboundShipmentId: args.shipmentId },
     select: { id: true },
   })
   if (!item) throw new NotFoundError('InboundShipmentItem', args.shipmentItemId)

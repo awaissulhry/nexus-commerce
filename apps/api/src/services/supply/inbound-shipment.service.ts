@@ -19,6 +19,7 @@ import { PO_SECRET_OMIT } from './po-secrets.js'
 import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
 import { arrivalsRowFlags } from './inbound-arrivals-tiles.js'
+import { InboundEditError } from './inbound-edit.js'
 
 /** A query number: the fallback when absent or not a number (as the fulfillment routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -178,37 +179,133 @@ export interface InboundCostsInput {
   items?: Array<{ id: string; unitCostCents: number | null }>
 }
 
-/** Set a shipment's header costs and line unit costs; publishes inbound.updated. False: no such shipment. */
-export async function setInboundCosts(id: string, body: InboundCostsInput): Promise<boolean> {
-  const existing = await prisma.inboundShipment.findUnique({ where: { id } })
-  if (!existing) return false
+/** Who writes and which version they saw. expectedVersion absent = the old pages (no check, as before). */
+export interface InboundWriteOpts {
+  expectedVersion?: number
+  actor?: string | null
+  source?: 'page' | 'claude'
+}
 
-  const data: any = {}
-  if (body.currencyCode !== undefined) data.currencyCode = body.currencyCode
-  if (body.exchangeRate !== undefined) data.exchangeRate = body.exchangeRate
-  if (body.shippingCostCents !== undefined) data.shippingCostCents = body.shippingCostCents
-  if (body.customsCostCents !== undefined) data.customsCostCents = body.customsCostCents
-  if (body.dutiesCostCents !== undefined) data.dutiesCostCents = body.dutiesCostCents
-  if (body.insuranceCostCents !== undefined) data.insuranceCostCents = body.insuranceCostCents
+const COST_FIELDS = ['currencyCode', 'exchangeRate', 'shippingCostCents', 'customsCostCents', 'dutiesCostCents', 'insuranceCostCents'] as const
 
-  if (Object.keys(data).length > 0) {
-    await prisma.inboundShipment.update({ where: { id }, data })
+/** IB-1b — the shipment, locked, at the version the screen saw. Throws NOT_FOUND / VERSION_MOVED. */
+async function claimShipment(tx: Tx, id: string, expectedVersion: number | undefined) {
+  const [row] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "InboundShipment" WHERE id = ${id} FOR UPDATE`
+  if (!row) throw new InboundEditError('NOT_FOUND', 'Inbound shipment not found')
+  const ship = await tx.inboundShipment.findUniqueOrThrow({ where: { id } })
+  if (expectedVersion !== undefined && ship.version !== expectedVersion) {
+    throw new InboundEditError('VERSION_MOVED', 'This shipment changed since you opened it. Reload it and try again.', { version: ship.version, expectedVersion })
   }
+  return ship
+}
 
-  if (body.items && body.items.length > 0) {
-    // updateMany doesn't support per-row values; loop with bounded
-    // concurrency. Item count per shipment is small (<100) so
-    // sequential is fine.
-    for (const it of body.items) {
-      await prisma.inboundShipmentItem.update({
-        where: { id: it.id },
-        data: { unitCostCents: it.unitCostCents },
+/** IB-1b — the lines asked for, each on this shipment (a line of another shipment: NOT_FOUND, nothing written). */
+async function linesOnShipment(tx: Tx, shipmentId: string, ids: string[]) {
+  const lines = await tx.inboundShipmentItem.findMany({ where: { id: { in: ids }, inboundShipmentId: shipmentId } })
+  const missing = ids.find((x) => !lines.some((l) => l.id === x))
+  if (missing) throw new InboundEditError('NOT_FOUND', `Line ${missing} is not on this shipment`, { itemId: missing })
+  return new Map(lines.map((l) => [l.id, l]))
+}
+
+/**
+ * Set a shipment's header costs and line unit costs (PATCH …/costs, Claude's update-inbound-shipment). IB-1b: every
+ * line must be on this shipment; expectedVersion (when sent) must match; the version moves on; one history row
+ * (action 'costs', before / after of what changed). Publishes inbound.updated. Throws InboundEditError.
+ */
+export async function setInboundCosts(id: string, body: InboundCostsInput, opts: InboundWriteOpts = {}): Promise<{ version: number }> {
+  const items = body.items ?? []
+  const done = await prisma.$transaction(async (tx) => {
+    const ship = await claimShipment(tx, id, opts.expectedVersion)
+    const lines = await linesOnShipment(tx, id, items.map((i) => i.id))
+    const before: Record<string, unknown> = {}
+    const after: Record<string, unknown> = {}
+    const data: Record<string, unknown> = {}
+    for (const f of COST_FIELDS) {
+      if (body[f] === undefined) continue
+      const raw = ship[f] as unknown
+      const was = raw == null ? null : f === 'currencyCode' ? raw : Number(raw)
+      if (was !== body[f]) { before[f] = was; after[f] = body[f]; data[f] = body[f] }
+    }
+    const lineChanges = items
+      .map((it) => ({ it, line: lines.get(it.id)! }))
+      .filter(({ it, line }) => line.unitCostCents !== it.unitCostCents)
+    await tx.inboundShipment.update({ where: { id }, data: { ...data, version: { increment: 1 } } })
+    for (const { it } of lineChanges) {
+      await tx.inboundShipmentItem.update({ where: { id: it.id }, data: { unitCostCents: it.unitCostCents } })
+    }
+    if (lineChanges.length > 0) {
+      before.lines = lineChanges.map(({ line }) => ({ itemId: line.id, sku: line.sku, unitCostCents: line.unitCostCents }))
+      after.lines = lineChanges.map(({ it, line }) => ({ itemId: line.id, sku: line.sku, unitCostCents: it.unitCostCents }))
+    }
+    if (Object.keys(after).length > 0) {
+      await tx.auditLog.create({
+        data: {
+          userId: opts.actor ?? null, entityType: 'InboundShipment', entityId: id, action: 'costs',
+          before: before as Prisma.InputJsonValue, after: after as Prisma.InputJsonValue, metadata: { source: opts.source ?? 'page' },
+        },
       })
     }
-  }
-
+    return { version: ship.version + 1 }
+  })
   publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'costs', ts: Date.now() })
-  return true
+  return done
+}
+
+/** The body of PATCH /api/fulfillment/inbound/:id/compliance: lot and expiry per line (null or '' clears). */
+export interface InboundComplianceInput {
+  items?: Array<{ id: string; lotNumber?: string | null; expiryDate?: string | null }>
+}
+
+/**
+ * IB-1b — set lot / expiry on a shipment's lines. Same checks as setInboundCosts: lines on this shipment, version
+ * when sent, version moves on, one history row (action 'compliance'). Publishes inbound.updated.
+ */
+export async function setInboundCompliance(id: string, body: InboundComplianceInput, opts: InboundWriteOpts = {}): Promise<{ version: number }> {
+  const items = Array.isArray(body.items) ? body.items : []
+  const next = items.map((it) => {
+    const data: { lotNumber?: string | null; expiryDate?: Date | null } = {}
+    if (it.lotNumber !== undefined) {
+      if (it.lotNumber !== null && typeof it.lotNumber !== 'string') throw new InboundEditError('BAD_INPUT', 'lotNumber must be text')
+      const lot = it.lotNumber?.trim() || null
+      if (lot && lot.length > 120) throw new InboundEditError('BAD_INPUT', 'lotNumber: at most 120 characters')
+      data.lotNumber = lot
+    }
+    if (it.expiryDate !== undefined) {
+      const at = it.expiryDate ? new Date(it.expiryDate) : null
+      if (at && Number.isNaN(at.getTime())) throw new InboundEditError('BAD_INPUT', 'expiryDate must be a date')
+      data.expiryDate = at
+    }
+    return { id: it.id, data }
+  })
+  const done = await prisma.$transaction(async (tx) => {
+    const ship = await claimShipment(tx, id, opts.expectedVersion)
+    const lines = await linesOnShipment(tx, id, next.map((n) => n.id))
+    const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
+    const changes = next
+      .map((n) => ({ n, line: lines.get(n.id)! }))
+      .filter(({ n, line }) =>
+        (n.data.lotNumber !== undefined && n.data.lotNumber !== line.lotNumber) ||
+        (n.data.expiryDate !== undefined && iso(n.data.expiryDate) !== iso(line.expiryDate)))
+    await tx.inboundShipment.update({ where: { id }, data: { version: { increment: 1 } } })
+    for (const { n } of changes) await tx.inboundShipmentItem.update({ where: { id: n.id }, data: n.data })
+    if (changes.length > 0) {
+      await tx.auditLog.create({
+        data: {
+          userId: opts.actor ?? null, entityType: 'InboundShipment', entityId: id, action: 'compliance',
+          before: { lines: changes.map(({ line }) => ({ itemId: line.id, sku: line.sku, lotNumber: line.lotNumber, expiryDate: iso(line.expiryDate) })) },
+          after: { lines: changes.map(({ n, line }) => ({
+            itemId: line.id, sku: line.sku,
+            lotNumber: n.data.lotNumber !== undefined ? n.data.lotNumber : line.lotNumber,
+            expiryDate: n.data.expiryDate !== undefined ? iso(n.data.expiryDate) : iso(line.expiryDate),
+          })) },
+          metadata: { source: opts.source ?? 'page' },
+        },
+      })
+    }
+    return { version: ship.version + 1 }
+  })
+  publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'compliance', ts: Date.now() })
+  return done
 }
 
 /** A PO with its lines, as the receive routes read it. */

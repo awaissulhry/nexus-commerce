@@ -119,12 +119,13 @@ describe('08 S10 — the inbound and PO receive routes answer as before', () => 
     const set = await send('PATCH', `/api/fulfillment/inbound/${shipment.id}/costs`, {
       currencyCode: 'EUR', shippingCostCents: 1400, dutiesCostCents: null, items: [{ id: shipment.items[0].id, unitCostCents: 420 }],
     })
-    expect(set).toEqual({ status: 200, body: { ok: true } })
+    // IB-1b — the answer also carries the shipment's new version (the window keeps editing without a reload).
+    expect(set).toEqual({ status: 200, body: { ok: true, version: expect.any(Number) } })
     const after = await inside(() => database.client.inboundShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: { orderBy: { sku: 'asc' } } } }))
     expect(after).toMatchObject({ shippingCostCents: 1400, dutiesCostCents: null, currencyCode: 'EUR' })
     expect(after.items.map((i) => [i.sku, i.unitCostCents])).toEqual([['TEST-SKU-S10-GLOVES', 400], ['TEST-SKU-S10-JACKET', 420]])
     expect(events.inbound).toEqual([expect.objectContaining({ type: 'inbound.updated', reason: 'costs' })])
-    expect(await send('PATCH', '/api/fulfillment/inbound/nope/costs', { shippingCostCents: 1 })).toEqual({ status: 404, body: { error: 'Inbound shipment not found' } })
+    expect(await send('PATCH', '/api/fulfillment/inbound/nope/costs', { shippingCostCents: 1 })).toEqual({ status: 404, body: { error: 'Inbound shipment not found', code: 'NOT_FOUND' } })
   })
 
   // Inbound A3: the units are received on the PO's expected shipment (no new shipment); its paperwork fills what is empty.

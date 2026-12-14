@@ -39,7 +39,7 @@ import { listCycleCounts, readCycleCount } from '../services/stock/stock-read.se
 import { listSuppliers, readSupplier } from '../services/supply/supplier.service.js'
 import { listPurchaseOrders, readPurchaseOrder, readPurchaseOrderMatch } from '../services/supply/purchase-order.service.js'
 import { InboundEditError, updateExpectedQuantity, updateInboundDetails, type InboundEditCode } from '../services/supply/inbound-edit.js'
-import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, type InboundCostsInput } from '../services/supply/inbound-shipment.service.js'
+import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, setInboundCompliance, type InboundCostsInput, type InboundComplianceInput } from '../services/supply/inbound-shipment.service.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../services/supply/supplier.service.js'
 import { createPurchaseOrder, generatePoNumber, type CreatePurchaseOrderInput } from '../services/supply/purchase-order.service.js'
@@ -3374,15 +3374,20 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // H.11 — patch costs. Updates shipment-level cost fields and/or
-  // per-line unitCostCents in a single call. Empty body is a no-op
-  // (returns the unchanged shipment). Pass `null` to clear a field.
+  // per-line unitCostCents in a single call. Pass `null` to clear a field.
+  // IB-1b — every line must be on this shipment (404); optional expectedVersion → 409 VERSION_MOVED; one history row.
   fastify.patch('/fulfillment/inbound/:id/costs', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
+      const body = (request.body ?? {}) as InboundCostsInput & { expectedVersion?: unknown }
+      const expectedVersion = body.expectedVersion === undefined || body.expectedVersion === null ? undefined : Number(body.expectedVersion)
+      if (expectedVersion !== undefined && !Number.isInteger(expectedVersion)) return reply.code(400).send({ error: 'expectedVersion must be a whole number' })
+      const { expectedVersion: _v, ...costs } = body
       // 08 S10 — the work lives in services/supply/inbound-shipment.service.ts (Claude's update-inbound-shipment shares it).
-      if (!(await setInboundCosts(id, request.body as InboundCostsInput))) return reply.code(404).send({ error: 'Inbound shipment not found' })
-      return { ok: true }
+      const saved = await setInboundCosts(id, costs, { expectedVersion, actor: sessionActor(request), source: 'page' })
+      return { ok: true, version: saved.version }
     } catch (err: any) {
+      if (err instanceof InboundEditError) return reply.code(inboundEditStatus(err.code)).send({ error: err.message, code: err.code, ...(err.detail ?? {}) })
       fastify.log.error({ err }, '[inbound/:id/costs] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
@@ -3391,35 +3396,17 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // H.16 — compliance update. Per-line lot/expiry on
   // InboundShipmentItem; HS code + countryOfOrigin live on Product
   // and are updated via the existing /api/products PATCH.
+  // IB-1b — lines on this shipment only (404), optional expectedVersion → 409 VERSION_MOVED, one history row.
   fastify.patch('/fulfillment/inbound/:id/compliance', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as {
-        items?: Array<{
-          id: string
-          lotNumber?: string | null
-          expiryDate?: string | null
-        }>
-      }
-      const existing = await prisma.inboundShipment.findUnique({ where: { id } })
-      if (!existing) return reply.code(404).send({ error: 'Inbound shipment not found' })
-
-      if (body.items && body.items.length > 0) {
-        for (const it of body.items) {
-          const data: any = {}
-          if (it.lotNumber !== undefined) data.lotNumber = it.lotNumber
-          if (it.expiryDate !== undefined) {
-            data.expiryDate = it.expiryDate ? new Date(it.expiryDate) : null
-          }
-          if (Object.keys(data).length > 0) {
-            await prisma.inboundShipmentItem.update({ where: { id: it.id }, data })
-          }
-        }
-      }
-
-      publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'compliance', ts: Date.now() })
-      return { ok: true }
+      const body = (request.body ?? {}) as InboundComplianceInput & { expectedVersion?: unknown }
+      const expectedVersion = body.expectedVersion === undefined || body.expectedVersion === null ? undefined : Number(body.expectedVersion)
+      if (expectedVersion !== undefined && !Number.isInteger(expectedVersion)) return reply.code(400).send({ error: 'expectedVersion must be a whole number' })
+      const saved = await setInboundCompliance(id, { items: body.items }, { expectedVersion, actor: sessionActor(request), source: 'page' })
+      return { ok: true, version: saved.version }
     } catch (err: any) {
+      if (err instanceof InboundEditError) return reply.code(inboundEditStatus(err.code)).send({ error: err.message, code: err.code, ...(err.detail ?? {}) })
       fastify.log.error({ err }, '[inbound/:id/compliance] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
@@ -3933,7 +3920,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const result = await uploadBufferToCloudinary(buffer, {
         folder: `inbound/${id}/items/${itemId}`,
       })
-      const updated = await inboundAppendItemPhoto({ shipmentItemId: itemId, url: result.url })
+      const updated = await inboundAppendItemPhoto({ shipmentId: id, shipmentItemId: itemId, url: result.url })
       publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'photos', ts: Date.now() })
       return { ok: true, url: result.url, photoUrls: updated.photoUrls }
     } catch (error: any) {
@@ -3949,7 +3936,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const { id, itemId } = request.params as { id: string; itemId: string }
       const body = request.body as { url?: string }
       if (!body.url) return reply.code(400).send({ error: 'url required' })
-      const item = await inboundAppendItemPhoto({ shipmentItemId: itemId, url: body.url })
+      const item = await inboundAppendItemPhoto({ shipmentId: id, shipmentItemId: itemId, url: body.url })
       publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'photos', ts: Date.now() })
       return item
     } catch (error: any) {
@@ -3960,7 +3947,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // H.2 — register an attachment uploaded to Cloudinary. Body:
-  //   { kind, url, filename?, contentType?, sizeBytes?, uploadedBy? }
+  //   { kind, url, filename?, contentType?, sizeBytes? }. IB-1c: uploadedBy = the signed-in user, never the body.
   // kind is one of PHOTO|INVOICE|PACKING|CUSTOMS|ASN|OTHER.
   fastify.post('/fulfillment/inbound/:id/attachments', async (request, reply) => {
     try {
@@ -3974,7 +3961,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         filename: body.filename,
         contentType: body.contentType,
         sizeBytes: body.sizeBytes,
-        uploadedBy: body.uploadedBy,
+        uploadedBy: sessionActor(request),
       })
       publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'attachment', ts: Date.now() })
       return att
@@ -4001,7 +3988,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         costImpactCents: body.costImpactCents,
         description: body.description,
         photoUrls: body.photoUrls,
-        reportedBy: body.reportedBy,
+        reportedBy: sessionActor(request), // IB-1c — the signed-in user, never the body
       })
       publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: id, ts: Date.now() })
       return d
@@ -4115,7 +4102,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         shipmentId: id,
         expectedVersion,
         reason: typeof body.reason === 'string' ? body.reason.slice(0, 500) : undefined,
-        actor: (request as { authUser?: { id?: string } }).authUser?.id,
+        actor: sessionActor(request),
       })
       return { ...closed.shipment, short: closed.short }
     } catch (error: any) {
@@ -4224,7 +4211,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     return reply.code(410).send({
       error: 'gone',
       message:
-        'v0 transport booking was retired (Amazon deprecation). Use the v2024-03-20 wizard at /fulfillment/inbound/v2.',
+        'v0 transport booking was retired (Amazon deprecation). Book transport in Outbound › FBA (the v2024-03-20 flow).',
       replacement: '/api/fba/inbound/v2/:planRowId/transport-options/confirm',
     })
   })
@@ -6994,7 +6981,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (ensured.created && ensured.shipmentId) publishInboundEvent({ type: 'inbound.created', shipmentId: ensured.shipmentId, ts: Date.now() })
       const results: Array<{ shipmentId: string; receiveResult: unknown }> = []
       for (const [shipmentId, items] of byShipment) {
-        const receiveResult = await receiveItems({ shipmentId, items, actor: 'po-quick-receive' })
+        // IB-1d — the person who received, when signed in; the label only without a session.
+        const receiveResult = await receiveItems({ shipmentId, items, actor: sessionActor(request) ?? 'po-quick-receive', receivedById: sessionActor(request) })
         results.push({ shipmentId, receiveResult })
         publishPoEvent({ type: 'po.received', poId: po.id, shipmentId, ts: Date.now() })
         publishInboundEvent({ type: 'inbound.received', shipmentId, ts: Date.now() })
@@ -13333,19 +13321,25 @@ Return ONLY valid JSON, no prose:
         error: `max 200 inbound shipments per call (got ${ids.length})`,
       })
     }
-    const actor = userIdFor(request)
+    // IB-1c — the bin's history names the signed-in user (null without a session), never a shared label.
+    const actor = sessionActor(request) ?? null
     const action = target ? 'soft-delete' : 'restore'
 
     const result = await prisma.$transaction(async (tx) => {
       const rows = await tx.inboundShipment.findMany({
         where: { id: { in: ids } },
-        select: { id: true, reference: true, type: true, status: true, deletedAt: true },
+        select: { id: true, reference: true, type: true, status: true, deletedAt: true, items: { where: { quantityReceived: { not: 0 } }, select: { id: true }, take: 1 } },
       })
+      // IB-1a — a shipment that received units keeps its record (its receipts back stock movements and PO counts):
+      // it is never binned. It comes back in `refused`, by reference, so the page can say why.
+      const refused = target ? rows.filter((r) => r.deletedAt === null && r.items.length > 0) : []
       const eligible = rows.filter((r) =>
-        target ? r.deletedAt === null : r.deletedAt !== null,
+        target ? r.deletedAt === null && r.items.length === 0 : r.deletedAt !== null,
       )
+      // Only when there are some: the answer keeps its old shape otherwise.
+      const refusedOut = refused.length ? { refused: refused.map((r) => ({ id: r.id, reference: r.reference, code: 'HAS_RECEIPTS' as const })) } : {}
       if (eligible.length === 0) {
-        return { changed: 0, skipped: rows.length, shipmentIds: [] as string[] }
+        return { changed: 0, skipped: rows.length, ...refusedOut, shipmentIds: [] as string[] }
       }
       const updated = await tx.inboundShipment.updateMany({
         where: { id: { in: eligible.map((r) => r.id) } },
@@ -13367,7 +13361,7 @@ Return ONLY valid JSON, no prose:
           },
         })),
       })
-      return { changed: updated.count, skipped: rows.length - updated.count, shipmentIds: eligible.map((r) => r.id) }
+      return { changed: updated.count, skipped: rows.length - updated.count, ...refusedOut, shipmentIds: eligible.map((r) => r.id) }
     })
 
     // A4 — one live event per shipment that moved, after the commit; the ids stay out of the answer.
@@ -13414,7 +13408,7 @@ Return ONLY valid JSON, no prose:
           error: `max 200 inbound shipments per call (got ${ids.length})`,
         })
       }
-      const actor = userIdFor(request)
+      const actor = sessionActor(request) ?? null // IB-1c
 
       const result = await prisma.$transaction(async (tx) => {
         // A shipment that received units keeps its record: its receipts back stock movements and PO counts.
