@@ -1463,8 +1463,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const days = Math.min(365, Math.max(1, Number(q.days) || 30))
       // Outbound v2 visual pass (B2) — whole Rome days: the window starts at 00:00 Rome of the first of `days` days
       // ending today (it was now − days × 24 h), so the trend and the totals cover the same shipments.
-      const { trendWindow, dailyTrend, timeToShipBuckets } = await import('../services/fulfillment/outbound-analytics-trend.js')
+      const { trendWindow, dailyTrend, timeToShipBuckets, hoursToShip, slaOutcomeOf, percentile } = await import('../services/fulfillment/outbound-analytics-trend.js')
       const { keys: trendKeys, since } = trendWindow(new Date(), days)
+      // W4 NEED — the window before (the same number of Rome days, ending where this one starts): its totals and its
+      // median time to ship, so every tile has a delta (a median cannot be worked out from two totals).
+      const { since: previousSince } = trendWindow(new Date(), days * 2)
 
       // Pull shipped shipments in window with the fields we need. T3 (S3): a shipment in the bin does not count.
       const shipments = await prisma.shipment.findMany({
@@ -1492,6 +1495,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           packedAt: true,
           order: { select: { purchaseDate: true, shipByDate: true, channel: true, marketplace: true } },
         },
+      })
+
+      const previousRows = await prisma.shipment.findMany({
+        where: { shippedAt: { gte: previousSince, lt: since }, deletedAt: null },
+        select: { shippedAt: true, costCents: true, currencyCode: true, order: { select: { purchaseDate: true, shipByDate: true } } },
       })
 
       // Time-to-ship in hours (purchaseDate → shippedAt).
@@ -1531,7 +1539,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // into a bogus € total. Fetch each present currency's rate once.
       const { getFxRate } = await import('../services/fx-rate.service.js')
       const rateToEur = new Map<string, number>()
-      for (const cur of new Set(shipments.map((s) => s.currencyCode ?? 'EUR'))) {
+      for (const cur of new Set([...shipments, ...previousRows].map((s) => s.currencyCode ?? 'EUR'))) {
         if (cur === 'EUR') { rateToEur.set(cur, 1); continue }
         const r = await getFxRate(prisma, 'EUR', cur) // 1 EUR = r units of `cur`
         rateToEur.set(cur, r && r > 0 ? r : 1)
@@ -1623,6 +1631,23 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           : sortedTimes[Math.min(sortedTimes.length - 1, Math.floor(sortedTimes.length * p))]
       const totalShippedWithSlA = lateCount + onTimeCount
       const lateRate = totalShippedWithSlA > 0 ? lateCount / totalShippedWithSlA : null
+
+      // The window before, by the same rules as the totals above (one late / on-time verdict, known costs in EUR only).
+      const previousHours: number[] = []
+      const previous = { shipped: previousRows.length, late: 0, onTime: 0, totalCostCents: 0, costCount: 0, medianTimeToShipHours: null as number | null }
+      for (const s of previousRows) {
+        const hours = hoursToShip(s.shippedAt, s.order?.purchaseDate ?? null)
+        if (hours != null) previousHours.push(hours)
+        const verdict = slaOutcomeOf(s.shippedAt, s.order?.shipByDate ?? null)
+        if (verdict === 'late') previous.late++
+        else if (verdict === 'onTime') previous.onTime++
+        const known = knownLabelCostCents(s.costCents)
+        if (known != null) {
+          previous.totalCostCents += toEurCents(known, s.currencyCode)
+          previous.costCount++
+        }
+      }
+      previous.medianTimeToShipHours = percentile([...previousHours].sort((a, b) => a - b), 0.5)
 
       // Daily series in Rome days, oldest first, gaps filled with 0 (ships, late, onTime, costCents, costCount,
       // medianHours per day; Σ over the trend = the totals).
@@ -1831,6 +1856,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           }))
           .sort((a, b) => b.count - a.count),
         byPicker: pickersOut,
+        // W4 NEED — the window before this one (`days` Rome days ending at `since`): shipped, late / on time, known
+        // label cost in EUR and how many carry one, and the median purchase → shipped hours (null when none has a date).
+        previous: { days, ...previous },
         trend,
         trendZone: 'Europe/Rome',
         insights,

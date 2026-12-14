@@ -103,6 +103,16 @@ export interface AnalyticsAnswer {
   trend: TrendPoint[]
   /** The time-to-ship spread: < 12 h · 12–24 · 24–48 · 48–72 · ≥ 72 h (Σ count = timeToShipHours.count). */
   timeToShipBuckets?: Array<{ key: string; fromHours: number; toHours: number | null; count: number }>
+  /** The window before (the same number of Rome days, ending where this one starts); absent from an older API. */
+  previous?: {
+    days: number
+    shipped: number
+    late: number
+    onTime: number
+    totalCostCents: number
+    costCount: number
+    medianTimeToShipHours: number | null
+  }
   trendZone?: string
   insights: AnalyticsInsight[]
 }
@@ -200,18 +210,13 @@ export interface TileView {
 
 export const ESTIMATED_TIP = 'Part of this is the Sendcloud method price, not a carrier bill'
 
-/** The window before, from a second read of twice the days: the double read minus this one (same Rome days, same rules). */
-export interface PreviousTotals { shipped: number; late: number; onTime: number; costCents: number; costCount: number }
+/** The window before, as the server counts it (`previous`, the same rules as the totals); null when the answer has none. */
+export interface PreviousTotals { days: number; shipped: number; late: number; onTime: number; costCents: number; costCount: number; medianHours: number | null }
 
-export function previousTotals(a: AnalyticsAnswer, double: AnalyticsAnswer | null): PreviousTotals | null {
-  if (!double || double.windowDays !== a.windowDays * 2) return null
-  return {
-    shipped: double.totals.shipped - a.totals.shipped,
-    late: double.sla.late - a.sla.late,
-    onTime: double.sla.onTime - a.sla.onTime,
-    costCents: double.totals.totalCostCents - a.totals.totalCostCents,
-    costCount: double.cost.coverage.withCost - a.cost.coverage.withCost,
-  }
+export function previousTotals(a: AnalyticsAnswer): PreviousTotals | null {
+  const p = a.previous
+  if (!p) return null
+  return { days: p.days, shipped: p.shipped, late: p.late, onTime: p.onTime, costCents: p.totalCostCents, costCount: p.costCount, medianHours: p.medianTimeToShipHours }
 }
 
 const SAME = { value: 'same as before', tone: 'neutral' as const }
@@ -224,8 +229,8 @@ function deltaOf(diff: number, words: string, upIsGood: boolean, same: boolean):
 }
 
 /** The tiles' deltas against the window before (null each when the window before was not read or is empty). */
-export function tileDeltas(a: AnalyticsAnswer, prev: PreviousTotals | null): { shipped: TileView['delta']; late: TileView['delta']; cost: TileView['delta'] } {
-  if (!prev) return { shipped: null, late: null, cost: null }
+export function tileDeltas(a: AnalyticsAnswer, prev: PreviousTotals | null): { shipped: TileView['delta']; median: TileView['delta']; late: TileView['delta']; cost: TileView['delta'] } {
+  if (!prev) return { shipped: null, median: null, late: null, cost: null }
   const shipped = prev.shipped > 0
     ? (() => { const pct = Math.round(((a.totals.shipped - prev.shipped) / prev.shipped) * 100); return deltaOf(pct, `${Math.abs(pct)}%`, true, pct === 0) })()
     : null
@@ -237,7 +242,17 @@ export function tileDeltas(a: AnalyticsAnswer, prev: PreviousTotals | null): { s
   const cost = a.totals.avgCostCents != null && prev.costCount > 0
     ? (() => { const d = Math.round(a.totals.avgCostCents! - prev.costCents / prev.costCount); return deltaOf(d, centsWords(Math.abs(d)), false, d === 0) })()
     : null
-  return { shipped, late, cost }
+  // The board's "−0.8 h": a shorter median is good news.
+  const nowMedian = a.timeToShipHours.median
+  const median = nowMedian != null && prev.medianHours != null
+    ? (() => { const h = Math.round((nowMedian - prev.medianHours!) * 10) / 10; return deltaOf(h, `${Math.abs(h).toFixed(1)} h`, false, h === 0) })()
+    : null
+  return { shipped, median, late, cost }
+}
+
+/** "vs 10 in the 30 days before" under Shipped: a big % over a nearly empty window says what it compares with. */
+export function shippedVsWords(prev: PreviousTotals | null): string {
+  return prev ? `vs ${prev.shipped.toLocaleString('en-GB')} in the ${prev.days} days before` : ''
 }
 
 /** The five tiles, in the board's order: deltas against the window before, the day readings as a sparkline. */
@@ -251,7 +266,7 @@ export function tilesFor(a: AnalyticsAnswer, prev: PreviousTotals | null = null)
   const rate = (p: TrendPoint) => ((p.late ?? 0) + (p.onTime ?? 0) > 0 ? (p.late ?? 0) / ((p.late ?? 0) + (p.onTime ?? 0)) : null)
   return [
     {
-      label: 'Shipped', value: shipped.toLocaleString('en-GB'), hint: '', hot: false, estimated: false, delta: d.shipped,
+      label: 'Shipped', value: shipped.toLocaleString('en-GB'), hint: shippedVsWords(prev), hot: false, estimated: false, delta: d.shipped,
       trend: { values: days.map((p) => p.ships), label: 'Shipped per day', format: (n) => `${n} shipped` },
     },
     {
@@ -260,7 +275,7 @@ export function tilesFor(a: AnalyticsAnswer, prev: PreviousTotals | null = null)
       hint: shipped === 0 ? 'Nothing shipped in this window' : t.count > 0 ? '' : 'No shipped order has a purchase date',
       hot: false,
       estimated: false,
-      delta: null,
+      delta: d.median,
       trend: { values: days.map((p) => p.medianHours ?? null), label: 'Median time to ship per day', format: (n) => hoursWords(n) },
     },
     {
@@ -348,31 +363,36 @@ export function trendView(a: AnalyticsAnswer): TrendView {
   }
 }
 
-/** A pressed day in words: "Tue 8 Dec: 21 shipped · 3 late · median 14.2 h · €6.20 average label cost". */
-export function dayDetail(p: TrendPoint): string {
-  return [
-    `${dayWords(p.date)}: ${p.ships} shipped`,
-    `${p.late ?? 0} late`,
-    p.medianHours != null ? `median ${hoursWords(p.medianHours)}` : null,
-    p.costCount ? `${centsWords(Math.round((p.costCents ?? 0) / p.costCount))} average label cost` : null,
-  ].filter(Boolean).join(' · ')
+/** A pressed day, the one line under the chart (board O29): "Tue 8 Dec: 21 shipped, 3 late · press again to clear". */
+export function pickedWords(p: TrendPoint): string {
+  return `${dayWords(p.date)}: ${p.ships} shipped, ${p.late ?? 0} late · press again to clear`
+}
+
+/** "Open this day in Shipments": the Delivered tab (board O29 → O19d) of the parcels shipped that Rome day; the other
+ *  tabs' counts under the same filter show where the rest of that day's parcels are. */
+export function dayShipmentsQuery(date: string): Record<string, string> {
+  return { tab: 'delivered', shippedFrom: date, shippedTo: date }
 }
 
 // ── Time to ship: the spread ─────────────────────────────────────────────────────────────────────────────────────────
 
 const BUCKET_WORDS: Record<string, string> = { LT_12H: 'Under 12 h', H12_24: '12–24 h', H24_48: '24–48 h', H48_72: '48–72 h', GT_72H: 'Over 72 h' }
 
-export interface BucketRow { id: string; label: string; sub: string; value: number; tone: 'cat-1' | 'warning' | 'danger' }
+export interface BucketRow { id: string; label: string; sub: string; value: number; valueText?: string; tone: 'cat-1' | 'warning' | 'danger' }
 
-/** The buckets as bars: 48 h or more in warning, 72 h or more in danger; the share of the shipments in the sub line. */
-export function bucketRows(a: AnalyticsAnswer): BucketRow[] {
+/**
+ * The buckets as bars: 48 h or more in warning, 72 h or more in danger; the share of the shipments in the sub line
+ * (phone, board O29AnalyticsPhone: no sub line, the value reads "15 · 13.5%").
+ */
+export function bucketRows(a: AnalyticsAnswer, phone = false): BucketRow[] {
   const all = a.timeToShipBuckets ?? []
   const total = all.reduce((sum, b) => sum + b.count, 0)
   return all.map((b) => ({
     id: b.key,
     label: BUCKET_WORDS[b.key] ?? (b.toHours == null ? `Over ${b.fromHours} h` : `${b.fromHours}–${b.toHours} h`),
-    sub: `${percentWords(b.count, total)} of shipments`,
+    sub: phone ? '' : `${percentWords(b.count, total)} of shipments`,
     value: b.count,
+    ...(phone ? { valueText: `${n(b.count)} · ${percentWords(b.count, total)}` } : {}),
     tone: b.fromHours >= 72 ? 'danger' : b.fromHours >= 48 ? 'warning' : 'cat-1',
   }))
 }
@@ -390,22 +410,25 @@ export interface SlaBar { id: string; label: string; sub: string; value: number;
 const slaParts = (count: number, late: number, onTime: number) => ({ onTime, late, none: Math.max(0, count - late - onTime) })
 const slaText = (count: number, late: number) => `${n(count)} · ${n(late)} late`
 
-export function carrierBars(a: AnalyticsAnswer): SlaBar[] {
+/** Phone (board O29AnalyticsPhone): shorter sub lines ("€8.51 each · estimated"; "17.8% late · 24.8 h"; no % share). */
+export function carrierBars(a: AnalyticsAnswer, phone = false): SlaBar[] {
   return busiestFirst(a.byCarrier, (c) => c.count, (c) => c.carrierCode).map((c) => ({
     id: c.carrierCode,
     label: carrierWords(c.carrierCode),
-    sub: c.costCount > 0 ? `${centsWords(c.avgCostCents)} per shipment · ${centsWords(c.totalCostCents)}${c.estimated ? ' · estimated' : ''}` : 'No cost stored',
+    sub: c.costCount > 0
+      ? `${centsWords(c.avgCostCents)}${phone ? ' each' : ` per shipment · ${centsWords(c.totalCostCents)}`}${c.estimated ? ' · estimated' : ''}`
+      : 'No cost stored',
     value: c.count,
     valueText: slaText(c.count, c.lateCount),
     parts: slaParts(c.count, c.lateCount, c.onTimeCount),
   }))
 }
 
-export function channelBars(a: AnalyticsAnswer): SlaBar[] {
+export function channelBars(a: AnalyticsAnswer, phone = false): SlaBar[] {
   return busiestFirst(a.byChannelSLA, (c) => c.count, (c) => c.channel).map((c) => ({
     id: c.channel,
     label: channelWords(c.channel),
-    sub: `${rateWords(c.lateRate)} late · ${hoursWords(c.avgTimeToShipHours)} to ship on average`,
+    sub: `${rateWords(c.lateRate)} late · ${hoursWords(c.avgTimeToShipHours)}${phone ? '' : ' to ship on average'}`,
     value: c.count,
     valueText: slaText(c.count, c.lateCount),
     parts: slaParts(c.count, c.lateCount, c.onTimeCount),
@@ -421,10 +444,10 @@ export function marketBars(a: AnalyticsAnswer): SlaBar[] {
 
 export interface CostBar { id: string; label: string; sub: string; value: number; tone: 'cat-1' | 'warning' }
 
-export function costBars(a: AnalyticsAnswer): CostBar[] {
+export function costBars(a: AnalyticsAnswer, phone = false): CostBar[] {
   return costView(a).rows.map((r) => {
     const raw = a.cost.bySource.find((x) => x.source === r.id)!
-    return { id: r.id, label: r.word, sub: `${r.countWords} · ${r.share}${r.estimated ? ' · estimated' : ''}`, value: raw.totalCostCents, tone: r.estimated ? 'warning' : 'cat-1' }
+    return { id: r.id, label: r.word, sub: `${r.countWords}${phone ? '' : ` · ${r.share}`}${r.estimated ? ' · estimated' : ''}`, value: raw.totalCostCents, tone: r.estimated ? 'warning' : 'cat-1' }
   })
 }
 
@@ -716,10 +739,10 @@ export const ON_TIME_NOTE = 'Late rate = shipped after the ship-by ÷ the shipme
 
 // ── Packed by ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** 11 → "11 min"; an hour or more → hours ("2.3 h"); unknown → "—". */
+/** 11 → "11 min", 120 → "120 min" (board O29 writes minutes); unknown → "—". */
 export function minutesWords(minutes: number | null | undefined): string {
   if (minutes == null || !Number.isFinite(minutes)) return '—'
-  return minutes < 60 ? `${Math.round(minutes)} min` : hoursWords(minutes / 60)
+  return `${Math.round(minutes).toLocaleString('en-GB')} min`
 }
 
 export const TEAMMATE = 'A teammate'
@@ -748,6 +771,13 @@ export function packerRows(a: AnalyticsAnswer): PackerRow[] {
     cycle: minutesWords(p.medianCycleMinutes),
     samples: p.medianCycleMinutes == null ? '' : `(${n(p.samples)})`,
   }))
+}
+
+/** Shipped parcels with no packer (nor picker) stored: they are in no Packed by row (v-eod SHOULD: say how many). */
+export function noPackerWords(a: AnalyticsAnswer): string | null {
+  const counted = a.byPicker.reduce((sum, p) => sum + p.count, 0)
+  const none = a.totals.shipped - counted
+  return none > 0 ? `No packer stored: ${countNoun(none, 'shipment')}` : null
 }
 
 export const OLD_ENTRY_TIP = 'Saved before names were stored with each pack'
