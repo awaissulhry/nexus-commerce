@@ -26,6 +26,8 @@ export type InboundEvent =
   | { type: 'inbound.received'; shipmentId: string; ts: number }
   | { type: 'inbound.discrepancy'; shipmentId: string; ts: number }
   | { type: 'inbound.cancelled'; shipmentId: string; ts: number }
+  /** FBA v3 FB-5: a SKU's supply level or next page changed (services/supply/supply-live.ts). */
+  | SupplyLiveMessage
   | { type: 'ping'; ts: number }
 
 
@@ -40,15 +42,22 @@ export type InboundEvent =
 // into each. EPHEMERAL lane: these are refresh hints, not durable facts.
 
 import { createCrossReplicaBus } from '../lib/events/bus.js'
+import { toSupplyLive, type SupplyLiveMessage } from './supply/supply-live.js'
 import type { EventType } from '@nexus/events'
 
 type Listener = (event: InboundEvent) => void
 
 /** The catalogue types this bus carries. A remote event outside this set
  *  belongs to another bus and must not be delivered here. */
-const CARRIED = ['inbound.created', 'inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled'] as const satisfies readonly EventType[]
+const CARRIED = ['inbound.created', 'inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled', 'supply.status_changed'] as const satisfies readonly EventType[]
 
-const bus = createCrossReplicaBus<InboundEvent>({ name: 'inbound-sse', types: CARRIED })
+// FB-5: supply.status_changed is a durable fact (outbox); each replica's intake hands it to its SSE as the lean
+// SupplyLiveMessage. Nothing publishes it on this bus locally.
+const bus = createCrossReplicaBus<InboundEvent>({
+  name: 'inbound-sse',
+  types: CARRIED,
+  mapRemote: (event) => (event.type === 'supply.status_changed' ? toSupplyLive(event as never) : event),
+})
 
 export function publishInboundEvent(event: InboundEvent): void {
   bus.publish(event)
