@@ -312,6 +312,10 @@ export const ENTRIES: Entry[] = [
   RW(F.aplusManage, F.aplusManage, pfx('/api/aplus-modules')),
   RW(F.brandManage, F.brandManage, pfx('/api/brand-watermarks')),
 
+  // FBA v3 FB-9 — case-pack templates are case sizes: the same permission as the Matrix Case pop-up (`/api/stock`).
+  // The carton plan writes nothing: a POST only because it carries the lines.
+  P(F.inventoryView, (m, p) => m === 'POST' && p === '/api/fba/case-packs/plan'),
+  RW(F.inventoryView, F.inventoryAdjust, pfx('/api/fba/case-packs')),
   // ── S2 coverage: FBA inbound v2 (actual path /api/fba/inbound) ──
   RW(F.inboundManage, F.inboundManage, pfx('/api/fba/inbound')),
 

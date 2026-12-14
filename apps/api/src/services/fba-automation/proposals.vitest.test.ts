@@ -201,3 +201,21 @@ describe('undo', () => {
     expect((await inside(() => proposals.undoProposal(skipped, person))).status).toBe('PENDING')
   })
 })
+
+describe('cartons (FB-9): boxes and kg on the card', () => {
+  it('the list shows boxes + kg; one card adds the whole plan; skipped lines do not count', async () => {
+    const size = await inside(() => db().productCaseSize.create({ data: { productId: ids.a, unitsPerCase: 24, caseLengthCm: '60', caseWidthCm: '40', caseHeightCm: '35', caseWeightKg: '14.8', fbaTemplate: true, weightVerifiedAt: new Date() } }))
+    try {
+      const id = await card([line(ids.a, 'PROP-A', 120, [{ unitsPerCase: 24, cases: 5 }]), { ...line(ids.b, 'PROP-B', 10), skipped: true }])
+      const listed = (await inside(() => proposals.listProposals({}))).proposals.find((p) => p.id === id)!
+      expect(listed.cartons).toEqual({ boxes: 5, kg: 74, m3: 0.42, heavyBoxes: 0, pallets: 1, problems: [], blocking: false, plan: null })
+      const one = await inside(() => proposals.readProposal(id))
+      expect(one.cartons.plan?.skus).toEqual([expect.objectContaining({ productId: ids.a, wholeCases: 5, loose: 0, declareAs: 'CASE_PACK', optimisedSplit: true })])
+      // A SKU with no template and no unit weight: NO_TEMPLATE, blocking, nothing boxed for it.
+      const other = await card([line(ids.c, 'PROP-C', 7)], 'rule-3')
+      expect((await inside(() => proposals.readProposal(other))).cartons).toMatchObject({ boxes: 0, kg: 0, problems: ['NO_TEMPLATE'], blocking: true })
+    } finally {
+      await inside(() => db().productCaseSize.delete({ where: { id: size.id } }))
+    }
+  })
+})

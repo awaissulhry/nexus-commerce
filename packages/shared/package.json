@@ -206,6 +206,10 @@
       "types": "./dist/fba-send.d.ts",
       "default": "./dist/fba-send.js"
     },
+    "./fba-cartons": {
+      "types": "./dist/fba-cartons.d.ts",
+      "default": "./dist/fba-cartons.js"
+    },
     "./fba-receiving": {
       "types": "./dist/fba-receiving.d.ts",
       "default": "./dist/fba-receiving.js"
