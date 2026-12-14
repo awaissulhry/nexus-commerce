@@ -59,11 +59,15 @@ function inTransit(): WindowShipment {
 }
 
 describe('tabs and header', () => {
-  it('opens Lines unless the address names Receipts (the IN-6 tabs are not built yet)', () => {
+  it('opens the tab the address names, else Lines; an old FBA shipment has only Lines and History', () => {
     expect(windowTab('receipts')).toBe('receipts')
     expect(windowTab('RECEIPTS')).toBe('receipts')
-    expect(windowTab('problems')).toBe('lines')
+    expect(windowTab('problems')).toBe('problems')
+    expect(windowTab('History')).toBe('history')
+    expect(windowTab('nope')).toBe('lines')
     expect(windowTab(null)).toBe('lines')
+    expect(windowTab('costs', { type: 'FBA' })).toBe('lines')
+    expect(windowTab('history', { type: 'FBA' })).toBe('history')
   })
 
   it('names a shipment with no reference of its own by its PO (I12)', () => {

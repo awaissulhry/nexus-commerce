@@ -1,24 +1,29 @@
 'use client'
 
 /**
- * ISR v2 IN-5 — THE Inbound window (boards I12 Lines, I12b In transit, I12P phone, I13 Receipts, I19 states), on the DS
+ * ISR v2 IN-5 / IN-6 — THE Inbound window (boards I12 Lines, I12b In transit, I12P phone, I13 Receipts, I14 Problems,
+ * I14P phone, I15 Costs, I16 Files, I17 History, I18 Old FBA, I19 states), on the DS
  * DetailModal (centred 1160 × 880 px, fixed height so nothing jumps between tabs or rows; a full sheet on a phone).
  * `ShipmentWindowHost` mounts it once for every Inbound page from `?shipment=<id>&tab=`.
  *
  *   header   name (the supplier's reference, else the PO) · "supplier → warehouse · n lines · n units" · Open purchase
  *            order · type, status, "Arrived 4 d after ETA" · ⋯ · ▲ "Receiving · 1 of 3" ▼ (the Arrivals list on show)
  *   lead     the ONE next step (DS NextStepHero, `windowModel.heroOf`) and the milestones (DS MilestoneTracker)
- *   tabs     Lines (n) · Receipts (n); ←/→ between them, ▲▼ and J / K walk the list, Esc closes and gives the focus back
- *            to the row. Problems, Costs, Files and History come with IN-6.
- *   footer   "Updated 10:41 · live" on the left, Receive on the right (the shipment's receive page until IN-7). Edit details (IN-6) and Close short… (IN-9) are not
- *            built here, so they are left out.
+ *   tabs     Lines (n) · Receipts (n) · Problems (n open, ⚠ while any is open) · Costs · Files (n) · History; ←/→
+ *            between them, ▲▼ and J / K walk the list, Esc closes and gives the focus back to the row. An old FBA
+ *            shipment (I18) is read only: the Outbound › FBA banner, Lines · History, and Close.
+ *   footer   "Updated 10:41 · live" on the left, Receive on the right (the shipment's receive page until IN-7); on Costs:
+ *            Cancel · Save costs (one PATCH, version-checked). Edit details (its dialog I41 is IN-4) and Close short…
+ *            (IN-9) are not built here, so they are left out.
+ *   writes   every write goes through `run` (one flash, the 409 banner + Load the new numbers, a write clears old
+ *            notes, the window reads itself again); the tabs ask through `send` (`windowWrite.ts`).
  *   states   I19: reading (the row's name kept, a skeleton) · read failed + Try again · 404 not here (Open Trash) ·
  *            403 no permission · refresh failed (one banner, data kept) · 409 in the server's words + "Load the new
  *            numbers" · a receipt that came in while open (info banner; the numbers are already new) · refused codes
  *            in words.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
-import { ExternalLink, Inbox, Lock, MoreHorizontal, ScanLine, Truck } from 'lucide-react'
+import { ExternalLink, Inbox, Lock, MoreHorizontal, ScanLine, TriangleAlert, Truck } from 'lucide-react'
 import { Banner, EmptyState, Menu, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
@@ -37,7 +42,16 @@ import { liveNoteWords } from '../_arrivals/arrivalsModel'
 import { receiveHref as receiveDeskHref } from '../_lib/inboundParams'
 import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
+import { COSTS_FOOT, CostsTab, saveCosts, useCostsDraft } from './costsTab'
+import { fileCount, type WindowFile } from './filesModel'
+import { FilesTab } from './filesTab'
+import { HistoryTab } from './historyTab'
 import { LinesTab, ReceiveLink } from './linesTab'
+import { isOldFba, oldFbaMilestones, oldFbaSubtitle } from './oldFbaModel'
+import { OldFbaBanner, OldFbaLinesTab } from './oldFbaTab'
+import { problemsSummary, type WindowProblem } from './problemsModel'
+import { ProblemsTab } from './problemsTab'
+import type { WriteAsk } from './windowWrite'
 import { ReceiptsTab, LotDialog, UndoDialog } from './receiptsTab'
 import { positionWords, shipmentListRow, useShipmentList } from './shipmentList'
 import {
@@ -63,6 +77,7 @@ const api = (path: string) => `${getBackendUrl()}/api${path}`
 const EVENTS: InvalidationType[] = ['inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
 const MANAGE = needsPermission('Manage inbound', 'receive or change inbound shipments')
 const PO_ROOT = '/fulfillment/purchase-orders'
+const PROBLEMS_HELD = 'Coming later: the Problems page (board I34) is not built yet.'
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; body: any }> {
   const res = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })
@@ -100,7 +115,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const list = useShipmentList()
   const row = shipmentListRow(list, shipmentId)
   const narrow = useNarrow()
-  const { status: authStatus, has } = useAuth()
+  const { status: authStatus, has, user } = useAuth()
   const canManage = authStatus !== 'authed' || has('inbound.manage')
   const stream = useInboundEvents()
   const [read, setRead] = useState<Read | null>(null)
@@ -117,7 +132,6 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const abort = useRef<AbortController | null>(null)
   const ownWriteAt = useRef(0)
   const dataRef = useRef<WindowShipment | null>(null)
-  const tab = windowTab(tabParam)
 
   const load = useCallback(async (quiet = false) => {
     abort.current?.abort()
@@ -163,6 +177,10 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   dataRef.current = data
   const loading = !current || (!data && current.retrying)
   const failed = !!current && !data && !current.retrying
+  const tab = windowTab(tabParam, data)
+  const oldFba = !!data && isOldFba(data)
+  const costs = useCostsDraft(data)
+  const [costsError, setCostsError] = useState<string | null>(null)
 
   // The sender: the list row knows it; a deep link reads the supplier once.
   const supplierId = data?.purchaseOrder?.supplierId ?? null
@@ -174,11 +192,15 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   }, [row?.sender, supplierId])
 
   const qcHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE
+  const decidedHref = inboundRoute('qc').live ? `${INBOUND_ROOT}/qc?tab=decided` : OLD_QC_QUEUE
+  const problemsHref = inboundRoute('problems').live ? `${INBOUND_ROOT}/problems?q=${encodeURIComponent(shipmentId)}` : null
   const receivable = !!data && canReceive(data)
   const receiveHeld = !canManage ? MANAGE : busy ? 'Working…' : null
   // The Receive desk (IN-7) with this shipment open; a line's "Receive n" adds `&line=` (linesTab).
   const receiveHref = receiveDeskHref({ shipment: shipmentId })
   const editHeld = receiveHeld ?? (data && !canReceive(data) ? "Closed shipments can't be edited." : null)
+  // Problems, costs and files: anyone with "Manage inbound", while nothing else is being written; not in Trash.
+  const writeHeld = !canManage ? MANAGE : busy ? 'Working…' : data?.deletedAt ? 'In Trash. Restore it first.' : null
 
   const run = useCallback(async (step: () => Promise<Flash | null>) => {
     setBusy(true)
@@ -197,6 +219,22 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
       void load(true)
     }
   }, [shipmentId, load])
+
+  // IN-6: a tab's write. 409 → the server's sentence in the one banner (+ Load the new numbers); other refusals → a flash.
+  const send = useCallback(async (ask: WriteAsk): Promise<ExpectedEditOutcome> => {
+    let outcome: ExpectedEditOutcome = 'refused'
+    await run(async () => {
+      const res = await fetch(api(ask.path), { method: ask.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ask.body ?? {}) })
+      const body = await res.json().catch(() => null)
+      if (!res.ok) {
+        if (res.status === 409) { outcome = 'conflict'; setConflict(refusalWords(body, res.status)); return null }
+        return { tone: 'danger', title: ask.failTitle, desc: refusalWords(body, res.status) }
+      }
+      outcome = 'saved'
+      return ask.done(body)
+    })
+    return outcome
+  }, [run])
 
   const markArrived = () => void run(async () => {
     const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'ARRIVED' })
@@ -257,7 +295,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const poHref = data?.purchaseOrderId ? `${PO_ROOT}/${encodeURIComponent(data.purchaseOrderId)}` : null
   const subtitle: ReactNode = head ? (
     <>
-      {head.subtitle}
+      {oldFba && data ? oldFbaSubtitle(data) : head.subtitle}
       {poHref && <> · <Link href={poHref} className={s.inlineLink} title="Opens the purchase order">Open purchase order <ExternalLink size={12} aria-hidden /></Link></>}
     </>
   ) : loading ? (row?.sender ?? <Skeleton width={300} height={12} />) : null
@@ -265,11 +303,14 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     <>{head.tags.map((t) => (t.dot ? <Pill key={t.word} tone={t.tone} dot size="sm">{t.word}</Pill> : <Tag key={t.word} tone={t.tone}>{t.word}</Tag>))}</>
   ) : null
 
+  const reportHref = api(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/discrepancies/report.pdf`)
   const menuItems: MenuItemDef[] = [
+    { id: 'report', label: 'Discrepancy report (PDF)', description: 'Every problem with SKU, quantity and cost', href: reportHref, target: '_blank' },
     { id: 'print', label: 'Print receiving sheet', onSelect: print, disabled: !data },
   ]
   if (poHref) menuItems.push({ id: 'po', label: 'Open the purchase order', href: poHref })
-  const actions = data ? (
+  // I18: an old FBA window has no More menu (nothing to do here).
+  const actions = data && !oldFba ? (
     <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen}
       triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More actions for this shipment' }} />
   ) : null
@@ -283,7 +324,12 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     else if (a.kind === 'arrive') heroButton = <Button variant="primary" touch={narrow} onClick={markArrived} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}><Truck size={14} aria-hidden /> {a.label}</Button>
     else heroButton = <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant="primary"><ScanLine size={14} aria-hidden /> {a.label}</ReceiveLink>
   }
-  const lead: ReactNode = failed ? null : loading || !hero || !data ? (
+  const lead: ReactNode = failed ? null : oldFba && data ? (
+    <div className={s.lead}>
+      <OldFbaBanner />
+      <MilestoneTracker className={s.milestones} steps={oldFbaMilestones(data)} layout={narrow ? 'compact' : 'horizontal'} label="Where this shipment is" />
+    </div>
+  ) : loading || !hero || !data ? (
     <NextStepHero loading labels={{ reading: current?.retrying ? 'Reading the shipment again…' : 'Reading the shipment…' }} />
   ) : (
     <div className={s.lead}>
@@ -293,9 +339,20 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   )
 
   // ── Tabs ──
-  const tabs = [
+  const problems = data ? problemsSummary(data as WindowShipment & { discrepancies?: WindowProblem[] }) : null
+  const tabs = oldFba ? [
+    { id: 'lines', label: 'Lines', count: data ? data.items.length : undefined },
+    { id: 'history', label: 'History' },
+  ] : [
     { id: 'lines', label: 'Lines', count: data ? data.items.length : undefined },
     { id: 'receipts', label: 'Receipts', count: data ? receiptCount(data) : undefined },
+    {
+      id: 'problems', label: problems?.flag ? <>Problems<span className="nds-vh">, open problems</span></> : 'Problems', count: problems ? problems.open : undefined,
+      flag: problems?.flag ? <TriangleAlert size={14} aria-hidden className={s.tabFlag} /> : undefined,
+    },
+    { id: 'costs', label: 'Costs' },
+    { id: 'files', label: 'Files', count: data ? fileCount(data as WindowShipment & { attachments?: WindowFile[] }) : undefined },
+    { id: 'history', label: 'History' },
   ]
 
   // ── Body ──
@@ -314,13 +371,24 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     body = (
       <div className={s.stack}>
         <ReadError thing="this shipment" error={current?.refreshError} shown at={current?.at} onRetry={() => void load()} reading={busy} />
-        <ConflictBanner sentence={conflict} onReload={() => { note({ type: 'reload' }); void load() }} reading={!!current?.retrying} />
+        <ConflictBanner sentence={conflict} onReload={() => { note({ type: 'reload' }); costs?.resetOnNext(); setCostsError(null); void load() }} reading={!!current?.retrying} />
+        {costsError && tab === 'costs' && <Banner tone="warning" title={costsError} onDismiss={() => setCostsError(null)} />}
         {liveNews && (
           <Banner tone="info" title={liveNews} onDismiss={() => setLiveNews(null)}>The numbers below are up to date. Your typing is kept.</Banner>
         )}
         {flash && <Banner tone={flash.tone} title={flash.title} onDismiss={() => note({ type: 'dismiss' })}>{flash.desc}</Banner>}
-        {tab === 'receipts' ? (
+        {oldFba ? (
+          tab === 'history' ? <HistoryTab shipment={data} decidedHref={decidedHref} showQcNote={false} /> : <OldFbaLinesTab shipment={data} />
+        ) : tab === 'receipts' ? (
           <ReceiptsTab shipment={data} undo={undo} undoHeld={receiveHeld} onUndo={() => setUndoOpen(true)} onLot={setLot} />
+        ) : tab === 'problems' ? (
+          <ProblemsTab shipment={data} reportHref={reportHref} allHref={problemsHref} allHeld={PROBLEMS_HELD} held={writeHeld} send={send} meId={user?.id ?? null} />
+        ) : tab === 'costs' ? (
+          costs ? <CostsTab shipment={data} state={costs} held={writeHeld} /> : null
+        ) : tab === 'files' ? (
+          <FilesTab shipment={data} held={writeHeld} send={send} meId={user?.id ?? null} />
+        ) : tab === 'history' ? (
+          <HistoryTab shipment={data} decidedHref={decidedHref} />
         ) : (
           <LinesTab shipment={data} receivable={receivable} receiveHeld={receiveHeld} qcHref={qcHref} onLot={setLot}
             receiveHref={receiveHref} editHeld={editHeld} onEditExpected={editExpected} onPrint={print} />
@@ -330,9 +398,29 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   }
 
   // ── Footer ──
-  const footer: ReactNode = data ? (
+  const liveNote = <span className={s.liveNote}><span className={stream.connected ? s.dotLive : s.dotOff} aria-hidden />{liveNoteWords(current?.at ?? null, stream.connected)}</span>
+  const onSaveCosts = async () => {
+    if (!costs) return
+    setCostsError(null)
+    const why = await saveCosts(costs, send)
+    if (why) setCostsError(why)
+  }
+  const footer: ReactNode = !data ? undefined : oldFba ? (
     <>
-      {!narrow && <span className={s.liveNote}><span className={stream.connected ? s.dotLive : s.dotOff} aria-hidden />{liveNoteWords(current?.at ?? null, stream.connected)}</span>}
+      {liveNote}
+      <span className="grow" />
+      <Button touch={narrow} onClick={onClose}>Close</Button>
+    </>
+  ) : tab === 'costs' && costs ? (
+    <>
+      <Button touch={narrow} onClick={() => { costs.reset(); setCostsError(null) }} heldReason={costs.dirty ? null : 'Nothing typed yet.'}>Cancel</Button>
+      {!narrow && <span className={s.note}>{COSTS_FOOT}</span>}
+      <span className="grow" />
+      <Button variant="primary" touch={narrow} onClick={() => void onSaveCosts()} heldReason={writeHeld ?? (costs.dirty ? null : 'Nothing changed yet.')}>Save costs</Button>
+    </>
+  ) : (
+    <>
+      {!narrow && liveNote}
       <span className="grow" />
       {receivable && (
         <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant={hero?.action?.kind === 'arrive' ? 'secondary' : 'primary'}
@@ -341,7 +429,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
         </ReceiveLink>
       )}
     </>
-  ) : undefined
+  )
 
   const nav = useMemo(() => ({
     ids: list ? list.rows.map((r) => r.id) : [], current: shipmentId, onGo, noun: 'shipment', offset: list?.offset, total: list?.total,

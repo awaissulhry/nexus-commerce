@@ -4,7 +4,8 @@
  *
  *   WindowShipment            GET /api/fulfillment/inbound/:id (apps/api services/supply/inbound-shipment.service.ts
  *                             readInboundShipment): the shipment, its lines with their receipts (newest first) and history
- *   windowTab                 the tab in the address: lines | receipts (Problems, Costs, Files, History come with IN-6)
+ *   windowTab                 the tab in the address: lines | receipts | problems | costs | files | history (an old FBA
+ *                             shipment has only lines | history)
  *   headerOf                  title (the supplier's own reference, else the PO), the line under it, the tags
  *   unitsOf                   good / held / failed / scrapped / not here yet, with their share of expected
  *   heroOf                    the ONE next step (DS NextStepHero): one sentence, why, ONE button
@@ -61,7 +62,8 @@ export interface WindowHistoryRow {
   source?: string | null
   reason?: string | null
   at: string
-  by?: string | null
+  /** The person (the API sends { id, name }; null = Nexus itself or not recorded). */
+  by?: { id: string; name: string } | string | null
 }
 
 export interface WindowShipment extends Omit<ArrivalRow, 'items' | 'purchaseOrder'> {
@@ -97,15 +99,30 @@ export function canReceive(s: Pick<WindowShipment, 'status' | 'type' | 'deletedA
   return !s.deletedAt && !isOld(s) && (ON_THE_WAY.has(s.status) || RECEIVING.has(s.status) || s.status === 'RECEIVED')
 }
 
+/**
+ * Who did it, in words. New rows keep the signed-in person's user id (the server takes it from the session, IB-1c) and
+ * the read does not send a name yet: the person themself reads "You", another id "A Nexus user"; older rows keep the
+ * name that was typed. NEED (backend): send the name with uploadedBy / reportedBy.
+ */
+export function actorWords(raw: string | null | undefined, meId?: string | null): string {
+  const v = raw?.trim()
+  if (!v) return 'Not recorded'
+  if (meId && v === meId) return 'You'
+  if (/^[a-z]+_[0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}$/i.test(v) || /^c[a-z0-9]{20,}$/.test(v)) return 'A Nexus user'
+  return v
+}
+
 // ── Tabs ──
 
-export const WINDOW_TABS = ['lines', 'receipts'] as const
+export const WINDOW_TABS = ['lines', 'receipts', 'problems', 'costs', 'files', 'history'] as const
 export type WindowTab = (typeof WINDOW_TABS)[number]
 
-/** The tab in the address; the IN-6 tabs (problems, costs, files, history) and anything else open Lines for now. */
-export function windowTab(value: string | null | undefined): WindowTab {
+/** The tab in the address; anything else opens Lines. An old FBA shipment has only Lines and History. */
+export function windowTab(value: string | null | undefined, s?: Pick<WindowShipment, 'type'> | null): WindowTab {
   const v = (value ?? '').trim().toLowerCase()
-  return v === 'receipts' ? 'receipts' : 'lines'
+  const tab = (WINDOW_TABS as readonly string[]).includes(v) ? (v as WindowTab) : 'lines'
+  if (s?.type === 'FBA' && tab !== 'lines' && tab !== 'history') return 'lines'
+  return tab
 }
 
 export function receiptCount(s: WindowShipment): number {
@@ -151,7 +168,8 @@ export function headerOf(s: WindowShipment, sender: string | null, now: number =
   const st = statusWords(s.status)
   tags.push({ word: st.label, tone: st.tone, dot: true })
   if (s.deletedAt) tags.push({ word: 'In Trash', tone: 'danger' })
-  const arrived = arrivalWords(s, now)
+  // I18: an old FBA shipment shows only its type and status.
+  const arrived = s.type === 'FBA' ? null : arrivalWords(s, now)
   if (arrived) tags.push({ word: arrived, tone: 'neutral' })
   return { title, subtitle: parts.join(' · '), tags, poNumber: po }
 }
