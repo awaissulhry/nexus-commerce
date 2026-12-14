@@ -184,3 +184,20 @@ describe('stylesheet (the kit, unchanged)', () => {
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 })
+
+describe('flow: a node not counted still says its line (Outbound visual pass, board O32 "Held stock — not logged yet")', () => {
+  const segs: StageSegment[] = [
+    { id: 'hold', label: 'Held stock', value: null, sub: 'not logged yet' },
+    { id: 'rule', label: 'Rule', value: 6, sub: '2 rules on' },
+  ]
+  it('on a read that answered: "—" and the line', () => {
+    const html = render(h(StageBar, { variant: 'flow', label: 'How a warehouse is chosen', segments: segs }))
+    expect(html).toMatch(/is-unknown[^]*not logged yet/)
+    expect(html).toContain('2 rules on')
+  })
+  it('a failed read says no line', () => {
+    const html = render(h(StageBar, { variant: 'flow', label: 'How a warehouse is chosen', segments: segs, status: 'failed' }))
+    expect(html).not.toContain('not logged yet')
+    expect(html).not.toContain('2 rules on')
+  })
+})

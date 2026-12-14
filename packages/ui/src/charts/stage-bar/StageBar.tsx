@@ -394,7 +394,9 @@ function FlowBar(props: StageBarProps) {
           const s = segments[n.source]
           const value = n.state === 'loading' ? words.loading : n.state === 'unknown' ? words.unknown : format(n.value)
           const late = n.state === 'ready' && s.late ? words.late(format(s.late)) : null
-          const sub = n.state === 'ready' || n.state === 'zero' ? s.sub ?? null : null
+          // A node that is not counted (its value null on a read that answered) still says its line ("not logged yet",
+          // "2 rules on"); a failed or loading read says none.
+          const sub = n.state === 'ready' || n.state === 'zero' || (n.state === 'unknown' && status === 'ready') ? s.sub ?? null : null
           const said = n.state === 'loading' ? words.nodeLoading : n.state === 'unknown' ? words.nodeUnknown(status === 'failed' ? null : s.why ?? null) : value
           const name = words.node(s.label, said, late, sub)
           const cls = `nds-stagebar-node${n.state === 'zero' ? ' is-zero' : n.state === 'loading' ? ' is-loading' : n.state === 'unknown' ? ' is-unknown' : ''}`

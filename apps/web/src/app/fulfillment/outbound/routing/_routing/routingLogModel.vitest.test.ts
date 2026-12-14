@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MethodTag } from './RoutingParts'
 import {
-  LOG_FOOT_NOTE, LOG_KEY_HINTS, tileHint, METHOD_OPTIONS, logTabCount, methodParam, withMethod, MORE_FILTERS_HELD, emptyWords, filterRows, logCountWords, logMethodOf, logRows, tabForKey, tabOf, tiles, withTab,
+  LOG_FOOT_NOTE, LOG_KEY_HINTS, METHOD_OPTIONS, flowNodes, flowWords, logTabCount, methodParam, withMethod, MORE_FILTERS_HELD, emptyWords, filterRows, logCountWords, logMethodOf, logRows, tabForKey, tabOf, withTab,
   type LogDecision,
 } from './routingLogModel'
 import { KEY_HINTS, type RoutingRule, type Warehouse } from './routingModel'
@@ -80,6 +80,9 @@ describe('log rows: names joined here', () => {
       scoreSummary: { [NORD.id]: { proximityScore: 0, stockScore: 0, total: 0 }, [MAIN.id]: { proximityScore: 10, stockScore: 1, total: 11 } },
     })], [], [MAIN, NORD])
     expect(r).toMatchObject({ methodWord: 'Scored', rule: 'No rule; best score', scores: 'IT-MAIN 11 · IT-NORD 0' })
+    // Board O32b: the chosen warehouse's two parts and the words under the bar.
+    expect(r!.score).toEqual({ country: 10, def: 1, total: 11, words: '11 = 10 country + 1 default · IT-NORD 0' })
+    expect(logRows([decision({})], [ITALY], [MAIN])[0]!.score).toBeNull()
   })
 
   it('scores name a warehouse the Rules read lacks from the log\'s own list (no id tails)', () => {
@@ -88,6 +91,7 @@ describe('log rows: names joined here', () => {
       scoreSummary: { [MAIN.id]: { proximityScore: 0, stockScore: 1, total: 1 }, wh_other: { proximityScore: 0, stockScore: 0, total: 0 } },
     })], [], [], [{ id: MAIN.id, code: 'IT-MAIN', name: 'Riccione main warehouse' }, { id: 'wh_other', code: 'IT-NORD', name: 'North warehouse' }])
     expect(r).toMatchObject({ warehouse: 'IT-MAIN · Riccione main warehouse', scores: 'IT-MAIN 1 · IT-NORD 0' })
+    expect(r!.score!.words).toBe('1 = 0 country + 1 default · IT-NORD 0')
   })
 
   it('a warehouse not in the rules read: the log\'s code and name, else its id; none → None', () => {
@@ -109,8 +113,21 @@ describe('tiles, filter, counts', () => {
     decision({ id: 'd', method: 'hold', ruleId: null }),
   ], [ITALY], [MAIN])
 
-  it('the board\'s five tiles count the rows read', () => {
-    expect(tiles(rows).map((t) => `${t.label} ${t.count}`)).toEqual(['Rule match 1', 'Scored 2', 'Shared stock 0', 'Fallback 0', 'No warehouse 0'])
+  it('the flow (boards O32 / O32b): each step\'s count in the rows read; Held stock "not logged yet" while none', () => {
+    expect(flowNodes(rows, 2).map((n) => [n.label, n.value, n.sub ?? ''])).toEqual([
+      ['Held stock', 1, ''], ['Rule', 1, '2 rules on'], ['Score', 2, '+10 country · +1 default'],
+      ['Shared stock', 0, ''], ['Fallback', 0, ''], ['No warehouse', 0, 'nothing could ship it'],
+    ])
+    const noHold = flowNodes(rows.filter((r) => r.method !== 'hold'), 1)
+    expect(noHold[0]).toMatchObject({ value: null, sub: 'not logged yet' })
+    expect(noHold[1]!.sub).toBe('1 rule on')
+    // Before the read, or nothing logged: "—" everywhere.
+    expect(flowNodes(null, null).map((n) => n.value)).toEqual([null, null, null, null, null, null])
+    expect(flowNodes([], 2).map((n) => n.value)).toEqual([null, null, null, null, null, null])
+    expect(flowWords(12)).toBe('in the last 12 decisions (the log keeps 50) · click a step to see its decisions')
+    expect(flowWords(1)).toBe('in the last 1 decision (the log keeps 50) · click a step to see its decisions')
+    expect(flowWords(0)).toBe('decisions are not saved yet, so no counts')
+    expect(flowWords(null)).toBe('reading the last decisions…')
   })
   it('a method filters in place; "" shows all', () => {
     expect(filterRows(rows, 'scored').map((r) => r.id)).toEqual(['b', 'c'])
@@ -125,9 +142,6 @@ describe('tiles, filter, counts', () => {
     expect(logCountWords(0, 0)).toBe('No decisions logged')
     expect(emptyWords(0).title).toBe('No routing decisions yet')
     expect(emptyWords(3).title).toBe('No decision of this kind')
-    expect(tileHint(7)).toBe('in the last 7 decisions')
-    expect(tileHint(1)).toBe('in the last 1 decision')
-    expect(tileHint(null)).toBe('in the last 50 decisions')
     expect(MORE_FILTERS_HELD).toBe('Coming later: the log read filters by method only.')
   })
   it('the method tag (markup)', () => {

@@ -3,8 +3,9 @@
 /**
  * Outbound › Warehouse routing › Log (plan U16, board O32bRoutingLog drawn as its "Planned" half — the log is live):
  *
- *   tiles    Rule match · Scored · Shared stock · Fallback · No warehouse, "in the last 50 decisions"; a tile filters
- *   filters  How it was chosen (select) · More filters (held: Coming later) · Clear
+ *   flow     visual pass: the counts per step moved to the page's "How a warehouse is chosen" flow (RoutingFlow); a step
+ *            filters the Log, as the Method chip does
+ *   toolbar  "12 of the last 50 decisions" · Method chip · Date, channel, warehouse (held: Coming later) · Clear
  *   grid     When · Order (the number opens /orders/<id>; Enter opens the order popup here, `?order=`) · Ships to · Chosen by · Warehouse · Rule · Scores
  *
  * `useRoutingLog` reads GET /api/orders/routing-log?limit=50 (orders.routing.manage) once the page opens, so the Log tab
@@ -14,14 +15,14 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, History } from 'lucide-react'
-import { Banner, Card, EmptyState, Field, MetricStrip, useNarrow, type Metric } from '@/design-system/components'
+import { Banner, EmptyState, useNarrow } from '@/design-system/components'
 import {
   GridCard, GridLoadingOverlay, GridSheetFooter, IdentityCell, NexusGrid,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
-import { GridToolbar } from '@/design-system/patterns'
-import { Button, Select, Tag } from '@/design-system/primitives'
+import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
+import { Button, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -31,8 +32,8 @@ import { needsPermission } from '../../_lib/heldWords'
 import type { RoutingRule, Warehouse } from './routingModel'
 import { MethodTag } from './RoutingParts'
 import {
-  LOG_FOOT_NOTE, LOG_KEY_HINTS, LOG_LIMIT, tileHint, LOG_PERMISSION, LOG_PERMISSION_NAME, METHOD_OPTIONS, MORE_FILTERS_HELD,
-  emptyWords, filterRows, logCountWords, logRows, tiles, type LogAnswer, type LogRow,
+  LOG_FOOT_NOTE, LOG_KEY_HINTS, LOG_LIMIT, LOG_PERMISSION, LOG_PERMISSION_NAME, METHOD_OPTIONS, MORE_FILTERS_HELD,
+  SCORE_MAX, emptyWords, filterRows, logCountWords, logRows, type LogAnswer, type LogRow,
 } from './routingLogModel'
 import s from './routing.module.css'
 
@@ -95,9 +96,25 @@ const COLUMNS: ColDef<LogRow>[] = [
   { colId: 'method', headerName: 'Chosen by', cellRenderer: MethodCell, width: 136, minWidth: 136 },
   { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 260, flex: 1.4, tooltipField: 'warehouse' },
   { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 230, flex: 1.1, tooltipField: 'rule' },
-  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 190, flex: 0.9, cellClass: 'nds-cell-muted', tooltipField: 'scores' },
+  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 190, flex: 0.9, tooltipField: 'scores', cellRenderer: ScoreCell },
 ]
 const ROW_ID: NonNullable<NexusGridProps<LogRow>['getRowId']> = (p) => p.data.id
+
+/** Board O32b: the chosen warehouse's score as a two-part bar (country + default, on 0–11), the words under it; "—" without. */
+function ScoreCell({ data }: { data?: LogRow }) {
+  if (!data) return null
+  const sc = data.score
+  if (!sc) return <span className="nds-cell-muted">—</span>
+  return (
+    <span className={s.score}>
+      <span className={s.scoreTrack} aria-hidden>
+        <span className={s.scoreCountry} style={{ width: `${(sc.country / SCORE_MAX) * 100}%` }} />
+        <span className={s.scoreDefault} style={{ width: `${(sc.def / SCORE_MAX) * 100}%` }} />
+      </span>
+      <span className={s.scoreWords}>{sc.words}</span>
+    </span>
+  )
+}
 
 /** A phone card per decision (round 2, L4): the order (a link to its page) · how it was chosen; when under it; Ships to,
  *  Warehouse, Rule and Scores as fields. The cards draw the order as words (the grid's cell reads the grid context). */
@@ -132,13 +149,12 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
   const all = useMemo(() => (answer ? logRows(answer.decisions, rules, warehouses, answer.warehouses) : []), [answer, rules, warehouses])
   const rows = useMemo(() => filterRows(all, method), [all, method])
 
-  const metrics: Metric[] = tiles(all).map((t) => ({
-    label: t.label,
-    value: answer ? String(t.count) : '—',
-    hint: tileHint(answer?.decisions.length ?? null),
-    active: method === t.method,
-    onClick: () => setMethod(method === t.method ? '' : t.method),
-  }))
+  // The toolbar chips (board O32b / V02): Method; the other filters are not in the read yet (held).
+  const dimensions = useMemo<FilterDimension[]>(() => [
+    { key: 'method', label: 'Method', kind: 'select', options: METHOD_OPTIONS.filter((o) => o.value !== ''), value: method, onChange: (next) => setMethod(next) },
+  ], [method, setMethod])
+  const filterBar = <FilterBar layout={phone ? 'inline' : 'chips'} dimensions={dimensions} onClear={() => setMethod('')} activeCount={method ? 1 : 0} />
+  const moreHeld = <Button size="sm" className={s.touch} heldReason={MORE_FILTERS_HELD}>Date, channel, warehouse <Tag tone="neutral">Coming later</Tag></Button>
 
   const context = useRef({ hrefFor })
   context.current = { hrefFor }
@@ -195,20 +211,6 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
               : answer ? `${read.error} The rows below are from the last read.` : read.error}
           </Banner>
         )}
-        <MetricStrip metrics={metrics} minTileWidth={140} size="sm" />
-        {/* Board O32b: a bordered card, the fields in one row, Clear at its end (one column on a phone). */}
-        <Card padded className={s.filters}>
-          <Field label="How it was chosen" className={s.filterMain}>
-            <Select size="sm" className={s.touch} value={method} onChange={(e) => setMethod(e.target.value)}>
-              {METHOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </Select>
-          </Field>
-          <Field label="Date, channel, warehouse">
-            <span><Button size="sm" className={s.touch} heldReason={MORE_FILTERS_HELD}>More filters <Tag tone="neutral">Coming later</Tag></Button></span>
-          </Field>
-          <span className={s.filterGrow} />
-          <Button size="sm" className={s.touch} onClick={() => setMethod('')} heldReason={method ? null : 'No filter is set.'}>Clear</Button>
-        </Card>
       </div>
       {phone ? (
         <div className={s.cards}>
@@ -221,6 +223,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
             hrefOf={(row) => hrefFor(row.orderId)}
             linkAs={Link}
             count={count}
+            tools={<>{filterBar}{moreHeld}</>}
             state={state}
           />
         </div>
@@ -228,7 +231,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
         <div ref={hostRef} className={s.sheet}>
           <GridCard
             dock
-            toolbar={<GridToolbar count={count} />}
+            toolbar={<GridToolbar count={count}>{filterBar}{moreHeld}</GridToolbar>}
             // The DS's one sheet footer (round 2, L2): the log's note and the `?` keys.
             footer={<GridSheetFooter count={LOG_FOOT_NOTE} hints={narrow ? null : LOG_KEY_HINTS} touch={narrow} />}
           >
