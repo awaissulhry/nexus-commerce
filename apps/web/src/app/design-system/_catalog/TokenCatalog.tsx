@@ -167,6 +167,7 @@ import { BoardViewExample } from './board-view/BoardViewExample'
 import { CalendarGridExample } from './calendar/CalendarGridExample'
 import { ReasonGridExample } from './floor/ReasonGridExample'
 import { PhotoCaptureExample } from './photo/PhotoCaptureExample'
+import { SupplyPartsExample } from './isr/SupplyPartsExample'
 
 const ramps: Array<[string, Record<string, string>]> = [
   ['Blue', palette.blue],
@@ -1610,6 +1611,7 @@ export function TokenCatalog() {
       <Section title="Calendar grid" desc="A month or a year of days with their state: working days, weekends, public holidays, closures and dated exceptions (an extra shift, a short day, a line closed), each with its tone and a pattern and named in words; today in words; a key with the count of each kind; click or Enter opens a day, a drag or Shift + arrows selects days; read-only holds the selection with its reason; the list of the days that differ from the weekly pattern is the screen-reader and phone twin (factory part CalendarGrid; packages/ui/src/components/CalendarGrid)."><CalendarGridExample /></Section>
       <Section title="Reason grid" desc="The floor's icon reason grid on the floor tier: big tiles with an icon or an example photo, a colour and a word; pick one (a radio group) or count (each tap adds one, − takes one off), nine a page with More reasons, held reasons with their reason, a reason that needs a photo (gap D20; packages/ui/src/floor/ReasonGrid)."><ReasonGridExample /></Section>
       <Section title="Photo capture" desc="A photo from the camera or a file with arrows and circles drawn on it: the outline guide and the faces hint, a blocked or missing camera said in words with Use a file, drag or tap to mark, a keyboard crosshair (arrows, Enter, Escape), Undo / Clear held with their reason, each mark numbered and listed in words; Use photo returns the photo, its marks and a marked copy — nothing is uploaded (gap D21; packages/ui/src/components/PhotoCapture)."><PhotoCaptureExample /></Section>
+      <Section title="Supply status parts" desc="The ONE supply ladder Out · Critical · Low · OK · Over on every page (FBA v3 board X01): the level pill (Out solid, so Out and Critical differ by more than colour), the S grid cell (level, where, cover days, five pipeline dots as an image with words, the next step as the one link to the page that acts), the M card for every window (both lanes, node links, one next step, ONE button, the read-only ads line; stacks under 560 px) and the ladder bar for list headers (a StageBar whose parts are the filter). Read only: nothing changes a quantity (packages/ui/src/viz/supply)."><SupplyPartsExample /></Section>
 
       <Section title="Radius">
         <Card>
