@@ -84,7 +84,7 @@ describe('the cards', () => {
     expect(cardView(FULL, 'AMAZON_BUY_SHIPPING', NOW)).toMatchObject({ on: true, button: 'Settings', mode: { label: 'Off' }, verified: null, status: { label: 'Used through Amazon' } })
     expect(cardView(answer([]), 'AMAZON_BUY_SHIPPING', NOW).status.label).not.toBe('Not connected')
     // Missing, inactive (EOD's Mark picked up may write one) or active: always "Used through Amazon", never broken.
-    for (const items of [[], [row('AMAZON_BUY_SHIPPING', { isActive: false, lastError: 'old' })], [row('AMAZON_BUY_SHIPPING', { isActive: true })]]) {
+    for (const items of [[], [row('AMAZON_BUY_SHIPPING', { isActive: false, lastError: 'old' })], [row('AMAZON_BUY_SHIPPING', { isActive: true, lastError: 'old' })]]) {
       expect(cardView(answer(items), 'AMAZON_BUY_SHIPPING', NOW)).toMatchObject({ on: true, button: 'Settings', status: { label: 'Used through Amazon' } })
       expect(connectView(answer(items), 'AMAZON_BUY_SHIPPING', NOW).problem).toBeNull()
     }

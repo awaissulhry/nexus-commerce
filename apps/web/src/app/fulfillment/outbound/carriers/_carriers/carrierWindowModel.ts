@@ -155,10 +155,9 @@ export interface StatusWords { label: string; tone: TagTone; title?: string }
 export function statusWords(answer: CarriersAnswer | null, code: CarrierCode): StatusWords {
   if (code === 'MANUAL') return { label: 'Always on', tone: 'success' }
   const row = rowOf(answer, code)
+  // R-V12: whether its row is missing, inactive or active (EOD's "Mark picked up" may write an inactive one).
   if (code === 'AMAZON_BUY_SHIPPING') {
-    return row?.isActive && row.lastError
-      ? { label: 'Check failed', tone: 'danger', title: row.lastError }
-      : { label: 'Used through Amazon', tone: 'success', title: 'Labels are bought through the Amazon seller connection: nothing to connect here.' }
+    return { label: 'Used through Amazon', tone: 'success', title: 'Labels are bought through the Amazon seller connection: nothing to connect here.' }
   }
   if (!row?.isActive) return { label: 'Not connected', tone: 'neutral' }
   if (row.lastError) return { label: 'Check failed', tone: 'danger', title: row.lastError }
@@ -292,8 +291,8 @@ export function connectView(answer: CarriersAnswer | null, code: CarrierCode, no
     keys: keysWords(answer, code),
     checked: on && row?.lastVerifiedAt ? whenWords(row.lastVerifiedAt, { now }) : '—',
     lastLabel: on && lastLabelOf(answer, code) ? whenWords(lastLabelOf(answer, code)!, { now }) : '—',
-    // An inactive Buy Shipping row (EOD's "Mark picked up" may write one) is not a connection: no failed check shown.
-    problem: on && row?.lastError && (code !== 'AMAZON_BUY_SHIPPING' || row.isActive) ? `${row.lastErrorAt ? `${whenWords(row.lastErrorAt, { now })} · ` : ''}${row.lastError}` : null,
+    // Buy Shipping's row is not a connection (R-V12; EOD's "Mark picked up" may write an inactive one): no failed check.
+    problem: on && row?.lastError && code !== 'AMAZON_BUY_SHIPPING' ? `${row.lastErrorAt ? `${whenWords(row.lastErrorAt, { now })} · ` : ''}${row.lastError}` : null,
     note,
   }
 }
