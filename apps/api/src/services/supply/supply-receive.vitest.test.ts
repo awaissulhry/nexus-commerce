@@ -119,12 +119,13 @@ describe('08 S10 — the inbound and PO receive routes answer as before', () => 
     const set = await send('PATCH', `/api/fulfillment/inbound/${shipment.id}/costs`, {
       currencyCode: 'EUR', shippingCostCents: 1400, dutiesCostCents: null, items: [{ id: shipment.items[0].id, unitCostCents: 420 }],
     })
-    expect(set).toEqual({ status: 200, body: { ok: true } })
+    // IB-1b — the answer also carries the shipment's new version (the window keeps editing without a reload).
+    expect(set).toEqual({ status: 200, body: { ok: true, version: expect.any(Number) } })
     const after = await inside(() => database.client.inboundShipment.findUniqueOrThrow({ where: { id: shipment.id }, include: { items: { orderBy: { sku: 'asc' } } } }))
     expect(after).toMatchObject({ shippingCostCents: 1400, dutiesCostCents: null, currencyCode: 'EUR' })
     expect(after.items.map((i) => [i.sku, i.unitCostCents])).toEqual([['TEST-SKU-S10-GLOVES', 400], ['TEST-SKU-S10-JACKET', 420]])
     expect(events.inbound).toEqual([expect.objectContaining({ type: 'inbound.updated', reason: 'costs' })])
-    expect(await send('PATCH', '/api/fulfillment/inbound/nope/costs', { shippingCostCents: 1 })).toEqual({ status: 404, body: { error: 'Inbound shipment not found' } })
+    expect(await send('PATCH', '/api/fulfillment/inbound/nope/costs', { shippingCostCents: 1 })).toEqual({ status: 404, body: { error: 'Inbound shipment not found', code: 'NOT_FOUND' } })
   })
 
   // Inbound A3: the units are received on the PO's expected shipment (no new shipment); its paperwork fills what is empty.
@@ -203,9 +204,20 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
     expect(events.inbound.map((e) => e.type)).toEqual(['inbound.received'])
     expect(events.po.map((e) => e.type)).toEqual(['po.received'])
     expect(await inside(() => tools['receive-stock'].undo!.current(ran.change!))).toEqual(ran.change!.after)
-    expect(tools['receive-stock'].undo!.request(ran.change!)).toEqual({
-      tool: 'set-stock', args: { items: [{ productId: ids.jacket, location: 'IT-MAIN', quantity: 6 }], reason: 'MANUAL_ADJUSTMENT', note: 'Undo of a receive (the shipment keeps its received count)' },
-    })
+    // IB-2d — the undo goes back through the receive: the shipment's count follows the stock.
+    const undo = tools['receive-stock'].undo!.request(ran.change!)
+    expect(undo).toEqual({ tool: 'receive-stock', args: { action: 'undo-receive', shipmentId: ship.partial, lines: [{ productId: ids.jacket, quantity: 3 }] } })
+    const undone = await run('receive-stock', (undo as { args: Record<string, unknown> }).args, 'execute')
+    expect(undone, undone.error).toMatchObject({ ok: true, data: { unitsToStock: -3 } })
+    expect(await level(ids.jacket)).toBe(6)
+    const back = await inside(() => db().inboundShipmentItem.findFirstOrThrow({ where: { inboundShipmentId: ship.partial, sku: 'TEST-SKU-S10-JACKET' }, select: { quantityReceived: true, quantityPassed: true } }))
+    expect(back).toEqual({ quantityReceived: 6, quantityPassed: 6 })
+    // More than the passed units is refused; the undo of the undo receives them again.
+    expect((await run('receive-stock', { action: 'undo-receive', shipmentId: ship.partial, lines: [{ productId: ids.jacket, quantity: 7 }] })).error).toMatch(/6 unit\(s\) passed/)
+    expect(tools['receive-stock'].undo!.request(undone.change!)).toMatchObject({ tool: 'receive-stock', args: { action: 'receive', lines: [{ productId: ids.jacket, quantity: 3 }] } })
+    const redo = await run('receive-stock', (tools['receive-stock'].undo!.request(undone.change!) as { args: Record<string, unknown> }).args, 'execute')
+    expect(redo.ok, redo.error).toBe(true)
+    expect(await level(ids.jacket)).toBe(9)
   })
 
   it('receive-stock: a held line is released into stock; a discrepancy is recorded and moves nothing', async () => {
