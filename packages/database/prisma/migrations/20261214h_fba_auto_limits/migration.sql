@@ -52,6 +52,7 @@ CREATE INDEX "FbaSendDecision_workspaceId_runId_idx" ON "FbaSendDecision"("works
 
 
 -- (2) ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+-- Why drop + re-add: the two level CHECKs are only WIDENED to admit 'AUTO' (Owner ruling O10, 2026-12-14). Every stored row passes the new CHECK; no row is rewritten; AUTO stays born OFF.
 ALTER TABLE "FbaAutomationRule" DROP CONSTRAINT IF EXISTS "FbaAutomationRule_level_check";
 ALTER TABLE "FbaAutomationRule" ADD CONSTRAINT "FbaAutomationRule_level_check" CHECK ("level" IN ('OFF', 'OBSERVE', 'PROPOSE', 'AUTO'));
 ALTER TABLE "FbaAutomationRun" DROP CONSTRAINT IF EXISTS "FbaAutomationRun_level_check";
