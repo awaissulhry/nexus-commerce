@@ -13,6 +13,7 @@
  *   POST …/:id/items/:itemId/scrap         { from, quantity, expectedQuantity, idempotencyKey, reason, reportToSupplier }
  *   Refusals (409 InboundQcError): COUNT_MOVED (current), NOTHING_TO_TAKE, BUCKET_SHORT, STOCK_GONE; NOT_RECEIVABLE.
  */
+import { withWindow, type SearchInput, type WindowSpec } from '../../_area/window/windowParam'
 import { centsWords } from '../../_lib/money'
 import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { toEuroCents } from '../_window/problemsModel'
@@ -499,3 +500,98 @@ export const DECIDED_CSV_COLUMNS = [
   { header: 'Who', value: (d: DecidedItem) => d.decidedBy?.name ?? '' },
   { header: 'When', value: (d: DecidedItem) => d.decidedAt },
 ]
+
+// ── IN-12: the row window (boards I32RowWindow, I32bPhotoViewer, I33States) ──
+
+/**
+ * A row opens THE shipment window on its line: `?shipment=<id>&line=<itemId>&tab=` (I32). On this page `QcRowWindow`
+ * mounts it instead of the shell's host (one window, never two); `line` only means something while it is open and
+ * leaves with it. ▲▼ walk the QC rows on show, not the shipment list.
+ */
+export const QC_ROW_WINDOW: WindowSpec = {
+  key: 'shipment', tabKey: 'tab', with: ['line'],
+  legacy: [{ key: 'shipmentId', resolve: 'rename' }],
+}
+
+/** The query with the window open on a row's line (its tab kept when given), every other key where it was. */
+export function rowWindowQuery(search: SearchInput, row: Pick<QcRow, 'id' | 'shipmentId'>, tab?: string | null): string {
+  return withWindow(QC_ROW_WINDOW, search, row.shipmentId, { line: row.id }, tab)
+}
+
+/**
+ * The ids ▲▼ walk: the rows on show now. A line just decided leaves the list but stays where it was in the walk while
+ * its window is open, so ▼ still goes to the line after it (and "3 of 5" does not jump).
+ */
+export function walkIds(before: readonly string[], now: readonly string[], current: string | null): string[] {
+  if (!current || now.includes(current)) return [...now]
+  const at = before.indexOf(current)
+  if (at < 0) return [...now]
+  const kept = new Set(now)
+  const prev = before.slice(0, at).filter((id) => kept.has(id))
+  const after = now.filter((id) => !prev.includes(id))
+  return [...prev, current, ...after]
+}
+
+/** The window's lead (I32): what waits on the line, or that nothing does any more. */
+export function waitLead(row: Pick<QcRow, 'sku' | 'held' | 'failed' | 'heldSince'> | null, sku: string, now: number): { tone: 'warning' | 'success'; title: string; text: string } {
+  const n = row ? row.held + row.failed : 0
+  if (!row || n === 0) {
+    return { tone: 'success', title: `Nothing waits on ${sku} any more`, text: 'Its held and failed units are decided. ▲▼ go on to the next line.' }
+  }
+  const parts = [row.held ? `${row.held} held` : null, row.failed ? `${row.failed} failed` : null].filter(Boolean).join(' · ')
+  const days = row.heldSince == null ? null : Math.max(0, Math.floor((now - row.heldSince) / DAY))
+  const since = row.heldSince == null ? '' : ` · held ${days} d, since ${new Date(row.heldSince).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+  return {
+    tone: 'warning',
+    title: `${plural(n, 'unit')} of ${sku} wait${n === 1 ? 's' : ''} for a decision`,
+    text: `${parts}${since}. Close short stays refused until they are decided.`,
+  }
+}
+
+/** "Pass books lot L26-1107 into bin A-02-3 (the newest held receipt)."; null: the receipt names neither. */
+export function passBooksWords(row: Pick<QcRow, 'lot' | 'bin'>): string | null {
+  if (!row.lot && !row.bin) return null
+  const lot = row.lot ? `lot ${row.lot}` : 'no lot'
+  return `Pass books ${lot}${row.bin ? ` into bin ${row.bin}` : ''} (the newest held receipt).`
+}
+
+/** The decisions read for one line (Decided, filtered to its SKU, all days). */
+export function lineDecidedUrl(sku: string): string {
+  return `/api/fulfillment/inbound/qc-decided?${new URLSearchParams({ action: 'all', days: 'all', page: '1', pageSize: '10', q: sku }).toString()}`
+}
+
+/** "Passed 3 from Held · 10 Dec 14:02 · Luca B."; the read is by SKU, so only this line's decisions are kept. */
+export function lineDecisions(items: readonly DecidedItem[], lineId: string, now: number): string[] {
+  return items.filter((d) => d.line.id === lineId).map((d) => {
+    const verb = d.action === 'passed' ? 'Passed' : 'Scrapped'
+    return `${verb} ${d.quantity} from ${fromWords(d)} · ${whenWords(d.decidedAt, now)}${d.decidedBy?.name ? ` · ${d.decidedBy.name}` : ''}`
+  })
+}
+
+/** The photo viewer's title (I32b): "GALE-JKT-BLK-L · photo 2 of 3". */
+export function photoTitle(sku: string, index: number, count: number): string {
+  return `${sku} · photo ${Math.min(count, index + 1)} of ${count}`
+}
+
+/** An upload refused: 503 = no photo storage on this server (I33), the rest in Nexus's words. */
+export function photoAnswer(status: number | null, body: { error?: unknown } | null): { off: boolean; words: string } {
+  if (status === 503) return { off: true, words: 'Photo storage is not set up' }
+  if (status == null) return { off: false, words: 'Nexus did not answer. The photo may not be saved: the line is read again.' }
+  if (status === 413) return { off: false, words: 'The photo is too large (10 MB at most).' }
+  return { off: false, words: typeof body?.error === 'string' && body.error ? body.error : `Nexus answered ${status}.` }
+}
+export const PHOTO_OFF = 'Add photo is held until photo storage (Cloudinary) is set for this server. Photos already saved still open.'
+
+/** I33 live: lines that came to the tab while the page was open (new, or more units), in words; null none. */
+export function newLinesWords(before: readonly QcRow[], after: readonly QcRow[], b: QcBucket): { ids: string[]; title: string; text: string } | null {
+  const old = new Map(before.map((r) => [r.id, unitsIn(r, b)]))
+  const grew = after.filter((r) => unitsIn(r, b) > (old.get(r.id) ?? 0))
+  if (!grew.length) return null
+  const word = b === 'HELD' ? 'put on hold' : 'marked failed'
+  const fresh = grew.filter((r) => !old.has(r.id)).length
+  const title = fresh === grew.length
+    ? `${plural(grew.length, 'line was', 'lines were')} ${word} at receiving`
+    : `${plural(grew.length, 'line has', 'lines have')} more units ${word}`
+  const text = grew.map((r) => (old.has(r.id) ? `${r.sku} (+${unitsIn(r, b) - (old.get(r.id) ?? 0)})` : `${r.sku} (${unitsIn(r, b)} ${b === 'HELD' ? 'held' : 'failed'})`)).join(' · ')
+  return { ids: grew.map((r) => r.id), title, text: `${text}. Your ticks and scroll stay.` }
+}
