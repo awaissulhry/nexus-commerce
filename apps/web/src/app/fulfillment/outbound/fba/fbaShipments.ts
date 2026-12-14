@@ -298,10 +298,15 @@ export function heldWords(message: string | null | undefined): string | null {
   const raw = (message ?? '').trim()
   if (!raw) return null
   if (/writes?\b.*\boff\b/i.test(raw)) return WRITES_OFF_WORDS
-  const clean = raw
-    .replace(/^(held|on hold)\s*:\s*/i, '')
+  return withoutCodeNames(raw.replace(/^(held|on hold)\s*:\s*/i, ''))
+}
+
+/** R-V4: a sentence without a switch's or env var's code name ("… (NEXUS_AMAZON_WRITES)" → "…"); null when nothing is left. */
+export function withoutCodeNames(text: string | null | undefined): string | null {
+  const clean = (text ?? '')
     .replace(/\s*\([A-Z][A-Z0-9_]{3,}[^)]*\)/g, '')
     .replace(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/g, '')
+    .replace(/\s+([.,;:])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .trim()
   return clean || null

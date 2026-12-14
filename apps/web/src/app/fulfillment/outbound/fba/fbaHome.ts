@@ -13,12 +13,9 @@
 import { FBA_HOME_LIVE_VIEWS, FBA_HOME_VIEWS, type FbaHomeView } from '../_lib/fbaLegacyRedirect'
 import { isLane, type Lane } from './fbaBoardModel'
 import { PLAN_TABS, type PlanTab } from './fbaShipments'
-<<<<<<< HEAD
 import { isRunning } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-=======
 import type { StatusTone } from '../_ui/statusTone'
 import { fbaLevelTone, fbaLevelWords } from './views/fbaLevel'
->>>>>>> feat/outbound-v2
 
 export { FBA_HOME_VIEWS, type FbaHomeView }
 
@@ -216,3 +213,22 @@ export function agoWords(ms: number): string {
 /** Whether a plan in this status keeps the board re-reading every few seconds: only while a JOB moves it. HELD is in the
  *  job's statuses but waits for a setting (writes off, a sign-in), so it is not polled (audit V: 15 list reads in 30 s). */
 export const pollsFor = (status: string): boolean => status !== 'HELD' && isRunning(status)
+
+/** The SKUs read (GET /api/fulfillment/replenishment/fba): how many FBA SKUs (the SKUs tab's count), and when Amazon's
+ *  FBA stock was last read (`fbaSync`, the header's "FBA stock read 12 min ago"). null parts = not read. */
+export function fbaSkusHeader(status: number, body: unknown, now: number): { count: number | null; stockAge: string | null } {
+  if (status < 200 || status >= 300 || !isRecord(body)) return { count: null, stockAge: null }
+  const count = Array.isArray(body.rows) ? body.rows.length : null
+  const sync = isRecord(body.fbaSync) ? body.fbaSync : null
+  let stockAge: string | null = null
+  if (sync) {
+    const at = typeof sync.lastRunAt === 'string' ? Date.parse(sync.lastRunAt) : NaN
+    if (sync.failed === true) stockAge = 'FBA stock read failed'
+    else if (Number.isFinite(at)) stockAge = `FBA stock read ${agoWords(now - at)}`
+    else stockAge = 'FBA stock not read yet'
+  }
+  return { count, stockAge }
+}
+
+/** The header's read ages in one line: "Restock IT read 2 h ago · FBA stock read 12 min ago". */
+export const headerAges = (restock: string | null, stock: string | null): string | null => [restock, stock].filter(Boolean).join(' · ') || null

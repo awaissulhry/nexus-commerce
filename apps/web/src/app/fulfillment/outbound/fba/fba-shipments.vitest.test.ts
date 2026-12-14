@@ -7,7 +7,7 @@ import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 import { OUTBOUND_NAV } from '../_shell/outbound-nav'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
-  NOTICES, R4, WRITES_OFF_WORDS, activityItems, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
+  NOTICES, R4, WRITES_OFF_WORDS, activityItems, withoutCodeNames, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
   linesWithAdded, overviewItems, planActions, planHead, planSections, productChoices, productSearchUrl, sectionFor, sendAsk, shipAsk, shipmentCards,
   skuRows, SKU_COLUMNS, statusPill, statusWord,
 } from './fbaShipments'
@@ -363,5 +363,12 @@ describe('Activity: real times, Closed and Amazon\'s cancels (audit V)', () => {
     expect(by.SHIPPED.detail).toMatch(/22 Nov/)
     expect(by['cancelled-s9']).toMatchObject({ label: 'Amazon cancelled BLQ1', state: 'cancelled' })
     expect(by.CLOSED).toMatchObject({ label: 'Closed short', at: '2026-11-29T10:00:00Z' })
+  })
+})
+
+describe('R-V4: no env-var names', () => {
+  it('takes the code names out of any sentence', () => {
+    expect(withoutCodeNames('Automatic runs are off on this server (NEXUS_FBA_AUTO_RUNS).')).toBe('Automatic runs are off on this server.')
+    expect(withoutCodeNames('NEXUS_AMAZON_WRITES')).toBeNull()
   })
 })

@@ -42,7 +42,7 @@ import { FbaPlanModal } from './FbaPlanModal'
 import { NewDraftModal } from './NewDraftModal'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
-  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, isOldView, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
+  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, isOldView, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView,
 } from './fbaHome'
 import ProposalsView from './views/ProposalsView'
@@ -50,13 +50,15 @@ import RulesView from './views/RulesView'
 import RunsView from './views/RunsView'
 import SkusView from './views/SkusView'
 import { withViewParams, type FbaViewContext } from './views/viewContext'
-import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, writeOutcome, type Notice } from './fbaShipments'
+import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
 import { ReadError } from '../_ui/ReadError'
+import { readFailedTitle } from '../_lib/readErrorWords'
 import s from './fbaHome.module.css'
 
 const FBA_PATH = outboundHref('fbaShipments')
 const AUTOMATION_ROUTE = '/api/fba/inbound/automation'
 const RESTOCK_STATUS_ROUTE = '/api/fulfillment/replenishment/fba-restock/status'
+const SKUS_ROUTE = '/api/fulfillment/replenishment/fba'
 const READ_LIMIT = 100
 const LIVE_DEBOUNCE_MS = 400
 const RUNNING_POLL_MS = 8_000
@@ -127,15 +129,19 @@ export default function FbaHomeClient() {
   const [auto, setAuto] = useState<AutomationHomeAnswer | null>(null)
   const [autoFailed, setAutoFailed] = useState(false)
   const [ages, setAges] = useState<string | null>(null)
+  const [skuCount, setSkuCount] = useState<number | null>(null)
   const readHeader = useCallback(async () => {
     const get = async (url: string) => {
       try { const res = await fetch(`${getBackendUrl()}${url}`, { cache: 'no-store' }); return { status: res.status, body: await res.json().catch(() => null) } } catch { return { status: 0, body: null } }
     }
-    const [a, r] = await Promise.all([get(AUTOMATION_ROUTE), get(RESTOCK_STATUS_ROUTE)])
+    // The SKUs read gives the SKUs tab its count and the header its "FBA stock read …" age (board O25).
+    const [a, r, k] = await Promise.all([get(AUTOMATION_ROUTE), get(RESTOCK_STATUS_ROUTE), get(SKUS_ROUTE)])
     const home = readAutomationHome(a.status, a.body)
     setAuto(home)
     setAutoFailed(home === null)
-    setAges(restockAge(r.status, r.body, Date.now()))
+    const skus = fbaSkusHeader(k.status, k.body, Date.now())
+    setSkuCount(skus.count)
+    setAges(headerAges(restockAge(r.status, r.body, Date.now()), skus.stockAge))
   }, [])
   useEffect(() => { void readHeader() }, [readHeader])
   // A run finished or a proposal changed (fba.automation_run / fba.proposal_changed): the header and the open view re-read.
@@ -296,12 +302,14 @@ export default function FbaHomeClient() {
   const tabs = FBA_HOME_VIEWS.map((v) => ({
     id: v,
     label: VIEW_LABEL[v],
-    count: v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : undefined,
+    count: v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
     href: `${FBA_PATH}${withHomeParams('', { view: v })}`,
   }))
   const automationItems = [
     { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
-    ...(auto?.note ? [{ id: 'note', label: auto.note, disabled: true }] : []),
+    // R-V1: a failed read says so in the one pattern's words and offers one Try again (never a stuck "Automation: …").
+    ...(autoFailed ? [{ id: 'retry', label: `${readFailedTitle('the automation')} · Try again`, onSelect: () => void readHeader() }] : []),
+    ...(withoutCodeNames(auto?.note) ? [{ id: 'note', label: withoutCodeNames(auto?.note)!, disabled: true }] : []),
     { id: 'proposals', label: 'Open Proposals', href: VIEW_HREF('proposals') },
     { id: 'rules', label: 'Open Rules', href: VIEW_HREF('rules') },
     { id: 'settings', label: 'FBA settings', href: VIEW_HREF('rules', '&rule=settings') },
@@ -325,6 +333,7 @@ export default function FbaHomeClient() {
         items={[
           { id: 'labels', label: HOME_COPY.printLabels, href: fnskuHref() },
           { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
+          ...(autoFailed ? [{ id: 'retry', label: `${readFailedTitle('the automation')} · Try again`, onSelect: () => void readHeader() }] : []),
           { id: 'proposals', label: 'Open Proposals', href: VIEW_HREF('proposals') },
           ...(ages ? [{ id: 'ages', label: ages, disabled: true }] : []),
         ]}
