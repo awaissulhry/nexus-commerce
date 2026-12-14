@@ -99,8 +99,23 @@ export interface AnalyticsAnswer {
   byChannelSLA: AnalyticsChannelSla[]
   byMarketplaceSLA: AnalyticsMarketSla[]
   byPicker: AnalyticsPacker[]
-  trend: Array<{ date: string; ships: number }>
+  /** One point per ROME day of the window, oldest first (Outbound visual pass B2; Σ over the trend = the totals). */
+  trend: TrendPoint[]
+  /** The time-to-ship spread: < 12 h · 12–24 · 24–48 · 48–72 · ≥ 72 h (Σ count = timeToShipHours.count). */
+  timeToShipBuckets?: Array<{ key: string; fromHours: number; toHours: number | null; count: number }>
+  trendZone?: string
   insights: AnalyticsInsight[]
+}
+
+export interface TrendPoint {
+  /** The Rome date, YYYY-MM-DD. */
+  date: string
+  ships: number
+  late?: number
+  onTime?: number
+  costCents?: number
+  costCount?: number
+  medianHours?: number | null
 }
 
 // ── The window ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -126,7 +141,7 @@ export function daysQuery(days: AnalyticsDays): string {
 }
 
 /** The read's address for a window. */
-export function analyticsUrl(days: AnalyticsDays): string {
+export function analyticsUrl(days: number): string {
   return `${ANALYTICS_API}?days=${days}`
 }
 
@@ -146,7 +161,7 @@ export function percentWords(part: number, whole: number): string {
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** The server's day "2026-11-10" (UTC) → "Tue 10 Nov"; with the year → "Tue 10 Nov 2026". */
+/** The server's Rome day "2026-11-10" → "Tue 10 Nov"; with the year → "Tue 10 Nov 2026" (date arithmetic only). */
 export function dayWords(date: string, withYear = false): string {
   const d = new Date(`${date}T00:00:00Z`)
   if (Number.isNaN(d.getTime())) return date
@@ -154,18 +169,14 @@ export function dayWords(date: string, withYear = false): string {
   return withYear ? `${words} ${d.getUTCFullYear()}` : words
 }
 
-/** A moment's UTC day as "2026-11-09". */
-function isoDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10)
-}
-
 /**
- * The tiles' window as the server counts it: every shipment shipped in the last `days` × 24 hours before the read, so
- * "Mon 9 Nov – Wed 9 Dec 2026 · last 30 × 24 h · shipped shipments only" (the first day only from the read's hour).
+ * The window as the server counts it (visual pass B2): whole Rome days, the first to today — "Tue 10 Nov – Wed 9 Dec 2026 ·
+ * Rome days · shipped shipments only", from the trend's own first and last day.
  */
-export function windowWords(readAt: number, days: number): string {
-  const from = isoDay(readAt - days * 86_400_000)
-  return `${dayWords(from)} – ${dayWords(isoDay(readAt), true)} · last ${days} × 24 h · shipped shipments only`
+export function windowWords(a: Pick<AnalyticsAnswer, 'trend'>): string {
+  const n = a.trend.length
+  if (n === 0) return 'Rome days · shipped shipments only'
+  return `${dayWords(a.trend[0].date)} – ${dayWords(a.trend[n - 1].date, true)} · Rome days · shipped shipments only`
 }
 
 // ── Tiles ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -181,40 +192,95 @@ export interface TileView {
   hot: boolean
   /** The "estimated" tag after the label. */
   estimated: boolean
+  /** The change against the window before ("+6%", "+0.6 pt", "same as before"); null when not read. */
+  delta: { value: string; tone: 'positive' | 'negative' | 'neutral' } | null
+  /** The readings per day behind the number (a sparkline); null = none. */
+  trend: { values: Array<number | null>; label: string; format: (n: number) => string } | null
 }
 
 export const ESTIMATED_TIP = 'Part of this is the Sendcloud method price, not a carrier bill'
 
-/** The five tiles, in the board's order. */
-export function tilesFor(a: AnalyticsAnswer, days: number): TileView[] {
+/** The window before, from a second read of twice the days: the double read minus this one (same Rome days, same rules). */
+export interface PreviousTotals { shipped: number; late: number; onTime: number; costCents: number; costCount: number }
+
+export function previousTotals(a: AnalyticsAnswer, double: AnalyticsAnswer | null): PreviousTotals | null {
+  if (!double || double.windowDays !== a.windowDays * 2) return null
+  return {
+    shipped: double.totals.shipped - a.totals.shipped,
+    late: double.sla.late - a.sla.late,
+    onTime: double.sla.onTime - a.sla.onTime,
+    costCents: double.totals.totalCostCents - a.totals.totalCostCents,
+    costCount: double.cost.coverage.withCost - a.cost.coverage.withCost,
+  }
+}
+
+const SAME = { value: 'same as before', tone: 'neutral' as const }
+const signed = (n: number, words: string) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${words}`
+/** A change in words with its tone: `upIsGood` says which way is good news. */
+function deltaOf(diff: number, words: string, upIsGood: boolean, same: boolean): TileView['delta'] {
+  if (same) return SAME
+  const good = upIsGood ? diff > 0 : diff < 0
+  return { value: signed(diff, words), tone: good ? 'positive' : 'negative' }
+}
+
+/** The tiles' deltas against the window before (null each when the window before was not read or is empty). */
+export function tileDeltas(a: AnalyticsAnswer, prev: PreviousTotals | null): { shipped: TileView['delta']; late: TileView['delta']; cost: TileView['delta'] } {
+  if (!prev) return { shipped: null, late: null, cost: null }
+  const shipped = prev.shipped > 0
+    ? (() => { const pct = Math.round(((a.totals.shipped - prev.shipped) / prev.shipped) * 100); return deltaOf(pct, `${Math.abs(pct)}%`, true, pct === 0) })()
+    : null
+  const nowSla = a.sla.late + a.sla.onTime
+  const prevSla = prev.late + prev.onTime
+  const late = nowSla > 0 && prevSla > 0
+    ? (() => { const pt = Math.round((a.sla.late / nowSla - prev.late / prevSla) * 1000) / 10; return deltaOf(pt, `${Math.abs(pt).toFixed(1)} pt`, false, pt === 0) })()
+    : null
+  const cost = a.totals.avgCostCents != null && prev.costCount > 0
+    ? (() => { const d = Math.round(a.totals.avgCostCents! - prev.costCents / prev.costCount); return deltaOf(d, centsWords(Math.abs(d)), false, d === 0) })()
+    : null
+  return { shipped, late, cost }
+}
+
+/** The five tiles, in the board's order: deltas against the window before, the day readings as a sparkline. */
+export function tilesFor(a: AnalyticsAnswer, prev: PreviousTotals | null = null): TileView[] {
   const shipped = a.totals.shipped
   const withSla = a.sla.late + a.sla.onTime
   const t = a.timeToShipHours
   const cover = a.cost.coverage
+  const d = tileDeltas(a, prev)
+  const days = a.trend
+  const rate = (p: TrendPoint) => ((p.late ?? 0) + (p.onTime ?? 0) > 0 ? (p.late ?? 0) / ((p.late ?? 0) + (p.onTime ?? 0)) : null)
   return [
-    { label: 'Shipped', value: shipped.toLocaleString('en-GB'), hint: `in the last ${days} days`, hot: false, estimated: false },
+    {
+      label: 'Shipped', value: shipped.toLocaleString('en-GB'), hint: '', hot: false, estimated: false, delta: d.shipped,
+      trend: { values: days.map((p) => p.ships), label: 'Shipped per day', format: (n) => `${n} shipped` },
+    },
     {
       label: 'Median time to ship',
       value: hoursWords(t.median),
-      hint: shipped === 0 ? 'Nothing shipped in this window'
-        : t.count > 0 ? `p95 ${hoursWords(t.p95)} · p99 ${hoursWords(t.p99)}` : 'No shipped order has a purchase date',
+      hint: shipped === 0 ? 'Nothing shipped in this window' : t.count > 0 ? '' : 'No shipped order has a purchase date',
       hot: false,
       estimated: false,
+      delta: null,
+      trend: { values: days.map((p) => p.medianHours ?? null), label: 'Median time to ship per day', format: (n) => hoursWords(n) },
     },
     {
       label: 'Late rate',
       // The server's rate: late ÷ the shipments whose order has a ship-by (one with none is neither late nor on time).
       value: percentWords(a.sla.late, withSla),
-      hint: withSla > 0 ? `${a.sla.late} late of ${withSla} (after the ship-by)` : 'No shipped order has a ship-by',
+      hint: withSla > 0 ? '' : 'No shipped order has a ship-by',
       hot: withSla > 0 && a.sla.late / withSla > LATE_HOT,
       estimated: false,
+      delta: d.late,
+      trend: { values: days.map(rate), label: 'Late rate per day', format: (n) => `${(n * 100).toFixed(1)}%` },
     },
     {
       label: 'Average label cost',
       value: centsWords(a.totals.avgCostCents),
-      hint: a.totals.avgCostCents == null ? 'No shipment carries a cost' : `${centsWords(a.totals.totalCostCents)} in all`,
+      hint: a.totals.avgCostCents == null ? 'No shipment carries a cost' : '',
       hot: false,
       estimated: a.cost.estimated,
+      delta: d.cost,
+      trend: { values: days.map((p) => (p.costCount ? (p.costCents ?? 0) / p.costCount : null)), label: 'Average label cost per day', format: (n) => centsWords(Math.round(n)) },
     },
     {
       label: 'Shipments with a cost',
@@ -222,54 +288,152 @@ export function tilesFor(a: AnalyticsAnswer, days: number): TileView[] {
       hint: `${cover.withCost} of ${cover.total} carry a label cost`,
       hot: false,
       estimated: false,
+      delta: null,
+      trend: null,
     },
   ]
 }
 
 // ── Trend ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** One day of the DS DayBars: its date, its count and its words. */
+/** One day of the DS DayBars: its date, its count, its parts (on time · late · no ship-by) and its words. */
 export interface TrendDay {
   id: string
   value: number
-  /** "Tue 8 Dec: 21 shipped" — the server's UTC day by its date, never "Today" (in Italy the UTC day starts at 01:00). */
+  /** "Tue 8 Dec: 21 shipped, 3 late" — the Rome day by its date. */
   label: string
+  parts: { onTime: number; late: number; none: number }
 }
 
 export interface TrendView {
   days: TrendDay[]
-  /** The card's sub line, from the bars' own days: "398 shipped Tue 10 Nov – Wed 9 Dec (UTC days) · busiest day 21". */
+  /** The card's sub line: "On time and late per Rome day · busiest day 21". */
   sub: string
+  /** Under the chart: "412 shipped, 23 late in 30 Rome days". */
+  foot: string
   /** The chart's accessible name. */
   label: string
-  /** The axis' words: the first and the last day ("Tue 10 Nov" … "Wed 9 Dec"). */
+  /** The axis' words: the first day and "Today". */
   start: string
   end: string
+  /** A day without a ship-by verdict exists: the key names "No ship-by". */
+  hasNone: boolean
 }
 
-/**
- * The bars are whole calendar days (UTC) ending today, so their sum is not the Shipped tile (the last `days` × 24 h):
- * the card says its own total and its own dates.
- */
 export function trendView(a: AnalyticsAnswer): TrendView {
   const n = a.trend.length
-  const days = a.trend.map((d) => ({
-    id: d.date,
-    value: d.ships,
-    label: `${dayWords(d.date)}: ${d.ships} shipped`,
-  }))
+  const days = a.trend.map((d) => {
+    const late = d.late ?? 0
+    const onTime = d.onTime ?? 0
+    return {
+      id: d.date,
+      value: d.ships,
+      label: `${dayWords(d.date)}: ${d.ships} shipped${late ? `, ${late} late` : ''}`,
+      parts: { onTime, late, none: Math.max(0, d.ships - late - onTime) },
+    }
+  })
   const total = a.trend.reduce((sum, d) => sum + Math.max(0, d.ships), 0)
+  const late = a.trend.reduce((sum, d) => sum + (d.late ?? 0), 0)
   const busiest = Math.max(0, ...a.trend.map((d) => d.ships))
-  const span = n > 0 ? ` ${dayWords(a.trend[0].date)} – ${dayWords(a.trend[n - 1].date)}` : ''
-  const sub = `${total.toLocaleString('en-GB')} shipped${span}${n > 0 ? ' (UTC days)' : ''} · busiest day ${busiest}`
+  const sub = `On time and late per Rome day · busiest day ${busiest}`
+  const foot = `${total.toLocaleString('en-GB')} shipped, ${late.toLocaleString('en-GB')} late in ${n} Rome days`
   return {
     days,
     sub,
-    label: `Shipments per day, ${sub}`,
+    foot,
+    label: `Shipments per day, ${foot}`,
     start: n > 0 ? dayWords(a.trend[0].date) : '',
-    end: n > 0 ? dayWords(a.trend[n - 1].date) : '',
+    end: n > 0 ? 'Today' : '',
+    hasNone: days.some((d) => d.parts.none > 0),
   }
 }
+
+/** A pressed day in words: "Tue 8 Dec: 21 shipped · 3 late · median 14.2 h · €6.20 average label cost". */
+export function dayDetail(p: TrendPoint): string {
+  return [
+    `${dayWords(p.date)}: ${p.ships} shipped`,
+    `${p.late ?? 0} late`,
+    p.medianHours != null ? `median ${hoursWords(p.medianHours)}` : null,
+    p.costCount ? `${centsWords(Math.round((p.costCents ?? 0) / p.costCount))} average label cost` : null,
+  ].filter(Boolean).join(' · ')
+}
+
+// ── Time to ship: the spread ─────────────────────────────────────────────────────────────────────────────────────────
+
+const BUCKET_WORDS: Record<string, string> = { LT_12H: 'Under 12 h', H12_24: '12–24 h', H24_48: '24–48 h', H48_72: '48–72 h', GT_72H: 'Over 72 h' }
+
+export interface BucketRow { id: string; label: string; sub: string; value: number; tone: 'cat-1' | 'warning' | 'danger' }
+
+/** The buckets as bars: 48 h or more in warning, 72 h or more in danger; the share of the shipments in the sub line. */
+export function bucketRows(a: AnalyticsAnswer): BucketRow[] {
+  const all = a.timeToShipBuckets ?? []
+  const total = all.reduce((sum, b) => sum + b.count, 0)
+  return all.map((b) => ({
+    id: b.key,
+    label: BUCKET_WORDS[b.key] ?? (b.toHours == null ? `Over ${b.fromHours} h` : `${b.fromHours}–${b.toHours} h`),
+    sub: `${percentWords(b.count, total)} of shipments`,
+    value: b.count,
+    tone: b.fromHours >= 72 ? 'danger' : b.fromHours >= 48 ? 'warning' : 'cat-1',
+  }))
+}
+
+/** "Median 18.6 h · p95 41.2 h · p99 2.6 d" under the spread. */
+export function spreadWords(a: AnalyticsAnswer): string {
+  const t = a.timeToShipHours
+  return `Median ${hoursWords(t.median)} · p95 ${hoursWords(t.p95)} · p99 ${hoursWords(t.p99)}`
+}
+
+// ── Bar lists: carriers · channels · markets · cost by source ────────────────────────────────────────────────────────
+
+export interface SlaBar { id: string; label: string; sub: string; value: number; valueText: string; parts: { onTime: number; late: number; none: number } }
+
+const slaParts = (count: number, late: number, onTime: number) => ({ onTime, late, none: Math.max(0, count - late - onTime) })
+const slaText = (count: number, late: number) => `${n(count)} · ${n(late)} late`
+
+export function carrierBars(a: AnalyticsAnswer): SlaBar[] {
+  return busiestFirst(a.byCarrier, (c) => c.count, (c) => c.carrierCode).map((c) => ({
+    id: c.carrierCode,
+    label: carrierWords(c.carrierCode),
+    sub: c.costCount > 0 ? `${centsWords(c.avgCostCents)} per shipment · ${centsWords(c.totalCostCents)}${c.estimated ? ' · estimated' : ''}` : 'No cost stored',
+    value: c.count,
+    valueText: slaText(c.count, c.lateCount),
+    parts: slaParts(c.count, c.lateCount, c.onTimeCount),
+  }))
+}
+
+export function channelBars(a: AnalyticsAnswer): SlaBar[] {
+  return busiestFirst(a.byChannelSLA, (c) => c.count, (c) => c.channel).map((c) => ({
+    id: c.channel,
+    label: channelWords(c.channel),
+    sub: `${rateWords(c.lateRate)} late · ${hoursWords(c.avgTimeToShipHours)} to ship on average`,
+    value: c.count,
+    valueText: slaText(c.count, c.lateCount),
+    parts: slaParts(c.count, c.lateCount, c.onTimeCount),
+  }))
+}
+
+export function marketBars(a: AnalyticsAnswer): SlaBar[] {
+  return onTimeView(a).markets.map((m, i) => {
+    const raw = a.byMarketplaceSLA.find((x) => `${x.channel}:${x.marketplace ?? '?'}` === m.id) ?? a.byMarketplaceSLA[i]
+    return { id: m.id, label: m.name, sub: `${m.rate} late`, value: raw.count, valueText: slaText(raw.count, raw.lateCount), parts: slaParts(raw.count, raw.lateCount, raw.onTimeCount) }
+  })
+}
+
+export interface CostBar { id: string; label: string; sub: string; value: number; tone: 'cat-1' | 'warning' }
+
+export function costBars(a: AnalyticsAnswer): CostBar[] {
+  return costView(a).rows.map((r) => {
+    const raw = a.cost.bySource.find((x) => x.source === r.id)!
+    return { id: r.id, label: r.word, sub: `${r.countWords} · ${r.share}${r.estimated ? ' · estimated' : ''}`, value: raw.totalCostCents, tone: r.estimated ? 'warning' : 'cat-1' }
+  })
+}
+
+/** The cards' info tips (the old footnotes). */
+export const TIPS = {
+  timeToShip: 'Time to ship = from the order being placed to the parcel marked shipped, for the shipments whose order has a purchase date.',
+  carriers: 'Costs are in EUR (the server converts each label). Per shipment = total cost ÷ the shipments that carry a cost. Late = shipped after the ship-by; a shipment with no ship-by is neither late nor on time.',
+  cost: 'Estimated = the Sendcloud method price, not a carrier bill. A carrier bill import would replace it with what was billed (coming later).',
+} as const
 
 // ── The cost check (insight) ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -395,10 +559,6 @@ export interface CostView {
   coverageBar: number | null
   /** Why some have none, from the carriers' own counts; null when every shipped shipment carries a cost. */
   coverageWhy: string | null
-  /** "€1,736.00 of €2,512.83 (69.1%) is estimated." — null when nothing is estimated. */
-  estimate: string | null
-  /** The phone card's note: "45 shipped shipments have no cost and are left out of the average." (null: none). */
-  noCost: string | null
 }
 
 /** The "Label cost by source" card: every number is the server's (`cost.bySource`, `cost.coverage`, `byCarrier`). */
@@ -431,15 +591,8 @@ export function costView(a: AnalyticsAnswer): CostView {
     coverageWhy: none > 0
       ? `${n(none)} ${none === 1 ? 'has' : 'have'} none${perCarrier.length > 0 ? ` (${perCarrier.join(', ')})` : ''}. ${none === 1 ? 'It is' : 'They are'} left out of the average.`
       : null,
-    estimate: est > 0 ? `${centsWords(est)} of ${centsWords(total)} (${percentWords(est, total)}) is estimated.` : null,
-    noCost: none > 0
-      ? `${countNoun(none, 'shipped shipment')} ${none === 1 ? 'has' : 'have'} no cost and ${none === 1 ? 'is' : 'are'} left out of the average.`
-      : null,
   }
 }
-
-/** After the estimate line, with a "Coming later" tag: what would replace the estimate. */
-export const BILL_IMPORT_LATER = 'A carrier bill import would replace it with what was billed:'
 
 // ── Carriers ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -467,10 +620,6 @@ export function carrierRows(a: AnalyticsAnswer): CarrierRow[] {
     hot: lateHot(c.lateRate),
   }))
 }
-
-/** The carriers card's note: the server's own meaning of each column. */
-export const CARRIERS_NOTE = 'Costs here are in EUR (the server converts each label). Average per shipment = total cost ÷ the shipments that '
-  + 'carry a cost. Late rate = shipped after the ship-by ÷ the carrier’s shipments that have a ship-by (— when none has one). Time to deliver per carrier:'
 
 // ── On time: by channel · by market ──────────────────────────────────────────────────────────────────────────────────
 

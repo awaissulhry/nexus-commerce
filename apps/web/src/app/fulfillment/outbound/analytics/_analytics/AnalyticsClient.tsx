@@ -5,14 +5,16 @@
  * ship, how often we are late and what labels cost, over the last 7, 30 or 90 days.
  *
  *   Header   held Export CSV (Coming later: the read has no CSV export) · Refresh; neither on a phone (the phone board has none)
- *   Top      the window switch (7 · 30 · 90 days, `?days=` in the address) and the window's dates
- *   Tiles    Shipped · Median time to ship (p95 · p99) · Late rate · Average label cost (estimated) · Shipments with a cost
+ *   Top      the window switch (7 · 30 · 90 days, `?days=` in the address) and the window's Rome days
+ *   Tiles    Shipped · Median time to ship · Late rate · Average label cost (estimated) · Shipments with a cost: each with
+ *            the change against the window before and its readings per day as a sparkline (visual pass, board O29)
  *   Banner   the server's cost check ("Cost check", Open shipping rules), dismissable
- *   Cards    Shipments per day (the DS DayBars) across; Label cost by source · Carriers · On time · Packed by two to a row
- *            (`AnalyticsTables.tsx`); on a phone the phone board's lists.
+ *   Cards    Shipments per day (DS DayBars stacked on time / late; press a day for its numbers) across; then
+ *            `AnalyticsTables.tsx`: Time to ship · Carriers · On time · Label cost by source · Packed by.
  *
- * One read: GET /api/fulfillment/outbound/analytics?days=; on open, on a window switch and on Refresh (the analytics read
- * has no live feed, R3 §3). The words and the maths are in `analyticsModel.ts` (tested).
+ * Two reads, together: GET /api/fulfillment/outbound/analytics?days=N and ?days=2N — the second only for the window
+ * before (the double window minus this one). On open, on a window switch and on Refresh (no live feed, R3 §3). A failed
+ * second read only drops the deltas. The words and the maths are in `analyticsModel.ts` (tested).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Download, RefreshCw } from 'lucide-react'
@@ -25,8 +27,8 @@ import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import {
-  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, daysQuery, parseDays, readFailedWords,
-  tilesFor, trendView, windowOptions, windowWords, type AnalyticsAnswer, type AnalyticsDays,
+  ESTIMATED_TIP, EXPORT_HELD, PAGE_SUB, PAGE_SUB_PHONE, PAGE_TITLE, analyticsUrl, costInsight, dayDetail, daysQuery, parseDays,
+  previousTotals, readFailedWords, tilesFor, trendView, windowOptions, windowWords, type AnalyticsAnswer, type AnalyticsDays,
 } from './analyticsModel'
 import { AnalyticsTables } from './AnalyticsTables'
 import s from './analytics.module.css'
@@ -48,6 +50,8 @@ const WINDOW_OPTIONS = windowOptions()
 interface Loaded {
   days: AnalyticsDays
   answer: AnalyticsAnswer | null
+  /** The same read over twice the days (the window before); null when it failed. */
+  double: AnalyticsAnswer | null
   error: string | null
   /** The read was refused (403): no Try again. */
   refused: boolean
@@ -56,8 +60,20 @@ interface Loaded {
 }
 
 /** After a failed read: the last numbers of this window with the time they were read, else none (read now). */
-function keptOrNone(prev: Loaded | null, want: AnalyticsDays): Pick<Loaded, 'days' | 'answer' | 'readAt'> {
-  return prev?.days === want && prev.answer ? { days: want, answer: prev.answer, readAt: prev.readAt } : { days: want, answer: null, readAt: Date.now() }
+function keptOrNone(prev: Loaded | null, want: AnalyticsDays): Pick<Loaded, 'days' | 'answer' | 'double' | 'readAt'> {
+  return prev?.days === want && prev.answer
+    ? { days: want, answer: prev.answer, double: prev.double, readAt: prev.readAt }
+    : { days: want, answer: null, double: null, readAt: Date.now() }
+}
+
+/** The window before: a failure only drops the deltas. */
+async function readDouble(days: number, signal: AbortSignal): Promise<AnalyticsAnswer | null> {
+  try {
+    const res = await fetch(`${getBackendUrl()}${analyticsUrl(days * 2)}`, { cache: 'no-store', signal })
+    return res.ok ? (await res.json() as AnalyticsAnswer) : null
+  } catch {
+    return null
+  }
 }
 
 export default function AnalyticsClient() {
@@ -77,6 +93,7 @@ export default function AnalyticsClient() {
     const controller = new AbortController()
     abort.current = controller
     try {
+      const doublePromise = readDouble(want, controller.signal)
       const res = await fetch(`${getBackendUrl()}${analyticsUrl(want)}`, { cache: 'no-store', signal: controller.signal })
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { error?: string } | null
@@ -86,9 +103,9 @@ export default function AnalyticsClient() {
         setLoaded((prev) => ({ ...keptOrNone(prev, want), error, refused: res.status === 403 }))
         return
       }
-      const answer = await res.json() as AnalyticsAnswer
+      const [answer, double] = await Promise.all([res.json() as Promise<AnalyticsAnswer>, doublePromise])
       if (controller.signal.aborted) return
-      setLoaded({ days: want, answer, error: null, refused: false, readAt: Date.now() })
+      setLoaded({ days: want, answer, double, error: null, refused: false, readAt: Date.now() })
     } catch (e) {
       if (controller.signal.aborted) return
       const error = e instanceof Error ? e.message : 'The analytics read did not answer.'
@@ -97,8 +114,9 @@ export default function AnalyticsClient() {
   }, [])
 
   useEffect(() => { void load() }, [days, load])
-  // A dismissed cost check comes back with another window.
-  useEffect(() => { setInsightOn(true) }, [days])
+  // A dismissed cost check comes back with another window; a pressed day is let go.
+  const [picked, setPicked] = useState<string | null>(null)
+  useEffect(() => { setInsightOn(true); setPicked(null) }, [days])
   useEffect(() => () => abort.current?.abort(), [])
 
   const pickDays = useCallback((value: string) => {
@@ -107,15 +125,19 @@ export default function AnalyticsClient() {
 
   const current = loaded?.days === days ? loaded : null
   const answer = current?.answer ?? null
-  const tiles = useMemo<Metric[]>(() => (answer ? tilesFor(answer, days) : []).map((t) => ({
+  const double = current?.double ?? null
+  const tiles = useMemo<Metric[]>(() => (answer ? tilesFor(answer, previousTotals(answer, double)) : []).map((t) => ({
     label: t.estimated
       ? <>{t.label} <EstimatedTag /></>
       : t.label,
     value: t.value,
-    hint: t.hint,
+    hint: t.hint || undefined,
     accent: t.hot ? 'var(--nds-danger)' : undefined,
-  })), [answer, days])
+    delta: t.delta ? { value: t.delta.value, tone: t.delta.tone } : undefined,
+    trend: t.trend ?? undefined,
+  })), [answer, double])
   const trend = useMemo(() => (answer ? trendView(answer) : null), [answer])
+  const pickedDay = picked ? answer?.trend.find((d) => d.date === picked) ?? null : null
   const insight = useMemo(() => (answer ? costInsight(answer) : null), [answer])
 
   const tryAgain = <Button size="sm" onClick={() => void load()}>Try again</Button>
@@ -142,7 +164,7 @@ export default function AnalyticsClient() {
       <div className={s.page}>
         <div className={s.top}>
           <SegmentedControl size="sm" ariaLabel="Window" options={WINDOW_OPTIONS} value={String(days)} onChange={pickDays} />
-          {answer && current && <span className={s.muted}>{windowWords(current.readAt, days)}</span>}
+          {answer && current && <span className={s.muted}>{windowWords(answer)}</span>}
         </div>
 
         {current?.error && answer && (
@@ -178,8 +200,22 @@ export default function AnalyticsClient() {
             )}
             <div className={s.grid}>
               <Card className={s.span} header="Shipments per day" description={trend.sub} headingLevel={3}>
-                {/* 133 = the board's 120 px of bars + the track's 8 px top, 4 px bottom room and 1 px baseline. */}
-                <DayBars key={days} label={trend.label} days={trend.days} start={trend.start} end={trend.end} height={133} />
+                <DayBars
+                  key={days}
+                  label={trend.label}
+                  days={trend.days}
+                  start={trend.start}
+                  end={trend.end}
+                  height={phone ? 120 : 140}
+                  keys={[
+                    { id: 'onTime', label: 'On time', tone: 'cat-1' },
+                    { id: 'late', label: 'Late', tone: 'bad' },
+                    ...(trend.hasNone ? [{ id: 'none', label: 'No ship-by', tone: 'neutral' as const }] : []),
+                  ]}
+                  onPick={setPicked}
+                  active={picked}
+                />
+                <p className={s.foot} aria-live="polite">{pickedDay ? dayDetail(pickedDay) : trend.foot}</p>
               </Card>
               <AnalyticsTables answer={answer} phone={phone} />
             </div>
