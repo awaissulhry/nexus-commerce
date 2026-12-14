@@ -216,7 +216,7 @@ export function ValuationScreen() {
     {
       label: <span className={s.lockLabel}><Lock size={12} aria-hidden /> Amazon FBA · apart</span>,
       value: kpis.data ? unitsWords(kpis.data.fbaOnHand) : dash(kpis.readFailed),
-      hint: 'at Amazon · not valued here, never added',
+      hint: 'at Amazon · not in the value at cost · counted in turnover',
     },
   ]
 

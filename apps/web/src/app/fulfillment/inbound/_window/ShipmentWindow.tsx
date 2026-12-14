@@ -23,6 +23,9 @@
  *            403 no permission · refresh failed (one banner, data kept) · 409 in the server's words + "Load the new
  *            numbers" · a receipt that came in while open (info banner; the numbers are already new) · refused codes
  *            in words.
+ *   line     IN-12 (board I32): Quality check opens this window on one line (`line`, from `_qc/RowWindow`): its lead says what
+ *            waits on the line, Lines shows the line beside its decide pane, ▲▼ walk the QC rows ("On hold · 3 of 5"), and
+ *            Esc gives the focus back to the row.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { ArchiveRestore, Ban, ExternalLink, Inbox, Lock, MoreHorizontal, Pencil, ScanLine, Trash2, TriangleAlert, Truck } from 'lucide-react'
@@ -67,8 +70,22 @@ import {
 } from './windowModel'
 import s from './window.module.css'
 
+/** IN-12: the window opened on one line from Quality check (`_qc/RowWindow`). */
+export interface WindowLinePart {
+  /** What ▲▼ walk: the QC rows on show (line ids), the line shown, and the list's name ("On hold"). */
+  walk: { ids: readonly string[]; current: string; onGo: (lineId: string) => void; name: string }
+  /** The lead under the header (instead of the next step and milestones). */
+  lead: (data: WindowShipment) => ReactNode
+  /** The Lines tab: the lines beside the line's decide pane. */
+  lines: (data: WindowShipment, onTab: (tab: WindowTab) => void) => ReactNode
+  /** Where Esc puts the focus: the row. */
+  returnFocusTo: () => HTMLElement | null
+}
+
 export interface ShipmentWindowProps {
   shipmentId: string
+  /** IN-12: opened on one line from Quality check. */
+  line?: WindowLinePart
   tab: string | null
   /** Show another shipment (▲▼, J / K); the host writes the address. */
   onGo: (id: string) => void
@@ -117,7 +134,7 @@ function Loading() {
   )
 }
 
-export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose }: ShipmentWindowProps) {
+export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo, onTab, onClose }: ShipmentWindowProps) {
   const list = useShipmentList()
   const row = shipmentListRow(list, shipmentId)
   const narrow = useNarrow()
@@ -410,7 +427,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     else if (a.kind === 'arrive') heroButton = <Button variant="primary" touch={narrow} onClick={markArrived} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}><Truck size={14} aria-hidden /> {a.label}</Button>
     else heroButton = <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant="primary"><ScanLine size={14} aria-hidden /> {a.label}</ReceiveLink>
   }
-  const lead: ReactNode = failed ? null : oldFba && data ? (
+  const lead: ReactNode = failed ? null : linePart && data && !oldFba ? linePart.lead(data) : oldFba && data ? (
     <div className={s.lead}>
       <OldFbaBanner />
       <MilestoneTracker className={s.milestones} steps={oldFbaMilestones(data)} layout={narrow ? 'compact' : 'horizontal'} label="Where this shipment is" />
@@ -476,6 +493,8 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
           <FilesTab shipment={data} held={writeHeld} send={send} meId={user?.id ?? null} />
         ) : tab === 'history' ? (
           <HistoryTab shipment={data} decidedHref={decidedHref} />
+        ) : linePart ? (
+          linePart.lines(data, onTab)
         ) : (
           <LinesTab shipment={data} receivable={receivable} receiveHeld={receiveHeld} qcHref={qcHref} onLot={setLot}
             receiveHref={receiveHref} editHeld={editHeld} onEditExpected={editExpected} onPrint={print} />
@@ -522,9 +541,11 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     </>
   )
 
-  const nav = useMemo(() => ({
-    ids: list ? list.rows.map((r) => r.id) : [], current: shipmentId, onGo, noun: 'shipment', offset: list?.offset, total: list?.total,
-  }), [list, shipmentId, onGo])
+  const walk = linePart?.walk ?? null
+  const nav = useMemo(() => (walk
+    ? { ids: [...walk.ids], current: walk.current, onGo: walk.onGo, noun: 'line' }
+    : { ids: list ? list.rows.map((r) => r.id) : [], current: shipmentId, onGo, noun: 'shipment', offset: list?.offset, total: list?.total }
+  ), [walk, list, shipmentId, onGo])
   // ▲ / ▼ walk the list too (the DS takes J / K). Only while no dialog sits on top and the focus is not in the scrolling
   // body, a field, the tabs or a menu: there the arrows keep their own job. NEED (DS): DetailModal to take ▲ / ▼ itself.
   const stacked = undoOpen || !!lot || !!dialog
@@ -549,13 +570,15 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [stacked])
-  const listName = list?.name ?? null
+  const listName = walk ? walk.name : list?.name ?? null
   const position = useCallback((place: number, total: number) => positionWords(listName, place, total), [listName])
   // Esc gives the focus back to the shipment's row (its name link in the list or card), even after ▲▼ moved on.
+  const lineFocus = linePart?.returnFocusTo
   const returnFocusTo = useCallback(() => {
+    if (lineFocus) return lineFocus()
     const id = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(encodeURIComponent(shipmentId)) : shipmentId
     return document.querySelector<HTMLElement>(`a[href*="shipment=${id}"]`)
-  }, [shipmentId])
+  }, [shipmentId, lineFocus])
 
   return (
     <>
