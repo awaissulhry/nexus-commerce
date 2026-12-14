@@ -91,3 +91,5 @@ export {
   type SizeNavKey,
   type SizeState,
 } from './SizeButtons/sizeButtonsModel'
+// ISR v2 (2026-12-14) — the camera barcode reader (boards I28, I47, S07PPhoneCount), lifted from the web's two copies.
+export * from './CameraScan'

@@ -1,3 +1,25 @@
+## ISR v2 W0 — `LiveNote` and `CameraScan` — 2026-12-14
+
+- **`LiveNote`** (new, `patterns/LiveNote`, in the patterns barrel): the "Updated 10:42 · live" note + a Refresh icon
+  button drawn on every ISR list board (I01–I07, S01–S19, R01–R19; DESIGN-BRIEF Addendum 1). Props `updatedAt` (ms ·
+  Date · ISO · null), `live`, `failed`, `offline`, `reading`, `onRefresh`, `now`, `pollSeconds` (30), `staleMs` (2 min),
+  `touch` (44 px button), `labels`. States, first match: reading / "Not read yet" (no time) · "· offline" (I48) ·
+  "· refresh failed" (R02) · stale "· 30 min old" / "2 h old" / "3 d old" (S14) · "· live" (green dot) · polling
+  "· checking every 30 s" (S14 "Live updates lost"); amber dot for all but live. Times Europe/Rome HH:MM, with the date
+  ("14 Dec 10:42") on another Rome day. The button stays in every state; reading holds it ("Reading…", `aria-busy`, the
+  icon turns). The clock ticks every 15 s, and is null until mount so the server and first render agree. Model
+  `liveNoteModel.ts`, tested.
+- **`CameraScan`** (new, `floor/CameraScan`, in the floor barrel): the camera barcode reader (boards I28, I47,
+  S07PPhoneCount; states I33ReceiveStates), lifted from the web's two copies (`BarcodeScanInput` over ZXing, the phone
+  receive page over `BarcodeDetector`; neither caller moved yet). Open → "Camera scan" card with Close, the rear camera
+  and its aim box; a read calls `onScan(code)` and closes, or with `stayOpen` keeps reading ("Stays open between scans",
+  "Read: CODE", a green ring per read). The same code within 1.5 s counts once. Reader: `nativeBarcodeScanner()`
+  (`BarcodeDetector`, no dependency; also fits `ScanInput camera`) or the host's `scanner` (ZXing). When the camera
+  cannot be used, one banner says why: blocked for this site (warning), this browser cannot read barcodes (info), no
+  camera (warning), did not start (danger + Try again); `typed` adds the floor `ScanInput` under it. `trigger`
+  `button` · `icon` · `none`, controlled `open` / `onOpenChange`, `heldReason`, `labels`. Every button ≥ 44 px. Model
+  `cameraScanModel.ts`, tested.
+
 ## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
 
 - **`NextStepHero`** (new, own entry `components/NextStepHero`): a record's ONE next step at the top of its detail — one
