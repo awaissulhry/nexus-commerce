@@ -29,10 +29,13 @@ describe('the channels Sync Control offers for quantity control', () => {
   })
 
   it('the channel filter and the policy editor both use that one list (no list of their own)', () => {
-    const src = read('SyncControlClient.tsx')
+    // ISR v2 ST-13: the policy editor moved to ../_sync/SyncRulesCards.tsx (both pages draw it from there); the new page
+    // (../_sync/SyncScreen.tsx) has its own channel filter on the same list.
+    const src = read('SyncControlClient.tsx') + read('../_sync/SyncRulesCards.tsx')
     expect(src.match(/\[\.\.\.QUANTITY_CHANNELS\]/g)?.length).toBe(2)
     expect(src).not.toMatch(/\{ value: 'SHOPIFY', label: 'Shopify' \}/)
     expect(src).toMatch(/options=\{policyMarketOptions\(polChannel\)\}/)
+    expect(read('../_sync/SyncScreen.tsx')).toMatch(/options: \[\.\.\.QUANTITY_CHANNELS\]/)
   })
 })
 
@@ -76,6 +79,7 @@ describe('the Market filter offers every market the rows are on', () => {
   it('the page takes the options from the overview\'s markets, not from a list of its own', () => {
     const src = read('SyncControlClient.tsx')
     expect(src).toMatch(/options: marketFilterOptions\(overview\?\.markets \?\? \[\], markets\)/)
+    expect(read('../_sync/SyncScreen.tsx')).toMatch(/options: marketFilterOptions\(overview\.data\?\.markets \?\? \[\], state\.markets\)/)
     expect(src).not.toMatch(/\['IT', 'DE', 'FR', 'ES', 'DEFAULT'\]/)
   })
 
