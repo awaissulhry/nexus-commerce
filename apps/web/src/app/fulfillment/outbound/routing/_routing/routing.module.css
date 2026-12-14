@@ -106,23 +106,8 @@
 
 /* Log tab (board O32bRoutingLog): a bordered card — How it was chosen (about half the row) · More filters, Clear at the
    row's end; one column under 760 px. */
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
-  min-width: 0;
-}
 
-.filterMain {
-  flex: 0 1 46%;
-  min-width: 200px;
-}
 
-.filterGrow {
-  flex: 1;
-  min-width: 0;
-}
 
 @media (max-width: 760px) {
   .filters {
@@ -142,4 +127,57 @@
     min-height: 44px;
     min-width: 44px;
   }
+}
+
+/* Visual pass (boards O32 / O32b): "How a warehouse is chosen", its words and InfoTip, then the flow. */
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.flowHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-10);
+}
+.flowTitle {
+  margin: 0;
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.flowWords {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* The Scores cell (board O32b): a two-part bar (country + default) on the 0–11 scale, its words under it. */
+.score {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.scoreTrack {
+  display: flex;
+  width: 100%;
+  max-width: 190px;
+  height: var(--nds-space-6);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-viz-track);
+  overflow: hidden;
+}
+.scoreCountry {
+  background: var(--nds-viz-cat-1);
+}
+.scoreDefault {
+  background: var(--nds-viz-cat-2);
+}
+.scoreWords {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -4,9 +4,10 @@
  * Carrier window › Metrics (every carrier; board O31cCarrierMetrics):
  *
  *   7 days · 30 days · 90 days                              Read just now / Saved N h ago · kept up to 25 h · Refresh
- *   Shipments · Average cost · On time · Late · Delivered · Time to deliver   ('—' when not known)
+ *   Shipments · Average cost · Late · Delivered · Time to deliver   ('—' when not known); on time as a bar under them
+ *   (visual pass, board O31c)
  *   "Costs here are not converted to EUR yet"  Coming later
- *   By market (live read), or the board's sentence when the answer is the nightly kept numbers
+ *   By market as a BarList, most first (live read), or the board's sentence when the answer is the nightly kept numbers
  *   footer   all carriers side by side: Analytics (a link while that page is live)
  *
  * A window press reads GET /fulfillment/carriers/:code/metrics (the kept numbers when they are under 25 h old); Refresh
@@ -14,12 +15,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { Banner, Card, EmptyState, KeyValue, MetricStrip } from '@/design-system/components'
+import { BarList } from '@/design-system/charts/bar-list'
+import { Banner, Card, EmptyState, MetricStrip, ProgressBar } from '@/design-system/components'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import type { CarrierCode, Notice } from './carrierWindowModel'
+import { onTimeView, type CarrierCode, type Notice } from './carrierWindowModel'
 import {
-  METRICS_WORDS, METRIC_WINDOWS, freshNotice, marketLines, metricTiles, metricsAge, metricsPath, type CarrierMetrics, type MetricWindow,
+  METRICS_WORDS, METRIC_WINDOWS, freshNotice, marketBars, metricTiles, metricsAge, metricsPath, type CarrierMetrics, type MetricWindow,
 } from './pickupsMetricsModel'
 import s from './carriers.module.css'
 
@@ -76,7 +78,8 @@ export function MetricsTab({ code, say }: { code: CarrierCode; say: (n: Notice |
   }
 
   const shown = data && data.windowDays === days ? data : null
-  const markets = shown ? marketLines(shown) : null
+  const markets = shown ? marketBars(shown) : null
+  const onTime = shown ? onTimeView(shown, { onTime: true }) : null
 
   return (
     <div className={s.body}>
@@ -104,10 +107,18 @@ export function MetricsTab({ code, say }: { code: CarrierCode; say: (n: Notice |
       ) : (
         <>
           <MetricStrip minTileWidth={120} metrics={metricTiles(shown).map((t) => ({ label: t.label, value: t.value, title: t.title }))} />
+          {/* Board O31c: on time as a bar under the tiles, its words under the bar. */}
+          {onTime && (
+            <div className={s.onTime}>
+              <div className={s.onTimeHead}><span>On time · {days} days</span><b>{onTime.pct}</b></div>
+              <ProgressBar ariaLabel={`On time, last ${days} days`} value={onTime.value} tone="complete" />
+              <span className={s.p}>{onTime.line}</span>
+            </div>
+          )}
           <Banner tone="neutral" title={<>{METRICS_WORDS.costTitle} <Tag tone="neutral">Coming later</Tag></>}>{METRICS_WORDS.costBody}</Banner>
           <Card header="By market" headingLevel={3}>
             {markets
-              ? <KeyValue columns={3} items={markets.map((m) => ({ label: m.label, value: m.value }))} />
+              ? <BarList label="Shipments by market" items={markets} format={(n) => n.toLocaleString('en-GB')} />
               : <p className={s.p}>{METRICS_WORDS.stale}</p>}
           </Card>
         </>

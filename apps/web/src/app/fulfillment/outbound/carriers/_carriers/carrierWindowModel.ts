@@ -182,34 +182,57 @@ export function cardView(answer: CarriersAnswer | null, code: CarrierCode, now: 
   }
 }
 
-/** The carriers Sendcloud prints for (its connection, not keys of their own). */
-export const VIA_SENDCLOUD: readonly { code: string; name: string; d: string }[] = [
-  { code: 'BRT', name: 'BRT (Bartolini)', d: 'Italy · labels, rates, pickup, cash on delivery' },
-  { code: 'GLS', name: 'GLS Italy', d: 'Italy · Business Parcel' },
-  { code: 'POSTE', name: 'Poste Italiane', d: 'Italy · Posta1, Crono' },
-  { code: 'SDA', name: 'SDA', d: 'Italy · B2B' },
-  { code: 'DHL', name: 'DHL Express', d: 'EU + world · customs' },
-  { code: 'UPS', name: 'UPS', d: 'EU + world' },
-  { code: 'DPD', name: 'DPD', d: 'EU · pickup' },
-  { code: 'TNT', name: 'TNT (FedEx)', d: 'EU + world express' },
-  { code: 'FEDEX', name: 'FedEx', d: 'World · priority and economy' },
-  { code: 'CHRONOPOST', name: 'Chronopost', d: 'France + EU' },
-  { code: 'DSV', name: 'DSV', d: 'EU + world · heavy goods' },
-]
-const VIA_FIRST = 8
+/** What a carrier does through Sendcloud (board O31: a glyph per thing on its chip, the words in the legend). */
+export type ViaCap = 'label' | 'rates' | 'pickup' | 'cod'
+export const VIA_CAP_WORDS: Record<ViaCap, string> = { label: 'Labels', rates: 'Rates', pickup: 'Pickup', cod: 'Cash on delivery' }
 
-export function viaView(sendcloudOn: boolean, all: boolean) {
-  const list = all ? VIA_SENDCLOUD : VIA_SENDCLOUD.slice(0, VIA_FIRST)
+/** The carriers Sendcloud prints for (its connection, not keys of their own). */
+export const VIA_SENDCLOUD: readonly { code: string; name: string; short: string; d: string; caps: readonly ViaCap[] }[] = [
+  { code: 'BRT', name: 'BRT (Bartolini)', short: 'BRT', d: 'Italy · labels, rates, pickup, cash on delivery', caps: ['label', 'rates', 'pickup', 'cod'] },
+  { code: 'GLS', name: 'GLS Italy', short: 'GLS Italy', d: 'Italy · Business Parcel', caps: ['label'] },
+  { code: 'POSTE', name: 'Poste Italiane', short: 'Poste Italiane', d: 'Italy · Posta1, Crono', caps: ['label'] },
+  { code: 'SDA', name: 'SDA', short: 'SDA', d: 'Italy · B2B', caps: ['label'] },
+  { code: 'DHL', name: 'DHL Express', short: 'DHL Express', d: 'EU + world · customs', caps: ['label'] },
+  { code: 'UPS', name: 'UPS', short: 'UPS', d: 'EU + world', caps: ['label'] },
+  { code: 'DPD', name: 'DPD', short: 'DPD', d: 'EU · pickup', caps: ['label', 'pickup'] },
+  { code: 'TNT', name: 'TNT (FedEx)', short: 'TNT', d: 'EU + world express', caps: ['label'] },
+  { code: 'FEDEX', name: 'FedEx', short: 'FedEx', d: 'World · priority and economy', caps: ['label'] },
+  { code: 'CHRONOPOST', name: 'Chronopost', short: 'Chronopost', d: 'France + EU', caps: ['label'] },
+  { code: 'DSV', name: 'DSV', short: 'DSV', d: 'EU + world · heavy goods', caps: ['label'] },
+]
+
+/** Board O31 "Through Sendcloud 11": every carrier as a chip; its full words ("BRT (Bartolini) · Via Sendcloud · …") in the title. */
+export function viaView(sendcloudOn: boolean) {
+  const word = sendcloudOn ? 'Via Sendcloud' : 'Needs Sendcloud'
   return {
-    count: all ? String(VIA_SENDCLOUD.length) : `${VIA_FIRST} of ${VIA_SENDCLOUD.length}`,
-    more: all ? null : `Show all ${VIA_SENDCLOUD.length}`,
-    items: list.map((v) => ({
-      ...v,
-      word: sendcloudOn ? 'Via Sendcloud' : 'Needs Sendcloud',
-      tone: (sendcloudOn ? 'success' : 'neutral') as TagTone,
+    count: String(VIA_SENDCLOUD.length),
+    note: sendcloudOn ? `All ${VIA_SENDCLOUD.length} print through Sendcloud` : `Connect Sendcloud to print these ${VIA_SENDCLOUD.length}`,
+    items: VIA_SENDCLOUD.map((v) => ({
+      code: v.code,
+      short: v.short,
+      caps: v.caps,
+      title: `${v.name} · ${word} · ${v.d}`,
+      tone: (sendcloudOn ? 'neutral' : 'muted') as 'neutral' | 'muted',
     })),
   }
 }
+
+/** The connection card's on-time bar (board O31): on time of the shipments with a ship-by, last 30 days. */
+export interface OnTimeView { pct: string; value: number; line: string }
+/** `onTime`: the window's words ("231 of 248 shipments on time · 17 late", board O31c); the card's leave "on time" out. */
+export function onTimeView(m: { onTimeCount: number; lateCount: number } | null | undefined, opts: { onTime?: boolean } = {}): OnTimeView | null {
+  if (!m) return null
+  const timed = m.onTimeCount + m.lateCount
+  if (timed <= 0) return null
+  const value = (m.onTimeCount / timed) * 100
+  return {
+    pct: `${value.toFixed(1)} %`,
+    value,
+    line: `${m.onTimeCount.toLocaleString('en-GB')} of ${timed.toLocaleString('en-GB')} ${timed === 1 ? 'shipment' : 'shipments'}${opts.onTime ? ' on time' : ''} · ${m.lateCount.toLocaleString('en-GB')} late`,
+  }
+}
+export const ON_TIME_DAYS = 30
+export const NO_ON_TIME = 'No shipment with a ship-by in the last 30 days'
 
 // ── The window: Connect ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -487,6 +510,26 @@ export interface AccountRow {
   lastTestTitle: string | null
   /** Why Test cannot be pressed (not the busy state, which the screen adds). */
   testHeld: string | null
+}
+
+/** Board O31d: "warehouse → account", one row per warehouse, then the accounts no warehouse uses ("No warehouse"). */
+export interface AccountMapRow extends AccountRow {
+  /** The row's key: the warehouse, or the account when no warehouse uses it. */
+  key: string
+  warehouse: { code: string; name: string } | null
+}
+export function accountMapRows(rows: readonly AccountRow[], warehouses: readonly Warehouse[]): AccountMapRow[] {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const main = byId.get('main')
+  const out: AccountMapRow[] = []
+  for (const w of warehouses) {
+    const acct = (w.defaultCarrierAccountId ? byId.get(w.defaultCarrierAccountId) : null) ?? main
+    if (!acct) continue
+    out.push({ ...acct, key: `w:${w.id}`, warehouse: { code: w.code, name: `${w.name && w.name !== w.code ? w.name : ''}${w.isDefault ? `${w.name && w.name !== w.code ? ' ' : ''}(default)` : ''}` } })
+  }
+  const used = new Set(out.map((r) => r.id))
+  for (const r of rows) if (!used.has(r.id)) out.push({ ...r, key: `a:${r.id}`, warehouse: null })
+  return out
 }
 
 const warehouseWords = (w: Warehouse) => `${w.name && w.name !== w.code ? `${w.code} · ${w.name}` : w.code}${w.isDefault ? ' (default)' : ''}`

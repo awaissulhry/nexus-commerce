@@ -1,3 +1,14 @@
+## `StageBar` flow — a node not counted keeps its line — 2026-12-14
+
+- **`StageBar` flow**: a node whose value is null on a read that answered (`status="ready"`) now shows its `sub` line under
+  the "—" ("Held stock — not logged yet", "Rule — 2 rules on"); a loading or failed read still shows none. Outbound visual
+  pass, Warehouse routing "How a warehouse is chosen" (boards O32 / O32b).
+
+## `BarList` — a row with no value says why — 2026-12-14
+
+- **`BarList`**: a row whose `value` is null prints its own `valueText` when given ("not counted"), else the list's "—" as
+  before, and draws its track as a dashed outline (a place on the scale that is not counted, never a zero bar). Outbound
+  visual pass, Shipping rules waterfall: the last row "Default carrier — everything else · not counted" (board O30).
 ## Ship queue Due / Today bars — 2026-12-14
 
 - **`StageBar` share, several picks**: `selected` may be a list (a multi-select filter, the Ship queue's Due chip); each

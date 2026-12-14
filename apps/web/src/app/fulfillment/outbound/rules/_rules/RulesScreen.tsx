@@ -5,10 +5,12 @@
  *
  *   Header      Test rules · New rule (primary)
  *   Notice      what the last write did (or why it failed), dismissable
- *   Card        "7 rules · 6 on" · Search rules · Show paused (n) · grow · Re-run on open shipments (Coming later)
+ *   Waterfall   visual pass (board O30): every rule in the order it is checked, its matches as a bar, then the default
+ *               carrier "not counted"; the heading says "7 rules, 6 on"; an InfoTip says first match wins
+ *   Card        Search rules · Show paused (n) · grow · Re-run on open shipments (Coming later)
  *   Grid        Order · Rule · When the order has · Then · Matched · On · Action (Edit + the row menu: Move up · Move
  *               down · Duplicate (starts paused) · Test with an order · Delete…). Top to bottom: the first match wins.
- *   Footer      the DS sheet footer: "First match wins. Rules run once, when a shipment is created." · the `?` keys
+ *   Footer      the DS sheet footer: the `?` keys
  *   Frame       a sheet page (round 2, L1): the band stays, the card docks under it edge to edge; a phone shows cards (L4).
  *
  * The order is the priority: Move up / down swaps two rules and saves priorities 10, 20, 30 … (a PATCH per rule whose
@@ -20,14 +22,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, FlaskConical, ListChecks, MoreHorizontal, Plus, Search, SearchX } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, Menu, Modal, useNarrow } from '@/design-system/components'
+import { BarList } from '@/design-system/charts/bar-list'
+import { Banner, Card, EmptyState, Menu, Modal, useNarrow } from '@/design-system/components'
 import {
   GridCard, GridLoadingOverlay, GridSearchSlot, GridSheetFooter, NexusGrid, useGridShortcuts,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
-import { Button, FilterChip, Input, Tag, Toggle } from '@/design-system/primitives'
+import { Button, FilterChip, InfoTip, Input, Tag, Toggle } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
@@ -36,11 +39,11 @@ import { RuleEditor } from './RuleEditor'
 import { addressRefusal, missingRuleNotice } from './ruleForm'
 import { RuleTest } from './RuleTest'
 import { createRule, deleteRule, patchRule, readRules } from './rulesApi'
-import { Chips, RULE_COLUMNS, RULE_DEFAULT_COLDEF, rowMenuItems, type RulesGridContext } from './rulesColumns'
+import { Chips, Matched, RULE_COLUMNS, RULE_DEFAULT_COLDEF, rowMenuItems, type RulesGridContext } from './rulesColumns'
 import {
-  FOOT_WORDS, LATER_TAG, LATER_TITLE, ORDER_UNSURE, RERUN_HELD, RULES_KEY_HINTS, RULES_WRITE_HELD, RULE_GONE_WORDS, copiedNotice, copyBody, copyPlaceFailedNotice, countWords,
+  LATER_TAG, WATERFALL_TIP, LATER_TITLE, ORDER_UNSURE, RERUN_HELD, RULES_KEY_HINTS, RULES_WRITE_HELD, RULE_GONE_WORDS, copiedNotice, copyBody, copyPlaceFailedNotice,
   deleteQuestion, deletedNotice, errorWords, failedNotice, movedNotice, moved, notMovedNotice, orderFailedNotice, parseRulesParams,
-  pausedCount, priorityPatches, ruleRows, toggledNotice, withCopy, withRulesParams, type Notice, type RuleRow, type ShippingRule,
+  pausedCount, priorityPatches, ruleRows, toggledNotice, waterfallRows, waterfallSub, withCopy, withRulesParams, type Notice, type RuleRow, type ShippingRule,
 } from './rulesModel'
 import s from './rules.module.css'
 
@@ -208,7 +211,7 @@ export default function RulesScreen() {
         </span>
       ),
     },
-    matched: { draw: (row: RuleRow) => `${row.fired} · ${row.lastWords}` },
+    matched: { draw: (row: RuleRow) => <Matched row={row} /> },
     on: {
       role: 'aside' as const,
       draw: (row: RuleRow) => {
@@ -275,6 +278,7 @@ export default function RulesScreen() {
 
   // ── The card ──
   const paused = rules ? pausedCount(rules) : 0
+  const waterfall = useMemo(() => (rules ? waterfallRows(rules) : []), [rules])
   const newRule = () => go({ rule: 'new' })
   let body: ReactNode
   if (!rules && read.error) {
@@ -348,7 +352,7 @@ export default function RulesScreen() {
   return (
     <OutboundFrame
       title="Shipping rules"
-      subtitle="Pick the carrier and service when a shipment is created. Top to bottom: the first rule that matches wins."
+      subtitle="First match wins"
       actions={(
         <>
           <Button size="sm" onClick={() => go({ test: true })} heldReason={held}><FlaskConical size={13} aria-hidden /> Test rules</Button>
@@ -363,6 +367,19 @@ export default function RulesScreen() {
             <Banner tone="danger" title={ORDER_UNSURE.title} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
               {ORDER_UNSURE.description}
             </Banner>
+          )}
+          {/* Empty too: the default carrier row alone, so the picture is complete (P1 §3.9). */}
+          {rules && (
+            <Card
+              header="Rules in the order they are checked"
+              description={waterfallSub(rules)}
+              headingLevel={2}
+              headerAction={<InfoTip tip={WATERFALL_TIP} />}
+            >
+              <div className={s.waterfall}>
+                <BarList label="Rules in the order they are checked, matches since created" items={waterfall} format={(n) => n.toLocaleString('en-GB')} />
+              </div>
+            </Card>
           )}
           {rules && read.error && !unsure && (
             <Banner tone="danger" title="The shipping rules could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
@@ -379,7 +396,6 @@ export default function RulesScreen() {
               rowId={(row) => row.rule.id}
               columns={RULE_COLUMNS}
               fields={cardFields}
-              count={rules ? countWords(rules) : undefined}
               search={searchBox}
               tools={(
                 <>
@@ -393,13 +409,13 @@ export default function RulesScreen() {
             <GridCard
               dock
               toolbar={(
-                <GridToolbar count={rules ? countWords(rules) : undefined} right={rerun}>
+                <GridToolbar right={rerun}>
                   <GridSearchSlot>{searchBox}</GridSearchSlot>
                   {pausedChip}
                 </GridToolbar>
               )}
               // The DS's one sheet footer (round 2, L2): the rule of the list and the `?` keys.
-              footer={rules ? <GridSheetFooter count={FOOT_WORDS} hints={narrow ? null : RULES_KEY_HINTS} touch={narrow} /> : undefined}
+              footer={rules ? <GridSheetFooter count={null} hints={narrow ? null : RULES_KEY_HINTS} touch={narrow} /> : undefined}
             >
               {body}
             </GridCard>

@@ -51,7 +51,6 @@ export interface Notice { tone: 'success' | 'warning' | 'danger' | 'info'; title
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const PAGE_TITLE = 'Warehouse routing'
-export const PAGE_SUBTITLE = 'Which warehouse ships an order, set when its shipment is created: held stock first, then rules, then the score.'
 export const FOOT_NOTE = 'Amazon FBA and MCF orders are never routed: Amazon ships them.'
 export const PERMISSION = 'carriers.manage'
 export const PERMISSION_NAME = 'Manage carriers'

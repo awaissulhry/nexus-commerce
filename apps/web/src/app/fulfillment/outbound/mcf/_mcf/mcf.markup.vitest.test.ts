@@ -25,7 +25,7 @@ const processing = mcfRowView({
   lastError: null, order: { marketplace: null, customerName: 'Hanna Klein' },
   items: [{ sku: 'GALE-JKT-BLK-L', quantity: 1, title: 'GALE Touring Jacket', variant: 'Black · L', thumbnailUrl: null }],
 }, NOW)
-const complete = { ...processing, id: 'mc3', orderId: 'o3', orderNumber: '13-11900-70415', canCancel: false, trackingText: 'DHL · JJD000390012345678' }
+const complete = { ...processing, id: 'mc3', orderId: 'o3', orderNumber: '13-11900-70415', canCancel: false, trackingText: 'DHL · JJD000390012345678', tracked: true }
 
 const verbs = (over: Partial<Verbs> = {}): Verbs => ({
   sync: () => {}, cancel: () => {}, orderLink: (r) => `/fulfillment/outbound/mcf?order=${r.orderId}`, heldReason: null, syncing: new Set(), ...over,
@@ -50,11 +50,19 @@ describe('the grid (O27McfOrders)', () => {
     expect(out).toContain('Hanna Klein')
   })
 
-  it('the status with its read time; the ref with "No tracking yet"', () => {
-    expect(cell('status', processing)).toContain('Processing')
-    expect(cell('status', processing)).toContain('Read Today 10:30')
-    expect(cell('ref', processing)).toContain('MCF-4460')
-    expect(cell('ref', processing)).toContain('No tracking yet')
+  it('the status as a step line (board O27): its word, "Step 4 of 5", the read time; the ref with its tracking dot', () => {
+    const st = cell('status', processing)
+    expect(st).toContain('data-layout="compact"')
+    expect(st).toContain('Processing')
+    expect(st).toContain('Step 4 of 5')
+    expect(st).toContain('read Today 10:30')
+    expect(st.match(/nds-milestones-dot"/g)).toHaveLength(5)
+    const ref = cell('ref', processing)
+    expect(ref).toContain('MCF-4460')
+    // No tracking yet: an empty ring, the words for a screen reader only.
+    expect(ref).toMatch(/<span class="nds-vh">No tracking yet<\/span>/)
+    expect(ref).not.toContain('data-on')
+    expect(cell('ref', complete)).toContain('data-on')
   })
 
   it('Sync (named for the order) and Cancel… while Amazon may cancel; a finished order has Sync only', () => {

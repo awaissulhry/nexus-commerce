@@ -71,3 +71,17 @@ describe('series tones cat-1 … cat-6 (D1 data-viz palette)', () => {
     for (let i = 1; i <= 6; i++) expect(css).toContain(`.tone-cat-${i}.nds-barlist-swatch { background-color: var(--nds-viz-cat-${i}); }`)
   })
 })
+
+describe('a row with no value (Outbound visual pass, board O30 "Default carrier — not counted")', () => {
+  it('says the row\'s own words when given, else the list\'s "—"; the track is a dashed outline', () => {
+    const html = render(h(BarList, { label: 'Rules', format: String, items: [
+      { id: 'a', label: 'Rule', value: 4 },
+      { id: 'def', label: 'Default carrier', value: null, valueText: 'not counted' },
+      { id: 'x', label: 'Other', value: null },
+    ] }))
+    expect(html).toMatch(/is-unknown[^]*not counted/)
+    expect(html).toContain('<span class="nds-barlist-value">—</span>')
+    const css = readFileSync(new URL('./bar-list.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.nds-barlist-row\.is-unknown \.nds-barlist-track \{[^}]*1px dashed var\(--nds-border\)/)
+  })
+})

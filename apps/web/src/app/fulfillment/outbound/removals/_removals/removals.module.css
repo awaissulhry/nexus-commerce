@@ -44,3 +44,26 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+
+/* ── Visual pass (board O28) ── */
+/* The one-line banner: its title and the InfoTip with the rest. */
+.bannerTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+/* From → to: two chips and an arrow. */
+.route,
+.where {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+.routeParts {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+}

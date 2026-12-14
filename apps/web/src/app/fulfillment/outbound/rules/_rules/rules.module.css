@@ -200,3 +200,47 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Visual pass (board O30): a chip's glyph sits before its words. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* The Matched cell: a heat dot and the count. */
+.matched {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  font-variant-numeric: tabular-nums;
+}
+.matchedN {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.heat {
+  width: var(--nds-space-6);
+  height: var(--nds-space-6);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-success);
+}
+.heat[data-heat='older'] {
+  background: var(--nds-text-3);
+}
+.heat[data-heat='never'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--nds-text-3);
+}
+
+/* The waterfall card: P1 §3.9's 240 px, then it scrolls (the board's 8 rows whole would push the grid's first row to the
+   bottom of a 900 px desk screen, under the Ask AI button). */
+.waterfall {
+  max-height: 240px;
+  overflow-y: auto;
+}
+/* A phone shows the whole waterfall, as drawn (board O30 390): the page scrolls, not the card. */
+@media (max-width: 719px) {
+  .waterfall {
+    max-height: none;
+  }
+}

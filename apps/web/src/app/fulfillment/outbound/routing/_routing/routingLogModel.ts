@@ -7,8 +7,8 @@
  *          names every warehouse the decisions mention, the scored ones included
  *
  * Names are joined here: a rule or warehouse is named from the Rules tab's read first (it is the newest), then from the
- * log's own names; a rule deleted since shows its id ("Rule …a1b2c3d4 (deleted)"). The method tiles count the 50 read
- * and filter them in place, as the "How it was chosen" select does (`?method=`). No Today / Planned switch: the log is live.
+ * log's own names; a rule deleted since shows its id ("Rule …a1b2c3d4 (deleted)"). The flow's steps count the 50 read
+ * and filter them in place, as the Method chip does (`?method=`). No Today / Planned switch: the log is live.
  */
 import { comingLater } from '../../_lib/heldWords'
 import { whenWords } from '../../_lib/whenWords'
@@ -71,8 +71,6 @@ const METHODS: Record<string, { word: string; tone: Tone }> = tonedMethods({
   default: 'Default warehouse',
 })
 
-/** The board's five tiles, in order. */
-export const TILE_METHODS = ['rule', 'scored', 'shared-stock', 'fallback', 'none'] as const
 
 export function logMethodOf(method: string): { word: string; tone: Tone } {
   return METHODS[method] ?? { word: method || 'Unknown', tone: 'neutral' }
@@ -142,7 +140,14 @@ export interface LogRow {
   warehouse: string
   rule: string
   scores: string
+  /** The chosen warehouse's score as two parts (board O32b: "1 = 0 country + 1 default · IT-NORD 0"); null without a score. */
+  score: ScoreParts | null
 }
+
+/** +10 when the warehouse is in the ship-to country (`proximityScore`), +1 for the default warehouse (`stockScore`). */
+export interface ScoreParts { country: number; def: number; total: number; words: string }
+/** The largest total a warehouse can score (10 + 1): the bars' scale. */
+export const SCORE_MAX = 11
 
 /** What the Rule column says when no rule chose the warehouse. */
 function noRuleWords(method: string): string {
@@ -181,6 +186,20 @@ function scoreWords(d: LogDecision, warehouses: readonly Named[]): string {
   return entries.map(([id, s]) => `${warehouseCode(id, d, warehouses)} ${s.total}`).join(' · ')
 }
 
+function scoreParts(d: LogDecision, warehouses: readonly Named[]): ScoreParts | null {
+  const entries = Object.entries(d.scoreSummary ?? {})
+  const own = d.warehouseId ? d.scoreSummary?.[d.warehouseId] : undefined
+  if (!own) return null
+  const others = entries.filter(([id]) => id !== d.warehouseId).sort((a, b) => b[1].total - a[1].total)
+  const tail = others.map(([id, x]) => `${warehouseCode(id, d, warehouses)} ${x.total}`).join(' · ')
+  return {
+    country: own.proximityScore,
+    def: own.stockScore,
+    total: own.total,
+    words: `${own.total} = ${own.proximityScore} country + ${own.stockScore} default${tail ? ` · ${tail}` : ''}`,
+  }
+}
+
 /** `warehouses`: the Rules read (newest names); `logWarehouses`: the log's own, for any the Rules read lacks. */
 export function logRows(
   decisions: readonly LogDecision[], rules: readonly RoutingRule[], warehouses: readonly Warehouse[], logWarehouses: readonly LogWarehouse[] = [],
@@ -204,6 +223,7 @@ export function logRows(
       warehouse: warehouseWords(d.warehouseId, d, named),
       rule,
       scores: scoreWords(d, named),
+      score: scoreParts(d, named),
     }
   })
 }
@@ -211,10 +231,45 @@ export function logRows(
 /** The rows of one method ('' = all). */
 export const filterRows = (rows: readonly LogRow[], method: string): LogRow[] => (method ? rows.filter((r) => r.method === method) : [...rows])
 
-/** The five tiles: the count of each method in the rows read. */
-export function tiles(rows: readonly LogRow[]): { method: string; label: string; count: number }[] {
-  return TILE_METHODS.map((m) => ({ method: m, label: logMethodOf(m).word, count: rows.filter((r) => r.method === m).length }))
+// ── The decision flow (visual pass, board O32 / O32b) ───────────────────────────────────────────────────────────────
+
+/** The flow's steps in the order the router tries them; each is a method of the log. */
+export const FLOW_STEPS: readonly { method: string; label: string }[] = [
+  { method: 'hold', label: 'Held stock' },
+  { method: 'rule', label: 'Rule' },
+  { method: 'scored', label: 'Score' },
+  { method: 'shared-stock', label: 'Shared stock' },
+  { method: 'fallback', label: 'Fallback' },
+  { method: 'none', label: 'No warehouse' },
+]
+
+export interface FlowNode { id: string; label: string; value: number | null; sub?: string }
+
+/**
+ * Each step's count in the decisions read (null before the read or with nothing logged: "—"). Held stock writes no log row
+ * today, so it says "not logged yet" while the log holds none. Rule says how many rules are on; Score its formula.
+ */
+export function flowNodes(rows: readonly LogRow[] | null, rulesOn: number | null): FlowNode[] {
+  const known = !!rows && rows.length > 0
+  return FLOW_STEPS.map(({ method, label }) => {
+    const n = rows ? rows.filter((r) => r.method === method).length : 0
+    const value = known ? n : null
+    const sub = method === 'hold' ? (n ? undefined : 'not logged yet')
+      : method === 'rule' ? (rulesOn == null ? undefined : `${rulesOn} ${rulesOn === 1 ? 'rule' : 'rules'} on`)
+        : method === 'scored' ? '+10 country · +1 default'
+          : method === 'none' ? 'nothing could ship it' : undefined
+    return { id: method, label, value: method === 'hold' && !n ? null : value, sub }
+  })
 }
+
+/** The words beside "How a warehouse is chosen". */
+export function flowWords(read: number | null): string {
+  if (read == null) return 'reading the last decisions…'
+  if (read === 0) return 'decisions are not saved yet, so no counts'
+  return `in the last ${read} ${read === 1 ? 'decision' : 'decisions'} (the log keeps ${LOG_LIMIT}) · click a step to see its decisions`
+}
+export const FLOW_TIP = 'Held stock first (an order whose stock is held for it ships from there), then the rules top to bottom, then the score: +10 when the warehouse is in the ship-to country, +1 for the default warehouse. Shared stock and the fallback come after; no warehouse means nothing could ship it.'
+
 
 /** "12 of the last 50 decisions" / "No decisions logged". */
 export function logCountWords(shown: number, read: number): string {
@@ -222,15 +277,10 @@ export function logCountWords(shown: number, read: number): string {
   return `${shown} of the last ${read} ${read === 1 ? 'decision' : 'decisions'}`
 }
 
-/** A tile's hint: "in the last 7 decisions" (what was read, at most 50); before the read, the read's size. */
-export function tileHint(read: number | null): string {
-  const n = read ?? LOG_LIMIT
-  return `in the last ${n} ${n === 1 ? 'decision' : 'decisions'}`
-}
 
 /** The empty card: nothing logged yet, or nothing of the picked kind. */
 export function emptyWords(read: number): { title: string; description: string } {
   return read === 0
     ? { title: 'No routing decisions yet', description: 'Create a shipment: the warehouse it was routed to shows here.' }
-    : { title: 'No decision of this kind', description: 'Pick another tile or clear the filter.' }
+    : { title: 'No decision of this kind', description: 'Pick another step or clear the filter.' }
 }

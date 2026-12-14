@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  RULE_GONE_WORDS, actChips, condChips, copyBody, copyPlaceFailedNotice, countWords, deleteQuestion, errorWords, failedNotice,
+  RULE_GONE_WORDS, DEFAULT_ROW_ID, actChips, condChips, doesWords, heatOf, waterfallRows, waterfallSub, copyBody, copyPlaceFailedNotice, deleteQuestion, errorWords, failedNotice,
   matchedWords, moved, movedNotice, notMovedNotice, orderFailedNotice, parseRulesParams, priorityPatches, ruleRows, toggledNotice,
   withCopy, withRulesParams, type ShippingRule,
 } from './rulesModel'
@@ -29,16 +29,16 @@ describe('condition chips (board condChips)', () => {
     expect(words(condChips(RULES[0]!.conditions))).toEqual(['Total ≥ €500'])
     expect(words(condChips(RULES[1]!.conditions))).toEqual(['Ships to GB, US, CH, NO'])
     expect(words(condChips(RULES[2]!.conditions))).toEqual(['Ships to IT', 'Total ≤ €100'])
-    expect(condChips(RULES[3]!.conditions)).toEqual([{ w: 'Amazon', tone: 'info' }, { w: 'Prime', tone: 'info' }])
+    expect(condChips(RULES[3]!.conditions)).toEqual([{ w: 'Amazon', tone: 'info', icon: 'store' }, { w: 'Prime', tone: 'info', icon: 'prime' }])
     expect(words(condChips(RULES[5]!.conditions))).toEqual(['3+ lines'])
     expect(words(condChips({ channel: ['EBAY', 'MANUAL'], marketplace: ['IT'], itemCountMax: 2, isPrime: false }))).toEqual(['eBay or Manual orders', 'Market IT', 'At most 2 lines', 'Not Prime'])
   })
   it('SKU match carries the SKUs in its title', () => {
-    expect(condChips(RULES[4]!.conditions)).toEqual([{ w: 'Any of 4 SKUs', tone: 'neutral', title: HELMETS.join(', ') }])
+    expect(condChips(RULES[4]!.conditions)).toEqual([{ w: 'Any of 4 SKUs', tone: 'neutral', title: HELMETS.join(', '), icon: 'sku' }])
     expect(words(condChips({ skuMatch: { mode: 'all', skus: ['A', 'B'] } }))).toEqual(['All of 2 SKUs'])
   })
   it('weight and hazmat are live conditions since #3162: no "not checked yet" mark', () => {
-    expect(condChips(RULES[6]!.conditions)).toEqual([{ w: 'Weight ≥ 2000 g', tone: 'neutral' }])
+    expect(condChips(RULES[6]!.conditions)).toEqual([{ w: 'Weight ≥ 2000 g', tone: 'neutral', icon: 'weight', short: '≥ 2000 g' }])
     expect(words(condChips({ weightGramsMax: 500, hasHazmat: true }))).toEqual(['Weight ≤ 500 g', 'Hazmat'])
     expect(words(condChips({ hasHazmat: false }))).toEqual(['No hazmat'])
   })
@@ -50,14 +50,14 @@ describe('condition chips (board condChips)', () => {
 
 describe('action chips (board actChips)', () => {
   it('carrier, service and hold apply now; the rest is saved, not applied', () => {
-    expect(actChips(RULES[2]!.actions)).toEqual([{ w: 'Sendcloud', tone: 'info', later: false }, { w: 'GLS Business Parcel 0-2 kg', tone: 'info', later: false }])
-    expect(actChips(RULES[0]!.actions)).toEqual([{ w: 'Hold for review', tone: 'warning', later: false }])
-    expect(actChips(RULES[4]!.actions)).toEqual([{ w: 'Signature', tone: 'neutral', later: true }, { w: 'Insure €450', tone: 'neutral', later: true }])
+    expect(actChips(RULES[2]!.actions)).toEqual([{ w: 'Sendcloud', tone: 'info', later: false, icon: 'carrier' }, { w: 'GLS Business Parcel 0-2 kg', tone: 'info', later: false, icon: 'service' }])
+    expect(actChips(RULES[0]!.actions)).toEqual([{ w: 'Hold for review', tone: 'warning', later: false, icon: 'hold' }])
+    expect(actChips(RULES[4]!.actions)).toEqual([{ w: 'Signature', tone: 'neutral', later: true, icon: 'signature' }, { w: 'Insure €450', tone: 'neutral', later: true, icon: 'insure' }])
     expect(words(actChips(RULES[5]!.actions))).toEqual(['Double-wall box 40 × 30 × 20', 'Label “Fragile”'])
     expect(words(actChips({ preferCarrierCode: 'AMAZON_BUY_SHIPPING' }))).toEqual(['Amazon Buy Shipping'])
   })
   it('a service without a carrier is ignored, and says so', () => {
-    expect(actChips({ preferServiceCode: 'BRT Express' })).toEqual([{ w: 'BRT Express · ignored without a carrier', tone: 'warning', later: false }])
+    expect(actChips({ preferServiceCode: 'BRT Express' })).toEqual([{ w: 'BRT Express · ignored without a carrier', tone: 'warning', later: false, icon: 'service' }])
   })
 })
 
@@ -78,10 +78,6 @@ describe('rows', () => {
     expect(matchedWords(RULES[2]!, NOW)).toEqual({ fired: '86 times', last: 'last Today 07:02' })
     expect(matchedWords(RULES[0]!, NOW).last).toBe('last Yesterday 19:56')
     expect(matchedWords({ triggerCount: 1, lastFiredAt: null }, NOW)).toEqual({ fired: '1 time', last: 'no match yet' })
-  })
-  it('count: n rules · n on', () => {
-    expect(countWords(RULES)).toBe('7 rules · 6 on')
-    expect(countWords([RULES[0]!])).toBe('1 rule · 1 on')
   })
 })
 
@@ -160,5 +156,48 @@ describe('the address', () => {
     expect(withRulesParams('rule=r2', { rule: null })).toBe('')
     expect(withRulesParams('', { test: true })).toBe('?test=1')
     expect(withRulesParams('test=1&rule=r1', { test: false })).toBe('?rule=r1')
+  })
+})
+
+describe('the visual pass (board O30): short words beside a glyph, the heat dot, the waterfall', () => {
+  it('a chip with a glyph prints the board\'s short words; the full words stay in `w`', () => {
+    expect(condChips(RULES[0]!.conditions)[0]).toMatchObject({ w: 'Total ≥ €500', short: '≥ €500', icon: 'money' })
+    expect(condChips(RULES[1]!.conditions)[0]).toMatchObject({ w: 'Ships to GB, US, CH, NO', short: 'GB, US, CH, NO', icon: 'globe' })
+    expect(condChips(RULES[5]!.conditions)[0]).toMatchObject({ w: '3+ lines', icon: 'lines' })
+    expect(condChips(RULES[5]!.conditions)[0]!.short).toBeUndefined()
+  })
+
+  it('heat: matched in the last 7 days, before that, or never', () => {
+    expect(heatOf(RULES[2]!, NOW)).toBe('recent')
+    expect(heatOf({ triggerCount: 3, lastFiredAt: '2026-11-01T10:00:00' }, NOW)).toBe('older')
+    expect(heatOf({ triggerCount: 3, lastFiredAt: null }, NOW)).toBe('older')
+    expect(heatOf(RULES[1]!, NOW)).toBe('never')
+    expect(ruleRows(RULES, { showPaused: true, q: '', now: NOW }).map((r) => r.heat)).toEqual(['recent', 'never', 'recent', 'never', 'never', 'never', 'never'])
+  })
+
+  it('what a rule does in one line: what the label gets now, else "label extras only"', () => {
+    expect(doesWords(RULES[2]!.actions)).toBe('Sendcloud · GLS Business Parcel 0-2 kg')
+    expect(doesWords(RULES[0]!.actions)).toBe('Hold for review')
+    expect(doesWords(RULES[4]!.actions)).toBe('label extras only')
+    expect(doesWords({})).toBe('nothing set')
+  })
+
+  it('the waterfall keeps the priority order, paused ones too, then the default "not counted"', () => {
+    const rows = waterfallRows(RULES)
+    expect(rows.map((r) => [r.label, r.sub, r.value, r.valueText])).toEqual([
+      ['1. Orders over €500', 'Hold for review', 14, '14'],
+      ['2. Outside the EU', 'Manual carrier', 0, 'never'],
+      ['3. Small parcels IT', 'Sendcloud · GLS Business Parcel 0-2 kg', 86, '86'],
+      ['4. Amazon Prime → Buy Shipping', 'Amazon Buy Shipping', 0, 'never'],
+      ['5. Helmets insured', 'label extras only', 0, 'never'],
+      ['6. Three items or more', 'label extras only', 0, 'never'],
+      ['7. Heavy parcels (over 2 kg)', 'Paused · Sendcloud · BRT Express 0-3 kg', 0, 'never'],
+      ['Default carrier — everything else', 'Shipments no rule matched · not logged', null, 'not counted'],
+    ])
+    expect(rows.at(-1)!.id).toBe(DEFAULT_ROW_ID)
+    expect(rows[6]!.tone).toBe('neutral')
+    expect(rows[0]!.tone).toBe('cat-1')
+    expect(waterfallSub(RULES)).toBe('Matched since created · 7 rules, 6 on · checked top to bottom')
+    expect(waterfallSub([RULES[0]!])).toBe('Matched since created · 1 rule, 1 on · checked top to bottom')
   })
 })

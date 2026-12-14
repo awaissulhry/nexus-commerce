@@ -6,11 +6,14 @@
  * stable): open the editor, switch a rule, the row menu's writes, and why a write is held.
  */
 import { memo, type RefObject } from 'react'
-import { ArrowDown, ArrowUp, Copy, FlaskConical, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import {
+  ArrowDown, ArrowUp, Copy, Euro, FileText, FlaskConical, Globe, GripVertical, List, MoreHorizontal, Package, PauseCircle, Pencil,
+  PenLine, Shield, ShoppingBag, Store, Tag as TagIcon, Trash2, TriangleAlert, Truck, Weight, Zap, type LucideIcon,
+} from 'lucide-react'
 import { Menu, useNarrow, type MenuItemDef } from '@/design-system/components'
 import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag, Toggle } from '@/design-system/primitives'
-import { LATER_TAG, LATER_TITLE, type Chip, type RuleRow } from './rulesModel'
+import { HEAT_WORDS, LATER_TAG, LATER_TITLE, type Chip, type ChipIcon, type RuleRow } from './rulesModel'
 import s from './rules.module.css'
 
 /** What a cell needs from the screen now. */
@@ -28,8 +31,31 @@ export interface RulesGridContext {
 }
 type Cell = ICellRendererParams<RuleRow, unknown, { ref: RefObject<RulesGridContext> }>
 
+/** Each chip's glyph (board O30's icon pills). */
+const CHIP_ICON: Record<ChipIcon, LucideIcon> = {
+  money: Euro, globe: Globe, store: Store, prime: Zap, sku: TagIcon, lines: List, weight: Weight, hazmat: TriangleAlert, every: ShoppingBag,
+  carrier: Truck, service: Package, hold: PauseCircle, signature: PenLine, insure: Shield, box: Package, label: FileText,
+}
+
+/**
+ * The chips: a glyph and the board's short words ("≥ €500" beside €); the full words ("Total ≥ €500") are the title and
+ * what a screen reader reads, so the glyph never carries the meaning alone.
+ */
 export function Chips({ chips }: { chips: readonly Chip[] }) {
-  return <>{chips.map((c) => <Tag key={c.w} tone={c.tone} title={c.title}>{c.w}</Tag>)}</>
+  return (
+    <>
+      {chips.map((c) => {
+        const Icon = c.icon ? CHIP_ICON[c.icon] : null
+        const short = c.short && c.short !== c.w
+        return (
+          <Tag key={c.w} tone={c.tone} title={c.title ?? (short ? c.w : undefined)} className={Icon ? s.pill : undefined}>
+            {Icon && <Icon size={12} aria-hidden />}
+            {short ? <><span aria-hidden>{c.short}</span><span className="nds-vh">{c.w}</span></> : c.w}
+          </Tag>
+        )
+      })}
+    </>
+  )
 }
 
 const OrderCell = memo(function OrderCell({ data }: Cell) {
@@ -71,16 +97,21 @@ const ThenCell = memo(function ThenCell({ data }: Cell) {
   )
 })
 
+/** Board O30: a heat dot (matched in the last 7 days / before / never) and the count; the times and the last match in its title. */
+export function Matched({ row }: { row: RuleRow }) {
+  const n = row.rule.triggerCount ?? 0
+  return (
+    <span className={s.matched} title={`${row.fired} · ${row.lastWords}`}>
+      <span className={s.heat} data-heat={row.heat} aria-hidden />
+      <span className={s.matchedN}>{n ? n.toLocaleString('en-GB') : 'never'}</span>
+      <span className="nds-vh">{` · ${HEAT_WORDS[row.heat]} · ${row.lastWords}`}</span>
+    </span>
+  )
+}
+
 const MatchedCell = memo(function MatchedCell({ data }: Cell) {
   if (!data) return null
-  return (
-    <div className="nds-cell-identity">
-      <div className="nds-cell-identity-meta">
-        <div className="nds-cell-title-row">{data.fired}</div>
-        <div className="nds-cell-sub"><span>{data.lastWords}</span></div>
-      </div>
-    </div>
-  )
+  return <Matched row={data} />
 })
 
 export const OnCell = memo(function OnCell({ data, context }: Cell) {
@@ -134,7 +165,7 @@ export const RULE_COLUMNS: ColDef<RuleRow>[] = [
   { colId: 'rule', headerName: 'Rule', valueGetter: (p) => p.data?.rule.name ?? '', cellRenderer: RuleCell, minWidth: 240, flex: 3 },
   { colId: 'when', headerName: 'When the order has', valueGetter: (p) => p.data?.conds.map((c) => c.w).join(' · ') ?? '', cellRenderer: WhenCell, minWidth: 190, flex: 2.1, autoHeight: true },
   { colId: 'then', headerName: 'Then', valueGetter: (p) => p.data?.acts.map((c) => c.w).join(' · ') ?? '', cellRenderer: ThenCell, minWidth: 320, flex: 3.4, autoHeight: true },
-  { colId: 'matched', headerName: 'Matched', valueGetter: (p) => p.data?.rule.triggerCount ?? 0, cellRenderer: MatchedCell, minWidth: 156, flex: 1.5 },
+  { colId: 'matched', headerName: 'Matched', valueGetter: (p) => p.data?.rule.triggerCount ?? 0, cellRenderer: MatchedCell, minWidth: 100, flex: 0.9 },
   { colId: 'on', headerName: 'On', valueGetter: (p) => p.data?.rule.isActive ?? false, cellRenderer: OnCell, width: 60, minWidth: 60, resizable: false },
   { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, width: 140, minWidth: 140, resizable: false },
 ]

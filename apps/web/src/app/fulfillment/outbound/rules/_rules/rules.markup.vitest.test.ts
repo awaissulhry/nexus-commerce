@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { keyHintWords } from '@/design-system/grid/toolbars'
 
-const { Chips, OnCell, RuleCell, ActionCell, rowMenuItems } = await import('./rulesColumns')
+const { Chips, Matched, OnCell, RuleCell, ActionCell, rowMenuItems } = await import('./rulesColumns')
 const { RULES_KEY_HINTS, RULES_WRITE_HELD, ruleRows } = await import('./rulesModel')
 
 const RULES = [
@@ -22,6 +22,19 @@ describe('cells', () => {
   it('chips are DS tags in their tone, the SKU list as a title', () => {
     const out = renderToStaticMarkup(createElement(Chips, { chips: [{ w: 'Amazon', tone: 'info' }, { w: 'Any of 2 SKUs', tone: 'neutral', title: 'A, B' }] }))
     expect(out).toBe('<span class="nds-tag info">Amazon</span><span class="nds-tag neutral" title="A, B">Any of 2 SKUs</span>')
+  })
+
+  it('visual pass (board O30): a glyph and the short words; the full words for a screen reader and the title', () => {
+    const out = renderToStaticMarkup(createElement(Chips, { chips: [{ w: 'Total ≥ €500', short: '≥ €500', icon: 'money', tone: 'neutral' }] }))
+    expect(out).toContain('title="Total ≥ €500"')
+    expect(out).toMatch(/<svg[^>]*aria-hidden="true"/)
+    expect(out).toContain('<span aria-hidden="true">≥ €500</span><span class="nds-vh">Total ≥ €500</span>')
+  })
+
+  it('Matched: the heat dot and the count; the words say what the dot means', () => {
+    const out = renderToStaticMarkup(createElement(Matched, { row: rows[0]! }))
+    expect(out).toContain('data-heat="')
+    expect(out).toMatch(/<span class="nds-vh"> · (matched in the last 7 days|no match in the last 7 days|never matched) · /)
   })
 
   it('On: a DS switch named after the rule; held = aria-disabled with the reason, never plain disabled', () => {

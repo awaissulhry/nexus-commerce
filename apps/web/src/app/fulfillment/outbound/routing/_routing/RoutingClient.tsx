@@ -44,9 +44,10 @@ import { OutboundFrame } from '../../_shell/OutboundShell'
 import { needsPermission } from '../../_lib/heldWords'
 import { MatchesTags, ShipsFrom, TestResult } from './RoutingParts'
 import { RoutingLog, useRoutingLog } from './RoutingLog'
-import { TABS_LABEL, logTabCount, methodParam, tabForKey, tabOf, withMethod, withTab, type RoutingTab } from './routingLogModel'
+import { RoutingFlow } from './RoutingFlow'
+import { TABS_LABEL, logRows, logTabCount, methodParam, tabForKey, tabOf, withMethod, withTab, type RoutingTab } from './routingLogModel'
 import {
-  CHANNELS, DELETE_WORDS, FOOT_NOTE, KEY_HINTS, PAGE_SUBTITLE, PAGE_TITLE, PERMISSION, PERMISSION_NAME, TEST_START, TEST_WORDS,
+  CHANNELS, DELETE_WORDS, FOOT_NOTE, KEY_HINTS, PAGE_TITLE, PERMISSION, PERMISSION_NAME, TEST_START, TEST_WORDS,
   FROZEN_HELD, answerFits, blankDraft, channelOptions, countWords, createKeyKept, createNotice, draftBody, draftErrors, draftOf, editorTitle, focusAfterDelete, hasErrors, ruleRows, testBody,
   testView, warehouseOptions, writeNotice,
   type Draft, type Notice, type PreviewAnswer, type RuleRow, type RulesAnswer, type TestInput, type TestRun, type TestView,
@@ -186,6 +187,11 @@ export default function RoutingClient() {
     const q = withMethod(searchRef.current, next)
     router.replace(q ? `${ROUTING_PATH}?${q}` : ROUTING_PATH, { scroll: false })
   }, [router])
+  // A flow step opens the Log on that step's decisions; the step already shown lets the filter go.
+  const goStep = useCallback((next: string) => {
+    const q = withMethod(withTab(withOrder(searchRef.current, null), 'log'), tabOf(searchRef.current) === 'log' && methodParam(searchRef.current) === next ? '' : next)
+    router.replace(q ? `${ROUTING_PATH}?${q}` : ROUTING_PATH, { scroll: false })
+  }, [router])
   // Opening the Log tab reads the log again (the first read is the page's own).
   const lastTab = useRef(tab)
   const reloadLog = log.reload
@@ -217,6 +223,11 @@ export default function RoutingClient() {
   useEffect(() => { void load() }, [load])
   useEffect(() => () => abort.current?.abort(), [])
   const answer = loaded?.answer ?? null
+  const logAnswer = log.read?.answer ?? null
+  const flowRows = useMemo(
+    () => (logAnswer ? logRows(logAnswer.decisions, answer?.rules ?? [], answer?.warehouses ?? [], logAnswer.warehouses) : null),
+    [logAnswer, answer],
+  )
   const forbidden = loaded?.status === 403
   const failed = !!loaded?.error && !answer
 
@@ -461,7 +472,6 @@ export default function RoutingClient() {
   return (
     <OutboundFrame
       title={PAGE_TITLE}
-      subtitle={PAGE_SUBTITLE}
       // Board O32bRoutingLog: the header keeps Test routing and New rule on the Log tab too. A new rule opens over the
       // Rules tab, where it is added and its notice shows.
       actions={(
@@ -488,6 +498,15 @@ export default function RoutingClient() {
             </Banner>
           )}
 
+          {/* Visual pass (boards O32 / O32b): the router's steps with their counts; a step opens the Log on its decisions. */}
+          <RoutingFlow
+            rows={flowRows}
+            read={log.read?.answer ? log.read.answer.decisions.length : null}
+            rulesOn={answer ? answer.rules.filter((r) => r.isActive).length : null}
+            current={tab === 'log' ? method : ''}
+            failed={!!log.read?.error && !log.read.answer}
+            onStep={goStep}
+          />
           <Tabs
             ariaLabel={TABS_LABEL}
             idBase={TABS_ID}

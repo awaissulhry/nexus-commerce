@@ -78,3 +78,37 @@
   display: inline-flex;
   vertical-align: middle;
 }
+
+/* ── Visual pass (boards O27 / O27Phone) ── */
+/* The status cell: the DS compact step line, vertically centred in the row. */
+.steps {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+/* The tracking dot after the Amazon ref: an empty ring until Amazon gives a number, then filled with the number. */
+.track {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  vertical-align: middle;
+}
+.trackDot {
+  flex: none;
+  width: var(--nds-space-8);
+  height: var(--nds-space-8);
+  border: 1px solid var(--nds-text-3);
+  border-radius: var(--nds-radius-full);
+}
+.track[data-on] .trackDot {
+  border-color: var(--nds-success);
+  background: var(--nds-success);
+}
+.trackText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -43,14 +43,14 @@ test.describe('Removals @outbound', () => {
     await open(page)
     const api = apiRequests(page)
     await expect(page.getByText('Take units back from Amazon FBA, or have Amazon dispose of them')).toBeVisible()
-    await expect(page.getByText('Coming later: removals cannot be made or read here yet')).toBeVisible()
+    await expect(page.getByText('Coming later: removals are not read yet')).toBeVisible()
     await expect(page.getByText('Preview of the list')).toBeVisible()
     await expect(page.getByText('Sample row, not live data')).toBeVisible()
 
     await expect(tab(page, 'Open')).toHaveAttribute('aria-selected', 'true')
     const row = page.getByRole('row').filter({ hasText: 'RMV-2291' })
     await expect(row).toHaveCount(1)
-    for (const words of ['Return to our warehouse', 'MOSS Tank Bag 12 L', 'MOSS-BAG-GRN-12', 'Amazon IT FBA → IT-MAIN', 'In progress', 'Made in Seller Central', 'Thu 3 Dec']) {
+    for (const words of ['Return to our warehouse', 'MOSS Tank Bag 12 L', 'MOSS-BAG-GRN-12', 'Amazon IT FBA', 'IT-MAIN', 'Shipped by Amazon', 'Step 2 of 4', 'in progress', 'Made in Seller Central', 'Thu 3 Dec']) {
       await expect(row.getByText(words, { exact: false }).first()).toBeVisible()
     }
     await expect(page.getByText(/AIRMESH/i)).toHaveCount(0)
@@ -154,7 +154,7 @@ test.describe('Removals @outbound', () => {
       const card = page.locator('li').filter({ hasText: 'RMV-2291' })
       await expect(card).toHaveCount(1)
       await expect(card.getByText('MOSS Tank Bag 12 L', { exact: false })).toBeVisible()
-      await expect(card.getByText('In progress')).toBeVisible()
+      await expect(card.getByText('Shipped by Amazon').first()).toBeVisible()
       await page.getByRole('button', { name: 'How it will work' }).click()
       await expect(steps(page)).toBeVisible()
     })

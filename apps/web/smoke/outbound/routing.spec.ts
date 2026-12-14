@@ -276,7 +276,7 @@ async function openLog(page: Page, mock = true) {
 }
 
 test.describe('Warehouse routing · Log @outbound', () => {
-  test('tiles count and filter, the select filters, Clear; More filters is held as Coming later', async ({ page }) => {
+  test('the flow counts and filters, the Method chip filters, Clear; the other filters are held; the score bar', async ({ page }) => {
     await openLog(page)
     await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
     await expect(page.getByRole('tab', { name: /^Log/ })).toContainText('3')
@@ -284,37 +284,40 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(row(page, 'E2E-LOG-1')).toContainText('Rule …a1b2c3d4 (deleted)')
     await expect(row(page, 'E2E-LOG-1')).toContainText('eBay IT · Carla Esposito')
     await expect(row(page, 'E2E-LOG-2')).toContainText('No rule; best score')
-    // Names from the log's own list: the chosen warehouse, and every scored one by code (no id tails).
+    // Names from the log's own list: the chosen warehouse, and the score as country + default parts (no id tails).
     await expect(row(page, 'E2E-LOG-1')).toContainText('E2E-MAIN · E2E main warehouse')
-    await expect(row(page, 'E2E-LOG-2')).toContainText('E2E-MAIN 1 · E2E-NORD 0')
+    await expect(row(page, 'E2E-LOG-2')).toContainText('1 = 0 country + 1 default · E2E-NORD 0')
     await expect(row(page, 'E2E-LOG-2')).toContainText('FR')
     // Board O32bRoutingLog: the header keeps Test routing and New rule on the Log tab.
     await expect(page.getByRole('button', { name: 'New rule' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Test routing' })).toBeVisible()
 
-    await page.getByRole('button', { name: /^Scored/ }).click()
+    // Visual pass (O32 / O32b): "How a warehouse is chosen", counted over the 3 read; a step filters the Log.
+    const flow = page.getByRole('region', { name: 'How a warehouse is chosen' })
+    await expect(flow).toContainText('in the last 3 decisions (the log keeps 50)')
+    await expect(flow).toContainText('not logged yet')
+    await flow.getByRole('button', { name: /^Score:/ }).click()
     await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
     await expect(page).toHaveURL(/[?&]method=scored/)
     await page.reload()
     await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
     await expect(row(page, 'E2E-LOG-2')).toHaveCount(1)
     await expect(row(page, 'E2E-LOG-1')).toHaveCount(0)
-    await page.getByRole('button', { name: /^Scored/ }).click()
+    await page.getByRole('region', { name: 'How a warehouse is chosen' }).getByRole('button', { name: /^Score:/ }).click()
     await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
 
-    await page.getByLabel('How it was chosen').selectOption({ label: 'Fallback' })
+    const chips = page.getByRole('group', { name: 'Filters' })
+    await chips.getByRole('button', { name: /^Method/ }).click()
+    await page.getByRole('option', { name: /^Fallback/ }).click()
     await expect(page).toHaveURL(/[?&]method=fallback/)
     await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
     await expect(row(page, 'E2E-LOG-3')).toHaveCount(1)
     await page.getByRole('button', { name: 'Clear', exact: true }).click()
     await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
 
-    const more = page.getByRole('button', { name: /^More filters/ })
+    const more = page.getByRole('button', { name: /^Date, channel, warehouse/ })
     await expect(more).toHaveAttribute('aria-disabled', 'true')
     await expect(more).toHaveAttribute('aria-description', 'Coming later: the log read filters by method only.')
-    await expect(page.getByRole('button', { name: 'Clear', exact: true })).toHaveAttribute('aria-disabled', 'true')
-    // Only 3 were read: the tiles say so.
-    await expect(page.getByText('in the last 3 decisions').first()).toBeVisible()
 
     // New rule from the Log tab opens the editor over the Rules tab (where the rule is added and its notice shows).
     await page.getByRole('button', { name: 'New rule' }).click()

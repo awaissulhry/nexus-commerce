@@ -17,14 +17,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AlertTriangle, Ban, PackageOpen, RefreshCw } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Banner, EmptyState, Field, Tabs, useNarrow } from '@/design-system/components'
+import { AsOf, Banner, Countdown, EmptyState, Field, Tabs, useNarrow } from '@/design-system/components'
+import { StageBar } from '@/design-system/charts/stage-bar'
 import { useCardList } from '@/design-system/grid/card-list'
 import {
   GridCard, GridLoadingOverlay, GridSelectionActions, GridSheetFooter, IdentityCell, NexusGrid, SelectionLabel, gridSelection,
   useGridShortcuts, type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
-import { Button, Tag, Textarea, Tooltip } from '@/design-system/primitives'
+import { Button, Textarea, Tooltip } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, sendCommand } from '@/lib/command-key'
@@ -38,11 +39,13 @@ import { CountConfirm } from '../../_ui/CountConfirm'
 import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import {
-  MCF_TABS, POLL_MS, READ_EVERY, cancelNotice, cancelOutcome, cancelWords, countWords, emptyWords, keyHints, listQuery, mcfCount, mcfRowView,
+  MCF_TABS, POLL_MS, READ_EVERY, READ_EVERY_MS, newestRead, parseStatusGroup, rowsOfGroup, statusSegments, statusSummary, tabCount, withStatusGroup,
+  type McfCounts, type StatusGroup, cancelNotice, cancelOutcome, cancelWords, countWords, emptyWords, keyHints, listQuery, mcfCount, mcfRowView,
   parseMcfTab, refreshedNotice, syncNotice, withMcfTab, type McfAnswer, type McfRowView, type McfTab, type Notice, type RowOutcome,
   type CancelAnswer,
 } from './mcfModel'
 import { McfCards, type McfVerbs } from './McfCards'
+import { StatusCell, TrackDot } from './McfParts'
 import s from './mcf.module.css'
 
 const MCF_PATH = outboundHref('mcf')
@@ -58,18 +61,13 @@ const OrderCell = memo(function OrderCell({ data, verbs }: Cell) {
   return <IdentityCell noImage title={<>{number}{tags}</>} sub={<span>{data.buyer}</span>} />
 })
 
-const StatusCell = memo(function StatusCell({ data }: Cell) {
-  if (!data) return null
-  return <IdentityCell noImage title={<Tag tone={data.status.tone}>{data.status.label}</Tag>} sub={<span title={data.status.sub}>{data.status.sub}</span>} />
-})
-
 const ItemsCell = memo(function ItemsCell({ data }: Cell) {
   return data ? <OrderLine lines={data.lines} /> : null
 })
 
 const RefCell = memo(function RefCell({ data }: Cell) {
   if (!data) return null
-  return <IdentityCell noImage title={<span className="nds-cell-sku">{data.ref}</span>} sub={<span>{data.trackingText}</span>} />
+  return <IdentityCell noImage title={<span className="nds-cell-sku">{data.ref}</span>} sub={<TrackDot row={data} />} />
 })
 
 function ActionCell({ data, verbs }: Cell) {
@@ -92,13 +90,14 @@ function ActionCell({ data, verbs }: Cell) {
 export function mcfColumns(verbs: RefObject<McfVerbs>): ColDef<McfRowView>[] {
   const params = { verbs }
   const col = (c: ColDef<McfRowView>): ColDef<McfRowView> => ({ sortable: false, suppressHeaderMenuButton: true, cellRendererParams: params, ...c })
+  // Visual pass: the step line needs ~330 px; the rest give room so Action fits at 1440 without a scroll.
   return [
-    col({ colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, minWidth: 220, flex: 1, lockPosition: 'left' }),
-    col({ colId: 'channel', headerName: 'Channel', field: 'chmk', minWidth: 110, width: 110 }),
-    col({ colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, minWidth: 170, flex: 0.7 }),
-    col({ colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 245, flex: 1.4 }),
+    col({ colId: 'order', headerName: 'Order', field: 'orderNumber', cellRenderer: OrderCell, minWidth: 160, flex: 0.8, lockPosition: 'left' }),
+    col({ colId: 'channel', headerName: 'Channel', field: 'chmk', minWidth: 90, width: 90 }),
+    col({ colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status.label ?? '', cellRenderer: StatusCell, minWidth: 360, flex: 1.9 }),
+    col({ colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 210, flex: 1.1 }),
     col({ colId: 'created', headerName: 'Created', field: 'created', minWidth: 140, width: 140, cellClass: 'nds-cell-date' }),
-    col({ colId: 'ref', headerName: 'Amazon ref', field: 'ref', cellRenderer: RefCell, minWidth: 200, flex: 0.8 }),
+    col({ colId: 'ref', headerName: 'Amazon ref', field: 'ref', cellRenderer: RefCell, minWidth: 150, flex: 0.7 }),
     col({ colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 150, width: 150, resizable: false }),
   ]
 }
@@ -129,6 +128,7 @@ export default function McfClient() {
   const [list, setList] = useState<Loaded | null>(null)
   const [reading, setReading] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [counts, setCounts] = useState<McfCounts | null>(null)
   const tabRef = useRef(tab)
   tabRef.current = tab
   const abort = useRef<AbortController | null>(null)
@@ -141,8 +141,10 @@ export default function McfClient() {
     try {
       const res = await fetch(`${getBackendUrl()}${API}?${listQuery(t)}`, { cache: 'no-store', signal: controller.signal })
       const error = res.ok ? null : res.status === 403 ? needsPermission('View inventory', 'see MCF orders') : await readError(res)
-      const rows = res.ok ? (await res.json() as McfAnswer).shipments ?? [] : null
+      const body = res.ok ? await res.json() as McfAnswer : null
+      const rows = body ? body.shipments ?? [] : null
       if (controller.signal.aborted) return false
+      if (body?.counts) setCounts(body.counts)
       // A failed refresh keeps the rows it has (and says so).
       setList((prev) => (error && prev?.tab === t && prev.rows ? { ...prev, error } : { tab: t, rows, error }))
       return !error
@@ -168,7 +170,16 @@ export default function McfClient() {
   const current = list && list.tab === tab ? list : null
   const answered = !!current?.rows
   const failed = !!current?.error && !answered
-  const rows = useMemo(() => { const now = Date.now(); return (current?.rows ?? []).map((r) => mcfRowView(r, now)) }, [current])
+  // Board O27: a status on the bar filters the rows (`?status=`); a tab that cannot hold it gives way to All.
+  const group = parseStatusGroup(query)
+  const setGroup = useCallback((g: string | null) => {
+    router.replace(`${MCF_PATH}${withStatusGroup(queryRef.current, g as StatusGroup | null, parseMcfTab(queryRef.current))}`, { scroll: false })
+  }, [router])
+  const rows = useMemo(() => {
+    const now = Date.now()
+    return rowsOfGroup((current?.rows ?? []).map((r) => mcfRowView(r, now)), group)
+  }, [current, group])
+  const lastRead = useMemo(() => newestRead(current?.rows ?? []), [current])
 
   // ── Grid and ticks ──
   const apiRef = useRef<GridApi<McfRowView> | null>(null)
@@ -324,7 +335,25 @@ export default function McfClient() {
       action={<Button size="sm" onClick={() => void load()}>Try again</Button>} />
   )
   const emptyCard = <EmptyState icon={<PackageOpen size={20} aria-hidden />} title={empty.title} description={empty.message} />
-  const tabs = useMemo(() => MCF_TABS.map((t) => ({ id: t.id, label: t.label })), [])
+  const tabs = useMemo(() => MCF_TABS.map((t) => ({ id: t.id, label: t.label, count: tabCount(t.id, counts) })), [counts])
+  // "Read from Amazon 6 min ago · next read in 9 min": the newest read in the rows, the cron's next one 15 min after it.
+  const freshness = lastRead ? (
+    <span className={s.muted}>
+      Read from Amazon <AsOf at={lastRead} kind="event" /> · <Countdown to={Date.parse(lastRead) + READ_EVERY_MS} label={(left) => `next read in ${left}`} doneLabel="next read due now" announce={false} />
+    </span>
+  ) : <span className={s.muted}>{READ_EVERY}</span>
+  const statusBar = counts ? (
+    <StageBar
+      label="MCF orders at Amazon by status"
+      title="At Amazon"
+      summary={statusSummary(counts)}
+      noun="MCF orders"
+      segments={statusSegments(counts)}
+      selected={group}
+      onSelect={setGroup}
+      touch={phone}
+    />
+  ) : null
 
   return (
     <OutboundFrame
@@ -347,12 +376,13 @@ export default function McfClient() {
           )}
           {/* One tab look on every page (round 2, L3): the same bar at every width, 44 px tabs on a phone (AreaFrame phoneTouch). */}
           <Tabs ariaLabel="MCF orders" tabs={tabs} active={tab} onChange={setTab} overflow="scroll" />
+          {statusBar}
         </div>
         <div className={phone ? s.card : s.sheet}>
           {phone ? (
             <McfCards
               rows={failed ? [] : answered ? rows : null}
-              count={answered ? countWords(rows.length) : undefined}
+              count={answered ? <>{countWords(rows.length)}<br />{freshness}</> : undefined}
               state={failed ? failedCard : answered && rows.length === 0 ? emptyCard : null}
               verbs={verbsRef.current}
             />
@@ -364,7 +394,7 @@ export default function McfClient() {
                   count={count}
                   right={ticked.length > 0
                     ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>
-                    : <span className={s.muted}>{READ_EVERY}</span>}
+                    : freshness}
                 >
                   {bulk}
                 </GridToolbar>

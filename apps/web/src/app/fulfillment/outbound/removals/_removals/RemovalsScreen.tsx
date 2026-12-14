@@ -4,7 +4,7 @@
  * Outbound › Removals (`/fulfillment/outbound/removals`, plan U11; board O28Removals). Coming later.
  *
  *   Header   Removals [Coming later] · How it will work · New removal (primary, held)
- *   Banner   why removals cannot be made or read here yet
+ *   Banner   "Coming later: removals are not read yet", the rest in its InfoTip (visual pass)
  *   Tabs     Open · Done (keys 1–2)
  *   Card     "Preview of the list" · "Sample row, not live data" · the board's one MOSS sample row (Open) or the empty
  *            state (Done) · pager: the ONE key hint · "Coming later: this list reads nothing yet"
@@ -19,9 +19,9 @@ import { Banner, EmptyState, Modal, Tabs, Timeline, useNarrow } from '@/design-s
 import { GridCard, GridSheetFooter, NexusGrid, useGridShortcuts, type ColDef, type GridShortcut, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
-import { Button, Tag } from '@/design-system/primitives'
+import { Button, InfoTip, Tag } from '@/design-system/primitives'
 import { OutboundFrame } from '../../_shell/OutboundShell'
-import { REMOVAL_COLUMNS, REMOVAL_DEFAULT_COLDEF } from './removalsColumns'
+import { REMOVAL_COLUMNS, REMOVAL_DEFAULT_COLDEF, RouteCell, WhereCell } from './removalsColumns'
 import {
   EMPTY_WORDS, FOOT_WORDS, LAST_STEP, LATER_BANNER, LATER_TAG, NEW_REMOVAL_HELD, REMOVALS_KEY_HINTS, REMOVALS_SUBTITLE, REMOVALS_TABS,
   REMOVALS_TITLE, SAMPLE_TAG, SEND_HELD, STEPS_SUBTITLE, STEPS_TITLE, TOOLBAR_COUNT, clampStep, removalRows, removalSteps,
@@ -35,7 +35,7 @@ const TIMELINE_WORDS = { notYet: '' }
 /** The phone card (no phone board; as FBA shipments and MCF do on a phone): the removal, its status, then the lines. */
 const CARD_COLUMNS: ColDef<RemovalRow>[] = [
   { colId: 'id', headerName: 'Removal', valueGetter: (p) => p.data?.id ?? '' },
-  { colId: 'status', headerName: 'Status' },
+  { colId: 'where', headerName: 'Where it is' },
   { colId: 'type', headerName: 'Type' },
   { colId: 'items', headerName: 'Items' },
   { colId: 'route', headerName: 'From → to' },
@@ -43,8 +43,8 @@ const CARD_COLUMNS: ColDef<RemovalRow>[] = [
 ]
 const CARD_FIELDS = {
   id: { role: 'title' as const, draw: (r: RemovalRow) => <span className="nds-cell-sku">{r.id}</span> },
-  status: { role: 'aside' as const, draw: (r: RemovalRow) => <Tag tone={r.statusTone}>{r.statusText}</Tag> },
-  type: { role: 'subtitle' as const, draw: (r: RemovalRow) => `${r.typeText} · ${r.route}` },
+  where: { role: 'subtitle' as const, draw: (r: RemovalRow) => <WhereCell data={r} /> },
+  type: { role: 'subtitle' as const, draw: (r: RemovalRow) => <>{r.typeText} · <RouteCell data={r} /></> },
   items: { role: 'subtitle' as const, draw: (r: RemovalRow) => <>{r.title} · {r.variant} · × {r.qty} <span className="nds-cell-sku">{r.sku}</span></> },
   route: { role: 'hidden' as const },
   created: { role: 'subtitle' as const, draw: (r: RemovalRow) => <span className={s.muted}>{r.source} · {r.created}</span> },
@@ -121,7 +121,8 @@ export default function RemovalsScreen() {
     >
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
-          <Banner tone="info" title={LATER_BANNER.title}>{LATER_BANNER.description}</Banner>
+          {/* Visual pass (board O28): one line; the rest in its InfoTip. */}
+          <Banner tone="info" title={<span className={s.bannerTitle}>{LATER_BANNER.title}<InfoTip tip={LATER_BANNER.description} /></span>} />
           <Tabs ariaLabel="Removals" tabs={tabs} active={view} onChange={(id) => setView(id as RemovalsView)} overflow="scroll" />
         </div>
         <div className={phone ? s.card : s.sheet}>
