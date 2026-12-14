@@ -11,6 +11,8 @@
  *   jobId      per business, SKU and ROME day: two events either side of Rome midnight differ even on one UTC day; two on
  *              one Rome day share it even across UTC midnight; BullMQ accepts it
  *   no booking the listener imports nothing that books, confirms, sends or calls Amazon
+ *   alerts     (FB-7) every delivery goes to the alert sender once, also when the FBA run is off; an alert failure is
+ *              thrown after the FBA step ran, so the broker redelivers (the sender's dedupe makes that harmless)
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -43,11 +45,14 @@ const jobs = new Map<string, FbaLowStockJobData>()
 const adds: string[] = []
 const gate = { ok: true, why: null as string | null }
 const allowed = vi.fn(async () => ({ ...gate }))
+const sendAlerts = vi.fn(async () => undefined as unknown)
 
 beforeEach(() => {
   jobs.clear()
   adds.length = 0
   allowed.mockClear()
+  sendAlerts.mockReset()
+  sendAlerts.mockImplementation(async () => undefined)
   Object.assign(gate, { ok: true, why: null })
   vi.stubEnv('NEXUS_ENABLE_FBA_LOW_STOCK_RUN', '1')
   vi.stubEnv('NEXUS_DISABLE_SUPPLY_STATUS', '0')
@@ -55,6 +60,7 @@ beforeEach(() => {
     allowed,
     enqueue: async (data, jobId) => { adds.push(jobId); if (!jobs.has(jobId)) jobs.set(jobId, data) },
     now: () => NOW,
+    sendAlerts,
   })
 })
 afterEach(() => {
@@ -92,7 +98,7 @@ describe('the on-low-stock FBA run', () => {
 
   it('crossing Rome midnight: the event\'s own time picks the day, so a redelivery the next morning keeps its job id', async () => {
     const late = new Date('2026-12-14T22:50:00Z') // 23:50 Rome, the 14th
-    setSupplyListenerDeps({ allowed, enqueue: async (_d, id) => { adds.push(id) }, now: () => new Date('2026-12-15T01:00:00Z') })
+    setSupplyListenerDeps({ allowed, enqueue: async (_d, id) => { adds.push(id) }, now: () => new Date('2026-12-15T01:00:00Z'), sendAlerts })
     const e = envelope(payload({ at: late.toISOString() }))
     await handleSupplyStatusChanged(e)
     await handleSupplyStatusChanged(envelope(payload({ at: '2026-12-14T23:10:00Z' }))) // 00:10 Rome, the 15th
@@ -164,8 +170,26 @@ describe('the on-low-stock FBA run', () => {
   })
 
   it('a failed enqueue throws, so the broker redelivers the event', async () => {
-    setSupplyListenerDeps({ allowed, enqueue: async () => { throw new Error('redis down') }, now: () => NOW })
+    setSupplyListenerDeps({ allowed, enqueue: async () => { throw new Error('redis down') }, now: () => NOW, sendAlerts })
     await expect(handleSupplyStatusChanged(envelope(payload()))).rejects.toThrow('redis down')
+  })
+
+  it('alerts (FB-7): every delivery reaches the alert sender once, also with the FBA run off; not when supply is off', async () => {
+    const e = envelope(payload())
+    await handleSupplyStatusChanged(e)
+    vi.stubEnv('NEXUS_ENABLE_FBA_LOW_STOCK_RUN', '0')
+    expect(await handleSupplyStatusChanged(e)).toBe('run-off')
+    expect(sendAlerts).toHaveBeenCalledTimes(2)
+    expect(sendAlerts).toHaveBeenCalledWith(e)
+    vi.stubEnv('NEXUS_DISABLE_SUPPLY_STATUS', '1')
+    await handleSupplyStatusChanged(e)
+    expect(sendAlerts).toHaveBeenCalledTimes(2)
+  })
+
+  it('alerts (FB-7): a failed alert step still lets the FBA run go, then throws so the broker redelivers', async () => {
+    sendAlerts.mockImplementation(async () => { throw new Error('database down') })
+    await expect(handleSupplyStatusChanged(envelope(payload()))).rejects.toThrow('database down')
+    expect(jobs.size).toBe(1)
   })
 
   it('never books, confirms, sends or calls Amazon: the listener and its worker import none of it', () => {
