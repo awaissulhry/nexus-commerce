@@ -195,9 +195,10 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
       ),
     },
     {
-      key: 'when', label: 'When → does', render: r => {
+      // A set width and wrapping text: the sentence is the one long cell, so the Action column stays inside the card.
+      key: 'when', label: 'When → does', width: 360, render: r => {
         const w = whenDoes(r)
-        return <span>{w.when} → <strong>{w.does}</strong></span>
+        return <span className={s.wrap}>{w.when} → <strong>{w.does}</strong></span>
       },
     },
     {
