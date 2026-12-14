@@ -141,6 +141,7 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'lots',
   'amazonFba',
   'valuation',
+  'locations',
 ])
 
 const TABLE = areaTable(STOCK_AREA)

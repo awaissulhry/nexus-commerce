@@ -1,0 +1,55 @@
+/*
+ * Stock › Locations — layout only (the parts are the design system's). Boards S12, S12b, S12P: tabs, the "Where the
+ * units are" bar and the sheet; the Shopify card; the Bins card with its coverage meter.
+ */
+.page { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--nds-space-12); min-width: 0; font-size: var(--nds-font-size-base); }
+.headerEnd { display: inline-flex; align-items: center; gap: var(--nds-space-10); }
+.filterRow { display: flex; align-items: center; min-width: 0; padding: 0 var(--nds-space-12) var(--nds-space-10); }
+.emptyCentre { display: flex; align-items: center; justify-content: center; min-height: 240px; padding: var(--nds-space-24); }
+.pageNote { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+
+/* ── Cells ── */
+.twoLine { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); font-weight: 400; }
+.muted { color: var(--nds-text-2); }
+.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
+.lockWords { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-text-2); }
+.switchCell { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
+.actions { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+
+/* ── Cards (Shopify, Bins) ── */
+.card { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); min-width: 0; }
+.cardHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--nds-space-10); }
+.cardTitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
+.cardTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.cardTools > .grow { flex: 1 1 220px; max-width: 320px; }
+.cardGrid { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); overflow: hidden; }
+
+/* ── Dialogs ── */
+.form { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-12); }
+.moveRow { display: grid; grid-template-columns: 1fr 1fr 120px; gap: var(--nds-space-12); align-items: start; }
+.address { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; border: 0; min-width: 0; }
+.legend { display: flex; align-items: baseline; gap: var(--nds-space-8); padding: 0; margin-bottom: 4px; font-size: var(--nds-font-size-sm); font-weight: 600; }
+.addressRow { display: flex; align-items: center; gap: var(--nds-space-6); }
+.addressRow > :first-child { flex: 1 1 auto; min-width: 0; }
+.trio { display: grid; grid-template-columns: 120px 1fr 72px; gap: var(--nds-space-8); }
+.switchLine { display: inline-flex; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); }
+.bannerLinks { display: inline-flex; gap: var(--nds-space-4); }
+.note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.confirmLine { margin: 0; font-size: var(--nds-font-size-sm); line-height: 1.5; }
+.errorList { margin: 4px 0 0; padding-left: 18px; }
+
+/* ── Phone (S12P) ── */
+.phoneList { min-width: 0; }
+.phoneMeta { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); width: 100%; }
+.phoneBar { position: sticky; bottom: 0; z-index: 1; display: flex; padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
+.phoneBar > * { flex: 1 1 auto; }
+.cardButtons { display: flex; gap: var(--nds-space-8); }
+
+@media (max-width: 900px) {
+  .pair { grid-template-columns: 1fr; }
+  .moveRow { grid-template-columns: 1fr; }
+  .trio { grid-template-columns: 1fr 1fr; }
+}
+.spacer { flex: 1 1 auto; }
