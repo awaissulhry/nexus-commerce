@@ -1,0 +1,41 @@
+/*
+ * DS pattern — LiveNote (ISR v2, 2026-12-14): "Updated 10:42 · live" + a Refresh icon button, as drawn on the boards
+ * (`.cn-live` / `.cn-hdrlive`): text-2 at xs-plus, a 7 px dot (green live, amber otherwise), a 32 px square button
+ * (44 px with `touch`).
+ */
+.nds-live-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.nds-live-note-words {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs-plus);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.nds-live-note-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--nds-viz-good);
+}
+.nds-live-note-dot[data-tone='warn'] {
+  background: var(--nds-viz-warn);
+}
+.nds-live-note-refresh.nds-btn.icon.sm {
+  width: 32px;
+  justify-content: center;
+}
+.nds-live-note-spin {
+  animation: nds-spin 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nds-live-note-spin {
+    animation: none;
+  }
+}
