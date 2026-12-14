@@ -4,11 +4,11 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { FBA_SEND_DEFAULTS, fbaSendQty, type FbaSendQtyInput, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
+import { FBA_SEND_DEFAULTS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type FbaSendQtyInput, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
 
 import {
-  bandSegments, decisionWords, filterRows, flagPills, footText, lastRuns, parseSkusParams, pendingFor, readHistory, readPending, readRules,
-  readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, stripSummary, windowView,
+  bandSegments, decisionWords, filterRows, flagPills, footText, lastRuns, marketsToRead, parseSkusParams, pendingFor, readHistory, readPending, readRules,
+  readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, stripRows, stripSummary, windowRow, windowView,
   type AutoRead, type AutoRule, type FbaSkuAnswer, type FbaSkuRow, type RunLine,
 } from './skusModel'
 
@@ -80,6 +80,10 @@ describe('the reads', () => {
     expect(hist?.map((h) => h.id)).toEqual(['b', 'a'])
     expect(hist?.[1].band).toBeNull()
     expect(readHistory(404, null)).toBeNull()
+    // The server names the product once, at the top, not on each line (rules.service skuHistory): the lines still count.
+    const top = readHistory(200, { productId: 'p9', days: 60, history: [{ id: 'c', runId: 'z', ruleId: 'r1', runDay: '2026-12-13', decision: 'OBSERVE', ours: 12 }] })
+    expect(top).toEqual([expect.objectContaining({ id: 'c', productId: 'p9', decision: 'OBSERVE', ours: 12 })])
+    expect(lastRuns(top!, [])).toHaveLength(1)
 
     const pending = readPending(200, { proposals: [{ id: 'pr1', runId: 'y', lines: [{ productId: 'p1' }, { productId: 'p2', skipped: true }] }] })
     expect(pending).toEqual([{ id: 'pr1', runId: 'y', productIds: ['p1'] }])
@@ -101,13 +105,11 @@ describe('the rule of a SKU', () => {
     expect(ruleOf('p-X', 'FR', [business, brand], [])).toBeNull()
   })
 
-  it('words: market · every brand / brands / this SKU; the line merges the rule over the settings', () => {
-    expect(ruleWords(business)).toBe('IT · every brand')
-    expect(ruleWords({ ...brand, market: 'DE' })).toBe('DE · GALE')
-    expect(ruleWords(sku)).toBe('IT · this SKU')
+  it('words: the rule’s own name (as Rules and Proposals say it); the line merges the rule over the settings, level Off / Observe / Propose', () => {
+    expect(ruleWords({ ...sku, name: 'AIREON vest L → Amazon IT' })).toBe('AIREON vest L → Amazon IT')
     expect(ruleLine({ ...business, maxUnitsPerSku: 240 }, settings)).toBe('Case only, round up · target 51 d (default) · max 240 a SKU · level Propose')
     expect(ruleLine({ ...sku, level: 'OBSERVE', overrides: { targetCoverDays: 60, packMode: 'CASE_AND_LOOSE', rounding: 'NEAREST' } }, settings))
-      .toBe('Case + loose, round to nearest · target 76 d (this rule) · no max a SKU · level Watch')
+      .toBe('Case + loose, round to nearest · target 76 d (this rule) · no max a SKU · level Observe')
   })
 })
 
@@ -142,10 +144,10 @@ describe('the rows', () => {
   it('every cell from the read: band, cover, need, Ours and its pack, Amazon says (advice), rule, last run', () => {
     expect(by('GALE-JKT-BLK-M')).toMatchObject({
       market: 'IT', bandText: 'Critical', bandTone: 'danger', cover: '3 d', need: '95', ours: '96', pack: '4 × 24', amazonSays: '80',
-      ruleText: 'IT · every brand', decisionText: 'Proposed 96', decisionKey: 'proposed',
+      ruleText: 'all-it', decisionText: 'Proposed 96', decisionKey: 'proposed', inRun: true,
     })
     expect(by('AIREON-VEST-YEL-M')).toMatchObject({ bandText: 'OK', bandTone: 'neutral', ours: '—', decisionText: 'OK · not due' })
-    expect(by('MOSS-KEY-BLK')).toMatchObject({ bandText: '—', cover: '—', amazonSays: 'no advice', runway: null, decisionKey: 'none', decisionText: 'No run yet' })
+    expect(by('MOSS-KEY-BLK')).toMatchObject({ bandText: 'No band', cover: '—', amazonSays: 'no advice', runway: null, decisionKey: 'none', decisionText: 'No run yet' })
   })
 
   it('a skipped SKU: no need, no Ours, no runway; its pill has the stored words', () => {
@@ -185,13 +187,18 @@ describe('the rows', () => {
     const sum = stripSummary(rows)
     expect(sum.count).toBe('5 SKUs')
     expect(sum.below).toMatch(/below the reorder point$/)
+    expect(sum.noBand).toBe('1 with no band (no sales)')
+    // The strip counts the SKUs in a rule that runs (the run's bands count the same set); an Off rule's SKUs are listed only.
+    const off = skuRows(a, { rules: [rule('all-it', { level: 'OFF' })], lines: [] })
+    expect(stripRows(off)).toHaveLength(0)
+    expect(stripRows(rows)).toHaveLength(5)
     expect(footText(2, 5)).toBe('2 of 5 SKUs · sorted by rule, then band')
   })
 
   it('the CSV: a head, one line per row, numbers bare, a formula defused', () => {
     const csv = skusCsv([{ ...by('GALE-JKT-BLK-M'), name: '=cmd' }]).split('\n')
     expect(csv[0]).toBe('SKU,Name,Market,Band,Cover,Need,Ours,Pack,Amazon says,Rule,Last run,Flag')
-    expect(csv[1]).toBe('GALE-JKT-BLK-M,\'=cmd,IT,Critical,3,95,96,4 × 24,80,IT · every brand,Proposed 96,')
+    expect(csv[1]).toBe('GALE-JKT-BLK-M,\'=cmd,IT,Critical,3,95,96,4 × 24,80,all-it,Proposed 96,')
   })
 })
 
@@ -211,7 +218,7 @@ describe('the SKU window', () => {
 
   it('the header: title · SKU, the pool, From and rule; band and cover', () => {
     expect(v.title).toBe('GALE-JKT-BLK-M name · GALE-JKT-BLK-M')
-    expect(v.subtitle).toBe('Amazon IT pool · from IT-MAIN · rule IT · every brand')
+    expect(v.subtitle).toBe('Amazon IT pool · from IT-MAIN · rule all-it')
     expect([v.bandText, v.cover]).toEqual(['Critical', 'Cover 3 d'])
     expect(v.links.product).toContain('p-GALE-JKT-BLK-M')
   })
@@ -219,8 +226,8 @@ describe('the SKU window', () => {
   it('the waterfall adds up: speed × days − at Amazon − on the way − in plans = need → packed = Ours', () => {
     expect(v.whyTitle).toBe('Why 96 units · GALE-JKT-BLK-M')
     expect(v.waterfall!.map((s) => [s.label, s.amount])).toEqual([
-      ['Speed 2.6 a day × 51 d', 133], ['− At Amazon now', -8], ['− On the way to Amazon', -0], ['− In open plans and drafts', -30],
-      ['= Need', 95], ['Packed, round up', 1], ['Ours · 4 × 24, round up', 96],
+      ['Speed 2.6 a day × 51 d', 133], ['− At Amazon now', -8], ['− On the way to Amazon', 0], ['− In open plans and drafts', -30],
+      ['= Need', 95], ['Packed 4 × 24, round up', 1], ['= Ours · 4 × 24', 96],
     ])
   })
 
@@ -229,7 +236,7 @@ describe('the SKU window', () => {
     expect(v.facts[4].value).toMatch(/^\d+ = 260 − 48 in drafts − \d+ kept back \(3\.1 a day × 14 d\)$/)
     expect(v.maths).toEqual(r.steps)
     expect(v.versus).toEqual({ ours: 96, amazon: 80, words: 'Ours 96 · Amazon says 80' })
-    expect(v.rule).toEqual({ id: 'all-it', heading: 'This SKU’s rule · IT · every brand', line: 'Case only, round up · target 51 d (default) · max 240 a SKU · level Propose' })
+    expect(v.rule).toEqual({ id: 'all-it', heading: 'This SKU’s rule · all-it', line: 'Case only, round up · target 51 d (default) · max 240 a SKU · level Propose' })
   })
 
   it('no rule, no sales: it says so instead of drawing', () => {
@@ -247,5 +254,53 @@ describe('the SKU window', () => {
       ['11 Dec', 'HIGH', '7 d', '64', '72', 'Skipped: enough at Amazon'],
     ])
     expect(lastRuns(Array.from({ length: 14 }, (_, i) => line('p', 'r', `2026-12-${String(i + 1).padStart(2, '0')}`)), [])).toHaveLength(10)
+  })
+})
+
+describe('the SKU window works with the numbers of the rule it names (one source of the target days)', () => {
+  // The seed's AIREON vest: a SKU rule with its own target cover (70 d) over the business's 35 d.
+  const vest = row('AIREON-VEST-YEL-L', { speed: 3.9, fbaAvailable: 120, inOpenPlans: 0, inOpenDraftsFromHere: 0, freeSealed: [{ unitsPerCase: 12, cases: 20 }] })
+  const own = rule('vest', { name: 'AIREON vest L → Amazon IT', scope: 'SKU', productIds: [vest.productId], level: 'OBSERVE', overrides: { targetCoverDays: 70, packMode: 'CASE_ONLY', rounding: 'NEAREST' } })
+  const auto: AutoRead = { rules: [own], lines: [] }
+  const v = windowView(vest, answer([vest]), auto, 'UTC')
+  const ruled = fbaRuleSettings(settings, own.overrides)
+
+  it('the waterfall, the runway target and the rule line all say the rule’s target days', () => {
+    expect(fbaTargetDays(ruled)).toBe(86)
+    expect(v.rule?.line).toContain('target 86 d (this rule)')
+    expect(v.rule?.line).toContain('level Observe')
+    expect(v.waterfall?.[0].label).toBe('Speed 3.9 a day × 86 d')
+    expect(v.runway?.targetDays).toBe(86)
+  })
+
+  it('need and Ours are the run’s calculator with the rule’s settings, not the business’s', () => {
+    const expected = fbaSendQty({
+      fbaAvailable: 120, amazonInTransit: 0, amazonInTransitStale: false, markedShipped: 0, inOpenPlans: 0, inDrafts: 0, speed: 3.9,
+      ownChannelsPerDay: 3.1, fromAvailable: 260, inOpenDraftsFromHere: 0, freeSealed: [{ unitsPerCase: 12, cases: 20 }], soldFbaAndFbm: false, settings: ruled,
+    })
+    expect(expected.need).not.toBe(vest.need)
+    expect(v.waterfall?.find((s) => s.id === 'need')?.amount).toBe(expected.need)
+    expect(v.versus.ours).toBe(expected.ours?.units ?? null)
+    const gridRow = skuRows(answer([vest]), auto)[0]
+    expect([gridRow.need, gridRow.ruleNumbers, gridRow.ruleText]).toEqual([expected.need.toLocaleString('en-GB'), true, 'AIREON vest L → Amazon IT'])
+  })
+})
+
+describe('every market a rule names', () => {
+  it('reads the asked market; else each rule market (A–Z); else the server default', () => {
+    expect(marketsToRead('DE', [{ market: 'IT' }])).toEqual(['DE'])
+    expect(marketsToRead(null, [{ market: 'IT' }, { market: 'DE' }, { market: 'it' }])).toEqual(['DE', 'IT'])
+    expect(marketsToRead(null, null)).toEqual([null])
+  })
+
+  it('the window opens a SKU read in another market: the asked market, else the one whose rule runs', () => {
+    const it = answer([row('GALE-JKT-BLK-L')])
+    const de = { ...answer([row('GALE-JKT-BLK-L')]), market: 'DE' }
+    const auto: AutoRead = { rules: [rule('it', { level: 'OFF' }), rule('de', { market: 'DE' })], lines: [] }
+    const rows = skuRows([it, de], auto)
+    expect(rows.map((r) => r.id)).toEqual(['DE:p-GALE-JKT-BLK-L', 'IT:p-GALE-JKT-BLK-L'])
+    expect(windowRow('GALE-JKT-BLK-L', [it, de], rows, null)?.answer.market).toBe('DE')
+    expect(windowRow('GALE-JKT-BLK-L', [it, de], rows, 'IT')?.answer.market).toBe('IT')
+    expect(windowRow('NOPE', [it, de], rows, null)).toBeNull()
   })
 })

@@ -21,7 +21,7 @@ import Link from '@/lib/workspaces/Link'
 import { CARRIER_METRICS_HREF } from '../../_lib/outboundLinks'
 import {
   EMPTY, OLD_ENTRY_TIP, ON_TIME_NOTE, PACKED_NOTE, SLA_TABS, TIPS, bucketRows, carrierBars, carrierRows, channelBars, costBars,
-  costView, marketBars, onTimeView, packerRows, spreadWords, type AnalyticsAnswer, type CarrierRow, type ChannelRow,
+  costView, marketBars, noPackerWords, onTimeView, packerRows, spreadWords, type AnalyticsAnswer, type CarrierRow, type ChannelRow,
   type MarketRow, type PackerRow, type SlaBar, type SlaBy,
 } from './analyticsModel'
 import { centsWords } from '../../_lib/money'
@@ -147,11 +147,13 @@ export function AnalyticsTables({ answer, phone }: { answer: AnalyticsAnswer; ph
   const carriers = useMemo(() => carrierRows(answer), [answer])
   const onTime = useMemo(() => onTimeView(answer), [answer])
   const packers = useMemo(() => packerRows(answer), [answer])
-  const buckets = useMemo(() => bucketRows(answer), [answer])
-  const cBars = useMemo(() => carrierBars(answer), [answer])
-  const chBars = useMemo(() => channelBars(answer), [answer])
+  // Phone (board O29AnalyticsPhone): the shorter sub lines, so no row wraps to three lines.
+  const buckets = useMemo(() => bucketRows(answer, phone), [answer, phone])
+  const cBars = useMemo(() => carrierBars(answer, phone), [answer, phone])
+  const chBars = useMemo(() => channelBars(answer, phone), [answer, phone])
   const mBars = useMemo(() => marketBars(answer), [answer])
-  const srcBars = useMemo(() => costBars(answer), [answer])
+  const srcBars = useMemo(() => costBars(answer, phone), [answer, phone])
+  const noPacker = useMemo(() => noPackerWords(answer), [answer])
   const [slaBy, setSlaBy] = useState<SlaBy>('channel')
   const [carrierTable, setCarrierTable] = useState(false)
   const [onTimeTable, setOnTimeTable] = useState(false)
@@ -228,13 +230,14 @@ export function AnalyticsTables({ answer, phone }: { answer: AnalyticsAnswer; ph
                 ))}
               </ul>
             ) : <p className={s.noteText}>{EMPTY.packed}</p>}
+            {packers.length > 0 && noPacker && <p className={s.noteText}>{noPacker}</p>}
           </Card>
         ) : (
           <TableCard title="Packed by" sub="People who packed the shipped parcels">
             {packers.length > 0
               ? <div className={`nds-gridcard ${s.inCard}`}><NexusGrid<PackerRow> plain rowData={packers} columnDefs={PACKER_COLUMNS} getRowId={ROW_ID} /></div>
               : <Empty text={EMPTY.packed} />}
-            <Note>{PACKED_NOTE}</Note>
+            <Note>{packers.length > 0 && noPacker ? `${noPacker}. ` : ''}{PACKED_NOTE}</Note>
           </TableCard>
         )}
       </div>

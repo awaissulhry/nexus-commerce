@@ -28,10 +28,13 @@ export const STATUS_TONES: Readonly<Record<StatusTone, readonly string[]>> = {
     'Pending at Amazon', 'Upload pending', 'Ready to hand over', 'Due tomorrow', 'Queued', 'Creating at Amazon', 'Packing',
     'Sending boxes', 'Getting placement', 'Getting carriers', 'Confirming', 'Getting labels', 'Amazon MCF sends it',
     'Rule match', 'Booked',
+    // The FBA automation levels (F02/F07, fix batch V): Off = warning (below), Observe = info, Propose = success.
+    'Observe',
   ],
   success: [
     'Picked', 'Shipped', 'In transit', 'Delivered', 'Complete', 'Completed', 'Partly complete', 'At Amazon', 'Ready', 'Label bought',
     'Tracking saved', 'Live', 'Sent', 'Shipped by Amazon', 'Shipped by Amazon (MCF)', 'Active',
+    'Propose',
   ],
   warning: [
     'On hold', 'Held', 'Partially shipped', 'Ready to ship', 'New', 'Received', 'Waiting', 'Not sent', 'Picking',

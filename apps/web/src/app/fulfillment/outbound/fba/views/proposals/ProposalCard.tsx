@@ -13,7 +13,10 @@ import { RunwayChart } from '@/design-system/charts/runway'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, Disclosure, Menu, Modal, SummaryTable, Thumbnail, type MenuItemDef } from '@/design-system/components'
+import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, NumberStepper, Pill } from '@/design-system/primitives'
+
+import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
 
 import {
   BAND_TONE, BAND_WORDS, COPY, STATUS_TONE, STATUS_WORDS, activeLines, amazonWords, approveLine, approvedWords, cardSubline,
@@ -66,7 +69,8 @@ function BandPill({ band }: { band: Proposal['worstBand'] }) {
 function SkuCell({ line }: { line: ProposalLine }) {
   return (
     <span className={s.sku}>
-      <Thumbnail src={line.imageUrl} alt={line.name ?? line.sku} hoverPreview={false} />
+      {/* R1: 32 px thumbs on every grid (board F01) — the compact density's box, outside a grid too. */}
+      <GridDensityProvider value="compact"><Thumbnail src={line.imageUrl} alt={line.name ?? line.sku} hoverPreview={false} /></GridDensityProvider>
       <span className={s.skuWords}>
         <span className={s.skuName}>{line.name ?? line.sku}</span>
         <span className={s.mono}>{line.sku}</span>
@@ -423,14 +427,14 @@ export function ProposalCard(props: ProposalCardProps) {
 
 /** "Why N units" (Waterfall) beside the full Runway, then Show the maths (the run's stored steps). */
 function WhyPanel({ line, edited, proposal, timeZone, phone }: { line: ProposalLine; edited: number | null; proposal: Proposal; timeZone: string; phone: boolean }) {
-  const steps = waterfallSteps(line, edited)
+  const steps = waterfallSteps(line, edited, proposal.fromCode)
   const r = runwayProps(line, edited ?? line.units, proposal.fromCode)
   const shownUnits = edited ?? line.units
   return (
     <div className={phone ? s.whyPhone : s.why}>
       <div className={s.whyCol}>
         <p className={s.whyTitle}>Why {n(shownUnits)} units · {line.sku} <Pill tone="neutral">Waterfall</Pill></p>
-        {steps ? <Waterfall label={`Why ${n(shownUnits)} units, ${line.sku}`} steps={steps} format={(v) => n(v)} /> : <p className={s.muted}>{COPY.noSnapshot}</p>}
+        {steps ? <Waterfall label={`Why ${n(shownUnits)} units, ${line.sku}`} steps={steps} format={(v) => n(v)} good={NEED_WATERFALL_GOOD} /> : <p className={s.muted}>{COPY.noSnapshot}</p>}
         <Disclosure summary={COPY.showMaths}>
           {line.snapshot && line.snapshot.steps.length > 0 ? (
             <ol className={s.maths}>{line.snapshot.steps.map((st, i) => <li key={i}>{st}</li>)}</ol>

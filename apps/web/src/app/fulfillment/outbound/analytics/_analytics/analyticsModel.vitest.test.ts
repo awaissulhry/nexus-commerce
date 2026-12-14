@@ -7,7 +7,8 @@ import {
   EMPTY, EXPORT_HELD, analyticsUrl, busiestFirst, carrierRows, carrierWords, channelWords, costInsight, costView, countNoun, dayWords,
   daysQuery, hoursWords, lateHot, minutesWords, onTimeView, packerRows, parseDays, percentWords, rateWords,
   readFailedWords, shareBar, sourceWords, tilesFor, trendView, windowOptions, windowWords,
-  bucketRows, carrierBars, channelBars, costBars, dayDetail, marketBars, previousTotals, spreadWords, tileDeltas,
+  bucketRows, carrierBars, channelBars, costBars, dayShipmentsQuery, marketBars, noPackerWords, pickedWords, previousTotals, shippedVsWords,
+  spreadWords, tileDeltas,
   type AnalyticsAnswer,
 } from './analyticsModel'
 import { centsWords } from '../../_lib/money'
@@ -158,23 +159,25 @@ describe('the tiles', () => {
     expect([cover.value, cover.hint]).toEqual(['0.0%', '0 of 4 carry a label cost'])
   })
 
-  it('the window before = the double read minus this one; deltas in the board words and tones', () => {
-    const a = answer()
-    // Before: 389 shipped, 20 late of 389 with a ship-by, €6.84 average over 340 with a cost.
-    const double = answer({
-      windowDays: 60,
-      totals: { shipped: 801, totalCostCents: 251283 + 232560, avgCostCents: null },
-      sla: { onTime: 389 + 369, late: 23 + 20, lateRate: null },
-      cost: { ...a.cost, coverage: { withCost: 367 + 340, total: 801 } },
-    })
-    const prev = previousTotals(a, double)!
-    expect(prev).toEqual({ shipped: 389, late: 20, onTime: 369, costCents: 232560, costCount: 340 })
-    expect(previousTotals(a, answer({ windowDays: 45 }))).toBeNull()
-    expect(previousTotals(a, null)).toBeNull()
+  it('the window before = the server\'s `previous` (W4); deltas in the board words and tones, the median\'s too', () => {
+    // Before: 389 shipped, 20 late of 389 with a ship-by, €6.84 average over 340 with a cost, median 19.4 h.
+    const a = answer({ previous: { days: 30, shipped: 389, late: 20, onTime: 369, totalCostCents: 232560, costCount: 340, medianTimeToShipHours: 19.4 } })
+    const prev = previousTotals(a)!
+    expect(prev).toEqual({ days: 30, shipped: 389, late: 20, onTime: 369, costCents: 232560, costCount: 340, medianHours: 19.4 })
+    expect(previousTotals(answer())).toBeNull()
     const d = tileDeltas(a, prev)
     expect(d.shipped).toEqual({ value: '+6%', tone: 'positive' })
+    // The board's "−0.8 h": a shorter median is good news.
+    expect(d.median).toEqual({ value: '−0.8 h', tone: 'positive' })
+    expect(tileDeltas(a, { ...prev, medianHours: 17 }).median).toEqual({ value: '+1.6 h', tone: 'negative' })
+    expect(tileDeltas(a, { ...prev, medianHours: null }).median).toBeNull()
     expect(d.late).toEqual({ value: '+0.4 pt', tone: 'negative' })
     expect(d.cost).toEqual({ value: 'same as before', tone: 'neutral' })
+    const tiles = tilesFor(a, prev)
+    expect(tiles[1].delta).toEqual({ value: '−0.8 h', tone: 'positive' })
+    // A big % over a nearly empty window says what it compares with.
+    expect(tiles[0].hint).toBe('vs 389 in the 30 days before')
+    expect(shippedVsWords(null)).toBe('')
     expect(tileDeltas(a, { ...prev, shipped: 500 }).shipped).toEqual({ value: '−18%', tone: 'negative' })
     expect(tileDeltas(a, { ...prev, costCents: 340 * 700 }).cost).toEqual({ value: '−€0.16', tone: 'positive' })
     expect(tileDeltas(a, { ...prev, shipped: 0 }).shipped).toBeNull()
@@ -200,9 +203,10 @@ describe('the trend', () => {
     expect([view.days, view.foot, view.start, view.end]).toEqual([[], '0 shipped, 0 late in 0 Rome days', '', ''])
   })
 
-  it('a pressed day in words', () => {
-    expect(dayDetail(answer().trend[1])).toBe('Tue 8 Dec: 21 shipped · 2 late · median 20.5 h · €6.50 average label cost')
-    expect(dayDetail(answer().trend[2])).toBe('Wed 9 Dec: 0 shipped · 0 late')
+  it('a pressed day: one line (board O29), and its parcels in Shipments by the shipped Rome day', () => {
+    expect(pickedWords(answer().trend[1])).toBe('Tue 8 Dec: 21 shipped, 2 late · press again to clear')
+    expect(pickedWords(answer().trend[2])).toBe('Wed 9 Dec: 0 shipped, 0 late · press again to clear')
+    expect(dayShipmentsQuery('2026-12-08')).toEqual({ tab: 'delivered', shippedFrom: '2026-12-08', shippedTo: '2026-12-08' })
   })
 })
 
@@ -217,6 +221,8 @@ describe('the cards as bar lists (visual pass)', () => {
     ])
     expect(spreadWords(answer())).toBe('Median 18.6 h · p95 41.2 h · p99 2.6 d')
     expect(bucketRows(answer({ timeToShipBuckets: undefined }))).toEqual([])
+    // Phone (board O29AnalyticsPhone): no sub line, the value reads "142 · 34.5%".
+    expect(bucketRows(answer(), true)[0]).toMatchObject({ sub: '', valueText: '142 · 34.5%' })
   })
 
   it('carriers, channels and markets: shipped with on time / late / no ship-by parts; cost or speed in the sub line', () => {
@@ -226,6 +232,9 @@ describe('the cards as bar lists (visual pass)', () => {
       ['Manual carrier', 'No cost stored', '33 · 0 late', { onTime: 0, late: 0, none: 33 }],
     ])
     expect(channelBars(answer())[0]).toMatchObject({ label: 'Amazon', sub: '3.4% late · 14.2 h to ship on average', valueText: '208 · 7 late' })
+    // Phone: the shorter words.
+    expect(carrierBars(answer(), true).map((c) => c.sub)).toEqual(['€7.36 each · estimated', '€5.93 each', 'No cost stored'])
+    expect(channelBars(answer(), true)[0].sub).toBe('3.4% late · 14.2 h')
     expect(marketBars(answer()).map((m) => [m.label, m.valueText])).toEqual([
       ['Amazon IT', '150 · 3 late'], ['Amazon · no market', '58 · 4 late'], ['eBay IT', '112 · 9 late'], ['Shopify', '71 · 0 late'],
     ])
@@ -236,6 +245,7 @@ describe('the cards as bar lists (visual pass)', () => {
       ['Sendcloud method price', '236 shipments · 69.1% · estimated', 173600, 'warning'],
       ['Amazon Buy Shipping quote', '131 shipments · 30.9%', 77683, 'cat-1'],
     ])
+    expect(costBars(answer(), true).map((c) => c.sub)).toEqual(['236 shipments · estimated', '131 shipments'])
   })
 })
 
@@ -319,7 +329,7 @@ describe('tables: shared words', () => {
     expect(sourceWords('UNKNOWN').word).toBe('Source not recorded')
     expect(sourceWords('NEW_THING').word).toBe('NEW_THING')
     expect(minutesWords(11.4)).toBe('11 min')
-    expect(minutesWords(130)).toBe('2.2 h')
+    expect(minutesWords(130)).toBe('130 min')
     expect(minutesWords(null)).toBe('—')
   })
 })
@@ -421,7 +431,10 @@ describe('Packed by', () => {
     expect(rows.map((r) => r.name)).toEqual(['Sara M.', 'Luca R.', 'magazzino2'])
     expect(rows[0]).toMatchObject({ old: false, count: '231', cycle: '11 min', samples: '(198)' })
     expect(rows[1]).toMatchObject({ cycle: '—', samples: '' })
-    expect(rows[2]).toMatchObject({ old: true, cycle: '2.2 h', samples: '(9)' })
+    expect(rows[2]).toMatchObject({ old: true, cycle: '130 min', samples: '(9)' })
+    // 412 shipped, 231 + 17 + 164 = 412 with a packer: no line; fewer → it says how many have none.
+    expect(noPackerWords(answer())).toBeNull()
+    expect(noPackerWords(answer({ totals: { shipped: 421, totalCostCents: 0, avgCostCents: null } }))).toBe('No packer stored: 9 shipments')
     expect(packerRows(answer({ byPicker: [] }))).toEqual([])
   })
 

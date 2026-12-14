@@ -9,10 +9,12 @@
  * Writes: PATCH …/proposals/:id (Edit quantities, not keyed), POST …/:id/approve|skip|undo (Idempotency-Key, sendCommand).
  * Every number on a card is the run's stored number (the snapshot), never today's: the card says so.
  */
-import { unitsFor, type RunwayBand } from '@/design-system/charts/runway'
+import type { RunwayBand } from '@/design-system/charts/runway'
 import type { StageSegment } from '@/design-system/charts/stage-bar'
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
 import type { Tone } from '@/design-system/primitives'
+
+import { needWaterfall } from '../fbaWaterfall'
 
 /* ── shapes (the server's, only the fields read) ──────────────────────────────────────────────── */
 
@@ -21,7 +23,7 @@ export const BANDS: readonly Band[] = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
 export type ProposalStatus = 'PENDING' | 'OBSERVED' | 'APPROVED' | 'SKIPPED' | 'EXPIRED'
 
 export interface CaseCount { unitsPerCase: number; cases: number }
-export interface SnapshotSettings { packMode?: string; daysToAmazon: number; safetyDays: number; targetCoverDays: number; keepBackDays?: number }
+export interface SnapshotSettings { packMode?: string; rounding?: string; daysToAmazon: number; safetyDays: number; targetCoverDays: number; keepBackDays?: number }
 export interface AmazonSays { qty: number | null; asOf: string | null }
 export interface LineSnapshot {
   band: Band | null
@@ -91,7 +93,13 @@ export interface RunRow {
   startedAt: string | null
   counts: { looked: number; proposals: number; skipped: number; inDraft: number; units: number }
 }
-export interface AutomationRead { bands: Record<Band, number> | null; rules: Array<{ id: string; name: string; level: string }> }
+export interface AutomationRead {
+  bands: Record<Band, number> | null
+  rules: Array<{ id: string; name: string; level: string }>
+  /** The level in force (the business switch under the server switch); null when the answer has none. */
+  level: string | null
+  kill: boolean
+}
 
 /* ── readers ──────────────────────────────────────────────────────────────────────────────────── */
 
@@ -123,7 +131,7 @@ function readSnapshot(raw: unknown): LineSnapshot | null {
     keepBack: num(result.keepBack),
     limitedBy: lim === 'WAREHOUSE' || lim === 'CASES' ? lim : null,
     settings: st && num(st.daysToAmazon) != null && num(st.safetyDays) != null && num(st.targetCoverDays) != null
-      ? { packMode: str(st.packMode) ?? undefined, daysToAmazon: st.daysToAmazon as number, safetyDays: st.safetyDays as number, targetCoverDays: st.targetCoverDays as number, keepBackDays: num(st.keepBackDays) ?? undefined }
+      ? { packMode: str(st.packMode) ?? undefined, rounding: str(st.rounding) ?? undefined, daysToAmazon: st.daysToAmazon as number, safetyDays: st.safetyDays as number, targetCoverDays: st.targetCoverDays as number, keepBackDays: num(st.keepBackDays) ?? undefined }
       : null,
     amazonSays: says ? { qty: num(says.qty), asOf: str(says.asOf) } : null,
     steps: Array.isArray(raw.steps) ? raw.steps.filter((s): s is string => typeof s === 'string') : [],
@@ -195,7 +203,17 @@ export function readAutomation(status: number, body: unknown): AutomationRead | 
   return {
     bands: b ? (Object.fromEntries(BANDS.map((k) => [k, num(b[k]) ?? 0])) as Record<Band, number>) : null,
     rules: Array.isArray(body.rules) ? body.rules.filter(isRecord).map((r) => ({ id: String(r.id), name: str(r.name) ?? '', level: str(r.level) ?? 'OFF' })) : [],
+    level: str(body.level),
+    kill: body.kill === true,
   }
+}
+
+/** The level notice over the cards: Off or the kill switch say no run makes new proposals; null while the level runs. */
+export function levelNotice(a: Pick<AutomationRead, 'level' | 'kill'> | null): { title: string; text: string } | null {
+  if (!a) return null
+  if (a.kill) return { title: COPY.killOn, text: COPY.killOnWhy }
+  if (a.level === 'OFF') return { title: COPY.levelOff, text: COPY.levelOffWhy }
+  return null
 }
 
 /** The error words of a refused write (`{ ok: false, error }`), else a fallback. */
@@ -263,10 +281,16 @@ export const COPY = {
   whyUnits: (units: number) => `Why ${n(units)}?`,
   open: 'Open the draft',
   undo: 'Undo',
-  empty: 'No proposals waiting. The daily run proposes a draft when a SKU in a rule falls to its reorder point.',
-  emptyPhone: 'No proposals waiting.',
-  readFailed: 'Proposals could not be read',
-  retry: 'Try again',
+  empty: 'No proposals today',
+  emptyWhy: 'The daily run proposes a draft when a SKU in a rule falls to its reorder point. None did.',
+  openRunLog: 'Open the run log',
+  /** The failed read's thing (`_ui/ReadError`: "Could not read the proposals"). */
+  readThing: 'the proposals',
+  levelOff: 'Automation is off for this business',
+  levelOffWhy: 'No run makes new proposals while the level is Off. A card already here can still be approved or skipped.',
+  killOn: 'The FBA automation is stopped',
+  killOnWhy: 'The kill switch is on: no run makes new proposals. A card already here can still be approved or skipped.',
+  openSettings: 'Open FBA settings',
   noRun: 'No run yet: the daily run has not run for any rule.',
   footnote: 'One card per rule, From warehouse and market. Approve makes or adds to a DRAFT only.',
   footnotePhone: 'Approve makes a draft only.',
@@ -446,35 +470,14 @@ export function capWords(s: LineSnapshot, fromCode: string): string {
  * "Why 96 units" — the stored numbers as a waterfall: speed × target − at Amazon − on the way − in plans and drafts = need,
  * then the step to Ours (round up to cases, or the cap) and, when a person changed it, the step to You.
  */
-export function waterfallSteps(line: ProposalLine, edited: number | null): WaterfallStep[] | null {
+/** "Why N units": the run's stored numbers in the one waterfall form the SKU window draws too (`../fbaWaterfall.ts`). */
+export function waterfallSteps(line: ProposalLine, edited: number | null, fromCode: string | null = null): WaterfallStep[] | null {
   const s = line.snapshot
   if (!s || !s.settings || s.speed == null || s.fbaAvailable == null) return null
-  const days = targetDays(s.settings)
-  const gross = unitsFor(s.speed, days)
-  const transit = s.fbaInTransit ?? 0
-  const plans = s.inOpenPlansOrDrafts ?? 0
-  const raw = gross - s.fbaAvailable - transit - plans
-  const ours = line.proposedUnits
-  const speed = (Math.round(s.speed * 10) / 10).toLocaleString('en-GB')
-  const steps: WaterfallStep[] = [
-    { id: 'speed', kind: 'start', label: `Speed ${speed} a day × ${n(days)} d`, amount: gross },
-    { id: 'fba', kind: 'step', label: 'At Amazon now', amount: -s.fbaAvailable },
-    { id: 'transit', kind: 'step', label: 'On the way to Amazon', amount: -transit },
-    { id: 'plans', kind: 'step', label: 'In open plans and drafts', amount: -plans },
-  ]
-  if (raw < 0) steps.push({ id: 'floor', kind: 'step', label: 'Never below 0', amount: -raw })
-  steps.push({ id: 'need', kind: 'total', label: 'Need', amount: Math.max(0, raw) })
-  const toOurs = ours - Math.max(0, raw)
-  if (toOurs !== 0) {
-    const label = s.limitedBy === 'WAREHOUSE' ? 'Capped by the warehouse' : toOurs > 0 ? `${packText(line) || 'Cases'}, round up` : 'Whole cases only'
-    steps.push({ id: 'pack', kind: 'step', label, amount: toOurs })
-  }
-  steps.push({ id: 'ours', kind: 'total', label: toOurs === 0 && packText(line) ? `Ours · ${packText(line)}` : 'Ours', amount: ours })
-  if (edited != null && edited !== ours) {
-    steps.push({ id: 'you', kind: 'step', label: 'You · edited', amount: edited - ours })
-    steps.push({ id: 'youTotal', kind: 'total', label: 'You', amount: edited })
-  }
-  return steps
+  return needWaterfall({
+    speed: s.speed, targetDays: targetDays(s.settings), available: s.fbaAvailable, inTransit: s.fbaInTransit ?? 0, plans: s.inOpenPlansOrDrafts ?? 0,
+    need: s.need, ours: line.proposedUnits, pack: packText(line), rounding: s.settings.rounding ?? 'UP', limitedBy: s.limitedBy, fromCode, edited,
+  })
 }
 
 /** "Ours 96 · Amazon says 80" / "You 24 · ours 48 · Amazon says 60"; Amazon's number is advice, grey "stale" past 7 days. */

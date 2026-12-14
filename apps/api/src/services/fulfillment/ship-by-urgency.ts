@@ -97,6 +97,16 @@ export function romeDayStart(now: Date, plusDays: number): Date {
   return zoneMidnight(year, month - 1, day + plusDays)
 }
 
+/** 00:00 Rome of a Rome day key `YYYY-MM-DD` (`plusDays` later); null when the key is not a real date. */
+export function romeKeyStart(key: string, plusDays = 0): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key.trim())
+  if (!m) return null
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const check = new Date(Date.UTC(year, month - 1, day))
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null
+  return zoneMidnight(year, month - 1, day + plusDays)
+}
+
 /** The Rome civil date of an instant, `YYYY-MM-DD` (23:30 UTC on a winter day is already the next day in Rome). */
 export function romeDayKey(at: Date): string {
   const [year, month, day] = zoneDateParts(at, SHIP_BY_TIME_ZONE)
