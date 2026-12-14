@@ -24,7 +24,7 @@ import { centsWords } from '../../_lib/money'
 import { currencyOptions } from '../_window/costsModel'
 import {
   CREATE_LOST, CREATE_TYPES, CREATE_WORDS, createAttempt, EXTRA_COSTS, carrierOptions, createBody, createRateHint, createRefusal, createTouched, emptyCreate,
-  exactSku, goodsOf, matchPaste, ownLinkHint, problemsWords, productChoices, productSearchPath, readPaste, withLine,
+  exactSku, goodsOf, matchPaste, ownLinkHint, problemsWords, productChoices, productSearchPath, skuLookupPath, readPaste, withLine,
   type CreateAttempt, type CreateDraft, type CreateField, type CreateType, type ProductChoice,
 } from './createModel'
 import { newTapKey } from '../_receive/receiveModel'
@@ -52,7 +52,19 @@ function symbolOf(currency: string): string {
   }
 }
 
+/**
+ * The SKU lookup reads the database (IB-7), so a new product is found at once. No SKU match (a name was typed) or an
+ * older API: the product search, which also matches names.
+ */
 async function searchProducts(q: string, signal?: AbortSignal): Promise<ProductChoice[]> {
+  const bySku = await fetch(api(skuLookupPath(q)), { cache: 'no-store', signal }).catch((e: unknown) => {
+    if (signal?.aborted) throw e
+    return null
+  })
+  if (bySku?.ok) {
+    const hits = productChoices(await bySku.json().catch(() => null))
+    if (hits.length) return hits
+  }
   const res = await fetch(api(productSearchPath(q)), { cache: 'no-store', signal })
   if (!res.ok) throw new Error(`The product search did not answer (HTTP ${res.status}).`)
   return productChoices(await res.json().catch(() => null))
