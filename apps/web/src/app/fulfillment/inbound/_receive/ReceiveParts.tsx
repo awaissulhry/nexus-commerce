@@ -268,7 +268,7 @@ function Fact({ label, value, sub }: { label: string; value: ReactNode; sub?: st
 
 // ── Done (I43) ──
 
-export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen }: { summary: DoneSummary | null; onClose: () => void; qcHref: string; onKeepOpen: () => void }) {
+export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen, onCloseShort }: { summary: DoneSummary | null; onClose: () => void; qcHref: string; onKeepOpen: () => void; onCloseShort?: () => void }) {
   if (!summary) return null
   return (
     <Modal
@@ -281,6 +281,7 @@ export function DoneSummaryModal({ summary, onClose, qcHref, onKeepOpen }: { sum
         <>
           <Button variant="quiet" onClick={onClose}>Back to receiving</Button>
           <span className="grow" />
+          {summary.toGo > 0 && onCloseShort && <Button onClick={onCloseShort}>Close short… · {summary.toGo} {summary.toGo === 1 ? 'unit' : 'units'}</Button>}
           {summary.qc > 0 && <Button asChild><Link href={qcHref}>Open Quality check</Link></Button>}
           <Button variant="primary" onClick={onKeepOpen}><Check size={14} aria-hidden /> {summary.toGo > 0 ? 'More coming · keep it open' : 'Back to the desk'}</Button>
         </>

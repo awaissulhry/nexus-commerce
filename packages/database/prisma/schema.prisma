@@ -11850,6 +11850,9 @@ model InboundShipment {
 
   notes   String?
   version Int     @default(1)
+  // ISR v2 IB-5 — the key of the create tap: a retried create (lost answer) returns the first shipment. Partial unique
+  // (workspaceId, createKey) WHERE createKey IS NOT NULL lives in migration 20261214k_inbound_create_key.
+  createKey String?
 
   // ── H.1: ASN file URL (asnNumber column existed pre-H.1 but unused) ─
   asnFileUrl String?

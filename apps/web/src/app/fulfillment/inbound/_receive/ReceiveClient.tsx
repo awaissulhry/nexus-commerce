@@ -19,7 +19,7 @@
  * server's words on a refusal (`receiveModel.ts`). Live: the inbound stream + a 30 s poll + a read on focus; the
  * line's count is measured from the total seen when the person began it (a live change shows as "Moved +n").
  *
- * Left out here (their units): Close short… (IN-9, one dialog from Receive and the window, ruling L3), several matches
+ * Close short… (header and the Done summary) opens THE Close short dialog (`_closeShort`, IN-9, ruling L3). Left out here (their units): several matches
  * of a scan (I24, IN-8: here the desk marks the shipments to pick from), wrong item / undo last (IN-8), the phone
  * receive with the camera (IN-10).
  */
@@ -59,6 +59,7 @@ import {
   shipmentTotals, splitChanged, splitForCount, supplierName, toGo, totalsWords, unitCostWords,
   type LotBin, type OverChoice, type OverReceipt, type ReceiveLine, type ReceiveShipment, type SessionRow, type Split,
 } from './receiveModel'
+import { CloseShortDialog } from '../_closeShort/CloseShortDialog'
 import { CartonCard } from './carton'
 import { createPhoneWedge } from './phoneWedge'
 import { NoMatchPanel, ScanPickerModal } from './scanParts'
@@ -521,6 +522,8 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   const [scrapReason, setScrapReason] = useState('')
   const [fillAsk, setFillAsk] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
+  const [closeOpen, setCloseOpen] = useState(false)
+  const [closedNote, setClosedNote] = useState<string | null>(null)
   const [note, setNote] = useState<{ words: string; tone: 'bad' | null } | null>(null)
   const [noteOpen, setNoteOpen] = useState(false)
   // Phone (IN-10, board I28): the camera scan card, open between reads.
@@ -903,6 +906,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       {liveNote}
       <SoundSwitch on={sound} onChange={toggleSound} />
       <Button size="sm" onClick={() => setFillAsk(true)} heldReason={fillHeld}><ListChecks size={14} aria-hidden /> Fill all expected</Button>
+      <Button size="sm" onClick={() => setCloseOpen(true)} heldReason={held ?? (!ship ? 'Reading…' : null)}>Close short…</Button>
       <Button size="sm" variant="primary" onClick={() => setDoneOpen(true)} heldReason={!ship ? 'Reading…' : null}><Check size={14} aria-hidden /> Done</Button>
     </>
   )
@@ -1242,6 +1246,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   const banners = (
     <>
       <RefreshFailedBanner thing="the shipment" error={read.refreshFailed ? read.readError?.words ?? 'Nexus did not answer.' : null} at={read.updatedAt} onRetry={read.refresh} reading={read.loading} />
+      {closedNote && <Banner tone="success" title={closedNote} onDismiss={() => setClosedNote(null)} />}
       {notReceivable && <Banner tone="warning" title={notReceivable} />}
       {refusal && (
         <Banner
@@ -1462,7 +1467,13 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         onClose={() => { setDoneOpen(false); focusScan() }}
         qcHref={inboundRoute('qc').live ? `${INBOUND_ROOT}/qc` : OLD_QC_QUEUE}
         onKeepOpen={() => { setDoneOpen(false); go(null) }}
+        onCloseShort={() => { setDoneOpen(false); setCloseOpen(true) }}
       />
+      {closeOpen && ship && (
+        <CloseShortDialog shipmentId={ship.id} name={name} onClose={() => { setCloseOpen(false); focusScan() }}
+          onStart={() => setClosedNote(null)}
+          onClosed={(words) => { setCloseOpen(false); setClosedNote(words); emitInvalidation({ type: 'inbound.updated', id: ship.id, meta: { source: 'receive' } }); read.refresh() }} />
+      )}
     </InboundFrame>
   )
 }
