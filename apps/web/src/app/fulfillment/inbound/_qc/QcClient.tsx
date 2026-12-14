@@ -55,7 +55,7 @@ import { QcDecideDialog } from './QcDecideDialog'
 import { DECIDED_COLUMN_SPECS, DECIDED_DEFAULT_COLUMNS, QC_COLUMN_SPECS, QC_DEFAULT_COLUMNS, decidedColumns, qcColumns, type QcVerbs } from './qcColumns'
 import {
   DECIDED_CSV_COLUMNS, QC_CSV_COLUMNS, QC_TABS_WORDS, ageParts, atStakeOf, bucketOf, decidedUrl, emptyWords, euro, heldDays,
-  lineAnswerWords, parseQcParams, qcRowOf, serializeQcParams, splitWords, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
+  decidedComplete, lineAnswerWords, parseQcParams, queueComplete, qcRowOf, serializeQcParams, splitWords, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
   type DecidedAnswer, type DecidedItem, type QcBucket, type QcDetail, type QcParams, type QcRow, type QueueAnswer,
 } from './qcModel'
 import s from './qc.module.css'
@@ -124,12 +124,12 @@ function Qc() {
   const refreshAll = useCallback(() => { queue.refresh(); decided.refresh(); decided30.refresh() }, [queue, decided, decided30])
 
   // Each shipment in the lists, read once per list answer: cost and rate (€ at stake), warehouse, PO, receipts (held
-  // since, lot, bin) and problems. NEED (backend): the qc-queue / qc-decided rows to carry these.
+  // since, lot, bin) and problems. IB-6: the rows carry these now; only an older server's rows still read their shipment.
   const [details, setDetails] = useState<ReadonlyMap<string, QcDetail>>(new Map())
   const shipmentIds = useMemo(() => {
     const ids = new Set<string>()
-    for (const it of queue.data?.items ?? []) ids.add(it.shipment.id)
-    for (const it of (p.tab === 'decided' ? decided.data?.items : null) ?? []) ids.add(it.shipment.id)
+    for (const it of queue.data?.items ?? []) if (!queueComplete(it)) ids.add(it.shipment.id)
+    for (const it of (p.tab === 'decided' ? decided.data?.items : null) ?? []) if (!decidedComplete(it)) ids.add(it.shipment.id)
     return [...ids].sort()
   }, [queue.data, decided.data, p.tab])
   const idsKey = `${shipmentIds.join(',')}@${queue.updatedAt ?? 0}`

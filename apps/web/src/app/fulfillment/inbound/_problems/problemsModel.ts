@@ -133,7 +133,7 @@ export interface ProblemItem {
   resolvedAt?: string | null
   resolutionNotes?: string | null
   ageDays?: number
-  shipment: { id: string; reference?: string | null; status?: string; type?: string; warehouseId?: string | null; currencyCode?: string | null }
+  shipment: { id: string; reference?: string | null; status?: string; type?: string; warehouseId?: string | null; currencyCode?: string | null; exchangeRate?: string | null }
   purchaseOrder: { id: string; poNumber?: string | null } | null
   supplier: { id: string; name: string } | null
   line: { id: string; sku: string; product?: { title?: string | null; variant?: string | null; thumbnailUrl?: string | null } | null } | null
@@ -172,14 +172,17 @@ export function mergeOpen(answers: Array<ProblemsAnswer | null>, s: Pick<Problem
   return { items: all.slice(start, start + s.pageSize), total, page: s.page, pageSize: s.pageSize, tabCounts: answers[0]!.tabCounts }
 }
 
-// ── Money: the list sends the currency, the rate comes from the shipment (NEED: exchangeRate in the list) ──
+// ── Money: the list sends the currency and (IB-6) the rate; an older answer without the rate reads it from the shipment ──
 
 export type Rates = ReadonlyMap<string, string | null>
 
 export const foreignShipments = (items: readonly ProblemItem[]): string[] =>
-  Array.from(new Set(items.filter((p) => p.costImpactCents != null && (p.shipment.currencyCode || 'EUR').toUpperCase() !== 'EUR').map((p) => p.shipment.id)))
+  Array.from(new Set(items.filter((p) => p.costImpactCents != null && p.shipment.exchangeRate === undefined && (p.shipment.currencyCode || 'EUR').toUpperCase() !== 'EUR').map((p) => p.shipment.id)))
 
-const moneyShip = (p: ProblemItem, rates: Rates) => ({ currencyCode: p.shipment.currencyCode ?? 'EUR', exchangeRate: rates.get(p.shipment.id) ?? null })
+const moneyShip = (p: ProblemItem, rates: Rates) => ({
+  currencyCode: p.shipment.currencyCode ?? 'EUR',
+  exchangeRate: p.shipment.exchangeRate !== undefined ? p.shipment.exchangeRate : rates.get(p.shipment.id) ?? null,
+})
 
 /** Euro cents at stake (always positive); null = no amount, or a foreign amount with no rate yet. */
 export function euroCentsOf(p: ProblemItem, rates: Rates): number | null {

@@ -115,8 +115,27 @@ export interface QueueItem {
   qcStatus?: string | null
   qcNotes?: string | null
   photoUrls?: string[]
-  shipment: { id: string; type: string; status: string; reference: string | null; expectedAt?: string | null; supplier?: { id: string; name: string } | null }
+  shipment: {
+    id: string; type: string; status: string; reference: string | null; expectedAt?: string | null; supplier?: { id: string; name: string } | null
+    /** IB-6: sent by the list itself (absent from an older server: then the shipment is read). */
+    currencyCode?: string; exchangeRate?: string | null; warehouseCode?: string | null; purchaseOrder?: { id: string; poNumber: string } | null
+  }
+  /** IB-6: the oldest waiting receipt, the line cost, the newest waiting receipt's lot and bin. */
+  heldSince?: string | null
+  unitCostCents?: number | null
+  lotNumber?: string | null
+  binCode?: string | null
 }
+
+/** IB-6: the list row carries what the shipment read gave (cost, rate, warehouse, PO, held since, lot, bin). */
+export const queueComplete = (it: QueueItem): boolean => it.heldSince !== undefined
+
+/** IB-6: a Decided row that carries its warehouse and problem needs no shipment read. */
+export const decidedComplete = (d: DecidedItem): boolean => d.problem !== undefined && d.warehouse !== undefined
+
+/** The Decided row's warehouse code: the row's own (IB-6), else the shipment read's. */
+export const decidedWarehouse = (d: DecidedItem, detail: QcDetail | null | undefined): string | null =>
+  (d.warehouse !== undefined ? d.warehouse?.code : detail?.warehouse?.code) ?? null
 export interface QueueAnswer { count: number; items: QueueItem[] }
 
 type Problem = { id?: string; reasonCode?: string | null; status?: string | null }
@@ -163,9 +182,12 @@ export function qcRowOf(it: QueueItem, d: QcDetail | null | undefined): QcRow {
   const held = Math.max(0, it.quantityHeld ?? 0)
   const failed = Math.max(0, it.quantityFailed ?? 0)
   const waitingReceipts = (line?.receipts ?? []).filter((r) => r.qcStatus === 'HOLD' || r.qcStatus === 'FAIL')
-  const since = waitingReceipts.map((r) => Date.parse(r.receivedAt)).filter(Number.isFinite)
-  const last = waitingReceipts[waitingReceipts.length - 1] ?? null
-  const po = d?.purchaseOrder?.poNumber ?? null
+  const full = queueComplete(it)
+  const since = full ? (it.heldSince ? [Date.parse(it.heldSince)] : []) : waitingReceipts.map((r) => Date.parse(r.receivedAt)).filter(Number.isFinite)
+  const last = full ? { lotNumber: it.lotNumber ?? null, binCode: it.binCode ?? null } : waitingReceipts[waitingReceipts.length - 1] ?? null
+  const po = (full ? it.shipment.purchaseOrder?.poNumber : d?.purchaseOrder?.poNumber) ?? null
+  const cost = full ? it.unitCostCents ?? null : line?.unitCostCents ?? null
+  const money = full ? { currencyCode: it.shipment.currencyCode ?? 'EUR', exchangeRate: it.shipment.exchangeRate ?? null } : d
   const ref = it.shipment.reference?.trim() || null
   const workOrder = !!d?.workOrder || it.shipment.type === 'MANUFACTURING'
   return {
@@ -183,10 +205,10 @@ export function qcRowOf(it: QueueItem, d: QcDetail | null | undefined): QcRow {
     shipmentTitle: ref ?? (po ? `Expected from ${po}` : `Shipment ${it.shipment.id.slice(-6)}`),
     po,
     supplier: it.shipment.supplier?.name ?? d?.purchaseOrder?.supplier?.name ?? (workOrder ? 'Own production' : null),
-    warehouse: d?.warehouse?.code ?? null,
+    warehouse: (full ? it.shipment.warehouseCode : d?.warehouse?.code) ?? null,
     workOrder,
     heldSince: since.length ? Math.min(...since) : null,
-    unitEurCents: line?.unitCostCents != null && d ? toEuroCents(line.unitCostCents, d) : null,
+    unitEurCents: cost != null && money ? toEuroCents(cost, money) : null,
     note: noteOf(it.qcNotes),
     photos: it.photoUrls ?? [],
     lot: last?.lotNumber ?? null,
@@ -385,6 +407,9 @@ export interface DecidedItem {
   shipment: { id: string; reference: string | null; type: string; status: string }
   purchaseOrder: { id: string; poNumber: string } | null
   supplier: { id: string; name: string } | null
+  /** IB-6 (absent from an older server): the warehouse, and the Quality problem a scrap filed. */
+  warehouse?: { id: string; code: string } | null
+  problem?: { id: string; status: string } | null
 }
 export interface DecidedAnswer {
   page: number; pageSize: number; total: number; totalPages: number
@@ -412,8 +437,11 @@ const PROBLEM_WORDS: Record<string, string> = {
   QUALITY_ISSUE: 'Quality problem', DAMAGED: 'Damaged problem', SHORT_SHIP: 'Short shipped problem', OVER_SHIP: 'Over-shipped problem', WRONG_ITEM: 'Wrong item problem',
 }
 /** The scrap's problem on the line (Quality / Damaged), read from the shipment; null: none. */
-export function decidedProblem(d: Pick<DecidedItem, 'action' | 'line'>, detail: QcDetail | null | undefined): string | null {
-  if (d.action !== 'scrapped' || !detail) return null
+export function decidedProblem(d: Pick<DecidedItem, 'action' | 'line' | 'problem'>, detail: QcDetail | null | undefined): string | null {
+  if (d.action !== 'scrapped') return null
+  // IB-6: the row names the problem its scrap filed (always a Quality problem); an older answer reads the shipment.
+  if (d.problem !== undefined) return d.problem ? PROBLEM_WORDS.QUALITY_ISSUE ?? 'Quality problem' : null
+  if (!detail) return null
   const line = detail.items.find((l) => l.id === d.line.id) as (QcDetail['items'][number] & { discrepancies?: Problem[] }) | undefined
   const p = (line?.discrepancies ?? []).find((x) => x.reasonCode === 'QUALITY_ISSUE' || x.reasonCode === 'DAMAGED')
   return p?.reasonCode ? PROBLEM_WORDS[p.reasonCode] ?? 'Problem' : null
