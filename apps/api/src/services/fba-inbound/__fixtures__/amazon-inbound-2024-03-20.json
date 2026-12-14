@@ -2196,6 +2196,34 @@
           "DownloadURL": "https://example.com/fba-inbound/labels/FBA1234ABCD.pdf"
         }
       }
+    },
+    "getShipmentItemsByShipmentId": {
+      "method": "GET",
+      "path": "/fba/inbound/v0/shipments/{shipmentId}/items",
+      "source": "Hand-written from the v0 model (GetShipmentItemsResponse → payload: InboundShipmentItemList ItemData[], NextToken); not an Amazon sandbox pair.",
+      "request": {
+        "path": {
+          "shipmentId": "FBA1234ABCD"
+        },
+        "query": {
+          "MarketplaceId": "A1PA6795UKMFR9"
+        }
+      },
+      "response": {
+        "payload": {
+          "ItemData": [
+            {
+              "ShipmentId": "FBA1234ABCD",
+              "SellerSKU": "SKU-EXAMPLE-1",
+              "FulfillmentNetworkSKU": "X00EXAMPLE1",
+              "QuantityShipped": 24,
+              "QuantityReceived": 20,
+              "QuantityInCase": 12,
+              "PrepDetailsList": []
+            }
+          ]
+        }
+      }
     }
   },
   "eu": {

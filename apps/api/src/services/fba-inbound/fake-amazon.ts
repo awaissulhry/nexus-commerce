@@ -50,7 +50,7 @@ interface Fixture {
   source: { model: string; commitDate: string; sha256: string }
   operations: Record<string, { method: string; path: string; body: string | null; query: string[]; examples: Array<{ status: number; request: any; response: any }> }>
   schemas: Record<string, SchemaEntry>
-  v0: { getLabels: { response: any } }
+  v0: { getLabels: { response: any }; getShipmentItemsByShipmentId: { response: any } }
   eu: {
     marketplaceId: string
     currency: string
@@ -121,6 +121,14 @@ export interface FakeAmazonScript {
   placements?: number
   /** Also offer an Amazon-partnered carrier (default false: own carrier only). */
   partnered?: boolean
+  /** v0 getShipmentItemsByShipmentId: the share of each line Amazon has received (0..1, default 0), rounded down. */
+  receivedFraction?: number
+  /** v0 getShipmentItemsByShipmentId: received units per FBA15… id and msku (beats `receivedFraction`). */
+  received?: Record<string, Record<string, number>>
+  /** v0 getShipmentItemsByShipmentId for shipments this fake did not make (older, backfilled ones): lines per FBA15… id. */
+  v0Shipments?: Record<string, Array<{ msku: string; shipped: number; received?: number; fnsku?: string }>>
+  /** v0 getShipmentItemsByShipmentId: lines per page (default 1000: one page), to test NextToken. */
+  v0PageSize?: number
 }
 
 export interface FakeRequest {
@@ -185,6 +193,7 @@ const ROUTES: Array<[string, RegExp, string]> = [
   ['POST', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/shipments\/([^/]+)\/deliveryWindowOptions\/([^/]+)\/confirmation$/, 'confirmDeliveryWindowOptions'],
   ['PUT', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/shipments\/([^/]+)\/trackingDetails$/, 'updateShipmentTrackingDetails'],
   ['GET', /^\/fba\/inbound\/v0\/shipments\/([^/]+)\/labels$/, 'getLabels'],
+  ['GET', /^\/fba\/inbound\/v0\/shipments\/([^/]+)\/items$/, 'getShipmentItemsByShipmentId'],
 ]
 
 /** An Amazon-shaped id of 38 characters: `wf` + a 36-character uuid-like tail (Amazon's inboundPlanId pattern). Each
@@ -297,6 +306,7 @@ export class FakeAmazon {
       response.payload.DownloadURL = `https://fake-amazon.invalid/fba/inbound/labels/${encodeURIComponent(planId)}.pdf?boxes=${encodeURIComponent(query.PackageLabelsToPrint ?? '')}`
       return this.json(200, response)
     }
+    if (operation === 'getShipmentItemsByShipmentId') return this.v0ShipmentItems(planId, query)
     if (operation === 'createInboundPlan') {
       const inboundPlanId = this.next('wf')
       const answer = this.operation(operation, () => {
@@ -498,6 +508,31 @@ export class FakeAmazon {
       shipment.confirmationId = `FBA15${this.seed.slice(0, 3).toUpperCase()}${String(this.counter).padStart(4, '0')}`
       shipment.boxes.forEach((box, i) => { box.boxId = `${shipment.confirmationId}U${String(i + 1).padStart(6, '0')}` })
     }
+  }
+
+  /** v0 getShipmentItemsByShipmentId: the lines of a shipment by its FBA15… id, received per the script; paged by NextToken. */
+  private v0ShipmentItems(confirmationId: string, query: Record<string, string>): InboundAnswer {
+    if (!query.MarketplaceId) return this.error(400, 'InvalidInput', 'MarketplaceId is required.')
+    let lines = this.script.v0Shipments?.[confirmationId]?.map(l => ({ ...l }))
+    if (!lines) {
+      const shipment = [...this.plans.values()].flatMap(p => [...p.shipments.values()]).find(s => s.confirmationId === confirmationId)
+      if (!shipment) return this.error(400, 'InvalidInput', `Shipment ${confirmationId} was not found.`)
+      const byMsku = new Map<string, number>()
+      for (const box of shipment.boxes) for (const item of box.items) byMsku.set(item.msku, (byMsku.get(item.msku) ?? 0) + item.quantity)
+      lines = [...byMsku].map(([msku, shipped]) => ({ msku, shipped, received: undefined as number | undefined, fnsku: `X00${msku}` }))
+    }
+    const fraction = Math.min(1, Math.max(0, this.script.receivedFraction ?? 0))
+    const all = lines.map(l => ({
+      ...clone(inboundFixture().v0.getShipmentItemsByShipmentId.response.payload.ItemData[0]),
+      ShipmentId: confirmationId, SellerSKU: l.msku, FulfillmentNetworkSKU: l.fnsku ?? `X00${l.msku}`, QuantityShipped: l.shipped,
+      QuantityReceived: this.script.received?.[confirmationId]?.[l.msku] ?? l.received ?? Math.floor(l.shipped * fraction),
+    }))
+    const size = Math.max(1, this.script.v0PageSize ?? 1000)
+    const start = query.NextToken ? Number(query.NextToken) : 0
+    const page = all.slice(start, start + size)
+    const payload: any = { ItemData: page }
+    if (start + size < all.length) payload.NextToken = String(start + size)
+    return this.json(200, { payload })
   }
 
   private makeTransportOptions(shipment: FakeShipment): void {

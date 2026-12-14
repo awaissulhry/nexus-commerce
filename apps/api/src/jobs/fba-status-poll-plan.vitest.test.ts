@@ -45,6 +45,9 @@ const events = (id: string) => inside(async () => (await db().eventOutbox.findMa
 const shipmentStatus = (id: string) => inside(async () => (await db().fBAShipment.findUniqueOrThrow({ where: { id } })).status)
 
 beforeAll(async () => {
+  // The receiving sync after the poll (B3b) has its own test (fba-receiving-sync.vitest.test.ts); off here so nothing
+  // reaches for Amazon.
+  process.env.NEXUS_FBA_RECEIVING_SYNC = '0'
   database = await formulaDatabase()
   await inside(async () => {
     ids.a = (await db().product.create({ data: { sku: 'TEST-POLL-A', name: 'Test A', basePrice: '10.00', totalStock: 0 } })).id
@@ -62,7 +65,7 @@ beforeAll(async () => {
     ids.loose = (await shipment('FBA15LOOSE01', null)).id
   })
 })
-afterAll(async () => { await database?.close() })
+afterAll(async () => { delete process.env.NEXUS_FBA_RECEIVING_SYNC; await database?.close() })
 
 describe('planStatusFromShipments', () => {
   it('moves only the states Amazon moves', () => {
