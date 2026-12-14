@@ -5,7 +5,10 @@
  *     same transaction (the Matrix drawer follows Amazon);
  *   - SHIPPED → AT_AMAZON once every shipment is at Amazon (RECEIVING / CLOSED); → CLOSED once every one is CLOSED;
  *   - a plan a person still acts on (READY_TO_SHIP) keeps its status; a shipment of no plan publishes nothing;
- *   - `planStatusFromShipments`, the pure rule.
+ *   - `planStatusFromShipments`, the pure rule;
+ *   - visual pass B3a: Amazon's CANCELLED / DELETED / ERROR stay themselves (no longer CLOSED), are terminal (not polled
+ *     again), Amazon's raw word lands in `amazonStatus` on every read, and a plan whose shipments Amazon all cancelled
+ *     rolls up to CANCELLED (with `cancelledAt` and the words), not CLOSED.
  *
  * Real SQL (PGlite with the production schema and row-level security); Amazon's getShipments (v0) is a stub.
  */
@@ -29,7 +32,8 @@ vi.mock('../services/fba-inbound.service.js', async (importOriginal) => ({
   }),
 }))
 
-import { planStatusFromShipments, runFbaStatusPoll } from './fba-status-poll.job.js'
+import { FBA_PLAN_CANCELLED_BY_AMAZON, planStatusFromShipments, runFbaStatusPoll } from './fba-status-poll.job.js'
+import { FBA_SHIPMENT_TERMINAL, isFbaShipmentTerminal, mapAmazonShipmentStatusToLocal } from '../services/fba-inbound.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -69,6 +73,35 @@ describe('planStatusFromShipments', () => {
     expect(planStatusFromShipments('AT_AMAZON', ['RECEIVING', 'IN_TRANSIT'])).toBe('AT_AMAZON')
     expect(planStatusFromShipments('READY_TO_SHIP', ['CLOSED'])).toBe('READY_TO_SHIP')
     expect(planStatusFromShipments('SHIPPED', [])).toBe('SHIPPED')
+  })
+
+  it('every shipment terminal: CLOSED if any is closed, else CANCELLED; RECEIVING + terminal = at Amazon', () => {
+    expect(planStatusFromShipments('SHIPPED', ['CANCELLED'])).toBe('CANCELLED')
+    expect(planStatusFromShipments('AT_AMAZON', ['CANCELLED', 'DELETED', 'ERROR'])).toBe('CANCELLED')
+    expect(planStatusFromShipments('SHIPPED', ['CLOSED', 'CANCELLED'])).toBe('CLOSED')
+    expect(planStatusFromShipments('AT_AMAZON', ['ERROR', 'CLOSED'])).toBe('CLOSED')
+    expect(planStatusFromShipments('SHIPPED', ['RECEIVING', 'CANCELLED'])).toBe('AT_AMAZON')
+    expect(planStatusFromShipments('SHIPPED', ['IN_TRANSIT', 'CANCELLED'])).toBe('SHIPPED')
+    // A plan a person still acts on keeps its status, cancelled or not.
+    expect(planStatusFromShipments('READY_TO_SHIP', ['CANCELLED'])).toBe('READY_TO_SHIP')
+  })
+})
+
+describe('mapAmazonShipmentStatusToLocal', () => {
+  it("keeps Amazon's terminal words honest and folds the rest as before", () => {
+    const cases: Array<[Parameters<typeof mapAmazonShipmentStatusToLocal>[0], string]> = [
+      ['WORKING', 'WORKING'], ['READY_TO_SHIP', 'WORKING'], ['SHIPPED', 'SHIPPED'], ['IN_TRANSIT', 'IN_TRANSIT'],
+      ['DELIVERED', 'IN_TRANSIT'], ['CHECKED_IN', 'RECEIVING'], ['RECEIVING', 'RECEIVING'], ['CLOSED', 'CLOSED'],
+      ['CANCELLED', 'CANCELLED'], ['DELETED', 'DELETED'], ['ERROR', 'ERROR'],
+    ]
+    for (const [amazonWord, local] of cases) expect(mapAmazonShipmentStatusToLocal(amazonWord)).toBe(local)
+    expect(mapAmazonShipmentStatusToLocal('SOMETHING_NEW' as never)).toBe('WORKING')
+  })
+
+  it('names the four terminal statuses', () => {
+    expect([...FBA_SHIPMENT_TERMINAL]).toEqual(['CLOSED', 'CANCELLED', 'DELETED', 'ERROR'])
+    expect(isFbaShipmentTerminal('ERROR')).toBe(true)
+    expect(isFbaShipmentTerminal('RECEIVING')).toBe(false)
   })
 })
 
@@ -112,5 +145,47 @@ describe('runFbaStatusPoll with Send-to-FBA plans', () => {
     expect(new Set(all.map(e => e.subject))).toEqual(new Set([ids.shipped, ids.ready]))
     expect(all).toHaveLength((await events(ids.shipped)).length + (await events(ids.ready)).length)
     expect(await shipmentStatus(ids.loose)).toBe('IN_TRANSIT')
+  })
+})
+
+describe('runFbaStatusPoll — Amazon cancelled (visual pass B3a)', () => {
+  const cancel = { plan: '', c1: '', c2: '' }
+  const shipmentRow = (id: string) => inside(() => db().fBAShipment.findUniqueOrThrow({ where: { id } }))
+
+  it("writes Amazon's raw word on every read, even when the mapped status is unchanged", async () => {
+    amazon.statuses = { ...amazon.statuses, FBA15LOOSE01: 'DELIVERED' }
+    const before = await shipmentRow(ids.loose)
+    expect(before.status).toBe('IN_TRANSIT')
+    await inside(() => runFbaStatusPoll())
+    const after = await shipmentRow(ids.loose)
+    expect(after.status).toBe('IN_TRANSIT')
+    expect(after.amazonStatus).toBe('DELIVERED')
+    expect(after.amazonStatusAt).toBeInstanceOf(Date)
+  })
+
+  it('every shipment cancelled / deleted → shipments keep the word, the plan is CANCELLED (not CLOSED), with the words', async () => {
+    await inside(async () => {
+      cancel.plan = (await db().fbaInboundPlanV2.create({ data: { source: 'matrix', status: 'SHIPPED', currentStep: 'TRACKING', planId: 'wf-test-cancel' } as never })).id
+      await db().fbaInboundPlanLine.create({ data: { planRowId: cancel.plan, productId: ids.a, msku: `M-${ids.a}`, quantity: 6, looseUnits: 6, prepOwner: 'SELLER', labelOwner: 'SELLER' } })
+      cancel.c1 = (await db().fBAShipment.create({ data: { shipmentId: 'FBA15CANC001', destinationFC: 'MXP5', status: 'SHIPPED', planRowId: cancel.plan } as never })).id
+      cancel.c2 = (await db().fBAShipment.create({ data: { shipmentId: 'FBA15CANC002', destinationFC: 'MXP5', status: 'SHIPPED', planRowId: cancel.plan } as never })).id
+    })
+    amazon.statuses = { ...amazon.statuses, FBA15CANC001: 'CANCELLED', FBA15CANC002: 'DELETED' }
+    await inside(() => runFbaStatusPoll())
+    expect(await shipmentStatus(cancel.c1)).toBe('CANCELLED')
+    expect(await shipmentStatus(cancel.c2)).toBe('DELETED')
+    const plan = await inside(() => db().fbaInboundPlanV2.findFirstOrThrow({ where: { id: cancel.plan } }))
+    expect(plan.status).toBe('CANCELLED')
+    expect(plan.cancelledAt).toBeInstanceOf(Date)
+    expect(plan.lastError).toBe(FBA_PLAN_CANCELLED_BY_AMAZON)
+    expect((await events(cancel.plan)).at(-1)).toMatchObject({ status: 'CANCELLED' })
+  })
+
+  it('CANCELLED / DELETED / ERROR shipments are not asked again', async () => {
+    await inside(() => db().fBAShipment.update({ where: { id: ids.loose }, data: { status: 'ERROR' } }))
+    amazon.asked = []
+    await inside(() => runFbaStatusPoll())
+    const asked = amazon.asked.flat()
+    for (const id of ['FBA15CANC001', 'FBA15CANC002', 'FBA15LOOSE01']) expect(asked).not.toContain(id)
   })
 })

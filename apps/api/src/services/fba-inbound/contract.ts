@@ -53,9 +53,8 @@ export interface FbaActor {
 }
 /** A person — required where only a person may act (confirming at Amazon is final). */
 export type FbaPerson = FbaActor & { userId: string }
-/** Where a plan (or its draft) was made: the Matrix dialog / the FBA shipments page, or Claude's request after a person
- *  approved it. */
-export type FbaPlanSource = 'matrix' | 'claude'
+/** Where a plan (or its draft) was made: 'matrix' | 'claude' | 'automation' (`FBA_PLAN_SOURCES`, @nexus/shared/fba-send). */
+export type { FbaPlanSource } from '@nexus/shared/fba-send'
 
 export interface FbaSendDraftQuery {
   /** Ticked rows; a parent expands to its variations (a parent is never sent). 1..FBA_SEND_MAX_SKUS after expanding.

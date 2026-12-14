@@ -56,6 +56,10 @@ enum ShipmentStatus {
   IN_TRANSIT
   RECEIVING
   CLOSED
+  // Visual pass B3a (20261214b): Amazon's own terminal words, kept instead of folded into CLOSED.
+  CANCELLED
+  DELETED
+  ERROR
 }
 
 enum SyncChannel {
@@ -2920,9 +2924,20 @@ model FBAShipment {
   shippedAt        DateTime?
   shippedBy        String?
 
+  // ── Visual pass B3a (20261214b). Additive, nullable.
+  /// Amazon's raw shipment status word (11 values: WORKING … ERROR), written on every poll read.
+  amazonStatus        String?
+  /// When the poll last read `amazonStatus`.
+  amazonStatusAt      DateTime?
+  /// When the receiving sync last wrote `FBAShipmentItem.quantityReceived` for this shipment.
+  receivedSyncedAt    DateTime?
+  /// First poll that saw Amazon at SHIPPED or later while Nexus had not marked the shipment shipped.
+  amazonShippedSeenAt DateTime?
+
   @@unique([workspaceId, shipmentId], name: "workspace_shipmentId", map: "FBAShipment_workspace_shipmentId_key")
   @@index([workspaceId])
   @@index([planRowId])
+  @@index([workspaceId, status])
 }
 
 model FBAShipmentItem {
@@ -2936,7 +2951,16 @@ model FBAShipmentItem {
   quantitySent     Int
   quantityReceived Int         @default(0)
 
+  // ── Visual pass B3a (20261214b). Additive, nullable: Amazon's ids and numbers per line, from the receiving sync.
+  msku                  String?
+  fnsku                 String?
+  /// Amazon's QuantityShipped for this line (may differ from `quantitySent`).
+  quantityShippedAmazon Int?
+  /// When `quantityReceived` last changed.
+  receivedAt            DateTime?
+
   @@index([workspaceId])
+  @@index([shipmentId])
 }
 
 // ── Pricing Rules ──────────────────────────────────────────────────────────
@@ -6959,6 +6983,23 @@ model BrandSettings {
   fbaRounding        String @default("UP")
   fbaPackMode        String @default("CASE_AND_LOOSE")
 
+  // Visual pass B5a (20261214c) — the FBA automation's business numbers (the level is AutomationSwitch 'fba-send').
+  /// Daily run time, Rome, "HH:MM".
+  fbaAutoRunAt           String   @default("06:30")
+  /// Kill switch (Owner): stops the cron and Run now; open proposals stay readable, Approve is held.
+  fbaAutoKill            Boolean  @default(false)
+  /// Caps; null = none. Per run (across the day's proposals), per SKU (a rule's own cap is lower or equal), min units
+  /// per proposal (below → "too small, waits").
+  fbaAutoMaxUnitsPerRun  Int?
+  fbaAutoMaxUnitsPerSku  Int?
+  fbaAutoMinUnits        Int?
+  /// Skip the whole run when the FBA stock read is older than this many hours.
+  fbaAutoStaleHours      Int      @default(26)
+  /// A SKU with an inbound stuck (IN_TRANSIT / RECEIVING) longer than this many days is skipped "inbound stuck".
+  fbaAutoIgnoreStuckDays Int      @default(30)
+  /// Warehouses (StockLocation.id) the automation may send from; [] = each rule's own From list.
+  fbaAutoFeedLocationIds String[] @default([])
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -10967,6 +11008,11 @@ model Shipment {
   @@index([lastTrackingCode])
   @@index([pickBatchId])
   @@index([workspaceId])
+  // Visual pass B1 (20261214a): the Rome-day "done today" counts on /fulfillment/outbound/today.
+  @@index([workspaceId, shippedAt])
+  @@index([workspaceId, labelPrintedAt])
+  @@index([workspaceId, packedAt])
+  @@index([workspaceId, pickedAt])
 }
 
 // Outbound B1 (docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §B) — a pick batch (wave): up to
@@ -13342,6 +13388,163 @@ model FbaInboundPlanLine {
   @@unique([workspaceId, planRowId, productId], name: "planRowId_productId", map: "FbaInboundPlanLine_planRowId_productId_key")
   @@index([workspaceId])
   @@index([productId])
+}
+
+// ── FBA automation (visual pass B5a, 20261214c) ─────────────────────────────────────────────────────────────────────
+// docs/fulfillment-redesign/outbound-v2/visual/notes/P3-backend.md PR5a + P2-fba-spec.md §B. A daily run per rule reads
+// the ONE maths (@nexus/shared/fba-send-qty), stores every SKU's inputs, result and steps, and leaves a proposal per From
+// warehouse × market. A person approves a proposal → a DRAFT plan (source 'automation'); it never sends to Amazon and
+// never writes an FBA quantity. Business level = AutomationSwitch key 'fba-send' (OFF | OBSERVE | PROPOSE); the business
+// numbers are BrandSettings.fba* / fbaAuto*. Word columns carry CHECKs in the migration.
+
+/// One rule: scope (business › brand › SKU; the most specific wins), one target market, 1–2 From warehouses, triggers,
+/// day overrides and caps. Soft-deleted (`deletedAt`), so runs keep pointing at it.
+model FbaAutomationRule {
+  // Business ownership comes from verified database context.
+  workspaceId     String             @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String             @id @default(cuid())
+  name            String
+  /// OFF | OBSERVE | PROPOSE — the most this rule may do (under the business's AutomationSwitch 'fba-send'). Starts OFF.
+  level           String             @default("OFF")
+  /// BUSINESS | BRAND | SKU — what it covers; a SKU rule beats a brand rule beats a business rule.
+  scope           String             @default("BUSINESS")
+  /// Target FBA market, two letters (IT, DE, …).
+  market          String
+  /// From warehouses (StockLocation.id), in order, 1–2: the second only gets what the first left short.
+  fromLocationIds String[]           @default([])
+  /// Filters (Product.brand words, product types, Product.id). Empty = not filtered by that.
+  brands          String[]           @default([])
+  productTypes    String[]           @default([])
+  productIds      String[]           @default([])
+  /// { reorderPoint: boolean, unitsAtOrBelow: number | null, coverAtOrBelowDays: number | null }.
+  trigger         Json
+  /// Over the business numbers: { daysToAmazon?, safetyDays?, targetCoverDays?, packMode?, rounding? }; null = none.
+  overrides       Json?
+  maxUnitsPerSku  Int?
+  minLineUnits    Int?
+  minDraftUnits   Int?
+  /// Why it is OFF, in a person's words ("product ending").
+  note            String?
+  createdBy       String
+  updatedBy       String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  deletedAt       DateTime?
+  runs            FbaAutomationRun[]
+
+  @@unique([workspaceId, name], name: "workspace_name", map: "FbaAutomationRule_workspace_name_key")
+  @@index([workspaceId])
+  @@index([workspaceId, level])
+}
+
+/// One run of one rule: the daily one (SCHEDULED, once per Rome day by `dedupeKey`) or a person's Run now (MANUAL).
+/// Kept 90 days (snapshots go with it).
+model FbaAutomationRun {
+  // Business ownership comes from verified database context.
+  workspaceId String                     @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String                     @id @default(cuid())
+  ruleId      String
+  rule        FbaAutomationRule          @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  /// SCHEDULED | MANUAL.
+  kind        String
+  /// The effective level at run time: OFF | OBSERVE | PROPOSE.
+  level       String
+  /// The Rome day it ran for.
+  runDay      DateTime                   @db.Date
+  /// `sched:<ruleId>:<day>` | `manual:<uuid>` — a second tick the same day makes no second run.
+  dedupeKey   String
+  /// RUNNING | DONE | SKIPPED | FAILED.
+  status      String                     @default("RUNNING")
+  skipReason  String?
+  /// The effective numbers it used (business settings with the rule's overrides merged).
+  settings    Json
+  /// { looked, due, proposed, skipped, capped, inDraft }.
+  counts      Json                       @default("{}")
+  /// How old each input was: { fbaStockAt, restockAt, salesDay, … }; null until read.
+  dataAges    Json?
+  fbaSyncAt   DateTime?
+  /// Who pressed Run now (FbaActor.actor); null for the cron.
+  startedBy   String?
+  startedAt   DateTime                   @default(now())
+  finishedAt  DateTime?
+  error       String?
+  snapshots   FbaAutomationSkuSnapshot[]
+  proposals   FbaAutomationProposal[]
+
+  @@unique([workspaceId, dedupeKey], name: "workspace_dedupeKey", map: "FbaAutomationRun_workspace_dedupeKey_key")
+  @@index([workspaceId])
+  @@index([workspaceId, runDay])
+  @@index([ruleId])
+}
+
+/// One SKU in one run, always (even OK): the inputs as used, the result and its steps — "why 48 units on 14 Dec".
+model FbaAutomationSkuSnapshot {
+  // Business ownership comes from verified database context.
+  workspaceId    String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String           @id @default(cuid())
+  runId          String
+  run            FbaAutomationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  /// Scalars (no FK): the rule, product and From warehouse as they were.
+  ruleId         String
+  productId      String
+  sku            String
+  market         String
+  fromLocationId String
+  runDay         DateTime         @db.Date
+  /// The FbaSendQtyInput as used, plus Amazon-says qty / asOf.
+  inputs         Json
+  /// The FbaSendQtyResult without its steps.
+  result         Json
+  steps          String[]         @default([])
+  band           String?
+  cover          Float?
+  need           Int
+  ours           Int?
+  /// PROPOSE | OBSERVE | OK | SKIP | IN_DRAFT | CAPPED | BELOW_MIN.
+  decision       String
+  reason         String?
+  createdAt      DateTime         @default(now())
+
+  @@index([workspaceId])
+  @@index([workspaceId, productId, runDay])
+  @@index([runId])
+}
+
+/// A proposal card: one per rule × From warehouse × market per run. PENDING (PROPOSE) or OBSERVED (OBSERVE); a person
+/// approves it (→ APPROVED + the DRAFT made, `planId`) or skips it; a rerun EXPIRES the open one (edited lines carry over).
+/// One PENDING per rule + From + market is held by the service under an advisory lock.
+model FbaAutomationProposal {
+  // Business ownership comes from verified database context.
+  workspaceId    String            @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String            @id @default(cuid())
+  /// The run that made it; null once that run aged out (approved proposals are kept for their plan history).
+  runId          String?
+  run            FbaAutomationRun? @relation(fields: [runId], references: [id], onDelete: SetNull)
+  ruleId         String
+  market         String
+  fromLocationId String
+  runDay         DateTime          @db.Date
+  /// PENDING | OBSERVED | APPROVED | SKIPPED | EXPIRED.
+  status         String            @default("PENDING")
+  /// [{ productId, sku, cases: CaseCount[], looseUnits, units, snapshotId, skipped }].
+  lines          Json              @default("[]")
+  units          Int               @default(0)
+  skus           Int               @default(0)
+  editedBy       String?
+  editedAt       DateTime?
+  /// The DRAFT plan (FbaInboundPlanV2.id) an approve made. Scalar, no FK.
+  planId         String?
+  decidedBy      String?
+  decidedAt      DateTime?
+  skipReason     String?
+  expiresAt      DateTime
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, ruleId, status])
+  @@index([runId])
 }
 
 // Outbound R1 (docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §A) — an FBA removal order: units

@@ -4049,6 +4049,63 @@
       }
     ]
   },
+  "FbaAutomationRule": {
+    "scalar": {
+      "name": "workspace_name"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "FbaAutomationRun": {
+    "scalar": {
+      "dedupeKey": "workspace_dedupeKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "rule",
+        "model": "FbaAutomationRule",
+        "from": [
+          "ruleId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "FbaAutomationSkuSnapshot": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "run",
+        "model": "FbaAutomationRun",
+        "from": [
+          "runId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "FbaAutomationProposal": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "run",
+        "model": "FbaAutomationRun",
+        "from": [
+          "runId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
   "FbaRemovalOrder": {
     "scalar": {},
     "compound": {

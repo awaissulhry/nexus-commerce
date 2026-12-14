@@ -3,7 +3,7 @@
  * business + From warehouse + Amazon market; the FBA shipments page (Fulfillment › Outbound) edits it, deletes it, and
  * sends it ("Send to Amazon"). Signatures: `contract.ts`. Wire shapes and words: `@nexus/shared/fba-send`.
  *
- * A draft is a FbaInboundPlanV2 row with status DRAFT AND a source ('matrix' | 'claude'); an older wizard row that
+ * A draft is a FbaInboundPlanV2 row with status DRAFT AND a source ('matrix' | 'claude' | 'automation'); an older wizard row that
  * defaults to 'DRAFT' has no source and is never read here. A draft lives only in Nexus: no Amazon call, no hold (a
  * forgotten draft never blocks a sale — Owner D3). Its lines keep the SKU, the sealed cases per size and the loose units;
  * the Amazon SKU and the owners are read again at "Send to Amazon", which runs the same checks, holds and job as a plan
@@ -16,7 +16,7 @@
 import { Prisma } from '@prisma/client'
 import { workspaceIdForQuery, workspaceKey } from '@nexus/database/workspace-context'
 import {
-  FBA_SEND_COPY, FBA_SEND_MAX_SKUS, FBA_SEND_MAX_UNITS_PER_SKU, lineCases, lineUnits, nextWorkingDay,
+  FBA_SEND_COPY, FBA_SEND_MAX_SKUS, FBA_SEND_MAX_UNITS_PER_SKU, isFbaPlanSource, lineCases, lineUnits, nextWorkingDay,
   type FbaCreateAnswer, type FbaDraftAddRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaMixedBox,
   type FbaPlanView, type FbaSendLine, type FbaSendOwners,
 } from '@nexus/shared/fba-send'
@@ -176,7 +176,7 @@ async function saveOwners(tx: Tx, owners: FbaSendOwners | null, productIds: read
  * finds the draft (the page's "New draft"). No Amazon call, no hold. → the draft's planId.
  */
 export async function addToDraft(req: FbaDraftAddRequest, who: FbaActor, source: FbaPlanSource): Promise<FbaCreateAnswer> {
-  if (source !== 'matrix' && source !== 'claude') throw refused('Unknown plan source')
+  if (!isFbaPlanSource(source)) throw refused('Unknown plan source')
   if (!req || typeof req !== 'object') throw refused('Send the draft: from, market and lines')
   const target = await resolveTarget(req.from, req.market)
   const lines = await checkedLines(req.lines ?? [])
@@ -333,7 +333,7 @@ export async function sendDraft(planId: string, req: FbaDraftSendRequest | null 
         .sort((a, b) => row.lines.findIndex((l) => l.productId === a.productId) - row.lines.findIndex((l) => l.productId === b.productId))
         .map((line) => [line.productId, line.quantity, lineCaseCounts(line.caseCounts)]))
       if (now !== checked) throw new FbaSendError('WRONG_STATE', 'The draft changed meanwhile: read it again.')
-      const source = plan.source === 'claude' ? 'claude' : 'matrix'
+      const source = isFbaPlanSource(plan.source) ? plan.source : 'matrix'
       return { owners: await commitSend(tx, planId, prepared, who, source, row.lines.map((line) => line.productId)), sent: true }
     }, TX_OPTIONS)
   } catch (error) {

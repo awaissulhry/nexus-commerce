@@ -31,6 +31,12 @@ export const FBA_PLAN_STATUSES = [
 ] as const
 export type FbaPlanStatus = (typeof FBA_PLAN_STATUSES)[number]
 
+/** Where a plan (or its draft) was made: the Matrix dialog / the FBA shipments page, Claude's request after a person
+ *  approved it, or the FBA automation (a person approved its proposal; it only ever makes a DRAFT). */
+export const FBA_PLAN_SOURCES = ['matrix', 'claude', 'automation'] as const
+export type FbaPlanSource = (typeof FBA_PLAN_SOURCES)[number]
+export const isFbaPlanSource = (value: unknown): value is FbaPlanSource => (FBA_PLAN_SOURCES as readonly unknown[]).includes(value)
+
 /** The job moves these by itself (no person needed). */
 export const FBA_JOB_STATUSES = [
   'QUEUED', 'CREATING', 'PACKING', 'BOXES', 'PLACING', 'QUOTING', 'CONFIRMING', 'LABELS', 'HELD', 'CANCELLING',
@@ -581,7 +587,7 @@ export interface FbaPlanView {
   name: string
   status: FbaPlanStatus
   step: FbaPlanStep | null
-  source: 'matrix' | 'claude' | null
+  source: FbaPlanSource | null
   /** Amazon's inboundPlanId (wf…); null until created. */
   amazonPlanId: string | null
   market: string | null
