@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { TAB_FADE, revealDelta, stripEdges, stripStep } from './tabsScroll'
@@ -44,5 +45,19 @@ describe('revealDelta — a focused or active tab is never left cut', () => {
   })
   it('a tab wider than the room shows its start', () => {
     expect(revealDelta(strip, { left: 300, right: 900 }, { scrollLeft: 100, clientWidth: 400, scrollWidth: 1200 })).toBe(300 - (100 + TAB_FADE))
+  })
+})
+
+describe('the last tab on a phone (fix batch V, FBA "Run log" left cut under the end arrow)', () => {
+  it('the active last tab scrolls the strip to its end, clear of the arrow', () => {
+    // A 260 px strip with 420 px of tabs, the last tab 330–410 in the strip's own coordinates (strip at 0).
+    const box = { scrollLeft: 0, clientWidth: 260, scrollWidth: 420 }
+    const delta = revealDelta({ left: 0, right: 260 }, { left: 330, right: 410 }, box)
+    expect(box.scrollLeft + delta).toBe(160)
+    expect(stripEdges({ ...box, scrollLeft: 160 })).toEqual({ start: true, end: false })
+  })
+  it('Tabs follows the strip\'s own width as well as each tab\'s', () => {
+    const src = readFileSync(new URL('./Tabs.tsx', import.meta.url), 'utf8')
+    expect(src).toContain('observer.observe(list)')
   })
 })

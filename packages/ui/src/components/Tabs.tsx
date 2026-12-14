@@ -154,9 +154,11 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
     }
     reveal()
     // A label that grows after the tab was shown (a market's words arrive once it is checked) pushes the active tab
-    // out again: follow every tab's size while these tabs are shown.
+    // out again: follow every tab's size while these tabs are shown. The strip's own width too: on a phone the header
+    // settles after the first paint, and the last tab ("Run log") was left cut under the end arrow (fix batch V).
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(reveal)
+    observer.observe(list)
     list.querySelectorAll<HTMLElement>('[data-tab-id]').forEach((tab) => observer.observe(tab))
     return () => observer.disconnect()
   }, [active, overflow, tabKey])

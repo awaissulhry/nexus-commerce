@@ -61,7 +61,9 @@ export interface RunwayView {
   zoneNow: RunwayBand | null
   zoneAfter: RunwayBand | null
   bands: { from: number; to: number; band: RunwayBand }[]
-  ticks: { day: number; kind: 'start' | 'end' | 'target' | 'minor' }[]
+  /** `crowded`: the target tick sits within 30 % of the axis of the start or the end; a phone leaves it out (its
+   *  words would run into "Day 65" — the target line still draws and says its day). */
+  ticks: { day: number; kind: 'start' | 'end' | 'target' | 'minor'; crowded?: boolean }[]
 }
 
 const pos = (n: number | null | undefined): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0)
@@ -146,7 +148,10 @@ export function runwayView(input: RunwayInput): RunwayView {
     zoneNow: bandAt(bands, coverNow ?? horizon),
     zoneAfter: after ? bandAt(bands, coverAfter ?? horizon) : null,
     bands: bands.map((band, i) => ({ from: i === 0 ? 0 : Math.min(bands[i - 1].until, horizon), to: Math.min(band.until, horizon), band })).filter((b) => b.to > b.from),
-    ticks: tickDays.map((d) => ({ day: d, kind: d === 0 ? 'start' : d === horizon ? 'end' : d === target ? 'target' : 'minor' })),
+    ticks: tickDays.map((d) => {
+      const kind = d === 0 ? 'start' : d === horizon ? 'end' : d === target ? 'target' : 'minor'
+      return kind === 'target' && horizon > 0 && (d / horizon < 0.3 || (horizon - d) / horizon < 0.3) ? { day: d, kind, crowded: true } : { day: d, kind }
+    }),
   }
 }
 
