@@ -18,7 +18,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { centsWords, NO_MONEY } from '../../_lib/money'
 import {
-  GROUP_WORDS, daysWords, foundWords, lastMoveWords, n, outWords, paceWords, type SlowRow, type StockoutRow,
+  GROUP_WORDS, daysWords, foundWords, lastMoveWords, missingWhy, n, outWords, paceWords, type SlowRow, type StockoutRow,
 } from './insightsModel'
 import s from './insights.module.css'
 
@@ -44,8 +44,7 @@ const OutProduct = memo(function OutProduct({ data, context }: OutCell) {
   if (!data || !ctx) return null
   return (
     <IdentityCell
-      title={<Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} onClick={(e) => e.stopPropagation()}>{data.sku}</Link>}
-      sub={<SkuTag>{data.sku}</SkuTag>}
+      title={<Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} onClick={(e) => e.stopPropagation()} title={`Open ${data.sku}`}><SkuTag>{data.sku}</SkuTag></Link>}
     />
   )
 })
@@ -69,9 +68,9 @@ export const STOCKOUT_COLUMNS: ColDef<StockoutRow>[] = [
   { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouse', width: 130 },
   { colId: 'out', headerName: 'Out of stock', cellRenderer: OutDates, width: 160 },
   { colId: 'pace', headerName: 'Sold before', valueGetter: (p) => (p.data ? paceWords(p.data.pace) : ''), width: 120, ...numericColumn, headerTooltip: 'Units a day before it ran out' },
-  { colId: 'lostUnits', headerName: 'Lost units', valueGetter: (p) => (p.data ? n(p.data.lostUnits) : ''), width: 105, ...numericColumn, headerTooltip: 'Sold-before pace × days out: an estimate' },
-  { colId: 'lostSales', headerName: 'Lost sales', cellRenderer: (p: OutCell) => (p.data ? money(p.data.lostSales, 'no selling price on the product') : null), width: 115, ...numericColumn },
-  { colId: 'lostMargin', headerName: 'Lost margin ↓', cellRenderer: (p: OutCell) => (p.data ? <b>{money(p.data.lostMargin, 'no selling price or no cost on the product')}</b> : null), width: 125, ...numericColumn, headerTooltip: 'Sales − cost: an estimate' },
+  { colId: 'lostUnits', headerName: 'Lost units', cellRenderer: (p: OutCell) => (!p.data ? null : p.data.lostUnits == null ? <span className={s.none} title={missingWhy(p.data, '')} aria-label={`not known: ${missingWhy(p.data, '')}`}>—</span> : <>{n(p.data.lostUnits)}</>), width: 105, ...numericColumn, headerTooltip: 'Sold-before pace × days out: an estimate' },
+  { colId: 'lostSales', headerName: 'Lost sales', cellRenderer: (p: OutCell) => (p.data ? money(p.data.lostSales, missingWhy(p.data, 'no selling price on the product')) : null), width: 115, ...numericColumn },
+  { colId: 'lostMargin', headerName: 'Lost margin ↓', cellRenderer: (p: OutCell) => (p.data ? <b>{money(p.data.lostMargin, missingWhy(p.data, 'no selling price or no cost on the product'))}</b> : null), width: 125, ...numericColumn, headerTooltip: 'Sales − cost: an estimate' },
   { colId: 'found', headerName: 'Found by', cellRenderer: OutFound, width: 110 },
   { colId: 'status', headerName: 'Status', cellRenderer: OutStatus, width: 100 },
   { colId: 'note', headerName: 'Note', valueGetter: (p) => p.data?.note || '—', minWidth: 140, flex: 1, tooltipValueGetter: (p) => p.data?.note || null },

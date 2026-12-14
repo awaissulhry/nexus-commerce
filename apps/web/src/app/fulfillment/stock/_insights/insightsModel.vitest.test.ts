@@ -45,7 +45,7 @@ describe('stockouts', () => {
     const t = stockoutTiles(open)
     expect(t).toMatchObject({ count: 2, open: 2, lostUnits: 22 })
     expect(t.lostMargin).toEqual({ cents: 85200, unknown: 1 })
-    expect(knownHint(t.lostMargin, 'an estimate', 'no price or cost')).toBe('an estimate · 1 stockout without a price or cost')
+    expect(knownHint(t.lostMargin, 'an estimate', 'no price or cost')).toBe('an estimate · 1 unknown')
     expect(stockoutTiles([rows[2]!]).lostMargin).toEqual({ cents: null, unknown: 1 })
     expect(filterStockouts(rows, { ...DEFAULT_INSIGHTS, found: ['movement'] }).map((r) => r.id)).toEqual(['e2'])
   })

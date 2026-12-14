@@ -16,8 +16,8 @@
 
 .windowRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); min-width: 0; }
 .windowLabel { font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
-.right { margin-left: auto; }
 .muted { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.right { margin-left: auto; }
 .held { margin: var(--nds-space-8) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .tileLabel { display: inline-flex; align-items: center; gap: 6px; }
 

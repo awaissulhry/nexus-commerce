@@ -170,7 +170,8 @@ export interface StockoutRow {
   open: boolean
   days: number
   pace: number
-  lostUnits: number
+  /** null = not estimated yet (an open stockout gets its estimate from the nightly sweep). */
+  lostUnits: number | null
   /** Cents; null = the event has no selling price. */
   lostSales: number | null
   /** Cents; null = no price or no cost: the margin is not known. */
@@ -200,7 +201,7 @@ export function stockoutRows(items: readonly ApiStockout[], now: number): Stocko
       open,
       days,
       pace: num(e.velocityAtStart) ?? 0,
-      lostUnits: e.estimatedLostUnits ?? 0,
+      lostUnits: e.estimatedLostUnits ?? null,
       lostSales: e.estimatedLostRevenue ?? null,
       lostMargin: e.estimatedLostMargin ?? null,
       foundBy: e.detectedBy,
@@ -229,14 +230,20 @@ function known(values: readonly (number | null)[]): Known {
   return { cents: have.length ? have.reduce((a, v) => a + v, 0) : null, unknown: values.length - have.length }
 }
 
-export interface StockoutTiles { count: number; open: number; days: number; lostUnits: number; lostSales: Known; lostMargin: Known }
+export interface StockoutTiles { count: number; open: number; days: number; lostUnits: number; unestimated: number; lostSales: Known; lostMargin: Known }
+
+/** Why a stockout's estimate is missing: not swept yet, or no price / cost on the product. */
+export function missingWhy(r: StockoutRow, what: string): string {
+  return r.lostUnits == null ? 'estimated by the nightly sweep; not swept yet' : what
+}
 
 export function stockoutTiles(rows: readonly StockoutRow[]): StockoutTiles {
   return {
     count: rows.length,
     open: rows.filter((r) => r.open).length,
     days: Math.round(rows.reduce((a, r) => a + r.days, 0)),
-    lostUnits: rows.reduce((a, r) => a + r.lostUnits, 0),
+    lostUnits: rows.reduce((a, r) => a + (r.lostUnits ?? 0), 0),
+    unestimated: rows.filter((r) => r.lostUnits == null).length,
     lostSales: known(rows.map((r) => r.lostSales)),
     lostMargin: known(rows.map((r) => r.lostMargin)),
   }
@@ -245,7 +252,7 @@ export function stockoutTiles(rows: readonly StockoutRow[]): StockoutTiles {
 /** The tile's line under a money sum: what it is, and how many rows it leaves out. */
 export function knownHint(k: Known, what: string, missing: string): string {
   if (k.cents == null) return k.unknown ? `not known: ${missing}` : what
-  return k.unknown ? `${what} · ${plural(k.unknown, 'stockout')} without ${missing.replace(/^no /, 'a ')}` : what
+  return k.unknown ? `${what} · ${n(k.unknown)} unknown` : what
 }
 
 export interface WarehouseKey { id: string; label: string }

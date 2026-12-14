@@ -79,7 +79,7 @@ const eur = (cents: number | null) => (cents == null ? '' : (cents / 100).toFixe
 const OUT_CSV: CsvColumn<StockoutRow>[] = [
   { header: 'SKU', value: (r) => r.sku }, { header: 'Warehouse', value: (r) => r.warehouse }, { header: 'Out from', value: (r) => r.startedAt },
   { header: 'Back on', value: (r) => r.endedAt ?? '' }, { header: 'Days out', value: (r) => Math.round(r.days * 10) / 10 },
-  { header: 'Sold before (units/day)', value: (r) => r.pace }, { header: 'Lost units', value: (r) => r.lostUnits },
+  { header: 'Sold before (units/day)', value: (r) => r.pace }, { header: 'Lost units', value: (r) => r.lostUnits ?? '' },
   { header: 'Lost sales (EUR)', value: (r) => eur(r.lostSales) }, { header: 'Lost margin (EUR)', value: (r) => eur(r.lostMargin) },
   { header: 'Found by', value: (r) => foundWords(r.foundBy) }, { header: 'Status', value: (r) => (r.open ? 'Open' : 'Closed') }, { header: 'Note', value: (r) => r.note },
 ]
@@ -292,9 +292,9 @@ export function InsightsScreen() {
   const outMetrics: Metric[] = [
     { label: 'Stockouts', value: outTiles ? n(outTiles.count) : dash, hint: outTiles ? `in the window · ${n(outTiles.open)} still out now` : 'not read' },
     { label: 'Days out of stock', value: outTiles ? n(outTiles.days) : dash, hint: 'summed over products' },
-    { label: 'Lost units', value: outTiles ? n(outTiles.lostUnits) : dash, hint: 'sold-before pace × days out' },
+    { label: 'Lost units', value: outTiles ? n(outTiles.lostUnits) : dash, hint: outTiles?.unestimated ? `pace × days out · ${n(outTiles.unestimated)} not swept` : 'sold-before pace × days out' },
     { label: 'Lost sales', value: outTiles ? whole(outTiles.lostSales.cents) : dash, hint: outTiles ? knownHint(outTiles.lostSales, 'at the list price', 'no selling price') : undefined },
-    { label: 'Lost margin', value: outTiles ? whole(outTiles.lostMargin.cents) : dash, hint: outTiles ? knownHint(outTiles.lostMargin, 'sales − cost · an estimate', 'no price or cost') : undefined, accent: 'var(--nds-danger)' },
+    { label: 'Lost margin', value: outTiles ? whole(outTiles.lostMargin.cents) : dash, hint: outTiles ? knownHint(outTiles.lostMargin, 'sales − cost · estimate', 'no price or cost') : undefined, accent: 'var(--nds-danger)' },
   ]
   const weeks = outRows ? stockoutWeeks(outRows, state.window, now) : null
   const keys = warehouses.map((w, i) => ({ id: w.id, label: w.label, tone: WAREHOUSE_TONES[i % WAREHOUSE_TONES.length], hatch: i % 2 === 1 }))
@@ -308,7 +308,7 @@ export function InsightsScreen() {
             keys={keys}
             start={dayWords(weeks.buckets[0]!.start)}
             end={dayWords(weeks.buckets[weeks.buckets.length - 1]!.start)}
-            height={110}
+            height={64}
           />
         )
         : <p className={s.muted}>No stockout started in the window.</p>}
