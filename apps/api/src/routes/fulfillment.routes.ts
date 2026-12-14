@@ -2,7 +2,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import { FBA_SEND_COPY } from '@nexus/shared/fba-send'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
-import { draftLineCosts } from '../services/supply/draft-line-costs.service.js'
+import { createWorkOrder, draftPurchaseOrders, readDraftPo } from '../services/replenishment/draft-po.service.js'
 import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
@@ -57,7 +57,6 @@ import { resolveStockForChannel, type ChannelLocationSource } from '../services/
 import {
   bulkPersistRecommendationsIfChanged,
   getActiveRecommendations,
-  attachPoToRecommendation,
   dismissRecommendation,
   bulkDismissRecommendations,
   getRecommendationHistory,
@@ -8528,17 +8527,16 @@ Return ONLY valid JSON, no prose:
 
   fastify.post('/fulfillment/work-orders', async (request, reply) => {
     try {
-      const body = request.body as { productId: string; quantity: number; notes?: string }
+      const body = request.body as { productId: string; quantity: number; notes?: string; recommendationId?: string | null }
       if (!body.productId || !body.quantity) return reply.code(400).send({ error: 'productId + quantity required' })
-      const created = await prisma.workOrder.create({
-        data: {
-          productId: body.productId,
-          quantity: body.quantity,
-          status: 'PLANNED',
-          notes: body.notes ?? null,
-        },
+      // ISR v2 RP-1e — a row's work order marks its recommendation ACTED (services/replenishment/draft-po.service.ts).
+      return await createWorkOrder({
+        productId: body.productId,
+        quantity: body.quantity,
+        notes: body.notes ?? null,
+        recommendationId: body.recommendationId ?? null,
+        actor: sessionActor(request) ?? null,
       })
-      return created
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -9299,212 +9297,14 @@ Return ONLY valid JSON, no prose:
           overrideNotes?: string | null
         }>
         notes?: string
-        userId?: string
       }
       const items = body.items ?? []
       if (items.length === 0) {
         return reply.code(400).send({ error: 'items[] is required' })
       }
-
-      // Resolve supplierIds + manufactured flag per product via
-      // ReplenishmentRule. Items split into two paths:
-      //   * Manufactured (rule.isManufactured = true) → one WorkOrder per
-      //     item (manufacturing is per-product, not batched by supplier).
-      //   * Sourced from a supplier → grouped into one PO per supplier;
-      //     items without a resolved supplier land in a single
-      //     "no-supplier" PO the user must assign before submitting.
-      const productIds = items.map((i) => i.productId)
-      const products = await prisma.product.findMany({
-        where: { id: { in: productIds } },
-        select: { id: true, sku: true },
-      })
-      const productById = new Map(products.map((p) => [p.id, p]))
-
-      const rules = await prisma.replenishmentRule.findMany({
-        where: { productId: { in: productIds } },
-        select: {
-          productId: true,
-          preferredSupplierId: true,
-          isManufactured: true,
-        },
-      })
-      const ruleByProduct = new Map(
-        rules.map(
-          (r) =>
-            [
-              r.productId,
-              {
-                supplierId: r.preferredSupplierId,
-                isManufactured: r.isManufactured,
-              },
-            ] as const,
-        ),
-      )
-
-      // R.3 — line shape carries the optional source recommendationId
-      // + override fields so we can attach PO/WO ids back after create.
-      type Line = {
-        productId: string
-        sku: string
-        quantity: number
-        notes?: string | null
-        recommendationId?: string | null
-        quantityOverride?: number | null
-        overrideNotes?: string | null
-      }
-      const grouped = new Map<string, Line[]>()
-      const manufactured: Line[] = []
-      const skipped: Array<{ productId: string; reason: string }> = []
-      for (const item of items) {
-        const product = productById.get(item.productId)
-        if (!product) {
-          skipped.push({ productId: item.productId, reason: 'product not found' })
-          continue
-        }
-        if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
-          skipped.push({ productId: item.productId, reason: 'quantity must be > 0' })
-          continue
-        }
-        const rule = ruleByProduct.get(item.productId)
-        const line: Line = {
-          productId: item.productId,
-          sku: product.sku,
-          quantity: Math.floor(item.quantity),
-          notes: item.notes ?? null,
-          recommendationId: item.recommendationId ?? null,
-          quantityOverride: item.quantityOverride ?? null,
-          overrideNotes: item.overrideNotes ?? null,
-        }
-        // Manufactured items create a WorkOrder, not a PO line.
-        if (rule?.isManufactured) {
-          manufactured.push(line)
-          continue
-        }
-        const supplierId = item.supplierId ?? rule?.supplierId ?? null
-        const key = supplierId ?? '__no_supplier__'
-        const arr = grouped.get(key) ?? []
-        arr.push(line)
-        grouped.set(key, arr)
-      }
-
-      // Pre-fetch supplier contact info so the response carries enough
-      // data for the UI to build a "Email supplier" mailto: link without
-      // a second round-trip.
-      const involvedSupplierIds = [...grouped.keys()].filter(
-        (k) => k !== '__no_supplier__',
-      )
-      const suppliers =
-        involvedSupplierIds.length > 0
-          ? await prisma.supplier.findMany({
-              where: { id: { in: involvedSupplierIds } },
-              select: { id: true, name: true, email: true, contactName: true },
-            })
-          : []
-      const supplierById = new Map(suppliers.map((s) => [s.id, s]))
-
-      const createdPos: Array<{
-        id: string
-        poNumber: string
-        supplierId: string | null
-        supplierName: string | null
-        supplierEmail: string | null
-        itemCount: number
-        totalUnits: number
-      }> = []
-      for (const [supplierKey, lineItems] of grouped) {
-        const supplierId = supplierKey === '__no_supplier__' ? null : supplierKey
-        const supplier = supplierId ? supplierById.get(supplierId) : null
-        const totalUnits = lineItems.reduce((acc, li) => acc + li.quantity, 0)
-        const costs = await draftLineCosts(supplierId, lineItems.map((li) => li.productId))
-        const po = await prisma.purchaseOrder.create({
-          data: {
-            poNumber: generatePoNumber(),
-            supplierId,
-            status: 'DRAFT',
-            totalCents: lineItems.reduce((acc, li) => acc + costs.costOf(li.productId) * li.quantity, 0),
-            currencyCode: costs.currencyCode,
-            notes: body.notes ?? null,
-            items: {
-              create: lineItems.map((li) => ({
-                productId: li.productId,
-                sku: li.sku,
-                quantityOrdered: li.quantity,
-                unitCostCents: costs.costOf(li.productId),
-              })),
-            },
-          },
-          select: { id: true, poNumber: true, supplierId: true, _count: { select: { items: true } } },
-        })
-        // S1 (F10) — the bulk draft published nothing, so the PO list stayed stale until a reload and the PO event log
-        // (PoEventLog) never recorded these POs being made. Every other PO create publishes this.
-        publishPoEvent({ type: 'po.created', poId: po.id, poNumber: po.poNumber, ts: Date.now() })
-        createdPos.push({
-          id: po.id,
-          poNumber: po.poNumber,
-          supplierId: po.supplierId,
-          supplierName: supplier?.name ?? null,
-          supplierEmail: supplier?.email ?? null,
-          itemCount: po._count.items,
-          totalUnits,
-        })
-
-        // R.3 — attach this PO back to every source recommendation
-        // that contributed a line to it. Failures don't roll back the
-        // PO (audit trail is best-effort, not transactional with
-        // PO creation).
-        for (const li of lineItems) {
-          if (!li.recommendationId) continue
-          await attachPoToRecommendation({
-            recommendationId: li.recommendationId,
-            poId: po.id,
-            overrideQuantity: li.quantityOverride ?? null,
-            overrideNotes: li.overrideNotes ?? null,
-            userId: body.userId ?? null,
-          }).catch((err) => {
-            fastify.log.warn({ err, recId: li.recommendationId, poId: po.id }, '[replenishment] attach failed')
-          })
-        }
-      }
-
-      // Manufactured items → one WorkOrder per line. WorkOrders have no
-      // SKU concept; the productId carries the manufacturing target.
-      const createdWorkOrders: Array<{
-        id: string
-        productId: string
-        quantity: number
-      }> = []
-      for (const line of manufactured) {
-        const wo = await prisma.workOrder.create({
-          data: {
-            productId: line.productId,
-            quantity: line.quantity,
-            status: 'PLANNED',
-            notes: body.notes ?? null,
-          },
-          select: { id: true, productId: true, quantity: true },
-        })
-        createdWorkOrders.push(wo)
-
-        if (line.recommendationId) {
-          await attachPoToRecommendation({
-            recommendationId: line.recommendationId,
-            workOrderId: wo.id,
-            overrideQuantity: line.quantityOverride ?? null,
-            overrideNotes: line.overrideNotes ?? null,
-            userId: body.userId ?? null,
-          }).catch((err) => {
-            fastify.log.warn({ err, recId: line.recommendationId, woId: wo.id }, '[replenishment] attach failed')
-          })
-        }
-      }
-
-      return {
-        ok: true,
-        createdPos,
-        createdWorkOrders,
-        itemsAccepted: items.length - skipped.length,
-        skipped,
-      }
+      // ISR v2 RP-1a — one transaction for the whole selection; an open draft per supplier takes the lines; the
+      // person from the sign-in (a body `userId` is ignored). services/replenishment/draft-po.service.ts.
+      return await draftPurchaseOrders({ items, notes: body.notes ?? null, actor: sessionActor(request) ?? null })
     } catch (error: any) {
       fastify.log.error({ err: error }, '[replenishment/bulk-draft-po] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -9816,7 +9616,7 @@ Return ONLY valid JSON, no prose:
   fastify.post('/fulfillment/replenishment/:productId/draft-po', async (request, reply) => {
     try {
       const { productId } = request.params as { productId: string }
-      const body = request.body as {
+      const body = (request.body ?? {}) as {
         quantity?: number
         supplierId?: string
         expectedDeliveryDate?: string
@@ -9824,51 +9624,37 @@ Return ONLY valid JSON, no prose:
         recommendationId?: string
         quantityOverride?: number | null
         overrideNotes?: string | null
-        userId?: string
       }
-      const product = await prisma.product.findUnique({ where: { id: productId }, select: { sku: true } })
-      if (!product) return reply.code(404).send({ error: 'Product not found' })
-      const supplierId = body.supplierId ?? (await prisma.replenishmentRule.findUnique({ where: { workspace_productId: workspaceKey({ productId: productId }) } }))?.preferredSupplierId ?? null
-      const quantity = body.quantity ?? 1
-      // S1 (F10) — the line carried cost 0 always; it now carries the supplier's (or the product's) cost.
-      const costs = await draftLineCosts(supplierId, [productId])
-      const unitCostCents = costs.costOf(productId)
-
-      const po = await prisma.purchaseOrder.create({
-        data: {
-          poNumber: generatePoNumber(),
-          supplierId,
-          status: 'DRAFT',
-          expectedDeliveryDate: body.expectedDeliveryDate ? new Date(body.expectedDeliveryDate) : null,
-          totalCents: unitCostCents * quantity,
-          currencyCode: costs.currencyCode,
-          items: {
-            create: [{
-              productId,
-              sku: product.sku,
-              quantityOrdered: quantity,
-              unitCostCents,
-            }],
-          },
-        },
-        include: { items: true },
-      })
-      publishPoEvent({ type: 'po.created', poId: po.id, poNumber: po.poNumber, ts: Date.now() })
-
-      // R.3 — attach back to the source rec when provided.
-      if (body.recommendationId) {
-        await attachPoToRecommendation({
-          recommendationId: body.recommendationId,
-          poId: po.id,
-          overrideQuantity: body.quantityOverride ?? null,
+      // ISR v2 RP-1a — no quantity, no line (the old default of 1 unit is gone).
+      if (body.quantity == null || !Number.isFinite(body.quantity) || Math.floor(body.quantity) <= 0) {
+        return reply.code(400).send({ error: 'quantity must be a whole number above 0', code: 'QUANTITY_REQUIRED' })
+      }
+      const expectedDeliveryDate = body.expectedDeliveryDate ? new Date(body.expectedDeliveryDate) : null
+      const result = await draftPurchaseOrders({
+        items: [{
+          productId,
+          quantity: body.quantity,
+          supplierId: body.supplierId ?? null,
+          recommendationId: body.recommendationId ?? null,
+          quantityOverride: body.quantityOverride ?? null,
           overrideNotes: body.overrideNotes ?? null,
-          userId: body.userId ?? null,
-        }).catch((err) => {
-          fastify.log.warn({ err, recId: body.recommendationId, poId: po.id }, '[replenishment] attach failed')
-        })
+        }],
+        expectedDeliveryDate: expectedDeliveryDate && !Number.isNaN(expectedDeliveryDate.getTime()) ? expectedDeliveryDate : null,
+        actor: sessionActor(request) ?? null,
+      })
+      if (result.skipped[0]?.reason === 'PRODUCT_NOT_FOUND') return reply.code(404).send({ error: 'Product not found' })
+      if (result.createdWorkOrders[0]) {
+        return { ...result.createdWorkOrders[0], kind: 'WORK_ORDER' as const }
       }
-
-      return po
+      // A new draft, the supplier's open draft with this line added, or (ALREADY_ON_DRAFT) that draft unchanged.
+      const poId = result.createdPos[0]?.id ?? result.skipped[0]?.purchaseOrderId
+      const po = poId ? await readDraftPo(poId) : null
+      if (!po) return reply.code(500).send({ error: 'draft not found after create' })
+      return {
+        ...po,
+        addedToExisting: result.createdPos[0]?.addedToExisting ?? false,
+        alreadyOnDraft: result.skipped[0]?.reason === 'ALREADY_ON_DRAFT',
+      }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[replenishment/draft-po] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -12115,9 +11901,14 @@ Return ONLY valid JSON, no prose:
       })
       const productById = new Map(products.map((p) => [p.id, p]))
       const packItems: PackItem[] = []
+      // ISR v2 RP-1b (S11) — products the fill leaves out are named with the reason, never dropped silently.
+      const skipped: Array<{ productId: string; sku: string | null; reason: 'PRODUCT_NOT_FOUND' | 'NO_SIZE_OR_WEIGHT' | 'ZERO_UNITS' }> = []
       for (const it of body.items) {
         const p = productById.get(it.productId)
-        if (!p) continue
+        if (!p) {
+          skipped.push({ productId: it.productId, sku: null, reason: 'PRODUCT_NOT_FOUND' })
+          continue
+        }
         const dims = normalizeDimsToCm({
           length: p.dimLength != null ? Number(p.dimLength) : null,
           width: p.dimWidth != null ? Number(p.dimWidth) : null,
@@ -12128,7 +11919,14 @@ Return ONLY valid JSON, no prose:
           value: p.weightValue != null ? Number(p.weightValue) : null,
           unit: p.weightUnit,
         })
-        if (!dims || grams == null) continue
+        if (!dims || grams == null) {
+          skipped.push({ productId: p.id, sku: p.sku, reason: 'NO_SIZE_OR_WEIGHT' })
+          continue
+        }
+        if (!(Math.max(0, it.unitsQty || 0) > 0)) {
+          skipped.push({ productId: p.id, sku: p.sku, reason: 'ZERO_UNITS' })
+          continue
+        }
         packItems.push({
           productId: p.id,
           sku: p.sku,
@@ -12165,6 +11963,7 @@ Return ONLY valid JSON, no prose:
         freightCostCents: fill.freightCostCents,
         perLineFreightCents: Object.fromEntries(fill.perLineFreightCents),
         topUpSuggestions: fill.topUpSuggestions,
+        skipped,
       }
     } catch (err: any) {
       fastify.log.error({ err }, '[container-fill] failed')

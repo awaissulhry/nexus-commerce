@@ -894,6 +894,8 @@ export default function ReplenishmentWorkspace() {
           productId: s.productId,
           quantity: s.reorderQuantity,
           notes: 'Replenishment auto-suggestion',
+          // ISR v2 RP-1e — the work order marks its recommendation ACTED.
+          recommendationId: s.recommendationId ?? undefined,
         }),
       })
       if (res.ok) {
