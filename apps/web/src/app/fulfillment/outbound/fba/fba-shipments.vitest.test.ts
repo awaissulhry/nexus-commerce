@@ -7,10 +7,8 @@ import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 import { OUTBOUND_NAV } from '../_shell/outbound-nav'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
-  EMPTY, KEY_HINTS, NOTICES, R4, addedSkus, automationLink, cancelAsk, cardPlace, countWords, cursorWalk,
-  defaultView, fnskuHref, heldBanner, linesOfPlan, linesWithAdded, overviewItems, pageCountOf, parseFbaParams, planActions, planHead,
-  planTabs, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards, shipmentRow, skuRows, SKU_COLUMNS, statusWord, tabLabel, viewOf,
-  withFbaParams,
+  NOTICES, R4, addedSkus, cancelAsk, fnskuHref, heldBanner, linesOfPlan, linesWithAdded, overviewItems, planActions, planHead,
+  planTabs, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards, skuRows, SKU_COLUMNS, statusWord,
 } from './fbaShipments'
 
 /**
@@ -52,91 +50,14 @@ const draftPlan = () => plan({
 
 const UTC = { timeZone: 'UTC', now: Date.parse('2026-12-11T12:00:00Z') }
 
-describe('the address', () => {
-  it('reads ?view, ?plan, ?tab and ?page; anything unknown falls back', () => {
-    expect(parseFbaParams('view=done&plan=pl1&tab=skus&page=3')).toEqual({ view: 'done', plan: 'pl1', tab: 'skus', page: 3 })
-    expect(parseFbaParams('view=DRAFTS&tab=nope&page=-2')).toEqual({ view: null, plan: null, tab: 'overview', page: 1 })
-    expect(viewOf('active')).toBe('active')
-    expect(viewOf(null)).toBeNull()
-  })
-
-  it('another tab closes the plan and goes back to page 1; opening a plan keeps the tab; closing it drops its tab', () => {
-    expect(withFbaParams('view=drafts&plan=a&tab=skus&page=2', { view: 'active' })).toBe('?view=active')
-    expect(withFbaParams('view=drafts&page=2', { plan: 'b', tab: 'overview' })).toBe('?view=drafts&page=2&plan=b')
-    expect(withFbaParams('view=drafts&plan=b&tab=timeline', { plan: null })).toBe('?view=drafts')
-    expect(withFbaParams('plan=x', { tab: 'shipments' })).toBe('?plan=x&tab=shipments')
-    expect(withFbaParams('view=done&page=2', { page: 1 })).toBe('?view=done')
-    expect(withFbaParams('order=o1', { view: 'done' })).toBe('?order=o1&view=done')
-  })
-
-  it('with no tab named: Drafts while there is one, else In progress, else Drafts', () => {
-    expect(defaultView(null)).toBe('drafts')
-    expect(defaultView({ drafts: 1, active: 4, done: 9 })).toBe('drafts')
-    expect(defaultView({ drafts: 0, active: 4, done: 9 })).toBe('active')
-    expect(defaultView({ drafts: 0, active: 0, done: 9 })).toBe('drafts')
-  })
-
-  it('pages: 50 a page, the cursor walk reads from the last page it knows', () => {
-    expect(pageCountOf(null)).toBe(1)
-    expect(pageCountOf(50)).toBe(1)
-    expect(pageCountOf(51)).toBe(2)
-    expect(cursorWalk([null], 1)).toEqual({ readPage: 1, cursor: null })
-    expect(cursorWalk([null, 'c2'], 2)).toEqual({ readPage: 2, cursor: 'c2' })
-    expect(cursorWalk([null, 'c2'], 4)).toEqual({ readPage: 2, cursor: 'c2' })
-    expect(cursorWalk([null], 3)).toEqual({ readPage: 1, cursor: null })
-  })
-})
-
-describe('the list (board O25)', () => {
-  it('the tabs say Drafts · In progress · Done; the empty words per tab', () => {
-    expect(['drafts', 'active', 'done'].map((v) => tabLabel(v as 'drafts'))).toEqual(['Drafts', 'In progress', 'Done'])
-    expect(EMPTY.drafts.title).toBe('No drafts')
-    expect(EMPTY.active.title).toBe('Nothing in progress')
-    expect(EMPTY.done.title).toBe('Nothing done yet')
-    expect(countWords(1)).toBe('1 shipment')
-    expect(countWords(3)).toBe('3 shipments')
-  })
-
-  it('one row in words: name, FBA15…, To + FC, From, SKUs, units, boxes, status with a dot, when it last moved', () => {
-    const row = shipmentRow(plan(), UTC)
-    expect(row).toMatchObject({
-      id: 'pl1', name: 'DE restock GALE 12-09', conf: 'FBA19X7K2M', to: 'Amazon DE', fc: 'LEJ1', from: 'IT-MAIN', skus: 2, units: 7, boxes: '1',
-      status: 'Ready to ship', tone: 'warning', dot: true, sizeText: '2 SKUs · 7 units · 1 box', labels: true, why: null, updatedAt: '2026-12-08T10:02:00Z',
-    })
-    expect(cardPlace(row)).toBe('Amazon DE · LEJ1 · from IT-MAIN')
-  })
-
-  it('a draft: "Not sent yet", no FC, no boxes; a nameless one shows its id; no FNSKU labels button', () => {
-    const row = shipmentRow(draftPlan(), UTC)
-    expect(row).toMatchObject({ name: 'Plan #d1', conf: 'Not sent yet', fc: '—', boxes: '—', status: 'Draft', labels: false, sizeText: '2 SKUs · 7 units' })
-    expect(cardPlace(row)).toBe('Amazon DE · from IT-MAIN')
-  })
-
-  it('every status is a pill with a dot, as the board draws it (lead R4): Shipped is a success pill with a dot', () => {
-    expect(shipmentRow(plan({ status: 'SHIPPED' }), UTC)).toMatchObject({ status: 'Shipped', tone: 'success', dot: true })
-    expect(shipmentRow(draftPlan(), UTC)).toMatchObject({ status: 'Draft', tone: 'neutral', dot: true })
-    expect(shipmentRow(plan({ status: 'CANCELLED' }), UTC)).toMatchObject({ tone: 'neutral', dot: true })
-  })
-
-  it('send switched off: the plan is "Held" with its sentence (never "On hold")', () => {
-    const p = plan({ status: 'HELD', message: 'Amazon writes are off (NEXUS_ENABLE_FBA_INBOUND_SEND).', shipments: [] })
-    expect(statusWord('HELD')).toBe('Held')
-    expect(shipmentRow(p)).toMatchObject({ status: 'Held', tone: 'warning', dot: true, why: 'Amazon writes are off (NEXUS_ENABLE_FBA_INBOUND_SEND).' })
-    expect(heldBanner(p)).toEqual({ title: 'Held: nothing is sent to Amazon now', text: 'Amazon writes are off (NEXUS_ENABLE_FBA_INBOUND_SEND).' })
-    expect(heldBanner(plan())).toBeNull()
-  })
-})
-
-describe('the links: R-4, FBA automation, FNSKU labels', () => {
+describe('the links: R-4, FNSKU labels', () => {
   it('R-4 goes to FBA stock and FBA restock (the cross links)', () => {
     expect(R4.title).toBe('Amazon FBA lives in three places')
     expect(R4.stock).toEqual({ label: 'FBA stock', href: '/fulfillment/stock/fba-pan-eu' })
     expect(R4.restock).toEqual({ label: 'FBA restock', href: '/fulfillment/replenishment' })
   })
 
-  it('FBA automation opens its page (live since U12 PR 1); FNSKU labels opens the labels page with the plan', () => {
-    const a = automationLink()
-    expect(a).toEqual({ href: '/fulfillment/outbound/fba/automation', held: null })
+  it('FNSKU labels opens the labels page with the plan', () => {
     expect(fnskuHref('pl1')).toBe('/fulfillment/outbound/fba/labels?plan=pl1')
     expect(fnskuHref()).toBe('/fulfillment/outbound/fba/labels')
   })
@@ -148,6 +69,14 @@ describe('the links: R-4, FBA automation, FNSKU labels', () => {
 })
 
 describe('the plan window', () => {
+  it('send switched off: the plan is "Held" with its sentence (never "On hold")', () => {
+    const p = plan({ status: 'HELD', message: 'Amazon writes are off (NEXUS_ENABLE_FBA_INBOUND_SEND).', shipments: [] })
+    expect(statusWord('HELD')).toBe('Held')
+    expect(planHead(p)).toMatchObject({ status: 'Held', tone: 'warning', dot: true })
+    expect(heldBanner(p)).toEqual({ title: 'Held: nothing is sent to Amazon now', text: 'Amazon writes are off (NEXUS_ENABLE_FBA_INBOUND_SEND).' })
+    expect(heldBanner(plan())).toBeNull()
+  })
+
   it('the head and the tabs with their counts (SKUs = lines, Shipments = Amazon\'s)', () => {
     expect(planHead(plan())).toMatchObject({ title: 'DE restock GALE 12-09', subtitle: 'Amazon DE · LEJ1 · from IT-MAIN', status: 'Ready to ship' })
     expect(planTabs(plan())).toEqual([
@@ -317,13 +246,9 @@ describe('New draft: the catalogue search and the picks', () => {
   })
 })
 
-describe('keys and the design-system rules', () => {
-  it('ONE key hint: j / k / Enter / 1–3 / Esc', () => {
-    expect(KEY_HINTS.map((k) => k.keyLabel)).toEqual(['j', 'k', 'Enter', '1–3', 'Esc'])
-  })
-
+describe('the design-system rules', () => {
   it('no raw controls, no Tailwind, no old Drawer in the page\'s files', () => {
-    for (const file of ['FbaShipmentsClient.tsx', 'FbaPlanModal.tsx', 'FbaDraftEditor.tsx', 'NewDraftModal.tsx']) {
+    for (const file of ['FbaHomeClient.tsx', 'FbaBoard.tsx', 'FbaPlanModal.tsx', 'FbaDraftEditor.tsx', 'NewDraftModal.tsx']) {
       const source = readFileSync(join(__dirname, file), 'utf8')
       expect(source).not.toMatch(/<(button|input|select|textarea|table)[\s>]/)
       // A Tailwind utility starts a class token (`flex-1`, `p-4`); the DS's own `nds-grid-confirm-list` does not.

@@ -1,0 +1,199 @@
+/**
+ * Outbound › FBA — the ONE FBA home (`/fulfillment/outbound/fba`, visual pass spec P2 §A1; boards O25FbaShipments,
+ * O25FbaShipmentsPhone, F01–F07) — the pure part: the address, the five views and their tab words, the header's
+ * automation words and the read ages. Framework-free: the tests import it in Node.
+ *
+ *   ?view=shipments (default, not written) | proposals | skus | rules | runs
+ *   ?lane=needs|working|way|receiving|done   the StageBar part pressed (the phone's lane)
+ *   ?q= · ?market=IT,DE · ?from=IT-MAIN       the board's search and filters
+ *   ?plan=<id>&tab=                           the plan window, on top of any view
+ *   ?do=send|delete|ship                      a card's action that asks in the plan window (dropped once asked)
+ * The old tabs `?view=drafts|active|done` still open: drafts → Needs you, active → Amazon working, done → Done.
+ */
+import { FBA_HOME_LIVE_VIEWS, FBA_HOME_VIEWS, type FbaHomeView } from '../_lib/fbaLegacyRedirect'
+import { isLane, type Lane } from './fbaBoardModel'
+import { PLAN_TABS, type PlanTab } from './fbaShipments'
+
+export { FBA_HOME_VIEWS, type FbaHomeView }
+
+export const PLAN_ASKS = ['send', 'delete', 'ship'] as const
+export type PlanAsk = (typeof PLAN_ASKS)[number]
+
+export interface FbaHomeParams {
+  view: FbaHomeView
+  lane: Lane | null
+  q: string
+  market: string[]
+  from: string[]
+  plan: string | null
+  tab: PlanTab
+  ask: PlanAsk | null
+}
+
+const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
+const list = (raw: string | null) => (raw ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+
+export function parseHomeParams(query: string): FbaHomeParams {
+  const q = new URLSearchParams(query)
+  const rawView = (q.get('view') ?? '').trim()
+  const old = OLD_VIEW_LANE[rawView]
+  const view: FbaHomeView = (FBA_HOME_VIEWS as readonly string[]).includes(rawView) ? (rawView as FbaHomeView) : 'shipments'
+  const lane = q.get('lane')
+  const tab = q.get('tab')
+  const ask = q.get('do')
+  return {
+    view: viewIsBuilt(view) ? view : 'shipments',
+    lane: isLane(lane) ? lane : old ?? null,
+    q: q.get('q') ?? '',
+    market: list(q.get('market')).map((m) => m.toUpperCase()),
+    from: list(q.get('from')),
+    plan: q.get('plan')?.trim() || null,
+    tab: PLAN_TABS.some((t) => t.id === tab) ? (tab as PlanTab) : 'overview',
+    ask: (PLAN_ASKS as readonly string[]).includes(ask ?? '') ? (ask as PlanAsk) : null,
+  }
+}
+
+/** A view the home draws (the tabs of views not built yet link to their old pages until then). */
+export const viewIsBuilt = (view: FbaHomeView): boolean => FBA_HOME_LIVE_VIEWS.includes(view)
+
+/**
+ * The query after a change. Another view drops the board's lane, search and filters; closing the plan drops its tab and
+ * ask. The old `view=drafts|active|done` is rewritten on the first change. Other keys (`order`, …) stay.
+ */
+export function withHomeParams(current: string, change: Partial<FbaHomeParams>): string {
+  const next = new URLSearchParams(current)
+  const set = (key: string, value: string | null | undefined) => (value ? next.set(key, value) : next.delete(key))
+  const now = parseHomeParams(current)
+  if (!(FBA_HOME_VIEWS as readonly string[]).includes(next.get('view') ?? '')) {
+    next.delete('view')
+    if (now.lane && change.lane === undefined) next.set('lane', now.lane)
+  }
+  next.delete('page')
+  if (change.view !== undefined) {
+    set('view', change.view === 'shipments' ? null : change.view)
+    for (const k of ['lane', 'q', 'market', 'from', 'plan', 'tab', 'do']) next.delete(k)
+  }
+  if (change.lane !== undefined) set('lane', change.lane)
+  if (change.q !== undefined) set('q', change.q.trim() ? change.q : null)
+  if (change.market !== undefined) set('market', change.market.join(','))
+  if (change.from !== undefined) set('from', change.from.join(','))
+  if (change.plan !== undefined) {
+    set('plan', change.plan)
+    if (!change.plan) { next.delete('tab'); next.delete('do') }
+  }
+  if (change.tab !== undefined) set('tab', change.tab === 'overview' ? null : change.tab)
+  if (change.ask !== undefined) set('do', change.ask)
+  const s = next.toString()
+  return s ? `?${s}` : ''
+}
+
+/* ── the header ───────────────────────────────────────────────────────────────────────────────── */
+
+export const HOME_COPY = {
+  title: 'FBA',
+  subtitle: 'Send stock to Amazon, see where every shipment is, and decide what the daily run proposes.',
+  viewsLabel: 'FBA views',
+  printLabels: 'Print labels',
+  newDraft: 'New draft',
+  more: 'More',
+  automation: 'Automation',
+  boardLabel: 'Where they are',
+  search: 'Search a SKU or a plan',
+  readFailed: 'FBA shipments could not be read',
+  footnote: 'One card per plan. A plan with a flag sits in Needs you only.',
+  phoneFootnote: 'Tap a part of the bar to see that lane.',
+  showAllDone: (n: number) => `Show all ${n.toLocaleString('en-GB')} done`,
+  newest: (n: number) => `Showing the newest ${n.toLocaleString('en-GB')} of this lane.`,
+} as const
+
+export const VIEW_LABEL: Record<FbaHomeView, string> = {
+  shipments: 'Shipments', proposals: 'Proposals', skus: 'SKUs', rules: 'Rules', runs: 'Run log',
+}
+
+/** The views' keys (1–5) in the one info icon. */
+export const VIEW_KEYS = FBA_HOME_VIEWS.map((v, i) => ({ keyLabel: String(i + 1), label: `Go to ${VIEW_LABEL[v]}` }))
+
+/** The board's keys (the one info icon by the footer). */
+export const BOARD_KEYS = [
+  { keyLabel: 'J / K', label: 'Next / previous card' },
+  { keyLabel: 'H / L', label: 'Previous / next lane' },
+  { keyLabel: 'Enter', label: 'Open the plan' },
+  { keyLabel: 'S', label: "The card's next action" },
+  { keyLabel: '/', label: 'Search' },
+  ...VIEW_KEYS,
+] as const
+
+/** GET /api/fba/inbound/automation (the header pill and the tab counts). Only the fields the header reads. */
+export interface AutomationHomeAnswer {
+  level: 'OFF' | 'WATCH' | 'PROPOSE' | string
+  kill: boolean
+  runAt: string
+  nextRunAt: string | null
+  pendingProposals: number
+  rules: unknown[]
+  note?: string | null
+  env?: { ceiling?: string | null; reason?: string | null } | null
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+export function readAutomationHome(status: number, body: unknown): AutomationHomeAnswer | null {
+  if (status < 200 || status >= 300 || !isRecord(body)) return null
+  const b = isRecord(body.data) ? body.data : body
+  if (typeof b.level !== 'string') return null
+  return {
+    level: b.level,
+    kill: b.kill === true,
+    runAt: typeof b.runAt === 'string' ? b.runAt : '06:30',
+    nextRunAt: typeof b.nextRunAt === 'string' ? b.nextRunAt : null,
+    pendingProposals: typeof b.pendingProposals === 'number' ? b.pendingProposals : 0,
+    rules: Array.isArray(b.rules) ? b.rules : [],
+    note: typeof b.note === 'string' ? b.note : null,
+    env: isRecord(b.env) ? { ceiling: typeof b.env.ceiling === 'string' ? b.env.ceiling : null, reason: typeof b.env.reason === 'string' ? b.env.reason : null } : null,
+  }
+}
+
+const LEVEL_WORDS: Record<string, string> = { OFF: 'Off', WATCH: 'Watch', PROPOSE: 'Propose' }
+export const levelWords = (level: string): string => LEVEL_WORDS[level] ?? level
+
+/** "Automation: Propose · next run 15 Dec 06:30" · "Automation: Off" · "Automation: stopped (kill switch)". */
+export function automationPill(a: AutomationHomeAnswer | null, opts: { timeZone?: string } = {}): { words: string; next: string | null; tone: 'info' | 'neutral' | 'danger' } {
+  if (!a) return { words: 'Automation: …', next: null, tone: 'neutral' }
+  if (a.kill) return { words: 'Automation: stopped', next: 'kill switch on', tone: 'danger' }
+  if (a.level === 'OFF') return { words: 'Automation: Off', next: null, tone: 'neutral' }
+  const next = a.nextRunAt ? `next run ${nextRunWords(a.nextRunAt, opts.timeZone)}` : null
+  return { words: `Automation: ${levelWords(a.level)}`, next, tone: 'info' }
+}
+
+function nextRunWords(iso: string, timeZone?: string): string {
+  const at = Date.parse(iso)
+  if (!Number.isFinite(at)) return '—'
+  const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone }).format(at)
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(at)
+  return `${day} ${time}`
+}
+
+/** "Restock IT read 2 h ago" from GET /api/fulfillment/replenishment/fba-restock/status. */
+export function restockAge(status: number, body: unknown, now: number): string | null {
+  if (status < 200 || status >= 300 || !isRecord(body)) return null
+  const rows = Array.isArray(body.items) ? body.items : null
+  if (!rows) return null
+  let best: { market: string; at: number } | null = null
+  for (const r of rows) {
+    if (!isRecord(r)) continue
+    const market = typeof r.marketplaceCode === 'string' ? r.marketplaceCode : null
+    const at = typeof r.lastIngestedAt === 'string' ? Date.parse(r.lastIngestedAt) : NaN
+    if (!market || !Number.isFinite(at)) continue
+    if (!best || at > best.at) best = { market, at }
+  }
+  if (!best) return null
+  return `Restock ${best.market} read ${agoWords(now - best.at)}`
+}
+
+export function agoWords(ms: number): string {
+  const m = Math.max(0, ms)
+  if (m < 60_000) return 'just now'
+  if (m < 3_600_000) return `${Math.round(m / 60_000)} min ago`
+  if (m < 48 * 3_600_000) return `${Math.round(m / 3_600_000)} h ago`
+  return `${Math.floor(m / 86_400_000)} d ago`
+}
