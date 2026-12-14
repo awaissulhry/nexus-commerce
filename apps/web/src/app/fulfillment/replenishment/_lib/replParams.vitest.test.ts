@@ -51,6 +51,7 @@ describe('Plan and Rules tabs', () => {
     expect(parsePlanTab('cash-flow')).toBe('cash-flow')
     expect(parsePlanTab(null)).toBe('what-if')
     expect(parseRulesTab('auto-po')).toBe('auto-po')
-    expect(parseRulesTab('x')).toBe('reorder')
+    expect(parseRulesTab('x')).toBe('automation')
+    expect(parseRulesTab(null)).toBe('automation')
   })
 })

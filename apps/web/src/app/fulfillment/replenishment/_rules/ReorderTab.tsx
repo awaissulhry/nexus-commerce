@@ -23,7 +23,7 @@ import { FilterBar, GridToolbar } from '@/design-system/patterns'
 import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
-import { usePolledList } from '@/lib/sync/use-polled-list'
+import { usePolledList, type UsePolledListResult } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
@@ -47,11 +47,12 @@ export interface ReorderTabProps {
   ctx: RulesContext
   enabled: boolean
   stored: StoredRulesRead
+  /** The suggestion rows, read by the page (the tab count is the same rows). */
+  read: UsePolledListResult<{ suggestions: ReorderSource[] }>
 }
 
-export function ReorderTab({ ctx, enabled, stored }: ReorderTabProps) {
+export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
   const { toast } = useToast()
-  const read = usePolledList<{ suggestions: ReorderSource[] }>({ url: enabled ? RULES_API : null, intervalMs: 120_000 })
   const suppliers = usePolledList<{ items: Array<{ id: string; name: string }> }>({ url: enabled ? '/api/fulfillment/suppliers?activeOnly=true' : null, intervalMs: 600_000 })
   const [filters, setFilters] = useState<ReorderFilters>(NO_REORDER_FILTERS)
   const [offset, setOffset] = useState(0)
@@ -258,7 +259,7 @@ export function ReorderTab({ ctx, enabled, stored }: ReorderTabProps) {
     )
     : (
       <GridToolbar
-        count={rows ? `${plural(shown.length, 'SKU', 'SKUs')} with reorder settings` : failed ? 'Not read' : 'Reading…'}
+        count={rows ? `${filtered ? `${shown.length.toLocaleString('en-GB')} of ` : ''}${plural(rows.length, 'SKU', 'SKUs')} with reorder settings` : failed ? 'Not read' : 'Reading…'}
         right={(
           <>
             <Select size="sm" aria-label="Views" value={view} onChange={e => { const v = REORDER_VIEWS.find(x => x.id === e.target.value); if (v) setF(v.filters) }}>

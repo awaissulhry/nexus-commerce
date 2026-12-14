@@ -19,7 +19,8 @@ import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button, Input, Pill, Skeleton, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
-import { usePolledList } from '@/lib/sync/use-polled-list'
+import { usePolledList, type UsePolledListResult } from '@/lib/sync/use-polled-list'
+import type { ReorderSource } from './reorderModel'
 import Link from '@/lib/workspaces/Link'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
@@ -28,7 +29,7 @@ import { replRoute } from '../_lib/replRoutes'
 import {
   autoPoPatch, ceilingWords, dryRunFrom, dryRunLines, dryRunTiles, dueBySupplier, editErrors, lastWords, runRow,
   supplierEdit, switchWords,
-  type AutoPoRun, type AutoPoStatus, type AutoPoSupplier, type DryRunAnswer, type DryRunRow, type DueRow, type SupplierEdit,
+  type AutoPoRun, type AutoPoStatus, type AutoPoSupplier, type DryRunAnswer, type DryRunRow, type SupplierEdit,
 } from './autoPoModel'
 import { useEmergencyStop } from './EmergencyStop'
 import { RULES_API, type RulesContext } from './rulesShared'
@@ -40,14 +41,16 @@ const URGENCY_WORDS: Record<string, string> = { CRITICAL: 'Critical', HIGH: 'Hig
 export interface AutoPoTabProps {
   ctx: RulesContext
   enabled: boolean
+  /** The suggestion rows, read by the page: SKUs due per supplier, and the dry run's product names. */
+  suggestions: UsePolledListResult<{ suggestions: ReorderSource[] }>
 }
 
-export function AutoPoTab({ ctx, enabled }: AutoPoTabProps) {
+export function AutoPoTab({ ctx, enabled, suggestions }: AutoPoTabProps) {
   const { toast } = useToast()
   const status = usePolledList<AutoPoStatus>({ url: enabled ? `${API}/status` : null, intervalMs: 120_000 })
   const runs = usePolledList<{ items: AutoPoRun[] }>({ url: enabled ? `${API}/runs?limit=20` : null, intervalMs: 120_000 })
   const suppliers = usePolledList<{ items: AutoPoSupplier[] }>({ url: enabled ? '/api/fulfillment/suppliers?activeOnly=true' : null, intervalMs: 120_000 })
-  const due = usePolledList<{ suggestions: Array<DueRow & { productId: string; sku: string; name: string; thumbnailUrl: string | null }> }>({ url: enabled ? RULES_API : null, intervalMs: 300_000 })
+  const due = suggestions
   const [edits, setEdits] = useState<Record<string, SupplierEdit>>({})
   const [saving, setSaving] = useState(false)
   const [running, setRunning] = useState(false)
