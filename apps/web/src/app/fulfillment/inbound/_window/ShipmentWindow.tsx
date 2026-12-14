@@ -13,7 +13,8 @@
  *            between them, ▲▼ and J / K walk the list, Esc closes and gives the focus back to the row. An old FBA
  *            shipment (I18) is read only: the Outbound › FBA banner, Lines · History, and Close.
  *   footer   "Updated 10:41 · live" on the left, Edit details (I41, IN-4) · Receive on the right; on Costs: Cancel ·
- *            Save costs (one PATCH, version-checked). Close short… (IN-9) is not built here, so it is left out.
+ *            Save costs (one PATCH, version-checked). Close short… (IN-9) opens THE Close short dialog (`_closeShort`, ruling
+ *            L3), as Cancel's "Close it short instead" does.
  *   menu     Discrepancy report · Print receiving sheet · Open the purchase order · Cancel… (I10) · Move to trash… /
  *            Restore from trash (IN-4, `editDialogs.tsx`; each held item says why in the menu).
  *   writes   every write goes through `run` (one flash, the 409 banner + Load the new numbers, a write clears old
@@ -44,8 +45,9 @@ import { receiveHref as receiveDeskHref } from '../_lib/inboundParams'
 import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
 import { COSTS_FOOT, CostsTab, saveCosts, useCostsDraft } from './costsTab'
+import { CloseShortDialog } from '../_closeShort/CloseShortDialog'
 import { CancelDialog, EditDetailsDialog, TrashDialog, type EditOutcome } from './editDialogs'
-import { LINE_CODES, cancelGoesToCloseShort, cancelHeldOf, editHeldOf, editSavedWords, editSteps, partWords, trashHeldOf, versionOf, type EditPlan } from './editModel'
+import { LINE_CODES, cancelGoesToCloseShort, cancelHeldOf, closeShortShown, editHeldOf, editSavedWords, editSteps, partWords, trashHeldOf, versionOf, type EditPlan } from './editModel'
 import { fileCount, type WindowFile } from './filesModel'
 import { FilesTab } from './filesTab'
 import { HistoryTab } from './historyTab'
@@ -131,7 +133,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const [menuOpen, setMenuOpen] = useState(false)
   const [undoOpen, setUndoOpen] = useState(false)
   const [lot, setLot] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<'edit' | 'cancel' | 'trash' | null>(null)
+  const [dialog, setDialog] = useState<'edit' | 'cancel' | 'trash' | 'close' | null>(null)
   const [sender, setSender] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
   const ownWriteAt = useRef(0)
@@ -506,6 +508,9 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
       {!narrow && liveNote}
       <span className="grow" />
       <Button touch={narrow} onClick={() => setDialog('edit')} heldReason={detailsHeld}><Pencil size={14} aria-hidden /> Edit details</Button>
+      {data && closeShortShown(data) && (
+        <Button touch={narrow} onClick={() => setDialog('close')} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}>Close short…</Button>
+      )}
       {receivable && (
         <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant={hero?.action?.kind === 'arrive' ? 'secondary' : 'primary'}
           title="Opens Receive for this shipment">
@@ -582,7 +587,19 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
       )}
       {data && head && dialog === 'cancel' && (
         <CancelDialog shipment={data} name={head.poNumber ?? head.title} subtitle={head.subtitle} busy={busy} held={!canManage ? MANAGE : null}
-          refused={cancelHeldOf(data, head.poNumber ?? head.title)} onKeep={() => setDialog(null)} onCancel={doCancel} />
+          refused={cancelHeldOf(data, head.poNumber ?? head.title)} onKeep={() => setDialog(null)} onCancel={doCancel} onCloseShort={() => setDialog('close')} />
+      )}
+      {dialog === 'close' && (
+        <CloseShortDialog shipmentId={shipmentId} name={head?.poNumber ?? head?.title ?? null} onClose={() => setDialog(null)}
+          onStart={() => { note({ type: 'write' }); ownWriteAt.current = Date.now() }}
+          onCancelInstead={() => setDialog('cancel')}
+          onClosed={(words) => {
+            setDialog(null)
+            setFlash({ tone: 'success', title: words, desc: 'The shipment is closed. Its history has the reason.' })
+            ownWriteAt.current = Date.now()
+            emitInvalidation({ type: 'inbound.updated', id: shipmentId, meta: { source: 'window' } })
+            void load(true)
+          }} />
       )}
       {data && head && dialog === 'trash' && (
         <TrashDialog name={head.title} busy={busy} held={!canManage ? MANAGE : trashHeldOf(data)} onKeep={() => setDialog(null)} onTrash={() => doTrash(false)} />
