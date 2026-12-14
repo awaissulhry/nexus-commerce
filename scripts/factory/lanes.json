@@ -5,7 +5,7 @@
       "about": "design system (packages/ui) and its catalogue in the Commerce web",
       "paths": [
         ".claude/DS-GAPS.md",
-        ".github/workflows/deploy-api.yml",
+        ".github/workflows/release.yml",
         "DESIGN.md",
         "apps/api/package.json",
         "apps/api/src/services/presence/types.ts",
@@ -38,7 +38,6 @@
         "scripts/check-ds-self-contained.mjs",
         "scripts/check-frozen-paths.mjs",
         "scripts/ci/**",
-        "scripts/ci/release-changes.sh",
         "scripts/gates-full.sh"
       ]
     },

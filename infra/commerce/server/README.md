@@ -149,17 +149,29 @@ Never `dc down -v` on a live server: it deletes the database, Redis and every ex
 one exception, once, while the volumes hold only the rehearsal.)
 
 ## Update to a new release
-1. `backup.sh SETTINGS` (a fresh copy before the migrations run).
-2. Take the full SHA of the newest `main` commit whose "Images" run pushed BOTH `nexus-api:<sha>` and
-   `nexus-web-home:<sha>`. Not every merge has images: Deploy API (and with it Images) runs only when the app paths
-   change (`.github/workflows/deploy-api.yml`), so an infra- or docs-only merge has no `nexus-api` image ("manifest
-   unknown"). `docker manifest inspect ghcr.io/OWNER/nexus-api:<sha>`, and the same for `nexus-web-home`, must both
-   answer.
-3. `./check-web-image.sh ghcr.io/OWNER/nexus-web-home:<sha> https://api.example.com` (your real API address).
-4. Put the SHA in `COMMERCE_IMAGE_TAG` of the settings file. `dc pull`, then `dc up -d`.
+A merge to `main` that touches the app or this folder deploys by itself: `.github/workflows/release.yml` builds and
+pushes `nexus-api:<sha>` and `nexus-web-home:<sha>`, then starts `deploy/deploy.sh deploy <sha>` on the server over SSH
+(a key whose forced command is `deploy/deploy-entry.sh`; it accepts only `deploy <sha>`). The script, in order: pull
+both images while the old version serves → `check-web-image.sh` → copy this folder from the release into `repo/` →
+backup when the release adds migrations → `env-check`, `db-guard`, `migrate`, `app-login` → api (ready with the new
+build) → web → worker + scheduler (exactly one each) → the public address → keep the last 5 releases' images. A failure
+before the API switch changes nothing that runs; after it, the previous tag comes back by itself and the run goes red.
+Every deploy writes one line to `deploy/history.log`; `journalctl -u 'commerce-deploy@*'` has the full log.
 
-`migrate` runs the new migrations first, then the programs start again on the new images. Going back to an older tag is
-safe only when the newer build added no migration: a migration does not undo itself.
+By hand, on the server: `deploy/deploy.sh deploy <sha>` (a `main` commit newer than the live one), or
+`deploy/deploy.sh rollback <sha>` (an older one, without migrations; refused when production holds a migration that
+commit does not have: then restore a backup). Going back is safe only over additive migrations.
+
+### Install once
+1. `sudo mkdir -p /opt/commerce-server/deploy && sudo chown ops: /opt/commerce-server/deploy`; copy
+   `deploy/deploy.sh` and `deploy/deploy-entry.sh` there (`chmod 755`).
+2. `sudo cp systemd/commerce-deploy@.service /etc/systemd/system/ && sudo systemctl daemon-reload`.
+3. `settings.env`: `COMMERCE_PUBLIC_API_URL=https://api.<domain>` (not secret; the server only).
+4. A new key pair for GitHub only. In `~ops/.ssh/authorized_keys`:
+   `restrict,command="/opt/commerce-server/deploy/deploy-entry.sh" ssh-ed25519 AAAA… github-release`.
+5. GitHub environment `production` (main only): secrets `DEPLOY_HOST`, `DEPLOY_SSH_KEY` (the private key),
+   `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan` of the server). Repository variables `HOME_NEXT_PUBLIC_*` = the values the web
+   is built with, `EBAY_CLIENT_ID` / `EBAY_RUNAME` = the server's.
 
 ## After the server restarts
 Docker starts everything again by itself (`restart: unless-stopped`), in the same order. cloudflared and the backup
