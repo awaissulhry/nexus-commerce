@@ -22,7 +22,7 @@ import {
   romeDaysBetween, shipmentTitle, shortDay, statusWords, typeTag, trackingView,
   type ArrivalLine, type ArrivalRow, type TagToneName,
 } from '../_arrivals/arrivalsModel'
-import { receiveLine } from '../receive-line'
+import { receiveLine } from '../_receive/receive-line'
 
 const WHEN = { timeZone: 'Europe/Rome' } as const
 

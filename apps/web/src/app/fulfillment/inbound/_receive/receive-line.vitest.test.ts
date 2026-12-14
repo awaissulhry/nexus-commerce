@@ -55,8 +55,8 @@ describe('deskReceiveLine — a desk drawer row, against the total shown when th
 })
 
 describe('🔴 the desk drawer, the mobile page and the scan all build their line this way', () => {
-  const desk = readFileSync(join(__dirname, 'InboundWorkspace.tsx'), 'utf8')
-  const mobile = readFileSync(join(__dirname, '[id]', 'receive', 'MobileReceiveClient.tsx'), 'utf8')
+  const desk = readFileSync(join(__dirname, '..', 'InboundWorkspace.tsx'), 'utf8')
+  const mobile = readFileSync(join(__dirname, '..', '[id]', 'receive', 'MobileReceiveClient.tsx'), 'utf8')
 
   it('each one builds its receive line with these helpers, against the total it showed when editing began', () => {
     expect(desk).toContain('.map(([itemId, v]) => deskReceiveLine(itemId, v, ')
