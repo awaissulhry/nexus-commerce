@@ -176,10 +176,11 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
 
   const columns: Column<ReorderRow>[] = [
     {
-      key: 'product', label: 'Product', render: r => (
+      // Set widths + wrapping text for the two long cells: every column fits the card at 1440.
+      key: 'product', label: 'Product', width: 300, render: r => (
         <IdentityCell
           image={r.thumbnailUrl}
-          title={<Link href={hrefFor(r.sku)} scroll={false} className="nds-cell-title-link" title="Open the SKU window">{r.name}</Link>}
+          title={<Link href={hrefFor(r.sku)} scroll={false} className={`nds-cell-title-link ${s.wrap}`} title="Open the SKU window">{r.name}</Link>}
           sub={(
             <span className={s.row}>
               <span className={s.mono}>{r.sku}</span>
@@ -190,8 +191,8 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
       ),
     },
     {
-      key: 'supplier', label: 'Supplier · lead · MOQ', render: r => (
-        <span className={s.cellStack}>
+      key: 'supplier', label: 'Supplier · lead · MOQ', width: 230, render: r => (
+        <span className={`${s.cellStack} ${s.wrap}`}>
           {supplierMissing(r) ? <span><Pill tone="warning">Not set</Pill></span> : <span>{r.isManufactured ? 'Made in house' : r.supplierName ?? '—'}</span>}
           <span className={s.cellSub}>{supplierLine(r)}</span>
         </span>

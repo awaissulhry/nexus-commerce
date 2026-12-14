@@ -42,6 +42,12 @@
   text-align: left;
 }
 
+/* A grid cell whose text wraps inside its set column width (the cells are nowrap by default). */
+.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .cellSub {
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
