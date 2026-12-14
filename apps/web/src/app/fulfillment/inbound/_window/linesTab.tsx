@@ -91,7 +91,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHe
         <div className={s.grow}><UnitsBar units={units} /></div>
         {!narrow && (
           <div className={s.unitsTools}>
-            {receivable && <ReceiveLink href={receiveHref} held={fillHeld} title="Opens Receive for this shipment, every open line pre-filled">Fill all expected</ReceiveLink>}
+            {receivable && <ReceiveLink href={receiveHref} held={fillHeld} title="Opens Receive for this shipment: Fill all expected is in its header, after one confirm">Fill all expected</ReceiveLink>}
             <Button size="sm" variant="quiet" onClick={onPrint}><Printer size={14} aria-hidden /> Print receiving sheet</Button>
           </div>
         )}
@@ -157,7 +157,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHe
   )
 }
 
-function Product({ line }: { line: WindowLine }) {
+export function Product({ line }: { line: WindowLine }) {
   return (
     <span className="nds-cell-identity">
       <Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} />
@@ -200,7 +200,7 @@ function NextCell({ line, receivable, receiveHeld, receiveHref, qcHref, touch = 
   }
   if (next.kind === 'receive') {
     return (
-      <ReceiveLink href={receiveHref} held={receiveHeld} touch={touch} variant={touch ? 'secondary' : 'quiet'} label={`Receive ${next.n} of ${line.sku}`}
+      <ReceiveLink href={`${receiveHref}&line=${encodeURIComponent(line.id)}`} held={receiveHeld} touch={touch} variant={touch ? 'secondary' : 'quiet'} label={`Receive ${next.n} of ${line.sku}`}
         title={`Opens Receive for this shipment: ${next.n} of ${line.sku} not here yet`}>
         Receive {next.n}
       </ReceiveLink>

@@ -39,9 +39,6 @@
 .link { color: var(--nds-text-link); }
 
 /* ── The "why" of available (local EquationStrip; DS part requested) ── */
-.equation { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nds-space-4) var(--nds-space-6); font-variant-numeric: tabular-nums; }
-.equation b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
-.eqNote { color: var(--nds-warning-text); }
 
 .note { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); margin: 0; }
 .row { display: flex; align-items: center; gap: var(--nds-space-8); flex-wrap: wrap; }

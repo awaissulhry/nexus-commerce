@@ -48,7 +48,7 @@ import {
   useInvalidationChannel,
 } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
-import { deskReceiveLine, scanReceiveLine } from './receive-line'
+import { deskReceiveLine, scanReceiveLine } from './_receive/receive-line'
 
 type InboundType = 'FBA' | 'SUPPLIER' | 'MANUFACTURING' | 'TRANSFER'
 type InboundStatus =

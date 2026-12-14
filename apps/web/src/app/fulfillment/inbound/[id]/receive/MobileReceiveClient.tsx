@@ -28,7 +28,7 @@ import {
 import { getBackendUrl } from '@/lib/backend-url'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { DateField } from '@/design-system/components/DateField'
-import { receiveLine } from '../../receive-line'
+import { receiveLine } from '../../_receive/receive-line'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/primitives.css'
 import '@/design-system/styles/components.css'

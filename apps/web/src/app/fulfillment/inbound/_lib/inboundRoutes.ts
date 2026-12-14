@@ -50,7 +50,7 @@ export const INBOUND_ROUTES: readonly InboundRoute[] = [
   },
   {
     id: 'receive', label: 'Receive', path: `${R}/receive`, group: 'work', icon: ScanLine, frame: 'page',
-    permission: READ, live: false,
+    permission: READ, live: true,
     palette: { label: 'Go to Receive (receive desk)', keywords: 'receive scan count goods in ricevi ricevimento merce' },
   },
   {
@@ -80,7 +80,7 @@ export const INBOUND_AREA: AreaDef<InboundRouteId, InboundRouteGroup, InboundCou
  * The rows whose page is the rebuilt (v2) one and draws in the Inbound frame. Each IN unit adds its row in the PR that
  * replaces the old page; until then the old page keeps its own header. IN-15 removes this list.
  */
-export const INBOUND_FRAMED: ReadonlySet<InboundRouteId> = new Set<InboundRouteId>(['arrivals'])
+export const INBOUND_FRAMED: ReadonlySet<InboundRouteId> = new Set<InboundRouteId>(['arrivals', 'receive'])
 
 const TABLE = areaTable(INBOUND_AREA)
 

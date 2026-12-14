@@ -91,3 +91,58 @@
 
 /* I12 milestones: "Arrived 9 Dec 09:31" over "56 of 60 · 5 d" */
 .milestones :global(.nds-milestone-note) { white-space: pre-line; }
+
+/* ── IN-6 ── */
+.formRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; }
+.formEnd { display: flex; justify-content: flex-end; }
+
+/* I14 Problems */
+.problemsHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.problemsSum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--nds-font-size-sm-plus); }
+.problemsTools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.problemGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.problemCard { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.problemReason { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--nds-font-size-sm-plus); }
+.problemMeta { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+.problemActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.problemActionsTouch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.qtyRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.qtyInputSm { max-width: 120px; }
+
+/* I15 Costs */
+.costsCols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.extrasGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.costRow { grid-template-columns: minmax(160px, 2fr) 48px 84px 112px 84px; }
+
+/* I16 Files */
+.filesCols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fileRow { grid-template-columns: 112px minmax(0, 2fr) minmax(0, 1.3fr) 32px; }
+.fileLink { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-link); font-weight: 600; overflow-wrap: anywhere; }
+.dropHeld {
+  display: flex; gap: 6px; justify-content: center; align-items: baseline; text-align: center;
+  padding: 16px; border: 1px dashed var(--nds-border-subtle); border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm);
+}
+
+/* I17 History */
+.history { list-style: none; margin: 0; padding: 0; }
+.historyRow {
+  display: grid; grid-template-columns: 112px 20px minmax(0, 1fr); gap: 12px; align-items: start;
+  padding: 10px 0; border-bottom: 1px solid var(--nds-grid-row-rule); font-size: var(--nds-font-size-sm-plus);
+}
+.historyRow:last-child { border-bottom: 0; }
+.historyWhen { color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+.historyIcon { margin-top: 2px; color: var(--nds-text-2); }
+.historyTitle { display: block; }
+
+/* I18 Old FBA */
+.fbaRow { grid-template-columns: minmax(0, 2fr) 96px 160px 96px; }
+
+@media (max-width: 760px) {
+  .formRow, .extrasGrid { grid-template-columns: minmax(0, 1fr); }
+  .problemActionsTouch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .historyRow { grid-template-columns: 84px 16px minmax(0, 1fr); gap: 8px; }
+  .costRow { grid-template-columns: minmax(0, 1fr) 36px 72px 96px; }
+  .fbaRow { grid-template-columns: minmax(0, 1fr) 48px 72px; }
+}
+.tabFlag { color: var(--nds-warning-text); }
