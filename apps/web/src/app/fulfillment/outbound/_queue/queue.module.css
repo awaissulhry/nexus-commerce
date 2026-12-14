@@ -61,12 +61,7 @@
   font-size: var(--nds-font-size-base);
 }
 
-/* The phone search: a 44 px touch target (lead RULING R9; the DS field's own tiers stop at 34). */
-.touchField {
-  min-height: 44px;
-}
-
-/* The card's first line: the urgency tag, then when it ships (board: "Overdue  21h late"). */
+/* The card's first line: the urgency tag, then when it ships (board: "Overdue  Late 21 h"). */
 .cardWhen {
   display: inline-flex;
   flex-wrap: wrap;
@@ -77,10 +72,8 @@
 /* The order number on its own line, the board's 600 link. */
 .cardOrder {
   font-weight: var(--nds-font-weight-semibold);
-  /* A 44 px tap target (lead RULING R9): its own row, the number centred in it. */
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
+  /* The 44 px tap target (R9) is the DS card link's own hit box (GridCardList touch), so no empty band under the number
+     (board O02ShipQueuePhone, fix batch V). */
 }
 
 /*

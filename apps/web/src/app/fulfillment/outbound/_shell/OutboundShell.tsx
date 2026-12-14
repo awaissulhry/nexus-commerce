@@ -89,6 +89,7 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
     <WorkspaceSubheader
       chrome={chrome}
       navigationLabel="Outbound navigation"
+      rowSize="roomy"
       title={OUTBOUND_TITLE}
       subtitle={OUTBOUND_SUBTITLE}
       groups={buildOutboundNavigation(address, status === 'authed' ? has : undefined, pipeline.counts)}
@@ -108,7 +109,7 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
   return (
     <FrameContext.Provider value={setFrame}>
       <PipelineContext.Provider value={pipeline.pipeline}>
-        <AreaFrame ref={root} kind={frame?.kind ?? outboundFrame(path)} subheader={subheader} phoneTouch>
+        <AreaFrame ref={root} kind={frame?.kind ?? outboundFrame(path)} subheader={subheader} phoneTouch inset="tight">
           {children}
           <OrderModalHost />
         </AreaFrame>

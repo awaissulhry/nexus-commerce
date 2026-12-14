@@ -63,6 +63,8 @@ export type FilterDimension =
        * searching at any size, because the operator is looking for a name, not scanning a menu.
        */
       searchable?: boolean
+      /** The list's first row, which ticks every option (default "Select all"): "All channels". */
+      allLabel?: string
       /** Span two columns of the 6-col grid. */
       wide?: boolean
       /** HELD: why nothing can be picked now (the list is read, or has nothing). Null / undefined = it opens. */
@@ -207,8 +209,8 @@ export function filtersOn(dimensions: readonly FilterDimension[]): number {
             : d.value)).length
 }
 
-/** The phone trigger of an inline bar: "Filters", or "Filters (2)" while two fields filter. PURE. */
-export const filtersButtonWords = (on: number): string => (on > 0 ? `Filters (${on})` : 'Filters')
+/** The phone trigger of a bar: "Filters (0)", "Filters (2)" while two fields filter (R-V10: the count always shows). PURE. */
+export const filtersButtonWords = (on: number): string => `Filters (${on})`
 
 /** A multiselect filter's trigger once something is picked: "1 selected", "3 selected" — never "All". */
 export const pickedWords = (value: readonly string[]): string => `${value.length} selected`
@@ -276,6 +278,7 @@ function DimensionControl<T extends FilterDimension>({ d, labelId }: { d: T; lab
           searchable={d.searchable}
           labelledBy={labelId}
           heldReason={d.heldReason}
+          labels={d.allLabel ? { selectAll: d.allLabel } : undefined}
         />
       )
     case 'select':
@@ -345,6 +348,42 @@ function DimensionField({ d }: { d: FilterDimension }) {
   )
 }
 
+/** At most this many values draw as chips in the phone sheet; a longer list keeps its picker. */
+const SHEET_CHIPS_MAX = 12
+
+type ChoiceDimension = Extract<FilterDimension, { kind: 'multiselect' | 'listbox' }>
+
+/** A field the phone sheet draws as pressable chips (board V02 phone): a short multiselect or listbox. PURE. */
+export function sheetUsesChips(d: FilterDimension): d is ChoiceDimension {
+  return (d.kind === 'multiselect' || d.kind === 'listbox') && d.options.length > 0 && d.options.length <= SHEET_CHIPS_MAX
+}
+
+/**
+ * The phone sheet's pick as chips (board V02 phone: "each value a pressable chip under Channel / Market / Due"): every
+ * value a 44 px toggle (`aria-pressed`) with its count. A multiselect toggles a value in or out; a listbox picks one.
+ */
+function SheetChipsField({ d }: { d: ChoiceDimension }) {
+  const labelId = useId()
+  const on = (v: string) => (d.kind === 'multiselect' ? d.value.includes(v) : d.value === v)
+  const press = (v: string) => {
+    if (d.kind === 'multiselect') d.onChange(on(v) ? d.value.filter((x) => x !== v) : [...d.value, v])
+    else d.onChange(v)
+  }
+  const held = d.kind === 'multiselect' ? d.heldReason ?? null : null
+  return (
+    <FilterField label={d.label} wide={d.wide} labelId={labelId}>
+      <div className="nds-fbar-sheet-chips" role="group" aria-labelledby={labelId}>
+        {d.options.map((o) => (
+          <Button key={o.value} size="sm" touch active={on(o.value)} aria-pressed={on(o.value)} heldReason={held} onClick={() => press(o.value)}>
+            {o.label}
+            {o.count != null && <span className="nds-ms-count">{o.count}</span>}
+          </Button>
+        ))}
+      </div>
+    </FilterField>
+  )
+}
+
 /** The clear button's refusal at 0 active (a held control says why). */
 const NOTHING_TO_CLEAR = 'No filter is on'
 
@@ -392,15 +431,15 @@ function ChipsFilterBar({ dimensions, sort, onClear, activeCount }: FilterBarPro
       <FilterChipsRow dimensions={dimensions} sort={sort} onClear={onClear} activeCount={activeCount}
         renderControl={(d, labelId) => <DimensionControl d={d} labelId={labelId} />} />
       <span className="nds-fbar-chips-phone">
-        <Button size="sm" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}>
+        <Button size="sm" touch onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}>
           <ListFilter size={14} aria-hidden /> {filtersButtonWords(on)}
         </Button>
       </span>
       <Modal open={sheet} onClose={() => setSheet(false)} title="Filters" size="detail"
         footer={<>{onClear && <Button className="nds-fbar-clear" onClick={onClear} heldReason={held}>Clear</Button>}<span className="grow" /><Button variant="primary" onClick={() => setSheet(false)}>Done</Button></>}>
         <div className="nds-fbar-sheet-fields">
-          {dimensions.map((d) => <DimensionField key={d.key} d={d} />)}
-          {sortField && <DimensionField d={sortField} />}
+          {dimensions.map((d) => (sheetUsesChips(d) ? <SheetChipsField key={d.key} d={d} /> : <DimensionField key={d.key} d={d} />))}
+          {sortField && (sheetUsesChips(sortField) ? <SheetChipsField d={sortField} /> : <DimensionField d={sortField} />)}
         </div>
       </Modal>
     </>

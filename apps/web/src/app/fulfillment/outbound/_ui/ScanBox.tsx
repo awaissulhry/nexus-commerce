@@ -21,8 +21,10 @@ import s from './scanBox.module.css'
 
 export const SCAN_READ_FAILED = 'Matches could not be read. Type again to try again.'
 
-export function ScanBox({ scope }: { scope: ScanScope }) {
+export function ScanBox({ scope, touch, autoFocus }: { scope: ScanScope; touch?: boolean; autoFocus?: boolean }) {
   const router = useRouter()
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (autoFocus) box.current?.focus() }, [autoFocus])
   const [value, setValue] = useState('')
   const [answer, setAnswer] = useState<ScanAnswer | null>(null)
   const scopeRef = useRef(scope)
@@ -51,6 +53,8 @@ export function ScanBox({ scope }: { scope: ScanScope }) {
 
   return (
     <SuggestField
+      ref={box}
+      touch={touch}
       className={s.scan}
       value={value}
       onChange={change}

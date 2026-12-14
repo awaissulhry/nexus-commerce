@@ -124,7 +124,7 @@ describe('outbound routes — titles and Cmd+K', () => {
     const live = OUTBOUND_ROUTES.filter(r => r.live && r.palette)
     // One per live row, plus the views of FBA the automation's words open (its menu row is gone, P2 §A1).
     expect(commands.map(c => c.href)).toEqual(live.flatMap(r => [r.path, ...(r.morePalette ?? []).map(m => `${r.path}?${new URLSearchParams(m.query)}`)]))
-    expect(commands.filter(c => c.href.includes('/fba?view=')).map(c => c.href)).toEqual([`${O}/fba?view=proposals`, `${O}/fba?view=rules`])
+    expect(commands.filter(c => c.href.includes('/fba?view=')).map(c => c.href)).toEqual([`${O}/fba?view=proposals`, `${O}/fba?view=rules`, `${O}/fba?view=skus`, `${O}/fba?view=runs`])
     expect(commands.find(c => c.href === O)?.chord).toBe('g f')
     expect(commands.find(c => c.href === `${O}/pick-list`)?.chord).toBe('g k')
     expect(commands.some(c => c.href.endsWith('/end-of-day'))).toBe(true)

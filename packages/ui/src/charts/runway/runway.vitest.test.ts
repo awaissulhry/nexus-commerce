@@ -52,6 +52,9 @@ describe('runway model', () => {
     expect(v.bands.map((b) => [b.from, b.to])).toEqual([[0, 14], [14, 28], [28, 51], [51, 65]])
     expect(runwayView({ speed: 1, onHand: 10, targetDays: 51 }).bands).toEqual([])
     expect(v.ticks.map((k) => [k.day, k.kind])).toEqual([[0, 'start'], [16, 'minor'], [51, 'target'], [65, 'end']])
+    // A phone leaves out the target tick that would run into the end ("Day 51Day 65", fix batch V).
+    expect(v.ticks.find((k) => k.kind === 'target')?.crowded).toBe(true)
+    expect(v.ticks.filter((k) => k.crowded)).toHaveLength(1)
   })
   it('no sales = empty', () => {
     expect(runwayView({ speed: 0, onHand: 10, targetDays: 51 }).empty).toBe(true)
@@ -118,5 +121,15 @@ describe('RunwayChart', () => {
     const css = readFileSync(new URL('./runway.css', import.meta.url), 'utf8')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
     expect(css).toContain('vector-effect: non-scaling-stroke;')
+  })
+})
+
+describe('phone fixes (fix batch V)', () => {
+  it('the "Now" words right of their line get the room up to the plot end and wrap there', () => {
+    const html = render(h(RunwayChart, { label: 'Runway', speed: 3.9, onHand: 195, targetDays: 51, horizon: 90 }))
+    expect(html).toMatch(/data-line="now" style="[^"]*--room:calc\(100% - [\d.]+% - 8px\)/)
+    const css = readFileSync(new URL('./runway.css', import.meta.url), 'utf8')
+    expect(css).toContain(".nds-runway-tag[style*='--room']")
+    expect(css).toContain('.nds-runway-tick.is-crowded')
   })
 })

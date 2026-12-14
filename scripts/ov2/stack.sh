@@ -7,6 +7,9 @@
 #   stack.sh db [--scenario picking]    create + bootstrap both databases, smoke owner, Outbound seed (first time / after reset)
 #   stack.sh reseed [--scenario …]      the Outbound seed + the FBA seed (seed-fba.mts) again (no restart): before every board comparison
 #                                       (waits while another worktree's `stack.sh e2e` runs; see E2E LOCK below)
+#                                       --scenario picking: PL-0912 open (the pick/pack specs) · --scenario review: base + the
+#                                       pick floor, Trash, shipping rules, routing log, FBA hold/options/Amazon-cancel plans and
+#                                       3 PENDING cards (the Owner's review server and audits; the e2e specs reseed base themselves)
 #   stack.sh e2e <playwright args…>     `npx playwright test <args>` from this tree's apps/web, holding the E2E LOCK
 #                                       e.g. OUTBOUND_BASE_URL=http://localhost:3201 stack.sh e2e -c smoke/outbound.config.ts smoke/outbound/pick.spec.ts
 #   stack.sh api-start | api-stop       the API on :8095 from $OV2_API_TREE (default: the integration worktree)
@@ -62,7 +65,7 @@ cmd_up() {
 seed() {
   ( cd $SEED_TREE && $CLEAN_ENV npx tsx scripts/ov2/seed-outbound.mts --url $ADMIN --fixtures $FIXTURES \
       --enc-key-file $S/enc.key --out $S/ov2-seed.json $(scenario_args "$@") \
-    && $CLEAN_ENV npx tsx scripts/ov2/seed-fba.mts --url $ADMIN --out $S/ov2-seed.json )
+    && $CLEAN_ENV npx tsx scripts/ov2/seed-fba.mts --url $ADMIN --out $S/ov2-seed.json $(scenario_args "$@") )
 }
 
 cmd_db() {
@@ -124,6 +127,8 @@ refuse_env_files() {
   (( ${#found} == 0 )) || die "refusing to start: .env file(s) in the tree: ${found[*]} (move them out first)"
 }
 
+# NEXUS_ENABLE_FBA_AUTOMATION_CRON=1 only lets the FBA automation's level read Propose (as the boards draw it): its cron is
+# registered by runtime/scheduler.ts alone, which this stack never starts, and a run never calls Amazon.
 cmd_api_start() {
   refuse_env_files $WT api
   [[ -z "$(api_pid)" ]] || die "something already listens on :$API_PORT (stack.sh api-stop first)"
@@ -134,6 +139,7 @@ cmd_api_start() {
       DATABASE_URL=$app_db DIRECT_DATABASE_URL=$app_db REDIS_URL=redis://127.0.0.1:6450 \
       NEXUS_WORKSPACES_ENABLED=1 NEXUS_RBAC_MODE=enforce NEXUS_AMAZON_ENV_TOKEN=off \
       NEXUS_ENABLE_SENDCLOUD_REAL=false NEXUS_CREDENTIAL_ENC_KEY=$(cat $S/enc.key) \
+      NEXUS_ENABLE_FBA_AUTOMATION_CRON=1 \
       nohup node --import tsx src/index.ts > $S/api.log 2>&1 & )
   for i in {1..90}; do curl -sf http://127.0.0.1:$API_PORT/api/health/ready >/dev/null 2>&1 && break; sleep 1; done
   curl -sf http://127.0.0.1:$API_PORT/api/health/ready >/dev/null || die "API did not become ready (see $S/api.log)"

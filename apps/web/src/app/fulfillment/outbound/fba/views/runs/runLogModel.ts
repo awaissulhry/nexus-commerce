@@ -13,6 +13,7 @@ import type { DayBarsDay, DayBarsKey } from '@/design-system/charts/day-bars'
 import type { RunwayBand } from '@/design-system/charts/runway'
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
 import type { Tone } from '@/design-system/primitives'
+import { fbaLevelTone, fbaLevelWords } from '../fbaLevel'
 
 /* ── reads ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -289,12 +290,8 @@ export const batchOf = (batches: readonly RunBatch[], runId: string | null): Run
 
 /* ── a run's rule lines ──────────────────────────────────────────────────────────────────────── */
 
-export const LEVEL_WORDS: Record<string, { words: string; tone: Tone }> = {
-  PROPOSE: { words: 'Propose', tone: 'success' },
-  OBSERVE: { words: 'Observe', tone: 'info' },
-  OFF: { words: 'Off', tone: 'neutral' },
-}
-export const levelOf = (level: string) => LEVEL_WORDS[level] ?? { words: level, tone: 'neutral' as Tone }
+/** A run's level: the FBA views' one word and tone (`../fbaLevel.ts`; Off = warning, the Outbound tone map). */
+export const levelOf = (level: string): { words: string; tone: Tone } => ({ words: fbaLevelWords(level), tone: fbaLevelTone(level) })
 
 /** One rule's line inside an open run, in the board's words. */
 export function ruleLineWords(run: RunRow): string {
@@ -632,6 +629,8 @@ export const RUNS_COPY = {
   emptyTitle: 'No runs in the last 90 days',
   emptyText: 'A rule runs once a day at the set time when it is on (Observe or Propose). Run now runs one rule, watch only.',
   loading: 'Reading the run log…',
+  readThing: 'the run log',
+  unreadHeld: 'The run log could not be read: read it again first.',
   linesLoading: 'Reading the run’s SKU lines…',
   skuWindow: 'SKU window',
   waterfall: 'Waterfall',

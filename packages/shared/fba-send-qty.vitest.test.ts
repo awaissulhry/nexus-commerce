@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   FBA_SEND_DEFAULTS,
+  fbaOverridesOf,
+  fbaRuleSettings,
+  fbaTargetDays,
   fbaBand,
   fbaCover,
   fbaInTransit,
@@ -180,5 +183,28 @@ describe('settings and bands', () => {
     expect(fbaBand(9, S)).toBe('HIGH')
     expect(fbaBand(16, S)).toBe('REORDER')
     expect(fbaBand(17, S)).toBe('OK')
+  })
+})
+
+describe('fbaRuleSettings — one source of a rule’s target days', () => {
+  const business = { daysToAmazon: 9, safetyDays: 7, targetCoverDays: 35, keepBackDays: 14, rounding: 'UP', packMode: 'CASE_AND_LOOSE' }
+  it('lays the rule’s own numbers over the business’s', () => {
+    const s = fbaRuleSettings(business, { targetCoverDays: 70, packMode: 'CASE_ONLY', rounding: 'NEAREST' })
+    expect(s).toEqual({ ...business, targetCoverDays: 70, packMode: 'CASE_ONLY', rounding: 'NEAREST' })
+    expect(fbaTargetDays(s)).toBe(86)
+    expect(fbaTargetDays(fbaRuleSettings(business, null))).toBe(51)
+  })
+  it('drops invalid or unknown override keys', () => {
+    expect(fbaOverridesOf({ targetCoverDays: -1, safetyDays: 3.5, daysToAmazon: 400, keepBackDays: 10, packMode: 'BOX', rounding: 'DOWN', other: 1 }))
+      .toEqual({ keepBackDays: 10, rounding: 'DOWN' })
+    expect(fbaOverridesOf('nope')).toEqual({})
+  })
+  it('the calculator’s need uses the same target days', () => {
+    const s = fbaRuleSettings(business, { targetCoverDays: 70 })
+    const r = fbaSendQty({
+      fbaAvailable: 100, amazonInTransit: 0, amazonInTransitStale: false, markedShipped: 0, inOpenPlans: 0, inDrafts: 0, speed: 2,
+      ownChannelsPerDay: 0, fromAvailable: 1000, inOpenDraftsFromHere: 0, freeSealed: [], soldFbaAndFbm: false, settings: s,
+    })
+    expect(r.need).toBe(2 * fbaTargetDays(s) - 100)
   })
 })

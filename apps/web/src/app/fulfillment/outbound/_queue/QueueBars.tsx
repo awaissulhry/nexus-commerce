@@ -28,9 +28,11 @@ export interface QueueBarsProps {
   onUrgency: (u: Urgency | null) => void
   today: TodayRead
   phone?: boolean
+  /** A search or filter is on: an empty bar says nothing matches, not "0 ready". */
+  filtered?: boolean
 }
 
-export function QueueBars({ tab, answer, failed, urgency, onUrgency, today, phone = false }: QueueBarsProps) {
+export function QueueBars({ tab, answer, failed, urgency, onUrgency, today, phone = false, filtered = false }: QueueBarsProps) {
   const sum = dueSummary(answer, tab)
   const dueStatus = sum ? 'ready' : failed ? 'failed' : 'loading'
   return (
@@ -38,7 +40,7 @@ export function QueueBars({ tab, answer, failed, urgency, onUrgency, today, phon
       <StageBar
         label="Due"
         title="Due"
-        summary={sum ? (
+        summary={sum && filtered && sum.total === 0 ? 'No orders match' : sum ? (
           <><b>{sum.total}</b> {sum.noun}{sum.late > 0 && <> · <span className="is-late">{sum.late} late</span></>}</>
         ) : dueStatus === 'failed' ? '—' : '…'}
         segments={dueSegments(answer)}
@@ -46,7 +48,7 @@ export function QueueBars({ tab, answer, failed, urgency, onUrgency, today, phon
         noun="orders"
         selected={urgency}
         onSelect={(id) => onUrgency(id as Urgency | null)}
-        labels={{ empty: dueEmptyWords(tab) }}
+        labels={{ empty: dueEmptyWords(tab, filtered) }}
         phone={phone ? 'scroll' : undefined}
       />
       <TodayBar today={today} phone={phone} />

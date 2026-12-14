@@ -3,7 +3,7 @@
 /**
  * FBA home › SKUs view — the SKU list (board F03FbaSkuSettings, spec P2 §B3): one row per FBA SKU, the live maths.
  *
- *   1440   GridCard: "N FBA SKUs · live numbers" · Search a SKU · Market · Rule · Decision · Export CSV
+ *   1440   GridCard: "N FBA SKUs · live numbers" · Search a SKU · the Market / Rule / Decision chips · Export CSV
  *          SKU · Market · Band · Cover · Runway (the row runway) · Need · Ours · Amazon says · Rule · Last run · Flag
  *          footer "n of N SKUs · sorted by rule, then band" + the key hint
  *   390    cards: the SKU, its band pill, cover and Ours (the runway only in the window)
@@ -37,7 +37,7 @@ const SkuCell = memo(function SkuCell({ data }: Cell) {
 
 const BandCell = memo(function BandCell({ data }: Cell) {
   if (!data) return null
-  return data.band ? <Pill tone={data.bandTone} dot size="sm">{data.bandText}</Pill> : <span className={s.muted}>—</span>
+  return data.band ? <Pill tone={data.bandTone} dot size="sm">{data.bandText}</Pill> : <span className={s.muted}>{data.bandText}</span>
 })
 
 const RunwayCell = memo(function RunwayCell({ data }: Cell) {
@@ -176,9 +176,9 @@ export function SkusGrid({ phone, rows, state, count, foot, search, filters, too
         columns={CARD_COLUMNS}
         hrefOf={hrefOf}
         search={search}
-        tools={<span className={s.phoneTools}>{filters}</span>}
+        tools={filters}
         fields={{
-          band: { role: 'aside', draw: (r) => (r.band ? <Pill tone={r.bandTone} dot size="sm">{r.bandText}</Pill> : <span className={s.muted}>No band</span>) },
+          band: { role: 'aside', draw: (r) => (r.band ? <Pill tone={r.bandTone} dot size="sm">{r.bandText}</Pill> : <span className={s.muted}>{r.bandText}</span>) },
           numbers: { role: 'subtitle', draw: (r) => `Cover ${r.cover} · Ours ${r.ours}${r.pack ? ` (${r.pack})` : ''}` },
         }}
         count={rows ? count : undefined}

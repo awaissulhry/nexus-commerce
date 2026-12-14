@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { FilterBar, filterSummary, filtersOn, type FilterDimension } from './FilterBar'
+import { FilterBar, filterSummary, filtersOn, sheetUsesChips, type FilterDimension } from './FilterBar'
 import { chipDay, chipKey, chipPopup, chipWindow, chipWords, clearDimension, moveOption, sortChipWords } from './filterChipsModel'
 
 /** Outbound visual pass (P1 N3, board V02FilterChips) — FilterBar `layout="chips"`. */
@@ -74,7 +74,7 @@ describe('FilterBar layout="chips" markup', () => {
     expect(html).toContain('<span class="nds-fbar-chips" role="group" aria-label="Filters"><span class="nds-fbar-chip"><button type="button" class="nds-fchip" aria-pressed="true" aria-haspopup="listbox" aria-expanded="false" aria-label="Channel: Amazon, eBay. Backspace clears it"><span class="t">Channel: <span class="v">Amazon, eBay</span></span><svg')
     expect(html).toContain('aria-label="Sort: Ship by, soonest first"><span class="t">Sort: <span class="v">Ship by ↑</span></span>')
     expect(html).toContain('class="nds-btn link sm nds-fbar-clear"')
-    expect(html).toContain('<span class="nds-fbar-chips-phone"><button type="button" class="nds-btn sm" aria-haspopup="dialog" aria-expanded="false">')
+    expect(html).toContain('<span class="nds-fbar-chips-phone"><button type="button" class="nds-btn sm touch" aria-haspopup="dialog" aria-expanded="false">')
     expect(html).toContain('Filters (1)')
   })
   it('at rest: the chip shows its name only and Clear is held with its reason', () => {
@@ -85,5 +85,17 @@ describe('FilterBar layout="chips" markup', () => {
   it('the stylesheet hides the chips and shows the button at ≤ 760 px', () => {
     const css = readFileSync(new URL('../styles/patterns.css', import.meta.url), 'utf8')
     expect(css).toMatch(/@media \(max-width: 760px\) \{\s*\.nds-fbar-chips \{\s*display: none;\s*\}\s*\.nds-fbar-chips-phone \{\s*display: inline-flex;/)
+  })
+})
+
+describe('the phone sheet draws short picks as chips (board V02 phone)', () => {
+  it('a short multiselect or listbox: chips; a long list, a select or a date: its picker', () => {
+    expect(sheetUsesChips(channel([]))).toBe(true)
+    expect(sheetUsesChips({ key: 's', label: 'Sort', kind: 'listbox', value: 'a', onChange: () => {}, options: [{ value: 'a', label: 'A' }] })).toBe(true)
+    const many = Array.from({ length: 13 }, (_, i) => ({ value: String(i), label: String(i) }))
+    const multi = (options: { value: string; label: string }[]): FilterDimension => ({ key: 'c', label: 'Channel', kind: 'multiselect', value: [], onChange: () => {}, options })
+    expect(sheetUsesChips(multi(many))).toBe(false)
+    expect(sheetUsesChips(multi([]))).toBe(false)
+    expect(sheetUsesChips({ key: 'd', label: 'Day', kind: 'date', value: '', onChange: () => {} })).toBe(false)
   })
 })

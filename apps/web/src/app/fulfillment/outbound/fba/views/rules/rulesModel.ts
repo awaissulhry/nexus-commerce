@@ -5,6 +5,7 @@
  * opens (`?rule=new|settings|<id>`), and the Safety card's words from the settings. Framework-free (Node tests).
  */
 import { readRules, type Rule } from './ruleEditorModel'
+import { serverSwitchWords } from '../fbaLevel'
 import { LEVEL_WORDS, isLevel, type FbaSettings, type Level } from './settingsModel'
 
 export const AUTOMATION_ROUTE = '/api/fba/inbound/automation'
@@ -103,7 +104,8 @@ export const serverRunOn = (a: Pick<AutomationRead, 'ceiling'>) => a.ceiling !==
 /** The level in force is lower than the business's choice: say why (server switch or kill switch). */
 export function cappedWords(a: AutomationRead): string | null {
   if (a.kill) return 'The kill switch is on: no run, and Run now is held, until the Owner starts the automation again.'
-  if (a.level !== a.chosen) return `Chosen: ${LEVEL_WORDS[a.chosen]}. In force: ${LEVEL_WORDS[a.level]}${a.ceilingReason ? ` — ${a.ceilingReason}` : ' (the server switch)'}`
+  // R-V4: the server switch in plain words, never the env variable the API's reason names.
+  if (a.level !== a.chosen) return `Chosen: ${LEVEL_WORDS[a.chosen]}. In force: ${LEVEL_WORDS[a.level]} — ${serverSwitchWords(a.ceiling) ?? 'the server switch holds it lower'}.`
   return null
 }
 

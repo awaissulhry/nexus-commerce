@@ -111,6 +111,8 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
     morePalette: [
       { id: 'fbaProposals', label: 'Go to FBA automation (proposals)', query: { view: 'proposals' }, keywords: 'fba automation proposals rules drafts restock automazione' },
       { id: 'fbaRules', label: 'Go to FBA rules and settings', query: { view: 'rules' }, keywords: 'fba automation rules settings level kill switch regole' },
+      { id: 'fbaSkus', label: 'Go to FBA SKUs (cover, need, the SKU window)', query: { view: 'skus' }, keywords: 'fba skus sku cover need calculator band runway copertura' },
+      { id: 'fbaRuns', label: 'Go to the FBA run log', query: { view: 'runs' }, keywords: 'fba run log runs daily run history automation registro' },
     ],
   },
   {

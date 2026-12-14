@@ -58,3 +58,18 @@ describe('Waterfall', () => {
     expect(html).toContain('Steps add up to €10.00; the order says €12.00')
   })
 })
+
+describe('a bar\'s own tone (fix batch V, boards F01 / F04)', () => {
+  it('info and good override the tone the sign gives; the others keep theirs', () => {
+    const view = waterfallView([
+      { id: 'speed', kind: 'start', amount: 198, tone: 'info' },
+      { id: 'amazon', kind: 'step', amount: -120 },
+      { id: 'need', kind: 'total', amount: 78 },
+      { id: 'ours', kind: 'total', amount: 78, tone: 'good' },
+    ])
+    expect(view.bars.map((b) => b.tone)).toEqual(['info', 'down-bad', 'total', 'good'])
+    const html = render(h(Waterfall, { label: 'Why', format: eur, steps: [{ id: 'a', kind: 'start', label: 'Speed', amount: 5, tone: 'info' }, { id: 'b', kind: 'total', label: 'Ours', amount: 5, tone: 'good' }] }))
+    expect(html).toContain('tone-info')
+    expect(html).toContain('tone-good')
+  })
+})
