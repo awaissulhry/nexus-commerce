@@ -17,13 +17,22 @@
  *   again to clear), `active` says which day is picked; the others step back. Still one Tab stop.
  * - **Touch** (R-V5): a bar may be 3 px wide, so the whole track is the hit area: a finger on it names the day under
  *   it, sliding moves along the days, and lifting picks that day (with `onPick`). The line says "Tap …" on a touch screen.
+ * - **Today marker** (ISR v2, boards R05 forecast / S15): `marker={{ at, label, forecastLabel? }}` draws a thin dashed line
+ *   in the track BEFORE the day whose `id` is `at` — that day and every later day are the forecast. The marker's word
+ *   ("Today") sits left of the line, the optional `forecastLabel` ("Forecast") right of it; the forecast bars are drawn
+ *   as a light outline, so actual vs forecast is never colour alone (the words on the marker say it). Each day's own
+ *   `label` is still its accessible name, so the host says "forecast" in a forecast day's words. The marker is not a Tab
+ *   stop: ← → walk straight across it. An `at` that names no day draws no marker and no forecast.
+ * - **Signed** (ISR v2, board R12 cash flow): `signed` draws a zero baseline; days above zero grow up from it, days below
+ *   grow down in the danger tone, on one scale (the baseline sits between the highest and the lowest day in proportion).
+ *   Plain bars only: with `signed`, `keys` / `parts` are ignored. Without `signed` a value below 0 still counts as 0.
  * Its own entry point (`charts/day-bars`). Words: `labels`; each day brings its own `label`.
  */
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 
 import { mergeLabels } from '../../lib/labels'
 import { DAY_BARS_LABELS, type DayBarsLabels } from './DayBarsLabels'
-import { dayAt, dayBarsParts, dayBarsView, moveDay, pickNext, tabStop, type DayBarsKey } from './dayBarsModel'
+import { dayAt, dayBarsParts, dayBarsSignedView, dayBarsView, forecastStart, moveDay, pickNext, tabStop, type DayBarsKey } from './dayBarsModel'
 import './day-bars.css'
 
 export interface DayBarsDay {
@@ -54,11 +63,26 @@ export interface DayBarsProps {
   onPick?: (id: string | null) => void
   /** The picked day's `id` (with `onPick`); the other days step back. */
   active?: string | null
+  /** A "today" divider: drawn BEFORE the day `at`; that day and the later ones are the forecast (light outline bars). */
+  marker?: DayBarsMarker
+  /** Bars below zero grow down from a zero baseline in the danger tone. Plain bars only (`keys` are ignored). */
+  signed?: boolean
 }
 
-export function DayBars({ label, days, start, end, height, labels, className, keys, onPick, active }: DayBarsProps) {
+export interface DayBarsMarker {
+  /** The `id` of the first forecast day; the divider stands just before it. No such day: no marker, no forecast. */
+  at: string
+  /** The marker's word, left of the line: "Today". */
+  label: string
+  /** Optional word right of the line for the days after it: "Forecast". */
+  forecastLabel?: string
+}
+
+export function DayBars({ label, days, start, end, height, labels, className, keys, onPick, active, marker, signed }: DayBarsProps) {
   const words = mergeLabels(DAY_BARS_LABELS, labels)
   const view = dayBarsView(days)
+  const signedView = signed ? dayBarsSignedView(days) : null
+  const split = marker ? forecastStart(days, marker.at) : -1
   const [pointed, setPointed] = useState<number | null>(null)
   // While a bar has focus its own name is read; the line under the chart is not read a second time.
   const [focused, setFocused] = useState(false)
@@ -66,7 +90,7 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
   const picked = active != null ? days.findIndex((d) => d.id === active) : -1
   const stop = tabStop(pointed, days.length, picked >= 0 ? picked : null)
   const shown = pointed != null && pointed < days.length ? days[pointed] : undefined
-  const stacked = keys != null && keys.length > 0
+  const stacked = !signed && keys != null && keys.length > 0
   const hasPick = onPick != null && picked >= 0
 
   // A touch screen gets touch words (after mount: the server cannot know).
@@ -137,7 +161,7 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
         </ul>
       )}
       <div
-        className={`nds-daybars-track${hasPick ? ' has-pick' : ''}`}
+        className={`nds-daybars-track${hasPick ? ' has-pick' : ''}${split >= 0 ? ' has-marker' : ''}${signedView ? ' is-signed' : ''}`}
         role="group"
         aria-label={label}
         onPointerDown={onTouchDown}
@@ -145,12 +169,14 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
         onPointerUp={onTouchUp}
         onPointerCancel={() => { touchDay.current = null }}
       >
+        {signedView && <span className="nds-daybars-zero" aria-hidden style={{ '--z': signedView.baseline } as CSSProperties} />}
         {view.bars.map((bar, i) => {
           const day = days[i]
+          const sb = signedView?.bars[i]
           const common = {
             ref: (el: HTMLElement | null) => { bars.current[i] = el },
-            className: `nds-daybars-bar${stacked ? ' is-stacked' : ''}${pointed === i ? ' is-on' : ''}`,
-            style: { height: `${bar.height}%` },
+            className: `nds-daybars-bar${stacked ? ' is-stacked' : ''}${split >= 0 && i >= split ? ' is-forecast' : ''}${sb ? ` is-signed${sb.negative ? ' is-negative' : ''}` : ''}${pointed === i ? ' is-on' : ''}`,
+            style: sb ? { height: `${sb.height}%`, bottom: `${sb.bottom}%` } : { height: `${bar.height}%` },
             role: onPick ? undefined : 'img',
             'aria-label': day.label,
             title: day.label,
@@ -165,7 +191,7 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
                 <span key={p.id} className={`nds-daybars-part${p.hatch ? ' pattern-1' : ''}`} data-tone={p.tone} style={{ '--v': p.value } as CSSProperties} />
               ))
             : null
-          return onPick ? (
+          const el = onPick ? (
             <button key={bar.id} type="button" aria-pressed={active === day.id} onClick={() => {
               if (ateClick.current) { ateClick.current = false; return }
               onPick(pickNext(day.id, active))
@@ -174,6 +200,17 @@ export function DayBars({ label, days, start, end, height, labels, className, ke
             </button>
           ) : (
             <span key={bar.id} {...common}>{parts}</span>
+          )
+          if (i !== split || !marker) return el
+          // The marker is a picture only (its words are on the days): not a Tab stop, the arrows walk across it.
+          return (
+            <Fragment key={bar.id}>
+              <span className="nds-daybars-marker" aria-hidden>
+                <span className="nds-daybars-marker-label">{marker.label}</span>
+                {marker.forecastLabel && <span className="nds-daybars-marker-next">{marker.forecastLabel}</span>}
+              </span>
+              {el}
+            </Fragment>
           )
         })}
       </div>

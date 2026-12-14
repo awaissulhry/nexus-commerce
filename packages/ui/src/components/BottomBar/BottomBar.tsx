@@ -76,6 +76,11 @@ export interface BottomBarProps extends SharedProps {
   /** In the page flow and at every width (a preview, a phone frame), instead of fixed to a phone's bottom edge. */
   inline?: boolean
   className?: string
+  /**
+   * ISR v2 (Stock board S00P): More opens the host's own menu (an area's drawer) instead of the More sheet. More is then
+   * always drawn and never turns into a fifth tab; it is current when the address is no tab's.
+   */
+  onMore?: () => void
 }
 
 export interface MoreSheetProps extends SharedProps {
@@ -146,14 +151,14 @@ export function MoreSheet({ open, onClose, labels, ...list }: MoreSheetProps) {
   )
 }
 
-export function BottomBar({ nav, pathname, LinkComponent, href, count, maxTabs, labels, inline = false, className }: BottomBarProps) {
+export function BottomBar({ nav, pathname, LinkComponent, href, count, maxTabs, labels, inline = false, className, onMore }: BottomBarProps) {
   const [open, setOpen] = useState(false)
   const words = { ...BOTTOM_BAR_LABELS, ...labels }
   const toHref = href ?? ((address: string) => address)
-  const layout = bottomBarLayout(nav, pathname, { maxTabs })
-  if (layout.tabs.length === 0 && layout.more.length === 0) return null
+  const layout = bottomBarLayout(nav, pathname, { maxTabs, keepMore: !!onMore })
+  if (layout.tabs.length === 0 && layout.more.length === 0 && !onMore) return null
   const moreCount = layout.more.reduce((sum, entry) => sum + countOf(entry, count), 0)
-  const moreCurrent = layout.current === 'more'
+  const moreCurrent = onMore ? layout.current === 'more' || (layout.current === null && layout.tabs.length > 0) : layout.current === 'more'
   const moreName = [words.more, moreCurrent ? words.currentInside : null, moreCount ? words.count(moreCount) : null].filter(Boolean).join(', ')
   return (
     <>
@@ -183,15 +188,15 @@ export function BottomBar({ nav, pathname, LinkComponent, href, count, maxTabs, 
               </li>
             )
           })}
-          {layout.more.length > 0 && (
+          {(layout.more.length > 0 || onMore) && (
             <li className="nds-bottombar-slot">
               <button
                 type="button"
                 className={moreCurrent ? 'nds-bottombar-tab on' : 'nds-bottombar-tab'}
                 aria-haspopup="dialog"
-                aria-expanded={open}
+                aria-expanded={onMore ? undefined : open}
                 aria-label={moreName}
-                onClick={() => setOpen(true)}
+                onClick={() => (onMore ? onMore() : setOpen(true))}
               >
                 <span className="nds-bottombar-ico">
                   <MoreHorizontal size={22} strokeWidth={1.75} aria-hidden="true" focusable="false" />
@@ -207,7 +212,7 @@ export function BottomBar({ nav, pathname, LinkComponent, href, count, maxTabs, 
           )}
         </ul>
       </nav>
-      {layout.more.length > 0 && (
+      {layout.more.length > 0 && !onMore && (
         <MoreSheet
           open={open}
           onClose={() => setOpen(false)}

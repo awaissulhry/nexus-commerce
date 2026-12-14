@@ -42,10 +42,12 @@ import prisma from '../db.js'
 import type { InboundStatus, Prisma } from '@prisma/client'
 import { afterStockMovementCommit, applyStockMovementInTx, InsufficientStockError, type StockMovementTxResult } from './stock-movement.service.js'
 import { publishInboundEvent } from './inbound-events.service.js'
+import { publishPoEvent } from './po-events.service.js'
 import { logger } from '../utils/logger.js'
 import { recordStatusChanges } from './supply/inbound-status-history.js'
 import { receiveIntoLotInTx } from './lot.service.js'
 import { assignReceivedToBinInTx } from './bin.service.js'
+import { recheckSupply } from './supply/supply-change.service.js'
 
 // ─── State machine ──────────────────────────────────────────────────
 
@@ -495,6 +497,8 @@ export async function receiveItems(args: ReceiveArgs) {
 
   // Auto-transition (RECEIVING → PARTIALLY_RECEIVED → RECEIVED → RECONCILED)
   await maybeAutoTransition(shipmentId)
+  // FBA v3 FB-4 — supply.status_changed for the shipment's SKUs (debounced; never throws).
+  recheckSupply(shipment.items.map((it) => it.productId), 'receive')
 
   // After the lines that did book (and their PO and status follow-ups), the ones that moved meanwhile are refused.
   if (conflicts.length > 0) throw new ReceiveConflictError(conflicts)
@@ -577,7 +581,8 @@ async function recordCostEstimateInTx(tx: Prisma.TransactionClient, shipmentId: 
 // ─── PO propagation (H.0a moved here so receive paths share it) ────
 
 // The PO line counts are written inside each receive line's transaction (receiveItems); this only moves the PO status.
-async function syncPoState(shipmentId: string) {
+// FB-2 — a status it moves publishes po.transitioned (as every other PO move does); nothing when nothing moved.
+export async function syncPoState(shipmentId: string) {
   const items = await prisma.inboundShipmentItem.findMany({
     where: { inboundShipmentId: shipmentId, purchaseOrderItemId: { not: null } },
     select: { purchaseOrderItemId: true },
@@ -626,6 +631,7 @@ async function syncPoState(shipmentId: string) {
       where: { id: poId },
       data: { status: next, version: { increment: 1 } },
     })
+    publishPoEvent({ type: 'po.transitioned', poId, poNumber: po.poNumber, fromStatus: po.status, toStatus: next, ts: Date.now() })
   }
 }
 

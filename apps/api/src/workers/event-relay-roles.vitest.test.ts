@@ -9,6 +9,8 @@ const doubles = vi.hoisted(() => ({
   stops: Array.from({ length: 9 }, () => vi.fn()),
   startWatchdog: vi.fn(),
   stopWatchdog: vi.fn(),
+  startSupply: vi.fn(),
+  stopSupply: vi.fn(),
 }))
 
 vi.mock('../lib/events/index.js', () => ({
@@ -28,6 +30,7 @@ vi.mock('../services/marketing-events.service.js', () => ({ startMarketingEventI
 vi.mock('../services/review-events.service.js', () => ({ startReviewEventIntake: doubles.starts[7], stopReviewEventIntake: doubles.stops[7] }))
 vi.mock('../services/ads-execution-events.service.js', () => ({ startAdsExecutionEventIntake: doubles.starts[8], stopAdsExecutionEventIntake: doubles.stops[8] }))
 vi.mock('../services/inventory-oversell-watchdog.service.js', () => ({ startOversellWatchdog: doubles.startWatchdog }))
+vi.mock('../services/supply/supply-listener.service.js', () => ({ startSupplyListener: doubles.startSupply }))
 
 import { startEventInfrastructure, stopEventInfrastructure } from './event-relay.worker.js'
 
@@ -43,6 +46,8 @@ beforeEach(async () => {
   for (const stop of doubles.stops) stop.mockResolvedValue(undefined)
   doubles.stopWatchdog.mockResolvedValue(undefined)
   doubles.startWatchdog.mockResolvedValue(doubles.stopWatchdog)
+  doubles.stopSupply.mockResolvedValue(undefined)
+  doubles.startSupply.mockResolvedValue(doubles.stopSupply)
 })
 
 afterEach(async () => {
@@ -67,6 +72,22 @@ describe('event infrastructure process roles', () => {
     expect(doubles.startRelay).toHaveBeenCalledExactlyOnceWith(doubles.broker)
     expect(doubles.startWatchdog).toHaveBeenCalledExactlyOnceWith(doubles.broker)
     for (const start of doubles.starts) expect(start).not.toHaveBeenCalled()
+  })
+
+  it('FB-5: the supply listener is a worker durable consumer: started once there, never on the API, off with NEXUS_DISABLE_SUPPLY_STATUS', async () => {
+    await startEventInfrastructure(API)
+    expect(doubles.startSupply).not.toHaveBeenCalled()
+    await stopEventInfrastructure()
+
+    await startEventInfrastructure(WORKER)
+    await startEventInfrastructure(WORKER)
+    expect(doubles.startSupply).toHaveBeenCalledExactlyOnceWith(doubles.broker)
+    await stopEventInfrastructure()
+    expect(doubles.stopSupply).toHaveBeenCalledTimes(1)
+
+    vi.stubEnv('NEXUS_DISABLE_SUPPLY_STATUS', '1')
+    await startEventInfrastructure(WORKER)
+    expect(doubles.startSupply).toHaveBeenCalledTimes(1)
   })
 
   it('stops only the resources owned by API intake and makes repeated cleanup harmless', async () => {

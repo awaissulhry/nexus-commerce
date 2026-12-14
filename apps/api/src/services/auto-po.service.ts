@@ -26,6 +26,7 @@ import { pooledProductIds } from './stock-pool/pool-demand.js'
 import { DRAFT_PO_STATUSES } from './atp.service.js'
 import { recomputeStoredRecommendations } from './replenishment/suggestions.service.js'
 import { logger } from '../utils/logger.js'
+import { publishPoEvent } from './po-events.service.js'
 import {
   attachPoToRecommendation,
 } from './replenishment-recommendation.service.js'
@@ -499,6 +500,8 @@ export async function runAutoPoSweep(args: {
         // Counter is in EUR-cents so sums across multi-currency
         // suppliers are comparable.
         counters.totalCostCentsCreated += totalCostCentsEur
+        // FB-2 — the same po.created the manual create path publishes, so the PO pages refresh.
+        publishPoEvent({ type: 'po.created', poId: po.id, poNumber: po.poNumber, ts: Date.now() })
 
         // Link recs to the PO (status → ACTED).
         for (const rec of group) {

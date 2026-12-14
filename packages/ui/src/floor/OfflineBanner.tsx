@@ -10,7 +10,13 @@
  * A polite live region: a screen reader hears the change to offline and back, not every count.
  *
  * Every word comes from the app; `lastSyncLabel` is already formatted in the person's language ("Ultimo invio 10:42").
+ *
+ * ISR v2 (board I48 "Receive phone · offline"): `description` adds the sentence under the title ("Keep counting. Saves
+ * wait on this phone and send by themselves, oldest first." or the server's own refusal sentence), and
+ * `countPlacement="below"` draws the waiting count as its own line under the words ("3 waiting") with the queue button
+ * under it, for a narrow phone column. Default `beside` keeps the floor tablet look.
  */
+import type { ReactNode } from 'react'
 import { CloudOff, CloudUpload, OctagonAlert, CircleCheck } from 'lucide-react'
 
 import { FloorButton } from './FloorButton'
@@ -41,6 +47,10 @@ export interface OfflineBannerProps {
   queueLabel?: string
   /** Keep a quiet "all sent" line once nothing waits. Default false. */
   showWhenSynced?: boolean
+  /** A sentence under the title: what keeps working, or the server's own refusal sentence (board I48). */
+  description?: ReactNode
+  /** Where the waiting count goes: beside the words (default, tablet) or on its own line under them (phone, I48). */
+  countPlacement?: 'beside' | 'below'
 }
 
 const ICON = { offline: CloudOff, refused: OctagonAlert, sending: CloudUpload, synced: CircleCheck } as const
@@ -58,12 +68,14 @@ export function OfflineBanner({
   onOpenQueue,
   queueLabel,
   showWhenSynced,
+  description,
+  countPlacement = 'beside',
 }: OfflineBannerProps) {
   const s = offlineBannerState({ online, pending, refused, showWhenSynced })
   const Icon = ICON[s.kind]
   const title = s.kind === 'offline' ? offlineLabel : s.kind === 'synced' ? (syncedLabel ?? '') : s.kind === 'refused' && refusedLabel ? refusedLabel(s.refused) : sendingLabel
   return (
-    <div className="nds-floor-offline" data-tone={s.tone} data-kind={s.kind} role="status" aria-live="polite" hidden={!s.visible}>
+    <div className="nds-floor-offline" data-tone={s.tone} data-kind={s.kind} data-count={countPlacement === 'below' ? 'below' : undefined} role="status" aria-live="polite" hidden={!s.visible}>
       {s.visible ? (
         <>
           <span className="nds-floor-icon nds-floor-offline-icon" aria-hidden>
@@ -71,6 +83,7 @@ export function OfflineBanner({
           </span>
           <span className="nds-floor-offline-text">
             <span className="nds-floor-offline-title">{title}</span>
+            {description ? <span className="nds-floor-offline-desc">{description}</span> : null}
             {lastSyncLabel ? <span className="nds-floor-offline-meta">{lastSyncLabel}</span> : null}
           </span>
           {s.pending > 0 ? (

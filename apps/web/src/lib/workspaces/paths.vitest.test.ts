@@ -21,6 +21,9 @@ it('switches sections without carrying another business’s record ID or account
   expect(paths.workspaceSwitchPath('/w/business_a/bulk-operations?scope=master&page=2')).toBe('/bulk-operations')
   expect(paths.workspaceSwitchPath('/w/business_a/bulk-operations/history?jobId=foreign-job')).toBe('/bulk-operations')
   expect(paths.workspaceSwitchPath('/w/business_a/bulk-operationsx')).toBe('/dashboard/overview')
+  // ISR v2 (RE-1 §1.1): Replenishment stays Replenishment; the other business's SKU window is left behind.
+  expect(paths.workspaceSwitchPath('/w/business_a/fulfillment/replenishment?sku=FOREIGN-SKU')).toBe('/fulfillment/replenishment')
+  expect(paths.workspaceSwitchPath('/w/business_a/fulfillment/replenishment/rules')).toBe('/fulfillment/replenishment')
 })
 
 // 2026-09-30 — after every sign-in the address read `/profiles?next=%2Fdashboard%2Foverview%3F_rsc%3D…`: the proxy built

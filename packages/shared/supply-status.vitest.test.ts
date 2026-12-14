@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { fbaBand } from './fba-send-qty.js'
 import {
   FBA_BAND_TO_SUPPLY_LEVEL, SUPPLY_OVER_DAYS, URGENCY_TO_SUPPLY_LEVEL, combineLanes, isAtRisk, levelOfFbaBand, levelOfUrgency,
-  supplyHref, supplyLevel, supplyNext, worstLevel,
-  type SupplyLaneStatus, type SupplyLevel, type SupplyNextFacts, type SupplyPipeline,
+  familyWorst, supplyHref, supplyLevel, supplyNext, worstLevel,
+  type SupplyLaneStatus, type SupplyStatus, type SupplyLevel, type SupplyNextFacts, type SupplyPipeline,
 } from './supply-status.js'
 
 const lane = (l: Partial<SupplyLaneStatus> & Pick<SupplyLaneStatus, 'lane' | 'level'>): SupplyLaneStatus => ({
@@ -147,5 +147,35 @@ describe('supplyNext — one sentence and the page that acts', () => {
     expect(supplyHref('stock', at)).toBe('/fulfillment/stock?product=p%201')
     expect(supplyHref('inbound', { ...at, shipmentId: 's1' })).toBe('/fulfillment/inbound?shipment=s1')
     expect(supplyHref('outbound', at)).toBe('/fulfillment/outbound/fba?sku=A%2FB')
+  })
+})
+
+describe('familyWorst — a family shows its worst size', () => {
+  const size = (sku: string, level: SupplyLevel, own: number | null, fba: number | null = null): SupplyStatus => ({
+    productId: `id-${sku}`, sku, name: null, level, rule: `${level} rule`,
+    where: { which: 'OWN', own: lane({ lane: 'OWN', level }), fba: null },
+    coverDays: { own, fba }, next: { words: `next ${sku}`, page: null, href: null, waits: false, late: false },
+    pipeline: emptyPipeline(), ads: null,
+  })
+
+  it('no judged size: no level, no worst, zero counts', () => {
+    expect(familyWorst([])).toEqual({ level: null, worst: null, counts: { OUT: 0, CRITICAL: 0, LOW: 0, OK: 0, OVER: 0 }, sizes: 0 })
+  })
+
+  it('the level is worstLevel of the sizes (Over outranks OK, Low outranks Over)', () => {
+    expect(familyWorst([size('A-S', 'OK', 40), size('A-M', 'OVER', 200)]).level).toBe('OVER')
+    expect(familyWorst([size('A-S', 'OVER', 200), size('A-M', 'LOW', 10), size('A-L', 'OK', 40)]).level).toBe('LOW')
+  })
+
+  it('the worst size: worst level, then the shortest cover (own or FBA), then the SKU; counts per level', () => {
+    const f = familyWorst([
+      size('A-L', 'CRITICAL', 6), size('A-M', 'CRITICAL', 9, 3), size('A-S', 'OUT', 0), size('A-XL', 'OUT', 0), size('A-XS', 'OK', 50),
+    ])
+    expect(f.level).toBe('OUT')
+    expect(f.worst).toEqual({ productId: 'id-A-S', sku: 'A-S', level: 'OUT', coverDays: { own: 0, fba: null }, next: expect.objectContaining({ words: 'next A-S' }) })
+    expect(f.counts).toEqual({ OUT: 2, CRITICAL: 2, LOW: 0, OK: 1, OVER: 0 })
+    expect(f.sizes).toBe(5)
+    expect(familyWorst([size('A-L', 'CRITICAL', 6), size('A-M', 'CRITICAL', 9, 3)]).worst?.sku).toBe('A-M')
+    expect(familyWorst([size('A-L', 'LOW', null), size('A-M', 'LOW', 12)]).worst?.sku).toBe('A-M')
   })
 })
