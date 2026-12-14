@@ -17,9 +17,9 @@ afterAll(() => { globalThis.fetch = realFetch })
 
 const screen = await import('./RemovalsScreen')
 const { RemovalsActions, RemovalsTitle, StepsBody, StepsFooter } = screen
-const { ItemsCell, RemovalCell, StatusCell } = await import('./removalsColumns')
+const { ItemsCell, RemovalCell, RouteCell, WhereCell } = await import('./removalsColumns')
 const {
-  NEW_REMOVAL_HELD, REMOVALS_KEY_HINTS, SAMPLE_REMOVALS, SEND_HELD, removalRows, removalSteps,
+  LATER_BANNER, NEW_REMOVAL_HELD, REMOVALS_KEY_HINTS, SAMPLE_REMOVALS, SEND_HELD, removalRows, removalSteps, whereSteps,
 } = await import('./removalsModel')
 
 const noop = () => {}
@@ -91,14 +91,31 @@ describe('the list', () => {
     expect(JSON.stringify(SAMPLE_REMOVALS)).not.toMatch(/airmesh/i)
   })
 
-  it('cells: the id, the product with SKU · variant · units, the status tag', () => {
+  it('cells: the id, the product with SKU · variant · units, the route chips, where it is', () => {
     const row = removalRows('open')[0]!
     const cell = { data: row } as never
     expect(html(createElement(RemovalCell, cell))).toBe('<span class="nds-cell-sku">RMV-2291</span>')
     const items = html(createElement(ItemsCell, cell))
     expect(items).toContain('MOSS Tank Bag 12 L')
     expect(items).toContain('<span class="nds-cell-sku">MOSS-BAG-GRN-12</span><span> · Green · × 4</span>')
-    expect(html(createElement(StatusCell, cell))).toBe('<span class="nds-tag info">In progress</span>')
+    // Visual pass (board O28): From → to as two chips and an arrow, the words once for a screen reader.
+    const route = html(createElement(RouteCell, cell))
+    expect(route).toMatch(/>Amazon IT FBA<[^]*<svg[^]*>IT-MAIN</)
+    expect(route).toContain('<span class="nds-vh">Amazon IT FBA → IT-MAIN</span>')
+    // Where it is: the step line, "Shipped by Amazon", Step 2 of 4, in progress; no dates.
+    const where = html(createElement(WhereCell, cell))
+    expect(where).toContain('data-layout="compact"')
+    expect(where).toContain('Shipped by Amazon')
+    expect(where).toContain('Step 2 of 4')
+    expect(where).toContain('in progress')
+  })
+
+  it('where it is per status: Requested · Shipped by Amazon · Received · Checked; a draft is at none', () => {
+    expect(whereSteps('IN_PROGRESS').map((x) => x.state)).toEqual(['done', 'current', 'todo', 'todo'])
+    expect(whereSteps('PENDING')[0]).toMatchObject({ state: 'current', since: 'pending at amazon' })
+    expect(whereSteps('COMPLETED').map((x) => x.state)).toEqual(['done', 'done', 'done', 'current'])
+    expect(whereSteps('DRAFT').every((x) => x.state === 'todo')).toBe(true)
+    expect(LATER_BANNER.title).toBe('Coming later: removals are not read yet')
   })
 
   it('the ONE key hint', () => {

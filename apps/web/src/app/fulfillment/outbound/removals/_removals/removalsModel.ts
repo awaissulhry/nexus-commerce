@@ -22,9 +22,10 @@ export const NEW_REMOVAL_HELD = 'Coming later: FBA removals have no service or r
 /** Why Send to Amazon is held (the last step of "How it will work"). */
 export const SEND_HELD = 'Coming later: no route sends a removal yet'
 
+/** Visual pass (board O28): one line, the rest in its InfoTip. */
 export const LATER_BANNER = {
-  title: 'Coming later: removals cannot be made or read here yet',
-  description: 'The removal tables exist, but no service or route reads or sends them. Sending a removal is a live change '
+  title: 'Coming later: removals are not read yet',
+  description: 'Removals cannot be made or read here yet. The removal tables exist, but no service or route reads or sends them. Sending a removal is a live change '
     + 'to Amazon FBA stock and Amazon charges a removal fee per unit; Nexus shows it once Amazon has processed the order. '
     + 'Until then, removals are made in Seller Central.',
 } as const
@@ -71,12 +72,31 @@ export const SAMPLE_REMOVALS: readonly SampleRemoval[] = [{
   from: 'Amazon IT FBA', to: 'IT-MAIN', status: 'IN_PROGRESS', source: 'Made in Seller Central', created: 'Thu 3 Dec',
 }]
 
+/** Where a removal is (visual pass, board O28): Amazon's steps, without dates (none is read). */
+export const WHERE_STEPS: readonly { id: string; label: string }[] = [
+  { id: 'requested', label: 'Requested' }, { id: 'shipped', label: 'Shipped by Amazon' }, { id: 'received', label: 'Received' }, { id: 'checked', label: 'Checked' },
+]
+/** The step a status is at: Sent / Pending = Requested, In progress = Shipped by Amazon, Completed = Checked; before
+ *  Amazon (draft, sending) or stopped: -1. */
+const STEP_OF: Partial<Record<RemovalStatus, number>> = { SENT: 0, PENDING: 0, IN_PROGRESS: 1, COMPLETED: 3 }
+
+export interface WhereStep { id: string; label: string; state: 'done' | 'current' | 'todo'; since?: string }
+export function whereSteps(status: RemovalStatus): WhereStep[] {
+  const at = STEP_OF[status] ?? -1
+  return WHERE_STEPS.map((x, i) => ({
+    ...x,
+    state: i < at ? 'done' : i === at ? 'current' : 'todo',
+    ...(i === at ? { since: STATUS_WORDS[status].toLowerCase() } : {}),
+  }))
+}
+
 export interface RemovalRow extends SampleRemoval {
   typeText: string
   statusText: string
   statusTone: Tone
   itemSub: string
   route: string
+  where: WhereStep[]
 }
 
 export function removalRows(view: RemovalsView, rows: readonly SampleRemoval[] = SAMPLE_REMOVALS): RemovalRow[] {
@@ -89,6 +109,7 @@ export function removalRows(view: RemovalsView, rows: readonly SampleRemoval[] =
       statusTone: statusTone(STATUS_WORDS[r.status]),
       itemSub: ` · ${r.variant} · × ${r.qty}`,
       route: `${r.from} → ${r.to}`,
+      where: whereSteps(r.status),
     }))
 }
 
