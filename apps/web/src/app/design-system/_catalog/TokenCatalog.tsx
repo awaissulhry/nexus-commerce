@@ -147,6 +147,7 @@ import { SignBlockExample } from './sign/SignBlockExample'
 import { GridRowVerbsExample } from './GridRowVerbsExample'
 import { FamilyFooterFrameExample } from './FamilyFooterFrameExample'
 import { OutboundGridPartsExample } from './OutboundGridPartsExample'
+import { VizPartsExample } from './VizPartsExample'
 import { SwitchColumnExample } from './SwitchColumnExample'
 import { ModeColumnExample } from './ModeColumnExample'
 import { BidPartsExample } from './BidPartsExample'
@@ -1119,6 +1120,7 @@ export function TokenCatalog() {
             <Heatmap data={HEAT_DATA} rowLabels={DAYS} colLabels={HOURS} format={(v) => `${v}`} />
           </DSCard>
         </div>
+        <VizPartsExample />
       </section>
 
       <section data-cat="grid" style={{ marginBottom: 40 }}>

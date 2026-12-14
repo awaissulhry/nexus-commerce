@@ -1,0 +1,186 @@
+import { readFileSync } from 'node:fs'
+import { createElement as h, type ReactNode } from 'react'
+import { renderToStaticMarkup as render } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { StageBar, type StageSegment } from './StageBar'
+import { bracketLines, flowTabStop, flowView, meterView, moveStage, nextStage, sharePercents, shareTabStop, shareView } from './stageBarModel'
+
+/** D2 — StageBar: share (chips are the controls), meter (parts against max), flow (the pipeline strip). */
+const Link = ({ href, children, ref: _ref, ...rest }: { href: string; children?: ReactNode; ref?: unknown }) => h('a', { href, ...rest }, children)
+
+const DUE: StageSegment[] = [
+  { id: 'overdue', label: 'Overdue', value: 2, tone: 'bad' },
+  { id: 'today', label: 'Today', value: 4, tone: 'warn' },
+  { id: 'tomorrow', label: 'Tomorrow', value: 3, tone: 'seq-4' },
+  { id: 'week', label: 'This week', value: 2, tone: 'seq-3' },
+  { id: 'later', label: 'Later', value: 0, tone: 'seq-2', heldReason: 'No orders due later' },
+  { id: 'none', label: 'No ship-by date', value: 1, tone: 'neutral' },
+]
+
+describe('share model', () => {
+  it('shares are whole percents that add up to 100, ties to the earlier part', () => {
+    expect(sharePercents([2, 4, 3, 2, 0, 1])).toEqual([17, 33, 25, 17, 0, 8])
+    expect(sharePercents([1, 1, 1])).toEqual([34, 33, 33])
+    expect(sharePercents([0, 0])).toEqual([0, 0])
+    for (const vals of [[1, 1, 1], [7, 7, 7, 7, 7, 7], [1, 2, 3, 4, 5, 6], [99, 1, 0]]) {
+      expect(sharePercents(vals).reduce((a, b) => a + b, 0)).toBe(100)
+    }
+  })
+  it('a part with nothing is held; negatives and NaN count as 0; all zero is empty', () => {
+    const view = shareView([{ id: 'a', value: 3 }, { id: 'b', value: 0 }, { id: 'c', value: -2 }, { id: 'd', value: Number.NaN }])
+    expect(view.parts.map((p) => p.held)).toEqual([false, true, true, true])
+    expect(view.parts.map((p) => p.tone)).toEqual(['cat-1', 'cat-2', 'cat-3', 'cat-4'])
+    expect(shareView([{ id: 'a', value: 0 }]).empty).toBe(true)
+  })
+  it('pressing toggles; pressing the pressed one clears; a held one changes nothing', () => {
+    expect(nextStage(null, 'a')).toBe('a')
+    expect(nextStage('a', 'a')).toBeNull()
+    expect(nextStage('a', 'b')).toBe('b')
+    expect(nextStage('a', 'b', true)).toBe('a')
+  })
+  it('the keys move one or to the ends; other keys are not ours', () => {
+    expect(moveStage(2, 'ArrowLeft', 6)).toBe(1)
+    expect(moveStage(0, 'ArrowLeft', 6)).toBe(0)
+    expect(moveStage(5, 'ArrowRight', 6)).toBe(5)
+    expect(moveStage(3, 'Home', 6)).toBe(0)
+    expect(moveStage(3, 'End', 6)).toBe(5)
+    expect(moveStage(3, 'a', 6)).toBeNull()
+    expect(moveStage(0, 'End', 0)).toBeNull()
+  })
+  it('the Tab stop is the pressed chip, else the first part not held', () => {
+    const parts = [{ id: 'a', held: true }, { id: 'b', held: false }, { id: 'c', held: false }]
+    expect(shareTabStop(parts, null)).toBe(1)
+    expect(shareTabStop(parts, 'c')).toBe(2)
+    expect(shareTabStop(parts, 'zz')).toBe(1)
+    expect(shareTabStop([], null)).toBe(-1)
+  })
+})
+
+describe('StageBar share', () => {
+  const html = render(h(StageBar, { label: 'Due', title: 'Due', summary: h('b', null, '12'), noun: 'orders', segments: DUE, onSelect: () => {} }))
+  it('draws the kit markup: a hidden bar of parts sized by --v, the chips the controls', () => {
+    expect(html).toContain('class="nds-stagebar" data-variant="share" data-size="md" role="group" aria-label="Due"')
+    expect(html).toContain('<div class="nds-stagebar-bar" aria-hidden="true">')
+    expect(html).toContain('<span class="nds-stagebar-seg" data-tone="bad" style="--v:2" title="Overdue: 2"></span>')
+    expect(html).toContain('aria-label="Overdue: 2 orders, 17 %"')
+    expect(html).toContain('<span class="nds-stagebar-pct">17 %</span>')
+  })
+  it('a zero part has no sliver; its chip is held, says why, and is never disabled', () => {
+    expect(html.match(/nds-stagebar-seg/g)).toHaveLength(5)
+    expect(html).toContain('<span class="nds-tooltip"><button type="button" class="nds-stagebar-chip" data-tone="seq-2" aria-disabled="true" aria-description="No orders due later"')
+    expect(html).not.toContain('disabled=""')
+  })
+  it('one Tab stop; aria-pressed only with onSelect', () => {
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1)
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(5)
+    const pressed = render(h(StageBar, { label: 'Due', segments: DUE, selected: 'today', onSelect: () => {} }))
+    expect(pressed).toContain('data-selected=""')
+    expect(pressed).toContain('class="nds-stagebar-seg is-on" data-tone="warn"')
+    expect(pressed).toMatch(/aria-pressed="true" aria-label="Today: 4, 33 %" tabindex="0"/)
+    const legend = render(h(StageBar, { label: 'Today', segments: DUE.slice(0, 2), size: 'sm' }))
+    expect(legend).not.toContain('aria-pressed')
+    expect(legend).not.toContain('tabindex')
+    expect(legend).toContain('data-size="sm"')
+    expect(legend).toContain('<span class="nds-stagebar-chip" data-tone="bad">')
+  })
+  it('link chips open a page: no aria-pressed', () => {
+    const links = render(h(StageBar, { label: 'eBay IT uploads', linkAs: Link, segments: [{ id: 's', label: 'Sent', value: 3, tone: 'good', href: '#sent' }, { id: 'f', label: 'Failed', value: 2, tone: 'bad', href: '#failed' }] }))
+    expect(links).toContain('<a href="#sent" class="nds-stagebar-chip" data-tone="good" tabindex="0" aria-label="Sent: 3, 60 %">')
+    expect(links).not.toContain('aria-pressed')
+  })
+  it('all zero is one line; loading says "…"; failed says "—", never 0', () => {
+    const zero = render(h(StageBar, { label: 'Due', segments: DUE.map((s) => ({ ...s, value: 0 })), labels: { empty: 'No orders to ship in this tab' } }))
+    expect(zero).toContain('nds-stagebar-bar is-empty')
+    expect(zero).toContain('No orders to ship in this tab')
+    expect(zero).not.toContain('nds-stagebar-chip')
+    const loading = render(h(StageBar, { label: 'Due', segments: DUE, status: 'loading' }))
+    expect(loading).toContain('aria-busy="true"')
+    expect(loading).toContain('<span class="nds-stagebar-n">…</span>')
+    const failed = render(h(StageBar, { label: 'Due', segments: DUE, status: 'failed' }))
+    expect(failed).toContain('<span class="nds-stagebar-n">—</span>')
+    expect(failed).not.toContain('<span class="nds-stagebar-n">0</span>')
+  })
+})
+
+describe('meter', () => {
+  it('rest = max − sum; over max has no rest; markers clamp to the bar', () => {
+    const m = meterView([{ id: 'a', value: 4 }, { id: 'b', value: 1 }], 7, [{ at: 5, label: 'Goal' }, { at: 99, label: 'Far' }, { at: -3, label: 'Low' }])
+    expect([m.sum, m.rest, m.scale, m.over]).toEqual([5, 2, 7, false])
+    expect(m.markers.map((x) => [x.at, x.edge])).toEqual([[71.43, null], [100, 'end'], [0, 'start']])
+    const o = meterView([{ id: 'w', value: 26.4 }], 23)
+    expect([o.over, o.rest, o.scale]).toEqual([true, 0, 26.4])
+    expect(o.overBy).toBeCloseTo(3.4)
+    expect(meterView([{ id: 'a', value: 3 }], undefined).rest).toBe(0)
+  })
+  it('renders role="img" with its words as its name, the rest as track and the marker words', () => {
+    const html = render(h(StageBar, { variant: 'meter', label: 'Pick list PL-0912', max: 7, markers: [{ at: 4, label: 'Goal 4' }], segments: [{ id: 'p', label: 'picked', value: 4, tone: 'good' }, { id: 's', label: 'short', value: 1, tone: 'bad' }] }))
+    expect(html).toContain('role="img" aria-label="Pick list PL-0912: 4 picked · 1 short · 2 open of 7"')
+    expect(html).toContain('<span class="nds-stagebar-rest" style="--v:2"></span>')
+    expect(html).toContain('class="nds-stagebar-marker" style="--at:57.14%"')
+    expect(html).toContain('<span class="nds-stagebar-mark" style="--at:57.14%">Goal 4</span>')
+    expect(html).not.toContain('tabindex')
+    const over = render(h(StageBar, { variant: 'meter', label: 'Box 2 weight', max: 23, segments: [{ id: 'w', label: 'kg', value: 26, tone: 'bad' }] }))
+    expect(over).toContain('<span class="is-over">26 kg · 3 over 23</span>')
+    expect(over).not.toContain('nds-stagebar-rest')
+  })
+})
+
+const PIPE: StageSegment[] = [
+  { id: 'exceptions', label: 'Exceptions', value: 1, tone: 'bad', branch: true, href: '#x' },
+  { id: 'queue', label: 'Queue', value: 16, late: 2, href: '#q' },
+  { id: 'pick', label: 'To pick', value: 4, late: 1, href: '#p' },
+  { id: 'pack', label: 'To pack', value: 0, href: '#k' },
+  { id: 'packed', label: 'Packed, no label', value: 1, href: '#l' },
+  { id: 'hold', label: 'On hold', value: 3, sub: '2 orders · 1 parcel', branch: true, href: '#h' },
+  { id: 'tracking', label: 'Tracking', value: null, why: 'Nexus answered 503', branch: true, href: '#t' },
+]
+
+describe('flow', () => {
+  it('main nodes first with chevrons; branch nodes last, the first after a divider', () => {
+    const nodes = flowView(PIPE)
+    expect(nodes.map((n) => n.id)).toEqual(['queue', 'pick', 'pack', 'packed', 'exceptions', 'hold', 'tracking'])
+    expect(nodes.map((n) => n.next)).toEqual([true, true, true, false, false, false, false])
+    expect(nodes.map((n) => n.branchStart)).toEqual([false, false, false, false, true, false, false])
+    expect(nodes.map((n) => n.state)).toEqual(['ready', 'ready', 'zero', 'ready', 'ready', 'ready', 'unknown'])
+    expect(flowView(PIPE, 'loading').every((n) => n.state === 'loading')).toBe(true)
+    expect(flowView(PIPE, 'failed').every((n) => n.state === 'unknown')).toBe(true)
+    expect(flowTabStop(nodes, 'pick')).toBe(1)
+    expect(flowTabStop(nodes, null)).toBe(0)
+    expect(bracketLines(nodes, 'pick', 'packed')).toEqual({ from: 2, to: 5 })
+    expect(bracketLines(nodes, 'pick', 'hold')).toBeNull()
+  })
+  it('renders the strip: links, the current node, late words, a node not read, one Tab stop', () => {
+    const html = render(h(StageBar, { variant: 'flow', label: 'Outbound flow', current: 'queue', linkAs: Link, segments: PIPE, bracket: { from: 'pick', to: 'packed', words: 'Label to buy 5' } }))
+    expect(html).toContain('<nav class="nds-stagebar" data-variant="flow" aria-label="Outbound flow"><ol class="nds-stagebar-flow">')
+    expect(html).toContain('<li data-next=""><a href="#q" class="nds-stagebar-node" aria-label="Queue: 16, 2 late" aria-current="page" tabindex="0">')
+    expect(html).toContain('<span class="nds-stagebar-late">2 late</span>')
+    expect(html).toContain('class="nds-stagebar-node is-zero"')
+    expect(html).toContain('<li class="is-branch-start"><a href="#x" class="nds-stagebar-node" data-tone="bad" aria-label="Exceptions: 1"')
+    expect(html).toContain('aria-label="On hold: 3, 2 orders · 1 parcel"')
+    expect(html).toContain('class="nds-stagebar-node is-unknown" aria-label="Tracking: not read, Nexus answered 503" title="Nexus answered 503"')
+    expect(html).toContain('<li class="nds-stagebar-bracket" style="--from:2;--to:5">Label to buy 5</li>')
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1)
+    expect(html).not.toContain('nds-stagebar-edge')
+  })
+  it('phone="scroll" marks the row and draws the red edge dot for a red node', () => {
+    const html = render(h(StageBar, { variant: 'flow', label: 'Outbound flow', phone: 'scroll', linkAs: Link, segments: PIPE }))
+    expect(html).toContain('data-phone="scroll"')
+    expect(html).toContain('<span class="nds-stagebar-edge" aria-hidden="true"></span>')
+  })
+  it('buttons with onSelect, no href', () => {
+    const html = render(h(StageBar, { variant: 'flow', label: 'Lifecycle', onSelect: () => {}, segments: [{ id: 'a', label: 'Draft', value: 2 }, { id: 'b', label: 'Shipped', value: 1 }] }))
+    expect(html).toContain('<button class="nds-stagebar-node" aria-label="Draft: 2" tabindex="0" type="button">')
+  })
+})
+
+describe('stylesheet (the kit, unchanged)', () => {
+  const css = readFileSync(new URL('./stage-bar.css', import.meta.url), 'utf8')
+  it('has the 2 px gap between parts and the 44 px touch rule', () => {
+    expect(css).toMatch(/\.nds-stagebar-bar \{[^}]*gap: 2px;/)
+    expect(css).toMatch(/\.nds-phone-touch \.nds-stagebar-chip:not\(span\),\s*\.nds-stagebar\.is-touch \.nds-stagebar-chip:not\(span\) \{\s*min-height: 44px;/)
+    expect(css).toMatch(/\.nds-stagebar\[data-phone='scroll'\] \.nds-stagebar-flow \{[^}]*overflow-x: auto;/)
+  })
+  it('uses only --nds-* tokens (no raw hex)', () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+})

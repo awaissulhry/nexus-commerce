@@ -1,0 +1,518 @@
+/* StageBar (D2, Outbound visual pass) — copied unchanged from the approved boards' kit viz.css Part B §2
+   (design/fulfillment-2026-12-09/canvas/kit/viz.css). The data-tone hook (--nds-viz-c) lives in components.css. */
+.nds-stagebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  container: nds-stagebar / inline-size;
+}
+.nds-stagebar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-2) var(--nds-space-10);
+  min-width: 0;
+}
+.nds-stagebar-title {
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+.nds-stagebar-sum {
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.nds-stagebar-sum b {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.nds-stagebar-sum .is-late {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+/* The bar: parts sized by `--v` (their count), a 2 px gap between parts (the background shows through). */
+.nds-stagebar-track {
+  position: relative;
+  min-width: 0;
+}
+.nds-stagebar-bar {
+  display: flex;
+  gap: 2px;
+  height: var(--nds-space-12);
+  min-width: 0;
+}
+.nds-stagebar[data-size='sm'] .nds-stagebar-bar {
+  height: var(--nds-space-8);
+}
+.nds-stagebar-seg,
+.nds-stagebar-rest {
+  flex: var(--v, 1) 1 0;
+  min-width: 2px;
+  background: var(--nds-viz-c, var(--nds-viz-neutral));
+  cursor: pointer;
+}
+.nds-stagebar-seg:first-child,
+.nds-stagebar-rest:first-child {
+  border-start-start-radius: var(--nds-radius-sm);
+  border-end-start-radius: var(--nds-radius-sm);
+}
+.nds-stagebar-seg:last-child,
+.nds-stagebar-rest:last-child {
+  border-start-end-radius: var(--nds-radius-sm);
+  border-end-end-radius: var(--nds-radius-sm);
+}
+.nds-stagebar-rest {
+  background: var(--nds-viz-track);
+  cursor: default;
+}
+/* Something pressed: the other parts step back (the chip row still says every number). */
+.nds-stagebar[data-selected] .nds-stagebar-seg:not(.is-on) {
+  opacity: 0.32;
+}
+.nds-stagebar[data-variant='meter'] .nds-stagebar-seg {
+  cursor: default;
+}
+/* All zero, or nothing read yet. */
+.nds-stagebar-bar.is-empty {
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-viz-track);
+}
+.nds-stagebar-bar.is-loading {
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--nds-border-subtle);
+}
+.nds-stagebar-empty {
+  color: var(--nds-text-2);
+}
+
+/* Markers (meter): a goal or a cut-off tick on the bar, its words under it. */
+.nds-stagebar-marker {
+  position: absolute;
+  top: calc(var(--nds-space-4) * -1);
+  height: calc(var(--nds-space-12) + var(--nds-space-8));
+  left: var(--at, 0%);
+  width: 0;
+  border-left: 2px solid var(--nds-viz-target);
+  transform: translateX(-1px);
+}
+.nds-stagebar[data-size='sm'] .nds-stagebar-marker {
+  height: calc(var(--nds-space-8) + var(--nds-space-8));
+}
+.nds-stagebar-marker[data-tone] {
+  border-left-color: var(--nds-viz-c);
+}
+.nds-stagebar-marks {
+  position: relative;
+  height: var(--nds-space-16);
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+.nds-stagebar-mark {
+  position: absolute;
+  left: var(--at, 0%);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.nds-stagebar-mark.is-end {
+  transform: translateX(-100%);
+}
+.nds-stagebar-mark.is-start {
+  transform: none;
+}
+.nds-stagebar-words {
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.nds-stagebar-words b {
+  color: var(--nds-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+.nds-stagebar-words .is-over {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+/* The chip row (share): swatch · label · count · share %. Each chip is a full-size target, a zero one too. */
+.nds-stagebar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nds-stagebar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  box-sizing: border-box;
+  min-height: var(--nds-control-h-sm);
+  padding: 0 var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-family: inherit;
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: var(--nds-font-weight-medium);
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+button.nds-stagebar-chip,
+a.nds-stagebar-chip {
+  cursor: pointer;
+}
+button.nds-stagebar-chip:hover:not([aria-pressed='true']):not([aria-disabled='true']),
+a.nds-stagebar-chip:hover {
+  border-color: var(--nds-border-strong);
+  background: var(--nds-surface-hover);
+}
+.nds-stagebar-chip:focus-visible,
+.nds-stagebar-node:focus-visible {
+  outline: 2px solid var(--nds-text);
+  outline-offset: 1px;
+}
+.nds-stagebar-chip[aria-pressed='true'] {
+  border-color: var(--nds-fchip-on-border);
+  background: var(--nds-fchip-on-bg);
+  color: var(--nds-fchip-on-fg);
+}
+/* Held (a zero part): stays in the row, says why in its Tooltip; never `disabled`. */
+.nds-stagebar-chip[aria-disabled='true'] {
+  border-style: dashed;
+  color: var(--nds-text-2);
+  cursor: default;
+}
+/* Read-only (no onSelect, no href): a plain legend item. */
+span.nds-stagebar-chip {
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+}
+.nds-stagebar-sw {
+  flex: none;
+  width: var(--nds-space-10);
+  height: var(--nds-space-10);
+  border-radius: var(--nds-radius-xs);
+  background: var(--nds-viz-c, var(--nds-viz-neutral));
+}
+.nds-stagebar-chip[aria-disabled='true'] .nds-stagebar-sw {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--nds-viz-c, var(--nds-viz-neutral));
+}
+.nds-stagebar-n {
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.nds-stagebar-pct {
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.nds-stagebar-chip[aria-pressed='true'] .nds-stagebar-pct {
+  color: inherit;
+}
+@container nds-stagebar (max-width: 480px) {
+  .nds-stagebar-chips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nds-stagebar-chip {
+    min-width: 0;
+  }
+  .nds-stagebar-chips > li,
+  .nds-stagebar-chips > li > .nds-tooltip {
+    display: flex;
+    min-width: 0;
+  }
+  .nds-stagebar-chips > li > .nds-tooltip,
+  .nds-stagebar-chips > li > .nds-stagebar-chip:not(span),
+  .nds-stagebar-chips > li > .nds-tooltip > .nds-stagebar-chip {
+    flex: 1 1 auto;
+  }
+  .nds-stagebar-chip .nds-stagebar-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nds-stagebar-chip .nds-stagebar-n {
+    margin-left: auto;
+  }
+}
+
+/* Flow: equal nodes joined by chevrons; branch nodes after a divider; an optional bracket row under some nodes. */
+.nds-stagebar[data-variant='flow'] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6) var(--nds-space-14);
+}
+.nds-stagebar-flow {
+  display: grid;
+  flex: 1 1 0;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: var(--nds-space-16);
+  row-gap: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nds-stagebar-flow > li {
+  position: relative;
+  display: flex;
+  grid-row: 1;
+  min-width: 0;
+}
+/* The chevron to the next main node (the host marks a node that has one with data-next). */
+.nds-stagebar-flow > li[data-next]::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: calc(var(--nds-space-10) * -1);
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid var(--nds-text-3);
+  border-right: 1.5px solid var(--nds-text-3);
+  transform: translate(0, -50%) rotate(45deg);
+}
+/* The first branch node: a divider before it, a little more room. */
+.nds-stagebar-flow > li.is-branch-start {
+  margin-left: var(--nds-space-2);
+  padding-left: var(--nds-space-14);
+}
+.nds-stagebar-flow > li.is-branch-start::before {
+  content: '';
+  position: absolute;
+  top: var(--nds-space-6);
+  bottom: var(--nds-space-6);
+  left: 0;
+  width: 1px;
+  background: var(--nds-border);
+}
+.nds-stagebar-node {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--nds-space-4) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+a.nds-stagebar-node,
+button.nds-stagebar-node {
+  cursor: pointer;
+}
+a.nds-stagebar-node:hover,
+button.nds-stagebar-node:hover {
+  border-color: var(--nds-border-strong);
+  background: var(--nds-surface-hover);
+}
+/* The page that owns the node: outlined. */
+.nds-stagebar-node[aria-current='page'] {
+  border-color: var(--nds-primary);
+  box-shadow: inset 0 0 0 1px var(--nds-primary);
+}
+.nds-stagebar-node-lbl {
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nds-stagebar-node[aria-current='page'] .nds-stagebar-node-lbl {
+  color: var(--nds-text-strong);
+}
+.nds-stagebar-node-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  white-space: nowrap;
+}
+.nds-stagebar-node .nds-stagebar-n {
+  font-size: var(--nds-font-size-md);
+  line-height: 1.2;
+}
+.nds-stagebar-node-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  text-overflow: ellipsis;
+}
+/* "3 late": danger words on the soft danger fill (the words carry it). */
+.nds-stagebar-late {
+  padding: 0 var(--nds-space-6);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-danger-soft);
+  color: var(--nds-danger-text);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+/* A node in trouble (Exceptions > 0, Tracking failed > 0). */
+.nds-stagebar-node[data-tone='bad'] {
+  border-color: var(--nds-danger);
+}
+.nds-stagebar-node[data-tone='bad'] .nds-stagebar-n {
+  color: var(--nds-danger-text);
+}
+.nds-stagebar-node.is-zero .nds-stagebar-n,
+.nds-stagebar-node.is-unknown .nds-stagebar-n {
+  color: var(--nds-text-2);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.nds-stagebar-node.is-loading .nds-stagebar-n {
+  color: var(--nds-text-3);
+}
+/* The bracket: "Label to buy 7" under the nodes it adds up (--from / --to are grid lines). */
+.nds-stagebar-flow > li.nds-stagebar-bracket {
+  display: block;
+  grid-row: 2;
+  grid-column: var(--from) / var(--to);
+  margin-top: var(--nds-space-4);
+  padding-top: var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  text-align: center;
+}
+.nds-stagebar-flow > li.nds-stagebar-bracket::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--nds-space-10);
+  right: var(--nds-space-10);
+  height: var(--nds-space-6);
+  border: 1px solid var(--nds-border-strong);
+  border-top: 0;
+  border-radius: 0 0 var(--nds-radius-sm) var(--nds-radius-sm);
+}
+.nds-stagebar-flow > li.nds-stagebar-bracket b {
+  color: var(--nds-text);
+}
+/* The end of the strip: AsOf when stale, "Counts not read · Retry", or the earned all-clear. */
+.nds-stagebar-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs-plus);
+  white-space: nowrap;
+}
+.nds-stagebar-end svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.nds-stagebar-end.is-clear {
+  color: var(--nds-success-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.nds-stagebar-end.is-failed {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.nds-stagebar-end .nds-stagebar-staledot {
+  width: var(--nds-space-6);
+  height: var(--nds-space-6);
+  border-radius: var(--nds-radius-round);
+  background: var(--nds-text-3);
+}
+/* The edge dot (phone scroll): a red Exceptions node off screen is still seen at the row's right edge. */
+.nds-stagebar-edge {
+  display: none;
+}
+
+/* Below 640 px of its own width (P4): a 2-column grid of nodes, order kept, no chevrons, no bracket row. */
+@container nds-stagebar (max-width: 640px) {
+  .nds-stagebar-flow {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--nds-space-6);
+    row-gap: var(--nds-space-6);
+  }
+  .nds-stagebar-flow > li {
+    grid-row: auto;
+  }
+  .nds-stagebar-flow > li[data-next]::after,
+  .nds-stagebar-flow > li.is-branch-start::before {
+    display: none;
+  }
+  .nds-stagebar-flow > li.is-branch-start {
+    margin-left: 0;
+    padding-left: 0;
+  }
+  .nds-stagebar-flow > li.nds-stagebar-bracket {
+    display: none;
+  }
+}
+/* `phone="scroll"` (the Outbound header strip, P1 §1): one row that scrolls sideways, 52 px tall, snap per node. */
+@container nds-stagebar (max-width: 640px) {
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-flow {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: max-content;
+    column-gap: var(--nds-space-16);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    padding-right: var(--nds-space-16);
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-flow > li {
+    grid-row: 1;
+    scroll-snap-align: center;
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-flow > li[data-next]::after {
+    display: block;
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-flow > li.is-branch-start {
+    margin-left: var(--nds-space-2);
+    padding-left: var(--nds-space-14);
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-flow > li.is-branch-start::before {
+    display: block;
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-node {
+    min-width: 92px;
+  }
+  .nds-stagebar[data-phone='scroll'] .nds-stagebar-edge {
+    position: absolute;
+    top: var(--nds-space-4);
+    right: 0;
+    display: block;
+    width: var(--nds-space-8);
+    height: var(--nds-space-8);
+    border: 2px solid var(--nds-surface);
+    border-radius: var(--nds-radius-round);
+    background: var(--nds-viz-bad);
+  }
+  .nds-stagebar[data-variant='flow'] .nds-stagebar-end {
+    flex-basis: 100%;
+  }
+}
+/* Touch: 44 px chips and nodes (AreaFrame phoneTouch, or the part's own `touch`). */
+@media (max-width: 760px) {
+  .nds-phone-touch .nds-stagebar-chip:not(span),
+  .nds-stagebar.is-touch .nds-stagebar-chip:not(span) {
+    min-height: 44px;
+  }
+}

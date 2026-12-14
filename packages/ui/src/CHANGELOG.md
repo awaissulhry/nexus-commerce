@@ -1,3 +1,16 @@
+## `StageBar` — stages with counts: share · meter · flow — 2026-12-14
+
+- **`StageBar`** (`charts/stage-bar`, its own entry; Outbound visual pass D2; markup and CSS = the approved boards' kit
+  `viz.css` Part B §2, board V00VizParts). `variant="share"`: one bar cut into proportional parts (2 px gap) and a chip
+  per part — the chips are the controls (`onSelect` toggles with `aria-pressed`, a segment `href` makes a link chip,
+  neither = a read-only legend); whole percents that add to 100; a part with nothing is held (no sliver, its chip
+  `aria-disabled` + why in a Tooltip); all zero = one line; `status` loading ("…") / failed ("—", never 0).
+  `variant="meter"`: parts against `max` (rest = track), goal / limit `markers`, over max in danger words, `role="img"`.
+  `variant="flow"`: the pipeline strip — nodes joined by chevrons, branch nodes after a divider, red `late` words,
+  `aria-current` node, a `bracket` under main nodes, an `end` slot; `phone="scroll"` = one sideways row on a phone with a
+  red edge dot while a red node is off screen (lead ruling V3). One Tab stop, ← → / Home / End, Esc clears a pick.
+  Replaces the page spec's FlowStrip (plan §2 ruling).
+
 ## Data-viz palette `--nds-viz-*`; Heatmap steps + `cellTone`; theme-aware chart inks — 2026-12-14
 
 - **`--nds-viz-*` tokens** (Outbound visual pass D1; values = the approved boards' kit `viz.css` Part B §1, light and
