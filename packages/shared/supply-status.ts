@@ -205,6 +205,46 @@ export function combineLanes(own: SupplyLaneStatus, fba: SupplyLaneStatus | null
   return { level, which, rule: driver.rule }
 }
 
+/* ── a family (a parent and its sizes) ─────────────────────────────────────────────────────────── */
+
+/** The worst size of a family, as the pages show it ("worst M · own 9 d"). */
+export interface SupplyFamilyWorst {
+  productId: string
+  sku: string
+  level: SupplyLevel
+  coverDays: { own: number | null; fba: number | null }
+  next: SupplyNext
+}
+
+export interface SupplyFamilySummary {
+  /** The worst level of its judged sizes (worstLevel); null when no size is judged. */
+  level: SupplyLevel | null
+  /** The size that sets it: worst level, then the shortest cover, then the SKU; null when no size is judged. */
+  worst: SupplyFamilyWorst | null
+  /** Judged sizes per level ("2 of 5 sizes out": counts.OUT of sizes). */
+  counts: Record<SupplyLevel, number>
+  /** How many of its sizes are judged. */
+  sizes: number
+}
+
+const shortestCover = (s: Pick<SupplyStatus, 'coverDays'>) => Math.min(s.coverDays.own ?? Infinity, s.coverDays.fba ?? Infinity)
+
+/** A family judged by its sizes' statuses (the statuses of ONE family). */
+export function familyWorst(statuses: ReadonlyArray<SupplyStatus>): SupplyFamilySummary {
+  const counts = Object.fromEntries(SUPPLY_LEVELS.map((l) => [l, 0])) as Record<SupplyLevel, number>
+  for (const s of statuses) counts[s.level] += 1
+  if (statuses.length === 0) return { level: null, worst: null, counts, sizes: 0 }
+  const level = worstLevel(statuses.map((s) => s.level))
+  const w = statuses.filter((s) => s.level === level)
+    .sort((a, b) => shortestCover(a) - shortestCover(b) || a.sku.localeCompare(b.sku))[0]!
+  return {
+    level,
+    worst: { productId: w.productId, sku: w.sku, level: w.level, coverDays: { own: w.coverDays.own, fba: w.coverDays.fba }, next: w.next },
+    counts,
+    sizes: statuses.length,
+  }
+}
+
 /* ── the next step ────────────────────────────────────────────────────────────────────────────── */
 
 export interface SupplyNextFacts {
