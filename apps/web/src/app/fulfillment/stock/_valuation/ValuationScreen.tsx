@@ -73,6 +73,10 @@ interface SheetView { columns?: string[]; density?: GridDensityName }
 const VALUE_SPECS = columnSpecs(VALUE_COLUMNS)
 const VALUE_ALL = VALUE_SPECS.map((c) => c.key)
 
+/** Category colours for the panels' bars (the name and the amount are always written beside them). */
+const CAT_TONES = ['cat-1', 'cat-2', 'cat-3', 'cat-4', 'cat-5', 'cat-6'] as const
+const catTone = (i: number) => CAT_TONES[i % CAT_TONES.length]
+
 const timeWords = (ms: number | null) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '')
 
 /** Own levels: the live read of page 1, then the other pages after each answer. */
@@ -268,7 +272,7 @@ export function ValuationScreen() {
       Their {unitsWords(totals.noCostUnits)} are counted and listed with “—”, so the total is not silently low. Add the cost in the product sheet.
     </Banner>
   )
-  const whItems = warehouses.map((w) => ({ id: w.code, label: w.name ? `${w.code} · ${w.name}` : w.code, value: w.value, valueText: `${moneyWords(w.value)} · ${unitsWords(w.units)}`, sub: w.noCost ? `${unitsWords(w.noCost)} without a cost` : undefined }))
+  const whItems = warehouses.map((w, i) => ({ id: w.code, tone: catTone(i), label: w.name ? `${w.code} · ${w.name}` : w.code, value: w.value, valueText: moneyWords(w.value), sub: `${unitsWords(w.units)}${w.noCost ? ` · ${unitsWords(w.noCost)} without a cost` : ''}` }))
   const whPanel = (
     <section className={s.card} aria-labelledby="valuation-by-wh">
       <h2 id="valuation-by-wh" className={s.cardTitle}>By warehouse</h2>
@@ -315,10 +319,10 @@ export function ValuationScreen() {
           <h2 id="valuation-channels" className={s.cardTitle}>Sales by channel</h2>
           {channels
             ? <BarList label={`Sales by channel, ${state.days} days`} format={(v) => moneyWords(v, 'EUR', { decimals: 'whole' })}
-                items={channels.map((c) => ({ id: c.id, label: c.label, value: c.revenueCents / 100, valueText: `${moneyWords(c.revenueCents / 100, 'EUR', { decimals: 'whole' })} · ${unitsWords(c.units)} · ${c.orders.toLocaleString('en-GB')} orders` }))} />
+                items={channels.map((c, i) => ({ id: c.id, tone: catTone(i), label: c.label, sub: `${unitsWords(c.units)} · ${c.orders.toLocaleString('en-GB')} orders`, value: c.revenueCents / 100, valueText: moneyWords(c.revenueCents / 100, 'EUR', { decimals: 'whole' }) }))} />
             : <p className={s.muted}>{turnover.readFailed ? 'Not read.' : 'Reading…'}</p>}
           <p className={s.note}>
-            EOQ and reorder points moved to <Link href={replHref('rules')}>Replenishment › Rules</Link>; ABC classes to <Link href={replHref('suggestions')}>Replenishment › Suggestions</Link>.
+            EOQ and reorder points moved to <Link className={s.link} href={replHref('rules')}>Replenishment › Rules</Link>; ABC classes to <Link className={s.link} href={replHref('suggestions')}>Replenishment › Suggestions</Link>.
           </p>
         </section>
       </div>

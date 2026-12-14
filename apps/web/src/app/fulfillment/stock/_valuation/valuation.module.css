@@ -24,6 +24,7 @@
 .lockLabel { display: inline-flex; align-items: center; gap: 4px; }
 .rowLink { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-primary-text, var(--nds-primary)); font-weight: 600; text-decoration: none; }
 .rowLink:hover { text-decoration: underline; }
+.link { color: var(--nds-primary-text, var(--nds-primary)); text-decoration: underline; }
 
 /* ── Cells ── */
 .units { display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; width: 100%; line-height: 1.2; }

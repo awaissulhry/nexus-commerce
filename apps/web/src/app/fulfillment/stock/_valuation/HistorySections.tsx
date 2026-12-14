@@ -256,7 +256,7 @@ function LayersSection({ state, setState, phone, writeHeld, levels, keyHints }: 
   else if (!rows) body = <GridLoadingOverlay rows={4} />
   else if (rows.length === 0) body = <div className={s.emptyCentre}><GridNoRowsOverlay title="No cost layers yet" message="A layer is made when stock is received with a cost." /></div>
   else if (phone) body = <LayerCards rows={pageRows} />
-  else body = <NexusGrid<LayerRow> domLayout="autoHeight" density="compact" rowData={pageRows} getRowId={ROW_ID} columnDefs={LAYER_COLUMNS} defaultColDef={DEFAULT_COLDEF} suppressCellFocus={false} />
+  else body = <NexusGrid<LayerRow> domLayout="autoHeight" rows="two-line" density="compact" rowData={pageRows} getRowId={ROW_ID} columnDefs={LAYER_COLUMNS} defaultColDef={DEFAULT_COLDEF} suppressCellFocus={false} />
 
   return (
     <section id="valuation-layers" className={s.section} aria-labelledby="valuation-layers-h">
