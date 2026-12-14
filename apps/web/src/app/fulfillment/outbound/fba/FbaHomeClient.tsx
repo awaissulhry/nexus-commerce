@@ -40,7 +40,7 @@ import { outboundHref } from '../_lib/outboundRoutes'
 import { FbaBoard } from './FbaBoard'
 import { FbaPlanModal } from './FbaPlanModal'
 import { NewDraftModal } from './NewDraftModal'
-import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
+import { boardOrder, buildBoard, plansToRead, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
   FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, parseHomeParams, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
   type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView,
@@ -107,7 +107,23 @@ export default function FbaHomeClient() {
         return readPlanListAnswer(res.status, body)
       }))
       if (controller.signal.aborted) return
-      setList({ plans: answers.flatMap((a) => a.plans), error: null, status: 200, capped: answers.some((a) => !!a.next) })
+      const plans = answers.flatMap((a) => a.plans)
+      setList({ plans, error: null, status: 200, capped: answers.some((a) => !!a.next) })
+      // The list has no costs, hold end, Amazon-ahead or receiving: the plan read of the cards that need them, six at a
+      // time; a read that fails leaves its card as the list drew it.
+      const ids = plansToRead(plans)
+      const full = new Map<string, FbaPlanView>()
+      for (let i = 0; i < ids.length; i += 6) {
+        await Promise.all(ids.slice(i, i + 6).map(async (id) => {
+          try {
+            const res = await fetch(`${getBackendUrl()}${FBA_ROUTES.plan(id)}`, { cache: 'no-store', signal: controller.signal })
+            const plan = readOnePlanAnswer(res.status, await res.json().catch(() => null))
+            if (plan) full.set(id, plan)
+          } catch { /* the list's card stays */ }
+        }))
+        if (controller.signal.aborted) return
+      }
+      if (full.size) setList((prev) => (prev ? { ...prev, plans: prev.plans.map((p) => full.get(p.id) ?? p) } : prev))
     } catch (e) {
       if (controller.signal.aborted) return
       const status = (e as { status?: number }).status ?? null

@@ -476,6 +476,19 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
   return card
 }
 
+/* ── what the list does not carry ── */
+
+/**
+ * The plan list (GET /fba/inbound/plans) carries no costs, hold end, Amazon-ahead or receiving: only the plan read does.
+ * The board reads the plans whose card needs them (a placement to pick, a hold, Amazon ahead, receiving, a close) one by
+ * one, at most READ_CAP of them, so the flags that move a card to Needs you are there.
+ */
+const READ_FOR_CARD = new Set(['WAITING_FOR_CHOICE', 'READY_TO_SHIP', 'SHIPPED', 'AT_AMAZON', 'CLOSED'])
+export const READ_CAP = 60
+export function plansToRead(plans: readonly FbaPlanView[]): string[] {
+  return plans.filter((p) => READ_FOR_CARD.has(p.status)).map((p) => p.id).slice(0, READ_CAP)
+}
+
 /* ── the board ────────────────────────────────────────────────────────────────────────────────── */
 
 export interface BoardFilters { q: string; market: string[]; from: string[] }

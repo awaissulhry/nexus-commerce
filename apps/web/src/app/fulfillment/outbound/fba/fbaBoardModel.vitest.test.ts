@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanView, FbaPlanCosts } from '@nexus/shared/fba-send'
 
 import {
-  DONE_DAYS, LANES, ageWords, allClear, leftWords, boardCard, boardCountLine, boardOrder, boardSummary, buildBoard, laneOf, phaseOf, phoneLane,
+  DONE_DAYS, LANES, READ_CAP, ageWords, allClear, leftWords, plansToRead, boardCard, boardCountLine, boardOrder, boardSummary, buildBoard, laneOf, phaseOf, phoneLane,
   railSteps, shortDay,
 } from './fbaBoardModel'
 
@@ -291,5 +291,12 @@ describe('the board', () => {
     expect(phoneLane(null, { needs: 2, working: 0, way: 0, receiving: 0, done: 0 })).toBe('needs')
     expect(phoneLane(null, { needs: 0, working: 0, way: 3, receiving: 0, done: 0 })).toBe('way')
     expect(phoneLane('done', { needs: 2, working: 0, way: 0, receiving: 0, done: 0 })).toBe('done')
+  })
+})
+
+describe('what the list does not carry', () => {
+  it('the plan read for pick, hold, ahead, receiving and close cards only; at most READ_CAP', () => {
+    expect(plansToRead([pick(), draft(), ahead(), quoting(), onTheWay(3), receiving(), closedShort(), cancelledByYou(), failed()])).toEqual(['pick', 'ahead', 'way3', 'recv', 'short'])
+    expect(plansToRead(Array.from({ length: 80 }, (_, i) => plan({ id: `p${i}` })))).toHaveLength(READ_CAP)
   })
 })

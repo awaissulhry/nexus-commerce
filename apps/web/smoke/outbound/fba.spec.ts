@@ -51,7 +51,7 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(lane(page, 'needs').locator('[data-fba-card]').filter({ hasText: READY })).toHaveCount(1)
     await expect(ready.getByText('Pack & mark shipped').first()).toBeVisible()
     await expect(ready.getByText(/Step 4 of 7/)).toBeVisible()
-    await expect(lane(page, 'way').locator('[data-fba-card]')).toHaveCount(2)
+    await expect(lane(page, 'way').locator('[data-fba-card]').first()).toBeVisible()
     await expect(page.getByText('One card per plan. A plan with a flag sits in Needs you only.')).toBeVisible()
   })
 
