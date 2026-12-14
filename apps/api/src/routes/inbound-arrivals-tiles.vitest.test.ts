@@ -3,7 +3,7 @@
  *
  * 🔴 WHAT THIS GUARDS.
  *   - dueToday counts SUBMITTED / IN_TRANSIT due in today's Europe/Rome day; oldestLateDays is the oldest late one.
- *   - atStake sums |costImpactCents| of OPEN problems per currency; a problem with no amount is counted apart; resolved
+ *   - atStake sums |costImpactCents| of OPEN problems per currency (a foreign one with a shipment rate in €); a problem with no amount is counted apart; resolved
  *     problems and problems on binned shipments count nowhere.
  *   - heldUnits = held + failed units on open shipments; heldOver7d = those whose oldest HOLD / FAIL receipt is > 7 days.
  *   - List flags: open problems only (not _count's all-time total) and held + failed units per shipment.
@@ -57,6 +57,7 @@ beforeAll(async () => {
     await db().inboundReceipt.create({ data: { inboundShipmentItemId: 'at-held', quantity: 3, qcStatus: 'HOLD', receivedAt: ago(10 * DAY) } as never })
     await db().inboundReceipt.create({ data: { inboundShipmentItemId: 'at-fail', quantity: 1, qcStatus: 'FAIL', receivedAt: ago(2 * DAY) } as never })
     await ship('usd', { status: 'ARRIVED', currencyCode: 'USD' })
+    await ship('usdfx', { status: 'ARRIVED', currencyCode: 'USD', exchangeRate: 0.9 })
     await ship('binned', { status: 'ARRIVED', currencyCode: 'EUR', deletedAt: ago(DAY) })
     const problem = (inboundShipmentId: string, status: string, costImpactCents: number | null) =>
       db().inboundDiscrepancy.create({ data: { inboundShipmentId, reasonCode: 'SHORT', status, costImpactCents } as never })
@@ -65,6 +66,7 @@ beforeAll(async () => {
     await problem('eur', 'REPORTED', null)
     await problem('eur', 'RESOLVED', 5000)
     await problem('usd', 'REPORTED', 700)
+    await problem('usdfx', 'REPORTED', 1000)
     await problem('binned', 'REPORTED', 9999)
   })
   app = Fastify()
@@ -91,14 +93,15 @@ describe('Arrivals N12 — tile second lines and row flags', () => {
     expect(body.second).toEqual({
       dueToday: 1,
       oldestLateDays: 9,
-      openProblems: 4,
-      atStake: [{ currencyCode: 'EUR', cents: 1240 }, { currencyCode: 'USD', cents: 700 }],
+      openProblems: 5,
+      // A USD shipment with a rate counts in € (1000 × 0.9); without a rate it stays $ (LEAD ANSWER 396).
+      atStake: [{ currencyCode: 'EUR', cents: 2140 }, { currencyCode: 'USD', cents: 700 }],
       unpricedProblems: 1,
       heldUnits: 4,
       heldOver7d: 3,
     })
     // The existing fields stay.
-    expect(body.openDiscrepancies).toBe(4)
+    expect(body.openDiscrepancies).toBe(5)
     expect(body.qcQueueCount).toBe(2)
   })
 
