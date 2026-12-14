@@ -12,9 +12,10 @@
  *   tabs     Lines (n) · Receipts (n) · Problems (n open, ⚠ while any is open) · Costs · Files (n) · History; ←/→
  *            between them, ▲▼ and J / K walk the list, Esc closes and gives the focus back to the row. An old FBA
  *            shipment (I18) is read only: the Outbound › FBA banner, Lines · History, and Close.
- *   footer   "Updated 10:41 · live" on the left, Receive on the right (the shipment's receive page until IN-7); on Costs:
- *            Cancel · Save costs (one PATCH, version-checked). Edit details (its dialog I41 is IN-4) and Close short…
- *            (IN-9) are not built here, so they are left out.
+ *   footer   "Updated 10:41 · live" on the left, Edit details (I41, IN-4) · Receive on the right; on Costs: Cancel ·
+ *            Save costs (one PATCH, version-checked). Close short… (IN-9) is not built here, so it is left out.
+ *   menu     Discrepancy report · Print receiving sheet · Open the purchase order · Cancel… (I10) · Move to trash… /
+ *            Restore from trash (IN-4, `editDialogs.tsx`; each held item says why in the menu).
  *   writes   every write goes through `run` (one flash, the 409 banner + Load the new numbers, a write clears old
  *            notes, the window reads itself again); the tabs ask through `send` (`windowWrite.ts`).
  *   states   I19: reading (the row's name kept, a skeleton) · read failed + Try again · 404 not here (Open Trash) ·
@@ -23,7 +24,7 @@
  *            in words.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
-import { ExternalLink, Inbox, Lock, MoreHorizontal, ScanLine, TriangleAlert, Truck } from 'lucide-react'
+import { ArchiveRestore, Ban, ExternalLink, Inbox, Lock, MoreHorizontal, Pencil, ScanLine, Trash2, TriangleAlert, Truck } from 'lucide-react'
 import { Banner, EmptyState, Menu, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
@@ -43,6 +44,8 @@ import { receiveHref as receiveDeskHref } from '../_lib/inboundParams'
 import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { OLD_QC_QUEUE } from '../_shell/inboundStripModel'
 import { COSTS_FOOT, CostsTab, saveCosts, useCostsDraft } from './costsTab'
+import { CancelDialog, EditDetailsDialog, TrashDialog, type EditOutcome } from './editDialogs'
+import { LINE_CODES, cancelGoesToCloseShort, cancelHeldOf, editHeldOf, editSavedWords, editSteps, partWords, trashHeldOf, versionOf, type EditPlan } from './editModel'
 import { fileCount, type WindowFile } from './filesModel'
 import { FilesTab } from './filesTab'
 import { HistoryTab } from './historyTab'
@@ -128,6 +131,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const [menuOpen, setMenuOpen] = useState(false)
   const [undoOpen, setUndoOpen] = useState(false)
   const [lot, setLot] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'edit' | 'cancel' | 'trash' | null>(null)
   const [sender, setSender] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
   const ownWriteAt = useRef(0)
@@ -167,6 +171,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     setMenuOpen(false)
     setUndoOpen(false)
     setLot(null)
+    setDialog(null)
     void load()
     return () => abort.current?.abort()
   }, [load])
@@ -201,6 +206,8 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   const editHeld = receiveHeld ?? (data && !canReceive(data) ? "Closed shipments can't be edited." : null)
   // Problems, costs and files: anyone with "Manage inbound", while nothing else is being written; not in Trash.
   const writeHeld = !canManage ? MANAGE : busy ? 'Working…' : data?.deletedAt ? 'In Trash. Restore it first.' : null
+  // I41: Edit details — the right, no write in flight, not closed / cancelled / in Trash.
+  const detailsHeld = !canManage ? MANAGE : busy ? 'Working…' : data ? editHeldOf(data) : null
 
   const run = useCallback(async (step: () => Promise<Flash | null>) => {
     setBusy(true)
@@ -265,6 +272,67 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     return outcome
   }, [run, shipmentId])
 
+  // IN-4 — I41 Edit details: the steps in order, each at the version the last one answered. A 409 VERSION_MOVED /
+  // NOT_EDITABLE is the one banner (in the dialog while it is open); BELOW_RECEIVED / OVER_PO stay under their line.
+  const saveDetails = useCallback(async (plan: EditPlan, baseVersion: number): Promise<EditOutcome> => {
+    const steps = editSteps(shipmentId, plan)
+    let outcome: EditOutcome = { kind: 'refused', version: null }
+    await run(async () => {
+      let version = baseVersion
+      let done = 0
+      for (const step of steps) {
+        const res = await fetch(api(step.path), { method: step.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(step.body(version)) })
+        const body = await res.json().catch(() => null)
+        if (!res.ok) {
+          const moved = done > 0 ? version : null
+          const code = typeof body?.code === 'string' ? body.code : null
+          if (res.status === 409 && step.itemId && code && LINE_CODES.has(code)) {
+            outcome = { kind: 'line', itemId: step.itemId, words: refusalWords(body, res.status), version: moved }
+            return done > 0 ? { tone: 'warning', title: 'Saved in part', desc: partWords(done, steps.length) } : null
+          }
+          if (res.status === 409) {
+            outcome = { kind: 'conflict', version: moved }
+            setConflict(`${refusalWords(body, res.status)} ${partWords(done, steps.length)}`)
+            return null
+          }
+          outcome = { kind: 'refused', version: moved }
+          return { tone: 'danger', title: 'The details were not saved', desc: `${refusalWords(body, res.status)} ${partWords(done, steps.length)}` }
+        }
+        version = versionOf(body) ?? version + 1
+        done += 1
+      }
+      outcome = { kind: 'saved' }
+      setDialog(null)
+      return { tone: 'success', title: editSavedWords(plan), desc: "The change is in the shipment's history." }
+    })
+    return outcome
+  }, [run, shipmentId])
+
+  // IN-4 — I10 Cancel: transition CANCELLED (no version or reason on the route yet: NEED backend S).
+  const doCancel = () => void run(async () => {
+    const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'CANCELLED' })
+    setDialog(null)
+    if (!r.ok) {
+      if (r.status === 409) { setConflict(refusalWords(r.body, r.status)); return null }
+      return { tone: 'danger', title: 'It was not cancelled', desc: refusalWords(r.body, r.status) }
+    }
+    return { tone: 'success', title: 'Cancelled', desc: 'Nothing more is expected from it. The cancel is in its history.' }
+  })
+
+  // IN-4 — Move to trash / Restore (one id); a shipment with receipts is refused by the server (HAS_RECEIPTS).
+  const doTrash = (restore: boolean) => void run(async () => {
+    const r = await post(`/fulfillment/inbound/${restore ? 'bulk-restore' : 'bulk-soft-delete'}`, { ids: [shipmentId] })
+    setDialog(null)
+    if (!r.ok) return { tone: 'danger', title: restore ? 'It was not restored' : 'It was not moved to trash', desc: refusalWords(r.body, r.status) }
+    if (Array.isArray(r.body?.refused) && r.body.refused.length) {
+      return { tone: 'warning', title: 'It stays here', desc: 'It received units, so it keeps its record: its receipts back stock movements. Close it short instead.' }
+    }
+    if (r.body?.changed === 0) return { tone: 'info', title: restore ? 'Already out of Trash' : 'Already in Trash', desc: 'Someone else did it first. The numbers below are read again.' }
+    return restore
+      ? { tone: 'success', title: 'Restored', desc: 'It is back on Arrivals as it was.' }
+      : { tone: 'success', title: 'Moved to trash', desc: 'It left Arrivals. Restore brings it back as it was.' }
+  })
+
   const undo = data ? undoOf(data) : null
   const doUndo = () => void run(async () => {
     if (!undo) return null
@@ -309,6 +377,20 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     { id: 'print', label: 'Print receiving sheet', onSelect: print, disabled: !data },
   ]
   if (poHref) menuItems.push({ id: 'po', label: 'Open the purchase order', href: poHref })
+  if (data && head) {
+    // Units received → Cancel still opens its dialog: it says "Close it short instead" beside Close short… (I10).
+    const cancelHeld = !canManage ? MANAGE : cancelGoesToCloseShort(data) ? null : cancelHeldOf(data, head.poNumber ?? head.title)
+    menuItems.push({ id: 'cancel', label: 'Cancel…', icon: <Ban size={14} aria-hidden />, tone: 'danger', onSelect: () => setDialog('cancel'),
+      disabled: !!cancelHeld, description: cancelHeld ?? undefined })
+    if (data.deletedAt) {
+      menuItems.push({ id: 'restore', label: 'Restore from trash', icon: <ArchiveRestore size={14} aria-hidden />, onSelect: () => doTrash(true),
+        disabled: !canManage || busy, description: !canManage ? MANAGE : busy ? 'Working…' : undefined })
+    } else {
+      const trashHeld = !canManage ? MANAGE : trashHeldOf(data)
+      menuItems.push({ id: 'trash', label: 'Move to trash…', icon: <Trash2 size={14} aria-hidden />, tone: 'danger', onSelect: () => setDialog('trash'),
+        disabled: !!trashHeld, description: trashHeld ?? undefined })
+    }
+  }
   // I18: an old FBA window has no More menu (nothing to do here).
   const actions = data && !oldFba ? (
     <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menuItems} align="right" open={menuOpen} onOpenChange={setMenuOpen}
@@ -356,6 +438,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   ]
 
   // ── Body ──
+  const reloadAfterConflict = () => { note({ type: 'reload' }); costs?.resetOnNext(); setCostsError(null); void load() }
   let body: ReactNode
   if (failed) {
     const state = loadStateOf(current?.status ?? null)
@@ -371,7 +454,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     body = (
       <div className={s.stack}>
         <ReadError thing="this shipment" error={current?.refreshError} shown at={current?.at} onRetry={() => void load()} reading={busy} />
-        <ConflictBanner sentence={conflict} onReload={() => { note({ type: 'reload' }); costs?.resetOnNext(); setCostsError(null); void load() }} reading={!!current?.retrying} />
+        {dialog !== 'edit' && <ConflictBanner sentence={conflict} onReload={reloadAfterConflict} reading={!!current?.retrying} />}
         {costsError && tab === 'costs' && <Banner tone="warning" title={costsError} onDismiss={() => setCostsError(null)} />}
         {liveNews && (
           <Banner tone="info" title={liveNews} onDismiss={() => setLiveNews(null)}>The numbers below are up to date. Your typing is kept.</Banner>
@@ -422,6 +505,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
     <>
       {!narrow && liveNote}
       <span className="grow" />
+      <Button touch={narrow} onClick={() => setDialog('edit')} heldReason={detailsHeld}><Pencil size={14} aria-hidden /> Edit details</Button>
       {receivable && (
         <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant={hero?.action?.kind === 'arrive' ? 'secondary' : 'primary'}
           title="Opens Receive for this shipment">
@@ -436,7 +520,7 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
   }), [list, shipmentId, onGo])
   // ▲ / ▼ walk the list too (the DS takes J / K). Only while no dialog sits on top and the focus is not in the scrolling
   // body, a field, the tabs or a menu: there the arrows keep their own job. NEED (DS): DetailModal to take ▲ / ▼ itself.
-  const stacked = undoOpen || !!lot
+  const stacked = undoOpen || !!lot || !!dialog
   const navRef = useRef(nav)
   navRef.current = nav
   useEffect(() => {
@@ -492,6 +576,17 @@ export function ShipmentWindow({ shipmentId, tab: tabParam, onGo, onTab, onClose
       </DetailModal>
       {data && undoOpen && undo && <UndoDialog undo={undo} busy={busy} onKeep={() => setUndoOpen(false)} onUndo={doUndo} />}
       {lot && <LotDialog lot={lot} onClose={() => setLot(null)} nameOf={lotShipmentName} />}
+      {data && head && dialog === 'edit' && (
+        <EditDetailsDialog shipment={data} name={head.title} conflict={conflict} reading={!!current?.retrying} onReload={reloadAfterConflict}
+          held={detailsHeld === 'Working…' ? null : detailsHeld} busy={busy} onSave={saveDetails} onClose={() => setDialog(null)} />
+      )}
+      {data && head && dialog === 'cancel' && (
+        <CancelDialog shipment={data} name={head.poNumber ?? head.title} subtitle={head.subtitle} busy={busy} held={!canManage ? MANAGE : null}
+          refused={cancelHeldOf(data, head.poNumber ?? head.title)} onKeep={() => setDialog(null)} onCancel={doCancel} />
+      )}
+      {data && head && dialog === 'trash' && (
+        <TrashDialog name={head.title} busy={busy} held={!canManage ? MANAGE : trashHeldOf(data)} onKeep={() => setDialog(null)} onTrash={() => doTrash(false)} />
+      )}
     </>
   )
 }

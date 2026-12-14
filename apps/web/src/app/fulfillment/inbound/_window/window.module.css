@@ -146,3 +146,23 @@
   .fbaRow { grid-template-columns: minmax(0, 1fr) 48px 72px; }
 }
 .tabFlag { color: var(--nds-warning-text); }
+
+/* ── IN-4 ── */
+
+/* I41 Edit details: three fields a row; Received · PO · Expected · Lot · Expiry per line */
+.editGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 12px; }
+.editNotes { max-width: 50%; }
+.sectionTitle { margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: 600; }
+.scrollX { overflow-x: auto; border: 1px solid var(--nds-grid-row-rule); border-radius: var(--nds-radius-md); }
+.editTable { min-width: 820px; }
+.editRow { grid-template-columns: minmax(200px, 2.4fr) 72px 48px minmax(96px, 1.3fr) 112px 132px; }
+.editQty { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.editQty > :first-child { max-width: 88px; }
+.cellInput { width: 100%; min-width: 0; }
+.lineError { font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); text-align: right; white-space: nowrap; }
+.footBad { margin-right: auto; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
+
+@media (max-width: 760px) {
+  .editGrid { grid-template-columns: minmax(0, 1fr); }
+  .editNotes { max-width: none; }
+}
