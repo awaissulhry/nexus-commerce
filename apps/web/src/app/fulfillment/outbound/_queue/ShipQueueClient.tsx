@@ -66,8 +66,7 @@ import { OutboundFrame } from '../_shell/OutboundShell'
 import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
 import { ReadError } from '../../_ui/ReadError'
 import { ScanBox } from '../_ui/ScanBox'
-import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
-import { outboundHref } from '../_lib/outboundRoutes'
+import { OUTBOUND_ROOT, outboundHref } from '../_lib/outboundRoutes'
 import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab, type Urgency,

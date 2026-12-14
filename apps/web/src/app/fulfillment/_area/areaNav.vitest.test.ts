@@ -1,29 +1,31 @@
 /**
- * The Outbound area's ONE nav source (plan U1): the panel the heading button opens and the crumbs of every page.
- * Business addresses on, as in production: the panel's links keep the `/w/<id>` prefix.
+ * The shared area menu (ISR v2 W0-2, lifted from Outbound v2 plan U1), read on the Outbound table: the panel the heading
+ * button opens and the crumbs of every page. Business addresses on, as in production: the panel's links keep `/w/<id>`.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceNavItem } from '@/design-system/patterns/WorkspaceSubheader'
 
-let nav: typeof import('./outbound-navigation')
-let model: typeof import('./outbound-nav')
+let nav: typeof import('./areaNav')
+let model: typeof import('../outbound/_lib/outboundRoutes')
 beforeAll(async () => {
   vi.stubEnv('NEXT_PUBLIC_WORKSPACES_ENABLED', '1')
   vi.resetModules()
-  nav = await import('./outbound-navigation')
-  model = await import('./outbound-nav')
+  nav = await import('./areaNav')
+  model = await import('../outbound/_lib/outboundRoutes')
 })
+const build = (address: string, has?: (p: string) => boolean, counts?: Record<string, number>) =>
+  nav.buildAreaNavigation(model.OUTBOUND_AREA, address, has, counts)
 afterAll(() => vi.unstubAllEnvs())
 
 const W = '/w/business_a'
 const O = '/fulfillment/outbound'
 const rows = (address: string, has?: (p: string) => boolean): WorkspaceNavItem[] =>
-  nav.buildOutboundNavigation(address, has).flatMap(group => group.items)
+  build(address, has).flatMap(group => group.items)
 const active = (address: string) => rows(address).filter(item => item.active).map(item => item.label)
 
 describe('outbound navigation — the panel', () => {
   it('draws only the pages that exist today, in order, each with an icon', () => {
-    const groups = nav.buildOutboundNavigation(`${W}${O}`)
+    const groups = build(`${W}${O}`)
     expect(groups.map(g => [g.id, g.label, !!g.hideLabel])).toEqual([
       ['work', 'Outbound', true], ['amazon', 'Amazon ships', false], ['insights', 'Insights', true], ['settings', 'Settings', false],
     ])
@@ -70,7 +72,7 @@ describe('outbound navigation — the panel', () => {
   it('drops a row the person may not open (the API read rule), and a group left empty', () => {
     // MCF orders reads with inventory.view: without it, inbound.manage and fnsku.generate, Amazon ships is empty and goes.
     const noAmazon = (p: string) => p !== 'inbound.manage' && p !== 'fnsku.generate' && p !== 'inventory.view'
-    const groups = nav.buildOutboundNavigation(`${W}${O}`, noAmazon)
+    const groups = build(`${W}${O}`, noAmazon)
     expect(groups.map(g => g.id)).toEqual(['work', 'insights', 'settings'])
     // FNSKU labels needs its own permission, not FBA inbound's: it stays without inbound.manage.
     expect(rows(`${W}${O}`, (p: string) => p !== 'inbound.manage').filter(i => i.href.includes('/fba')).map(i => i.label)).toEqual(['FNSKU labels'])
@@ -83,7 +85,7 @@ describe('outbound navigation — the panel', () => {
   })
 
   it("shows a row's count only above 0, in the row's tone", () => {
-    const groups = nav.buildOutboundNavigation(`${W}${O}`, undefined, { shipQueue: 12, labelToBuy: 0 })
+    const groups = build(`${W}${O}`, undefined, { shipQueue: 12, labelToBuy: 0 })
     const byLabel = Object.fromEntries(groups.flatMap(g => g.items).map(i => [i.label, [i.badge, i.badgeTone]]))
     expect(byLabel['Ship queue']).toEqual([12, 'blue'])
     expect(byLabel.Shipments).toEqual([undefined, undefined])
@@ -91,17 +93,17 @@ describe('outbound navigation — the panel', () => {
   })
 
   it('shows the neutral "Later" tag on Removals only (O-01, lead RULING 03:54)', () => {
-    const items = nav.buildOutboundNavigation(`${W}${O}`).flatMap(g => g.items)
+    const items = build(`${W}${O}`).flatMap(g => g.items)
     expect(items.filter(i => i.badge === 'Later').map(i => [i.label, i.badgeTone])).toEqual([['Removals', undefined]])
   })
 
   it('needs the Fulfillment page permission for every row', () => {
     const allButPage = (p: string) => p !== 'pages.fulfillment'
-    expect(nav.buildOutboundNavigation(`${W}${O}`, allButPage)).toEqual([])
+    expect(build(`${W}${O}`, allButPage)).toEqual([])
   })
 
   it('every row names the permission the API checks for its read', () => {
-    const perms = Object.fromEntries(model.OUTBOUND_NAV.flatMap(g => g.items).map(i => [i.label, i.permission]))
+    const perms = Object.fromEntries(nav.areaNavModel(model.OUTBOUND_AREA).groups.flatMap(g => g.items).map(i => [i.label, i.permission]))
     expect(perms).toEqual({
       'Ship queue': 'outbound.manage',
       'Pick lists': 'inventory.view',
@@ -155,5 +157,14 @@ describe('outbound navigation — crumbs and titles', () => {
     expect(model.outboundTitle(`${O}/pick-list`)).toBe('Pick lists')
     expect(model.outboundTitle(`${O}/pack/s1`)).toBe('Parcel')
     expect(model.outboundTitle(`${O}/unknown`)).toBe('Outbound')
+  })
+})
+
+describe('area menu counts', () => {
+  it('a row shows its count only above 0; an unknown count shows nothing', () => {
+    expect(nav.countBadge({ shipQueue: 12 }, 'shipQueue')).toBe(12)
+    expect(nav.countBadge({ shipQueue: 0 }, 'shipQueue')).toBeUndefined()
+    expect(nav.countBadge({}, 'labelToBuy')).toBeUndefined()
+    expect(nav.countBadge({ shipQueue: 3 }, undefined)).toBeUndefined()
   })
 })

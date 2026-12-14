@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
-import type { OutboundCounts } from './outboundCounts'
+import type { OutboundCounts } from '../_lib/outboundRoutes'
 import {
   STALE_AFTER_MS, allClearCandidate, countsFromPipeline, pipelineFrom, shippedTodayFrom, type OutboundPipelineBody,
 } from './pipelineStripModel'
