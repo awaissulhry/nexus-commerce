@@ -20,7 +20,7 @@
 import type { Prisma } from '@prisma/client'
 import {
   FBA_SEND_COPY, FBA_SEND_HOLD, FBA_SEND_MAX_SKUS, FBA_STEP_STATUS, FBA_EVENT_MAX_PRODUCTS,
-  MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaPlanCan, isFbaPlanStep, lengthCm, lineCases, lineUnits, nextWorkingDay,
+  MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaPlanCan, isFbaPlanSource, isFbaPlanStep, lengthCm, lineCases, lineUnits, nextWorkingDay,
   sendProblems, unitWeightKg,
   type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
   type FbaPlanStatus, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView, type FbaSendDraft, type FbaSendLine,
@@ -456,7 +456,7 @@ export async function auditOwners(owners: Awaited<ReturnType<typeof setFbaOwners
 /** "Create plan" at once (contract.ts): `prepareSend`, then ONE transaction (a new plan row, `commitSend`), then the job
  *  is dispatched. Never calls Amazon. The Matrix and Claude now fill a draft and send it (draft.service.ts). */
 export async function createSendPlan(req: FbaCreateRequest, who: FbaActor, source: FbaPlanSource): Promise<FbaCreateAnswer> {
-  if (source !== 'matrix' && source !== 'claude') throw new FbaSendError('REFUSED', 'Unknown plan source')
+  if (!isFbaPlanSource(source)) throw new FbaSendError('REFUSED', 'Unknown plan source')
   const parsed = parseCreate(req)
   const prepared = await prepareSend({ lines: parsed.lines, from: req.from, market: req.market, readyToShipOn: req.readyToShipOn, mixedBox: parsed.mixedBox, owners: parsed.owners })
   let outcome: { planId: string; owners: Awaited<ReturnType<typeof setFbaOwnersIfUnset>> }

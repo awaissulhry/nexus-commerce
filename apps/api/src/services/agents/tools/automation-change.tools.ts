@@ -319,7 +319,7 @@ function switchTool(direction: Direction): AgentTool {
     undo: switchUndo(direction),
     planEntities: switchEntities,
     input: z.object({
-      automation: AUTOMATION.describe('the automation: its number from list-automations (A1 … N17) or its key'),
+      automation: AUTOMATION.describe('the automation: its number from list-automations (A1 … N18) or its key'),
       rowId: ID.optional().describe('the row to switch (a rule, plan, pool, schedule …); omit for the ads dial (A3) or an engine\'s own switch'),
       level: z.enum(levels).describe(up ? 'the level to go up to: OBSERVE, PROPOSE or AUTO' : 'the level to go down to: PROPOSE, OBSERVE or OFF'),
     }),

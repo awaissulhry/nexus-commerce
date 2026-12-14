@@ -69,16 +69,36 @@ afterAll(async () => {
 }, 30_000)
 
 describe('R16 — the per-business engine switch', () => {
-  it('no row: every engine reads exactly what its env gives it — auto-undo, born OBSERVE, no higher than that', async () => {
+  it('no row: every engine reads exactly what its env gives it — auto-undo, born OBSERVE, and fba-send, born OFF, no higher than that', async () => {
     for (const key of svc.ENGINE_KEYS) {
       for (const env of ['OFF', 'OBSERVE', 'AUTO'] as const) {
         if (key === 'auto-undo' && env === 'AUTO') {
           expect(await inside(() => svc.engineMode(key, env)), `${key} ${env}`).toEqual({ mode: 'OBSERVE', switched: null, note: 'Auto-undo is born OBSERVE: a person turns it up for this business' })
           continue
         }
+        if (key === 'fba-send' && env !== 'OFF') {
+          expect(await inside(() => svc.engineMode(key, env)), `${key} ${env}`).toEqual({ mode: 'OFF', switched: null, note: 'FBA send automation is born OFF: a person turns it up for this business' })
+          continue
+        }
         expect(await inside(() => svc.engineMode(key, env)), `${key} ${env}`).toEqual({ mode: env, switched: null, note: null })
       }
     }
+  })
+
+  it('fba-send (visual pass B5a): born OFF, levels OFF · OBSERVE · PROPOSE (no AUTO); a person turns it up; OFF removes the row', async () => {
+    const def = svc.ENGINES['fba-send']
+    expect(svc.levelWithoutRow(def)).toBe('OFF')
+    expect(def.levels).toEqual(['OFF', 'OBSERVE', 'PROPOSE'])
+    expect(def.automation).toBe('N18')
+    await expect(inside(() => svc.setEngineSwitch('fba-send', 'AUTO' as never, 'user:u-fba'))).rejects.toThrow(/not AUTO/)
+    await inside(() => svc.setEngineSwitch('fba-send', 'PROPOSE', 'user:u-fba'))
+    // The env stays the outer limit.
+    expect(await inside(() => svc.engineMode('fba-send', 'AUTO'))).toMatchObject({ mode: 'PROPOSE' })
+    expect(await inside(() => svc.engineMode('fba-send', 'OBSERVE'))).toMatchObject({ mode: 'OBSERVE' })
+    // One business never touches another: the other business is still born OFF.
+    expect(await inside(() => svc.engineMode('fba-send', 'AUTO'), OTHER)).toMatchObject({ mode: 'OFF', switched: null })
+    await inside(() => svc.setEngineSwitch('fba-send', 'OFF', 'user:u-fba'))
+    expect(await inside(() => database.client.automationSwitch.count({ where: { key: 'fba-send' } }))).toBe(0)
   })
 
   it('auto-undo: born OBSERVE (no row); a person turns it up to PROPOSE or AUTO (a row); OBSERVE again removes the row', async () => {

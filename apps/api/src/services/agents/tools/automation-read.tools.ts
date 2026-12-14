@@ -103,13 +103,13 @@ const automationDetail: AgentTool = {
     '(the road to AUTO, which a person still clicks); an eBay rule with its versions and last runs; a row of the hourly ' +
     'bid plans (or a plan\'s id) names its plan, whose week ad-hourly-plans shows hour by hour; auto-undo (A19) lists its ' +
     'judgements of automatic ad changes (what it compared, the verdict, what it did or why not) and, with rowId, one in full. ' +
-    'Name the automation by its number (A1 … N17) or key from list-automations.',
+    'Name the automation by its number (A1 … N18) or key from list-automations.',
   riskTier: 'low',
   readOnly: true,
   openWorld: false,
   requires: [F.aiView],
   input: z.object({
-    automation: AUTOMATION.describe('the automation: its number from list-automations (A1 … A19, E1, E2, F1, F2, N1 … N17) or its key (e.g. ads-rules)'),
+    automation: AUTOMATION.describe('the automation: its number from list-automations (A1 … A19, E1, E2, F1, F2, N1 … N18) or its key (e.g. ads-rules)'),
     rowId: z.string().trim().min(1).max(64).optional().describe('one of its rows (a rule, plan, schedule …) by id, from this tool or list-automations'),
   }),
   restrictedFields: AUTOMATION_RESTRICTED_FIELDS,
@@ -161,7 +161,7 @@ const automationActivity: AgentTool = {
   openWorld: false,
   requires: [F.aiView],
   input: z.object({
-    automation: AUTOMATION.describe('the automation: its number from list-automations (A1 … N17) or its key (e.g. ads-rules)'),
+    automation: AUTOMATION.describe('the automation: its number from list-automations (A1 … N18) or its key (e.g. ads-rules)'),
     rowId: z.string().trim().min(1).max(64).optional().describe('one of its rows (a rule, plan, schedule …) by id; omit for the automation as a whole'),
     days: z.coerce.number().int().min(1).max(MAX_EXPLAIN_DAYS).optional().describe(`how many UTC days back, today included (default 7, max ${MAX_EXPLAIN_DAYS})`),
   }),
@@ -213,7 +213,7 @@ const previewAutomationTool: AgentTool = {
   // own area's view and gets the shared money filter (restrictedFields, applied by the door).
   requires: [F.aiView],
   input: z.object({
-    automation: AUTOMATION.describe('the automation: its number from list-automations (A1 … N17) or its key (e.g. ads-rules)'),
+    automation: AUTOMATION.describe('the automation: its number from list-automations (A1 … N18) or its key (e.g. ads-rules)'),
     rowId: z.string().trim().min(1).max(64).optional().describe('a saved row to preview (rule, plan, pool, coverage set …) by id'),
     draft: JSON_OBJECT.optional().describe("an unsaved rule: for A1 { actions, conditions, scopeMarketplace?, scopePortfolioId? } in the rule builder's shape; for E1 { name, trigger, action, guardrails?, scope?, marketplace?, cooldownHours? }"),
     context: JSON_OBJECT.optional().describe('for a saved marketing, listing, replenishment or bulk rule: the context to evaluate it against (otherwise its trigger builds them from current data)'),

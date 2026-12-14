@@ -63,7 +63,7 @@ export const TURN_UP_LIMITS = adKitLimits({ maxItems: 1 }, {
   maxLevel: z.enum(['OBSERVE', 'PROPOSE', 'AUTO']).default('PROPOSE')
     .describe('the highest level Claude may turn an automation up to without a person; AUTO also needs the automation on `automations` and its graduation gate open'),
   automations: z.array(z.string().trim().min(1).max(64)).max(64).default([])
-    .describe('the automations Claude may take to AUTO without a person once their graduation gate is open — their number from list-automations (A1 … N17) or key; empty = none'),
+    .describe('the automations Claude may take to AUTO without a person once their graduation gate is open — their number from list-automations (A1 … N18) or key; empty = none'),
   maxRuleWritesPerDay: z.number().int().min(0).max(1_000_000).default(0)
     .describe('a rule taken to AUTO without a person must have a daily writes cap of its own, at most this; 0 = no rule goes to AUTO without a person'),
   maxRuleValueCentsEur: z.number().int().min(0).max(1_000_000_000).default(0)

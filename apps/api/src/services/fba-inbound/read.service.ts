@@ -4,12 +4,12 @@
  * under way (the dialog's IN_OPEN_PLAN warning), and the two raw reads the retired wizard's GET routes keep
  * (`wizardPlanRows`, `wizardPlanRow`). Reads only: nothing here writes, calls Amazon or touches stock.
  *
- * A Send-to-FBA plan has `source` 'matrix' | 'claude'. Older wizard plans (`source` null) carry the old status words,
+ * A Send-to-FBA plan has `source` 'matrix' | 'claude' | 'automation'. Older wizard plans (`source` null) carry the old status words,
  * which do not fit `FbaPlanStatus`: they are never listed here and `readPlan` answers null for them.
  */
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay, unitWeightKg,
+  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanSource, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay, unitWeightKg,
   type FbaAmazonProblem, type FbaChoiceRequest, type FbaMixedBox, type FbaPlanLineView, type FbaPlanListAnswer, type FbaPlanListView,
   type FbaPlanOptions, type FbaPlanStepEntry, type FbaPlanView, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
   type FbaShipmentView,
@@ -151,7 +151,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       name: row.name ?? '',
       status,
       step: isFbaPlanStep(row.currentStep) ? row.currentStep : null,
-      source: row.source === 'matrix' || row.source === 'claude' ? row.source : null,
+      source: isFbaPlanSource(row.source) ? row.source : null,
       amazonPlanId: row.planId,
       market: row.marketplaceId ? marketOf.get(row.marketplaceId) ?? null : null,
       marketplaceId: row.marketplaceId,

@@ -16,7 +16,7 @@ import prisma from '../../db.js'
 import type { ToolPermission } from '../agents/tool-types.js'
 import { LEVELS, lowest, type AutomationLevel, type LevelSwitch, type SwitchRow } from './automation-levels.js'
 
-export const ENGINE_KEYS = ['rank-defend', 'budget-enforce', 'auto-bid', 'tos-defense', 'coverage-engine', 'fleet-analysts', 'repricer', 'auto-undo'] as const
+export const ENGINE_KEYS = ['rank-defend', 'budget-enforce', 'auto-bid', 'tos-defense', 'coverage-engine', 'fleet-analysts', 'repricer', 'auto-undo', 'fba-send'] as const
 export type EngineKey = (typeof ENGINE_KEYS)[number]
 
 export interface EngineDef {
@@ -57,6 +57,12 @@ export const ENGINES: Record<EngineKey, EngineDef> = {
   'auto-undo': {
     key: 'auto-undo', name: 'Auto-undo', automation: 'A19', levels: ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'], manage: FEATURES.adsAutomationManage, born: 'OBSERVE',
     brake: 'it puts back automatic ad changes that made things clearly worse: switched down, such a change stays as it is',
+  },
+  // Visual pass B5a — the FBA send automation's business level. Born OFF: no row = OFF until a person turns it up.
+  // Its top is PROPOSE (proposals a person approves into a DRAFT); "Send by itself" (AUTO) is not built.
+  'fba-send': {
+    key: 'fba-send', name: 'FBA send automation', automation: 'N18', levels: ['OFF', 'OBSERVE', 'PROPOSE'], manage: FEATURES.inboundManage, born: 'OFF',
+    brake: null,
   },
 }
 
