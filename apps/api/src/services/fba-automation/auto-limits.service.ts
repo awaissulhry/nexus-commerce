@@ -21,10 +21,11 @@ import {
   limitWords, ruleLimitsAboveBusiness,
   type FbaAutoLimitKey, type FbaAutoLimits, type FbaLimitCheck, type FbaLimitFacts, type FbaLimitResult, type FbaLimitSend,
 } from '@nexus/shared/fba-limits'
+import { fbaReplaySendOf, replayFbaLimits, type FbaLimitsReplay, type FbaReplaySend } from '@nexus/shared/fba-limits-replay'
 import prisma from '../../db.js'
 import { auditLogService } from '../audit-log.service.js'
 import {
-  DAY_MS, FbaAutoError, activeLines, dayDate, fbaAutoLevelEnabled, fbaLevelOut, romeDay, romeTime,
+  DAY_MS, FbaAutoError, activeLines, addDays, dayDate, fbaAutoLevelEnabled, fbaLevelOut, romeDay, romeTime,
   type FbaAutoActor, type FbaAutoLevel, type FbaProposalLine,
 } from './common.js'
 
@@ -104,17 +105,27 @@ function limitValue(key: FbaAutoLimitKey, v: unknown): number {
 }
 
 /**
+ * The limits sent (each optional), checked as a save checks them: the fee stop is not a setting, an unknown key is
+ * refused, each value whole and in its range — all refused in words (400). Used by the save and the replay (FB-12).
+ */
+export function checkedLimitChanges(body: unknown): Partial<FbaAutoLimits> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw refused('Send the limits to change')
+  const b = body as Record<string, unknown>
+  const fee = Object.keys(b).find((k) => FEE_WORDS.test(k))
+  if (fee) throw refused('The Amazon fee stop is fixed at €0: any fee above €0 stops Auto. It is not a setting and is never raised.')
+  const unknown = Object.keys(b).filter((k) => !isFbaAutoLimitKey(k))
+  if (unknown.length) throw refused(`Unknown limit: ${unknown.join(', ')} (limits: ${FBA_AUTO_LIMIT_KEYS.join(', ')})`)
+  const changes: Partial<FbaAutoLimits> = {}
+  for (const key of FBA_AUTO_LIMIT_KEYS) if (b[key] !== undefined) changes[key] = limitValue(key, b[key])
+  return changes
+}
+
+/**
  * Save the business limits sent (each optional; absent = keep). Lowering is anyone's who reached this route
  * (`inbound.manage`); raising a € limit is the Owner's (403). The fee stop is not a setting.
  */
 export async function saveLimits(body: Record<string, unknown>, who: FbaAutoActor, now: Date = new Date()): Promise<FbaLimitsView> {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw refused('Send the limits to change')
-  const fee = Object.keys(body).find((k) => FEE_WORDS.test(k))
-  if (fee) throw refused('The Amazon fee stop is fixed at €0: any fee above €0 stops Auto. It is not a setting and is never raised.')
-  const unknown = Object.keys(body).filter((k) => !isFbaAutoLimitKey(k))
-  if (unknown.length) throw refused(`Unknown limit: ${unknown.join(', ')} (limits: ${FBA_AUTO_LIMIT_KEYS.join(', ')})`)
-  const changes: Partial<FbaAutoLimits> = {}
-  for (const key of FBA_AUTO_LIMIT_KEYS) if (body[key] !== undefined) changes[key] = limitValue(key, body[key])
+  const changes = checkedLimitChanges(body)
 
   const existing = await prisma.brandSettings.findFirst({ select: { id: true, fbaAutoLimits: true } })
   const before = fbaLimitsOf(existing?.fbaAutoLimits)
@@ -260,4 +271,53 @@ export async function listDecisions(q: {
     }),
     next: rows.length > limit ? page[page.length - 1].id : null,
   }
+}
+
+/* ── the replay (FB-12, board F33) ────────────────────────────────────────────────────────────── */
+
+/** The nights the replay looks back over (F33 "the last 30 nights"). */
+export const FBA_REPLAY_NIGHTS = 30
+
+export interface FbaLimitsReplayView extends FbaLimitsReplay {
+  /** The limits replayed: the business limits now with the ones sent laid over. */
+  limits: FbaAutoLimits
+  /** Only the keys sent. */
+  proposed: Partial<FbaAutoLimits>
+}
+
+/**
+ * Replay proposed limits over the stored sends of the last 30 Rome nights (to = today, Rome). READ ONLY: nothing is
+ * written (no decision, no audit, no event). The body is checked as a save checks it (400 in words). Each stored card
+ * counts once, as its latest decision says (an on-low-stock run may decide the same card again); the sends of the first
+ * night's Rome month before the window warm the month carry up. Three reads: decisions, their runs' nights, their rules.
+ */
+export async function replayLimits(body: unknown, now: Date = new Date()): Promise<FbaLimitsReplayView> {
+  const proposed = checkedLimitChanges(body)
+  const limits = { ...(await businessLimits()), ...proposed }
+  const to = romeDay(now)
+  const from = addDays(to, -(FBA_REPLAY_NIGHTS - 1))
+  const since = romeMonthStart(new Date(`${from}T12:00:00.000Z`))
+  const rows = await prisma.fbaSendDecision.findMany({
+    where: { decidedAt: { gte: since } },
+    orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, runId: true, proposalId: true, ruleId: true, checks: true, money: true, decidedAt: true },
+  })
+  const latest = new Map<string, (typeof rows)[number]>()
+  for (const row of rows) latest.set(row.proposalId ?? `decision:${row.id}`, row)
+  const kept = [...latest.values()].sort((a, b) => a.decidedAt.getTime() - b.decidedAt.getTime() || a.id.localeCompare(b.id))
+  const runIds = [...new Set(kept.map((r) => r.runId).filter((id): id is string => !!id))]
+  const ruleIds = [...new Set(kept.map((r) => r.ruleId))]
+  const [runs, rules] = await Promise.all([
+    runIds.length ? prisma.fbaAutomationRun.findMany({ where: { id: { in: runIds } }, select: { id: true, runDay: true } }) : Promise.resolve([] as Array<{ id: string; runDay: Date }>),
+    ruleIds.length ? prisma.fbaAutomationRule.findMany({ where: { id: { in: ruleIds } }, select: { id: true, limits: true } }) : Promise.resolve([] as Array<{ id: string; limits: Prisma.JsonValue }>),
+  ])
+  const nightOf = new Map(runs.map((r) => [r.id, r.runDay.toISOString().slice(0, 10)]))
+  const ruleLimitsOf = new Map(rules.map((r) => [r.id, fbaRuleLimitsOf(r.limits)]))
+  const sends: FbaReplaySend[] = kept.map((row) => ({
+    decisionId: row.id, proposalId: row.proposalId, ruleId: row.ruleId,
+    day: (row.runId ? nightOf.get(row.runId) : undefined) ?? romeDay(row.decidedAt),
+    ...fbaReplaySendOf({ checks: row.checks, money: row.money }),
+    ruleLimits: ruleLimitsOf.get(row.ruleId) ?? {},
+  }))
+  return { ...replayFbaLimits(sends, limits, { from, to }), limits, proposed }
 }
