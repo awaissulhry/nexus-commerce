@@ -28,7 +28,7 @@ import {
 } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, Select } from '@/design-system/primitives'
+import { Button, Input, Select, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
@@ -57,7 +57,7 @@ import {
 import { NewLotDialog, OpenRecallDialog, ReleaseDialog } from './LotsDialogs'
 import {
   EXPIRES_CHOICES, EXPIRES_WORDS, LOTS_VIEWS, RECALL_STATUSES, RECEIVED_CHOICES, SERIAL_STATES, SERIAL_WORDS, VIEW_WORDS,
-  clearedLots, dayWords, filterLots, findLots, lotFiltersOn, lotRows, lotTiles, parseLotsParams, recallRef, recallRow,
+  clearedLots, dayWords, openedWords, filterLots, findLots, lotFiltersOn, lotRows, lotTiles, parseLotsParams, recallRef, recallRow,
   serialRow, serializeLotsParams, unitsWords,
   type ExpiresChoice, type LotRow, type LotsParams, type LotsView, type ReceivedChoice, type RecallRow, type RecallStatus, type SerialRow, type SerialState,
 } from './lotsModel'
@@ -86,6 +86,9 @@ const SERIAL_CSV: Array<{ header: string; value: (r: SerialRow) => string | numb
 
 const ROW_ID = (p: { data: { id: string } }) => p.data.id
 const LOT_ROW_CLASS = (p: { data?: LotRow }) => (p.data?.status === 'recalled' ? s.rowRecalled : undefined)
+
+const RECALL_CARD_COLS: ColDef<RecallRow>[] = ['ref', 'status', 'product', 'reason', 'opened', 'close'].map((colId) => ({ colId, headerName: colId === 'close' ? '' : colId }))
+const SERIAL_CARD_COLS: ColDef<SerialRow>[] = ['serial', 'state', 'product', 'where', 'trace'].map((colId) => ({ colId, headerName: colId === 'trace' ? '' : colId }))
 
 interface SheetView { columns?: string[]; density?: GridDensityName }
 
@@ -153,7 +156,7 @@ export function LotsScreen() {
   // ── Rows ──
   const allLots = useMemo(() => (lots.data && openRecalls.data ? lotRows(lots.data.items, openRecalls.data.items, now) : null), [lots.data, openRecalls.data, now])
   const lotList = useMemo(() => (allLots ? filterLots(allLots, state, now) : null), [allLots, state, now])
-  const recallList = useMemo(() => (allRecalls.data ? allRecalls.data.items.map(recallRow) : null), [allRecalls.data])
+  const recallList = useMemo(() => (allRecalls.data ? allRecalls.data.items.map(recallRow).sort((a, b) => Number(b.open) - Number(a.open) || (a.openedAt < b.openedAt ? 1 : -1)) : null), [allRecalls.data])
   const recallCounts = { open: recallList?.filter((r) => r.open).length ?? null, closed: recallList?.filter((r) => !r.open).length ?? null, all: recallList?.length ?? null }
   const recallShown = useMemo(() => recallList?.filter((r) => state.status === 'all' || (state.status === 'open') === r.open) ?? null, [recallList, state.status])
   const serialList = useMemo(() => {
@@ -335,7 +338,7 @@ export function LotsScreen() {
   else if (!tabRows) body = <GridLoadingOverlay rows={6} />
   else if (rows.length === 0) body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   else if (view === 'lots') body = <NexusGrid<LotRow> fill rows="two-line" density={lotSheet.density} rowData={rows as LotRow[]} getRowId={ROW_ID} columnDefs={lotSheet.columnDefs} defaultColDef={LOTS_DEFAULT_COLDEF} context={context} suppressCellFocus={false} onGridReady={onLotGrid} getRowClass={LOT_ROW_CLASS} />
-  else if (view === 'recalls') body = <NexusGrid<RecallRow> fill rows="two-line" density={recallSheet.density} rowData={rows as RecallRow[]} getRowId={ROW_ID} columnDefs={recallSheet.columnDefs} defaultColDef={LOTS_DEFAULT_COLDEF} context={context} suppressCellFocus={false} onGridReady={onRecallGrid} onRowClicked={onRecallClicked} getRowClass={recallRowClass} />
+  else if (view === 'recalls') body = <NexusGrid<RecallRow> domLayout="autoHeight" rows="two-line" density={recallSheet.density} rowData={rows as RecallRow[]} getRowId={ROW_ID} columnDefs={recallSheet.columnDefs} defaultColDef={LOTS_DEFAULT_COLDEF} context={context} suppressCellFocus={false} onGridReady={onRecallGrid} onRowClicked={onRecallClicked} getRowClass={recallRowClass} />
   else body = <NexusGrid<SerialRow> fill rows="two-line" density={serialSheet.density} rowData={rows as SerialRow[]} getRowId={ROW_ID} columnDefs={serialSheet.columnDefs} defaultColDef={LOTS_DEFAULT_COLDEF} context={context} suppressCellFocus={false} onGridReady={onSerialGrid} />
 
   // ── Header ──
@@ -418,7 +421,7 @@ export function LotsScreen() {
       product: { role: 'subtitle' as const, draw: (r: LotRow) => <span className={s.twoLine}><Link href={productHref(r.sku)} className="nds-cell-title-link" scroll={false}>{r.title}</Link><span className={s.sub}>{r.sku}</span></span> },
       units: { role: 'field' as const, label: '', draw: (r: LotRow) => <UnitsLeft left={r.left} of={r.of} /> },
       expires: { role: 'field' as const, label: '', draw: (r: LotRow) => <ExpiryWords row={r} now={now} /> },
-      trace: { role: 'actions' as const, draw: (r: LotRow) => <Button touch block onClick={() => onTrace(r.lotNumber)}><Waypoints size={15} aria-hidden /> Trace</Button> },
+      trace: { role: 'footer' as const, draw: (r: LotRow) => <Button touch block onClick={() => onTrace(r.lotNumber)}><Waypoints size={15} aria-hidden /> Trace</Button> },
     }
     const phoneTiles: Metric[] = [{ ...metrics[0], label: 'Within 30 d', hint: undefined }, { ...metrics[2], hint: undefined }]
     return (
@@ -443,10 +446,39 @@ export function LotsScreen() {
                 tools={<FilterBar layout="inline" dimensions={lotDims} onClear={clearAll} activeCount={filtersOn} />}
                 state={readFailed ? body : tabRows && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null}
               />
-            ) : <>
-              {view === 'recalls' && statusTabs}
-              <div className={s.phoneSheet}>{body}</div>
-            </>}
+            ) : view === 'recalls' ? <>
+              {statusTabs}
+              <GridCardList<RecallRow>
+                touch className={s.phoneList} label="Recalls"
+                rows={readFailed ? [] : tabRows ? (rows as RecallRow[]) : null}
+                rowId={(r) => r.id} columns={RECALL_CARD_COLS} linkAs={Link} hrefOf={(r) => recallHref(r.id)}
+                fields={{
+                  ref: { role: 'title', draw: (r) => <span className={s.mono}>{r.ref} · {r.lotNumber}</span> },
+                  status: { role: 'aside', draw: (r) => <Tag tone={r.open ? 'danger' : 'neutral'}>{r.open ? 'Open' : 'Closed'}</Tag> },
+                  product: { role: 'subtitle', draw: (r) => <span className={s.twoLine}><span>{r.title}</span><span className={s.sub}>{r.sku}</span></span> },
+                  reason: { role: 'field', label: 'Reason', draw: (r) => `“${r.reason}”` },
+                  opened: { role: 'field', label: 'Opened', draw: (r) => openedWords(r, now) },
+                  close: { role: 'footer', draw: (r) => (r.open ? <Button touch block heldReason={held} onClick={() => void runClose(r)}>Close recall</Button> : null) },
+                }}
+                state={readFailed ? body : tabRows && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null}
+              />
+            </> : (
+              <GridCardList<SerialRow>
+                touch className={s.phoneList} label="Serials"
+                rows={readFailed ? [] : tabRows ? (rows as SerialRow[]) : null}
+                rowId={(r) => r.id} columns={SERIAL_CARD_COLS} linkAs={Link}
+                search={<Input type="search" touch aria-label="Search a serial" placeholder="Search a serial" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}
+                tools={<FilterBar layout="inline" dimensions={serialDims} onClear={clearAll} activeCount={filtersOn} />}
+                fields={{
+                  serial: { role: 'title', draw: (r) => <span className={s.mono}>{r.serial}</span> },
+                  state: { role: 'aside', draw: (r) => <Tag tone={r.state === 'RETURNED' ? 'warning' : r.state === 'AVAILABLE' || r.state === 'RESERVED' ? 'info' : 'neutral'}>{r.stateWord}</Tag> },
+                  product: { role: 'subtitle', draw: (r) => <span className={s.sub}>{r.sku}{r.lotNumber ? ` · ${r.lotNumber}` : ''}</span> },
+                  where: { role: 'field', label: 'Where / order', draw: (r) => r.where },
+                  trace: { role: 'footer', draw: (r) => (r.lotNumber ? <Button touch block onClick={() => onTrace(r.lotNumber!)}><Waypoints size={15} aria-hidden /> Trace</Button> : null) },
+                }}
+                state={readFailed ? body : tabRows && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null}
+              />
+            )}
             {tabRows && footer(false)}
             {panel}
             {traceSection}
@@ -468,7 +500,7 @@ export function LotsScreen() {
           {expiryNote}
         </div>
         <div className={s.sheet}>
-          <GridCard dock toolbar={toolbar} footer={footer(true)}>{body}</GridCard>
+          <GridCard dock={view === 'lots' || view === 'serials'} toolbar={toolbar} footer={footer(true)}>{body}</GridCard>
         </div>
         <div className={s.below}>
           {panel}
