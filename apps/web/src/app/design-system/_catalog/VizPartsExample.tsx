@@ -1,5 +1,6 @@
 'use client'
 import { useState, type ReactNode } from 'react'
+import { CountMeter } from '@/design-system/charts/count-meter'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 
 /**
@@ -161,10 +162,56 @@ function StageBarSpecimens() {
   )
 }
 
+function CountMeterSpecimens() {
+  return (
+    <>
+      <h3 style={h3}>CountMeter · cells · dots · ring</h3>
+      <div style={grid}>
+        <Card title="cells · pack scan “3 of 5” (md)">
+          <CountMeter label="Units scanned" value={3} max={5} words={<><b>3</b> of 5 scanned</>} wordsText="3 of 5 scanned" />
+        </Card>
+        <Card title="cells · a wrong unit (red cell with ×, and words)">
+          <CountMeter label="Units scanned" value={2} max={5}
+            items={[{ state: 'done' }, { state: 'done' }, { state: 'wrong', label: 'MOSS-BOOT-BRN-43' }, { state: 'todo' }, { state: 'todo' }]}
+            words={<><b>2</b> of 5 scanned · <span className="nds-countmeter-wrong">1 wrong SKU</span></>} wordsText="2 of 5 scanned · 1 wrong SKU" />
+        </Card>
+        <Card title="cells · over max (6 of 5)">
+          <CountMeter label="Units scanned" value={6} max={5} />
+        </Card>
+        <Card title="cells · have / need on a short line (0 of 2) · neutral, sm">
+          <CountMeter label="MOSS-BOOT-BRN-43 stock" value={0} max={2} tone="neutral" size="sm"
+            words={<><b>0</b> of 2 · MOSS-BOOT-BRN-43</>} wordsText="0 of 2 · MOSS-BOOT-BRN-43" />
+        </Card>
+        <Card title="dots · tracking tries + the time to the next try">
+          <CountMeter shape="dots" tone="neutral" label="Tries" value={3} max={8} words={<><b>3</b> of 8 tries</>} wordsText="3 of 8 tries"
+            after={<span className="nds-countmeter-words">· next try in 42 min</span>} />
+          <CountMeter shape="dots" tone="bad" label="Tries" value={8} max={8}
+            words={<span className="nds-countmeter-wrong">8 of 8 tries · gave up</span>} wordsText="8 of 8 tries · gave up" />
+        </Card>
+        <Card title="ring · sm 28 · md 40 · zero · full">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 24px', alignItems: 'center' }}>
+            <CountMeter shape="ring" size="sm" label="Scanned" value={3} max={5} />
+            <CountMeter shape="ring" label="Pick list PL-0912" value={3} max={5} words={<><b>3</b> of 5 orders picked</>} wordsText="3 of 5 orders picked" />
+            <CountMeter shape="ring" tone="neutral" label="Scanned" value={0} max={5} />
+            <CountMeter shape="ring" label="Scanned" value={5} max={5} words={<><b>5</b> of 5 · done</>} wordsText="5 of 5 · done" />
+          </div>
+        </Card>
+        <Card title="ring · lg 160 (pack station, floor)">
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 24px', alignItems: 'center' }}>
+            <CountMeter shape="ring" size="lg" label="Units scanned" value={3} max={5} wordsText="3 of 5 scanned" />
+            <CountMeter shape="ring" size="lg" label="Units scanned" value={6} max={5} />
+          </div>
+        </Card>
+      </div>
+    </>
+  )
+}
+
 export function VizPartsExample() {
   return (
     <div id="viz-parts-example" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <StageBarSpecimens />
+      <CountMeterSpecimens />
     </div>
   )
 }

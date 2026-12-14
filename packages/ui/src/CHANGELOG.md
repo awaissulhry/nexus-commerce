@@ -1,3 +1,12 @@
+## `CountMeter` — "3 of 5" as cells, dots or a ring — 2026-12-14
+
+- **`CountMeter`** (`charts/count-meter`, its own entry, no hooks; Outbound visual pass D4; markup and CSS = the
+  approved boards' kit `viz.css` Part B §3, board V00VizParts). `shape="cells"` (one per unit: done / wrong / todo, a
+  wrong unit is a red cell with × and the words say it), `"dots"` (tracking tries, an `after` slot for a Countdown),
+  `"ring"` (an SVG arc, the number in the middle; sm 28 / md 40 / lg 160 px). Display only: `role="meter"` with
+  `aria-valuetext` ("3 of 5 scanned"); over max says "6 of 5 · 1 too many" in danger words. Replaces the page spec's
+  ProgressRing (plan §2 ruling).
+
 ## `StageBar` — stages with counts: share · meter · flow — 2026-12-14
 
 - **`StageBar`** (`charts/stage-bar`, its own entry; Outbound visual pass D2; markup and CSS = the approved boards' kit
