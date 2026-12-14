@@ -4423,7 +4423,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const max = sortedLead.length === 0 ? null : sortedLead[sortedLead.length - 1]
 
       const openPOs = await prisma.purchaseOrder.count({
-        where: { supplierId: id, status: { notIn: ['CLOSED', 'CANCELLED'] as any } },
+        // ISR v2 RE-4: 'CLOSED' is no PO status (PurchaseOrderStatus ends RECEIVED / CANCELLED); Prisma refused the old
+        // list, so every scorecard answered 500. Open = not received, not cancelled, not deleted.
+        where: { supplierId: id, deletedAt: null, status: { notIn: ['RECEIVED', 'CANCELLED'] } },
       })
       const spendCents = pos.reduce((sum, p) => sum + (p.totalCents ?? 0), 0)
 
