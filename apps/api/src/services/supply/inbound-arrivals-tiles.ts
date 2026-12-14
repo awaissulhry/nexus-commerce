@@ -85,18 +85,26 @@ export async function arrivalsSecondLines(now = new Date()): Promise<ArrivalsSec
   }
 }
 
-/** Open problems (not on binned shipments): how many, Σ |costImpactCents| per currency, and how many have no amount. */
+/**
+ * Open problems (not on binned shipments): how many, Σ |costImpactCents| per currency, and how many have no amount.
+ * A foreign amount is turned into € with its shipment's exchangeRate ("rate to EUR", × rate) when one is set (LEAD
+ * ANSWER 396); without a rate it stays in its own currency (never a made-up rate).
+ */
 export async function openProblemStake(): Promise<{ openProblems: number; atStake: Array<{ currencyCode: string; cents: number }>; unpricedProblems: number }> {
   const problems = await prisma.inboundDiscrepancy.findMany({
     where: { status: { in: OPEN_PROBLEM }, inboundShipment: { deletedAt: null } },
-    select: { costImpactCents: true, inboundShipment: { select: { currencyCode: true } } },
+    select: { costImpactCents: true, inboundShipment: { select: { currencyCode: true, exchangeRate: true } } },
   })
   const stake = new Map<string, number>()
   let unpricedProblems = 0
   for (const p of problems) {
     if (p.costImpactCents === null || p.costImpactCents === undefined) { unpricedProblems += 1; continue }
-    const currency = p.inboundShipment?.currencyCode ?? 'EUR'
-    stake.set(currency, (stake.get(currency) ?? 0) + Math.abs(p.costImpactCents))
+    const own = (p.inboundShipment?.currencyCode ?? 'EUR').toUpperCase()
+    const rate = p.inboundShipment?.exchangeRate == null ? null : Number(p.inboundShipment.exchangeRate)
+    const toEur = own !== 'EUR' && rate !== null && Number.isFinite(rate) && rate > 0
+    const currency = toEur ? 'EUR' : own
+    const cents = toEur ? Math.round(Math.abs(p.costImpactCents) * rate!) : Math.abs(p.costImpactCents)
+    stake.set(currency, (stake.get(currency) ?? 0) + cents)
   }
   return {
     openProblems: problems.length,

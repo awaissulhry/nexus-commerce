@@ -275,6 +275,7 @@ describe('subject derivation', () => {
       'fba.removal_changed': { removalId: 'r1', status: 'DRAFT', productIds: ['p1'] },
       'fba.automation_run': { runId: 'run1', ruleId: 'ru1', status: 'DONE', proposals: 1, skipped: 0 },
       'fba.proposal_changed': { proposalId: 'pr1', ruleId: 'ru1', status: 'PENDING', planId: null, productIds: ['p1'] },
+      'supply.status_changed': { productId: 'p1', sku: 'S1', from: null, to: { level: 'LOW', nextPage: 'replenishment', nextWords: 'Reorder 40' }, cause: 'movement', at: '2026-12-14T10:00:00.000Z' },
       'fba.removal_shipment': { removalId: 'r1', removalShipmentId: 'rs1' },
       'shipment.created': { shipmentId: 's1' },
       'shipment.updated': { shipmentId: 's1' },
@@ -479,5 +480,20 @@ describe('fba.automation_run / fba.proposal_changed (visual pass B5d)', () => {
     expect(() => parseEventPayload('fba.proposal_changed', { ...valid, status: 'SENT' })).toThrow(/Invalid payload/)
     const many = Array.from({ length: 201 }, (_, i) => `p${i}`)
     expect(() => parseEventPayload('fba.proposal_changed', { ...valid, productIds: many })).toThrow(/Invalid payload/)
+  })
+})
+
+describe('supply.status_changed (FBA v3 FB-4)', () => {
+  const valid = { productId: 'p1', sku: 'S1', from: { level: 'OK', nextPage: null }, to: { level: 'CRITICAL', nextPage: 'outbound', nextWords: 'Send 30 to Amazon' }, cause: 'amazon_inventory', at: '2026-12-14T10:00:00.000Z' }
+  it('carries from (or null) and to, partitioned by product, in the fulfillment context', () => {
+    expect(deriveSubject('supply.status_changed', parseEventPayload('supply.status_changed', valid))).toBe('p1')
+    expect(parseEventPayload('supply.status_changed', { ...valid, from: null }).from).toBeNull()
+    expect(getEventDefinition('supply.status_changed').context).toBe('fulfillment')
+  })
+  it('refuses an unknown level, page, cause or key', () => {
+    expect(() => parseEventPayload('supply.status_changed', { ...valid, to: { ...valid.to, level: 'HIGH' } })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('supply.status_changed', { ...valid, from: { level: 'OK', nextPage: 'orders' } })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('supply.status_changed', { ...valid, cause: 'cron' })).toThrow(/Invalid payload/)
+    expect(() => parseEventPayload('supply.status_changed', { ...valid, coverDays: 3 })).toThrow(/Invalid payload/)
   })
 })

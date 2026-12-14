@@ -40,6 +40,7 @@ import { caseSizesOf, sealedByLevel, setFbaOwnersIfUnset } from '../stock/stock-
 import { requireShipFromAddress, shipFromAddress, type WarehouseAddress } from './address.js'
 import { lineCaseCounts, openDraftOf, openPlanUnits, planViewIn } from './read.service.js'
 import { FbaSendError, type FbaActor, type FbaPerson, type FbaPlanSource, type FbaSendDraftQuery } from './contract.js'
+import { recheckSupply } from '../supply/supply-change.service.js'
 
 type Tx = Prisma.TransactionClient
 
@@ -83,6 +84,8 @@ export function recascadeSoon(productIds: readonly string[], planId: string, act
 /** `fba.plan_changed` inside the transaction that moved the plan. */
 export async function publishPlanChanged(tx: Tx, planId: string, status: FbaPlanStatus, step: FbaPlanStep | null, productIds: readonly string[]): Promise<void> {
   await publishEvent(tx, 'fba.plan_changed', { planId, status, step, productIds: [...new Set(productIds)].slice(0, FBA_EVENT_MAX_PRODUCTS) })
+  // FBA v3 FB-4 — asked inside the plan's transaction, but the recheck runs ≥ 5 s later outside it (debounced; never throws).
+  recheckSupply(productIds, 'fba_plan')
 }
 
 /** Lock the plan row for this transaction (cancel, choice, retry and Shipped serialize on it), then read it. */
