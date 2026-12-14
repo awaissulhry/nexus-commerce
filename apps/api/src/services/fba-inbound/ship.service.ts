@@ -12,7 +12,7 @@
  * movement's own cascade. The FBA quantity is never written: the movement is at the From warehouse only, and
  * FBA_TRANSFER_* at an AMAZON_FBA / SHOPIFY_LOCATION location is refused by `protectedLocationRefusal`.
  * Tracking (FB-1): own carrier — one typed number per box, sent to Amazon by the runner's TRACKING step; Amazon-partnered
- * carrier (`transport.shippingSolution` AMAZON_PARTNERED_CARRIER) — none is typed (rows sent are refused): Amazon's carrier
+ * carrier (`transport.shippingSolution` AMAZON_PARTNERED_CARRIER) — none is needed (rows sent are ignored): Amazon's carrier
  * owns the numbers and the runner reads them from getShipment.
  * Twice (double-click, resend, two tabs) = once: `shippedAt` is set only where it is null; the second call is a no-op
  * that answers the plan.
@@ -37,17 +37,17 @@ import { FbaSendError, type FbaActor } from './contract.js'
 const TX_OPTIONS = { isolationLevel: 'ReadCommitted' as const, maxWait: 5_000, timeout: 60_000 }
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 
-/** The partnered-carrier refusal (FB-1): Amazon's carrier gives the numbers. */
-export const PARTNERED_TRACKING_REFUSED = 'Amazon\'s partnered carrier gives the tracking; send none.'
-
 /**
  * The tracking as sent. Own carrier: one entry per box of the shipment, each once, each with a number. Amazon-partnered
- * carrier (FB-1): none at all — an absent or empty list; any row is refused (Amazon owns the numbers) → null.
+ * carrier (FB-1): none is needed — whatever is sent is ignored (never stored, never sent to Amazon; Amazon owns the
+ * numbers) → null.
  */
-function trackingOf(req: FbaShippedRequest, boxes: FbaShipmentBox[], partnered: boolean): Array<{ boxId: string; trackingId: string }> | null {
+function trackingOf(req: FbaShippedRequest, boxes: FbaShipmentBox[], partnered: boolean, shipmentId: string): Array<{ boxId: string; trackingId: string }> | null {
   if (partnered) {
     const sent = req && typeof req === 'object' ? req.tracking : undefined
-    if (sent !== undefined && sent !== null && (!Array.isArray(sent) || sent.length > 0)) throw new FbaSendError('TRACKING_INVALID', PARTNERED_TRACKING_REFUSED)
+    if (sent !== undefined && sent !== null && (!Array.isArray(sent) || sent.length > 0)) {
+      logger.info('[fba-ship] typed tracking ignored: Amazon\'s partnered carrier gives the numbers', { shipmentId, rows: Array.isArray(sent) ? sent.length : null })
+    }
     if (boxes.length === 0) throw new FbaSendError('TRACKING_INVALID', 'Amazon has not given this shipment\'s boxes yet: wait for the labels.')
     return null
   }
@@ -100,7 +100,7 @@ export async function markShipped(shipmentId: string, req: FbaShippedRequest, wh
       }
       const boxes = list<FbaShipmentBox>(shipment.boxes)
       const partnered = fbaIsPartnered(shipment.transport as unknown as FbaShipmentTransport | null)
-      const tracking = trackingOf(req, boxes, partnered)
+      const tracking = trackingOf(req, boxes, partnered, shipment.id)
       const from = shipment.sourceLocationId ?? plan.sourceLocationId
       if (!from) throw new FbaSendError('WRONG_STATE', 'The plan names no From warehouse.')
 

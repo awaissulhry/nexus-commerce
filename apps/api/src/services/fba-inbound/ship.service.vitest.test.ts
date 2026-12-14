@@ -8,7 +8,7 @@
  *              is never written.
  *   twice      a second "Mark shipped" of the same shipment is a no-op that answers the plan: no second movement.
  *   refusals   one tracking number per box (unknown, missing, twice, empty); only when the plan is ready to ship.
- *   partnered  (FB-1) an Amazon-partnered shipment needs no tracking (absent or empty list); rows sent → TRACKING_INVALID;
+ *   partnered  (FB-1) an Amazon-partnered shipment needs no tracking (absent or empty list); rows sent are ignored (not stored);
  *              the tracking the runner already read from Amazon is kept.
  *   guard      FBA_TRANSFER_OUT / FBA_TRANSFER_IN are refused at an AMAZON_FBA and a SHOPIFY_LOCATION location.
  *   labels     v0 getLabels with the FBA15… id, A4 four per page, one UNIQUE label per box; no boxes / no link → 409.
@@ -229,16 +229,9 @@ describe('markShipped — Amazon-partnered carrier (FB-1): Amazon gives the trac
     })
   })
 
-  it('tracking rows sent for a partnered shipment are refused: Amazon\'s carrier gives them', async () => {
-    const refused = await caught(() => inside(() => ship.markShipped(part.p1, tracking(P1_BOXES), person)))
-    expect(refused).toMatchObject({ code: 'TRACKING_INVALID', message: 'Amazon\'s partnered carrier gives the tracking; send none.' })
-    expect(await caught(() => inside(() => ship.markShipped(part.p1, { tracking: 'x' } as never, person)))).toMatchObject({ code: 'TRACKING_INVALID' })
-    expect((await movements(ids.b)).filter((m) => m.referenceId === part.p1)).toEqual([])
-  })
-
-  it('no tracking → shipped; the units leave; the numbers Amazon already gave are kept', async () => {
+  it('typed rows (today\'s web sends one per box) → shipped; the rows are ignored and Amazon\'s numbers kept', async () => {
     const before = await level(ids.b)
-    const view = await inside(() => ship.markShipped(part.p1, {} as never, person))
+    const view = await inside(() => ship.markShipped(part.p1, tracking(P1_BOXES), person))
     expect(await level(ids.b)).toMatchObject({ quantity: before.quantity - 2, available: before.available })
     const p1 = view.shipments.find((x) => x.id === part.p1)!
     expect(p1.shippedAt).not.toBeNull()
@@ -247,8 +240,8 @@ describe('markShipped — Amazon-partnered carrier (FB-1): Amazon gives the trac
     expect(dispatchFbaPlan).toHaveBeenCalledWith(part.plan)
   })
 
-  it('an empty list is accepted too; no tracking is stored as typed (the runner reads Amazon\'s)', async () => {
-    const view = await inside(() => ship.markShipped(part.p2, { tracking: [] }, person))
+  it('no tracking → shipped; nothing is stored as typed (the runner reads Amazon\'s)', async () => {
+    const view = await inside(() => ship.markShipped(part.p2, {} as never, person))
     const p2 = view.shipments.find((x) => x.id === part.p2)!
     expect(p2.shippedAt).not.toBeNull()
     expect(p2.tracking).toBeNull()

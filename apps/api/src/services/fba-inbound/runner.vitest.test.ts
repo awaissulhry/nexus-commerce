@@ -343,7 +343,7 @@ describe('Amazon-partnered carrier: Amazon gives the tracking (FB-1)', () => {
     expect(fake.calls('updateShipmentTrackingDetails')).toEqual([])
   })
 
-  it('typed numbers left on a partnered row (before FB-1) are never sent to Amazon', async () => {
+  it('typed numbers on a partnered row (written before FB-1) are never sent to Amazon', async () => {
     fake.script = { partnered: true }
     const id = await readyToShip(true)
     const [first] = await inside(() => db().fBAShipment.findMany({ where: { planRowId: id }, orderBy: { destinationFC: 'desc' } }))
