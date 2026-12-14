@@ -11,12 +11,10 @@
  *   addVerbAnswer / verbTallyWords    the same for Release · Snooze · Wake
  *   rateColumnShown(tab)              Waiting for stock and Snoozed have no Carrier · rate column (board O03)
  *   waitingOffer(…)                   the empty Ready tab offers "Show waiting for stock (n)" (board O05)
- *   refreshErrorWords(error, at)      the refresh-error banner keeps the rows and says when they were read
  *   oneRun()                          a bulk runs once: a second press while one is open sends nothing
  *   countChangedAsk(seen, now, verb)  "74 orders match now, not 64. Create 74 shipments?" before any bulk on all matching
  */
 import type { ShipQueueParams, ShipQueueTab } from '../_lib/outboundParams'
-import { whenInSentence } from '../_lib/whenWords'
 import { chunk, shipQueueApiQuery, type QueueAnswer, type QueueOrder, type Skipped } from './queueModel'
 
 /** The bulk endpoints' limit per call (bulk-create, outbound/orders/{hold,release,snooze,wake}). */
@@ -150,11 +148,6 @@ export function waitingOffer(tab: ShipQueueTab, filtered: boolean, answer: Pick<
   const n = answer?.counts?.tabs?.waiting
   if (tab !== 'ready' || filtered || typeof n !== 'number' || n <= 0) return null
   return `Show waiting for stock (${n})`
-}
-
-/** The refresh-error banner's sentence (board O05): the error, then when the rows on screen were read. */
-export function refreshErrorWords(error: string, at: number, now: number = Date.now()): string {
-  return `${error} The rows below are from the last read (${whenInSentence(at, { now })}).`
 }
 
 // ── One run at a time; a changed count asks first ───────────────────────────────────────────────────────────────────

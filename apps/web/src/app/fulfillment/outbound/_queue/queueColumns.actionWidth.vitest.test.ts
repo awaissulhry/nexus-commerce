@@ -49,13 +49,14 @@ describe('Carrier · rate width per tab (board O02b: 195 on On hold, else 100 fo
   })
 })
 
-describe('Stock width per tab (visual pass: a check 64, Waiting cells 220, On hold + Pill 120, Snoozed 184)', () => {
+describe('Stock width per tab (visual pass: a check 64, Waiting cells 260, On hold + Pill 120, Snoozed 184)', () => {
   it('follows the tab from any default and keeps a width a person set', () => {
-    expect(stockWidthToSet('waiting', STOCK_WIDTH.ready)).toBe(220)
+    expect(stockWidthToSet('waiting', STOCK_WIDTH.ready)).toBe(260)
+    expect(stockWidthToSet('waiting', 220)).toBe(260)
     expect(stockWidthToSet('ready', STOCK_WIDTH.waiting)).toBe(64)
     expect(stockWidthToSet('held', 184)).toBe(120)
     expect(stockWidthToSet('snoozed', 184)).toBeNull()
-    expect(stockWidthToSet('ready', 250)).toBeNull()
+    expect(stockWidthToSet('ready', 300)).toBeNull()
   })
 })
 

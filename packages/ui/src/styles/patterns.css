@@ -245,6 +245,22 @@
 .nds-pagehdr:not(:has(> div > .eyebrow, > div > .sub)) {
   align-items: center;
 }
+/* Icon-only actions on a phone (board O02ShipQueuePhone: scan and refresh beside "Ship queue"): they stay on the title's
+   row, side by side (each a 44 px target); the title gives way first. A labelled button still takes a row of its own. */
+@media (max-width: 760px) {
+  .nds-pagehdr:has(> .nds-pagehdr-actions .nds-btn.icon):not(:has(> .nds-pagehdr-actions .nds-btn:not(.icon))) {
+    flex-wrap: nowrap;
+    gap: var(--nds-space-4);
+  }
+  .nds-pagehdr:has(> .nds-pagehdr-actions .nds-btn.icon):not(:has(> .nds-pagehdr-actions .nds-btn:not(.icon))) > div:first-child {
+    min-width: 0;
+  }
+  .nds-pagehdr-actions:has(.nds-btn.icon):not(:has(.nds-btn:not(.icon))) {
+    flex-wrap: nowrap;
+    gap: 0;
+    align-self: flex-end;
+  }
+}
 @media (min-width: 761px) {
   .nds-pagehdr:has(> div > .sub):not(:has(> div > .eyebrow)) > .nds-pagehdr-actions {
     margin-top: calc((var(--nds-font-size-2xl) * 1.5 - var(--nds-control-h-sm)) / 2);
@@ -556,6 +572,15 @@
   gap: var(--nds-space-14);
 }
 .nds-fbar-sheet-fields .nds-fpanel-field.wide { grid-column: auto; }
+/* The phone sheet's short picks as chips (board V02 phone): they wrap, 8 px apart; a count sits after its label. */
+.nds-fbar-sheet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.nds-fbar-sheet-chips .nds-ms-count {
+  margin-left: var(--nds-space-6);
+}
 /* A `listbox` field fills its cell, as the other controls do. */
 .nds-fpanel-field > .nds-listbox {
   display: flex;
@@ -2031,6 +2056,8 @@
 .nds-secondary-nav-group-label[aria-expanded='false'] svg { transform: rotate(-90deg); }
 .nds-secondary-nav-link { display: flex; align-items: center; gap: var(--nds-space-8); min-height: var(--nds-control-h-md); padding: var(--nds-space-8); border-radius: var(--nds-radius-sm); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-medium); line-height: 1.4; text-decoration: none; }
 .nds-secondary-nav-link[aria-current='page'] { color: var(--nds-text); background: var(--nds-primary-soft); font-weight: var(--nds-font-weight-semibold); }
+/* `rowSize="roomy"` (Outbound board O01): rows on a 46 px pitch. */
+.nds-secondary-nav-roomy .nds-secondary-nav-link { min-height: 46px; }
 .nds-secondary-nav-link:hover, .nds-secondary-nav-group-label.disclosure:hover { background: var(--nds-surface-hover); color: var(--nds-text); }
 .nds-secondary-nav-link[aria-current='page']:hover { background: var(--nds-primary-soft); text-decoration: underline; }
 .nds-secondary-nav-link:focus-visible, .nds-secondary-nav-group-label.disclosure:focus-visible { outline: 2px solid var(--nds-text); outline-offset: -2px; }
@@ -2368,6 +2395,11 @@
   background: var(--nds-bg);
 }
 
+/* `inset="tight"`: the 16 px of the band's header at every width (Outbound R-V6). */
+.nds-area-frame-content.tight {
+  padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
+}
+
 @media (max-width: 719px) {
   .nds-area-frame-content {
     padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
@@ -2421,6 +2453,10 @@
     width: 44px;
     min-width: 44px;
     height: 44px;
+  }
+  /* The input inside a field is the 44 px target itself (a tap on the 1 px border does not focus it; R-V5). */
+  .nds-phone-touch .nds-field > input {
+    min-height: 44px;
   }
   /* A tick's label is the 44 px target (its box stays 15 px; a pseudo box over it would take the tap from the input). */
   .nds-phone-touch .nds-check {

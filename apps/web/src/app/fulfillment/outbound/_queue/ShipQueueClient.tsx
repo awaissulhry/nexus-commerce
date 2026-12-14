@@ -22,9 +22,9 @@
  *                                  reasons, "Retry n failed" for only those).
  *   Empty / error (O05)            the earned "All ready orders out · n shipped today" when parcels left today, else
  *                                  "Nothing to ship — all caught up" (+ "Show waiting for stock (n)"), "No orders match"
- *                                  + Clear filters, the skeleton, the read error + Try again, the refresh-error banner
+ *                                  + Clear filters, the skeleton, R-V1's read error / refresh banner (`_ui/ReadError`)
  *   Footer                         the pager, and ONE info icon with the keys
- *   Phone (≤ 760 px)               board O02ShipQueuePhone: the scan box in the page, the banners, scrolling tabs, the
+ *   Phone (≤ 760 px)               board O02ShipQueuePhone: scan and refresh as icons by the title (scan opens the box), the banners, scrolling tabs, the
  *                                  Due bar (chips scroll sideways) and a one-line Today, then the DS card list (QueueCards) instead of the grid — search,
  *                                  "Filters (n)", Select → ticks → Create n shipments / Release / Snooze… / Clear; each
  *                                  card's own buttons are the grid's Action cell; the pager only past one page; no keys
@@ -39,7 +39,7 @@
  * in a toast. A row opens its order in the shell's popup (`?order=`, OrderModalHost).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, BellOff, BellRing, Download, Inbox, PackagePlus, PauseCircle, PlayCircle, RefreshCw, Search } from 'lucide-react'
+import { BellOff, BellRing, Download, Inbox, PackagePlus, PauseCircle, PlayCircle, RefreshCw, ScanBarcode, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast, type MenuItemDef } from '@/design-system/components'
 import {
@@ -61,8 +61,10 @@ import { buyAnswer, sendKeyed } from '../_order/ParcelsTab'
 import type { Rate } from '../_order/parcelsModel'
 import { BANNER_START, BUYING, bannerReducer, bannerView, buyRequest, createdShipmentOf, type BannerEvent, type BannerShipment, type BannerState } from './createdBanner'
 import { usePublishOrderList } from '../_lib/orderList'
-import { queueScan } from '../_lib/scan'
+import { SCAN_LABEL, queueScan } from '../_lib/scan'
 import { OutboundFrame } from '../_shell/OutboundShell'
+import { readAnswerWords, thrownWords } from '../_lib/readErrorWords'
+import { ReadError } from '../_ui/ReadError'
 import { ScanBox } from '../_ui/ScanBox'
 import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
 import { outboundHref } from '../_lib/outboundRoutes'
@@ -84,7 +86,7 @@ import { QueueBars, type TodayRead } from './QueueBars'
 import { earnedAllClear, todayFrom } from './queueBarsModel'
 import {
   BULK_VERB_WORDS, NO_CREATE, NO_VERB, addCreateAnswer, addVerbAnswer, bulkChunks, bulkCreateLabel, countChangedAsk, createResult, matchingQuery, oneRun,
-  rateColumnShown, refreshErrorWords, retryOrders, uniqueOrders, verbFailedWords, waitingOffer, type BulkVerbWords, type CreateTally, type ResultKind,
+  rateColumnShown, retryOrders, uniqueOrders, verbFailedWords, waitingOffer, type BulkVerbWords, type CreateTally, type ResultKind,
 } from './bulkModel'
 import s from './queue.module.css'
 
@@ -146,10 +148,11 @@ function sameView(a: ShipQueueParams, b: ShipQueueParams): boolean {
   return serializeShipQueueParams({ ...a, page: 1 }) === serializeShipQueueParams({ ...b, page: 1 })
 }
 
-async function readError(res: Response): Promise<string> {
-  const body = await res.json().catch(() => null) as { error?: string } | null
-  return body?.error ?? `Nexus answered ${res.status}.`
-}
+/** The search box's name (R-V3: "customer", as the column and the cards say). */
+const SEARCH_LABEL = 'Search order number, customer, email or SKU'
+
+/** A refused answer in the server's words (R-V1, `_lib/readErrorWords`). */
+const readError = readAnswerWords
 
 export default function ShipQueueClient() {
   return (
@@ -210,7 +213,7 @@ function ShipQueue() {
       setList((prev) => (error && prev?.key === key && prev.data ? { ...prev, error } : { key, data, error, at: Date.now() }))
     } catch (e) {
       if (controller.signal.aborted) return
-      const error = e instanceof Error ? e.message : 'The ship queue could not be read.'
+      const error = thrownWords(e)
       setList((prev) => (prev?.key === key && prev.data ? { ...prev, error } : { key, data: null, error, at: Date.now() }))
     } finally {
       if (abort.current === controller) setReading(false)
@@ -321,6 +324,7 @@ function ShipQueue() {
   const columnDefs = useMemo(() => shipQueueColumns(verbsRef), [])
   // A phone (≤ 760 px, board O02ShipQueuePhone) draws the card list instead of the grid (QueueCards).
   const narrow = useNarrow()
+  const [scanOpen, setScanOpen] = useState(false)
   const persistKeys = useMemo(() => queuePersistKeys(state.tab), [state.tab])
   // Set only while the grid hands itself over: that is when useGridState restores the last-used view. 'first' on the
   // visit's first grid, 'again' when the grid comes back after an empty tab or a failed read (it unmounts in between).
@@ -784,18 +788,21 @@ function ShipQueue() {
   // The Due bar's chips are the Due filter (a press adds or drops that part; Esc clears it).
   const onDue = useCallback((u: Urgency | null) => setState((q) => (u ? toggleUrgency(q, u) : { ...q, urgency: [], page: 1 })), [setState])
   const channelOptions = useMemo(() => {
-    const seen = new Set([...KNOWN_CHANNELS, ...Object.keys(answer?.counts.byChannel ?? {}), ...state.channel])
-    return [...seen].map((c) => ({ value: c, label: CHANNEL_LABEL[c] ?? c, count: answer?.counts.byChannel[c] || undefined }))
+    // Board V02: only the channels that have orders, each with its count (a ticked one stays, with its 0); before the
+    // first read, the known channels with no count.
+    const by = answer?.counts.byChannel
+    const seen = new Set([...(by ? Object.keys(by).filter((c) => (by[c] ?? 0) > 0) : KNOWN_CHANNELS), ...state.channel])
+    return [...seen].map((c) => ({ value: c, label: CHANNEL_LABEL[c] ?? c, count: by ? (by[c] ?? 0) : undefined }))
   }, [answer, state.channel])
   const marketChoices = useMemo(() => marketOptions(rows, state.market).map((m) => ({ value: m, label: m })), [rows, state.market])
   // Visual pass (P1 §2, board V02): the filters are chips in the grid toolbar — Channel, Market, Due — and Sort is a chip
   // at their end. Due is the same filter as the ship-by tiles (one filter, two controls).
   const dueChoices = useMemo(() => URGENCY_DEFS.map((d) => ({ value: d.id, label: d.label, count: urgencyCount(answer, d.id) ?? undefined })), [answer])
   const dimensions = useMemo<FilterDimension[]>(() => [
-    { key: 'channel', label: 'Channel', kind: 'multiselect', options: channelOptions, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
-    { key: 'market', label: 'Market', kind: 'multiselect', options: marketChoices, value: state.market, onChange: (next) => setState((q) => ({ ...q, market: [...next].sort(), page: 1 })) },
+    { key: 'channel', label: 'Channel', kind: 'multiselect', allLabel: 'All channels', options: channelOptions, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
+    { key: 'market', label: 'Market', kind: 'multiselect', allLabel: 'All markets', options: marketChoices, value: state.market, onChange: (next) => setState((q) => ({ ...q, market: [...next].sort(), page: 1 })) },
     {
-      key: 'due', label: 'Due', kind: 'multiselect', options: dueChoices, value: state.urgency,
+      key: 'due', label: 'Due', kind: 'multiselect', allLabel: 'Any ship-by', options: dueChoices, value: state.urgency,
       onChange: (next) => setState((q) => ({ ...q, urgency: URGENCY_DEFS.map((d) => d.id).filter((id) => next.includes(id)), page: 1 })),
     },
   ], [channelOptions, marketChoices, dueChoices, state.channel, state.market, state.urgency, setState])
@@ -884,14 +891,9 @@ function ShipQueue() {
     : failed ? 'Not read' : answer ? orderCountWords(total, filtered) : 'Reading…'
 
   // ── Shared by the grid and the cards ──
-  const readFailed = (
-    <EmptyState
-      icon={<AlertTriangle size={20} aria-hidden />}
-      title="The ship queue could not be read"
-      description={current?.error ?? undefined}
-      action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
-    />
-  )
+  // R-V1: one failed-read pattern (`_ui/ReadError`): nothing shown → "Could not read the ship queue"; rows shown → one
+  // warning banner "Could not refresh the ship queue" and the rows stay.
+  const readFailed = <ReadError thing="the ship queue" error={current?.error ?? 'Nexus did not answer.'} shown={false} onRetry={() => void load()} reading={reading} />
   const banners = (
     <>
       {banner === 'no-carrier' && (
@@ -906,11 +908,7 @@ function ShipQueue() {
           <InlineLink href={outboundHref('shippingRules')}>Shipping rules</InlineLink> and <InlineLink href={outboundHref('routing')}>Warehouse routing</InlineLink>.
         </Banner>
       )}
-      {current?.error && answer && (
-        <Banner tone="danger" title="The ship queue could not be refreshed" action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
-          {refreshErrorWords(current.error, current.at)}
-        </Banner>
-      )}
+      {answer && <ReadError thing="the ship queue" error={current?.error} shown at={current?.at} onRetry={() => void load()} reading={reading} />}
       {created && (
         <div ref={createdHost} tabIndex={-1} role="group" aria-label={`Shipment created for ${created.ref}`}>
           <CreatedBanner created={created} heldReason={!canManage ? MANAGE : checking ? CHECKING : null} openOrderHref={withOrderSection(query, created.orderId)} onBuy={() => void buyCreated()} onDismiss={closeCreated} />
@@ -977,13 +975,23 @@ function ShipQueue() {
       <OutboundFrame
         kind="sheet"
         title="Ship queue"
-        actions={<Button size="sm" onClick={refresh} heldReason={reading ? 'Reading…' : undefined}><RefreshCw size={13} aria-hidden /> Refresh</Button>}
+        actions={(
+          // Board O02ShipQueuePhone: scan and refresh as two icon buttons beside the title (44 px targets, R-V5).
+          <>
+            <Button size="sm" variant="quiet" className="icon" touch aria-label={SCAN_LABEL} aria-expanded={scanOpen} onClick={() => setScanOpen((o) => !o)}>
+              <ScanBarcode size={18} aria-hidden />
+            </Button>
+            <Button size="sm" variant="quiet" className="icon" touch aria-label="Refresh" onClick={refresh} heldReason={reading ? 'Reading…' : undefined}>
+              <RefreshCw size={18} aria-hidden />
+            </Button>
+          </>
+        )}
       >
         <div ref={hostRef} className={s.phone}>
-          <ScanBox scope={scanScope} />
+          {scanOpen && <ScanBox scope={scanScope} touch autoFocus />}
           {banners}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" touch />
-          <QueueBars phone tab={state.tab} answer={barsAnswer} failed={failed} urgency={state.urgency} onUrgency={onDue} today={today} />
+          <QueueBars phone tab={state.tab} answer={barsAnswer} failed={failed} urgency={state.urgency} onUrgency={onDue} today={today} filtered={filtered} />
           <QueueCards
             rows={failed ? [] : answer ? rows : null}
             verbs={verbsRef.current}
@@ -992,9 +1000,9 @@ function ShipQueue() {
               <Input
                 ref={searchRef}
                 type="search"
-                aria-label="Search order number, buyer, email or SKU"
+                aria-label={SEARCH_LABEL}
                 placeholder="Search or scan"
-                fieldClassName={s.touchField}
+                touch
                 leadingIcon={<Search size={15} aria-hidden />}
                 value={searchDraft}
                 onChange={(e) => setSearchDraft(e.target.value)}
@@ -1031,7 +1039,7 @@ function ShipQueue() {
         <div className={s.above}>
           {banners}
           <Tabs ariaLabel="Ship queue" tabs={tabs} active={state.tab} onChange={setTab} />
-          <QueueBars tab={state.tab} answer={barsAnswer} failed={failed} urgency={state.urgency} onUrgency={onDue} today={today} />
+          <QueueBars tab={state.tab} answer={barsAnswer} failed={failed} urgency={state.urgency} onUrgency={onDue} today={today} filtered={filtered} />
         </div>
 
         <GridCard
@@ -1055,8 +1063,8 @@ function ShipQueue() {
                       ref={searchRef}
                       size="sm"
                       type="search"
-                      aria-label="Search order number, buyer, email or SKU"
-                      placeholder="Search order, buyer, email or SKU"
+                      aria-label={SEARCH_LABEL}
+                      placeholder="Search order, customer, email or SKU"
                       leadingIcon={<Search size={13} aria-hidden />}
                       value={searchDraft}
                       onChange={(e) => setSearchDraft(e.target.value)}

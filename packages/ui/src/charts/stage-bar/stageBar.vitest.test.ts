@@ -18,12 +18,21 @@ const DUE: StageSegment[] = [
 ]
 
 describe('share model', () => {
-  it('shares are whole percents that add up to 100, ties to the earlier part', () => {
+  it('shares are whole percents by largest remainder; equal counts always get equal percents', () => {
     expect(sharePercents([2, 4, 3, 2, 0, 1])).toEqual([17, 33, 25, 17, 0, 8])
-    expect(sharePercents([1, 1, 1])).toEqual([34, 33, 33])
+    expect(sharePercents([1, 1, 1])).toEqual([33, 33, 33])
+    expect(sharePercents([2, 2, 9])).toEqual([15, 15, 70])
     expect(sharePercents([0, 0])).toEqual([0, 0])
-    for (const vals of [[1, 1, 1], [7, 7, 7, 7, 7, 7], [1, 2, 3, 4, 5, 6], [99, 1, 0]]) {
+    for (const vals of [[1, 2, 3, 4, 5, 6], [99, 1, 0], [2, 3, 3, 4]]) {
       expect(sharePercents(vals).reduce((a, b) => a + b, 0)).toBe(100)
+    }
+    // Ties: the sum may stay under 100, never over, and never more than the tie group could not take.
+    for (const vals of [[1, 1, 1], [7, 7, 7, 7, 7, 7], [2, 2, 9], [5, 5, 5, 1]]) {
+      const pct = sharePercents(vals)
+      const sum = pct.reduce((a, b) => a + b, 0)
+      expect(sum).toBeLessThanOrEqual(100)
+      expect(sum).toBeGreaterThan(100 - vals.length)
+      vals.forEach((v, i) => vals.forEach((w, j) => { if (v === w) expect(pct[i]).toBe(pct[j]) }))
     }
   })
   it('a part with nothing is held; negatives and NaN count as 0; all zero is empty', () => {

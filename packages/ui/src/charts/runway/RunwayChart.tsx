@@ -173,6 +173,8 @@ export function RunwayChart({
             '--x': x(view.coverNow ?? H),
             '--y': view.coverNow != null ? 'calc(100% - 12px)' : `calc(${y(view.now[H])} - 10px)`,
             '--tx': view.coverNow != null && view.coverNow < H * 0.75 ? '4px' : '-100%',
+            // Right of its line, the words get the room up to the plot's end and wrap there, never cut (a phone).
+            ...(view.coverNow != null && view.coverNow < H * 0.75 ? { '--room': `calc(100% - ${x(view.coverNow)} - 8px)` } : {}),
           })}
         >
           {t.now(view.coverNow, endNow)}
@@ -199,7 +201,7 @@ export function RunwayChart({
           {view.ticks.map((k) => (
             <span
               key={k.day}
-              className={`nds-runway-tick${k.kind === 'start' ? ' is-start' : k.kind === 'end' ? ' is-end' : k.kind === 'minor' ? ' is-minor' : ''}`}
+              className={`nds-runway-tick${k.kind === 'start' ? ' is-start' : k.kind === 'end' ? ' is-end' : k.kind === 'minor' ? ' is-minor' : ''}${k.crowded ? ' is-crowded' : ''}`}
               style={vars({ '--x': x(k.day) })}
             >
               {k.day === 0 ? t.today : t.day(k.day)}

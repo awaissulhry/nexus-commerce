@@ -19,6 +19,7 @@ import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
 import { CircleCheck } from 'lucide-react'
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { DueCell } from '@/design-system/components/DueCell'
+import { DUE_BAR_WORDS } from '../_lib/ageWords'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill, Tag, Tooltip } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -172,12 +173,12 @@ const ShipByCell = memo(function ShipByCell({ data }: ICellRendererParams<QueueO
 })
 
 /**
- * Ship by (visual pass P1 §3.1, board O02): overdue and due today draw the DueCell bar ("21h late", "Today, 3h left"); later
+ * Ship by (visual pass P1 §3.1, board O02): overdue and due today draw the DueCell bar in R-V2's words ("Late 21 h", "Today, 3 h left"); later
  * the plain words ("Tomorrow 18:00", "Sat 12 Dec", "No ship-by date"). The whole date in the title.
  */
 export function ShipByMark({ row, now = Date.now() }: { row: Pick<QueueOrder, 'shipByDate' | 'urgency'>; now?: number }) {
   if (row.shipByDate && shipByHasBar(row.urgency)) {
-    return <span title={whenWords(row.shipByDate)}><DueCell variant="bar" value={{ due: row.shipByDate }} now={now} /></span>
+    return <span title={whenWords(row.shipByDate)}><DueCell variant="bar" value={{ due: row.shipByDate }} now={now} lateInHours labels={DUE_BAR_WORDS} /></span>
   }
   const words = shipByPlainWords(row.shipByDate, now)
   return <span className={row.shipByDate ? undefined : 'nds-cell-muted'} title={row.shipByDate ? whenWords(row.shipByDate) : undefined}>{words}</span>
@@ -292,13 +293,15 @@ export function rateWidthToSet(tab: ShipQueueTab, current: number): number | nul
 
 /**
  * The Stock column's default width per tab (visual pass, boards O02 / O03 / O02 On hold, at 1440): Ready shows a check
- * alone, 64 px; Waiting the cells "0 of 2 · MOSS-BOOT-BRN-43" + Holds, 220 px (the SKU cuts first); On hold a check + the
+ * alone, 64 px; Waiting the cells "0 of 2 · MOSS-BOOT-BRN-43" + Holds, 260 px (whole, fix batch V); On hold a check + the
  * hold Pill, 120 px; Snoozed adds "Snoozed until Sat 12 Dec 00:37" under the mark, 184 px. A width a person or a saved view
  * set is kept.
  */
-export const STOCK_WIDTH = { ready: 64, waiting: 220, held: 120, snoozed: 184 } as const
+export const STOCK_WIDTH = { ready: 64, waiting: 260, held: 120, snoozed: 184 } as const
+/** Defaults an earlier page set (Waiting 220 cut the SKU to "MOSS-BO…"): still a default. */
+const OLD_STOCK_DEFAULTS = [220]
 export function stockWidthToSet(tab: ShipQueueTab, current: number): number | null {
-  const isDefault = Object.values(STOCK_WIDTH).some((w) => Math.abs(w - current) < 1)
+  const isDefault = [...Object.values(STOCK_WIDTH), ...OLD_STOCK_DEFAULTS].some((w) => Math.abs(w - current) < 1)
   const next = STOCK_WIDTH[tab]
   return isDefault && Math.abs(next - current) >= 1 ? next : null
 }
@@ -317,18 +320,19 @@ function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // whole — Order 196 ("Amazon DE · FBM · Business"), Ship by 176 ("Today, 3h left" + the 48 px DueCell bar), Value 96
   // ("€1,347.00"). Stock follows the tab (STOCK_WIDTH: 64 a check, 220 Waiting, 120 On hold, 184 Snoozed), the rate too
   // (RATE_WIDTH: 100 a dimmed "—", 195 On hold), Action as well (actionWidthFor). Items and Buyer share what is left (flex
-  // 1 : 0.6), ~293 / 176 on Ready, their minimums 165 / 120.
+  // 1 : 0.6), ~293 / 176 on Ready. Their minimums 240 / 150 keep a product name, its SKU and an e-mail whole (fix batch V,
+  // board O03): on Waiting for stock, where Stock and Action are wide, the grid scrolls sideways rather than cut them.
   return [
     {
       colId: 'order', headerName: 'Order', field: 'channelOrderId', cellRenderer: live(OrderCell, verbs, 'QueueOrderCell'), minWidth: 196, width: 196,
       sortable: false, lockPosition: 'left',
     },
-    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 120, flex: 0.6, sortable: false },
+    { colId: 'customer', headerName: 'Customer', field: 'customerName', cellRenderer: CustomerCell, minWidth: 150, flex: 0.6, sortable: false },
     {
       colId: 'shipTo', headerName: 'Ship to', valueGetter: (p) => (p.data ? shipToCountryOfRow(p.data) || '—' : ''), minWidth: 64, width: 64,
       sortable: false, suppressHeaderMenuButton: true,
     },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 165, flex: 1, sortable: false },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsWords(p.data) : ''), cellRenderer: ItemsCell, minWidth: 240, flex: 1, sortable: false },
     {
       colId: 'stock', headerName: 'Stock', valueGetter: (p) => p.data?.stockState ?? '', cellRenderer: live(StockCell, verbs, 'QueueStockCell'),
       minWidth: STOCK_WIDTH.ready, width: STOCK_WIDTH.ready, sortable: false,
