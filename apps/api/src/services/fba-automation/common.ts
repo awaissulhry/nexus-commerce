@@ -105,6 +105,12 @@ export const romeTime = (now: Date): string => romeParts(now).time
 export const dayDate = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
 export const addDays = (day: string, n: number): string => new Date(dayDate(day).getTime() + n * DAY_MS).toISOString().slice(0, 10)
 
+/**
+ * The daily run time (Rome) when a business has stored none: 02:00 since FBA v3 FB-10 (lead pick "02:00 everywhere";
+ * the BrandSettings column default moved with it in 20261214g). A business whose row holds a time keeps it.
+ */
+export const FBA_AUTO_RUN_AT_DEFAULT = '02:00'
+
 /** "HH:MM", 00:00–23:59. */
 export const isRunAt = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 

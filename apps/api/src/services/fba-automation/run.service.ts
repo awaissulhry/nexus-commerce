@@ -42,6 +42,7 @@ import {
   lockProposalKey, lowestLevel, publishProposalChanged, publishRunFinished, romeDay, romeTime, totalsOf,
   type FbaAutoDecision, type FbaAutoLevel, type FbaProposalLine, type FbaProposalStatus, type Tx,
 } from './common.js'
+import { FBA_AUTO_RUN_AT_DEFAULT } from './common.js'
 import { ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
 
 /* ── what a run reads, so a test can hand in fakes ────────────────────────────────────────────── */
@@ -600,7 +601,7 @@ export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = 
   const tidy = kept.expired || kept.pruned ? ` (expired ${kept.expired}, pruned ${kept.pruned})` : ''
   if (settings?.fbaAutoKill) return `stopped by kill switch${tidy}`
   if ((await deps.businessLevel()) === 'OFF') return `business level OFF${tidy}`
-  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : '06:30'
+  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : FBA_AUTO_RUN_AT_DEFAULT
   if (romeTime(now) < runAt) return `waits for ${runAt} Rome${tidy}`
   const day = romeDay(now)
   const rules = await prisma.fbaAutomationRule.findMany({ where: { deletedAt: null, level: { not: 'OFF' } }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })

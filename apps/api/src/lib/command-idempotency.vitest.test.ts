@@ -439,6 +439,7 @@ describe('durable API command idempotency', () => {
         'PATCH /api/stock/:id',
         'PUT /api/fba/inbound/automation/level',
         'PUT /api/fba/inbound/settings',
+        'PUT /api/fba/inbound/settings/markets/:marketplace',
         'PUT /api/fulfillment/fnsku/templates/:id',
       ])
     })

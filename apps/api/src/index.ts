@@ -36,6 +36,7 @@ import { catalogRoutes } from "./routes/catalog.routes.js";
 import { outboundRoutes } from "./routes/outbound.routes.js";
 import { matrixRoutes } from "./routes/matrix.routes.js";
 // F.4 (P0 #50) — v2024-03-20 SP-API inbound flow.
+import fbaMarketSettingsRoutes from "./routes/fba-market-settings.routes.js";
 import fbaInboundV2Routes from "./routes/fba-inbound-v2.routes.js";
 import fbaSendRoutes from "./routes/fba-send.routes.js";
 import fbaAutomationRoutes from "./routes/fba-automation.routes.js";
@@ -641,6 +642,7 @@ app.register(listingHealthRoutes);
 app.register(fieldLinksRoutes);
 app.register(outboundRoutes);
 app.register(matrixRoutes);
+app.register(fbaMarketSettingsRoutes, { prefix: '/api' }); // FBA v3 FB-10 — per-market FBA settings: /api/fba/inbound/settings/markets*
 app.register(fbaInboundV2Routes, { prefix: '/api' });
 app.register(fbaSendRoutes, { prefix: '/api' }); // Step 4 — Send to FBA from the Matrix: /api/fba/inbound/send-draft, /plans…, /shipments/:id/…
 app.register(fbaAutomationRoutes, { prefix: '/api' }); // Visual pass B5c — FBA automation: /api/fba/inbound/automation/* + /api/fba/inbound/settings

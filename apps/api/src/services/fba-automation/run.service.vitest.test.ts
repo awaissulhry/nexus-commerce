@@ -9,7 +9,7 @@
  *            with an inbound stuck too long, or Amazon's inbound stale, is skipped alone; a narrower OFF rule keeps its SKU.
  *   caps     per SKU (rule ∧ business) cuts and says why; the business's daily cap cuts the worst band last; a card under
  *            the smallest card waits; the second From takes only what the first left short.
- *   dedupe   a second scheduled run the same Rome day makes no second run; the tick runs each rule once after 06:30 Rome.
+ *   dedupe   a second scheduled run the same Rome day makes no second run; the tick runs each rule once after the run time (default 02:00 Rome, FB-10).
  *   edits    a rerun expires the open card and carries the lines a person edited or skipped, unchanged.
  *   dry run  the Test answers the same and writes nothing.
  *
@@ -365,14 +365,15 @@ describe('dedupe, reruns, dry run and the tick', () => {
   it('the tick waits for the run time (Rome), then runs each rule switched on once that day', async () => {
     const on = await rule({})
     await rule({ level: 'OFF' })
-    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:15:00.000Z'), deps()))).toMatch(/^waits for 06:30 Rome/)
-    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:30:00.000Z'), deps()))).toBe('done=1')
-    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:45:00.000Z'), deps()))).toBe('all rules ran today')
+    // No BrandSettings row: the default run time, 02:00 Rome (FB-10) — 01:00 UTC in winter.
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T00:45:00.000Z'), deps()))).toMatch(/^waits for 02:00 Rome/)
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T01:30:00.000Z'), deps()))).toBe('done=1')
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T01:45:00.000Z'), deps()))).toBe('all rules ran today')
     expect(await inside(() => db().fbaAutomationRun.findMany({ select: { ruleId: true, kind: true, dedupeKey: true } }))).toEqual([
       { ruleId: on, kind: 'SCHEDULED', dedupeKey: `sched:${on}:2026-12-14` },
     ])
-    // Summer time: 06:30 Rome is 04:30 UTC.
-    expect(await inside(() => run.fbaAutomationTick(new Date('2027-06-14T04:15:00.000Z'), deps()))).toMatch(/^waits/)
+    // Summer time: 02:00 Rome is 00:00 UTC; 23:45 UTC the day before is 01:45 Rome.
+    expect(await inside(() => run.fbaAutomationTick(new Date('2027-06-13T23:45:00.000Z'), deps()))).toMatch(/^waits for 02:00/)
     state.level = 'OFF'
     expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-15T06:00:00.000Z'), deps()))).toBe('business level OFF')
   })
