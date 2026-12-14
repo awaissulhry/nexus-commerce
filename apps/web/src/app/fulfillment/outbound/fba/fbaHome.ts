@@ -31,6 +31,8 @@ export interface FbaHomeParams {
 }
 
 const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
+/** The old tabs' `view` values (drafts / active / done), written as their lane on load. */
+export const isOldView = (raw: string | null | undefined): boolean => !!raw && Object.prototype.hasOwnProperty.call(OLD_VIEW_LANE, raw.trim())
 const list = (raw: string | null) => (raw ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 
 export function parseHomeParams(query: string): FbaHomeParams {

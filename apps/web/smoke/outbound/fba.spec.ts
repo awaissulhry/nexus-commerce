@@ -88,13 +88,14 @@ test.describe('FBA home, Shipments @outbound', () => {
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
     expect(param(page, 'plan')).toBe(id)
-    await expect(dialog.getByRole('tab')).toHaveText([/^Overview/, /^SKUs/, /^Shipments/, /^Timeline/])
-    await expect(dialog.getByText('Confirmed with Amazon')).toBeVisible()
+    await expect(dialog.getByRole('tab')).toHaveText([/^Now/, /^SKUs/, /^Boxes/, /^Activity/])
+    await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /Print box labels|Mark shipped|Confirm shipped/ }).first()).toBeVisible()
 
     await dialog.getByRole('tab', { name: /^SKUs/ }).click()
     await expect.poll(() => param(page, 'tab')).toBe('skus')
     await expect(dialog.getByText('GALE-JKT-BLK-L').first()).toBeVisible()
-    await dialog.getByRole('tab', { name: /^Timeline/ }).click()
+    await dialog.getByRole('tab', { name: /^Activity/ }).click()
     await expect.poll(() => param(page, 'tab')).toBe('timeline')
     await expect(dialog.getByText('Options ready')).toBeVisible()
 
@@ -104,13 +105,14 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(name).toBeFocused()
   })
 
-  test('the card\'s one action: Pack & mark shipped opens the plan on its Shipments tab, and writes nothing', async ({ page }) => {
+  test('the card\'s one action: Pack & mark shipped opens the plan on Now (boxes, hold, Mark shipped), and writes nothing', async ({ page }) => {
     const seen = writes(page)
     await open(page)
     await card(page, READY).getByRole('button', { name: /Pack & mark shipped/ }).click()
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
-    await expect.poll(() => param(page, 'tab')).toBe('shipments')
+    await expect(dialog.getByRole('tab', { name: /^Now/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
     expect(seen).toEqual([])
   })
 
@@ -137,8 +139,10 @@ test.describe('FBA home, Shipments @outbound', () => {
     const focusedLane = () => page.evaluate(() => document.activeElement?.closest('[data-fba-lane]')?.getAttribute('data-fba-lane') ?? null)
     await expect.poll(focusedLane).toBe('needs')
     const firstId = await focusedCard()
+    // l goes to the next lane that has a card (the seed decides which).
+    const lanes = await page.locator('[data-fba-lane]').evaluateAll((els) => els.filter((el) => el.querySelector('[data-fba-card]')).map((el) => el.getAttribute('data-fba-lane')))
     await page.keyboard.press('l')
-    await expect.poll(focusedLane).toBe('way')
+    await expect.poll(focusedLane).toBe(lanes[lanes.indexOf('needs') + 1])
     await page.keyboard.press('h')
     await expect.poll(focusedCard).toBe(firstId)
     await page.keyboard.press('Enter')
@@ -202,7 +206,14 @@ test.describe('FBA home, Shipments @outbound', () => {
         if ((await add.getAttribute('aria-disabled')) !== 'true') return 'free'
         return /No Amazon account sells/.test((await add.getAttribute('aria-description')) ?? '') ? 'no-account' : 'waiting'
       }
-      await expect.poll(addState).not.toBe('waiting')
+      // The stock is read again when the read fills From (and To): Add can say "no account" between two reads, so wait
+      // until it says the same for a second.
+      const settled = async () => {
+        const a = await addState()
+        await page.waitForTimeout(1000)
+        return a === (await addState()) ? a : 'waiting'
+      }
+      await expect.poll(settled, { timeout: 15_000 }).not.toBe('waiting')
       if ((await addState()) === 'no-account') {
         // A stack with no Amazon market that has a marketplace id: Add says so, and nothing is written.
         test.info().annotations.push({ type: 'stack', description: 'No Amazon market with an account: New draft checked up to the held Add' })
@@ -260,7 +271,7 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect.poll(() => param(page, 'lane')).toBe('working')
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
-    await expect(dialog.getByRole('tab', { name: /^Shipments/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(dialog.getByRole('tab', { name: /^Boxes/ })).toHaveAttribute('aria-selected', 'true')
   })
 
   test('no permission: the page is refused (the route guard, as on every Outbound page)', async ({ noPermission }) => {
