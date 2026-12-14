@@ -789,15 +789,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     Body: { userId?: string; notes?: string }
   }>('/fulfillment/cycle-counts/:id/items/:itemId/ignore', async (request, reply) => {
     try {
-      const { itemId } = request.params
+      // ISR v2 SK-2c — the line must belong to this count (:id), the count must be in progress, the write is a
+      // compare-and-swap, and the person comes from the sign-in (body userId only as a fallback).
+      const { id, itemId } = request.params
       const updated = await ignoreItem({
         itemId,
-        reconciledByUserId: request.body?.userId,
+        cycleCountId: id,
+        reconciledByUserId: sessionActor(request) ?? request.body?.userId,
         notes: request.body?.notes,
       })
       return reply.send({ success: true, item: updated })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
+      if (err instanceof CycleCountConflictError) return reply.code(409).send({ error: msg, code: err.code })
       if (msg.includes('not found')) return reply.code(404).send({ error: msg })
       if (msg.includes('already reconciled')) return reply.code(409).send({ error: msg })
       return reply.code(500).send({ error: msg })

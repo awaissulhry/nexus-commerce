@@ -258,21 +258,39 @@ export async function reconcileItem(args: {
   return prisma.cycleCountItem.findUniqueOrThrow({ where: { id: item.id } })
 }
 
+/**
+ * Ignore one line of a count. ISR v2 SK-2c (boards S07a, S07s):
+ *  - `cycleCountId` given (the route's `:id`): the line must belong to that count (else "not found"), and the count
+ *    must be IN_PROGRESS (CycleCountConflictError) — a cancelled or completed count changes no line.
+ *  - Compare-and-swap: the line is written only while it still has the status read here. An Apply (or another Ignore)
+ *    that landed in between wins; this one answers CycleCountConflictError and writes nothing.
+ *  - An ignored line stays ignored: a second Ignore answers the conflict too, never re-stamps who and when.
+ *  - The person comes from the sign-in (the route passes sessionActor); the body's userId is only a fallback.
+ */
 export async function ignoreItem(args: {
   itemId: string
+  cycleCountId?: string
   reconciledByUserId?: string
   notes?: string
 }) {
   const item = await prisma.cycleCountItem.findUnique({
     where: { id: args.itemId },
-    select: { id: true, status: true, notes: true },
+    select: { id: true, status: true, notes: true, cycleCountId: true, cycleCount: { select: { status: true } } },
   })
-  if (!item) throw new Error(`Cycle count item not found: ${args.itemId}`)
+  if (!item || (args.cycleCountId !== undefined && item.cycleCountId !== args.cycleCountId)) {
+    throw new Error(`Cycle count item not found: ${args.itemId}`)
+  }
   if (item.status === 'RECONCILED') {
     throw new Error('Item already reconciled; cannot ignore.')
   }
-  return prisma.cycleCountItem.update({
-    where: { id: args.itemId },
+  if (args.cycleCountId !== undefined) {
+    if (item.cycleCount.status !== 'IN_PROGRESS') {
+      throw new CycleCountConflictError(`This count is ${item.cycleCount.status}, not in progress: its lines cannot be ignored.`)
+    }
+    if (item.status === 'IGNORED') throw new CycleCountConflictError('This line is already ignored.')
+  }
+  const written = await prisma.cycleCountItem.updateMany({
+    where: { id: args.itemId, status: item.status },
     data: {
       status: 'IGNORED',
       reconciledAt: new Date(),
@@ -280,6 +298,10 @@ export async function ignoreItem(args: {
       notes: args.notes ?? item.notes,
     },
   })
+  if (written.count !== 1) {
+    throw new CycleCountConflictError('This line changed while you looked at it (applied or ignored by someone else). Nothing was written: load the count again.')
+  }
+  return prisma.cycleCountItem.findUniqueOrThrow({ where: { id: args.itemId } })
 }
 
 export async function completeCycleCount(

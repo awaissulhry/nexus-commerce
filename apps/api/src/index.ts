@@ -69,6 +69,7 @@ import stockRoutes from "./routes/stock.routes.js";
 import stockCasesRoutes from "./routes/stock-cases.routes.js";
 import stockHoldsRoutes from "./routes/stock-holds.routes.js";
 import stockTransfersRoutes from "./routes/stock-transfers.routes.js";
+import stockNavRoutes from "./routes/stock-nav.routes.js";
 import pickBatchesRoutes from "./routes/pick-batches.routes.js";
 import brandSettingsRoutes from "./routes/brand-settings.routes.js";
 import settingsAuditRoutes from "./routes/settings-audit.routes.js";
@@ -665,6 +666,7 @@ app.register(returnsRoutes, { prefix: '/api' });
 app.register(stockRoutes, { prefix: '/api' });
 app.register(stockCasesRoutes, { prefix: '/api' }); // Step 3 — PUT /api/stock/case-packs (case size, dims, FBA prep/label owner)
 app.register(stockHoldsRoutes, { prefix: '/api' }); // Stock W2-1 — POST /api/stock/holds, /holds/:id/release, /holds/:id/write-off (non-sellable holds)
+app.register(stockNavRoutes, { prefix: '/api' }); // ISR v2 SK-2b — GET /api/stock/nav-counts (the Stock menu's badges in one read)
 app.register(stockTransfersRoutes, { prefix: '/api' }); // Stock W2-3 — /api/stock/transfer-orders (draft → ready → in transit → received / closed, cancelled)
 app.register(pickBatchesRoutes, { prefix: '/api' }); // Outbound B1 — /api/fulfillment/pick-batches (create, assign, picked, take out, cancel)
 app.register(brandSettingsRoutes, { prefix: '/api' });

@@ -685,12 +685,19 @@ interface PlannedQueueRow {
   data: Prisma.OutboundSyncQueueCreateManyInput
 }
 
+/** SK-3 (G8) — the words of a SET row refused because the on-hand moved between preview and apply. */
+export const CHANGED_SINCE_PREVIEW = 'CHANGED_SINCE_PREVIEW'
+export const changedSincePreviewMessage = (now: number, saw: number) =>
+  `${CHANGED_SINCE_PREVIEW}: on hand is ${now} now, the preview saw ${saw} (a sale or a receipt since). Nothing was written for this product: preview again.`
+
 interface ProductPlan {
   productId: string
   sku: string
   rowSlots: RowSlot[]
   movements: PlannedMovement[]
   baseQty: number
+  /** ISR v2 SK-3 (G8) — set when the on-hand moved since the preview: the live number. Every SET row of it is refused. */
+  changedSincePreview?: number
   /** Effective warehouse qty as the movement chain advances (= final qty). */
   finalQty: number
   /** Product.totalStock after this chunk's movements (read back from the writer's recompute). */
@@ -739,6 +746,13 @@ export interface ApplyImportOptions {
    * 'bulk-import' actor and link back via referenceId=jobId.
    */
   actor?: string | null
+  /**
+   * ISR v2 SK-3 (G8) — SET only: a product's first row carries the on-hand the preview saw (`currentWarehouseQty`).
+   * When the live on-hand (read inside the chunk's stock lock) is no longer that number — a sale or a receipt landed
+   * between preview and apply — every SET row of that product is refused as "changed since the preview" and nothing
+   * is written for it, so the sale is never overwritten. Off for the revert (it adjusts, it has no preview).
+   */
+  checkPreviewBase?: boolean
 }
 
 /**
@@ -751,7 +765,7 @@ export interface ApplyImportOptions {
 export async function beginApplyImport(
   opts: ApplyImportOptions,
 ): Promise<{ jobId: string; totalRows: number; run: () => Promise<ApplyResult> }> {
-  const { rows, locationCode, mode, target, filename, fileKind, pinOverride = false, onProgress, shouldAbort, actor } = opts
+  const { rows, locationCode, mode, target, filename, fileKind, pinOverride = false, onProgress, shouldAbort, actor, checkPreviewBase = false } = opts
 
   const location = await prisma.stockLocation.findUnique({
     where: { workspace_code: workspaceKey({ code: locationCode }) },
@@ -803,7 +817,7 @@ export async function beginApplyImport(
 
   const run = async (): Promise<ApplyResult> => {
     try {
-      return await executeApplyImport({ rows, mode, target, pinOverride, jobId, location, onProgress, shouldAbort })
+      return await executeApplyImport({ rows, mode, target, pinOverride, jobId, location, onProgress, shouldAbort, checkPreviewBase })
     } catch (err) {
       // Unexpected crash — finalize honestly so the job can never stick in
       // APPLYING (boot sweep + progress-poll heal are the backstops).
@@ -835,8 +849,9 @@ async function executeApplyImport(args: {
   location: { id: string; type: string; code?: string | null; syncRoutes?: string[] | null; isActive?: boolean | null }
   onProgress?: (p: ApplyProgress) => void | Promise<void>
   shouldAbort?: () => boolean
+  checkPreviewBase?: boolean
 }): Promise<ApplyResult> {
-  const { rows, mode, target, pinOverride, jobId, location, onProgress, shouldAbort } = args
+  const { rows, mode, target, pinOverride, jobId, location, onProgress, shouldAbort, checkPreviewBase = false } = args
 
   // ── Row slots (original order — results are emitted in file order) ──────────
   const slots: RowSlot[] = rows.map((row) => {
@@ -1004,6 +1019,14 @@ async function executeApplyImport(args: {
           continue
         }
         if (mode === 'SET') {
+          // SK-3 (G8) — the product's first row names the on-hand its preview saw; a moved number refuses the product.
+          if (checkPreviewBase && plan.rowSlots.length === 1 && 'currentWarehouseQty' in row && plan.baseQty !== (row.currentWarehouseQty ?? 0)) {
+            plan.changedSincePreview = plan.baseQty
+          }
+          if (plan.changedSincePreview !== undefined) {
+            slot.error = changedSincePreviewMessage(plan.changedSincePreview, row.currentWarehouseQty ?? 0)
+            continue
+          }
           const delta = row.quantity - plan.finalQty
           if (row.quantity < 0) {
             slot.error =

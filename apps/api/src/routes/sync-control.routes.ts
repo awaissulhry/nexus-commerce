@@ -28,6 +28,8 @@ import { isFbaCoordinate } from '../services/amazon-market-offer.service.js'
 import { SELLING_PAUSED_SENTENCE, sellingPaused } from '@nexus/shared/push-lock'
 import { pickFaceImage, FACE_IMAGE_SELECT, FACE_IMAGE_ORDER_BY } from '../services/product-read-cache.service.js'
 import { buildSyncControlWorkbook, parseSyncControlWorkbook, normalizeModeCell } from '../services/sync-control-excel.js'
+import { excelAuditScopes } from '../services/stock/sync-excel-audit.service.js'
+import { checkExcelPreview, EXCEL_PREVIEW_VALID_MS, excelEbayZeroRefusals, excelPreviewIdOf, locationRoutesNow } from '../services/stock/sync-excel-guards.service.js'
 // MCP full control 08 S7 — the writes (and the rows they act on) live in the service, shared with Claude's tools.
 import {
   audit, buildLedgers, computeRows, resolveCanonicalMasters, runSyncControlAction, setLocationRoutes, setMarketSources, setSyncPolicy,
@@ -42,10 +44,14 @@ function csvFilter(v?: string): string[] {
   return (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
 }
 
+/** SK-2e — a SyncChannelPolicy row that holds nothing but a "Sells from" list (all policy fields at their default). */
+export const isSellsFromOnly = (p: { pushesPaused: boolean; newListingDefaultMode: string; sourceLocationCodes: string[] }) =>
+  !p.pushesPaused && p.newListingDefaultMode === 'FOLLOW' && (p.sourceLocationCodes ?? []).length > 0
+
 export default async function syncControlRoutes(app: FastifyInstance): Promise<void> {
   app.get('/stock/sync-control/overview', async () => {
     try {
-      const [rows, locations, policies, audit, uploadVsPool] = await Promise.all([
+      const [rows, locations, allPolicies, audit, uploadVsPool] = await Promise.all([
         computeRows(),
         prisma.stockLocation.findMany({
           select: {
@@ -68,6 +74,13 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       ])
       const byMode: Record<string, number> = {}
       for (const r of rows) byMode[r.mode] = (byMode[r.mode] ?? 0) + 1
+      // ISR v2 SK-2e (bug 3) — a row that only carries a market's "Sells from" list (no hold, new listings follow) is
+      // not a policy: `policyRows` (and the Policies count) leave it out, `sellsFrom` lists the market lists. `policies`
+      // stays every row, as before: the old page reads its "Sells from" line from it until the v2 screen replaces it.
+      const policyRows = allPolicies.filter((p) => !isSellsFromOnly(p))
+      const sellsFrom = allPolicies
+        .filter((p) => !p.channelConnectionId && (p.sourceLocationCodes ?? []).length > 0)
+        .map((p) => ({ channel: p.channel, marketplace: p.marketplace, sourceLocationCodes: p.sourceLocationCodes }))
       return {
         summary: {
           rows: rows.length,
@@ -76,7 +89,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
           products: new Set(rows.map((r) => r.productId).filter(Boolean)).size,
           byMode,
           routedLocations: locations.filter((l) => (l.syncRoutes ?? []).length > 0).length,
-          policies: policies.length,
+          policies: policyRows.length,
         },
         // The Market filter's options: every market the rows are on (GLOBAL for Shopify and Etsy included).
         markets: rowMarkets(rows),
@@ -86,7 +99,9 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
           servesMarketplaces: l.servesMarketplaces ?? [],
           stockUnits: l.stockLevels.reduce((s, x) => s + x.quantity, 0),
         })),
-        policies,
+        policies: allPolicies,
+        policyRows,
+        sellsFrom,
         audit,
         uploadVsPool,
       }
@@ -393,6 +408,8 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
 
   // ── SCV.3 — dedicated Excel round-trip (export + import preview/apply) ──
 
+  /** SK-3 — the one kind of sheet change the eBay zero rule stops: Pin at 0 on eBay. */
+  const isEbayZeroPin = (c: { channel?: string; target?: string; pinnedQty?: number | null }) => c.channel === 'EBAY' && c.target === 'PINNED' && c.pinnedQty === 0
   const rowKeyOf = (r: SyncControlRow) => `${r.lane}|${r.sku}|${r.channel}|${r.marketplace}|${r.itemId ?? ''}`
   const logicalMode = (m: Mode): 'FOLLOW' | 'PINNED' | 'PAUSED' | 'EXCLUDED' | 'FBA' | 'UNCOUNTED' => {
     if (m === 'PAUSED_POLICY') return 'PAUSED'
@@ -632,6 +649,13 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       return false
     })
     for (const [key, reason] of reasons) skipped.push({ key, reason })
+    // ISR v2 SK-3 — an eBay Pin 0 that eBay would end (out-of-stock option not ON) is skipped with the reason, as the
+    // page's Pin 0 is refused. Only that change of the row; its other changes (a buffer) still go.
+    const ebayRefused = await excelEbayZeroRefusals(changes)
+    if (ebayRefused.size) {
+      changes = changes.filter((c) => !(ebayRefused.has(c.key) && isEbayZeroPin(c)))
+      for (const [key, reason] of ebayRefused) skipped.push({ key, reason })
+    }
 
     if (routeEdits.length > 0) {
       const locs = await prisma.stockLocation.findMany({ where: { code: { in: routeEdits.map((r) => r.location) } }, select: { code: true, syncRoutes: true } })
@@ -655,100 +679,193 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
     try {
       const buf = await data.toBuffer()
       const { changes, skipped } = await computeSheetChanges(buf)
-      return { changes, skipped, changeCount: changes.length, skipCount: skipped.length }
+      // ISR v2 SK-3 — the preview's id and time: Apply sends them back with these changes (checkExcelPreview).
+      const madeAt = new Date().toISOString()
+      return {
+        changes, skipped, changeCount: changes.length, skipCount: skipped.length,
+        previewId: excelPreviewIdOf(madeAt, changes), madeAt, validUntil: new Date(Date.parse(madeAt) + EXCEL_PREVIEW_VALID_MS).toISOString(),
+      }
     } catch (err) {
       logger.error('[sync-control] import preview failed', { error: err instanceof Error ? err.message : String(err) })
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) })
     }
   })
 
+  // ISR v2 SK-3 — writes a list of sheet changes: the previewed ones (by preview id), or a file's (the old page). Each
+  // listing is re-read at write time (FBA fail-closed, selling paused); one row failing never stops the others.
+  async function applySheetChanges(changes: SheetChange[], actor: string) {
+    const recascade = new Set<string>()
+    let applied = 0
+    // SCT.3 — row failures must reach the operator, not just the server log:
+    // "42 applied" while 3 silently failed reads as everything-worked.
+    const failed: Array<{ key: string; error: string }> = []
+    // 08 S2 (F9) — re-read at write time: only the listings the fail-closed FBA test leaves to Nexus.
+    const writableIds = async (c: { productId?: string | null; channel?: string; marketplace?: string }) =>
+      (await writableListingIds([{ productId: c.productId!, channel: c.channel!, marketplace: c.marketplace! }])).get(`${c.productId}|${c.channel}|${c.marketplace}`) ?? []
+    // Build shape v2 — the follow / pin / buffer primitives write exactly these listings (account and alias included):
+    // never one whose selling is paused, even on another account of the same market.
+    const writableCoordinates = async (c: { productId?: string | null; channel?: string; marketplace?: string }) => {
+      const ids = await writableIds(c)
+      return ids.length ? prisma.channelListing.findMany({ where: { id: { in: ids } }, select: { productId: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true } }) : []
+    }
+
+    for (const c of changes) {
+      try {
+        if (c.lane === 'ROUTE' && c.locationCode && c.feeds) {
+          const loc = await prisma.stockLocation.findUnique({ where: { workspace_code: workspaceKey({ code: c.locationCode }) }, select: { id: true, syncRoutes: true } })
+          if (!loc) continue
+          await prisma.stockLocation.update({ where: { id: loc.id }, data: { syncRoutes: c.feeds } })
+          await audit([{ scopeType: 'LOCATION', scopeId: loc.id, scopeName: c.locationCode, field: 'syncRoutes', before: { syncRoutes: loc.syncRoutes }, after: { syncRoutes: c.feeds } }], actor)
+          const affected = await prisma.stockLevel.findMany({ where: { locationId: loc.id }, select: { productId: true }, distinct: ['productId'] })
+          for (const a of affected) recascade.add(a.productId)
+          applied++
+          continue
+        }
+        if (!c.productId || !c.channel || !c.marketplace) continue
+
+        if (c.field === 'buffer' && c.buffer != null) {
+          if (c.lane === 'SHARED' && c.itemId) {
+            await prisma.sharedListingMembership.updateMany({ where: { itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, data: { stockBuffer: c.buffer } })
+          } else {
+            await setStockBuffer({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], buffer: c.buffer, actor, coordinates: await writableCoordinates(c) })
+          }
+          recascade.add(c.productId); applied++
+          // SK-2d — one History row per listing (or shared membership) it wrote, as the page's actions write them.
+          await audit((await excelAuditScopes(c, () => writableIds(c))).map((s) => ({ ...s, scopeName: c.key, field: 'stockBuffer', after: { buffer: c.buffer } })), actor)
+          continue
+        }
+
+        // mode / pinnedQty
+        if (c.target === 'FOLLOW') {
+          if (c.lane === 'SHARED' && c.itemId) {
+            await setMembershipModeByCoordinate({ itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, null)
+          } else {
+            // 1.8 — a listing it resumes moves its version and is announced, so an open Matrix re-reads it.
+            const ids = await writableIds(c)
+            const resumed = await prisma.channelListing.updateMany({ where: { id: { in: ids }, syncPaused: true }, data: { syncPaused: false, version: { increment: 1 } } })
+            if (resumed.count) announceListingValues(ids, ['syncState'], 'sync-control')
+            await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: true, actor, coordinates: await writableCoordinates(c) })
+          }
+        } else if (c.target === 'PINNED' && c.lane === 'SHARED' && c.itemId) {
+          // Shared stock step 3 — a fixed number for a shared variant (the preview required the number).
+          await setMembershipModeByCoordinate({ itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, c.pinnedQty ?? 0)
+        } else if (c.target === 'PINNED') {
+          // Stock #19 — the sheet's number goes through the PIN primitive itself, so the pin and its QUANTITY_UPDATE
+          // row commit together (FBA skipped fail-closed). A bare write after the primitive never reached the channel.
+          await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: false, actor,
+            coordinates: await writableCoordinates(c), ...(c.pinnedQty != null ? { pinQuantity: c.pinnedQty } : {}) })
+        } else if (c.target === 'PAUSED') {
+          const ids = await writableIds(c)
+          const paused = await prisma.channelListing.updateMany({ where: { id: { in: ids }, syncPaused: false }, data: { syncPaused: true, version: { increment: 1 } } })
+          if (paused.count) announceListingValues(ids, ['syncState'], 'sync-control')
+        } else if (c.target === 'EXCLUDED' && c.itemId) {
+          await prisma.sharedListingMembership.updateMany({ where: { itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, data: { followPool: false } })
+        }
+        // SK-2d — one History row per listing (or shared membership) it wrote, as the page's actions write them.
+        await audit((await excelAuditScopes(c, () => writableIds(c))).map((s) => ({ ...s, scopeName: c.key, field: 'mode', before: { mode: c.from }, after: { mode: c.to, pinnedQty: c.pinnedQty } })), actor)
+        recascade.add(c.productId); applied++
+      } catch (rowErr) {
+        const msg = rowErr instanceof Error ? rowErr.message : String(rowErr)
+        failed.push({ key: c.key, error: msg })
+        logger.warn('[sync-control] import apply row failed', { key: c.key, error: msg })
+      }
+    }
+
+    if (recascade.size > 0) {
+      void recascadeAfterSyncControlChange([...recascade], actor).then((r) =>
+        logger.info('[sync-control] recascade after Excel import complete', { ...r, actor }))
+    }
+    return { applied, recascadeQueued: recascade.size, failed }
+  }
+
+  /**
+   * ISR v2 SK-3 — the previewed changes against the live state at write time: a change whose "from" is no longer what
+   * the preview showed (someone changed the listing, its mode, buffer or a location's routes since) is not written and
+   * comes back as changed since the preview; a change that is not a valid sheet change (a hand-made list) is skipped.
+   */
+  async function sortPreviewedChanges(previewed: SheetChange[]) {
+    const rows = await computeRows()
+    const byKey = new Map(rows.map((r) => [rowKeyOf(r), r]))
+    const routesNow = await locationRoutesNow(previewed.filter((c) => c.lane === 'ROUTE' && c.locationCode).map((c) => c.locationCode!))
+    const fresh: SheetChange[] = []
+    const changedSincePreview: Array<{ key: string; field: string; from: string; now: string | null }> = []
+    const skipped: Array<{ key: string; reason: string }> = []
+    for (const c of previewed) {
+      const invalid = invalidSheetChange(c)
+      if (invalid) { skipped.push({ key: String(c?.key ?? '?'), reason: invalid }); continue }
+      let now: string | null = null
+      if (c.lane === 'ROUTE') now = routesNow.get(c.locationCode!) ?? null
+      else {
+        const cur = byKey.get(`${c.lane}|${c.sku}|${c.channel}|${c.marketplace}|${c.itemId ?? ''}`)
+        if (cur && cur.mode !== 'CLOSED' && cur.mode !== 'FBA') {
+          const logical = logicalMode(cur.mode)
+          now = c.field === 'mode' ? (logical === 'UNCOUNTED' ? 'FOLLOW' : logical)
+            : c.field === 'pinnedQty' ? String(cur.intendedQty ?? '')
+            : c.field === 'buffer' ? String(cur.buffer)
+            : null
+        }
+      }
+      if (now !== c.from) { changedSincePreview.push({ key: c.key, field: c.field, from: c.from, now }); continue }
+      fresh.push(c)
+    }
+    return { fresh, changedSincePreview, skipped }
+  }
+
+  /** SK-3 — the checks computeSheetChanges makes on a row, for a list that comes back from the page. */
+  function invalidSheetChange(c: SheetChange): string | null {
+    if (!c || typeof c !== 'object' || typeof c.key !== 'string' || typeof c.field !== 'string' || typeof c.from !== 'string') return 'not a sheet change'
+    if (c.lane === 'ROUTE') {
+      if (c.field !== 'routes' || !c.locationCode || !Array.isArray(c.feeds)) return 'not a sheet change'
+      const problems = validateServesTokens(c.feeds)
+      return problems.length ? `invalid routes: ${problems.map((p) => p.token).join(', ')}` : null
+    }
+    if (c.lane !== 'LISTING' && c.lane !== 'SHARED') return 'not a sheet change'
+    if (!c.productId || !c.channel || !c.marketplace) return 'not a sheet change'
+    const whole = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0
+    if (c.field === 'buffer') return whole(c.buffer) ? null : 'the buffer must be a whole number of 0 or more'
+    if (c.field !== 'mode' && c.field !== 'pinnedQty') return 'not a sheet change'
+    if (!['FOLLOW', 'PINNED', 'PAUSED', 'EXCLUDED'].includes(String(c.target))) return 'not a sheet change'
+    if (c.lane === 'SHARED' && c.target === 'PAUSED') return 'a shared variant has no stock-sync hold; use Excluded'
+    if (c.target === 'PINNED' && c.pinnedQty != null && !whole(c.pinnedQty)) return 'the pinned number must be a whole number of 0 or more'
+    if (c.lane === 'SHARED' && c.target === 'PINNED' && c.pinnedQty == null) return 'a Fixed number for a shared variant needs the number in the pinned column'
+    return null
+  }
+
   app.post('/stock/sync-control/import/apply', async (request, reply) => {
+    const actor = `excel:${actorOf(request as never)}`
+    // ISR v2 SK-3 — Apply sends the preview (id, time, changes), not the file: exactly the previewed rows are written,
+    // each re-read at write time. The file upload below stays for the old page until the v2 screen replaces it.
+    if (!request.isMultipart()) {
+      const body = (request.body ?? {}) as { previewId?: unknown; madeAt?: unknown; changes?: unknown }
+      const refusal = checkExcelPreview(body)
+      if (refusal) return reply.code(refusal.status).send({ error: refusal.error, code: refusal.code })
+      try {
+        const { fresh, changedSincePreview, skipped } = await sortPreviewedChanges(body.changes as SheetChange[])
+        // The same write-time gates as the file path: FBA (in the write), Amazon EU one quantity, eBay zero.
+        const writable = await writableListingIds(fresh.filter((c) => c.lane === 'LISTING').map((c) => ({ productId: c.productId!, channel: c.channel!, marketplace: c.marketplace! })))
+        const euRefused = await euRefusedKeys(fresh.filter((c) => c.lane !== 'LISTING' || (writable.get(`${c.productId}|${c.channel}|${c.marketplace}`)?.length ?? 0) > 0))
+        const ebayRefused = await excelEbayZeroRefusals(fresh)
+        const toWrite = fresh.filter((c) => {
+          const noListing = c.lane === 'LISTING' && (writable.get(`${c.productId}|${c.channel}|${c.marketplace}`)?.length ?? 0) === 0
+          const reason = (noListing ? 'FBA (Amazon-managed)' : undefined) ?? euRefused.get(c.key)
+            ?? (ebayRefused.has(c.key) && isEbayZeroPin(c) ? ebayRefused.get(c.key) : undefined)
+          if (reason) skipped.push({ key: c.key, reason })
+          return !reason
+        })
+        const out = await applySheetChanges(toWrite, actor)
+        return { ...out, skipped, changedSincePreview, previewId: body.previewId }
+      } catch (err) {
+        logger.error('[sync-control] import apply (preview) failed', { error: err instanceof Error ? err.message : String(err) })
+        return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) })
+      }
+    }
     const data = await request.file()
     if (!data) return reply.code(400).send({ error: 'No file attached' })
-    const actor = `excel:${actorOf(request as never)}`
     try {
       const buf = await data.toBuffer()
       const { changes, skipped } = await computeSheetChanges(buf)
-      const recascade = new Set<string>()
-      let applied = 0
-      // SCT.3 — row failures must reach the operator, not just the server log:
-      // "42 applied" while 3 silently failed reads as everything-worked.
-      const failed: Array<{ key: string; error: string }> = []
-      // 08 S2 (F9) — re-read at write time: only the listings the fail-closed FBA test leaves to Nexus.
-      const writableIds = async (c: { productId?: string | null; channel?: string; marketplace?: string }) =>
-        (await writableListingIds([{ productId: c.productId!, channel: c.channel!, marketplace: c.marketplace! }])).get(`${c.productId}|${c.channel}|${c.marketplace}`) ?? []
-      // Build shape v2 — the follow / pin / buffer primitives write exactly these listings (account and alias included):
-      // never one whose selling is paused, even on another account of the same market.
-      const writableCoordinates = async (c: { productId?: string | null; channel?: string; marketplace?: string }) => {
-        const ids = await writableIds(c)
-        return ids.length ? prisma.channelListing.findMany({ where: { id: { in: ids } }, select: { productId: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true } }) : []
-      }
-
-      for (const c of changes) {
-        try {
-          if (c.lane === 'ROUTE' && c.locationCode && c.feeds) {
-            const loc = await prisma.stockLocation.findUnique({ where: { workspace_code: workspaceKey({ code: c.locationCode }) }, select: { id: true, syncRoutes: true } })
-            if (!loc) continue
-            await prisma.stockLocation.update({ where: { id: loc.id }, data: { syncRoutes: c.feeds } })
-            await audit([{ scopeType: 'LOCATION', scopeId: loc.id, scopeName: c.locationCode, field: 'syncRoutes', before: { syncRoutes: loc.syncRoutes }, after: { syncRoutes: c.feeds } }], actor)
-            const affected = await prisma.stockLevel.findMany({ where: { locationId: loc.id }, select: { productId: true }, distinct: ['productId'] })
-            for (const a of affected) recascade.add(a.productId)
-            applied++
-            continue
-          }
-          if (!c.productId || !c.channel || !c.marketplace) continue
-
-          if (c.field === 'buffer' && c.buffer != null) {
-            if (c.lane === 'SHARED' && c.itemId) {
-              await prisma.sharedListingMembership.updateMany({ where: { itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, data: { stockBuffer: c.buffer } })
-            } else {
-              await setStockBuffer({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], buffer: c.buffer, actor, coordinates: await writableCoordinates(c) })
-            }
-            recascade.add(c.productId); applied++
-            await audit([{ scopeType: c.lane === 'SHARED' ? 'MEMBERSHIP' : 'LISTING', scopeId: `${c.productId}:${c.channel}:${c.marketplace}`, scopeName: c.key, field: 'stockBuffer', after: { buffer: c.buffer } }], actor)
-            continue
-          }
-
-          // mode / pinnedQty
-          if (c.target === 'FOLLOW') {
-            if (c.lane === 'SHARED' && c.itemId) {
-              await setMembershipModeByCoordinate({ itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, null)
-            } else {
-              // 1.8 — a listing it resumes moves its version and is announced, so an open Matrix re-reads it.
-              const ids = await writableIds(c)
-              const resumed = await prisma.channelListing.updateMany({ where: { id: { in: ids }, syncPaused: true }, data: { syncPaused: false, version: { increment: 1 } } })
-              if (resumed.count) announceListingValues(ids, ['syncState'], 'sync-control')
-              await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: true, actor, coordinates: await writableCoordinates(c) })
-            }
-          } else if (c.target === 'PINNED' && c.lane === 'SHARED' && c.itemId) {
-            // Shared stock step 3 — a fixed number for a shared variant (the preview required the number).
-            await setMembershipModeByCoordinate({ itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, c.pinnedQty ?? 0)
-          } else if (c.target === 'PINNED') {
-            // Stock #19 — the sheet's number goes through the PIN primitive itself, so the pin and its QUANTITY_UPDATE
-            // row commit together (FBA skipped fail-closed). A bare write after the primitive never reached the channel.
-            await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: false, actor,
-              coordinates: await writableCoordinates(c), ...(c.pinnedQty != null ? { pinQuantity: c.pinnedQty } : {}) })
-          } else if (c.target === 'PAUSED') {
-            const ids = await writableIds(c)
-            const paused = await prisma.channelListing.updateMany({ where: { id: { in: ids }, syncPaused: false }, data: { syncPaused: true, version: { increment: 1 } } })
-            if (paused.count) announceListingValues(ids, ['syncState'], 'sync-control')
-          } else if (c.target === 'EXCLUDED' && c.itemId) {
-            await prisma.sharedListingMembership.updateMany({ where: { itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, data: { followPool: false } })
-          }
-          await audit([{ scopeType: c.lane === 'SHARED' ? 'MEMBERSHIP' : 'LISTING', scopeId: `${c.productId}:${c.channel}:${c.marketplace}`, scopeName: c.key, field: 'mode', before: { mode: c.from }, after: { mode: c.to, pinnedQty: c.pinnedQty } }], actor)
-          recascade.add(c.productId); applied++
-        } catch (rowErr) {
-          const msg = rowErr instanceof Error ? rowErr.message : String(rowErr)
-          failed.push({ key: c.key, error: msg })
-          logger.warn('[sync-control] import apply row failed', { key: c.key, error: msg })
-        }
-      }
-
-      if (recascade.size > 0) {
-        void recascadeAfterSyncControlChange([...recascade], actor).then((r) =>
-          logger.info('[sync-control] recascade after Excel import complete', { ...r, actor }))
-      }
-      return { applied, skipped, recascadeQueued: recascade.size, failed }
+      const out = await applySheetChanges(changes, actor)
+      return { applied: out.applied, skipped, recascadeQueued: out.recascadeQueued, failed: out.failed }
     } catch (err) {
       logger.error('[sync-control] import apply failed', { error: err instanceof Error ? err.message : String(err) })
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) })
