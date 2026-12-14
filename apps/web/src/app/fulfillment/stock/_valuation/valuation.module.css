@@ -1,0 +1,65 @@
+/*
+ * Stock › Valuation — layout only (the parts are the design system's). Boards S10, S10b, S10P, S10s: tabs and tiles at the
+ * band's 16 px inner edge; the value sheet beside its side panels; turnover beside sales by channel; history sections.
+ */
+.page { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--nds-space-12); min-width: 0; font-size: var(--nds-font-size-base); }
+.above { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; }
+.below { display: flex; flex-direction: column; gap: var(--nds-space-20); min-width: 0; padding: 0 var(--nds-space-16) var(--nds-space-16); }
+.section { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; scroll-margin-top: 120px; }
+.sectionHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-12); }
+.sectionTitle { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
+.twoCol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 34%); gap: var(--nds-space-12); align-items: start; }
+.side { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.card { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-12) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); min-width: 0; }
+.cardTitle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin: 0; font-size: var(--nds-font-size-md); font-weight: 650; }
+.cardHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--nds-space-8); }
+.cardActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-8); margin-top: var(--nds-space-6); }
+.headerEnd { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }
+.filterRow { display: flex; align-items: center; min-width: 0; padding: 0 var(--nds-space-12) var(--nds-space-10); }
+.emptyCentre { display: flex; align-items: center; justify-content: center; min-height: 220px; padding: var(--nds-space-24); }
+.note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.sub { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); font-weight: 400; }
+.muted { color: var(--nds-text-2); }
+.warn { color: var(--nds-warning-text); font-weight: 600; }
+.lockLabel { display: inline-flex; align-items: center; gap: 4px; }
+.rowLink { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-primary-text, var(--nds-primary)); font-weight: 600; text-decoration: none; }
+.rowLink:hover { text-decoration: underline; }
+
+/* ── Cells ── */
+.units { display: inline-flex; flex-direction: column; gap: 3px; min-width: 0; width: 100%; line-height: 1.2; }
+.track { display: block; width: 100%; height: 6px; border-radius: var(--nds-radius-pill); background: var(--nds-border); overflow: hidden; max-width: 180px; }
+.fill { display: block; height: 100%; background: var(--nds-primary); }
+.thenCell { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.turnGrid { display: flex; flex-direction: column; height: 360px; min-height: 0; }
+
+/* ── History ── */
+.asOfForm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-10); min-width: 0; }
+.asOfField { min-width: 160px; }
+.layerHead { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
+.factsGrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-10) var(--nds-space-16); margin: 0; }
+.factsGrid dt, .facts dt { font-size: var(--nds-font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--nds-text-2); }
+.factsGrid dd, .facts dd { margin: 2px 0 0; }
+.facts { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.facts dd { margin-bottom: var(--nds-space-6); }
+.form { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.confirmLine { margin: 0; font-size: var(--nds-font-size-sm); line-height: 1.5; }
+
+/* ── Lists (phone, turnover on the phone) ── */
+.plainList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.plainList li { display: flex; flex-direction: column; gap: 2px; padding: var(--nds-space-8) 0; border-top: 1px solid var(--nds-border); }
+.plainList li:first-child { border-top: 0; }
+.listNums { font-variant-numeric: tabular-nums; }
+
+/* ── Phone (S10P) ── */
+.viewPick { display: flex; flex-direction: column; gap: 4px; }
+.label { font-size: var(--nds-font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--nds-text-2); }
+.phoneMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.phoneTiles :global(.nds-metrics) { grid-template-columns: 1fr 1fr; }
+
+@media (max-width: 1100px) {
+  .twoCol { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .factsGrid { grid-template-columns: 1fr; }
+  .turnGrid { height: auto; }
+}
