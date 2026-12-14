@@ -63,7 +63,7 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
   },
   {
     id: 'rules', label: 'Rules', path: `${R}/rules`, group: 'planRules', icon: SlidersHorizontal, frame: 'page',
-    permission: 'replenishment.view', live: false,
+    permission: 'replenishment.view', live: true,
     palette: { label: 'Go to Replenishment rules (reorder, automation, auto-PO)', keywords: 'automation regole rules reorder point auto-po' },
   },
   {
@@ -111,7 +111,7 @@ export const REPL_AREA: AreaDef<ReplRouteId, ReplRouteGroup, ReplCountKey> = {
  * The rows whose page is the rebuilt (v2) one and draws in the Replenishment frame. Each RE unit adds its row in the PR
  * that replaces the old page; until then the old page keeps its own header. RE-8 removes this list.
  */
-export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions', 'bySupplier', 'plan', 'health', 'insights'])
+export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions', 'bySupplier', 'plan', 'rules', 'health', 'insights'])
 
 const TABLE = areaTable(REPL_AREA)
 
