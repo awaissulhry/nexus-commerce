@@ -53,27 +53,27 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
   },
   {
     id: 'bySupplier', label: 'By supplier', path: `${R}/by-supplier`, group: 'work', icon: Users, frame: 'sheet',
-    permission: 'replenishment.view', live: false, count: 'suppliers',
+    permission: 'replenishment.view', live: true, count: 'suppliers',
     palette: { label: 'Go to Replenishment by supplier', keywords: 'supplier fornitore container draft po in-house work order' },
   },
   {
     id: 'plan', label: 'Plan', path: `${R}/plan`, group: 'planRules', icon: CalendarDays, frame: 'page',
-    permission: 'replenishment.view', live: false,
+    permission: 'replenishment.view', live: true,
     palette: { label: 'Go to Replenishment plan (what-if, cash flow, events)', keywords: 'scenario what-if simulazione cash flow events eventi promo' },
   },
   {
     id: 'rules', label: 'Rules', path: `${R}/rules`, group: 'planRules', icon: SlidersHorizontal, frame: 'page',
-    permission: 'replenishment.view', live: false,
+    permission: 'replenishment.view', live: true,
     palette: { label: 'Go to Replenishment rules (reorder, automation, auto-PO)', keywords: 'automation regole rules reorder point auto-po' },
   },
   {
     id: 'health', label: 'Health', path: `${R}/health`, group: 'runs', icon: Activity, frame: 'page',
-    permission: 'replenishment.view', live: false, count: 'healthLate', countTone: 'yellow',
+    permission: 'replenishment.view', live: true, count: 'healthLate', countTone: 'yellow',
     palette: { label: 'Go to Replenishment health (nightly jobs, forecast bias)', keywords: 'health jobs cron forecast bias accuracy MAPE' },
   },
   {
     id: 'insights', label: 'Insights', path: `${R}/insights`, group: 'runs', icon: BarChart3, frame: 'page',
-    permission: 'replenishment.view', live: false,
+    permission: 'replenishment.view', live: true,
     palette: { label: 'Go to Replenishment insights', keywords: 'insights cannibalization cannibalizzazione accuracy abc' },
   },
 ]
@@ -111,7 +111,7 @@ export const REPL_AREA: AreaDef<ReplRouteId, ReplRouteGroup, ReplCountKey> = {
  * The rows whose page is the rebuilt (v2) one and draws in the Replenishment frame. Each RE unit adds its row in the PR
  * that replaces the old page; until then the old page keeps its own header. RE-8 removes this list.
  */
-export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions'])
+export const REPL_FRAMED: ReadonlySet<ReplRouteId> = new Set<ReplRouteId>(['suggestions', 'bySupplier', 'plan', 'rules', 'health', 'insights'])
 
 const TABLE = areaTable(REPL_AREA)
 

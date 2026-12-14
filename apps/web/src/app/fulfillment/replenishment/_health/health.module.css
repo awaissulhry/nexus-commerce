@@ -1,0 +1,180 @@
+/*
+ * Replenishment › Health and Insights — layout only (the parts are the design system's), the Plan page's recipe: the tab
+ * bar and every card at the band's 16 px inner edge, 12 px apart. Phone (R18P): one column, 44 px targets.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-24);
+  font-size: var(--nds-font-size-base);
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.liveLine {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  scroll-margin-top: var(--nds-space-24);
+}
+
+.sectionTitle {
+  margin: var(--nds-space-8) 0 0;
+  font-size: var(--nds-font-size-lg);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.toolbarSearch {
+  min-width: 200px;
+  flex: 0 1 320px;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.cellSub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.muted {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+/* Two cards side by side (bias | accuracy, backtest | seasonality, signals | cannibalization); one column on a phone. */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--nds-space-12);
+}
+
+/* Three tools in one card (Rebuild and repair), three facts (Stockout detector, backtest, new listing). */
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-16);
+}
+
+.four {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--nds-space-16);
+}
+
+.tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.toolTitle {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.factLabel {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Phone job cards (R18P). */
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+
+.cardName {
+  margin: 0;
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+
+.phoneFoot {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+@media (max-width: 760px) {
+  .pair,
+  .three,
+  .four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

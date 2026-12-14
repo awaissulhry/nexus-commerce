@@ -4423,7 +4423,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const max = sortedLead.length === 0 ? null : sortedLead[sortedLead.length - 1]
 
       const openPOs = await prisma.purchaseOrder.count({
-        where: { supplierId: id, status: { notIn: ['CLOSED', 'CANCELLED'] as any } },
+        // ISR v2 RE-4: 'CLOSED' is no PO status (PurchaseOrderStatus ends RECEIVED / CANCELLED); Prisma refused the old
+        // list, so every scorecard answered 500. Open = not received, not cancelled, not deleted.
+        where: { supplierId: id, deletedAt: null, status: { notIn: ['RECEIVED', 'CANCELLED'] } },
       })
       const spendCents = pos.reduce((sum, p) => sum + (p.totalCents ?? 0), 0)
 
@@ -11699,9 +11701,13 @@ Return ONLY valid JSON, no prose:
       // cash-flow.service (loadOpenPosForCashFlow).
       const openPos: OpenPo[] = await loadOpenPosForCashFlow(prisma)
 
-      // Speculative recs: every active recommendation flagged needsReorder.
+      // Speculative recs: the newest ACTIVE recommendation per product flagged needsReorder and with no PO made from it.
+      // ISR v2 RE-5: a product holds several ACTIVE rows (one per channel scope), and a row whose PO exists is already in
+      // the open POs above, so without these limits the same money was counted twice.
       const activeRecs = await prisma.replenishmentRecommendation.findMany({
-        where: { status: 'ACTIVE', needsReorder: true },
+        where: { status: 'ACTIVE', needsReorder: true, resultingPoId: null },
+        orderBy: { generatedAt: 'desc' },
+        distinct: ['productId'],
         select: {
           productId: true,
           sku: true,

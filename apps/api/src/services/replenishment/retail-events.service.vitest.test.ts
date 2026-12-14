@@ -78,11 +78,14 @@ vi.mock('../../db.js', () => {
             .map((p) => ({ id: p.id, sku: p.sku, name: p.name }))),
       },
       replenishmentRecommendation: {
-        count: vi.fn(async ({ where }: any) =>
-          s.recs.filter((r) => {
+        findMany: vi.fn(async ({ where, distinct }: any) => {
+          const hit = s.recs.filter((r) => {
             const p = s.products.find((x) => x.id === r.productId)
             return r.status === where.status && r.needsReorder === where.needsReorder && r.resultingPoId === where.resultingPoId && !!p && prodMatches(p, where.product)
-          }).length),
+          })
+          const out = distinct?.includes('productId') ? [...new Map(hit.map((r) => [r.productId, r])).values()] : hit
+          return out.map((r) => ({ productId: r.productId }))
+        }),
       },
     },
   }
@@ -225,6 +228,7 @@ describe('RP-4b — upcoming events carry the SKUs they lift and how many still 
     ]
     s.recs = [
       ...Array.from({ length: 9 }, (_, i) => ({ productId: `j${i}`, status: 'ACTIVE', needsReorder: true, resultingPoId: null })),
+      { productId: 'j0', status: 'ACTIVE', needsReorder: true, resultingPoId: null }, // a 2nd ACTIVE row (other channel): still ONE product
       { productId: 'j20', status: 'ACTIVE', needsReorder: true, resultingPoId: 'po-1' }, // a PO is made already
       { productId: 'j21', status: 'ACTIVE', needsReorder: false, resultingPoId: null }, // no reorder needed
       { productId: 'j22', status: 'SUPERSEDED', needsReorder: true, resultingPoId: null }, // old reading
@@ -233,7 +237,7 @@ describe('RP-4b — upcoming events carry the SKUs they lift and how many still 
     ]
   })
 
-  it('jacket event: 30 SKUs, 25 listed, 9 still need a PO; banner fields unchanged', async () => {
+  it('jacket event: 30 SKUs, 25 listed, 9 still need a PO (products, not rows); banner fields unchanged', async () => {
     s.events = [ev({ id: 'bf', name: 'Saldi', productType: 'jacket', expectedLift: 1.4, prepLeadTimeDays: 30, startDate: new Date('2027-01-10T00:00:00Z'), endDate: new Date('2027-01-20T00:00:00Z') })]
     const { events } = await listUpcomingEvents(now)
     expect(events[0]).toMatchObject({
