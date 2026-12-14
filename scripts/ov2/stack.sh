@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Outbound v2 (local build only) — the ONE local stack every Outbound v2 builder shares. Dropped before the final PR.
+# Outbound v2 (local build only) — the ONE local stack every Outbound v2 builder shares. Kept on main (Owner 2026-12-14): made-up data only; the Outbound smoke suite needs it.
 #   Postgres :55450 (nexus_ov2_test + nexus_ov2_unit_test) · Redis :6450 · API :8095 (HTTP only) · web dev :3200–3206.
 # Nothing here reads a .env, starts the worker or the scheduler, or reaches a non-loopback host (`prove` checks it).
 #
