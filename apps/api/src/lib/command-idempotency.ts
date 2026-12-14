@@ -131,6 +131,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   // outcome is unknown, so a second Save after a lost answer replays it, never adds a twin. Edit (PATCH), Delete and the
   // switch repeat safely; the Test (POST …/preview) is a read and carries no key.
   '/api/fulfillment/routing-rules': 'routing-rule-create',
+  // ISR v2 RP-4a — one "Save event" press, one custom retail event (a resend replays the answer, never a second event).
+  '/api/fulfillment/replenishment/events': 'replenishment-event-create',
   // Outbound v2 FNSKU labels (O26) — one "Save as template" press under a new name makes one template: a resend after a
   // lost answer replays it, never adds a twin. A save over a template (PUT) and a delete repeat safely; the PDF and ZPL
   // routes make a file and change nothing, so they carry no key.
@@ -267,6 +269,11 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   // Visual pass B5c — one level move and one settings save per press (a resend replays, never moves the switch twice).
   'PUT /api/fba/inbound/automation/level': 'fba-auto-level',
   'PUT /api/fba/inbound/settings': 'fba-settings-save',
+  // ISR v2 RP-4 — one event Save / Delete and one scenario Save per press: a resend replays the answer (never a
+  // STALE_EVENT 409 for its own first write, never a 404 for its own delete).
+  'PATCH /api/fulfillment/replenishment/events/:id': 'replenishment-event-update',
+  'DELETE /api/fulfillment/replenishment/events/:id': 'replenishment-event-delete',
+  'PATCH /api/fulfillment/replenishment/scenarios/:id': 'replenishment-scenario-update',
 }
 
 /**
