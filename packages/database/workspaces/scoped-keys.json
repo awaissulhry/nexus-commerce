@@ -4106,6 +4106,32 @@
       }
     ]
   },
+  "SupplyAlertSetting": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "SupplyAlertSnooze": {
+    "scalar": {},
+    "compound": {
+      "userId_productId": [
+        "userId",
+        "productId"
+      ]
+    },
+    "relations": []
+  },
+  "SupplyAlertDelivery": {
+    "scalar": {},
+    "compound": {
+      "dedupe": [
+        "dedupeKey",
+        "channel",
+        "recipient"
+      ]
+    },
+    "relations": []
+  },
   "FbaRemovalOrder": {
     "scalar": {},
     "compound": {

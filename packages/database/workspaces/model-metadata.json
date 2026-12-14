@@ -1976,6 +1976,18 @@
       ]
     },
     {
+      "name": "SupplyAlertSetting",
+      "fields": []
+    },
+    {
+      "name": "SupplyAlertSnooze",
+      "fields": []
+    },
+    {
+      "name": "SupplyAlertDelivery",
+      "fields": []
+    },
+    {
       "name": "ApiKey",
       "fields": []
     },

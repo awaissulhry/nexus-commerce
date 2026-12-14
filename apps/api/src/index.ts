@@ -85,6 +85,7 @@ import workspacesRoutes from "./routes/workspaces.routes.js";
 import { varyByWorkspace, workspaceHook } from "./lib/workspace-hook.js";
 import workspaceInvitationsRoutes from './routes/workspace-invitations.routes.js';
 import settingsWebhooksRoutes from "./routes/settings-webhooks.routes.js";
+import supplyAlertsRoutes from "./routes/supply-alerts.routes.js";
 import settingsPrivacyRoutes from "./routes/settings-privacy.routes.js";
 import marketingRoutes from "./routes/marketing.routes.js";
 import marketingOsRoutes from "./routes/marketing-os.routes.js";
@@ -686,6 +687,7 @@ app.register(settingsAuditRoutes, { prefix: '/api' });
 app.register(profileRoutes, { prefix: '/api' });
 app.register(workspacesRoutes, { prefix: '/api' });
 app.register(settingsWebhooksRoutes, { prefix: '/api' });
+app.register(supplyAlertsRoutes, { prefix: '/api' }); // FBA v3 FB-6 — /api/settings/notifications/supply-alerts* + /api/notifications/supply/snoozes*
 app.register(settingsPrivacyRoutes, { prefix: '/api' });
 app.register(pricingRoutes, { prefix: '/api' });
 app.register(pricingRulesRoutes, { prefix: '/api' });

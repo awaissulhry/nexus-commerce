@@ -219,3 +219,14 @@ describe('P0.3 — the alert dispatcher uses the same sender', () => {
     expect(h.deliver).not.toHaveBeenCalled()
   })
 })
+
+describe('FBA v3 FB-6 — the SUPPLY_STATUS event type', () => {
+  it('a webhook may listen to SUPPLY_STATUS; an unknown type is still refused', async () => {
+    const ok = await app.inject({ method: 'POST', url: '/api/settings/webhooks', payload: { label: 'Buying', url: 'https://hooks.example.com/supply', events: ['SUPPLY_STATUS', 'LOW_STOCK'] } })
+    expect(ok.statusCode).toBe(200)
+    expect(ok.json().webhook.events).toEqual(['SUPPLY_STATUS', 'LOW_STOCK'])
+    const bad = await app.inject({ method: 'POST', url: '/api/settings/webhooks', payload: { label: 'Buying', url: 'https://hooks.example.com/supply', events: ['SUPPLY_LEVEL'] } })
+    expect(bad.statusCode).toBe(400)
+    expect(bad.json().error).toContain('SUPPLY_LEVEL')
+  })
+})

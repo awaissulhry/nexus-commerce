@@ -290,6 +290,10 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   'PATCH /api/fulfillment/replenishment/events/:id': 'replenishment-event-update',
   'DELETE /api/fulfillment/replenishment/events/:id': 'replenishment-event-delete',
   'PATCH /api/fulfillment/replenishment/scenarios/:id': 'replenishment-scenario-update',
+  // FBA v3 FB-6 — one alert-settings Save, one snooze and one Undo / unmute per press (a resend replays the answer).
+  'PUT /api/settings/notifications/supply-alerts': 'supply-alert-settings-save',
+  'PUT /api/notifications/supply/snoozes/:productId': 'supply-alert-snooze',
+  'DELETE /api/notifications/supply/snoozes/:productId': 'supply-alert-unsnooze',
 }
 
 /**

@@ -5283,6 +5283,111 @@ model NotificationWebhook {
   @@index([workspaceId])
 }
 
+/// FBA v3 FB-6 (design/fba-v3/X15AlertSettings) — Settings › Notifications › low-stock alerts: who hears what, when and
+/// where, for ONE business (`@@unique([workspaceId])`; no row = the defaults in
+/// apps/api/src/services/supply/supply-alert-settings.service.ts). Sending is FB-7: this row only says how.
+model SupplyAlertSetting {
+  // Business ownership comes from verified database context.
+  workspaceId     String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String    @id @default(cuid())
+  /// Per alert level (OUT, CRITICAL, LOW, BACK_TO_OK, OVER): { inApp, email, webhook, where: OWN | AMAZON | EITHER,
+  /// roles: role keys[], userIds: string[] }. A level missing here reads as its default.
+  levels          Json      @default("{}")
+  /// "Only SKUs that sold in N days": a SKU without a sale in that window never alerts.
+  soldWithinDays  Int       @default(60)
+  /// Brands that alert; empty = every brand.
+  brands          String[]  @default([])
+  quietHoursOn    Boolean   @default(true)
+  /// HH:MM in `timeZone`; the window may cross midnight (20:00 → 07:30).
+  quietFrom       String    @default("20:00")
+  quietTo         String    @default("07:30")
+  /// Out ignores quiet hours (in-app + e-mail).
+  outIgnoresQuiet Boolean   @default(true)
+  timeZone        String    @default("Europe/Rome")
+  digestOn        Boolean   @default(true)
+  /// HH:MM in `timeZone`.
+  digestAt        String    @default("07:30")
+  /// MON..SUN.
+  digestDays      String[]  @default(["MON", "TUE", "WED", "THU", "FRI", "SAT"])
+  /// Who gets the digest: role keys, team members (user ids) and other e-mail addresses.
+  digestRoles     String[]  @default(["OWNER", "OPS_MANAGER"])
+  digestUserIds   String[]  @default([])
+  digestEmails    String[]  @default([])
+  /// The NotificationWebhook (Settings › Webhooks) the alerts POST to; null = none.
+  webhookId       String?
+  /// When the first evaluation stored every SKU's level without sending (the silent first seed); null = not yet.
+  seededAt        DateTime?
+  /// The person who saved last (a user id).
+  updatedBy       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId], map: "SupplyAlertSetting_workspaceId_key")
+}
+
+/// FBA v3 FB-6 (X14 "⋯", X17) — one person's snooze or mute of one SKU's supply alerts. Per person + SKU. mode UNTIL
+/// (until a time: 1 day, 3 days), LEVEL_CHANGE (until the SKU's level is no longer `levelAtSnooze`), MUTE (until removed).
+/// Out breaks a snooze (not a mute).
+model SupplyAlertSnooze {
+  // Business ownership comes from verified database context.
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  userId        String
+  productId     String
+  mode          String
+  until         DateTime?
+  /// The SKU's supply level when it was snoozed (OUT, CRITICAL, LOW, OK, OVER); null when it had none yet.
+  levelAtSnooze String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, userId, productId], name: "userId_productId", map: "SupplyAlertSnooze_userId_productId_key")
+  @@index([workspaceId])
+  @@index([workspaceId, productId])
+}
+
+/// FBA v3 FB-6 (X15 "Sent", X17 failed / bounced) — one alert on one channel to one recipient: the dedupe (the unique
+/// key: a second claim of the same alert is refused by the database) and the delivery log. Written by FB-7.
+model SupplyAlertDelivery {
+  // Business ownership comes from verified database context.
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  /// LEVEL_CHANGE | DIGEST | TEST.
+  kind         String
+  productId    String?
+  sku          String?
+  /// The SKU's supply level before the change (OUT, CRITICAL, LOW, OK, OVER); null for a digest or a first level.
+  fromLevel    String?
+  /// The alert level: OUT, CRITICAL, LOW, BACK_TO_OK, OVER; null for a digest or a test.
+  level        String?
+  /// IN_APP | EMAIL | WEBHOOK.
+  channel      String
+  /// A user id (in-app), an e-mail address or a NotificationWebhook id; '' when the channel has one recipient.
+  recipient    String    @default("")
+  /// The supply.status_changed outbox event this alert answers; null for a digest or a test.
+  eventId      String?
+  /// YYYY-MM-DD in the business's time zone.
+  dayKey       String
+  dedupeKey    String
+  /// PENDING | WAITING (quiet hours) | SENT | FAILED | BOUNCED | SKIPPED.
+  status       String    @default("PENDING")
+  attempts     Int       @default(0)
+  /// The webhook's HTTP answer and how long it took.
+  answerStatus Int?
+  answerMs     Int?
+  error        String?
+  skipReason   String?
+  sentAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([workspaceId, dedupeKey, channel, recipient], name: "dedupe", map: "SupplyAlertDelivery_dedupe_key")
+  @@index([workspaceId])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status])
+  @@index([workspaceId, productId])
+}
+
 model ApiKey {
   // Business ownership comes from verified database context.
   workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))

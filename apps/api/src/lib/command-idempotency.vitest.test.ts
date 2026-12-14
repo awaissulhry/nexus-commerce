@@ -431,6 +431,7 @@ describe('durable API command idempotency', () => {
       expect([...METHOD_COMMAND_SCOPE_ROUTES].sort()).toEqual([
         'DELETE /api/fulfillment/fnsku/templates/:id',
         'DELETE /api/fulfillment/replenishment/events/:id',
+        'DELETE /api/notifications/supply/snoozes/:productId',
         'DELETE /api/orders/:id/notes/:noteId',
         'PATCH /api/fulfillment/replenishment/events/:id',
         'PATCH /api/fulfillment/replenishment/scenarios/:id',
@@ -440,6 +441,8 @@ describe('durable API command idempotency', () => {
         'PUT /api/fba/inbound/automation/level',
         'PUT /api/fba/inbound/settings',
         'PUT /api/fulfillment/fnsku/templates/:id',
+        'PUT /api/notifications/supply/snoozes/:productId',
+        'PUT /api/settings/notifications/supply-alerts',
       ])
     })
   })
