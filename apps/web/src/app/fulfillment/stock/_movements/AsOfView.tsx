@@ -31,6 +31,9 @@ import { asOfMatches, asOfRows, dayWords, todayIn, type AsOfAnswer, type AsOfIte
 import type { StockLocationLite } from './MovementsScreen'
 import s from './movements.module.css'
 
+// A stable identity: an inline literal makes AG re-run its column model every render (GDS decision 12).
+const ASOF_DEFAULT_COLDEF: ColDef<AsOfRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }
+
 const SUBTITLE = 'What we had on a past date, worked from the ledger'
 const BACKEND_LATER = 'the € value, the export and the whole-business check as of a date need a medium backend change (BE-st-5)'
 /** The most products read (10 pages of 500). */
@@ -198,7 +201,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
   if (error && !then) body = <div className={s.emptyCentre}><ReadError thing="the stock as of this date" error={error} shown={false} onRetry={refresh} reading={reading} /></div>
   else if (!then) body = <GridLoadingOverlay rows={6} />
   else if (shown.length === 0) body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
-  else body = <NexusGrid<AsOfRow> fill density="compact" rows="two-line" rowData={pageRows} getRowId={rowId} columnDefs={columns} defaultColDef={{ sortable: false, resizable: true, suppressHeaderMenuButton: true }} context={context} suppressCellFocus={false} />
+  else body = <NexusGrid<AsOfRow> fill density="compact" rows="two-line" rowData={pageRows} getRowId={rowId} columnDefs={columns} defaultColDef={ASOF_DEFAULT_COLDEF} context={context} suppressCellFocus={false} />
 
   const held = comingLater(BACKEND_LATER)
   return (
