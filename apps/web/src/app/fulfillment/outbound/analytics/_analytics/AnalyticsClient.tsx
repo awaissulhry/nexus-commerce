@@ -214,8 +214,9 @@ export default function AnalyticsClient() {
                   ]}
                   onPick={setPicked}
                   active={picked}
+                  labels={{ idle: trend.foot }}
                 />
-                <p className={s.foot} aria-live="polite">{pickedDay ? dayDetail(pickedDay) : trend.foot}</p>
+                {pickedDay && <p className={s.foot} aria-live="polite">{dayDetail(pickedDay)}</p>}
               </Card>
               <AnalyticsTables answer={answer} phone={phone} />
             </div>

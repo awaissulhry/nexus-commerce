@@ -80,13 +80,13 @@
   background: none;
 }
 
-/* Board `.an-cov` (12 · 16 · 16 inset): the coverage line, its meter and the notes; the card body's 13 px. */
+/* Board `.an-cov`: the coverage line, its meter and the note, under the source bars in the card body. */
 .coverage {
   font-size: var(--nds-font-size-base);
   display: flex;
   flex-direction: column;
   gap: var(--nds-space-8);
-  padding: var(--nds-space-12) var(--nds-space-16) var(--nds-space-16);
+  padding-top: var(--nds-space-4);
 }
 
 /* Board `.an-note` under a table (10 · 16 · 14 inset). */
