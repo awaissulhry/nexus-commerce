@@ -14,8 +14,7 @@
  * Every href here is workspace-free; the shell's Link adds the business.
  */
 import type { StageSegment } from '@/design-system/charts/stage-bar'
-import { OUTBOUND_ROOT } from './outbound-nav'
-import type { OutboundCounts } from './outboundCounts'
+import { OUTBOUND_ROOT, type OutboundCounts } from '../_lib/outboundRoutes'
 
 export interface PipelineNodeCount { count: number; late: number | null }
 

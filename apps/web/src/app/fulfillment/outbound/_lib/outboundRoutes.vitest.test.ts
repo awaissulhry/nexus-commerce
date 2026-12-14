@@ -1,19 +1,14 @@
 /**
- * Outbound v2 route table (P1 §2b, §2h): the O-01 menu order, "live ⇔ the page is on disk", the boards' crumb trails,
+ * Outbound v2 route table (P1 §2b, §2h): the O-01 menu order (live ⇔ page on disk: fulfillment/_area/liveRoutes), the boards' crumb trails,
  * and Cmd+K from live rows only.
  */
 import { describe, expect, it } from 'vitest'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import {
   OUTBOUND_ROOT, OUTBOUND_ROUTES, findOutboundRoute, outboundCommands, outboundCrumbTrail, outboundFrame, outboundHref,
   outboundTitle,
 } from './outboundRoutes'
 
 const O = OUTBOUND_ROOT
-/** apps/web/src/app — this file sits in app/fulfillment/outbound/_lib. */
-const APP = join(__dirname, '..', '..', '..')
-const pageOnDisk = (path: string) => existsSync(join(APP, ...path.split('/').filter(Boolean), 'page.tsx'))
 const trail = (address: string, last?: string) => outboundCrumbTrail(address, last).map(c => `${c.label}${c.current ? '*' : ''}`)
 
 describe('outbound routes — the table', () => {
@@ -26,10 +21,6 @@ describe('outbound routes — the table', () => {
     ])
     expect(new Set(OUTBOUND_ROUTES.map(r => r.id)).size).toBe(OUTBOUND_ROUTES.length)
     expect(new Set(OUTBOUND_ROUTES.map(r => r.path)).size).toBe(OUTBOUND_ROUTES.length)
-  })
-
-  it('a row is live exactly when its page is on disk', () => {
-    for (const route of OUTBOUND_ROUTES) expect([route.id, pageOnDisk(route.path)]).toEqual([route.id, route.live])
   })
 
   it('a live page shows no "Later" unless its board holds it (Removals); the counts sit on their rows', () => {

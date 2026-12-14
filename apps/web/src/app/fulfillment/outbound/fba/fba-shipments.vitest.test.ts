@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 
-import { OUTBOUND_NAV } from '../_shell/outbound-nav'
+import { areaNavModel } from '../../_area/areaNav'
+import { OUTBOUND_AREA } from '../_lib/outboundRoutes'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
   NOTICES, R4, WRITES_OFF_WORDS, activityItems, withoutCodeNames, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
@@ -64,7 +65,7 @@ describe('the links: R-4, FNSKU labels', () => {
   })
 
   it('the menu: Fulfillment › Outbound › Amazon ships › FBA', () => {
-    const amazon = OUTBOUND_NAV.find((g) => g.id === 'amazon')
+    const amazon = areaNavModel(OUTBOUND_AREA).groups.find((g) => g.id === 'amazon')
     expect(amazon?.items.some((i) => i.href === '/fulfillment/outbound/fba' && i.label === 'FBA')).toBe(true)
   })
 })
