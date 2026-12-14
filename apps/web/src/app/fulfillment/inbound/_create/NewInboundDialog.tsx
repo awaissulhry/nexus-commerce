@@ -11,8 +11,8 @@
  *   footer   "Draft · you can edit everything until the first unit is received" · Cancel · Create draft
  *
  * One POST /fulfillment/inbound. A double tap cannot make two: the button is held from the first tap until the answer
- * (a ref guards the same tick too). NEED (backend): the create route takes no idempotency key, so a lost answer then a
- * retry could still make two; the dialog says to look at Arrivals first when Nexus did not answer.
+ * (a ref guards the same tick too). IB-5: each Create attempt sends one `idempotencyKey` (createAttempt): kept for
+ * "Try again" after a lost answer, a new one once the form changed; a retry returns the first shipment.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Plus, Search, X } from 'lucide-react'
@@ -23,10 +23,11 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { centsWords } from '../../_lib/money'
 import { currencyOptions } from '../_window/costsModel'
 import {
-  CREATE_TYPES, CREATE_WORDS, EXTRA_COSTS, carrierOptions, createBody, createRateHint, createRefusal, createTouched, emptyCreate,
+  CREATE_LOST, CREATE_TYPES, CREATE_WORDS, createAttempt, EXTRA_COSTS, carrierOptions, createBody, createRateHint, createRefusal, createTouched, emptyCreate,
   exactSku, goodsOf, matchPaste, ownLinkHint, problemsWords, productChoices, productSearchPath, readPaste, withLine,
-  type CreateDraft, type CreateField, type CreateType, type ProductChoice,
+  type CreateAttempt, type CreateDraft, type CreateField, type CreateType, type ProductChoice,
 } from './createModel'
+import { newTapKey } from '../_receive/receiveModel'
 import s from './create.module.css'
 
 export interface NewInboundDialogProps {
@@ -64,6 +65,8 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
   const [shown, setShown] = useState(false)
   const [busy, setBusy] = useState(false)
   const sending = useRef(false)
+  const attempt = useRef<CreateAttempt | null>(null)
+  const [lost, setLost] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [carriers, setCarriers] = useState(() => carrierOptions(null))
   const [query, setQuery] = useState('')
@@ -147,13 +150,16 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
     sending.current = true
     setBusy(true)
     setError(null)
+    setLost(false)
+    attempt.current = createAttempt(attempt.current, check.body, () => newTapKey())
     try {
-      const res = await fetch(api('/fulfillment/inbound'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(check.body) })
+      const res = await fetch(api('/fulfillment/inbound'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...check.body, idempotencyKey: attempt.current.key }) })
       const body = await res.json().catch(() => null)
       if (!res.ok || typeof body?.id !== 'string') { setError(createRefusal(body, res.status)); return }
       onCreated(body.id)
     } catch {
-      setError('Nexus did not answer. It may have been made: look at Arrivals (Expected, Draft) before you create it again.')
+      setError(CREATE_LOST)
+      setLost(true)
     } finally {
       sending.current = false
       setBusy(false)
@@ -343,7 +349,10 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
       )}
     >
       <div className={s.stack}>
-        {error && <Banner tone="danger" title="Nothing was made" onDismiss={() => setError(null)}>{error}</Banner>}
+        {error && (
+          <Banner tone={lost ? 'warning' : 'danger'} title={lost ? 'No answer yet' : 'Nothing was made'} onDismiss={() => { setError(null); setLost(false) }}
+            action={lost ? <Button size="sm" onClick={() => void create()} heldReason={createHeld}>Try again</Button> : undefined}>{error}</Banner>
+        )}
         {leaving && (
           <Banner tone="warning" title="Close without making it? What you typed is lost."
             action={<><Button size="sm" onClick={() => setLeaving(false)}>Keep editing</Button> <Button size="sm" variant="danger" onClick={onClose}>Close</Button></>} />

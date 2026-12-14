@@ -70,8 +70,10 @@ export const CANCEL_REASONS = [
 
 /** NEED (backend S): the transition takes no reason yet, so the reason cannot reach the history. */
 export const CANCEL_REASON_HELD = 'Coming later: the reason is not kept yet (the cancel route takes no reason, backend S).'
-/** Close short lives in its own dialog (IN-9, I42 / I25). */
-export const CLOSE_SHORT_HELD = 'Coming later: Close short (IN-9).'
+/** Close short… in the window footer (I12, IN-9): it opens THE Close short dialog (`_closeShort`), which says any refusal. */
+export function closeShortShown(s: Pick<WindowShipment, 'status' | 'deletedAt' | 'items' | 'type'>): boolean {
+  return !s.deletedAt && s.type !== 'FBA' && ['ARRIVED', 'RECEIVING', 'PARTIALLY_RECEIVED', 'RECEIVED', 'RECONCILED'].includes(s.status) && received(s) > 0
+}
 
 export function cancelWords(s: Pick<WindowShipment, 'items' | 'purchaseOrderId' | 'purchaseOrder'>): string {
   const units = expected(s)
