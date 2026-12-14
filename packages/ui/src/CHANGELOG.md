@@ -48,6 +48,22 @@
   reader hears one sentence with the operators in words (`labels`); not known = "—". No hook. Model
   `equationStripModel.ts`, tested.
 
+## ISR v2 W0 — DayBars marker + signed, OfflineBanner phone, DetailModal list label (isr2/w0-ds3) — 2026-12-14
+
+- **`DayBars marker`** (boards R05 forecast tab, S15): `marker={{ at, label, forecastLabel? }}` draws a thin dashed
+  line in the track BEFORE the day `at`; that day and the later ones are the forecast, drawn as a light outline
+  (`--nds-primary-soft` + a 1 px `--nds-primary` inset), so actual vs forecast is never colour alone. `aria-hidden`, not
+  a Tab stop: ← → walk across it. An `at` that names no day draws nothing. Model `forecastStart`, tested.
+- **`DayBars signed`** (board R12 cash flow): a zero baseline; days above zero grow up, days below grow down in
+  `--nds-viz-bad`, on one scale. Plain bars only: `keys` / `parts` are ignored with `signed`. Model
+  `dayBarsSignedView`, tested. Both are additive: without them the markup is unchanged.
+- **`OfflineBanner`** (board I48): `description` (a sentence under the title, or the server's refusal sentence) and
+  `countPlacement="below"` (the waiting count on its own line, the queue button under it, for a phone column). Without
+  them the markup is unchanged. Markup test.
+- **`DetailModal`** (Addendum 1, boards I12, S03, R04): `nav.listLabel` names the list before the counter:
+  "Receiving · 1 of 3". New optional word `listPosition(list, counter)` (a host's own full word set stays valid).
+  Model `detailPosition`, tested.
+
 ## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
 
 - **`NextStepHero`** (new, own entry `components/NextStepHero`): a record's ONE next step at the top of its detail — one

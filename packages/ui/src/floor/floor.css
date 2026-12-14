@@ -357,6 +357,30 @@
   font-weight: var(--nds-font-weight-semibold);
 }
 
+/* ISR v2 (I48): the sentence under the title, and the phone layout with the count and the button under the words. */
+.nds-floor-offline-desc {
+  font-size: var(--nds-density-font-label);
+}
+.nds-floor-offline[data-count='below'] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--nds-space-6) var(--nds-space-10);
+  padding-block: var(--nds-space-12);
+}
+.nds-floor-offline[data-count='below'][hidden] {
+  display: none;
+}
+.nds-floor-offline[data-count='below'] > :not(.nds-floor-offline-icon) {
+  grid-column: 2;
+}
+.nds-floor-offline[data-count='below'] > .nds-floor-offline-icon {
+  grid-row: 1;
+}
+.nds-floor-offline[data-count='below'] > .nds-floor-offline-action {
+  justify-self: start;
+}
+
 /* ── IdleOverlay ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 .nds-floor-idle {
   position: fixed;
