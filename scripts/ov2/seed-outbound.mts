@@ -708,6 +708,10 @@ await q('COMMIT')
 const count = async (sql: string) => (await q(sql, [workspace])).rows[0].n as number
 const counts = {
   orders: await count(`SELECT count(*)::int AS n FROM "Order" WHERE "workspaceId" = $1 AND id LIKE 'ov2\\_%'`),
+  // What the Orders list shows with no status chosen (its own rule, OX.17: cancelled, refunded and returned orders only on
+  // the Cancelled tab): --scenario review's 3 Trash orders are cancelled, so this is orders − 3 there. prove-local reads it.
+  ordersListed: await count(`SELECT count(*)::int AS n FROM "Order" WHERE "workspaceId" = $1 AND id LIKE 'ov2\\_%'
+    AND "deletedAt" IS NULL AND status NOT IN ('CANCELLED', 'REFUNDED', 'RETURNED')`),
   products: await count(`SELECT count(*)::int AS n FROM "Product" WHERE "workspaceId" = $1 AND id LIKE 'ov2\\_%'`),
   connectionsWithCredentials: await count(`SELECT count(*)::int AS n FROM "ChannelConnection" WHERE "workspaceId" = $1
     AND COALESCE("accessToken","refreshToken","ebayAccessToken","ebayRefreshToken","credentialsEnc") IS NOT NULL`),

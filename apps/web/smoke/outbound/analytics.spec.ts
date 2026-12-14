@@ -138,10 +138,10 @@ test.describe('Analytics @outbound', () => {
 
   test('the window switches by click and by key, and the address keeps it', async ({ page }) => {
     await open(page)
+    // One read per window (fix batch V, F4): the answer carries the window before it (`previous`), no second read.
     const seven = page.waitForResponse(isRead(7))
-    const before = page.waitForResponse(isRead(14))
     await windowOption(page, 7).click()
-    await Promise.all([seven, before])
+    expect((await (await seven).json() as { previous?: unknown }).previous).toBeTruthy()
     await expect(page).toHaveURL(/days=7/)
     await expect(dayBars(page)).toHaveCount(7)
 
@@ -190,11 +190,16 @@ test.describe('Analytics @outbound', () => {
     // A real pointer: hovering a bar names it.
     await bars.first().hover()
     await expect(live(page)).toHaveText(new RegExp(`: ${a.trend[0].ships} shipped(, \\d+ late)?$`))
-    // Enter presses the day: its numbers under the chart; again lets it go.
-    await bars.last().focus()
+    // Enter presses the day: its numbers under the chart; again lets it go. The keys walk back to the last day (the hover
+    // above named the first one in the line).
+    await page.keyboard.press('Home')
+    await page.keyboard.press('End')
+    await expect(bars.last()).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(bars.last()).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByText(new RegExp(`^\\w{3} \\d{1,2} \\w{3}: ${today} shipped · \\d+ late`))).toBeVisible()
+    // Board O29: the pressed day is one line, "Tue 8 Dec: 21 shipped, 3 late · press again to clear".
+    await expect(live(page)).toHaveText(new RegExp(`^\\w{3} \\d{1,2} \\w{3}: ${today} shipped, \\d+ late · press again to clear$`))
+    await expect(page.getByRole('link', { name: 'Open this day in Shipments' })).toHaveAttribute('href', /shippedFrom=\d{4}-\d{2}-\d{2}&shippedTo=/)
     await page.keyboard.press('Enter')
     await expect(bars.last()).toHaveAttribute('aria-pressed', 'false')
   })
@@ -254,7 +259,8 @@ test.describe('Analytics @outbound', () => {
     await page.route(thirty, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Test failure.' }) }))
     await page.goto(PAGE)
     await expect(page.getByText('Could not read the analytics')).toBeVisible()
-    await expect(page.getByText('Test failure. Try again in a moment.')).toBeVisible()
+    // R-V1: the server's own words, as they came.
+    await expect(page.getByText('Test failure.', { exact: true })).toBeVisible()
     await page.unroute(thirty)
     const read = page.waitForResponse(isRead(30))
     await page.getByRole('button', { name: 'Try again' }).click()
@@ -403,7 +409,9 @@ test.describe('Analytics @outbound', () => {
 
       await expect(card(page, 'Label cost by source')).toContainText('367 of 412 shipped shipments carry a cost (89.1%)')
       await expect(rowOf(card(page, 'Carriers'), 'Sendcloud')).toContainText('248 · 17 late')
-      await expect(card(page, 'On time')).toContainText('3.4% late · 14.2 h to ship on average')
+      // Phone short words (fix batch V, F4): "3.4% late · 14.2 h", without "to ship on average".
+      await expect(card(page, 'On time')).toContainText('Amazon3.4% late · 14.2 h208 · 7 late')
+      await expect(card(page, 'On time')).not.toContainText('to ship on average')
 
       const packers = page.getByRole('list', { name: 'Packed by' }).getByRole('listitem')
       await expect(packers.first()).toContainText('Sara M.231 · 11 min')
