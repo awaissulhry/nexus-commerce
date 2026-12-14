@@ -6,6 +6,7 @@ import { initializeBulkListWorker } from '../workers/bulk-list.worker.js'
 import { initializeBulkJobWorker } from '../workers/bulk-job.worker.js'
 import { initializePublicationBatchWorker } from '../workers/publication-batch.worker.js'
 import { initializeFbaInboundWorker } from '../workers/fba-inbound.worker.js'
+import { initializeFbaLowStockWorker } from '../workers/fba-low-stock.worker.js'
 import { initializeReadCacheWorker } from '../workers/read-cache.worker.js'
 import { initializeReadinessWorker } from '../workers/readiness.worker.js'
 import { initializeAgentPlanWorker } from '../workers/agent-plan.worker.js'
@@ -48,6 +49,8 @@ export async function startWorker(): Promise<() => Promise<void>> {
     }
     if (process.env.SEARCH_ENGINE_ENABLED === '1') workers.push(initializeSearchIndexWorker())
     if (envEnabled('NEXUS_ENABLE_AMAZON_ADS_CRON')) workers.push(initializeAdsSyncWorker())
+    // FBA v3 FB-5: the on-low-stock FBA proposal (services/supply/supply-listener.service.ts); default OFF.
+    if (envEnabled('NEXUS_ENABLE_FBA_LOW_STOCK_RUN')) workers.push(initializeFbaLowStockWorker())
     await startEventInfrastructure({ relay: true, intake: false, watchdog: true })
     initializeSyncWorker()
     startAmazonSqsPollCron()

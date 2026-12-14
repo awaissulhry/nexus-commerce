@@ -20,6 +20,12 @@
  *                the previous open card of the same rule + From + market EXPIRED (lines a person edited or skipped are
  *                carried over unchanged), the run DONE with its counts, the events.
  * The run never calls Amazon and never writes an FBA quantity. The dry run computes the same and writes nothing.
+ *
+ * On low stock (FBA v3 FB-5, `runLowStock`): one SKU, run by the rule that owns it, only when the rule AND the business
+ * are at PROPOSE (OBSERVE / OFF / kill switch: nothing). Kind LOW_STOCK, dedupeKey `low:<rule>:<product>:<Rome day>`
+ * (one a day per SKU per rule), `settings.lowStock` says what set it off. Its line is ADDED to the rule's open PENDING
+ * card (an unedited line of the same SKU is replaced; a line a person edited, skipped or put in a draft stays) — it never
+ * expires the nightly card. A proposal only: nothing is booked, confirmed or sent.
  */
 import { randomUUID } from 'node:crypto'
 import { Prisma, type FbaAutomationRule } from '@prisma/client'
@@ -38,7 +44,7 @@ import {
   type FbaSendQtyAnswer, type FbaSendQtyQuery, type FbaSendQtyRow, type FbaSyncStatus,
 } from '../replenishment/fba-send-qty.service.js'
 import {
-  addDays, DAY_MS, dayDate, FBA_PROPOSAL_TTL_DAYS, FBA_RUN_KEEP_DAYS, FbaAutoError, isFbaAutoLevel, isRunAt, linesOf,
+  activeLines, addDays, DAY_MS, dayDate, FBA_PROPOSAL_TTL_DAYS, FBA_RUN_KEEP_DAYS, FbaAutoError, isFbaAutoLevel, isRunAt, linesOf,
   lockProposalKey, lowestLevel, publishProposalChanged, publishRunFinished, romeDay, romeTime, totalsOf,
   type FbaAutoDecision, type FbaAutoLevel, type FbaProposalLine, type FbaProposalStatus, type Tx,
 } from './common.js'
@@ -89,7 +95,7 @@ export const DEFAULT_RUN_DEPS: RunDeps = {
 /* ── shapes ───────────────────────────────────────────────────────────────────────────────────── */
 
 export interface RunOptions {
-  kind: 'SCHEDULED' | 'MANUAL'
+  kind: 'SCHEDULED' | 'MANUAL' | 'LOW_STOCK'
   now?: Date
   /** "Test on today's data": the same maths and decisions, nothing written, any level. */
   dryRun?: boolean
@@ -97,6 +103,19 @@ export interface RunOptions {
   startedBy?: string | null
   /** Run now is watch only: never above OBSERVE. */
   watchOnly?: boolean
+  /** LOW_STOCK: the one SKU, the Rome day of its event, and what set it off (stored in the run's settings). */
+  lowStock?: LowStockTrigger
+}
+
+/** What set an on-low-stock run off (FbaAutomationRun.settings.lowStock; no column, no migration). */
+export interface LowStockTrigger {
+  productId: string
+  sku: string
+  /** The Rome day of the event (YYYY-MM-DD): one run per rule per SKU per day. */
+  day: string
+  level: string
+  cause: string
+  eventId: string | null
 }
 
 export interface SkuDecision {
@@ -267,6 +286,8 @@ export async function runRule(ruleId: string, opts: RunOptions, deps: RunDeps = 
     }
     const businessLevel = await deps.businessLevel()
     level = lowestLevel(isFbaAutoLevel(rule.level) ? rule.level : 'OFF', businessLevel, opts.watchOnly ? 'OBSERVE' : 'PROPOSE')
+    // On low stock proposes or does nothing: a Watch level stores no run and no card.
+    if (opts.kind === 'LOW_STOCK' && level !== 'PROPOSE') return empty('OFF', level, 'On low stock runs only at Propose')
     if (level === 'OFF') {
       const why = businessLevel === 'OFF' ? 'The FBA automation is OFF for this business' : `The rule "${rule.name}" is OFF`
       if (opts.kind === 'MANUAL') throw new FbaAutoError('WRONG_STATE', why)
@@ -287,8 +308,12 @@ export async function runRule(ruleId: string, opts: RunOptions, deps: RunDeps = 
       runId = (await prisma.fbaAutomationRun.create({
         data: {
           ruleId, kind: opts.kind, level, runDay: dayDate(runDay), status: 'RUNNING',
-          dedupeKey: opts.kind === 'SCHEDULED' ? `sched:${ruleId}:${runDay}` : `manual:${randomUUID()}`,
-          settings: { ...settings, rule: { trigger: triggerOf(rule.trigger), maxUnitsPerSku: rule.maxUnitsPerSku, minLineUnits: rule.minLineUnits, minDraftUnits: rule.minDraftUnits } } as unknown as Prisma.InputJsonValue,
+          dedupeKey: opts.kind === 'SCHEDULED' ? `sched:${ruleId}:${runDay}`
+            : opts.kind === 'LOW_STOCK' && opts.lowStock ? `low:${ruleId}:${opts.lowStock.productId}:${opts.lowStock.day}` : `manual:${randomUUID()}`,
+          settings: {
+            ...settings, rule: { trigger: triggerOf(rule.trigger), maxUnitsPerSku: rule.maxUnitsPerSku, minLineUnits: rule.minLineUnits, minDraftUnits: rule.minDraftUnits },
+            ...(opts.lowStock ? { lowStock: opts.lowStock } : {}),
+          } as unknown as Prisma.InputJsonValue,
           startedBy: opts.startedBy ?? null, startedAt: now,
         },
         select: { id: true },
@@ -356,7 +381,10 @@ async function work(
     where: { deletedAt: null, market: rule.market },
     select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true },
   })
-  const ids = await scopeIds(rule)
+  const scope = await scopeIds(rule)
+  // On low stock: the one SKU, and only when it is in the rule's scope.
+  const only = opts.lowStock?.productId
+  const ids = only ? (scope === null || scope.includes(only) ? [only] : []) : scope
   const trigger = triggerOf(rule.trigger)
 
   // 4. Maths, From #1 over the scope.
@@ -451,11 +479,15 @@ async function work(
   // 5. The run cap (business), across today's cards: worst band first, then the biggest need.
   const runCap = business?.fbaAutoMaxUnitsPerRun ?? null
   if (runCap !== null && runCap >= 0) {
+    // A rerun replaces this rule's open card (not counted); on low stock it adds to it (counted, less this SKU's line).
     const today = await prisma.fbaAutomationProposal.findMany({
-      where: { runDay: dayDate(runDay), status: { in: ['PENDING', 'APPROVED'] }, NOT: { ruleId: rule.id, status: 'PENDING' } },
-      select: { units: true },
+      where: { runDay: dayDate(runDay), status: { in: ['PENDING', 'APPROVED'] }, ...(only ? {} : { NOT: { ruleId: rule.id, status: 'PENDING' } }) },
+      select: { units: true, ruleId: true, status: true, lines: true },
     })
-    let budget = Math.max(0, runCap - today.reduce((n, p) => n + p.units, 0))
+    const counted = (p: (typeof today)[number]) => (only && p.ruleId === rule.id && p.status === 'PENDING'
+      ? p.units - activeLines(linesOf(p.lines)).filter((l) => l.productId === only).reduce((n, l) => n + l.units, 0)
+      : p.units)
+    let budget = Math.max(0, runCap - today.reduce((n, p) => n + counted(p), 0))
     const order = decisions.filter((d) => IN_PROPOSAL.has(d.decision) && (d.ours ?? 0) > 0)
       .sort((a, b) => bandRank(a.band) - bandRank(b.band) || b.need - a.need || a.sku.localeCompare(b.sku))
     for (const d of order) {
@@ -524,7 +556,7 @@ async function work(
         }),
       })
     }
-    for (const p of proposals) await storeCard(tx, rule, runId!, runDay, p, expiresAt)
+    for (const p of proposals) await (only ? addToOpenCard : storeCard)(tx, rule, runId!, runDay, p, expiresAt)
     await tx.fbaAutomationRun.update({
       where: { id: runId! },
       data: { status: 'DONE', counts: counts as unknown as Prisma.InputJsonValue, dataAges: checks.ages as Prisma.InputJsonValue, fbaSyncAt: checks.fbaSyncAt, finishedAt: new Date() },
@@ -565,6 +597,64 @@ async function storeCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p
     select: { id: true },
   })
   await publishProposalChanged(tx, { id: created.id, ruleId: rule.id, status: p.status as FbaProposalStatus, planId: null, lines })
+}
+
+/**
+ * On low stock: the line(s) go onto the rule's open PENDING card of this From + market; with none open, a new card. An
+ * unedited line of the same SKU is replaced by the fresh one; a line a person edited, skipped, or that went into a draft
+ * stays as it is. The open card is never expired here (the nightly card keeps its other SKUs).
+ */
+async function addToOpenCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p: ProposalDraft, expiresAt: Date): Promise<void> {
+  await lockProposalKey(tx, rule.id, p.fromLocationId, rule.market)
+  const open = await tx.fbaAutomationProposal.findFirst({
+    where: { ruleId: rule.id, fromLocationId: p.fromLocationId, market: rule.market, status: 'PENDING' },
+    orderBy: { createdAt: 'desc' }, select: { id: true, lines: true },
+  })
+  if (!open) return storeCard(tx, rule, runId, runDay, p, expiresAt)
+  const lines = [...linesOf(open.lines)]
+  for (const line of p.lines) {
+    const at = lines.findIndex((l) => l.productId === line.productId)
+    if (at === -1) lines.push(line)
+    else if (!lines[at].editedBy && !lines[at].skipped && !lines[at].inDraft) lines[at] = line
+  }
+  const totals = totalsOf(lines)
+  await tx.fbaAutomationProposal.update({ where: { id: open.id }, data: { lines: lines as unknown as Prisma.InputJsonValue, units: totals.units, skus: totals.skus } })
+  await publishProposalChanged(tx, { id: open.id, ruleId: rule.id, status: 'PENDING', planId: null, lines })
+}
+
+/* ── on low stock (FBA v3 FB-5) ───────────────────────────────────────────────────────────────── */
+
+/** The business may run on low stock: no kill switch, and its level (the 'fba-send' switch under its env) is PROPOSE. */
+export async function lowStockAllowed(deps: Pick<RunDeps, 'businessLevel'> = DEFAULT_RUN_DEPS): Promise<{ ok: boolean; why: string | null }> {
+  const settings = await prisma.brandSettings.findFirst({ select: { fbaAutoKill: true } })
+  if (settings?.fbaAutoKill) return { ok: false, why: 'Stopped by kill switch' }
+  const level = await deps.businessLevel()
+  return level === 'PROPOSE' ? { ok: true, why: null } : { ok: false, why: `The business level is ${level}` }
+}
+
+/**
+ * One SKU's run on low stock: in each market, the rule that owns the SKU runs for it alone — only a rule at PROPOSE
+ * (runRule checks the business level and the kill switch again). Returns each rule's outcome.
+ */
+export async function runLowStock(trigger: LowStockTrigger, deps: RunDeps = DEFAULT_RUN_DEPS, now: Date = new Date()): Promise<RunOutcome[]> {
+  if (!(await lowStockAllowed(deps)).ok) return []
+  const product = await prisma.product.findFirst({
+    where: { id: trigger.productId, deletedAt: null, isParent: false },
+    select: { id: true, brand: true, productType: true, parentId: true },
+  })
+  if (!product) return []
+  const rules: ScopeRule[] = await prisma.fbaAutomationRule.findMany({
+    where: { deletedAt: null },
+    select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })
+  const outcomes: RunOutcome[] = []
+  for (const market of [...new Set(rules.map((r) => r.market))]) {
+    const owner = ownerOf(rules.filter((r) => r.market === market), product)
+    if (!owner || owner.level !== 'PROPOSE') continue
+    outcomes.push(await runRule(owner.id, { kind: 'LOW_STOCK', now, lowStock: trigger }, deps))
+  }
+  return outcomes
 }
 
 /* ── the tick (every 15 minutes, per business) ────────────────────────────────────────────────── */
