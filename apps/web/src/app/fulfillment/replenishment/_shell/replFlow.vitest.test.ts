@@ -40,7 +40,7 @@ describe('the strip as R00 draws it', () => {
     expect(s.map(x => x.href ?? null)).toEqual([
       '/fulfillment/replenishment?filter=NEEDS_REORDER', '/fulfillment/purchase-orders?status=DRAFT',
       '/fulfillment/purchase-orders?status=SUBMITTED', '/fulfillment/inbound?status=IN_TRANSIT',
-      '/fulfillment/inbound?status=RECEIVED', null, null,
+      '/fulfillment/inbound?status=RECEIVED', '/fulfillment/replenishment/by-supplier?view=in-house', null,
     ])
   })
 
@@ -82,5 +82,12 @@ describe('menu counts from the same read', () => {
   it('Suggestions = To decide, By supplier = suppliers', () => {
     expect(countsFromFlow(BODY)).toEqual({ toDecide: 47, suppliers: 5 })
     expect(countsFromFlow(null)).toEqual({})
+  })
+
+  it('Work orders leads to By supplier › Made in house and is current there', () => {
+    const wo = flowSegments(null).find(x => x.id === 'workOrders')
+    expect(wo?.href).toBe('/fulfillment/replenishment/by-supplier?view=in-house')
+    expect(currentNode('/fulfillment/replenishment/by-supplier?view=in-house')).toBe('workOrders')
+    expect(currentNode('/fulfillment/replenishment/by-supplier')).toBeNull()
   })
 })
