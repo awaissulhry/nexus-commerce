@@ -196,7 +196,8 @@ export async function readInboundShipment(id: string) {
         },
       },
       warehouse: true,
-      purchaseOrder: { omit: PO_SECRET_OMIT },
+      // IB-7 — the PO's supplier (id, name): the shipment window and the supplier report name it without a second read.
+      purchaseOrder: { omit: PO_SECRET_OMIT, include: { supplier: { select: { id: true, name: true } } } },
       workOrder: true,
       // H.1 additions — full bundle for the detail surface.
       attachments: { orderBy: { uploadedAt: 'desc' } },
@@ -229,6 +230,8 @@ export async function readInboundShipment(id: string) {
   const named = (id: string | null) => (id ? nameOf.get(id) ?? null : null)
   return {
     ...shipment,
+    // IB-7 — the supplier's name (the shipment has no supplier of its own: it is the PO's); null without a PO or supplier.
+    supplierName: shipment.purchaseOrder?.supplier?.name ?? null,
     history,
     attachments: shipment.attachments.map((a) => ({ ...a, uploadedByName: named(a.uploadedBy) })),
     discrepancies: shipment.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
