@@ -181,3 +181,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Audit V (phone): a rule's note on its card wraps whole under the name ("Closest to Italian buy" was cut bare). */
+.cardNote {
+  overflow-wrap: anywhere;
+}
+
+/* R-V5: a card's order link ("#4460", 39 px) is a 44 px target both ways — the DS gives it a 44 px tall box on a phone
+   (touch); this makes the box at least 44 px wide too. Desktop draws no box. */
+.cardList:global(.touch) :global(.nds-cardlist-link)::before {
+  min-width: 44px;
+}

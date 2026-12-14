@@ -278,7 +278,7 @@ async function openLog(page: Page, mock = true) {
 test.describe('Warehouse routing · Log @outbound', () => {
   test('the flow counts and filters, the Method chip filters, Clear; the other filters are held; the score bar', async ({ page }) => {
     await openLog(page)
-    await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
+    await expect(page.getByText('3 decisions', { exact: true })).toBeVisible()
     await expect(page.getByRole('tab', { name: /^Log/ })).toContainText('3')
     // A deleted rule shows its id; a scored decision names no rule.
     await expect(row(page, 'E2E-LOG-1')).toContainText('Rule …a1b2c3d4 (deleted)')
@@ -304,7 +304,7 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(row(page, 'E2E-LOG-2')).toHaveCount(1)
     await expect(row(page, 'E2E-LOG-1')).toHaveCount(0)
     await page.getByRole('region', { name: 'How a warehouse is chosen' }).getByRole('button', { name: /^Score:/ }).click()
-    await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
+    await expect(page.getByText('3 decisions', { exact: true })).toBeVisible()
 
     const chips = page.getByRole('group', { name: 'Filters' })
     await chips.getByRole('button', { name: /^Method/ }).click()
@@ -313,7 +313,7 @@ test.describe('Warehouse routing · Log @outbound', () => {
     await expect(page.getByText('1 of the last 3 decisions')).toBeVisible()
     await expect(row(page, 'E2E-LOG-3')).toHaveCount(1)
     await page.getByRole('button', { name: 'Clear', exact: true }).click()
-    await expect(page.getByText('3 of the last 3 decisions')).toBeVisible()
+    await expect(page.getByText('3 decisions', { exact: true })).toBeVisible()
 
     const more = page.getByRole('button', { name: /^Date, channel, warehouse/ })
     await expect(more).toHaveAttribute('aria-disabled', 'true')
@@ -328,7 +328,7 @@ test.describe('Warehouse routing · Log @outbound', () => {
 
   test('1 and 2 pick a tab; the tab is in the address', async ({ page }) => {
     await openLog(page)
-    await page.getByText('3 of the last 3 decisions').click()
+    await page.getByText('3 decisions', { exact: true }).click()
     await page.keyboard.press('1')
     await expect(page).not.toHaveURL(/tab=log/)
     await expect(page.getByRole('tab', { name: /^Rules/ })).toHaveAttribute('aria-selected', 'true')
@@ -371,6 +371,6 @@ test.describe('Warehouse routing · Log @outbound', () => {
     expect(Array.isArray(body.decisions)).toBe(true)
     expect(Array.isArray(body.warehouses)).toBe(true)
     for (const d of body.decisions) if (d.order) expect(Object.keys(d.order).sort()).toEqual(['channel', 'channelOrderId', 'customerName', 'marketplace', 'shipsTo'])
-    await expect(page.getByText(/^(No decisions logged|\d+ of the last \d+ decisions?)$/)).toBeVisible()
+    await expect(page.getByText(/^(No decisions logged|\d+ decisions?|\d+ of the last \d+ decisions?)$/)).toBeVisible()
   })
 })

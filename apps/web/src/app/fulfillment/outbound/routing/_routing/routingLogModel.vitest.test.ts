@@ -126,7 +126,7 @@ describe('tiles, filter, counts', () => {
     expect(flowNodes([], 2).map((n) => n.value)).toEqual([null, null, null, null, null, null])
     expect(flowWords(12)).toBe('in the last 12 decisions (the log keeps 50) · click a step to see its decisions')
     expect(flowWords(1)).toBe('in the last 1 decision (the log keeps 50) · click a step to see its decisions')
-    expect(flowWords(0)).toBe('decisions are not saved yet, so no counts')
+    expect(flowWords(0)).toBe('no decisions logged yet, so no counts')
     expect(flowWords(null)).toBe('reading the last decisions…')
   })
   it('a method filters in place; "" shows all', () => {
@@ -140,6 +140,8 @@ describe('tiles, filter, counts', () => {
   it('count and empty words', () => {
     expect(logCountWords(2, 4)).toBe('2 of the last 4 decisions')
     expect(logCountWords(0, 0)).toBe('No decisions logged')
+    expect(logCountWords(12, 12)).toBe('12 decisions')
+    expect(logCountWords(1, 1)).toBe('1 decision')
     expect(emptyWords(0).title).toBe('No routing decisions yet')
     expect(emptyWords(3).title).toBe('No decision of this kind')
     expect(MORE_FILTERS_HELD).toBe('Coming later: the log read filters by method only.')

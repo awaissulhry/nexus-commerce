@@ -112,3 +112,22 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Audit V: the tracking under the Amazon ref ends in "…" at the column's edge (its whole words in the title); the DS
+   sub line sets its children `flex: none`, so the dot's line was cut bare mid-number. */
+.track {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* The phone's search field fills its line in the card list's bar (R-V10, as Shipments). */
+.phoneSearch {
+  width: 100%;
+}
+
+/* R-V5: a card's order link ("#4460", 39 px) is a 44 px target both ways — the DS gives it a 44 px tall box on a phone
+   (touch); this makes the box at least 44 px wide too. Desktop draws no box. */
+.cardList:global(.touch) :global(.nds-cardlist-link)::before {
+  min-width: 44px;
+}

@@ -19,7 +19,7 @@ import { BarList } from '@/design-system/charts/bar-list'
 import { Banner, Card, EmptyState, MetricStrip, ProgressBar } from '@/design-system/components'
 import { Button, SegmentedControl, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { onTimeView, type CarrierCode, type Notice } from './carrierWindowModel'
+import { onTimeView, untimedWords, type CarrierCode, type Notice } from './carrierWindowModel'
 import {
   METRICS_WORDS, METRIC_WINDOWS, freshNotice, marketBars, metricTiles, metricsAge, metricsPath, type CarrierMetrics, type MetricWindow,
 } from './pickupsMetricsModel'
@@ -112,7 +112,7 @@ export function MetricsTab({ code, say }: { code: CarrierCode; say: (n: Notice |
             <div className={s.onTime}>
               <div className={s.onTimeHead}><span>On time · {days} days</span><b>{onTime.pct}</b></div>
               <ProgressBar ariaLabel={`On time, last ${days} days`} value={onTime.value} tone="complete" />
-              <span className={s.p}>{onTime.line}</span>
+              <span className={s.p}>{[onTime.line, shown ? untimedWords(shown) : null].filter(Boolean).join(' · ')}</span>
             </div>
           )}
           <Banner tone="neutral" title={<>{METRICS_WORDS.costTitle} <Tag tone="neutral">Coming later</Tag></>}>{METRICS_WORDS.costBody}</Banner>

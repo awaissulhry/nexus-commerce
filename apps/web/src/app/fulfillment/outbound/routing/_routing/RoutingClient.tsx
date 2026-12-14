@@ -117,18 +117,34 @@ const OnCell = memo(function OnCell({ data, context }: CellProps) {
   return <span className={s.switch} onClickCapture={keepFromGrid}>{data.held ? <Tooltip label={data.held} portal>{toggle}</Tooltip> : toggle}</span>
 })
 
+function rowMenu(data: GridRow, verbs: Verbs): MenuItemDef[] {
+  return [data.held
+    ? { id: 'delete', label: 'Delete…', icon: <Trash2 size={14} aria-hidden />, disabled: true, description: data.held }
+    : { id: 'delete', label: 'Delete…', icon: <Trash2 size={14} aria-hidden />, tone: 'danger', onSelect: () => verbs.askDelete(data) }]
+}
+
 const ActionCell = memo(function ActionCell({ data, context }: CellProps) {
   const narrow = useNarrow()
   if (!data) return null
-  const items: MenuItemDef[] = [data.held
-    ? { id: 'delete', label: 'Delete…', icon: <Trash2 size={14} aria-hidden />, disabled: true, description: data.held }
-    : { id: 'delete', label: 'Delete…', icon: <Trash2 size={14} aria-hidden />, tone: 'danger', onSelect: () => context.current.askDelete(data) }]
   return (
     <span className={s.actions} onClickCapture={keepFromGrid}>
       <Button size="sm" className={s.touch} onClick={() => context.current.edit(data)} heldReason={data.held}><Pencil size={13} aria-hidden /> Edit</Button>
-      <Menu label={<MoreHorizontal size={14} aria-hidden />} items={items} align="right" touch={narrow} triggerProps={{ className: `nds-btn sm ${s.touch}`, 'aria-label': `More for ${data.name}` }} />
+      <Menu label={<MoreHorizontal size={14} aria-hidden />} items={rowMenu(data, context.current)} align="right" touch={narrow} triggerProps={{ className: `nds-btn sm ${s.touch}`, 'aria-label': `More for ${data.name}` }} />
     </span>
   )
+})
+
+/** A phone card's ⋯ alone (audit V): the name opens the editor, as on Shipping rules' cards, so the two lists act alike
+ *  and the title keeps the card's width (an Edit button beside it cut "Winter overflow → IT-NOR…"). */
+const CardMenu = memo(function CardMenu({ data, context }: CellProps) {
+  if (!data) return null
+  return <Menu label={<MoreHorizontal size={14} aria-hidden />} items={rowMenu(data, context.current)} align="right" touch triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `More for ${data.name}` }} />
+})
+
+/** A phone card's title: the name (opens the editor), whole; its note is a line of its own under it, wrapped, never cut. */
+const CardName = memo(function CardName({ data, context }: CellProps) {
+  if (!data) return null
+  return <Button variant="link" size="sm" inline onClick={() => context.current.edit(data)} heldReason={data.held}>{data.name}</Button>
 })
 
 /** Space belongs to the page's "Switch on or off" key, not to AG (which would take it and stop it). */
@@ -141,16 +157,21 @@ const COLUMNS: ColDef<GridRow>[] = ([
   { colId: 'on', headerName: 'On', cellRenderer: OnCell, minWidth: 70, maxWidth: 80 },
   { colId: 'action', headerName: 'Action', cellRenderer: ActionCell, minWidth: 150, maxWidth: 160 },
 ] as ColDef<GridRow>[]).map((c) => ({ ...c, suppressKeyboardEvent: SPACE_IS_OURS }))
+/** No column menus (audit V: board O32 draws none, as /rules and /mcf; a ⋮ showed on every header). */
+const ROUTING_DEFAULT_COLDEF: ColDef<GridRow> = { suppressHeaderMenuButton: true }
+/** The cards' columns: the grid's, with the rule's note as a field of its own (wrapped on the card). */
+const CARD_COLUMNS: ColDef<GridRow>[] = [...COLUMNS, { colId: 'notes', headerName: 'Note', field: 'notes' }]
 const ROW_ID: NonNullable<NexusGridProps<GridRow>['getRowId']> = (p) => p.data.id
 
 /** A phone card per rule (round 2, L4): the grid's own cells, given the verbs the grid would give them — the name (opens
- *  Edit, the note under it) · On · Edit and ⋯; Priority, Matches and Ships from as fields. */
+ *  Edit) · On · ⋯; the note under the name; Priority, Matches and Ships from as fields. */
 function cardFields(verbs: { current: Verbs }) {
   const cell = (C: ComponentType<CellProps>) => (row: GridRow) => createElement(C, { data: row, context: verbs } as unknown as CellProps)
   return {
-    rule: { role: 'title' as const, draw: cell(NameCell) },
+    rule: { role: 'title' as const, draw: cell(CardName) },
+    notes: { role: 'subtitle' as const, draw: (row: GridRow) => (row.notes && row.notes !== '—' ? <span className={s.cardNote}>{row.notes}</span> : null) },
     on: { role: 'aside' as const, draw: cell(OnCell) },
-    action: { role: 'actions' as const, draw: cell(ActionCell) },
+    action: { role: 'actions' as const, draw: cell(CardMenu) },
     matches: { draw: cell(MatchesCell) },
     from: { draw: cell(ShipsFromCell) },
   }
@@ -541,7 +562,7 @@ export default function RoutingClient() {
               label="Routing rules"
               rows={failed || answer ? rows : null}
               rowId={(row) => row.id}
-              columns={COLUMNS}
+              columns={CARD_COLUMNS}
               fields={phoneFields}
               count={answer ? countWords(answer.rules.length, answer.warehouses.length) : undefined}
               state={failed || (answer && rows.length === 0) ? rulesState : null}
@@ -560,6 +581,7 @@ export default function RoutingClient() {
                 rowData={rows}
                 getRowId={ROW_ID}
                 columnDefs={COLUMNS}
+                defaultColDef={ROUTING_DEFAULT_COLDEF}
                 context={verbs}
                 suppressCellFocus={false}
                 onGridReady={onGridReady}

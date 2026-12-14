@@ -170,6 +170,9 @@ export function ruleRows(rules: readonly ShippingRule[], opts: { showPaused: boo
 
 export const pausedCount = (rules: readonly ShippingRule[]) => rules.filter((r) => !r.isActive).length
 
+/** A phone card's line under the rule's name: its place in the order, which decides the match ("Order 1"). */
+export const orderWords = (n: number) => `Order ${n}`
+
 // ── The waterfall (visual pass, board O30): every rule in the order it is checked, then the default ─────────────────
 
 export interface WaterfallRow { id: string; label: string; sub: string; value: number | null; valueText: string; tone: 'cat-1' | 'neutral' }

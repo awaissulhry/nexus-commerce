@@ -12203,6 +12203,8 @@ Return ONLY valid JSON, no prose:
       const newestByCode = new Map(newest.map((n) => [String(n.carrierCode), n._max.labelPrintedAt ?? null]))
       return {
         ...extras,
+        // Per code, also for a carrier with no row (Manual labels: the Carriers card's "Last label …", audit V).
+        lastLabelAt: Object.fromEntries([...newestByCode].map(([code, at]) => [code, at ? at.toISOString() : null])),
         items: items.map((c) => ({
           id: c.id,
           code: c.code,

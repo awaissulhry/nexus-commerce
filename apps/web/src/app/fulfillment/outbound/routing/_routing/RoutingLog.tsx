@@ -94,10 +94,13 @@ const COLUMNS: ColDef<LogRow>[] = [
   { colId: 'order', headerName: 'Order', cellRenderer: OrderCell, minWidth: 180, flex: 0.8 },
   { colId: 'to', field: 'shipsTo', headerName: 'Ships to', width: 86, minWidth: 86 },
   { colId: 'method', headerName: 'Chosen by', cellRenderer: MethodCell, width: 136, minWidth: 136 },
-  { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 260, flex: 1.4, tooltipField: 'warehouse' },
-  { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 230, flex: 1.1, tooltipField: 'rule' },
-  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 190, flex: 0.9, tooltipField: 'scores', cellRenderer: ScoreCell },
+  // Audit V: Scores was still cut ("1 = 0 country + 1 default · IT-NOR…"); Warehouse, with room to spare, gives it.
+  { colId: 'warehouse', field: 'warehouse', headerName: 'Warehouse', minWidth: 240, flex: 1.2, tooltipField: 'warehouse' },
+  { colId: 'rule', field: 'rule', headerName: 'Rule', minWidth: 220, flex: 1, tooltipField: 'rule' },
+  { colId: 'scores', field: 'scores', headerName: 'Scores', minWidth: 260, flex: 1.1, tooltipField: 'scores', cellRenderer: ScoreCell },
 ]
+/** No column menus (audit V: board O32b draws none; their ⋮ cut "Ships to" to "Shi…"). */
+const LOG_DEFAULT_COLDEF: ColDef<LogRow> = { suppressHeaderMenuButton: true }
 const ROW_ID: NonNullable<NexusGridProps<LogRow>['getRowId']> = (p) => p.data.id
 
 /** Board O32b: the chosen warehouse's score as a two-part bar (country + default, on 0–11), the words under it; "—" without. */
@@ -118,9 +121,13 @@ function ScoreCell({ data }: { data?: LogRow }) {
 
 /** A phone card per decision (round 2, L4): the order (a link to its page) · how it was chosen; when under it; Ships to,
  *  Warehouse, Rule and Scores as fields. The cards draw the order as words (the grid's cell reads the grid context). */
-const CARD_COLUMNS: ColDef<LogRow>[] = COLUMNS.map((c) => (c.colId === 'order' ? { ...c, field: 'order', cellRenderer: undefined } : c))
+const CARD_COLUMNS: ColDef<LogRow>[] = COLUMNS.flatMap((c) => (c.colId === 'order'
+  ? [{ ...c, field: 'order', cellRenderer: undefined }, { colId: 'orderSub', headerName: 'Order from', field: 'orderSub' }]
+  : [c]))
 const CARD_FIELDS = {
   order: { role: 'title' as const },
+  // The order's channel · market · buyer under its number, as the desktop row and the board show (audit V).
+  orderSub: { role: 'subtitle' as const, draw: (row: LogRow) => row.orderSub || null },
   at: { role: 'subtitle' as const },
   method: { role: 'aside' as const, draw: (row: LogRow) => <MethodTag method={row.method} /> },
 } as const
@@ -216,6 +223,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
         <div className={s.cards}>
           <GridCardList<LogRow>
             label="Routing decisions"
+            className={s.cardList}
             rows={failed || answer ? rows : null}
             rowId={(row) => row.id}
             columns={CARD_COLUMNS}
@@ -242,6 +250,7 @@ export function RoutingLog({ read, reload, rules, warehouses, hrefFor, openOrder
                 rowData={rows}
                 getRowId={ROW_ID}
                 columnDefs={COLUMNS}
+                defaultColDef={LOG_DEFAULT_COLDEF}
                 context={context}
                 suppressCellFocus={false}
                 onGridReady={onGridReady}

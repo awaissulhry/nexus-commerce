@@ -18,7 +18,7 @@
  * address. The page reads GET /fulfillment/carriers (rows, label modes, key ends, the webhook's state).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Banknote, Euro, RefreshCw, Settings, Tag as TagIcon, Truck, type LucideIcon } from 'lucide-react'
+import { Euro, HandCoins, RefreshCw, Settings, Tag as TagIcon, Truck, type LucideIcon } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Card, ProgressBar } from '@/design-system/components'
 import type { DetailNav } from '@/design-system/patterns'
@@ -39,7 +39,7 @@ import { metricsPath, type CarrierMetrics } from './pickupsMetricsModel'
 import s from './carriers.module.css'
 
 /** A glyph per thing a carrier does through Sendcloud (board O31). */
-const CAP_ICON: Record<ViaCap, LucideIcon> = { label: TagIcon, rates: Euro, pickup: Truck, cod: Banknote }
+const CAP_ICON: Record<ViaCap, LucideIcon> = { label: TagIcon, rates: Euro, pickup: Truck, cod: HandCoins }
 
 const CARRIERS_PATH = outboundHref('carriers')
 
@@ -211,7 +211,8 @@ export default function CarriersClient() {
                       </div>
                       <div className={s.meta}>
                         {pill && <Pill tone={!c.mode ? 'neutral' : pill.tone === 'warning' ? 'warning' : 'info'} dot title={pill.title}>{pill.label}</Pill>}
-                        {answer && !c.on && <span>{c.status.label}</span>}
+                        {/* R-V12: Buy Shipping says "Used through Amazon" in words beside its mode, never "Not connected". */}
+                        {answer && (!c.on || c.code === 'AMAZON_BUY_SHIPPING') && <span>{c.status.label}</span>}
                         {c.used && <span>{c.used}</span>}
                       </div>
                     </div>

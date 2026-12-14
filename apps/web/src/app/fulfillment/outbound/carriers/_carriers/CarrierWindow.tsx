@@ -28,10 +28,11 @@
  * confirm and the held button guard a double press instead. Typed keys are never shown back: the secret key is a
  * password field, and the form is emptied after a save (and when the tab closes).
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { createElement, useCallback, useEffect, useId, useMemo, useState, type ComponentType } from 'react'
 import { ArrowRight, Check, Key, Plus, RefreshCw } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Modal } from '@/design-system/components'
 import { GridCard, NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { DetailModal, GridToolbar, type DetailNav } from '@/design-system/patterns'
 import { Button, InfoTip, Input, Pill, Select, Tag, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -302,10 +303,30 @@ const ACCOUNT_COLUMNS: ColDef<AccountMapRow>[] = [
 ]
 const ACCOUNT_ROW_ID = (p: { data: AccountMapRow }) => p.data.key
 
+/** A phone card per row (audit V, L4: phone grids show cards): the account (Main) · its mode; the warehouse under it;
+ *  Last test as a field; Test as the card's own button. */
+function accountCardFields(context: AccountsContext) {
+  // The grid's cells, given what the grid would give them (any: each cell names its own context type).
+  const cell = (C: ComponentType<ICellRendererParams<AccountRow, any, any>>) => (row: AccountMapRow) =>
+    createElement(C, { data: row, context } as unknown as ICellRendererParams<AccountRow, unknown, AccountsContext>)
+  return {
+    name: { role: 'title' as const, draw: cell(AccountNameCell) },
+    mode: { role: 'aside' as const, draw: cell(AccountModeCell) },
+    warehouse: {
+      role: 'subtitle' as const,
+      draw: (row: AccountMapRow) => (row.warehouse ? <><span className={s.mono}>{row.warehouse.code}</span>{row.warehouse.name ? ` · ${row.warehouse.name}` : ''}</> : 'No warehouse'),
+    },
+    arrow: { role: 'hidden' as const },
+    lastTest: { draw: cell(AccountLastTestCell) },
+    action: { role: 'footer' as const, draw: cell(AccountTestCell) },
+  }
+}
+
 function AccountsTab({ answer, heldReason, say, reload }: {
   answer: CarriersAnswer; heldReason: string | null; say: (n: Notice | null) => void; reload: () => Promise<unknown>
 }) {
   const connected = isOn(answer, 'SENDCLOUD')
+  const phone = useCardList()
   const [data, setData] = useState<{ accounts: CarrierAccount[]; warehouses: Warehouse[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -356,6 +377,7 @@ function AccountsTab({ answer, heldReason, say, reload }: {
     })()
   }, [read, reload, say])
   const context = useMemo<AccountsContext>(() => ({ test, testingId, heldReason }), [test, testingId, heldReason])
+  const cardFields = useMemo(() => accountCardFields(context), [context])
 
   // Emptied after a save, a cancel, and once a re-read shows the account of an unknown outcome: the secret never stays.
   // Cancel also drops a pending key: the next card is other values, so it is a new command with a new key.
@@ -415,6 +437,16 @@ function AccountsTab({ answer, heldReason, say, reload }: {
         <Banner tone="danger" title="The accounts could not be read" action={<Button size="sm" onClick={() => void read()}>Try again</Button>}>{error}</Banner>
       ) : !data ? (
         <p className={s.p}>Reading…</p>
+      ) : phone ? (
+        <GridCardList<AccountMapRow>
+          label="Accounts"
+          rows={rows}
+          rowId={(row) => row.key}
+          columns={ACCOUNT_COLUMNS}
+          fields={cardFields}
+          count={<span className={s.row}>Warehouse → account <InfoTip tip={ACCOUNTS_INTRO} /></span>}
+          tools={<Button size="sm" onClick={() => setAdding(true)} heldReason={addHeld ?? (adding ? 'The New account card is open below.' : null)}><Plus size={13} aria-hidden /> Add account</Button>}
+        />
       ) : (
         <GridCard
           toolbar={(
