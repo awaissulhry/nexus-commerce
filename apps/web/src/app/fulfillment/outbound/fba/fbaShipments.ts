@@ -26,10 +26,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 /* ── the address ──────────────────────────────────────────────────────────────────────────────── */
 
 export const PLAN_TABS = [
-  { id: 'overview', label: 'Overview' },
+  { id: 'overview', label: 'Now' },
   { id: 'skus', label: 'SKUs' },
-  { id: 'shipments', label: 'Shipments' },
-  { id: 'timeline', label: 'Timeline' },
+  { id: 'shipments', label: 'Boxes' },
+  { id: 'timeline', label: 'Activity' },
 ] as const
 export type PlanTab = (typeof PLAN_TABS)[number]['id']
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { fbaLegacyRedirect } from '../_lib/fbaLegacyRedirect'
-import { automationPill, parseHomeParams, readAutomationHome, restockAge, withHomeParams } from './fbaHome'
+import { automationPill, isOldView, parseHomeParams, readAutomationHome, restockAge, withHomeParams } from './fbaHome'
 
 /** The FBA home (visual pass P2 §A1): the address, the old automation addresses, the header's words. */
 
@@ -26,6 +26,9 @@ describe('the address', () => {
     expect(parseHomeParams('view=active').lane).toBe('working')
     expect(parseHomeParams('view=done').lane).toBe('done')
     expect(withHomeParams('view=done&page=2', { q: 'x' })).toBe('?lane=done&q=x')
+    // On load the old address is written as its lane, plan and tab kept.
+    expect([isOldView('active'), isOldView('rules'), isOldView('toString'), isOldView(null)]).toEqual([true, false, false, false])
+    expect(withHomeParams('view=active&plan=p1&tab=shipments', {})).toBe('?plan=p1&tab=shipments&lane=working')
   })
 
   it('changes: a lane or search keep the rest; another view drops the board\'s state; closing a plan drops its tab and ask', () => {

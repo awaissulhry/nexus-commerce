@@ -80,10 +80,10 @@ describe('the plan window', () => {
   it('the head and the tabs with their counts (SKUs = lines, Shipments = Amazon\'s)', () => {
     expect(planHead(plan())).toMatchObject({ title: 'DE restock GALE 12-09', subtitle: 'Amazon DE · LEJ1 · from IT-MAIN', status: 'Ready to ship' })
     expect(planTabs(plan())).toEqual([
-      { id: 'overview', label: 'Overview', count: undefined },
+      { id: 'overview', label: 'Now', count: undefined },
       { id: 'skus', label: 'SKUs', count: 2 },
-      { id: 'shipments', label: 'Shipments', count: 1 },
-      { id: 'timeline', label: 'Timeline', count: undefined },
+      { id: 'shipments', label: 'Boxes', count: 1 },
+      { id: 'timeline', label: 'Activity', count: undefined },
     ])
     expect(planTabs(draftPlan())[2].count).toBe(0)
     expect(planTabs(null).every((t) => t.count === undefined)).toBe(true)
