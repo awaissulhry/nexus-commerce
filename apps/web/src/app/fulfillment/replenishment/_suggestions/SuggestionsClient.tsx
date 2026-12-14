@@ -57,12 +57,13 @@ import { COLUMN_SPECS, DEFAULT_VISIBLE, REF_COLUMNS, suggestionColumns, type Row
 import { SuggestionCards } from './SuggestionCards'
 import {
   MORE, PRESETS, SORT_CHOICES, TIERS, URGENCY_WORDS, apiQuery, buildPage, channelMarketOptions, channelMarketValue, clearFilters,
-  eventBanner, filterRows, filterRowsExceptUrgency, focusTarget, fromChannelMarket, hasFilters, presetCounts,
+  eventBanner, filterRows, filterRowsExceptUrgency, focusTarget, groupSorted, sortRows, fromChannelMarket, hasFilters, presetCounts,
   readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickWithFamilies, tierCounts, tiles,
   viewStateOf, viewUnderAddress, whyNotHere,
   type DisplayRow, type Family, type KpisAnswer, type MoreKey, type Preset, type StockoutSummary, type SuggestionRow,
   type SuggestionsAnswer, type SuggestionsState, type UpcomingEvent, type ViewState,
 } from './suggestionsModel'
+import { usePublishSkuList } from '../_window/skuList'
 import s from './suggestions.module.css'
 
 const API = '/api/fulfillment/replenishment'
@@ -145,6 +146,12 @@ function SuggestionsPage() {
   const beforeUrgency = useMemo(() => filterRowsExceptUrgency(all, state, eventList), [all, state, eventList])
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const sorts = sortsOf(state)
+  // The ?sku= window steps through the whole filtered list in the order shown ("Suggestions · 2 of 41", ▲▼).
+  const skuList = useMemo(
+    () => ({ name: 'Suggestions', rows: groupSorted(sortRows(filtered, sorts)).flat().map(r => ({ sku: r.sku, productId: r.productId, row: r })) }),
+    [filtered, sorts.join('|')], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  usePublishSkuList(skuList)
   const view = useMemo(() => buildPage(filtered, sorts, state.page, state.pageSize, all, collapsed), [filtered, sorts.join('|'), state.page, state.pageSize, all, collapsed]) // eslint-disable-line react-hooks/exhaustive-deps
   const filters = hasFilters(state)
   const read = readState({ answer, failed: !!list.error, shown: view.rows.length, filtered: filters })
