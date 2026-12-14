@@ -926,7 +926,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
           />
         )}
         <div className={s.spread}>
-          <SoundSwitch on={sound} onChange={toggleSound} />
+          <SoundSwitch on={sound} onChange={toggleSound} phone />
           {liveNote}
         </div>
       </div>
