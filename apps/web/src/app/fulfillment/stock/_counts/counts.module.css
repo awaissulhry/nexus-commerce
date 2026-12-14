@@ -1,0 +1,154 @@
+/*
+ * Stock › Counts — layout only (the parts are the design system's). Boards S07, S07a, S07P, S07s: tiles and tabs above
+ * the sheet at the band's 16 px inner edge; the sheet runs edge to edge under them.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.headerEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--nds-space-12) var(--nds-space-10);
+}
+
+.emptyCentre {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+  padding: var(--nds-space-24);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* ── Cells ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.twoLine { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.num { font-variant-numeric: tabular-nums; }
+.out { color: var(--nds-danger); font-weight: 600; font-variant-numeric: tabular-nums; }
+.in { color: var(--nds-success, var(--nds-text)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.muted { color: var(--nds-text-2); }
+.actions { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.linesCell { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-width: 0; }
+.nameLink { font-weight: 600; }
+.productLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
+.countInput { width: 64px; }
+.countInput > input { text-align: right; font-variant-numeric: tabular-nums; }
+.saving { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.notSaved { font-size: var(--nds-font-size-xs); color: var(--nds-danger); font-weight: 600; }
+.statusCell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+
+/* ── Due panel (S07) ────────────────────────────────────────────────────────────────────────────────────────────── */
+.dueHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+}
+
+.dueTitle { margin: 0; font-size: var(--nds-font-size-base); font-weight: 600; }
+.dueWords { flex: 1 1 auto; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.dueEnd { display: inline-flex; align-items: center; gap: var(--nds-space-10); }
+.overdue { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
+.overdueWords { color: var(--nds-danger); white-space: nowrap; }
+.overdueTrack { display: inline-block; width: 48px; height: 4px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken, var(--nds-border)); overflow: hidden; }
+.overdueFill { display: block; height: 100%; background: var(--nds-text-2); }
+
+/* ── Session (S07a) ─────────────────────────────────────────────────────────────────────────────────────────────── */
+.saveLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken, var(--nds-surface));
+  font-size: var(--nds-font-size-sm);
+}
+
+.saveLineWords { flex: 1 1 auto; min-width: 0; color: var(--nds-text-2); }
+.saveLineFailed { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-danger); }
+
+.scanCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+}
+
+.scanField { display: flex; align-items: flex-end; gap: var(--nds-space-8); flex: 0 1 520px; min-width: 240px; }
+.scanField > :first-child { flex: 1 1 auto; min-width: 0; }
+.scanEnd { margin-left: auto; display: inline-flex; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); }
+
+/* ── Dialogs ────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.dialogForm { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.dialogError { margin: 0; color: var(--nds-danger); font-size: var(--nds-font-size-sm); }
+.dialogHint { margin: var(--nds-space-8) 0 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.confirmLine { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-sm); line-height: 1.5; }
+.applyList { list-style: none; margin: var(--nds-space-12) 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-6); }
+.applyRow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
+.applyWhat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.applyBar { display: block; height: 10px; }
+.applyBarOut { display: block; height: 100%; background: var(--nds-warning); border-radius: var(--nds-radius-sm); }
+.applyBarIn { display: block; height: 100%; background: var(--nds-primary); border-radius: var(--nds-radius-sm); }
+.applyBooks { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+/* ── Phone (S07P) ───────────────────────────────────────────────────────────────────────────────────────────────── */
+.phone { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-16); min-width: 0; }
+.phoneCard { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); min-width: 0; }
+.phoneProduct { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.phoneBig { display: flex; align-items: baseline; justify-content: space-between; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.phoneBig b { font-size: 32px; color: var(--nds-text); font-variant-numeric: tabular-nums; }
+.phoneList { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.phoneRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10); min-height: 44px; padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); width: 100%; text-align: left; color: inherit; font: inherit; }
+.phoneRowMain { display: flex; flex-direction: column; min-width: 0; }
+.phoneBar { display: flex; gap: var(--nds-space-8); position: sticky; bottom: 0; padding: var(--nds-space-8) 0; background: var(--nds-surface-page, var(--nds-surface)); }
+.phoneBar > * { flex: 1 1 0; }
+.phoneMeta { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); margin: 0; }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+
+/* Phone: the tiles sit in one sideways row (the first card within 600 px). */
+.phoneTiles :global(.nds-metrics) {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(112px, max-content);
+  overflow-x: auto;
+}
