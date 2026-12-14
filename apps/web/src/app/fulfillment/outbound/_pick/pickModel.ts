@@ -45,6 +45,10 @@ export interface PickShipment {
   isPrime?: boolean
   pickBatch?: { id: string; code: string } | null
   createdAt: string
+  /** The order's ship-by (visual pass O11; absent from an older API). */
+  shipByDate?: string | null
+  /** When the parcel was marked picked (Pack's wait, O15a). */
+  pickedAt?: string | null
   carrierCode: string
   itemCount: number
   totalUnits: number
@@ -216,6 +220,8 @@ export interface PickLineShipment {
   business: boolean
   /** The open pick batch the shipment is in. */
   batch: { id: string; code: string } | null
+  /** The order's ship-by, or null. */
+  shipBy: string | null
   quantity: number
 }
 
@@ -234,6 +240,8 @@ export interface PickLine {
   quantity: number
   /** On the shelf (the stock level the API chose). */
   onHand: number | null
+  /** The earliest ship-by of its shipments, or null. */
+  shipBy: string | null
   shipments: PickLineShipment[]
 }
 
@@ -261,6 +269,7 @@ function lineShipment(s: PickShipment, quantity: number): PickLineShipment {
     prime: !!s.isPrime,
     business: !!s.isBusinessOrder,
     batch: s.pickBatch ?? null,
+    shipBy: s.shipByDate ?? null,
     quantity,
   }
 }
@@ -285,6 +294,7 @@ export function pickLines(warehouses: readonly PickWarehouse[]): PickLine[] {
             thumbnailUrl: item.thumbnailUrl ?? null,
             quantity: 0,
             onHand: item.location?.onHand ?? null,
+            shipBy: null,
             shipments: [],
           }
           byKey.set(key, line)
@@ -293,6 +303,7 @@ export function pickLines(warehouses: readonly PickWarehouse[]): PickLine[] {
         const on = line.shipments.find((x) => x.shipmentId === s.shipmentId)
         if (on) on.quantity += item.quantity
         else line.shipments.push(lineShipment(s, item.quantity))
+        if (s.shipByDate && (!line.shipBy || Date.parse(s.shipByDate) < Date.parse(line.shipBy))) line.shipBy = s.shipByDate
       }
     }
   }
@@ -473,13 +484,6 @@ export const PICK_GESTURE_HINTS = [
 /** The first row not ticked yet: the next bin to walk to. */
 export function nextLine(lines: readonly PickLine[], ticked: ReadonlySet<string>): PickLine | null {
   return lines.find((l) => !ticked.has(l.key)) ?? null
-}
-
-/** "2 of 8 bins · 3 of 12 units". */
-export function phoneProgress(lines: readonly PickLine[], ticked: ReadonlySet<string>): string {
-  const done = lines.filter((l) => ticked.has(l.key))
-  const units = (list: readonly PickLine[]) => list.reduce((n, l) => n + l.quantity, 0)
-  return `${done.length} of ${plural(lines.length, 'bin', 'bins')} · ${units(done)} of ${plural(units(lines), 'unit', 'units')}`
 }
 
 /** The floor header: "To pick · IT-MAIN" (several warehouses: "To pick · All warehouses"). */

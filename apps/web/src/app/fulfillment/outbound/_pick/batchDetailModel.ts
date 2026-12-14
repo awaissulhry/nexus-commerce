@@ -140,6 +140,8 @@ export interface BatchHead {
   movable: number
   /** The phone header: "Pick to pile · Marco R." */
   phoneTitle: string
+  /** The desktop header as Pills (visual pass, board O13): warehouse, mode, "3 shipments · 4 units", "1 on hold". */
+  pills: { warehouse: string | null; mode: string; size: string }
 }
 
 export function batchHead(answer: BatchDetailAnswer): BatchHead {
@@ -157,6 +159,7 @@ export function batchHead(answer: BatchDetailAnswer): BatchHead {
     held,
     movable: pickable - held,
     phoneTitle: `${batchModeWords(batch.mode)} · ${batch.assignedToName?.trim() || 'Nobody yet'}`,
+    pills: { warehouse: batch.warehouse?.code ?? null, mode: batchModeWords(batch.mode), size: `${shipmentWord(orders.length)} · ${plural(units, 'unit', 'units')}` },
   }
 }
 

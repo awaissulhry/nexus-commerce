@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Inbox, ListChecks, PackagePlus, Printer, RefreshCw, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { EndState } from '@/design-system/components/EndState'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridSheetFooter, NexusGrid,
   SelectionLabel, gridSelection, useGridShortcuts, type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
@@ -48,6 +49,8 @@ import { BatchDetail } from './BatchDetail'
 import { parseBatchParam, withBatch, type FrozenShapes } from './batchDetailModel'
 import { BATCH_PERMISSION } from './batchModel'
 import { ShapeBatchesModal } from './ShapeBatchesModal'
+import { ProgressLine, WalkStrip } from './WalkParts'
+import { allPickedWords, emptyToPickWords, pickProgressView, pickedTodayFrom, walkView } from './walkModel'
 import { pickScan } from './pickScan'
 import { BatchesTab } from './BatchesTab'
 import { PickFloor } from './PickFloor'
@@ -128,6 +131,7 @@ function PickList() {
   // ── Reads: both lists (each tab's count) and the batch counts, in one go ──
   const [reads, setReads] = useState<Reads>(NOTHING_READ)
   const [reading, setReading] = useState(false)
+  const [pickedToday, setPickedToday] = useState<number | null>(null)
   // The open batch's code, for the crumb "… › Pick lists › B-0912" (BatchDetail says it once read).
   const [batchCode, setBatchCode] = useState<string | null>(null)
   const abort = useRef<AbortController | null>(null)
@@ -140,13 +144,16 @@ function PickList() {
     abort.current = controller
     setReading(true)
     try {
-      const [toPick, picked, batches] = await Promise.all([
+      const [toPick, picked, batches, today] = await Promise.all([
         readJson<PickListAnswer>(`/api/fulfillment/pick-list?${pickApiQuery('to-pick')}`, controller.signal),
         readJson<PickListAnswer>(`/api/fulfillment/pick-list?${pickApiQuery('picked')}`, controller.signal),
         readJson<PickBatchCountsAnswer>(batchListPath(PICK_BATCH_COUNT_QUERY), controller.signal),
+        // The progress ring's "picked today" (visual pass P1 §3.2); a failed read keeps the last count, never shows 0.
+        readJson<unknown>('/api/fulfillment/outbound/today', controller.signal),
       ])
       if (controller.signal.aborted) return
       setReads((prev) => ({ toPick: keep(prev.toPick, toPick), picked: keep(prev.picked, picked), batches: keep(prev.batches, batches) }))
+      setPickedToday((prev) => pickedTodayFrom(today.data) ?? prev)
     } catch {
       // Aborted: a newer read is on its way.
     } finally {
@@ -383,8 +390,22 @@ function PickList() {
     id: t.id, label: t.title ? <span title={t.title}>{t.label}</span> : t.label, count: t.count,
   })), [reads])
   const def = pickTabDef(listTab)
-  const listWords = totalsWords(rows, warehouses)
-  const count = onToPick && ticked.size ? tickedWords(ticked.size, rows.length, plan.complete.length) : listWords
+  // Visual pass (board O11): the list's units and shipments moved into the progress line; the footer says the rows.
+  const listWords = `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`
+  const count = onToPick && ticked.size ? tickedWords(ticked.size, rows.length, plan.complete.length) : undefined
+  const progress = useMemo(() => pickProgressView(pickedToday, listTab, allRows, everyShipment.length), [pickedToday, listTab, allRows, everyShipment.length])
+  const walk = useMemo(() => (onToPick ? walkView(allRows, ticked) : null), [onToPick, allRows, ticked])
+  // A walk-strip bin: the grid goes to its row (its page, scrolled into view) and the row gets the focus.
+  const goToRow = useCallback((key: string) => {
+    const api = liveApi()
+    const node = api?.getRowNode(key)
+    if (!api || !node || node.rowIndex == null) return
+    const size = api.paginationGetPageSize()
+    const page = Math.floor(node.rowIndex / size)
+    if (page !== api.paginationGetCurrentPage()) api.paginationGoToPage(page)
+    api.ensureNodeVisible(node, 'middle')
+    api.setFocusedCell(node.rowIndex, 'bin')
+  }, [liveApi])
   const noRowsParams = useMemo(() => ({
     title: 'No row matches',
     message: 'Clear the search to see the whole walk list.',
@@ -528,8 +549,21 @@ function PickList() {
   } else if (!answer) {
     card = loadingCard
   } else if (allRows.length === 0) {
-    card = (
-      <GridCard dock toolbar={<GridToolbar count="0 rows" />} footer={<GridSheetFooter count={null} hints={keyHints} />}>
+    const earned = onToPick ? allPickedWords(pickedToday) : null
+    // Board O14EmptyCap: an empty To pick after shipments were picked today earns the all-clear, its way on is Pack; with
+    // none picked today the plain empty state stays ("0 shipments to pick · 0 picked today").
+    card = earned ? (
+      <div className={s.end}>
+        <EndState
+          title={earned}
+          body={`Every shipment on To pick is picked. The ${pickedToday} picked today wait on Pack.`}
+          headingLevel={2}
+          focusOnMount={false}
+          actions={[{ label: 'Open Pack', href: packHomeHref(), variant: 'primary' }, { label: 'Open the ship queue', href: outboundHref('shipQueue') }]}
+        />
+      </div>
+    ) : (
+      <GridCard dock toolbar={<GridToolbar count={onToPick ? emptyToPickWords(pickedToday) : '0 rows'} />} footer={<GridSheetFooter count={null} hints={keyHints} />}>
         <EmptyState icon={<Inbox size={20} aria-hidden />} title={def.empty} description={def.emptyHint} action={shipQueueLink} />
       </GridCard>
     )
@@ -621,6 +655,13 @@ function PickList() {
           <div className={s.noPrint}>
             <Tabs ariaLabel="Pick lists" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
           </div>
+          {!onBatches && answer && allRows.length > 0 && (
+            <div className={s.noPrint}>
+              <ProgressLine view={progress} label="Shipments picked today">
+                {walk && <WalkStrip walk={walk} onGo={goToRow} />}
+              </ProgressLine>
+            </div>
+          )}
           {!onBatches && choices.length > 0 && (
             <div className={s.noPrint}>
               <SegmentedControl
@@ -632,7 +673,7 @@ function PickList() {
               />
             </div>
           )}
-          <p className={s.printOnly}>{def.label} · {listWords} · printed {whenInSentence(Date.now())}</p>
+          <p className={s.printOnly}>{def.label} · {totalsWords(rows, warehouses)} · printed {whenInSentence(Date.now())}</p>
         </div>
         {card}
       </div>

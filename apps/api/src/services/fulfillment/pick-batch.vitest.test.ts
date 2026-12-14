@@ -246,6 +246,18 @@ describe('pick batches (Outbound B1)', () => {
     expect((await create([held])).statusCode).toBe(201)
   })
 
+  it('a batch says how many of its shipments are on hold now (the Batches tab pill), in the list and the read', async () => {
+    const a = await shipment()
+    const b = await shipment()
+    const batch = (await create([a, b])).json().batch
+    expect(batch).toMatchObject({ shipments: 2, held: 0 })
+    // Held without the hold route (a rule hold written straight to the row): it stays in the batch, Mark picked skips it.
+    await inside(() => c().shipment.update({ where: { id: a }, data: { heldAt: new Date(), heldReason: 'test' } }))
+    expect((await call('GET', `/fulfillment/pick-batches/${batch.id}`)).json().batch).toMatchObject({ shipments: 2, units: 4, held: 1 })
+    const row = (await call('GET', '/fulfillment/pick-batches?status=OPEN&warehouseId=test-wh-a')).json().rows.find((r: any) => r.id === batch.id)
+    expect(row).toMatchObject({ shipments: 2, held: 1 })
+  })
+
   it('lists batches newest first with shipment and unit counts, filtered by status, with counts per status', async () => {
     const res = await call('GET', '/fulfillment/pick-batches?status=PICKED,CANCELLED&warehouseId=test-wh-a')
     expect(res.statusCode, res.body).toBe(200)

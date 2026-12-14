@@ -58,7 +58,8 @@ async function pickAll(page: Page): Promise<PickedRow[]> {
   expect(rows.length, 'the picking seed has parcels to pick').toBeGreaterThan(0)
   for (const r of rows) await api(page, origin, 'POST', `/api/fulfillment/pick-list/${r.shipmentId}/picked`, {})
   await open(page)
-  await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${rows.length} ${rows.length === 1 ? 'parcel' : 'parcels'} picked, waiting to pack`)
+  await expect(page.locator('.nds-toolbar .cnt')).toHaveText('Next to pack, oldest first')
+  await expect(page.getByText(`${rows.length} ${rows.length === 1 ? 'parcel' : 'parcels'} picked, waiting to pack`, { exact: true })).toBeVisible()
   return rows
 }
 
@@ -75,14 +76,17 @@ test.describe('Pack home @outbound', () => {
     await expect(scanBox(page)).toBeFocused()
     await expect(page.getByRole('heading', { name: 'Pack' }).first()).toBeVisible()
     await expect(page.getByText('Scan anything on the parcel: it opens, you pack, the next one opens')).toBeVisible()
-    await expect(page.locator('.ag-header-cell-text')).toHaveText(['Order', 'Items', 'Units', 'Batch', 'Label (shipping rule)', ''])
+    await expect(page.locator('.ag-header-cell-text')).toHaveText(['Order', 'Waiting', 'Items', 'Units', 'Batch', 'Label (shipping rule)', ''])
+    // Visual pass (board O15a): the waiting row (Pack flow + the oldest wait), and the scan box's placeholder.
+    await expect(page.getByRole('navigation', { name: 'Pack flow' })).toBeVisible()
+    await expect(scanBox(page)).toHaveAttribute('placeholder', 'Order no., batch, SKU or tracking')
     const grid = page.getByRole('grid')
     await expect(grid.getByText('Next', { exact: true })).toHaveCount(1)
     await expect(grid.getByText('Poste Italiane Crono · €5.92')).toHaveCount(1)
     await expect(grid.getByText('Amazon Buy Shipping')).toHaveCount(1)
     await expect(grid.getByText('No price')).toHaveCount(rows.length - 1)
     await expect(grid.getByText('PL-0912').first()).toBeVisible()
-    const shelf = page.getByRole('link', { name: /^Problem shelf/ })
+    const shelf = page.locator('.nds-toolbar').getByRole('link', { name: /^Problem shelf/ })
     await expect(shelf).toHaveAttribute('href', /\/fulfillment\/outbound\?tab=held$/)
     await expect(shelf.locator('.nds-tag')).toHaveText(/^\d+$/)
     await expect(page.getByRole('link', { name: 'Pick lists' })).toHaveAttribute('href', /\/fulfillment\/outbound\/pick-list$/)
@@ -133,7 +137,7 @@ test.describe('Pack home @outbound', () => {
     const late = rows[rows.length - 1]
     for (const r of rows.slice(0, -1)) await api(page, origin, 'POST', `/api/fulfillment/pick-list/${r.shipmentId}/picked`, {})
     await open(page)
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${rows.length - 1} ${rows.length - 1 === 1 ? 'parcel' : 'parcels'} picked, waiting to pack`)
+    await expect(page.getByText(`${rows.length - 1} ${rows.length - 1 === 1 ? 'parcel' : 'parcels'} picked, waiting to pack`, { exact: true })).toBeVisible()
     // Picked on another device while this page shows its list: the page does not know it yet.
     await api(page, origin, 'POST', `/api/fulfillment/pick-list/${late.shipmentId}/picked`, {})
     const box = scanBox(page)

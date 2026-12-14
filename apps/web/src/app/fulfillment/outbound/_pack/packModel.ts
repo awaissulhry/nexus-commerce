@@ -5,8 +5,8 @@
  *   countScan        a scan (a scanner types the SKU and Enter) counts one unit of the first line of that SKU that still
  *                    needs one; a code not on the parcel or one unit too many counts nothing and says so
  *   scanNotice       the banner under the scan box; logLine the Scan log's line ("14:02 AIREON-PNT-GRY-32 1/1")
- *   lineState        a line's State tag: Not scanned / n to go / Scanned
- *   weightCheck      the typed weight against the products' weights (GET /shipments/:id suggestedWeightGrams)
+ *   lineCells        a line's scan cells (one per unit, a red cell per unit too many); ringView the scan ring
+ *   weightGauge      the weight gauge: the products' weight ± 25 % (GET /shipments/:id suggestedWeightGrams), the typed weight
  *   printHeld        why "Pack + print label · €" waits (every unit, a weight, the customs check, a price, the status)
  *   packOnlyHeld     why "Mark packed only" waits
  *   packBody         what POST …/pack gets. Never `packedBy`: since Outbound T3 the API takes it from the session.
@@ -166,13 +166,6 @@ export function leftWords(items: readonly PackItem[], counts: ScanCounts): { tex
   return left > 0 ? { text: `${units(left)} to scan`, tone: 'warning' } : { text: 'Every unit is scanned', tone: 'success' }
 }
 
-/** A line's State tag. */
-export function lineState(quantity: number, scanned: number): { label: string; tone: Tone } {
-  if (scanned >= quantity) return { label: 'Scanned', tone: 'success' }
-  if (scanned > 0) return { label: `${quantity - scanned} to go`, tone: 'warning' }
-  return { label: 'Not scanned', tone: 'neutral' }
-}
-
 // ── Box ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A measurement as typed: a positive number, else undefined. */
@@ -190,24 +183,6 @@ export function measureText(value: number | string | null | undefined): string {
 /** The weight the field opens with: what an earlier pack stored, else the products' weights. */
 export function startWeight(s: Pick<PackShipment, 'weightGrams' | 'suggestedWeightGrams'>): string {
   return measureText(s.weightGrams) || measureText(s.suggestedWeightGrams)
-}
-
-/** The weight field's hint. */
-export function weightHint(expected: number | null | undefined): string {
-  return expected && expected > 0
-    ? `From the products' weights: ${Math.round(expected)} g. Change it if the scale says more.`
-    : 'Not every product has a weight: weigh the box.'
-}
-
-/** The typed weight against the products' weights: within ×0.75–×1.25 close, else a warning. Null → nothing to compare. */
-export function weightCheck(expected: number | null | undefined, typed: string): { tone: Tone; words: string } | null {
-  const w = measure(typed)
-  if (!expected || expected <= 0 || w === undefined) return null
-  const g = Math.round(expected)
-  const ratio = w / expected
-  if (ratio > 1.25) return { tone: 'warning', words: `${ratio.toFixed(1)}× the products' weight (${g} g). Check the box, or keep it if the packaging is heavy.` }
-  if (ratio < 0.75) return { tone: 'warning', words: `less than the products' weight (${g} g). Check the box, or keep it if the packaging is heavy.` }
-  return { tone: 'success', words: `Close to the products' weight (${g} g).` }
 }
 
 export const BOX_PRESETS_HELD = comingLater('Nexus does not store box sizes yet')
@@ -445,3 +420,70 @@ export function packedToast(ref: string): string {
 export const SCANNER_HINT = { key: '', keyLabel: 'a scanner types the SKU and', label: 'Enter', disabled: false } as const
 
 export const KEYS = { scan: 'Scan box', mode: 'Scan or split', print: 'Pack + print label', pack: 'Mark packed only', problem: 'Problem shelf' } as const
+
+// ── Visual pass (P1 spec §3.4, boards O15PackStation, O17PackPhone) ──────────────────────────────────────────────────
+
+/** The scan ring: units scanned of all, and its words ("2 of 3 units scanned"). */
+export function ringView(items: readonly PackItem[], counts: ScanCounts): { done: number; total: number; text: string } {
+  const total = items.reduce((n, it) => n + it.quantity, 0)
+  const done = items.reduce((n, it) => n + Math.min(it.quantity, counts[it.id] ?? 0), 0)
+  return { done, total, text: `${done} of ${units(total)} scanned` }
+}
+
+/** Units scanned once too often per line (a red cell each): the line of the SKU a "one too many" scan was for. */
+export type ScanExtras = Readonly<Record<string, number>>
+
+/** After a scan: one more red cell on the SKU's last line when the scan was one too many; else the same. */
+export function addExtra(items: readonly PackItem[], extras: ScanExtras, outcome: ScanOutcome): ScanExtras {
+  if (outcome.kind !== 'tooMany') return extras
+  const line = [...items].reverse().find((it) => same(it.sku, outcome.sku))
+  return line ? { ...extras, [line.id]: (extras[line.id] ?? 0) + 1 } : extras
+}
+
+/** A line's cells (board O15): one per unit ordered, filled when scanned, then a red cell per unit too many. */
+export function lineCells(quantity: number, scanned: number, extra = 0): { state: 'done' | 'todo' | 'wrong' }[] {
+  const q = Math.max(0, quantity)
+  return [
+    ...Array.from({ length: q }, (_, i) => ({ state: i < scanned ? 'done' as const : 'todo' as const })),
+    ...Array.from({ length: Math.max(0, extra) }, () => ({ state: 'wrong' as const })),
+  ]
+}
+
+/** "1 of 2 scanned" (· "1 too many"). */
+export function lineCellWords(quantity: number, scanned: number, extra = 0): string {
+  return `${Math.min(scanned, quantity)} of ${quantity} scanned${extra > 0 ? ` · ${extra} too many` : ''}`
+}
+
+/** What a scan flashes: green for a counted unit, red for a code not on the parcel or one too many; nothing for empty. */
+export function scanFlash(outcome: ScanOutcome): 'good' | 'bad' | null {
+  if (outcome.kind === 'counted') return 'good'
+  if (outcome.kind === 'notHere' || outcome.kind === 'tooMany') return 'bad'
+  return null
+}
+
+/** The last-scan card: the counted line, and "1 of 2 of this item". */
+export function lastScanWords(scanned: number, quantity: number): string {
+  return `${scanned} of ${quantity} of this item`
+}
+
+/** The scan sound's switch is kept on this device (plan §6.3: on, with an off switch). */
+export const SOUND_KEY = 'nexus.pack.scanSound'
+export const soundOn = (stored: string | null): boolean => stored !== 'off'
+
+/**
+ * The weight gauge (LimitMeter lg): the products' weight ± 25 %, the needle the typed weight, in kg. Null when no product
+ * weight is stored: then the page says "No product weight stored: type the scale weight" and draws no band.
+ */
+export function weightGauge(expectedGrams: number | null | undefined, typed: string): { nominal: number; tolerance: number; value: number | null } | null {
+  if (!expectedGrams || expectedGrams <= 0) return null
+  const nominal = Math.round(expectedGrams) / 1000
+  const w = measure(typed)
+  return { nominal, tolerance: Math.round(nominal * 250) / 1000, value: w === undefined ? null : w / 1000 }
+}
+
+export const NO_PRODUCT_WEIGHT = 'No product weight stored: type the scale weight. No expected band is drawn.'
+
+/** The lines toolbar (board O15): "2 lines · 3 units". */
+export function linesWords(items: readonly PackItem[]): string {
+  return `${plural(items.length, 'line', 'lines')} · ${units(items.reduce((n, it) => n + it.quantity, 0))}`
+}

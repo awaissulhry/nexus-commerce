@@ -32,7 +32,7 @@ import { CheckCircle2, Play, Printer } from 'lucide-react'
 import { Banner, Card, Field, useToast } from '@/design-system/components'
 import { GridCard, NexusGrid, gridSelection, type GridApi, type NexusGridProps } from '@/design-system/grid'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, Input, Tag } from '@/design-system/primitives'
+import { Button, Input, Pill, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
@@ -55,6 +55,7 @@ import { PICK_DEFAULT_COLDEF, pileColumns } from './pickColumns'
 import { PickFloor } from './PickFloor'
 import { itemWords, lineStamp, liveTicks, readErrorWords, scanTick, type PickLine, type PickShipment } from './pickModel'
 import s from './batch.module.css'
+import ps from './pick.module.css'
 
 export interface BatchDetailProps {
   batchId: string
@@ -432,8 +433,16 @@ export function BatchDetail({ batchId, narrow, canAdjust, me, readTick, onGo, on
         open
         onClose={onClose}
         title={head?.title ?? 'Batch'}
-        subtitle={head?.subtitle}
-        meta={head ? <Tag tone={head.status.tone}>{head.status.label}</Tag> : undefined}
+        subtitle={head ? (
+          // Visual pass (board O13): warehouse and mode as Pills, the size, "1 on hold" as a warning Pill.
+          <span className={ps.hdPills} role="group" aria-label={head.subtitle}>
+            {head.pills.warehouse && <Pill tone="neutral">{head.pills.warehouse}</Pill>}
+            <Pill tone="info">{head.pills.mode}</Pill>
+            <span>{head.pills.size}</span>
+            {head.held > 0 && <Pill tone="warning">{`${head.held} on hold`}</Pill>}
+          </span>
+        ) : undefined}
+        meta={head ? <Pill tone={head.status.tone} dot>{head.status.label}</Pill> : undefined}
         actions={<Button size="sm" heldReason={printHeld(answer)} onClick={() => setPrinting(true)}><Printer size={13} aria-hidden /> Print</Button>}
         nav={{ ids: openIds, current: batchId, onGo, noun: 'batch', total: batchTotal(openList?.counts ?? null, 'open') }}
         tabs={[

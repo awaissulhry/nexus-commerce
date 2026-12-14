@@ -95,6 +95,7 @@ describe('the batch view', () => {
     expect(batchHead(answer)).toEqual({
       title: 'Batch PL-0912', subtitle: 'IT-MAIN · Pick to pile · 3 shipments · 5 units', status: { label: 'Open', tone: 'info' },
       live: true, open: true, pickable: 2, held: 0, movable: 2, phoneTitle: 'Pick to pile · Nobody yet',
+      pills: { warehouse: 'IT-MAIN', mode: 'Pick to pile', size: '3 shipments · 5 units' },
     })
     expect(batchHead({ ...answer, batch: { ...batch, status: 'PICKING', mode: 'ORDER', assignedToName: 'Marco R.' } })).toMatchObject({ open: false, live: true, phoneTitle: 'Pick by order · Marco R.' })
     expect(isLiveBatch('PICKED')).toBe(false)

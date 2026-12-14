@@ -2,26 +2,26 @@
 
 /**
  * Outbound › Pick lists — the walk grid's columns and the row's shipments (board O11PickLists): tick · chevron · Bin ·
- * Item (photo, SKU, title · variant) · Qty to pick · On hand (opens the product in Stock) · Shipments (each opens its pack
+ * Item (photo, SKU, title · variant) · Qty to pick · On hand (have / need bar, opens the product in Stock) · Ship by · Shipments (each opens its pack
  * page). Built once, with no row data in them: what changes per render (the order popup's address) comes through the
  * grid's `context`. The list is a walk order (sorted by the model), so no column sorts: PICK_DEFAULT_COLDEF turns
  * NexusGrid's default sorting off. The Warehouse column shows only when rows of several warehouses are on screen.
  *
  * A batch's Pile tab (board O13Batch) shows the same rows with fewer columns (`pileColumns`): Bin · Item · Qty · On hand ·
- * For (the order numbers it is for).
+ * Ship by · For (the order numbers it is for).
  *
  * The chevron opens the row's shipments under it (AG master / detail, one detail row per walk row): order number (opens
  * the order popup), channel + market · buyer, the order's tags, its batch, the units and a Pack button.
  */
 import { memo, useEffect, useState, type RefObject } from 'react'
 import { Box, ChevronDown, ChevronRight } from 'lucide-react'
-import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { outboundHref } from '../_lib/outboundRoutes'
-import { crossLinkHref } from '../_lib/outboundLinks'
 import { OrderTags } from '../_ui/OrderTags'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
+import { OnHandMeter, ShipByWhen } from './WalkParts'
 import { itemWords, lineForWords, lineShipmentsWords, stockWords, type PickLine, type PickLineShipment } from './pickModel'
 import s from './pick.module.css'
 
@@ -75,28 +75,19 @@ const QtyCell = memo(function QtyCell({ data }: Cell) {
   return data ? <span className={`nds-cell-strong ${s.qty}`}>{data.quantity}</span> : null
 })
 
+/** On hand (visual pass P1 §3.2, boards O11 / O13): the have / need bar, red when short; a row without a bin says so. */
 const OnHandCell = memo(function OnHandCell({ data }: Cell) {
   if (!data) return null
-  const stock = stockWords(data)
-  return (
-    <IdentityCell
-      noImage
-      title={(
-        <Link href={crossLinkHref('stockProduct', data.sku)} className="nds-cell-title-link" title="Opens the product in Stock (bins, holds, movements)">
-          {data.onHand === null ? '—' : String(data.onHand)}
-        </Link>
-      )}
-      sub={<Tag tone={stock.tone} title={stock.detail}>{stock.label}</Tag>}
-    />
-  )
+  if (data.bin === null || data.onHand === null) {
+    const stock = stockWords(data)
+    return <Tag tone="warning" title={stock.detail}>{stock.label}</Tag>
+  }
+  return <OnHandMeter line={data} />
 })
 
-/** A batch's pile (board O13Batch): On hand as a count pill — grey when enough, the stock tone when short or binless. */
-const PileOnHandCell = memo(function PileOnHandCell({ data }: Cell) {
-  if (!data) return null
-  const stock = stockWords(data)
-  const count = data.onHand === null ? '—' : String(data.onHand)
-  return <Tag tone={stock.tone} title={`${stock.label} · ${stock.detail}`}>{count}</Tag>
+/** Ship by (board O11): the DueCell bar for the row's earliest ship-by today or passed, a later day in words. */
+const ShipByCell = memo(function ShipByCell({ data }: Cell) {
+  return data ? <ShipByWhen iso={data.shipBy} /> : null
 })
 
 const ShipmentsCell = memo(function ShipmentsCell({ data }: Cell) {
@@ -126,6 +117,7 @@ function ShipmentLine({ x, ctx }: { x: PickLineShipment; ctx: PickGridContext })
       <OrderTags channel={x.channel ?? ''} market={x.market} fulfilment={x.fulfilment} prime={x.prime} business={x.business} hideChannel>
         {ctx.showBatch && x.batch && <Tag tone="info" title={`In batch ${x.batch.code}`}>{x.batch.code}</Tag>}
       </OrderTags>
+      {x.shipBy && <ShipByWhen iso={x.shipBy} />}
       <span className={s.grow} />
       <span className="nds-cell-strong">×{x.quantity}</span>
       <Button asChild size="sm">
@@ -156,19 +148,20 @@ export const CHEVRON_COL = 'open'
 
 /**
  * The columns, built once. The warehouse column shows only when rows of several warehouses are on screen.
- * Widths as board O11 at 1440 (tick 43 · chevron 68 · Bin 111 · Item 350 · Qty 121 · On hand 113 · Shipments 534): the
- * four flex columns share what is left in the board's proportions, so Shipments is the wide one, and each stops at a
- * floor that still reads when the window narrows.
+ * Widths as board O11 at 1440, visual pass (tick 44 · chevron 68 · Bin 102 · Item 295 · Qty 106 · On hand 215 · Ship by 225 ·
+ * Shipments 285): the flex columns share what is left in the board's proportions, and each stops at a floor that still
+ * reads when the window narrows (the have / need bar and the DueCell bar need their width).
  */
 export function pickColumns(showWarehouse: boolean): ColDef<PickLine>[] {
   return [
     { colId: CHEVRON_COL, headerName: '', headerTooltip: 'Shipments', cellClass: s.chevronCell, cellRenderer: ExpandCell, width: 68, minWidth: 48, maxWidth: 68, resizable: false, lockPosition: 'left' },
-    { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 110 },
-    { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 350 },
-    { colId: 'quantity', headerName: 'Qty to pick', field: 'quantity', cellRenderer: QtyCell, minWidth: 90, flex: 121, type: 'rightAligned' },
-    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 100, flex: 113 },
+    { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 102 },
+    { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 295 },
+    { colId: 'quantity', headerName: 'Qty to pick', field: 'quantity', cellRenderer: QtyCell, minWidth: 90, flex: 106, type: 'rightAligned' },
+    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 176, flex: 215 },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipBy ?? '', cellRenderer: ShipByCell, minWidth: 170, flex: 225 },
     { colId: 'warehouse', headerName: 'Warehouse', field: 'warehouseCode', minWidth: 110, width: 130, hide: !showWarehouse },
-    { colId: 'shipments', headerName: 'Shipments', valueGetter: (p) => (p.data ? lineShipmentsWords(p.data) : ''), cellRenderer: ShipmentsCell, minWidth: 180, flex: 534 },
+    { colId: 'shipments', headerName: 'Shipments', valueGetter: (p) => (p.data ? lineShipmentsWords(p.data) : ''), cellRenderer: ShipmentsCell, minWidth: 180, flex: 285 },
   ]
 }
 
@@ -184,7 +177,8 @@ export function pileColumns(): ColDef<PickLine>[] {
     { colId: 'bin', headerName: 'Bin', valueGetter: (p) => p.data?.bin ?? '', cellRenderer: BinCell, minWidth: 90, width: 110 },
     { colId: 'item', headerName: 'Item', field: 'sku', cellRenderer: ItemCell, minWidth: 200, flex: 1.6 },
     { colId: 'quantity', headerName: 'Qty', field: 'quantity', cellRenderer: QtyCell, minWidth: 70, width: 90, type: 'rightAligned' },
-    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: PileOnHandCell, minWidth: 110, width: 130 },
+    { colId: 'onHand', headerName: 'On hand', valueGetter: (p) => p.data?.onHand ?? null, cellRenderer: OnHandCell, minWidth: 176, flex: 1 },
+    { colId: 'shipBy', headerName: 'Ship by', valueGetter: (p) => p.data?.shipBy ?? '', cellRenderer: ShipByCell, minWidth: 150, flex: 0.9 },
     { colId: 'for', headerName: 'For', valueGetter: (p) => (p.data ? lineForWords(p.data) : ''), cellRenderer: ForCell, minWidth: 160, flex: 1.2 },
   ]
 }

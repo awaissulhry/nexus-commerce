@@ -45,6 +45,8 @@ export interface PickBatchRow {
   createdAt: string
   shipments: number
   units: number
+  /** Of its shipments, how many are on hold now (Mark batch picked skips them); absent from an older API. */
+  held?: number
 }
 
 export interface PickBatchListAnswer {

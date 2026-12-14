@@ -33,14 +33,15 @@ import {
 } from '@/design-system/grid'
 import { DensityProvider } from '@/design-system/lib/density'
 import { GridToolbar } from '@/design-system/patterns'
-import { Button, Tag } from '@/design-system/primitives'
+import { ageBar } from '@/design-system/components/DueCell'
+import { Button, InfoTip, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
-import { OutboundFrame } from '../_shell/OutboundShell'
+import { OutboundFrame, useOutboundPipelineReading } from '../_shell/OutboundShell'
 import { needsPermission } from '../_lib/heldWords'
 import { orderHref } from '../_lib/orderParam'
 import { keyHintWords } from '../_lib/keyHintWords'
@@ -53,10 +54,10 @@ import {
   SCAN_HINT_DESKTOP, SCAN_HINT_PHONE, SCAN_LABEL_DESKTOP, SCAN_LABEL_PHONE, SHELF_TITLE,
   PACK_HOME_LIMIT, READ_PERMISSION,
   countWords, createCoalescedRead, heldCountFrom, isCut, lookupFailedWords, lookupWords, markReading, matchPicked, noMatchWords,
-  itemLineWords, phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
+  NEXT_TO_PACK_WORDS, SCAN_PLACEHOLDER, itemLineWords, oldestWait, phoneTitle, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords, recheckWords, splitPicked, unitWord,
   type BulkRate, type CoalescedRead, type HeldRow, type LookupAnswer, type PackRow, type RateRead, type ScanMatch, type SearchShipment,
 } from './packHomeModel'
-import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, SHELF_PATH, ScanNotice, stationHref, type Notice } from './PackHomeParts'
+import { LabelIdentity, OrderIdentity, PackLink, PhoneRowMeta, SHELF_PATH, ScanNotice, WaitBar, WaitRow, stationHref, type Notice } from './PackHomeParts'
 import s from './packHome.module.css'
 
 const SHIPMENTS_PATH = outboundHref('shipments')
@@ -80,7 +81,7 @@ async function readJson<T>(path: string, what: string, permission: string, init?
 
 // ── Grid cells ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-interface HomeGridContext { rates: Record<string, RateRead>; firstId: string | null }
+interface HomeGridContext { rates: Record<string, RateRead>; firstId: string | null; now: number; oldest: number | null }
 type Cell = ICellRendererParams<PackRow, unknown, { ref: RefObject<HomeGridContext> }>
 
 const OrderCell = memo(function OrderCell({ data, context }: Cell) {
@@ -102,6 +103,13 @@ const ItemsCell = memo(function ItemsCell({ data }: Cell) {
   )
 })
 
+/** Waiting (visual pass P1 §3.3, board O15a): how long since it was picked, the bar relative to the oldest; amber from 2 h. */
+const WaitCell = memo(function WaitCell({ data, context }: Cell) {
+  const ctx = context?.ref.current
+  if (!data || !ctx) return null
+  return <WaitBar row={data} now={ctx.now} oldest={ctx.oldest} />
+})
+
 const BatchCell = memo(function BatchCell({ data }: Cell) {
   return data ? <span className={`${s.mono} nds-cell-muted`}>{data.batch ?? '—'}</span> : null
 })
@@ -115,11 +123,12 @@ const PackCell = memo(function PackCell({ data }: Cell) {
 })
 
 const COLUMNS: ColDef<PackRow>[] = [
-  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.orderRef ?? '', cellRenderer: OrderCell, minWidth: 240, flex: 2 },
-  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 240, flex: 2 },
-  { colId: 'units', headerName: 'Units', field: 'units', type: 'rightAligned', minWidth: 80, width: 90 },
-  { colId: 'batch', headerName: 'Batch', valueGetter: (p) => p.data?.batch ?? '', cellRenderer: BatchCell, minWidth: 120, width: 140 },
-  { colId: 'label', headerName: 'Label (shipping rule)', valueGetter: (p) => p.data?.id ?? '', cellRenderer: LabelCell, minWidth: 220, flex: 2 },
+  { colId: 'order', headerName: 'Order', valueGetter: (p) => p.data?.orderRef ?? '', cellRenderer: OrderCell, minWidth: 240, flex: 300 },
+  { colId: 'wait', headerName: 'Waiting', valueGetter: (p) => p.data?.pickedAt ?? '', cellRenderer: WaitCell, minWidth: 130, width: 133 },
+  { colId: 'items', headerName: 'Items', valueGetter: (p) => p.data?.lines[0]?.sku ?? '', cellRenderer: ItemsCell, minWidth: 240, flex: 350 },
+  { colId: 'units', headerName: 'Units', field: 'units', type: 'rightAligned', minWidth: 64, width: 72 },
+  { colId: 'batch', headerName: 'Batch', valueGetter: (p) => p.data?.batch ?? '', cellRenderer: BatchCell, minWidth: 120, width: 128 },
+  { colId: 'label', headerName: 'Label (shipping rule)', valueGetter: (p) => p.data?.id ?? '', cellRenderer: LabelCell, minWidth: 220, flex: 238 },
   { colId: 'pack', headerName: '', headerTooltip: 'Pack', cellRenderer: PackCell, minWidth: 100, width: 110, resizable: false },
 ]
 const ROW_ID: NonNullable<NexusGridProps<PackRow>['getRowId']> = (p) => p.data.id
@@ -137,6 +146,8 @@ export default function PackHome() {
   // ── Reads: the Picked list and the On hold count, together; one read at a time ──
   const [picked, setPicked] = useState<Read<PickListAnswer>>({ data: null, error: null })
   const [held, setHeld] = useState<number | null>(null)
+  // The shell's pipeline reading: "Packed, no label" on the waiting row (no read of its own).
+  const packedNoLabel = useOutboundPipelineReading()?.nodes.packedNoLabel.count ?? null
   const [reading, setReading] = useState(false)
   /** Counts the list reads that answered: a rate asked before the latest one is asked again. */
   const [tick, setTick] = useState(0)
@@ -270,8 +281,10 @@ export default function PackHome() {
     setPager({ page: api.paginationGetCurrentPage() + 1, pageCount: Math.max(1, api.paginationGetTotalPages()) })
   }, [])
   const onGridReady = useCallback((e: GridReadyEvent<PackRow>) => { apiRef.current = e.api; readPager(e.api) }, [readPager])
-  const ctxRef = useRef<HomeGridContext>({ rates, firstId: null })
-  ctxRef.current = { rates, firstId: rows[0]?.id ?? null }
+  const now = Date.now()
+  const oldest = oldestWait(rows, now)
+  const ctxRef = useRef<HomeGridContext>({ rates, firstId: null, now, oldest })
+  ctxRef.current = { rates, firstId: rows[0]?.id ?? null, now, oldest }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   useEffect(() => { liveApi()?.refreshCells({ columns: ['label', 'order'], force: true }) }, [rates, rows, liveApi])
   const moveFocus = useCallback((by: number) => {
@@ -305,15 +318,24 @@ export default function PackHome() {
   const count = countWords(rows.length, cut)
   const shelfCount = held === null ? null : String(held)
 
+  // Visual pass (P1 §3.3, boards O15a / O15a phone): the hint under the box moved into the placeholder and an InfoTip by
+  // the label. The field keeps its own label for a screen reader; the visible one beside the InfoTip is the same words.
   const scanBox = (phone: boolean) => (
-    <ScanInput
-      id={SCAN_ID}
-      label={phone ? SCAN_LABEL_PHONE : SCAN_LABEL_DESKTOP}
-      hint={phone ? SCAN_HINT_PHONE : SCAN_HINT_DESKTOP}
-      scannedLabel={(code) => `Read ${code}`}
-      keepFocus={false}
-      onScan={(code) => void onScan(code)}
-    />
+    <div className={s.scanWrap}>
+      <div className={s.scanLabel}>
+        <span aria-hidden>{phone ? SCAN_LABEL_PHONE : SCAN_LABEL_DESKTOP}</span>
+        <InfoTip tip={phone ? SCAN_HINT_PHONE : SCAN_HINT_DESKTOP} />
+      </div>
+      <ScanInput
+        id={SCAN_ID}
+        label={phone ? SCAN_LABEL_PHONE : SCAN_LABEL_DESKTOP}
+        hideLabel
+        placeholder={SCAN_PLACEHOLDER}
+        scannedLabel={(code) => `Read ${code}`}
+        keepFocus={false}
+        onScan={(code) => void onScan(code)}
+      />
+    </div>
   )
 
   const refreshButton = (
@@ -396,6 +418,7 @@ export default function PackHome() {
                 <FloorTile
                   label="Next to pack"
                   count={answer && !cut ? rows.length : undefined}
+                  hint={oldest !== null && rows.length > 0 ? `Oldest ${ageBar(oldest, oldest).words}` : undefined}
                   tone="info"
                   heldReason={!answer ? 'Reading…' : first ? null : EMPTY_TITLE}
                   {...(first ? link(stationHref(first.id)) : {})}
@@ -409,7 +432,7 @@ export default function PackHome() {
                       key={r.id}
                       icon={<Thumbnail src={r.lines[0]?.image ?? null} alt={r.lines[0]?.title || r.lines[0]?.sku || r.orderRef} size="lg" hoverPreview={false} />}
                       title={r.orderRef}
-                      meta={<PhoneRowMeta row={r} />}
+                      meta={<PhoneRowMeta row={r} wait={<WaitBar row={r} now={now} oldest={oldest} />} />}
                       count={r.units}
                       countLabel={unitWord(r.units)}
                       {...link(stationHref(r.id))}
@@ -466,10 +489,11 @@ export default function PackHome() {
           </Card>
           {refreshError}
           {cutNote}
+          {answer && <WaitRow picked={cut ? null : rows.length} packed={packedNoLabel} shelf={held} oldest={oldest} oldestAt={rows[0]?.pickedAt ?? null} />}
         </div>
         <GridCard
           dock
-          toolbar={<GridToolbar count={answer ? count : undefined} right={<>{shelfLink}{pickLink}</>} />}
+          toolbar={<GridToolbar count={answer ? NEXT_TO_PACK_WORDS : undefined} right={<>{shelfLink}{pickLink}</>} />}
           // The DS's one sheet footer (round 2, L2): the count, the pages (more than one only), the `?`.
           footer={(
             <GridSheetFooter

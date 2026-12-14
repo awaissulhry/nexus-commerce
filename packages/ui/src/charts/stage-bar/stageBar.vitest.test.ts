@@ -200,9 +200,9 @@ describe('flow', () => {
 
 describe('stylesheet (the kit, unchanged)', () => {
   const css = readFileSync(new URL('./stage-bar.css', import.meta.url), 'utf8')
-  it('has the 2 px gap between parts and the 44 px touch rule', () => {
+  it('has the 2 px gap between parts and the 44 px phone rule (every pressable chip, Owner 12-14)', () => {
     expect(css).toMatch(/\.nds-stagebar-bar \{[^}]*gap: 2px;/)
-    expect(css).toMatch(/\.nds-phone-touch \.nds-stagebar-chip:not\(span\),\s*\.nds-stagebar\.is-touch \.nds-stagebar-chip:not\(span\) \{\s*min-height: 44px;/)
+    expect(css).toMatch(/@media \(max-width: 760px\) \{\s*\.nds-stagebar \.nds-stagebar-chip:not\(span\) \{\s*min-height: 44px;/)
     expect(css).toMatch(/\.nds-stagebar\[data-phone='scroll'\] \.nds-stagebar-flow \{[^}]*overflow-x: auto;/)
   })
   it('uses only --nds-* tokens (no raw hex)', () => {

@@ -22,7 +22,7 @@ import { AlertTriangle, Check, CheckCircle2, CircleDashed, Clock } from 'lucide-
 
 import { mergeLabels } from '../../lib/labels'
 import { DUE_CELL_LABELS, type DueCellLabels } from './DueCellLabels'
-import { dueBar, dueDay, dueStatus, dueValueOf, type DueBar, type DueInput, type DueStatus, type DueTone } from './dueCellModel'
+import { ageBar, dueBar, dueDay, dueStatus, dueValueOf, type DueBar, type DueInput, type DueStatus, type DueTone } from './dueCellModel'
 import './dueCell.css'
 
 export interface DueCellProps {
@@ -118,4 +118,31 @@ export interface DueCellRendererParams extends Omit<DueCellProps, 'value'> {
 /** `cellRenderer` for a due column; `cellRendererParams` carries `today`, `soonDays`, `formatDate`, `locale`, `labels`. */
 export function DueCellRenderer({ value, ...rest }: DueCellRendererParams) {
   return <DueCell value={value as DueInput} {...rest} />
+}
+
+export interface AgeBarProps {
+  /** How long it has waited, minutes. */
+  minutes: number
+  /** The oldest of the list, minutes: the bar is full there. */
+  oldestMinutes: number
+  /** Amber from here on (default 120). */
+  warnMinutes?: number
+  /** Before the age ("Oldest wait "). */
+  prefix?: string
+  /** What it says to a screen reader ("Waiting 2 h 10 since picked"). Default: the words. */
+  label?: string
+  title?: string
+}
+
+/** An age as a short bar (board O15aPackHome): "2 h 10" and a 48 px bar, its fill relative to the oldest. */
+export function AgeBar({ minutes, oldestMinutes, warnMinutes, prefix = '', label, title }: AgeBarProps) {
+  const view = ageBar(minutes, oldestMinutes, warnMinutes)
+  return (
+    <span className="nds-duecell" data-tone={view.tone} data-variant="bar" role="img" aria-label={label ?? `${prefix}${view.words}`} title={title}>
+      <span className="nds-duecell-words" aria-hidden>{prefix}{view.words}</span>
+      <span className="nds-duecell-bar" aria-hidden>
+        <span className="nds-duecell-fill" style={{ '--fill': `${view.fill}%` } as CSSProperties} />
+      </span>
+    </span>
+  )
 }

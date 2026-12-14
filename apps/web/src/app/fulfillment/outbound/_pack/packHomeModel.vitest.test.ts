@@ -9,6 +9,7 @@ import {
   countWords, createCoalescedRead, heldCountFrom, heldWords, hitWords, isCut, labelWords, lookupFailedWords, lookupWords, markReading,
   itemLineWords, matchPicked, nextToPack, noMatchWords, phoneTitle, queueWords, rateChunks, ratesFailed, ratesFrom, ratesToRead, readFailWords,
   recheckWords, splitPicked, unitWord, viaWords, whoWords, type LookupAnswer,
+  NEXT_TO_PACK_WORDS, SCAN_PLACEHOLDER, oldestWait, waitMinutes, waitRowSegments,
 } from './packHomeModel'
 
 type Ship = PickListAnswer['warehouses'][number]['shipments'][number] & { held?: boolean; heldReason?: string | null }
@@ -338,5 +339,31 @@ describe('one list read at a time', () => {
     await expect(first).rejects.toThrow('down')
     expect(await next).toBe(2)
     expect(applied).toEqual([2])
+  })
+})
+
+describe('the wait (visual pass, board O15a)', () => {
+  const NOW = Date.parse('2026-12-14T12:00:00Z')
+
+  it('minutes since picked; none without a picked time; never below 0', () => {
+    expect(waitMinutes({ pickedAt: '2026-12-14T09:50:00Z' }, NOW)).toBe(130)
+    expect(waitMinutes({ pickedAt: null }, NOW)).toBeNull()
+    expect(waitMinutes({ pickedAt: 'not a date' }, NOW)).toBeNull()
+    expect(waitMinutes({ pickedAt: '2026-12-14T12:05:00Z' }, NOW)).toBe(0)
+  })
+
+  it('the oldest wait of the list, or null', () => {
+    expect(oldestWait([{ pickedAt: '2026-12-14T11:20:00Z' }, { pickedAt: '2026-12-14T09:50:00Z' }, { pickedAt: null }], NOW)).toBe(130)
+    expect(oldestWait([{ pickedAt: null }], NOW)).toBeNull()
+  })
+
+  it('the waiting row: Picked → Packed, no label, the Problem shelf a branch', () => {
+    const segs = waitRowSegments({ picked: 4, packed: 2, shelf: null, hrefs: { picked: '/p', packed: '/k', shelf: '/s' } })
+    expect(segs.map((x) => [x.id, x.value, x.href, 'branch' in x])).toEqual([['picked', 4, '/p', false], ['packed', 2, '/k', false], ['shelf', null, '/s', true]])
+  })
+
+  it('the board words', () => {
+    expect(SCAN_PLACEHOLDER).toBe('Order no., batch, SKU or tracking')
+    expect(NEXT_TO_PACK_WORDS).toBe('Next to pack, oldest first')
   })
 })

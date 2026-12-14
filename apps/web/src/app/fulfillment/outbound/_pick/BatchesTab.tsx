@@ -5,8 +5,8 @@
  *
  *   Toolbar   "n batches" · the status chips Open + picking (default) · Picked · Cancelled · All, each with its count ·
  *             grow · Batches by order shape · New batch (primary)
- *   Grid      Batch (code, and when it was created / started / picked / cancelled) · Status · Mode · Picker · Shipments ·
- *             Units · Open. The code, Open and a click on the row open the batch (`?batch=<id>`, BatchDetail).
+ *   Grid      Batch (code, and when it was created / started / picked / cancelled) · Status (dot + Pill) · Mode · Picker ·
+ *             Shipments · units ("4 · 6 u", "1 on hold") · Open. The code, Open and a click on the row open the batch (`?batch=<id>`, BatchDetail).
  *   Pager     the page's ONE key hint · grow · "Newest first · 51–100 of 312" · pages. The API is read one page of 50 at
  *             a time, following its nextCursor; the count and the pages come from the API's own counts (the toolbar's
  *             "n batches" is that total, never the rows read). A jump past the pages read so far reads the ones before it.
@@ -23,7 +23,7 @@ import {
   GridCard, GridLoadingOverlay, GridSheetFooter, NexusGrid, type ColDef, type KeyHint, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
-import { Button, FilterChip, Tag } from '@/design-system/primitives'
+import { Button, FilterChip, Pill } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { batchListPath } from './batchApi'
 import {
@@ -33,7 +33,9 @@ import {
 } from './batchModel'
 import { NewBatchModal } from './NewBatchModal'
 import { readErrorWords, type PickListAnswer } from './pickModel'
+import { batchSizeWords } from './walkModel'
 import s from './batch.module.css'
+import ps from './pick.module.css'
 
 export interface BatchesTabProps {
   /** The To pick read (New batch's warehouses and shipments). */
@@ -75,7 +77,19 @@ const BatchCell = memo(function BatchCell({ data, context }: Cell) {
 const StatusCell = memo(function StatusCell({ data }: Cell) {
   if (!data) return null
   const tag = batchStatusTag(data.status)
-  return <Tag tone={tag.tone}>{tag.label}</Tag>
+  // Visual pass (board O12): a status dot plus Pill.
+  return <Pill tone={tag.tone} dot>{tag.label}</Pill>
+})
+
+/** "4 · 6 u" (shipments · units) and a "1 on hold" warning pill (board O12; no per-batch ring: a batch is picked at once). */
+const SizeCell = memo(function SizeCell({ data }: Cell) {
+  if (!data) return null
+  return (
+    <span className={ps.size} aria-label={batchSizeWords(data)}>
+      <span aria-hidden><b>{data.shipments}</b> · {data.units} u</span>
+      {data.held ? <Pill tone="warning">{`${data.held} on hold`}</Pill> : null}
+    </span>
+  )
 })
 
 const PickerCell = memo(function PickerCell({ data }: Cell) {
@@ -93,8 +107,7 @@ const COLUMNS: ColDef<PickBatchRow>[] = [
   { colId: 'status', headerName: 'Status', valueGetter: (p) => p.data?.status ?? '', cellRenderer: StatusCell, minWidth: 110, flex: 1 },
   { colId: 'mode', headerName: 'Mode', valueGetter: (p) => (p.data ? batchModeWords(p.data.mode) : ''), minWidth: 130, flex: 1 },
   { colId: 'picker', headerName: 'Picker', valueGetter: (p) => p.data?.assignedToName ?? '', cellRenderer: PickerCell, minWidth: 130, flex: 1 },
-  { colId: 'shipments', headerName: 'Shipments', field: 'shipments', type: 'rightAligned', minWidth: 100, width: 120 },
-  { colId: 'units', headerName: 'Units', field: 'units', type: 'rightAligned', minWidth: 80, width: 100 },
+  { colId: 'size', headerName: 'Shipments · units', valueGetter: (p) => p.data?.shipments ?? 0, cellRenderer: SizeCell, minWidth: 170, flex: 1.2 },
   { colId: 'open', headerName: '', headerTooltip: 'Open', cellRenderer: OpenCell, minWidth: 90, width: 100, resizable: false },
 ]
 

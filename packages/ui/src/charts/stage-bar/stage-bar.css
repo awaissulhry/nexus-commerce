@@ -550,10 +550,10 @@ button.nds-stagebar-node:hover {
     flex-basis: 100%;
   }
 }
-/* Touch: 44 px chips and nodes (AreaFrame phoneTouch, or the part's own `touch`). */
+/* Touch: on a phone every pressable share chip is 44 px tall (Owner rule 12-14: phone targets ≥ 44 px; kit VIZ.md
+   "Phone (all parts)"), with or without an AreaFrame phoneTouch host. A read-only legend chip (a span) stays small. */
 @media (max-width: 760px) {
-  .nds-phone-touch .nds-stagebar-chip:not(span),
-  .nds-stagebar.is-touch .nds-stagebar-chip:not(span) {
+  .nds-stagebar .nds-stagebar-chip:not(span) {
     min-height: 44px;
   }
 }

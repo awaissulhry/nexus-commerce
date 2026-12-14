@@ -13,7 +13,7 @@ import { ORDER_FLAG_SELECT, rowDisplay, type RowDisplay } from './row-display.js
 
 const SHIPMENT_INCLUDE = {
   warehouse: { select: { id: true, code: true, name: true } },
-  order: { select: { id: true, channelOrderId: true, customerName: true, marketplace: true, ...ORDER_FLAG_SELECT } },
+  order: { select: { id: true, channelOrderId: true, customerName: true, marketplace: true, shipByDate: true, ...ORDER_FLAG_SELECT } },
   pickBatch: { select: { id: true, code: true } },
   items: true,
 } satisfies Prisma.ShipmentInclude
@@ -115,6 +115,9 @@ function shipmentPickRow(s: PickShipment, ctx: LineContext) {
     held: s.heldAt != null,
     heldReason: s.heldAt != null ? (s.heldReason ?? null) : null,
     createdAt: s.createdAt,
+    // Outbound visual pass (O11, O15a) — the order's ship-by (the Ship by bar) and when the parcel was picked (Pack's wait).
+    shipByDate: s.order?.shipByDate ?? null,
+    pickedAt: s.pickedAt,
     carrierCode: s.carrierCode,
     weightGrams: s.weightGrams,
     itemCount: s.items.length,

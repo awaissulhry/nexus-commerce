@@ -212,3 +212,73 @@
   min-width: 0;
 }
 
+
+/* Visual pass (P1 §3.4, boards O15 / O17 .oc-hero / .oc-flash / .oc-last): the scan ring beside the last-scan card; the
+   ring flashes green on a good scan and red on a wrong one; on a phone the ring is 120 px. */
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-16) var(--nds-space-24);
+  align-items: center;
+  min-width: 0;
+}
+
+.flash {
+  display: inline-flex;
+  flex: none;
+  padding: var(--nds-space-6);
+  border-radius: var(--nds-radius-round);
+}
+
+.isGood {
+  box-shadow: 0 0 0 4px var(--nds-success-soft), 0 0 0 6px var(--nds-success);
+}
+
+.isBad {
+  box-shadow: 0 0 0 4px var(--nds-danger-soft), 0 0 0 6px var(--nds-danger);
+}
+
+.ring120 :global(.nds-countmeter[data-size='lg'] .nds-countmeter-ring) {
+  width: 120px;
+  height: 120px;
+}
+
+.last {
+  display: flex;
+  flex: 1;
+  gap: var(--nds-space-12);
+  align-items: center;
+  min-width: 220px;
+}
+
+.lastText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lastSku {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xl);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.lastTitle {
+  font-size: var(--nds-font-size-lg);
+  font-weight: 600;
+}
+
+.sound {
+  display: inline-flex;
+  gap: var(--nds-space-6);
+  align-items: center;
+}
+
+/* A phone line (board O17): title · variant, then its scan cells. */
+.phoneLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+}

@@ -116,7 +116,10 @@ export interface StageBarProps {
    * share chips of the phone's Due bar).
    */
   phone?: 'grid' | 'scroll'
-  /** 44 px chips on a phone without an `AreaFrame phoneTouch` host. */
+  /**
+   * @deprecated Not needed since 2026-12-14: on a phone every pressable share chip is 44 px tall (stage-bar.css). Kept so
+   * a caller that still passes it compiles; it only adds `is-touch`.
+   */
   touch?: boolean
   format?: (value: number) => string
   labels?: Partial<StageBarLabels>

@@ -100,9 +100,13 @@ test.describe('Pack station @outbound', () => {
 
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(`Pack › ${row.orderRef}`)
     for (const name of ['Pack slip', 'Problem', 'Pack home']) await expect(page.getByRole(name === 'Pack home' ? 'link' : 'button', { name })).toBeVisible()
-    await expect(page.locator('.ag-header-cell-text')).toHaveText(['Item', 'Ordered', 'Scanned', 'State'])
-    await expect(page.getByRole('grid').getByText('Not scanned')).toHaveCount(row.items.length)
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${units} units to scan`)
+    await expect(page.locator('.ag-header-cell-text')).toHaveText(['Item', 'Scanned'])
+    await expect(page.getByRole('grid').getByText(/^0 of \d+ scanned$/)).toHaveCount(row.items.length)
+    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${row.items.length} ${row.items.length === 1 ? 'line' : 'lines'} · ${units} ${units === 1 ? 'unit' : 'units'}`)
+    // Visual pass (P1 §3.4): the ring, the empty last-scan card, the Sound switch (on by default).
+    await expect(page.getByRole('meter', { name: 'Units scanned' })).toHaveAttribute('aria-valuetext', `0 of ${units} units scanned`)
+    await expect(page.getByText('Scan the first item: it shows here, big.')).toBeVisible()
+    await expect(page.getByRole('switch', { name: 'Scan sound' })).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByText('Nothing scanned yet.')).toBeVisible()
     await expect(scanBox(page)).toBeFocused()
     await expect(printButton(page)).toHaveText('Pack + print label · €5.92')
@@ -115,14 +119,15 @@ test.describe('Pack station @outbound', () => {
     // Type, then click Count (not Enter).
     await scanBox(page).fill(row.items[0].sku.toLowerCase())
     await page.getByRole('button', { name: 'Count', exact: true }).click()
-    await expect(page.getByRole('status').filter({ hasText: `Counted ${row.items[0].sku}` })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: `Counted ${row.items[0].sku}` })).toHaveCount(1)
+    await expect(page.getByText(`1 of ${row.items[0].quantity} of this item`)).toBeVisible()
     for (let i = 1; i < row.items[0].quantity; i++) await scan(page, row.items[0].sku)
     await scan(page, row.items[0].sku)
     await expect(page.getByRole('status').filter({ hasText: 'One too many' })).toContainText(`${row.items[0].sku}: only ${row.items[0].quantity} ordered, all counted. Not counted again.`)
     for (const it of row.items.slice(1)) for (let i = 0; i < it.quantity; i++) await scan(page, it.sku)
 
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText('Every unit is scanned')
-    await expect(page.getByRole('grid').getByText('Scanned', { exact: true })).toHaveCount(row.items.length + 1) // + the header
+    await expect(page.getByRole('meter', { name: 'Units scanned' })).toHaveAttribute('aria-valuetext', `${units} of ${units} units scanned`)
+    await expect(page.getByRole('grid').getByText(`${row.items[0].quantity} of ${row.items[0].quantity} scanned · 1 too many`)).toBeVisible()
     await expect(page.getByRole('list', { name: 'Scans' }).getByRole('listitem')).toHaveCount(Math.min(6, units + 2))
     await expect(page.getByRole('list', { name: 'Scans' }).getByRole('listitem').first()).toContainText(`${row.items[row.items.length - 1].sku} `)
     await expect(page.getByLabel('Weight')).not.toHaveValue('')
@@ -131,11 +136,16 @@ test.describe('Pack station @outbound', () => {
     await page.getByLabel('Weight').fill('')
     await expect(printButton(page)).toHaveAttribute('aria-description', 'Type the weight first')
     await page.getByLabel('Weight').fill('99999')
-    await expect(page.getByText(/× the products' weight \(\d+ g\)\. Check the box, or keep it if the packaging is heavy\./)).toBeVisible()
+    await expect(page.getByText('Too heavy: check the parcel')).toBeVisible()
 
+    await page.getByRole('switch', { name: 'Scan sound' }).click()
+    await expect(page.getByRole('switch', { name: 'Scan sound' })).toHaveAttribute('aria-checked', 'false')
     await page.getByRole('button', { name: 'Start the scans again' }).click()
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${units} units to scan`)
+    await expect(page.getByRole('meter', { name: 'Units scanned' })).toHaveAttribute('aria-valuetext', `0 of ${units} units scanned`)
     await expect(page.getByText('Nothing scanned yet.')).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('switch', { name: 'Scan sound' })).toHaveAttribute('aria-checked', 'false')
+    await page.getByRole('switch', { name: 'Scan sound' }).click()
   })
 
   test('Mark packed only packs for real; opened again later it says "Packed before" and keeps the stored weight', async ({ page }) => {
@@ -292,10 +302,11 @@ test.describe('Pack station @outbound', () => {
 
     const expected = Number(await page.getByLabel('Weight').inputValue())
     await page.getByLabel('Weight').fill(String(Math.round(expected * 1.7)))
-    await expect(page.getByText(`1.7× the products' weight (${expected} g). Check the box, or keep it if the packaging is heavy.`)).toBeVisible()
+    await expect(page.getByText('Too heavy: check the parcel')).toBeVisible()
+    await expect(page.getByText(`${(expected / 1000).toFixed(2)} kg expected · ±25 %`)).toBeVisible()
 
     await page.getByRole('radio', { name: 'Split' }).click()
-    await expect(page.locator('.ag-header-cell-text')).toHaveText(['Item', 'Ordered', 'Scanned', 'State', 'Move to new parcel'])
+    await expect(page.locator('.ag-header-cell-text')).toHaveText(['Item', 'Scanned', 'Move to new parcel'])
     await expect(page.getByText('Choose how many of each line move to a new parcel of the same order. The new parcel starts in Pick lists.')).toBeVisible()
     const move = page.getByRole('button', { name: /^Move \d+ units? to a new parcel$/ })
     await expect(move).toHaveAttribute('aria-description', 'Choose what moves to the new parcel')
@@ -308,7 +319,7 @@ test.describe('Pack station @outbound', () => {
     const after = await api<{ items: { sku: string; quantity: number }[] }>(page, origin, 'GET', `/api/fulfillment/shipments/${row.shipmentId}`)
     const before = row.items.reduce((n, i) => n + i.quantity, 0)
     expect(after.items.reduce((n, i) => n + i.quantity, 0)).toBe(before - 1)
-    await expect(page.locator('.nds-toolbar .cnt')).toHaveText(`${before - 1} ${before - 1 === 1 ? 'unit' : 'units'} to scan`)
+    await expect(page.getByRole('meter', { name: 'Units scanned' })).toHaveAttribute('aria-valuetext', `0 of ${before - 1} ${before - 1 === 1 ? 'unit' : 'units'} scanned`)
   })
 
   test('Problem: the problem shelf with a reason (real hold); the parcel then says it is on hold', async ({ page }) => {
@@ -386,7 +397,9 @@ test.describe('Pack station on a phone @outbound', () => {
     await expect(page.getByRole('textbox', { name: 'Scan items' })).toHaveCount(1)
     await expect(page.getByText(`${units} ${units === 1 ? 'unit' : 'units'} to scan`).first()).toBeVisible()
     await expect(page.getByRole('list', { name: 'Lines' }).getByRole('listitem')).toHaveCount(row.items.length)
-    await expect(page.getByRole('list', { name: 'Lines' })).toContainText(`0/${row.items[0].quantity}`)
+    await expect(page.getByRole('list', { name: 'Lines' })).toContainText(`0 of ${row.items[0].quantity} scanned`)
+    await expect(page.getByRole('meter', { name: 'Units scanned' })).toBeVisible()
+    await expect(page.getByRole('switch', { name: 'Scan sound' })).toBeVisible()
     await expect(page.getByLabel('Weight')).not.toHaveValue('')
     await expect(page.getByText('Label: Poste Italiane Crono · Amazon Buy Shipping · €5.92. Scan log on this screen only.')).toBeVisible()
     const main = page.getByRole('button', { name: 'Pack + print label · €5.92' })
@@ -398,7 +411,7 @@ test.describe('Pack station on a phone @outbound', () => {
 
     const box = page.getByRole('textbox', { name: 'Scan items' })
     for (const it of row.items) for (let i = 0; i < it.quantity; i++) { await box.fill(it.sku); await box.press('Enter') }
-    await expect(page.getByRole('list', { name: 'Lines' })).toContainText(`${row.items[0].quantity}/${row.items[0].quantity}`)
+    await expect(page.getByRole('list', { name: 'Lines' })).toContainText(`${row.items[0].quantity} of ${row.items[0].quantity} scanned`)
     await expect(main).not.toHaveAttribute('aria-disabled', 'true')
     await main.click()
     await expect(page.getByRole('region', { name: 'Packed, label printed' })).toBeVisible()
