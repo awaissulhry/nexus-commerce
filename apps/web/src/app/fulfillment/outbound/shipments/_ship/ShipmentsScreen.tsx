@@ -627,6 +627,8 @@ export default function ShipmentsScreen() {
     },
     { key: 'channel', label: 'Channel', kind: 'multiselect', options: CHANNELS, value: state.channel, onChange: (channel) => setState((q) => ({ ...q, channel })) },
     { key: 'created', label: 'Created', kind: 'dateRange', from: state.from, to: state.to, onChange: (from, to) => setState((q) => ({ ...q, from, to })) },
+    // W4: Analytics' "Open this day in Shipments" lands here with the shipped day set (Rome days).
+    { key: 'shipped', label: 'Shipped', kind: 'dateRange', from: state.shippedFrom, to: state.shippedTo, onChange: (shippedFrom, shippedTo) => setState((q) => ({ ...q, shippedFrom, shippedTo })) },
     // Visual pass (P1 §2, board V02): Label to buy lumps four statuses; the Stage chip picks among them (the strip's
     // "Packed, no label" node opens this tab with Stage = Packed).
     ...(state.tab === 'label_to_buy' ? [{

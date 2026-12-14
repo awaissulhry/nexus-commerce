@@ -16,7 +16,7 @@
  * Every read runs in the caller's business (row-level security).
  */
 
-import { URGENCIES, urgencyOf, urgencyShipByWhere, urgencyWindows, type Urgency } from './ship-by-urgency.js'
+import { URGENCIES, romeKeyStart, urgencyOf, urgencyShipByWhere, urgencyWindows, type Urgency } from './ship-by-urgency.js'
 import prisma from '../../db.js'
 import { voidUnconfirmedIds } from './void-unconfirmed.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
@@ -596,6 +596,12 @@ export function shipmentFiltersWhere(q: any): any[] {
   const to = q.dateTo ? new Date(String(q.dateTo)) : null
   if (from && !Number.isNaN(from.getTime())) and.push({ createdAt: { gte: from } })
   if (to && !Number.isNaN(to.getTime())) and.push({ createdAt: { lte: to } })
+  // W4 NEED — shipped on Rome days (`shippedFrom` / `shippedTo`, YYYY-MM-DD, both whole days): Analytics' "Open this day
+  // in Shipments". A key that is not a real date is ignored, as a bad created date is.
+  const shippedFrom = typeof q.shippedFrom === 'string' ? romeKeyStart(q.shippedFrom) : null
+  const shippedTo = typeof q.shippedTo === 'string' ? romeKeyStart(q.shippedTo, 1) : null
+  if (shippedFrom) and.push({ shippedAt: { gte: shippedFrom } })
+  if (shippedTo) and.push({ shippedAt: { lt: shippedTo } })
   const s = typeof q.search === 'string' ? q.search.trim() : ''
   if (s) {
     and.push({ OR: [

@@ -386,6 +386,15 @@ describe('Outbound v2 visual pass (B2) — the trend in Rome days; Σ trend = th
       await make('ontime', new Date(now.getTime() - HOUR), { purchaseDate: new Date(now.getTime() - 30 * HOUR), shipByDate: new Date(now.getTime() + HOUR) })
       await make('noshipby', new Date(now.getTime() - 2 * HOUR), { purchaseDate: new Date(now.getTime() - 80 * HOUR) },
         { costCents: 300, costSource: 'BUY_SHIPPING_QUOTE' })
+      // W4 — the window before days=7 (Rome days 7–13 back): noon 10 days back, one late with a cost, one on time; and one
+      // 20 days back, in neither window. A shipment in the bin there does not count either.
+      const before = new Date(romeDayStart(now, -10).getTime() + 12 * HOUR)
+      await make('prev-late', before, { purchaseDate: new Date(before.getTime() - 20 * HOUR), shipByDate: new Date(before.getTime() - HOUR) },
+        { costCents: 400, costSource: 'BUY_SHIPPING_QUOTE' })
+      await make('prev-ontime', before, { purchaseDate: new Date(before.getTime() - 30 * HOUR), shipByDate: new Date(before.getTime() + HOUR) })
+      await make('prev-bin', before, { purchaseDate: new Date(before.getTime() - 5 * HOUR) }, { costCents: 900, deletedAt: new Date() })
+      const older = new Date(romeDayStart(now, -20).getTime() + 12 * HOUR)
+      await make('older', older, { purchaseDate: new Date(older.getTime() - 2 * HOUR) }, { costCents: 100 })
     })
     app = Fastify()
     app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
@@ -427,5 +436,12 @@ describe('Outbound v2 visual pass (B2) — the trend in Rome days; Σ trend = th
       ['LT_12H', 1], ['H12_24', 0], ['H24_48', 1], ['H48_72', 0], ['GT_72H', 1],
     ])
     expect(body.timeToShipBuckets.reduce((s: number, b: { count: number }) => s + b.count, 0)).toBe(body.timeToShipHours.count)
+  })
+
+  it('W4 — previous: the window before, by the same rules (totals, late / on time, known cost, median); the bin and older rows out', async () => {
+    const body = JSON.parse((await app.inject({ method: 'GET', url: '/api/fulfillment/outbound/analytics?days=7' })).body)
+    expect(body.totals.shipped).toBe(3)
+    // Median of [20 h, 30 h] by the totals' percentile rule (the value at floor(n × 0.5)).
+    expect(body.previous).toEqual({ days: 7, shipped: 2, late: 1, onTime: 1, totalCostCents: 400, costCount: 1, medianTimeToShipHours: 30 })
   })
 })

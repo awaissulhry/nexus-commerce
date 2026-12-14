@@ -4,7 +4,7 @@
  *
  *   SHIP_TABS / tabDef          the six tabs, their API name (Trash is the API's `bin`) and their count key
  *   parseShipParams / serialize  the tab and the filters in the address (other keys, the order popup's, stay)
- *   shipApiQuery                 GET /fulfillment/shipments?tab=…&carrierCode&warehouseId&channel&dateFrom&dateTo&search&sort
+ *   shipApiQuery                 GET /fulfillment/shipments?tab=…&carrierCode&warehouseId&channel&dateFrom&dateTo&shippedFrom&shippedTo&search&sort
  *   tabColumns(tab)              which columns a tab shows and their heads (the board's showStatus / showMoney / showTrack)
  *   shipRowView(row, tab, …)     one row's words: order, carrier · tracking, status or problem, date, money, upload tag
  *   countLabel / footWords       "2 shipments" · "0 shown of 2" · "2 shipments in Label to buy"
@@ -95,14 +95,17 @@ export interface ShipParams {
   /** Created from / to, ISO days ('' = open). */
   from: string
   to: string
+  /** Shipped from / to, Rome days ('' = open): Analytics' "Open this day in Shipments" (W4). */
+  shippedFrom: string
+  shippedTo: string
   sort: ShipSort
   q: string
 }
 
-export const DEFAULT_PARAMS: ShipParams = { tab: 'label_to_buy', carrier: '', warehouse: '', channel: [], stage: [], reason: [], from: '', to: '', sort: 'newest', q: '' }
+export const DEFAULT_PARAMS: ShipParams = { tab: 'label_to_buy', carrier: '', warehouse: '', channel: [], stage: [], reason: [], from: '', to: '', shippedFrom: '', shippedTo: '', sort: 'newest', q: '' }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-const KEYS = ['tab', 'carrier', 'warehouse', 'channel', 'stage', 'reason', 'from', 'to', 'sort', 'q'] as const
+const KEYS = ['tab', 'carrier', 'warehouse', 'channel', 'stage', 'reason', 'from', 'to', 'shippedFrom', 'shippedTo', 'sort', 'q'] as const
 
 export function parseShipParams(search: string): ShipParams {
   const p = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
@@ -117,6 +120,8 @@ export function parseShipParams(search: string): ShipParams {
     reason: tab === 'exceptions' ? SHIP_REASONS.map((r) => r.id).filter((id) => (p.get('reason') ?? '').split(',').includes(id)) : [],
     from: day('from'),
     to: day('to'),
+    shippedFrom: day('shippedFrom'),
+    shippedTo: day('shippedTo'),
     sort: p.get('sort') === 'oldest' ? 'oldest' : 'newest',
     q: p.get('q')?.trim() ?? '',
   }
@@ -134,6 +139,8 @@ export function serializeShipParams(state: ShipParams, keep = ''): string {
   if (state.tab === 'exceptions' && state.reason.length) p.set('reason', state.reason.join(','))
   if (state.from) p.set('from', state.from)
   if (state.to) p.set('to', state.to)
+  if (state.shippedFrom) p.set('shippedFrom', state.shippedFrom)
+  if (state.shippedTo) p.set('shippedTo', state.shippedTo)
   if (state.sort === 'oldest') p.set('sort', 'oldest')
   if (state.q.trim()) p.set('q', state.q.trim())
   const s = p.toString()
@@ -146,7 +153,7 @@ export function sameParams(a: ShipParams, b: ShipParams): boolean {
 
 /** How many filters are on (the search counts; the tab and the sort do not). */
 export function filtersOn(state: ShipParams): number {
-  return [state.carrier, state.warehouse, state.channel.length ? 'x' : '', state.tab === 'label_to_buy' && state.stage.length ? 'x' : '', state.tab === 'exceptions' && state.reason.length ? 'x' : '', state.from, state.to, state.q.trim()].filter(Boolean).length
+  return [state.carrier, state.warehouse, state.channel.length ? 'x' : '', state.tab === 'label_to_buy' && state.stage.length ? 'x' : '', state.tab === 'exceptions' && state.reason.length ? 'x' : '', state.from, state.to, state.shippedFrom, state.shippedTo, state.q.trim()].filter(Boolean).length
 }
 
 /** Every filter off; the tab and the sort stay. */
@@ -168,6 +175,9 @@ export function shipApiQuery(state: ShipParams): string {
   if (state.tab === 'exceptions' && state.reason.length) p.set('reason', state.reason.map(reasonApi).join(','))
   if (state.from) p.set('dateFrom', state.from)
   if (state.to) p.set('dateTo', `${state.to}T23:59:59.999Z`)
+  // Rome days: the API takes each whole day.
+  if (state.shippedFrom) p.set('shippedFrom', state.shippedFrom)
+  if (state.shippedTo) p.set('shippedTo', state.shippedTo)
   if (state.q.trim()) p.set('search', state.q.trim())
   if (state.sort === 'oldest') p.set('sort', 'oldest')
   p.set('page', '1')

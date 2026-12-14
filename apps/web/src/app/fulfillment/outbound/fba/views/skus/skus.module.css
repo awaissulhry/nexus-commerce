@@ -60,12 +60,6 @@
   width: 100%;
 }
 
-.phoneTools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .rowLink {
   cursor: pointer;
 }
