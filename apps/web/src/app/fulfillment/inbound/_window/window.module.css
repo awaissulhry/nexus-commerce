@@ -1,0 +1,86 @@
+/* ISR v2 IN-5 — the shipment window (boards I12, I12b, I12P, I13, I19). Grid tokens for the role=table rows, as the
+   Outbound order window does; on a phone the rows become cards. */
+
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.title { display: block; white-space: normal; overflow-wrap: anywhere; }
+.inlineLink { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; color: var(--nds-text-link); }
+.lead { display: flex; flex-direction: column; gap: 16px; }
+.note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.para { margin: 0; font-size: var(--nds-font-size-sm-plus); }
+.muted { color: var(--nds-text-2); font-weight: 400; }
+.right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; justify-self: end; }
+.wide { width: 100%; }
+
+/* Units: the share bar + its tools */
+.unitsRow { display: flex; align-items: flex-start; gap: 16px; }
+.unitsTools { display: flex; align-items: center; gap: 8px; flex: none; }
+.unitsSummary { font-variant-numeric: tabular-nums; }
+.toDecide { color: var(--nds-danger-text); font-weight: 600; }
+
+/* role=table rows on the grid tokens */
+.scroll { overflow-x: auto; min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
+.table { min-width: 0; }
+.linesTable { min-width: 1040px; }
+.receiptsTable { min-width: 1060px; }
+.tr {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  min-height: 49px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--nds-grid-row-rule);
+  font-size: var(--nds-grid-cell-size);
+}
+.tr:last-child { border-bottom: 0; }
+.th {
+  min-height: 36px;
+  background: var(--nds-grid-header-bg);
+  color: var(--nds-grid-header-fg);
+  font-size: var(--nds-grid-header-size);
+  font-weight: var(--nds-grid-header-weight);
+}
+/* I12: Product · Expected · Received · Good · Held · Failed · Scrapped · Lot · expiry · Unit cost · Next */
+.lineRow { grid-template-columns: minmax(180px, 2.2fr) 64px 120px 44px 44px 48px 60px 120px 150px 96px; }
+/* I12b: Product · Expected · Unit cost · Rate */
+.transitRow { grid-template-columns: minmax(0, 2fr) 72px 140px 96px; }
+/* I13: When · Who · Product · Qty · QC · Lot · Bin · Stock movement · Note */
+.receiptRow { grid-template-columns: 104px 104px minmax(180px, 2fr) 44px 64px 84px 64px 112px minmax(120px, 1.2fr); }
+.lastRow { background: var(--nds-grid-selected-bg); }
+.lotRow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) 56px; }
+.receiveRow { grid-template-columns: minmax(0, 2fr) 96px 112px; }
+.noteCell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); }
+.cost { display: block; }
+.done { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-text-2); }
+.lotLink { font-family: var(--nds-font-mono); }
+.extLink { display: inline-flex; align-items: center; gap: 3px; font-family: var(--nds-font-mono); color: var(--nds-text-link); font-weight: 600; }
+
+/* I12b: lines beside carrier and tracking */
+.twoCol { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+
+/* Phone cards (I12P) */
+.cards { display: flex; flex-direction: column; gap: 12px; }
+.lineCard {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.cardsInCard { display: flex; flex-direction: column; }
+.lineCardFlat { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--nds-border-subtle); }
+.lineCardFlat:last-child { border-bottom: 0; }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cardQty { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+
+/* Receive dialog */
+.qcChoice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.label { font-size: var(--nds-font-size-sm); font-weight: 600; }
+.qtyInput { max-width: 96px; margin-inline-start: auto; }
+
+/* Footer: "Updated 10:41 · live" */
+.liveNote { display: inline-flex; align-items: center; gap: 6px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.dotLive, .dotOff { inline-size: 8px; block-size: 8px; border-radius: var(--nds-radius-full); background: var(--nds-success); }
+.dotOff { background: var(--nds-text-3); }
+
+@media (max-width: 760px) {
+  .unitsRow { flex-direction: column; align-items: stretch; }
+}
