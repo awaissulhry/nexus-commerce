@@ -172,6 +172,7 @@ import { BucketSplitExample } from './isr/BucketSplitExample'
 import { EquationStripExample } from './isr/EquationStripExample'
 import { DayBarsIsrExample } from './isr/DayBarsIsrExample'
 import { IsrBannerWindowExample } from './isr/IsrBannerWindowExample'
+import { IsrToolbarToneExample } from './isr/IsrToolbarToneExample'
 import { PhotoCaptureExample } from './photo/PhotoCaptureExample'
 
 const ramps: Array<[string, Record<string, string>]> = [
@@ -1621,6 +1622,7 @@ export function TokenCatalog() {
       <Section title="Equation strip" desc="The why-this-number line: terms with operators and an emphasised result, one sentence for a screen reader, an unknown value as a dash (ISR v2; packages/ui/src/components/EquationStrip)."><EquationStripExample /></Section>
       <Section title="Day bars · today marker and signed" desc="DayBars for ISR v2: marker draws a dashed Today line before the first forecast day, its words on the line, the forecast days as a light outline (board R05, S15); signed draws a zero baseline with weeks below zero hanging down in the danger tone, one scale for both sides (board R12). One Tab stop, ← → walk across the marker; each day is named in its own words (packages/ui/src/charts/day-bars)."><DayBarsIsrExample /></Section>
       <Section title="Offline banner on a phone and the window's list label" desc="OfflineBanner with the sentence under the title and the waiting count on its own line, and back online the refusal with the server's sentence and its button (board I48); DetailModal's counter names the list it walks: 'Receiving · 1 of 3' (board I12; packages/ui/src/floor/OfflineBanner, patterns/DetailModal)."><IsrBannerWindowExample /></Section>
+      <Section title="More filters fold, compact search and row tones" desc="FilterBar chips with the less used filters behind one More filters chip (a dialog; held with a lock), the board's compact search slot, NexusGrid rowTone (a family header row, a muted row on a draft) and SummaryTable row tones (a totals row, a row kept apart) (ISR v2 I01–I04, R01, S03; patterns/FilterBar, grid/NexusGrid, components/SummaryTable)."><IsrToolbarToneExample /></Section>
       <Section title="Photo capture" desc="A photo from the camera or a file with arrows and circles drawn on it: the outline guide and the faces hint, a blocked or missing camera said in words with Use a file, drag or tap to mark, a keyboard crosshair (arrows, Enter, Escape), Undo / Clear held with their reason, each mark numbered and listed in words; Use photo returns the photo, its marks and a marked copy — nothing is uploaded (gap D21; packages/ui/src/components/PhotoCapture)."><PhotoCaptureExample /></Section>
 
       <Section title="Radius">
