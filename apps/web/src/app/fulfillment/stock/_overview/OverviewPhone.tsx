@@ -41,11 +41,13 @@ export interface OverviewPhoneProps {
   selected: readonly string[]
   onSelect: (ids: string[]) => void
   actions: ReactNode
+  /** FBA v3 X05 (lane F): the card's status word (default the stock status). */
+  statusOf?: (row: OverviewRow) => ReactNode
 }
 
-export function OverviewPhone({ rows, ctx, productHref, count, search, tools, state, selected, onSelect, actions }: OverviewPhoneProps) {
+export function OverviewPhone({ rows, ctx, productHref, count, search, tools, state, selected, onSelect, actions, statusOf }: OverviewPhoneProps) {
   const fields = useMemo(() => ({
-    status: { role: 'aside' as const, draw: (r: OverviewRow) => <Tag tone={STATUS_TONE[r.status]}>{STATUS_WORDS[r.status]}</Tag> },
+    status: { role: 'aside' as const, draw: (r: OverviewRow) => statusOf ? statusOf(r) : <Tag tone={STATUS_TONE[r.status]}>{STATUS_WORDS[r.status]}</Tag> },
     where: {
       role: 'subtitle' as const,
       draw: (r: OverviewRow) => <span className="nds-cell-sub">{r.sku} · {rowWhere(r)}{r.kind === 'parent' ? ` · ${r.sizes} sizes` : ''}</span>,
@@ -78,7 +80,7 @@ export function OverviewPhone({ rows, ctx, productHref, count, search, tools, st
       hideWhileSelecting: true,
       draw: (r: OverviewRow) => (r.kind === 'parent' ? <span className={s.cardNote}>Open the sizes to count</span> : null),
     },
-  }), [ctx])
+  }), [ctx, statusOf])
   return (
     <GridCardList<OverviewRow>
       touch
