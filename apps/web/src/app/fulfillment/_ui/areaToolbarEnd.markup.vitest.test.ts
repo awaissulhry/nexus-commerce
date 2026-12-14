@@ -26,8 +26,8 @@ describe('AreaToolbarEnd', () => {
     expect(words).not.toMatch(/Compact|Density/)
   })
 
-  it('no saved view applied: "Views: Standard"', () => {
-    expect(text(render(null))).toContain('Views: Standard')
+  it('no saved view applied: "Views: Default view" (the ISR boards)', () => {
+    expect(text(render(null))).toContain('Views: Default view')
   })
 
   it('Export CSV held with its reason, never disabled', () => {

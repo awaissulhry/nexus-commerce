@@ -20,7 +20,7 @@ import { PREFERENCES_DEFAULTS, PreferencesModal, type PreferencesColumnSpec } fr
 import { Button } from '@/design-system/primitives'
 
 /** What the trigger names when no saved view is applied. */
-const NO_VIEW = 'Standard'
+const NO_VIEW = 'Default view'
 
 export interface AreaToolbarEndProps<TPage> {
   /** The page's `useGridState` (its views). */
