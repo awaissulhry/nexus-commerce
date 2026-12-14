@@ -6,7 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import {
-  actionLabel, actionTone, activityFeed, addNoteHeld, AUDIT_CAP, CLOCK_SLACK_MS, NOTE_EMPTY, NOTE_RELOAD, NOTE_SAVING, NOTE_WORKING,
+  actionLabel, actionTone, activityDays, activityFeed, addNoteHeld, AUDIT_CAP, CLOCK_SLACK_MS, NOTE_EMPTY, NOTE_RELOAD, NOTE_SAVING, NOTE_WORKING,
   noteAuthor, noteBoxLocked, noteIntent, noteRows, savedSince, statusWord, whoWords, type AuditRow,
 } from './activityModel'
 import { ActivityTab } from './ActivityTab'
@@ -74,7 +74,7 @@ describe('activityFeed', () => {
       orderActivity: [row({ id: 'o1', entityId: 'ord', action: 'ship-to-edit', userId: 'u2', createdAt: at(10, 11) })],
     }, NOW)
     expect(f.rows.map((r) => r.key)).toEqual(['o1', 'a1', 'a2', 'a0'])
-    expect(f.rows[0]).toEqual({ key: 'o1', label: 'Ship-to address edited', tone: 'neutral', byline: 'Today 11:00 · A teammate', detail: null })
+    expect(f.rows[0]).toMatchObject({ key: 'o1', label: 'Ship-to address edited', tone: 'neutral', byline: 'Today 11:00 · A teammate', detail: null })
     expect(f.rows[1]).toMatchObject({ label: 'Label bought · parcel 1', tone: 'success', byline: 'Today 10:12 · A teammate', detail: 'Packed → Label printed' })
     expect(f.rows[2]).toMatchObject({ label: 'Put on hold · parcel 2', tone: 'warning', byline: 'Yesterday 08:00 · Nexus', detail: 'Packed → On hold' })
     expect(f.rows[3]).toMatchObject({ label: 'Cancelled · a cancelled parcel', detail: 'Packed → Cancelled' })
@@ -172,16 +172,39 @@ describe('notes', () => {
 })
 
 describe('ActivityTab markup', () => {
-  it('the board\'s cards: activity, notes (reading), the field, Add note held, Whole-order feed coming later', () => {
+  it('the board\'s cards: What happened by day, notes (reading), the field, Add note held; no "Whole-order feed" card', () => {
     const html = renderToStaticMarkup(createElement(ActivityTab, { order: { id: 'o1', shipments: [] }, channel: 'eBay', run: async () => undefined, busy: false }))
     const text = html.replace(/<[^>]*>/g, ' ')
-    expect(text).toContain('Shipment activity')
+    expect(text).toContain('What happened')
+    expect(text).toContain('Newest first, by day')
     expect(text).toContain('No parcel yet, so nothing has happened here.')
     expect(text).toContain('Reading the notes…')
     expect(html).toMatch(/<label[^>]*for="ac-new"[^>]*>[^<]*Add a note/)
     expect(html).toContain('placeholder="Only your team sees notes"')
     expect(html).toMatch(/aria-description="Type a note first"[^>]*>[\s\S]*?Add note/)
-    expect(text).toContain('Whole-order feed')
-    expect(text).toContain('Coming later')
+    expect(text).not.toContain('Whole-order feed')
+  })
+})
+
+describe('activityDays (Layout B, board O09Activity)', () => {
+  const row = (key: string, at: Date, label = 'Label bought · parcel 1', who = 'You') =>
+    ({ key, label, tone: 'neutral' as const, byline: '', detail: null, at: at.toISOString(), who })
+  it('groups by day, newest first: Today, Yesterday, then the date; the time and who on each row', () => {
+    const days = activityDays([
+      row('a', new Date(2026, 11, 10, 14, 5)),
+      row('b', new Date(2026, 11, 9, 9, 12), 'Packed · parcel 1'),
+      row('c', new Date(2026, 11, 7, 18, 0), 'Shipment created'),
+    ], NOW)
+    expect(days.map((d) => d.day)).toEqual(['Today', 'Yesterday', 'Mon 7 Dec'])
+    expect(days[0].rows[0].time).toBe('14:05 · You')
+  })
+  it('folds the same step by the same person, one after the other, into "Repeated n times"', () => {
+    const days = activityDays([
+      row('a', new Date(2026, 11, 10, 14, 5), 'Tracking upload failed · parcel 1', 'Nexus'),
+      row('b', new Date(2026, 11, 10, 13, 5), 'Tracking upload failed · parcel 1', 'Nexus'),
+      row('c', new Date(2026, 11, 10, 12, 5), 'Tracking upload failed · parcel 1', 'Nexus'),
+      row('d', new Date(2026, 11, 10, 11, 5), 'Label bought · parcel 1', 'Nexus'),
+    ], NOW)
+    expect(days[0].rows.map((r) => [r.key, r.repeated])).toEqual([['a', 3], ['d', 1]])
   })
 })

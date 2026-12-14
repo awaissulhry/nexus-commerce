@@ -83,6 +83,10 @@ export interface CustomsLineView {
 }
 
 export interface CustomsView {
+  /** Inside the EU: no form; the tab says so and draws no lines (Layout B, board O09Customs domestic). */
+  inside: boolean
+  /** "IT to DE". */
+  route: string
   banner: CustomsBanner | null
   sub: string
   printHeld: string | null
@@ -138,6 +142,8 @@ export function customsView(pre: CustomsPreflight, ctx: { items: readonly Custom
   })
 
   return {
+    inside: !!pre.isIntraEU,
+    route,
     banner,
     sub,
     printHeld: pre.isIntraEU ? PRINT_HELD_EU : blocked ? PRINT_HELD_BLOCKED : null,
@@ -152,6 +158,8 @@ export interface WeightView {
   expected: string
   declared: string
   diff: string
+  /** The one line under the lines (board O09Customs): "From product weights 1.9 kg · weighed at pack 2.0 kg · 5 %, within 10 %". */
+  line: string
 }
 
 /** "1.95 kg", "2.0 kg": one decimal at least, two at most — the Parcels tab's form, so two weights side by side read alike. */
@@ -176,5 +184,10 @@ export function weightWords(w: WeightCheck): WeightView {
     expected: w.expectedGrams != null && !noExpected ? kgWords(w.expectedGrams) : 'Not known',
     declared: w.declaredGrams != null ? kgWords(w.declaredGrams) : 'Not weighed yet',
     diff: w.variancePct != null ? `${w.variancePct.toLocaleString('en-GB', { maximumFractionDigits: 1 })} %` : '—',
+    line: [
+      `From product weights ${w.expectedGrams != null && !noExpected ? kgWords(w.expectedGrams) : 'not known'}`,
+      `weighed at pack ${w.declaredGrams != null ? kgWords(w.declaredGrams) : 'not yet'}`,
+      ...(w.variancePct != null ? [`${w.variancePct.toLocaleString('en-GB', { maximumFractionDigits: 1 })} % apart, up to 10 % is fine`] : []),
+    ].join(' · '),
   }
 }

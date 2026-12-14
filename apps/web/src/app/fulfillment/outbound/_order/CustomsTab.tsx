@@ -1,23 +1,20 @@
 'use client'
 
 /**
- * Outbound v2 (U3, ov2/order-customs-activity) — the order popup's Customs tab, board O09Customs.
+ * Outbound v2 — the order window's Customs tab (visual pass §9, board O09Customs).
  *
- *   per parcel (not cancelled)   banner: "No customs form needed" (inside the EU) · "n lines have no HS code" + Opens
- *                                Product in Nexus · none
- *                                Customs lines: Print customs form (the CN22 / CN23 page in a new tab; held with its
- *                                reason inside the EU or while an HS code is missing), Product · Qty · Unit value · Total
- *                                value · HS code · Origin, Declared value
- *                                Weight check: From product weights · Weighed at pack · Difference
+ *   inside the EU                "No customs form · IT to DE stays inside the EU" (no lines)
+ *   outside the EU, per parcel   Customs lines: Print customs form (the CN22 / CN23 page in a new tab; held with its reason
+ *                                while an HS code is missing — the hero above says which and links the product),
+ *                                Product · Qty · Value · HS code · Origin, Declared value, and the weight line
  *   no parcel                    "No parcel yet: customs are read per parcel. Create a shipment in Parcels."
  * Reads GET /fulfillment/shipments/:id/customs-preflight per parcel (again when the parcel's weight or status changes).
  * Words: customsModel.ts.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Printer, RotateCw } from 'lucide-react'
-import Link from '@/lib/workspaces/Link'
+import { FileCheck2, Printer, RotateCw } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { Banner, Card, KeyValue, Thumbnail } from '@/design-system/components'
+import { Banner, Card, EmptyState, Thumbnail } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { liveParcels } from './orderModalModel'
@@ -83,16 +80,15 @@ export function CustomsTab({ order }: CustomsTabProps) {
         }
         const v = customsView(r.pre, { items: order.items, n: i + 1, of: parcels.length })
         const form = api(`${ship(p.id)}/customs-declaration.html`)
+        if (v.inside) {
+          return (
+            <Card key={p.id} header={parcels.length > 1 ? `Parcel ${i + 1} of ${parcels.length}` : undefined} headingLevel={3}>
+              <EmptyState icon={<FileCheck2 size={20} aria-hidden />} title="No customs form" description={`${v.route} stays inside the EU.`} />
+            </Card>
+          )
+        }
         return (
           <div key={p.id} className={styles.stack}>
-            {v.banner && (
-              <Banner tone={v.banner.tone} title={v.banner.title}
-                action={v.banner.productHref ? (
-                  <Button size="sm" asChild><Link href={v.banner.productHref} title={`Opens Product in Nexus: ${v.banner.productHref}`}>Opens Product in Nexus</Link></Button>
-                ) : undefined}>
-                {v.banner.desc}
-              </Banner>
-            )}
 
             <Card header="Customs lines" description={v.sub} headingLevel={3} padded={false}
               headerAction={v.printHeld
@@ -105,8 +101,7 @@ export function CustomsTab({ order }: CustomsTabProps) {
                   <div role="row" className={`${styles.cu} ${styles.cuHead}`}>
                     <span role="columnheader">Product</span>
                     <span role="columnheader" className={styles.right}>Qty</span>
-                    <span role="columnheader" className={styles.right}>Unit value</span>
-                    <span role="columnheader" className={styles.right}>Total value</span>
+                    <span role="columnheader" className={styles.right}>Value</span>
                     <span role="columnheader">HS code</span>
                     <span role="columnheader">Origin</span>
                   </div>
@@ -122,30 +117,23 @@ export function CustomsTab({ order }: CustomsTabProps) {
                         </span>
                       </span>
                       <span role="cell" className={styles.right} data-label="Qty">{l.qty}</span>
-                      <span role="cell" className={styles.right} data-label="Unit value">{l.unit}</span>
-                      <span role="cell" className={styles.right} data-label="Total value">{l.total}</span>
+                      <span role="cell" className={styles.right} data-label="Value" title={`${l.qty} × ${l.unit}`}>{l.total}</span>
                       <span role="cell" data-label="HS code"><Tag tone={l.hs.tone}>{l.hs.word}</Tag></span>
                       <span role="cell" data-label="Origin"><Tag tone={l.origin.tone}>{l.origin.word}</Tag></span>
                     </div>
                   ))}
                   <div role="row" className={`${styles.cu} ${styles.cuTotal}`}>
                     <span role="cell" className="nds-cell-strong">Declared value</span>
-                    <span role="cell" /><span role="cell" />
+                    <span role="cell" />
                     <span role="cell" className={`${styles.right} nds-cell-strong`} data-total>{v.value}</span>
                     <span role="cell" /><span role="cell" />
                   </div>
                 </div>
               </div>
               </GridDensityProvider>
+              <p className={styles.blockLine + ' ' + styles.cuWeight}><Tag tone={v.weight.tag.tone}>{v.weight.tag.word}</Tag><span className={styles.note}>{v.weight.line}</span></p>
             </Card>
 
-            <Card header="Weight check" headingLevel={3} headerAction={<Tag tone={v.weight.tag.tone}>{v.weight.tag.word}</Tag>}>
-              <KeyValue labelCase="sentence" columns={3} phoneColumns={2} items={[
-                { label: 'From product weights', value: v.weight.expected },
-                { label: 'Weighed at pack', value: v.weight.declared },
-                { label: 'Difference', value: v.weight.diff, hint: 'Up to 10 % is fine' },
-              ]} />
-            </Card>
           </div>
         )
       })}

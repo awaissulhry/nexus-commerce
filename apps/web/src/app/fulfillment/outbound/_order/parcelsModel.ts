@@ -85,9 +85,8 @@ export interface NumberedParcel { p: ParcelShipment; n: number }
 
 /** The live parcels numbered in the order they were made; the ones that wait for a label or tracking come first. */
 export function parcelList(o: OutboundOrder): NumberedParcel[] {
-  const live = (liveParcels(o) as ParcelShipment[]).map((p, i) => ({ p, n: i + 1 }))
-  const todo = (x: NumberedParcel) => needsLabel(x.p) || needsTracking(x.p)
-  return [...live.filter(todo), ...live.filter((x) => !todo(x))]
+  // Layout B (visual pass §9): the cards in parcel order, as the boards draw them; the hero says which one needs work.
+  return (liveParcels(o) as ParcelShipment[]).map((p, i) => ({ p, n: i + 1 }))
 }
 
 /** The rate the parcel's service already names (same source, same code, else same name), else 0 = the cheapest. */

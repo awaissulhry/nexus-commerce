@@ -2,15 +2,13 @@
  * Outbound v2 (U3, ov2/order-modal-frame) — the order popup's rules, pure (boards O07–O10): the header words and tags,
  * the order's state and its ONE primary, the More menu, the tabs and their counts. Node tests import it.
  *
- *   orderSubtitle(o)          "Giulia Ferri · Amazon IT · 2 units · €228.90"
  *   shipByTag(o, now)         Overdue · Due today · Due tomorrow · This week · "Ship by Fri 12 Dec" (none once shipped)
  *   orderState(o)             On hold · No shipment yet · Label to buy · Tracking to enter · Ready to hand over · Shipped ·
  *                             Delivered · Cancelled, with the footer's primary (board O07 `pri`)
  *   orderMenu(o)              the More menu: Hold · Release · Mark delivered · Cancel (held once a parcel shipped)
  *   orderTabs(o)              Overview · Parcels (n) · Customs · Activity (n); no counts while reading (O10a)
  */
-import { channelWords, type FulfilmentInput } from '../_lib/outboundWords'
-import { moneyWords } from '../_lib/money'
+import type { FulfilmentInput } from '../_lib/outboundWords'
 import { dayWords } from '../_lib/whenWords'
 import { statusTone } from '../_ui/statusTone'
 
@@ -62,15 +60,6 @@ export const shippable = (p: OrderShipment) =>
   p.status === 'LABEL_PRINTED' || (isManual(p) && !!p.trackingNumber && PRE_LABEL.includes(p.status))
 export const gone = (p: OrderShipment) => GONE.includes(p.status)
 
-export function unitCount(o: Pick<OutboundOrder, 'items'>): number {
-  return o.items.reduce((n, it) => n + (it.quantity || 0), 0)
-}
-
-export function orderSubtitle(o: OutboundOrder): string {
-  const units = unitCount(o)
-  return [o.customerName || 'No buyer name', channelWords(o.channel, o.marketplace), `${units} ${units === 1 ? 'unit' : 'units'}`,
-    moneyWords(o.totalPrice, o.currencyCode)].join(' · ')
-}
 
 const DAY = 86_400_000
 const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
@@ -117,17 +106,6 @@ export function orderState(o: OutboundOrder): OrderState {
   return { word: 'In progress', tone: statusTone('In progress'), primary: null }
 }
 
-/** The footer button's words; `buy` shows the chosen rate's price ("Buy label · €5.90 (parcel 2)", board O07 `pri`). */
-export function primaryWords(p: Primary, price?: { value: number; currency: string | null } | null): string {
-  switch (p.kind) {
-    case 'release': return 'Release the order'
-    case 'create': return 'Create shipment'
-    case 'buy': return `Buy label${price ? ` · ${moneyWords(price.value, price.currency)}` : ''}${p.of > 1 ? ` (parcel ${p.n})` : ''}`
-    case 'tracking': return 'Enter tracking'
-    case 'ship': return p.ids.length > 1 ? `Mark ${p.ids.length} parcels shipped` : 'Mark shipped'
-    case 'deliver': return 'Mark delivered'
-  }
-}
 
 export interface OrderMenu {
   canHold: boolean

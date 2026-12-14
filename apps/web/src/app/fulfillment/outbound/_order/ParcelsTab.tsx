@@ -19,12 +19,13 @@
  * again); the two confirms (void, split) keep themselves open when the answer does not say what happened.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Package, Printer, Scissors, Truck } from 'lucide-react'
+import { Package, Printer, Scissors } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { Banner, Card, EmptyState, Field, KeyValue, Modal, Thumbnail, Timeline, type TimelineStep } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, Select, Tag } from '@/design-system/primitives'
 import { MoneyButton } from '../_ui/MoneyButton'
+import { heroOf, parcelBlock, type WindowOrder } from './windowModel'
 import { needsLabel, type OutboundOrder } from './orderModalModel'
 import { moneyWords } from '../_lib/money'
 import {
@@ -321,16 +322,19 @@ export interface ParcelsTabProps {
   busy: boolean
   onCreate: () => void
   createHeld: string | null
+  /** The same read with the window's facts: each card's block line (windowModel `parcelBlock`). */
+  window?: WindowOrder
 }
 
-export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHeld }: ParcelsTabProps) {
+export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHeld, window: w }: ParcelsTabProps) {
   const list = useMemo(() => parcelList(order), [order])
   const firstLabel = list.find((x) => needsLabel(x.p) && x.p.status !== 'ON_HOLD')?.p.id ?? null
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [confirmNote, setConfirmNote] = useState<RefusalBanner | null>(null)
   const [sending, setSending] = useState(false)
-  const labelsToBuy = list.filter((x) => needsLabel(x.p) && x.p.status !== 'ON_HOLD').length
+  const now = Date.now()
+  const hero = w ? heroOf(w, { now, channel }) : null
 
   const closeConfirm = () => { setConfirm(null); setConfirmNote(null) }
   // A confirm's write: done or refused → close and say so on the popup. Not sure → stay open, say so here, read the
@@ -385,16 +389,20 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
         const isOpen = v.canRate && (open[p.id] ?? p.id === firstLabel)
         return (
           <Card key={p.id} aria-label={v.title} header={v.title} description={v.sub} headingLevel={3}
-            headerAction={<span className={styles.row}><Tag tone={v.status.tone}>{v.status.word}</Tag><Tag tone={v.upload.tone}>{v.upload.word}</Tag></span>}>
+            headerAction={<Tag tone={v.status.tone}>{v.status.word}</Tag>}>
             <div className={`${styles.pbody}${isOpen ? ` ${styles.two}` : ''}`}>
               <div className={styles.grow}>
+                {(() => {
+                  const b = w ? parcelBlock(w, p.id, hero, now, channel) : null
+                  return b ? <p className={styles.blockLine}><Tag tone={b.tone}>{b.tag}</Tag><span>{b.words}</span></p> : null
+                })()}
                 <KeyValue labelCase="sentence" columns={isOpen ? 2 : 3} phoneColumns={2} items={[
                   { label: 'Carrier · service', value: v.carrier, hint: v.carrierHint },
                   { label: 'Tracking', value: <span className={styles.mono}>{v.tracking}</span>, hint: v.trackingHint },
                   { label: 'Label cost', value: <span className={styles.mono}>{v.cost}</span>, hint: v.costHint },
                   { label: 'Weight · size', value: v.weight, hint: v.size },
-                  { label: 'Warehouse', value: v.warehouse, hint: v.people },
-                  { label: `Upload to ${channel}`, value: v.upload.word, hint: v.upload.hint },
+                  { label: `Tracking to ${channel}`, value: <Tag tone={v.upload.tone}>{v.upload.word}</Tag>, hint: v.upload.hint },
+                  { label: 'Picked and packed', value: v.people ?? '—', hint: v.warehouse },
                 ]} />
                 <div className={styles.lines}>
                   {v.lines.map((l) => (
@@ -412,11 +420,6 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
                 {v.canRate && (
                   <div className={`${styles.row} ${styles.actions}`}>
                     <Button size="sm" aria-expanded={isOpen} onClick={() => setOpen((o) => ({ ...o, [p.id]: !isOpen }))}>{isOpen ? 'Hide rates' : 'Compare rates'}</Button>
-                    {labelsToBuy > 1 && (
-                      <MoneyButton size="sm" variant="secondary" verb="Buy label" amount={v.buyPrice != null ? { value: v.buyPrice, currency: v.buyCurrency } : null}
-                        heldReason={read?.state === 'failed' ? `No rate: ${read.why}` : read?.state === 'read' && !read.rates.length ? 'No rate for this parcel: check the carriers' : ctl.heldFor(p.id) ?? (busy ? 'Working…' : null)}
-                        onClick={() => ctl.buy(p, v.n)} />
-                    )}
                     {v.canSplit && <SplitButton v={v} held={ctl.heldFor(p.id)} onSplit={() => setConfirm({ kind: 'split', id: p.id, ticked: new Set() })} />}
                   </div>
                 )}
@@ -441,12 +444,6 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
                         : <Button size="sm" heldReason={v.printHeld}><Printer size={14} aria-hidden /> Print label</Button>}
                       {v.canVoid && <Button size="sm" variant="danger-outline" heldReason={voidUnconfirmed(p) ? VOID_UNCONFIRMED_WORDS : ctl.heldFor(p.id)} onClick={() => setConfirm({ kind: 'void', id: p.id })}>Void label…</Button>}
                       {v.voidInSellerCentral && <Button size="sm" heldReason="Bought before Nexus kept Amazon's shipment id: void it in Seller Central, Manage Orders">Void in Seller Central</Button>}
-                      <Button size="sm" heldReason={busy ? 'Working…' : voidUnconfirmed(p) ? VOID_UNCONFIRMED_WORDS : null} onClick={() => void run(async () => {
-                        const r = await send('POST', `${ship(p.id)}/mark-shipped`)
-                        if (r.ok) return { tone: 'success', title: 'Parcel marked shipped', desc: `Nexus sends the tracking to ${channel} in the next few minutes. Follow it in Tracking to channels.` }
-                        if (unknownOutcome(r.status, r.body)) return { tone: 'warning', title: 'Not sure if the parcel was marked shipped', desc: 'Reload the order before pressing again.', reload: true }
-                        return refusalBanner(r.status ?? 0, r.body, { channel })
-                      })}><Truck size={14} aria-hidden /> Mark shipped</Button>
                     </div>
                     <p className={`${styles.note} ${styles.noteGap}`}>{v.voidRule}</p>
                   </>
@@ -459,7 +456,7 @@ export function ParcelsTab({ order, channel, ctl, run, busy, onCreate, createHel
                   </>
                 )}
 
-                {v.held && <p className={`${styles.note} ${styles.actions}`}>On hold: {v.held}. Release the order to buy a label.</p>}
+                {v.held && !w && <p className={`${styles.note} ${styles.actions}`}>On hold: {v.held}. Release the order to buy a label.</p>}
               </div>
 
               {isOpen && <Rates p={p} v={v} read={read} ctl={ctl} order={order} amazon={order.channel === 'AMAZON'} />}

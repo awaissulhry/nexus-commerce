@@ -4,15 +4,14 @@
  *   itemsCard(o)      "2 lines · 2 units", each line (photo, title, SKU, variant, tags, line total, "1 × €189.00", VAT),
  *                     Items · Order total (+ shipping hint) · Tax
  *   stockFacts(o)     Stock (from the parcels: picked / not picked yet), Invoice (+ fiscal line), Returns
- *   lifeSteps(o)      Where it is: Ordered · Shipment created · Picked and packed · Label or tracking · Shipped · Delivered
  *   shippingFacts(o)  Ship by (+ source), Deliver by, Ordered, Ships from, Flags, Order tags, Buyer note
  */
 import { moneyWords } from '../_lib/money'
 import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
-import { gone, liveParcels, needsLabel, needsTracking, type OutboundOrder, type Tone } from './orderModalModel'
+import { gone, liveParcels, type OutboundOrder, type Tone } from './orderModalModel'
 import type { OrderLineItem, ParcelShipment } from './parcelsModel'
 import { crossLinkHref } from '../_lib/outboundLinks'
-import { dayWords, NO_TIME, whenInSentence, whenWords } from '../_lib/whenWords'
+import { dayWords, whenWords } from '../_lib/whenWords'
 
 export interface OverviewOrder extends OutboundOrder {
   items: ReadonlyArray<OrderLineItem & { price: number; productId?: string | null; itVatRatePct?: number | string | null }>
@@ -98,40 +97,6 @@ export function stockFacts(o: OverviewOrder) {
   }
 }
 
-/**
- * Where it is: the board's steps. A step that happened shows its time in the popup's one form (`when`, "Mon 7 Dec 21:14",
- * beside the label as the board draws it), never "2 days ago"; `at: null` = not yet; no `at` and no `when` = no time stored.
- */
-export function lifeSteps(o: OverviewOrder, stateWord: string, now: number = Date.now()) {
-  const parcels = liveParcels(o) as ParcelShipment[]
-  const n = (p: ParcelShipment) => parcels.indexOf(p) + 1
-  const label = parcels.find(needsLabel)
-  const track = parcels.find(needsTracking)
-  const packed = parcels.length > 0 && parcels.every((p) => !['DRAFT', 'READY_TO_PICK'].includes(p.status))
-  const anyLabel = parcels.some((p) => !['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED', 'ON_HOLD'].includes(p.status))
-  const allGone = parcels.length > 0 && parcels.every(gone)
-  const wh = parcels.find((p) => p.warehouse?.code)?.warehouse?.code
-  const STATUS: Record<string, string> = { DRAFT: 'Not packed', READY_TO_PICK: 'Not packed', PICKED: 'Picked', PACKED: 'Packed', ON_HOLD: 'On hold', LABEL_PRINTED: 'Label printed', SHIPPED: 'Shipped', IN_TRANSIT: 'In transit', DELIVERED: 'Delivered' }
-  // A step's time in the one form (R5); null = no time stored.
-  const when = (iso: string | null | undefined) => { const w = whenWords(iso, { now }); return w === NO_TIME ? null : w }
-  type Step = { key: string; label: string; tone: Tone; at?: null; when?: string | null; detail: string }
-  const steps: Step[] = [
-    { key: 'ordered', label: 'Ordered', tone: 'success', when: when(o.purchaseDate), detail: `${channelWords(o.channel, o.marketplace)} · ${moneyWords(Number(o.totalPrice), o.currencyCode)}` },
-    parcels.length
-      ? { key: 'created', label: 'Shipment created', tone: 'success', detail: `${wh ?? 'No warehouse'} · ${plural(parcels.length, 'parcel')}` }
-      : { key: 'created', label: 'Shipment created', tone: 'neutral', at: null, detail: 'Create shipment starts it' },
-    { key: 'packed', label: 'Picked and packed', tone: packed ? 'success' : 'neutral', ...(packed ? {} : { at: null }),
-      detail: parcels.map((p) => `Parcel ${n(p)}: ${STATUS[p.status] ?? p.status}`).join(' · ') || '—' },
-    { key: 'label', label: 'Label or tracking', tone: label || track || !parcels.length ? (anyLabel ? 'info' : 'neutral') : 'success',
-      ...(label || track || !parcels.length ? { at: null } : {}),
-      detail: label ? `Parcel ${n(label)} needs a label` : track ? `Parcel ${n(track)} needs a tracking number` : '—' },
-    { key: 'shipped', label: 'Shipped', tone: allGone ? 'success' : 'neutral', ...(allGone ? {} : { at: null }),
-      detail: allGone ? `Tracking queued for ${chName(o)}` : o.shipByDate ? `Ship by ${whenInSentence(o.shipByDate, { now })}` : 'No ship-by date' },
-    { key: 'delivered', label: 'Delivered', tone: o.deliveredAt ? 'success' : 'neutral', ...(o.deliveredAt ? { when: when(o.deliveredAt) } : { at: null }),
-      detail: o.latestDeliveryDate ? `Deliver by ${dayWords(o.latestDeliveryDate, { now })}` : `No delivery date from ${chName(o)}` },
-  ]
-  return { word: stateWord, steps }
-}
 
 const SHIP_BY_SOURCE: Record<string, (ch: string) => string> = {
   CHANNEL: (ch) => `Set by ${ch}`,

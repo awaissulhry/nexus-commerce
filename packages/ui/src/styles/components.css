@@ -421,6 +421,10 @@ a.nds-tab:hover { text-decoration: none; }
 .nds-tabs-scroller[data-more-start][data-more-end] > .nds-tabs {
   mask-image: linear-gradient(to right, transparent 28px, black 56px, black calc(100% - 56px), transparent calc(100% - 28px));
 }
+.nds-tab-flag {
+  display: inline-flex;
+  margin-inline-start: var(--nds-space-6);
+}
 .nds-tab-badge {
   display: inline-flex;
   align-items: center;
@@ -767,6 +771,11 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
 .nds-modal.detail:focus {
   outline: none;
 }
+/* `DetailModal fixedHeight` (Outbound order window, 2026-12-14): always the full detail height, so the header, a `lead`
+   and the tabs never move between tabs or rows; the body scrolls. A phone sheet is full height anyway. */
+.nds-modal.detail.is-fixed {
+  height: min(880px, calc(100dvh - 40px));
+}
 .nds-modal.detail .nds-modal-h {
   padding: 18px 24px 10px;
 }
@@ -792,6 +801,9 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
     height: 100%;
     max-height: none;
     border-radius: 0;
+  }
+  .nds-modal.detail.is-fixed {
+    height: 100%;
   }
   .nds-modal.detail .nds-modal-h {
     flex-wrap: wrap;

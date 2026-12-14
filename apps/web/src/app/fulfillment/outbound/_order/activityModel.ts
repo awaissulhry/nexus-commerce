@@ -16,7 +16,7 @@
  */
 import type { Tone } from './orderModalModel'
 import { STATUS } from './parcelsModel'
-import { whenWords } from '../_lib/whenWords'
+import { clockWords, dayWords, whenWords } from '../_lib/whenWords'
 
 /** One AuditLog row as the order read returns it (fulfillment.routes.ts outbound/orders/:id). */
 export interface AuditRow {
@@ -121,6 +121,10 @@ export interface ActivityRow {
   byline: string
   /** "Packed → Label printed", "Packed" (a row that only records the new status), or null (no status recorded). */
   detail: string | null
+  /** When it happened (ISO), for the day groups. */
+  at: string
+  /** Who, in words. */
+  who: string
 }
 
 export interface ActivityFeed {
@@ -154,7 +158,7 @@ export function activityFeed(o: ActivityOrder, now: number): ActivityFeed {
       detail = before && after && before !== after ? `${statusWord(before)} → ${statusWord(after)}`
         : after && !before ? statusWord(after) : null
     }
-    return { key: row.id, label, tone: actionTone(row.action), byline: `${whenWords(row.createdAt, { now })} · ${whoWords(row)}`, detail }
+    return { key: row.id, label, tone: actionTone(row.action), byline: `${whenWords(row.createdAt, { now })} · ${whoWords(row)}`, detail, at: row.createdAt, who: whoWords(row) }
   })
   return {
     rows,
@@ -235,4 +239,28 @@ export const CLOCK_SLACK_MS = 60_000
 export function savedSince(notes: readonly OrderNoteRow[], body: string, pressedAt: number): boolean {
   const want = body.trim()
   return notes.some((n) => n.body.trim() === want && (Date.parse(n.createdAt) || 0) >= pressedAt - CLOCK_SLACK_MS)
+}
+
+/** One day of the feed (Layout B, board O09Activity): "Today", "Yesterday", "Thu 10 Dec"; repeats folded. */
+export interface ActivityDay {
+  day: string
+  rows: Array<ActivityRow & { time: string; repeated: number }>
+}
+
+/**
+ * The feed by day, newest first; the same step by the same person on the same parcel, one after the other, is one row
+ * with "Repeated n times" (a scan loop or a retried upload must not push the rest off the tab).
+ */
+export function activityDays(rows: readonly ActivityRow[], now: number): ActivityDay[] {
+  const out: ActivityDay[] = []
+  for (const r of rows) {
+    const w = whenWords(r.at, { now })
+    const day = /^(Today|Yesterday) /.test(w) ? w.split(' ')[0] : dayWords(r.at, { now })
+    let d = out[out.length - 1]
+    if (!d || d.day !== day) { d = { day, rows: [] }; out.push(d) }
+    const last = d.rows[d.rows.length - 1]
+    if (last && last.label === r.label && last.detail === r.detail && last.who === r.who) { last.repeated += 1; continue }
+    d.rows.push({ ...r, time: `${clockWords(r.at)} · ${r.who}`, repeated: 1 })
+  }
+  return out
 }

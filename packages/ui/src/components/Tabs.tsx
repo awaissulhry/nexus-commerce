@@ -15,6 +15,11 @@ export interface TabItem {
   count?: number | null
   /** SG.1 — optional small promo/context badge between label and count (H10's "New" pill). */
   badge?: string
+  /**
+   * A flag AFTER the count (Outbound order window, 2026-12-14): the tab holds a blocker ("⚠ On hold", "⚠ 1 HS code
+   * missing"). The host passes a Tag; its words must also be in the tab's name for a screen reader (they are, as text).
+   */
+  flag?: ReactNode
   /** SG.1 — optional leading icon (H10 marks its A.I. tab). Sized by the caller (≤16px). */
   icon?: ReactNode
   /** 9.3 — a tab that cannot be entered yet. Carries `disabled` + `aria-disabled` so the
@@ -252,6 +257,7 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
       {t.label}
       {t.badge ? <span className="nds-tab-badge">{t.badge}</span> : null}
       {t.count != null ? <span className="nds-tab-count">{t.count}</span> : null}
+      {t.flag != null ? <span className="nds-tab-flag">{t.flag}</span> : null}
     </>
   )
 

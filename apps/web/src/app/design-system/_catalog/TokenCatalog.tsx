@@ -161,6 +161,7 @@ import { BottomBarExample, BrandingExample } from './shell'
 import { PdfViewerExample, QrCodeExample } from './documents'
 import { SizeGridExample } from './size-grid/SizeGridExample'
 import { VizExtensionsExample } from './VizExtensionsExample'
+import { NextStepHeroExample } from './NextStepHeroExample'
 import { PlanningBoardExample } from './planning/PlanningBoardExample'
 import { BoardViewExample } from './board-view/BoardViewExample'
 import { CalendarGridExample } from './calendar/CalendarGridExample'
@@ -1149,6 +1150,7 @@ export function TokenCatalog() {
         <NegativesPartsExample />
         <SizeGridExample />
         <VizExtensionsExample />
+        <NextStepHeroExample />
 
         <GridCard toolbar={<GridToolbar count={<><b>{GDS_ROWS.length}</b> campaigns</>} />}>
           <NexusGrid<GdsRow> density="cozy" domLayout="autoHeight" rowData={GDS_ROWS} getRowId={GDS_ROW_ID} columnDefs={GDS_COLS} rowSelection={gdsSelection} selectionColumnDef={GDS_SELECTION_COLUMN} pinnedBottomRowData={GDS_TOTALS} />

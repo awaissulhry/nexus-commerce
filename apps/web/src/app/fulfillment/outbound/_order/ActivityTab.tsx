@@ -3,26 +3,27 @@
 /**
  * Outbound v2 (U3, ov2/order-customs-activity) — the order popup's Activity tab, board O09Activity.
  *
- *   left   Shipment activity: every parcel's audit rows and the order's ship-to edits, newest first ("Label bought",
- *          "<when> · <who>", "Packed → Label printed"; the parcel in the title, "Label bought · parcel 2"); "Newest 50 shown"
- *   right  Notes (count): the order's notes, newest first, each with its author ("You" · "A teammate", never an e-mail);
+ *   left   What happened: every parcel's audit rows and the order's ship-to edits, newest first, grouped by day (Today,
+ *          Yesterday, "Thu 10 Dec"); the same step by the same person one after the other folds into "Repeated n times"
+ *   right  Tracking to <channel>: per parcel Never sent · Queued · Sent · Failed · Not sent yet (windowModel uploadRows)
+ *          Notes (count): the order's notes, newest first, each with its author ("You" · "A teammate", never an e-mail);
  *          Add a note → POST /orders/:id/notes, keyed (sendKeyed, scope 'order-note-add'): while it runs the box is
  *          read-only and Add holds "Saving…". An unknown answer keeps the text and its key, reads the notes again and holds
  *          Add note ("Reload to check first") until that read is back; the text is cleared only when the read shows the
  *          note. A press of the same text after that reuses the key, so the server replays instead of adding a second.
- *          Whole-order feed: "Coming later" (needs a backend change: merged order activity)
  * Words: activityModel.ts. The note write goes through the popup's `run` (banner + read the order again).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RotateCw } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
-import { Card, Field, Timeline } from '@/design-system/components'
+import { Card, Field, KeyValue, Timeline } from '@/design-system/components'
 import { Button, Tag, Textarea } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { commandKeyFor } from '@/lib/command-key'
-import { activityFeed, addNoteHeld, noteBoxLocked, noteIntent, noteRows, savedSince, type ActivityOrder, type NoteIntent, type OrderNoteRow } from './activityModel'
+import { activityDays, activityFeed, addNoteHeld, noteBoxLocked, noteIntent, noteRows, savedSince, type ActivityOrder, type NoteIntent, type OrderNoteRow } from './activityModel'
 import { refusalBanner, unknownOutcome } from './refusals'
 import { sendKeyed, type Flash } from './ParcelsTab'
+import { uploadRows, type WindowOrder } from './windowModel'
 import styles from './orderModal.module.css'
 import { TIMELINE_NOT_YET } from '../_lib/whenWords'
 
@@ -32,15 +33,19 @@ const api = (path: string) => `${getBackendUrl()}/api${path}`
 
 export interface ActivityTabProps {
   order: ActivityOrder & { id: string }
+  /** The same read with the window's facts: the "Tracking to <channel>" card. */
+  window?: WindowOrder
   channel: string
   run: (step: () => Promise<Flash | null>) => Promise<void>
   /** Another write of the popup runs: Add note waits for it ("Working…"). */
   busy: boolean
 }
 
-export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
+export function ActivityTab({ order, window: w, channel, run, busy }: ActivityTabProps) {
   const now = Date.now()
   const feed = activityFeed(order, now)
+  const days = activityDays(feed.rows, now)
+  const uploads = w ? uploadRows(w, now, channel) : []
   const [notes, setNotes] = useState<NotesRead>({ state: 'reading' })
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
@@ -129,20 +134,28 @@ export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
 
   return (
     <div className={styles.grid}>
-      <Card header="Shipment activity" description="Every change to this order's parcels, newest first" headingLevel={3}>
+      <Card header="What happened" description="Newest first, by day" headingLevel={3}>
         {feed.empty && <p className={styles.note}>{feed.empty}</p>}
-        {feed.rows.length > 0 && (
-          <Timeline labels={TIMELINE_NOT_YET} label="Shipment activity" steps={feed.rows.map((row) => ({
-            key: row.key,
-            label: row.label,
-            tone: row.tone,
-            detail: <><span className={styles.block}>{row.byline}</span>{row.detail && <span className={styles.block}>{row.detail}</span>}</>,
-          }))} />
-        )}
+        {days.map((d) => (
+          <section key={d.day} aria-label={d.day}>
+            <h4 className={styles.day}>{d.day}</h4>
+            <Timeline labels={TIMELINE_NOT_YET} label={`What happened, ${d.day}`} steps={d.rows.map((row) => ({
+              key: row.key,
+              label: row.label,
+              tone: row.tone,
+              detail: <><span className={styles.block}>{row.time}</span>{row.detail && <span className={styles.block}>{row.detail}</span>}{row.repeated > 1 && <span className={styles.block}>Repeated {row.repeated} times</span>}</>,
+            }))} />
+          </section>
+        ))}
         {feed.capped && <p className={`${styles.note} ${styles.noteGap}`}>{feed.capped}</p>}
       </Card>
 
       <div className={styles.col}>
+        {uploads.length > 0 && (
+          <Card header={`Tracking to ${channel}`} headingLevel={3}>
+            <KeyValue labelCase="sentence" items={uploads.map((u) => ({ label: u.parcel, value: <Tag tone={u.tone}>{u.word}</Tag>, hint: u.hint }))} />
+          </Card>
+        )}
         <Card header="Notes" headingLevel={3} headerAction={notes.state === 'read' ? <Tag tone="neutral">{String(list.length)}</Tag> : undefined}>
           <div className={styles.notes}>
             {notes.state === 'reading' && <p className={styles.note} role="status">Reading the notes…</p>}
@@ -168,9 +181,6 @@ export function ActivityTab({ order, channel, run, busy }: ActivityTabProps) {
           </div>
         </Card>
 
-        <Card header="Whole-order feed" headingLevel={3} headerAction={<Tag tone="neutral">Coming later</Tag>}>
-          <p className={styles.note}>One feed with order changes, tracking uploads to the channel and the routing decision. Needs a backend change (merged order activity).</p>
-        </Card>
       </div>
     </div>
   )

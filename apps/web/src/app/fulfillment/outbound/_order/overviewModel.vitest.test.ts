@@ -6,8 +6,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { AMAZON_ADDRESS_REASON, LABEL_EXISTS_REASON } from '../_shipto/shipToModel'
-import { itemsCard, lifeSteps, shippingFacts, stockFacts, type OverviewOrder } from './overviewModel'
+import { itemsCard, shippingFacts, stockFacts, type OverviewOrder } from './overviewModel'
 import { OverviewTab } from './OverviewTab'
+import type { WindowOrder } from './windowModel'
 
 const order = (over: Partial<OverviewOrder> = {}): OverviewOrder => ({
   id: 'o1', channel: 'AMAZON', marketplace: 'IT', channelOrderId: '402-1', status: 'PROCESSING', customerName: 'Giulia Ferri',
@@ -51,26 +52,12 @@ describe('stock, life, shipping', () => {
     expect(f.fiscal).toBe('Business invoice asked')
     expect(f.returns).toBe('1 return · latest received')
   })
-  it('where it is: a parcel to label', () => {
-    const l = lifeSteps(order({ shipments: [packed] }), 'Label to buy')
-    expect(l.steps.map((s) => s.key)).toEqual(['ordered', 'created', 'packed', 'label', 'shipped', 'delivered'])
-    expect(l.steps[1].detail).toBe('IT-MAIN · 1 parcel')
-    expect(l.steps[3]).toMatchObject({ detail: 'Parcel 1 needs a label', at: null })
-  })
-  it('where it is + shipping: ONE date form (R5), the same in both cards — never "2 days ago", never a comma', () => {
+  it('shipping: ONE date form (R5) — never "2 days ago", never a comma', () => {
     const now = new Date(2026, 11, 9, 12, 0).getTime()
     const o = order({ purchaseDate: new Date(2026, 11, 7, 21, 14).toISOString(), shipByDate: new Date(2026, 11, 8, 18, 0).toISOString() })
-    const l = lifeSteps(o, 'No shipment yet', now)
-    expect(l.steps[0]).toMatchObject({ key: 'ordered', when: 'Mon 7 Dec 21:14' })
-    expect(l.steps[0]).not.toHaveProperty('at')
-    expect(l.steps[4].detail).toBe('Ship by yesterday 18:00')
     const s = shippingFacts(o, now)
     expect(s.ordered).toBe('Mon 7 Dec 21:14')
-    expect(s.ordered).toBe(l.steps[0].when)
     expect(s.shipBy).toBe('Yesterday 18:00')
-    const delivered = lifeSteps(order({ deliveredAt: new Date(2026, 11, 9, 9, 20).toISOString() }), 'Delivered', now).steps[5]
-    expect(delivered).toMatchObject({ when: 'Today 09:20' })
-    expect(lifeSteps(order(), 'x', now).steps[5]).toMatchObject({ at: null })
   })
   it('shipping facts: source, deliver by, ships from, buyer note per channel, tags', () => {
     const s = shippingFacts(order({ shipments: [packed] }))
@@ -89,8 +76,8 @@ describe('stock, life, shipping', () => {
 describe('OverviewTab markup', () => {
   const render = (o: OverviewOrder) => renderToStaticMarkup(createElement(OverviewTab, {
     order: { ...o, shipTo: { name: 'Giulia Ferri', company: null, line1: 'Via Esempio 14', line2: null, city: 'Milano', state: 'MI', postalCode: '20121', countryCode: 'IT', phone: null, edited: false } },
-    channel: 'Amazon', state: { word: 'Label to buy', tone: 'warning' }, shipByTag: { tone: 'danger', label: 'Overdue' },
-    run: async () => undefined, busy: false,
+    window: o as unknown as WindowOrder, heroAction: null,
+    channel: 'Amazon', run: async () => undefined, busy: false,
   }))
   const text = (html: string) => html.replace(/<[^>]*>/g, ' ')
   /** The opening tag of the button whose text is "Edit address" (fails loudly when there is none). */
@@ -106,14 +93,15 @@ describe('OverviewTab markup', () => {
     expect(t).toContain('Buyer and ship-to')
     expect(t).not.toContain('Customer')
   })
-  it('the Stock / Orders / Returns links are the board\'s flush link buttons (not inline-in-text)', () => {
-    const html = render(order())
-    for (const word of ['See the holds in Stock', 'Opens Orders in Nexus', 'Opens Returns in Nexus']) {
-      const a = [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]).find((x) => text(x).includes(word))
-      expect(a, word).toBeTruthy()
-      expect(a).toMatch(/class="nds-btn link xs [^"]*kvLink/)
-      expect(a).not.toMatch(/\binline\b/)
-    }
+  it('Layout B: Where it is first, then Items, Buyer and ship-to and Money (Items · Shipping · Labels · Tax · Invoice · Returns)', () => {
+    const t = text(render(order()))
+    const at = (w: string) => t.indexOf(w)
+    expect(at('Where it is')).toBeGreaterThanOrEqual(0)
+    expect(at('Where it is')).toBeLessThan(at('Items'))
+    expect(at('Buyer and ship-to')).toBeLessThan(at('Money'))
+    for (const k of ['Shipping', 'Labels', 'Tax', 'Invoice', 'Returns']) expect(t, k).toContain(k)
+    // The state is said once, in the hero: no state tag and no "Stock, invoice, returns" card here.
+    expect(t).not.toContain('Stock, invoice, returns')
   })
   it('Amazon: Edit address held, its reason shown as text', () => {
     const html = render(order())
