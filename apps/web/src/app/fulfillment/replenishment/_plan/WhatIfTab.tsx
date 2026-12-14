@@ -25,10 +25,10 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import type { UsePolledListResult } from '@/lib/sync/use-polled-list'
 import { usePolledList } from '@/lib/sync/use-polled-list'
-import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { PLAN_API, type PlanContext } from './PlanClient'
+import { PlanFooter } from './PlanFooter'
 import { ScenarioModal } from './ScenarioModal'
 import { answerError, conflictOf, euros, plural, readFailedWords, signedEuros, signedUnits } from './planWords'
 import {
@@ -163,7 +163,7 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
     {
       key: 'name', label: 'Scenario', render: sc => (
         <span className={s.cellStack}>
-          <Button variant="link" size="sm" inline onClick={e => { e.stopPropagation(); setWanted(sc.id) }}>{sc.name}</Button>
+          <Button variant="link" size="sm" inline className={s.nameLink} onClick={e => { e.stopPropagation(); setWanted(sc.id) }}>{sc.name}</Button>
           <span className={s.cellSub}>{scenarioLine(sc, suppliers)}</span>
         </span>
       ),
@@ -282,12 +282,11 @@ export function WhatIfTab({ ctx, read, list, suppliers }: WhatIfTabProps) {
           </GridToolbar>
         )}
         footer={list && shown.length > 0 ? (
-          <AreaGridFooter offset={offset} pageSize={pageSize} total={shown.length} onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />
+          <PlanFooter offset={offset} pageSize={pageSize} total={shown.length} noun="scenarios" note="a scenario never changes a real suggestion, PO or rule" onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />
         ) : undefined}
       >
         {body}
       </GridCard>
-      {list && list.length > 0 && <p className={s.muted}>A scenario never changes a real suggestion, PO or rule.</p>}
 
       {selected && (
         <ResultCard

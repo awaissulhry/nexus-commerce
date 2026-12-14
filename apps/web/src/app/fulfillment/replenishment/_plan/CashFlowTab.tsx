@@ -31,10 +31,10 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
-import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { PLAN_API, type PlanContext } from './PlanClient'
+import { PlanFooter } from './PlanFooter'
 import {
   BAR_KEYS, DEFAULT_HORIZON, HORIZONS, KIND_WORDS, STATE_TONE, STATE_WORDS, WEEK_KIND_WORDS, barDays, cashConflict, cashText, cashTiles,
   filterWeeks, isProjection, lowestPoint, lowestWords, parseCash, payments, phonePaymentsLine, weekLine, weekRows, weeksCsv,
@@ -366,7 +366,7 @@ export function CashFlowTab({ ctx, enabled, onOpenWhatIf }: CashFlowTabProps) {
             />
           </GridToolbar>
         )}
-        footer={<AreaGridFooter offset={offset} pageSize={pageSize} total={shownWeeks.length} onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />}
+        footer={<PlanFooter offset={offset} pageSize={pageSize} total={shownWeeks.length} noun="weeks" note="horizon 4–26 weeks (weekly only)" onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />}
       >
         {shownWeeks.length ? (
           <DataGrid<WeekRow>
@@ -381,7 +381,6 @@ export function CashFlowTab({ ctx, enabled, onOpenWhatIf }: CashFlowTabProps) {
           <EmptyState title="No week matches" description="Clear the search or the kind to see every week." action={<Button size="sm" onClick={() => { setQ(''); setKinds([]) }}>Clear filters</Button>} />
         )}
       </GridCard>
-      <p className={s.muted}>Horizon 4–26 weeks (weekly only). Draft POs and their own suggestion are not counted twice.</p>
       <span><Button size="sm" heldReason={OPEN_TO_BUY}>Open-to-buy</Button> <Tag tone="neutral">Coming later</Tag></span>
     </>
   ))

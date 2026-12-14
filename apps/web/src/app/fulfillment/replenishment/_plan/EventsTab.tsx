@@ -26,10 +26,10 @@ import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/comman
 import type { UsePolledListResult } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { EventModal } from './EventModal'
+import { PlanFooter } from './PlanFooter'
 import { PLAN_API, PLAN_PATH, type PlanContext } from './PlanClient'
 import {
   CHANNELS, EVENT_VIEW_WORDS, PRICING_HREF, READ_ONLY_WORDS, SOURCE_WORDS, deadlineWords, eventBanner, eventBody, eventDates, eventsCsv,
@@ -241,12 +241,11 @@ export function EventsTab({ ctx, read, upcoming, rows, view, today }: EventsTabP
           </GridToolbar>
         )}
         footer={rows && shown.length > 0 ? (
-          <AreaGridFooter offset={offset} pageSize={pageSize} total={shown.length} onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />
+          <PlanFooter offset={offset} pageSize={pageSize} total={shown.length} noun="events" note="an event moves a suggestion up one urgency step and shows its extra units" onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />
         ) : undefined}
       >
         {body}
       </GridCard>
-      <p className={s.muted}>An event moves a suggestion up one urgency step and shows its extra units. Events from Pricing stay edited there.</p>
 
       {editing && (
         <EventModal
