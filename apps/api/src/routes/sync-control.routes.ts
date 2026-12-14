@@ -28,6 +28,7 @@ import { isFbaCoordinate } from '../services/amazon-market-offer.service.js'
 import { SELLING_PAUSED_SENTENCE, sellingPaused } from '@nexus/shared/push-lock'
 import { pickFaceImage, FACE_IMAGE_SELECT, FACE_IMAGE_ORDER_BY } from '../services/product-read-cache.service.js'
 import { buildSyncControlWorkbook, parseSyncControlWorkbook, normalizeModeCell } from '../services/sync-control-excel.js'
+import { excelAuditScopes } from '../services/stock/sync-excel-audit.service.js'
 // MCP full control 08 S7 — the writes (and the rows they act on) live in the service, shared with Claude's tools.
 import {
   audit, buildLedgers, computeRows, resolveCanonicalMasters, runSyncControlAction, setLocationRoutes, setMarketSources, setSyncPolicy,
@@ -42,10 +43,14 @@ function csvFilter(v?: string): string[] {
   return (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
 }
 
+/** SK-2e — a SyncChannelPolicy row that holds nothing but a "Sells from" list (all policy fields at their default). */
+export const isSellsFromOnly = (p: { pushesPaused: boolean; newListingDefaultMode: string; sourceLocationCodes: string[] }) =>
+  !p.pushesPaused && p.newListingDefaultMode === 'FOLLOW' && (p.sourceLocationCodes ?? []).length > 0
+
 export default async function syncControlRoutes(app: FastifyInstance): Promise<void> {
   app.get('/stock/sync-control/overview', async () => {
     try {
-      const [rows, locations, policies, audit, uploadVsPool] = await Promise.all([
+      const [rows, locations, allPolicies, audit, uploadVsPool] = await Promise.all([
         computeRows(),
         prisma.stockLocation.findMany({
           select: {
@@ -68,6 +73,13 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       ])
       const byMode: Record<string, number> = {}
       for (const r of rows) byMode[r.mode] = (byMode[r.mode] ?? 0) + 1
+      // ISR v2 SK-2e (bug 3) — a row that only carries a market's "Sells from" list (no hold, new listings follow) is
+      // not a policy: `policyRows` (and the Policies count) leave it out, `sellsFrom` lists the market lists. `policies`
+      // stays every row, as before: the old page reads its "Sells from" line from it until the v2 screen replaces it.
+      const policyRows = allPolicies.filter((p) => !isSellsFromOnly(p))
+      const sellsFrom = allPolicies
+        .filter((p) => !p.channelConnectionId && (p.sourceLocationCodes ?? []).length > 0)
+        .map((p) => ({ channel: p.channel, marketplace: p.marketplace, sourceLocationCodes: p.sourceLocationCodes }))
       return {
         summary: {
           rows: rows.length,
@@ -76,7 +88,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
           products: new Set(rows.map((r) => r.productId).filter(Boolean)).size,
           byMode,
           routedLocations: locations.filter((l) => (l.syncRoutes ?? []).length > 0).length,
-          policies: policies.length,
+          policies: policyRows.length,
         },
         // The Market filter's options: every market the rows are on (GLOBAL for Shopify and Etsy included).
         markets: rowMarkets(rows),
@@ -86,7 +98,9 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
           servesMarketplaces: l.servesMarketplaces ?? [],
           stockUnits: l.stockLevels.reduce((s, x) => s + x.quantity, 0),
         })),
-        policies,
+        policies: allPolicies,
+        policyRows,
+        sellsFrom,
         audit,
         uploadVsPool,
       }
@@ -705,7 +719,8 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
               await setStockBuffer({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], buffer: c.buffer, actor, coordinates: await writableCoordinates(c) })
             }
             recascade.add(c.productId); applied++
-            await audit([{ scopeType: c.lane === 'SHARED' ? 'MEMBERSHIP' : 'LISTING', scopeId: `${c.productId}:${c.channel}:${c.marketplace}`, scopeName: c.key, field: 'stockBuffer', after: { buffer: c.buffer } }], actor)
+            // SK-2d — one History row per listing (or shared membership) it wrote, as the page's actions write them.
+            await audit((await excelAuditScopes(c, () => writableIds(c))).map((s) => ({ ...s, scopeName: c.key, field: 'stockBuffer', after: { buffer: c.buffer } })), actor)
             continue
           }
 
@@ -735,7 +750,8 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
           } else if (c.target === 'EXCLUDED' && c.itemId) {
             await prisma.sharedListingMembership.updateMany({ where: { itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, data: { followPool: false } })
           }
-          await audit([{ scopeType: c.lane === 'SHARED' ? 'MEMBERSHIP' : 'LISTING', scopeId: `${c.productId}:${c.channel}:${c.marketplace}`, scopeName: c.key, field: 'mode', before: { mode: c.from }, after: { mode: c.to, pinnedQty: c.pinnedQty } }], actor)
+          // SK-2d — one History row per listing (or shared membership) it wrote, as the page's actions write them.
+          await audit((await excelAuditScopes(c, () => writableIds(c))).map((s) => ({ ...s, scopeName: c.key, field: 'mode', before: { mode: c.from }, after: { mode: c.to, pinnedQty: c.pinnedQty } })), actor)
           recascade.add(c.productId); applied++
         } catch (rowErr) {
           const msg = rowErr instanceof Error ? rowErr.message : String(rowErr)

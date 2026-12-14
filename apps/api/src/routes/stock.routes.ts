@@ -711,6 +711,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // per-location breakdown alongside each product. Search + status
   // filters apply at the product level; locationCode is intentionally
   // ignored here (matrix shows all locations as columns).
+  // ISR v2 SK-2a — `locationId` (the Location chip): only products with a stock level at that location; each product
+  // still carries all its levels (the matrix columns). Omitted = every product, as before.
   fastify.get('/stock/by-product', async (request, reply) => {
     try {
       const q = request.query as any
@@ -719,6 +721,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const skip = (page - 1) * pageSize
 
       const where: any = { isParent: false }
+      const locationId = typeof q.locationId === 'string' && q.locationId.trim() ? q.locationId.trim() : null
+      if (locationId) where.stockLevels = { some: { locationId } }
 
       // Status per product, pool-aware, LOW against the product's own threshold (stock-status.ts).
       if (isStockStatus(q.status)) where.AND = [await stockStatusWhere(prisma, q.status)]
@@ -788,6 +792,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         page,
         pageSize,
         totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        ...(locationId ? { locationId } : {}),
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/by-product] failed')
