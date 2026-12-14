@@ -15,8 +15,8 @@ import prisma from '../../db.js'
 import { engineEnv, engineMode } from '../automation/engine-switch.service.js'
 import { fbaRuleLimitsOf, type FbaAutoLimits } from '@nexus/shared/fba-limits'
 import {
-  FBA_AUTO_SCOPES, FbaAutoError, assertMayTurnOnAuto, fbaAutoLevelEnabled, fbaLevelIn, fbaLevelOut, isFbaAutoLevel, isRunAt,
-  linesOf, nextRunAt, publishProposalChanged, romeDay, dayDate, addDays, type FbaAutoActor, type FbaAutoLevel,
+  FBA_AUTO_RUN_AT_DEFAULT, FBA_AUTO_SCOPES, FbaAutoError, assertMayTurnOnAuto, fbaAutoLevelEnabled, fbaLevelIn, fbaLevelOut,
+  isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged, romeDay, dayDate, addDays, type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
 import { checkedRuleLimits, checkedRuleSkuCap } from './auto-limits.service.js'
 import { overridesOf, triggerOf } from './rule-shape.js'
@@ -307,7 +307,7 @@ export async function automationHome(now: Date = new Date()) {
   const bands = lastRuns.length
     ? await prisma.fbaAutomationSkuSnapshot.groupBy({ by: ['band'], where: { runId: { in: lastRuns.map((r) => r.id) } }, _count: { _all: true } })
     : []
-  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : '06:30'
+  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : FBA_AUTO_RUN_AT_DEFAULT
   const level: FbaAutoLevel = isFbaAutoLevel(mode) ? mode : 'OFF'
   return {
     level: fbaLevelOut(level), switched: switched ? { ...switched, mode: fbaLevelOut(switched.mode) } : null, note,

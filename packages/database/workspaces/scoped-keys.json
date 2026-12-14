@@ -4067,6 +4067,13 @@
       }
     ]
   },
+  "FbaMarketSetting": {
+    "scalar": {
+      "marketplace": "workspace_marketplace"
+    },
+    "compound": {},
+    "relations": []
+  },
   "FbaAutomationRule": {
     "scalar": {
       "name": "workspace_name"

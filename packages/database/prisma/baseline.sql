@@ -3262,7 +3262,7 @@ CREATE TABLE "BrandSettings" (
     "fbaKeepBackDays" INTEGER NOT NULL DEFAULT 14,
     "fbaRounding" TEXT NOT NULL DEFAULT 'UP',
     "fbaPackMode" TEXT NOT NULL DEFAULT 'CASE_AND_LOOSE',
-    "fbaAutoRunAt" TEXT NOT NULL DEFAULT '06:30',
+    "fbaAutoRunAt" TEXT NOT NULL DEFAULT '02:00',
     "fbaAutoKill" BOOLEAN NOT NULL DEFAULT false,
     "fbaAutoMaxUnitsPerRun" INTEGER,
     "fbaAutoMaxUnitsPerSku" INTEGER,
@@ -6211,6 +6211,25 @@ CREATE TABLE "FbaSendDecision" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "FbaSendDecision_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaMarketSetting" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "partneredTermsAcceptedAt" TIMESTAMP(3),
+    "partneredTermsAcceptedBy" TEXT,
+    "palletPcpConfirmed" BOOLEAN NOT NULL DEFAULT false,
+    "palletPcpConfirmedAt" TIMESTAMP(3),
+    "palletPcpConfirmedBy" TEXT,
+    "boxContentMode" TEXT NOT NULL DEFAULT 'API',
+    "capacity" JSONB,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaMarketSetting_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -15485,6 +15504,12 @@ CREATE INDEX "FbaSendDecision_workspaceId_proposalId_idx" ON "FbaSendDecision"("
 
 -- CreateIndex
 CREATE INDEX "FbaSendDecision_workspaceId_runId_idx" ON "FbaSendDecision"("workspaceId", "runId");
+
+-- CreateIndex
+CREATE INDEX "FbaMarketSetting_workspaceId_idx" ON "FbaMarketSetting"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaMarketSetting_workspace_marketplace_key" ON "FbaMarketSetting"("workspaceId", "marketplace");
 
 -- CreateIndex
 CREATE INDEX "FbaRemovalOrder_workspaceId_status_idx" ON "FbaRemovalOrder"("workspaceId", "status");

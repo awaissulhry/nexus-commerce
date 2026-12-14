@@ -7091,8 +7091,8 @@ model BrandSettings {
   fbaPackMode        String @default("CASE_AND_LOOSE")
 
   // Visual pass B5a (20261214c) — the FBA automation's business numbers (the level is AutomationSwitch 'fba-send').
-  /// Daily run time, Rome, "HH:MM".
-  fbaAutoRunAt           String   @default("06:30")
+  /// Daily run time, Rome, "HH:MM". Default 02:00 since FB-10 (20261214g); rows made before keep what they hold.
+  fbaAutoRunAt           String   @default("02:00")
   /// Kill switch (Owner): stops the cron and Run now; open proposals stay readable, Approve is held.
   fbaAutoKill            Boolean  @default(false)
   /// Caps; null = none. Per run (across the day's proposals), per SKU (a rule's own cap is lower or equal), min units
@@ -13726,6 +13726,35 @@ model FbaSendDecision {
   @@index([workspaceId, decidedAt])
   @@index([workspaceId, proposalId])
   @@index([workspaceId, runId])
+}
+
+/// FBA v3 FB-10 (20261214g) — what Nexus cannot read from Amazon, per business + Amazon market, typed by a person in
+/// FBA Settings (board F41): the partnered-carrier terms tick, the pallet path switch, the box content mode and the
+/// monthly capacity limits. No row = defaults (terms not ticked, pallets not confirmed, box content by API, no capacity).
+model FbaMarketSetting {
+  // Business ownership comes from verified database context.
+  workspaceId              String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                       String    @id @default(cuid())
+  /// Amazon market, two letters (IT, DE, FR, ES, …) — Marketplace.code of an AMAZON row.
+  marketplace              String
+  /// Partnered-carrier terms accepted by hand in Seller Central and ticked here; null = not ticked (Auto stays Propose).
+  partneredTermsAcceptedAt DateTime?
+  /// UserProfile.id of the person who ticked (from the session, never the body).
+  partneredTermsAcceptedBy String?
+  /// Pallets (partnered LTL, PCP) confirmed to work for this market; only the Owner switches it on (ruling O11).
+  palletPcpConfirmed       Boolean   @default(false)
+  palletPcpConfirmedAt     DateTime?
+  palletPcpConfirmedBy     String?
+  /// API | BARCODE_2D — how box contents go to Amazon (API default, 2D barcode fallback).
+  boxContentMode           String    @default("API")
+  /// Capacity limits per month: { "YYYY-MM": { m3ByType: { STANDARD: 18.4, … }, enteredAt: ISO, enteredBy } }.
+  capacity                 Json?
+  updatedBy                String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  @@unique([workspaceId, marketplace], name: "workspace_marketplace", map: "FbaMarketSetting_workspace_marketplace_key")
+  @@index([workspaceId])
 }
 
 // Outbound R1 (docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §A) — an FBA removal order: units
