@@ -121,6 +121,9 @@ export interface FakeAmazonScript {
   placements?: number
   /** Also offer an Amazon-partnered carrier (default false: own carrier only). */
   partnered?: boolean
+  /** A confirmed partnered carrier gives no tracking yet (default false: Amazon's tracking id per box comes with the
+   *  confirm); `givePartneredTracking()` gives it later. */
+  partneredTrackingLate?: boolean
   /** v0 getShipmentItemsByShipmentId: the share of each line Amazon has received (0..1, default 0), rounded down. */
   receivedFraction?: number
   /** v0 getShipmentItemsByShipmentId: received units per FBA15… id and msku (beats `receivedFraction`). */
@@ -151,6 +154,8 @@ interface FakeShipment {
   selectedTransportationOptionId: string | null
   selectedDeliveryWindowId: string | null
   tracking: Array<{ boxId: string; trackingId: string }> | null
+  /** A partnered carrier's own tracking (Amazon gives it; getShipment shows it, the seller sends none). */
+  carrierTracking: Array<{ boxId: string; trackingId: string }> | null
   boxes: Array<{ boxId: string; packageId: string; dims: any; weight: any; items: Array<{ msku: string; quantity: number }> }>
 }
 interface FakePlan {
@@ -421,7 +426,11 @@ export class FakeAmazon {
           }
         }
         return this.operation(operation, () => {
-          for (const selection of body.transportationSelections) plan.shipments.get(selection.shipmentId)!.selectedTransportationOptionId = selection.transportationOptionId
+          for (const selection of body.transportationSelections) {
+            const shipment = plan.shipments.get(selection.shipmentId)!
+            shipment.selectedTransportationOptionId = selection.transportationOptionId
+            if (this.isPartnered(shipment) && !this.script.partneredTrackingLate) this.carrierTrackingOf(shipment)
+          }
         })
       case 'generateDeliveryWindowOptions': {
         const shipment = plan.shipments.get(second)
@@ -442,6 +451,7 @@ export class FakeAmazon {
       case 'updateShipmentTrackingDetails': {
         const shipment = plan.shipments.get(second)
         if (!shipment) return this.error(400, 'BadRequest', 'The requested shipmentId does not exist for the specified inbound plan.')
+        if (this.isPartnered(shipment)) return this.error(400, 'BadRequest', 'Tracking details cannot be updated for a shipment with an Amazon partnered carrier.')
         const items = body.trackingDetails?.spdTrackingDetail?.spdTrackingItems ?? []
         const known = new Set(shipment.boxes.map(b => b.boxId))
         const unknown = items.find((i: any) => !known.has(i.boxId))
@@ -492,7 +502,7 @@ export class FakeAmazon {
         const mine = physical.filter((_: unknown, i: number) => i % centres.length === index)
         plan.shipments.set(shipmentId, {
           shipmentId, placementOptionId: option.placementOptionId, warehouseId: centre.warehouseId, city: centre.city, confirmationId: null,
-          transportOptions: [], deliveryWindows: [], selectedTransportationOptionId: null, selectedDeliveryWindowId: null, tracking: null,
+          transportOptions: [], deliveryWindows: [], selectedTransportationOptionId: null, selectedDeliveryWindowId: null, tracking: null, carrierTracking: null,
           boxes: mine.map((b: any) => ({ boxId: '', packageId: this.next('pk'), dims: clone(b.dimensions), weight: clone(b.weight), items: (b.items ?? []).map((i: any) => ({ msku: i.msku, quantity: i.quantity })) })),
         })
       })
@@ -533,6 +543,20 @@ export class FakeAmazon {
     const payload: any = { ItemData: page }
     if (start + size < all.length) payload.NextToken = String(start + size)
     return this.json(200, { payload })
+  }
+
+  private isPartnered(shipment: FakeShipment): boolean {
+    return shipment.transportOptions.find(o => o.transportationOptionId === shipment.selectedTransportationOptionId)?.shippingSolution === 'AMAZON_PARTNERED_CARRIER'
+  }
+
+  /** Amazon's partnered carrier numbers every box (a UPS-like id). */
+  private carrierTrackingOf(shipment: FakeShipment): void {
+    shipment.carrierTracking = shipment.boxes.map((box, i) => ({ boxId: box.boxId, trackingId: `1ZPC${shipment.shipmentId.toUpperCase()}${String(i + 1).padStart(3, '0')}` }))
+  }
+
+  /** `partneredTrackingLate`: Amazon's carrier gives its numbers now, to every confirmed partnered shipment. */
+  givePartneredTracking(): void {
+    for (const plan of this.plans.values()) for (const shipment of plan.shipments.values()) if (this.isPartnered(shipment)) this.carrierTrackingOf(shipment)
   }
 
   private makeTransportOptions(shipment: FakeShipment): void {
@@ -577,7 +601,8 @@ export class FakeAmazon {
     const window = shipment.deliveryWindows.find(w => w.deliveryWindowOptionId === shipment.selectedDeliveryWindowId)
     if (window) answer.selectedDeliveryWindow = { ...answer.selectedDeliveryWindow, deliveryWindowOptionId: window.deliveryWindowOptionId, startDate: window.startDate, endDate: window.endDate }
     else delete answer.selectedDeliveryWindow
-    if (shipment.tracking) answer.trackingDetails = { spdTrackingDetail: { spdTrackingItems: shipment.tracking.map(t => ({ ...t, trackingNumberValidationStatus: 'VALIDATED' })) } }
+    const tracking = shipment.tracking ?? shipment.carrierTracking
+    if (tracking) answer.trackingDetails = { spdTrackingDetail: { spdTrackingItems: tracking.map(t => ({ ...t, trackingNumberValidationStatus: 'VALIDATED' })) } }
     else delete answer.trackingDetails
     return answer
   }
