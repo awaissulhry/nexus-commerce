@@ -433,6 +433,7 @@ describe('durable API command idempotency', () => {
         'DELETE /api/orders/:id/notes/:noteId',
         'PATCH /api/orders/:id/items/:itemId/vat',
         'PATCH /api/orders/:id/notes/:noteId',
+        'PATCH /api/stock/:id',
         'PUT /api/fba/inbound/automation/level',
         'PUT /api/fba/inbound/settings',
         'PUT /api/fulfillment/fnsku/templates/:id',

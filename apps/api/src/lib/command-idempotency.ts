@@ -242,6 +242,16 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/transfer-orders/:id/receive': 'stock-transfer-receive',
   '/api/stock/transfer-orders/:id/close': 'stock-transfer-close',
   '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
+  // ISR v2 SK-1a — one stock write per press on the Stock pages: a count, a batch of counts (and its Undo, sent with its
+  // own key), a move, a bulk move, a reserve, a release and a Pause. A resend after a lost answer replays it, never moves
+  // stock twice. A row the server refused (non-2xx) releases its key, so "Retry" with the same key runs again.
+  '/api/stock/adjust-location': 'stock-adjust-location',
+  '/api/stock/adjust-locations': 'stock-adjust-locations',
+  '/api/stock/transfer': 'stock-move',
+  '/api/stock/bulk-transfer': 'stock-bulk-move',
+  '/api/stock/reserve': 'stock-reserve',
+  '/api/stock/release/:reservationId': 'stock-release',
+  '/api/stock/pause': 'stock-pause',
   // Stock W2-4 — one conversion of an old Inbound TRANSFER shipment per press: a resent one replays its answer.
   '/api/stock/transfer-orders/inbound-cutover/:inboundId': 'stock-transfer-inbound-cutover',
   // Outbound v2 MCF orders — one Cancel at Amazon per order per press: a resend after a lost answer replays it, never
@@ -267,6 +277,8 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   // Visual pass B5c — one level move and one settings save per press (a resend replays, never moves the switch twice).
   'PUT /api/fba/inbound/automation/level': 'fba-auto-level',
   'PUT /api/fba/inbound/settings': 'fba-settings-save',
+  // ISR v2 SK-1a — one Adjust (a signed change on one stock level) per press: a resend replays, never moves stock twice.
+  'PATCH /api/stock/:id': 'stock-level-change',
 }
 
 /**

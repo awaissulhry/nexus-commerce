@@ -18,7 +18,7 @@
  */
 import prisma from '../../db.js'
 import { afterStockMovementCommit, applyStockMovementInTx, recordFirstZeroCountInTx, type StockMovementTxResult } from '../stock-movement.service.js'
-import { checkSeenOnHand, computeLocationAdjustment, LocationAdjustmentError } from '../location-adjustment.js'
+import { checkSeenOnHand, computeLocationAdjustment, LocationAdjustmentError, staleOnHandMessage } from '../location-adjustment.js'
 import { summarizeProductStock } from '../stock-summary.js'
 import { lockProductStock } from '../stock-lock.js'
 import { setCasesInTx } from './stock-cases.service.js'
@@ -266,4 +266,51 @@ async function notFollowingCount(productIds: string[]): Promise<number | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * ISR v2 SK-1c — `PATCH /api/stock/:id` (a signed change on one stock level, the row menu's Adjust) takes only the
+ * reasons a person chooses (ALLOWED_ADJUST_REASONS): a channel reason such as SYNC_RECONCILIATION never comes from this
+ * door. The page's sub-reason (Damage, Deterioration …, the Italian fiscal ones) stays its "[CODE]" prefix in the note.
+ */
+export const isAllowedAdjustReason = (raw: unknown): raw is AdjustReason => (ALLOWED_ADJUST_REASONS as readonly string[]).includes(String(raw ?? ''))
+
+/**
+ * SK-1c — the signed change with the on-hand the person SAW (`expected`): inside the stock lock the level is read fresh,
+ * and a number that moved meanwhile refuses the save (STALE_ON_HAND, with the current number) instead of booking a
+ * change the person never saw on top of it. The route calls this only when `expected` is sent; without it the change
+ * runs as before (applyStockMovement's own transaction).
+ */
+export async function changeLevelChecked(input: {
+  productId: string
+  variationId?: string
+  locationId: string
+  change: number
+  expected: number
+  reason: AdjustReason
+  notes?: string
+  actor: string
+}) {
+  const { productId, variationId, locationId, change, expected, reason, notes, actor } = input
+  if (!Number.isInteger(expected) || expected < 0) {
+    throw new LocationAdjustmentError('INVALID_VALUE', 'The on-hand you saw must be a whole number of 0 or more.')
+  }
+  const moved = await prisma.$transaction(async (tx) => {
+    await lockProductStock(tx, [productId])
+    const level = await tx.stockLevel.findFirst({
+      where: { productId, locationId, variationId: variationId ?? null },
+      select: { quantity: true },
+    })
+    const current = level?.quantity ?? 0
+    if (current !== expected) throw new LocationAdjustmentError('STALE_ON_HAND', staleOnHandMessage(current, expected), current)
+    return applyStockMovementInTx(tx, { productId, variationId, locationId, change, reason, notes, actor })
+  })
+  await afterStockMovementCommit({ productId, reason }, moved)
+  return moved.movement as unknown
+}
+
+/** SK-1d — the numbers a refused row holds NOW (on hand, reserved), so the page can say "it is 0 now". */
+export async function levelNow(productId: string, locationId: string): Promise<{ current: number; reserved: number } | null> {
+  const level = await prisma.stockLevel.findFirst({ where: { productId, locationId, variationId: null }, select: { quantity: true, reserved: true } })
+  return level ? { current: level.quantity, reserved: level.reserved } : null
 }
