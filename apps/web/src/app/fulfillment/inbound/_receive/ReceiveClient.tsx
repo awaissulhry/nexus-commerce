@@ -25,15 +25,15 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { ArrowLeft, Camera, Check, ExternalLink, Inbox, Info, ListChecks, Lock, Minus, PencilLine, Plus, RefreshCw, ShieldAlert, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ExternalLink, Inbox, Info, ListChecks, Lock, Minus, Package, PencilLine, Plus, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { Banner, Card, DateField, EmptyState, Field, Modal, Thumbnail, ToastProvider, useNarrow, useToast } from '@/design-system/components'
-import { CameraScan, confirmFeedback, FEEDBACK_FLASH_MS } from '@/design-system/floor'
+import { CameraScan, confirmFeedback, FEEDBACK_FLASH_MS, WEDGE_DEFAULTS } from '@/design-system/floor'
 import { BucketSplit, type BucketValue } from '@/design-system/floor/BucketSplit'
 import { PhotoCapture, type CapturedPhoto } from '@/design-system/components/PhotoCapture'
 import { LiveNote } from '@/design-system/patterns'
-import { Button, Input, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, Input, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
@@ -59,6 +59,14 @@ import {
   shipmentTotals, splitChanged, splitForCount, supplierName, toGo, totalsWords, unitCostWords,
   type LotBin, type OverChoice, type OverReceipt, type ReceiveLine, type ReceiveShipment, type SessionRow, type Split,
 } from './receiveModel'
+import { CartonCard } from './carton'
+import { NoMatchPanel, ScanPickerModal } from './scanParts'
+import {
+  barcodeLaterWords, cartonAdd, cartonApply, cartonBody, cartonDamaged, cartonLineKey, cartonOverNext, cartonRow, cartonSplit, cartonUnits,
+  elsewhereWords, looksLikeBarcode, newCarton, noMatchWords, pickRows, type Carton, type PickRow,
+} from './scanEdges'
+import { UndoLastModal } from './undoLast'
+import { WrongItemModal } from './wrongItem'
 import { DoneSummaryModal, LineTile, OverReceiptModal, SessionLog, ShipmentTile, SoundSwitch, ScanBox } from './ReceiveParts'
 import s from './receive.module.css'
 
@@ -119,21 +127,50 @@ function Receive() {
     router.replace(receiveHref({ shipment: shipmentId, line: lineId }), { scroll: false })
   }, [router])
 
+  // I46: Undo of the newest save of this session (the log's Undo, or U outside a text field).
+  const { toast } = useToast()
+  const [undoRow, setUndoRow] = useState<SessionRow | null>(null)
+  const sessionRef = useRef(session)
+  sessionRef.current = session
+  const openUndo = useCallback((row?: SessionRow) => {
+    const r = row ?? sessionRef.current[0]
+    if (r && !r.refused && r.units > 0) setUndoRow(r)
+  }, [])
+  const undone = useCallback((row: SessionRow) => {
+    setUndoRow(null)
+    addRow(row)
+    emitInvalidation({ type: 'inbound.received', id: row.shipmentId })
+    toast(`${row.sku}: the receipt is undone. ${row.detail ?? ''}`.trim(), 'success')
+  }, [addRow, toast])
+
   // The scan box keeps the focus: a scanner's keys typed while focus sits on a button or nothing go to the box.
   const scanRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
+    let lastKeyAt = 0
     const onKey = (e: KeyboardEvent) => {
       if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return
+      const at = e.timeStamp
+      const inBurst = at - lastKeyAt < WEDGE_DEFAULTS.maxKeyGapMs * 2
+      lastKeyAt = at
       const el = document.activeElement as HTMLElement | null
       if (el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return
       if (el?.closest('[role="dialog"]') || el?.getAttribute('role') === 'spinbutton') return
+      // U = Undo, typed by a person: not inside a scanner's burst, and only where the scan box is (not the phone line card).
+      if ((e.key === 'u' || e.key === 'U') && !inBurst && scanRef.current && !document.querySelector('[role="dialog"]')) {
+        e.preventDefault()
+        openUndo()
+        return
+      }
       scanRef.current?.focus({ preventScroll: true })
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
   }, [])
 
-  const shared = { session, addRow, patchRow, sound, toggleSound, flash, feedback, go, scanRef, canManage, checking, who, pending }
+  const shared = { session, addRow, patchRow, sound, toggleSound, flash, feedback, go, scanRef, canManage, checking, who, pending, openUndo }
+  const undoModal = undoRow ? (
+    <UndoLastModal row={undoRow} feedback={feedback} held={canManage ? null : MANAGE} onClose={() => { setUndoRow(null); scanRef.current?.focus({ preventScroll: true }) }} onDone={undone} />
+  ) : null
 
   if (authStatus === 'authed' && !has('inbound.manage')) {
     return (
@@ -142,9 +179,14 @@ function Receive() {
       </InboundFrame>
     )
   }
-  return params.shipment
-    ? <ShipmentDesk key={params.shipment} shipmentId={params.shipment} lineId={params.line} {...shared} />
-    : <DeskStart {...shared} />
+  return (
+    <>
+      {params.shipment
+        ? <ShipmentDesk key={params.shipment} shipmentId={params.shipment} lineId={params.line} {...shared} />
+        : <DeskStart {...shared} />}
+      {undoModal}
+    </>
+  )
 }
 
 interface Shared {
@@ -161,6 +203,7 @@ interface Shared {
   checking: boolean
   who: string | null
   pending: MutableRefObject<Pending | null>
+  openUndo: (row?: SessionRow) => void
 }
 
 /** A live read with the server's words kept for the states (as Arrivals: a 403 = no permission). */
@@ -176,15 +219,18 @@ function useLiveRead<T>(url: string | null) {
   }
 }
 
-function SessionCard({ rows }: { rows: SessionRow[] }) {
+function SessionCard({ rows: all, onUndo, cartons = false }: { rows: SessionRow[]; onUndo?: (row: SessionRow) => void; cartons?: boolean }) {
+  const rows = cartons ? all.filter((r) => r.carton) : all
   const units = rows.reduce((a, r) => a + r.units, 0)
   return (
     <Card>
       <div className={s.cardHead}>
-        <h2 className={s.cardTitle}>This session</h2>
-        <span className={s.muted}>{rows.length ? 'Newest first · kept until you leave Receive' : `${units} units`}</span>
+        <h2 className={s.cardTitle}>{cartons ? 'Cartons saved' : 'This session'}</h2>
+        <span className={s.muted}>{cartons ? 'Each carton is one save' : rows.length ? 'Newest first · kept until you leave Receive' : `${units} units`}</span>
       </div>
-      {rows.length ? <SessionLog rows={rows} /> : (
+      {rows.length ? <SessionLog rows={rows} onUndo={cartons ? undefined : onUndo} /> : cartons ? (
+        <EmptyState title="No carton saved yet" description="Scan the items of one carton, then Save carton: one save books every line in it." />
+      ) : (
         <EmptyState title="Nothing received yet" description="Scan an item and Receive opens its line. Each save shows here, newest first, with Undo on the last one." />
       )}
     </Card>
@@ -193,7 +239,7 @@ function SessionCard({ rows }: { rows: SessionRow[] }) {
 
 // ── I20: the desk start ─────────────────────────────────────────────────────────────────────────────────────────────
 
-function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, checking }: Shared) {
+function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, checking, openUndo }: Shared) {
   const narrow = useNarrow()
   const list = useLiveRead<{ items?: ReceiveShipment[] }>(`${LIST}?${DESK_LIST_QUERY}`)
   const strip = useInboundStripReading()
@@ -208,6 +254,8 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
   const [cameraLive, setCameraLive] = useState(false)
+  // I24: a SKU open on several shipments → pick one (oldest expected first; Enter takes it).
+  const [picker, setPicker] = useState<{ code: string; rows: PickRow[] } | null>(null)
 
   const scan = useCallback(async (raw: string) => {
     const text = raw.trim()
@@ -223,8 +271,9 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
       }
       if (cands.length > 1) {
         feedback('good')
-        setPicks({ ids: new Set(cands.map((c) => c.shipment.id)), lines: new Map(cands.map((c) => [c.shipment.id, c.itemId])) })
-        setNote({ words: `${text} is open on ${cands.length} shipments, oldest ETA first: pick one below.`, tone: null })
+        setPicks(null)
+        setPicker({ code: text, rows: pickRows(cands, list.data?.items ?? []) })
+        setNote({ words: `${text} is on ${cands.length} open shipments: pick one.`, tone: null })
         return
       }
       const found: CallAnswer<{ items?: ReceiveShipment[] }> = await findShipments<ReceiveShipment>(text, OPEN_STATUSES)
@@ -242,13 +291,13 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
       } else {
         feedback('bad')
         setPicks(null)
-        setNote({ words: `Nothing open matches ${text}: no line to receive, no shipment with that PO no., reference, ASN or tracking.`, tone: 'bad' })
+        setNote({ words: looksLikeBarcode(text) ? `${noMatchWords(text)} ${barcodeLaterWords(text)}` : noMatchWords(text), tone: 'bad' })
       }
     } finally {
       setBusy(false)
       scanRef.current?.focus({ preventScroll: true })
     }
-  }, [busy, feedback, go, scanRef])
+  }, [busy, feedback, go, scanRef, list.data])
 
   const open = (id: string) => {
     const line = picks?.lines.get(id) ?? null
@@ -359,7 +408,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
           </Card>
 
           <div className={s.col}>
-            <SessionCard rows={session} />
+            <SessionCard rows={session} onUndo={openUndo} />
             <Card>
               <div className={s.cardBody}>
                 <h2 className={s.cardTitle}>Waiting for a decision</h2>
@@ -384,6 +433,14 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
         </div>
         <p className={s.foot}>Scanning an item with no shipment open finds its open line, oldest ETA first; several → you pick.</p>
       </div>
+      {picker && (
+        <ScanPickerModal
+          code={picker.code}
+          rows={picker.rows}
+          onClose={() => { setPicker(null); scanRef.current?.focus({ preventScroll: true }) }}
+          onPick={(row) => { setPicker(null); go(row.shipmentId, row.itemId, 1) }}
+        />
+      )}
     </InboundFrame>
   )
 }
@@ -404,7 +461,7 @@ interface OpenLine {
 /** A save that got no answer: "Try again" sends exactly this again (same key). */
 interface PendingSave { key: string; lineId: string; base: number; count: number; split: Split; lotBin: LotBin; scrapReason: string; report: OverReceipt | null }
 
-function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, toggleSound, flash, feedback, go, scanRef, canManage, checking, who, pending }: Shared & { shipmentId: string; lineId: string | null }) {
+function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, toggleSound, flash, feedback, go, scanRef, canManage, checking, who, pending, openUndo }: Shared & { shipmentId: string; lineId: string | null }) {
   const narrow = useNarrow()
   const { toast } = useToast()
   const read = useLiveRead<ReceiveShipment>(`${LIST}/${encodeURIComponent(shipmentId)}`)
@@ -474,6 +531,16 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   const [camera, setCamera] = useState(false)
   const [code, setCode] = useState('')
   const [lineFilter, setLineFilter] = useState<'togo' | 'all'>('all')
+  // ── IN-8 scan edges: a scan with no line here (I24), the wrong item (I44), the carton (I45) ──
+  const [noMatch, setNoMatch] = useState<{ code: string; title: string } | null>(null)
+  const [wrongOpen, setWrongOpen] = useState(false)
+  const [cartonMode, setCartonMode] = useState(false)
+  const [carton, setCarton] = useState<Carton>(() => newCarton(1))
+  const [cartonLotBin, setCartonLotBin] = useState<LotBin>({ lot: '', expiry: '', supplierLot: '', bin: '', note: '' })
+  const [cartonDecided, setCartonDecided] = useState<Record<string, OverChoice>>({})
+  const [cartonOver, setCartonOver] = useState<{ line: ReceiveLine; over: OverReceipt } | null>(null)
+  /** A carton save that got no answer: Try again sends it again with the same key. */
+  const [cartonRetry, setCartonRetry] = useState<{ key: string; carton: Carton; report: Array<{ line: ReceiveLine; over: OverReceipt }> } | null>(null)
 
   const focusScan = useCallback(() => window.setTimeout(() => scanRef.current?.focus({ preventScroll: true }), 0), [scanRef])
 
@@ -597,35 +664,6 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
     }
   }, [loadNew, open, send])
 
-  // ── Scans ──
-  const scan = useCallback(async (raw: string) => {
-    const text = raw.trim()
-    setCode('')
-    if (!text) {
-      if (open && open.count > 0) void save()
-      return
-    }
-    const line = lineForCode(lines, text)
-    if (!line) {
-      feedback('bad')
-      setNote({ words: `${text} is not on ${name}. Scan an item of this shipment, or go back to the desk to find its own.`, tone: 'bad' })
-      return
-    }
-    feedback('good')
-    if (open && open.lineId === line.id) {
-      setCount(open.count + 1)
-      setNote({ words: `${line.sku} · +1 on the open line · ${open.count + 1} counted. Scan another SKU to save this line and open that one.`, tone: null })
-      return
-    }
-    if (open && open.count > 0) {
-      nextAfterSave.current = { lineId: line.id }
-      const ok = await save()
-      if (!ok && nextAfterSave.current) setNote({ words: `${line.sku} waits: ${lines.find((l) => l.id === open.lineId)?.sku ?? 'the open line'} is not saved yet. Answer it first, then scan ${line.sku} again.`, tone: 'bad' })
-      return
-    }
-    go(shipmentId, line.id, 1)
-    setNote({ words: `${line.sku} · +1 on the open line · 1 counted. Scan another SKU to save this line and open that one.`, tone: null })
-  }, [open, lines, name, feedback, setCount, save, go, shipmentId, openLine])
 
   // ── Fill all expected (header) ──
   const fillAll = useCallback(async () => {
@@ -663,9 +701,10 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   const takePhoto = useCallback(() => setCamera(true), [])
   const onPhoto = useCallback(async (shot: CapturedPhoto) => {
     setCamera(false)
-    if (!open) return
-    const file = new File([shot.marked ?? shot.photo], `receipt-${open.lineId}.jpg`, { type: 'image/jpeg' })
-    const res = await postPhoto(shipmentId, open.lineId, file)
+    const photoLine = cartonMode ? carton.lastLineId : open?.lineId ?? null
+    if (!photoLine) return
+    const file = new File([shot.marked ?? shot.photo], `receipt-${photoLine}.jpg`, { type: 'image/jpeg' })
+    const res = await postPhoto(shipmentId, photoLine, file)
     if (res.status != null && res.status < 300) {
       toast('Photo added to the line.', 'success')
       read.refresh()
@@ -673,7 +712,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       setRefusal({ title: 'Photo not saved', words: res.status == null ? 'Nexus did not answer.' : (res.body?.error ?? `Nexus answered ${res.status}.`), retry: false })
     }
     focusScan()
-  }, [open, shipmentId, toast, read, focusScan])
+  }, [cartonMode, carton.lastLineId, open, shipmentId, toast, read, focusScan])
   // ── Release (phone I26): the held units of a line into stock, one key per tap, at the held count shown ──
   const release = useCallback(async (line: ReceiveLine) => {
     if (held || busy || !(line.quantityHeld ?? 0)) return
@@ -705,6 +744,119 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
     })
     takePhoto()
   }, [takePhoto])
+
+  // ── I45: one save for the whole carton (one receipt and one key per line, in one request) ──
+  const sendCarton = useCallback(async (key: string, c: Carton, report: Array<{ line: ReceiveLine; over: OverReceipt }>) => {
+    setBusy(true)
+    setRefusal(null)
+    const at = Date.now()
+    try {
+      const res = await postReceive(shipmentId, cartonBody(c, key, cartonLotBin))
+      const answer = receiveAnswer(res.status, res.body)
+      if (answer.kind === 'unknown') {
+        setCartonRetry({ key, carton: c, report })
+        setRefusal({ title: 'Not sure the carton was saved', words: answer.sentence, retry: true })
+        feedback('bad')
+        return
+      }
+      setCartonRetry(null)
+      if (answer.kind !== 'booked' && answer.kind !== 'moved') {
+        setRefusal({ title: answer.kind === 'denied' ? 'Not allowed' : 'Carton not saved', words: answer.sentence, retry: false })
+        feedback('bad')
+        return
+      }
+      // Booked, or booked but for the lines that moved meanwhile: those stay in the carton (read back by their keys).
+      const fresh = await reread()
+      const kept: Carton['lines'] = {}
+      const saved: Carton['lines'] = {}
+      for (const [id, l] of Object.entries(c.lines)) {
+        const freshLine = fresh?.items.find((x) => x.id === id)
+        const ok = answer.kind === 'booked' || keysBooked(freshLine, cartonLineKey(key, id), cartonSplit(l)) === 'all'
+        if (ok) saved[id] = l
+        else kept[id] = { ...l, base: freshLine?.quantityReceived ?? l.base }
+      }
+      if (Object.keys(saved).length) {
+        addRow(cartonRow({ key, at, shipmentId, carton: { ...c, lines: saved }, lines: fresh?.items ?? lines, lotBin: cartonLotBin, who }))
+        for (const r of report) {
+          if (!saved[r.line.id]) continue
+          const pr = await postProblem(shipmentId, overShipmentBody(r.line, r.over))
+          if (pr.status == null || pr.status >= 300) toast(`The over-shipment of ${r.line.sku} was not recorded: report it from the shipment.`, 'danger')
+        }
+        emitInvalidation({ type: 'inbound.received', id: shipmentId })
+      }
+      setCartonDecided({})
+      if (answer.kind === 'moved') {
+        setCarton({ ...c, lines: kept, lastLineId: Object.keys(kept)[0] ?? null })
+        setRefusal({ title: 'Some lines moved meanwhile', words: `${answer.sentence} The other lines of the carton were booked; the moved ones stay in the carton with the new numbers. Check them and save again.`, retry: false })
+        feedback('bad')
+      } else {
+        setCarton(newCarton(c.no + 1))
+        feedback('good')
+        toast(`Carton ${c.no} saved: ${cartonUnits(c).units} units on ${cartonUnits(c).lines} lines.`, 'success')
+      }
+    } finally {
+      setBusy(false)
+      focusScan()
+    }
+  }, [shipmentId, cartonLotBin, reread, lines, addRow, who, feedback, toast, focusScan])
+
+  const saveCarton = useCallback((decided: Record<string, OverChoice> = cartonDecided) => {
+    if (busy || held || cartonUnits(carton).units === 0) return
+    // Over expected inside a carton asks first, line by line (I22).
+    const next = cartonOverNext(carton, lines, decided)
+    if (next) { setCartonOver(next); return }
+    setCartonOver(null)
+    const { carton: c, report } = cartonApply(carton, lines, decided)
+    if (cartonUnits(c).units === 0) { setCarton(c); setCartonDecided({}); return }
+    void sendCarton(newTapKey(), c, report)
+  }, [busy, held, carton, lines, cartonDecided, sendCarton])
+
+  const cartonDamagedTap = useCallback(() => {
+    setCarton((c) => cartonDamaged(c))
+    takePhoto()
+  }, [takePhoto])
+
+  // ── Scans ──
+  const scan = useCallback(async (raw: string) => {
+    const text = raw.trim()
+    setCode('')
+    if (!text) {
+      if (cartonMode) saveCarton()
+      else if (open && open.count > 0) void save()
+      return
+    }
+    const line = lineForCode(lines, text)
+    if (!line) {
+      // I24: not on this shipment. On another open one → say where; on none → no open line anywhere. Nothing counted.
+      feedback('bad')
+      const elsewhere = candidatesOf((await getCandidates(text)).body).filter((c) => c.shipment.id !== shipmentId)
+      const names = [...new Set(elsewhere.map((c) => c.shipment.reference?.trim() || 'another shipment'))]
+      const title = elsewhere.length ? elsewhereWords(text, names) : `No open line for ${text}`
+      setNoMatch({ code: text, title })
+      setNote({ words: elsewhere.length ? title : noMatchWords(text), tone: 'bad' })
+      return
+    }
+    setNoMatch(null)
+    feedback('good')
+    if (cartonMode) {
+      setCarton((c) => cartonAdd(c, line))
+      setNote({ words: `${line.sku} · +1 into Carton ${carton.no} · nothing is booked until you save the carton.`, tone: null })
+      return
+    }
+    if (open && open.lineId === line.id) {
+      setCount(open.count + 1)
+      setNote({ words: `${line.sku} · +1 on the open line · ${open.count + 1} counted. Scan another SKU to save this line and open that one.`, tone: null })
+      return
+    }
+    if (open && open.count > 0) {
+      nextAfterSave.current = { lineId: line.id }
+      const ok = await save()
+      if (!ok && nextAfterSave.current) setNote({ words: `${line.sku} waits: ${lines.find((l) => l.id === open.lineId)?.sku ?? 'the open line'} is not saved yet. Answer it first, then scan ${line.sku} again.`, tone: 'bad' })
+      return
+    }
+    go(shipmentId, line.id, 1)
+    setNote({ words: `${line.sku} · +1 on the open line · 1 counted. Scan another SKU to save this line and open that one.`, tone: null })
+  }, [open, lines, feedback, setCount, save, go, shipmentId, cartonMode, carton.no, saveCarton])
 
   // ── Header ──
   const late = ship ? daysLate(ship, read.updatedAt ?? Date.now()) : null
@@ -763,6 +915,43 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
     ? `${liveLine.sku} · +1 on the open line · ${open.count} counted. Scan another SKU to save this line and open that one.`
     : 'No line open. Scan an item to open its line.')
 
+  const cartonToggle = narrow ? (
+    <Button touch size="sm" variant={cartonMode ? 'secondary' : 'quiet'} aria-pressed={cartonMode} aria-label="Carton mode" onClick={() => { setCartonMode(!cartonMode); setNoMatch(null); setNote(null) }}>
+      <Package size={16} aria-hidden /> Carton
+    </Button>
+  ) : (
+    <span className={s.sound}>
+      <Toggle size="sm" checked={cartonMode} onChange={(v) => { setCartonMode(v); setNoMatch(null); setNote(null); focusScan() }} aria-label="Carton mode" />
+      <span aria-hidden>Carton mode</span>
+    </span>
+  )
+  const noMatchPanel = noMatch ? (
+    <NoMatchPanel
+      code={noMatch.code}
+      title={noMatch.title}
+      onWrongItem={() => setWrongOpen(true)}
+      wrongHeld={held ?? notReceivable}
+      onAside={() => { setNoMatch(null); setNote(null); focusScan() }}
+    />
+  ) : null
+  const cartonInfo = cartonUnits(carton)
+  const cartonHeld = held ?? notReceivable ?? (busy ? 'Saving…' : cartonInfo.units === 0 ? 'Scan the items of the carton first' : null)
+  const cartonCard = (
+    <CartonCard
+      carton={carton}
+      lines={lines}
+      flash={flash}
+      lotBin={cartonLotBin}
+      onLotBin={(patch) => setCartonLotBin((v) => ({ ...v, ...patch }))}
+      onStep={(id, by) => { const line = lines.find((l) => l.id === id); if (line) setCarton((c) => cartonAdd(c, line, by)) }}
+      onDamaged={cartonDamagedTap}
+      onEmpty={() => { setCarton((c) => newCarton(c.no, Date.now())); setCartonDecided({}); focusScan() }}
+      onSave={() => saveCarton()}
+      saveHeld={cartonHeld}
+      phone={narrow}
+    />
+  )
+
   const lineCard = open && liveLine ? (
           <Card>
             <div className={s.lineHead}>
@@ -778,6 +967,8 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
               </span>
               {!narrow && <Button size="sm" variant="quiet" aria-label="Close the line" title="Close the line" onClick={() => { go(shipmentId, null); focusScan() }}><X size={16} aria-hidden /></Button>}
             </div>
+            {/* I24a: a scan with no line here shows in the open line's card; the open line keeps its count. */}
+            {noMatchPanel && <div className={s.section}>{noMatchPanel}</div>}
 
             {conflict && (
               <div className={s.section}>
@@ -810,11 +1001,12 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
                 </span>
                 <span className={s.last}>
                   <span className={s.lastText}>
-                    <span className={s.muted}>{narrow ? 'Scan read: +1' : 'Last scan'}</span>
-                    <span className={s.lastSku}>{liveLine.sku}</span>
-                    <span className={s.tileTitle}>{lineTitle(liveLine)}</span>
+                    <span className={s.muted}>{noMatch ? 'Last scan' : narrow ? 'Scan read: +1' : 'Last scan'}</span>
+                    <span className={s.lastSku}>{noMatch ? noMatch.code : liveLine.sku}</span>
+                    <span className={s.tileTitle}>{noMatch ? (noMatch.title.startsWith('No open line') ? 'Not on any open shipment' : 'Not on this shipment') : lineTitle(liveLine)}</span>
                     <span className={s.muted}>
-                      {conflict ? 'Not saved: the line moved under you'
+                      {noMatch ? `The open line keeps its count of ${open.count} (not saved)`
+                        : conflict ? 'Not saved: the line moved under you'
                         : after && after.over > 0 ? `${open.count} counted · ${after.over} more than were still to come`
                           : `${open.count} counted · ${leftToCome} ${leftToCome === 1 ? 'was' : 'were'} still to come`}
                     </span>
@@ -956,6 +1148,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
     <section className={s.phoneLines} aria-label="Lines">
       <div className={s.spread}>
         <h2 className={s.groupLabel}>Lines · {totals?.linesToGo ?? 0} to go</h2>
+        {cartonToggle}
         <span role="group" aria-label="Which lines" className={s.row}>
           <Button size="sm" touch variant={lineFilter === 'togo' ? 'secondary' : 'quiet'} aria-pressed={lineFilter === 'togo'} onClick={() => setLineFilter('togo')}>To go</Button>
           <Button size="sm" touch variant={lineFilter === 'all' ? 'secondary' : 'quiet'} aria-pressed={lineFilter === 'all'} onClick={() => setLineFilter('all')}>All</Button>
@@ -1003,7 +1196,12 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       </div>
     </Card>
   ) : null
-  const phoneBar = open && liveLine ? (
+  const phoneBar = cartonMode ? (
+    <div className={s.phoneBar}>
+      <Button touch onClick={() => { setCarton((c) => newCarton(c.no, Date.now())); setCartonDecided({}) }} heldReason={cartonInfo.units ? null : 'The carton is empty'}>Empty</Button>
+      <Button touch variant="primary" className={s.phoneGrow} onClick={() => saveCarton()} heldReason={cartonHeld}><Check size={16} aria-hidden /> Save carton · {cartonInfo.units}</Button>
+    </div>
+  ) : open && liveLine ? (
     <div className={s.phoneBar}>
       <Button touch onClick={() => setCount(leftToCome)} heldReason={restHeld}>Rest {leftToCome}</Button>
       {!cameraScan && <Button touch onClick={damaged} heldReason={held ?? notReceivable}>Damaged</Button>}
@@ -1023,7 +1221,9 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         <Banner
           tone={refusal.retry ? 'warning' : 'danger'}
           title={refusal.title}
-          action={refusal.retry && retrySave ? <Button size="sm" variant="secondary" onClick={() => void send(retrySave)} heldReason={busy ? 'Saving…' : null}>Try again</Button> : undefined}
+          action={refusal.retry && (retrySave || cartonRetry) ? (
+            <Button size="sm" variant="secondary" onClick={() => { if (cartonRetry) void sendCarton(cartonRetry.key, cartonRetry.carton, cartonRetry.report); else if (retrySave) void send(retrySave) }} heldReason={busy ? 'Saving…' : null}>Try again</Button>
+          ) : undefined}
           onDismiss={refusal.retry ? undefined : () => setRefusal(null)}
         >
           {refusal.words}
@@ -1048,6 +1248,16 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
           {phoneMini}
           {phoneScan}
         </>
+      ) : cartonMode ? (
+        <>
+          {shipCard}
+          {banners}
+          {phoneScan}
+          {noMatchPanel}
+          {cartonCard}
+          <div className={s.spread}><span className={s.groupLabel}>Carton mode</span>{cartonToggle}</div>
+          <SessionCard rows={session} cartons />
+        </>
       ) : open && liveLine ? (
         <>
           <div className={s.phoneLive}>{liveNote}</div>
@@ -1060,6 +1270,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
           {shipCard}
           {banners}
           {phoneScan}
+          {noMatchPanel}
           {phoneLines}
         </>
       )}
@@ -1107,10 +1318,13 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
               <div className={s.cardHead}>
                 <h2 className={s.cardTitle}>Lines</h2>
                 <span className={s.grow} />
-                <span role="group" aria-label="Which lines" className={s.row}>
-                  <Button size="sm" variant={lineFilter === 'togo' ? 'secondary' : 'quiet'} aria-pressed={lineFilter === 'togo'} onClick={() => setLineFilter('togo')}>To go · {totals?.linesToGo ?? 0}</Button>
-                  <Button size="sm" variant={lineFilter === 'all' ? 'secondary' : 'quiet'} aria-pressed={lineFilter === 'all'} onClick={() => setLineFilter('all')}>All · {lines.length}</Button>
-                </span>
+                {!cartonMode && (
+                  <span role="group" aria-label="Which lines" className={s.row}>
+                    <Button size="sm" variant={lineFilter === 'togo' ? 'secondary' : 'quiet'} aria-pressed={lineFilter === 'togo'} onClick={() => setLineFilter('togo')}>To go · {totals?.linesToGo ?? 0}</Button>
+                    <Button size="sm" variant={lineFilter === 'all' ? 'secondary' : 'quiet'} aria-pressed={lineFilter === 'all'} onClick={() => setLineFilter('all')}>All · {lines.length}</Button>
+                  </span>
+                )}
+                {cartonToggle}
               </div>
               <div className={s.cardBody}>
                 {shown.length === 0 ? <EmptyState title="Every line is in" description="Nothing left to come on this shipment." /> : shown.map((line) => (
@@ -1125,21 +1339,48 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
                 ))}
               </div>
             </Card>
-            <SessionCard rows={session} />
+            <SessionCard rows={session} onUndo={openUndo} cartons={cartonMode} />
           </div>
 
-          {lineCard ?? (
-            <Card>
-              <div className={s.cardBody}>
-                <EmptyState title="No line open" description="Scan an item, or pick a line on the left, to count it." />
-              </div>
-            </Card>
-          )}
+          <div className={s.col}>
+            {cartonMode || !lineCard ? noMatchPanel : null}
+            {cartonMode ? cartonCard : lineCard ?? (
+              <Card>
+                <div className={s.cardBody}>
+                  <EmptyState title="No line open" description="Scan an item, or pick a line on the left, to count it. U undoes the last receipt." />
+                </div>
+              </Card>
+            )}
+          </div>
         </div>
+        {cartonMode && <p className={s.foot}>Over expected inside a carton asks first, line by line (I22). A carton save that hits a 409 books the other lines and keeps the moved one in the carton.</p>}
         <p className={s.foot}>Every save carries its own key: a double scan, a retry or a lost answer books once.</p>
       </div>
       )}
 
+      {wrongOpen && noMatch && (
+        <WrongItemModal
+          sku={noMatch.code}
+          shipmentId={shipmentId}
+          shipmentName={name}
+          lines={lines}
+          openLineId={open?.lineId ?? null}
+          units={open?.count || 1}
+          held={held ?? notReceivable}
+          feedback={feedback}
+          onClose={() => { setWrongOpen(false); focusScan() }}
+          onDone={(words) => { setWrongOpen(false); setNoMatch(null); setNote(null); toast(words, 'success'); read.refresh(); focusScan() }}
+        />
+      )}
+      {cartonOver && (
+        <OverReceiptModal
+          sku={cartonOver.line.sku}
+          over={cartonOver.over}
+          busy={busy}
+          onClose={() => { setCartonOver(null); focusScan() }}
+          onChoose={(choice) => { const d = { ...cartonDecided, [cartonOver.line.id]: choice }; setCartonDecided(d); setCartonOver(null); saveCarton(d) }}
+        />
+      )}
       {overAsk && liveLine && (
         <OverReceiptModal
           sku={liveLine.sku}
