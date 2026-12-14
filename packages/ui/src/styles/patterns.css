@@ -2013,6 +2013,8 @@
    so no outer margin, and its own inner room (S1 gap, Bulk operations SHELL-1, 2026-12-08). */
 .nds-workspace-subheader-main > .nds-pagehdr { margin: 0; padding: var(--nds-space-14) var(--nds-space-16); }
 .nds-workspace-subheader-tabs { min-width: 0; }
+/* A flow StageBar in the band's tabs slot (the Outbound pipeline strip, board V01): the page header's side room, 10 px under. */
+.nds-workspace-subheader-tabs > .nds-stagebar[data-variant='flow'] { padding: 0 var(--nds-space-16) var(--nds-space-10); }
 .nds-workspace-subheader-tabs .nds-tabs { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 .nds-workspace-subheader .nds-detailhdr-title { min-width: 0; }
 .nds-workspace-subheader .nds-detailhdr-title > .nds-menu-wrap { flex: none; }

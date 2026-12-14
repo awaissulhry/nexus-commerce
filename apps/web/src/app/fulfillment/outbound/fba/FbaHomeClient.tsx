@@ -1,0 +1,384 @@
+'use client'
+
+/**
+ * Outbound › FBA — the ONE FBA home (`/fulfillment/outbound/fba`, visual pass spec P2 §A1–A2; boards O25FbaShipments,
+ * O25FbaShipmentsPhone).
+ *
+ *   header      "FBA" · the automation pill (level · next run; its menu: Proposals, Rules) · Print labels · New draft
+ *               (phone: + and a ⋯ menu with Print labels and the automation)
+ *   views       Shipments · Proposals · SKUs · Rules · Run log (link tabs, keys 1–5) · the read ages at the right
+ *   Shipments   the 5-lane board (`FbaBoard`)
+ *   windows     `?plan=<id>&tab=` the plan window (`FbaPlanModal`) on top of any view; `?do=` a card's action asks there
+ *
+ * The address is the state (`fbaHome.ts`). Reads: GET /api/fba/inbound/plans (drafts, active, done — 100 each, the board's
+ * whole picture), GET /api/fba/inbound/automation (the pill and the tab counts), the Restock report's status (the read age).
+ * Live: the server's plan event re-reads the board and the open plan (coalesced); while the job moves a plan, every 8 s.
+ * A person without "Manage FBA inbound" sees every card and held buttons that say why.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Barcode, ChevronDown, MoreHorizontal, Plus } from 'lucide-react'
+import { useSearchParams } from 'next/navigation'
+
+import { FBA_PLAN_VIEWS, FBA_SEND_COPY, type FbaPlanView } from '@nexus/shared/fba-send'
+
+import { Banner, Menu, Tabs, useNarrow } from '@/design-system/components'
+import type { DetailNav } from '@/design-system/patterns'
+import { Button, Pill } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
+import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
+import { useListingEvents } from '@/lib/sync/use-listing-events'
+import Link from '@/lib/workspaces/Link'
+import { useRouter } from '@/lib/workspaces/navigation'
+
+import {
+  FBA_ROUTES, commandSlot, isFbaPlanEvent, isRunning, planProductIds, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
+} from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { OutboundFrame } from '../_shell/OutboundShell'
+import { outboundHref } from '../_lib/outboundRoutes'
+import { FbaBoard } from './FbaBoard'
+import { FbaPlanModal } from './FbaPlanModal'
+import { NewDraftModal } from './NewDraftModal'
+import { boardOrder, buildBoard, plansToRead, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
+import {
+  FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, parseHomeParams, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
+  type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView,
+} from './fbaHome'
+import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, writeOutcome, type Notice } from './fbaShipments'
+import s from './fbaHome.module.css'
+
+const FBA_PATH = outboundHref('fbaShipments')
+const AUTOMATION_ROUTE = '/api/fba/inbound/automation'
+const RESTOCK_STATUS_ROUTE = '/api/fulfillment/replenishment/fba-restock/status'
+const READ_LIMIT = 100
+const LIVE_DEBOUNCE_MS = 400
+const RUNNING_POLL_MS = 8_000
+const TIME_ZONE = 'Europe/Rome'
+
+/** The old automation pages a view's tab opens until that view is built in the home. */
+const OLD_VIEW_HREF: Record<Exclude<FbaHomeView, 'shipments'>, string> = {
+  proposals: `${FBA_PATH}/automation`,
+  skus: `${FBA_PATH}/automation/skus`,
+  rules: `${FBA_PATH}/automation?tab=rules`,
+  runs: `${FBA_PATH}/automation/runs`,
+}
+
+interface Loaded { plans: FbaPlanView[]; error: string | null; status: number | null; capped: boolean }
+
+const openButton = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-fba-open="${CSS.escape(id)}"]`)
+
+export default function FbaHomeClient() {
+  useListingEvents()
+  const router = useRouter()
+  const search = useSearchParams()
+  const { status: authStatus, has } = useAuth()
+  const canManage = authStatus !== 'authed' || has('inbound.manage')
+  const held = canManage ? null : NO_PERMISSION
+
+  // ── the address is the state ──
+  const query = search?.toString() ?? ''
+  const state = useMemo(() => parseHomeParams(query), [query])
+  const queryRef = useRef(query)
+  queryRef.current = query
+  const go = useCallback((change: Partial<FbaHomeParams>) => {
+    router.replace(`${FBA_PATH}${withHomeParams(queryRef.current, change)}`, { scroll: false })
+  }, [router])
+
+  // ── the board's read: every plan of the three tabs (newest 100 each) ──
+  const [list, setList] = useState<Loaded | null>(null)
+  const abort = useRef<AbortController | null>(null)
+  const load = useCallback(async () => {
+    abort.current?.abort()
+    const controller = new AbortController()
+    abort.current = controller
+    try {
+      const answers = await Promise.all(FBA_PLAN_VIEWS.map(async (v) => {
+        let res: Response
+        try { res = await fetch(`${getBackendUrl()}${FBA_ROUTES.list(v, null, READ_LIMIT)}`, { cache: 'no-store', signal: controller.signal }) } catch (e) {
+          if (controller.signal.aborted) throw e
+          throw new Error('No answer from the server.')
+        }
+        const body = await res.json().catch(() => null)
+        if (!res.ok) {
+          const said = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : `Nexus answered ${res.status}.`
+          throw Object.assign(new Error(said), { status: res.status })
+        }
+        return readPlanListAnswer(res.status, body)
+      }))
+      if (controller.signal.aborted) return
+      const plans = answers.flatMap((a) => a.plans)
+      setList({ plans, error: null, status: 200, capped: answers.some((a) => !!a.next) })
+      // The list has no costs, hold end, Amazon-ahead or receiving: the plan read of the cards that need them, six at a
+      // time; a read that fails leaves its card as the list drew it.
+      const ids = plansToRead(plans)
+      const full = new Map<string, FbaPlanView>()
+      for (let i = 0; i < ids.length; i += 6) {
+        await Promise.all(ids.slice(i, i + 6).map(async (id) => {
+          try {
+            const res = await fetch(`${getBackendUrl()}${FBA_ROUTES.plan(id)}`, { cache: 'no-store', signal: controller.signal })
+            const plan = readOnePlanAnswer(res.status, await res.json().catch(() => null))
+            if (plan) full.set(id, plan)
+          } catch { /* the list's card stays */ }
+        }))
+        if (controller.signal.aborted) return
+      }
+      if (full.size) setList((prev) => (prev ? { ...prev, plans: prev.plans.map((p) => full.get(p.id) ?? p) } : prev))
+    } catch (e) {
+      if (controller.signal.aborted) return
+      const status = (e as { status?: number }).status ?? null
+      setList((prev) => ({ plans: prev?.plans ?? [], error: e instanceof Error ? e.message : String(e), status, capped: prev?.capped ?? false }))
+    }
+  }, [])
+  useEffect(() => { void load() }, [load])
+  useEffect(() => () => abort.current?.abort(), [])
+
+  // ── the header's reads: the automation and the Restock report's age ──
+  const [auto, setAuto] = useState<AutomationHomeAnswer | null>(null)
+  const [ages, setAges] = useState<string | null>(null)
+  const readHeader = useCallback(async () => {
+    const get = async (url: string) => {
+      try { const res = await fetch(`${getBackendUrl()}${url}`, { cache: 'no-store' }); return { status: res.status, body: await res.json().catch(() => null) } } catch { return { status: 0, body: null } }
+    }
+    const [a, r] = await Promise.all([get(AUTOMATION_ROUTE), get(RESTOCK_STATUS_ROUTE)])
+    setAuto(readAutomationHome(a.status, a.body))
+    setAges(restockAge(r.status, r.body, Date.now()))
+  }, [])
+  useEffect(() => { void readHeader() }, [readHeader])
+
+  // ── the board ──
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
+  useEffect(() => { if (list) setNow(Date.now()) }, [list])
+  const board = useMemo(
+    () => (list && (list.plans.length > 0 || !list.error) ? buildBoard(list.plans, { q: state.q, market: state.market, from: state.from }, { now, timeZone: TIME_ZONE }) : null),
+    [list, state.q, state.market, state.from, now],
+  )
+  const boardStatus: 'loading' | 'ready' | 'failed' = !list ? 'loading' : list.error && list.plans.length === 0 ? 'failed' : 'ready'
+
+  // ── the open plan: read fresh; the board's copy shows while it is read ──
+  const [detail, setDetail] = useState<{ id: string; plan: FbaPlanView | null; error: string | null } | null>(null)
+  const detailSeq = useRef(0)
+  const readPlan = useCallback(async (id: string) => {
+    const mine = ++detailSeq.current
+    try {
+      let res: Response
+      try { res = await fetch(`${getBackendUrl()}${FBA_ROUTES.plan(id)}`, { cache: 'no-store' }) } catch { throw new Error('No answer from the server.') }
+      const plan = readOnePlanAnswer(res.status, await res.json().catch(() => null))
+      if (mine !== detailSeq.current) return
+      setDetail({ id, plan, error: plan ? null : PAGE_COPY.notHere })
+    } catch (e) {
+      if (mine !== detailSeq.current) return
+      setDetail((prev) => ({ id, plan: prev?.id === id ? prev.plan : null, error: e instanceof Error ? e.message : String(e) }))
+    }
+  }, [])
+  useEffect(() => {
+    if (!state.plan) { setDetail(null); return }
+    setDetail((prev) => (prev?.id === state.plan ? prev : { id: state.plan!, plan: null, error: null }))
+    void readPlan(state.plan)
+  }, [state.plan, readPlan])
+  const shownPlan = detail?.plan ?? list?.plans.find((p) => p.id === state.plan) ?? null
+
+  // ── live ──
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const planRef = useRef(state.plan)
+  planRef.current = state.plan
+  const reload = useCallback(() => {
+    if (debounce.current) return
+    debounce.current = setTimeout(() => {
+      debounce.current = null
+      void load()
+      if (planRef.current) void readPlan(planRef.current)
+    }, LIVE_DEBOUNCE_MS)
+  }, [load, readPlan])
+  useInvalidationChannel('inventory.stock_changed', (event) => { if (isFbaPlanEvent(event)) reload() })
+  useEffect(() => () => { if (debounce.current) clearTimeout(debounce.current) }, [])
+  const running = (list?.plans ?? []).some((p) => isRunning(p.status)) || (!!shownPlan && isRunning(shownPlan.status))
+  useEffect(() => {
+    if (!running) return
+    const t = setInterval(() => { if (document.visibilityState === 'visible') reload() }, RUNNING_POLL_MS)
+    return () => clearInterval(t)
+  }, [running, reload])
+
+  // ── notices, New draft ──
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [newOpen, setNewOpen] = useState(false)
+  const onCreated = useCallback((planId: string, skus: number) => {
+    setNewOpen(false)
+    setNotice(NOTICES.created(skus))
+    go({ plan: planId, tab: 'skus' })
+    reload()
+  }, [go, reload])
+
+  // ── the cards' actions ──
+  const [busy, setBusy] = useState<string | null>(null)
+  const retry = useCallback(async (card: BoardCard) => {
+    setBusy(card.id); setNotice(null)
+    try {
+      const { response, body, conflict } = await sendCommand(commandKeyFor(commandSlot('retry', card.id)), `${getBackendUrl()}${FBA_ROUTES.retry(card.id)}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+      })
+      if (writeOutcome(response.status, body) === 'unknown') { setNotice(NOTICES.unknown(FBA_SEND_COPY.tryAgain)); return }
+      const result = readPlanAnswer(response.status, body, conflict)
+      if (!result.ok) { setNotice({ tone: 'danger', title: 'Nothing was changed', description: [result.message, ...result.problems].join(' · ') }); return }
+      for (const productId of planProductIds(result.plan)) {
+        emitInvalidation({ type: 'inventory.stock_changed', id: productId, meta: { source: 'fba-shipments-page', subtype: 'fba-plan', planId: result.plan.id, productId } })
+      }
+    } catch {
+      setNotice(NOTICES.unknown(FBA_SEND_COPY.tryAgain))
+    } finally {
+      setBusy(null)
+      reload()
+    }
+  }, [reload])
+  const onAction = useCallback((card: BoardCard, action: CardActionId) => {
+    setNotice(null)
+    switch (action) {
+      case 'retry': void retry(card); return
+      case 'send': go({ plan: card.id, tab: 'overview', ask: 'send' }); return
+      case 'delete': go({ plan: card.id, tab: 'overview', ask: 'delete' }); return
+      case 'confirmShipped': go({ plan: card.id, tab: 'shipments', ask: 'ship' }); return
+      case 'pack': go({ plan: card.id, tab: 'shipments' }); return
+      default: go({ plan: card.id, tab: 'overview' })
+    }
+  }, [go, retry])
+
+  // ── the window ──
+  const lastOpen = useRef<string | null>(null)
+  if (state.plan) lastOpen.current = state.plan
+  const ids = useMemo(() => (board ? boardOrder(board, state.lane) : []), [board, state.lane])
+  const nav: DetailNav = { ids, current: state.plan ?? '', onGo: (id) => go({ plan: id }), noun: 'plan', offset: 0, total: ids.length }
+  const close = useCallback(() => go({ plan: null }), [go])
+  const returnFocusTo = useCallback(() => (lastOpen.current ? openButton(lastOpen.current) : null), [])
+  const applied = useCallback((plan: FbaPlanView) => { detailSeq.current += 1; setDetail({ id: plan.id, plan, error: null }); reload() }, [reload])
+  const changed = useCallback(() => { detailSeq.current += 1; reload() }, [reload])
+  const gone = useCallback(() => { detailSeq.current += 1; close(); reload() }, [close, reload])
+  const askTaken = useCallback(() => go({ ask: null }), [go])
+
+  // ── keys 1–5 pick a view (never while typing or a window is open) ──
+  const keysOn = !state.plan && !newOpen
+  useEffect(() => {
+    if (!keysOn) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const t = e.target instanceof HTMLElement ? e.target : null
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      const i = ['1', '2', '3', '4', '5'].indexOf(e.key)
+      if (i < 0) return
+      e.preventDefault()
+      const v = FBA_HOME_VIEWS[i]
+      if (viewIsBuilt(v)) go({ view: v })
+      else router.push(OLD_VIEW_HREF[v as Exclude<FbaHomeView, 'shipments'>])
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [keysOn, go, router])
+
+  // ── render ──
+  const narrow = useNarrow()
+  const phone = narrow
+  const pill = automationPill(auto, { timeZone: TIME_ZONE })
+  const shipmentsCount = board ? board.total : null
+  const tabs = FBA_HOME_VIEWS.map((v) => ({
+    id: v,
+    label: VIEW_LABEL[v],
+    count: v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : undefined,
+    href: viewIsBuilt(v) ? `${FBA_PATH}${withHomeParams('', { view: v })}` : OLD_VIEW_HREF[v as Exclude<FbaHomeView, 'shipments'>],
+  }))
+  const automationItems = [
+    { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
+    ...(auto?.note ? [{ id: 'note', label: auto.note, disabled: true }] : []),
+    { id: 'proposals', label: 'Open Proposals', href: OLD_VIEW_HREF.proposals },
+    { id: 'rules', label: 'Open Rules', href: OLD_VIEW_HREF.rules },
+  ]
+  const automationMenu = (
+    <Menu
+      label={<span className={s.autoPill}><Pill tone={pill.tone} dot>{pill.words}</Pill>{pill.next && <span className={s.muted}>· {pill.next}</span>}<ChevronDown size={14} aria-hidden /></span>}
+      items={automationItems}
+      align="right"
+      triggerProps={{ 'aria-label': `${pill.words}${pill.next ? `, ${pill.next}` : ''}` }}
+    />
+  )
+  const actions = phone ? (
+    <>
+      <Button size="sm" variant="secondary" aria-label={HOME_COPY.newDraft} heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={15} aria-hidden /></Button>
+      <Menu
+        label={<MoreHorizontal size={15} aria-label={HOME_COPY.more} />}
+        triggerProps={{ 'aria-label': HOME_COPY.more }}
+        align="right"
+        touch
+        items={[
+          { id: 'labels', label: HOME_COPY.printLabels, href: fnskuHref() },
+          { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
+          { id: 'proposals', label: 'Open Proposals', href: OLD_VIEW_HREF.proposals },
+          ...(ages ? [{ id: 'ages', label: ages, disabled: true }] : []),
+        ]}
+      />
+    </>
+  ) : (
+    <>
+      {automationMenu}
+      <Button size="sm" asChild><Link href={fnskuHref()}><Barcode size={13} aria-hidden /> {HOME_COPY.printLabels}</Link></Button>
+      <Button size="sm" variant="primary" heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {HOME_COPY.newDraft}</Button>
+    </>
+  )
+
+  return (
+    <OutboundFrame kind="sheet" title={HOME_COPY.title} subtitle={phone ? undefined : HOME_COPY.subtitle} actions={actions}>
+      <div className={s.page}>
+        <div className={s.viewsRow}>
+          <Tabs ariaLabel={HOME_COPY.viewsLabel} tabs={tabs} active={state.view} linkAs={Link} overflow="scroll" touch={phone} />
+          {!phone && ages && <span className={s.ages}>{ages}</span>}
+        </div>
+        {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
+        {list?.error && list.plans.length > 0 && (
+          <Banner tone="warning" title={HOME_COPY.readFailed} action={<Button size="sm" onClick={() => void load()}>Try again</Button>}>
+            {list.error} The cards below are from the last read.
+          </Banner>
+        )}
+        {list?.capped && <p className={s.muted}>{HOME_COPY.newest(READ_LIMIT)}</p>}
+        <FbaBoard
+          board={board}
+          status={boardStatus}
+          error={list?.status === 403 ? NO_PERMISSION : list?.error ?? null}
+          onRetry={() => void load()}
+          lane={state.lane}
+          onLane={(lane: Lane | null) => go({ lane })}
+          q={state.q}
+          onSearch={(q) => go({ q })}
+          market={state.market}
+          onMarket={(market) => go({ market })}
+          from={state.from}
+          onFrom={(from) => go({ from })}
+          onAction={onAction}
+          busy={busy}
+          heldReason={held}
+          phone={phone}
+          keysOn={keysOn}
+        />
+      </div>
+
+      <FbaPlanModal
+        open={!!state.plan}
+        plan={shownPlan}
+        loading={!shownPlan && !detail?.error}
+        error={!shownPlan ? detail?.error ?? null : null}
+        onRetryRead={() => state.plan && void readPlan(state.plan)}
+        tab={state.tab}
+        onTab={(tab) => go({ tab })}
+        nav={nav}
+        onClose={close}
+        heldReason={held}
+        onApplied={applied}
+        onChanged={changed}
+        onGone={gone}
+        onNotice={setNotice}
+        returnFocusTo={returnFocusTo}
+        ask={state.ask}
+        onAskTaken={askTaken}
+      />
+      <NewDraftModal open={newOpen} heldReason={held} onClose={() => setNewOpen(false)} onCreated={onCreated} />
+    </OutboundFrame>
+  )
+}

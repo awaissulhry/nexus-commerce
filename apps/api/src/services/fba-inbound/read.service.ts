@@ -16,6 +16,7 @@ import {
 } from '@nexus/shared/fba-send'
 import { isCaseSize, type CaseCount } from '@nexus/shared/stock-cases'
 import { fbaAmazonAhead, fbaPlanReceiving, type FbaReceivingShipmentInput } from '@nexus/shared/fba-receiving'
+import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
 import prisma from '../../db.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { FbaSendError, type FbaPlansQuery } from './contract.js'
@@ -96,7 +97,8 @@ function failedProblems(steps: FbaPlanStepEntry[]): FbaAmazonProblem[] {
 }
 
 /** Full views for these plan rows, in their order: one query each for locations, markets, shipments and the lines'
- *  holds, and two for the lines' photos (`lineProducts`). */
+ *  holds, and two for the lines' photos (`lineProducts`) — the same count for one plan or a page of 100. Each view
+ *  carries its board `card` (`fbaPlanCard`, computed from the view: no query of its own). */
 export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Date()): Promise<FbaPlanView[]> {
   const known = rows.filter((row) => row.source !== null && isFbaPlanStatus(row.status))
   if (known.length === 0) return []
@@ -124,10 +126,17 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
   const holdEndOf = new Map(holds.map((hold) => [hold.id, hold.expiresAt]))
   const locationOf = new Map(locations.map((location) => [location.id, location]))
   const marketOf = new Map(markets.map((market) => [market.marketplaceId, market.code]))
+  const shipmentsOf = new Map<string, typeof shipments>()
+  for (const shipment of shipments) {
+    if (!shipment.planRowId) continue
+    const own = shipmentsOf.get(shipment.planRowId)
+    if (own) own.push(shipment)
+    else shipmentsOf.set(shipment.planRowId, [shipment])
+  }
   const nowIso = now.toISOString()
 
-  return known.map((row) => {
-    const own = shipments.filter((shipment) => shipment.planRowId === row.id)
+  return known.map((row): FbaPlanView => {
+    const own = shipmentsOf.get(row.id) ?? []
     const shipmentViews: FbaShipmentView[] = own.map((shipment) => ({
       id: shipment.id,
       amazonShipmentId: shipment.amazonShipmentId,
@@ -162,7 +171,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
     const holdEnds = row.lines.map((line) => (line.reservationId ? holdEndOf.get(line.reservationId) : undefined)).filter((at): at is Date => !!at)
     const units = lines.reduce((sum, line) => sum + line.quantity, 0)
     const status = row.status as FbaPlanView['status']
-    return {
+    const view: FbaPlanView = {
       id: row.id,
       name: row.name ?? '',
       status,
@@ -203,6 +212,8 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       can: fbaPlanCan({ status, shippedShipments: own.filter((shipment) => shipment.shippedAt !== null).length, optionsExpireAt: options?.expiresAt ?? null, now: nowIso }),
       ...planReceivingFields(own),
     }
+    view.card = fbaPlanCard(view, now.getTime())
+    return view
   })
 }
 

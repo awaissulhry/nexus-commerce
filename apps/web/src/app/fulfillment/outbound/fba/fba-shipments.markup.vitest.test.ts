@@ -1,5 +1,5 @@
 /**
- * Outbound › FBA shipments — the markup (board O25): R-4 and the notice above the tabs, and the plan window's tab
+ * Outbound › FBA shipments — the markup (board O25): the plan window's tab
  * bodies (Overview · SKUs · Shipments · Timeline) and their held buttons. Server markup only (Node, no clicks): the real
  * clicks are `smoke/outbound/fba.spec.ts`.
  */
@@ -15,7 +15,6 @@ vi.mock('@/lib/workspaces/Link', () => ({
   default: ({ href, children, ...rest }: { href: string; children?: unknown }) => createElement('a', { href, ...rest }, children as never),
 }))
 
-const { FbaAbove } = await import('./FbaShipmentsClient')
 const { PlanOverview, PlanShipments, PlanSkus, PlanTimeline } = await import('./FbaPlanModal')
 
 /** The actors as the plan read carries them today: an e-mail and a user id. Neither may reach the screen. */
@@ -41,21 +40,6 @@ const plan = (over: Partial<FbaPlanView> = {}): FbaPlanView => ({
 
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el)
 const noop = () => {}
-
-describe('above the tabs', () => {
-  it('R-4: "Amazon FBA lives in three places" with FBA stock and FBA restock as links', () => {
-    const out = html(createElement(FbaAbove, { notice: null, onDismiss: noop }))
-    expect(out).toContain('Amazon FBA lives in three places')
-    expect(out).toContain('href="/fulfillment/stock/fba-pan-eu"')
-    expect(out).toContain('href="/fulfillment/replenishment"')
-    expect(out).not.toContain('Draft deleted')
-  })
-
-  it('the last press\'s notice sits above R-4', () => {
-    const out = html(createElement(FbaAbove, { notice: { tone: 'success', title: 'Draft deleted', description: 'Nothing was at Amazon.' }, onDismiss: noop }))
-    expect(out.indexOf('Draft deleted')).toBeLessThan(out.indexOf('Amazon FBA lives in three places'))
-  })
-})
 
 describe('the plan window', () => {
   it('Overview: the plan card, Also in Nexus, the ready-to-ship sentence', () => {

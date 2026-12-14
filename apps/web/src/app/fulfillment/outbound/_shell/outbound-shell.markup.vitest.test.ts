@@ -77,4 +77,16 @@ describe('Outbound frame — markup', () => {
     expect(crumbs(render('/fulfillment/outbound/fba'))).toEqual(['Fulfillment', 'Outbound', 'Amazon ships', 'FBA shipments'])
     expect(crumbs(render('/fulfillment/outbound/rules'))).toEqual(['Fulfillment', 'Outbound', 'Settings', 'Shipping rules'])
   })
+
+  it('the pipeline strip (V01) sits in the band under the header on every page but FBA and the pack station', () => {
+    const queue = render('/fulfillment/outbound')
+    expect(queue).toContain('aria-label="Outbound flow"')
+    expect(queue.indexOf('nds-pagehdr')).toBeLessThan(queue.indexOf('aria-label="Outbound flow"'))
+    expect(queue.indexOf('aria-label="Outbound flow"')).toBeLessThan(queue.indexOf('PAGE BODY'))
+    // Before the first reading every count is "…", never a guessed 0.
+    expect(queue).toContain('aria-busy="true"')
+    expect(render('/fulfillment/outbound/analytics')).toContain('aria-label="Outbound flow"')
+    expect(render('/fulfillment/outbound/fba')).not.toContain('aria-label="Outbound flow"')
+    expect(render('/fulfillment/outbound/pack/shp_1')).not.toContain('aria-label="Outbound flow"')
+  })
 })

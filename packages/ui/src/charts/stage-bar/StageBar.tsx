@@ -361,7 +361,11 @@ function FlowBar(props: StageBarProps) {
     if (phone !== 'scroll' || !ol) return
     const at = flowTabStop(nodes, current)
     const node = at >= 0 ? refs.current[at] : null
-    if (node && ol.scrollWidth > ol.clientWidth) ol.scrollLeft = Math.max(0, node.offsetLeft - (ol.clientWidth - node.offsetWidth) / 2)
+    // Measured with rects: a node's offsetParent is its own <li> (positioned for the chevron), so offsetLeft is 0.
+    if (node && ol.scrollWidth > ol.clientWidth) {
+      const left = node.getBoundingClientRect().left - ol.getBoundingClientRect().left + ol.scrollLeft
+      ol.scrollLeft = Math.max(0, left - (ol.clientWidth - node.offsetWidth) / 2)
+    }
     const measure = () => {
       const right = ol.getBoundingClientRect().right
       setEdge(Array.from(ol.querySelectorAll<HTMLElement>('.nds-stagebar-node[data-tone="bad"]')).some((el) => el.getBoundingClientRect().left >= right - 4))
@@ -373,8 +377,9 @@ function FlowBar(props: StageBarProps) {
       ol.removeEventListener('scroll', measure)
       window.removeEventListener('resize', measure)
     }
-    // Re-run when the nodes or the page's node change, not on every render.
-  }, [phone, current, segments.length])
+    // Re-run when the nodes or the page's node change, not on every render; and when a red node appears (the counts
+    // arrive after the loading row, with the same number of nodes).
+  }, [phone, current, segments.length, hasRed, status])
 
   const onKeyDown = (index: number) => (e: KeyboardEvent<HTMLElement>) => {
     const next = moveStage(index, e.key, nodes.length)

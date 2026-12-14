@@ -210,6 +210,10 @@
       "types": "./dist/fba-receiving.d.ts",
       "default": "./dist/fba-receiving.js"
     },
+    "./fba-plan-card": {
+      "types": "./dist/fba-plan-card.d.ts",
+      "default": "./dist/fba-plan-card.js"
+    },
     "./outbound-order-window": {
       "types": "./dist/outbound-order-window.d.ts",
       "default": "./dist/outbound-order-window.js"

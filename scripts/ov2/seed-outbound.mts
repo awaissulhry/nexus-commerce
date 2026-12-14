@@ -17,6 +17,9 @@
  * Dates: the fixture clock is Wed 9 Dec 2026 15:00 Europe/Rome; every date moves by (now − that), so "Due today" is
  * due today on the day you seed. Reseed before every board comparison.
  * --scenario picking: the 4 orders of pick list PL-0912 get READY_TO_PICK parcels in one open pick batch (Ready 8).
+ * Beyond the fixture (visual pass B6): carrier scans of the fixture parcels that left before today, 2 order-window hero
+ * orders (two labels printed · shipped 8 days ago with no scan and its upload waiting) and 32 Rome days of delivered
+ * history (Analytics trend). They add to the Delivered / Label printed counts; `counts` says by how much.
  *
  * Idempotent: it first deletes its own rows (and every row that points at them, e.g. what a builder made by clicking),
  * then inserts, in one transaction.
@@ -411,6 +414,154 @@ for (const s of F.fbaShipments) {
   }
 }
 
+/* ── carrier scans of the fixture parcels that left before today (the order window's "Where it is") ─────────── */
+// Only TrackingEvent rows (what the order window reads); Shipment.lastTracking* stay as the fixture had them, so the
+// tabs, the exceptions and the V01 strip keep the board's numbers. A parcel that left today has no scan yet.
+
+const romeDayOf = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+const todayRome = romeDayOf(new Date())
+let scans = 0
+const scan = async (shipmentId: string, at: Date, code: string, description: string, location: string | null, source: string) => {
+  if (at.getTime() > Date.now()) return
+  scans++
+  await insert('TrackingEvent', { id: id('scan'), shipmentId, occurredAt: at, code, description, location, source, carrierRawCode: code })
+}
+{
+  const left = (await q(`SELECT s.id, s."shippedAt", s.status, s."carrierCode" FROM "Shipment" s WHERE s."workspaceId" = $1 AND s."orderId" LIKE 'ov2\\_%'
+    AND s.status IN ('SHIPPED','IN_TRANSIT','DELIVERED') AND s."shippedAt" IS NOT NULL`, ws)).rows as Array<{ id: string; shippedAt: Date; status: string; carrierCode: string }>
+  for (const s of left) {
+    if (romeDayOf(s.shippedAt) === todayRome) continue
+    const source = s.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'AMAZON' : 'SENDCLOUD'
+    const t = s.shippedAt.getTime()
+    await scan(s.id, new Date(t + 3 * 3_600_000), 'PICKED_UP', 'Parcel picked up by the carrier', 'Milano (IT)', source)
+    await scan(s.id, new Date(t + 20 * 3_600_000), 'IN_TRANSIT', 'Parcel at the sorting hub', 'Hub Bologna (IT)', source)
+    if (s.status === 'DELIVERED') await scan(s.id, new Date(t + 24 * 3_600_000), 'DELIVERED', 'Delivered', null, source)
+  }
+}
+
+/* ── order window hero states the fixture does not hold (made-up buyers) ─────────────────────────────────────── */
+// H1 two parcels, both label printed · H2 shipped 8 days ago, no carrier scan, its eBay upload still waiting.
+// (Short stock, held, and outside-EU without an HS code are fixture orders: 402-7710023…, 305-6618230…, 3401930021.)
+
+const HOUR = 3_600_000, DAY_MS = 24 * HOUR
+let heroOrders = 0, extraPending = 0
+{
+  const now = Date.now()
+  const hero = async (o: { no: string; channel: 'AMAZON' | 'EBAY'; market: string; status: string; buyer: string; country: string; city: string; postal: string
+    purchase: Date; shipBy: Date; shippedAt?: Date | null; items: Array<{ sku: string; qty: number }> }) => {
+    heroOrders++
+    const oid = id('order')
+    const p = (sku: string) => F.products.find((x) => x.sku === sku) ?? fail(`hero: unknown SKU ${sku}`)
+    await insert('Order', { id: oid, channel: o.channel, marketplace: o.market, channelOrderId: o.no, channelConnectionId: connection[o.channel], status: o.status,
+      totalPrice: o.items.reduce((n, it) => n + it.qty * p(it.sku).unitPrice, 0), currencyCode: 'EUR', customerName: o.buyer,
+      customerEmail: `${o.buyer.split(' ')[0].toLowerCase()}@example.test`,
+      shippingAddress: { name: o.buyer, addressLine1: 'Via Esempio 7', city: o.city, postalCode: o.postal, stateOrProvince: null, countryCode: o.country, phone: null },
+      purchaseDate: o.purchase, paidAt: o.purchase, shipByDate: o.shipBy, shipBySource: 'CHANNEL', isPrime: false,
+      fulfillmentMethod: o.channel === 'AMAZON' ? 'FBM' : null, amazonMetadata: o.channel === 'AMAZON' ? { IsBusinessOrder: false, IsPrime: false } : null,
+      shippedAt: o.shippedAt ?? null, createdAt: o.purchase, updatedAt: new Date() })
+    const items: Array<{ iid: string; sku: string; qty: number }> = []
+    for (const [i, it] of o.items.entries()) {
+      const iid = id('item')
+      items.push({ iid, ...it })
+      await insert('OrderItem', { id: iid, orderId: oid, productId: productId[it.sku], sku: it.sku, quantity: it.qty, price: p(it.sku).unitPrice,
+        externalLineItemId: `${o.no}-${i + 1}`, updatedAt: new Date() })
+    }
+    return { oid, items }
+  }
+  // H1 — Amazon IT, one line per parcel, both labels printed (Amazon Buy Shipping), not collected yet.
+  const h1 = await hero({ no: '402-0000001-0000011', channel: 'AMAZON', market: 'IT', status: 'PROCESSING', buyer: 'Giulia Esempio', country: 'IT', city: 'Torino',
+    postal: '10121', purchase: new Date(now - 26 * HOUR), shipBy: new Date(now + 8 * HOUR), items: [{ sku: 'GALE-GLV-BLK-L', qty: 1 }, { sku: 'MOSS-PNT-GRN-32', qty: 1 }] })
+  for (const [n, it] of h1.items.entries()) {
+    const sid = id('shipment'); shipments++
+    const printed = new Date(now - (3 - n) * HOUR)
+    await insert('Shipment', { id: sid, orderId: h1.oid, warehouseId, carrierCode: 'AMAZON_BUY_SHIPPING', status: 'LABEL_PRINTED', serviceName: 'Poste Italiane Crono',
+      trackingNumber: `00004471223${String(9100 + n)}`, trackingCarrier: 'Poste', weightGrams: 900 + n * 400, lengthCm: 35, widthCm: 25, heightCm: 10,
+      costCents: 590 + n * 80, currencyCode: 'EUR', costSource: 'BUY_SHIPPING_QUOTE', packedAt: printed, labelPrintedAt: printed,
+      labelUrl: `http://localhost/ov2-labels/${sid}.pdf`, carrierShipmentId: `ov2-fake-amazon_buy_shipping-${sid}`, createdAt: printed, updatedAt: new Date() })
+    await insert('ShipmentItem', { id: id('shipitem'), shipmentId: sid, orderItemId: it.iid, productId: productId[it.sku], sku: it.sku, quantity: it.qty })
+  }
+  // H2 — eBay DE, shipped 8 days ago, no carrier scan since, its tracking upload still waiting (PENDING).
+  const shipped = new Date(now - 8 * DAY_MS)
+  const h2 = await hero({ no: '13-00000-00042', channel: 'EBAY', market: 'EBAY-GLOBAL', status: 'SHIPPED', buyer: 'Max Muster', country: 'DE', city: 'Köln',
+    postal: '50667', purchase: new Date(shipped.getTime() - 20 * HOUR), shipBy: new Date(shipped.getTime() + 10 * HOUR), shippedAt: shipped,
+    items: [{ sku: 'MOSS-VEST-GRN-M', qty: 1 }] })
+  const sid = id('shipment'); shipments++
+  await insert('Shipment', { id: sid, orderId: h2.oid, warehouseId, carrierCode: 'SENDCLOUD', status: 'SHIPPED', serviceName: 'GLS Euro Business',
+    trackingNumber: '84021100042', trackingCarrier: 'GLS', weightGrams: 700, lengthCm: 30, widthCm: 22, heightCm: 8, costCents: 985, currencyCode: 'EUR',
+    costSource: 'SENDCLOUD_ESTIMATE', packedAt: new Date(shipped.getTime() - 2 * HOUR), labelPrintedAt: new Date(shipped.getTime() - 2 * HOUR), shippedAt: shipped,
+    createdAt: new Date(shipped.getTime() - 3 * HOUR), updatedAt: new Date() })
+  await insert('ShipmentItem', { id: id('shipitem'), shipmentId: sid, orderItemId: h2.items[0].iid, productId: productId['MOSS-VEST-GRN-M'], sku: 'MOSS-VEST-GRN-M', quantity: 1 })
+  uploads++; extraPending++
+  await insert('TrackingMessageLog', { id: id('upload'), shipmentId: sid, channel: 'EBAY', marketplace: 'EBAY-GLOBAL', status: 'PENDING', attemptCount: 0, maxAttempts: 8,
+    nextAttemptAt: new Date(now + 5 * 60_000), requestPayload: { trackingNumber: '84021100042', carrier: 'Sendcloud', service: 'GLS Euro Business' },
+    createdAt: shipped, updatedAt: new Date() })
+}
+
+/* ── 32 Rome days of shipped, delivered history (Analytics trend: ships, late / on time, label cost) ──────────── */
+// Every parcel left before today and was delivered; each upload reached its channel (SUCCESS), so none is "missing".
+// Buyers are made up. No hold, no stock move: history only.
+
+let historyOrders = 0, extraSent = 0
+{
+  const now = Date.now()
+  const FIRST = ['Anna', 'Luca', 'Marie', 'Jonas', 'Sofia', 'Pablo', 'Emma', 'Noah', 'Chiara', 'Lukas']
+  const LAST = ['Esempio', 'Muster', 'Exemple', 'Ejemplo', 'Sample', 'Beispiel', 'Prova', 'Testa']
+  const PLACES = [['IT', 'Milano', '20121'], ['DE', 'Berlin', '10115'], ['FR', 'Lyon', '69001'], ['ES', 'Madrid', '28001'], ['IT', 'Roma', '00184'], ['NL', 'Utrecht', '3511']] as const
+  const CH = ['AMAZON', 'EBAY', 'SHOPIFY', 'AMAZON', 'ETSY', 'AMAZON', 'EBAY'] as const
+  const skus = F.products.filter((p) => p.onHand > 0).map((p) => p.sku)
+  let n = 0
+  for (let back = 32; back >= 1; back--) {
+    const perDay = 2 + ((back * 7) % 4) // 2–5 parcels a day
+    for (let k = 0; k < perDay; k++) {
+      n++
+      historyOrders++
+      const channel = CH[n % CH.length]
+      const [country, city, postal] = PLACES[n % PLACES.length]
+      const shippedAt = new Date(now - back * DAY_MS - ((n * 37) % 300) * 60_000 - 2 * HOUR)
+      const purchase = new Date(shippedAt.getTime() - (6 + ((n * 13) % 40)) * HOUR)
+      // About one in six ships after its ship-by date (late); the rest before it.
+      const late = n % 6 === 0
+      const shipBy = late ? new Date(shippedAt.getTime() - (3 + (n % 9)) * HOUR) : new Date(shippedAt.getTime() + (4 + (n % 20)) * HOUR)
+      const deliveredAt = new Date(Math.min(shippedAt.getTime() + (24 + (n % 3) * 24) * HOUR, now - 2 * HOUR))
+      const sku = skus[(n * 5) % skus.length]
+      const product = F.products.find((x) => x.sku === sku)!
+      const buyer = `${FIRST[n % FIRST.length]} ${LAST[(n * 3) % LAST.length]}`
+      const market = channel === 'AMAZON' ? (country === 'NL' ? 'NL' : country) : channel === 'EBAY' ? 'EBAY-GLOBAL' : null
+      const orderNo = channel === 'AMAZON' ? `40${n % 10}-9${String(n).padStart(6, '0')}-${String(1000000 + n * 7919).slice(-7)}`
+        : channel === 'EBAY' ? `12-90${String(n).padStart(3, '0')}-${String(10000 + n * 17)}` : channel === 'SHOPIFY' ? `#39${String(n).padStart(2, '0')}` : `33${String(90000000 + n * 31)}`
+      const oid = id('order')
+      await insert('Order', { id: oid, channel, marketplace: market, channelOrderId: orderNo, channelConnectionId: connection[channel], status: 'DELIVERED',
+        totalPrice: product.unitPrice, currencyCode: 'EUR', customerName: buyer, customerEmail: `${buyer.split(' ')[0].toLowerCase()}.${n}@example.test`,
+        shippingAddress: { name: buyer, addressLine1: 'Via Esempio 1', city, postalCode: postal, stateOrProvince: null, countryCode: country, phone: null },
+        purchaseDate: purchase, paidAt: purchase, shipByDate: shipBy, shipBySource: 'CHANNEL', isPrime: false,
+        fulfillmentMethod: channel === 'AMAZON' ? 'FBM' : null, amazonMetadata: channel === 'AMAZON' ? { IsBusinessOrder: false, IsPrime: false } : null,
+        shippedAt, deliveredAt, deliveredAtSource: 'CARRIER', createdAt: purchase, updatedAt: new Date() })
+      const iid = id('item')
+      await insert('OrderItem', { id: iid, orderId: oid, productId: productId[sku], sku, quantity: 1, price: product.unitPrice, externalLineItemId: `${orderNo}-1`, updatedAt: new Date() })
+      const buy = channel === 'AMAZON' && n % 2 === 0
+      const sid = id('shipment'); shipments++
+      const tracking = buy ? `0000447${String(1000000 + n)}` : `8402${String(1000000 + n * 3)}`
+      // Label cost: €4.90–€11.80; one in ten unknown (no stored cost = not counted, never €0).
+      const costCents = n % 10 === 3 ? null : 490 + ((n * 61) % 690)
+      await insert('Shipment', { id: sid, orderId: oid, warehouseId, carrierCode: buy ? 'AMAZON_BUY_SHIPPING' : 'SENDCLOUD', status: 'DELIVERED',
+        serviceName: buy ? 'Poste Italiane Crono' : n % 3 === 0 ? 'BRT Express' : 'GLS Euro Business', trackingNumber: tracking,
+        trackingCarrier: buy ? 'Poste' : n % 3 === 0 ? 'BRT' : 'GLS', weightGrams: Math.round(product.weightKg * 1000) + 150,
+        costCents, currencyCode: 'EUR', costSource: costCents === null ? null : buy ? 'BUY_SHIPPING_QUOTE' : 'SENDCLOUD_ESTIMATE',
+        pickedAt: new Date(shippedAt.getTime() - 3 * HOUR), pickedBy: `Station ${1 + (n % 2)}`, packedAt: new Date(shippedAt.getTime() - 2 * HOUR), packedBy: `Station ${1 + (n % 2)}`,
+        labelPrintedAt: new Date(shippedAt.getTime() - 2 * HOUR), shippedAt, deliveredAt, lastTrackingCode: 'DELIVERED', lastTrackingAt: deliveredAt,
+        trackingPushedAt: new Date(shippedAt.getTime() + 10 * 60_000), createdAt: new Date(shippedAt.getTime() - 4 * HOUR), updatedAt: new Date() })
+      await insert('ShipmentItem', { id: id('shipitem'), shipmentId: sid, orderItemId: iid, productId: productId[sku], sku, quantity: 1 })
+      const source = buy ? 'AMAZON' : 'SENDCLOUD'
+      await scan(sid, new Date(shippedAt.getTime() + 3 * HOUR), 'PICKED_UP', 'Parcel picked up by the carrier', 'Milano (IT)', source)
+      await scan(sid, deliveredAt, 'DELIVERED', 'Delivered', city, source)
+      uploads++; extraSent++
+      await insert('TrackingMessageLog', { id: id('upload'), shipmentId: sid, channel, marketplace: market, status: 'SUCCESS', attemptCount: 1, maxAttempts: 8,
+        lastAttemptedAt: new Date(shippedAt.getTime() + 10 * 60_000), requestPayload: { trackingNumber: tracking }, responsePayload: { ok: true },
+        createdAt: shippedAt, updatedAt: new Date(shippedAt.getTime() + 10 * 60_000) })
+    }
+  }
+}
+
 /* ── scenario "picking": PL-0912's 4 orders get READY_TO_PICK parcels in one open pick batch ────────────────── */
 
 let pickBatch: string | null = null
@@ -436,6 +587,9 @@ const counts = {
   connectionsWithCredentials: await count(`SELECT count(*)::int AS n FROM "ChannelConnection" WHERE "workspaceId" = $1
     AND COALESCE("accessToken","refreshToken","ebayAccessToken","ebayRefreshToken","credentialsEnc") IS NOT NULL`),
   shipments, trackingUploads: uploads, mcf, notes, holds, fbaPlans: F.fbaShipments.length, bins: F.pick.bins.length, pickBatch: pickBatch ? 1 : 0,
+  heroOrders, historyOrders, scans,
+  // What the hero + history orders add to the fixture's tracking-upload counts (prove-local adds these to the board's).
+  extraUploads: { pending: extraPending, sent: extraSent },
   purgedRows: purged,
 }
 await client.end()

@@ -47,7 +47,7 @@ import { OrderLine } from '../../_ui/OrderLine'
 import { OrderTags } from '../../_ui/OrderTags'
 import {
   DETAIL_NOT_HERE, ETSY_ONCE, POLL_MS, TRACKING_CHANNELS, TRACKING_PAGE_SIZES, TRACKING_TABS, canTick, channelCards, clearFilters, countWords,
-  detailIds, emptyWords, filtersOn, footWords, fromLabel, keyHints, missingQuery, missingRowView, parseTrackingParams, pressChannel,
+  detailIds, emptyWords, filtersOn, footWords, dateLabel, keyHints, missingQuery, missingRowView, parseTrackingParams, pressChannel,
   rateLimitNotices, refreshedNotice, retryConfirm, retryResult, rowTickable, sendConfirm, sendMissingResult, statusHeader, switchTab,
   tabColumnHeader, tabCount, tabDef, uploadDetailView, uploadRowView, uploadsQuery, withTrackingParams, type ConfirmWords, type DetailTab,
   type MissingAnswer, type Notice, type RetryAnswer, type SendMissingAnswer, type TrackingParams, type TrackingRowView, type TrackingTab,
@@ -518,9 +518,8 @@ export default function TrackingClient() {
   const pressCard = useCallback((channel: string) => setState((q) => pressChannel(q, channel)), [setState])
   const dimensions = useMemo<FilterDimension[]>(() => [
     { key: 'channel', label: 'Channel', kind: 'multiselect', options: CHANNEL_OPTIONS, value: state.channel, onChange: (next) => setState((q) => ({ ...q, channel: [...next].sort(), page: 1 })) },
-    // Board O23 / O24: "Queued from" (upload tabs) or "Shipped from" (Missing), then "to"; each takes no day past the other.
-    { key: 'from', label: fromLabel(state.tab), kind: 'date', value: state.from, max: state.to, onChange: (next) => setState((q) => ({ ...q, from: next, page: 1 })) },
-    { key: 'to', label: 'to', kind: 'date', value: state.to, min: state.from, onChange: (next) => setState((q) => ({ ...q, to: next, page: 1 })) },
+    // Visual pass (P1 §2, board V02): ONE date chip, "Queued" (upload tabs) or "Shipped" (Missing), a from–to window.
+    { key: 'dates', label: dateLabel(state.tab), kind: 'dateRange', from: state.from, to: state.to, onChange: (from, to) => setState((q) => ({ ...q, from, to, page: 1 })) },
   ], [state.channel, state.tab, state.from, state.to, setState])
   const clearAll = useCallback(() => {
     setSearchDraft('')
@@ -569,7 +568,8 @@ export default function TrackingClient() {
       onChange={(e) => setSearchDraft(e.target.value)}
     />
   )
-  const filterBar = <FilterBar layout="inline" dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />
+  // Phone: one "Filters (n)" button and the sheet (inline); desk: chips in the grid toolbar (chips).
+  const filterBar = <FilterBar layout={phone ? 'inline' : 'chips'} dimensions={dimensions} onClear={clearAll} activeCount={filtersOn(state)} />
   const failedCard = (
     <EmptyState
       icon={<AlertTriangle size={20} aria-hidden />}
@@ -606,7 +606,6 @@ export default function TrackingClient() {
           {rateLimited.map((n) => <Banner key={n.title} tone={n.tone} title={n.title}><span className={s.wrap}>{n.description}</span></Banner>)}
           <ChannelCards cards={cards} nextRunAt={cardAnswer?.nextRunAt ?? null} onPress={pressCard} onRun={() => void load()} />
           <Tabs ariaLabel="Tracking to channels" tabs={tabs} active={state.tab} onChange={setTab} overflow="scroll" />
-          {!phone && filterBar}
         </div>
 
         <div className={phone ? s.card : s.sheet}>
@@ -640,7 +639,7 @@ export default function TrackingClient() {
                   count={count}
                   right={ticked.length > 0 ? <Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button> : undefined}
                 >
-                  {bulk ?? (failed ? null : <GridSearchSlot>{searchBox}</GridSearchSlot>)}
+                  {bulk ?? (failed ? null : <><GridSearchSlot>{searchBox}</GridSearchSlot>{filterBar}</>)}
                 </GridToolbar>
               )}
               // The DS's one sheet footer (L2): the count, the pages with rows per page (more than one page only), the `?`.
