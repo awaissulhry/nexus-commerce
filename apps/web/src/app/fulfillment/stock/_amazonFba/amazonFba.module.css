@@ -1,0 +1,217 @@
+/*
+ * Stock › Amazon FBA — layout only (the parts are the design system's). Boards S09, S09P, S09s: the tabs and the read
+ * line at the band's 16 px inner edge; tiles + per market beside the "three places" card; the sheet edge to edge; the
+ * Pan-EU sections under it.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding-bottom: var(--nds-space-16);
+  font-size: var(--nds-font-size-base);
+}
+
+.above,
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.sections { gap: var(--nds-space-16); padding-top: 0; }
+
+.title { display: inline-flex; align-items: baseline; gap: var(--nds-space-8); flex-wrap: wrap; }
+
+.lockTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  color: var(--nds-text-2);
+}
+
+/* ── The read line ── */
+.readLine {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md, 8px);
+  background: var(--nds-surface-2, var(--nds-surface));
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text);
+}
+
+.readLineOff { border-left: 3px solid var(--nds-text-2); }
+.readIcon { flex: none; color: var(--nds-text-2); }
+.readWords { flex: 1 1 auto; min-width: 0; }
+.readEnd { display: inline-flex; align-items: center; gap: var(--nds-space-10); flex: none; }
+
+/* ── Tiles, per market, three places ── */
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: var(--nds-space-12);
+  padding: 0 var(--nds-space-16);
+  align-items: start;
+}
+
+.bandMain { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.tileLabel { display: inline-flex; align-items: center; gap: 4px; }
+
+.markets { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+
+.marketRow {
+  display: grid;
+  grid-template-columns: 140px minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-12);
+  font-size: var(--nds-font-size-sm);
+}
+
+.marketName { color: var(--nds-text); }
+.marketBar { min-width: 0; }
+.marketWords { color: var(--nds-text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.places { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+
+.placeLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-6);
+  min-height: 32px;
+  padding: var(--nds-space-6) var(--nds-space-10);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md, 8px);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.placeLink:hover { background: var(--nds-surface-2, var(--nds-surface)); }
+.placeLink:focus-visible, .phoneLink:focus-visible, .sendLink:focus-visible, .textLink:focus-visible { outline: 2px solid var(--nds-focus, var(--nds-primary)); outline-offset: 2px; }
+
+/* ── Sheet ── */
+.sheet { display: flex; flex-direction: column; min-width: 0; padding: 0 var(--nds-space-16); }
+.filterRow { display: flex; align-items: center; min-width: 0; padding: 0 var(--nds-space-12) var(--nds-space-10); }
+
+.emptyCentre {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: var(--nds-space-24);
+}
+
+.titleLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
+.num { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+.sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); font-weight: 400; }
+.none { color: var(--nds-text-2); }
+
+.sendLink, .textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--nds-link, var(--nds-primary));
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sendLink:hover, .textLink:hover { text-decoration: underline; }
+.muted { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+
+/* ── Pan-EU sections ── */
+.section { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
+
+.sectionHead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: var(--nds-font-size-md, 15px);
+  font-weight: 700;
+  color: var(--nds-text);
+}
+
+.centres { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--nds-space-10); }
+.centre { display: flex; flex-direction: column; gap: 4px; }
+.centreWords { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.panList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+.panRow {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr) auto;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-6) 0;
+  border-bottom: 1px solid var(--nds-border);
+  font-size: var(--nds-font-size-sm);
+}
+
+.panQty { font-variant-numeric: tabular-nums; }
+
+.footNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+
+/* ── Phone (S09P) ── */
+.phonePage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
+}
+
+.phonePage .readLine { flex-wrap: wrap; }
+.phonePage .readEnd { width: 100%; justify-content: flex-end; }
+.phoneView { display: flex; flex-direction: column; gap: 4px; }
+.phoneViewLabel { font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
+.phoneMarket { display: flex; flex-direction: column; gap: 6px; }
+.phoneMarketHead { display: flex; justify-content: space-between; align-items: baseline; }
+.phoneMarketNum { font-size: var(--nds-font-size-lg, 18px); font-variant-numeric: tabular-nums; }
+
+.phoneMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+  width: 100%;
+}
+
+.cardLine { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.phoneSearch { width: 100%; min-width: 0; }
+.phoneSearch > input { min-width: 0; width: 100%; }
+
+.phoneLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nds-space-8);
+  min-height: 44px;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md, 8px);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+@media (max-width: 1100px) {
+  .band { grid-template-columns: minmax(0, 1fr); }
+}
