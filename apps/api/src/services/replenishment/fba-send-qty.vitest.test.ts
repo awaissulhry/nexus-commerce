@@ -242,8 +242,8 @@ describe('computeFbaSendQty — fbaSync, the latest Amazon FBA stock read', () =
         // vest: fresh forecast for IT and DE (the two selling markets): 153 units over 51 d = 3 a day.
         forecast: new Map([['AIREON-VEST-YEL-L', new Map([['IT', { units: 102, daysCovered: 51, generatedAt: at }], ['DE', { units: 51, daysCovered: 51, generatedAt: at }]])]]),
         oosDays: new Map([['p-helm', 3]]),
-        // IT sells half FBM → IT 2 a day × 0.5 + DE 1 a day × 1 = 2 a day FBA.
-        split: new Map([['AIREON-VEST-YEL-L', new Map([['IT', { fba: 10, fbm: 10 }]])]]),
+        // IT: 50 of its 100 Amazon units were FBM order lines → IT 2 a day × 0.5 + DE 1 a day × 1 = 2 a day FBA.
+        split: new Map([['AIREON-VEST-YEL-L', new Map([['IT', { fba: 0, fbm: 50 }]])]]),
         season: new Map(),
       },
     })

@@ -39,11 +39,18 @@ describe('fbaCorrectedAverage — OOS days leave the denominator', () => {
 })
 
 describe('fbaMarketShare', () => {
-  it('FBA only or no order lines → 1; mixed → FBA ÷ all; FBM only → 0', () => {
+  it('FBA only or no order lines → 1; mixed lines → FBA ÷ all; FBM lines only with no other sales → 0', () => {
     expect(fbaMarketShare(40, 0)).toBe(1)
     expect(fbaMarketShare(0, 0)).toBe(1)
     expect(fbaMarketShare(82, 18)).toBe(0.82)
     expect(fbaMarketShare(0, 5)).toBe(0)
+    expect(fbaMarketShare(0, 5, 5)).toBe(0)
+  })
+  it('the trailing sales are the total: FBA orders missing from Order rows never pull the share down', () => {
+    // 116 Amazon units sold, one FBM order line, no FBA order lines (FBA orders not ingested) → 115 / 116 FBA.
+    expect(fbaMarketShare(0, 1, 116)).toBeCloseTo(115 / 116, 10)
+    // Order lines bigger than the aggregate: the lines are the total.
+    expect(fbaMarketShare(30, 30, 40)).toBe(0.5)
   })
 })
 

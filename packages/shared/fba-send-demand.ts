@@ -17,9 +17,11 @@
  * out-of-stock are taken out of the denominator: avg = units ÷ (window − OOS days). At least
  * FBA_MIN_IN_STOCK_DAYS stay in the denominator, so a SKU out of stock almost all window is not blown up.
  *
- * FBA share per market: FBA units ÷ (FBA + FBM units) of that market's Amazon orders over the window; 1 when the market
- * had no FBM unit (FBA only, or no order lines). Each market's demand is multiplied by its own share; `fbaShare` is the
- * weighted result (FBA demand ÷ all Amazon demand).
+ * FBA share per market: the FBM units come from that market's Amazon order lines (Nexus ships them, so they are known);
+ * the FBA units are the rest of the market's Amazon sales: share = (total − FBM) ÷ total, total = the bigger of the
+ * trailing Amazon units (DailySalesAggregate, the full count) and the order-line units. FBA orders are often not in
+ * Order rows at all, so FBA lines are never required. 1 when the market had no FBM unit. Each market's demand is
+ * multiplied by its own share; `fbaShare` is the weighted result (FBA demand ÷ all Amazon demand).
  */
 
 export type FbaDemandMethod = 'FORECAST' | 'SEASON_AVG' | 'AVG'
@@ -132,12 +134,15 @@ export function fbaCorrectedAverage(units: number, windowDays: number, oosDays: 
   return { daily: nonNeg(units) / inStock, oosDaysCorrected: w - inStock }
 }
 
-/** One market's FBA share: FBA ÷ (FBA + FBM) units; 1 when there was no FBM unit. */
-export function fbaMarketShare(fbaUnits: number, fbmUnits: number): number {
-  const fba = nonNeg(fbaUnits)
+/**
+ * One market's FBA share: (total − FBM) ÷ total, total = max(trailing Amazon units, FBA + FBM order-line units);
+ * 1 when there was no FBM unit. Missing FBA order lines never pull the share down.
+ */
+export function fbaMarketShare(fbaUnits: number, fbmUnits: number, trailingUnits = 0): number {
   const fbm = nonNeg(fbmUnits)
   if (fbm === 0) return 1
-  return fba / (fba + fbm)
+  const total = Math.max(nonNeg(trailingUnits), nonNeg(fbaUnits) + fbm)
+  return Math.max(0, total - fbm) / total
 }
 
 const a = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1))
@@ -169,7 +174,7 @@ export function fbaDemand(i: FbaDemandInput): FbaDemandBasis {
     const daily = useForecast
       ? nonNeg(m.forecast?.units ?? 0) / target
       : (nonNeg(m.trailingUnits) / Math.max(1, windowDays - corrected.oosDaysCorrected)) * seasonFactor
-    const share = fbaMarketShare(m.fbaUnits, m.fbmUnits)
+    const share = fbaMarketShare(m.fbaUnits, m.fbmUnits, m.trailingUnits)
     return { market: m.market, daily, share, fromOrders: nonNeg(m.fbaUnits) + nonNeg(m.fbmUnits) > 0 }
   })
   const dailyDemand = perMarket.reduce((n, m) => n + m.daily, 0)

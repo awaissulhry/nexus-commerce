@@ -134,8 +134,8 @@ describe.skipIf(!serverUrl)(`FB-8 send demand facts on real PostgreSQL (needs ${
     expect(facts.season.has(stale.sku)).toBe(true)
     expect(facts.season.has(fresh.sku)).toBe(false)
 
-    // The basis: fresh → FORECAST 3 a day; IT at 60 % FBA → 2 × 0.6 + 1 = 2.2 FBA a day.
-    const freshBasis = svc.sendDemandBasis({ productId: fresh.id, sku: fresh.sku, trailingByMarket: new Map([['IT', 60], ['DE', 30]]), facts, windowDays: 30, coverTargetDays: 51, now })
+    // The basis: fresh → FORECAST 3 a day. IT sold 10 on Amazon, 4 FBM → 60 % FBA → 2 × 0.6 + 1 = 2.2 FBA a day.
+    const freshBasis = svc.sendDemandBasis({ productId: fresh.id, sku: fresh.sku, trailingByMarket: new Map([['IT', 10], ['DE', 5]]), facts, windowDays: 30, coverTargetDays: 51, now })
     expect(freshBasis).toMatchObject({ method: 'FORECAST', forecastState: 'FRESH', dailyDemand: 3, fbaDailyDemand: 2.2, fbaShareFrom: 'ORDERS' })
     // Stale → SEASON_AVG (or AVG when the window and target months weigh the same): 48 units ÷ (30 − 6) = 2 a day.
     const staleBasis = svc.sendDemandBasis({ productId: stale.id, sku: stale.sku, trailingByMarket: new Map([['IT', 48]]), facts, windowDays: 30, coverTargetDays: 51, now })
