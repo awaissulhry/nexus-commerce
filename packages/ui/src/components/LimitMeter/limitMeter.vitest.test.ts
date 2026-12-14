@@ -88,3 +88,30 @@ describe('LimitMeter', () => {
     expect(view.line).toBe('1,25 mg/kg · limite 3 · Conforme')
   })
 })
+
+/** Outbound visual pass D3 — LimitMeter `size="lg"`: the pack station weight gauge. */
+describe('LimitMeter size lg', () => {
+  const weight = { label: 'Parcel weight', value: 2.31, nominal: 2.2, minus: 0.55, plus: 0.55, unit: 'kg' }
+  it('marks the root lg and draws the scale of words under the bar, before the words', async () => {
+    const { limitScaleWords } = await import('./LimitMeter')
+    const html = render(h(LimitMeter, { ...weight, size: 'lg' }))
+    expect(html).toContain('<div class="nds-limit" data-variant="bar" data-size="lg" data-tone="success" data-verdict="pass">')
+    const words = limitScaleWords(weight)
+    expect(words).toHaveLength(5)
+    expect(words[0]).toMatch(/ kg$/)
+    expect(words.slice(1, 4)).toEqual(['1.65', '2.2', '2.75'])
+    expect(words[4]).toMatch(/ kg$/)
+    expect(html).toMatch(/<\/span><span class="nds-limit-scale" aria-hidden="true">(<span>[^<]+<\/span>){5}<\/span><span class="nds-limit-words">/)
+  })
+  it('takes the host scale words; a limit scale is 0, the limit and the top', async () => {
+    const { limitScaleWords } = await import('./LimitMeter')
+    const html = render(h(LimitMeter, { ...weight, size: 'lg', scale: ['0.82 kg', '×0.75 · 1.65', '2.20', '×1.25 · 2.75', '3.58 kg'] }))
+    expect(html).toContain('<span>×0.75 · 1.65</span>')
+    expect(limitScaleWords({ value: 1.2, limit: 3, unit: 'mg/kg' })).toEqual(['0 mg/kg', '3', '5 mg/kg'])
+  })
+  it('md (no size) stays exactly as before: no data-size, no scale', () => {
+    const html = render(h(LimitMeter, weight))
+    expect(html).not.toMatch(/data-size|nds-limit-scale/)
+    expect(render(h(LimitMeter, { ...weight, size: 'md' }))).toBe(html)
+  })
+})

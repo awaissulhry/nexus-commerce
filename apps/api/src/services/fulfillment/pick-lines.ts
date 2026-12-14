@@ -9,10 +9,12 @@
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { ORDER_FLAG_SELECT, rowDisplay, type RowDisplay } from './row-display.js'
 
 const SHIPMENT_INCLUDE = {
   warehouse: { select: { id: true, code: true, name: true } },
-  order: { select: { id: true, channel: true, channelOrderId: true, customerName: true } },
+  order: { select: { id: true, channelOrderId: true, customerName: true, marketplace: true, shipByDate: true, ...ORDER_FLAG_SELECT } },
+  pickBatch: { select: { id: true, code: true } },
   items: true,
 } satisfies Prisma.ShipmentInclude
 
@@ -57,22 +59,39 @@ async function lineContext(shipments: PickShipment[]) {
             locationId: { in: allLocationIds },
             productId: { in: productIds },
           },
-          select: { locationId: true, productId: true, quantity: true, available: true },
+          select: { id: true, locationId: true, productId: true, quantity: true, available: true },
         })
       : []
+  // Outbound v2 (F3) — the storage bin a line is picked from: the chosen level's bin holding the most units
+  // (StockBinQuantity), code A–Z on a tie. One query for every level.
+  const binRows = stockLevels.length > 0
+    ? await prisma.stockBinQuantity.findMany({
+        where: { stockLevelId: { in: stockLevels.map((sl) => sl.id) }, quantity: { gt: 0 } },
+        select: { stockLevelId: true, quantity: true, bin: { select: { code: true } } },
+      })
+    : []
+  const binOfLevel = new Map<string, { code: string; quantity: number }>()
+  for (const b of binRows) {
+    const best = binOfLevel.get(b.stockLevelId)
+    if (!best || b.quantity > best.quantity || (b.quantity === best.quantity && b.bin.code < best.code)) {
+      binOfLevel.set(b.stockLevelId, { code: b.bin.code, quantity: b.quantity })
+    }
+  }
+  // Outbound v2 — title · variant · photo per line and the order's tags (3 queries for the page).
+  const display = await rowDisplay({ productIds, orderIds: shipments.map((s) => s.orderId) })
   // (warehouseId, productId) → the level with the most available. When none has any, the picker still sees the
   // location code, so they know where to look.
-  const stockByKey = new Map<string, { quantity: number; available: number; locationCode: string }>()
+  const stockByKey = new Map<string, { quantity: number; available: number; locationCode: string; binCode: string | null }>()
   for (const sl of stockLevels) {
     const loc = locationById.get(sl.locationId)
     if (!loc?.warehouseId) continue
     const k = stockKey(loc.warehouseId, sl.productId)
     const existing = stockByKey.get(k)
     if (!existing || (sl.available > existing.available)) {
-      stockByKey.set(k, { quantity: sl.quantity, available: sl.available, locationCode: loc.code })
+      stockByKey.set(k, { quantity: sl.quantity, available: sl.available, locationCode: loc.code, binCode: binOfLevel.get(sl.id)?.code ?? null })
     }
   }
-  return { productById, stockByKey }
+  return { productById, stockByKey, display: display as RowDisplay }
 }
 
 const stockKey = (whId: string, pid: string) => `${whId}::${pid}`
@@ -88,7 +107,17 @@ function shipmentPickRow(s: PickShipment, ctx: LineContext) {
     orderRef: s.order?.channelOrderId ?? s.orderId ?? '',
     orderChannel: s.order?.channel ?? null,
     customerName: s.order?.customerName ?? null,
+    // Outbound v2 — the order's market and tags, and the pick batch the shipment is in.
+    marketplace: s.order?.marketplace ?? null,
+    ...(s.order ? ctx.display.flags(s.order) : { fulfilment: null, isBusinessOrder: false, isPrime: false }),
+    pickBatch: s.pickBatch ? { id: s.pickBatch.id, code: s.pickBatch.code } : null,
+    // Outbound v2 (api-batch-reads) — held now: Mark picked skips it (HELD), so the screen says so before the press.
+    held: s.heldAt != null,
+    heldReason: s.heldAt != null ? (s.heldReason ?? null) : null,
     createdAt: s.createdAt,
+    // Outbound visual pass (O11, O15a) — the order's ship-by (the Ship by bar) and when the parcel was picked (Pack's wait).
+    shipByDate: s.order?.shipByDate ?? null,
+    pickedAt: s.pickedAt,
     carrierCode: s.carrierCode,
     weightGrams: s.weightGrams,
     itemCount: s.items.length,
@@ -105,12 +134,15 @@ function shipmentPickRow(s: PickShipment, ctx: LineContext) {
           productId: it.productId,
           sku: it.sku,
           productName: product?.name ?? null,
+          variant: ctx.display.line(it.productId).variant,
+          thumbnailUrl: ctx.display.line(it.productId).thumbnailUrl,
           weightValue: product?.weightValue ?? null,
           weightUnit: product?.weightUnit ?? null,
           quantity: it.quantity,
           location: stock
             ? {
                 locationCode: stock.locationCode,
+                binCode: stock.binCode,
                 onHand: stock.quantity,
                 available: stock.available,
               }

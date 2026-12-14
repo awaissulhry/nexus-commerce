@@ -9,14 +9,16 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
       "carrier": "BRT",
       "serviceName": "Test Standard",
       "serviceCode": "2001",
-      "priceEur": 4.2
+      "priceEur": 4.2,
+      "currencyCode": "EUR"
     },
     {
       "source": "SENDCLOUD",
       "carrier": "DHL",
       "serviceName": "Test Express",
       "serviceCode": "2002",
-      "priceEur": 12.5
+      "priceEur": 12.5,
+      "currencyCode": "EUR"
     }
   ],
   "weightKg": 2.5,
@@ -973,7 +975,11 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
       "orderItemId": null,
       "productId": null,
       "sku": "TEST-SKU-Q-HAS-SHIPMENT",
-      "quantity": 1
+      "quantity": 1,
+      "title": null,
+      "variant": null,
+      "thumbnailUrl": null,
+      "unitWeightGrams": null
     }
   ],
   "warehouse": {
@@ -996,7 +1002,8 @@ exports[`07 O5 — fulfilment reads: the routes answer exactly as before the mov
     "defaultCarrierAccountId": null,
     "createdAt": "<clock>",
     "updatedAt": "<clock>"
-  }
+  },
+  "suggestedWeightGrams": null
 }",
   "status": 200,
 }

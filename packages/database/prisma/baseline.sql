@@ -27,7 +27,7 @@ CREATE TYPE "BiddingStrategy" AS ENUM ('LEGACY_FOR_SALES', 'AUTO_FOR_SALES', 'MA
 CREATE TYPE "AdSyncStatus" AS ENUM ('PENDING', 'IN_PROGRESS', 'SUCCESS', 'FAILED', 'SKIPPED');
 
 -- CreateEnum
-CREATE TYPE "ShipmentStatus" AS ENUM ('WORKING', 'SHIPPED', 'IN_TRANSIT', 'RECEIVING', 'CLOSED');
+CREATE TYPE "ShipmentStatus" AS ENUM ('WORKING', 'SHIPPED', 'IN_TRANSIT', 'RECEIVING', 'CLOSED', 'CANCELLED', 'DELETED', 'ERROR');
 
 -- CreateEnum
 CREATE TYPE "SyncChannel" AS ENUM ('AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'GOOGLE', 'META', 'TIKTOK');
@@ -1174,6 +1174,10 @@ CREATE TABLE "FBAShipment" (
     "tracking" JSONB,
     "shippedAt" TIMESTAMP(3),
     "shippedBy" TEXT,
+    "amazonStatus" TEXT,
+    "amazonStatusAt" TIMESTAMP(3),
+    "receivedSyncedAt" TIMESTAMP(3),
+    "amazonShippedSeenAt" TIMESTAMP(3),
 
     CONSTRAINT "FBAShipment_pkey" PRIMARY KEY ("id")
 );
@@ -1186,6 +1190,10 @@ CREATE TABLE "FBAShipmentItem" (
     "productId" TEXT NOT NULL,
     "quantitySent" INTEGER NOT NULL,
     "quantityReceived" INTEGER NOT NULL DEFAULT 0,
+    "msku" TEXT,
+    "fnsku" TEXT,
+    "quantityShippedAmazon" INTEGER,
+    "receivedAt" TIMESTAMP(3),
 
     CONSTRAINT "FBAShipmentItem_pkey" PRIMARY KEY ("id")
 );
@@ -3185,6 +3193,14 @@ CREATE TABLE "BrandSettings" (
     "fbaKeepBackDays" INTEGER NOT NULL DEFAULT 14,
     "fbaRounding" TEXT NOT NULL DEFAULT 'UP',
     "fbaPackMode" TEXT NOT NULL DEFAULT 'CASE_AND_LOOSE',
+    "fbaAutoRunAt" TEXT NOT NULL DEFAULT '06:30',
+    "fbaAutoKill" BOOLEAN NOT NULL DEFAULT false,
+    "fbaAutoMaxUnitsPerRun" INTEGER,
+    "fbaAutoMaxUnitsPerSku" INTEGER,
+    "fbaAutoMinUnits" INTEGER,
+    "fbaAutoStaleHours" INTEGER NOT NULL DEFAULT 26,
+    "fbaAutoIgnoreStuckDays" INTEGER NOT NULL DEFAULT 30,
+    "fbaAutoFeedLocationIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -5983,6 +5999,107 @@ CREATE TABLE "FbaInboundPlanLine" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "FbaInboundPlanLine_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaAutomationRule" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "level" TEXT NOT NULL DEFAULT 'OFF',
+    "scope" TEXT NOT NULL DEFAULT 'BUSINESS',
+    "market" TEXT NOT NULL,
+    "fromLocationIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "brands" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "productTypes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "productIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "trigger" JSONB NOT NULL,
+    "overrides" JSONB,
+    "maxUnitsPerSku" INTEGER,
+    "minLineUnits" INTEGER,
+    "minDraftUnits" INTEGER,
+    "note" TEXT,
+    "createdBy" TEXT NOT NULL,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "FbaAutomationRule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaAutomationRun" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "ruleId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "runDay" DATE NOT NULL,
+    "dedupeKey" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'RUNNING',
+    "skipReason" TEXT,
+    "settings" JSONB NOT NULL,
+    "counts" JSONB NOT NULL DEFAULT '{}',
+    "dataAges" JSONB,
+    "fbaSyncAt" TIMESTAMP(3),
+    "startedBy" TEXT,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "finishedAt" TIMESTAMP(3),
+    "error" TEXT,
+
+    CONSTRAINT "FbaAutomationRun_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaAutomationSkuSnapshot" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "runId" TEXT NOT NULL,
+    "ruleId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "sku" TEXT NOT NULL,
+    "market" TEXT NOT NULL,
+    "fromLocationId" TEXT NOT NULL,
+    "runDay" DATE NOT NULL,
+    "inputs" JSONB NOT NULL,
+    "result" JSONB NOT NULL,
+    "steps" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "band" TEXT,
+    "cover" DOUBLE PRECISION,
+    "need" INTEGER NOT NULL,
+    "ours" INTEGER,
+    "decision" TEXT NOT NULL,
+    "reason" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "FbaAutomationSkuSnapshot_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaAutomationProposal" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "runId" TEXT,
+    "ruleId" TEXT NOT NULL,
+    "market" TEXT NOT NULL,
+    "fromLocationId" TEXT NOT NULL,
+    "runDay" DATE NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "lines" JSONB NOT NULL DEFAULT '[]',
+    "units" INTEGER NOT NULL DEFAULT 0,
+    "skus" INTEGER NOT NULL DEFAULT 0,
+    "editedBy" TEXT,
+    "editedAt" TIMESTAMP(3),
+    "planId" TEXT,
+    "decidedBy" TEXT,
+    "decidedAt" TIMESTAMP(3),
+    "skipReason" TEXT,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaAutomationProposal_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -12583,10 +12700,16 @@ CREATE INDEX "FBAShipment_workspaceId_idx" ON "FBAShipment"("workspaceId");
 CREATE INDEX "FBAShipment_planRowId_idx" ON "FBAShipment"("planRowId");
 
 -- CreateIndex
+CREATE INDEX "FBAShipment_workspaceId_status_idx" ON "FBAShipment"("workspaceId", "status");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "FBAShipment_workspace_shipmentId_key" ON "FBAShipment"("workspaceId", "shipmentId");
 
 -- CreateIndex
 CREATE INDEX "FBAShipmentItem_workspaceId_idx" ON "FBAShipmentItem"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FBAShipmentItem_shipmentId_idx" ON "FBAShipmentItem"("shipmentId");
 
 -- CreateIndex
 CREATE INDEX "PricingRule_workspaceId_idx" ON "PricingRule"("workspaceId");
@@ -14575,6 +14698,18 @@ CREATE INDEX "Shipment_pickBatchId_idx" ON "Shipment"("pickBatchId");
 CREATE INDEX "Shipment_workspaceId_idx" ON "Shipment"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "Shipment_workspaceId_shippedAt_idx" ON "Shipment"("workspaceId", "shippedAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_workspaceId_labelPrintedAt_idx" ON "Shipment"("workspaceId", "labelPrintedAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_workspaceId_packedAt_idx" ON "Shipment"("workspaceId", "packedAt");
+
+-- CreateIndex
+CREATE INDEX "Shipment_workspaceId_pickedAt_idx" ON "Shipment"("workspaceId", "pickedAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "Shipment_workspace_sendcloudParcelId_key" ON "Shipment"("workspaceId", "sendcloudParcelId");
 
 -- CreateIndex
@@ -15149,6 +15284,48 @@ CREATE INDEX "FbaInboundPlanLine_productId_idx" ON "FbaInboundPlanLine"("product
 
 -- CreateIndex
 CREATE UNIQUE INDEX "FbaInboundPlanLine_planRowId_productId_key" ON "FbaInboundPlanLine"("workspaceId", "planRowId", "productId");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationRule_workspaceId_idx" ON "FbaAutomationRule"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationRule_workspaceId_level_idx" ON "FbaAutomationRule"("workspaceId", "level");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaAutomationRule_workspace_name_key" ON "FbaAutomationRule"("workspaceId", "name");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationRun_workspaceId_idx" ON "FbaAutomationRun"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationRun_workspaceId_runDay_idx" ON "FbaAutomationRun"("workspaceId", "runDay");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationRun_ruleId_idx" ON "FbaAutomationRun"("ruleId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaAutomationRun_workspace_dedupeKey_key" ON "FbaAutomationRun"("workspaceId", "dedupeKey");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationSkuSnapshot_workspaceId_idx" ON "FbaAutomationSkuSnapshot"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationSkuSnapshot_workspaceId_productId_runDay_idx" ON "FbaAutomationSkuSnapshot"("workspaceId", "productId", "runDay");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationSkuSnapshot_runId_idx" ON "FbaAutomationSkuSnapshot"("runId");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationProposal_workspaceId_idx" ON "FbaAutomationProposal"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationProposal_workspaceId_status_idx" ON "FbaAutomationProposal"("workspaceId", "status");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationProposal_workspaceId_ruleId_status_idx" ON "FbaAutomationProposal"("workspaceId", "ruleId", "status");
+
+-- CreateIndex
+CREATE INDEX "FbaAutomationProposal_runId_idx" ON "FbaAutomationProposal"("runId");
 
 -- CreateIndex
 CREATE INDEX "FbaRemovalOrder_workspaceId_status_idx" ON "FbaRemovalOrder"("workspaceId", "status");
@@ -18701,6 +18878,15 @@ ALTER TABLE "FbaInboundPlanLine" ADD CONSTRAINT "FbaInboundPlanLine_planRowId_fk
 
 -- AddForeignKey
 ALTER TABLE "FbaInboundPlanLine" ADD CONSTRAINT "FbaInboundPlanLine_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FbaAutomationRun" ADD CONSTRAINT "FbaAutomationRun_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "FbaAutomationRule"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FbaAutomationSkuSnapshot" ADD CONSTRAINT "FbaAutomationSkuSnapshot_runId_fkey" FOREIGN KEY ("runId") REFERENCES "FbaAutomationRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FbaAutomationProposal" ADD CONSTRAINT "FbaAutomationProposal_runId_fkey" FOREIGN KEY ("runId") REFERENCES "FbaAutomationRun"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "FbaRemovalOrder" ADD CONSTRAINT "FbaRemovalOrder_shipToWarehouseId_fkey" FOREIGN KEY ("shipToWarehouseId") REFERENCES "Warehouse"("id") ON DELETE SET NULL ON UPDATE CASCADE;

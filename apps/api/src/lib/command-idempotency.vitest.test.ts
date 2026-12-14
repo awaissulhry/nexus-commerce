@@ -123,6 +123,28 @@ describe('durable API command idempotency', () => {
     expect(await receipts()).toMatchObject([{ status: 'completed', httpStatus: 201 }])
   })
 
+  it('stores a 502 that says outcomeUnknown and replays it (a lost booking never runs twice); a plain 502 releases the key', async () => {
+    const lost = await makeApp(async (_request, reply) => {
+      handlerRuns++
+      return reply.code(502).send({ error: 'Sendcloud did not answer: timeout.', outcomeUnknown: true })
+    })
+    const first = await post(lost, ROUTES[0], 'lost-answer')
+    expect(first.statusCode).toBe(502)
+    const resend = await post(lost, ROUTES[0], 'lost-answer')
+    expect(resend.statusCode).toBe(502)
+    expect(resend.json()).toEqual(first.json())
+    expect(handlerRuns).toBe(1)
+    expect(await receipts()).toMatchObject([{ status: 'completed', httpStatus: 502 }])
+
+    const gateway = await makeApp(async (_request, reply) => {
+      handlerRuns++
+      return reply.code(502).send({ error: 'Bad gateway' })
+    })
+    await post(gateway, ROUTES[0], 'plain-502')
+    await post(gateway, ROUTES[0], 'plain-502')
+    expect(handlerRuns).toBe(3)
+  })
+
   it('replays from the database after a new server instance', async () => {
     const original = await makeApp()
     const first = await post(original)
@@ -338,6 +360,85 @@ describe('durable API command idempotency', () => {
     expect(summary.deletedByKey.commandReceipts).toBe(1)
     expect(await receipts()).toHaveLength(1)
   })
+
+  describe('Outbound v2 order page writes (B7): POST, PATCH and DELETE', () => {
+    /** Each route as its route file registers it, with a body as the web sends it (a DELETE sends none). */
+    const ORDER_WRITES: Array<{ method: 'POST' | 'PATCH' | 'DELETE'; url: string; inject: string; payload?: object }> = [
+      { method: 'POST', url: '/api/orders/:id/request-review', inject: '/api/orders/o-1/request-review', payload: {} },
+      { method: 'POST', url: '/api/orders/:id/fattura-pa/dispatch', inject: '/api/orders/o-1/fattura-pa/dispatch', payload: {} },
+      { method: 'POST', url: '/api/orders/bulk-issue-invoices', inject: '/api/orders/bulk-issue-invoices', payload: { orderIds: ['o-1'] } },
+      { method: 'POST', url: '/api/orders/bulk-soft-delete', inject: '/api/orders/bulk-soft-delete', payload: { ids: ['o-1'] } },
+      { method: 'POST', url: '/api/orders/bulk-restore', inject: '/api/orders/bulk-restore', payload: { ids: ['o-1'] } },
+      { method: 'POST', url: '/api/fulfillment/shipments/bulk-mark-shipped', inject: '/api/fulfillment/shipments/bulk-mark-shipped', payload: { shipmentIds: ['s-1'] } },
+      { method: 'PATCH', url: '/api/orders/:id/items/:itemId/vat', inject: '/api/orders/o-1/items/i-1/vat', payload: { rate: 10 } },
+      { method: 'PATCH', url: '/api/orders/:id/notes/:noteId', inject: '/api/orders/o-1/notes/n-1', payload: { pinned: true } },
+      { method: 'DELETE', url: '/api/orders/:id/notes/:noteId', inject: '/api/orders/o-1/notes/n-1' },
+    ]
+
+    async function makeOrderApp() {
+      const app = Fastify()
+      apps.add(app)
+      app.addHook('onRequest', (_request, _reply, done) => {
+        withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: actorA, membershipId: null, roleKeys: ['OWNER'] }, done)
+      })
+      register(app)
+      for (const write of ORDER_WRITES) app.route({ method: write.method, url: write.url, handler: performCommand })
+      // A PATCH on a POST route's URL, and a POST on a PATCH route's URL: neither is keyed.
+      app.patch('/api/orders/bulk-restore', performCommand)
+      app.post('/api/orders/:id/notes/:noteId', performCommand)
+      await app.ready()
+      return app
+    }
+    const send = (app: FastifyInstance, write: (typeof ORDER_WRITES)[number], key?: string) => app.inject({
+      method: write.method, url: write.inject, ...(write.payload ? { payload: write.payload } : {}), headers: key ? { 'idempotency-key': key } : {},
+    })
+
+    it.each(ORDER_WRITES.map(w => [`${w.method} ${w.url}`, w] as const))('%s: the same key twice runs once and replays the first answer', async (_name, write) => {
+      const app = await makeOrderApp()
+      const first = await send(app, write, 'b7-same')
+      expect(first.statusCode, first.body).toBe(201)
+      const resend = await send(app, write, 'b7-same')
+      expect(resend.statusCode).toBe(201)
+      expect(resend.json()).toEqual(first.json())
+      expect(handlerRuns).toBe(1)
+      expect(await products()).toBe(1)
+      expect(await receipts()).toMatchObject([{ status: 'completed', httpStatus: 201 }])
+    })
+
+    it.each(ORDER_WRITES.map(w => [`${w.method} ${w.url}`, w] as const))('%s: another key runs again; no key runs every time, as before', async (_name, write) => {
+      const app = await makeOrderApp()
+      expect((await send(app, write, 'b7-one')).json().run).toBe(1)
+      expect((await send(app, write, 'b7-two')).json().run).toBe(2)
+      expect((await send(app, write)).json().run).toBe(3)
+      expect((await send(app, write)).json().run).toBe(4)
+      expect(await products()).toBe(4)
+      expect(await receipts()).toHaveLength(2)
+    })
+
+    it('keys PATCH and DELETE only where they are listed: a PATCH on a POST route, a POST on a PATCH route, run every time', async () => {
+      const app = await makeOrderApp()
+      for (let n = 0; n < 2; n++) {
+        await app.inject({ method: 'PATCH', url: '/api/orders/bulk-restore', payload: { ids: ['o-1'] }, headers: { 'idempotency-key': 'b7-wrong-method' } })
+        await app.inject({ method: 'POST', url: '/api/orders/o-1/notes/n-1', payload: { pinned: true }, headers: { 'idempotency-key': 'b7-wrong-method-2' } })
+      }
+      expect(handlerRuns).toBe(4)
+      expect(await receipts()).toHaveLength(0)
+    })
+
+    it('lists the scopes: the six POST routes, and the PATCH / PUT / DELETE routes as METHOD url', async () => {
+      const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+      for (const write of ORDER_WRITES.filter(w => w.method === 'POST')) expect(COMMAND_SCOPE_ROUTES).toContain(write.url)
+      expect([...METHOD_COMMAND_SCOPE_ROUTES].sort()).toEqual([
+        'DELETE /api/fulfillment/fnsku/templates/:id',
+        'DELETE /api/orders/:id/notes/:noteId',
+        'PATCH /api/orders/:id/items/:itemId/vat',
+        'PATCH /api/orders/:id/notes/:noteId',
+        'PUT /api/fba/inbound/automation/level',
+        'PUT /api/fba/inbound/settings',
+        'PUT /api/fulfillment/fnsku/templates/:id',
+      ])
+    })
+  })
 })
 
 describe('Reviews commands the pages send a key for (audit A11)', () => {
@@ -351,5 +452,77 @@ describe('Reviews commands the pages send a key for (audit A11)', () => {
       '/api/review-timing-tests', '/api/review-timing-tests/ab', '/api/review-timing-tests/:id/start',
       '/api/review-timing-tests/:id/stop', '/api/review-timing-tests/:id/apply', '/api/review-timing-tests/:id/keep',
     ]) expect(COMMAND_SCOPE_ROUTES).toContain(route)
+  })
+})
+
+describe('Outbound v2 Carriers commands the carrier window sends a key for', () => {
+  it('honours the key on Save account, an account\'s Test, Sync services, Save mapping, Connect, Test, Disconnect and pickups', async () => {
+    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    for (const route of [
+      '/api/fulfillment/carriers/:code/accounts', '/api/fulfillment/carriers/:code/accounts/:id/test',
+      '/api/fulfillment/carriers/:code/services/sync', '/api/fulfillment/carriers/:code/mappings',
+      '/api/fulfillment/carriers/metrics/refresh',
+      // Connect, Test, Disconnect, Book pickup and a pickup's Cancel — no answer carries a secret.
+      '/api/fulfillment/carriers/:code/connect', '/api/fulfillment/carriers/:code/test',
+      '/api/fulfillment/carriers/:code/disconnect', '/api/fulfillment/carriers/:code/pickups',
+      '/api/fulfillment/carriers/:code/pickups/:id/cancel',
+    ]) expect(COMMAND_SCOPE_ROUTES).toContain(route)
+    // Never the webhook secret's rotate: its answer is the new secret in plain text, and a receipt keeps the answer.
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/carriers/:code/webhook-secret/rotate')
+  })
+})
+
+describe('Outbound v2 MCF orders', () => {
+  it('honours the key on Cancel at Amazon, never on Sync (a read at Amazon)', async () => {
+    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/stock/mcf/:id/cancel')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/stock/mcf/:id/sync')
+  })
+})
+
+describe('Outbound v2 Warehouse routing: the rule create the editor sends a key for', () => {
+  it('honours the key on a new rule only; the Test (preview) is a read and is never keyed', async () => {
+    const { COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/fulfillment/routing-rules')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/routing-rules/preview')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/routing-rules/:id')
+  })
+})
+
+describe('Outbound v2 FNSKU labels: the template writes the page sends a key for', () => {
+  it('honours the key on a new template (POST) and on a save over one or a delete (PUT / DELETE by METHOD url); the PDF / ZPL files are never keyed', async () => {
+    const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/fulfillment/fnsku/templates')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/templates/:id')
+    expect(METHOD_COMMAND_SCOPE_ROUTES).toContain('PUT /api/fulfillment/fnsku/templates/:id')
+    expect(METHOD_COMMAND_SCOPE_ROUTES).toContain('DELETE /api/fulfillment/fnsku/templates/:id')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/pdf')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/zpl')
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fulfillment/fnsku/lookup')
+  })
+})
+
+describe('storesResponse — what a receipt keeps', () => {
+  it('a success, and only the 409s whose code says money already moved', async () => {
+    const { storesResponse } = await import('./command-idempotency.js')
+    expect(storesResponse(200, {})).toBe(true)
+    expect(storesResponse(201, null)).toBe(true)
+    expect(storesResponse(409, { code: 'LABEL_BOUGHT_STATE_CHANGED' })).toBe(true)
+    expect(storesResponse(409, { code: 'VOIDED_STATE_CHANGED' })).toBe(true)
+    expect(storesResponse(409, { code: 'SHIPMENT_STATE' })).toBe(false)
+    expect(storesResponse(409, { code: 'PRICE_CHANGED' })).toBe(false)
+    expect(storesResponse(502, { code: 'LABEL_BOUGHT_STATE_CHANGED' })).toBe(false)
+    expect(storesResponse(409, 'LABEL_BOUGHT_STATE_CHANGED')).toBe(false)
+    expect(storesResponse(500, null)).toBe(false)
+  })
+
+  it('a 502 whose body says outcomeUnknown (a booking whose answer was lost); never a plain 502', async () => {
+    const { storesResponse } = await import('./command-idempotency.js')
+    expect(storesResponse(502, { error: 'Sendcloud did not answer.', outcomeUnknown: true })).toBe(true)
+    expect(storesResponse(502, { error: 'Bad gateway' })).toBe(false)
+    expect(storesResponse(502, { outcomeUnknown: 'yes' })).toBe(false)
+    expect(storesResponse(502, null)).toBe(false)
+    expect(storesResponse(500, { outcomeUnknown: true })).toBe(false)
+    expect(storesResponse(400, { outcomeUnknown: true })).toBe(false)
   })
 })

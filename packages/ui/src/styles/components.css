@@ -201,6 +201,10 @@ button.nds-source-indicator.nds-source-indicator:hover { background: var(--nds-s
   white-space: nowrap;
   transition: color 0.12s ease;
 }
+/* Touch size (`Tabs touch`): each tab a 44 px tall target. */
+.nds-tabs.touch .nds-tab {
+  min-height: 44px;
+}
 .nds-tab:hover {
   color: var(--nds-text);
 }
@@ -416,6 +420,10 @@ a.nds-tab:hover { text-decoration: none; }
 }
 .nds-tabs-scroller[data-more-start][data-more-end] > .nds-tabs {
   mask-image: linear-gradient(to right, transparent 28px, black 56px, black calc(100% - 56px), transparent calc(100% - 28px));
+}
+.nds-tab-flag {
+  display: inline-flex;
+  margin-inline-start: var(--nds-space-6);
 }
 .nds-tab-badge {
   display: inline-flex;
@@ -656,6 +664,19 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
   background: var(--nds-surface-hover);
   color: var(--nds-text);
 }
+/* The DS ring on Close and on a detail's tab panel (Outbound v2, 2026-12-11): neither had a :focus-visible rule, so a
+   keyboard user got the browser's auto 1 px ring on Close and none on the panel (the order popup patched it locally
+   with :has()). A real outline — `--nds-focus-ring` is a box-shadow value and is dropped inside `outline`. */
+.nds-modal-x:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  /* Inside the box: on a phone Close reaches into the header's padding (negative margins) and an outer ring was clipped. */
+  outline-offset: -2px;
+}
+.nds-detail-body[role='tabpanel']:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
+  border-radius: var(--nds-radius-sm);
+}
 /* A HELD close (Modal `closeHeld`): the X stays focusable so it can say why it does not close; it looks quieter, as a
    held button does. */
 .nds-modal-x[aria-disabled="true"] {
@@ -750,6 +771,11 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
 .nds-modal.detail:focus {
   outline: none;
 }
+/* `DetailModal fixedHeight` (Outbound order window, 2026-12-14): always the full detail height, so the header, a `lead`
+   and the tabs never move between tabs or rows; the body scrolls. A phone sheet is full height anyway. */
+.nds-modal.detail.is-fixed {
+  height: min(880px, calc(100dvh - 40px));
+}
 .nds-modal.detail .nds-modal-h {
   padding: 18px 24px 10px;
 }
@@ -776,12 +802,15 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
     max-height: none;
     border-radius: 0;
   }
+  .nds-modal.detail.is-fixed {
+    height: 100%;
+  }
   .nds-modal.detail .nds-modal-h {
     flex-wrap: wrap;
     padding: 12px 16px 8px;
   }
-  /* The title block and the controls flow into ONE wrapping row: the title (truncating), Prev / Next and Close on the
-     first line, the subtitle across the full width under it, a detail's own actions after that. */
+  /* The title block and the controls flow into ONE wrapping row: the title, Prev / Next and Close on the
+     first line, the subtitle across the full width under it (the title wraps, see below), a detail's own actions after that. */
   .nds-modal.detail .nds-modal-h {
     row-gap: 4px;
     column-gap: 8px;
@@ -790,12 +819,15 @@ html:has(> body > .nds-backdrop) { overscroll-behavior: none; }
   .nds-modal.detail .nds-modal-h-actions {
     display: contents;
   }
+  /* The title WRAPS on a phone (Outbound v2, 2026-12-11): an order number or a long name was cut to "402-88…" at 390;
+     a long unbroken id breaks anywhere rather than widen the sheet. */
   .nds-modal.detail .nds-modal-h .t {
-    flex: 1 1 0;
+    /* `auto`, not 0: the title asks for its own width first, so Prev / Next (order 1, patterns.css) drop to the next line
+       when the two do not fit — a short title keeps them beside it. */
+    flex: 1 1 auto;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .nds-modal.detail .nds-modal-h .sub {
     order: 2;
@@ -1098,7 +1130,8 @@ body.nds-drawer-resizing * {
   flex-shrink: 0;
 }
 .nds-menu button,
-.nds-menu a[role='menuitem'] {
+.nds-menu a[role='menuitem'],
+.nds-menu a[role='option'] {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1116,8 +1149,16 @@ body.nds-drawer-resizing * {
   border-radius: var(--nds-radius-md);
   cursor: pointer;
 }
+/* Touch size (`Menu touch`): the trigger and every item are 44 px tall targets. */
+.nds-menu-wrap.touch > .nds-btn,
+.nds-menu.touch button,
+.nds-menu.touch a[role='menuitem'] {
+  min-height: 44px;
+}
 .nds-menu button:hover,
-.nds-menu a[role='menuitem']:hover {
+.nds-menu a[role='menuitem']:hover,
+.nds-menu a[role='option']:hover,
+.nds-menu [role='option'][aria-selected='true'] {
   background: var(--nds-surface-hover);
 }
 
@@ -1147,7 +1188,8 @@ body.nds-drawer-resizing * {
 /* The DS owns this wrap width on purpose. Left to callers it became two policies in one menu: a
    nowrap note running 520.1px beside a sibling wrapping at 222.6px, and a 617–629px menu. */
 .nds-menu button.has-desc,
-.nds-menu a[role='menuitem'].has-desc {
+.nds-menu a[role='menuitem'].has-desc,
+.nds-menu a[role='option'].has-desc {
   align-items: flex-start;
 }
 .nds-menu-item-text {
@@ -1169,6 +1211,19 @@ body.nds-drawer-resizing * {
    is disabled, so it is the last thing that should dim with it. */
 .nds-menu button:is(:disabled, [aria-disabled="true"]) .nds-menu-item-desc {
   color: var(--nds-text);
+}
+
+/* ── SuggestField (a search box with its matches below; Outbound v2 scan box) ── */
+/* The list is the menu panel above (`.nds-menu`, role listbox): an option is a link or a button drawn like a menu item, the
+   highlighted one (`aria-selected`, moved by ↑/↓ while focus stays in the box) shows the hover tone. The caller sets
+   the width on `.nds-suggest` (the board's 300 px, full width on a phone); the field fills it. */
+.nds-suggest { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.nds-suggest > .nds-suggest-field { width: 100%; }
+.nds-suggest-list .nds-menu-item-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The spoken note: in the page for screen readers, drawn nowhere (the visible one is the list's heading). */
+.nds-suggest-status {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 
 /* ── Toast ───────────────────────────────────────────────────────── */
@@ -1324,6 +1379,17 @@ body.nds-drawer-resizing * {
 }
 .nds-ms-btn[aria-disabled="true"]:hover {
   border-color: var(--nds-border);
+}
+/* A row whose label carries a count (FilterBar `count`, board V02): the count sits at the row's right end. */
+.nds-ms-opt > span:has(> .nds-ms-count) {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--nds-space-12);
+}
+.nds-ms-opt > span > .nds-ms-count {
+  margin-left: auto;
 }
 /* Facet count rendered after an option label (FilterBar `count`). */
 .nds-ms-count {
@@ -1567,6 +1633,28 @@ body.nds-drawer-resizing * {
   font-size: var(--nds-font-size-xs-plus);
   color: var(--nds-text-muted);
   margin-top: 2px;
+}
+/* MetricStrip `trend` (Outbound visual pass D3, kit viz.css Part B §5): a fluid Sparkline under the number in
+   .nds-metric-body; the line is the secondary text tone, the delta keeps its own tone. No trend → markup unchanged. */
+.nds-metric-trend {
+  display: block;
+  margin-top: var(--nds-space-6);
+  min-width: 0;
+}
+.nds-metric-trend .nds-spark {
+  color: var(--nds-text-2);
+}
+.nds-metric-body:has(> .nds-metric-trend) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--nds-space-8);
+}
+.nds-metric-body > .nds-metric-trend {
+  flex: 1 0 100%;
+}
+.nds-metric-body:has(> .nds-metric-trend) > .dlt {
+  margin-top: 0;
 }
 /* Status key on the label. */
 .nds-metric .lbl .dot {
@@ -2698,6 +2786,42 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
   cursor: default;
   opacity: 0.55;
 }
+/* A card with a warning edge (`tone="warning"`): a channel in dry run or off. The words inside say it too. */
+.nds-card[data-tone='warning'] {
+  border-color: var(--nds-warning);
+}
+/* A card with ONE stretched press (`pressLabel`): the card stays a <div>, so it may hold an InfoTip or a link; those
+   sit above the press. Pressed (aria-pressed on the press, never a class) outlines the card, as `.nds-card.btn`. */
+.nds-card.has-press {
+  position: relative;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.nds-card.has-press:hover {
+  background: var(--nds-surface-hover);
+}
+.nds-card.has-press:has(> .nds-card-press[aria-pressed='true']) {
+  border-color: var(--nds-primary);
+  background: var(--nds-surface-hover);
+}
+.nds-card-press {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.nds-card-press:focus-visible {
+  outline: 2px solid var(--nds-text);
+  outline-offset: 1px;
+}
+.nds-card.has-press :is(a, button, [tabindex]):not(.nds-card-press) {
+  position: relative;
+  z-index: 1;
+}
 
 /* Listbox option groups. Exists because the rule builder's action picker is 26 actions across
    six <optgroup>s and flattening them loses the only structure that makes the list navigable —
@@ -2863,6 +2987,37 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
     var(--nds-surface) 3px 6px
   );
 }
+
+/* Heatmap steps (D1, 2026-12-14): 5 steps of the data-viz sequential ramp through a class, so `.dark` swaps them (was
+   one fixed blue at an opacity); `cellTone` paints a status tone instead (the FBA band heat strip). */
+.nds-heat-cell.s1 { background: var(--nds-viz-seq-1); }
+.nds-heat-cell.s2 { background: var(--nds-viz-seq-2); }
+.nds-heat-cell.s3 { background: var(--nds-viz-seq-3); }
+.nds-heat-cell.s4 { background: var(--nds-viz-seq-4); }
+.nds-heat-cell.s5 { background: var(--nds-viz-seq-5); }
+.nds-heat-cell[data-tone='good'] { background: var(--nds-viz-good); }
+.nds-heat-cell[data-tone='warn'] { background: var(--nds-viz-warn); }
+.nds-heat-cell[data-tone='bad'] { background: var(--nds-viz-bad); }
+.nds-heat-cell[data-tone='neutral'] { background: var(--nds-viz-neutral); }
+
+/* Data-viz tone hook (D1, 2026-12-14; kit viz.css Part B §1): `data-tone="cat-1…cat-6 | seq-1…seq-5 | good | warn |
+   bad | neutral"` sets --nds-viz-c on any element, for the new chart parts to paint with. Zero specificity: it only
+   sets a custom property, never a colour. */
+:where([data-tone='cat-1']) { --nds-viz-c: var(--nds-viz-cat-1); }
+:where([data-tone='cat-2']) { --nds-viz-c: var(--nds-viz-cat-2); }
+:where([data-tone='cat-3']) { --nds-viz-c: var(--nds-viz-cat-3); }
+:where([data-tone='cat-4']) { --nds-viz-c: var(--nds-viz-cat-4); }
+:where([data-tone='cat-5']) { --nds-viz-c: var(--nds-viz-cat-5); }
+:where([data-tone='cat-6']) { --nds-viz-c: var(--nds-viz-cat-6); }
+:where([data-tone='good']) { --nds-viz-c: var(--nds-viz-good); }
+:where([data-tone='warn']) { --nds-viz-c: var(--nds-viz-warn); }
+:where([data-tone='bad']) { --nds-viz-c: var(--nds-viz-bad); }
+:where([data-tone='neutral']) { --nds-viz-c: var(--nds-viz-neutral); }
+:where([data-tone='seq-1']) { --nds-viz-c: var(--nds-viz-seq-1); }
+:where([data-tone='seq-2']) { --nds-viz-c: var(--nds-viz-seq-2); }
+:where([data-tone='seq-3']) { --nds-viz-c: var(--nds-viz-seq-3); }
+:where([data-tone='seq-4']) { --nds-viz-c: var(--nds-viz-seq-4); }
+:where([data-tone='seq-5']) { --nds-viz-c: var(--nds-viz-seq-5); }
 
 /* ── SavedChip (GX.8) ─────────────────────────────────────────────────────────
    One bordered pill holding a name you click to load and a few small actions.

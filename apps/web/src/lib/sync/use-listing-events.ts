@@ -89,6 +89,22 @@ export function fbaPlanInvalidations(event: { planId?: unknown; status?: unknown
 }
 
 /**
+ * Outbound visual pass B5d — `fba.automation_run` ({ runId, ruleId, status, proposals, skipped }) and `fba.proposal_changed`
+ * ({ proposalId, ruleId, status, planId, productIds }) → one 'fba.automation_changed' (the FBA home re-reads its header,
+ * Proposals and Run log). A proposal approved into a draft also carries `planId`, so the board re-reads that plan too.
+ */
+export function fbaAutomationInvalidations(event: { type?: unknown; runId?: unknown; proposalId?: unknown; ruleId?: unknown; status?: unknown; planId?: unknown; productIds?: unknown }): Array<Omit<InvalidationEvent, 'origin'>> {
+  const run = event.type === 'fba.automation_run'
+  const id = run ? event.runId : event.proposalId
+  if (typeof id !== 'string' || !id) return []
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
+  const meta = { source: 'sse', subtype: run ? 'fba-run' : 'fba-proposal', ruleId: str(event.ruleId), status: str(event.status), planId: run ? null : str(event.planId) }
+  const out: Array<Omit<InvalidationEvent, 'origin'>> = [{ type: 'fba.automation_changed', id, meta }]
+  if (meta.planId) out.push(...fbaPlanInvalidations({ planId: meta.planId, status: 'DRAFT', step: null, productIds: event.productIds }))
+  return out
+}
+
+/**
  * Listing readiness rebuild §3 — `readiness.updated` ({ rootProductId }): one family's readiness rows changed (rebuilt
  * after COMMIT, or marked pending while it is re-checked). Its own invalidation type, `id` = the family root, so the
  * Listing readiness page re-reads that family alone; nothing else listens to it. No root → nothing to re-read.
@@ -180,6 +196,8 @@ export function useListingEvents(enabled = true): UseListingEventsResult {
           emitInvalidation({ type: 'inventory.stock_changed', id: parsed.productId, meta: { source: 'sse', productId: parsed.productId, subtype: 'cases' } })
         } else if (parsed.type === 'fba.plan_changed') {
           for (const e of fbaPlanInvalidations(parsed)) emitInvalidation(e)
+        } else if (parsed.type === 'fba.automation_run' || parsed.type === 'fba.proposal_changed') {
+          for (const e of fbaAutomationInvalidations(parsed)) emitInvalidation(e)
         } else if (parsed.type === 'listing.values_changed') {
           // Amazon sheet gaps — Mode, Qty, Buffer, price, fulfilment or ASIN changed on listings of one family
           // (`productId` = the family root). The sheet and the Matrix decide from the payload whether to re-read.
@@ -241,6 +259,8 @@ export function useListingEvents(enabled = true): UseListingEventsResult {
       'inventory.stock_changed',
       'inventory.cases_changed',
       'fba.plan_changed',
+      'fba.automation_run',
+      'fba.proposal_changed',
       'wizard.submitted',
       'bulk.progress',
       'bulk.completed',

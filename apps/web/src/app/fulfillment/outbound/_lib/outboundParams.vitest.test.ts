@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_SHIP_QUEUE_PARAMS, clearFilters, hasFilters, legacyRootRedirect, parseShipQueueParams, rememberedViewUnderAddress, parseTab, parseUrgency,
+  DEFAULT_SHIP_QUEUE_PARAMS, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, parseTab, parseUrgency,
   serializeShipQueueParams, type ShipQueueParams,
 } from './outboundParams'
+import { legacyRootRedirect } from './legacyRootRedirect'
 
 describe('ship queue address — parse and serialize', () => {
   it('a plain visit is the defaults, and the defaults write no query', () => {
@@ -16,10 +17,10 @@ describe('ship queue address — parse and serialize', () => {
 
   it('round-trips every field', () => {
     const state: ShipQueueParams = {
-      tab: 'waiting', urgency: ['overdue', 'today'], channel: ['AMAZON', 'EBAY'], q: 'ord-1', sort: 'value-desc', page: 3, pageSize: 100, drawer: 'o1',
+      tab: 'waiting', urgency: ['overdue', 'today'], channel: ['AMAZON', 'EBAY'], market: ['DE', 'IT'], q: 'ord-1', sort: 'value-desc', page: 3, pageSize: 100,
     }
     const query = serializeShipQueueParams(state)
-    expect(query).toBe('?tab=waiting&urgency=overdue%2Ctoday&channel=AMAZON%2CEBAY&q=ord-1&sort=value-desc&page=3&pageSize=100&drawer=o1')
+    expect(query).toBe('?tab=waiting&urgency=overdue%2Ctoday&channel=AMAZON%2CEBAY&market=DE%2CIT&q=ord-1&sort=value-desc&page=3&pageSize=100')
     expect(parseShipQueueParams(query)).toEqual(state)
   })
 
@@ -53,7 +54,22 @@ describe('ship queue address — parse and serialize', () => {
     const state = parseShipQueueParams('?tab=held&urgency=today&channel=EBAY&q=x&sort=age-desc&page=4&pageSize=200&drawer=o9')
     expect(hasFilters(state)).toBe(true)
     expect(hasFilters(parseShipQueueParams('?tab=held&sort=age-desc&page=2'))).toBe(false)
-    expect(clearFilters(state)).toEqual({ ...state, urgency: [], channel: [], q: '', page: 1 })
+    expect(clearFilters(state)).toEqual({ ...state, urgency: [], channel: [], market: [], q: '', page: 1 })
+  })
+
+  it('market: upper-cased, de-duplicated, sorted; it counts as a filter and Clear drops it', () => {
+    const state = parseShipQueueParams('?market=it,de,IT,%20fr%20')
+    expect(state.market).toEqual(['DE', 'FR', 'IT'])
+    expect(serializeShipQueueParams(state)).toBe('?market=DE%2CFR%2CIT')
+    expect(parseShipQueueParams(serializeShipQueueParams(state))).toEqual(state)
+    expect(hasFilters(state)).toBe(true)
+    expect(clearFilters(state).market).toEqual([])
+    expect(parseShipQueueParams('?market=').market).toEqual([])
+  })
+
+  it('a ?market= in the address beats the remembered market', () => {
+    expect(rememberedViewUnderAddress({ tab: 'held' as const, market: ['DE'] }, '?market=it')).toEqual({ tab: 'held', market: ['IT'] })
+    expect(rememberedViewUnderAddress({ market: ['DE'] }, '')).toEqual({ market: ['DE'] })
   })
 })
 
@@ -61,19 +77,25 @@ describe('legacy root-page addresses', () => {
   it('?tab=shipments goes to the Shipments page, keeping its search, bin and open order', () => {
     expect(legacyRootRedirect('?tab=shipments')).toBe('/fulfillment/outbound/shipments')
     expect(legacyRootRedirect('?tab=shipments&search=1Z999&channel=EBAY&urgency=OVERDUE')).toBe('/fulfillment/outbound/shipments?search=1Z999')
-    expect(legacyRootRedirect({ tab: 'shipments', deleted: 'true', drawer: 'o1' })).toBe('/fulfillment/outbound/shipments?deleted=true&drawer=o1')
+    expect(legacyRootRedirect({ tab: 'shipments', deleted: 'true', drawer: 'o1' })).toBe('/fulfillment/outbound/shipments?deleted=true&order=o1')
     expect(legacyRootRedirect('?tab=SHIPMENTS')).toBe('/fulfillment/outbound/shipments')
   })
 
-  it('?tab=pending goes to the Ship queue default tab, keeping its filters and open order', () => {
-    expect(legacyRootRedirect('?tab=pending')).toBe('/fulfillment/outbound')
-    expect(legacyRootRedirect('?tab=pending&urgency=OVERDUE&drawer=o2')).toBe('/fulfillment/outbound?urgency=OVERDUE&drawer=o2')
+  it('?tab=pending goes to the Ship queue Ready tab (not the remembered one), keeping its filters and open order', () => {
+    expect(legacyRootRedirect('?tab=pending')).toBe('/fulfillment/outbound?tab=ready')
+    expect(legacyRootRedirect('?tab=pending&urgency=OVERDUE&drawer=o2')).toBe('/fulfillment/outbound?tab=ready&urgency=OVERDUE&order=o2')
   })
 
   it('the Ship queue addresses of today stay where they are (no redirect loop)', () => {
-    for (const q of ['', '?drawer=o1', '?urgency=OVERDUE', '?tab=ready', '?tab=waiting&q=x', '?tab=held', '?tab=snoozed', '?tab=junk']) {
+    for (const q of ['', '?id=s1', '?order=o1', '?urgency=OVERDUE', '?tab=ready', '?tab=waiting&q=x', '?tab=held', '?tab=snoozed', '?tab=junk']) {
       expect(legacyRootRedirect(q)).toBeNull()
     }
+    // The old order key on the root: ?drawer= becomes ?order= on the server (the grid could drop it in the client).
+    expect(legacyRootRedirect('?drawer=o1')).toBe('/fulfillment/outbound?order=o1')
+    expect(legacyRootRedirect('?tab=waiting&drawer=o1')).toBe('/fulfillment/outbound?tab=waiting&order=o1')
+    expect(legacyRootRedirect('?drawer=o1&order=o2')).toBe('/fulfillment/outbound?order=o2')
+    expect(legacyRootRedirect('?tab=shipments&id=s1')).toBe('/fulfillment/outbound/shipments?id=s1')
+    expect(legacyRootRedirect(legacyRootRedirect('?drawer=o1')!.split('?')[1])).toBeNull()
     // A redirect's own target never redirects again.
     expect(legacyRootRedirect(legacyRootRedirect('?tab=pending&q=x')!.split('?')[1] ?? '')).toBeNull()
   })

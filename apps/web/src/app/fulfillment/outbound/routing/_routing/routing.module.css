@@ -1,0 +1,194 @@
+/*
+ * Outbound › Warehouse routing — layout only (the parts are the design system's). Board O32WarehouseRouting; a sheet page
+ * since round 2 (L1); a rule's tags 4 px apart; the editor's fields two and three a row (one under 760 px).
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+/* Round 2 (L1): a sheet page. The notices and tabs (and on the Log tab its tiles and filter) sit at the sheet pages'
+   16 px inset; the grid's slot runs edge to edge, so its docked card is the viewport below the pinned band. A phone's
+   cards keep the 16 px inset. */
+.above,
+.logAbove {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: 0 var(--nds-space-16);
+}
+
+.above {
+  padding-top: var(--nds-space-10);
+}
+
+.panel,
+.logPage {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.sheet {
+  min-width: 0;
+}
+
+.cards {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.g2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.g3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.p {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.method {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.foot {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+@media (max-width: 760px) {
+  .g2,
+  .g3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Log tab (board O32bRoutingLog): a bordered card — How it was chosen (about half the row) · More filters, Clear at the
+   row's end; one column under 760 px. */
+
+
+
+@media (max-width: 760px) {
+  .filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filterMain {
+    flex: none;
+    min-width: 0;
+  }
+}
+
+/* R9: on a phone every touch control is at least 44 px (the row's Edit and ⋯, the filters). */
+@media (max-width: 760px) {
+  .touch {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* Visual pass (boards O32 / O32b): "How a warehouse is chosen", its words and InfoTip, then the flow. */
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.flowHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-10);
+}
+.flowTitle {
+  margin: 0;
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.flowWords {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* The Scores cell (board O32b): a two-part bar (country + default) on the 0–11 scale, its words under it. */
+.score {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.scoreTrack {
+  display: flex;
+  width: 100%;
+  max-width: 190px;
+  height: var(--nds-space-6);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-viz-track);
+  overflow: hidden;
+}
+.scoreCountry {
+  background: var(--nds-viz-cat-1);
+}
+.scoreDefault {
+  background: var(--nds-viz-cat-2);
+}
+.scoreWords {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Audit V (phone): a rule's note on its card wraps whole under the name ("Closest to Italian buy" was cut bare). */
+.cardNote {
+  overflow-wrap: anywhere;
+}
+
+/* R-V5: a card's order link ("#4460", 39 px) is a 44 px target both ways — the DS gives it a 44 px tall box on a phone
+   (touch); this makes the box at least 44 px wide too. Desktop draws no box. */
+.cardList:global(.touch) :global(.nds-cardlist-link)::before {
+  min-width: 44px;
+}

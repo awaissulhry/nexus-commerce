@@ -145,6 +145,8 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     const held = (await get('/fulfillment/outbound/pending-orders?tab=held')).body
     expect(ids(held)).toEqual(['t-g'])
     expect(held.items[0].hold).toMatchObject({ shipmentId: 'test-ship-g', reason: 'Address check' })
+    // The held parcel's warehouse code (the On hold rate line: "carrier · TEST-WH").
+    expect(held.items[0].hold.warehouseCode).toBe('TEST-WH')
     expect((await get('/fulfillment/outbound/pending-orders?tab=hold')).body.tab).toBe('held')
     const snoozed = (await get('/fulfillment/outbound/pending-orders?tab=snoozed')).body
     expect(ids(snoozed)).toEqual(['t-f'])
@@ -156,6 +158,23 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     expect(body.tab).toBe('ready')
     expect(ids(body)).toEqual(['t-i'])
     expect(body.counts.tabs).toEqual({ ready: 1, waiting: 0, held: 0, snoozed: 0 })
+  })
+
+  it('Outbound v2 — every line carries title · variant · photo, every order its tags; amazonMetadata never leaves', async () => {
+    await inside(async () => {
+      await database.client.product.update({ where: { id: 'test-p1' }, data: { name: 'Test jacket', variantAttributes: { Size: 'M', Color: 'Black' } } as never })
+      await database.client.productImage.create({ data: { productId: 'test-p1', url: 'https://img.example.test/p1.jpg', type: 'MAIN', isPrimary: true } as never })
+      await database.client.order.update({ where: { id: 't-a' }, data: { amazonMetadata: { IsBusinessOrder: true } } as never })
+    })
+    const { body } = await get('/fulfillment/outbound/pending-orders?tab=ready')
+    const a = body.items.find((o: any) => o.id === 't-a')
+    expect(a.items[0]).toMatchObject({ productId: 'test-p1', title: 'Test jacket', variant: 'Black · M', thumbnailUrl: 'https://img.example.test/p1.jpg' })
+    expect(a).toMatchObject({ fulfilment: 'Shopify', isBusinessOrder: true })
+    expect(body.items.find((o: any) => o.id === 't-i')).toMatchObject({ fulfilment: 'Own warehouse', isBusinessOrder: false })
+    expect(body.items.every((o: any) => !('amazonMetadata' in o))).toBe(true)
+    const waiting = await get('/fulfillment/outbound/pending-orders?tab=waiting')
+    const unlinked = waiting.body.items.find((o: any) => o.id === 't-e')
+    expect(unlinked.items[0]).toMatchObject({ productId: null, title: null, variant: null, thumbnailUrl: null })
   })
 
   it('no tab: the legacy answer — every order without a live shipment, no tab fields', async () => {

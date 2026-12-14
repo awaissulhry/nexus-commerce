@@ -1,0 +1,201 @@
+/*
+ * Outbound › Tracking to channels — layout only (the parts are the design system's). Boards O23 / O24: above the card
+ * the notices, the "Sending to" strip, the tiles, the tabs and the filter bar at the band's 16 px inner edge, 10 px apart;
+ * the card 16 px in from the sides and the bottom.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+/* The desktop grid's slot (Owner D15/D16): edge to edge and nothing under it, so the docked card (`GridCard dock`) is the
+   viewport below the pinned band. The phone's cards keep `.card`'s 16 px inset. */
+.sheet {
+  min-width: 0;
+}
+
+/* The four channel cards (board O23 `.kit-chcards`): one row of four, one column on a phone. */
+.chcards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .chcards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.chcard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+.chcardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.chcardName {
+  font-weight: var(--nds-font-weight-bold);
+}
+
+.chcardRun {
+  margin-left: auto;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+}
+
+.chcardNone {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* The phone card's next try under the tries' dots (board O23TrackingFailedPhone). */
+.triesSub {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+}
+
+/* The order number leads its cell and is never squeezed (board O24b; audit V MUST): the tags after it give way, each
+   ending in "…" with its whole words on hover. */
+.orderNo {
+  flex: none;
+}
+
+/* The order's tags after its number. */
+.tags {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.tags :global(.nds-tag) {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* The tab column's first line (an error can be long: one line, the whole text on hover). */
+.clip {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+
+/* A long word (a switch's name) moves to its own line, and breaks only when even that line is too short. */
+.wrap {
+  overflow-wrap: break-word;
+}
+
+/* ── The upload's detail (board O24b): the Overview's stack, the Items lines, the small print ── */
+.detailBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.note {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+.dlines {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dline {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.dline:last-child {
+  border-bottom: 0;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── Phone cards (board O23TrackingFailedPhone) ── */
+/* One primary per card; the buttons share the row, 44 px tall for a thumb. */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-top: 6px;
+}
+
+.phoneActions > * {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* The page holds the focus while a tab key reads the next tab (tabIndex -1): no ring around the whole page. */
+.page:focus {
+  outline: none;
+}

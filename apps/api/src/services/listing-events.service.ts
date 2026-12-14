@@ -118,6 +118,18 @@ export type ListingEvent =
   // failed, cancelled). Raised on the DURABLE lane in the transaction that moves the plan and fanned out here, so an open
   // Matrix re-reads its "Inbound +N" and the plans drawer its plan. Mirrors the catalogue's fba.plan_changed.
   | { type: 'fba.plan_changed'; planId: string; status: string; step: string | null; productIds: string[]; ts: number }
+  // Visual pass B5d — the FBA automation: a run finished, a proposal changed. Durable (outbox) and fanned out here so the
+  // open FBA pages (proposals, run log, SKUs) re-read. Mirror the catalogue's fba.automation_run / fba.proposal_changed.
+  | { type: 'fba.automation_run'; runId: string; ruleId: string; status: 'DONE' | 'SKIPPED' | 'FAILED'; proposals: number; skipped: number; ts: number }
+  | {
+      type: 'fba.proposal_changed'
+      proposalId: string
+      ruleId: string
+      status: 'PENDING' | 'OBSERVED' | 'APPROVED' | 'SKIPPED' | 'EXPIRED'
+      planId: string | null
+      productIds: string[]
+      ts: number
+    }
   | { type: 'ping'; ts: number }
 
 type Listener = (event: ListingEvent) => void
@@ -161,6 +173,8 @@ const LISTING_BUS_TYPES_LIST = [
   'inventory.cases_changed',
   // Step 4 — durable too; the bus is how a Send-to-FBA plan's move reaches an open Matrix and the plans drawer.
   'fba.plan_changed',
+  // Visual pass B5d — durable too; the bus is how an FBA automation run or proposal change reaches the open FBA pages.
+  'fba.automation_run', 'fba.proposal_changed',
   // Listing readiness rebuild §3 — a rebuild in the worker or the scheduler reaches the API's open pages through this list.
   'readiness.updated',
 ] as const satisfies readonly EventType[]

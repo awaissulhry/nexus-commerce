@@ -29,7 +29,7 @@ vi.mock('../../../lib/queue.js', () => ({
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
-const carrier = vi.hoisted(() => ({ parcels: [] as Array<Record<string, unknown>>, voided: [] as number[], rateReads: 0, next: 9000, price: 4.2 }))
+const carrier = vi.hoisted(() => ({ parcels: [] as Array<Record<string, unknown>>, voided: [] as number[], rateReads: 0, next: 9000, price: 4.2, during: null as null | (() => Promise<void>) }))
 vi.mock('../../sendcloud/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveCredentials: vi.fn(async () => ({ publicKey: 'test', secretKey: 'test' })),
@@ -41,6 +41,7 @@ vi.mock('../../sendcloud/index.js', async (importOriginal) => ({
   }),
   createParcel: vi.fn(async (_creds: unknown, input: Record<string, unknown>) => {
     carrier.parcels.push(input)
+    if (carrier.during) await carrier.during()
     const n = ++carrier.next
     return { id: n, tracking_number: `TEST-SC-${n}`, tracking_url: null, label: { normal_printer: [`https://label.example.test/${n}.pdf`] }, shipment: { name: 'Test Standard' }, status: { id: 1000 } }
   }),
@@ -188,6 +189,40 @@ describe('buy-shipping-label', () => {
     expect(carrier.parcels.at(-1)).toMatchObject({ is_return: true })
     const ret = await inside(() => database.client.return.findUniqueOrThrow({ where: { id: ids.ret }, select: { returnLabelCarrier: true } }))
     expect(ret.returnLabelCarrier).toBe('SENDCLOUD')
+  })
+
+  it('a label PAID but not recorded (the claim was lost) is reported as such, never "No label bought" or failed; its undo names it', async () => {
+    const shipmentId = await inside(async () => {
+      const db = database.client
+      const order = await db.order.create({
+        data: {
+          channel: 'EBAY', channelOrderId: 'TEST-O8-UNRECORDED', marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '20.00',
+          customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: ADDRESS, fulfillmentMethod: 'MFN',
+          items: { create: [{ sku: 'TEST-O8-SKU-UNRECORDED', quantity: 1, price: '20.00' }] },
+        } as never,
+      })
+      return (await db.shipment.create({ data: { orderId: order.id, warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status: 'DRAFT' } as never })).id
+    })
+    const asked = await dryRun('buy-shipping-label', { shipmentIds: [shipmentId] })
+    expect(asked.ok, asked.error).toBe(true)
+    const parcels = carrier.parcels.length
+    // The reconcile clears the claim while the carrier makes the parcel.
+    carrier.during = async () => { await inside(() => database.client.shipment.updateMany({ where: { id: shipmentId }, data: { labelAttemptId: null, labelAttemptAt: null } })) }
+    let done: Out
+    try {
+      done = await run('buy-shipping-label', { shipmentIds: [shipmentId] }, asked.preview)
+    } finally {
+      carrier.during = null
+    }
+    expect(carrier.parcels).toHaveLength(parcels + 1)
+    expect(done.ok, done.error).toBe(true)
+    expect(done.data).toMatchObject({ bought: 0, failed: [], paidNotRecorded: [{ shipmentId, carrier: 'SENDCLOUD', carrierShipmentId: expect.any(String), held: true }] })
+    expect(done.data.paidNotRecorded[0].error).toMatch(/^A label was bought at the carrier \(Sendcloud, Sendcloud parcel \d+, tracking TEST-SC-\d+, about €4\.20 \(estimate\)\) but not recorded\. The shipment is now on hold/)
+    expect(done.data.warning).toMatch(/1 label was PAID at the carrier but not recorded on its shipment: .*Nexus cannot void it: void it at the carrier/)
+    expect(JSON.stringify(done)).not.toMatch(/No label bought/)
+    expect((await statuses([shipmentId]))).toEqual(['ON_HOLD'])
+    const undo = await undoOf('buy-shipping-label', done.change!)
+    expect(undo).toEqual({ refusal: expect.stringMatching(/^This buy cannot be undone from Nexus: 1 label was PAID at the carrier .*void it at the carrier/) })
   })
 
   it('without orders.fulfill the label tools are refused', async () => {

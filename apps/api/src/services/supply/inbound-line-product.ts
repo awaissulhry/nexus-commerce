@@ -6,6 +6,7 @@
  * own shows its parent's photo. The photo rule is the catalog's: primary first, then sort order; images only.
  * An unknown product gives nulls, and the screen shows the SKU alone.
  */
+import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 
 export interface LineProduct {
@@ -30,18 +31,22 @@ export function variantLabel(attributes: unknown): string | null {
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-/** Map productId → what its line shows. Ids that are null, repeated or unknown are fine. */
-export async function lineProducts(productIds: Array<string | null | undefined>): Promise<Map<string, LineProduct>> {
+/** Map productId → what its line shows. Ids that are null, repeated or unknown are fine. `db` = a transaction or the
+ *  client (default). */
+export async function lineProducts(
+  productIds: Array<string | null | undefined>,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<Map<string, LineProduct>> {
   const ids = Array.from(new Set(productIds.filter((x): x is string => !!x)))
   const out = new Map<string, LineProduct>()
   if (ids.length === 0) return out
 
-  const products = await prisma.product.findMany({
+  const products = await db.product.findMany({
     where: { id: { in: ids } },
     select: { id: true, name: true, parentId: true, variantAttributes: true },
   })
   const photoOwners = Array.from(new Set(products.flatMap((p) => (p.parentId ? [p.id, p.parentId] : [p.id]))))
-  const images = await prisma.productImage.findMany({
+  const images = await db.productImage.findMany({
     where: { productId: { in: photoOwners }, mediaType: 'IMAGE' },
     select: { productId: true, url: true },
     orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }, { id: 'asc' }],

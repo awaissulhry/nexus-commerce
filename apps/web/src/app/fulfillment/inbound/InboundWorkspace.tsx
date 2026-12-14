@@ -306,7 +306,7 @@ export default function InboundWorkspace() {
             <Link href="/fulfillment/outbound/fba" className="h-8 px-3 text-base bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-900 rounded hover:bg-orange-100 dark:hover:bg-orange-900/60 inline-flex items-center gap-1.5">
               <Truck size={12} /> {t('inbound.sendToFba')}
             </Link>
-            <button onClick={() => window.open('/fulfillment/fnsku-labels', '_blank', 'noopener,noreferrer')} className="h-8 px-3 text-base bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-900 rounded hover:bg-violet-100 dark:hover:bg-violet-900/60 inline-flex items-center gap-1.5">
+            <button onClick={() => window.open('/fulfillment/outbound/fba/labels', '_blank', 'noopener,noreferrer')} className="h-8 px-3 text-base bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-900 rounded hover:bg-violet-100 dark:hover:bg-violet-900/60 inline-flex items-center gap-1.5">
               <Tag size={12} /> Get FNSKU Labels
             </button>
             <button onClick={() => setCreateOpen(true)} className="h-8 px-3 text-base bg-slate-900 dark:bg-slate-100 text-inverse rounded hover:opacity-90 inline-flex items-center gap-1.5">
@@ -1104,7 +1104,7 @@ function InboundDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
                       <Smartphone size={10} /> Mobile receive
                     </Link>
                     <button
-                      onClick={() => window.open(`/fulfillment/fnsku-labels?shipmentId=${encodeURIComponent(id)}`, '_blank', 'noopener,noreferrer')}
+                      onClick={() => window.open(`/fulfillment/outbound/fba/labels?shipmentId=${encodeURIComponent(id)}`, '_blank', 'noopener,noreferrer')}
                       className="text-xs text-violet-700 dark:text-violet-300 hover:underline inline-flex items-center gap-1"
                       title="Open the FNSKU label designer pre-filled with this shipment's items and quantities"
                     >

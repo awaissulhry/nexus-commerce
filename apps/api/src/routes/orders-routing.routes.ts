@@ -5,7 +5,8 @@
  *     payload without committing; returns decision + score breakdown.
  *
  *   GET /api/orders/routing-log — recent RoutingDecision rows with method
- *     + score breakdown for operator visibility.
+ *     + score breakdown, rule name and warehouse code/name
+ *     (services/orders/routing-log-read.service.ts).
  */
 
 import type { FastifyPluginAsync } from 'fastify'
@@ -14,6 +15,7 @@ import {
   resolveWarehouseForOrder,
   type RouteOrderInput,
 } from '../services/order-routing.service.js'
+import { routingLog } from '../services/orders/routing-log-read.service.js'
 
 const ordersRoutingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── Simulate routing ───────────────────────────────────────────────────────
@@ -56,38 +58,8 @@ const ordersRoutingRoutes: FastifyPluginAsync = async (fastify) => {
 
   // ── Routing log ────────────────────────────────────────────────────────────
   fastify.get('/orders/routing-log', async (req) => {
-    const { limit = '50', method } = req.query as {
-      limit?: string
-      method?: string
-    }
-
-    const where = method ? { method } : {}
-
-    const decisions = await prisma.routingDecision.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: Math.min(parseInt(limit, 10) || 50, 200),
-      select: {
-        id: true,
-        orderId: true,
-        warehouseId: true,
-        method: true,
-        ruleId: true,
-        scoreSummary: true,
-        createdAt: true,
-        order: {
-          select: {
-            channel: true,
-            marketplace: true,
-            channelOrderId: true,
-            customerName: true,
-            shippingAddress: true,
-          },
-        },
-      },
-    })
-
-    return { decisions }
+    const { limit, method } = req.query as { limit?: string; method?: string }
+    return routingLog({ limit, method })
   })
 }
 

@@ -1,7 +1,6 @@
 'use client'
 
 import { Bar, ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
-import { color } from '../tokens'
 import { axisScale, isolatedPoints } from './performanceGraphModel'
 import { chartMarks, legendMarks, markOf, type ChartMark, type ChartStackPart } from './performanceGraphSeries'
 
@@ -76,6 +75,10 @@ function ChartTooltip({
  * A value with no value on either side has no line segment: it gets a dot in its series' colour, or it would not show at
  * all (`isolatedPoints`). Every other point stays a plain line, as before.
  */
+// Theme-aware chart chrome: `var()` strings resolve in SVG presentation attributes, so `.dark` (also a scoped `.dark`)
+// swaps the grid, the baseline and the ticks (D1 data-viz palette, 2026-12-14; were light literals).
+const TICK = { fontSize: 11, fill: 'var(--nds-text-3)' }
+
 function loneDots(data: PerformanceGraphProps['data'], series: Pick<ChartMark, 'key' | 'color'>) {
   const lone = isolatedPoints(data.map((row) => row[series.key]))
   if (lone.size === 0) return false
@@ -112,12 +115,12 @@ export function PerformanceGraph({ data, xKey, left, right, height = 240, classN
       )}
       <ResponsiveContainer width="100%" height={height}>
         <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
-          <CartesianGrid stroke={color.borderSubtle} vertical={false} />
-          <XAxis dataKey={xKey} tick={{ fontSize: 11, fill: color.text3 }} tickLine={false} axisLine={{ stroke: color.border }} />
-          <YAxis yAxisId="left" tick={{ fontSize: 11, fill: color.text3 }} tickLine={false} axisLine={false} width={46} {...axisScale(leftAxis, valuesOn('left'))} />
-          <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: color.text3 }} tickLine={false} axisLine={false} width={46} {...axisScale(rightAxis, valuesOn('right'))} />
+          <CartesianGrid stroke="var(--nds-viz-grid)" vertical={false} />
+          <XAxis dataKey={xKey} tick={TICK} tickLine={false} axisLine={{ stroke: 'var(--nds-viz-axis)' }} />
+          <YAxis yAxisId="left" tick={TICK} tickLine={false} axisLine={false} width={46} {...axisScale(leftAxis, valuesOn('left'))} />
+          <YAxis yAxisId="right" orientation="right" tick={TICK} tickLine={false} axisLine={false} width={46} {...axisScale(rightAxis, valuesOn('right'))} />
           <Tooltip
-            cursor={{ stroke: color.border }}
+            cursor={{ stroke: 'var(--nds-viz-axis)' }}
             content={(props) => <ChartTooltip active={props.active} payload={props.payload as never} label={props.label as string} marks={marks} />}
           />
           {marks.map((m) =>

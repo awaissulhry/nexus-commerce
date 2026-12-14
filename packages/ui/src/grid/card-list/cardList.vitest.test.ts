@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { createElement as h, type ReactNode } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ColDef } from 'ag-grid-community'
 import { GridCardList } from './GridCardList'
-import { cardFieldsOf, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggleAll, columnText } from './cardListModel'
+import { cardFieldsOf, cardSelectModeEnds, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggleAll, columnText } from './cardListModel'
 
 /** B-W2b-09 (D3) — the phone card list: the list's own columns, sort and selection as cards. */
 interface Order { id: string; number: string; customer: { name: string }; due: string; total: number; status: string }
@@ -58,6 +59,33 @@ describe('cardListModel', () => {
   })
 })
 
+describe('select mode and touch size', () => {
+  it('ends when the page empties the selection; a box unticked on the list keeps it', () => {
+    expect(cardSelectModeEnds(2, 0, false)).toBe(true)
+    expect(cardSelectModeEnds(2, 0, true)).toBe(false)
+    expect(cardSelectModeEnds(0, 0, false)).toBe(false)
+    expect(cardSelectModeEnds(3, 1, false)).toBe(false)
+  })
+  it('a footer column is never a sort choice', () => {
+    const fields = cardFieldsOf([...COLUMNS, { colId: 'act', headerName: 'Action' }], { act: { role: 'footer' } })
+    expect(cardSortChoices(fields).map((c) => c.colId)).not.toContain('act')
+  })
+  it('touch marks the list (44 px targets); left out, nothing changes', () => {
+    const props = { label: 'Orders', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS }
+    expect(render(h(GridCardList<Order>, { ...props, touch: true }))).toContain('class="nds-cardlist touch"')
+    expect(render(h(GridCardList<Order>, props))).toContain('class="nds-cardlist"')
+  })
+  it('draws Select as the board\'s bordered button (secondary, the list\'s size), not a quiet word', () => {
+    const html = render(h(GridCardList<Order>, {
+      label: 'Orders', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS, touch: true,
+      selection: { selected: [], onChange: () => {}, actions: null },
+    }))
+    const select = html.match(/<button[^>]*>Select<\/button>/)?.[0] ?? ''
+    expect(select).toMatch(/class="nds-btn sm"/)
+    expect(select).not.toMatch(/quiet/)
+  })
+})
+
 describe('GridCardList', () => {
   it('draws one card per row with the title link, the fields and the row menu', () => {
     const html = render(h(GridCardList<Order>, { label: 'Orders', rows: ROWS, rowId: (row) => row.id, columns: COLUMNS, hrefOf: (row) => `/sales/orders/${row.id}`, count: '2 of 2', linkAs: Link }))
@@ -81,6 +109,15 @@ describe('GridCardList', () => {
     expect(html).toContain('Cancel 1 order')
     expect(html).toContain('Done')
   })
+  it('draws a footer column under the fields, after the label: value lines (the card\'s own buttons)', () => {
+    const Act = ({ data }: { data?: Order }) => h('button', { type: 'button' }, `Ship ${data?.number}`)
+    const html = render(h(GridCardList<Order>, {
+      label: 'Orders', rows: ROWS.slice(0, 1), rowId: (row) => row.id, columns: [...COLUMNS, { colId: 'act', headerName: 'Action', cellRenderer: Act }],
+      fields: { act: { role: 'footer' } },
+    }))
+    expect(html).toMatch(/<\/dl><div class="nds-cardlist-foot"><button type="button">Ship SO-0001<\/button><\/div>/)
+    expect(html).not.toContain('<dt>Action</dt>')
+  })
   it('reads with skeletons, draws the list state instead of cards, and a sort control with the words given', () => {
     expect(render(h(GridCardList<Order>, { label: 'Orders', rows: null, rowId: (row) => row.id, columns: COLUMNS, count: '…' }))).toContain('Reading…')
     expect(render(h(GridCardList<Order>, { label: 'Orders', rows: [], rowId: (row) => row.id, columns: COLUMNS, state: h('p', null, 'No orders match these filters') }))).toContain('No orders match these filters')
@@ -88,5 +125,84 @@ describe('GridCardList', () => {
     expect(sorted).toContain('aria-label="Ordina per"')
     expect(sorted).toContain('Ordine della lista')
     expect(sorted).toMatch(/<option value="total:desc" selected="">Total ↓<\/option>/)
+  })
+})
+
+describe('the card link focus ring', () => {
+  it('is a real outline: the shadow-valued --nds-focus-ring never sits in an outline (the browser drops it)', () => {
+    const css = readFileSync(new URL('./card-list.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.nds-cardlist-link:focus-visible \{[^}]*outline: 2px solid var\(--nds-primary\)/)
+    expect(css).not.toMatch(/outline:[^;]*--nds-focus-ring/)
+  })
+})
+
+describe('the page sets its own sort choices; a field steps aside in select mode', () => {
+  const base = { label: 'Shipments', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS, linkAs: Link }
+  it('sortChoices: only these, in this order, with these words (no list order, no field arrows)', () => {
+    const html = render(h(GridCardList<Order>, {
+      ...base, sort: { colId: 'total', dir: 'asc' }, onSortChange: () => {},
+      sortChoices: [{ sort: null, label: 'Newest first' }, { sort: { colId: 'total', dir: 'asc' }, label: 'Oldest first' }],
+    }))
+    expect(html).toMatch(/<option value="">Newest first<\/option><option value="total:asc" selected="">Oldest first<\/option><\/select>/)
+    expect(html).not.toContain('List order')
+    expect(html).not.toContain('Total ↓')
+  })
+  it('hideWhileSelecting: drawn outside select mode, left out in it', () => {
+    const fields = { status: { role: 'subtitle' as const, hideWhileSelecting: true, draw: () => h('button', { type: 'button' }, 'Buy label') } }
+    const selection = { selected: [] as string[], onChange: () => {}, actions: null }
+    expect(render(h(GridCardList<Order>, { ...base, fields, selection }))).toContain('Buy label')
+    expect(render(h(GridCardList<Order>, { ...base, fields, selection, selectMode: true }))).not.toContain('Buy label')
+    // Without the flag the field stays in select mode too.
+    expect(render(h(GridCardList<Order>, { ...base, fields: { status: { ...fields.status, hideWhileSelecting: false } }, selection, selectMode: true }))).toContain('Buy label')
+  })
+})
+
+describe('touch: the sort select and the card link are 44 px targets (Outbound v2 R9, 2026-12-11)', () => {
+  const base = { label: 'Shipments', rows: ROWS, rowId: (row: Order) => row.id, columns: COLUMNS, linkAs: Link, hrefOf: (row: Order) => `/o/${row.id}` }
+  const sorted = { sort: null, onSortChange: () => {} }
+  const css = readFileSync(new URL('./card-list.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  it('the sort select takes the DS touch size under touch; left out, it keeps the sm tier only', () => {
+    expect(render(h(GridCardList<Order>, { ...base, ...sorted, touch: true }))).toContain('class="nds-select sm touch"')
+    expect(render(h(GridCardList<Order>, { ...base, ...sorted }))).toContain('class="nds-select sm"')
+  })
+  it('the title link gets a 44 px tall hit area of its own box (no layout jump), only under touch', () => {
+    expect(css).toMatch(/\n\.nds-cardlist\.touch \.nds-cardlist-link \{\s*position: relative;\s*\}/)
+    expect(css).toMatch(/\n\.nds-cardlist\.touch \.nds-cardlist-link::before \{\s*content: '';\s*position: absolute;\s*left: 0;\s*right: 0;\s*top: 50%;\s*height: 44px;\s*transform: translateY\(-50%\);\s*\}/)
+    // The link's own box is untouched: no padding, height or display on the bare link.
+    expect(css).not.toMatch(/\.nds-cardlist-link \{[^}]*(padding|min-height|display)/)
+  })
+})
+
+describe('the header box: visible "n selected", the name for a screen reader (lead ruling 12-11 15:29 (a))', () => {
+  it('a host naming it "Select all shown" keeps the DS visible words', () => {
+    const html = render(h(GridCardList<Order>, {
+      label: 'Shipments', rows: ROWS, rowId: (row) => row.id, columns: COLUMNS, selectMode: true, linkAs: Link,
+      labels: { selectAll: 'Select all shown' },
+      selection: { selected: ['o1', 'o2'], onChange: () => {}, actions: null },
+    }))
+    const box = html.match(/<label class="nds-check nds-cardlist-all"[\s\S]*?<\/label>/)?.[0] ?? ''
+    expect(box).toContain('aria-label="Select all shown"')
+    expect(box).toMatch(/<span>2 selected<\/span><\/label>$/)
+    expect(box.replace(/<[^>]+>/g, '')).toBe('2 selected')
+  })
+})
+
+describe('a SKU in a card stays whole (boards O33OrdersListPhone, O18LabelToBuyPhone; last sweep 2026-12-11)', () => {
+  const css = readFileSync(new URL('./card-list.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const grid = readFileSync(new URL('../theme/grid.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  it('the card sub-line wraps and its SKU has no ellipsis; the grid row keeps its ellipsis', () => {
+    expect(css).toMatch(/\n\.nds-cardlist-card \.nds-cell-sub \{\s*flex-wrap: wrap;/)
+    const sku = css.match(/\n\.nds-cardlist-card \.nds-cell-sub > \.nds-cell-sku \{([^}]*)\}/)?.[1] ?? ''
+    expect(sku).toContain('text-overflow: clip;')
+    expect(sku).toContain('white-space: normal;')
+    expect(sku).toContain('overflow-wrap: anywhere;')
+    expect(grid).toMatch(/\.nds-cell-sub > \.nds-cell-sku \{[^}]*text-overflow: ellipsis/)
+  })
+})
+
+describe('GridCardList meta slot (Shipments\' "Trash 4" chip, board O18LabelToBuyPhone)', () => {
+  it('draws beside the count, outside its live region', () => {
+    const html = render(h(GridCardList<Order>, { label: 'Orders', rows: ROWS, rowId: (row) => row.id, columns: COLUMNS, count: '2 of 2', meta: h('button', { type: 'button' }, 'Trash 4'), linkAs: Link }))
+    expect(html).toContain('aria-live="polite">2 of 2</span><span class="nds-cardlist-meta-end"><button type="button">Trash 4</button></span>')
   })
 })

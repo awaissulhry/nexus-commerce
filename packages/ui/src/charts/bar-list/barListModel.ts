@@ -7,7 +7,13 @@
  * length by its parts, in the legend's order; parts that do not add up to the value are drawn as they are and the value
  * says the truth. An unknown value draws no bar and says "—", never 0.
  */
-export type BarTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+/**
+ * Status tones (`neutral` … `danger`) say how a row is doing; the series tones `cat-1` … `cat-6` (the data-viz
+ * categorical palette, `--nds-viz-cat-*`, D1 2026-12-14) tell categories apart ("by carrier", "by channel") without
+ * borrowing a status colour. More than 3 series: the legend or row names carry the words (only slots 1–3 differ for
+ * every colour vision).
+ */
+export type BarTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'cat-1' | 'cat-2' | 'cat-3' | 'cat-4' | 'cat-5' | 'cat-6'
 
 export interface BarInput {
   id: string

@@ -56,7 +56,7 @@
   text-underline-offset: 2px;
 }
 .nds-waterfall-link:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
   border-radius: var(--nds-radius-xs);
 }
@@ -72,7 +72,7 @@
   cursor: pointer;
 }
 .nds-waterfall-pop:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
   border-radius: var(--nds-radius-xs);
 }
@@ -105,6 +105,16 @@
 .nds-waterfall-row.tone-up-bad .nds-waterfall-bar,
 .nds-waterfall-row.tone-down-bad .nds-waterfall-bar {
   background: var(--nds-danger);
+}
+/* A bar's own tone (`step.tone`): info blue, good green — the board F01 / F04 form. */
+.nds-waterfall-row.tone-info .nds-waterfall-bar {
+  background: var(--nds-viz-cat-1);
+}
+.nds-waterfall-row.tone-good .nds-waterfall-bar {
+  background: var(--nds-success);
+}
+.nds-waterfall-row.tone-good .nds-waterfall-amount {
+  color: var(--nds-success-text);
 }
 .nds-waterfall-amount {
   justify-self: end;

@@ -1,0 +1,196 @@
+/*
+ * Outbound › Analytics — layout only (board O29Analytics `.an-top`). The tiles, the banner, the card, the switch and the
+ * day bars are the design system's; the page frame (kind "page") gives the insets.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+/* The window switch, and the window's dates at the right (they wrap under it on a narrow screen). */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-12);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+/* Board O29 `.nds-metric .lbl`: a label with its "estimated" tag wraps the tag under the words in a narrow tile (390). */
+.page :global(.nds-metric .lbl) {
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-6);
+}
+
+.muted {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+}
+
+/* Board `.an-grid`: the trend across, the four table cards two to a row; one column from 900 px down. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-16);
+  align-items: start;
+  min-width: 0;
+}
+
+.span {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Board `.an-share`: a share's bar with its percentage. */
+.share {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  width: 100%;
+}
+
+.shareBar {
+  flex: 1 1 auto;
+  min-width: 60px;
+}
+
+/*
+ * Board `.nds-card-body.flush` + `.kit-ag`: the table meets the card's edges with no frame of its own. The grid sits in the
+ * DS `.nds-gridcard`, whose rule drops the grid's own frame (grid.css PN.1); the card around it already draws the border,
+ * so the grid card draws none.
+ */
+.inCard:global(.nds-gridcard) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* Board `.an-cov`: the coverage line, its meter and the note, under the source bars in the card body. */
+.coverage {
+  font-size: var(--nds-font-size-base);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  padding-top: var(--nds-space-4);
+}
+
+/* Board `.an-note` under a table (10 · 16 · 14 inset). */
+.note {
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-14);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.noteText {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+
+.tabs {
+  padding: 0 var(--nds-space-16);
+}
+
+.empty {
+  padding: var(--nds-space-16);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+/* Board phone `.an-plist` / `.an-pli` / `.an-prow`: two lines a row, a rule between rows. */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+/* The right side of a list row (count, "3.4% late") stays on one line, as on the board. */
+.item .row > :last-child {
+  flex: none;
+  white-space: nowrap;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.item:last-child {
+  border-bottom: 0;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  align-items: center;
+  min-width: 0;
+}
+
+
+/*
+ * The "old free-text entry" tag focused in a grid cell: the cell clips its value to its line, which cut the DS ring
+ * (`.nds-tag-tip:focus-visible`, 1 px outside the pill) at the top and bottom. Drawn on the pill's own edge here.
+ */
+.cellTip:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Visual pass (board O29): a card title with its info tip; a bar list body; the words under a chart or a spread. */
+.titled {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.tabs + .body {
+  padding: var(--nds-space-12) var(--nds-space-16) var(--nds-space-16);
+}
+
+.spread,
+.foot {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.foot {
+  margin-top: var(--nds-space-8);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}

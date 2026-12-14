@@ -25,6 +25,9 @@ import { Input } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useTranslations } from '@/lib/i18n/use-translations'
+import { moneyWords } from '../../fulfillment/outbound/_lib/money'
+import { dayWords } from '../../fulfillment/outbound/_lib/whenWords'
+import s from '../orders.module.css'
 
 type CustomerGroup = {
   email: string
@@ -34,7 +37,7 @@ type CustomerGroup = {
 }
 
 export function CustomerLens() {
-  const { t, locale } = useTranslations()
+  const { t } = useTranslations()
   const [search, setSearch] = useState('')
   const [groups, setGroups] = useState<CustomerGroup[]>([])
   const [loading, setLoading] = useState(true)
@@ -106,18 +109,18 @@ export function CustomerLens() {
         <Card noPadding>
           <div className="overflow-x-auto">
             <table className="w-full text-md">
-              <thead className="bg-slate-50 border-b border-default">
+              <thead className={`${s.oldHead} border-b border-default`}>
                 <tr>
-                  <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+                  <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                     {t('orders.table.header.customer')}
                   </th>
-                  <th className="px-3 py-2 text-right text-sm font-semibold uppercase text-slate-700">
+                  <th className="px-3 py-2 text-right text-sm font-semibold uppercase">
                     {t('orders.table.header.orders')}
                   </th>
-                  <th className="px-3 py-2 text-right text-sm font-semibold uppercase text-slate-700">
+                  <th className="px-3 py-2 text-right text-sm font-semibold uppercase">
                     {t('orders.table.header.ltv')}
                   </th>
-                  <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+                  <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                     {t('orders.table.header.lastOrder')}
                   </th>
                 </tr>
@@ -126,7 +129,7 @@ export function CustomerLens() {
                 {groups.map((g) => (
                   <tr
                     key={g.email}
-                    className="border-b border-subtle hover:bg-slate-50"
+                    className={`${s.oldRow} border-b border-subtle`}
                   >
                     <td className="px-3 py-2">
                       <Link
@@ -145,20 +148,11 @@ export function CustomerLens() {
                         <span className="text-slate-500">{g.orderCount}</span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums font-semibold text-slate-900">
-                      €{g.totalSpent.toFixed(2)}
+                    <td className={`px-3 py-2 text-right tabular-nums font-semibold ${s.strong}`}>
+                      {moneyWords(g.totalSpent)}
                     </td>
                     <td className="px-3 py-2 text-sm text-slate-500">
-                      {g.lastOrderAt
-                        ? new Date(g.lastOrderAt).toLocaleDateString(
-                            locale === 'it' ? 'it-IT' : 'en-GB',
-                            {
-                              day: 'numeric',
-                              month: 'short',
-                              year: '2-digit',
-                            },
-                          )
-                        : '—'}
+                      {dayWords(g.lastOrderAt)}
                     </td>
                   </tr>
                 ))}

@@ -43,3 +43,43 @@
 .nds-duecell[data-tone='none'] {
   color: var(--nds-text-2);
 }
+
+/* `variant="bar"` (Outbound visual pass D3, plan V4, P1 N7; kit viz.css Part B §5): short words + a 48 px bar. Red fill =
+   hours past the due time (full at 72 h); amber fill = how near the due time is. The words carry the meaning; the bar adds
+   the size of it. */
+.nds-duecell[data-variant='bar'] {
+  gap: var(--nds-space-6);
+}
+.nds-duecell[data-variant='bar'][data-tone='overdue'] {
+  padding: 0;
+  background: none;
+}
+.nds-duecell-bar {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: var(--nds-space-6);
+  overflow: hidden;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-viz-track);
+}
+.nds-duecell-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--fill, 0%);
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-viz-neutral);
+}
+.nds-duecell[data-tone='overdue'] .nds-duecell-fill { background: var(--nds-viz-bad); }
+.nds-duecell[data-tone='soon'] .nds-duecell-fill { background: var(--nds-viz-warn); }
+.nds-duecell[data-tone='valid'] .nds-duecell-fill { background: var(--nds-viz-good); }
+/* Capped (72 h or more): a hard end on the bar. */
+.nds-duecell-bar.is-capped::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  width: 2px;
+  background: var(--nds-text);
+}

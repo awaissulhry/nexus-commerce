@@ -143,7 +143,7 @@ describe('pick batches (Outbound B1)', () => {
     const detail = (await call('GET', `/fulfillment/pick-batches/${pile.id}`)).json()
     expect(detail.batch).toMatchObject({ id: pile.id, shipments: 3, units: 7 })
     expect(detail.pile).toEqual([
-      { productId: 'test-p-jacket', sku: 'TEST-JACKET', productName: 'Test jacket', quantity: 6, location: { locationCode: 'A-SHELF-1', onHand: 50, available: 46 }, shipmentIds: single },
+      { productId: 'test-p-jacket', sku: 'TEST-JACKET', productName: 'Test jacket', quantity: 6, location: { locationCode: 'A-SHELF-1', binCode: null, onHand: 50, available: 46 }, shipmentIds: single },
       { productId: 'test-p-glove', sku: 'TEST-GLOVE', productName: 'Test glove', quantity: 1, location: null, shipmentIds: [single[2]] },
     ])
     // Pick-lines parity: each shipment row is exactly the pick list's row for that shipment.
@@ -246,6 +246,18 @@ describe('pick batches (Outbound B1)', () => {
     expect((await create([held])).statusCode).toBe(201)
   })
 
+  it('a batch says how many of its shipments are on hold now (the Batches tab pill), in the list and the read', async () => {
+    const a = await shipment()
+    const b = await shipment()
+    const batch = (await create([a, b])).json().batch
+    expect(batch).toMatchObject({ shipments: 2, held: 0 })
+    // Held without the hold route (a rule hold written straight to the row): it stays in the batch, Mark picked skips it.
+    await inside(() => c().shipment.update({ where: { id: a }, data: { heldAt: new Date(), heldReason: 'test' } }))
+    expect((await call('GET', `/fulfillment/pick-batches/${batch.id}`)).json().batch).toMatchObject({ shipments: 2, units: 4, held: 1 })
+    const row = (await call('GET', '/fulfillment/pick-batches?status=OPEN&warehouseId=test-wh-a')).json().rows.find((r: any) => r.id === batch.id)
+    expect(row).toMatchObject({ shipments: 2, held: 1 })
+  })
+
   it('lists batches newest first with shipment and unit counts, filtered by status, with counts per status', async () => {
     const res = await call('GET', '/fulfillment/pick-batches?status=PICKED,CANCELLED&warehouseId=test-wh-a')
     expect(res.statusCode, res.body).toBe(200)
@@ -257,5 +269,63 @@ describe('pick batches (Outbound B1)', () => {
     expect(body.counts.OPEN).toBeGreaterThan(0)
     expect(Object.keys(body.counts)).toEqual(['OPEN', 'PICKING', 'PICKED', 'CANCELLED'])
     expect((await call('GET', '/fulfillment/pick-batches?status=DONE')).json().code).toBe('BAD_INPUT')
+  })
+
+  // Outbound v2 (api-batch-reads)
+  it('pickers: the active members of this business by name (never an e-mail); a member gone inactive is not listed; each listed one can be assigned', async () => {
+    await inside(async () => {
+      await c().userProfile.create({ data: { id: 'test-user-bruno', displayName: '  ', email: 'bruno@example.test' } })
+      await c().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: 'test-user-bruno', status: 'active' } })
+      await c().userProfile.create({ data: { id: 'test-user-gone', displayName: 'Gone Picker', email: 'gone@example.test' } })
+      await c().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: 'test-user-gone', status: 'suspended' } })
+    })
+    const res = await call('GET', '/fulfillment/pick-batches/pickers')
+    expect(res.statusCode, res.body).toBe(200)
+    const body = res.json()
+    expect(body.pickers).toEqual([
+      { userId: 'test-user-anna', name: 'Anna Picker' },
+      // No display name: never the e-mail (privacy ruling) — "Team member" and the id's last 4 characters.
+      { userId: 'test-user-bruno', name: 'Team member runo' },
+    ])
+    expect(body.total).toBe(2)
+    const batch = (await create([await shipment()])).json().batch
+    for (const [i, p] of body.pickers.entries()) {
+      const r = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: i + 1, assignedToUserId: p.userId })
+      expect(r.json().batch).toMatchObject({ assignedToUserId: p.userId, assignedToName: p.name })
+    }
+    expect((await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 3, assignedToUserId: 'test-user-gone' })).json().code).toBe('UNKNOWN_PICKER')
+  })
+
+  it('notes: the PATCH saves them, an empty text clears them; a closed batch keeps its notes', async () => {
+    const batch = (await create([await shipment()])).json().batch
+    const set = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 1, notes: '  Fragile first  ' })
+    expect(set.json().batch).toMatchObject({ notes: 'Fragile first', version: 2 })
+    // More than 200 characters is refused (never cut), nothing changes; exactly 200 is kept.
+    const long = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 2, notes: 'x'.repeat(201) })
+    expect(long.statusCode).toBe(400)
+    expect(long.json()).toMatchObject({ code: 'BAD_INPUT', error: 'Notes hold at most 200 characters (201 sent).' })
+    expect((await create([await shipment()], { notes: 'y'.repeat(201) })).statusCode).toBe(400)
+    const cleared = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 2, notes: '' })
+    expect(cleared.json().batch).toMatchObject({ notes: null, version: 3 })
+    await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 3, notes: 'Last word' })
+    expect((await call('POST', `/fulfillment/pick-batches/${batch.id}/cancel`, { version: 4 })).statusCode).toBe(200)
+    const closed = await call('PATCH', `/fulfillment/pick-batches/${batch.id}`, { version: 5, notes: 'too late' })
+    expect(closed.statusCode).toBe(409)
+    expect((await call('GET', `/fulfillment/pick-batches/${batch.id}`)).json().batch.notes).toBe('Last word')
+  })
+
+  it('the batch orders read says held + heldReason per shipment (Mark picked skips it as HELD); others read held: false', async () => {
+    const a = await shipment()
+    const b = await shipment()
+    const batch = (await create([a, b])).json().batch
+    // A hold through the routes takes the shipment out of the batch (state table); a row held in place (an older writer)
+    // must still read as held, so the screen says it before Mark picked does.
+    await inside(() => c().shipment.update({ where: { id: b }, data: { heldAt: new Date(), heldReason: 'Address check' } }))
+    const detail = (await call('GET', `/fulfillment/pick-batches/${batch.id}`)).json()
+    const byId = Object.fromEntries(detail.orders.map((o: any) => [o.shipmentId, o]))
+    expect(byId[a]).toMatchObject({ held: false, heldReason: null })
+    expect(byId[b]).toMatchObject({ held: true, heldReason: 'Address check' })
+    const picked = (await call('POST', `/fulfillment/pick-batches/${batch.id}/picked`, { version: 1 })).json()
+    expect(picked.skipped).toEqual([{ shipmentId: b, status: 'DRAFT', reason: 'HELD' }])
   })
 })

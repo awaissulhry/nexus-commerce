@@ -94,6 +94,11 @@ export class CommandKey {
   get pending(): string | null {
     return this.key
   }
+
+  /** Forget a kept key, so the next press is a new command (an opposite command succeeded since). */
+  forget(): void {
+    this.key = null
+  }
 }
 
 /** A component's key slot, kept across renders for as long as the component is mounted. */
@@ -117,6 +122,16 @@ export function commandKeyFor(name: string): CommandKey {
     slots.set(name, slot)
   }
   return slot
+}
+
+/**
+ * Forget the kept key of the named slot `name`, or of every slot under it when `name` ends with ':'
+ * (`order-item-vat:<order>:<item>:` = that item's every rate). Call it when a command SUCCEEDS on a subject, for the
+ * slots of the opposite command on that subject (Restore ok → `order-trash:<id>`): a kept key of the earlier, unknown
+ * attempt would otherwise replay its stored "done" on the next press, while the subject is back where it was.
+ */
+export function forgetCommandKeys(name: string): void {
+  for (const [slotName, slot] of slots) if (slotName === name || (name.endsWith(':') && slotName.startsWith(name))) slot.forget()
 }
 
 export interface CommandResponse<T> {

@@ -21,11 +21,100 @@
   padding: var(--nds-space-10) var(--nds-space-16) 0;
 }
 
-/* The create-results pop-up: one line per order that got no shipment. */
-.errors {
+/* The Due bar beside the Today bar (board O02 `.v-duerow`): 1.9 : 1 at 1440, one column on a phone. */
+.dueRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: var(--nds-space-10) var(--nds-space-24);
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .dueRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nds-space-6);
+  }
+}
+
+/* A link inside a banner's sentence (O06, O02b): the DS link ink, underlined, in the sentence's own size. The DS has no
+   rule for an anchor in `.nds-banner-desc`, and a link Button adds its own box and size. */
+.textLink {
+  color: var(--nds-text-link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.textLink:hover { text-decoration-thickness: 2px; }
+.textLink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; border-radius: var(--nds-radius-xs); }
+
+/*
+ * Phone (≤ 760 px, board O02ShipQueuePhone): ONE column — the scan box, the banners, the tabs, the ship-by tiles (2 a
+ * row), then the card list — 10 px apart at a 16 px edge (lead RULING R9). The 44 px tap targets (the board's `.ob-tall`)
+ * are the DS touch size (`touch` on the card list, the tabs, the pager and the Snooze menu).
+ */
+.phone {
   display: flex;
   flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  /* 16 px inset on every phone page (lead RULING R9). */
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
+  font-size: var(--nds-font-size-base);
+}
+
+/* The card's first line: the urgency tag, then when it ships (board: "Overdue  Late 21 h"). */
+.cardWhen {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* The order number on its own line, the board's 600 link. */
+.cardOrder {
+  font-weight: var(--nds-font-weight-semibold);
+  /* The 44 px tap target (R9) is the DS card link's own hit box (GridCardList touch), so no empty band under the number
+     (board O02ShipQueuePhone, fix batch V). */
+}
+
+/*
+ * A grid sub-line that may not fit its column (board .ob-cell): one line, cut with "…", the whole text in its title. The
+ * DS sub-line row keeps its children at their own width (`flex: none`), so the cut needs a cap of its own.
+ */
+.cut {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The Stock cell (visual pass P1 §3.1): the mark (a check, or "0 of 2 · SKU" cells), a hold Pill, the Holds link. */
+.stockMark {
+  display: inline-flex;
+  align-items: center;
   gap: var(--nds-space-6);
-  margin: 0;
-  padding-inline-start: var(--nds-space-16);
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.stockOk {
+  display: inline-flex;
+  flex: none;
+  color: var(--nds-success-text);
+}
+.stockMark > * {
+  flex: none;
+}
+.stockMark > .shortLine {
+  flex: 0 1 auto;
+}
+.shortLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+/* The cells and "0 of 2" never wrap or shrink; the SKU after them gives way first ("· MOSS-BOOT-B…"). */
+.meter {
+  flex: none;
 }

@@ -59,6 +59,7 @@ import {
 import { shipmentChannelCarrier } from '../services/fulfillment/tracking-carrier.js'
 import { ParcelLinesError, noChannelLineIdSentence, parcelLines } from '../services/fulfillment/parcel-lines.js'
 import { resolveTrackingCarrierKey, trackingUrlFor } from '@nexus/shared/tracking-carriers'
+import { trackingPushbackSchedule } from './tracking-pushback-schedule.js'
 
 const STALENESS_MINUTES = 10
 const MAX_BACKOFF_HOURS = 12
@@ -562,11 +563,11 @@ export function startTrackingPushbackCron(): void {
     logger.warn('tracking-pushback cron already started — skipping')
     return
   }
-  if (process.env.NEXUS_ENABLE_TRACKING_PUSHBACK_CRON === '0') {
+  const schedule = trackingPushbackSchedule()
+  if (!schedule) {
     logger.info('tracking-pushback cron disabled via env')
     return
   }
-  const schedule = process.env.NEXUS_TRACKING_PUSHBACK_SCHEDULE ?? '*/2 * * * *'
   if (!cron.validate(schedule)) {
     logger.error('tracking-pushback cron: invalid schedule', { schedule })
     return

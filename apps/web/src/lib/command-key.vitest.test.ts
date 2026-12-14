@@ -199,6 +199,24 @@ describe('sendCommand', () => {
 })
 
 /**
+ * The code of a file without its comments: a route named in a doc comment is not a call. A `/*` counts only at a line's
+ * start, after a space or after `{` (a JSX comment), a `//` only at a line's start or after a space, so `accept="image/*"` and `https://` inside a string never start one.
+ */
+function withoutComments(text: string): string {
+  return text.replace(/(^|[\s{])\/\*[\s\S]*?\*\//gm, '$1').replace(/(^|\s)\/\/.*$/gm, '$1')
+}
+
+describe('withoutComments', () => {
+  it('drops block and line comments, keeps code and URLs in strings', () => {
+    expect(withoutComments("/** POST /api/x */\nfetch('/api/y') // POST /api/z\nconst u = 'https://a.test/api/w'")).toBe("\nfetch('/api/y') \nconst u = 'https://a.test/api/w'")
+  })
+  it('keeps code after a `/*` inside a string (accept="image/*")', () => {
+    const code = '<input accept="image/*" />\nfetch(\'/api/y\', { method: \'POST\' })\n{/* note */}'
+    expect(withoutComments(code)).toBe('<input accept="image/*" />\nfetch(\'/api/y\', { method: \'POST\' })\n{}')
+  })
+})
+
+/**
  * The contract with the API, read from its source: the words `commandConflict` matches, and the
  * routes that honour a key. Every web caller of those routes must send one through `sendCommand`.
  */
@@ -213,6 +231,9 @@ describe('the API’s command receipts', () => {
 
   const scopes = api.match(/const COMMAND_SCOPES[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? ''
   const routes = [...scopes.matchAll(/'(\/api\/[^']+)'\s*:/g)].map((m) => m[1]!)
+  // PATCH / DELETE routes the API keys, as `METHOD url` (METHOD_COMMAND_SCOPES; POST stays in COMMAND_SCOPES).
+  const methodScopes = api.match(/const METHOD_COMMAND_SCOPES[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+  const methodRoutes = [...methodScopes.matchAll(/'((?:PATCH|PUT|DELETE) \/api\/[^']+)'\s*:/g)].map((m) => m[1]!)
 
   it('honours a key on exactly the routes the web keys', () => {
     expect(routes.sort()).toEqual([
@@ -264,6 +285,13 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // Outbound visual pass B5c — the FBA home's automation views: a proposal's Approve → draft / Skip / Undo (Proposals),
+      // a new rule and its Run now — watch only (Rules), all through sendCommand.
+      '/api/fba/inbound/automation/proposals/:id/approve',
+      '/api/fba/inbound/automation/proposals/:id/skip',
+      '/api/fba/inbound/automation/proposals/:id/undo',
+      '/api/fba/inbound/automation/rules',
+      '/api/fba/inbound/automation/rules/:id/run',
       // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
       // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
       '/api/fba/inbound/drafts',
@@ -272,22 +300,66 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
       '/api/fba/inbound/shipments/:id/shipped',
-      // Outbound T10 — Retry and "Send missing" on Tracking to channels. No web caller yet (the screen is U8); the walk below
-      // holds the first one to sendCommand.
+      // Outbound v2 Carriers — "Refresh carrier numbers" (fulfillment/outbound/carriers/_carriers/CarriersClient.tsx, through
+      // sendCommand).
+      // Outbound v2 Carriers — the window's Save account, an account's Test, Connect, Test, Disconnect, Sync services and
+      // Save mapping (fulfillment/outbound/carriers/_carriers/CarrierWindow.tsx), through sendCommand; Book pickup and a
+      // pickup's Cancel (_carriers/BookPickupForm.tsx, useCancelPickup.ts) through its `sendKeyed`, held to the key below.
+      '/api/fulfillment/carriers/:code/accounts',
+      '/api/fulfillment/carriers/:code/accounts/:id/test',
+      '/api/fulfillment/carriers/:code/connect',
+      '/api/fulfillment/carriers/:code/disconnect',
+      '/api/fulfillment/carriers/:code/mappings',
+      '/api/fulfillment/carriers/:code/pickups',
+      '/api/fulfillment/carriers/:code/pickups/:id/cancel',
+      '/api/fulfillment/carriers/:code/services/sync',
+      '/api/fulfillment/carriers/:code/test',
+      '/api/fulfillment/carriers/metrics/refresh',
+      // Outbound v2 FNSKU labels — "Save as template" under a new name (fulfillment/outbound/fba/labels/FnskuLabelsClient.tsx
+      // `saveTemplate`, through sendCommand; a save over a template is a PUT and carries no key).
+      '/api/fulfillment/fnsku/templates',
+      // Outbound T10 — Retry and "Send missing" on Tracking to channels (fulfillment/outbound/tracking/_tracking/TrackingClient.tsx
+      // `confirmAsk`, through sendCommand).
       '/api/fulfillment/outbound/tracking-uploads/retry',
       '/api/fulfillment/outbound/tracking-uploads/send-missing',
-      // Outbound B1 — pick batches: create, Mark picked, take out, cancel. No web caller yet (the screen is B2); the walk below
-      // holds the first one to sendCommand.
+      // Outbound B1 — pick batches: create, Mark picked, take out, cancel. New batch and Batches by order shape send the
+      // create, the batch's own view (BatchDetail) Mark picked, Remove from batch and Cancel batch, all through
+      // sendCommand in _pick/batchApi.ts, the one file that names the routes.
       '/api/fulfillment/pick-batches',
       '/api/fulfillment/pick-batches/:id/cancel',
       '/api/fulfillment/pick-batches/:id/picked',
       '/api/fulfillment/pick-batches/:id/remove',
       // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
       '/api/fulfillment/returns/:id/restock',
+      // Outbound v2 Warehouse routing — Save of a NEW rule (fulfillment/outbound/routing/_routing/RoutingClient.tsx `save`,
+      // one key per editor session, kept while the outcome is unknown).
+      '/api/fulfillment/routing-rules',
+      // Outbound v2 — Buy label (one press, one label), Split (one press, one parcel) and Void (one press, one void): the
+      // Shipments sheet's Buy label and bulk Buy (shipments/_ship/ShipmentsScreen.tsx), the order popup's parcels Buy label and
+      // Void (_order/ParcelsTab.tsx), the pack station's Split (PackStation.tsx).
+      '/api/fulfillment/shipments/:id/print-label',
+      '/api/fulfillment/shipments/:id/split',
+      // After an unknown void: "It was voided / It was not voided" (shipmentsApi voidChecked, ParcelsTab sendKeyed).
+      '/api/fulfillment/shipments/:id/void-checked',
+      '/api/fulfillment/shipments/:id/void-label',
+      // Outbound v2 (B7) — the Shipments sheet's bulk "Mark shipped" (shipments/_ship/shipmentsApi.ts bulkMarkShipped,
+      // sendCommand, one key per set of parcels).
+      '/api/fulfillment/shipments/bulk-mark-shipped',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
       '/api/listings/:id/channel-id/unlink',
+      // Outbound v2 — "Save draft" in Contact buyer (orders/[id]/_outbound/ContactBuyerModal.tsx, through sendCommand).
+      '/api/orders/:id/buyer-messages/draft',
+      // Outbound v2 order page (B7) — Request a review, Send to SDI, Issue invoice, Move to Trash and Restore
+      // (orders/[id]/OrderDetailClient.tsx `keyed`; the list's BulkActionBar.tsx runs the bulk ones through sendCommand).
+      '/api/orders/:id/fattura-pa/dispatch',
+      // Outbound v2 — Add note: the order popup's Activity tab (sendKeyed) and the old order page (OrderDetailClient.tsx).
+      '/api/orders/:id/notes',
+      '/api/orders/:id/request-review',
+      '/api/orders/bulk-issue-invoices',
+      '/api/orders/bulk-restore',
+      '/api/orders/bulk-soft-delete',
       '/api/pim/attach-to-parent',
       '/api/pim/category-workspace/EBAY/site-assignments',
       '/api/pim/promote-to-parent',
@@ -342,6 +414,9 @@ describe('the API’s command receipts', () => {
       '/api/stock/holds',
       '/api/stock/holds/:id/release',
       '/api/stock/holds/:id/write-off',
+      // Outbound v2 MCF orders — Cancel at Amazon, one key per order (fulfillment/outbound/mcf/_mcf/McfClient.tsx
+      // `confirmCancel`, through sendCommand).
+      '/api/stock/mcf/:id/cancel',
       // Stock W2-3 — transfer orders (create, Ready, Ship, receive, close, cancel). No web caller yet: the Transfers page
       // (wave 3, PR 8) sends them through sendCommand.
       '/api/stock/transfer-orders',
@@ -355,15 +430,33 @@ describe('the API’s command receipts', () => {
     ])
   })
 
+  it('honours a PATCH / PUT / DELETE key on exactly the routes the web keys', () => {
+    expect(methodRoutes.sort()).toEqual([
+      // Outbound v2 order page (B7) — a note's Delete and Pin / Unpin (orders/[id]/_outbound/NotesCard.tsx `change`), a
+      // line's VAT rate (OrderDetailClient.tsx `setVat`), all through sendCommand.
+      // Outbound v2 FNSKU labels (PR 6) — Save over a template, Set as default, Rename, Delete (FnskuLabelsClient.tsx
+      // `saveTemplate` / `manage`, through sendCommand).
+      'DELETE /api/fulfillment/fnsku/templates/:id',
+      'DELETE /api/orders/:id/notes/:noteId',
+      'PATCH /api/orders/:id/items/:itemId/vat',
+      'PATCH /api/orders/:id/notes/:noteId',
+      // Outbound visual pass B5c — the FBA home's Rules view: the business level and the FBA settings' Save (sendCommand).
+      'PUT /api/fba/inbound/automation/level',
+      'PUT /api/fba/inbound/settings',
+      'PUT /api/fulfillment/fnsku/templates/:id',
+    ])
+  })
+
   it('is called from the web only through sendCommand', () => {
     const src = path.join(root, 'apps/web/src')
+    const PICKUPS = path.join('app', 'fulfillment', 'outbound', 'carriers', '_carriers', 'BookPickupForm.tsx')
     const files = (readdirSync(src, { recursive: true }) as string[])
       .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('.d.ts') && !f.endsWith('.vitest.test.ts'))
     // A `:param` is any interpolated segment: `/api/listing-wizard/${wizardId}/submit`, `…/engine-switch/${engine.key}`.
     // A route followed by `/` is another route (`/api/advertising/ai-goals/${id}` is a read, not the goal create).
-    const patterns = routes.map((r) => new RegExp(r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-zA-Z]+/g, '\\$\\{[^}]+\\}') + '(?![\\w/-])'))
+    const patterns = [...routes, ...methodRoutes.map((r) => r.slice(r.indexOf(' ') + 1))].map((r) => new RegExp(r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-zA-Z]+/g, '\\$\\{[^}]+\\}') + '(?![\\w/-])'))
     const callers = files.filter((f) => {
-      const text = readFileSync(path.join(src, f), 'utf8')
+      const text = withoutComments(readFileSync(path.join(src, f), 'utf8'))
       return patterns.some((p) => p.test(text))
     })
     // A positive control: the walk found the callers this change keys.
@@ -376,14 +469,65 @@ describe('the API’s command receipts', () => {
       // Add rows: the family's add-child call and the listing-alias call.
       path.join('app', 'products', '[id]', 'edit', '_studio', 'sheet', 'master', 'familyOps.ts'),
       path.join('app', 'products', '[id]', 'edit', '_studio', 'sheet', 'channel', 'useChannelSheet.ts'),
+      // Outbound v2 — Pick lists: New batch, Batches by order shape, and a batch's Mark picked / Remove / Cancel.
+      path.join('app', 'fulfillment', 'outbound', '_pick', 'batchApi.ts'),
+      // Outbound v2 — FNSKU labels: Save as template, and Manage templates.
+      path.join('app', 'fulfillment', 'outbound', 'fba', 'labels', 'FnskuLabelsClient.tsx'),
     ]))
     // W2-B — the ads doors that key every call through sendCommand: a builder's launch (sendLaunch), an add (adsAdd,
-    // adsKeyedPost). Each is held to sendCommand itself below.
-    for (const file of callers) {
-      expect(readFileSync(path.join(src, file), 'utf8'), file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/)
+    // adsKeyedPost). Each is held to sendCommand itself below. Outbound's `sendKeyed` (the carrier pickups' keyed POST in
+    // BookPickupForm.tsx, the order popup's in ParcelsTab.tsx) is held to the key below too. The doer is read from the
+    // code, never a comment: a doc comment that names sendCommand keys nothing.
+    expect(callers).toContain(path.join('app', 'fulfillment', 'outbound', 'routing', '_routing', 'RoutingClient.tsx'))
+    expect(callers).toContain(PICKUPS)
+    // A route table names the write routes and sends nothing (no fetch): the files that send its write routes are held to
+    // sendCommand instead (the FBA plan routes: the product studio's drawer and Outbound's FBA plan window).
+    const ROUTE_TABLES: Record<string, RegExp> = {
+      [path.join('app', 'products', '[id]', 'edit', '_studio', 'matrix', 'fba', 'plansDrawer.ts')]: /\bFBA_ROUTES\.(choice|cancel|retry|shipped)\(/,
     }
-    for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts')]) {
-      expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand\(/)
+    for (const [table, use] of Object.entries(ROUTE_TABLES)) {
+      expect(callers, table).toContain(table)
+      expect(withoutComments(readFileSync(path.join(src, table), 'utf8')), table).not.toMatch(/\bfetch\(/)
+      const senders = files.filter((f) => use.test(withoutComments(readFileSync(path.join(src, f), 'utf8'))))
+      expect(senders.length, table).toBeGreaterThanOrEqual(2)
+      for (const sender of senders) expect(withoutComments(readFileSync(path.join(src, sender), 'utf8')), sender).toMatch(/\bsendCommand(<[^>]*>)?\(/)
+    }
+    for (const file of callers) {
+      if (file in ROUTE_TABLES) continue
+      const code = withoutComments(readFileSync(path.join(src, file), 'utf8'))
+      expect(code, file).toMatch(/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost|sendKeyed)\b/)
+      // A caller keyed only by `sendKeyed` uses one of the two held below: its own, or one imported from them.
+      if (!/\b(sendCommand|sendLaunch|adsAdd|adsKeyedPost)\b/.test(code)) {
+        expect(file === PICKUPS || /import\s*\{[^}]*\bsendKeyed\b[^}]*\}\s*from\s*'[^']*\/(BookPickupForm|ParcelsTab)'/.test(code), file).toBe(true)
+      }
+    }
+    // The carrier pickups' sendKeyed sets the Idempotency-Key from a CommandKey itself (it keeps the key on a pickup's
+    // unknown 5xx, which sendCommand would drop); the order popup's goes through sendCommand.
+    const keyedBody = (file: string) => {
+      const code = withoutComments(readFileSync(path.join(src, file), 'utf8'))
+      const at = code.indexOf('export async function sendKeyed')
+      expect(at, file).toBeGreaterThanOrEqual(0)
+      return code.slice(at, code.indexOf('\n}\n', at))
+    }
+    const pickups = keyedBody(PICKUPS)
+    expect(pickups).toMatch(/\bslot: CommandKey\b/)
+    expect(pickups).toMatch(/const key = slot\.take\(\)/)
+    expect(pickups).toMatch(/headers\.set\(IDEMPOTENCY_KEY_HEADER, key\)/)
+    expect(pickups).toMatch(/fetch\(url, \{ \.\.\.init, headers \}\)/)
+    expect(keyedBody(path.join('app', 'fulfillment', 'outbound', '_order', 'ParcelsTab.tsx'))).toMatch(/\bsendCommand\(commandKeyFor\(/)
+    // The order page builds its paths without `/api` (`keyed`) or from a base url (NotesCard `${url}/${id}`), so the walk
+    // cannot see them: held to sendCommand by name (B7 — request-review, SDI, invoice, Trash, Restore, VAT, note Pin / Delete).
+    for (const door of [path.join('app', 'marketing', 'ads', 'campaign-builder', 'launchChecks.ts'), path.join('app', 'marketing', 'ads', '_shared', 'adsWrite.ts'),
+      path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
+      expect(readFileSync(path.join(src, door), 'utf8'), door).toMatch(/\bsendCommand(<[^>]*>)?\(/)
+    }
+    // And they write orders through nothing else: no bare fetch of an /orders/ path with a write method.
+    for (const door of [path.join('app', 'orders', '[id]', 'OrderDetailClient.tsx'), path.join('app', 'orders', '[id]', '_outbound', 'NotesCard.tsx')]) {
+      const code = withoutComments(readFileSync(path.join(src, door), 'utf8'))
+      // Each fetch( call up to the next `;` or the next fetch( (a write's method follows its path).
+      const bareWrites = code.split(/\bfetch\(/).slice(1).map((call) => call.split(';')[0]!)
+        .filter((call) => /\/orders\b/.test(call) && /method:\s*['"](POST|PATCH|PUT|DELETE)['"]/.test(call))
+      expect(bareWrites, door).toEqual([])
     }
   })
 })

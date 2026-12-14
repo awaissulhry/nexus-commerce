@@ -17,6 +17,7 @@ export {
 } from './ScopeBar'
 export { FilterPanel, FilterField, type FilterPanelProps } from './FilterPanel'
 export { FilterBar, filtersButtonWords, type FilterBarProps, type FilterBarOption, type FilterDimension, type FilterBarLayout } from './FilterBar'
+export { chipWords, chipWindow, sortChipWords, type ChipWords, type FilterBarSort } from './filterChipsModel'
 export { GridToolbar, type GridToolbarProps } from './GridToolbar'
 export {
   PREFERENCES_DEFAULTS,
@@ -52,6 +53,8 @@ export { NAV_BADGE_TONES, type NavBadgeTone } from './navBadgeTone'
 // Stock UI PR 0 (2026-12-09): an area page's frame (band, then the page; `sheet` pins the band and docks the DS sheet
 // under it), moved from Bulk operations.
 export { AreaFrame, type AreaFrameProps, type AreaFrameKind } from './AreaFrame'
+// Outbound v2 round 2 (L3) — an area's phone touch sizes, turned on once by `AreaFrame phoneTouch`; overlays read it.
+export { PhoneTouchProvider, usePhoneTouch, phoneTouchClass, PHONE_TOUCH_CLASS } from '../lib/phoneTouch'
 export { useSheetDock, sheetDockStyle } from './sheetDock'
 // Ads autonomy W1-4 (2026-10-06) — the fresh authenticator code before a raise; promoted from Settings › AI › Claude.
 export { StepUpModal, type StepUpModalProps } from './StepUpModal'
@@ -93,3 +96,6 @@ export { PREFERENCES_MODAL_LABELS, type PreferencesModalLabels } from './Prefere
 export { WORKSPACE_SUBHEADER_LABELS, type WorkspaceSubheaderLabels } from './WorkspaceSubheaderLabels'
 export { LIGHTBOX_LABELS, type LightboxLabels } from './LightboxLabels'
 export { REPLY_COMPOSER_LABELS, type ReplyComposerLabels } from './ReplyComposerLabels'
+// Outbound v2 (2026-12-10) — what a bulk action did, row by row, with Retry for the failed rows (boards O02d, O19b).
+export { BulkResultModal, BULK_RESULT_LABELS, type BulkResultModalProps, type BulkResultLabels } from './BulkResultModal'
+export { bulkResultWords, failedIds, bulkResultLine, type BulkResultRow, type BulkNoun } from './bulkResult'

@@ -1245,6 +1245,8 @@
    other. Enumerating one consumer and calling it the set is the mistake, not the number. */
 .nds-grid-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-top: 1px solid var(--nds-border); }
 .nds-grid-pager-grow { flex: 1; }
+/* `count` (Outbound v2 O23 "5 uploads"): muted small words between the grow and the page buttons. */
+.nds-grid-pager-count { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
 .nds-grid-pager-rpp { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--nds-text-2); white-space: nowrap; }
 /* A narrow card (grid audit E9, 2026-10-13): the pager WRAPS instead of running past the card. Measured on /products at
    390 px, where the card is 216 px wide: the page buttons and "Rows per page" needed 340 px, and the rows-per-page list
@@ -1408,6 +1410,22 @@
    gutter. Deliberately NOT registered with @property: a registered <length> always has a value (its initial 0px), so the
    fallback below would never apply. */
 .nds-grid-sheet { display: flex; flex-direction: column; height: calc(100dvh - var(--nds-grid-sheet-dock, calc(var(--nds-grid-sheet-top, 0px) + var(--nds-grid-sheet-gutter, 8px)))); min-height: var(--nds-grid-sheet-min, 360px); }
+/* A docked GridCard (`GridCard dock`, Outbound v2 sweep, Owner D16, 2026-12-11): the card of a sheet page whose head scrolls
+   away above it. Exactly the viewport below the pinned band (the AreaFrame's measured --nds-grid-sheet-dock; 0 until it is
+   measured) and above the strip the shell keeps under its scroll container for Ask AI (--nds-grid-sheet-dock-end, R11),
+   with the sheet's floor; the toolbar and pager keep their height and the `fill` grid takes the rest. */
+.nds-grid-card-dock { display: flex; flex-direction: column; height: calc(100dvh - var(--nds-grid-sheet-dock, 0px) - var(--nds-grid-sheet-dock-end, 0px)); min-height: var(--nds-grid-sheet-min, 360px); }
+/* Edge to edge (round 2): a docked sheet runs to the viewport's sides, so it has square corners and no side rule. */
+.nds-gridcard.nds-grid-card-dock { border-radius: 0; border-left-width: 0; border-right-width: 0; }
+/* The footer sits at the card's bottom edge also when the body is short (an empty state, one row): it never floats. */
+.nds-grid-card-dock > .nds-grid-footstrip, .nds-grid-card-dock > .nds-grid-pager { margin-top: auto; }
+/* A wrapper the page needs around the grid (an aria-describedby box) passes the room on: `nds-grid-card-fill`. */
+.nds-grid-card-dock > .nds-grid-card-fill { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+/* On paper the card grows with its rows (a page that prints switches its grid to AG's `domLayout: 'print'`). */
+@media print {
+  .nds-grid-card-dock { height: auto; min-height: 0; }
+  .nds-grid-card-dock > .nds-ag-fill, .nds-grid-card-dock > .nds-grid-card-fill { flex: none; }
+}
 /* 36px, not the base 40 — SCOPED to the sheet on purpose. The 4px is a layout-v2 budget line, and
    layout v2 is this host; the GridCard pages have no such budget and no reason to inherit a
    tighter footer from it. This is the opposite call to the 16px inset above, and for the opposite
@@ -1445,6 +1463,8 @@
 .nds-grid-confirm-list li { color: var(--nds-text); }
 /* The unasked-for consequences are set apart, never mixed into the list above. */
 .nds-grid-confirm-aside { border-left: 2px solid var(--nds-warning); padding-left: 10px; }
+/* BulkResultModal list="all" (board O19b): the aside sits 12px under the tagged list. */
+.nds-grid-confirm-aside.spaced { margin-top: 12px; }
 .nds-grid-confirm-aside li { color: var(--nds-grid-muted-fg); }
 .nds-grid-confirm-warn { color: var(--nds-warning-text); }
 .nds-grid-confirm-error { color: var(--nds-danger-text); }
@@ -2299,6 +2319,11 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
 @media (max-width: 760px) {
   .nds-grid-sheet-status-start .nds-grid-sheet-status-wide { display: none; }
 }
+/* `GridSheetFooter` (Outbound v2 round 2, L2): the ONE footer of a docked sheet page — count · pages + rows per page
+   (more than one page only) · `?`. The pages keep to one line beside the count; a narrow card wraps them under it. */
+.nds-grid-sheetfoot { flex-wrap: wrap; row-gap: var(--nds-space-8); }
+.nds-grid-sheetfoot-pages { display: inline-flex; align-items: center; gap: var(--nds-space-8) var(--nds-space-16); flex-wrap: wrap; min-width: 0; }
+.nds-grid-sheetfoot.touch .nds-pgbtn { min-width: 44px; min-height: 44px; }
 /* A phone (≤ 760px, the DS sheet breakpoint; grid audit E9): pinned columns scroll with the rest. AG 36 holds a pinned
    part in place with `position: sticky` inside the row; here it stays in the row's flow, so a 320 px identity column (or
    43 px of checkboxes beside it) never covers the grid and a sideways swipe moves every column. Drawn only: the pins in
@@ -2436,4 +2461,10 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
 }
 .nds-ag-cut-tip > .tip {
   white-space: pre-line;
+}
+
+/* Touch size (`GridPager touch`): the page buttons are 44 px targets. */
+.nds-grid-pager.touch .nds-pgbtn {
+  min-width: 44px;
+  min-height: 44px;
 }

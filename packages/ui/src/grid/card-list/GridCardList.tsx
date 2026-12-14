@@ -12,17 +12,22 @@
  *
  * - **Cards from the columns** (`cardFieldsOf`): the first shown column is the title (a real link with `hrefOf`), a
  *   column without a header the actions (the ⋯ menu), the rest label: value lines drawn by the column's own renderer.
- *   `fields` moves a column (`subtitle`, `aside`, `hidden`) or draws it differently on a card.
+ *   `fields` moves a column (`subtitle`, `aside`, `footer`, `hidden`) or draws it differently on a card; a `footer`
+ *   column is the card's own buttons, full width under the fields (44 px for a thumb).
  * - **Sort and filter are the list's**: the search and the filter tools are the list's own controls passed in; the sort
  *   control writes the list's sort (`onSortChange`), the rows come in already sorted.
  * - **Select mode** (bulk on a phone): Select → a box on each card, the header box selects every loaded row that may be
  *   selected (mixed when some), the bulk actions appear while rows are selected, Done leaves and clears. A row that may
  *   not be selected keeps a held box with the reason. `x` toggles the card that holds the focus.
+ * - Select mode ends when the page empties the selection itself (after a bulk run), and Select takes the lost focus.
+ * - `touch`: 44 px targets for a phone (buttons, tick boxes, the sort select; the card's title link keeps its line and gets
+ *   a 44 px tall hit area).
+ * - The header box says how many are selected ("3 selected"); its name (`labels.selectAll`) is for a screen reader only.
  * - States: `rows === null` → three skeleton cards ("Reading…" heard once); `state` replaces the cards (a failed read,
  *   nothing yet, nothing matching); `more` is the list's "Show N more".
  * Its own entry point (`grid/card-list`), not in the grid barrel. Every word from `labels` or the app.
  */
-import { useMemo, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import NextLink from 'next/link'
 import type { ColDef } from 'ag-grid-community'
 
@@ -32,9 +37,11 @@ import { Select } from '../../primitives/Select'
 import { Skeleton } from '../../primitives/Skeleton'
 import { Tooltip } from '../../primitives/Tooltip'
 import { mergeLabels } from '../../lib/labels'
+import { usePhoneTouch } from '../../lib/phoneTouch'
+import { useNarrow } from '../../components/useNarrow'
 import { CARD_LIST_LABELS, type CardListLabels } from './CardListLabels'
 import {
-  CARD_LIST_BELOW, cardFieldsOf, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggle, cardToggleAll,
+  CARD_LIST_BELOW, cardFieldsOf, cardSelectModeEnds, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggle, cardToggleAll,
   type CardField, type CardFieldOverride, type CardSort,
 } from './cardListModel'
 import './card-list.css'
@@ -62,6 +69,8 @@ export interface GridCardListProps<T> {
   hrefOf?: (row: T) => string | null
   /** "11 of 132". */
   count?: ReactNode
+  /** Beside the count, before the sort (a view switch such as Shipments' "Trash 4" chip, board O18LabelToBuyPhone). */
+  meta?: ReactNode
   /** The list's search field. */
   search?: ReactNode
   /** The list's filter tools (saved views, Rows ▾). */
@@ -69,6 +78,11 @@ export interface GridCardListProps<T> {
   /** The list's sort; with `onSortChange` a sort control is drawn. */
   sort?: CardSort | null
   onSortChange?: (sort: CardSort | null) => void
+  /**
+   * The sort control's own choices, in this order, with these words ("Newest first", "Oldest first"). Left out: the list
+   * order, then every sortable field up and down. `sort: null` = the list order.
+   */
+  sortChoices?: ReadonlyArray<{ sort: CardSort | null; label: string }>
   /** Multi-select with bulk actions (select mode). */
   selection?: GridCardListSelection
   /** Why a row may not be selected; null when it may. */
@@ -82,6 +96,12 @@ export interface GridCardListProps<T> {
   linkAs?: CardListLinkComponent
   labels?: Partial<CardListLabels>
   className?: string
+  /**
+   * Touch size (a phone, a floor screen): every button, tick box and the sort select of the list is a 44 px target, the
+   * card's tick box a 22 px box in it, the card's title link a 44 px tall hit area on its own line (nothing moves). Left
+   * out, the list keeps the desktop sizes — except inside an `AreaFrame phoneTouch` on a phone-width screen (on).
+   */
+  touch?: boolean
 }
 
 const QUERY = (below: number) => `(max-width: ${below - 0.02}px)`
@@ -103,25 +123,56 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"]')
 
 export function GridCardList<T>({
-  label, rows, rowId, columns, fields: overrides, hrefOf, count, search, tools, sort, onSortChange, selection, isRowSelectable,
-  selectMode, state, more, linkAs, labels, className,
+  label, rows, rowId, columns, fields: overrides, hrefOf, count, meta, search, tools, sort, onSortChange, sortChoices, selection, isRowSelectable,
+  selectMode, state, more, linkAs, labels, className, touch: touchProp,
 }: GridCardListProps<T>) {
+  // Left out inside an area with phone touch sizes (`AreaFrame phoneTouch`): touch on a phone-width screen.
+  const phoneTouch = usePhoneTouch()
+  const narrow = useNarrow()
+  const touch = touchProp ?? (phoneTouch && narrow)
   const words = mergeLabels(CARD_LIST_LABELS, labels)
   const fields = useMemo(() => cardFieldsOf(columns, overrides ?? {}), [columns, overrides])
   const [selecting, setSelecting] = useState(selectMode ?? (selection ? selection.selected.length > 0 : false))
+  // A selection emptied from outside (the page's bulk run, its Clear) ends select mode (`cardSelectModeEnds`); the focus,
+  // lost with the bulk bar, goes to Select. A change made on the list itself is marked `own`.
+  const own = useRef(false)
+  const selectButton = useRef<HTMLButtonElement>(null)
+  const ticked = selection?.selected.length ?? 0
+  const before = useRef(ticked)
+  useEffect(() => {
+    const ends = cardSelectModeEnds(before.current, ticked, own.current)
+    before.current = ticked
+    own.current = false
+    if (!ends) return
+    setSelecting(false)
+    requestAnimationFrame(() => {
+      const at = document.activeElement
+      if (!at || at === document.body || !at.isConnected) selectButton.current?.focus()
+    })
+  }, [ticked])
+  const change = (ids: string[]) => {
+    own.current = true
+    selection?.onChange(ids)
+  }
   const items = rows ?? []
   const sel = selection ? cardSelection(items, selection.selected, rowId, isRowSelectable) : null
   const Link = linkAs ?? NextLink
   const title = fields.find((field) => field.role === 'title')
   const nameOf = (row: T) => (title ? title.text(row) : '') || rowId(row)
-  const byRole = (role: CardField<T>['role']) => fields.filter((field) => field.role === role)
-  const choices = onSortChange ? cardSortChoices(fields) : []
+  const byRole = (role: CardField<T>['role']) =>
+    fields.filter((field) => field.role === role && !(field.hideWhileSelecting && selection && selecting))
+  const choices: Array<{ value: string; text: string }> = !onSortChange ? []
+    : sortChoices ? sortChoices.map((choice) => ({ value: cardSortValue(choice.sort), text: choice.label }))
+    : cardSortChoices(fields).map((choice) => ({
+        value: choice.value,
+        text: choice.colId === null ? words.listOrder : choice.dir === 'asc' ? words.ascending(choice.label) : words.descending(choice.label),
+      }))
 
   const toggleRow = (row: T) => {
     if (!selection) return
     if (isRowSelectable?.(row)) return
     if (!selecting) setSelecting(true)
-    selection.onChange(cardToggle(selection.selected, rowId(row)))
+    change(cardToggle(selection.selected, rowId(row)))
   }
   const onKey = (event: KeyboardEvent<HTMLLIElement>, row: T) => {
     if (event.key !== 'x' && event.key !== 'X') return
@@ -130,7 +181,7 @@ export function GridCardList<T>({
     toggleRow(row)
   }
 
-  const cls = ['nds-cardlist', className ?? ''].filter(Boolean).join(' ')
+  const cls = ['nds-cardlist', touch ? 'touch' : '', className ?? ''].filter(Boolean).join(' ')
   return (
     <section className={cls} aria-label={label}>
       <div className="nds-cardlist-bar">
@@ -145,14 +196,14 @@ export function GridCardList<T>({
               }}
               aria-label={words.selectAll}
               label={words.selected(sel.count)}
-              onChange={() => selection.onChange(cardToggleAll(sel, selection.selected))}
+              onChange={() => change(cardToggleAll(sel, selection.selected))}
             />
             <Button
               size="sm"
               variant="quiet"
               onClick={() => {
                 setSelecting(false)
-                selection.onChange([])
+                change([])
               }}
             >
               {words.done}
@@ -163,7 +214,7 @@ export function GridCardList<T>({
             {search != null && <div className="nds-cardlist-search">{search}</div>}
             {tools}
             {selection && (
-              <Button size="sm" variant="quiet" onClick={() => setSelecting(true)} heldReason={sel && sel.selectable.length === 0 && rows !== null ? words.nothingToSelect : null}>
+              <Button ref={selectButton} size="sm" variant="secondary" onClick={() => setSelecting(true)} heldReason={sel && sel.selectable.length === 0 && rows !== null ? words.nothingToSelect : null}>
                 {words.select}
               </Button>
             )}
@@ -171,19 +222,18 @@ export function GridCardList<T>({
         )}
       </div>
       {selection && selecting && selection.selected.length > 0 && <div className="nds-cardlist-bar nds-cardlist-bulk">{selection.actions}</div>}
-      {(count != null || choices.length > 1) && (
+      {(count != null || meta != null || choices.length > 1) && (
         <div className="nds-cardlist-meta">
           <span className="nds-cardlist-count" role="status" aria-live="polite">
             {rows === null ? words.reading : count}
           </span>
+          {meta != null && <span className="nds-cardlist-meta-end">{meta}</span>}
           {choices.length > 1 && onSortChange && (
             <label className="nds-cardlist-sort">
               <span className="nds-vh">{words.sortBy}</span>
-              <Select size="sm" value={cardSortValue(sort)} onChange={(event) => onSortChange(cardSortFrom(event.target.value))} aria-label={words.sortBy}>
+              <Select size="sm" touch={touch} value={cardSortValue(sort)} onChange={(event) => onSortChange(cardSortFrom(event.target.value))} aria-label={words.sortBy}>
                 {choices.map((choice) => (
-                  <option key={choice.value} value={choice.value}>
-                    {choice.colId === null ? words.listOrder : choice.dir === 'asc' ? words.ascending(choice.label) : words.descending(choice.label)}
-                  </option>
+                  <option key={choice.value} value={choice.value}>{choice.text}</option>
                 ))}
               </Select>
             </label>
@@ -252,6 +302,9 @@ export function GridCardList<T>({
                       })}
                     </dl>
                   )}
+                  {byRole('footer').map((field) => (
+                    <div key={field.id} className="nds-cardlist-foot">{field.draw(row)}</div>
+                  ))}
                 </div>
               </li>
             )

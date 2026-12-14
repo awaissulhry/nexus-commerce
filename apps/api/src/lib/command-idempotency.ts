@@ -13,6 +13,11 @@
  *   - The same key with a different request (params, query, body or actor) → 422.
  *   - A non-2xx response releases the key: a failed command may be retried as is,
  *     exactly as with the old cache, which only kept successes.
+ *   - Except a FINAL refusal (FINAL_REFUSAL_CODES): a 409 that says money already moved
+ *     (a label bought, a label voided at the carrier) is stored and replayed like a
+ *     success. Running the command again could buy or void a second time.
+ *   - And except a 502 with `outcomeUnknown: true` (a carrier booking whose answer was
+ *     lost): stored and replayed, so a resend never books a second time (storesResponse).
  *   - A receipt lasts RECEIPT_WINDOW_MS, the old cache's window. The web builds some
  *     keys from content (`pim-attach:<parent>:<ids>`), so a long window would turn a
  *     deliberate repeat (attach, detach, attach again) into a silent replay. After
@@ -89,16 +94,75 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
   '/api/fba/inbound/plans/:id/retry': 'fba-plan-retry',
   '/api/fba/inbound/shipments/:id/shipped': 'fba-shipment-shipped',
+  // Visual pass B5c — FBA automation: one new rule per Save, one Run now, one Approve (one change of the draft), one Skip
+  // and one Undo per press, even when the answer is lost. The Test (…/test) saves nothing and carries no key.
+  '/api/fba/inbound/automation/rules': 'fba-auto-rule-create',
+  '/api/fba/inbound/automation/rules/:id/run': 'fba-auto-run-now',
+  '/api/fba/inbound/automation/proposals/:id/approve': 'fba-auto-approve',
+  '/api/fba/inbound/automation/proposals/:id/skip': 'fba-auto-skip',
+  '/api/fba/inbound/automation/proposals/:id/undo': 'fba-auto-undo',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
   '/api/fulfillment/outbound/tracking-uploads/send-missing': 'tracking-upload-send-missing',
+  // Outbound v2 Carriers (O31) — one "Refresh carrier numbers" per press: a resend after a lost answer replays it, never
+  // rebuilds the numbers twice. Never the webhook secret's rotate: a receipt stores its answer, and that answer is the new
+  // secret in plain text.
+  '/api/fulfillment/carriers/metrics/refresh': 'carrier-metrics-refresh',
+  // The carrier window's Accounts and Services tabs — one Save account (one account, never a second with the same keys),
+  // one account Test, one Sync services and one Save mapping per press. The stored answer of Save account is the new
+  // account's id, label and mode only; its keys are in the request, of which a receipt keeps a hash.
+  '/api/fulfillment/carriers/:code/accounts': 'carrier-account-create',
+  '/api/fulfillment/carriers/:code/accounts/:id/test': 'carrier-account-test',
+  '/api/fulfillment/carriers/:code/services/sync': 'carrier-services-sync',
+  '/api/fulfillment/carriers/:code/mappings': 'carrier-mapping-save',
+  // The carrier window's Connect, Test and Disconnect — one connect (one carrier row, one audit line), one test and one
+  // disconnect per press. No answer carries a secret: connect answers with the carrier's id, code, name and isActive
+  // only (the keys are in the request, of which a receipt keeps a hash); test with ok and the Sendcloud user name or
+  // the reason; disconnect with counts.
+  '/api/fulfillment/carriers/:code/connect': 'carrier-connect',
+  '/api/fulfillment/carriers/:code/test': 'carrier-test',
+  '/api/fulfillment/carriers/:code/disconnect': 'carrier-disconnect',
+  // Book pickup — one press books one pickup at the carrier (a resend replays the answer, never a second booking); one
+  // Cancel press cancels once, never tells the carrier twice.
+  '/api/fulfillment/carriers/:code/pickups': 'carrier-pickup-book',
+  '/api/fulfillment/carriers/:code/pickups/:id/cancel': 'carrier-pickup-cancel',
+  // Outbound v2 Warehouse routing (O32) — one Save of a NEW rule makes one rule: the editor keeps its key while the
+  // outcome is unknown, so a second Save after a lost answer replays it, never adds a twin. Edit (PATCH), Delete and the
+  // switch repeat safely; the Test (POST …/preview) is a read and carries no key.
+  '/api/fulfillment/routing-rules': 'routing-rule-create',
+  // Outbound v2 FNSKU labels (O26) — one "Save as template" press under a new name makes one template: a resend after a
+  // lost answer replays it, never adds a twin. A save over a template (PUT) and a delete repeat safely; the PDF and ZPL
+  // routes make a file and change nothing, so they carry no key.
+  '/api/fulfillment/fnsku/templates': 'fnsku-template-create',
+  // Outbound v2 — one Buy label press buys one label (a resend replays its answer); one Split press makes one parcel.
+  '/api/fulfillment/shipments/:id/print-label': 'shipment-print-label',
+  '/api/fulfillment/shipments/:id/split': 'shipment-split',
+  // A void press voids once: a resend after VOIDED_STATE_CHANGED (the carrier voided it) replays, never voids again.
+  '/api/fulfillment/shipments/:id/void-label': 'shipment-void-label',
+  // One "It was voided / It was not voided" press after an unknown void records one answer; a resend replays it.
+  '/api/fulfillment/shipments/:id/void-checked': 'shipment-void-checked',
   // Outbound B1 — one batch create, one Mark picked, one take-out and one cancel per press: a resend replays the answer,
   // so a double click never makes a second batch (the shipment row lock refuses it anyway) or re-stamps pickedAt.
   '/api/fulfillment/pick-batches': 'pick-batch-create',
   '/api/fulfillment/pick-batches/:id/picked': 'pick-batch-picked',
   '/api/fulfillment/pick-batches/:id/remove': 'pick-batch-remove',
   '/api/fulfillment/pick-batches/:id/cancel': 'pick-batch-cancel',
+  // Outbound v2 — one "Save draft" per press of Contact buyer: a resend replays its answer, never saves a second draft.
+  '/api/orders/:id/buyer-messages/draft': 'buyer-message-draft',
+  // Outbound v2 — one Add note press adds one note: a resend after a lost answer replays it, never a second note.
+  '/api/orders/:id/notes': 'order-note-add',
+  // Outbound v2 order page (B7) — one review request per press: a resend never asks the buyer twice.
+  '/api/orders/:id/request-review': 'order-request-review',
+  // One "Send to SDI" per press: a resend replays the answer, never sends the e-invoice to SDI twice.
+  '/api/orders/:id/fattura-pa/dispatch': 'order-sdi-dispatch',
+  // One "Issue invoice(s)" per press: a resend replays the counts, never takes a second invoice number.
+  '/api/orders/bulk-issue-invoices': 'order-invoice-issue',
+  // One Move to Trash and one Restore per press: a resend replays the counts, never flips the orders twice.
+  '/api/orders/bulk-soft-delete': 'order-trash',
+  '/api/orders/bulk-restore': 'order-restore',
+  // One bulk "Mark shipped" per press: a resend never ships, uploads tracking or takes stock twice.
+  '/api/fulfillment/shipments/bulk-mark-shipped': 'shipment-bulk-mark-shipped',
   // Ads brain page A5 — one request (or one decision) per press on the brain page, even when the answer is lost and the
   // page sends it again: a double click never asks twice, kills twice or approves twice.
   '/api/advertising/automation/brain/control': 'brain-control',
@@ -180,10 +244,65 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
   // Stock W2-4 — one conversion of an old Inbound TRANSFER shipment per press: a resent one replays its answer.
   '/api/stock/transfer-orders/inbound-cutover/:inboundId': 'stock-transfer-inbound-cutover',
+  // Outbound v2 MCF orders — one Cancel at Amazon per order per press: a resend after a lost answer replays it, never
+  // hands the order back to the warehouse twice. Never the MCF Sync: it is a read at Amazon, and a replayed answer would
+  // show an old status.
+  '/api/stock/mcf/:id/cancel': 'mcf-cancel',
+}
+
+/**
+ * PATCH and DELETE routes whose Idempotency-Key is honoured, keyed by `METHOD url`. Kept apart from COMMAND_SCOPES, which
+ * is POST only: a PATCH or DELETE on a route URL listed there (`/api/fulfillment/routing-rules/:id`) stays unkeyed.
+ */
+const METHOD_COMMAND_SCOPES: Record<string, string> = {
+  // Outbound v2 order page (B7) — one VAT change per press: a resend replays its answer, never writes the line twice.
+  'PATCH /api/orders/:id/items/:itemId/vat': 'order-item-vat',
+  // One note Pin / Unpin and one note Delete per press: a resend replays the answer (a second delete never answers 404).
+  'PATCH /api/orders/:id/notes/:noteId': 'order-note-change',
+  'DELETE /api/orders/:id/notes/:noteId': 'order-note-delete',
+  // Outbound v2 FNSKU labels (plan PR 6): Save over a template, Set default, Rename and Delete, one per press; a resend
+  // after a lost answer replays it (a second Delete never answers 404, a second Set default never flips twice).
+  'PUT /api/fulfillment/fnsku/templates/:id': 'fnsku-template-update',
+  'DELETE /api/fulfillment/fnsku/templates/:id': 'fnsku-template-delete',
+  // Visual pass B5c — one level move and one settings save per press (a resend replays, never moves the switch twice).
+  'PUT /api/fba/inbound/automation/level': 'fba-auto-level',
+  'PUT /api/fba/inbound/settings': 'fba-settings-save',
+}
+
+/**
+ * Outbound v2 — 409 answers whose `code` means money already moved: the key is never released for them, the answer is
+ * stored and replayed (services/fulfillment/picked-rate.ts). Every other non-2xx still releases the key.
+ */
+export const FINAL_REFUSAL_CODES: readonly string[] = Object.freeze(['LABEL_BOUGHT_STATE_CHANGED', 'VOIDED_STATE_CHANGED'])
+
+/**
+ * A response the receipt keeps: a success, a 409 with a final code, or a 502 whose body says `outcomeUnknown: true`.
+ *
+ * The 502: the command reached a carrier and its answer was lost (a pickup booking: Sendcloud timed out, answered 5xx or
+ * answered without the pickup's id — services/fulfillment/pickup.service.ts). Releasing the key would let a resend
+ * book a second pickup; stored, a resend with the same key replays "outcome unknown, check the Sendcloud panel" and
+ * never runs again. Only the pickup booking and the label void (VOID_STATE_UNKNOWN) answer a 502 with outcomeUnknown (grep, 2026-12-11); a plain 502 (a
+ * gateway, a carrier that refused before anything was sent) still releases the key.
+ * The SDI dispatch (order-sdi-dispatch) has no real provider call yet: when one lands, a lost answer must be a 502 with
+ * `outcomeUnknown: true`, or a resend with the same key submits the e-invoice to SDI twice.
+ */
+export function storesResponse(statusCode: number, payload: unknown): boolean {
+  if (statusCode >= 200 && statusCode < 300) return true
+  if (statusCode === 502 && payload && typeof payload === 'object' && (payload as { outcomeUnknown?: unknown }).outcomeUnknown === true) return true
+  const code = statusCode === 409 && payload && typeof payload === 'object' ? (payload as { code?: unknown }).code : undefined
+  return typeof code === 'string' && FINAL_REFUSAL_CODES.includes(code)
 }
 
 /** The POST routes whose Idempotency-Key is honoured (for the tests that hold a route to it). */
 export const COMMAND_SCOPE_ROUTES: readonly string[] = Object.freeze(Object.keys(COMMAND_SCOPES))
+
+/** The PATCH / DELETE routes whose Idempotency-Key is honoured, as `METHOD url`. */
+export const METHOD_COMMAND_SCOPE_ROUTES: readonly string[] = Object.freeze(Object.keys(METHOD_COMMAND_SCOPES))
+
+/** The scope of a request, or undefined when its key is not honoured. POST looks in COMMAND_SCOPES only. */
+function commandScope(method: string, url: string): string | undefined {
+  return method === 'POST' ? COMMAND_SCOPES[url] : METHOD_COMMAND_SCOPES[`${method} ${url}`]
+}
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 
@@ -249,7 +368,7 @@ export function registerCommandIdempotency(app: FastifyInstance): void {
   const owned = new WeakMap<FastifyRequest, { id: string; completed: boolean; context: WorkspaceContext }>()
 
   app.addHook('preHandler', async (request, reply) => {
-    const scope = request.method === 'POST' ? COMMAND_SCOPES[request.routeOptions.url ?? ''] : undefined
+    const scope = commandScope(request.method, request.routeOptions.url ?? '')
     if (!scope) return
     const header = request.headers['idempotency-key']
     if (header !== undefined && (typeof header !== 'string' || !header.trim())) {
@@ -263,7 +382,9 @@ export function registerCommandIdempotency(app: FastifyInstance): void {
     if (!key) return
 
     const actorUserId = context.actorUserId ?? null
-    const fingerprint = canonical({ params: request.params, query: request.query, body: request.body, actorUserId })
+    // An API-key caller is part of the fingerprint too: two keys of one business sending the same Idempotency-Key get a
+    // mismatch, never the other key's stored answer (a person's fingerprint is unchanged: no apiKeyId field).
+    const fingerprint = canonical({ params: request.params, query: request.query, body: request.body, actorUserId, ...(context.apiKeyId ? { apiKeyId: context.apiKeyId } : {}) })
     const claim = await claimReceipt(scope, sha256(key), sha256(JSON.stringify(fingerprint)), actorUserId)
     switch (claim.kind) {
       case 'owner':
@@ -283,7 +404,7 @@ export function registerCommandIdempotency(app: FastifyInstance): void {
   // buffer response is not stored; onResponse releases its key instead.
   app.addHook('preSerialization', async (request, reply, payload) => {
     const receipt = owned.get(request)
-    if (!receipt || reply.statusCode < 200 || reply.statusCode >= 300) return payload
+    if (!receipt || !storesResponse(reply.statusCode, payload)) return payload
     try {
       const stored = await withWorkspace(receipt.context, () => prisma.commandReceipt.updateMany({
         where: { id: receipt.id, status: 'pending' },

@@ -1,0 +1,244 @@
+/*
+ * Outbound › Shipments — layout only (the parts are the design system's). Board O18LabelToBuy: the frame's sheet slot is
+ * full width; above the sheet the notices, the tabs and the filter bar at the band's 16 px inner edge, 10 px apart; the
+ * sheet itself runs edge to edge under them and docks under the band.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+/*
+ * The Order cell (two lines, like the DS identity cell): the number is never cut; when the column is narrow the tags
+ * give way at the cell's edge (one line in the board's 40 px row).
+ */
+.orderCell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.orderTitle {
+  display: flex;
+  /* One line in the board's 40 px row: the tags clip at the cell's edge rather than wrap over the sub-line. */
+  flex-wrap: nowrap;
+  overflow: hidden;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.orderRef {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The order's tags after its number (board .kit-tags: 4 px apart, 6 px in). When the column is too narrow for every tag,
+   the last ones wrap to a second line that is out of sight: a tag is whole or gone, never cut mid-word ("Busi", lead L9). */
+.tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 4px;
+  min-width: 0;
+  max-height: 22px;
+  overflow: hidden;
+}
+
+/* A tag is whole or out of sight, never squeezed to "F…". */
+.tags > * {
+  flex: none;
+}
+
+/* The row's buttons (board .kit-actions). */
+.actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Money reads right-aligned, its line under it too. */
+.money {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  text-align: right;
+}
+
+/* The Buy confirm's total line (board .kit-sum). */
+.sum {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--nds-border-subtle);
+  font-weight: 600;
+}
+
+.aside {
+  margin-top: 12px;
+}
+
+/* A modal's fields, 14 px apart (board Enter tracking). */
+.modalStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* A phone (board O18p): the tabs and the cards inside the band's 16 px inner edge, 16 px under the last card. */
+.phoneAbove {
+  padding-bottom: var(--nds-space-16);
+}
+
+/* A phone card's button (board O18p): the card's width, 44 px for a thumb. */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-top: 6px;
+}
+
+.phoneActions > :global(.nds-btn) {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* SubLine.tsx: a sub-line whose SKU / tracking number stays whole and whose words give way (boards O18–O20, O34). */
+.subLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.keep {
+  flex: none;
+}
+
+/* A phone card's sub-line: the parts wrap whole to a second line rather than cut ("+1 mor", lead L9). */
+.subLineWrap {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  white-space: normal;
+}
+.subLineWrap > * { white-space: nowrap; }
+
+/* A phone card's item title: two lines, then "…" (the whole title in its tip), never one cut line (audit r2). */
+.cardTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.giveWay {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* R9: a phone's band button (End of day) and the card search are 44 px for a thumb (board O18p draws 28 / 34 px). */
+.touch.touch:global(.nds-btn),
+.touch.touch:global(.nds-pill),
+.touch.touch:global(.nds-field) {
+  height: auto;
+  min-height: 44px;
+}
+
+/* Beside "Buy n labels": the ticked parcels it leaves out, in words (audit r2). */
+.leftOut {
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+
+/* Problem (board O20 .ob-prob): the reason Pill, then the age bar or the Tracking detail link, side by side. */
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  height: 100%;
+  align-content: center;
+}
+
+.problemLink {
+  font-size: var(--nds-font-size-xs);
+}
+
+/* Where it is (board .ob-stage): the compact stage line, centred in the 40 px row. */
+.stage {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+/* The carrier's name, then the warehouse Pill (board: "Sendcloud IT-MAIN"). */
+.carrierTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The "Trash n" chip's count (board O21: "Trash 4"). */
+.trashCount {
+  margin-inline-start: 6px;
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* The step's name and its age or late words stay on one line in the 40 px row (board O19: "Shipped ⚠ Late: 21 h"). */
+.stage :global(.nds-milestones-now) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "est." and the amount are whole, never "e…" (board: "est. €6.40"). */
+.money > * {
+  flex: none;
+}
+
+/* Board O18–O20: the dots always sit over the step's name in a row (never beside it on a short line). */
+.stage :global(.nds-milestones[data-layout='compact']) {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* An empty Trash outside the grid (board O18b): the DS empty block centred in the card, as the grid overlay places it. */
+.emptyCentre {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+}

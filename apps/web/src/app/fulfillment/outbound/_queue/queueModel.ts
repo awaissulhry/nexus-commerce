@@ -9,8 +9,22 @@
  *   SHIP_QUEUE_CSV_COLUMNS          Export CSV (the DS `toCsv` writes the file)
  *   *Words                          the toasts, in words, from the server's own counts
  *   carrierBanner(carrier, amazon)  which carrier onboarding banner shows above the grid, if any
+ *   queueLines / createWords / holdsLinkShown   the Items cell's lines, the row's Create words, the Waiting tab's Holds link
+ *   chunk / heldRateIds / rateCellOf            the On hold tab's rates (POST bulk-rates, 50 ids a call) → the Carrier · rate cell
+ *   mergeRates                                  a bulk-rates answer into the page's rates (a late one for an old page is dropped)
+ *   (the "Shipment created" banner, board O02b, lives in `createdBanner.ts`)
  */
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
+import { URGENCY_DEFS, urgencyOfRow } from '../_lib/statusWords'
+import { clockWords, dayWords, whenInSentence, whenWords } from '../_lib/whenWords'
+import { channelWords } from '../_lib/outboundWords'
+import type { OrderList } from '../_lib/orderList'
+import type { FulfilmentInput } from '../_lib/outboundWords'
+import type { OrderLineItem } from '../_lib/orderLineModel'
+
+// Moved to `_lib/` (Outbound v2 ui-kit); re-exported so existing imports keep working.
+export { CHANNEL_LABEL, channelWords } from '../_lib/outboundWords'
+export { URGENCY_DEFS, shipByWords, stockWords, urgencyOfRow, type UrgencyDef, type UrgencyTone } from '../_lib/statusWords'
 
 /** One order of the queue, as T5 answers it (`shipQueueTab` in apps/api shipment-read.service.ts). */
 export interface QueueOrder {
@@ -32,7 +46,14 @@ export interface QueueOrder {
   createdAt: string
   itemCount: number
   totalQuantity: number
-  items: Array<{ id: string; sku: string; quantity: number; productId: string | null; price: number }>
+  /** Fulfilment tag (FBA · MCF · FBM · Shopify · Own warehouse) and Amazon's Business flag (row-display.ts). */
+  fulfilment?: FulfilmentInput | null
+  isBusinessOrder?: boolean
+  /** Each line with its product's title · variant · photo (`display.line`; nulls for an unlinked line). */
+  items: Array<{
+    id: string; sku: string; quantity: number; productId: string | null; price: number
+    title?: string | null; variant?: string | null; thumbnailUrl?: string | null
+  }>
   /** OVERDUE | TODAY | TOMORROW | THIS_WEEK | LATER | UNKNOWN */
   urgency: string
   stockState: 'READY' | 'SHORT'
@@ -41,7 +62,11 @@ export interface QueueOrder {
   snoozedUntil: string | null
   snoozedBy: string | null
   /** On hold tab only: the held shipment. */
-  hold?: { shipmentId: string; heldAt: string | null; reason: string | null } | null
+  hold?: {
+    shipmentId: string; heldAt: string | null; reason: string | null
+    /** The held shipment's warehouse code (optional: the API does not send it yet). */
+    warehouseCode?: string | null
+  } | null
 }
 
 export interface QueueCounts {
@@ -71,6 +96,7 @@ export function shipQueueApiQuery(state: ShipQueueParams): string {
   p.set('tab', state.tab)
   if (state.urgency.length) p.set('urgency', state.urgency.map(urgencyApiToken).join(','))
   if (state.channel.length) p.set('channel', state.channel.join(','))
+  if (state.market.length) p.set('marketplace', state.market.join(','))
   if (state.q) p.set('search', state.q)
   p.set('sort', state.sort)
   p.set('page', String(state.page))
@@ -101,26 +127,8 @@ export function tabCount(answer: QueueAnswer | null, tab: ShipQueueTab): number 
 
 // ── Urgency ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type UrgencyTone = 'danger' | 'warning' | 'info' | 'neutral'
-
-export interface UrgencyDef { id: Urgency; label: string; api: string; countKey: keyof Omit<QueueCounts, 'byChannel' | 'tabs'>; tone: UrgencyTone }
-
-export const URGENCY_DEFS: readonly UrgencyDef[] = [
-  { id: 'overdue', label: 'Overdue', api: 'OVERDUE', countKey: 'overdue', tone: 'danger' },
-  { id: 'today', label: 'Due today', api: 'TODAY', countKey: 'today', tone: 'warning' },
-  { id: 'tomorrow', label: 'Due tomorrow', api: 'TOMORROW', countKey: 'tomorrow', tone: 'info' },
-  { id: 'this-week', label: 'This week', api: 'THIS_WEEK', countKey: 'thisWeek', tone: 'neutral' },
-  { id: 'later', label: 'Later', api: 'LATER', countKey: 'later', tone: 'neutral' },
-  { id: 'unknown', label: 'No ship-by date', api: 'UNKNOWN', countKey: 'unknown', tone: 'neutral' },
-]
-
 export function urgencyApiToken(u: Urgency): string {
   return URGENCY_DEFS.find((d) => d.id === u)?.api ?? 'UNKNOWN'
-}
-
-/** The API's urgency of a row (`THIS_WEEK`) → its definition; an unknown value is "No ship-by date". */
-export function urgencyOfRow(api: string): UrgencyDef {
-  return URGENCY_DEFS.find((d) => d.api === api) ?? URGENCY_DEFS[URGENCY_DEFS.length - 1]
 }
 
 export function urgencyCount(answer: QueueAnswer | null, u: Urgency): number | null {
@@ -138,15 +146,6 @@ export function toggleUrgency(state: ShipQueueParams, u: Urgency): ShipQueuePara
 
 // ── Words for a row ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const CHANNEL_LABEL: Record<string, string> = {
-  AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', WOOCOMMERCE: 'WooCommerce', ETSY: 'Etsy', MANUAL: 'Manual',
-}
-
-export function channelWords(channel: string, market?: string | null): string {
-  const name = CHANNEL_LABEL[channel] ?? channel
-  return market ? `${name} ${market}` : name
-}
-
 /** The ship-to country code of an order (Amazon, eBay and Shopify spell it differently), or ''. */
 export function countryOf(address: Record<string, unknown> | null | undefined): string {
   if (!address) return ''
@@ -162,51 +161,9 @@ export function shipToCountryOfRow(o: Pick<QueueOrder, 'shipToCountry' | 'shippi
   return o.shipToCountry || countryOf(o.shippingAddress)
 }
 
-/** "in 5h", "2d late", "now"; past two weeks the date. */
-export function shipByWords(iso: string | null, now: number): string {
-  if (!iso) return 'No date'
-  const t = new Date(iso).getTime()
-  if (Number.isNaN(t)) return 'No date'
-  const hours = (t - now) / 3_600_000
-  if (Math.abs(hours) < 1) return 'now'
-  if (hours < 0) return -hours < 24 ? `${Math.round(-hours)}h late` : `${Math.round(-hours / 24)}d late`
-  if (hours < 24) return `in ${Math.round(hours)}h`
-  if (hours < 24 * 14) return `in ${Math.round(hours / 24)}d`
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-}
-
-/** The stock chip: Ready, or Short n (n = the units missing; a line with no product link counts its units). */
-export function stockWords(row: Pick<QueueOrder, 'stockState' | 'shortUnits' | 'shortLines'>): { tone: 'success' | 'warning'; label: string; detail: string } {
-  if (row.stockState === 'READY') return { tone: 'success', label: 'Ready', detail: 'Stock covers every line' }
-  const unlinked = row.shortLines.filter((l) => l.reason === 'UNLINKED').length
-  const units = row.shortUnits || row.shortLines.reduce((n, l) => n + Math.max(0, l.need - l.have), 0)
-  const parts = row.shortLines.slice(0, 3).map((l) => (l.reason === 'UNLINKED' ? `${l.sku}: no product linked` : `${l.sku}: need ${l.need}, have ${l.have}`))
-  if (row.shortLines.length > 3) parts.push(`+${row.shortLines.length - 3} more`)
-  return {
-    tone: 'warning',
-    label: units > 0 ? `Short ${units}` : unlinked > 0 ? 'Not linked' : 'Short',
-    detail: parts.join(' · ') || 'Stock does not cover every line',
-  }
-}
-
-export function moneyWords(value: number, currency: string | null): string {
-  const c = currency || 'EUR'
-  try {
-    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: c }).format(value)
-  } catch {
-    return `${value.toFixed(2)} ${c}`
-  }
-}
-
 export function itemsWords(row: Pick<QueueOrder, 'itemCount' | 'totalQuantity'>): string {
   const lines = `${row.itemCount} ${row.itemCount === 1 ? 'line' : 'lines'}`
   return `${lines} · ${row.totalQuantity} ${row.totalQuantity === 1 ? 'unit' : 'units'}`
-}
-
-export function dateTimeWords(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`
 }
 
 // ── Verbs per tab ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -332,7 +289,7 @@ export function verbResultWords(verb: QueueVerb, changed: number, skipped: numbe
   const done = verb === 'release'
     ? `${orders(changed)} released; ${changed === 1 ? 'it goes' : 'they go'} back to Shipments.`
     : verb === 'snooze'
-      ? `${orders(changed)} snoozed until ${dateTimeWords(until)}.`
+      ? `${orders(changed)} snoozed until ${whenInSentence(until)}.`
       : `${orders(changed)} woken.`
   const left = skipped > 0 ? ` ${orders(skipped)} left as ${skipped === 1 ? 'it was' : 'they were'}.` : ''
   return { tone: changed > 0 && skipped === 0 ? 'success' : 'warning', words: `${done}${left}` }
@@ -346,7 +303,7 @@ export const SHIP_QUEUE_CSV_COLUMNS: ReadonlyArray<{ header: string; value: (o: 
   { header: 'Channel', value: (o) => o.channel },
   { header: 'Market', value: (o) => o.marketplace ?? '' },
   { header: 'Channel order id', value: (o) => o.channelOrderId },
-  { header: 'Customer', value: (o) => o.customerName ?? '' },
+  { header: 'Buyer', value: (o) => o.customerName ?? '' },
   { header: 'Country', value: (o) => shipToCountryOfRow(o) },
   { header: 'Lines', value: (o) => o.itemCount },
   { header: 'Units', value: (o) => o.totalQuantity },
@@ -371,4 +328,231 @@ export type CarrierBanner = 'none' | 'no-carrier' | 'no-sendcloud-amazon-ok'
 export function carrierBanner(carrierConnected: boolean | null, amazonConnected: boolean | null): CarrierBanner {
   if (carrierConnected !== false) return 'none'
   return amazonConnected === true ? 'no-sendcloud-amazon-ok' : 'no-carrier'
+}
+
+/**
+ * The list the order popup walks with J / K (U3): this page of the queue in the order shown, named by its tab
+ * ("1 of 12 · Ready to ship"); each row keeps what the popup's header shows if its own read fails (board O10b).
+ */
+export function queueOrderList(answer: QueueAnswer): OrderList {
+  return {
+    name: tabDef(answer.tab).label,
+    page: 'Ship queue',
+    offset: (answer.page - 1) * answer.pageSize,
+    total: answer.total,
+    rows: answer.items.map((r) => {
+      const u = urgencyOfRow(r.urgency)
+      return { id: r.id, ref: r.channelOrderId, who: `${r.customerName || 'No buyer name'} · ${channelWords(r.channel, r.marketplace)}`, shipBy: { tone: u.tone, label: u.label } }
+    }),
+  }
+}
+
+// ── The row's cells (board O02ShipQueue) ─────────────────────────────────────────────────────────────────────────────
+
+/** The markets the Market filter always offers; any market seen in the rows or the address is added after them. */
+export const KNOWN_MARKETS = ['IT', 'DE', 'FR', 'ES', 'UK', 'NL'] as const
+
+export function marketOptions(rows: ReadonlyArray<Pick<QueueOrder, 'marketplace'>>, picked: readonly string[]): string[] {
+  const seen = new Set<string>(KNOWN_MARKETS)
+  for (const r of rows) {
+    const m = r.marketplace?.trim().toUpperCase()
+    // Only short market codes: eBay's "EBAY-GLOBAL" style ids are not markets a person filters by.
+    if (m && /^[A-Z]{2}$/.test(m)) seen.add(m)
+  }
+  for (const m of picked) seen.add(m)
+  return [...seen]
+}
+
+/** The Items cell's lines (OrderLine, queue form): SKU · title · variant · qty · photo. */
+export function queueLines(row: Pick<QueueOrder, 'items'>): OrderLineItem[] {
+  return row.items.map((it) => ({ sku: it.sku, title: it.title ?? null, variant: it.variant ?? null, qty: it.quantity, image: it.thumbnailUrl ?? null }))
+}
+
+/** "Create shipment", or on a short order "Create anyway…" with a name that says what is short and that it asks first. */
+export function createWords(row: Pick<QueueOrder, 'stockState' | 'shortUnits' | 'shortLines'>): { word: string; label: string } {
+  if (row.stockState !== 'SHORT') return { word: 'Create shipment', label: 'Create shipment' }
+  const units = row.shortUnits || row.shortLines.reduce((n, l) => n + (l.reason === 'SHORT' ? Math.max(0, l.need - l.have) : 0), 0)
+  const what = units > 0 ? `${units} ${units === 1 ? 'unit is' : 'units are'} short` : 'a line has no product linked'
+  return { word: 'Create anyway…', label: `Create a shipment for the whole order although ${what}; asks first` }
+}
+
+/** The Waiting tab's "Holds" link (Stock › Holds): only when a line is short of stock (an unlinked line holds nothing). */
+export function holdsLinkShown(row: Pick<QueueOrder, 'shortLines'>, tab: ShipQueueTab): boolean {
+  return tab === 'waiting' && row.shortLines.some((l) => l.reason === 'SHORT')
+}
+
+export const HOLDS_LINK_TITLE = 'Opens Stock › Holds: which orders hold these units'
+export const CREATE_FIRST = 'Create shipment first'
+export const CREATE_FIRST_TIP = 'Coming later: a rate before the shipment exists needs a queue-level rate read.'
+export const NEEDS_CARRIER = 'Needs a carrier'
+export const NO_SENDCLOUD = 'Sendcloud is not connected'
+
+// ── Rates of the On hold tab (POST /fulfillment/shipments/bulk-rates) ────────────────────────────────────────────────
+
+/** The bulk-rates call takes at most this many shipment ids. */
+export const BULK_RATES_MAX = 50
+
+/** Splits a list into calls of at most `size` (no empty call). */
+export function chunk<T>(list: readonly T[], size = BULK_RATES_MAX): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < list.length; i += Math.max(1, size)) out.push(list.slice(i, i + Math.max(1, size)))
+  return out
+}
+
+/** One answer of bulk-rates: the rate it would buy (the shipment's own service, else the cheapest), or why there is none. */
+export type BulkRate =
+  | { id: string; priceEur: number; carrier: string; serviceName: string; serviceCode: string; source: string; matched?: 'SERVICE' | 'CHEAPEST' }
+  | { id: string; error: string }
+
+/** Sendcloud is not connected and the order is not Amazon's: no carrier can buy its label (board O06). */
+export function needsCarrier(row: Pick<QueueOrder, 'channel'>, carrierConnected: boolean | null): boolean {
+  return carrierConnected === false && row.channel !== 'AMAZON'
+}
+
+/** The held shipments whose rate the page reads: every On hold row with a shipment, except those no carrier can buy. */
+export function heldRateIds(rows: readonly QueueOrder[], carrierConnected: boolean | null): string[] {
+  const ids = rows.filter((r) => r.hold?.shipmentId && !needsCarrier(r, carrierConnected)).map((r) => r.hold!.shipmentId)
+  return [...new Set(ids)]
+}
+
+const SOURCE_WORDS: Record<string, string> = { AMAZON_BUY_SHIPPING: 'Amazon Buy Shipping', SENDCLOUD: 'Sendcloud' }
+
+/** A rate's words as the boards write them: service "Poste Italiane Crono" (the carrier's name leads), by "Amazon Buy Shipping". */
+export function rateNames(r: { source: string; carrier: string; serviceName: string }): { service: string; carrier: string } {
+  const carrier = r.carrier?.trim() ?? ''
+  const name = r.serviceName?.trim() ?? ''
+  const service = !carrier || name.toLowerCase().includes(carrier.toLowerCase()) ? name : `${carrier} ${name}`.trim()
+  return { service, carrier: SOURCE_WORDS[r.source] ?? carrier }
+}
+
+/** The Carrier · rate cell of one row. */
+export type RateCell =
+  | { kind: 'create-first' }
+  | { kind: 'needs-carrier' }
+  | { kind: 'reading' }
+  | { kind: 'no-rate'; why: string }
+  | { kind: 'rate'; amount: { value: number; currency: string }; service: string; carrier: string; warehouse: string | null }
+
+/**
+ * What the Carrier · rate cell shows. No shipment (every tab but On hold) → "Create shipment first". On hold: no carrier
+ * can buy it → "Needs a carrier"; else the bulk-rates answer for its shipment (none yet → reading).
+ */
+export function rateCellOf(row: QueueOrder, carrierConnected: boolean | null, rates: ReadonlyMap<string, BulkRate> | null): RateCell {
+  const shipmentId = row.hold?.shipmentId
+  if (!shipmentId) return { kind: 'create-first' }
+  if (needsCarrier(row, carrierConnected)) return { kind: 'needs-carrier' }
+  const r = rates?.get(shipmentId)
+  if (!r) return { kind: 'reading' }
+  if ('error' in r) return { kind: 'no-rate', why: r.error || 'No carrier offers a rate for this parcel.' }
+  const names = rateNames(r)
+  return { kind: 'rate', amount: { value: r.priceEur, currency: 'EUR' }, service: names.service, carrier: names.carrier, warehouse: row.hold?.warehouseCode?.trim() || null }
+}
+
+/** A failed bulk-rates call: every id it asked for gets the same "no rate" words. */
+export function failedRates(ids: readonly string[], why: string): BulkRate[] {
+  return ids.map((id) => ({ id, error: why }))
+}
+
+/**
+ * One bulk-rates answer into the page's rates. `answerAt`: the page answer the call was made for; `currentAt`: the page
+ * answer on screen now. A late answer for an older page is dropped (the rates stay as they are); the first answer for a
+ * new page starts a fresh map.
+ */
+export function mergeRates(
+  prev: { at: number; map: ReadonlyMap<string, BulkRate> } | null, answerAt: number, currentAt: number | null, results: readonly BulkRate[],
+): { at: number; map: ReadonlyMap<string, BulkRate> } | null {
+  if (answerAt !== currentAt) return prev
+  const map = new Map(prev?.at === answerAt ? prev.map : [])
+  for (const r of results) map.set(r.id, r)
+  return { at: answerAt, map }
+}
+
+// ── Phone (board O02ShipQueuePhone: a card list, not the grid) ──────────────────────────────────────────────────────
+
+/** The columns an older page hid on a phone (it drew the grid there, with Order · Ship by · Action alone). */
+export const PHONE_HIDDEN = ['customer', 'shipTo', 'items', 'stock', 'value', 'rate'] as const
+
+type GridStateKeyName = 'columnSizing' | 'columnOrder' | 'columnVisibility' | 'columnPinning'
+
+/**
+ * What the grid remembers between visits. Never the column visibility on Waiting for stock or Snoozed (their hidden
+ * Carrier · rate column, board O03, must not stay on the other tabs).
+ */
+export function queuePersistKeys(tab: ShipQueueTab = 'ready'): GridStateKeyName[] {
+  return tab === 'waiting' || tab === 'snoozed' ? ['columnSizing', 'columnOrder', 'columnPinning'] : ['columnSizing', 'columnOrder', 'columnVisibility', 'columnPinning']
+}
+
+/**
+ * A grid that opens with EVERY one of those columns hidden: the older phone's hide, remembered before visibility was
+ * kept off a phone (a person who hides columns by hand does not hide exactly these six). They are shown again.
+ */
+export function phoneHideLeftover(hidden: readonly string[]): boolean {
+  return PHONE_HIDDEN.every((c) => hidden.includes(c))
+}
+
+/** The count line: "12 orders", while filtered "12 orders match" / "1 order matches". */
+export function orderCountWords(total: number, filtered: boolean): string {
+  if (!filtered) return `${total} ${total === 1 ? 'order' : 'orders'}`
+  return total === 1 ? '1 order matches' : `${total} orders match`
+}
+
+/** The card list's count line (board O02ShipQueuePhone): "12 orders · Ship by, soonest first". */
+export function cardCountWords(total: number, filtered: boolean, sortLabel: string): string {
+  return `${orderCountWords(total, filtered)} · ${sortLabel}`
+}
+
+/**
+ * The sheet's `?` keys (GridKeyHint, board O02 footer; lead RULING R3): the working keys, the tab keys written ONE way
+ * ("1–4 Tabs", not one hint per tab), letters lower-case, and Shift+click.
+ */
+export function queueKeyHints(hints: ReadonlyArray<{ keyLabel: string; label: string; disabled?: boolean | string }>): Array<{ keyLabel: string; label: string }> {
+  const tabKeys = new Set(TAB_DEFS.map((t) => t.key))
+  const out: Array<{ keyLabel: string; label: string }> = []
+  let tabsAt = -1
+  for (const h of hints) {
+    if (h.disabled) continue
+    if (tabKeys.has(h.keyLabel)) {
+      if (tabsAt < 0) { tabsAt = out.length; out.push({ keyLabel: `1–${TAB_DEFS.length}`, label: 'Tabs' }) }
+      continue
+    }
+    // The DS hook prints a letter upper-case ("J"); the board and RULING R3 write letters lower-case ("j Next row").
+    out.push({ keyLabel: h.keyLabel.length === 1 ? h.keyLabel.toLowerCase() : h.keyLabel, label: h.label })
+  }
+  out.push({ keyLabel: 'Shift+click', label: 'ticks a range' })
+  return out
+}
+
+
+// ── Visual pass cells (P1 §3.1) ──
+
+/** The hold's kind on its Pill (board O02 On hold): Rule / Address / Stock / Manual; the full reason rides in its tooltip. */
+export type HoldKind = 'Rule' | 'Address' | 'Stock' | 'Manual'
+export function holdKindOf(reason: string | null | undefined): HoldKind {
+  const r = (reason ?? '').toLowerCase()
+  if (r.startsWith('auto-held by rule')) return 'Rule'
+  if (r.includes('address')) return 'Address'
+  if (r.includes('stock')) return 'Stock'
+  return 'Manual'
+}
+
+/** How many short lines a Stock cell draws (then "+n"; the full list rides in the cell's title). */
+export const STOCK_LINES_SHOWN = 2
+
+/**
+ * Ship by past tomorrow (no bar, board O02): "Tomorrow 18:00", "Sat 12 Dec"; none → "No ship-by date". Overdue and today
+ * draw the DueCell bar instead.
+ */
+export function shipByPlainWords(iso: string | null, now: number, timeZone?: string): string {
+  if (!iso || Number.isNaN(new Date(iso).getTime())) return 'No ship-by date'
+  const when = whenWords(iso, { now, timeZone })
+  const day = dayWords(iso, { now, timeZone })
+  const tomorrow = dayWords(now + 86_400_000, { now, timeZone })
+  if (day === tomorrow) return `Tomorrow ${clockWords(iso, { timeZone })}`
+  if (when.startsWith('Today ')) return when
+  return day
+}
+
+/** The ship-by cell draws the DueCell bar for an overdue or due-today order (API urgency). */
+export function shipByHasBar(urgency: string): boolean {
+  return urgency === 'OVERDUE' || urgency === 'TODAY'
 }

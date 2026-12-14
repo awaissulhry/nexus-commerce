@@ -1,3 +1,406 @@
+## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
+
+- **`NextStepHero`** (new, own entry `components/NextStepHero`): a record's ONE next step at the top of its detail — one
+  sentence, why, a due line (a DueCell bar) and ONE action; tones neutral · info · success · warning · danger on the
+  `--nds-<tone>-soft` surfaces with a hairline all round (no left accent bar, unlike `Banner`); an icon per tone (or
+  `alert` / `pause` / `go` / `ok`); `aria-live="polite"`; `loading` = spinner, "Reading…", skeleton action, the due line
+  kept. Phone (≤ 760 px): the action on its own line, full width, 44 px. Model `nextStepHeroModel.ts`, tested.
+- **`DetailModal lead`**: a block fixed under the header, above the tabs, on every tab (the order window's hero).
+- **`DetailModal fixedHeight`**: always min(880 px, the viewport) tall (`.nds-modal.detail.is-fixed`); the body scrolls,
+  nothing jumps between tabs or rows. A phone keeps the full sheet.
+- **`Tabs` `flag`**: a node drawn after the count (`.nds-tab-flag`), for a tab that holds a blocker ("⚠ On hold").
+
+## Outbound fix batch V (F9, leftovers) — 2026-12-14
+
+- **`PageHeader phoneCompact`**: on a phone (≤ 760 px) the header is the title (one line, ellipsis, its words in a
+  `title`) and ONE actions row that scrolls sideways; the eyebrow and the subtitle are not drawn. Desktop unchanged. The
+  Outbound shell sets it (a pinned header took 330–400 of 844 px at 390).
+- **`FloorTile hint`**: takes a node as well as words (the Pack phone tile draws the oldest-wait `AgeBar`, board O15a).
+- **`EndState`**: in a narrow column (a phone) every button is a 44 px target, the reference's copy button 44 × 44 (R-V5).
+- **`InfoTip`**: its icon carries `nds-infotip`: the standard 2 px focus ring (was the browser's 1 px) and, under
+  `phoneTouch`, a 44 px hit area centred on it.
+
+## Outbound fix batch V (F1) — 2026-12-14
+
+- **`StageBar`**: share percents give equal counts equal percents (2 and 2 are never "16 %" and "15 %"; the sum may stay a
+  point or two under 100 then). Phone share chips (two to a row) wrap a long label at a space instead of cutting it ("In
+  progress"). `phone="scroll"` flow nodes are 44 px tall (label over number; the sub line stays in the name only).
+- **`FilterBar`**: the phone button always reads "Filters (n)", 44 px; the phone sheet draws short multiselect / listbox
+  fields as pressable chips (`sheetUsesChips`); a multiselect's `allLabel` names its first row ("All channels"); option
+  counts sit at the row's right end.
+- **Touch inputs**: `Input touch` and fields under `phoneTouch` make the input itself 44 px. `SuggestField touch`.
+- **`PageHeader`**: icon-only actions stay on the title's row on a phone.
+- **`WorkspaceSubheader rowSize="roomy"`**: menu rows on a 46 px pitch (Outbound board O01).
+- **`AreaFrame inset="tight"`**: a `page` frame keeps the 16 px inset at every width (Outbound R-V6).
+- **`GridCardList`**: the search shares the bar with the tools and Select on a phone (basis 6rem).
+- **`AgeBar words`**: the age in the host's own units ("2 d").
+- **`DayBars`**: on touch the whole track is the hit area (a finger names the day under it, slides along the days,
+  lifting picks it with `onPick`); the idle line reads `idleTouch` ("Tap or slide …") on a touch screen.
+- **`RunwayChart`**: on a phone the target tick is left out when it would run into an end ("Day 51Day 65"); the "Now"
+  words right of their line wrap within the plot instead of running off it.
+- **`Tabs` overflow="scroll"**: follows the strip's own width too, and a reveal that would stop short of an end by less
+  than the fade goes to the end, so the active last tab is never left under the end arrow (FBA "Run log" on a phone).
+- **`Waterfall` step `tone`**: `info` (blue) and `good` (green) override the tone the sign gives (boards F01 / F04).
+
+## Shipments visuals — 2026-12-14
+
+- **`MilestoneTracker` compact, `stepOf`** (default true): `stepOf={false}` drops "Step 3 of 6" after the step's name (a
+  grid row; the dots say it, the screen-reader list keeps every step). When every step is done, compact now names the
+  last step with its `since` ("Delivered · 2 days") instead of nothing. Outbound Shipments' "Where it is" column
+  (boards O18–O20).
+- **`DueCell` bar, `lateInHours` and `title`**: late words stay in hours ("51 h", never "2d late") for an age against an
+  hour limit; `title` puts the whole words in a tip. Shipments' Problem cell ("No pickup" / "No carrier scan", board O20).
+- **`Tabs`**: when no tab is active (a page shows a view outside the bar), the first enabled tab is the bar's one Tab stop,
+  so the bar stays reachable by keyboard. Shipments' Trash moved from a tab to a toolbar chip (board O21).
+- **`GridCardList` `meta`**: a slot beside the count, before the sort, outside the count's live region (Shipments' phone
+  "Trash 4" chip, board O18LabelToBuyPhone).
+
+## `StageBar` flow — a node not counted keeps its line — 2026-12-14
+
+- **`StageBar` flow**: a node whose value is null on a read that answered (`status="ready"`) now shows its `sub` line under
+  the "—" ("Held stock — not logged yet", "Rule — 2 rules on"); a loading or failed read still shows none. Outbound visual
+  pass, Warehouse routing "How a warehouse is chosen" (boards O32 / O32b).
+
+## `BarList` — a row with no value says why — 2026-12-14
+
+- **`BarList`**: a row whose `value` is null prints its own `valueText` when given ("not counted"), else the list's "—" as
+  before, and draws its track as a dashed outline (a place on the scale that is not counted, never a zero bar). Outbound
+  visual pass, Shipping rules waterfall: the last row "Default carrier — everything else · not counted" (board O30).
+## Pick lists and Pack visuals — 2026-12-14
+
+- **`StageBar` share, 44 px chips on a phone** (Owner rule 12-14: phone touch targets ≥ 44 px; kit VIZ.md): under 760 px
+  of window every pressable share chip is at least 44 px tall, with or without an AreaFrame `phoneTouch` host. A
+  read-only legend chip (a span) keeps its size. The Ship queue's Due bar gets it too; with `phone="scroll"` the chips
+  stay one sideways row. The `touch` prop is no longer needed (deprecated; it still compiles and adds `is-touch`).
+- **`AgeBar`** (`components/DueCell`, new; model `ageBar`): how long something has waited, as a bar against the list's
+  oldest wait, with its words ("2 h 10", "40 min"); amber from `warnMinutes` (default 120). The Pack home's Waiting
+  column and its "Oldest wait" bar (board O15a) use it. Read as an image with its words; no colour alone.
+
+## Ship queue Due / Today bars — 2026-12-14
+
+- **`StageBar` share, several picks**: `selected` may be a list (a multi-select filter, the Ship queue's Due chip); each
+  listed chip is pressed and a press sends that chip's id for the host to toggle; Esc still sends null (board O02).
+- **`StageBar` share, `phone="scroll"`**: under 480 px the chips stay one row that scrolls sideways (board
+  O02ShipQueuePhone's Due bar); default (`grid`) unchanged.
+- **`StageBar` share, `headOnly` + `summaryTitle`**: the head row alone, its summary cut with "…" and its full words in the
+  title (the phone's one-line Today bar). `summaryTitle` works on every share and meter head.
+- **`StageBar` flow node width** (fix, lead 12-14): a node is never narrower than its words (`minmax(min-content, 1fr)`),
+  so "2 orders · 2 parcels" stays whole at 1440; under 1100 px of its own width the nodes are equal again and the second
+  line wraps to two lines (the strip stays one row).
+## `Card pressLabel` + `tone="warning"`, `StageBar percent` — 2026-12-14
+
+- **`Card` `pressLabel`** (with `onClick`, no `header`): the card stays a `<div>` and ONE stretched `<button
+  class="nds-card-press">` named by `pressLabel` covers it (`aria-pressed` from `pressed`), so the card may hold its own
+  focusable parts — an InfoTip, a link — which sit above the press. Pressed outlines the card as `.nds-card.btn` does.
+  Without `pressLabel`, `onClick` still makes the whole card the button. **`tone="warning"`**: a warning edge (a channel
+  in dry run or off); the words inside say it too. Outbound visual pass, Tracking channel cards (board O23).
+- **`StageBar` `percent={false}`** (share): a counts-only legend, no "17 %" per chip (Tracking channel cards). Default
+  unchanged.
+## `StageBar` meter `gap` parts + `bare` axis — 2026-12-14
+
+- **Meter segment `gap: true`**: track before the next part, left out of the words — a window's place in a day (End of
+  day pickup lanes, 08:00–20:00, board O34). A marker with empty words draws no marks row (a plain "now" tick).
+- **Meter `bare`**: only the markers' words, no bar and no words, `aria-hidden` — one shared time axis under a list of
+  lanes.
+
+## Outbound pipeline strip in the band — 2026-12-14
+
+- **`WorkspaceSubheader` tabs slot + `StageBar` flow** (`styles/patterns.css`): a flow StageBar placed in the band's
+  `tabs` slot takes the page header's side room and 10 px under it (board V01PipelineStrip; the Outbound shell draws it).
+- **`StageBar` flow, phone scroll** (fix): the red edge dot is measured again when a red node appears or the status
+  changes; before, a strip that loaded with "…" never showed the dot once the counts arrived (board V01PipelineStripPhone).
+- **`StageBar` flow, phone scroll** (fix): the page's node is really scrolled into the middle on load (it was measured
+  with `offsetLeft`, which is 0 inside its positioned `<li>`, so the row never moved).
+- **`FilterBar` chips, listbox** (fix): options that carry their own `''` row ("All", the inline bar's form) get no second
+  "any" row (two "All" rows and a duplicate React key before).
+
+## `RunwayChart` — days of FBA stock, hand-drawn — 2026-12-14
+
+- **`RunwayChart`** (`charts/runway`, its own entry, `'use client'`; Outbound visual pass D5; markup and CSS = the
+  approved boards' kit `viz.css` Part B §4, board V00VizParts). A stretched-viewBox SVG for the marks and HTML for every
+  word (no chart library, renders on the server): the now line (drawdown by speed, steps at each inbound), the
+  after-send line (dashed and labelled), the send as the area between them, a capped send hatched with its reason, out of
+  stock on the baseline ("Out 4 d before the send lands"), the target rule. **Bands are props** — no 14 / 28-day
+  thresholds are assumed. The plot is one Tab stop (← → a day, Shift seven, Home / End) with an aria-live day line and a
+  hidden table twin; `size="row"` (40 px list row, send number only, no Tab stop); `speed` 0 = the reason, no line. Its
+  model's need matches `@nexus/shared` `fbaNeed`.
+
+## `CountMeter` — "3 of 5" as cells, dots or a ring — 2026-12-14
+
+- **`CountMeter`** (`charts/count-meter`, its own entry, no hooks; Outbound visual pass D4; markup and CSS = the
+  approved boards' kit `viz.css` Part B §3, board V00VizParts). `shape="cells"` (one per unit: done / wrong / todo, a
+  wrong unit is a red cell with × and the words say it), `"dots"` (tracking tries, an `after` slot for a Countdown),
+  `"ring"` (an SVG arc, the number in the middle; sm 28 / md 40 / lg 160 px). Display only: `role="meter"` with
+  `aria-valuetext` ("3 of 5 scanned"); over max says "6 of 5 · 1 too many" in danger words. Replaces the page spec's
+  ProgressRing (plan §2 ruling).
+
+## `StageBar` — stages with counts: share · meter · flow — 2026-12-14
+
+- **`StageBar`** (`charts/stage-bar`, its own entry; Outbound visual pass D2; markup and CSS = the approved boards' kit
+  `viz.css` Part B §2, board V00VizParts). `variant="share"`: one bar cut into proportional parts (2 px gap) and a chip
+  per part — the chips are the controls (`onSelect` toggles with `aria-pressed`, a segment `href` makes a link chip,
+  neither = a read-only legend); whole percents that add to 100; a part with nothing is held (no sliver, its chip
+  `aria-disabled` + why in a Tooltip); all zero = one line; `status` loading ("…") / failed ("—", never 0).
+  `variant="meter"`: parts against `max` (rest = track), goal / limit `markers`, over max in danger words, `role="img"`.
+  `variant="flow"`: the pipeline strip — nodes joined by chevrons, branch nodes after a divider, red `late` words,
+  `aria-current` node, a `bracket` under main nodes, an `end` slot; `phone="scroll"` = one sideways row on a phone with a
+  red edge dot while a red node is off screen (lead ruling V3). One Tab stop, ← → / Home / End, Esc clears a pick.
+  Replaces the page spec's FlowStrip (plan §2 ruling).
+## Viz extensions (D3): MetricStrip `trend`, DayBars stacked + pick, MilestoneTracker `since` / `late` / `yourTurn`, LimitMeter `lg`, DueCell `bar`, FilterBar `chips` — 2026-12-14
+
+All additive (Outbound visual pass, plan §2 D3 + P1 N3 / N7 + ruling V4; the approved boards V00VizParts and
+V02FilterChips, kit `viz.css` Part B §5–§6). A caller that passes none of the new props renders as before.
+- **`MetricStrip` `trend`** `{ values, label, shape?, format? }` on a tile: a fluid `Sparkline` (`line` by default) in
+  `.nds-metric-body`, secondary text tone; fewer than two readings draw nothing (`metricTrendShown`).
+- **`DayBars` `keys` + each day's `parts`**: stacked in fixed key order with a key in words; a `bad` part is hatched
+  (`dayBarsParts`, shares sum to 100). **`onPick` / `active`**: bars become toggle `<button aria-pressed>` (press again
+  clears, `pickNext`), the rest dim; still one Tab stop (the picked day).
+- **`MilestoneTracker`** per step `since` ("51 h in this step"), `late` (`true` or words: danger mark with a warning icon,
+  the words, a red connector; in `compact` a red ringed dot and the words beside the step) and `yourTurn` (a "Your turn"
+  tag). The screen-reader line says them (`MilestoneView.line`). Labels `late`, `yourTurn`.
+- **`LimitMeter` `size="lg"`**: the pack station weight gauge — a 44 px bar, bigger value, a scale of words under the bar
+  (`limitScaleWords`, or the host's `scale`).
+- **`DueCell` `variant="bar"`** + `now`, `capHours` (72), `windowHours` (24): short words ("21h late", "4d late",
+  "Today, 3h left", "Tomorrow, 21h") and a 48 px bar — red with the hours past the due instant (full + end tick at 72 h),
+  amber as the due time nears; no date = words only (`dueBar`, `dueBarWords`). Labels `lateHours`, `lateDays`,
+  `todayLeft`, `tomorrowIn`.
+- **`FilterBar` `layout="chips"`** (place it in a `GridToolbar`): one field chip per filter ("Channel", pressed
+  "Channel: Amazon, eBay", more than two "Market: 3"), a `sort` chip ("Sort: Ship by ↑"), Clear held while nothing is set
+  ("No filter is set"). Click / Enter / Space / ↓ opens the DS MultiSelect panel (ticks, one pick, or the date / range
+  fields); Esc closes; Backspace / Delete clears a pressed chip. ≤ 760 px: one "Filters (n)" button and the full-screen
+  sheet (with a Sort field). New dimension kind **`dateRange`** (one from–to window: one chip "Created: 1–9 Dec", two date
+  boxes in the panel, inline row and sheet); `FilterBarOption.short`. Words: `filterChipsModel.ts`.
+
+Catalog: `VizExtensionsExample.tsx` (every extension, light and dark, 1440 and 390).
+
+## Data-viz palette `--nds-viz-*`; Heatmap steps + `cellTone`; theme-aware chart inks — 2026-12-14
+
+- **`--nds-viz-*` tokens** (Outbound visual pass D1; values = the approved boards' kit `viz.css` Part B §1, light and
+  `.dark`): `cat-1 … cat-6` categorical (fixed order, a 7th series is "Other" = `neutral`), `seq-1 … seq-5` one blue
+  ramp, `good / warn / bad / neutral` status marks, chrome `track / grid / axis / target / gap`. TS twin `viz` in
+  `tokens/colors.ts`. Every categorical, seq-3…5 and status mark clears 3:1 on surface and sunken in both themes
+  (`tokens/viz.vitest.test.ts`). Pinned light in `shared-shell.css`. `data-tone="cat-N | seq-N | good | warn | bad |
+  neutral"` sets `--nds-viz-c` on any element (`components.css`) for the new chart parts.
+- **`Heatmap`**: 5 steps of `--nds-viz-seq-*` through a class (`.s1 … .s5`, `heatStep` in `heatmapModel.ts`; was one
+  fixed blue at an opacity, `heatAlpha` removed), so dark mode swaps the ramp; **`cellTone`** paints a measured cell
+  `good / warn / bad / neutral`; `'use client'` (hooks in the `components` barrel).
+- **`BurnDownChart`, `PerformanceGraph`**: inks and chrome are `var(--nds-viz-*)` / `var(--nds-text-3)` strings, so they
+  follow `.dark` (were light literals). `chart` in `tokens/colors.ts` is deprecated and keeps only `actual`, `cap`,
+  `reference` for app callers; `positive / neutral / negative` moved to `var(--nds-viz-good | neutral | bad)`.
+- **`BarList`**: series tones `cat-1 … cat-6` for "by carrier / by channel" (status tones stay for status).
+
+## One sheet footer; an area's phone touch sizes; one focus ring for crumbs, selects and dialog links — 2026-12-11
+
+- **`GridSheetFooter`** (`grid/toolbars`, Outbound v2 round 2, lead ruling L2): the ONE footer of a docked sheet page —
+  the count words (the live region), then the pages with "Rows per page" only when there is more than one page (one page
+  size: no size control), then the round `?` with the keys. `touch` (a phone): 44 px page buttons, no key hint. Replaces
+  the three forms the Outbound pages drew (a `?` strip, a pager with an info glyph, a bare count row).
+- **`GridCard dock`** runs edge to edge with square corners and no side rule (it kept the card's rounded corner at the
+  viewport's edge); its footer stays at the card's bottom edge when the body is short (an empty state).
+- **`AreaFrame phoneTouch`** + **`lib/phoneTouch`** (`PhoneTouchProvider`, `usePhoneTouch`, `phoneTouchClass`,
+  `PHONE_TOUCH_CLASS`; exported from `patterns`), L3 / R9: an area turns the phone touch sizes on ONCE. At ≤ 760 px every
+  DS control in the frame is a 44 px target whatever its tier — buttons (not `inline`), fields, selects, Listbox and
+  MultiSelect triggers and their options, tabs and the strip's arrows, segments, filter chips, steppers, page buttons,
+  menu items, Close, a tick's label; switches, crumbs and the "+n more" trigger get a 44 px hit area without moving
+  their line.
+  Modal, Drawer, Menu, Listbox and MultiSelect put the class on their portal root inside such an area. Desktop and every
+  other area are unchanged.
+- **`GridCardList`**: `touch` left out inside an `AreaFrame phoneTouch` on a phone-width screen is on. "Show n more" is a
+  full-width, 44 px card button (board O33OrdersListPhone), as the foot's.
+- **Focus ring**: crumbs, Select, Listbox and MultiSelect triggers, and links in a dialog draw one ring — 2 px of the DS
+  blue (`--nds-primary`); the MultiSelect trigger had none (the browser's 1 px auto ring).
+
+## Thumbnail `icon`; a SKU in a phone card stays whole — 2026-12-11
+
+- **`Thumbnail icon`**: the empty box (no `src`, or the picture failed) draws this icon instead of the image icon — a
+  parcel uses `Package` (board O35OrderDetail). With `alt=""` the box is decorative (`aria-hidden`), not "No image".
+  Left out, nothing changes.
+- **`GridCardList` cards**: a grid cell's sub-line (`.nds-cell-sub`) wraps inside a card and its `.nds-cell-sku` keeps
+  every character (a SKU wider than the card breaks between characters); the grid row keeps its ellipsis
+  (boards O33OrdersListPhone, O18LabelToBuyPhone: "MOSS-BOOT-BRN-43 × 1", not "MOSS-BOO…").
+
+## GridCard can dock under a sheet page's pinned band (Outbound v2 sweep) — 2026-12-11
+
+- **`GridCard dock`**: on a sheet page (`AreaFrame kind="sheet"`, whose band stays pinned while the head above the card
+  scrolls away) the card is exactly the viewport below the band — it reads the frame's measured `--nds-grid-sheet-dock`,
+  as `GridSheet` does — with the sheet's floor (`--nds-grid-sheet-min`). The grid inside is `fill` (not `autoHeight`), so
+  once the page is scrolled to the card its toolbar and column headers sit under the band and the rows scroll inside it
+  (Owner D16). A wrapper the page needs around the grid passes the room on with `nds-grid-card-fill`. Off by default:
+  every other GridCard is unchanged. On paper (`@media print`) the card grows with its rows.
+- **`useSheetDockEnd(band, enabled)`** and **`sheetDockStyle(dock, end?)`**: the room the viewport keeps under the app's
+  scroll container (the shell's Ask AI strip, R11: `#main-content` ends 72 px above the window's edge), stamped by
+  `AreaFrame kind="sheet"` as `--nds-grid-sheet-dock-end` and read by `GridCard dock`, so the card ends where the page's
+  scroll area ends. `GridSheet`'s own height is unchanged.
+
+## Code128 to scale; Select touch; GridCardList sort and card link 44 px; detail tabs 44 px on a phone — 2026-12-11
+
+- **`Code128 modulePx`**: to scale — the symbol is (modules + 20) × `modulePx` CSS px wide, never stretched to its
+  container; each bar a rect of whole modules in pure black. Left out, it fills the container's width as before. The
+  encoder moved to `@nexus/shared/barcode` (re-exported here), so the preview, the label PDF and the ZPL draw the same
+  modules (FNSKU labels plan §3.1).
+- **`snapModulePx({ moduleMm, pxPerMm, pixelRatio, totalModules, maxPx })`**: one module in CSS px such that every bar is
+  a whole number of device pixels (round, or round down when the symbol would pass `maxPx`; never under one device px),
+  so equal bars draw equal and nothing shimmers on a resize. Exported from `components/LabelPreview`.
+- **`Select touch`**: at least 44 px tall whatever the size tier, as `Button touch` and `Input touch`.
+- **`GridCardList touch`**: the sort select is `Select touch` (44 px, was 28); the card's title link gets a 44 px tall
+  hit area (a box of its own, centred on its line), so a thumb finds it and the card does not move (R9).
+- **`GridCardList` header box**: its visible words are "n selected" again, the name (`labels.selectAll`, e.g. "Select
+  all shown") for a screen reader only (board O18ShipmentsPhone; Outbound Shipments had made the name visible).
+- **`DetailModal`** on a phone (≤ 760 px): every tab of its tab row is a 44 px tall target; a link tab centres its words.
+
+## Touch sizes, FloorButton links, focus rings on Close and a tab panel; the shell's one blue — 2026-12-11
+
+- **`Button touch`** and **`Input touch`**: at least 44 px tall (an icon button 44 px wide) whatever the size tier — the
+  same `touch` flag as Tabs, Menu, GridCardList and GridPager. For phone banner actions and a station's fields.
+- **`FloorButton`** `href` + `linkAs`: the same look and size as an `<a>` that navigates (the host passes its workspace
+  `Link`; default Next's). Held, it stays a button and does not navigate.
+- **`FloorTile.icon`** is optional: without it no icon slot is drawn (word + number tiles, board O15aPackHomePhone).
+- **`.nds-btn.inline` beats `.xs`**: the `xs` rule moved above `.inline`, so an `xs inline` button keeps no padding
+  and the sentence's font (it kept 4px/9px and 11.5px).
+- **Focus rings**: `.nds-modal-x:focus-visible` and `.nds-detail-body[role=tabpanel]:focus-visible` draw a 2 px
+  primary outline (they had none; the Outbound order popup patched it with `:has()`).
+- **Detail popup title wraps on a phone** (≤ 760 px), long ids break anywhere; it was cut with an ellipsis. The title asks
+  for its own width (`flex: 1 1 auto`) beside Close; Prev / Next take the next line (`order: 1`) when both do not fit.
+  Close's ring sits inside its box (`outline-offset: -2px`), so the phone header never clips it.
+- **`GridCardList` Select** is a bordered `secondary` button at the list's size (board O18ShipmentsPhone); it was `quiet`.
+- **Shell (R11)**: the rail's current item, the brand mark and the avatar draw `--nds-text-inverse` on the primary
+  (white light, navy dark) — the app shell no longer sets a blue-600 `--nds-primary` of its own. Phone controls of the
+  area navigation (`WorkspaceSubheader` toggle, its drawer buttons, links and chevrons) are 44 px (were 40).
+- **Rail keyboard (R11)**: the collapsed rail's chevrons, header (pin, workspace) and footer (recent, user) are visually
+  hidden but stay in the Tab order (out of flow, `opacity: 0`, no pointer) instead of `display: none`, which dropped the
+  focus to `<body>` after every parent row. Every rail control draws a 2 px `--nds-rail-current-fg` ring.
+
+## GridCardList `sortChoices`; a field may step aside in select mode — 2026-12-11
+
+- **`GridCardList`** `sortChoices` (`[{ sort: CardSort | null, label }]`): the sort control shows only these choices, in this
+  order, with these words ("Newest first / Oldest first", board O18ShipmentsPhone). Left out: the list order, then every
+  sortable field up and down, as before.
+- **`CardFieldOverride.hideWhileSelecting`**: the field is not drawn while select mode is on, so a card's own buttons step
+  aside for the ticks (board `showAct`). Replaces Outbound Shipments' `:has(.nds-cardlist-all)` CSS rule. Off by default.
+
+## Header tick says what it selects; DS grid words survive a page's localeText — 2026-12-11
+
+- **`NexusGrid`** names the header tick from `rowSelection.selectAll`: `currentPage` (the `gridSelection()` default)
+  "Select all rows on this page", `filtered` "Select all shown rows", `all` (AG's default) "Select all rows"; its
+  keyboard hint says the same reach. Row hints: "Space selects this row" / "Space clears this row".
+- **`NexusGrid`** merges a page's `localeText` over the DS words: the page overrides only the keys it names (before,
+  it replaced the whole table — the products page lost every DS word).
+- **Density reach, said plainly:** a grid's loading skeleton (`GridLoadingOverlay`) now follows the grid's `density`
+  prop; `DataGrid` cells read its `size` tier (a Thumbnail in a cozy DataGrid is 40 px); a grid nested in another
+  grid's cell without its own prop follows the outer grid, on purpose.
+
+## NexusGrid `density` reaches the cells; selection ticks named — 2026-12-11
+
+- **`NexusGrid`** `density` now reaches the grid's own cells: the grid wraps its subtree in a `GridDensityProvider`
+  with the density it settled on. Precedence: the prop > the nearest outer `GridDensityProvider` > Spacious. Before,
+  the prop sized the rows only, and a `Thumbnail` (or the loading skeleton) in a compact grid read Spacious — a 56 px
+  photo in a compact row (Outbound v2 ship queue wrapped itself in a provider). A grid without the prop is unchanged.
+  `DataGrid` passes its `size` tier, so a `Thumbnail` in a DataGrid cell now follows the DataGrid's rows.
+- **Grid locale**: the selection column's ticks are named in the DataGrid's words — header "Select all rows" (AG:
+  "Column with Header Selection"), row "Select row" (AG: "Press Space to toggle row selection"), a locked row
+  "Selection unavailable". AG adds the checked state itself.
+
+## Touch size; GridCardList select mode follows an emptied selection — 2026-12-11
+
+- **`touch`** on `GridCardList`, `Tabs`, `GridPager` and `Menu` (Outbound v2 ship queue on a phone, board
+  O02ShipQueuePhone; the Owner's floor rule): 44 px targets — the card list's buttons and tick boxes (a card's tick a
+  22 px box centred in its 44 px label), each tab, the page buttons, the menu's trigger and items. Left out, nothing
+  changes.
+- **`GridCardList`** select mode ends when the page empties the selection itself (its bulk run, its Clear:
+  `cardSelectModeEnds`), and Select takes the focus the bulk bar took with it. A box unticked on the list keeps select
+  mode. `cardSortChoices` never offers a `footer` column.
+
+## GridCardList `footer` field — 2026-12-11
+
+- **`GridCardList`** a column placed `footer` (`fields: { action: { role: 'footer' } }`; Outbound v2 ship queue, board
+  O02ShipQueuePhone) is drawn under the card's label: value lines as `.nds-cardlist-foot`: the card's own buttons, the
+  card's width, 44 px for a thumb. Before, a card's buttons could only sit in a subtitle line, above the fields. No other
+  role moves.
+
+## GridViewsMenu `heldReason` — 2026-12-11
+
+- **`GridViewsMenu`** `heldReason` (Outbound v2 ship queue, board O02c Views menu): when the person may not save views
+  (the API's `/api/saved-views` writes need 'Edit products'), every writing verb (New view…, Save as view…, Update,
+  Rename…, Duplicate…, defaults, sharing, Delete…) stays in the menu, held with the reason as its second line; the views
+  still apply. `heldViewVerbs(items, reason)` is the pure step. Left out, nothing changes.
+
+## DayBars — 2026-12-11
+
+- **`DayBars`** (`charts/day-bars`, its own entry point; Outbound v2 analytics, board O29Analytics "Shipments per day"):
+  a count per day as vertical bars on the busiest day's scale (an empty day keeps a 2 % stub), the axis words under the
+  first and last bar, and a line naming the day pointed at (aria-live). One Tab stop; ← → move a day, Home / End the
+  ends. Each day brings its own words; `labels.idle` is the line's resting text. Tokens only; 90 days fit a phone.
+
+## RadioCard `aside` — 2026-12-10
+
+- **`RadioCard`** `aside` (Outbound v2 order popup, board O08 rates): content at the card's end, centred on its height —
+  the price each rate is compared by. Left out, nothing changes.
+
+## AreaFrame keeps the Ask AI button's room on a phone — 2026-12-10
+
+- **`AreaFrame`** (styles/patterns.css, Outbound v2 shell-phone-fix): below 720 px, while the floating Ask AI button is
+  on screen (`[data-nds-fab]`), the page (`sheet` and `page` kinds) ends with the button's footprint of room
+  (`--nds-fab-reserve-block`), so the last row of controls scrolls clear of it — the rule the older app shell
+  (`.h10-main`) already follows. Desktop unchanged.
+
+## DetailModal `loadingBody` — 2026-12-10
+
+- **`DetailModal`** `loadingBody` (Outbound v2 order popup, board O10a): what the body shows while `loading`, instead of
+  the one "Reading…" line — a skeleton of the record's own layout with its own words ("Reading the order…"). The dialog
+  stays `aria-busy`; left out, nothing changes.
+
+## GridPager `hidePageSize`; GridKeyHint pager Esc — 2026-12-10
+
+- **`GridPager`** `hidePageSize` (Outbound v2 pick lists, board O11): the page buttons alone, no "Rows per page".
+- **`GridKeyHint`** `placement="pager"`: Esc hides the keys while the glyph keeps focus (WCAG 1.4.13); the next hover or
+  focus shows them again. Markup: the glyph now sits in one plain `<span>`.
+
+## SuggestField — 2026-12-10
+
+- **`SuggestField`** (`components`, Outbound v2 scan box, boards O01/O02): a search box (DS `Input size="sm"`, a leading
+  icon) whose matches open below it in the DS menu panel (portaled, `usePopoverPosition` align end). ARIA combobox:
+  focus stays in the box, ↑/↓ move the highlight (`aria-activedescendant` / `aria-selected`), Enter opens it (nothing
+  highlighted: `onEnter`, a scanner's Enter), Esc closes the list, a second Esc empties the box; a click outside closes
+  it. Items: `{ id, name, desc?, href?, onSelect? }` — a link is a real `<a>` (`onNavigate` for client routing); `note`
+  is a heading row after them ("No order or SKU matches yet"). App-free: the caller reads (debounce, abort). Pure
+  `suggestListShown`. CSS: `.nds-suggest`, `.nds-suggest-field`, `.nds-suggest-list`; `.nds-menu` now also draws
+  `a[role=option]` rows and the highlighted option (`[aria-selected=true]`) like a menu item on hover.
+
+## GridPager `count` — 2026-12-10
+
+- **`GridPager`** `count` (Outbound v2 tracking, board O23): words between the grow and the page buttons ("5 uploads"),
+  muted small (`.nds-grid-pager-count`, the board's `kit-muted`). Left out, nothing is drawn; other pagers unchanged.
+
+## A Tag that explains itself: `.nds-tag-tip` — 2026-12-10
+
+- **`.nds-tag-tip`** (styles/primitives.css): the focusable host around a `Tag` that carries an explanation (Outbound v2
+  OrderTags: Prime, Business, Gift). Tab reaches it, the DS focus ring draws around the pill, and the `InfoTip` it sits
+  in opens on focus as on hover. CSS only; no component changed.
+
+## FilterBar `date` kind — 2026-12-10
+
+- **`FilterBar`** dimension `kind: 'date'` (Outbound v2 tracking, board O23): one day, ISO `yyyy-mm-dd` ('' = no filter),
+  drawn as the board's small DS field with a native date box (`Input size="sm" type="date"`), named by its label.
+  `min` / `max` keep a window in order; a from–to window is two fields ("Queued from", "to"), as drawn. Counted by
+  `filtersOn`, summarised by `filterSummary` ("Queued from: 1 Dec 2026", pure `dateWords`). Other kinds unchanged.
+
+## Outbound v2 grid parts: select all matching, bulk result, key hint, large thumbnail — 2026-12-10
+
+- **`SelectAllMatching`** (`grid/toolbars`) for `GridToolbar`'s count while rows are ticked: "Selected 3 of 50 on this
+  page", the offer "Select all 64 matching" when the whole page is ticked and more match, "All 64 matching orders are
+  selected". Pure `selectionWords`, `offerAll`, `selectAllWords`, `chunkIds` (calls of at most `BULK_IDS_PER_CALL` = 200).
+- **`BulkResultModal`** (`patterns`): what a bulk action did. `list="failed"` (O02d) lists the failed rows with the API's
+  reason, Close + primary Retry; `list="all"` (O19b) tags every row Done / Failed, Retry secondary with its price and the
+  page's `extra` actions. Retry sends only the failed ids; `heldReason` holds it. Pure `bulkResultWords`, `failedIds`.
+  `SelectAllMatching` takes `labels` (`SELECT_ALL_MATCHING_LABELS`).
+- **`GridKeyHint`** (`grid/toolbars`, ruling R-7): the ONE key hint of a grid page — `placement="sheet"` is the round `?`
+  of the footer strip (hover / focus shows the keys, a click pins them, Esc or a second click closes them until the next
+  hover or focus), `placement="pager"` the InfoTip glyph for `GridPager`'s `left`. Words from `keyHintWords`: "Keys: /
+  Search · j Next row · …"; a held (disabled) key is left out.
+- **`InfoTip`** `shown`: when given, the host alone decides when the tip shows. Left out, unchanged.
+- **`Thumbnail`** `size`: `grid` (default, the density's box, unchanged) or `lg` (48 px, a phone card's order line).
+  Pure `thumbnailBox`. Catalog: Outbound grid parts example.
+
 ## An area page's frame, with the sheet dock (Stock UI PR 0) — 2026-12-09
 
 - **`AreaFrame`** (`kind="page" | "sheet"`, `subheader`): the area's band, then the page — moved from Bulk operations'

@@ -4,18 +4,21 @@
  * under way (the dialog's IN_OPEN_PLAN warning), and the two raw reads the retired wizard's GET routes keep
  * (`wizardPlanRows`, `wizardPlanRow`). Reads only: nothing here writes, calls Amazon or touches stock.
  *
- * A Send-to-FBA plan has `source` 'matrix' | 'claude'. Older wizard plans (`source` null) carry the old status words,
+ * A Send-to-FBA plan has `source` 'matrix' | 'claude' | 'automation'. Older wizard plans (`source` null) carry the old status words,
  * which do not fit `FbaPlanStatus`: they are never listed here and `readPlan` answers null for them.
  */
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay,
-  type FbaAmazonProblem, type FbaChoiceRequest, type FbaMixedBox, type FbaPlanLineView, type FbaPlanListAnswer, type FbaPlanListView,
+  FBA_CLOSED_STATUSES, FBA_PLAN_VIEWS, fbaPlanCan, fbaPlanCosts, fbaPlanStatusCounts, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanSource, isFbaPlanStatus, isFbaPlanStep, isFbaPlanUnderWay, unitWeightKg,
+  type FbaAmazonProblem, type FbaChoiceRequest, type FbaMixedBox, type FbaPackingSnapshot, type FbaPlanLineView, type FbaPlanListAnswer, type FbaPlanListView,
   type FbaPlanOptions, type FbaPlanStepEntry, type FbaPlanView, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
   type FbaShipmentView,
 } from '@nexus/shared/fba-send'
 import { isCaseSize, type CaseCount } from '@nexus/shared/stock-cases'
+import { fbaAmazonAhead, fbaPlanReceiving, type FbaReceivingShipmentInput } from '@nexus/shared/fba-receiving'
+import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
 import prisma from '../../db.js'
+import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { FbaSendError, type FbaPlansQuery } from './contract.js'
 
 type Db = Prisma.TransactionClient | typeof prisma
@@ -27,12 +30,13 @@ export const FBA_PLAN_PAGE = { default: 25, max: 100 } as const
 
 export const PLAN_VIEW_SELECT = {
   id: true, name: true, status: true, currentStep: true, source: true, planId: true, marketplaceId: true, sourceLocationId: true,
-  readyToShipOn: true, mixedBox: true, options: true, choice: true, steps: true, lastError: true, nextCheckAt: true,
+  readyToShipOn: true, mixedBox: true, packing: true, options: true, choice: true, steps: true, lastError: true, nextCheckAt: true,
   createdAt: true, createdBy: true, confirmedAt: true, confirmedBy: true, cancelledAt: true, updatedAt: true,
   lines: {
     select: {
       productId: true, msku: true, quantity: true, caseCounts: true, looseUnits: true, prepOwner: true,
-      labelOwner: true, shippedQuantity: true, reservationId: true, createdAt: true, product: { select: { sku: true } },
+      labelOwner: true, shippedQuantity: true, reservationId: true, createdAt: true,
+      product: { select: { sku: true, fnsku: true, weightValue: true, weightUnit: true, costPrice: true } },
     },
     orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
   },
@@ -53,36 +57,86 @@ const day = (value: Date | null | undefined): string | null => (value ? value.to
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 const object = <T>(value: unknown): T | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as T) : null)
 
+/** A Prisma Decimal / number / string as a finite number; null when absent or not a number. */
+const numberOf = (value: unknown): number | null => {
+  if (value === null || value === undefined) return null
+  const n = Number(typeof value === 'object' ? String(value) : value)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * A plan's weight and cost from its lines' `quantity` (the same field `units` sums).
+ * Weight: quantity × unitWeightKg(product.weightValue, weightUnit), kg to 3 decimals; null when no line has a weight.
+ * Cost: quantity × Product.costPrice, to 2 decimals; null when no line has one. Product stores no currency; no basePrice fallback.
+ */
+export function planLineTotals(lines: ReadonlyArray<{ quantity: number; product: { weightValue: unknown; weightUnit: string | null; costPrice: unknown } }>): {
+  totalWeightKg: number | null; weightMissingLines: number; totalCostPrice: number | null; costMissingLines: number
+} {
+  let weight = 0, weighed = 0, weightMissingLines = 0
+  let cost = 0, costed = 0, costMissingLines = 0
+  for (const line of lines) {
+    const kg = unitWeightKg(numberOf(line.product.weightValue), line.product.weightUnit)
+    if (kg === null) weightMissingLines++
+    else { weight += kg * line.quantity; weighed++ }
+    const price = numberOf(line.product.costPrice)
+    if (price === null) costMissingLines++
+    else { cost += price * line.quantity; costed++ }
+  }
+  return {
+    totalWeightKg: weighed ? Math.round(weight * 1000) / 1000 : null,
+    weightMissingLines,
+    totalCostPrice: costed ? Math.round(cost * 100) / 100 : null,
+    costMissingLines,
+  }
+}
+
 /** Amazon's problems of the latest FAILED step entry (shown verbatim while the plan is FAILED). */
 function failedProblems(steps: FbaPlanStepEntry[]): FbaAmazonProblem[] {
   for (let i = steps.length - 1; i >= 0; i--) if (steps[i].result === 'FAILED') return list<FbaAmazonProblem>(steps[i].problems)
   return []
 }
 
-/** Full views for these plan rows, in their order: one query each for locations, markets and shipments. */
+/** Full views for these plan rows, in their order: one query each for locations, markets, shipments and the lines'
+ *  holds, and two for the lines' photos (`lineProducts`) — the same count for one plan or a page of 100. Each view
+ *  carries its board `card` (`fbaPlanCard`, computed from the view: no query of its own). */
 export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Date()): Promise<FbaPlanView[]> {
   const known = rows.filter((row) => row.source !== null && isFbaPlanStatus(row.status))
   if (known.length === 0) return []
   const locationIds = [...new Set(known.map((row) => row.sourceLocationId).filter((id): id is string => !!id))]
   const marketplaceIds = [...new Set(known.map((row) => row.marketplaceId).filter((id): id is string => !!id))]
-  const [locations, markets, shipments] = await Promise.all([
+  const reservationIds = [...new Set(known.flatMap((row) => row.lines.map((line) => line.reservationId)).filter((id): id is string => !!id))]
+  const [locations, markets, shipments, holds, products] = await Promise.all([
     db.stockLocation.findMany({ where: { id: { in: locationIds } }, select: { id: true, code: true, name: true } }),
     db.marketplace.findMany({ where: { channel: 'AMAZON', marketplaceId: { in: marketplaceIds } }, select: { code: true, marketplaceId: true } }),
     db.fBAShipment.findMany({
       where: { planRowId: { in: known.map((row) => row.id) } },
       select: {
         id: true, planRowId: true, amazonShipmentId: true, shipmentId: true, destinationFC: true, status: true, boxes: true,
-        transport: true, tracking: true, shippedAt: true, shippedBy: true, createdAt: true, items: { select: { quantitySent: true } },
+        transport: true, tracking: true, shippedAt: true, shippedBy: true, createdAt: true, ...RECEIVING_SHIPMENT_SELECT,
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
+    // ov2 B4 — the hold timer: the lines' FBA_SEND holds still standing (not released, not consumed).
+    reservationIds.length === 0 ? Promise.resolve([]) : db.stockReservation.findMany({
+      where: { id: { in: reservationIds }, releasedAt: null, consumedAt: null },
+      select: { id: true, expiresAt: true },
+    }),
+    lineProducts(known.flatMap((row) => row.lines.map((line) => line.productId)), db),
   ])
+  const holdEndOf = new Map(holds.map((hold) => [hold.id, hold.expiresAt]))
   const locationOf = new Map(locations.map((location) => [location.id, location]))
   const marketOf = new Map(markets.map((market) => [market.marketplaceId, market.code]))
+  const shipmentsOf = new Map<string, typeof shipments>()
+  for (const shipment of shipments) {
+    if (!shipment.planRowId) continue
+    const own = shipmentsOf.get(shipment.planRowId)
+    if (own) own.push(shipment)
+    else shipmentsOf.set(shipment.planRowId, [shipment])
+  }
   const nowIso = now.toISOString()
 
-  return known.map((row) => {
-    const own = shipments.filter((shipment) => shipment.planRowId === row.id)
+  return known.map((row): FbaPlanView => {
+    const own = shipmentsOf.get(row.id) ?? []
     const shipmentViews: FbaShipmentView[] = own.map((shipment) => ({
       id: shipment.id,
       amazonShipmentId: shipment.amazonShipmentId,
@@ -95,6 +149,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       tracking: object<FbaShipmentTracking>(shipment.tracking),
       shippedAt: iso(shipment.shippedAt),
       shippedBy: shipment.shippedBy,
+      ...shipmentReceivingFields(shipment),
     }))
     const steps = list<FbaPlanStepEntry>(row.steps)
     const options = object<FbaPlanOptions>(row.options)
@@ -110,14 +165,18 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       labelOwner: line.labelOwner,
       shippedQuantity: line.shippedQuantity,
       held: line.reservationId !== null,
+      fnsku: line.product.fnsku ?? null,
+      imageUrl: productOf(products, line.productId).thumbnailUrl,
     }))
+    const holdEnds = row.lines.map((line) => (line.reservationId ? holdEndOf.get(line.reservationId) : undefined)).filter((at): at is Date => !!at)
+    const units = lines.reduce((sum, line) => sum + line.quantity, 0)
     const status = row.status as FbaPlanView['status']
-    return {
+    const view: FbaPlanView = {
       id: row.id,
       name: row.name ?? '',
       status,
       step: isFbaPlanStep(row.currentStep) ? row.currentStep : null,
-      source: row.source === 'matrix' || row.source === 'claude' ? row.source : null,
+      source: isFbaPlanSource(row.source) ? row.source : null,
       amazonPlanId: row.planId,
       market: row.marketplaceId ? marketOf.get(row.marketplaceId) ?? null : null,
       marketplaceId: row.marketplaceId,
@@ -125,8 +184,18 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       readyToShipOn: day(row.readyToShipOn),
       mixedBox: object<FbaMixedBox>(row.mixedBox),
       skus: lines.length,
-      units: lines.reduce((sum, line) => sum + line.quantity, 0),
+      units,
       shippedUnits: lines.reduce((sum, line) => sum + line.shippedQuantity, 0),
+      ...planLineTotals(row.lines),
+      costs: fbaPlanCosts({
+        units,
+        packing: object<FbaPackingSnapshot>(row.packing),
+        options,
+        choice: object<FbaChoiceRequest>(row.choice),
+        confirmed: row.confirmedAt !== null,
+        shipments: shipmentViews.map((shipment) => ({ amazonShipmentId: shipment.amazonShipmentId, transport: shipment.transport })),
+      }),
+      holdEndsAt: holdEnds.length > 0 ? new Date(Math.min(...holdEnds.map((at) => at.getTime()))).toISOString() : null,
       lines,
       steps,
       options,
@@ -141,8 +210,61 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       confirmedBy: row.confirmedBy,
       cancelledAt: iso(row.cancelledAt),
       can: fbaPlanCan({ status, shippedShipments: own.filter((shipment) => shipment.shippedAt !== null).length, optionsExpireAt: options?.expiresAt ?? null, now: nowIso }),
+      ...planReceivingFields(own),
     }
+    view.card = fbaPlanCard(view, now.getTime())
+    return view
   })
+}
+
+/* ── ov2 B3b receiving (rules in @nexus/shared/fba-receiving) ─────────────────────────────────── */
+
+/** The shipment fields the receiving block reads (spread into `planViews`' shipment select). */
+const RECEIVING_SHIPMENT_SELECT = {
+  amazonStatus: true, amazonStatusAt: true, receivedSyncedAt: true, amazonShippedSeenAt: true,
+  items: {
+    select: {
+      productId: true, msku: true, fnsku: true, quantitySent: true, quantityReceived: true, quantityShippedAmazon: true, receivedAt: true,
+      product: { select: { sku: true } },
+    },
+    orderBy: { id: 'asc' as const },
+  },
+} satisfies Prisma.FBAShipmentSelect
+type ReceivingShipmentRow = Prisma.FBAShipmentGetPayload<{ select: typeof RECEIVING_SHIPMENT_SELECT }> & {
+  id: string; shipmentId: string; destinationFC: string; status: unknown; shippedAt: Date | null
+}
+
+function receivingInput(shipment: ReceivingShipmentRow): FbaReceivingShipmentInput {
+  return {
+    id: shipment.id, shipmentConfirmationId: shipment.shipmentId, destinationFc: shipment.destinationFC, status: String(shipment.status),
+    amazonStatus: shipment.amazonStatus, shippedAt: shipment.shippedAt, amazonShippedSeenAt: shipment.amazonShippedSeenAt, receivedSyncedAt: shipment.receivedSyncedAt,
+    items: shipment.items.map((item) => ({
+      productId: item.productId, sku: item.product.sku, msku: item.msku, fnsku: item.fnsku,
+      quantitySent: item.quantitySent, quantityReceived: item.quantityReceived, quantityShippedAmazon: item.quantityShippedAmazon,
+    })),
+  }
+}
+
+/** A shipment view's Amazon status and receiving fields. */
+export function shipmentReceivingFields(shipment: ReceivingShipmentRow): Pick<FbaShipmentView, 'amazonStatus' | 'amazonStatusAt' | 'received' | 'receivedSyncedAt' | 'amazonShippedSeenAt' | 'receivingSince'> {
+  // The first receipt: the earliest item that Amazon counted (never `amazonStatusAt`, which every poll rewrites).
+  const receipts = shipment.items
+    .filter((item) => item.quantityReceived > 0 && item.receivedAt)
+    .map((item) => (item.receivedAt as Date).getTime())
+  return {
+    amazonStatus: shipment.amazonStatus,
+    amazonStatusAt: iso(shipment.amazonStatusAt),
+    received: shipment.items.reduce((sum, item) => sum + item.quantityReceived, 0),
+    receivedSyncedAt: iso(shipment.receivedSyncedAt),
+    amazonShippedSeenAt: iso(shipment.amazonShippedSeenAt),
+    receivingSince: receipts.length ? new Date(Math.min(...receipts)).toISOString() : null,
+  }
+}
+
+/** A plan view's receiving block (sent / received / difference per SKU) and its "Amazon shows it shipped" flag. */
+export function planReceivingFields(shipments: readonly ReceivingShipmentRow[]): Pick<FbaPlanView, 'receiving' | 'amazonAhead'> {
+  const input = shipments.map(receivingInput)
+  return { receiving: fbaPlanReceiving(input), amazonAhead: fbaAmazonAhead(input) }
 }
 
 /** One plan's view in the caller's database handle (a transaction sees its own writes). */
@@ -215,7 +337,9 @@ export async function readPlanList(query: FbaPlansQuery): Promise<FbaPlanListAns
   const page = rows.slice(0, limit)
   const counts = Object.fromEntries(FBA_PLAN_VIEWS.map((view) => [view, 0])) as Record<FbaPlanListView, number>
   for (const group of grouped) if (isFbaPlanStatus(group.status)) counts[fbaPlanViewOf(group.status)] += group._count._all
-  return { plans: await planViews(prisma, page), next: rows.length > limit ? encodeCursor(page[page.length - 1]) : null, counts }
+  // Outbound v2 visual pass (B2) — the same groupBy, per raw status (the FBA board's lanes) and the "needs you" sum.
+  const { statusCounts, needsYou } = fbaPlanStatusCounts(grouped.map((group) => ({ status: group.status, count: group._count._all })))
+  return { plans: await planViews(prisma, page), next: rows.length > limit ? encodeCursor(page[page.length - 1]) : null, counts, statusCounts, needsYou }
 }
 
 /** The open DRAFT of this business for one From warehouse and Amazon market (its id), or null. */

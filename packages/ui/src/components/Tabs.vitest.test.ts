@@ -115,7 +115,8 @@ describe('Tabs keeps the active tab in view', () => {
     // Wider than the room between the two edge fades, so it shows its start, clear of the start fade (56 px).
     expect(harness.scrolls).toEqual([80, 304])
     expect(harness.observers.filter(o => o.live)).toHaveLength(1)
-    expect(harness.observers[0].observed).toBe(2)
+    // The two tabs and the strip itself (a phone header that settles after the first paint, fix batch V).
+    expect(harness.observers[0].observed).toBe(3)
   })
 
   it('does not scroll when only the labels\' words change at the same size, or nothing changes', () => {

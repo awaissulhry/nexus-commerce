@@ -1,0 +1,56 @@
+/* FBA home › Rules, the rule window and FBA settings (boards F02FbaRuleEditor, F07FbaSettings). DS tokens only. */
+
+.view { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.muted { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.icon { display: inline-block; vertical-align: -2px; }
+.inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.warn { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-warning-text); }
+.warnText { color: var(--nds-warning-text); }
+.lockLine svg { display: inline-block; vertical-align: -2px; }
+.text { margin: 0; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text); line-height: 1.5; }
+
+/* The level: the DS segmented track, and the locked "Send by itself" sitting in the same track. */
+.levelTrack {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%;
+  background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg);
+}
+.levelTrack > :global(.nds-seg) { border: 0; background: transparent; }
+.locked { color: var(--nds-text-2); }
+
+/* Business defaults | Safety: two cards side by side, one column under 1100 px. */
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: var(--nds-space-12); align-items: stretch; }
+.split > * { min-width: 0; }
+.ruler { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+
+/* The rules table card (the board's grid card: toolbar · table · footer). */
+.gridCard { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface); overflow: hidden; }
+.toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--nds-border-subtle); }
+.count { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.pager { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--nds-border-subtle); }
+.ident { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.identLink { max-width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+
+/* The windows: two columns on a wide screen, one on a phone. */
+.windowSplit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: var(--nds-space-16) var(--nds-space-24); min-width: 0; }
+.col { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); }
+.triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-12); }
+.keepRow { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.8fr); gap: var(--nds-space-12); align-items: start; }
+.group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.group > legend { padding: 0; margin-bottom: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sub { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.h3 { margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: 700; color: var(--nds-text); }
+.inlineField { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tinyField { width: 88px; }
+.tiny { min-width: 0; }
+.testPanel { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+
+@media (max-width: 640px) {
+  .triple, .keepRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .toolbar, .pager { padding: 10px 12px; }
+  .pager { flex-wrap: wrap; }
+}

@@ -44,6 +44,7 @@ import {
 import { InsufficientStockError } from './stock-movement.service.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { shipToOf } from './orders/ship-to.js'
+import { ORDER_FLAG_SELECT, rowDisplay, type OrderFlags } from './fulfillment/row-display.js'
 import { amazonAccountIdFor, amazonMarketCode, amazonSkusInMarket, type AmazonSkuInMarket } from './listings/reported-sku.js'
 
 // Minimal slice of the SP-API client the MCF adapter needs — keeps the adapter
@@ -479,6 +480,28 @@ export async function syncMCFStatus(
 }
 
 /**
+ * Outbound v2 — why an operator cancel did not finish, for the screen (the route answers `{ error, code }`):
+ *   AMAZON_REFUSED   Amazon answered the cancel with a 4xx (not 429): it said no, nothing changed in Nexus
+ *   HANDBACK_FAILED  Amazon cancelled, then Nexus could not mark the row or hand the order back to the warehouse
+ * Any other failure (not configured, a gateway refusal, no answer, a 5xx, a 429) stays a plain Error with its message.
+ */
+export type McfCancelCode = 'AMAZON_REFUSED' | 'HANDBACK_FAILED'
+export class McfCancelError extends Error {
+  constructor(readonly code: McfCancelCode, message: string) {
+    super(message)
+    this.name = 'McfCancelError'
+  }
+}
+
+/** The SP-API client throws `HTTP <status> — <body>`: a 4xx other than 429 is Amazon saying no. */
+export function isAmazonRefusal(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return /^HTTP 4(?!29)\d\d\b/.test(message)
+}
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+/**
  * Operator-initiated cancel. Posts to SP-API; on success releases
  * the reservations and marks the row CANCELLED. Amazon may reject
  * cancellation if the shipment is already shipped — we surface the
@@ -499,22 +522,64 @@ export async function cancelMCFShipment(
     return { id: shipment.id, status: shipment.status }
   }
 
-  await adapter.cancelFulfillmentOrder(amazonFulfillmentOrderId)
+  try {
+    await adapter.cancelFulfillmentOrder(amazonFulfillmentOrderId)
+  } catch (err) {
+    if (isAmazonRefusal(err)) throw new McfCancelError('AMAZON_REFUSED', errorText(err))
+    throw err
+  }
 
-  await prisma.mCFShipment.update({
-    where: { id: shipment.id },
-    data: {
-      status: 'CANCELLED',
-      cancelledAt: new Date(),
-      lastSyncedAt: new Date(),
-      lastError: null,
-    },
-  })
-  await handBackToWarehouse(shipment.orderId, 'amazon-mcf:operator-cancel', reason ?? 'operator cancelled')
+  try {
+    await prisma.mCFShipment.update({
+      where: { id: shipment.id },
+      data: {
+        status: 'CANCELLED',
+        cancelledAt: new Date(),
+        lastSyncedAt: new Date(),
+        lastError: null,
+      },
+    })
+    await handBackToWarehouse(shipment.orderId, 'amazon-mcf:operator-cancel', reason ?? 'operator cancelled')
+  } catch (err) {
+    logger.warn('amazon-mcf: cancelled at Amazon, the hand-back failed', { orderId: shipment.orderId, mcfId: shipment.id, error: errorText(err) })
+    throw new McfCancelError('HANDBACK_FAILED', errorText(err))
+  }
   logger.info('amazon-mcf: shipment cancelled by operator', {
     orderId: shipment.orderId, mcfId: shipment.id, reason,
   })
   return { id: shipment.id, status: 'CANCELLED' }
+}
+
+/** The MCF statuses that end a shipment (the list's `active` filter is everything else). */
+export const MCF_DONE_STATUSES = ['COMPLETE', 'COMPLETE_PARTIALLED', 'CANCELLED', 'UNFULFILLABLE', 'INVALID'] as const
+/** Of the ended ones, those where Amazon did not fulfil it. */
+export const MCF_PROBLEM_STATUSES = ['UNFULFILLABLE', 'INVALID'] as const
+
+export interface McfStatusCounts {
+  /** Every status present, as stored. */
+  byStatus: Record<string, number>
+  /** Not ended (the list's `status=active`). */
+  active: number
+  /** Ended well or by a person: COMPLETE, COMPLETE_PARTIALLED, CANCELLED. */
+  done: number
+  /** UNFULFILLABLE + INVALID. */
+  problem: number
+  total: number
+}
+
+/** Outbound v2 visual pass (B2) — the MCF screen's status bar: one groupBy over the business's MCF shipments. */
+export async function mcfStatusCounts(): Promise<McfStatusCounts> {
+  const rows = await prisma.mCFShipment.groupBy({ by: ['status'], _count: { _all: true } })
+  const out: McfStatusCounts = { byStatus: {}, active: 0, done: 0, problem: 0, total: 0 }
+  for (const row of rows) {
+    const n = row._count._all
+    out.byStatus[row.status] = n
+    out.total += n
+    if ((MCF_PROBLEM_STATUSES as readonly string[]).includes(row.status)) out.problem += n
+    else if ((MCF_DONE_STATUSES as readonly string[]).includes(row.status)) out.done += n
+    else out.active += n
+  }
+  return out
 }
 
 /**
@@ -537,12 +602,16 @@ export async function listMCFShipments(opts: {
   requestedAt: Date
   lastSyncedAt: Date | null
   lastError: string | null
+  /** Outbound v2 — the order as the MCF screen shows it, with its tags. */
+  order: { id: string; channel: string; marketplace: string | null; channelOrderId: string; customerName: string } & OrderFlags
+  /** Outbound v2 — the order's lines: title · variant · photo. */
+  items: Array<{ sku: string; quantity: number; title: string | null; variant: string | null; thumbnailUrl: string | null }>
 }>> {
   const limit = Math.min(500, Math.max(1, opts.limit ?? 100))
   const where: any = {}
   if (opts.status && opts.status !== 'all') {
     if (opts.status === 'active') {
-      where.status = { notIn: ['COMPLETE', 'COMPLETE_PARTIALLED', 'CANCELLED', 'UNFULFILLABLE', 'INVALID'] }
+      where.status = { notIn: [...MCF_DONE_STATUSES] }
     } else {
       where.status = opts.status
     }
@@ -552,9 +621,16 @@ export async function listMCFShipments(opts: {
     orderBy: { requestedAt: 'desc' },
     take: limit,
     include: {
-      order: { select: { channel: true, channelOrderId: true } },
+      order: {
+        select: {
+          id: true, channelOrderId: true, marketplace: true, customerName: true, ...ORDER_FLAG_SELECT,
+          items: { select: { sku: true, quantity: true, productId: true }, orderBy: { id: 'asc' } },
+        },
+      },
     },
   })
+  // Outbound v2 — 3 queries for the page (products, photos, live MCF).
+  const display = await rowDisplay({ productIds: rows.flatMap((r) => r.order.items.map((it) => it.productId)), orderIds: rows.map((r) => r.orderId) })
   return rows.map((r) => ({
     id: r.id,
     orderId: r.orderId,
@@ -569,6 +645,14 @@ export async function listMCFShipments(opts: {
     requestedAt: r.requestedAt,
     lastSyncedAt: r.lastSyncedAt,
     lastError: r.lastError,
+    order: {
+      id: r.order.id, channel: String(r.order.channel), marketplace: r.order.marketplace, channelOrderId: r.order.channelOrderId,
+      customerName: r.order.customerName, ...display.flags(r.order),
+    },
+    items: r.order.items.map((it) => {
+      const { title, variant, thumbnailUrl } = display.line(it.productId)
+      return { sku: it.sku, quantity: it.quantity, title, variant, thumbnailUrl }
+    }),
   }))
 }
 

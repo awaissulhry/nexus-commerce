@@ -7,6 +7,6 @@
 export { GridCardList, useCardList, type CardListLinkComponent, type GridCardListProps, type GridCardListSelection } from './GridCardList'
 export { CARD_LIST_LABELS, type CardListLabels } from './CardListLabels'
 export {
-  CARD_LIST_BELOW, cardFieldsOf, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggle, cardToggleAll, columnText, columnValue,
+  CARD_LIST_BELOW, cardFieldsOf, cardSelectModeEnds, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggle, cardToggleAll, columnText, columnValue,
   type CardField, type CardFieldOverride, type CardFieldRole, type CardSelection, type CardSort,
 } from './cardListModel'

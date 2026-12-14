@@ -632,7 +632,11 @@
     "needed": "Da fare",
     "done": "Fatto",
     "doneOn": "Fatto il {date}",
-    "none": "—"
+    "none": "—",
+    "lateHours": "In ritardo di {hours} h",
+    "lateDays": "In ritardo di {days} g",
+    "todayLeft": "Oggi, mancano {hours} h",
+    "tomorrowIn": "Domani, tra {hours} h"
   },
   "documentSeal": {
     "version": "Versione",
@@ -855,7 +859,9 @@
     "moved_other": "Data spostata {count} volte",
     "history": "Come si è spostata la data",
     "move": "{on}: {from} → {to}",
-    "set": "{on}: fissata al {to}"
+    "set": "{on}: fissata al {to}",
+    "late": "In ritardo",
+    "yourTurn": "Tocca a te"
   },
   "portalActionBar": {
     "region": "Azioni",

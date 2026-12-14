@@ -1,0 +1,120 @@
+/**
+ * Outbound v2 — the FBA automation, now views of the FBA home (visual pass ov2v/w3-fba-auto; boards F01–F07, spec P2
+ * §A1, B2–B6): Proposals, SKUs (+ the SKU window), Rules (+ the rule window and FBA settings), Run log. Real clicks on the
+ * local stack with the visual seed (4 rules, 9 runs, 5 proposals).
+ *
+ * Nothing here approves, skips, saves or runs: every test checks that opening and reading writes nothing. The old
+ * automation addresses redirect into the home. Every test fails on a console error and on any request off this Mac.
+ *
+ *   OUTBOUND_BASE_URL=http://localhost:3202 npx playwright test -c smoke/outbound.config.ts smoke/outbound/fba-automation.spec.ts
+ */
+import type { Page, Request } from '@playwright/test'
+import { PHONE, expect, outbound, test } from './_fixtures/test'
+
+const HOME = outbound('/fba')
+
+async function view(page: Page, query: string) {
+  const response = await page.goto(`${HOME}?${query}`)
+  expect(response?.status()).toBe(200)
+  await expect(page.getByRole('heading', { name: 'FBA', exact: true }).first()).toBeVisible()
+}
+const views = (page: Page) => page.getByRole('navigation', { name: 'FBA views' })
+const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key)
+/** Every write to the FBA routes seen while a test runs. */
+function writes(page: Page) {
+  const seen: string[] = []
+  page.on('request', (r: Request) => {
+    if (r.method() !== 'GET' && /\/api\/fba\//.test(new URL(r.url()).pathname)) seen.push(`${r.method()} ${new URL(r.url()).pathname}`)
+  })
+  return seen
+}
+
+test.describe('FBA automation views @outbound', () => {
+  test('the old automation addresses open their view in the home', async ({ page }) => {
+    for (const [from, want] of [
+      ['/fba/automation', 'proposals'], ['/fba/automation/skus', 'skus'], ['/fba/automation/runs', 'runs'],
+      ['/fba/automation/settings', 'rules'], ['/fba/automation/rules/new', 'rules'],
+    ] as const) {
+      await page.goto(outbound(from))
+      await expect.poll(() => param(page, 'view')).toBe(want)
+      await expect(views(page).getByRole('link', { name: new RegExp(`^${{ proposals: 'Proposals', skus: 'SKUs', rules: 'Rules', runs: 'Run log' }[want]}`) })).toHaveAttribute('aria-current', 'page')
+    }
+    await page.goto(outbound('/fba/automation/settings'))
+    await expect.poll(() => param(page, 'rule')).toBe('settings')
+  })
+
+  test('the menu has one FBA row; the automation has no row of its own', async ({ page }) => {
+    await view(page, 'view=proposals')
+    const menu = page.getByRole('navigation', { name: /Outbound/ }).first()
+    await expect(menu.getByRole('link', { name: /^FBA automation/ })).toHaveCount(0)
+  })
+
+  test('keys 1–5 switch the views', async ({ page }) => {
+    await view(page, 'view=proposals')
+    await page.locator('body').click({ position: { x: 5, y: 400 } })
+    for (const [key, want] of [['3', 'skus'], ['4', 'rules'], ['5', 'runs'], ['2', 'proposals']] as const) {
+      await page.keyboard.press(key)
+      await expect.poll(() => param(page, 'view')).toBe(want)
+    }
+  })
+
+  test('Proposals: the run line, the cover strip and a card with Approve → draft; reading writes nothing', async ({ page }) => {
+    const seen = writes(page)
+    await view(page, 'view=proposals')
+    await expect(page.getByText(/^Run \d+ \w+ \d\d:\d\d/).first()).toBeVisible()
+    await expect(page.getByText('Cover at Amazon, every SKU in a rule')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Approve → draft/ }).first()).toBeVisible()
+    await expect(page.getByText(/Nothing goes to Amazon until a person presses Send there/).first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('SKUs: the list, and a row opens the SKU window (Esc closes it); reading writes nothing', async ({ page }) => {
+    const seen = writes(page)
+    await view(page, 'view=skus')
+    await expect(page.getByText(/^Cover at Amazon/)).toBeVisible()
+    await page.goto(`${HOME}?view=skus&sku=AIREON-VEST-YEL-L`)
+    const window = page.getByRole('dialog').first()
+    await expect(window).toBeVisible()
+    await expect(window.getByText(/^Why \d+ units/)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(window).toBeHidden()
+    await expect.poll(() => param(page, 'sku')).toBeNull()
+    expect(seen).toEqual([])
+  })
+
+  test('Rules: the level with Send by itself held, the defaults and safety; the rule window and FBA settings open; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await view(page, 'view=rules')
+    await expect(page.getByText('Automation level · this business')).toBeVisible()
+    const byItself = page.getByRole('button', { name: /Send by itself/ })
+    await expect(byItself).toHaveAttribute('aria-disabled', 'true')
+    await expect(byItself).toHaveAttribute('aria-description', /.+/)
+    await expect(page.getByText('Business defaults')).toBeVisible()
+    await page.goto(`${HOME}?view=rules&rule=new`)
+    await expect(page.getByRole('dialog').first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => param(page, 'rule')).toBeNull()
+    await page.goto(`${HOME}?view=rules&rule=settings`)
+    await expect(page.getByRole('dialog').first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('Run log: the 30 days and a run opens its lines; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await view(page, 'view=runs')
+    await expect(page.getByText('Last 30 days')).toBeVisible()
+    await expect(page.getByText(/Runs · kept 90 days/)).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test.describe('phone', () => {
+    test.use({ viewport: PHONE })
+    test('every view fits 390 with no sideways scroll', async ({ page }) => {
+      for (const v of ['proposals', 'skus', 'rules', 'runs']) {
+        await view(page, `view=${v}`)
+        await page.waitForTimeout(500)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), v).toBeLessThanOrEqual(0)
+      }
+    })
+  })
+})

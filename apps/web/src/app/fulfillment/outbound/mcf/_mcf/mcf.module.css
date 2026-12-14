@@ -1,0 +1,133 @@
+/*
+ * Outbound › MCF orders — layout only (the parts are the design system's). Boards O27McfOrders / O27McfOrdersPhone: above
+ * the card the notice and the tabs at the band's 16 px inner edge, 10 px apart; the card 16 px in from the sides and the
+ * bottom.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+/* The desktop grid's slot (Owner D15/D16): edge to edge and nothing under it, so the docked card (`GridCard dock`) is the
+   viewport below the pinned band. The phone's cards keep `.card`'s 16 px inset. */
+.sheet {
+  min-width: 0;
+}
+
+/* The order's tags after its number. */
+.tags {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  white-space: nowrap;
+}
+
+/* An Amazon answer can be long: it breaks instead of running out of its notice. */
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+.reason {
+  margin-top: var(--nds-space-12);
+}
+
+/* ── Phone cards (board O27McfOrdersPhone): Sync and Cancel share the row, 44 px tall for a thumb ── */
+.phoneActions {
+  display: flex;
+  gap: var(--nds-space-8);
+  margin-top: 6px;
+}
+
+.phoneActions > * {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
+
+/* Phone card: the MCF / Prime tags stay on the channel line (OrderTags is a flex block of its own). */
+.inlineTags {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+/* ── Visual pass (boards O27 / O27Phone) ── */
+/* The status cell: the DS compact step line, vertically centred in the row. */
+.steps {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+/* The tracking dot after the Amazon ref: an empty ring until Amazon gives a number, then filled with the number. */
+.track {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+  vertical-align: middle;
+}
+.trackDot {
+  flex: none;
+  width: var(--nds-space-8);
+  height: var(--nds-space-8);
+  border: 1px solid var(--nds-text-3);
+  border-radius: var(--nds-radius-full);
+}
+.track[data-on] .trackDot {
+  border-color: var(--nds-success);
+  background: var(--nds-success);
+}
+.trackText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Audit V: the tracking under the Amazon ref ends in "…" at the column's edge (its whole words in the title); the DS
+   sub line sets its children `flex: none`, so the dot's line was cut bare mid-number. */
+.track {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* The phone's search field fills its line in the card list's bar (R-V10, as Shipments). */
+.phoneSearch {
+  width: 100%;
+}
+
+/* R-V5: a card's order link ("#4460", 39 px) is a 44 px target both ways — the DS gives it a 44 px tall box on a phone
+   (touch); this makes the box at least 44 px wide too. Desktop draws no box. */
+.cardList:global(.touch) :global(.nds-cardlist-link)::before {
+  min-width: 44px;
+}

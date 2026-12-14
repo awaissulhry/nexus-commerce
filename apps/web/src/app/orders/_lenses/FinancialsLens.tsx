@@ -16,8 +16,11 @@
 import Link from '@/lib/workspaces/Link'
 import { Card } from '@/components/ui/Card'
 import { useTranslations } from '@/lib/i18n/use-translations'
-import { formatOrderTotal } from '../_lib/money'
+import { moneyWords } from '../../fulfillment/outbound/_lib/money'
+import { awaitingPayment, orderTotalString } from '../_lib/money'
 import { channelTone } from '../_lib/tone'
+import { itemsWords } from '../_lib/ordersListOutbound'
+import s from '../orders.module.css'
 
 type FinancialsOrder = {
   id: string
@@ -51,8 +54,8 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
             <div className="text-xs uppercase tracking-wider text-slate-500 font-semibold">
               {t('orders.financials.pageTotal')}
             </div>
-            <div className="text-[24px] font-semibold tabular-nums text-slate-900">
-              €{totals.gross.toFixed(2)}
+            <div className={`text-[24px] font-semibold tabular-nums ${s.strong}`}>
+              {moneyWords(totals.gross)}
             </div>
           </div>
           <div className="text-base text-slate-500">
@@ -63,18 +66,18 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
       <Card noPadding>
         <div className="overflow-x-auto">
           <table className="w-full text-md">
-            <thead className="bg-slate-50 border-b border-default">
+            <thead className={`${s.oldHead} border-b border-default`}>
               <tr>
-                <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+                <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                   {t('orders.table.header.order')}
                 </th>
-                <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+                <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                   {t('orders.table.header.channel')}
                 </th>
-                <th className="px-3 py-2 text-right text-sm font-semibold uppercase text-slate-700">
+                <th className="px-3 py-2 text-right text-sm font-semibold uppercase">
                   {t('orders.table.header.gross')}
                 </th>
-                <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+                <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                   {t('orders.table.header.txCount')}
                 </th>
               </tr>
@@ -83,7 +86,7 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
               {orders.map((o) => (
                 <tr
                   key={o.id}
-                  className="border-b border-subtle hover:bg-slate-50"
+                  className={`${s.oldRow} border-b border-subtle`}
                 >
                   <td className="px-3 py-2">
                     <Link
@@ -103,28 +106,20 @@ export function FinancialsLens({ orders }: { orders: FinancialsOrder[] }) {
                     </span>
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    {(() => {
-                      const d = formatOrderTotal({
-                        totalPrice: o.totalPrice,
-                        currencyCode: o.currencyCode,
-                        status: o.status,
-                      })
-                      if (d.kind === 'pending') {
-                        return (
-                          <span className="text-xs font-medium text-amber-700">
-                            Awaiting payment
-                          </span>
-                        )
-                      }
-                      return `${d.symbol}${d.amount}${d.trailingCode ? ` ${d.trailingCode}` : ''}`
-                    })()}
+                    {awaitingPayment(o) ? (
+                      <span className="text-xs font-medium text-amber-700">
+                        Awaiting payment
+                      </span>
+                    ) : (
+                      orderTotalString(o)
+                    )}
                   </td>
                   <td className="px-3 py-2 text-base text-slate-700">
                     <Link
                       href={`/orders/${o.id}#financials`}
                       className="text-blue-600 hover:underline"
                     >
-                      {o.itemCount} items
+                      {itemsWords(o.itemCount)}
                     </Link>
                   </td>
                 </tr>

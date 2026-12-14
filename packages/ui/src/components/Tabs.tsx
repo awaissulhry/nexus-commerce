@@ -15,6 +15,11 @@ export interface TabItem {
   count?: number | null
   /** SG.1 — optional small promo/context badge between label and count (H10's "New" pill). */
   badge?: string
+  /**
+   * A flag AFTER the count (Outbound order window, 2026-12-14): the tab holds a blocker ("⚠ On hold", "⚠ 1 HS code
+   * missing"). The host passes a Tag; its words must also be in the tab's name for a screen reader (they are, as text).
+   */
+  flag?: ReactNode
   /** SG.1 — optional leading icon (H10 marks its A.I. tab). Sized by the caller (≤16px). */
   icon?: ReactNode
   /** 9.3 — a tab that cannot be entered yet. Carries `disabled` + `aria-disabled` so the
@@ -108,6 +113,8 @@ export interface TabsProps {
    * strip follows a KEYBOARD focus (`:focus-visible`) only, and a pressed tab is brought into view after its click.
    */
   overflow?: 'scroll'
+  /** Touch size (a phone, a floor screen): each tab a 44 px tall target. */
+  touch?: boolean
   /**
    * Shared id base for the `tab`/`tabpanel` pairing. Pass the same value to `tabPanelProps()` on
    * the element that renders the active tab's content.
@@ -128,7 +135,7 @@ function revealInStrip(list: HTMLElement, tab: HTMLElement) {
 }
 
 /** Underline tab bar (active = primary text + primary indicator). Controlled. */
-export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, size = 'md', dense = false, idBase, overflow }: TabsProps) {
+export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, size = 'md', dense = false, idBase, overflow, touch }: TabsProps) {
   const listRef = useRef<HTMLElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const links = tabs.some((t) => t.href)
@@ -136,6 +143,9 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
   const base = idBase ?? autoBase
   // The tab ids in order, as one value: a tab added before the active one (a market chosen by itself) pushes it along.
   const tabKey = tabs.map((t) => t.id).join('\u0000')
+  // The bar's one Tab stop: the active tab; when no tab is active (the page shows a view outside the bar, Shipments'
+  // Trash behind its toolbar chip), the first enabled tab, so the bar can still be reached by the keyboard.
+  const stop = tabs.some((t) => t.id === active && !t.disabled) ? active : tabs.find((t) => !t.disabled)?.id
   // Every strip, not only `overflow="scroll"`: a host may scroll it too (`.nds-workspace-subheader-tabs`, a page's own
   // `overflow-x: auto`). Only a strip that really scrolls is marked.
   useHorizontalOverflow(listRef)
@@ -149,9 +159,11 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
     }
     reveal()
     // A label that grows after the tab was shown (a market's words arrive once it is checked) pushes the active tab
-    // out again: follow every tab's size while these tabs are shown.
+    // out again: follow every tab's size while these tabs are shown. The strip's own width too: on a phone the header
+    // settles after the first paint, and the last tab ("Run log") was left cut under the end arrow (fix batch V).
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(reveal)
+    observer.observe(list)
     list.querySelectorAll<HTMLElement>('[data-tab-id]').forEach((tab) => observer.observe(tab))
     return () => observer.disconnect()
   }, [active, overflow, tabKey])
@@ -226,7 +238,7 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
     [tabs, active, onChange, links],
   )
 
-  const barClass = ['nds-tabs', size === 'md' ? '' : size, dense && size === 'lg' ? 'dense' : '', overflow === 'scroll' ? 'scrollable' : '', className ?? ''].filter(Boolean).join(' ')
+  const barClass = ['nds-tabs', size === 'md' ? '' : size, dense && size === 'lg' ? 'dense' : '', overflow === 'scroll' ? 'scrollable' : '', touch ? 'touch' : '', className ?? ''].filter(Boolean).join(' ')
   /** The arrows and the frame that holds them, for a strip that scrolls; any other strip renders exactly as before. */
   const framed = (bar: ReactNode) => overflow !== 'scroll' ? bar : (
     <div className="nds-tabs-scroller" ref={frameRef}>
@@ -245,6 +257,7 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
       {t.label}
       {t.badge ? <span className="nds-tab-badge">{t.badge}</span> : null}
       {t.count != null ? <span className="nds-tab-count">{t.count}</span> : null}
+      {t.flag != null ? <span className="nds-tab-flag">{t.flag}</span> : null}
     </>
   )
 
@@ -289,7 +302,7 @@ export function Tabs({ ariaLabel, tabs, active, onChange, linkAs, className, siz
           aria-controls={idBase ? tabIds(base, t.id).panel : undefined}
           aria-selected={t.id === active}
           // Roving tabindex: one stop for the bar, arrows move inside it.
-          tabIndex={t.id === active && !t.disabled ? 0 : -1}
+          tabIndex={t.id === stop ? 0 : -1}
           className={['nds-tab', t.id === active ? 'on' : ''].filter(Boolean).join(' ')}
           disabled={t.disabled}
           aria-disabled={t.disabled || undefined}

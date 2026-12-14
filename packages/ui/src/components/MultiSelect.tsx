@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { phoneTouchClass, usePhoneTouch } from '../lib/phoneTouch'
 import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { Tooltip } from '../primitives/Tooltip'
@@ -62,6 +63,7 @@ export function MultiSelect({ options, value, onChange, placeholder, className,
   ariaLabel, searchable, searchPlaceholder, size = 'md', width, minSelected = 0, formatLabel, id, labelledBy, heldReason, labels }: MultiSelectProps) {
   const words = mergeLabels(MULTI_SELECT_LABELS, labels)
   const [open, setOpen] = useState(false)
+  const phoneTouch = usePhoneTouch()
   const valueId = useId()
   const held = !!heldReason
   const ref = useRef<HTMLDivElement>(null)
@@ -117,7 +119,7 @@ export function MultiSelect({ options, value, onChange, placeholder, className,
       })()}
       {open && (
         createPortal(
-          <div ref={popRef} style={popStyle} className="nds-ms-pop"
+          <div ref={popRef} style={popStyle} className={['nds-ms-pop', phoneTouchClass(phoneTouch)].filter(Boolean).join(' ')}
             data-nds-light={opensDark(triggerRef.current) ? undefined : ''} role="listbox" aria-multiselectable="true" onKeyDown={onPopKeyDown}>
             <OptionList
               options={options}

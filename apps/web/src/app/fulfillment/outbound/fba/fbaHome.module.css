@@ -1,0 +1,55 @@
+/* Outbound › FBA home (visual pass; boards O25FbaShipments, O25FbaShipmentsPhone). DS tokens only. */
+
+.page { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16); }
+.viewsRow { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; min-width: 0; }
+.viewsRow > :first-child { flex: 1; min-width: 0; }
+.ages { white-space: nowrap; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+
+.board { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.search { display: block; width: min(100%, 340px); }
+.search > * { width: 100%; }
+.muted { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+
+.lanes { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.lanes[data-one] { grid-template-columns: minmax(0, 1fr); }
+.lanes[data-one] .laneCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 8px; align-items: start; }
+.lane { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lane[data-you] { padding: 8px; margin: -8px; border-radius: var(--nds-radius-2xl); background: var(--nds-surface-sunken); }
+.laneCards { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.laneHead { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 2px; margin: 0; font-size: var(--nds-font-size-xs); font-weight: 700; color: var(--nds-text-2); letter-spacing: .04em; text-transform: uppercase; }
+.laneHeadRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.laneEmpty { margin: 0; padding: 12px 14px; border: 1px dashed var(--nds-border-subtle); border-radius: var(--nds-radius-xl); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.showAll { align-self: center; }
+
+.card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.card:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.cardTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.lead { font-size: var(--nds-font-size-sm); font-weight: 700; color: var(--nds-text); }
+.titleBlock { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.title { margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: 700; color: var(--nds-text); text-align: left; }
+.titleBlock .title { justify-content: flex-start; padding: 0; min-height: 0; font-size: var(--nds-font-size-sm-plus); line-height: 1.35; color: var(--nds-text); font-weight: 700; text-align: left; }
+.titleBlock .title:hover { text-decoration: underline; }
+.sub { margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.strong { font-weight: 700; color: var(--nds-text); }
+.flag { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-warning-text); }
+.flag[data-tone='bad'] { color: var(--nds-danger-text); }
+.flag svg { flex: none; margin-top: 2px; }
+.lineIcon { display: inline-block; flex: none; margin-right: 4px; vertical-align: -2px; }
+.line { margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.line[data-tone='warn'] { color: var(--nds-warning-text); }
+.line[data-tone='bad'] { color: var(--nds-danger-text); }
+.outcome { margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
+.reconcile { display: flex; justify-content: center; }
+
+.foot { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+
+/* Phone (≤ 760 px): one lane at a time; full-width 44 px actions. */
+.phone .actions > * { flex: 1; min-height: 44px; justify-content: center; }
+.phone .search { width: 100%; }
+.autoPill { display: inline-flex; align-items: center; gap: 6px; }
+/* R-V5: every control on a phone is a 44 × 44 px target (icon buttons: New draft +, More ⋯, Search; the card's name). */
+.touchIcon { min-width: 44px; min-height: 44px; justify-content: center; }
+.phone .titleBlock .title { min-height: 44px; }

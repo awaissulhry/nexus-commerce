@@ -1,0 +1,102 @@
+/* Outbound v2 order popup (boards O07–O10): the board's layout glue (OUT-B `.om-*`) on DS tokens. */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.skelCard { display: flex; flex-direction: column; gap: 10px; }
+.grid.afterLine { margin-top: 16px; }
+.flash { margin-bottom: 16px; }
+.note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+
+/* The popup title (the order number). On a phone the DS header truncates `.t` on one line ("13-11902…"); the board wraps
+   the number whole ("402-/8812345-/1102231"). This block inside `.t` wraps at the hyphens, and anywhere if it must —
+   `.t` keeps its overflow: hidden but grows with its content, so nothing is cut. */
+.title { display: block; white-space: normal; overflow-wrap: anywhere; }
+
+/* A timeline step's time beside its label ("Ordered  Mon 7 Dec 21:14"), as the boards' `.nds-timeline-detail` in the head. */
+.stepWhen {
+  margin-inline-start: var(--nds-space-6);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-normal);
+  color: var(--nds-text);
+}
+
+/* Overview's KeyValue links (Stock, Orders, Returns): the board's `nds-btn link xs` with `padding-inline: 0`, flush with
+   the text above. Doubled class: wins over `.nds-btn.link` / `.nds-btn.xs` whatever the sheet order. */
+.kvLink.kvLink { padding-inline: 0; }
+
+
+/* Parcels tab (O08): one card per parcel; facts left, the rates right while they are open. */
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.grow { flex: 1; min-width: 0; }
+.mono { font-family: var(--nds-font-mono); }
+.right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pbody.two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.lines { margin-top: 12px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
+.line { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--nds-border-subtle); }
+.line:last-child { border-bottom: 0; }
+.actions { margin-top: 14px; }
+.tagRow { margin-top: 6px; }
+.block { display: block; }
+.noteGap { margin-top: 8px; }
+.rates { display: flex; flex-direction: column; gap: 8px; }
+.rate { align-items: center; }
+.checks { display: flex; flex-direction: column; gap: 8px; }
+.trackForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; }
+
+/* Customs tab (O09Customs): the board's role=table rows (`.om-cu`) on the grid tokens. On a phone each line stacks (below). */
+.scroll { overflow-x: auto; min-width: 0; }
+.cuTable { min-width: 640px; }
+.cu {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) 56px 108px 140px 84px; /* board O09Customs `.om-cu`: Product · Qty · Value · HS code · Origin */
+  gap: 16px;
+  align-items: center;
+  min-height: 49px;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--nds-grid-row-rule);
+  font-size: var(--nds-grid-cell-size);
+}
+.cuHead {
+  min-height: 40px;
+  background: var(--nds-grid-header-bg);
+  color: var(--nds-grid-header-fg);
+  font-size: var(--nds-grid-header-size);
+  font-weight: var(--nds-grid-header-weight);
+}
+
+/* Activity tab (O09Activity): the notes list. */
+.notes { display: flex; flex-direction: column; gap: 12px; }
+.noteBody { margin: 2px 0 0; }
+
+@media (max-width: 719px) {
+  .grid, .pbody.two { grid-template-columns: minmax(0, 1fr); }
+
+  /* Customs on a phone (audit queue-order r2): no sideways scroll. Each line stacks as the parcels phone board does — the
+     product across the top, then Qty · Unit value · Total value · HS code · Origin as label over value, two a row. */
+  .cuTable { min-width: 0; }
+  .cuHead { display: none; }
+  .cu { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 10px 16px; }
+  .cu > :first-child { grid-column: 1 / -1; }
+  .cu > [data-label] { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+  .cu > [data-label]::before {
+    content: attr(data-label);
+    color: var(--nds-text-2);
+    font-size: var(--nds-font-size-xs);
+  }
+  .cuTotal { grid-template-columns: minmax(0, 1fr) auto; }
+  .cuTotal > :first-child { grid-column: auto; }
+  .cuTotal > :empty { display: none; }
+}
+
+/* Layout B (visual pass §9): a tab's ⚠ flag (icon + words, never colour alone). */
+.flag { display: inline-flex; align-items: center; gap: 4px; }
+.timeBar { margin-top: 16px; }
+.blockLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; font-size: var(--nds-font-size-sm-plus); }
+.cuWeight { margin: 0; padding: 12px 16px; }
+.day { margin: 0 0 8px; font-size: var(--nds-font-size-xs-plus); font-weight: 700; color: var(--nds-text-2); }
+section + section > .day { margin-top: 16px; }

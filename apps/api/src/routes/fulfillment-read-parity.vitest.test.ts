@@ -141,4 +141,32 @@ describe('07 O5 — fulfilment reads: the routes answer exactly as before the mo
     expect(await get('/fulfillment/shipments/test-shipment-none/rates')).toMatchSnapshot()
     expect(await get('/fulfillment/shipments/test-shipment-orphan/rates')).toMatchSnapshot()
   })
+
+  it('Outbound v2 — bulk rates: the chosen service, else the cheapest, else the error; one carrier read per weight and country', async () => {
+    const db = database.client as any
+    await inside(() => db.shipment.create({ data: {
+      id: 'test-shipment-2', orderId: 'q-today', warehouseId: 'test-wh-1', carrierCode: 'SENDCLOUD', status: 'PACKED', weightGrams: 2500,
+      items: { create: [{ id: 'test-shipment-item-2', sku: 'TEST-SKU-Q-TODAY', quantity: 1 }] },
+    } }))
+    const post = (payload: unknown) => app.inject({ method: 'POST', url: '/api/fulfillment/shipments/bulk-rates', payload: payload as object })
+    carrier.calls.length = 0
+    const answer = await post({ ids: ['test-shipment-1', 'test-shipment-2', 'test-shipment-none', 'test-shipment-orphan', 'test-shipment-1'] })
+    expect(answer.statusCode).toBe(200)
+    expect(answer.json()).toEqual({ results: [
+      { id: 'test-shipment-1', priceEur: 4.2, carrier: 'BRT', serviceName: 'Test Standard', serviceCode: '2001', source: 'SENDCLOUD', matched: 'SERVICE' },
+      { id: 'test-shipment-2', priceEur: 4.2, carrier: 'BRT', serviceName: 'Test Standard', serviceCode: '2001', source: 'SENDCLOUD', matched: 'CHEAPEST' },
+      { id: 'test-shipment-none', error: 'Shipment not found' },
+      { id: 'test-shipment-orphan', error: 'Shipment has no order' },
+    ] })
+    // Two parcels of 2.5 kg to IT: one carrier read.
+    expect(carrier.calls).toEqual([{ weightKg: 2.5, toCountry: 'IT' }])
+    await inside(() => db.shipment.update({ where: { id: 'test-shipment-2' }, data: { serviceCode: '2002' } }))
+    expect((await post({ ids: ['test-shipment-2'] })).json().results[0]).toMatchObject({ priceEur: 12.5, serviceName: 'Test Express', matched: 'SERVICE' })
+    for (const payload of [{}, { ids: [] }, { ids: 'test-shipment-1' }, { ids: Array.from({ length: 51 }, (_, i) => `s-${i}`) }]) {
+      const refused = await post(payload)
+      expect([refused.statusCode, refused.json().error]).toEqual([400, 'Send between 1 and 50 shipment ids.'])
+    }
+    expect(await inside(() => db.shipment.findUnique({ where: { id: 'test-shipment-2' }, select: { status: true, labelUrl: true } }))).toEqual({ status: 'PACKED', labelUrl: null })
+    await inside(() => db.shipment.delete({ where: { id: 'test-shipment-2' } }))
+  })
 })

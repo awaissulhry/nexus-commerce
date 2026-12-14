@@ -51,5 +51,14 @@ export function revealDelta(
   // ends that move reaches dropped (at the strip's own ends there is nothing to clear). Never past the ends.
   const first = clamp(solve(max > 0, max > 0))
   const after = box.scrollLeft + first
-  return clamp(solve(after > 1, max - after > 1))
+  const second = clamp(solve(after > 1, max - after > 1))
+  // Landing short of an end by less than the fade would keep that end's arrow over the tab just revealed (the last tab
+  // on a phone, fix batch V): go the rest of the way to the end.
+  const at = box.scrollLeft + second
+  // Only when the tab still clears the other edge's fade after that move.
+  const toEnd = max - box.scrollLeft
+  if (max - at > 1 && max - at < fade && second > 0 && tab.left - toEnd >= strip.left + fade) return toEnd
+  const toStart = -box.scrollLeft
+  if (at > 1 && at < fade && second < 0 && tab.right - toStart <= strip.right - fade) return toStart
+  return second
 }

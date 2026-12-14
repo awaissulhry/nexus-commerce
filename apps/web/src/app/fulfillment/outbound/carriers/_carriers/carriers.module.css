@@ -1,0 +1,324 @@
+/*
+ * Outbound › Carriers — layout only (the parts are the design system's). Board O31Carriers: two sections 20 px apart,
+ * a heading over each, three connection cards in a row (one under 900 px), the Sendcloud carriers as wrapping chips; the
+ * window's tabs a column of cards and lines 16 px apart; the New account and Add mapping forms two fields a row (one
+ * under 760 px).
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--nds-font-size-md, 15px);
+  font-weight: 700;
+}
+
+/* Board .kit-muted: small, muted, and bold like its heading. */
+.count {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+
+.top {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.ico {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text-2);
+}
+
+.icoOn {
+  background: var(--nds-success-soft, var(--nds-surface-sunken));
+  color: var(--nds-success-strong, var(--nds-text));
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  /* Board .cr-name: the body's 13 px, bold (a Card's own heading size does not apply here). */
+  font-size: var(--nds-font-size-base);
+  font-weight: 700;
+}
+
+
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.foot {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.p {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* ── The window ── */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.rowTop {
+  margin-top: 14px;
+}
+
+.end {
+  justify-content: flex-end;
+}
+
+.grow {
+  flex: 1;
+}
+
+.rowTop12 {
+  margin-top: 12px;
+}
+
+.g2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.span2 {
+  grid-column: 1 / -1;
+}
+
+/* The account's name and its "Main" tag on one line. */
+.cellName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.g3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.pref {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.pref:last-child {
+  border-bottom: 0;
+}
+
+.problem {
+  margin-top: 10px;
+  color: var(--nds-danger-strong, var(--nds-text));
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+/* The new webhook secret, on its own line to select and copy. */
+.secret {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.grid {
+  min-width: 0;
+}
+
+.cellSelect {
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .g2,
+  .g3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Pickups and Metrics ── */
+
+/* The weekly pickup's seven days, in a row that wraps on a phone. */
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+/* The Last column's line when it is an error (on the DS's `.nds-cell-sub`). */
+.cellSubDanger {
+  color: var(--nds-danger-strong, var(--nds-text));
+}
+
+.between {
+  justify-content: space-between;
+}
+
+/* A segmented control in a column (the card's How often): as wide as its words, not the card's width. */
+.fit {
+  display: flex;
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+/* Visual pass (board O31): the status dot by the carrier's name, the mode Pill and last label under it. */
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.dot {
+  flex: none;
+  width: var(--nds-space-6);
+  height: var(--nds-space-6);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-text-3);
+}
+.dot[data-tone='success'] {
+  background: var(--nds-success);
+}
+.dot[data-tone='danger'] {
+  background: var(--nds-danger);
+}
+
+/* The on-time bar: "On time · 30 days" and the percentage, the bar, then "231 of 248 shipments · 17 late". */
+.onTime {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+}
+.onTimeHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--nds-font-size-sm);
+}
+
+/* "Through Sendcloud": one chip per carrier with its glyphs; the legend under them. */
+.via {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.viaChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-4) var(--nds-space-12);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.viaChip svg {
+  color: var(--nds-text-2);
+}
+.viaChip[data-muted] {
+  color: var(--nds-text-2);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-16);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* Accounts (board O31d): the warehouse code in mono, an arrow to its account. */
+.mono {
+  font-family: var(--nds-font-mono);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.arrow {
+  display: inline-flex;
+  align-items: center;
+  color: var(--nds-text-2);
+}

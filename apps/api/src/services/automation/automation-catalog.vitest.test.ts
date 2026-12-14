@@ -1,5 +1,5 @@
 /**
- * R5 (MCP full control, part 06) — the automation catalog: all 39 automations (and A19, auto-undo), each at the level its own source says,
+ * R5 (MCP full control, part 06) — the automation catalog: all 39 automations (and A19, auto-undo, and N18, the FBA send automation), each at the level its own source says,
  * held under what the server's env allows; an automation the env switches off reads OFF and names the flag.
  *
  * On a real PostgreSQL (PGlite, production schema), in one business. Env flags are set per test and restored.
@@ -24,7 +24,7 @@ const ENV_KEYS = [
   'NEXUS_ENABLE_AMAZON_ADS_CRON', 'NEXUS_ADS_AUTOMATION_KILL', 'NEXUS_AMAZON_ADS_MODE', 'NEXUS_BUDGET_ENFORCE_APPLY', 'NEXUS_ENABLE_RANK_DEFEND',
   'NEXUS_ENABLE_EBAY_ADS_SYNC', 'NEXUS_MARKETING_WRITES_EBAY', 'NEXUS_ENABLE_REPRICING_EVALUATOR', 'NEXUS_REPRICER_LIVE', 'NEXUS_ENABLE_REVIEW_INGEST',
   'NEXUS_ENABLE_OUTBOUND_EMAILS', 'NEXUS_ENABLE_FLEET_SWEEP_CRON', 'NEXUS_AI_KILL_SWITCH', 'NEXUS_ENABLE_AUTOMATION_RULE_CRON', 'NODE_ENV',
-  'NEXUS_STOCK_PUSH_HEAL', 'NEXUS_ENABLE_SYNC_DRIFT_DETECTION_CRON',
+  'NEXUS_STOCK_PUSH_HEAL', 'NEXUS_ENABLE_SYNC_DRIFT_DETECTION_CRON', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON',
 ]
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]))
 function env(values: Record<string, string | undefined>) {
@@ -66,10 +66,10 @@ afterAll(async () => {
 }, 30_000)
 
 describe('R5 — the automation catalog', () => {
-  it('lists all 40 automations of the inventory (the 39 and A19, auto-undo), in order, each with a key, a view permission and a preview statement', async () => {
+  it('lists all 41 automations of the inventory (the 39, A19 auto-undo and N18 the FBA send automation), in order, each with a key, a view permission and a preview statement', async () => {
     const entries = await inside(() => getAutomationCatalog())
     expect(entries.map((e) => e.id)).toEqual([...AUTOMATION_IDS])
-    expect(new Set(entries.map((e) => e.key)).size).toBe(40)
+    expect(new Set(entries.map((e) => e.key)).size).toBe(41)
     for (const e of entries) {
       expect(e.name && e.what && e.previewNote, e.id).toBeTruthy()
       expect(isValidPermission(automationAdapter(e.id)!.view), e.id).toBe(true)
@@ -88,6 +88,31 @@ describe('R5 — the automation catalog', () => {
     // What the business set is still shown beside it: an AUTO rule, held by a dial never set (SUGGEST: it proposes).
     expect(all.A1.business).toEqual({ level: 'PROPOSE', reason: 'The account ads dial is SUGGEST (never set) — it proposes, nothing acts.' })
     expect(all.A1.sample?.[0]).toEqual({ id: ids.adsAuto, name: 'TEST auto rule', level: 'AUTO' })
+  })
+
+  it('N18 — the FBA send automation: env off reads OFF and names the flag; born OFF until the business switch is turned up; never above PROPOSE', async () => {
+    const db = database.client
+    await inside(() => db.fbaAutomationRule.create({ data: { name: 'TEST FBA rule IT', level: 'PROPOSE', market: 'IT', fromLocationIds: ['loc-test'], trigger: { reorderPoint: true, unitsAtOrBelow: null, coverAtOrBelowDays: null }, createdBy: 'user:test' } }))
+    env({ NEXUS_ENABLE_FBA_AUTOMATION_CRON: undefined })
+    let n18 = (await catalog()).N18
+    expect(n18).toMatchObject({ key: 'fba-send', level: 'OFF', writesTo: ['nexus'] })
+    expect(JSON.stringify(n18)).toContain('NEXUS_ENABLE_FBA_AUTOMATION_CRON')
+
+    env({ NEXUS_ENABLE_FBA_AUTOMATION_CRON: '1' })
+    // No AutomationSwitch row: born OFF, whatever the rule says.
+    expect((await catalog()).N18.level).toBe('OFF')
+    const { setEngineSwitch, ENGINES } = await import('./engine-switch.service.js')
+    expect(ENGINES['fba-send'].levels).toEqual(['OFF', 'OBSERVE', 'PROPOSE'])
+    await inside(() => setEngineSwitch('fba-send', 'PROPOSE', 'user:test'))
+    n18 = (await catalog()).N18
+    expect(n18.level).toBe('PROPOSE')
+    const detail = await inside(() => getAutomationDetail(automationAdapter('N18')!))
+    expect(detail.rows).toEqual([expect.objectContaining({ name: 'TEST FBA rule IT', level: 'PROPOSE', market: 'IT' })])
+    await inside(() => setEngineSwitch('fba-send', 'OBSERVE', 'user:test'))
+    expect((await catalog()).N18.level).toBe('OBSERVE')
+    // Back to OFF = no row again.
+    await inside(() => setEngineSwitch('fba-send', 'OFF', 'user:test'))
+    expect(await inside(() => db.automationSwitch.count({ where: { key: 'fba-send' } }))).toBe(0)
   })
 
   it('N17 lists the stock push heal beside the drift job, at the level its switch gives; it sends to channels', async () => {
@@ -226,7 +251,7 @@ describe('R5 — the automation catalog', () => {
     ])
     expect(await counts()).toEqual([0, 0, 0, 0])
     const entries = await withWorkspace(other, () => getAutomationCatalog())
-    expect(entries).toHaveLength(40)
+    expect(entries).toHaveLength(41)
     // Nothing of the first business shows here.
     expect(JSON.stringify(entries)).not.toContain('TEST ')
     expect(await counts()).toEqual([0, 0, 0, 0])

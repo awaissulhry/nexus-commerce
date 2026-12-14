@@ -15,7 +15,14 @@ export { GridSelectionActions, SelectionLabel, SelectionNote, GridSearchSlot } f
 // icon-only when the two cheaper folds have already run and the bar is still over).
 export { GridToolbarFold, useToolbarOverflow, useToolbarOverflowTier, useToolbarStatusCompaction, nextToolbarOverflowWidth, type GridToolbarFoldProps } from './GridToolbarFold'
 // PES.2 — extracted from /products/next so every rebuilt surface shares one views menu.
-export { GridViewsMenu, type GridViewsMenuProps } from './GridViewsMenu'
+export { GridViewsMenu, heldViewVerbs, type GridViewsMenuProps } from './GridViewsMenu'
 // DS.1 — the sheet's honest message in the footer strip (v2 §6.2 r6 / §6.3, ruling #230).
 // Two kinds, kind owns the glyph and tone, and no dismiss prop exists by design.
 export { GridSheetNote, type GridSheetNoteProps, type GridSheetNoteKind } from './GridSheetNote'
+// Outbound v2 (2026-12-10) — "Select all N matching" in the toolbar count, the ONE key hint of a grid page (R-7).
+export { SelectAllMatching, type SelectAllMatchingProps } from './SelectAllMatching'
+export { selectionWords, offerAll, selectAllWords, chunkIds, BULK_IDS_PER_CALL, SELECT_ALL_MATCHING_LABELS, type SelectAllState, type SelectionNoun, type SelectAllMatchingLabels } from './selectAllWords'
+// Outbound v2 round 2 (L2) — the ONE footer of a docked sheet page: count · pages (more than one) · `?`.
+export { GridSheetFooter, type GridSheetFooterProps, type GridSheetFooterPager } from './GridSheetFooter'
+export { GridKeyHint, GRID_KEY_HINT_LABELS, type GridKeyHintProps, type GridKeyHintLabels } from './GridKeyHint'
+export { keyHintWords, keyHintShown, type KeyHint } from './keyHintWords'

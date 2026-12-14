@@ -210,7 +210,7 @@
   text-decoration: underline;
 }
 .nds-gate-trigger:focus-visible {
-  outline: var(--nds-density-focus-w) solid var(--nds-focus-ring);
+  outline: var(--nds-density-focus-w) solid var(--nds-primary);
   outline-offset: var(--nds-density-focus-offset);
 }
 .nds-gate-panel .nds-gate[data-form='full'] {

@@ -1,0 +1,393 @@
+/**
+ * FBA automation (visual pass B5b) — the daily run of a rule.
+ *
+ *   levels   OBSERVE stores every SKU's snapshot and an OBSERVED card (no PENDING); PROPOSE leaves a PENDING card; OFF
+ *            (rule or business) runs nothing; the kill switch stops the cron and Run now.
+ *   bands    a due SKU (CRITICAL / HIGH / REORDER) is proposed, an OK one is logged "Not due", every SKU has a snapshot
+ *            with its inputs, result and steps.
+ *   skips    stale FBA stock read / missing sales / Amazon account not ok → the whole run SKIPPED with the reason; a SKU
+ *            with an inbound stuck too long, or Amazon's inbound stale, is skipped alone; a narrower OFF rule keeps its SKU.
+ *   caps     per SKU (rule ∧ business) cuts and says why; the business's daily cap cuts the worst band last; a card under
+ *            the smallest card waits; the second From takes only what the first left short.
+ *   dedupe   a second scheduled run the same Rome day makes no second run; the tick runs each rule once after 06:30 Rome.
+ *   edits    a rerun expires the open card and carries the lines a person edited or skipped, unchanged.
+ *   dry run  the Test answers the same and writes nothing.
+ *
+ * Real SQL (PGlite with the production schema and row-level security). The maths reader is a fake built on the ONE
+ * calculator (`fbaSendQty`); nothing calls Amazon.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  FBA_SEND_DEFAULTS, fbaSendQty, fbaSendSettingsOf, type FbaSendQtyInput,
+} from '@nexus/shared/fba-send-qty'
+import { formulaDatabase } from '../../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import type { FbaSendQtyAnswer, FbaSendQtyQuery, FbaSendQtyRow } from '../replenishment/fba-send-qty.service.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../../db.js', async () => {
+  const { contextualDatabase } = await import('../../lib/database-context.js')
+  let wrapped: object | null = null
+  return { default: new Proxy({}, { get: (_target, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property) }) }
+})
+vi.mock('../../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() },
+    getQueueStats: vi.fn(async () => ({})), initializeQueue: vi.fn(async () => true), closeQueue: vi.fn(async () => {}),
+    getRedisRuntimeStatus: () => ({ configured: false, status: 'disabled' }),
+    resolveRedisTarget: vi.fn(), resetEnqueueCircuitForTests: vi.fn(),
+    redis: { connection: null },
+  }
+})
+
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+const db = () => database.client
+const ids = { main: '', spare: '', a: '', b: '', c: '', d: '', e: '' }
+const person = { actor: 'owner@example.test', userId: 'u-owner' }
+type Run = typeof import('./run.service.js')
+type Proposals = typeof import('./proposals.service.js')
+let run: Run
+let proposals: Proposals
+let rules: typeof import('./rules.service.js')
+
+/* ── the fake reader: per From, per product, the inputs; the result is the ONE calculator's ─────────────────────────── */
+
+type Fixture = Partial<Omit<FbaSendQtyInput, 'settings'>>
+const fixture: Record<string, Record<string, Fixture>> = {}
+const BASE: Omit<FbaSendQtyInput, 'settings'> = {
+  fbaAvailable: 0, amazonInTransit: 0, amazonInTransitStale: false, markedShipped: 0, inOpenPlans: 0, inDrafts: 0, speed: 0,
+  ownChannelsPerDay: 0, fromAvailable: 0, inOpenDraftsFromHere: 0, freeSealed: [], soldFbaAndFbm: false,
+}
+const skuOf: Record<string, string> = {}
+const computed: FbaSendQtyQuery[] = []
+async function fakeCompute(q: FbaSendQtyQuery): Promise<FbaSendQtyAnswer> {
+  computed.push(q)
+  const settings = fbaSendSettingsOf({ ...FBA_SEND_DEFAULTS, ...(q.settings ?? {}) })
+  const fromId = q.from === 'TEST-MAIN' ? ids.main : ids.spare
+  const mine = fixture[q.from!] ?? {}
+  const productIds = q.productIds ? q.productIds.filter((id) => mine[id]) : Object.keys(mine)
+  const rows: FbaSendQtyRow[] = productIds.sort((x, y) => skuOf[x].localeCompare(skuOf[y])).map((productId) => {
+    const input = { ...BASE, ...mine[productId], settings }
+    const result = fbaSendQty(input)
+    return {
+      ...result, productId, sku: skuOf[productId], name: skuOf[productId], thumbnailUrl: null, amazonInTransit: input.amazonInTransit,
+      markedShipped: input.markedShipped, amazonSays: null, sendQty: result.ours?.units ?? null, fromAvailable: input.fromAvailable,
+      fromFreeSealed: [...input.freeSealed], inOpenDraftsFromHere: input.inOpenDraftsFromHere, ownChannelsPerDay: input.ownChannelsPerDay,
+    }
+  })
+  return {
+    from: { id: fromId, code: q.from! }, market: q.market ?? 'IT', pool: { locationId: 'pool', code: 'AMAZON-EU-FBA', markets: ['IT'] },
+    settings, settingsSource: 'BUSINESS', speedWindowDays: 30, generatedAt: new Date().toISOString(),
+    fbaSync: { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null },
+    truncated: false, rows,
+  }
+}
+
+const NOW = new Date('2026-12-14T06:00:00.000Z') // 07:00 Rome
+const state = { level: 'PROPOSE' as 'OFF' | 'OBSERVE' | 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000) as Date | null, syncFailed: false, sales: true, account: true }
+const deps = () => ({
+  compute: fakeCompute,
+  readFbaSync: async () => ({ lastRunAt: state.syncAt?.toISOString() ?? null, finishedAt: null, status: 'SUCCESS' as const, failed: state.syncFailed, errorCount: 0, fetched: 1, errorMessage: null }),
+  salesReady: async () => ({ ok: state.sales, salesDay: '2026-12-13', reason: state.sales ? null : 'Sales for 2026-12-13 are not in yet' }),
+  amazonAccount: async () => ({ ok: state.account, reason: state.account ? null : 'The Amazon account needs to be reconnected (needs_reauth)' }),
+  businessLevel: async () => state.level,
+})
+
+const caught = async (work: () => Promise<unknown>) => { try { await work(); return null } catch (error) { return error as { code: string; message: string } } }
+const rule = (data: Record<string, unknown>) => inside(() => db().fbaAutomationRule.create({
+  data: { name: `rule-${Math.random().toString(36).slice(2, 8)}`, level: 'PROPOSE', scope: 'BUSINESS', market: 'IT', fromLocationIds: [ids.main], trigger: { reorderPoint: true }, createdBy: 'test', ...data } as never,
+  select: { id: true },
+})).then((r) => r.id)
+const runOf = (ruleId: string, opts: Partial<Parameters<Run['runRule']>[1]> = {}) => inside(() => run.runRule(ruleId, { kind: 'MANUAL', now: NOW, ...opts }, deps()))
+const snapshotsOf = (runId: string) => inside(() => db().fbaAutomationSkuSnapshot.findMany({ where: { runId }, orderBy: [{ sku: 'asc' }, { createdAt: 'asc' }] }))
+const cardsOf = (ruleId: string) => inside(() => db().fbaAutomationProposal.findMany({ where: { ruleId }, orderBy: { createdAt: 'asc' } }))
+const linesOf = (card: { lines: unknown }) => card.lines as Array<{ productId: string; units: number; skipped: boolean; editedBy?: string; editReason?: string; proposedUnits: number }>
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await inside(async () => {
+    const d = db()
+    ids.main = (await d.stockLocation.create({ data: { type: 'WAREHOUSE', code: 'TEST-MAIN', name: 'Main' } })).id
+    ids.spare = (await d.stockLocation.create({ data: { type: 'WAREHOUSE', code: 'TEST-SPARE', name: 'Spare' } })).id
+    await d.brandSettings.create({ data: { companyName: 'Test' } })
+    await d.marketplace.create({ data: { channel: 'AMAZON', code: 'IT', name: 'Amazon Italy', currency: 'EUR', region: 'EU', language: 'it', languages: ['it'], marketplaceId: 'TEST-MKT-IT' } as never })
+    const product = async (key: keyof typeof ids, sku: string, brand: string) => {
+      ids[key] = (await d.product.create({ data: { sku, name: sku, basePrice: '10.00', brand } as never })).id
+      skuOf[ids[key]] = sku
+    }
+    await product('a', 'AUTO-A', 'GALE')
+    await product('b', 'AUTO-B', 'GALE')
+    await product('c', 'AUTO-C', 'GALE')
+    await product('d', 'AUTO-D', 'AIREON')
+    await product('e', 'AUTO-E', 'AIREON')
+  })
+  run = await import('./run.service.js')
+  proposals = await import('./proposals.service.js')
+  rules = await import('./rules.service.js')
+}, 180_000)
+
+afterAll(async () => { await database?.close() })
+
+beforeEach(async () => {
+  Object.assign(state, { level: 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000), syncFailed: false, sales: true, account: true })
+  computed.length = 0
+  for (const key of Object.keys(fixture)) delete fixture[key]
+  // Speed 2/d, L 9 SD 7 C 35 → target 102. A: 4 d cover (CRITICAL), B: 8 d (HIGH), C: 40 d (OK), D: 12 d (REORDER), E: no sales.
+  fixture['TEST-MAIN'] = {
+    [ids.a]: { speed: 2, fbaAvailable: 8, fromAvailable: 500 },
+    [ids.b]: { speed: 2, fbaAvailable: 16, fromAvailable: 500 },
+    [ids.c]: { speed: 2, fbaAvailable: 80, fromAvailable: 500 },
+    [ids.d]: { speed: 2, fbaAvailable: 24, fromAvailable: 500 },
+    [ids.e]: { speed: 0, fbaAvailable: 5, fromAvailable: 500 },
+  }
+  await inside(async () => {
+    const d = db()
+    await d.fbaAutomationSkuSnapshot.deleteMany({})
+    await d.fbaAutomationProposal.deleteMany({})
+    await d.fbaAutomationRun.deleteMany({})
+    await d.fbaAutomationRule.deleteMany({})
+    await d.fBAShipmentItem.deleteMany({})
+    await d.fBAShipment.deleteMany({})
+    await d.brandSettings.updateMany({ data: { fbaAutoKill: false, fbaAutoMaxUnitsPerRun: null, fbaAutoMaxUnitsPerSku: null, fbaAutoMinUnits: null, fbaAutoFeedLocationIds: [] } })
+  })
+})
+
+describe('levels and bands', () => {
+  it('PROPOSE: every SKU has a snapshot; due ones are on one PENDING card, the worst first; OK ones are logged "Not due"', async () => {
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    expect(outcome.status).toBe('DONE')
+    expect(outcome.level).toBe('PROPOSE')
+    const snaps = await snapshotsOf(outcome.runId!)
+    expect(snaps.map((s) => [s.sku, s.band, s.decision])).toEqual([
+      ['AUTO-A', 'CRITICAL', 'PROPOSE'], ['AUTO-B', 'HIGH', 'PROPOSE'], ['AUTO-C', 'OK', 'OK'], ['AUTO-D', 'REORDER', 'PROPOSE'], ['AUTO-E', null, 'OK'],
+    ])
+    const a = snaps.find((s) => s.sku === 'AUTO-A')!
+    expect(a.need).toBe(94) // 2 × 51 = 102 − 8
+    expect(a.ours).toBe(94)
+    expect((a.inputs as { speed: number; from: string }).speed).toBe(2)
+    expect((a.inputs as { from: string }).from).toBe('TEST-MAIN')
+    expect(a.steps.some((step) => step.startsWith('Need ='))).toBe(true)
+    expect(snaps.find((s) => s.sku === 'AUTO-C')!.reason).toMatch(/^Not due/)
+    const cards = await cardsOf(ruleId)
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toMatchObject({ status: 'PENDING', fromLocationId: ids.main, market: 'IT', skus: 3, units: 94 + 86 + 78 })
+    expect(linesOf(cards[0]).map((l) => l.productId)).toEqual([ids.a, ids.b, ids.d])
+    const run = await inside(() => db().fbaAutomationRun.findUniqueOrThrow({ where: { id: outcome.runId! } }))
+    expect(run).toMatchObject({ status: 'DONE', level: 'PROPOSE', kind: 'MANUAL' })
+    expect(run.counts).toMatchObject({ looked: 5, due: 3, proposed: 3, proposals: 1, units: 258 })
+    const events = await inside(() => db().eventOutbox.findMany({ where: { type: { in: ['fba.automation_run', 'fba.proposal_changed'] } } }))
+    expect(events.map((e) => e.type).sort()).toEqual(['fba.automation_run', 'fba.proposal_changed'])
+  })
+
+  it('OBSERVE (business level): snapshots and an OBSERVED card, never a PENDING one', async () => {
+    state.level = 'OBSERVE'
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    expect(outcome.level).toBe('OBSERVE')
+    expect((await snapshotsOf(outcome.runId!)).filter((s) => s.decision === 'OBSERVE')).toHaveLength(3)
+    const cards = await cardsOf(ruleId)
+    expect(cards.map((c) => c.status)).toEqual(['OBSERVED'])
+  })
+
+  it('Run now is watch only even when the rule and the business propose', async () => {
+    const ruleId = await rule({})
+    const answer = await inside(() => run.runNow(ruleId, person, deps(), NOW))
+    expect(answer.level).toBe('OBSERVE')
+    expect((await cardsOf(ruleId)).map((c) => c.status)).toEqual(['OBSERVED'])
+  })
+
+  it('OFF: a rule or business at OFF runs nothing (the cron returns, Run now refuses); the kill switch stops both', async () => {
+    const off = await rule({ level: 'OFF' })
+    expect((await runOf(off, { kind: 'SCHEDULED' })).status).toBe('OFF')
+    expect((await caught(() => runOf(off)))?.code).toBe('WRONG_STATE')
+    state.level = 'OFF'
+    const on = await rule({})
+    expect((await runOf(on, { kind: 'SCHEDULED' })).status).toBe('OFF')
+    state.level = 'PROPOSE'
+    await inside(() => db().brandSettings.updateMany({ data: { fbaAutoKill: true } }))
+    expect((await runOf(on, { kind: 'SCHEDULED' })).skipReason).toBe('Stopped by kill switch')
+    expect((await caught(() => runOf(on)))?.code).toBe('KILL_SWITCH')
+    expect(await inside(() => run.fbaAutomationTick(NOW, deps()))).toMatch(/^stopped by kill switch/)
+    expect(await inside(() => db().fbaAutomationRun.count())).toBe(0)
+  })
+})
+
+describe('whole-run skips', () => {
+  it.each([
+    ['the FBA stock read is older than 26 h', () => { state.syncAt = new Date(NOW.getTime() - 27 * 3_600_000) }, /FBA stock read is 27 h old \(limit 26 h\)/],
+    ['the FBA stock read never ran', () => { state.syncAt = null }, /never run/],
+    ['the FBA stock read failed', () => { state.syncFailed = true }, /failed/],
+    ['yesterday\'s sales are missing', () => { state.sales = false }, /not in yet/],
+    ['the Amazon account is not ok', () => { state.account = false }, /reconnected/],
+  ])('%s → SKIPPED with the reason, no snapshot, no card', async (_name, set, words) => {
+    set()
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    expect(outcome.status).toBe('SKIPPED')
+    expect(outcome.skipReason).toMatch(words)
+    const row = await inside(() => db().fbaAutomationRun.findUniqueOrThrow({ where: { id: outcome.runId! } }))
+    expect(row).toMatchObject({ status: 'SKIPPED' })
+    expect(row.skipReason).toMatch(words)
+    expect(await snapshotsOf(outcome.runId!)).toHaveLength(0)
+    expect(await cardsOf(ruleId)).toHaveLength(0)
+  })
+})
+
+describe('per-SKU skips', () => {
+  it('an inbound stuck longer than the limit, Amazon\'s stale inbound and a narrower OFF rule skip that SKU alone', async () => {
+    const shipment = await inside(() => db().fBAShipment.create({ data: { shipmentId: 'FBA-STUCK', destinationFC: 'MXP5', status: 'IN_TRANSIT', shippedAt: new Date(NOW.getTime() - 40 * 86_400_000) } }))
+    await inside(() => db().fBAShipmentItem.create({ data: { shipmentId: shipment.id, productId: ids.a, quantitySent: 10 } }))
+    fixture['TEST-MAIN'][ids.b] = { ...fixture['TEST-MAIN'][ids.b], amazonInTransitStale: true }
+    const ruleId = await rule({})
+    await rule({ level: 'OFF', scope: 'SKU', productIds: [ids.d], note: 'product ending' })
+    const outcome = await runOf(ruleId)
+    const snaps = await snapshotsOf(outcome.runId!)
+    const by = (sku: string) => snaps.find((s) => s.sku === sku)!
+    expect(by('AUTO-A')).toMatchObject({ decision: 'SKIP' })
+    expect(by('AUTO-A').reason).toMatch(/^Inbound stuck since/)
+    expect(by('AUTO-B')).toMatchObject({ decision: 'SKIP' })
+    expect(by('AUTO-B').reason).toMatch(/older than 48 h/)
+    expect(by('AUTO-D')).toMatchObject({ decision: 'SKIP' })
+    expect(by('AUTO-D').reason).toMatch(/^Rule off/)
+    expect(await cardsOf(ruleId)).toHaveLength(0)
+    expect(outcome.counts.skipped).toBe(3)
+  })
+
+  it('a SKU a narrower rule switched on owns is that rule\'s, not looked at here; a brand rule sees only its brand', async () => {
+    const business = await rule({})
+    const brand = await rule({ scope: 'BRAND', brands: ['aireon'] })
+    const one = await runOf(business)
+    expect((await snapshotsOf(one.runId!)).map((s) => s.sku)).toEqual(['AUTO-A', 'AUTO-B', 'AUTO-C'])
+    const two = await runOf(brand)
+    expect((await snapshotsOf(two.runId!)).map((s) => s.sku)).toEqual(['AUTO-D', 'AUTO-E'])
+    expect(computed.at(-1)?.productIds?.slice().sort()).toEqual([ids.d, ids.e].sort())
+  })
+
+  it('a SKU already in an open draft is IN_DRAFT, not proposed again', async () => {
+    fixture['TEST-MAIN'][ids.a] = { ...fixture['TEST-MAIN'][ids.a], inDrafts: 24 }
+    const outcome = await runOf(await rule({}))
+    expect((await snapshotsOf(outcome.runId!)).find((s) => s.sku === 'AUTO-A')).toMatchObject({ decision: 'IN_DRAFT' })
+  })
+})
+
+describe('caps', () => {
+  it('per SKU: the lower of the rule and the business cap cuts, with the step and the reason', async () => {
+    await inside(() => db().brandSettings.updateMany({ data: { fbaAutoMaxUnitsPerSku: 80 } }))
+    const outcome = await runOf(await rule({ maxUnitsPerSku: 60 }))
+    const a = (await snapshotsOf(outcome.runId!)).find((s) => s.sku === 'AUTO-A')!
+    expect(a).toMatchObject({ decision: 'CAPPED', need: 94, ours: 60, reason: 'Capped at 60 units per SKU' })
+    expect(a.steps.at(-1)).toBe('Capped: at most 60 units per SKU → 60')
+  })
+
+  it('per run: the business daily cap keeps the worst band whole and cuts the rest', async () => {
+    await inside(() => db().brandSettings.updateMany({ data: { fbaAutoMaxUnitsPerRun: 120 } }))
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    const snaps = await snapshotsOf(outcome.runId!)
+    expect(snaps.find((s) => s.sku === 'AUTO-A')).toMatchObject({ decision: 'PROPOSE', ours: 94 })
+    expect(snaps.find((s) => s.sku === 'AUTO-B')).toMatchObject({ decision: 'CAPPED', ours: 26 })
+    expect(snaps.find((s) => s.sku === 'AUTO-D')).toMatchObject({ decision: 'CAPPED', ours: 0 })
+    const [card] = await cardsOf(ruleId)
+    expect(card.units).toBe(120)
+    expect(linesOf(card).map((l) => l.productId)).toEqual([ids.a, ids.b])
+  })
+
+  it('smallest line waits unless the band is CRITICAL or HIGH; a card under the smallest card waits whole', async () => {
+    const first = await rule({ minLineUnits: 90 })
+    const outcome = await runOf(first)
+    const snaps = await snapshotsOf(outcome.runId!)
+    expect(snaps.find((s) => s.sku === 'AUTO-B')).toMatchObject({ decision: 'PROPOSE', ours: 86 })
+    expect(snaps.find((s) => s.sku === 'AUTO-D')).toMatchObject({ decision: 'BELOW_MIN', ours: 78 })
+    // Two business rules on one market: the older owns the SKUs; delete the first (its open card expires with it).
+    await inside(() => rules.deleteRule(first, person))
+    expect((await cardsOf(first)).map((c) => c.status)).toEqual(['EXPIRED'])
+    const small = await rule({ minDraftUnits: 1000 })
+    const two = await runOf(small)
+    expect(await cardsOf(small)).toHaveLength(0)
+    expect((await snapshotsOf(two.runId!)).filter((s) => s.decision === 'BELOW_MIN')).toHaveLength(3)
+  })
+
+  it('the second From takes only what the first left short', async () => {
+    fixture['TEST-MAIN'][ids.a] = { ...fixture['TEST-MAIN'][ids.a], fromAvailable: 30 }
+    fixture['TEST-SPARE'] = { [ids.a]: { speed: 2, fbaAvailable: 8, fromAvailable: 500 } }
+    const ruleId = await rule({ fromLocationIds: [ids.main, ids.spare] })
+    const outcome = await runOf(ruleId)
+    const a = (await snapshotsOf(outcome.runId!)).filter((s) => s.sku === 'AUTO-A')
+    expect(Object.fromEntries(a.map((s) => [s.fromLocationId, s.ours]))).toEqual({ [ids.main]: 30, [ids.spare]: 64 })
+    expect(computed.at(-1)).toMatchObject({ from: 'TEST-SPARE', productIds: [ids.a] })
+    const cards = await cardsOf(ruleId)
+    expect(cards.map((c) => [c.fromLocationId, c.units])).toEqual([[ids.main, 30 + 86 + 78], [ids.spare, 64]])
+  })
+})
+
+describe('dedupe, reruns, dry run and the tick', () => {
+  it('a second scheduled run the same Rome day makes no second run', async () => {
+    const ruleId = await rule({})
+    expect((await runOf(ruleId, { kind: 'SCHEDULED' })).status).toBe('DONE')
+    expect((await runOf(ruleId, { kind: 'SCHEDULED', now: new Date(NOW.getTime() + 3_600_000) })).status).toBe('DUPLICATE')
+    expect(await inside(() => db().fbaAutomationRun.count({ where: { ruleId } }))).toBe(1)
+    expect(await cardsOf(ruleId)).toHaveLength(1)
+  })
+
+  it('a rerun expires the open card and keeps the lines a person edited or skipped, unchanged', async () => {
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    const [first] = await cardsOf(ruleId)
+    await inside(() => proposals.editProposal(first.id, { lines: [{ productId: ids.a, units: 40, reason: 'promo ends' }] }, person))
+    await inside(() => proposals.skipProposal(first.id, { reason: 'enough at Amazon', productIds: [ids.d] }, person))
+    fixture['TEST-MAIN'][ids.a] = { ...fixture['TEST-MAIN'][ids.a], fbaAvailable: 2 } // the maths would now say 100
+    await runOf(ruleId)
+    const cards = await cardsOf(ruleId)
+    expect(cards.map((c) => c.status)).toEqual(['EXPIRED', 'PENDING'])
+    const lines = linesOf(cards[1])
+    expect(lines.find((l) => l.productId === ids.a)).toMatchObject({ units: 40, editedBy: person.actor, editReason: 'promo ends', proposedUnits: 94 })
+    expect(lines.find((l) => l.productId === ids.d)).toMatchObject({ skipped: true })
+    expect(cards[1].units).toBe(40 + 86)
+  })
+
+  it('the Test answers the decisions and the would-be card and writes nothing, even with stale data or the rule OFF', async () => {
+    state.syncAt = new Date(NOW.getTime() - 30 * 3_600_000)
+    const ruleId = await rule({ level: 'OFF' })
+    const answer = await inside(() => run.testRule(ruleId, deps(), NOW))
+    expect(answer.skipReason).toMatch(/30 h old/)
+    expect(answer.proposals).toHaveLength(1)
+    expect(answer.skus).toHaveLength(5)
+    expect(await inside(() => db().fbaAutomationRun.count())).toBe(0)
+    expect(await inside(() => db().fbaAutomationSkuSnapshot.count())).toBe(0)
+    expect(await inside(() => db().fbaAutomationProposal.count())).toBe(0)
+  })
+
+  it('the tick waits for the run time (Rome), then runs each rule switched on once that day', async () => {
+    const on = await rule({})
+    await rule({ level: 'OFF' })
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:15:00.000Z'), deps()))).toMatch(/^waits for 06:30 Rome/)
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:30:00.000Z'), deps()))).toBe('done=1')
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:45:00.000Z'), deps()))).toBe('all rules ran today')
+    expect(await inside(() => db().fbaAutomationRun.findMany({ select: { ruleId: true, kind: true, dedupeKey: true } }))).toEqual([
+      { ruleId: on, kind: 'SCHEDULED', dedupeKey: `sched:${on}:2026-12-14` },
+    ])
+    // Summer time: 06:30 Rome is 04:30 UTC.
+    expect(await inside(() => run.fbaAutomationTick(new Date('2027-06-14T04:15:00.000Z'), deps()))).toMatch(/^waits/)
+    state.level = 'OFF'
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-15T06:00:00.000Z'), deps()))).toBe('business level OFF')
+  })
+
+  it('housekeeping: an undecided card past its day expires; a run older than 90 days goes, an approved card stays', async () => {
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    const [card] = await cardsOf(ruleId)
+    const later = new Date(NOW.getTime() + 4 * 86_400_000)
+    expect((await inside(() => run.housekeeping(later))).expired).toBe(1)
+    expect((await cardsOf(ruleId))[0].status).toBe('EXPIRED')
+    await inside(() => db().fbaAutomationProposal.update({ where: { id: card.id }, data: { status: 'APPROVED' } }))
+    await inside(() => db().fbaAutomationRun.update({ where: { id: outcome.runId! }, data: { startedAt: new Date(NOW.getTime() - 91 * 86_400_000) } }))
+    expect((await inside(() => run.housekeeping(NOW))).pruned).toBe(1)
+    expect(await inside(() => db().fbaAutomationSkuSnapshot.count())).toBe(0)
+    expect((await cardsOf(ruleId)).map((c) => [c.status, c.runId])).toEqual([['APPROVED', null]])
+  })
+})

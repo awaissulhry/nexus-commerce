@@ -117,6 +117,10 @@ describe('tiles, action bar, list rows (G5)', () => {
   it('a tile is a button, a link with href, and held (focusable, inert) with a reason', () => {
     expect(render(h(FloorTile, { icon, label: 'Taglio', onPress: vi.fn() }))).toMatch(/^<button type="button"|^<button[^>]*type="button"/)
     expect(render(h(FloorTile, { icon, label: 'Taglio', href: '/taglio' }))).toMatch(/^<a[^>]*href="\/taglio"/)
+    // No icon: no icon slot at all (the Pack phone board's word + number tiles).
+    const plain = render(h(FloorTile, { label: 'Ready', count: 3 }))
+    expect(plain).not.toContain('nds-floor-tile-icon')
+    expect(plain).toContain('Ready')
     const held = render(h(FloorTile, { icon, label: 'Taglio', onPress: vi.fn(), heldReason: 'Nessun fascio' }))
     expect(held).toMatch(/aria-disabled="true"/)
     expect(held).toMatch(/aria-description="Nessun fascio"/)
@@ -129,6 +133,13 @@ describe('tiles, action bar, list rows (G5)', () => {
     expect(out).toMatch(/data-tone="warning"/)
     expect(out).toMatch(/nds-floor-tile-count" aria-hidden="true">4</)
     expect(out).toContain('4 in coda')
+  })
+
+  it('a hint is words or a node (the Pack phone tile draws an age bar), and none draws no hint slot', () => {
+    expect(render(h(FloorTile, { label: 'Next', hint: 'Oldest 3 h' }))).toMatch(/nds-floor-tile-hint">Oldest 3 h</)
+    const node = render(h(FloorTile, { label: 'Next', hint: h('span', { className: 'nds-duecell' }, 'Oldest 3 h') }))
+    expect(node).toMatch(/nds-floor-tile-hint"><span class="nds-duecell">Oldest 3 h<\/span>/)
+    expect(render(h(FloorTile, { label: 'Next', hint: '' }))).not.toContain('nds-floor-tile-hint')
   })
 
   it('the action bar puts the main action last, primary by default', () => {
@@ -180,5 +191,20 @@ describe('floor.css reads the density tokens (G1 → G2–G8)', () => {
   it('reduced motion holds the feedback colour still', () => {
     const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'))
     expect(reduced).toMatch(/\[data-nds-feedback\] \{\s*animation: none;/)
+  })
+})
+
+describe('FloorButton link form', () => {
+  it('href draws an <a> with the button\'s classes and words; held, it is a button again', () => {
+    const Link = ({ href, className, children }: { href: string; className?: string; children?: unknown }) => h('a', { href, className, 'data-host': '' }, children as never)
+    const link = render(h(FloorButton, { href: '/ship-queue', linkAs: Link, variant: 'secondary', size: 'sm' }, 'Open the ship queue'))
+    expect(link).toMatch(/^<a href="\/ship-queue" class="nds-floor-btn secondary size-sm" data-host="">/)
+    expect(link).toContain('Open the ship queue')
+    const held = render(h(FloorButton, { href: '/ship-queue', linkAs: Link, heldReason: 'Nothing to ship' }, 'Open the ship queue'))
+    expect(held).toMatch(/^<button[^>]*aria-disabled="true"/)
+    expect(held).not.toContain('href=')
+  })
+  it('the link form draws no underline', () => {
+    expect(readFileSync(new URL('./floor.css', import.meta.url), 'utf8')).toMatch(/\.nds-floor-btn \{[^}]*text-decoration: none;/)
   })
 })

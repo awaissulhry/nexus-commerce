@@ -354,6 +354,10 @@
 .nds-tag.danger { color: var(--nds-danger-text); background: var(--nds-danger-soft); }
 /* `truncate`: one line inside its container; the full text rides in `title`. */
 .nds-tag.is-truncated { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+/* A Tag that carries an explanation (Outbound v2 OrderTags: Prime / Business / Gift): the focusable host a keyboard
+   reaches, so its tip opens on focus as on hover; the ring is the DS focus ring around the pill. */
+.nds-tag-tip { display: inline-flex; border-radius: var(--nds-radius-pill); }
+.nds-tag-tip:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 1px; }
 
 /* ── TagInput (tag-based free entry + suggestion menu) ───────────── */
 .nds-taginput { position: relative; }
@@ -654,6 +658,20 @@
 .nds-radiocard .rc-desc {
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-muted);
+}
+/* `aside` (Outbound v2 O08): the figure the options are compared by, at the end, centred on the card's height. */
+.nds-radiocard:has(> .rc-aside) .rc-body {
+  flex: 1;
+  min-width: 0;
+}
+.nds-radiocard .rc-aside {
+  margin-left: auto;
+  align-self: center;
+  font-size: var(--nds-font-size-base);
+  font-weight: 600;
+  color: var(--nds-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* ── The DS's native tick boxes and radios, UNCHECKED (glitch hunt gh-b-20, VS8) ──────────────────
@@ -1044,6 +1062,38 @@ input.nds-tracetree-box:not(:checked):not(:indeterminate):disabled {
   padding-block: var(--nds-space-4);
 }
 
+/* ── xs · the dense tier ───────────────────────────────────────────────────
+   11.5px text, 4px/9px padding, ~23px tall. For controls inside a grid row, where `sm`
+   (12.5px / 6px 11px, ~28px) adds height to every row of the grid. Derived by census — see
+   primitives/size.ts for the counts and why there is no step at 12px.
+   ABOVE `.inline` on purpose (Outbound v2, 2026-12-11): it stood after it, so `xs inline` kept 4px/9px and 11.5px and
+   opened a gap either side of the word in a sentence. */
+.nds-btn.xs {
+  padding: 4px 9px;
+  font-size: var(--nds-font-size-xs-plus);
+  gap: 5px;
+}
+
+/* Touch (Outbound v2, 2026-12-11) — `Button touch`: a 44 px target on a phone or a floor screen, whatever the size tier
+   (`sm` pins 28 px, so this sits after it). An icon button is 44 px square. `.inline` below still wins: a word in a
+   sentence never grows a box. */
+.nds-btn.touch {
+  height: auto;
+  min-height: 44px;
+}
+.nds-btn.icon.touch {
+  min-width: 44px;
+}
+/* `Input touch`: the field is 44 px tall; the input fills it. */
+.nds-field.touch {
+  height: auto;
+  min-height: 44px;
+}
+/* The input itself is the hit area (a tap on the 1 px border does not focus it): 44 px inside the border (R9 / R-V5). */
+.nds-field.touch > input {
+  min-height: 44px;
+}
+
 /* Inline — for a button inside running text. MUST stay last: it unsets the box that every
    variant above sets, and at equal specificity source order is what decides. */
 .nds-btn.inline {
@@ -1066,16 +1116,6 @@ input.nds-tracetree-box:not(:checked):not(:indeterminate):disabled {
   outline: 2px solid var(--nds-text);
   outline-offset: 2px;
   box-shadow: none;
-}
-
-/* ── xs · the dense tier ───────────────────────────────────────────────────
-   11.5px text, 4px/9px padding, ~23px tall. For controls inside a grid row, where `sm`
-   (12.5px / 6px 11px, ~28px) adds height to every row of the grid. Derived by census — see
-   primitives/size.ts for the counts and why there is no step at 12px. */
-.nds-btn.xs {
-  padding: 4px 9px;
-  font-size: var(--nds-font-size-xs-plus);
-  gap: 5px;
 }
 
 /* Icon-only — a SQUARE button whose whole box is the glyph's hit target.
@@ -1118,6 +1158,12 @@ input.nds-tracetree-box:not(:checked):not(:indeterminate):disabled {
 .nds-select.sm .chev  { right: 8px; }
 .nds-select.xs select { padding: 4px 24px 4px 9px; font-size: var(--nds-font-size-xs-plus); }
 .nds-select.xs .chev  { right: 7px; }
+/* `Select touch` (Outbound v2, 2026-12-11): at least 44 px tall whatever the tier, as `Button touch` / `Input touch`. After
+   the tiers: `sm` pins 28 px at the same weight. */
+.nds-select.touch select {
+  height: auto;
+  min-height: 44px;
+}
 
 /* Track and knob scale together: knob + 2px inset either side = track height, and the travel is
    what is left over. Getting this wrong parks the knob short of the end in the `on` state. */

@@ -4,8 +4,9 @@
  * O.8c — extracted from OrdersWorkspace.tsx. Shows the recent
  * Return ledger across channels (Amazon FBM/FBA mirror, eBay
  * cases, Shopify refunds/create webhook mirrors). Each row links
- * out to /fulfillment/returns?id=… where the inspection +
- * disposition workflow lives.
+ * out to /fulfillment/returns searched by its RMA number (`?q=`; the
+ * page reads no `?id=`), where the inspection + disposition workflow
+ * lives.
  *
  * Self-contained: own fetch against /api/fulfillment/returns, no
  * props from parent. The fulfillment surface is the canonical
@@ -21,8 +22,11 @@ import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { getBackendUrl } from '@/lib/backend-url'
+import { centsWords } from '../../fulfillment/outbound/_lib/money'
+import { returnsSearchHref } from '../../fulfillment/outbound/_lib/outboundLinks'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { channelTone } from '../_lib/tone'
+import s from '../orders.module.css'
 
 type ReturnRow = {
   id: string
@@ -67,31 +71,31 @@ export function ReturnsLens() {
     <Card noPadding>
       <div className="overflow-x-auto">
         <table className="w-full text-md">
-          <thead className="bg-slate-50 border-b border-default">
+          <thead className={`${s.oldHead} border-b border-default`}>
             <tr>
-              <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                 {t('orders.table.header.rma')}
               </th>
-              <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                 {t('orders.table.header.channel')}
               </th>
-              <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                 {t('orders.table.header.status')}
               </th>
-              <th className="px-3 py-2 text-left text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-left text-sm font-semibold uppercase">
                 {t('orders.table.header.order')}
               </th>
-              <th className="px-3 py-2 text-right text-sm font-semibold uppercase text-slate-700">
+              <th className="px-3 py-2 text-right text-sm font-semibold uppercase">
                 {t('orders.table.header.refund')}
               </th>
-              <th className="px-3 py-2 text-right text-sm font-semibold uppercase text-slate-700"></th>
+              <th className="px-3 py-2 text-right text-sm font-semibold uppercase"></th>
             </tr>
           </thead>
           <tbody>
             {items.map((r) => (
               <tr
                 key={r.id}
-                className="border-b border-subtle hover:bg-slate-50"
+                className={`${s.oldRow} border-b border-subtle`}
               >
                 <td className="px-3 py-2 font-mono text-base text-slate-700">
                   {r.rmaNumber ?? '—'}
@@ -121,13 +125,11 @@ export function ReturnsLens() {
                   )}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums text-base text-slate-700">
-                  {r.refundCents != null
-                    ? `€${(r.refundCents / 100).toFixed(2)}`
-                    : '—'}
+                  {centsWords(r.refundCents)}
                 </td>
                 <td className="px-3 py-2 text-right">
                   <Link
-                    href={`/fulfillment/returns?id=${r.id}`}
+                    href={returnsSearchHref(r.rmaNumber)}
                     className="text-sm text-blue-600 hover:underline"
                   >
                     {t('orders.table.manage')}

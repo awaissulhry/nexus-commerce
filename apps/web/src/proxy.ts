@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { WORKSPACES_ENABLED, isIdentityPath, withoutNextInternals, workspaceFromPath, withoutWorkspace, workspaceHref } from './lib/workspaces/paths'
+import { legacyRootRedirect } from './app/fulfillment/outbound/_lib/legacyRootRedirect'
+import { FBA_HOME, fbaLegacyRedirect } from './app/fulfillment/outbound/_lib/fbaLegacyRedirect'
+import { OUTBOUND_ROOT } from './app/fulfillment/outbound/_lib/outboundRoot'
 
 export function proxy(request: NextRequest) {
-  if (!WORKSPACES_ENABLED) return NextResponse.next()
   const visibleUrl = new URL(request.url)
   const host = request.headers.get('host') ?? ''
   // Next normalizes loopback aliases to localhost; keep a local rewrite on its original origin.
   if (visibleUrl.hostname === 'localhost' && /^(127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(host)) visibleUrl.host = host
+  const moved = outboundLegacyRedirect(request, visibleUrl)
+  if (moved) return moved
+  if (!WORKSPACES_ENABLED) return NextResponse.next()
   const path = request.nextUrl.pathname
   const incoming = new Headers(request.headers)
   // These are server routing metadata, never caller-selected authority.
@@ -41,6 +46,29 @@ export function proxy(request: NextRequest) {
   if (referringId) destination.pathname = workspaceHref(referringId, path)
   // `next` is the page the person asked for: a client-side navigation's `_rsc` is Next's, not theirs.
   else { destination.pathname = '/profiles'; destination.search = ''; destination.searchParams.set('next', withoutNextInternals(path + request.nextUrl.search)) }
+  return NextResponse.redirect(destination, 307)
+}
+
+/**
+ * Outbound's old root addresses (`?drawer=`, `?tab=shipments`, `?tab=pending`) go to today's address here, before any
+ * page renders: a redirect() thrown from the page left a discarded server render whose dev timing React replayed after
+ * the redirect ("'OutboundPage' cannot have a negative time stamp"). The business in the path stays; Next's own query
+ * parameters (`_rsc`) never ride along.
+ */
+function outboundLegacyRedirect(request: NextRequest, visibleUrl: URL): NextResponse | null {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null
+  const path = request.nextUrl.pathname
+  const bare = withoutWorkspace(path)
+  // The old FBA automation pages → the FBA home's views (visual pass P2 §A1; only views already built move).
+  const fba = bare.startsWith(`${FBA_HOME}/automation`)
+  if (bare !== OUTBOUND_ROOT && !fba) return null
+  const query = new URL(withoutNextInternals(bare + request.nextUrl.search), 'http://local').searchParams
+  const target = fba ? fbaLegacyRedirect(bare, query) : legacyRootRedirect(query)
+  if (!target) return null
+  const destination = new URL(visibleUrl)
+  const next = new URL(workspaceHref(workspaceFromPath(path), target), 'http://local')
+  destination.pathname = next.pathname
+  destination.search = next.search
   return NextResponse.redirect(destination, 307)
 }
 

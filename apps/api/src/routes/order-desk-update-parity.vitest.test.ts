@@ -32,6 +32,7 @@ const stable = (body: string) => JSON.stringify(JSON.parse(body), (key, value) =
 
 describe('07 O7 — order, customer and review writes: the routes answer exactly as before the move', () => {
   let app: FastifyInstance
+  let signedIn = false
   const call = async (method: 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown) => {
     const response = await app.inject({ method, url, ...(payload === undefined ? {} : { payload: payload as object }) })
     return { status: response.statusCode, body: stable(response.body || '{}') }
@@ -48,7 +49,11 @@ describe('07 O7 — order, customer and review writes: the routes answer exactly
       await database.client.review.create({ data: { id: 'test-review-1', channel: 'EBAY', externalReviewId: 'TEST-REV-1', rating: 2, body: 'Too small', postedAt: new Date('2026-04-01T10:00:00Z') } as never })
     })
     app = Fastify()
-    app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+    // Outbound v2 (ov2/api-activity-names) — a note's author is the signed-in person: the notes test signs one in.
+    app.addHook('preHandler', (request, _reply, done) => {
+      if (signedIn) (request as unknown as { authUser: { id: string; email: string } }).authUser = { id: 'test-user-ops', email: 'ops@example.test' }
+      withWorkspace(business, done)
+    })
     const { ordersRoutes } = await import('./orders.routes.js')
     const { customersRoutes } = await import('./customers.routes.js')
     const { default: reviewsRoutes } = await import('./reviews.routes.js')
@@ -64,7 +69,9 @@ describe('07 O7 — order, customer and review writes: the routes answer exactly
   })
 
   it('order notes: add, refuse empty and unknown order, edit, delete, refuse unknown note', async () => {
-    const added = await app.inject({ method: 'POST', url: '/api/orders/test-order-1/notes', payload: { body: '  Ring before delivery  ', pinned: true, authorEmail: 'ops@example.test' } })
+    signedIn = true
+    // A note's author is the signed-in person; an author the client names is ignored.
+    const added = await app.inject({ method: 'POST', url: '/api/orders/test-order-1/notes', payload: { body: '  Ring before delivery  ', pinned: true, authorEmail: 'not-me@example.test' } })
     const noteId = added.json().id as string
     expect([
       { status: added.statusCode, body: stable(added.body) },
@@ -74,6 +81,11 @@ describe('07 O7 — order, customer and review writes: the routes answer exactly
       await call('DELETE', `/api/orders/test-order-1/notes/${noteId}`),
       await call('DELETE', `/api/orders/test-order-1/notes/${noteId}`),
     ]).toMatchSnapshot()
+    signedIn = false
+    // Nobody signed in: refused, nothing written.
+    const anonymous = await app.inject({ method: 'POST', url: '/api/orders/test-order-1/notes', payload: { body: 'x', authorEmail: 'someone@example.test' } })
+    expect(anonymous.statusCode).toBe(403)
+    expect(await inside(() => database.client.orderNote.count({ where: { orderId: 'test-order-1' } }))).toBe(0)
   })
 
   it('mark delivered: a date, a bad date, a future date, an unknown order', async () => {

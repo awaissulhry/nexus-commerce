@@ -5025,6 +5025,71 @@
       ]
     },
     {
+      "name": "FbaAutomationRule",
+      "fields": [
+        {
+          "name": "runs",
+          "kind": "object",
+          "type": "FbaAutomationRun",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "FbaAutomationRun",
+      "fields": [
+        {
+          "name": "rule",
+          "kind": "object",
+          "type": "FbaAutomationRule",
+          "relationFromFields": [
+            "ruleId"
+          ],
+          "relationOnDelete": "Restrict"
+        },
+        {
+          "name": "snapshots",
+          "kind": "object",
+          "type": "FbaAutomationSkuSnapshot",
+          "relationFromFields": []
+        },
+        {
+          "name": "proposals",
+          "kind": "object",
+          "type": "FbaAutomationProposal",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "FbaAutomationSkuSnapshot",
+      "fields": [
+        {
+          "name": "run",
+          "kind": "object",
+          "type": "FbaAutomationRun",
+          "relationFromFields": [
+            "runId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "FbaAutomationProposal",
+      "fields": [
+        {
+          "name": "run",
+          "kind": "object",
+          "type": "FbaAutomationRun",
+          "relationFromFields": [
+            "runId"
+          ],
+          "relationOnDelete": "SetNull"
+        }
+      ]
+    },
+    {
       "name": "FbaRemovalOrder",
       "fields": [
         {

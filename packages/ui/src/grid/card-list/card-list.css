@@ -19,7 +19,7 @@
   min-width: 0;
 }
 .nds-cardlist-search {
-  flex: 1 1 12rem;
+  flex: 1 1 6rem;
   min-width: 0;
 }
 .nds-cardlist-all {
@@ -39,6 +39,12 @@
   justify-content: space-between;
   gap: var(--nds-space-6) var(--nds-space-12);
   min-width: 0;
+}
+/* The meta slot sits beside the count; the sort keeps the far end. */
+.nds-cardlist-meta-end {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-end: auto;
 }
 .nds-cardlist-count {
   color: var(--nds-text-2);
@@ -107,7 +113,8 @@
   text-underline-offset: 2px;
 }
 .nds-cardlist-link:focus-visible {
-  outline: var(--nds-focus-ring);
+  /* A visible ring: --nds-focus-ring is a box-shadow value, so as an outline the browser dropped it (no ring at all). */
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
   border-radius: var(--nds-radius-xs);
 }
@@ -120,6 +127,22 @@
 .nds-cardlist-sub {
   min-width: 0;
   color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}
+/* A grid cell's sub-line inside a card (an order line: "SKU × 1 · Grey · 32 · +1 more"): the SKU stays whole on a
+   phone (board O33OrdersListPhone, O18LabelToBuyPhone); the rest of the line wraps under it rather than cutting the
+   SKU with an ellipsis, as the grid row does. A SKU wider than the card breaks between characters. */
+.nds-cardlist-card .nds-cell-sub {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.nds-cardlist-card .nds-cell-sub > .nds-cell-sku {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .nds-cardlist-fields {
@@ -139,10 +162,65 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* The card's own buttons (a `footer` field): under the fields, the card's width, 44 px for a thumb. */
+.nds-cardlist-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  margin-top: var(--nds-space-6);
+}
+.nds-cardlist-foot > * {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.nds-cardlist-foot .nds-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+/* Touch size (`touch`): every button and tick box a 44 px target; a card's tick a 22 px box centred in its 44 px label. */
+.nds-cardlist.touch .nds-btn,
+.nds-cardlist.touch .nds-cardlist-bar .nds-check {
+  min-height: 44px;
+}
+.nds-cardlist.touch .nds-cardlist-box .nds-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: calc((22px - 44px) / 2);
+}
+.nds-cardlist.touch .nds-cardlist-box input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+/* The card's title link: a 44 px tall hit area centred on its line, drawn by a box of its own, so the card's layout does
+   not move (the link keeps its 17 px line; desktop draws nothing). Its width stays the link's: the aside and ⋯ beside it
+   keep their own targets. */
+.nds-cardlist.touch .nds-cardlist-link {
+  position: relative;
+}
+.nds-cardlist.touch .nds-cardlist-link::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
 .nds-cardlist-state {
   min-width: 0;
 }
 .nds-cardlist-more {
   display: flex;
+  justify-content: center;
+}
+/* "Show n more" is a full-width card button, a 44 px target (round 2, L3; board O33OrdersListPhone, as the foot's). */
+.nds-cardlist-more .nds-btn {
+  width: 100%;
+  min-height: 44px;
   justify-content: center;
 }

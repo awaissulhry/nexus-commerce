@@ -632,7 +632,11 @@
     "needed": "Needed",
     "done": "Done",
     "doneOn": "Done {date}",
-    "none": "—"
+    "none": "—",
+    "lateHours": "{hours}h late",
+    "lateDays": "{days}d late",
+    "todayLeft": "Today, {hours}h left",
+    "tomorrowIn": "Tomorrow, {hours}h"
   },
   "documentSeal": {
     "version": "Version",
@@ -855,7 +859,9 @@
     "moved_other": "Date moved {count} times",
     "history": "How the date moved",
     "move": "{on}: {from} → {to}",
-    "set": "{on}: set to {to}"
+    "set": "{on}: set to {to}",
+    "late": "Late",
+    "yourTurn": "Your turn"
   },
   "portalActionBar": {
     "region": "Actions",

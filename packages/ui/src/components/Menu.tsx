@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { phoneTouchClass, usePhoneTouch } from '../lib/phoneTouch'
 import { createPortal } from 'react-dom'
 import { useClickAway } from './useClickAway'
 import { usePopoverPosition } from './usePopoverPosition'
@@ -74,6 +75,8 @@ export interface MenuProps {
   align?: 'left' | 'right'
   triggerProps?: ButtonHTMLAttributes<HTMLButtonElement>
   className?: string
+  /** Touch size (a phone): the trigger and every item a 44 px tall target. */
+  touch?: boolean
 }
 
 /**
@@ -106,8 +109,9 @@ function MenuItemBody({ item }: { item: MenuItemDef }) {
  * secondary button; the menu closes on outside-click or item select. Requires
  * `styles/primitives.css` (trigger) + `styles/components.css` (menu).
  */
-export function Menu({ label, items, align = 'left', triggerProps, className, open: controlledOpen, onOpenChange, selectedId, onNavigate }: MenuProps) {
+export function Menu({ label, items, align = 'left', triggerProps, className, open: controlledOpen, onOpenChange, selectedId, onNavigate, touch }: MenuProps) {
   const [localOpen, setLocalOpen] = useState(false)
+  const phoneTouch = usePhoneTouch()
   const open = controlledOpen ?? localOpen
   const setOpen = (next: boolean) => {
     if (controlledOpen === undefined) setLocalOpen(next)
@@ -138,7 +142,7 @@ export function Menu({ label, items, align = 'left', triggerProps, className, op
   }, [open, popRef])
 
   return (
-    <div className={`nds-menu-wrap${className ? ` ${className}` : ''}`} ref={ref}>
+    <div className={`nds-menu-wrap${touch ? ' touch' : ''}${className ? ` ${className}` : ''}`} ref={ref}>
       <button type="button" className="nds-btn" {...triggerProps} ref={trigger} aria-haspopup="menu" aria-controls={open ? menuId : undefined} aria-expanded={open}
         onClick={event => { triggerProps?.onClick?.(event); if (!event.defaultPrevented) setOpen(!open) }}
         onKeyDown={event => {
@@ -149,7 +153,7 @@ export function Menu({ label, items, align = 'left', triggerProps, className, op
       </button>
       {open && (
         createPortal(
-          <div id={menuId} ref={popRef} style={popStyle} className="nds-menu" role="menu" tabIndex={-1} aria-label={triggerProps?.['aria-label']}
+          <div id={menuId} ref={popRef} style={popStyle} className={['nds-menu', touch ? 'touch' : '', phoneTouchClass(phoneTouch)].filter(Boolean).join(' ')} role="menu" tabIndex={-1} aria-label={triggerProps?.['aria-label']}
             onKeyDown={event => {
               const options = [...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])')]
               const index = options.indexOf(document.activeElement as HTMLElement)

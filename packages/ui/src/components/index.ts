@@ -14,6 +14,7 @@ export { type Size } from '../primitives/size'
 export { Drawer, type DrawerProps } from './Drawer'
 export { DrawerOverlayCard, type DrawerOverlayCardProps } from './DrawerOverlayCard'
 export { Menu, type MenuProps, type MenuItemDef } from './Menu'
+export { SuggestField, suggestListShown, type SuggestFieldProps, type SuggestItem } from './SuggestField'
 export { ToastProvider, useToast, type ToastApi } from './Toast'
 export { MultiSelect, type MultiSelectProps, type MultiSelectOption } from './MultiSelect'
 export { OptionList, SEARCH_THRESHOLD, nextSelection, type OptionListProps, type OptionListItem } from './OptionList'
@@ -35,7 +36,7 @@ export { PerformanceGraph, type PerformanceGraphProps, type ChartSeries } from '
 // BSP.1 — single-axis cumulative chart. Separate from PerformanceGraph on purpose: that one is
 // dual-axis, and a burn-down's series are all one unit.
 export { BurnDownChart, type BurnDownChartProps, type BurnDownPoint } from './BurnDownChart'
-export { Heatmap, type HeatmapProps } from './Heatmap'
+export { Heatmap, type HeatmapProps, type HeatTone } from './Heatmap'
 export { SavedChip, type SavedChipProps, type SavedChipAction } from './SavedChip'
 // The grid's props and column types, shared by both tables. The AG `DataGrid` is `design-system/grid/datagrid`, where
 // every web page imports it from; the HTML-table one (`./DataGrid`) is the factory's, imported by its path.
@@ -70,7 +71,7 @@ export { CoverageSummary } from './CoverageSummary'
 export type { CoverageSummaryProps, CoverageChannel, CoverageState } from './CoverageSummary'
 
 // A product image in a cell, sized by the grid's density (GDS Phase 2 — lifted from grid-lens).
-export { Thumbnail, type ThumbnailProps } from './Thumbnail'
+export { Thumbnail, thumbnailBox, THUMBNAIL_LG_PX, type ThumbnailProps, type ThumbnailSize } from './Thumbnail'
 
 // TB — filed from the top-bar gap: `.nds-tbtn` had no owner, and the DS had no
 // "looks like a field, behaves like a button" control. See DS-GAPS.md.
@@ -123,7 +124,7 @@ export { starFills, starWords, ratingCountWords, starChoiceWords, clampRating, s
 export { RatingBars, type RatingBarsProps } from './RatingBars'
 export { ratingBarRows, ratingPercents, ratingTotal, nextRatingFilter, defaultZeroReason, type RatingBarRow, type RatingCounts, type RatingStars } from './ratingBarsModel'
 export { metricKind, metricMinWidth, type MetricKind } from './metricStripModel'
-export { heatKey, isHeatMarked, heatMax, heatAlpha, heatCellWords } from './heatmapModel'
+export { heatKey, isHeatMarked, heatMax, heatStep, heatCellWords } from './heatmapModel'
 // W0 parts (2026-10-28) — the phone bottom bar + More sheet (G14), the PDF viewer (G18) and the QR code (G7) are NOT
 // re-exported here: the web pulls this barrel into every page, so anything exported from it reaches every page's first
 // load. Each has an entry point of its own — `components/BottomBar`, `components/PdfViewer`, `components/QrCode`.

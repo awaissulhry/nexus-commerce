@@ -15,6 +15,9 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
+import { ORDER_FLAG_SELECT, rowDisplay } from './row-display.js'
+import { romeTodayStart } from './ship-by-urgency.js'
+import { trackingPushbackNextRunAt } from '../../jobs/tracking-pushback-schedule.js'
 import { ACTIVE_TRACKING_STATUSES, enqueueTrackingUpload, isOneActiveTrackingViolation, trackingUploadMode, TRACKING_UPLOAD_CHANNELS, type TrackingUploadOutcome } from './tracking-upload.service.js'
 
 export const TRACKING_UPLOAD_STATUSES = ['PENDING', 'IN_FLIGHT', 'FAILED', 'DEAD_LETTER', 'SUCCESS'] as const
@@ -51,6 +54,20 @@ function paging(q: Record<string, unknown>) {
 }
 const channelsOf = (q: Record<string, unknown>) => list(q.channel).map((c) => c.toUpperCase())
 
+/** 00:00 today in Europe/Rome — moved to ship-by-urgency.ts (Outbound v2 visual pass B1); re-exported for old callers. */
+export { romeTodayStart }
+
+/** Outbound v2 — what the search box finds on a shipment: order number, tracking number, a line's SKU, the buyer's name. */
+function shipmentSearch(search: string): Prisma.ShipmentWhereInput[] {
+  const has = { contains: search, mode: 'insensitive' as const }
+  return [
+    { trackingNumber: has },
+    { order: { channelOrderId: has } },
+    { order: { customerName: has } },
+    { items: { some: { sku: has } } },
+  ]
+}
+
 /** One mode line per channel the job serves: live, or why nothing reaches the channel. */
 export function trackingUploadModes(): Record<string, string> {
   return Object.fromEntries(TRACKING_UPLOAD_CHANNELS.map((c) => [c, trackingUploadMode(c)]))
@@ -75,10 +92,7 @@ function missingWhere(q: Record<string, unknown>, now: Date): { where: Prisma.Sh
       { order: { NOT: AMAZON_SHIPS_WHERE as Prisma.OrderWhereInput } },
       // Per channel: the order is on it, and no upload row of that channel exists for the shipment.
       { OR: channels.map((c) => ({ order: { channel: c }, trackingMessageLogs: { none: { channel: c } } })) },
-      ...(search ? [{ OR: [
-        { trackingNumber: { contains: search, mode: 'insensitive' as const } },
-        { order: { channelOrderId: { contains: search, mode: 'insensitive' as const } } },
-      ] }] : []),
+      ...(search ? [{ OR: shipmentSearch(search) }] : []),
     ],
   }
   return { where, from, to }
@@ -93,26 +107,76 @@ function uploadWhere(q: Record<string, unknown>): Prisma.TrackingMessageLogWhere
   return {
     ...(channels.length ? { channel: { in: channels as Prisma.EnumOrderChannelFilter['in'] } } : {}),
     ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
-    ...(search ? { OR: [
-      { shipment: { trackingNumber: { contains: search, mode: 'insensitive' as const } } },
-      { shipment: { order: { channelOrderId: { contains: search, mode: 'insensitive' as const } } } },
-      { id: search },
-    ] } : {}),
+    ...(search ? { OR: [...shipmentSearch(search).map((shipment) => ({ shipment })), { id: search }] } : {}),
   }
+}
+
+export interface TrackingUploadCounts {
+  pending: number; inFlight: number; failed: number; dead: number; sent: number; missing: number; sentToday: number
+}
+
+/**
+ * The Tracking screen's counts (moved out of `listTrackingUploads`, Outbound v2 visual pass B1, so the pipeline read
+ * counts the same way): per status under the list's filters without the status, `missing` (shipments that left with
+ * tracking and no upload row), and `sentToday` (SUCCESS since 00:00 Rome, channel and search filters only).
+ */
+export async function trackingUploadCounts(q: Record<string, unknown>, now: Date = new Date()): Promise<TrackingUploadCounts> {
+  const { from: _from, to: _to, ...noDates } = q
+  const [grouped, missing, sentToday] = await Promise.all([
+    prisma.trackingMessageLog.groupBy({ by: ['status'], where: uploadWhere(q), _count: { _all: true } }),
+    prisma.shipment.count({ where: missingWhere(q, now).where }),
+    // The row turned SUCCESS in its last write, so updatedAt is when the channel accepted it.
+    prisma.trackingMessageLog.count({ where: { ...uploadWhere(noDates), status: 'SUCCESS', updatedAt: { gte: romeTodayStart(now) } } }),
+  ])
+  const counts: TrackingUploadCounts = { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 0, missing, sentToday }
+  for (const g of grouped) counts[COUNT_KEY[g.status as UploadStatus]] = g._count._all
+  return counts
+}
+
+export type TrackingChannelCounts = Omit<TrackingUploadCounts, 'sentToday'>
+
+/**
+ * Outbound v2 visual pass (B2) — the four channel cards: per channel the job serves, the upload rows per status and the
+ * missing uploads, under the list's filters WITHOUT the channel filter (a card stays filled when another channel is
+ * chosen) and without the status. One groupBy (channel × status) + one missing count per channel.
+ */
+export async function trackingUploadCountsByChannel(q: Record<string, unknown>, now: Date = new Date()): Promise<Record<string, TrackingChannelCounts>> {
+  const { channel: _channel, ...allChannels } = q
+  const [grouped, ...missing] = await Promise.all([
+    prisma.trackingMessageLog.groupBy({ by: ['channel', 'status'], where: uploadWhere(allChannels), _count: { _all: true } }),
+    ...TRACKING_UPLOAD_CHANNELS.map((c) => prisma.shipment.count({ where: missingWhere({ ...allChannels, channel: c }, now).where })),
+  ])
+  const out: Record<string, TrackingChannelCounts> = {}
+  TRACKING_UPLOAD_CHANNELS.forEach((c, i) => { out[c] = { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 0, missing: missing[i] } })
+  for (const g of grouped) {
+    const row = out[g.channel as string]
+    if (row) row[COUNT_KEY[g.status as UploadStatus]] = g._count._all
+  }
+  return out
 }
 
 /**
  * GET /fulfillment/outbound/tracking-uploads — `status` (comma list of PENDING, IN_FLIGHT, FAILED, DEAD_LETTER, SUCCESS;
- * none = all), `channel` (comma list), `from` / `to` (created at), `search` (order number, tracking number, row id),
- * `page`, `pageSize` (≤ 200). `counts` are per status under the same filters without the status, plus `missing`.
+ * none = all), `channel` (comma list), `from` / `to` (created at), `search` (order number, tracking number, SKU, buyer
+ * name, row id), `page`, `pageSize` (≤ 200). `counts` are per status under the same filters without the status, plus
+ * `missing`, plus `sentToday`: uploads the channel accepted (SUCCESS) since 00:00 Europe/Rome, under the channel and search
+ * filters only (the tile does not follow the date fields). `sentFrom` (an instant, or `today` = 00:00 Europe/Rome) narrows
+ * the rows to uploads accepted since then (SUCCESS, last written at or after it), so the Sent today tile's press lists
+ * exactly the rows its number counts; it leaves the counts alone.
  */
 export async function listTrackingUploads(q: Record<string, unknown>) {
   const { page, pageSize, skip } = paging(q)
   const base = uploadWhere(q)
   const statuses = list(q.status).map((s) => s.toUpperCase()).filter((s): s is UploadStatus => (TRACKING_UPLOAD_STATUSES as readonly string[]).includes(s))
-  const where: Prisma.TrackingMessageLogWhereInput = { ...base, ...(statuses.length ? { status: { in: statuses } } : {}) }
   const now = new Date()
-  const [total, rows, grouped, missing] = await Promise.all([
+  const sentFrom = q.sentFrom === 'today' ? romeTodayStart(now) : date(q.sentFrom)
+  const where: Prisma.TrackingMessageLogWhereInput = {
+    ...base,
+    ...(statuses.length ? { status: { in: statuses } } : {}),
+    // The row turned SUCCESS in its last write, so updatedAt is when the channel accepted it (as `sentAt` below).
+    ...(sentFrom ? { AND: [{ status: 'SUCCESS' }, { updatedAt: { gte: sentFrom } }] } : {}),
+  }
+  const [total, rows, counts, countsByChannel] = await Promise.all([
     prisma.trackingMessageLog.count({ where }),
     prisma.trackingMessageLog.findMany({
       where,
@@ -125,16 +189,21 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
         shipment: {
           select: {
             trackingNumber: true, trackingCarrier: true, carrierCode: true, serviceName: true, shippedAt: true,
-            order: { select: { id: true, channelOrderId: true, marketplace: true } },
+            order: { select: { id: true, channelOrderId: true, marketplace: true, customerName: true, ...ORDER_FLAG_SELECT } },
+            items: { select: { sku: true, quantity: true, productId: true }, orderBy: { id: 'asc' } },
           },
         },
       },
     }),
-    prisma.trackingMessageLog.groupBy({ by: ['status'], where: base, _count: { _all: true } }),
-    prisma.shipment.count({ where: missingWhere(q, now).where }),
+    trackingUploadCounts(q, now),
+    trackingUploadCountsByChannel(q, now),
   ])
-  const counts = { pending: 0, inFlight: 0, failed: 0, dead: 0, sent: 0, missing }
-  for (const g of grouped) counts[COUNT_KEY[g.status as UploadStatus]] = g._count._all
+  // Outbound v2 — the buyer, the parcel's lines (title · variant · photo) and the order's tags: 3 queries for the page.
+  const display = await rowDisplay({
+    productIds: rows.flatMap((r) => r.shipment?.items.map((it) => it.productId) ?? []),
+    orderIds: rows.map((r) => r.shipment?.order?.id),
+  })
+  const noFlags = { fulfilment: null, isBusinessOrder: false, isPrime: false }
   return {
     items: rows.map((r) => ({
       id: r.id,
@@ -158,19 +227,29 @@ export async function listTrackingUploads(q: Record<string, unknown>) {
       createdAt: r.createdAt,
       // The channel accepted it when the row turned SUCCESS (its last write).
       sentAt: r.status === 'SUCCESS' ? r.updatedAt : null,
+      customerName: r.shipment?.order?.customerName ?? null,
+      items: (r.shipment?.items ?? []).map((it) => {
+        const { title, variant, thumbnailUrl } = display.line(it.productId)
+        return { sku: it.sku, quantity: it.quantity, title, variant, thumbnailUrl }
+      }),
+      ...(r.shipment?.order ? display.flags(r.shipment.order) : noFlags),
     })),
     total,
     page,
     pageSize,
     counts,
+    countsByChannel,
     mode: trackingUploadModes(),
+    // Outbound v2 visual pass: the channel cards' "next run in …" — the job's own schedule, null when its cron is off.
+    nextRunAt: trackingPushbackNextRunAt(now),
   }
 }
 
 /**
  * GET /fulfillment/outbound/tracking-uploads/missing — shipments SHIPPED / IN_TRANSIT / DELIVERED with a tracking
  * number, on a channel the job serves, not shipped by Amazon, with no upload row for their channel. `from` / `to`
- * (shipped at; default the last 30 days), `channel`, `search`, `page`, `pageSize`.
+ * (shipped at; default the last 30 days), `channel`, `search` (order number, tracking number, SKU, buyer name), `page`,
+ * `pageSize`. Each row also carries the buyer, its lines (title · variant · photo) and the order tags, like an upload row.
  */
 export async function listMissingTrackingUploads(q: Record<string, unknown>) {
   const { page, pageSize, skip } = paging(q)
@@ -185,10 +264,14 @@ export async function listMissingTrackingUploads(q: Record<string, unknown>) {
       select: {
         id: true, status: true, trackingNumber: true, trackingCarrier: true, carrierCode: true, serviceName: true,
         shippedAt: true, createdAt: true,
-        order: { select: { id: true, channel: true, marketplace: true, channelOrderId: true } },
+        order: { select: { id: true, marketplace: true, channelOrderId: true, customerName: true, ...ORDER_FLAG_SELECT } },
+        items: { select: { sku: true, quantity: true, productId: true }, orderBy: { id: 'asc' } },
       },
     }),
   ])
+  // Outbound v2 — the same buyer, lines and tags as an upload row: 3 queries for the page.
+  const display = await rowDisplay({ productIds: rows.flatMap((s) => s.items.map((it) => it.productId)), orderIds: rows.map((s) => s.order?.id) })
+  const noFlags = { fulfilment: null, isBusinessOrder: false, isPrime: false }
   return {
     items: rows.map((s) => ({
       shipmentId: s.id,
@@ -203,6 +286,12 @@ export async function listMissingTrackingUploads(q: Record<string, unknown>) {
       serviceName: s.serviceName,
       shippedAt: s.shippedAt,
       createdAt: s.createdAt,
+      customerName: s.order?.customerName ?? null,
+      items: s.items.map((it) => {
+        const { title, variant, thumbnailUrl } = display.line(it.productId)
+        return { sku: it.sku, quantity: it.quantity, title, variant, thumbnailUrl }
+      }),
+      ...(s.order ? display.flags(s.order) : noFlags),
     })),
     total,
     page,

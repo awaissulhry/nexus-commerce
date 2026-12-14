@@ -38,8 +38,10 @@ import { matrixRoutes } from "./routes/matrix.routes.js";
 // F.4 (P0 #50) — v2024-03-20 SP-API inbound flow.
 import fbaInboundV2Routes from "./routes/fba-inbound-v2.routes.js";
 import fbaSendRoutes from "./routes/fba-send.routes.js";
+import fbaAutomationRoutes from "./routes/fba-automation.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
+import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
 import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
@@ -60,6 +62,7 @@ import flatFileImportRoutes from "./routes/flat-file-import.routes.js";
 import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
 import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
+import outboundOverviewRoutes from "./routes/outbound-overview.routes.js";
 import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
 import returnsRoutes from "./routes/returns.routes.js";
 import stockRoutes from "./routes/stock.routes.js";
@@ -630,8 +633,10 @@ app.register(outboundRoutes);
 app.register(matrixRoutes);
 app.register(fbaInboundV2Routes, { prefix: '/api' });
 app.register(fbaSendRoutes, { prefix: '/api' }); // Step 4 — Send to FBA from the Matrix: /api/fba/inbound/send-draft, /plans…, /shipments/:id/…
+app.register(fbaAutomationRoutes, { prefix: '/api' }); // Visual pass B5c — FBA automation: /api/fba/inbound/automation/* + /api/fba/inbound/settings
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
+app.register(orderBuyerMessagesRoutes, { prefix: '/api' }); // Outbound v2 — Contact buyer saves a DRAFT (never sends)
 app.register(customersRoutes);
 app.register(catalogSafeRoutes, { prefix: '/api/catalog' });
 app.register(healthRoutes, { prefix: '/api' });
@@ -652,6 +657,8 @@ app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
 // Outbound T10 — Tracking to channels (list, retry, send missing; the paced job sends).
 app.register(trackingUploadsRoutes, { prefix: '/api' });
+// Outbound v2 visual pass (B1) — pipeline strip + today bar counts.
+app.register(outboundOverviewRoutes, { prefix: '/api' });
 // Outbound T13 — ship-by backfill for open orders (the Owner runs it; dry run first).
 app.register(shipByBackfillRoutes, { prefix: '/api' });
 app.register(returnsRoutes, { prefix: '/api' });

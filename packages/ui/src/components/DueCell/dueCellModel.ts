@@ -87,3 +87,79 @@ export function dueRank(status: DueStatus): number {
 export function dueComparator(options: DueOptions = {}): (a: unknown, b: unknown) => number {
   return (a, b) => dueRank(dueStatus(a, options)) - dueRank(dueStatus(b, options))
 }
+
+/** An instant as ms since the epoch: an ISO string, a Date or a number; null when it is none of these. */
+export function dueInstant(value: string | number | Date | null | undefined): number | null {
+  if (value == null) return null
+  const t = value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(value)
+  return Number.isFinite(t) ? t : null
+}
+
+export interface DueBarOptions extends DueOptions {
+  /** The moment now (an ISO instant, a Date or ms). Default: the clock. */
+  now?: string | number | Date
+  /** Hours late at which the red bar is full (and gets its end tick). Default 72. */
+  capHours?: number
+  /** The window, hours, the amber bar fills over as the due time nears. Default 24. */
+  windowHours?: number
+}
+
+export interface DueBar {
+  tone: DueTone
+  /** Calendar days from today to the due date (as `dueStatus`); null without a date. */
+  days: number | null
+  /** Whole hours late (overdue) or left (otherwise); null without a due instant. */
+  hours: number | null
+  /** How full the bar is, % (0–100); null = no bar (no date, needed, done). */
+  fill: number | null
+  /** Late by `capHours` or more: the bar is full and drawn with its end tick. */
+  capped: boolean
+}
+
+const HOUR = 3_600_000
+
+/**
+ * DueCell `variant="bar"` (Outbound visual pass D3, plan V4, P1 N7): the lateness bar of a ship-by column. Red fill =
+ * hours past the due instant, full at `capHours` (72 h); amber / green fill = how much of the last `windowHours` (24 h)
+ * before the due time is used. No date, needed or done: no bar, words only. The tone is the instant's (an order due at
+ * 14:00 is late at 15:00 the same day); `days` stays the calendar's, for the words "Today" / "Tomorrow".
+ */
+export function dueBar(input: unknown, { now, capHours = 72, windowHours = 24, today, soonDays }: DueBarOptions = {}): DueBar {
+  const v = dueValueOf(input)
+  const at = dueInstant(now ?? Date.now()) ?? Date.now()
+  const day = dueStatus(input, { today: today ?? localToday(new Date(at)), soonDays })
+  const due = dueInstant(v.due ?? null)
+  if (day.tone === 'done' || day.tone === 'needed' || day.tone === 'none' || due === null) return { ...day, hours: null, fill: null, capped: false }
+  const left = (due - at) / HOUR
+  if (left < 0) {
+    const late = -left
+    const cap = capHours > 0 ? capHours : 72
+    return { tone: 'overdue', days: day.days, hours: Math.floor(late), fill: Math.min(100, Math.round((late / cap) * 100)), capped: late >= cap }
+  }
+  const win = windowHours > 0 ? windowHours : 24
+  const used = Math.round(((win - Math.min(win, left)) / win) * 100)
+  return { tone: day.tone === 'overdue' ? 'soon' : day.tone, days: day.days, hours: Math.floor(left), fill: used, capped: false }
+}
+
+export interface AgeBarView {
+  /** "2 h 10" · "40 min" (under a minute: "0 min"). */
+  words: string
+  /** Of the oldest, % (0–100). */
+  fill: number
+  /** `soon` (amber) from `warnMinutes` on, else `none` (grey). */
+  tone: 'soon' | 'none'
+}
+
+/**
+ * The age bar (Outbound visual pass, board O15aPackHome's Waiting column and "Oldest wait"): how long something has waited,
+ * the bar's fill relative to the oldest of the list, amber from `warnMinutes` (default 120) on. Ages, not deadlines: no red.
+ */
+export function ageBar(minutes: number, oldestMinutes: number, warnMinutes = 120): AgeBarView {
+  const m = Math.max(0, Math.floor(minutes))
+  const of = Math.max(m, Math.floor(oldestMinutes), 1)
+  return {
+    words: m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`,
+    fill: Math.round((m / of) * 100),
+    tone: m >= warnMinutes ? 'soon' : 'none',
+  }
+}

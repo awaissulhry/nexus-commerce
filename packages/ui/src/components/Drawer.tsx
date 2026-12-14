@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { phoneTouchClass, usePhoneTouch } from '../lib/phoneTouch'
 import { ToolbarButton } from '../primitives/ToolbarButton'
 import { watchGridEscape } from './overlayDismiss'
 import { useHydrated } from './useHydrated'
@@ -138,6 +139,7 @@ export function Drawer({
   const panel = useRef<HTMLDivElement>(null)
   const returnTo = useRef<Element | null>(null)
   const titleId = useId()
+  const phoneTouch = usePhoneTouch()
   const dock = mode === 'dock'
   const embedded = mode === 'embedded'
 
@@ -391,7 +393,7 @@ export function Drawer({
       <div
         id={id}
         ref={panel}
-        className={`nds-drawer${side === 'left' ? ' from-left' : ''}${className ? ` ${className}` : ''}`}
+        className={`nds-drawer${side === 'left' ? ' from-left' : ''}${className ? ` ${className}` : ''}${phoneTouch ? ` ${phoneTouchClass(true)}` : ''}`}
         role="dialog"
         aria-modal="true"
         // The panel itself is the initial focus target, so a screen reader

@@ -75,13 +75,11 @@ const NO_CHROME_PREFIXES = [
 
 export default function AppShell({
   sidebar,
-  topBar,
   banners,
   overlays,
   children,
 }: {
   sidebar: ReactNode
-  topBar: ReactNode
   banners: ReactNode
   overlays: ReactNode
   children: ReactNode
@@ -95,11 +93,12 @@ export default function AppShell({
     readinessLockFromPath(pathname) !== undefined ||
     NO_RAIL_PREFIXES.some((p) => pathname.startsWith(p)) ||
     NO_RAIL_PATTERNS.some((r) => r.test(pathname))
-  // Settings, Reviews, Bulk operations and Outbound own their edge-to-edge subheader and padding (Reviews: the pinned
-  // sub-sidebar column; Bulk operations and Outbound: the band with its toggle before the page title).
+  // Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding (Reviews: the
+  // pinned sub-sidebar column; Bulk operations, Outbound and Orders: the band with its toggle before the page title).
+  // Orders: the list, Trash AND an order's page (`/orders/<id>`, board O35 draws the list's band; OrdersSubheader).
   const subheaderShell =
     hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
-    hrefMatchesPath('/fulfillment/outbound', pathname)
+    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/orders', pathname)
 
   if (noChrome) {
     // Full-bleed: no bar, no rail, no banners, no command palette. Byte-identical to the
@@ -145,15 +144,14 @@ export default function AppShell({
             `.h10-rail`. The rail therefore slides UNDER the bar when it hover-expands
             to 344px, which is why the bar is full-width rather than inset. */}
         <div
-          className="app-rail-host relative flex flex-1 min-h-0 bg-slate-50 dark:bg-slate-950 overflow-hidden"
+          className="app-rail-host relative flex flex-1 min-h-0 overflow-hidden"
           style={{ paddingLeft: 'var(--rail-reserve, 66px)' }}
         >
           {sidebar}
           <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-            <div data-print-hide>{topBar}</div>
             <main id="main-content" className="flex-1 overflow-auto" tabIndex={-1}>
               <div data-print-hide>{banners}</div>
-              {/* Settings and Reviews own their edge-to-edge subheader and padding. */}
+              {/* Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding. */}
               <div className={subheaderShell ? 'min-h-full flex flex-col' : 'p-3 md:p-6'}>{children}</div>
             </main>
           </div>

@@ -1,0 +1,460 @@
+/*
+ * Outbound › FNSKU labels — layout only (the parts are the design system's). Board O26: the SKUs card, the preview and
+ * the Template card side by side, 16 px apart; one column below 1100 px. The label is printed paper: white with black
+ * print in both themes.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(330px, 1.25fr) minmax(0, 1.4fr) minmax(250px, 0.9fr);
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+
+/* The Template card's open sections make it long (plan §6): the preview stays in view beside them (Owner D3). */
+.previewCard {
+  position: sticky;
+  top: var(--nds-space-16);
+}
+
+@media (max-width: 1100px) {
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .previewCard { position: static; }
+}
+
+.search {
+  display: flex;
+  width: 100%;
+  margin-bottom: var(--nds-space-8);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.list li:last-child .line { border-bottom: 0; }
+
+/* The SKUs card's tools (plan PR 7): the Add mode above the field, the bulk row under the list, the FNSKU field. */
+.addMode { margin-bottom: var(--nds-space-8); }
+
+.addTool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin-bottom: var(--nds-space-8);
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-10);
+  align-items: center;
+}
+
+.bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  align-items: center;
+  margin-top: var(--nds-space-10);
+}
+
+.fnskuEdit { margin-top: var(--nds-space-10); }
+
+.list .line { flex: 1; min-width: 0; }
+
+.pick {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.pickText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sub {
+  overflow-wrap: anywhere;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qty { flex: none; }
+
+/* The quantity's − / + (board .kit-qty): 32 px squares on a desktop. The min-* sizes beat the DS sm tier's fixed 22 px
+   buttons and 24 px track (`.nds-nstep.sm`) without touching the primitive; `.list .line` outranks its two classes. */
+.list .line .qty { min-height: 32px; }
+.list .line .qty > button:not(.nds-btn):not(.nds-tbtn) { min-width: 32px; min-height: 30px; }
+
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.warn {
+  color: var(--nds-note-warn-fg);
+}
+
+.offers {
+  margin-top: var(--nds-space-10);
+  padding-top: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+.offersHead {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  margin-top: var(--nds-space-10);
+  padding-top: var(--nds-space-10);
+  border-top: 1px solid var(--nds-border-subtle);
+}
+
+/* ── the label: the template's geometry comes inline, in container units of .stage (label millimetres) ── */
+
+.paper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: 24px var(--nds-space-16) 14px;
+  background: var(--nds-surface-sunken);
+  border-radius: var(--nds-radius-md);
+}
+
+.stage {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.label {
+  box-sizing: border-box;
+  display: grid;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--nds-white);
+  color: var(--nds-grey-900);
+  border: 1px solid var(--nds-grey-300);
+  box-shadow: var(--nds-shadow-card);
+}
+
+.labLeft {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--nds-grey-200);
+}
+
+.logo {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.logo img {
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.logoWord {
+  padding: 0.1em 0.25em;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.labRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.badge {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.value,
+.placeholder {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.placeholder {
+  color: var(--nds-grey-300);
+  font-style: italic;
+}
+
+.labRight {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sizeBox {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  border: 2px solid var(--nds-grey-900);
+  border-radius: var(--nds-radius-sm);
+}
+
+.sizeHead {
+  width: 100%;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.sizeValue {
+  font-weight: 900;
+  line-height: 1;
+}
+
+.code {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.fnskuText {
+  margin-top: 2px;
+  overflow: hidden;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleLines,
+.titleOne {
+  margin-top: 3px;
+  overflow: hidden;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.titleLines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+}
+
+.titleOne {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.condition {
+  margin-top: 2px;
+  text-align: center;
+}
+
+.noCode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--nds-grey-300);
+  border-radius: var(--nds-radius-sm);
+  color: var(--nds-grey-300);
+}
+
+/* Stacked (plan D1): every part placed from the shared stackedLayout, in label millimetres. */
+.stackedLabel {
+  display: block;
+  position: relative;
+}
+
+.abs {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.band {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stackedLabel .sizeBox { justify-content: center; }
+.stackedLabel .code { justify-content: flex-start; }
+
+.readout {
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.caption {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  text-align: center;
+}
+
+/* Phone: the quantity goes under the SKU's words, at the right (no row runs past the card). Every touch control is at
+   least 44 px (R9): the − / + squares, the page's buttons and the header's outputs (.touch). */
+@media (max-width: 600px) {
+  .line { flex-wrap: wrap; }
+  .pick { flex-basis: calc(100% - 84px); }
+  .qty { margin-left: auto; }
+  .list .line .qty { min-height: 44px; }
+  .list .line .qty > button:not(.nds-btn):not(.nds-tbtn) { min-width: 44px; min-height: 44px; }
+  .page :global(.nds-btn),
+  .page .list .line .pick.pick,
+  .touch { min-height: 44px; }
+}
+
+/* The Template card (board .kit-set / .kit-tog): fields 14 px apart, a switch row with its words left and the switch right. */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+
+.switchRow {
+  display: flex;
+  gap: var(--nds-space-12);
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--nds-font-size-sm);
+}
+
+.save { align-self: stretch; }
+
+/* The option sections (plan D3): DS Disclosures stacked 8 px apart; two steppers side by side; a warning under a switch. */
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+
+.sections .settings { padding-top: var(--nds-space-10); }
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
+
+.switchBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+}
+
+.hintLine { font-size: var(--nds-font-size-xs); }
+
+/* A setting's stepper keeps its own width (a Field stretches its control); its number shows three digits whole. */
+.stepper { align-self: flex-start; }
+.stepper > input { width: 5ch; }
+/* One stepper size on the page (round 2): the Template and Rows steppers take the SKU list's 32 × 30 buttons (board O26),
+   not the bare 22 px `sm` ones; a phone's 44 px comes from the area's phone touch sizes (AreaFrame phoneTouch). */
+.stepper.stepper { min-height: 32px; }
+.stepper.stepper > button:not(.nds-btn):not(.nds-tbtn) { min-width: 32px; min-height: 30px; }
+@media (max-width: 760px) {
+  .stepper.stepper { min-height: 44px; }
+  .stepper.stepper > button:not(.nds-btn):not(.nds-tbtn) { min-width: 44px; min-height: 44px; }
+}
+.sections .settings > :global(.nds-tag) { align-self: flex-start; }
+.sections .readout { text-align: start; }
+
+/* Rows: one row's fields stacked in its OrderedList item; Fill N sheets: the stepper and its button on one line. */
+.rowEdit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  padding: var(--nds-space-4) 0;
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8) var(--nds-space-16);
+  align-items: flex-end;
+}
+
+.toggles > .switchRow { min-height: 26px; }
+
+.fillRow {
+  display: flex;
+  gap: var(--nds-space-10);
+  align-items: flex-end;
+}
+
+/* mm-scaled label text: the size comes from --fs, set per element (DS guard: no inline fontSize). Last, so it wins. */
+.mmFs {
+  font-size: var(--fs);
+}
+
+/* Manage templates: the buttons wrap, 8 px apart. */
+.manage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}

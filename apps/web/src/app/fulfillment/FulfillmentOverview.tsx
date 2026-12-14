@@ -228,7 +228,7 @@ export default function FulfillmentOverview() {
               icon={WarehouseIcon}
               title="Carriers"
               tone="bg-slate-50 text-slate-600"
-              href="/fulfillment/carriers"
+              href="/fulfillment/outbound/carriers"
               stats={[
                 { label: 'Suppliers', value: data.suppliers.active },
               ]}
@@ -248,7 +248,7 @@ export default function FulfillmentOverview() {
               icon={GitBranch}
               title="Routing Log"
               tone="bg-teal-50 text-teal-600"
-              href="/fulfillment/routing-log"
+              href="/fulfillment/outbound/routing?tab=log"
               stats={[]}
               cta="Warehouse routing decisions"
             />

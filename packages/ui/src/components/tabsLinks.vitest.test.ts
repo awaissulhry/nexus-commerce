@@ -50,3 +50,25 @@ describe('Tabs with hrefs — a nav of real links', () => {
     expect(html).toContain('<button type="button" role="tab" data-tab-id="a" aria-selected="true" tabindex="0" class="nds-tab on">A</button>')
   })
 })
+
+describe('Tabs touch', () => {
+  it('touch marks the strip (44 px tabs); left out, nothing changes', () => {
+    const tabs = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]
+    expect(renderToStaticMarkup(createElement(Tabs, { ariaLabel: 'T', tabs, active: 'a', onChange: () => {}, touch: true }))).toMatch(/class="nds-tabs touch"/)
+    expect(renderToStaticMarkup(createElement(Tabs, { ariaLabel: 'T', tabs, active: 'a', onChange: () => {} }))).toMatch(/class="nds-tabs"/)
+  })
+})
+
+describe('Tabs — one Tab stop even when no tab is active (Shipments\' Trash sits behind a toolbar chip)', () => {
+  const tabs: TabItem[] = [{ id: 'off', label: 'Off', disabled: true }, { id: 'a', label: 'A' }, { id: 'b', label: 'B' }]
+  const stops = (active: string) => (renderToStaticMarkup(createElement(Tabs, { ariaLabel: 'T', tabs, active, onChange: () => {} })).match(/role="tab"[^>]*tabindex="0"/g) ?? [])
+  it('the active tab is the stop', () => {
+    expect(stops('b')).toHaveLength(1)
+    expect(stops('b')[0]).toContain('data-tab-id="b"')
+  })
+  it('none active: the first enabled tab is the stop, none is selected', () => {
+    expect(stops('trash')).toHaveLength(1)
+    expect(stops('trash')[0]).toContain('data-tab-id="a"')
+    expect(renderToStaticMarkup(createElement(Tabs, { ariaLabel: 'T', tabs, active: 'trash', onChange: () => {} }))).not.toContain('aria-selected="true"')
+  })
+})

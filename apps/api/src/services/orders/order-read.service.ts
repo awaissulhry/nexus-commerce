@@ -16,6 +16,11 @@ import { QUEUE_STATUS_WORDS, queueStatusOf, reasonOf } from '../reviews/review-q
 import { orderFeedback } from '../reviews/review-order-feedback.js'
 import prisma from '../../db.js'
 import { shipToOf } from './ship-to.js'
+import { variantLabel } from '../supply/inbound-line-product.js'
+import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
+import { OUTBOUND_STAGE_SELECT, outboundStage, queueStateOf } from './order-outbound-stage.js'
+import { loadShipReadiness } from '../fulfillment/ship-readiness.js'
+import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
 
 export function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -261,6 +266,7 @@ export async function listOrders(q: any) {
                 id: true,
                 name: true,
                 amazonAsin: true,
+                variantAttributes: true,
                 images: { select: { url: true }, take: 1, orderBy: { sortOrder: 'asc' } },
               },
             },
@@ -269,6 +275,8 @@ export async function listOrders(q: any) {
         tags: { include: { tag: { select: { id: true, name: true, color: true } } } },
         reviewRequests: { select: { id: true, channel: true, status: true, sentAt: true, scheduledFor: true, providerResponseCode: true, nextRetryAt: true, attemptCount: true } },
         _count: { select: { items: true, shipments: true, returns: true, financialTransactions: true } },
+        // Outbound v2 (O33): the row's fulfilment tag and the Outbound page its "Open in Outbound" goes to.
+        ...OUTBOUND_STAGE_SELECT,
       },
     }),
   ])
@@ -294,6 +302,21 @@ export async function listOrders(q: any) {
       _count: true,
     }),
   ])
+  // Outbound v2 (lead L6): the Ship queue's stock read, once per page and only when an order on it waits on the queue
+  // (not held, not snoozed) — the same read the queue's tabs use, so "Ready to ship" / "Waiting for stock" agree with it.
+  const stages = new Map(rawOrders.map((o) => [o.id, outboundStage(o, listNow)]))
+  const needsReadiness = rawOrders.some((o) => stages.get(o.id) === 'shipQueue' && queueStateOf(o, 'shipQueue', null, listNow) === null)
+  let queueReadiness: { readyIds: ReadonlySet<string>; shortIds: ReadonlySet<string> } | null = null
+  if (needsReadiness) {
+    try {
+      const r = await loadShipReadiness(pendingOrdersWhere({}).where, pendingOrdersWhere({}, { shipments: 'onHold' }).where, listNow)
+      queueReadiness = { readyIds: new Set(r.readyIds), shortIds: new Set(r.shortIds) }
+    } catch {
+      // A queue too large to read (413 on the queue itself): the row keeps the order's own status word.
+      queueReadiness = null
+    }
+  }
+
   const activeReturns = new Set(activeReturnsByOrder.map((r) => r.orderId))
   const hasRefundSet = new Set(refundsByOrder.map((r) => r.orderId))
   const customerOrderCountMap = new Map(customerOrderCounts.map((c: any) => [c.customerEmail, c._count]))
@@ -320,6 +343,12 @@ export async function listOrders(q: any) {
         channelOrderId: o.channelOrderId,
         status: o.status,
         fulfillmentMethod: o.fulfillmentMethod,
+        // Outbound v2 (O33, lead ruling Q1 "widen the list read"): who ships it (FBA · MCF · FBM · Shopify · Own
+        // warehouse) and where it stands in Outbound (order-outbound-stage.ts).
+        fulfilment: fulfilmentTag(o, o.mcfShipments.some((m) => !(MCF_NOT_SHIPPING_STATUSES as readonly string[]).includes(m.status))),
+        outboundStage: stages.get(o.id) ?? outboundStage(o, listNow),
+        // Outbound v2 (lead L6): the Ship queue tab it waits on (ready · waiting · held · snoozed), else null.
+        queueState: queueStateOf(o, stages.get(o.id) ?? outboundStage(o, listNow), queueReadiness, listNow),
         totalPrice: Number(o.totalPrice),
         currencyCode: o.currencyCode,
         customerName: o.customerName,
@@ -362,6 +391,8 @@ export async function listOrders(q: any) {
               price: Number(firstItem.price),
               subtotal: Number(firstItem.price) * firstItem.quantity,
               productName: firstProduct?.name ?? null,
+              // Outbound v2 — "Black · L", the same words as every Outbound line (inbound-line-product.ts).
+              variant: variantLabel(firstProduct?.variantAttributes),
               amazonAsin: firstProduct?.amazonAsin ?? null,
               thumbnailUrl: firstProduct?.images?.[0]?.url ?? null,
             }
@@ -386,7 +417,8 @@ export async function orderDetail(id: string) {
     include: {
       items: {
         include: {
-          product: { select: { id: true, sku: true, name: true, basePrice: true, images: { select: { url: true }, take: 1 } } },
+          // ov2 B8 — the order detail shows the ASIN under the SKU (as the old page did).
+          product: { select: { id: true, sku: true, name: true, basePrice: true, amazonAsin: true, images: { select: { url: true }, take: 1 } } },
         },
       },
       financialTransactions: { orderBy: { transactionDate: 'desc' } },
@@ -403,6 +435,9 @@ export async function orderDetail(id: string) {
     },
   })
   if (!order) return null
+
+  // Outbound v2 (O35): the Outbound page "Open in Outbound" goes to, read apart so the answer's own relations stay as they were.
+  const staged = await prisma.order.findUnique({ where: { id }, select: { channel: true, fulfillmentMethod: true, ...OUTBOUND_STAGE_SELECT } })
 
   // Customer history sidebar — last 10 orders from this email.
   // OX.0: include currencyCode so the widget renders in the order's
@@ -442,6 +477,7 @@ export async function orderDetail(id: string) {
     // The effective ship-to (the Nexus override, else the channel address in any channel's spelling) for the page.
     shipTo: shipToOf(order),
     customerHistory: history.map((h) => ({ ...h, totalPrice: Number(h.totalPrice) })),
+    outboundStage: staged ? outboundStage(staged, now) : 'shipQueue',
     // Audit B10/C7 — the order's review request in the queue's own words (never a raw status, code or setting name).
     reviewRequests: order.reviewRequests.map((rr) => ({
       ...rr,

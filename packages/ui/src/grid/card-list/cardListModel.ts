@@ -19,7 +19,11 @@ const SELECTION_COLUMN = 'ag-Grid-SelectionColumn'
 /** Below this width (px) a list is drawn as cards (design: "Phone (< 720 px)"). */
 export const CARD_LIST_BELOW = 720
 
-export type CardFieldRole = 'title' | 'subtitle' | 'aside' | 'field' | 'actions' | 'hidden'
+/**
+ * Where a column sits on a card: the title link, a subtitle line under it, the aside / actions at the title's end, a
+ * label: value field, the `footer` (the card's own buttons, full width under the fields, 44 px for a thumb), or off it.
+ */
+export type CardFieldRole = 'title' | 'subtitle' | 'aside' | 'field' | 'actions' | 'footer' | 'hidden'
 
 export interface CardField<T> {
   id: string
@@ -32,6 +36,8 @@ export interface CardField<T> {
   text: (row: T) => string
   /** What the card draws for this column. */
   draw: (row: T) => ReactNode
+  /** Left out of the card while select mode is on (a card's own buttons step aside for the ticks). */
+  hideWhileSelecting: boolean
 }
 
 export interface CardFieldOverride<T> {
@@ -40,6 +46,8 @@ export interface CardFieldOverride<T> {
   draw?: (row: T) => ReactNode
   /** The words in front of the value (default: the header). */
   label?: string
+  /** Not drawn while select mode is on: a card's own buttons step aside for the ticks (board O18p `showAct`). */
+  hideWhileSelecting?: boolean
 }
 
 const colIdOf = (col: ColDef<unknown>): string | null => col.colId ?? (typeof col.field === 'string' ? col.field : null)
@@ -109,9 +117,17 @@ export function cardFieldsOf<T>(columns: readonly ColDef<T>[], overrides: Readon
             return createElement(Cell, { data: row, value, valueFormatted: columnText(col, row), colDef: col })
           }
         : (row: T) => columnText(col, row))
-    fields.push({ id, label: override.label ?? header, role, sortable: col.sortable !== false && !!header, text: (row) => columnText(col, row), draw })
+    fields.push({ id, label: override.label ?? header, role, sortable: col.sortable !== false && !!header, text: (row) => columnText(col, row), draw, hideWhileSelecting: override.hideWhileSelecting === true })
   }
   return fields
+}
+
+/**
+ * Select mode follows a selection emptied from OUTSIDE the list (the page cleared its ticks after a bulk run, or its own
+ * Clear): it ends, so the bar is the search and Select again. A box unticked on the list itself keeps select mode.
+ */
+export function cardSelectModeEnds(before: number, after: number, ownChange: boolean): boolean {
+  return before > 0 && after === 0 && !ownChange
 }
 
 export interface CardSort {
@@ -123,7 +139,7 @@ export interface CardSort {
 export function cardSortChoices<T>(fields: readonly CardField<T>[]): Array<{ value: string; colId: string | null; dir: CardSort['dir'] | null; label: string }> {
   const choices: Array<{ value: string; colId: string | null; dir: CardSort['dir'] | null; label: string }> = [{ value: '', colId: null, dir: null, label: '' }]
   for (const field of fields) {
-    if (!field.sortable || field.role === 'actions') continue
+    if (!field.sortable || field.role === 'actions' || field.role === 'footer') continue
     choices.push({ value: `${field.id}:asc`, colId: field.id, dir: 'asc', label: field.label })
     choices.push({ value: `${field.id}:desc`, colId: field.id, dir: 'desc', label: field.label })
   }

@@ -79,10 +79,23 @@ export interface DetailModalProps {
   nav?: DetailNav
   /** The row is being read: the body says "Reading…" instead of showing another row's content. */
   loading?: boolean
+  /** What the body shows while `loading`, instead of the "Reading…" line (a skeleton of the record's own layout, with
+   *  its own words). The dialog stays `aria-busy`. */
+  loadingBody?: ReactNode
   /** The read failed: one sentence. Wins over `loading`. */
   error?: ReactNode
   onRetry?: () => void
   footer?: ReactNode
+  /**
+   * A block fixed under the header, ABOVE the tabs (Outbound order window: the NextStepHero). It stays put on every tab
+   * and never scrolls with the body.
+   */
+  lead?: ReactNode
+  /**
+   * The dialog is always min(880 px, the viewport) tall, whatever the content (Outbound order window, plan §9: "the
+   * window height jumps between tabs"). Default false: the height follows the content and only grows.
+   */
+  fixedHeight?: boolean
   /** See `Modal`: default the element that opened it. */
   returnFocusTo?: ModalProps['returnFocusTo']
   children?: ReactNode
@@ -113,7 +126,7 @@ function NavButton({ dir, noun, held, onGo, words }: { dir: DetailDirection; nou
 
 export function DetailModal({
   open, onClose, title, subtitle, meta, actions, tabs, activeTab, onTabChange, linkAs, tabsLabel, nav,
-  loading = false, error, onRetry, footer, returnFocusTo, children, labels,
+  loading = false, loadingBody, error, onRetry, footer, lead, fixedHeight = false, returnFocusTo, children, labels,
 }: DetailModalProps) {
   const words = mergeLabels(DETAIL_MODAL_LABELS, labels)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -215,7 +228,7 @@ export function DetailModal({
     </>
   ) : undefined
 
-  const subheader = tabList ? (
+  const tabRow = tabList ? (
     <Tabs
       ariaLabel={tabsLabel === undefined ? words.tabs : tabsLabel}
       tabs={tabList}
@@ -226,6 +239,7 @@ export function DetailModal({
       idBase={linkTabs ? undefined : idBase}
     />
   ) : undefined
+  const subheader = lead != null ? <>{lead}{tabRow}</> : tabRow
 
   const panelProps = tabList && !linkTabs ? tabPanelProps(idBase, active) : {}
 
@@ -234,6 +248,7 @@ export function DetailModal({
       open={open}
       onClose={onClose}
       size="detail"
+      className={fixedHeight ? 'is-fixed' : undefined}
       title={title}
       subtitle={sub}
       headerActions={headerActions}
@@ -244,11 +259,11 @@ export function DetailModal({
       busy={state === 'loading'}
       labels={{ close: words.close }}
     >
-      <div ref={bodyRef} className="nds-detail-body" {...panelProps} style={tallest ? { minHeight: tallest } : undefined}>
+      <div ref={bodyRef} className="nds-detail-body" {...panelProps} style={tallest && !fixedHeight ? { minHeight: tallest } : undefined}>
         <div ref={setInnerEl}>
         {state === 'error' ? (
           <Banner tone="danger" action={onRetry ? <Button size="sm" onClick={onRetry}>{words.tryAgain}</Button> : undefined}>{error}</Banner>
-        ) : state === 'loading' ? (
+        ) : state === 'loading' ? (loadingBody ??
           <p className="nds-detail-loading"><Spinner size={14} /><span aria-hidden="true">{words.reading}</span></p>
         ) : children}
         </div>

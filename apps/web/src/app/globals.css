@@ -326,7 +326,7 @@ textarea::placeholder {
 /* DS.1 — Product datasheet print stylesheet. Scoped to
    body[data-print-datasheet] so it only fires when the datasheet
    page mounts (toggled by a client effect). Hides the entire app
-   shell — sidebar (<aside>), MobileTopBar, global banners,
+   shell — sidebar (<aside>), global banners,
    NotificationsBell, CommandPalette, CommandMatrixPanel — anything
    marked [data-print-hide]. Neutralizes the main padding wrapper
    and force-lights colors so dark mode prints clean. @page sets

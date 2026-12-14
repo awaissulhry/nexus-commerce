@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest'
+import type { Pickup } from '../../carriers/_carriers/pickupsMetricsModel'
+import type { ShipRow } from '../../shipments/_ship/shipmentsModel'
+import { VOID_UNSURE } from '../../shipments/_ship/printedModel'
+import {
+  HANDOVER_HELD, PICKED_UP_NOTE, axisGap, axisMarkers, byCarrier, carrierCards, closeView, closedTitle, daySubtitle, isSameDay, isTodayPickup,
+  lanes, laneNow, nextPickup, outsideWords, phoneMoreWords, pickedUpBody, pickupCarriers, printedView, shipAsides, shipHeld, shipPlan, shippedTitle, todayBar, todayPickups,
+} from './endOfDayModel'
+
+// Wednesday 9 December 2026, 15:00 in the screen's time.
+const NOW = new Date(2026, 11, 9, 15, 0)
+const at = (d: number, h: number) => new Date(2026, 11, d, h, 0).toISOString()
+
+const row = (id: string, carrierCode: string, labelPrintedAt: string, extra: Partial<ShipRow> = {}): ShipRow => ({
+  id, orderId: `o-${id}`, status: 'LABEL_PRINTED', carrierCode, createdAt: labelPrintedAt, labelPrintedAt, items: [], ...extra,
+})
+
+const pickup = (id: string, extra: Partial<Pickup>): Pickup => ({
+  id, warehouseId: 'w1', isRecurring: false, daysOfWeek: null, scheduledFor: null, windowStart: '16:00', windowEnd: '18:00', notes: null,
+  externalRef: null, status: 'ACTIVE', lastDispatchAt: null, lastDispatchErr: null, createdAt: at(8, 9), ...extra,
+})
+const WAREHOUSES = [{ id: 'w1', code: 'IT-MAIN', name: 'Main' }]
+
+describe('end of day — the header', () => {
+  it('the sub-line names the day, and the warehouse when the business has one', () => {
+    expect(daySubtitle(NOW, [{ code: 'IT-MAIN' }])).toBe('Wednesday 9 December · IT-MAIN')
+    expect(daySubtitle(NOW, [{ code: 'IT-MAIN' }, { code: 'DE-1' }])).toBe('Wednesday 9 December')
+    expect(daySubtitle(NOW, null)).toBe('Wednesday 9 December')
+  })
+})
+
+describe('end of day — step 1, ship what is printed', () => {
+  const rows = [
+    row('p1', 'AMAZON_BUY_SHIPPING', at(9, 10)),
+    row('p2', 'SENDCLOUD', at(9, 11)),
+    row('p3', 'SENDCLOUD', at(8, 17)),
+    row('p4', 'MANUAL', at(8, 15)),
+  ]
+  it('All printed and Printed today; the chips count only when the read holds every printed parcel', () => {
+    const all = printedView(rows, 4, 'all', NOW)
+    expect(all.shown.map((r) => r.id)).toEqual(['p1', 'p2', 'p3', 'p4'])
+    expect([all.all, all.today, all.complete]).toEqual([4, 2, true])
+    expect(printedView(rows, 4, 'today', NOW).shown.map((r) => r.id)).toEqual(['p1', 'p2'])
+    const cut = printedView(rows, 250, 'all', NOW)
+    expect([cut.all, cut.today, cut.complete]).toEqual([250, null, false])
+    expect(isSameDay(null, NOW)).toBe(false)
+    expect(isSameDay('not a date', NOW)).toBe(false)
+  })
+  it('per carrier, in the board order and words', () => {
+    expect(byCarrier([...rows, row('p5', 'DHL', at(9, 9))]).map((c) => [c.name, c.text])).toEqual([
+      ['Sendcloud', '2 parcels'], ['Amazon Buy Shipping', '1 parcel'], ['Manual (own courier)', '1 parcel'], ['DHL', '1 parcel'],
+    ])
+  })
+  it('one press sends ≤ 200; a void with no known outcome and a press that did not answer are left out', () => {
+    const many = Array.from({ length: 203 }, (_, i) => row(`m${i}`, 'SENDCLOUD', at(9, 9)))
+    const plan = shipPlan([...many, row('v', 'SENDCLOUD', at(9, 9), { voidUnconfirmed: true })], new Set(['m0']))
+    expect(plan.rows).toHaveLength(200)
+    expect(plan.rows.some((r) => r.id === 'm0' || r.id === 'v')).toBe(false)
+    expect([plan.left, plan.waitingVoid]).toEqual([2, 1])
+    expect(shipAsides(plan)).toEqual([
+      'Only parcels with a printed label move. Up to 200 at a time.',
+      '2 parcels more stay for the next press.',
+      '1 parcel with a void that did not answer stay: check it in Shipments first.',
+    ])
+    expect(shipAsides(shipPlan(rows))).toEqual(['Only parcels with a printed label move. Up to 200 at a time.'])
+  })
+  it('Mark all shipped is held with its reason', () => {
+    const free = { permission: null, running: false, read: true }
+    expect(shipHeld(shipPlan(rows), free)).toBeNull()
+    expect(shipHeld(shipPlan(rows), { ...free, permission: 'No.' })).toBe('No.')
+    expect(shipHeld(shipPlan(rows), { ...free, read: false })).toBe('Reading the printed parcels…')
+    expect(shipHeld(shipPlan(rows), { ...free, running: true })).toBe('Marking…')
+    expect(shipHeld(shipPlan([]), free)).toBe('Nothing printed waits to ship.')
+    expect(shipHeld(shipPlan([row('v', 'SENDCLOUD', at(9, 9), { voidUnconfirmed: true })]), free)).toBe(VOID_UNSURE)
+  })
+  it('the done words, and the phone list shows three with "Show n more"', () => {
+    expect(shippedTitle(1)).toBe('1 parcel marked shipped')
+    expect(shippedTitle(8)).toBe('8 parcels marked shipped')
+    expect(phoneMoreWords(8)).toBe('Show 5 more in Shipments')
+    expect(phoneMoreWords(3)).toBeNull()
+  })
+})
+
+describe('end of day — step 2, pickups today', () => {
+  it('reads every carrier Nexus holds, in the board order', () => {
+    expect(pickupCarriers([{ code: 'MANUAL' }, { code: 'DHL' }, { code: 'SENDCLOUD' }, { code: 'AMAZON_BUY_SHIPPING' }]))
+      .toEqual(['SENDCLOUD', 'AMAZON_BUY_SHIPPING', 'MANUAL', 'DHL'])
+  })
+  it('today = a one-time pickup for today, or a recurring one whose days hold today (Wed = 4); open ones only', () => {
+    expect(isTodayPickup(pickup('a', { scheduledFor: '2026-12-09T00:00:00.000Z' }), NOW)).toBe(true)
+    expect(isTodayPickup(pickup('b', { scheduledFor: '2026-12-10T00:00:00.000Z' }), NOW)).toBe(false)
+    expect(isTodayPickup(pickup('c', { isRecurring: true, daysOfWeek: 31 }), NOW)).toBe(true)
+    expect(isTodayPickup(pickup('d', { isRecurring: true, daysOfWeek: 1 | 2 | 8 }), NOW)).toBe(false)
+    expect(isTodayPickup(pickup('e', { scheduledFor: '2026-12-09T00:00:00.000Z', status: 'CANCELLED' }), NOW)).toBe(false)
+    expect(isTodayPickup(pickup('f', { scheduledFor: '2026-12-09T00:00:00.000Z', status: 'CANCELLATION_REQUESTED' }), NOW)).toBe(true)
+  })
+  it('Sendcloud rows in the carrier window words; other carriers are recorded in Nexus only; only one-time ones cancel here', () => {
+    const sc = todayPickups('SENDCLOUD', [
+      pickup('r', { isRecurring: true, daysOfWeek: 31, windowStart: '15:00', windowEnd: '17:00' }),
+      pickup('o', { scheduledFor: '2026-12-09T00:00:00.000Z', externalRef: 'SC-1' }),
+      pickup('x', { scheduledFor: '2026-12-10T00:00:00.000Z' }),
+      pickup('f', { scheduledFor: '2026-12-09T00:00:00.000Z', lastDispatchErr: 'BRT refused the window.' }),
+    ], WAREHOUSES, NOW)
+    expect(sc.map((p) => [p.title, p.status.label, p.canCancel])).toEqual([
+      ['Sendcloud · Mon–Fri 15:00–17:00', 'Active', false],
+      ['Sendcloud · today 16:00–18:00', 'Booked', true],
+      ['Sendcloud · today 16:00–18:00', 'Not booked', true],
+    ])
+    expect(sc[0].detail).toBe('Recurring · IT-MAIN · the daily job books it at 04:00 on each chosen day')
+    expect(sc[2].error).toBe('BRT refused the window.')
+    expect(sc[2].detail).toBe('One-time · IT-MAIN')
+
+    const amz = todayPickups('AMAZON_BUY_SHIPPING', [pickup('a', { scheduledFor: '2026-12-09T00:00:00.000Z', windowStart: '17:00', windowEnd: '18:00' })], WAREHOUSES, NOW)
+    expect(amz.map((p) => [p.title, p.detail, p.status, p.canCancel])).toEqual([
+      ['Amazon Buy Shipping · today 17:00–18:00', 'One-time · IT-MAIN · recorded in Nexus only', { label: 'Recorded', tone: 'neutral' }, true],
+    ])
+    expect(todayPickups('MANUAL', [pickup('m', { scheduledFor: '2026-12-09T00:00:00.000Z', windowStart: null, windowEnd: null })], WAREHOUSES, NOW)[0].title)
+      .toBe('Manual (own courier) · today (the carrier\'s window)')
+    expect(todayPickups('MANUAL', [pickup('n', { warehouseId: null, scheduledFor: '2026-12-09T00:00:00.000Z' })], WAREHOUSES, NOW)[0].detail)
+      .toBe('One-time · No warehouse · recorded in Nexus only')
+    expect(todayPickups('SENDCLOUD', [pickup('n', { warehouseId: null, scheduledFor: '2026-12-09T00:00:00.000Z' })], WAREHOUSES, NOW)[0].detail)
+      .toBe('One-time · Sendcloud default')
+  })
+})
+
+describe('end of day — step 3, handover list', () => {
+  it('printing it is Coming later, in words', () => {
+    expect(HANDOVER_HELD).toBe('Coming later: a manifest per carrier needs a new endpoint.')
+  })
+})
+
+describe('end of day — visual pass (board O34): close the day, today bar, lanes, carrier cards', () => {
+  it('Close the day: step 1 then step 2 is the current one; Day closed is held with the reason until both hold', () => {
+    const open = closeView(NOW, 3, [{ name: 'Sendcloud', booked: true }, { name: 'Amazon Buy Shipping', booked: true }, { name: 'Manual (own courier)', booked: false }])
+    expect(open.title).toBe('Close the day · Wed 9 Dec')
+    expect(open.steps.map((c) => [c.label, c.detail, c.state])).toEqual([
+      ['Every printed parcel shipped', '3 parcels printed, not shipped', 'current'],
+      ['A pickup for every carrier with parcels', '2 of 3 booked · Manual (own courier): none', 'todo'],
+      ['Handover list printed', 'Coming later · does not hold the day', 'todo'],
+    ])
+    expect(open.held).toBe('Mark every printed parcel shipped first.')
+    const pick = closeView(NOW, 0, [{ name: 'Manual (own courier)', booked: false }])
+    expect(pick.steps.map((c) => c.state)).toEqual(['done', 'current', 'todo'])
+    expect(pick.held).toBe('Book a pickup for Manual (own courier) first.')
+    const done = closeView(NOW, 0, [])
+    expect(done.steps[1].detail).toBe('No carrier has parcels')
+    expect(done.held).toBeNull()
+    // Not read: never earned.
+    expect(closeView(NOW, null, []).held).toBe('The printed parcels were not read.')
+    expect(closeView(NOW, 0, null).held).toBe('The pickups were not read.')
+    expect(closedTitle(23)).toBe('Day closed · 23 shipped today')
+  })
+  it('today bar: four parts in the board words, to go = in progress + not started, late from before apart', () => {
+    const t = todayBar({ day: '2026-12-09', done: { shipped: 2 }, due: { total: 8, shipped: 2, labelled: 2, inProgress: 0, noParcel: 4, overdueOpen: 2 } })
+    expect(t.segments.map((g) => [g.label, g.value])).toEqual([['Shipped', 2], ['Labelled', 2], ['In progress', 0], ['Not started', 4]])
+    expect([t.shipped, t.labelled, t.toGo, t.due, t.lateBefore]).toEqual([2, 2, 4, 8, 2])
+  })
+  it('lanes: carriers with parcels first, then ones with only a pickup; the window as a part after a gap of track', () => {
+    const sc = todayPickups('SENDCLOUD', [pickup('r', { isRecurring: true, daysOfWeek: 31, windowStart: '15:00', windowEnd: '17:00' })], WAREHOUSES, NOW)
+    const amz = todayPickups('AMAZON_BUY_SHIPPING', [pickup('a', { scheduledFor: '2026-12-09T00:00:00.000Z', windowStart: '17:00', windowEnd: '18:00' })], WAREHOUSES, NOW)
+    const l = lanes([{ code: 'SENDCLOUD', name: 'Sendcloud', count: 1 }, { code: 'MANUAL', name: 'Manual (own courier)', count: 2 }], [...sc, ...amz])
+    expect(l.map((x) => [x.name, x.nText, !!x.pickup])).toEqual([
+      ['Sendcloud', '1 parcel waiting', true],
+      ['Manual (own courier)', '2 parcels waiting', false],
+      ['Amazon Buy Shipping', 'No parcel waiting', true],
+    ])
+    // 08:00 → 15:00 is 420 minutes of track, then the two-hour window.
+    expect(l[0].parts).toEqual([{ id: 'gap-r', label: '', value: 420, gap: true }, { id: 'r', label: 'pickup 15:00–17:00', value: 120, tone: 'seq-1' }])
+    expect(l[0].words).toBe('15:00–17:00 · Recurring Mon–Fri · the daily job books it at 04:00 on each chosen day')
+    expect(l[1].parts).toEqual([])
+    expect(l[1].words).toBe('No pickup booked: book one or take the parcels to the carrier')
+    expect(l[2].words).toBe('17:00–18:00 · One-time · recorded in Nexus only')
+    expect(laneNow(NOW)).toBe(420)
+    // v-eod MUST: before 08:00 and after 20:00 there is no Now mark (it was pinned to 08:00), and the head says so.
+    expect(laneNow(new Date(2026, 11, 9, 4, 4))).toBeNull()
+    expect(laneNow(new Date(2026, 11, 9, 20, 1))).toBeNull()
+    expect(laneNow(new Date(2026, 11, 9, 8, 0))).toBe(0)
+    expect(outsideWords(new Date(2026, 11, 9, 4, 4))).toBe('before 08:00')
+    expect(outsideWords(new Date(2026, 11, 9, 21, 0))).toBe('after 20:00')
+    expect(outsideWords(NOW)).toBeNull()
+    // The next window still ahead (15:00 has started at 15:00): Amazon at 17:00.
+    expect(nextPickup([...sc, ...amz], NOW)).toEqual({ name: 'Amazon Buy Shipping', at: new Date(2026, 11, 9, 17, 0) })
+    expect(nextPickup(sc, new Date(2026, 11, 9, 18, 0))).toBeNull()
+    // Carrier cards: only carriers with parcels; no pickup = a warning tag.
+    expect(carrierCards(l).map((c) => [c.name, c.pickup, c.nText, c.booked, c.icons, c.plus])).toEqual([
+      ['Sendcloud', 'Pickup 15:00–17:00', '1 parcel', true, 1, null],
+      ['Manual (own courier)', 'No pickup booked', '2 parcels', false, 2, null],
+    ])
+    expect(carrierCards(lanes([{ code: 'MANUAL', name: 'Manual (own courier)', count: 14 }], []))[0]).toMatchObject({ icons: 10, plus: '+4' })
+  })
+})
+
+describe('end of day — the lanes\' time axis (v-eod MUSTs)', () => {
+  const words = (m: Array<{ at: number; label: string }>) => m.map((x) => x.label)
+  it('outside 08:00–20:00: the four hours, no Now', () => {
+    expect(words(axisMarkers(null, 'Now 04:04', axisGap(false)))).toEqual(['08:00', '11:00', '17:00', '20:00'])
+  })
+  it('an hour too near now gives way to "Now"; on a phone the gap is wider (no "Now 10:3011:00")', () => {
+    // 10:30 = 150 min from 08:00: 30 min from 11:00.
+    expect(words(axisMarkers(150, 'Now 10:30', axisGap(false)))).toEqual(['08:00', 'Now 10:30', '17:00', '20:00'])
+    // 09:45 = 105 min: 75 min from 11:00 keeps it on a wide screen, not on a phone (and 08:00 goes too).
+    expect(words(axisMarkers(105, 'Now 09:45', axisGap(false)))).toEqual(['08:00', 'Now 09:45', '11:00', '17:00', '20:00'])
+    expect(words(axisMarkers(105, 'Now 09:45', axisGap(true)))).toEqual(['Now 09:45', '17:00', '20:00'])
+  })
+})
+
+describe('end of day — R-V12: Amazon Buy Shipping "Mark picked up"', () => {
+  it('Buy Shipping\'s pickups are always read, even with no carrier row', () => {
+    expect(pickupCarriers([{ code: 'SENDCLOUD' }])).toEqual(['SENDCLOUD', 'AMAZON_BUY_SHIPPING'])
+    expect(pickupCarriers(null)).toEqual(['AMAZON_BUY_SHIPPING'])
+  })
+  it('the record is a one-time pickup for today from this minute, Nexus only', () => {
+    expect(pickedUpBody(new Date(2026, 11, 9, 13, 48), 'w1')).toEqual({
+      isRecurring: false, scheduledFor: '2026-12-09T00:00:00.000Z', windowStart: '13:48', windowEnd: null, warehouseId: 'w1', notes: PICKED_UP_NOTE,
+    })
+  })
+  it('a mark reads "Picked up 13:48", draws no window, books the lane (Day closed counts it) and can be cancelled', () => {
+    const mark = todayPickups('AMAZON_BUY_SHIPPING', [pickup('m', { scheduledFor: '2026-12-09T00:00:00.000Z', windowStart: '13:48', windowEnd: null, notes: PICKED_UP_NOTE })], WAREHOUSES, NOW)
+    expect(mark.map((p) => [p.words, p.status, p.canCancel, p.pickedUp])).toEqual([
+      ['Picked up 13:48 · recorded in Nexus only', { label: 'Picked up', tone: 'success' }, true, true],
+    ])
+    const l = lanes([{ code: 'AMAZON_BUY_SHIPPING', name: 'Amazon Buy Shipping', count: 3 }], mark)
+    expect(l[0].parts).toEqual([])
+    expect(l[0].words).toBe('Picked up 13:48 · recorded in Nexus only')
+    expect(carrierCards(l)[0]).toMatchObject({ pickup: 'Picked up 13:48', booked: true })
+    expect(nextPickup(mark, new Date(2026, 11, 9, 9, 0))).toBeNull()
+    const close = closeView(NOW, 0, l.filter((x) => x.parcels > 0).map((x) => ({ name: x.name, booked: !!x.pickup })))
+    expect(close.held).toBeNull()
+  })
+})

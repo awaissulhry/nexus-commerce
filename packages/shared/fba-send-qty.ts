@@ -72,6 +72,34 @@ export function fbaSendSettingsOf(stored: Partial<Record<keyof FbaSendSettings, 
   }
 }
 
+/** A rule's own numbers (Outbound's FBA automation `FbaAutomationRule.overrides`), the valid ones only. */
+export type FbaSendOverrides = Partial<FbaSendSettings>
+
+/** The stored overrides of a rule, every invalid or unknown key dropped. */
+export function fbaOverridesOf(value: unknown): FbaSendOverrides {
+  const o = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+  const out: FbaSendOverrides = {}
+  for (const key of ['daysToAmazon', 'safetyDays', 'targetCoverDays', 'keepBackDays'] as const) {
+    const n = o[key]
+    if (isDays(n)) out[key] = n
+  }
+  if (isFbaPackMode(o.packMode)) out.packMode = o.packMode
+  if (isFbaRounding(o.rounding)) out.rounding = o.rounding
+  return out
+}
+
+/**
+ * THE numbers a rule works with: the business's, with the rule's own laid over. The daily run (apps/api run.service) and
+ * the SKU window (apps/web FBA › SKUs) both call this, so the target days a screen names are the ones the run used.
+ */
+export function fbaRuleSettings(business: Partial<Record<keyof FbaSendSettings, unknown>> | null | undefined, overrides: unknown): FbaSendSettings {
+  return fbaSendSettingsOf({ ...fbaSendSettingsOf(business), ...fbaOverridesOf(overrides) })
+}
+
+/** Target cover days: days to Amazon + safety days + target cover (L + SD + C). */
+export const fbaTargetDays = (s: Pick<FbaSendSettings, 'daysToAmazon' | 'safetyDays' | 'targetCoverDays'>): number =>
+  s.daysToAmazon + s.safetyDays + s.targetCoverDays
+
 /* ── the terms ────────────────────────────────────────────────────────────────────────────────── */
 
 const units = (n: number): number => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0)
@@ -92,7 +120,7 @@ export function fbaCover(i: { available: number; inTransit: number; speed: numbe
 /** Units FBA needs to reach target cover after the send arrives, after what is there, coming and already planned. */
 export function fbaNeed(i: { speed: number; available: number; inTransit: number; inPlansOrDrafts: number; settings: FbaSendSettings }): number {
   const v = speedOf(i.speed)
-  const days = i.settings.daysToAmazon + i.settings.safetyDays + i.settings.targetCoverDays
+  const days = fbaTargetDays(i.settings)
   // Round the product before ceil so 5.4 × 51 is 275.4, not 275.40000000000003 → 276 either way, but 1.2 × 50 stays 60.
   const wanted = Math.ceil(Math.round(v * days * 1e6) / 1e6)
   return Math.max(0, wanted - units(i.available) - units(i.inTransit) - units(i.inPlansOrDrafts))
@@ -282,7 +310,7 @@ export function fbaSendQty(i: FbaSendQtyInput): FbaSendQtyResult {
   if (i.soldFbaAndFbm) flags.push({ code: 'SOLD_FBA_AND_FBM', words: FBA_FLAG_WORDS.SOLD_FBA_AND_FBM })
   if (v === 0) flags.push({ code: 'NO_AMAZON_SALES', words: FBA_FLAG_WORDS.NO_AMAZON_SALES })
 
-  const days = s.daysToAmazon + s.safetyDays + s.targetCoverDays
+  const days = fbaTargetDays(s)
   const steps = [
     `FBA in transit = max(Amazon ${units(i.amazonInTransit)}, marked shipped ${units(i.markedShipped)}) = ${inTransit}`,
     `FBA cover = floor((${available} + ${inTransit}) ÷ ${fmt(v)}) = ${cover === null ? '—' : `${cover} d`}`,

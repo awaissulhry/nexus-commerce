@@ -245,6 +245,59 @@
 .nds-pagehdr:not(:has(> div > .eyebrow, > div > .sub)) {
   align-items: center;
 }
+/* Icon-only actions on a phone (board O02ShipQueuePhone: scan and refresh beside "Ship queue"): they stay on the title's
+   row, side by side (each a 44 px target); the title gives way first. A labelled button still takes a row of its own. */
+@media (max-width: 760px) {
+  .nds-pagehdr:has(> .nds-pagehdr-actions .nds-btn.icon):not(:has(> .nds-pagehdr-actions .nds-btn:not(.icon))) {
+    flex-wrap: nowrap;
+    gap: var(--nds-space-4);
+  }
+  .nds-pagehdr:has(> .nds-pagehdr-actions .nds-btn.icon):not(:has(> .nds-pagehdr-actions .nds-btn:not(.icon))) > div:first-child {
+    min-width: 0;
+  }
+  .nds-pagehdr-actions:has(.nds-btn.icon):not(:has(.nds-btn:not(.icon))) {
+    flex-wrap: nowrap;
+    gap: 0;
+    align-self: flex-end;
+  }
+}
+/* `phoneCompact` (Outbound fix batch V): on a phone the header is the title and ONE actions row, so a pinned header
+   leaves the page its room. No eyebrow, no subtitle; the title on one line (ellipsis, full words in its title); the
+   actions one row that scrolls sideways (2 px of room so a focus ring is not clipped). Icon-only actions keep the rule
+   above (beside the title). */
+@media (max-width: 760px) {
+  .nds-pagehdr.phone-compact {
+    gap: var(--nds-space-8);
+  }
+  .nds-workspace-subheader-main > .nds-pagehdr.phone-compact {
+    padding: var(--nds-space-10) var(--nds-space-16);
+  }
+  .nds-pagehdr.phone-compact .eyebrow,
+  .nds-pagehdr.phone-compact .sub {
+    display: none;
+  }
+  .nds-pagehdr.phone-compact > div:first-child {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .nds-pagehdr.phone-compact h1 {
+    font-size: var(--nds-font-size-xl);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nds-pagehdr.phone-compact > .nds-pagehdr-actions {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px;
+    margin: -2px;
+  }
+  .nds-pagehdr.phone-compact > .nds-pagehdr-actions > * {
+    flex: none;
+  }
+}
 @media (min-width: 761px) {
   .nds-pagehdr:has(> div > .sub):not(:has(> div > .eyebrow)) > .nds-pagehdr-actions {
     margin-top: calc((var(--nds-font-size-2xl) * 1.5 - var(--nds-control-h-sm)) / 2);
@@ -476,12 +529,95 @@
   .nds-fbar-inline { padding: 0; border: 0; background: none; }
   .nds-fbar-inline > .nds-fbar-phone { display: flex; }
 }
+/* ── FilterBar layout="chips" (Outbound visual pass, P1 N3, board V02; kit viz.css Part B §6) ────────────────────
+   Field chips inside the GridToolbar row: at rest a chip shows its field name + a caret; with values it is pressed and
+   shows them. Popover = the DS MultiSelect panel (.nds-ms-pop, portalled). Phone (≤ 760 px): the chips hide and the one
+   "Filters (n)" button shows. */
+.nds-fbar-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+.nds-fbar-chip {
+  position: relative;
+  display: inline-flex;
+}
+.nds-fbar-chip > .nds-fchip .v {
+  max-width: 180px;
+  overflow: hidden;
+  font-weight: var(--nds-font-weight-bold);
+  text-overflow: ellipsis;
+}
+.nds-fbar-chip > .nds-fchip svg.caret {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--nds-text-2);
+}
+.nds-fbar-chip > .nds-fchip[aria-pressed='true'] svg.caret {
+  color: inherit;
+}
+.nds-fbar-chips .nds-fbar-clear[aria-disabled='true'] {
+  color: var(--nds-text-2);
+  cursor: default;
+}
+.nds-fbar-chips-phone {
+  display: none;
+}
+@media (max-width: 760px) {
+  .nds-fbar-chips {
+    display: none;
+  }
+  .nds-fbar-chips-phone {
+    display: inline-flex;
+  }
+}
+/* A single-pick row in a chip's list is a button drawn as the MultiSelect's option row. */
+.nds-fbar-pop button.nds-ms-opt {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: start;
+}
+.nds-fbar-pop button.nds-ms-opt.sel {
+  background: var(--nds-wash-primary);
+}
+.nds-fbar-pop button.nds-ms-opt:hover {
+  background: var(--nds-surface-hover);
+}
+.nds-fbar-opt-label {
+  flex: 1 1 auto;
+}
+/* A date or range chip opens its field: the field's name over its control. */
+.nds-fbar-pop-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-6);
+  padding: var(--nds-space-6);
+}
+.nds-fbar-pop-label {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
 .nds-fbar-sheet-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nds-space-14);
 }
 .nds-fbar-sheet-fields .nds-fpanel-field.wide { grid-column: auto; }
+/* The phone sheet's short picks as chips (board V02 phone): they wrap, 8 px apart; a count sits after its label. */
+.nds-fbar-sheet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.nds-fbar-sheet-chips .nds-ms-count {
+  margin-left: var(--nds-space-6);
+}
 /* A `listbox` field fills its cell, as the other controls do. */
 .nds-fpanel-field > .nds-listbox {
   display: flex;
@@ -1212,8 +1348,8 @@
   flex-direction: column;
   justify-content: center;
 }
-/* Phone (`breakpoint.sm`): Prev / Next sit on the TITLE row, before Close (audit S3, 2026-10-11: on their own row the
-   header was 128–131 px of 844); the title truncates to make room. The host's own `actions` keep a line of their own
+/* Phone (`breakpoint.sm`): until 2026-12-11 Prev / Next sat on the TITLE row, before Close (audit S3, 2026-10-11), and the
+   title truncated to make room; now the title wraps and keeps its row with Close, Prev / Next on the line under it. The host's own `actions` keep a line of their own
    under the title (components.css lets the header's controls flow into the header row). Touch targets are 44 px. */
 @media (max-width: 760px) {
   .nds-detail-actions {
@@ -1224,10 +1360,24 @@
     padding-left: 0;
     border-left: none;
   }
+  /* Outbound v2 (2026-12-11): the title WRAPS on a phone, so it keeps its line with Close and Prev / Next take the next
+     one (before the subtitle). Beside them the title had ~86 px at 390 and an order number broke into three lines. */
+  .nds-detail-nav {
+    order: 1;
+  }
   .nds-detail-nav .nds-btn {
     min-width: 44px;
     min-height: 44px;
     margin-block: -12px;
+  }
+  /* Outbound v2 (2026-12-11, R9): the detail's tabs are 44 px tall targets on a phone, as Tabs `touch`. A link tab
+     centres its words in that height as a button tab does. */
+  .nds-modal.detail .nds-modal-sh .nds-tab {
+    min-height: 44px;
+  }
+  .nds-modal.detail .nds-modal-sh :is(a, span).nds-tab {
+    display: inline-flex;
+    align-items: center;
   }
 }
 
@@ -1925,6 +2075,8 @@
    so no outer margin, and its own inner room (S1 gap, Bulk operations SHELL-1, 2026-12-08). */
 .nds-workspace-subheader-main > .nds-pagehdr { margin: 0; padding: var(--nds-space-14) var(--nds-space-16); }
 .nds-workspace-subheader-tabs { min-width: 0; }
+/* A flow StageBar in the band's tabs slot (the Outbound pipeline strip, board V01): the page header's side room, 10 px under. */
+.nds-workspace-subheader-tabs > .nds-stagebar[data-variant='flow'] { padding: 0 var(--nds-space-16) var(--nds-space-10); }
 .nds-workspace-subheader-tabs .nds-tabs { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 .nds-workspace-subheader .nds-detailhdr-title { min-width: 0; }
 .nds-workspace-subheader .nds-detailhdr-title > .nds-menu-wrap { flex: none; }
@@ -1941,6 +2093,8 @@
 .nds-secondary-nav-group-label[aria-expanded='false'] svg { transform: rotate(-90deg); }
 .nds-secondary-nav-link { display: flex; align-items: center; gap: var(--nds-space-8); min-height: var(--nds-control-h-md); padding: var(--nds-space-8); border-radius: var(--nds-radius-sm); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-medium); line-height: 1.4; text-decoration: none; }
 .nds-secondary-nav-link[aria-current='page'] { color: var(--nds-text); background: var(--nds-primary-soft); font-weight: var(--nds-font-weight-semibold); }
+/* `rowSize="roomy"` (Outbound board O01): rows on a 46 px pitch. */
+.nds-secondary-nav-roomy .nds-secondary-nav-link { min-height: 46px; }
 .nds-secondary-nav-link:hover, .nds-secondary-nav-group-label.disclosure:hover { background: var(--nds-surface-hover); color: var(--nds-text); }
 .nds-secondary-nav-link[aria-current='page']:hover { background: var(--nds-primary-soft); text-decoration: underline; }
 .nds-secondary-nav-link:focus-visible, .nds-secondary-nav-group-label.disclosure:focus-visible { outline: 2px solid var(--nds-text); outline-offset: -2px; }
@@ -1982,11 +2136,12 @@
 @media (max-width: 1023px) { .nds-workspace-subheader.pinned { display: none; } }
 @media (max-width: 719px) {
   .nds-secondary-navigation { width: 100% !important; }
+  /* R11 (Outbound v2): phone touch targets are 44 px (the touch density's --nds-density-target-min), not 40. */
   .nds-workspace-subheader-toggle .nds-tbtn,
-  .nds-secondary-navigation .nds-tbtn { width: var(--nds-space-40); height: var(--nds-space-40); }
+  .nds-secondary-navigation .nds-tbtn { width: 44px; height: 44px; }
   .nds-secondary-nav-link,
-  .nds-secondary-nav-children .nds-secondary-nav-link { min-height: var(--nds-space-40); }
-  .nds-secondary-nav-toggle { width: var(--nds-space-40); height: var(--nds-space-40); }
+  .nds-secondary-nav-children .nds-secondary-nav-link { min-height: 44px; }
+  .nds-secondary-nav-toggle { width: 44px; height: 44px; }
   .nds-workspace-subheader .nds-detailhdr.dense { height: auto; }
   .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-row { height: auto; min-height: var(--nds-space-48); flex-wrap: wrap; padding-block: var(--nds-space-8); gap: var(--nds-space-8); }
   .nds-workspace-subheader .nds-detailhdr.dense .nds-detailhdr-title { flex: 1 0 100%; flex-wrap: wrap; }
@@ -2277,8 +2432,103 @@
   background: var(--nds-bg);
 }
 
+/* `inset="tight"`: the 16 px of the band's header at every width (Outbound R-V6). */
+.nds-area-frame-content.tight {
+  padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
+}
+
 @media (max-width: 719px) {
   .nds-area-frame-content {
     padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
   }
+}
+
+/* The floating Ask AI button sits over the bottom-right corner (on a phone it is 44 px from the edges): while it is on
+   screen the page ends with its footprint of room (the DS token), so the last row of controls scrolls clear of it —
+   the rule `.h10-main` already follows (Outbound v2 shell-phone-fix: it covered Tracking's "Details" and Pick lists'
+   "Mark all 4 picked" at 390). Desktop sheets keep their edge: the grid's status bar reserves the corner there. */
+@media (max-width: 719px) {
+  :root:has([data-nds-fab]) .nds-area-frame-sheet { padding-bottom: var(--nds-fab-reserve-block); }
+  :root:has([data-nds-fab]) .nds-area-frame-content {
+    padding-bottom: max(calc(var(--nds-space-24) + var(--nds-space-30)), var(--nds-fab-reserve-block));
+  }
+}
+
+/* ── Phone touch (Outbound v2 round 2, lead ruling L3 / R9; `lib/phoneTouch.tsx`) ─────────────────────────────────────
+   `AreaFrame phoneTouch` marks its root (and the DS overlays it opens) with `.nds-phone-touch`. Under the DS sheet
+   breakpoint every DS control inside is a 44 px target, whatever its size tier — the same sizes as each part's own
+   `touch` flag, set once for the area instead of part by part. A word in a sentence (`.nds-btn.inline`) never grows a
+   box. A tick's label is 44 px tall; switches, crumbs and the "+n more" trigger keep their line and get a 44 px hit area
+   of their own (a box centred on them), so nothing moves. Desktop is unchanged. */
+@media (max-width: 760px) {
+  .nds-phone-touch .nds-btn:not(.inline),
+  .nds-phone-touch.nds-menu button,
+  .nds-phone-touch.nds-menu a[role='menuitem'],
+  .nds-phone-touch .nds-field,
+  .nds-phone-touch .nds-select select,
+  .nds-phone-touch .nds-listbox-btn,
+  .nds-phone-touch .nds-ms-btn,
+  .nds-phone-touch.nds-ms-pop [role='option'],
+  .nds-phone-touch.nds-listbox-pop [role='option'],
+  .nds-phone-touch .nds-tabs .nds-tab,
+  .nds-phone-touch .nds-seg-opt,
+  .nds-phone-touch .nds-fchip,
+  .nds-phone-touch .nds-nstep {
+    height: auto;
+    min-height: 44px;
+  }
+  .nds-phone-touch .nds-btn.icon:not(.inline),
+  .nds-phone-touch .nds-pgbtn,
+  .nds-phone-touch .nds-nstep > button,
+  .nds-phone-touch .nds-tabs-more {
+    min-width: 44px;
+  }
+  .nds-phone-touch .nds-pgbtn {
+    min-height: 44px;
+  }
+  .nds-phone-touch .nds-modal-x {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+  /* The input inside a field is the 44 px target itself (a tap on the 1 px border does not focus it; R-V5). */
+  .nds-phone-touch .nds-field > input {
+    min-height: 44px;
+  }
+  /* A tick's label is the 44 px target (its box stays 15 px; a pseudo box over it would take the tap from the input). */
+  .nds-phone-touch .nds-check {
+    min-height: 44px;
+  }
+  /* A hit area without a new layout: the switch, a crumb, the "+n more" trigger and an info tip's icon. */
+  .nds-phone-touch .nds-toggle,
+  .nds-phone-touch .nds-breadcrumbs a,
+  .nds-phone-touch .nds-detailpop-trigger,
+  .nds-phone-touch .nds-infotip {
+    position: relative;
+  }
+  .nds-phone-touch .nds-toggle::before,
+  .nds-phone-touch .nds-breadcrumbs a::before,
+  .nds-phone-touch .nds-detailpop-trigger::before,
+  .nds-phone-touch .nds-infotip::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* One focus ring for the area's crumbs, select triggers, info tips and links in a dialog (round 2): 2 px of the DS blue.
+   The multiselect trigger and the info tip had no rule (the browser's 1 px auto ring). */
+.nds-breadcrumbs a:focus-visible,
+.nds-infotip:focus-visible,
+.nds-ms-btn:focus-visible,
+.nds-select select:focus-visible,
+.nds-listbox-btn:focus-visible,
+.nds-modal a:not(.nds-btn):focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+  border-radius: var(--nds-radius-xs);
 }

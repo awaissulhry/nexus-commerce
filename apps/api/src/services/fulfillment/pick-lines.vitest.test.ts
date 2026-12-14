@@ -81,6 +81,48 @@ describe('pick list lines (B1 factoring) — same answer as before the move', ()
     await database?.close()
   })
 
+  /** The answer without the keys Outbound v2 added (proves every old key is unchanged). */
+  const withoutV2 = (body: any) => ({
+    ...body,
+    warehouses: body.warehouses.map((w: any) => ({
+      ...w,
+      shipments: w.shipments.map(({ marketplace: _m, fulfilment: _f, isBusinessOrder: _b, isPrime: _p, pickBatch: _pb, held: _h, heldReason: _hr, shipByDate: _sb, pickedAt: _pa, ...s }: any) => ({
+        ...s,
+        items: s.items.map(({ variant: _v, thumbnailUrl: _t, ...it }: any) => ({
+          ...it,
+          location: it.location ? (({ binCode: _bin, ...l }: any) => l)(it.location) : null,
+        })),
+      })),
+    })),
+  })
+
+  it('Outbound v2 — lines carry variant, photo and the bin; shipments the order\'s market and tags and the pick batch', async () => {
+    const c = database.client as any
+    await inside(async () => {
+      await c.product.update({ where: { id: 'test-p-jacket' }, data: { variantAttributes: { Size: 'L', Color: 'Black' } } })
+      await c.productImage.create({ data: { productId: 'test-p-jacket', url: 'https://img.example.test/jacket.jpg', type: 'MAIN', isPrimary: true } })
+      await c.stockBin.create({ data: { id: 'test-bin-small', locationId: 'test-loc-a2', code: 'A-03-1' } })
+      await c.stockBin.create({ data: { id: 'test-bin-big', locationId: 'test-loc-a2', code: 'A-03-2' } })
+      await c.stockBinQuantity.create({ data: { stockLevelId: 'test-sl-2', binId: 'test-bin-small', quantity: 1 } })
+      await c.stockBinQuantity.create({ data: { stockLevelId: 'test-sl-2', binId: 'test-bin-big', quantity: 4 } })
+      await c.pickBatch.create({ data: { id: 'test-batch-1', code: 'PL-TEST-1', warehouseId: 'test-wh-b' } })
+      await c.shipment.update({ where: { id: 'test-s-2' }, data: { pickBatchId: 'test-batch-1' } })
+    })
+    const body = (await get('/fulfillment/pick-list')).json()
+    const [a, b] = body.warehouses
+    const s1 = a.shipments[0]
+    expect(s1).toMatchObject({ marketplace: 'IT', fulfilment: 'Own warehouse', isBusinessOrder: false, isPrime: false, pickBatch: null, held: false, heldReason: null, shipByDate: null, pickedAt: null })
+    expect(s1.items[0]).toMatchObject({ sku: 'TEST-JACKET', variant: 'Black · L', thumbnailUrl: 'https://img.example.test/jacket.jpg', location: { locationCode: 'A-SHELF-1', binCode: 'A-03-2' } })
+    expect(s1.items[1]).toMatchObject({ sku: 'TEST-GLOVE', variant: null, thumbnailUrl: null, location: null })
+    expect(b.shipments[0].pickBatch).toEqual({ id: 'test-batch-1', code: 'PL-TEST-1' })
+    expect(b.shipments[0].items[0].location).toMatchObject({ locationCode: 'B-SHELF-1', binCode: null })
+    expect(s1).not.toHaveProperty('amazonMetadata')
+    await inside(async () => {
+      await c.shipment.update({ where: { id: 'test-s-2' }, data: { pickBatchId: null } })
+      await c.pickBatch.delete({ where: { id: 'test-batch-1' } })
+    })
+  })
+
   const EXPECTED = {
     success: true,
     warehouses: [
@@ -126,12 +168,12 @@ describe('pick list lines (B1 factoring) — same answer as before the move', ()
   it('GET /fulfillment/pick-list answers exactly as before (grouping, stock join, walk order, totals)', async () => {
     const res = await get('/fulfillment/pick-list')
     expect(res.statusCode, res.body).toBe(200)
-    expect(res.json()).toEqual(EXPECTED)
+    expect(withoutV2(res.json())).toEqual(EXPECTED)
   })
 
   it('the warehouse, status and limit filters behave as before', async () => {
     const one = (await get('/fulfillment/pick-list?warehouseId=test-wh-b')).json()
-    expect(one.warehouses).toEqual([EXPECTED.warehouses[1]])
+    expect(withoutV2(one).warehouses).toEqual([EXPECTED.warehouses[1]])
     expect(one.totals).toEqual({ warehouses: 1, shipments: 1, items: 1, units: 3 })
     const picked = (await get('/fulfillment/pick-list?status=PICKED')).json()
     expect(picked.statusFilter).toEqual(['PICKED'])

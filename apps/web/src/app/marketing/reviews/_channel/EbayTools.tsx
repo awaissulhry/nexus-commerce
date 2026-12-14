@@ -140,9 +140,9 @@ function SummaryCards({ lock, sections, busy, onRetry }: Pick<EbaySectionsProps,
   const left = useMemo<ChartSeries>(() => ({
     key: 'feedback', label: 'Feedback', color: chart.reference, axis: 'left', axisLabel: 'Feedback', format: (v) => Math.round(v).toLocaleString('en'),
     stack: [
-      { key: 'positive', label: 'Positive', color: chart.positive },
-      { key: 'neutral', label: 'Neutral', color: chart.neutral },
-      { key: 'negative', label: 'Negative', color: chart.negative },
+      { key: 'positive', label: 'Positive', color: 'var(--nds-viz-good)' },
+      { key: 'neutral', label: 'Neutral', color: 'var(--nds-viz-neutral)' },
+      { key: 'negative', label: 'Negative', color: 'var(--nds-viz-bad)' },
     ],
   }), [])
   const right = useMemo<ChartSeries>(() => ({ key: 'pct', label: '% positive', color: chart.actual, axis: 'right', axisLabel: '% positive', format: (v) => `${v.toFixed(1)}%` }), [])

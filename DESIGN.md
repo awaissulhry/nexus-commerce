@@ -120,9 +120,11 @@ two different colours, which is the trap the top of this file is about.
 
 **Tier 3 — component tokens**: pills, program badges, tooltips, the rail palette.
 
-**Charts are the exception.** Recharts takes colour as a **prop**, so an SVG presentation attribute
-cannot resolve `var(--nds-*)`. Import literals from `tokens/colors.ts` → `chart` (`actual`, `cap`,
-`reference`, `axis`, `grid`, `cursor`).
+**Charts use the data-viz roles.** Recharts takes colour as a **prop**; pass a `var()` string
+(`stroke="var(--nds-viz-cat-1)"`) — an SVG presentation attribute resolves it, so the chart follows `.dark`
+(Chrome spike 2026-12-14: light and a scoped `.dark` both resolve; Safari and Firefox not checked here). Roles: `--nds-viz-cat-1…6` (series, fixed order; > 3 series also
+named in words), `--nds-viz-seq-1…5` (intensity), `--nds-viz-good|warn|bad|neutral` (status), `--nds-viz-track|grid|axis|target|gap`
+(chrome). `tokens/colors.ts` → `chart` (light literals) is deprecated.
 
 ## Spacing — 23 steps
 

@@ -28,6 +28,15 @@
   width: 100%;
   height: var(--nds-code128-h, 3rem);
 }
+/* To scale (`modulePx`): the svg keeps its own px width (whole device pixels per bar), centred, never stretched. */
+.nds-code128.is-to-scale {
+  align-items: center;
+  width: auto;
+}
+.nds-code128.is-to-scale .nds-code128-bars {
+  flex: none;
+  max-width: none;
+}
 .nds-code128-text {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);

@@ -651,10 +651,39 @@ const N17: AutomationAdapter = {
   noSwitch: `the detectors and the stock push heal are switched by the server env only (the heal: ${STOCK_PUSH_HEAL_FLAG} = 1 on, count, 0 off)`,
 }
 
-/** All 39, in the inventory's order (plan part 06 §1). */
+// Visual pass B5a (docs/fulfillment-redesign/outbound-v2/visual/notes/P3-backend.md PR5a) — the FBA send automation.
+// Its rules are FbaAutomationRule rows; the business level is the engine switch 'fba-send' (born OFF, top PROPOSE).
+const N18: AutomationAdapter = {
+  id: 'N18', key: 'fba-send', name: 'FBA send automation',
+  what: 'Once a day per rule, works out what to send to Amazon FBA and leaves proposals; a person approves one into a draft plan. It never sends to Amazon and never changes an FBA quantity.',
+  area: 'replenishment', writesTo: ['nexus'], view: FEATURES.inventoryView, claude: 'switch', preview: 'none',
+  previewNote: '"Test on today\'s data" on the FBA rules runs the maths and saves nothing; preview-automation does not run it.',
+  crons: ['fba-automation'], schedule: '*/15 * * * * (each rule once a day at the business run time, default 06:30 Rome)',
+  env: () => envVerdict([flagOn('NEXUS_ENABLE_FBA_AUTOMATION_CRON', isOne('NEXUS_ENABLE_FBA_AUTOMATION_CRON'), 'OFF', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON is not 1 — the FBA automation does not run.', 'The FBA automation runs.')]),
+  async rows() {
+    const rules = await prisma.fbaAutomationRule.findMany({
+      where: { deletedAt: null },
+      select: { id: true, name: true, level: true, scope: true, market: true, fromLocationIds: true, maxUnitsPerSku: true },
+      orderBy: { name: 'asc' },
+    })
+    return rules.map((r) => ({ id: r.id, name: r.name, level: r.level as AutomationLevel, scope: r.scope, market: r.market, from: r.fromLocationIds, caps: { maxUnitsPerSku: r.maxUnitsPerSku } }))
+  },
+  async state() {
+    const state = fromRows(await this.rows!(), 'No FBA automation rules.')
+    // Born OFF: with no AutomationSwitch row the business level is OFF, whatever its rules say (the catalog's own
+    // under-switch step only lowers by a row that exists).
+    const switched = await prisma.automationSwitch.findFirst({ where: { key: 'fba-send' }, select: { id: true } })
+    return switched ? state : { ...state, level: 'OFF', reason: `The business level is OFF until a person turns it up. ${state.reason}` }
+  },
+  // The business level: turn-up / turn-down-automation move it when no rowId is named.
+  engine: 'fba-send',
+  noSwitch: 'FBA automation rules are switched in Nexus (FBA → Rules) — the automation itself switches with no rowId',
+}
+
+/** All of them, in the inventory's order (plan part 06 §1), then N18. */
 export const AUTOMATION_ADAPTERS: readonly AutomationAdapter[] = [
   ...ADS_AUTOMATION_ADAPTERS,
   E1, E2, F1, F2,
-  N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, N11, N12, N13, N14, N15, N16, N17,
+  N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, N11, N12, N13, N14, N15, N16, N17, N18,
 ]
 

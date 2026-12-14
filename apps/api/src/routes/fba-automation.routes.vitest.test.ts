@@ -1,0 +1,211 @@
+/**
+ * FBA automation (visual pass B5c) — the routes under /api/fba/inbound/automation/* and /api/fba/inbound/settings.
+ *
+ *   routes      each route parses, calls its service with the signed-in person, answers the service's shape; a thrown
+ *               FbaAutoError answers its status with { ok: false, code, error }.
+ *   double      Approve, Skip, Undo, Run now and a new rule are in COMMAND_SCOPES; the level and settings PUTs in
+ *               METHOD_COMMAND_SCOPES: one Idempotency-Key runs once.
+ *   permission  every route maps to `inbound.manage` (permissionForRoute) and the real RBAC gate refuses `inventory.view`.
+ *
+ * Real SQL (PGlite: the command receipts), the real route plugin and hooks; the services are spies.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { FEATURES as F } from '@nexus/shared/permissions'
+import { formulaDatabase } from '../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../db.js', async () => {
+  const { contextualDatabase } = await import('../lib/database-context.js')
+  let wrapped: object | null = null
+  return { default: new Proxy({}, { get: (_target, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property) }) }
+})
+vi.mock('../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() },
+    getQueueStats: vi.fn(async () => ({})), initializeQueue: vi.fn(async () => true), closeQueue: vi.fn(async () => {}),
+    getRedisRuntimeStatus: () => ({ configured: false, status: 'disabled' }),
+    resolveRedisTarget: vi.fn(), resetEnqueueCircuitForTests: vi.fn(),
+    redis: { connection: null },
+  }
+})
+vi.mock('../lib/auth/audit.js', () => ({ writeAuthAudit: vi.fn(async () => undefined) }))
+vi.mock('../services/fba-automation/proposals.service.js', () => ({
+  approveProposal: vi.fn(), editProposal: vi.fn(), listProposals: vi.fn(), readProposal: vi.fn(), skipProposal: vi.fn(), undoProposal: vi.fn(),
+}))
+vi.mock('../services/fba-automation/rules.service.js', () => ({
+  automationHome: vi.fn(), createRule: vi.fn(), deleteRule: vi.fn(), listRules: vi.fn(), listRuns: vi.fn(), readRun: vi.fn(), skuHistory: vi.fn(), updateRule: vi.fn(),
+}))
+vi.mock('../services/fba-automation/run.service.js', () => ({ runNow: vi.fn(), testRule: vi.fn() }))
+vi.mock('../services/fba-automation/settings.service.js', () => ({ readFbaSettings: vi.fn(), saveFbaSettings: vi.fn() }))
+vi.mock('../services/automation/engine-switch.service.js', () => ({ changeEngineSwitch: vi.fn() }))
+
+import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
+import { rbacHook } from '../lib/auth/rbac-hook.js'
+import { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES, registerCommandIdempotency } from '../lib/command-idempotency.js'
+import { FbaAutoError } from '../services/fba-automation/common.js'
+import { approveProposal, editProposal, listProposals, readProposal, skipProposal, undoProposal } from '../services/fba-automation/proposals.service.js'
+import { automationHome, createRule, deleteRule, listRules, listRuns, readRun, skuHistory, updateRule } from '../services/fba-automation/rules.service.js'
+import { runNow, testRule } from '../services/fba-automation/run.service.js'
+import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
+import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
+
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
+const MANAGER = [F.inboundManage].join(',')
+const VIEWER = [F.inventoryView].join(',')
+const WHO = { actor: 'fba@example.test', userId: 'u-fba', isOwner: false }
+let app: FastifyInstance
+
+type Json = any
+async function call(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown, headers: Record<string, string> = {}): Promise<{ status: number; body: Json }> {
+  const response = await app.inject({ method, url, payload: payload as never, headers: { 'x-test-permissions': MANAGER, ...headers } })
+  return { status: response.statusCode, body: response.body ? response.json() : null }
+}
+
+const ROUTES: Array<[string, string]> = [
+  ['GET', '/api/fba/inbound/automation'],
+  ['GET', '/api/fba/inbound/automation/rules'], ['POST', '/api/fba/inbound/automation/rules'],
+  ['PATCH', '/api/fba/inbound/automation/rules/:id'], ['DELETE', '/api/fba/inbound/automation/rules/:id'],
+  ['POST', '/api/fba/inbound/automation/rules/:id/test'], ['POST', '/api/fba/inbound/automation/rules/:id/run'],
+  ['GET', '/api/fba/inbound/automation/runs'], ['GET', '/api/fba/inbound/automation/runs/:id'],
+  ['GET', '/api/fba/inbound/automation/skus/:productId/history'],
+  ['GET', '/api/fba/inbound/automation/proposals'], ['GET', '/api/fba/inbound/automation/proposals/:id'],
+  ['PATCH', '/api/fba/inbound/automation/proposals/:id'], ['POST', '/api/fba/inbound/automation/proposals/:id/skip'],
+  ['POST', '/api/fba/inbound/automation/proposals/:id/approve'], ['POST', '/api/fba/inbound/automation/proposals/:id/undo'],
+  ['PUT', '/api/fba/inbound/automation/level'], ['GET', '/api/fba/inbound/settings'], ['PUT', '/api/fba/inbound/settings'],
+]
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  app = Fastify()
+  app.addHook('onRequest', (request, _reply, done) => {
+    const named = request.headers['x-test-permissions']
+    request.__sessionLoaded = true
+    request.authUser = { id: 'u-fba', email: 'fba@example.test', roleKeys: [] } as never
+    request.__rbacResolved = { isOwner: false, permissions: new Set(typeof named === 'string' ? named.split(',') : []) } as never
+    withWorkspace(business, done)
+  })
+  app.addHook('preHandler', rbacHook)
+  registerCommandIdempotency(app)
+  await app.register((await import('./fba-automation.routes.js')).default, { prefix: '/api' })
+  await app.ready()
+}, 180_000)
+
+beforeEach(() => { vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); vi.clearAllMocks() })
+afterAll(async () => {
+  vi.unstubAllEnvs()
+  await app?.close()
+  await database?.close()
+})
+
+describe('permission and keys', () => {
+  it('every route is inbound.manage, and an inventory viewer is refused', async () => {
+    for (const [method, url] of ROUTES) expect([method, url, permissionForRoute(method, url)]).toEqual([method, url, F.inboundManage])
+    expect((await call('GET', '/api/fba/inbound/automation/proposals', undefined, { 'x-test-permissions': VIEWER })).status).toBe(403)
+    expect((await call('POST', '/api/fba/inbound/automation/proposals/p1/approve', undefined, { 'x-test-permissions': VIEWER })).status).toBe(403)
+    expect(approveProposal).not.toHaveBeenCalled()
+  })
+
+  it('the presses that must not run twice carry an Idempotency-Key', () => {
+    expect(COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining([
+      '/api/fba/inbound/automation/rules', '/api/fba/inbound/automation/rules/:id/run', '/api/fba/inbound/automation/proposals/:id/approve',
+      '/api/fba/inbound/automation/proposals/:id/skip', '/api/fba/inbound/automation/proposals/:id/undo',
+    ]))
+    expect(METHOD_COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['PUT /api/fba/inbound/automation/level', 'PUT /api/fba/inbound/settings']))
+  })
+})
+
+describe('proposals', () => {
+  it('list and read pass the query; a missing one is 404', async () => {
+    vi.mocked(listProposals).mockResolvedValueOnce({ proposals: [], counts: {}, next: null } as never)
+    expect((await call('GET', '/api/fba/inbound/automation/proposals?status=APPROVED&limit=10&cursor=c1')).status).toBe(200)
+    expect(listProposals).toHaveBeenCalledWith({ status: 'APPROVED', ruleId: null, cursor: 'c1', limit: 10 })
+    vi.mocked(readProposal).mockRejectedValueOnce(new FbaAutoError('NOT_FOUND', 'Proposal not found'))
+    expect(await call('GET', '/api/fba/inbound/automation/proposals/nope')).toEqual({ status: 404, body: { ok: false, code: 'NOT_FOUND', error: 'Proposal not found' } })
+  })
+
+  it('approve runs once per Idempotency-Key as the signed-in person; WRONG_STATE / ALREADY_IN_DRAFT / KILL_SWITCH are 409', async () => {
+    vi.mocked(approveProposal).mockResolvedValue({ planId: 'draft-1' } as never)
+    const first = await call('POST', '/api/fba/inbound/automation/proposals/p1/approve', {}, { 'idempotency-key': 'approve-once' })
+    expect(first).toEqual({ status: 200, body: { planId: 'draft-1' } })
+    expect(await call('POST', '/api/fba/inbound/automation/proposals/p1/approve', {}, { 'idempotency-key': 'approve-once' })).toEqual(first)
+    expect(approveProposal).toHaveBeenCalledTimes(1)
+    expect(approveProposal).toHaveBeenCalledWith('p1', WHO)
+    for (const code of ['WRONG_STATE', 'ALREADY_IN_DRAFT', 'KILL_SWITCH'] as const) {
+      vi.mocked(approveProposal).mockRejectedValueOnce(new FbaAutoError(code, code))
+      expect((await call('POST', '/api/fba/inbound/automation/proposals/p2/approve', {}, { 'idempotency-key': `a-${code}` })).status).toBe(409)
+    }
+  })
+
+  it('edit, skip (a refusal is 400) and undo reach their services with the body', async () => {
+    vi.mocked(editProposal).mockResolvedValueOnce({ id: 'p1' } as never)
+    const edit = { lines: [{ productId: 'a', units: 24, reason: 'promo ends' }] }
+    expect((await call('PATCH', '/api/fba/inbound/automation/proposals/p1', edit)).status).toBe(200)
+    expect(editProposal).toHaveBeenCalledWith('p1', edit, WHO)
+    vi.mocked(skipProposal).mockRejectedValueOnce(new FbaAutoError('REFUSED', 'Say why'))
+    expect((await call('POST', '/api/fba/inbound/automation/proposals/p1/skip', {}, { 'idempotency-key': 'skip-1' })).status).toBe(400)
+    vi.mocked(undoProposal).mockResolvedValueOnce({ id: 'p1', status: 'PENDING' } as never)
+    expect((await call('POST', '/api/fba/inbound/automation/proposals/p1/undo', {}, { 'idempotency-key': 'undo-1' })).body).toEqual({ id: 'p1', status: 'PENDING' })
+  })
+})
+
+describe('rules, runs, level, settings', () => {
+  it('rules CRUD, test and Run now; a name taken is 409', async () => {
+    vi.mocked(listRules).mockResolvedValueOnce([])
+    expect(await call('GET', '/api/fba/inbound/automation/rules')).toEqual({ status: 200, body: { rules: [] } })
+    vi.mocked(createRule).mockResolvedValueOnce({ id: 'r1', level: 'OFF' } as never)
+    const body = { name: 'GALE', scope: 'BRAND', brands: ['GALE'], market: 'IT', fromLocationIds: ['l1'] }
+    expect(await call('POST', '/api/fba/inbound/automation/rules', body, { 'idempotency-key': 'rule-1' })).toEqual({ status: 201, body: { id: 'r1', level: 'OFF' } })
+    expect(createRule).toHaveBeenCalledWith(body, WHO)
+    vi.mocked(createRule).mockRejectedValueOnce(new FbaAutoError('CONFLICT', 'A rule named "GALE" exists'))
+    expect((await call('POST', '/api/fba/inbound/automation/rules', body, { 'idempotency-key': 'rule-2' })).status).toBe(409)
+    vi.mocked(updateRule).mockResolvedValueOnce({ id: 'r1', level: 'PROPOSE' } as never)
+    expect((await call('PATCH', '/api/fba/inbound/automation/rules/r1', { level: 'PROPOSE' })).body).toEqual({ id: 'r1', level: 'PROPOSE' })
+    vi.mocked(deleteRule).mockResolvedValueOnce({ id: 'r1', deleted: true })
+    expect((await call('DELETE', '/api/fba/inbound/automation/rules/r1')).body).toEqual({ id: 'r1', deleted: true })
+    vi.mocked(testRule).mockResolvedValueOnce({ runId: null } as never)
+    expect((await call('POST', '/api/fba/inbound/automation/rules/r1/test')).body).toEqual({ runId: null })
+    expect(testRule).toHaveBeenCalledWith('r1')
+    vi.mocked(runNow).mockResolvedValueOnce({ runId: 'run-1' } as never)
+    expect((await call('POST', '/api/fba/inbound/automation/rules/r1/run', {}, { 'idempotency-key': 'run-1' })).body).toEqual({ runId: 'run-1' })
+    expect(runNow).toHaveBeenCalledWith('r1', WHO)
+  })
+
+  it('runs, a run, a SKU history and the home read pass their queries', async () => {
+    vi.mocked(listRuns).mockResolvedValueOnce({ runs: [], next: null } as never)
+    await call('GET', '/api/fba/inbound/automation/runs?ruleId=r1&days=30')
+    expect(listRuns).toHaveBeenCalledWith({ ruleId: 'r1', cursor: null, limit: null, days: 30 })
+    vi.mocked(readRun).mockResolvedValueOnce({ run: { id: 'run-1' } } as never)
+    await call('GET', '/api/fba/inbound/automation/runs/run-1?decision=CAPPED')
+    expect(readRun).toHaveBeenCalledWith('run-1', { cursor: null, limit: null, decision: 'CAPPED' })
+    vi.mocked(skuHistory).mockResolvedValueOnce({ history: [] } as never)
+    await call('GET', '/api/fba/inbound/automation/skus/p1/history?days=60')
+    expect(skuHistory).toHaveBeenCalledWith('p1', 60)
+    vi.mocked(automationHome).mockResolvedValueOnce({ level: 'OFF' } as never)
+    expect((await call('GET', '/api/fba/inbound/automation')).body).toEqual({ level: 'OFF' })
+  })
+
+  it('level: the business switch moves through changeEngineSwitch (up needs confirm); its refusal keeps its status', async () => {
+    vi.mocked(changeEngineSwitch).mockResolvedValueOnce({ ok: true, key: 'fba-send', name: 'FBA send automation', from: 'OFF', mode: 'OBSERVE', env: { ceiling: 'PROPOSE', reason: null } })
+    expect((await call('PUT', '/api/fba/inbound/automation/level', { mode: 'OBSERVE', confirm: true, reason: 'try it' })).status).toBe(200)
+    expect(changeEngineSwitch).toHaveBeenCalledWith('fba-send', 'OBSERVE', 'u-fba', { reason: 'try it', confirmUp: true })
+    vi.mocked(changeEngineSwitch).mockResolvedValueOnce({ ok: false, status: 409, error: 'The server env lets FBA send automation go no higher than OFF' })
+    expect(await call('PUT', '/api/fba/inbound/automation/level', { mode: 'PROPOSE', confirm: true })).toEqual({ status: 409, body: { ok: false, code: 'CONFLICT', error: 'The server env lets FBA send automation go no higher than OFF' } })
+    vi.mocked(changeEngineSwitch).mockResolvedValueOnce({ ok: false, status: 400, error: 'needs a confirmation' })
+    expect((await call('PUT', '/api/fba/inbound/automation/level', { mode: 'PROPOSE' })).status).toBe(400)
+  })
+
+  it('settings read and save; the kill switch by a non-owner is 403', async () => {
+    vi.mocked(readFbaSettings).mockResolvedValueOnce({ fbaAutoRunAt: '06:30' } as never)
+    expect((await call('GET', '/api/fba/inbound/settings')).body).toEqual({ fbaAutoRunAt: '06:30' })
+    vi.mocked(saveFbaSettings).mockResolvedValueOnce({ fbaAutoRunAt: '07:00' } as never)
+    expect((await call('PUT', '/api/fba/inbound/settings', { fbaAutoRunAt: '07:00' })).body).toEqual({ fbaAutoRunAt: '07:00' })
+    expect(saveFbaSettings).toHaveBeenCalledWith({ fbaAutoRunAt: '07:00' }, WHO)
+    vi.mocked(saveFbaSettings).mockRejectedValueOnce(new FbaAutoError('FORBIDDEN', 'Only the Owner moves the kill switch'))
+    expect((await call('PUT', '/api/fba/inbound/settings', { fbaAutoKill: true })).status).toBe(403)
+  })
+})

@@ -39,7 +39,8 @@ describe('the phone sheet is opt-in', () => {
     const src = read('./Modal.tsx')
     expect(src).toContain("labels, sheet = false,")
     expect(src).toContain("const asSheet = sheet && size !== 'detail' && size !== 'full'")
-    expect(src).toContain("className={['nds-backdrop', size === 'detail' ? 'detail' : '', asSheet ? 'sheet' : ''].filter(Boolean).join(' ')}")
+    // + the area's phone touch class (round 2, L3), empty outside an `AreaFrame phoneTouch`.
+    expect(src).toContain("className={['nds-backdrop', size === 'detail' ? 'detail' : '', asSheet ? 'sheet' : '', phoneTouchClass(phoneTouch)].filter(Boolean).join(' ')}")
     expect(src).toContain("{asSheet && <div className=\"nds-modal-grab\" aria-hidden {...grab} />}")
     // Without `sheet` the class lists come out as before: 'nds-backdrop' / 'nds-backdrop detail'.
     const backdrop = (size: string, sheet: boolean) => ['nds-backdrop', size === 'detail' ? 'detail' : '', sheet && size !== 'detail' && size !== 'full' ? 'sheet' : ''].filter(Boolean).join(' ')

@@ -241,7 +241,17 @@ export async function checkSendcloudPickup(
 export async function schedulePickup(code: string, body: PickupBody, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   try {
-    const carrier = await prisma.carrier.findUnique({ where: { workspace_code: workspaceKey({ code: code as any }) } })
+    let carrier = await prisma.carrier.findUnique({ where: { workspace_code: workspaceKey({ code: code as any }) } })
+    // R-V12 (2026-12-14): Amazon Buy Shipping is used through Amazon, never "connected" here, so a business may have no
+    // carrier row for it. Its pickups are recorded in Nexus only: the first one makes the row (inactive: no label, rate
+    // or rule reads it as connected).
+    if (!carrier && code === 'AMAZON_BUY_SHIPPING') {
+      carrier = await prisma.carrier.upsert({
+        where: { workspace_code: workspaceKey({ code: 'AMAZON_BUY_SHIPPING' }) },
+        create: { code: 'AMAZON_BUY_SHIPPING', name: 'Amazon Buy Shipping', isActive: false },
+        update: {},
+      })
+    }
     if (!carrier) return reply.code(404).send({ error: 'Carrier not connected' })
 
     const isRecurring = !!body.isRecurring
@@ -284,15 +294,20 @@ export async function schedulePickup(code: string, body: PickupBody, log: RouteL
     }
 
     let senderAddressId: number | null = warehouse?.sendcloudSenderId ?? null
-    let result: Awaited<ReturnType<typeof sendcloud.requestPickup>>
     try {
       if (!senderAddressId) {
         const senders = await sendcloud.listSenderAddresses(creds)
         senderAddressId = senders.find((s) => s.isDefault)?.id ?? senders[0]?.id ?? null
       }
-      if (!senderAddressId) {
-        return reply.code(400).send({ error: 'Sendcloud has no sender address to collect from. Add one in the Sendcloud panel. Nothing was booked.' })
-      }
+    } catch (err: any) {
+      // Nothing was asked of Sendcloud's pickups yet: a plain refusal.
+      return reply.code(400).send({ error: `Sendcloud did not book it: ${sentence(`Could not read the Sendcloud sender addresses: ${err?.message ?? String(err)}`)} Nothing was booked.` })
+    }
+    if (!senderAddressId) {
+      return reply.code(400).send({ error: 'Sendcloud has no sender address to collect from. Add one in the Sendcloud panel. Nothing was booked.' })
+    }
+    let result: Awaited<ReturnType<typeof sendcloud.requestPickup>>
+    try {
       result = await sendcloud.requestPickup(creds, {
         senderAddressId,
         pickupDate: body.scheduledFor!.slice(0, 10),
@@ -305,18 +320,44 @@ export async function schedulePickup(code: string, body: PickupBody, log: RouteL
         ...(body.windowEnd ? { windowEnd: body.windowEnd } : {}),
       })
     } catch (err: any) {
-      result = { ok: false, reason: err?.message ?? String(err) }
+      log.error({ err }, '[carriers/:code/pickups POST] Sendcloud did not answer')
+      result = { ok: false, unknown: true, reason: err?.message ?? String(err) }
+    }
+    if (result.ok !== true && result.unknown) {
+      // The request may have reached Sendcloud (timeout, reset, its 5xx, a 2xx without an id): the outcome is unknown,
+      // never "Nothing was booked". This 502 with outcomeUnknown is stored with the Idempotency-Key
+      // (command-idempotency storesResponse), so a resend with the same key replays it and never books again.
+      return reply.code(502).send({
+        error: `Sendcloud did not answer: ${sentence(result.reason)} The pickup may have been booked: check the Sendcloud panel before you book again.`,
+        sendcloudReason: result.reason,
+        outcomeUnknown: true,
+      })
     }
     if (result.ok !== true) {
       return reply.code(400).send({ error: `Sendcloud did not book it: ${sentence(result.reason)} Nothing was booked.`, sendcloudReason: result.reason })
     }
-    const row = await prisma.pickupSchedule.create({
-      data: { ...fields, ...booked, externalRef: result.externalRef, lastDispatchAt: new Date() },
-    })
     const ahead = workingDaysAhead(body.scheduledFor!.slice(0, 10))
     const warnings = ahead < 2
       ? [`Sendcloud advises booking a pickup at least 2 working days ahead; ${chosen.name} may not come on ${body.scheduledFor!.slice(0, 10)}.`]
       : []
+    let row
+    try {
+      row = await prisma.pickupSchedule.create({
+        data: { ...fields, ...booked, externalRef: result.externalRef, lastDispatchAt: new Date() },
+      })
+    } catch (err: any) {
+      // Sendcloud booked it: answer 2xx so the key replays this answer and a second press never books again.
+      log.error({ err, externalRef: result.externalRef }, '[carriers/:code/pickups POST] booked at Sendcloud, row not saved')
+      return answered({
+        ok: true,
+        pickup: null,
+        externalRef: result.externalRef,
+        warnings: [
+          `Sendcloud booked it (${result.externalRef}) but Nexus could not save the row: ${sentence(err?.message ?? String(err))} It is not in this list; cancel it in the Sendcloud panel if it is not wanted.`,
+          ...warnings,
+        ],
+      })
+    }
     return answered({ ok: true, pickup: row, ...(warnings.length ? { warnings } : {}) })
   } catch (error: any) {
     log.error({ err: error }, '[carriers/:code/pickups POST] failed')

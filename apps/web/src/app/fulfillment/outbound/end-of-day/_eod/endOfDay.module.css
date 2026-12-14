@@ -1,0 +1,165 @@
+/*
+ * Outbound › End of day — layout only (the parts are the design system's). Board O34EndOfDay (visual pass): Close the
+ * day, Pickups today (lanes), one card per carrier with parcels (three across, one column below 380 px each), then
+ * Ship what is printed. 16 px apart. Board O34EndOfDayPhone: the same, stacked.
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--nds-space-16);
+}
+
+/* Close the day: the three steps, then the today bar. */
+.close {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+/* A pickup lane: the carrier, its 08:00–20:00 bar with its words, then its status and verb. */
+.lanes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr) minmax(120px, auto);
+  align-items: start;
+  gap: var(--nds-space-16);
+}
+
+.laneHead {
+  font-size: var(--nds-font-size-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-2);
+  min-width: 0;
+}
+
+.laneName {
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+  color: var(--nds-text-strong);
+}
+
+.laneAct {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* Board O34EndOfDayPhone: one column per lane (name, bar, words, then the status and verb). */
+@media (max-width: 760px) {
+  .lane {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nds-space-8);
+  }
+  .laneAct {
+    justify-content: flex-start;
+  }
+}
+
+/* A carrier card: its parcels as icons, then the verbs. */
+.parcels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-2);
+}
+
+.cardActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-12);
+}
+
+/* Step 1's toolbar, grid and pager sit in the step's card: the card draws the frame, not a second one inside it. */
+.inCard:global(.nds-gridcard) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* Phone: "n parcels" first in the bar, as the board's toolbar count (`.nds-toolbar .cnt`). */
+.phoneCount {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm-plus);
+  white-space: nowrap;
+  /* Its own line above the chips (board O34EndOfDayPhone). */
+  flex-basis: 100%;
+}
+
+/* "Open in Shipments" at the bar's right end (board O34EndOfDayPhone). */
+.toEnd {
+  margin-inline-start: auto;
+}
+
+/* Phone: the card list's bar and cards 12 px in from the step's card. */
+.phoneList {
+  padding: var(--nds-space-12);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.muted {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.lateWords {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.danger {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-danger-text);
+}
+
+.p {
+  margin: 0 0 var(--nds-space-8);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+/* The done state and the empty state sit in the card body with the card's own padding. */
+.state {
+  padding: var(--nds-space-16);
+}
+
+/* R9: on a phone every control is 44 px for a thumb (buttons and chips; board O34EndOfDayPhone draws 28 / 24 px). */
+.touch.touch:global(.nds-btn),
+.touch.touch:global(.nds-fchip) {
+  height: auto;
+  min-height: 44px;
+}

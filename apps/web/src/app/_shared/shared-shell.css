@@ -68,8 +68,13 @@
 /* TB — `.nds-chrome-host` joins this selector so the TOP BAR sits in the same variable scope as
    the rail. The `--nds-rail-*` COLOURS below are superseded by the chrome block at the END of
    this file (they were the light palette, from before the bar and rail became one dark surface);
-   the non-colour declarations here — `--nds-primary`, `--nds-danger`, `--nds-shadow-rail` — are
-   still live, which is why the block stays rather than being deleted outright. */
+   the non-colour declarations here — `--nds-danger`, `--nds-shadow-rail` — are still live, which is
+   why the block stays rather than being deleted outright.
+   R11 (Outbound v2, 2026-12-11): NO `--nds-primary` here. This block wraps the page content too, so the
+   blue-600 it set re-tinted every page's buttons and links (#1f6fde beside the tabs' #134da3, two blues on
+   one page) and, in dark, beat the DS dark primary: #1f6fde under dark ink was 3.4:1. The page now reads
+   the DS primary (#134da3 light, #98bbf0 dark); the rail's current item takes it with `--nds-text-inverse`
+   ink (app-rail.css), as the board draws it. */
 .nds-chrome-host,
 .app-rail-host {
   --nds-rail-bg: var(--nds-grey-75); --nds-rail-border: var(--nds-grey-150);
@@ -78,10 +83,13 @@
   --nds-rail-item-hover: var(--nds-grey-150); --nds-rail-item-hover-2: var(--nds-grey-75);
   --nds-rail-chip-bg: var(--nds-grey-150); --nds-rail-chip-active-bg: #dce8fb; --nds-rail-chip-active-fg: var(--nds-blue-600);
   --nds-rail-ft: var(--nds-grey-400);
-  --nds-primary: var(--nds-blue-600); --nds-danger: var(--nds-red-500); --nds-warning: var(--nds-amber-600);
+  --nds-danger: var(--nds-red-500); --nds-warning: var(--nds-amber-600);
   --nds-rail-badge-bg: var(--nds-red-700);
   --nds-shadow-rail: 8px 0 30px rgba(20, 28, 38, 0.13);
 }
+/* R11 — the page ground is the DS ground (`--nds-bg`: grey-50 light, #14223a navy dark, as the boards), not
+   Tailwind's slate-950 (#020617, near black) that AppShell used to set on this host. */
+.app-rail-host { background: var(--nds-bg); }
 .dark .nds-chrome-host,
 .dark .app-rail-host {
   --nds-rail-bg: #18263b; --nds-rail-border: var(--nds-grey-800);
@@ -99,6 +107,19 @@
    page". While it is on screen, the page ends with the button's footprint of room (the DS token), so the last row of
    controls scrolls clear of it. */
 :root:has([data-nds-fab]) .h10-main { padding-bottom: var(--nds-fab-reserve-block); }
+/* R11 (Outbound v2, 2026-12-11) — Ask AI never covers a page control. In the app shell the page's scroll area ENDS where
+   the button's footprint begins: `#main-content` gives up the bottom strip (72 px desktop, 64 px phone — the DS reserve)
+   and the button floats in that strip, beside the page, never over it. A row scrolled to the bottom edge, a sticky
+   floor action bar (FloorActionBar at 390) and a grid's pager all end above it. The strip is measured on the host
+   (`--nds-shell-fab-strip`) and the reserves are then zeroed inside main: the shell already holds the room, so the
+   per-surface reserves (sticky action bar lift, grid status padding, Settings save bar, area-frame padding) would
+   otherwise reserve it twice. Routes with their own shell (`.h10-shell`, no app rail) keep their own reserves. */
+:root:has([data-nds-fab]) .app-rail-host { --nds-shell-fab-strip: var(--nds-fab-reserve-block); }
+:root:has([data-nds-fab]) .app-rail-host #main-content {
+  margin-bottom: var(--nds-shell-fab-strip);
+  --nds-fab-reserve-block: 0px;
+  --nds-fab-reserve-inline: 0px;
+}
 /* A phone (≤ 760px, the DS sheet breakpoint; grid audit wave 4, Owner 4A 2026-10-13): 16px side margins, not 30px. Beside
    the 66px rail, 30px a side left a 390px screen 264px of page, and a grid card inside a page with its own gutter only
    216px. Both sides stay equal. */
@@ -296,6 +317,27 @@ body:has(.h10-shell),
   --nds-progress-partial: var(--nds-signal-yellow);
   --nds-progress-partial-edge: var(--nds-signal-yellow-edge);
   --nds-progress-track: var(--nds-grey-200);
+  /* Data-viz roles (D1, 2026-12-14) — their light values through the `-light` twins (tokens/css-vars.ts); the chrome aliases re-resolve here. */
+  --nds-viz-cat-1: var(--nds-viz-cat-1-light);
+  --nds-viz-cat-2: var(--nds-viz-cat-2-light);
+  --nds-viz-cat-3: var(--nds-viz-cat-3-light);
+  --nds-viz-cat-4: var(--nds-viz-cat-4-light);
+  --nds-viz-cat-5: var(--nds-viz-cat-5-light);
+  --nds-viz-cat-6: var(--nds-viz-cat-6-light);
+  --nds-viz-seq-1: var(--nds-viz-seq-1-light);
+  --nds-viz-seq-2: var(--nds-viz-seq-2-light);
+  --nds-viz-seq-3: var(--nds-viz-seq-3-light);
+  --nds-viz-seq-4: var(--nds-viz-seq-4-light);
+  --nds-viz-seq-5: var(--nds-viz-seq-5-light);
+  --nds-viz-good: var(--nds-viz-good-light);
+  --nds-viz-warn: var(--nds-viz-warn-light);
+  --nds-viz-bad: var(--nds-viz-bad-light);
+  --nds-viz-neutral: var(--nds-viz-neutral-light);
+  --nds-viz-track: var(--nds-viz-track-light);
+  --nds-viz-grid: var(--nds-border-subtle);
+  --nds-viz-axis: var(--nds-border-strong);
+  --nds-viz-target: var(--nds-text);
+  --nds-viz-gap: var(--nds-surface);
   --nds-rail-bg: var(--nds-rail-surface);
   --nds-rail-border: var(--nds-rail-line);
   --nds-rail-chev: var(--nds-grey-450);

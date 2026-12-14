@@ -1,0 +1,264 @@
+/*
+ * Outbound › Shipping rules — layout only (the parts are the design system's). Board O30ShippingRules; a `sheet` frame
+ * since round 2 (L1: the grid docks under the pinned band, edge to edge); chips wrap in their cell; the order number beside its grip. The editor and the
+ * test lay out their fields in the boards' two- and three-column grids (one column up to 640 px).
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+/* A sheet page (round 2, L1): the notices above at the sheet pages' 16 px inset, then the card docked edge to edge under
+   the pinned band; a phone's cards keep the 16 px inset. An empty `.above` keeps only its 10 px top. */
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.above:empty {
+  padding-bottom: 0;
+}
+
+.card {
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.sheet {
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  max-width: 360px;
+  white-space: normal;
+  line-height: normal;
+}
+
+/* The When / Then grid cells grow with their chips (autoHeight): one line keeps the 49 px two-line row, more chips add
+   lines instead of being cut off. */
+.cellChips {
+  box-sizing: border-box;
+  min-height: 49px;
+  padding: 6px 0;
+}
+
+.order {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.grip {
+  display: inline-flex;
+  padding: 0 2px;
+  color: var(--nds-text-muted);
+}
+
+.num {
+  min-width: 22px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--nds-text-2);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* The delete question's body (board: .sr-p). */
+.p {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* ── The editor and the test (boards O30bRuleEditor, O30cRuleTest: .sr-form, .sr-sec, .sr-g2/3, .sr-later, .sr-trace) ── */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-18);
+}
+
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.secH {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-bold);
+}
+
+.g2,
+.g3 {
+  display: grid;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.g2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.g3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8) var(--nds-space-16);
+}
+
+/* Label extras: stored, not applied yet — a dashed box. */
+.later {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+  border: 1px dashed var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+
+.laterH {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* The test: the order and Run the test on one line, the button on the field's bottom edge. */
+.pick {
+  display: grid;
+  /* The order takes the room Run the test leaves, so its label (the total last) is never cut. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.line {
+  display: block;
+  margin-top: var(--nds-space-6);
+}
+
+.trace {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trace li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-8) 0;
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+
+.trace li:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .g2,
+  .g3,
+  .pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* R9: on a phone every touch control is at least 44 px (the row's Edit and ⋯, the filters). */
+@media (max-width: 760px) {
+  .touch {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* A rule's description wider than its cell ends in "…", its whole text on hover (audit r2: it was cut mid-word). */
+.giveWay {
+  /* The DS sub-line sets its other children `flex: none`; max-width still caps it at the cell. */
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Visual pass (board O30): a chip's glyph sits before its words. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+}
+
+/* The Matched cell: a heat dot and the count. */
+.matched {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  font-variant-numeric: tabular-nums;
+}
+.matchedN {
+  font-weight: var(--nds-font-weight-semibold);
+}
+.heat {
+  width: var(--nds-space-6);
+  height: var(--nds-space-6);
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-success);
+}
+.heat[data-heat='older'] {
+  background: var(--nds-text-3);
+}
+.heat[data-heat='never'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--nds-text-3);
+}
+
+/* The waterfall card: P1 §3.9's ~240 px, then it scrolls (the board's 8 rows whole would push the grid's first row to the
+   bottom of a 900 px desk screen, under the Ask AI button). Audit V: snapped to six whole rows (the DS bar list's rows
+   are 42.5 px apart), so no row is cut through its sub line; the seventh starts below the edge. */
+.waterfall {
+  max-height: calc(6 * 42.5px);
+  overflow-y: auto;
+}
+/* A phone shows the whole waterfall, as drawn (board O30 390): the page scrolls, not the card. */
+@media (max-width: 719px) {
+  .waterfall {
+    max-height: none;
+  }
+}
+
+/* Audit V (phone): a card's chips wrap inside the card ("GLS Business Parcel 0-2 kg" ran past its edge, cut with no
+   ellipsis); a long chip breaks its own words rather than leave the card. */
+.cardChips {
+  max-width: 100%;
+}
+.cardChips > :global(.nds-tag) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The phone's search field fills its line in the card list's bar (the ruled phone search bar, as Shipments). */
+.phoneSearch {
+  width: 100%;
+}

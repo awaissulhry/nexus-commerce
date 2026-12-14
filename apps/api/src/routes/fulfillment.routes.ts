@@ -7,12 +7,15 @@ import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { amazonFulfilledRefusal } from '../services/fulfillment/amazon-fulfilled-order.js'
-import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
+import { carrierListExtras } from '../services/fulfillment/carrier-list.service.js'
+import { knownLabelCostCents, labelCostSummary, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
+import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
-import { bulkCreateShipments, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
+import { voidUnconfirmedIds } from '../services/fulfillment/void-unconfirmed.js'
+import { bulkCreateShipments, confirmVoidChecked, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, listPickups, normalisePhone, normaliseProvinceCode, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
 import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
@@ -231,9 +234,10 @@ import {
   createTemplate as createFnskuTemplate,
   updateTemplate as updateFnskuTemplate,
   deleteTemplate as deleteFnskuTemplate,
+  isMissing as isMissingFnskuTemplate,
 } from '../services/fnsku-template.service.js'
-import { streamFnskuLabelPdf } from '../services/fnsku-label-pdf.service.js'
-import { renderFnskuLabelsZpl } from '../services/fnsku-label-zpl.service.js'
+import { barcodeProblem, streamFnskuLabelPdf } from '../services/fnsku-label-pdf.service.js'
+import { ZplFitError, renderFnskuLabelsZpl } from '../services/fnsku-label-zpl.service.js'
 import {
   publishInboundEvent,
   subscribeInboundEvents,
@@ -253,6 +257,8 @@ import { isSharedStockAddress, OWN_WAREHOUSES, SHARED_ADDRESS_REFUSED } from '..
 import { computeReplenishmentSuggestions, isCanonicalSuggestionParams } from '../services/replenishment/suggestions.service.js'
 import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL, pooledProductIds } from '../services/stock-pool/pool-demand.js'
 import { assertRequestPermission, requestUserId, sessionActor } from '../lib/auth/request-permission.js'
+import { outboundOrderExtras } from '../services/fulfillment/outbound-order-extras.service.js'
+import { outboundOrderWindow } from '../services/fulfillment/outbound-order-window.service.js'
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
@@ -971,7 +977,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/shipments/:id/print-label', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const answer = await printShipmentLabel(id, fastify.log)
+      // Outbound v2 — the body may carry the picked rate (services/fulfillment/picked-rate.ts); Idempotency-Key honoured.
+      const answer = await printShipmentLabel(id, fastify.log, request.body)
       return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[print-label] failed')
@@ -1454,7 +1461,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const q = request.query as { days?: string }
       const days = Math.min(365, Math.max(1, Number(q.days) || 30))
-      const since = new Date(Date.now() - days * 86_400_000)
+      // Outbound v2 visual pass (B2) — whole Rome days: the window starts at 00:00 Rome of the first of `days` days
+      // ending today (it was now − days × 24 h), so the trend and the totals cover the same shipments.
+      const { trendWindow, dailyTrend, timeToShipBuckets, hoursToShip, slaOutcomeOf, percentile } = await import('../services/fulfillment/outbound-analytics-trend.js')
+      const { keys: trendKeys, since } = trendWindow(new Date(), days)
+      // W4 NEED — the window before (the same number of Rome days, ending where this one starts): its totals and its
+      // median time to ship, so every tile has a delta (a median cannot be worked out from two totals).
+      const { since: previousSince } = trendWindow(new Date(), days * 2)
 
       // Pull shipped shipments in window with the fields we need. T3 (S3): a shipment in the bin does not count.
       const shipments = await prisma.shipment.findMany({
@@ -1484,6 +1497,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         },
       })
 
+      const previousRows = await prisma.shipment.findMany({
+        where: { shippedAt: { gte: previousSince, lt: since }, deletedAt: null },
+        select: { shippedAt: true, costCents: true, currencyCode: true, order: { select: { purchaseDate: true, shipByDate: true } } },
+      })
+
       // Time-to-ship in hours (purchaseDate → shippedAt).
       const timeToShipHours: number[] = []
       // Late count: shipment where shippedAt > shipByDate.
@@ -1491,7 +1509,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       let onTimeCount = 0
       let totalCostCents = 0
       let costsCounted = 0
-      const byCarrier: Record<string, { count: number; costCount: number; totalCostCents: number; lateCount: number; estimatedCostCents: number }> = {}
+      const byCarrier: Record<
+        string,
+        { count: number; costCount: number; totalCostCents: number; lateCount: number; onTimeCount: number; estimatedCostCents: number }
+      > = {}
       // T3 (S3 / D6) — cost totals by where the cost came from (Shipment.costSource; null = UNKNOWN). A Sendcloud cost
       // is the method price, an estimate, not an invoice.
       const bySource: Record<string, { count: number; totalCostCents: number }> = {}
@@ -1510,15 +1531,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         string,
         { count: number; lateCount: number; onTimeCount: number; channel: string; marketplace: string | null }
       > = {}
-      // Daily trend — yyyy-mm-dd → ships
-      const dailyShips: Record<string, number> = {}
+      // Daily trend — one row per shipment, bucketed by Rome day in dailyTrend (outbound-analytics-trend.ts).
+      const trendRows: Array<{ shippedAt: Date | null; purchaseDate: Date | null; shipByDate: Date | null; costEurCents: number | null }> = []
 
       // FX-normalize shipping costs to EUR before summing — shipments span
       // EUR/GBP/SEK/PLN across the 11 markets, so a raw sum mixed currencies
       // into a bogus € total. Fetch each present currency's rate once.
       const { getFxRate } = await import('../services/fx-rate.service.js')
       const rateToEur = new Map<string, number>()
-      for (const cur of new Set(shipments.map((s) => s.currencyCode ?? 'EUR'))) {
+      for (const cur of new Set([...shipments, ...previousRows].map((s) => s.currencyCode ?? 'EUR'))) {
         if (cur === 'EUR') { rateToEur.set(cur, 1); continue }
         const r = await getFxRate(prisma, 'EUR', cur) // 1 EUR = r units of `cur`
         rateToEur.set(cur, r && r > 0 ? r : 1)
@@ -1535,11 +1556,21 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             (s.shippedAt.getTime() - s.order.purchaseDate.getTime()) / 3_600_000,
           )
         }
-        if (s.shippedAt && s.order?.shipByDate) {
-          if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) lateCount++
-          else onTimeCount++
-        }
-        const costEur = s.costCents != null ? toEurCents(s.costCents, s.currencyCode) : null
+        // ov2 B2 — ONE late / on-time verdict per shipment, used by the tile, the carrier, channel and marketplace
+        // tables alike. Only a shipment with a ship-by gets one (null = no ship-by: in no late-rate denominator).
+        const slaOutcome: 'late' | 'onTime' | null =
+          s.shippedAt && s.order?.shipByDate
+            ? s.shippedAt.getTime() > s.order.shipByDate.getTime()
+              ? 'late'
+              : 'onTime'
+            : null
+        if (slaOutcome === 'late') lateCount++
+        else if (slaOutcome === 'onTime') onTimeCount++
+        // No stored cost (0 or none, lead RULING R12; carrier-metrics.ts) is "not known", never €0: a manual label stays
+        // out of the totals, the average, the source table and the coverage, so "Label cost by source", "Carriers" and
+        // the tiles count the same costed shipments (Σ bySource.count = Σ byCarrier.costCount = coverage.withCost).
+        const knownCents = knownLabelCostCents(s.costCents)
+        const costEur = knownCents != null ? toEurCents(knownCents, s.currencyCode) : null
         const estimated = isEstimatedCostSource(s.costSource)
         if (costEur != null) {
           totalCostCents += costEur
@@ -1551,16 +1582,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           if (estimated) estimatedCostCents += costEur
         }
         const cc = s.carrierCode as string
-        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, costCount: 0, totalCostCents: 0, lateCount: 0, estimatedCostCents: 0 }
+        if (!byCarrier[cc]) byCarrier[cc] = { count: 0, costCount: 0, totalCostCents: 0, lateCount: 0, onTimeCount: 0, estimatedCostCents: 0 }
         byCarrier[cc].count++
         if (costEur != null) {
           byCarrier[cc].costCount++
           byCarrier[cc].totalCostCents += costEur
           if (estimated) byCarrier[cc].estimatedCostCents += costEur
         }
-        if (s.shippedAt && s.order?.shipByDate && s.shippedAt > s.order.shipByDate) {
-          byCarrier[cc].lateCount++
-        }
+        if (slaOutcome === 'late') byCarrier[cc].lateCount++
+        else if (slaOutcome === 'onTime') byCarrier[cc].onTimeCount++
         if (s.order?.channel) {
           const k = s.order.channel as string
           byChannel[k] = (byChannel[k] ?? 0) + 1
@@ -1569,10 +1599,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           // late); count tallies all shipped regardless.
           if (!byChannelSLA[k]) byChannelSLA[k] = { count: 0, lateCount: 0, onTimeCount: 0, sumHours: 0, samples: 0 }
           byChannelSLA[k].count++
-          if (s.shippedAt && s.order?.shipByDate) {
-            if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) byChannelSLA[k].lateCount++
-            else byChannelSLA[k].onTimeCount++
-          }
+          if (slaOutcome === 'late') byChannelSLA[k].lateCount++
+          else if (slaOutcome === 'onTime') byChannelSLA[k].onTimeCount++
           if (s.shippedAt && s.order?.purchaseDate) {
             byChannelSLA[k].sumHours += (s.shippedAt.getTime() - s.order.purchaseDate.getTime()) / 3_600_000
             byChannelSLA[k].samples++
@@ -1590,15 +1618,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             }
           }
           byMarketplaceSLA[mpKey].count++
-          if (s.shippedAt && s.order?.shipByDate) {
-            if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) byMarketplaceSLA[mpKey].lateCount++
-            else byMarketplaceSLA[mpKey].onTimeCount++
-          }
+          if (slaOutcome === 'late') byMarketplaceSLA[mpKey].lateCount++
+          else if (slaOutcome === 'onTime') byMarketplaceSLA[mpKey].onTimeCount++
         }
-        if (s.shippedAt) {
-          const day = s.shippedAt.toISOString().slice(0, 10)
-          dailyShips[day] = (dailyShips[day] ?? 0) + 1
-        }
+        trendRows.push({ shippedAt: s.shippedAt, purchaseDate: s.order?.purchaseDate ?? null, shipByDate: s.order?.shipByDate ?? null, costEurCents: costEur })
       }
 
       const sortedTimes = [...timeToShipHours].sort((a, b) => a - b)
@@ -1609,13 +1632,26 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const totalShippedWithSlA = lateCount + onTimeCount
       const lateRate = totalShippedWithSlA > 0 ? lateCount / totalShippedWithSlA : null
 
-      // Build daily series sorted ascending; fill gaps with 0 so the
-      // chart renders a continuous line.
-      const trend: Array<{ date: string; ships: number }> = []
-      for (let i = days - 1; i >= 0; i--) {
-        const d = new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10)
-        trend.push({ date: d, ships: dailyShips[d] ?? 0 })
+      // The window before, by the same rules as the totals above (one late / on-time verdict, known costs in EUR only).
+      const previousHours: number[] = []
+      const previous = { shipped: previousRows.length, late: 0, onTime: 0, totalCostCents: 0, costCount: 0, medianTimeToShipHours: null as number | null }
+      for (const s of previousRows) {
+        const hours = hoursToShip(s.shippedAt, s.order?.purchaseDate ?? null)
+        if (hours != null) previousHours.push(hours)
+        const verdict = slaOutcomeOf(s.shippedAt, s.order?.shipByDate ?? null)
+        if (verdict === 'late') previous.late++
+        else if (verdict === 'onTime') previous.onTime++
+        const known = knownLabelCostCents(s.costCents)
+        if (known != null) {
+          previous.totalCostCents += toEurCents(known, s.currencyCode)
+          previous.costCount++
+        }
       }
+      previous.medianTimeToShipHours = percentile([...previousHours].sort((a, b) => a - b), 0.5)
+
+      // Daily series in Rome days, oldest first, gaps filled with 0 (ships, late, onTime, costCents, costCount,
+      // medianHours per day; Σ over the trend = the totals).
+      const trend = dailyTrend(trendRows, trendKeys)
 
       // O.56: picker performance aggregation. For each non-null
       // packedBy operator, accumulate count + cycle-time samples
@@ -1640,23 +1676,46 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       }
       // T3 (S3) — pickedBy / packedBy hold the signed-in user's id: the leaderboard shows the person's name (null for
       // an old free-text value that names no user).
-      const pickerIds = Object.keys(byPicker)
-      const pickerNames = new Map<string, string>()
-      if (pickerIds.length > 0) {
-        const users = await prisma.userProfile.findMany({ where: { id: { in: pickerIds } }, select: { id: true, displayName: true, email: true } })
-        for (const u of users) pickerNames.set(u.id, u.displayName || u.email)
+      // ov2 B1 — no e-mail address, nor anything worked out from one, leaves the server here. displayName is the
+      // user's trimmed name (null when none is set or when it is itself e-mail-shaped); `known`: the value is a Nexus
+      // user's id; an old free-text value that names no user and looks like an e-mail goes out as a per-answer key
+      // (`hidden-1`, `hidden-2` … in leaderboard order) with `hidden: true`. The web words the label from these three
+      // (analyticsModel.ts packerLabel); the old `name` alias is gone.
+      // NFKC first so a fullwidth ＠ counts; "(at)" / "[at]" spellings count too.
+      const looksLikeEmail = (value: string) => {
+        const v = value.normalize('NFKC').toLowerCase()
+        return v.includes('@') || /[([{]\s*at\s*[)\]}]/.test(v)
       }
-      const pickersOut = Object.entries(byPicker).map(([who, v]) => {
-        const sorted = [...v.cycleMinutes].sort((a, b) => a - b)
-        const median = sorted.length === 0 ? null : sorted[Math.floor(sorted.length / 2)]
-        return {
-          operator: who,
-          name: pickerNames.get(who) ?? null,
-          count: v.count,
-          medianCycleMinutes: median,
-          samples: sorted.length,
+      const pickerIds = Object.keys(byPicker)
+      const pickerNames = new Map<string, string | null>()
+      if (pickerIds.length > 0) {
+        const users = await prisma.userProfile.findMany({ where: { id: { in: pickerIds } }, select: { id: true, displayName: true } })
+        for (const u of users) {
+          const trimmed = u.displayName?.trim() ?? ''
+          pickerNames.set(u.id, trimmed && !looksLikeEmail(trimmed) ? trimmed : null)
         }
-      }).sort((a, b) => b.count - a.count)
+      }
+      let hiddenSeq = 0
+      const pickersOut = Object.entries(byPicker)
+        .map(([who, v]) => {
+          const sorted = [...v.cycleMinutes].sort((a, b) => a - b)
+          return { who, count: v.count, median: sorted.length === 0 ? null : sorted[Math.floor(sorted.length / 2)], samples: sorted.length }
+        })
+        .sort((a, b) => b.count - a.count)
+        .map(({ who, count, median, samples }) => {
+          const known = pickerNames.has(who)
+          const displayName = pickerNames.get(who) ?? null
+          const hidden = !known && looksLikeEmail(who)
+          return {
+            operator: hidden ? `hidden-${++hiddenSeq}` : who,
+            displayName,
+            known,
+            hidden,
+            count,
+            medianCycleMinutes: median,
+            samples,
+          }
+        })
 
       const carriersOut = Object.entries(byCarrier).map(([code, v]) => ({
         carrierCode: code,
@@ -1667,7 +1726,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         totalCostCents: v.totalCostCents,
         avgCostCents: v.costCount > 0 ? Math.round(v.totalCostCents / v.costCount) : null,
         lateCount: v.lateCount,
-        lateRate: v.count > 0 ? v.lateCount / v.count : null,
+        // ov2 B2 — shipments with a ship-by that went out by it. lateRate = late ÷ (late + onTime), the same
+        // denominator as the tile and the SLA tables; null when none of this carrier's shipments had a ship-by.
+        onTimeCount: v.onTimeCount,
+        lateRate: v.lateCount + v.onTimeCount > 0 ? v.lateCount / (v.lateCount + v.onTimeCount) : null,
         // T3 (D6) — part of this carrier's cost is an estimate (Sendcloud method price).
         estimated: v.estimatedCostCents > 0,
       })).sort((a, b) => b.count - a.count)
@@ -1687,8 +1749,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const carriersForCost = carriersOut.filter(
         (c) => c.count >= 5 && c.costCount >= 5 && c.avgCostCents != null,
       )
-      // Reliability keeps its own volume list: it does not depend on costs.
-      const carriersWithVolume = carriersOut.filter((c) => c.count >= 5)
+      // Reliability keeps its own volume list: it does not depend on costs. ov2 B2 — the volume is the shipments with
+      // a ship-by (the late rate's own denominator), so one late shipment out of one with a ship-by is never "100% late".
+      const carriersWithVolume = carriersOut.filter((c) => c.lateCount + c.onTimeCount >= 5)
       if (carriersForCost.length >= 2) {
         const cheapest = carriersForCost.reduce((a, b) =>
           (a.avgCostCents ?? Infinity) < (b.avgCostCents ?? Infinity) ? a : b,
@@ -1761,6 +1824,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           p99: pct(0.99),
           count: sortedTimes.length,
         },
+        // Outbound v2 visual pass (B2) — the spread behind the percentiles: < 12 h · 12–24 · 24–48 · 48–72 · ≥ 72 h.
+        timeToShipBuckets: timeToShipBuckets(sortedTimes),
         sla: {
           onTime: onTimeCount,
           late: lateCount,
@@ -1791,7 +1856,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           }))
           .sort((a, b) => b.count - a.count),
         byPicker: pickersOut,
+        // W4 NEED — the window before this one (`days` Rome days ending at `since`): shipped, late / on time, known
+        // label cost in EUR and how many carry one, and the median purchase → shipped hours (null when none has a date).
+        previous: { days, ...previous },
         trend,
+        trendZone: 'Europe/Rome',
         insights,
       }
     } catch (error: any) {
@@ -2175,6 +2244,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // Outbound v2 — the rate each parcel would get, for the bulk "Buy labels" total. READ ONLY: nothing is bought.
+  // Body { ids: string[] } (1–50). Answer { results: [{ id, priceEur, carrier, serviceName, serviceCode, source, matched } | { id, error }] }.
+  fastify.post('/fulfillment/shipments/bulk-rates', async (request, reply) => {
+    try {
+      const answer = await shipmentRatesBulk((request.body as { ids?: unknown } | undefined)?.ids, (detail, message) => fastify.log.warn(detail, message))
+      if (answer.status !== 200) return reply.code(answer.status).send(answer.body)
+      return answer.body
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[shipments/bulk-rates] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
   // O.28: bind operator's chosen carrier + service to the shipment.
   // Caller picks from the rates response above. Rejects post-
   // LABEL_PRINTED — once a label exists the carrier is committed.
@@ -2230,6 +2312,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/void-label] failed')
+      return reply.code(500).send({ error: error?.message ?? String(error) })
+    }
+  })
+
+  // Outbound v2 — after a void with no known outcome (VOID_UNCONFIRMED holds Mark shipped and Void), a person checked
+  // the label at the carrier: { found: 'voided' | 'not-voided' } (services/fulfillment/void-unconfirmed.ts).
+  fastify.post('/fulfillment/shipments/:id/void-checked', async (request, reply) => {
+    try {
+      const { id } = request.params as { id: string }
+      const answer = await confirmVoidChecked(id, (request.body ?? {}) as { found?: unknown }, fastify.log, { userId: request.authUser?.id ?? null })
+      return reply.code(answer.status).send(answer.body)
+    } catch (error: any) {
+      fastify.log.error({ err: error }, '[shipments/:id/void-checked] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -2451,6 +2546,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
                   // ProductImage has no sortOrder — sort by createdAt
                   // (matches insert order) and take the first.
                   images: { select: { url: true }, orderBy: { createdAt: 'asc' }, take: 1 },
+                  // The order window's customs blocker (outbound-order-window.service.ts); not sent on the wire.
+                  hsCode: true,
                 },
               },
             },
@@ -2545,13 +2642,29 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         },
       })
 
+      // Outbound v2 — the order popup's extras (tags, fiscal invoice, buyer note, repeat buyer, order tags, line
+      // title/variant/photo, picker and packer names): services/fulfillment/outbound-order-extras.service.ts.
+      const extras = await outboundOrderExtras(order, { actorIds: [...auditRows.map((a) => a.userId), order.shipSnoozedBy] })
+      // A label whose void has no known outcome (void-unconfirmed.ts): Mark shipped and Void are refused until checked.
+      const voidUnconfirmed = await voidUnconfirmedIds(prisma, order.shipments)
+      // Visual pass §9 — stock (the Ship queue's readiness), step times, last scan, uploads, hold, snooze, blockers[] and
+      // the one nextAction: services/fulfillment/outbound-order-window.service.ts.
+      const shipTo = shipToOf(order)
+      const { scans, ...orderWindow } = await outboundOrderWindow(order, {
+        voidUnconfirmed,
+        shipToCountry: shipTo.countryCode,
+        nameOf: (userId) => extras.activity({ userId }).userName,
+      })
+
       // Decimal → number on the wire (D.2 lesson). Only fields the
       // drawer reads; preserves channel metadata blobs verbatim.
       return {
         ...order,
+        ...extras.order,
         totalPrice: Number(order.totalPrice),
         items: order.items.map((it) => ({
           ...it,
+          ...extras.item(it.productId),
           price: Number(it.price),
           product: it.product
             ? {
@@ -2564,14 +2677,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         })),
         shipments: order.shipments.map((s) => ({
           ...s,
+          ...extras.shipment(s),
+          voidUnconfirmed: voidUnconfirmed.has(s.id),
+          // Visual pass §9 — the parcel's first and last carrier scan (null when none came).
+          ...scans[s.id],
           // O.49: per-shipment audit log entries (most-recent first).
-          activity: auditByShipment.get(s.id) ?? [],
+          activity: (auditByShipment.get(s.id) ?? []).map(extras.activity),
         })),
         returns,
+        ...orderWindow,
         // The address the labels use (the Nexus override, else the channel's) and the channel's own, normalised.
-        shipTo: shipToOf(order),
+        shipTo,
         channelShipTo: shipToOf({ customerName: order.customerName, shippingAddress: order.shippingAddress }),
-        orderActivity: auditRows.filter((a) => a.entityId === id),
+        orderActivity: auditRows.filter((a) => a.entityId === id).map(extras.activity),
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[outbound/orders/:id] failed')
@@ -2585,6 +2703,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // rules decide carrier + service + insurance + signature + packaging
   // when a shipment is created. The applier (services/shipping-rules/
   // applier.ts) is invoked from bulk-create-shipments below.
+  // A PATCH or DELETE of a rule someone else deleted: 404 in words, never Prisma's text.
+  const RULE_GONE = 'This rule no longer exists.'
   fastify.get('/fulfillment/shipping-rules', async (_request, reply) => {
     try {
       const rules = await prisma.shippingRule.findMany({
@@ -2649,6 +2769,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       })
       return updated
     } catch (error: any) {
+      if (error?.code === 'P2025') return reply.code(404).send({ error: RULE_GONE })
       fastify.log.error({ err: error }, '[shipping-rules] update failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -2775,6 +2896,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       await prisma.shippingRule.delete({ where: { id } })
       return { ok: true }
     } catch (error: any) {
+      if (error?.code === 'P2025') return reply.code(404).send({ error: RULE_GONE })
       fastify.log.error({ err: error }, '[shipping-rules] delete failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -12100,8 +12222,17 @@ Return ONLY valid JSON, no prose:
       const items = await prisma.carrier.findMany({ orderBy: { code: 'asc' } })
       // Don't expose encrypted creds. CR.8: surface health columns so
       // the marketplace card + drawer can render lastVerifiedAt /
-      // lastError without a second API call.
+      // lastError without a second API call. Outbound v2 (O31): the label
+      // modes, the key ends and the webhook's state beside the rows.
+      const extras = await carrierListExtras(items)
+      // Last label: nothing writes Carrier.lastUsedAt, so read each carrier's newest printed label too (every label path
+      // — Sendcloud, Buy Shipping, manual — sets labelPrintedAt; a draft shipment has none and does not count).
+      const newest = await prisma.shipment.groupBy({ by: ['carrierCode'], where: { deletedAt: null, labelPrintedAt: { not: null } }, _max: { labelPrintedAt: true } })
+      const newestByCode = new Map(newest.map((n) => [String(n.carrierCode), n._max.labelPrintedAt ?? null]))
       return {
+        ...extras,
+        // Per code, also for a carrier with no row (Manual labels: the Carriers card's "Last label …", audit V).
+        lastLabelAt: Object.fromEntries([...newestByCode].map(([code, at]) => [code, at ? at.toISOString() : null])),
         items: items.map((c) => ({
           id: c.id,
           code: c.code,
@@ -12109,7 +12240,7 @@ Return ONLY valid JSON, no prose:
           isActive: c.isActive,
           hasCredentials: !!c.credentialsEncrypted,
           defaultServiceMap: c.defaultServiceMap,
-          lastUsedAt: c.lastUsedAt,
+          lastUsedAt: lastLabelAt(c.lastUsedAt, newestByCode.get(String(c.code))),
           lastVerifiedAt: c.lastVerifiedAt,
           lastErrorAt: c.lastErrorAt,
           lastError: c.lastError,
@@ -12663,87 +12794,26 @@ Return ONLY valid JSON, no prose:
       if (code !== 'SENDCLOUD') {
         return { ok: true, mode: 'no-op', message: `${code} has no test endpoint` }
       }
-      const account = await prisma.carrierAccount.findUnique({ where: { id } })
-      if (!account) return reply.code(404).send({ ok: false, error: 'Account not found' })
-      if (!account.isActive) {
-        return reply.code(400).send({ ok: false, error: 'Account is inactive' })
-      }
-      if (!account.credentialsEncrypted) {
-        const reason = 'No credentials saved on this account'
-        void prisma.carrierAccount.update({
-          where: { id },
-          data: { lastError: reason, lastErrorAt: new Date() },
-        }).catch(() => { /* */ })
-        return reply.code(400).send({ ok: false, error: reason, code: 'CREDENTIALS_MISSING' })
-      }
-
-      // Decrypt + parse — same envelope shape as the primary Carrier
-      // row, so we use the same helpers.
-      const { decryptSecret, isEncrypted } = await import('../lib/crypto.js')
-      let plaintext: string
-      try {
-        plaintext = isEncrypted(account.credentialsEncrypted)
-          ? decryptSecret(account.credentialsEncrypted)
-          : account.credentialsEncrypted
-      } catch {
-        const reason = 'Credentials failed integrity check'
-        void prisma.carrierAccount.update({
-          where: { id },
-          data: { lastError: reason, lastErrorAt: new Date() },
-        }).catch(() => { /* */ })
-        return reply.code(500).send({ ok: false, error: reason, code: 'CREDENTIAL_DECRYPT_FAILED' })
-      }
-      let parsed: { publicKey?: string; privateKey?: string; integrationId?: number }
-      try { parsed = JSON.parse(plaintext) } catch {
-        const reason = 'Credentials are unreadable'
-        return reply.code(500).send({ ok: false, error: reason })
-      }
-      if (!parsed.publicKey || !parsed.privateKey) {
-        const reason = 'Credentials missing publicKey / privateKey'
-        void prisma.carrierAccount.update({
-          where: { id },
-          data: { lastError: reason, lastErrorAt: new Date() },
-        }).catch(() => { /* */ })
-        return reply.code(400).send({ ok: false, error: reason, code: 'CREDENTIAL_INCOMPLETE' })
-      }
-
+      // The outcome is written before the answer (carrier-account-test.service): the screen re-reads right after it.
       const sendcloud = await import('../services/sendcloud/index.js')
-      const result = await sendcloud.verifyCredentials({
-        publicKey: parsed.publicKey,
-        privateKey: parsed.privateKey,
-        integrationId: parsed.integrationId,
-      })
-      const mode = sendcloud.getSendcloudMode()
-
-      // Persist outcome.
-      if (result.ok === true) {
-        void prisma.carrierAccount.update({
-          where: { id },
-          data: { lastVerifiedAt: new Date(), lastError: null, lastErrorAt: null },
-        }).catch(() => { /* */ })
-      } else {
-        void prisma.carrierAccount.update({
-          where: { id },
-          data: { lastError: result.reason, lastErrorAt: new Date() },
-        }).catch(() => { /* */ })
-      }
+      const { testCarrierAccount } = await import('../services/fulfillment/carrier-account-test.service.js')
+      const answer = await testCarrierAccount(id, { verify: sendcloud.verifyCredentials, mode: sendcloud.getSendcloudMode })
 
       // CR.19: audit-log onto the parent Carrier so the Activity tab
       // surfaces it alongside primary-account events. metadata.accountId
       // pins it to the specific secondary.
-      const { auditLogService } = await import('../services/audit-log.service.js')
-      void auditLogService.write({
-        entityType: 'Carrier',
-        entityId: account.carrierId,
-        action: 'test-account-connection',
-        before: null,
-        after: result.ok === true
-          ? { ok: true, username: result.username }
-          : { ok: false, reason: result.reason },
-        metadata: { code, accountId: id, accountLabel: account.accountLabel, dryRun: mode.dryRun, env: mode.env },
-      })
-
-      return { ...result, dryRun: mode.dryRun, env: mode.env, accountLabel: account.accountLabel }
+      if (answer.audit) {
+        const { auditLogService } = await import('../services/audit-log.service.js')
+        void auditLogService.write({
+          entityType: 'Carrier',
+          entityId: answer.audit.carrierId,
+          action: 'test-account-connection',
+          before: null,
+          after: answer.audit.after,
+          metadata: { code, accountId: id, accountLabel: answer.audit.accountLabel, dryRun: answer.audit.dryRun, env: answer.audit.env },
+        })
+      }
+      return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[carriers/:code/accounts/:id/test] failed')
       return reply.code(500).send({ ok: false, error: error?.message ?? String(error) })
@@ -13010,14 +13080,16 @@ Return ONLY valid JSON, no prose:
                 windowDays,
                 shipmentCount: cached.shipmentCount,
                 totalCostCents: cached.totalCostCents,
-                avgCostCents: cached.avgCostCents,
+                // R12: an average of 0 kept before the no-stored-cost rule is not a price either.
+                avgCostCents: cached.avgCostCents && cached.avgCostCents > 0 ? cached.avgCostCents : null,
                 onTimeCount: cached.onTimeCount,
                 lateCount: cached.lateCount,
                 lateRate: cached.onTimeCount + cached.lateCount > 0
                   ? cached.lateCount / (cached.onTimeCount + cached.lateCount)
                   : null,
                 deliveredCount: 0, // not tracked in cache
-                avgDeliveryHours: cached.medianDeliveryHours
+                // The kept numbers hold the median (0 h is a real median, not unknown).
+                avgDeliveryHours: cached.medianDeliveryHours != null
                   ? Math.round(Number(cached.medianDeliveryHours))
                   : null,
                 byMarketplace: [],
@@ -13043,8 +13115,8 @@ Return ONLY valid JSON, no prose:
         },
       })
 
-      let totalCost = 0
-      let costSamples = 0
+      // No stored cost (0 or none, R12) is "not known", never a price (carrier-metrics.ts): none known → average null ("—").
+      const cost = labelCostSummary(shipments)
       let onTime = 0
       let late = 0
       let delivered = 0
@@ -13053,10 +13125,6 @@ Return ONLY valid JSON, no prose:
       const byMarket: Record<string, number> = {}
 
       for (const s of shipments) {
-        if (s.costCents != null) {
-          totalCost += s.costCents
-          costSamples++
-        }
         if (s.shippedAt && s.order?.shipByDate) {
           if (s.shippedAt.getTime() > s.order.shipByDate.getTime()) late++
           else onTime++
@@ -13076,8 +13144,8 @@ Return ONLY valid JSON, no prose:
         carrierCode: code,
         windowDays,
         shipmentCount: shipments.length,
-        totalCostCents: totalCost,
-        avgCostCents: costSamples > 0 ? Math.round(totalCost / costSamples) : null,
+        totalCostCents: cost.totalCostCents,
+        avgCostCents: cost.avgCostCents,
         onTimeCount: onTime,
         lateCount: late,
         lateRate: onTime + late > 0 ? late / (onTime + late) : null,
@@ -13145,9 +13213,11 @@ Return ONLY valid JSON, no prose:
     try {
       const { id } = request.params as { id: string }
       const body = request.body as { name?: string; config?: any; isDefault?: boolean }
+      if (body?.name !== undefined && !String(body.name).trim()) return reply.code(400).send({ error: 'A template needs a name.' })
       const item = await updateFnskuTemplate(id, body)
       return item
     } catch (err: any) {
+      if (isMissingFnskuTemplate(err)) return reply.code(404).send({ error: 'This template is not there any more: another person may have deleted it.' })
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
   })
@@ -13156,8 +13226,10 @@ Return ONLY valid JSON, no prose:
     try {
       const { id } = request.params as { id: string }
       await deleteFnskuTemplate(id)
-      return reply.code(204).send()
+      // An object answer, so the idempotency layer stores it: a resend after a lost answer replays it (never a 404).
+      return { deleted: id }
     } catch (err: any) {
+      if (isMissingFnskuTemplate(err)) return reply.code(404).send({ error: 'This template is not there any more: another person may have deleted it.' })
       return reply.code(500).send({ error: err?.message ?? String(err) })
     }
   })
@@ -13170,7 +13242,15 @@ Return ONLY valid JSON, no prose:
         dpi?: 203 | 300
       }
       if (!items?.length) return reply.code(400).send({ error: 'items[] required' })
-      const zpl  = renderFnskuLabelsZpl(items, template, dpi ?? 203)
+      // The printer's dpi: the one sent, else the template's (203 when it names none). A barcode that cannot fit the
+      // label (bars + quiet zones past ^PW) or an FNSKU Code 128 cannot carry is refused with the reason: 422.
+      let zpl: string
+      try {
+        zpl = renderFnskuLabelsZpl(items, template, dpi === 300 || dpi === 203 ? dpi : template?.dpi === 300 ? 300 : 203)
+      } catch (err) {
+        if (err instanceof ZplFitError) return reply.code(422).send({ error: err.message })
+        throw err
+      }
       const datePart = new Date().toISOString().slice(0, 10)
       const filename = `fnsku-${datePart}.zpl`
       reply
@@ -13192,6 +13272,11 @@ Return ONLY valid JSON, no prose:
         mode?: 'label' | 'a4'
       }
       if (!items?.length) return reply.code(400).send({ error: 'items[] required' })
+      if (!template?.labelSize) return reply.code(400).send({ error: 'template required' })
+      // Checked before the stream starts: an FNSKU Code 128 cannot carry, or bars that cannot fit their slot even at one
+      // printer dot per module, are refused with the reason (never a "?" barcode, never a squeezed one).
+      const problem = barcodeProblem(items, template, mode === 'a4' ? 'a4' : 'label')
+      if (problem) return reply.code(422).send({ error: problem })
 
       // Timestamped filename keeps multiple downloads distinct in the user's
       // Downloads folder. Client may override via Save-As; this is the default.

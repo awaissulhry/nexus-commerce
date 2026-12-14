@@ -146,6 +146,8 @@ import { LabelPreviewExample } from './labels/LabelPreviewExample'
 import { SignBlockExample } from './sign/SignBlockExample'
 import { GridRowVerbsExample } from './GridRowVerbsExample'
 import { FamilyFooterFrameExample } from './FamilyFooterFrameExample'
+import { OutboundGridPartsExample } from './OutboundGridPartsExample'
+import { VizPartsExample } from './VizPartsExample'
 import { SwitchColumnExample } from './SwitchColumnExample'
 import { ModeColumnExample } from './ModeColumnExample'
 import { BidPartsExample } from './BidPartsExample'
@@ -158,6 +160,8 @@ import { ReviewPartsExample } from './ReviewPartsExample'
 import { BottomBarExample, BrandingExample } from './shell'
 import { PdfViewerExample, QrCodeExample } from './documents'
 import { SizeGridExample } from './size-grid/SizeGridExample'
+import { VizExtensionsExample } from './VizExtensionsExample'
+import { NextStepHeroExample } from './NextStepHeroExample'
 import { PlanningBoardExample } from './planning/PlanningBoardExample'
 import { BoardViewExample } from './board-view/BoardViewExample'
 import { CalendarGridExample } from './calendar/CalendarGridExample'
@@ -227,6 +231,13 @@ function Swatch({ name, value }: { name: string; value: string }) {
     </div>
   )
 }
+
+/** The data-viz roles (D1, 2026-12-14), drawn as `var()` so a swatch follows the theme. */
+const VIZ_ROLES = [
+  ...[1, 2, 3, 4, 5, 6].map((n) => `--nds-viz-cat-${n}`),
+  ...[1, 2, 3, 4, 5].map((n) => `--nds-viz-seq-${n}`),
+  ...['good', 'warn', 'bad', 'neutral', 'track', 'grid', 'axis', 'target', 'gap'].map((s) => `--nds-viz-${s}`),
+]
 
 function SwatchGrid({ children }: { children: ReactNode }) {
   return <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(108px, 1fr))', gap: 12 }}>{children}</div>
@@ -571,6 +582,16 @@ export function TokenCatalog() {
           <SwatchGrid>
             {Object.entries(color).map(([k, v]) => (
               <Swatch key={k} name={k} value={v} />
+            ))}
+          </SwatchGrid>
+        </Card>
+      </Section>
+
+      <Section title="Color — data viz" desc="--nds-viz-* (D1): series in a fixed order, one intensity ramp, status marks, chart chrome. Follows the dark toggle.">
+        <Card>
+          <SwatchGrid>
+            {VIZ_ROLES.map((name) => (
+              <Swatch key={name} name={name.replace('--nds-viz-', '')} value={`var(${name})`} />
             ))}
           </SwatchGrid>
         </Card>
@@ -1101,6 +1122,7 @@ export function TokenCatalog() {
             <Heatmap data={HEAT_DATA} rowLabels={DAYS} colLabels={HOURS} format={(v) => `${v}`} />
           </DSCard>
         </div>
+        <VizPartsExample />
       </section>
 
       <section data-cat="grid" style={{ marginBottom: 40 }}>
@@ -1120,12 +1142,15 @@ export function TokenCatalog() {
         <ChangeValueExample />
         <GridRowVerbsExample />
         <FamilyFooterFrameExample />
+        <OutboundGridPartsExample />
         <SwitchColumnExample />
         <ModeColumnExample />
         <BidPartsExample />
         <HarvestPartsExample />
         <NegativesPartsExample />
         <SizeGridExample />
+        <VizExtensionsExample />
+        <NextStepHeroExample />
 
         <GridCard toolbar={<GridToolbar count={<><b>{GDS_ROWS.length}</b> campaigns</>} />}>
           <NexusGrid<GdsRow> density="cozy" domLayout="autoHeight" rowData={GDS_ROWS} getRowId={GDS_ROW_ID} columnDefs={GDS_COLS} rowSelection={gdsSelection} selectionColumnDef={GDS_SELECTION_COLUMN} pinnedBottomRowData={GDS_TOTALS} />
