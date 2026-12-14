@@ -47,7 +47,7 @@ export { SectionLayout, defaultSectionLayout, readSectionLayout, writeSectionLay
 export type { SectionLayoutProps, SectionLayoutValue, SectionSpec, SectionWidth } from './SectionLayout'
 export { emitPrefsChanged, onPrefsChanged } from './prefs-bus'
 
-export { WorkspaceSubheader, type WorkspaceSubheaderProps, type WorkspaceNavItem, type WorkspaceNavGroup } from './WorkspaceSubheader'
+export { WorkspaceSubheader, SecondaryNavCard, type WorkspaceSubheaderProps, type WorkspaceNavItem, type WorkspaceNavGroup, type SecondaryNavCardProps } from './WorkspaceSubheader'
 // owr-b-7 (D8): the colours a sub-sidebar count may take (`WorkspaceNavItem.badgeTone`).
 export { NAV_BADGE_TONES, type NavBadgeTone } from './navBadgeTone'
 // Stock UI PR 0 (2026-12-09): an area page's frame (band, then the page; `sheet` pins the band and docks the DS sheet

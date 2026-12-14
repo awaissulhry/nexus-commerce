@@ -1,3 +1,15 @@
+## ISR v2 area menu needs (isr2/w0-6-area-needs) — 2026-12-14
+
+- **`WorkspaceNavItem description`**: a smaller line under a menu row's label, inside its link (Stock S00: "Read only",
+  "Stockouts · slow movers · write-off"). Absent: the row is drawn as before.
+- **`WorkspaceNavGroup content`**: a block under a group's rows; a group with `content` is drawn even with no rows.
+  **`SecondaryNavCard`** (new, patterns barrel): the small card for it — title, words, one action (Replenishment R00
+  "Send to FBA" → Outbound › FBA).
+- **`WorkspaceSubheader footer`**: a note under the last group, inside the menu (S00 "Old pages now live here …").
+- **`BottomBar onMore`**: More opens the host's own menu (an area drawer) instead of the More sheet; More is always drawn,
+  never becomes a fifth tab (`bottomBarLayout` option `keepMore`), and is current when no tab owns the address (S00P).
+- **`AreaFrame bottomBar`**: the area's phone bar after the page; under 720 px the frame keeps 64 px + the safe area clear.
+
 ## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
 
 - **`NextStepHero`** (new, own entry `components/NextStepHero`): a record's ONE next step at the top of its detail — one
