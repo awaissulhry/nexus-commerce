@@ -2,7 +2,8 @@
  * FBA automation — THE "Why N units" waterfall (fix batch V, F7; boards F01 / F04 draw one form): a proposal's line
  * (Proposals, the run's stored numbers) and the SKU window (SKUs, today's numbers) both build their steps here, so the two
  * read the same: Speed × target days, − At Amazon now, − On the way, − In open plans and drafts, = Need, the pack step,
- * = Ours (and = You after an edit). Draw it with the DS `Waterfall` and `good={NEED_WATERFALL_GOOD}`. Pure.
+ * = Ours (and = You after an edit). Draw it with the DS `Waterfall` and `good={NEED_WATERFALL_GOOD}`. Tones as the boards
+ * draw them: Speed and = Need blue (`info`), = Ours / = You green (`good`), the steps neutral. Pure.
  */
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
 
@@ -44,14 +45,14 @@ export function needWaterfall(i: NeedWaterfallInput): NeedWaterfallStep[] | null
   if (!(i.speed > 0)) return null
   const gross = Math.ceil(Math.round(i.speed * i.targetDays * 1e6) / 1e6)
   const steps: NeedWaterfallStep[] = [
-    { id: 'speed', kind: 'start', label: `Speed ${n1(i.speed)} a day × ${n0(i.targetDays)} d`, amount: gross },
+    { id: 'speed', kind: 'start', label: `Speed ${n1(i.speed)} a day × ${n0(i.targetDays)} d`, amount: gross, tone: 'info' },
     { id: 'fba', kind: 'step', label: '− At Amazon now', amount: minus(i.available) },
     { id: 'transit', kind: 'step', label: '− On the way to Amazon', amount: minus(i.inTransit) },
     { id: 'plans', kind: 'step', label: '− In open plans and drafts', amount: minus(i.plans) },
   ]
   const running = gross - i.available - i.inTransit - i.plans
   if (i.need !== running) steps.push({ id: 'floor', kind: 'step', label: 'Never below 0', amount: i.need - running })
-  steps.push({ id: 'need', kind: 'total', label: '= Need', amount: i.need })
+  steps.push({ id: 'need', kind: 'total', label: '= Need', amount: i.need, tone: 'info' })
   const ours = i.ours ?? 0
   if (ours > 0) {
     if (ours !== i.need) {
@@ -63,11 +64,11 @@ export function needWaterfall(i: NeedWaterfallInput): NeedWaterfallStep[] | null
               : `Packed${i.pack ? ` ${i.pack}` : ''}, ${ROUND_WORDS[i.rounding] ?? 'rounded'}`,
       })
     }
-    steps.push({ id: 'ours', kind: 'total', label: i.pack ? `= Ours · ${i.pack}` : '= Ours', amount: ours })
+    steps.push({ id: 'ours', kind: 'total', label: i.pack ? `= Ours · ${i.pack}` : '= Ours', amount: ours, tone: 'good' })
   }
   if (i.edited != null && i.edited !== ours) {
     steps.push({ id: 'you', kind: 'step', label: 'You · edited', amount: i.edited - ours })
-    steps.push({ id: 'youTotal', kind: 'total', label: '= You', amount: i.edited })
+    steps.push({ id: 'youTotal', kind: 'total', label: '= You', amount: i.edited, tone: 'good' })
   }
   return steps
 }

@@ -253,6 +253,7 @@ export function statusWords(row: Pick<OrderListRow, 'status' | 'fulfillmentMetho
     case 'mcf': return tag(shipped ? 'Shipped by Amazon (MCF)' : 'Amazon MCF sends it')
     case 'trackingFailed': return tag('Shipped, tracking failed')
     case 'trackingMissing': return tag('Tracking to enter')
+    case 'exceptions': return tag('Exception')
     case 'labelToBuy': return tag('Label to buy')
     case 'labelPrinted': return tag('Label printed')
     case 'inTransit': return tag('Shipped')

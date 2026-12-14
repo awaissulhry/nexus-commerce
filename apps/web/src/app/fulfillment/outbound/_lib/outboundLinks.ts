@@ -75,8 +75,8 @@ export const CARRIER_METRICS_HREF = outboundHref('carriers', { carrier: 'SENDCLO
  * order-outbound-stage.ts): the board O33 / O35 "Open in Outbound" goes to the page that shows the order in that state.
  */
 export type OutboundStage =
-  | 'amazon' | 'mcf' | 'trackingFailed' | 'labelToBuy' | 'trackingMissing' | 'labelPrinted' | 'inTransit' | 'returned'
-  | 'delivered' | 'shipQueue'
+  | 'amazon' | 'mcf' | 'trackingFailed' | 'labelToBuy' | 'trackingMissing' | 'exceptions' | 'labelPrinted' | 'inTransit'
+  | 'returned' | 'delivered' | 'shipQueue'
 
 /** The board's `where` words of each stage (the link's title): the page the order opens on. */
 export const STAGE_WHERE: Readonly<Record<OutboundStage, string>> = {
@@ -85,6 +85,7 @@ export const STAGE_WHERE: Readonly<Record<OutboundStage, string>> = {
   trackingFailed: 'Tracking failed',
   labelToBuy: 'Label to buy',
   trackingMissing: 'Tracking to enter',
+  exceptions: 'Exceptions',
   labelPrinted: 'Label printed',
   inTransit: 'In transit',
   returned: 'Exceptions',
@@ -108,6 +109,7 @@ export function orderOutboundHref(order: { id: string; no: string }, stage: Outb
     case 'labelToBuy': return outboundHref('shipments', { tab: 'label_to_buy', q })
     case 'labelPrinted': return outboundHref('shipments', { tab: 'label_printed', q })
     case 'inTransit': return outboundHref('shipments', { tab: 'in_transit', q })
+    case 'exceptions':
     case 'returned': return outboundHref('shipments', { tab: 'exceptions', q })
     case 'delivered': return outboundHref('shipments', { tab: 'delivered', q })
     default: return `${OUTBOUND_ROOT}?order=${enc(order.id)}`

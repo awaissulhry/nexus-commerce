@@ -94,7 +94,7 @@ describe('Open in Outbound: each order stage opens its own page (O33 / O35, O99 
 
   it('lands on the page and tab of the stage, searched for the order number, and the page reads it so', () => {
     const ship: Array<[OutboundStage, string]> = [
-      ['labelToBuy', 'label_to_buy'], ['labelPrinted', 'label_printed'], ['inTransit', 'in_transit'], ['returned', 'exceptions'], ['delivered', 'delivered'],
+      ['labelToBuy', 'label_to_buy'], ['labelPrinted', 'label_printed'], ['inTransit', 'in_transit'], ['returned', 'exceptions'], ['exceptions', 'exceptions'], ['delivered', 'delivered'],
     ]
     for (const [stage, tab] of ship) {
       expect(at(stage).split('?')[0]).toBe('/fulfillment/outbound/shipments')

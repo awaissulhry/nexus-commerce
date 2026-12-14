@@ -18,7 +18,7 @@ describe('statusTone (R4: one word, one tone)', () => {
     ['Label to buy', 'warning'], ['Tracking to enter', 'warning'], ['Off', 'warning'], ['Pick where it goes', 'warning'],
     // danger
     ['Failed', 'danger'], ['Stopped', 'danger'], ['Returned', 'danger'], ['Unfulfillable', 'danger'], ['Invalid', 'danger'],
-    ['Overdue', 'danger'], ['Rejected by Amazon', 'danger'],
+    ['Overdue', 'danger'], ['Rejected by Amazon', 'danger'], ['Exception', 'danger'],
   ]
   it.each(cases)('%s → %s', (word, tone) => expect(statusTone(word)).toBe(tone))
 
