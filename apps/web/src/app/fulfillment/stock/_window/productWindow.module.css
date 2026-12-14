@@ -71,7 +71,7 @@
 .locNums span { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .locNums b { font-size: var(--nds-font-size-base); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; }
 .locActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
-.phoneFoot { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-8); width: 100%; }
+.phoneFoot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-8); width: 100%; }
 
 /* ── States (S03s) ── */
 .skel { display: flex; flex-direction: column; gap: var(--nds-space-10); }

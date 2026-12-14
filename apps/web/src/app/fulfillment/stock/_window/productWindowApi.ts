@@ -50,6 +50,13 @@ export async function resolveProduct(sku: string, hint: ResolvedProduct | null, 
   return { ok: false, status: 404, body: null, words: 'No product has this SKU.' }
 }
 
+/** The PIM product (variant attributes, ASIN, parent) for the window title; the stock bundle does not carry them. */
+export interface ProductIdentity { variantAttributes: unknown; amazonAsin: string | null; parentId: string | null }
+export async function readIdentity(productId: string, signal?: AbortSignal): Promise<ProductIdentity | null> {
+  const a = await read<ProductIdentity>(`/products/${encodeURIComponent(productId)}`, signal)
+  return a.ok && a.body ? { variantAttributes: a.body.variantAttributes ?? null, amazonAsin: a.body.amazonAsin ?? null, parentId: a.body.parentId ?? null } : null
+}
+
 export function readBundle(productId: string, signal?: AbortSignal): Promise<Answer<ProductBundle>> {
   return read<ProductBundle>(`/stock/product/${encodeURIComponent(productId)}?family=true`, signal)
 }

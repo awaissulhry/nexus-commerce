@@ -37,9 +37,9 @@ import { stockLink } from '../_overview/overviewLinks'
 import { savedWords, staleWords } from '../_overview/countModel'
 import { PRODUCT_WINDOW } from '../_lib/stockParams'
 import { listRow, useProductList } from './productList'
-import { readBins, readBundle, recomputeCost, resolveProduct, type Answer } from './productWindowApi'
+import { readBins, readBundle, readIdentity, recomputeCost, resolveProduct, type Answer, type ProductIdentity } from './productWindowApi'
 import {
-  heroOf, locationRows, startTab, subtitleOf, tagsOf, windowTabs, writesHeld, type LocationRow, type ProductBundle, type WindowTabId,
+  heroOf, locationRows, startTab, subtitleOf, tagsOf, titleOf, variantWords, windowTabs, writesHeld, type LocationRow, type ProductBundle, type WindowTabId,
 } from './productWindowModel'
 import { ChannelsTab, CostTab, LotsTab, MovementsTab, ReservedTab, SizesTab, StockTab } from './WindowTabs'
 import { AdjustDialog, MoveDialog, ReleaseDialog, ReserveDialog, type AdjustResult } from './WindowDialogs'
@@ -163,6 +163,16 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   useInvalidationChannel([...CHANGED], () => { void load(true) })
 
   const bundle = read.state === 'ok' ? read.bundle : null
+  // Variant words and ASIN for the title come from the PIM product (one small read per product, not per poll).
+  const productId = bundle?.product.id ?? null
+  const [identity, setIdentity] = useState<{ id: string; v: ProductIdentity | null } | null>(null)
+  useEffect(() => {
+    if (!productId) return
+    const ctrl = new AbortController()
+    void readIdentity(productId, ctrl.signal).then((v) => { if (!ctrl.signal.aborted) setIdentity({ id: productId, v }) }).catch(() => {})
+    return () => ctrl.abort()
+  }, [productId])
+  const ident = identity && identity.id === productId ? identity.v : null
   const isParent = bundle ? bundle.product.isParent : !!row?.isParent
   const active = startTab(tab, isParent)
   const view = useMemo(() => (bundle ? locationRows(bundle) : null), [bundle])
@@ -218,8 +228,11 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const selfHref = windowHref(PRODUCT_WINDOW, STOCK_ROOT, sku, undefined, active)
 
   // ── Header ──
-  const title: ReactNode = bundle ? bundle.product.name : row?.title ?? (read.state === 'reading' ? <Skeleton width={260} height={18} /> : sku)
-  const subtitle: ReactNode = bundle ? subtitleOf(bundle, mainBin) : sku
+  const variant = bundle && !bundle.product.isParent
+    ? variantWords(ident?.variantAttributes, bundle.product.sku, ident?.parentId ?? (read.state === 'ok' ? read.parentId : null)) : null
+  const title: ReactNode = bundle ? titleOf(bundle.product.name, variant) : row?.title ?? (read.state === 'reading' ? <Skeleton width={260} height={18} /> : sku)
+  const subtitle: ReactNode = bundle
+    ? subtitleOf(ident?.amazonAsin && !bundle.product.amazonAsin ? { ...bundle, product: { ...bundle.product, amazonAsin: ident.amazonAsin } } : bundle, mainBin) : sku
   const tags = bundle ? tagsOf(bundle) : []
   const meta: ReactNode = bundle ? (
     <>
@@ -321,7 +334,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
       <div className={s.stack}>
         <span className={s.live} role="status"><span className={`${s.dot} ${failedNow ? s.dotWarn : ''}`} aria-hidden />{liveWords}</span>
         <div className={s.phoneFoot}>
-          <Button touch heldReason={held.move} aria-label="Move" onClick={() => setDialog({ kind: 'move', row: null })}><ArrowLeftRight size={16} aria-hidden /></Button>
+          <Button touch heldReason={held.move} onClick={() => setDialog({ kind: 'move', row: null })}><ArrowLeftRight size={16} aria-hidden /> Move</Button>
           <Button touch heldReason={held.reserve} onClick={() => setDialog({ kind: 'reserve', row: null })}>Reserve</Button>
           <Button touch variant="primary" heldReason={held.adjust} onClick={() => setDialog({ kind: 'adjust', row: null })}>Adjust</Button>
         </div>
@@ -339,8 +352,11 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   )
 
   const ids = list ? list.rows.map((r) => r.sku) : []
-  const nav = { ids: ids.includes(sku) ? ids : [sku], current: sku, onGo, noun: 'product' }
-  const position = (place: number, total: number) => `${place} of ${total}${list && ids.includes(sku) ? ` · ${list.name}` : ''}`
+  // A size is not a row of the Overview (it lists families): it stands at its parent's place, and ▲▼ walk the families.
+  const parentRowId = read.state === 'ok' ? read.parentId : row?.parentId ?? null
+  const place = ids.includes(sku) ? sku : (list && parentRowId ? list.rows.find((r) => r.productId === parentRowId)?.sku ?? null : null)
+  const nav = { ids: place ? ids : [sku], current: place ?? sku, onGo, noun: 'product' }
+  const position = (at: number, total: number) => `${at} of ${total}${list && place ? ` · ${list.name}` : ''}`
   const rows = view ? [...view.own, ...view.apart] : []
 
   return (

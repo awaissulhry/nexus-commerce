@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   actorWords, channelRows, costView, endsWords, heroOf, locationRows, lotRows, movementRows, ownLevel, reasonWords, reservationRows,
-  serialSummary, sizeRows, sizeStatus, startTab, subtitleOf, tagsOf, toSellEquation, windowTabs, writesHeld,
+  serialSummary, sizeRows, sizeStatus, startTab, subtitleOf, tagsOf, titleOf, toSellEquation, variantWords, windowTabs, writesHeld,
   type BundleLevel, type ProductBundle,
 } from './productWindowModel'
 import { listRow, productListOf } from './productList'
@@ -110,6 +110,12 @@ describe('hero: the one next step', () => {
     expect(h.title).toBe('Reorder soon: about 19 days of own stock left')
     expect(h.desc).toBe('10 available at 0.53 sold a day; the supplier needs 21 days. PO-2026-118 brings 10 on 22 Dec. Reorder at 4 per warehouse.')
     expect(h.action).toEqual({ kind: 'replenish', sku: 'GALE-JKT-BLK-L' })
+  })
+  it('reorder soon is amber; red only when nothing is left to sell', () => {
+    const soon = bundle({ salesVelocity: { last30Units: 54, avgDailyUnits: 1.8, daysOfStock: 5, totalAvailable: 10, dailyHistory: [] }, atp: { leadTimeDays: 45, totalOpenInbound: 0, openPurchaseOrders: [] } })
+    expect(heroOf(soon, NOW)).toMatchObject({ id: 'reorder', tone: 'warning' })
+    const out = bundle({ salesVelocity: { last30Units: 54, avgDailyUnits: 1.8, daysOfStock: 0, totalAvailable: 0, dailyHistory: [] }, atp: { leadTimeDays: 45, totalOpenInbound: 0, openPurchaseOrders: [] } })
+    expect(heroOf(out, NOW)).toMatchObject({ id: 'reorder', tone: 'danger', title: 'Reorder now: no days of own stock left' })
   })
   it('nothing to do otherwise', () => {
     expect(heroOf(bundle(), NOW).id).toBe('none')
@@ -222,5 +228,20 @@ describe('the list the window walks', () => {
     expect(list.rows.map((r) => [r.sku, r.isParent])).toEqual([['A', true], ['B', false]])
     expect(listRow(list, 'B')?.productId).toBe('pb')
     expect(listRow(list, 'Z')).toBeNull()
+  })
+})
+
+describe('window title', () => {
+  it('names the variant from the PIM attributes, else the SKU tail of a child', () => {
+    expect(variantWords({ Color: 'Black', Size: 'L' }, 'GALE-JKT-BLK-L', 'p1')).toBe('Black · L')
+    expect(variantWords({ Size: 'L', Color: 'Black' }, 'GALE-JKT-BLK-L', 'p1')).toBe('Black · L')
+    expect(variantWords(null, 'GALE-JKT-BLK-L', 'p1')).toBe('L')
+    expect(variantWords({}, 'MOSS-KEY-OLV', null)).toBeNull()
+    expect(titleOf('GALE Touring Jacket', 'Black · L')).toBe('GALE Touring Jacket · Black · L')
+    expect(titleOf('GALE Touring Jacket', null)).toBe('GALE Touring Jacket')
+  })
+  it('the sub-line carries the ASIN when the product has one', () => {
+    const b = bundle()
+    expect(subtitleOf({ ...b, product: { ...b.product, amazonAsin: 'B0CX4GALEL' } }, 'A-03-2')).toBe('GALE-JKT-BLK-L · ASIN B0CX4GALEL · bin A-03-2')
   })
 })

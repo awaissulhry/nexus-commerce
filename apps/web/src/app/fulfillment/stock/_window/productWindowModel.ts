@@ -441,7 +441,8 @@ export function heroOf(b: ProductBundle, now: number): Hero {
     if (po) parts.push(`${po.poNumber} brings ${n(po.remainingUnits)}${po.expectedAt ? ` on ${shortDate(po.expectedAt)}` : ''}.`)
     if (reorder != null) parts.push(`Reorder at ${n(reorder)} per warehouse.`)
     return {
-      id: 'reorder', tone: v.daysOfStock <= Math.max(1, Math.floor(lead / 2)) ? 'danger' : 'warning',
+      // Addendum 1 colours: reorder soon / low = amber; red only when nothing is left to sell (out), a recall or a failed push.
+      id: 'reorder', tone: v.daysOfStock === 0 || (view.total?.available ?? 0) <= 0 ? 'danger' : 'warning',
       action: { kind: 'replenish', sku: b.product.sku }, actionLabel: 'Open in Replenishment',
       title: v.daysOfStock === 0 ? 'Reorder now: no days of own stock left' : `Reorder soon: about ${v.daysOfStock} ${v.daysOfStock === 1 ? 'day' : 'days'} of own stock left`,
       desc: parts.join(' '),
@@ -752,6 +753,28 @@ export function locationCodes(b: ProductBundle): Map<string, string> {
 }
 
 // ── Header ──
+
+/**
+ * The variant words of a size/colour ("Black · L"): the product's own variant attributes (PIM, in their order), else —
+ * a child without attributes — the last SKU segment ("GALE-JKT-BLK-L" → "L"). A product with no parent has none.
+ */
+export function variantWords(attrs: unknown, sku: string, parentId: string | null): string | null {
+  if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) {
+    // jsonb keeps keys by length, not as written ("Size" before "Color"): colour first, then size, then the rest.
+    const rank = (k: string) => (/^(colou?re?|farbe|couleur)$/i.test(k) ? 0 : /^(size|taglia|größe|groesse|taille)$/i.test(k) ? 1 : 2)
+    const entries = Object.entries(attrs as Record<string, unknown>).sort((a, b) => rank(a[0]) - rank(b[0]))
+    const values = entries.map(([, v]) => (v == null ? '' : String(v).trim())).filter(Boolean)
+    if (values.length) return values.join(' · ')
+  }
+  if (!parentId) return null
+  const tail = sku.split('-').pop()?.trim()
+  return tail && tail !== sku ? tail : null
+}
+
+/** "GALE Touring Jacket · Black · L" (the board's window title). */
+export function titleOf(name: string, variant: string | null): string {
+  return variant && !name.endsWith(variant) ? `${name} · ${variant}` : name
+}
 
 /** "GALE-JKT-BLK-L · ASIN B0CX4GALEL · bin A-03-2" / a parent: "GALE-JKT-BLK · parent · 5 sizes · 2 warehouses". */
 export function subtitleOf(b: ProductBundle, mainBin: string | null): string {
