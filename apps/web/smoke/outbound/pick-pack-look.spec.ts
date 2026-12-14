@@ -7,10 +7,18 @@
  * read) are answered here, so no carrier is asked. Where the seed has too few rows, the page's own read is answered with
  * the real answer, grown (page.route): a walk row with three shipments, and the seed's to-pick parcels shown as picked.
  *
+ * The visual pass (P1 §3.2–3.4; boards O11–O15, O17) adds its parts here: the progress ring and the walk strip, On hand,
+ * Ship by, the batch size cell, Pack home's Waiting column, the scan ring, the scan cells, the weight gauge and the Sound
+ * switch. The API fields they read (ship-by, picked time, a batch's held count) are answered here until the shared API
+ * serves them. Shots for the look check go to ~/nexus-archive/outbound-v2/v-w3-pick-pack/.
+ *
  *   OUTBOUND_BASE_URL=http://localhost:3200 zsh scripts/ov2/stack.sh e2e -c smoke/outbound.config.ts pick-pack-look.spec.ts --workers=1
  */
+import { mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { Page, Route } from '@playwright/test'
-import { PHONE, expect, outbound, test } from './_fixtures/test'
+import { DESKTOP, PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
 type Answer = { warehouses: { code: string; shipments: Record<string, unknown>[] }[] }
 
@@ -72,6 +80,30 @@ async function toPick(page: Page, grow = false): Promise<{ stubbed: boolean; sku
   return state
 }
 
+const SHOTS = join(homedir(), 'nexus-archive', 'outbound-v2', 'v-w3-pick-pack')
+const HOUR = 3_600_000
+
+/** The visual pass's fields on every pick-list read (until the shared API serves them): ship-by and picked time, one an
+ *  hour older than the next, the first ship-by already passed; and 7 picked today on the Today read. */
+async function visualFields(page: Page) {
+  await page.route(/\/api\/fulfillment\/pick-list\?/, async (route) => {
+    const res = await route.fetch()
+    const body = await res.json() as Answer
+    let i = 0
+    for (const w of body.warehouses) for (const sh of w.shipments) {
+      sh.shipByDate ??= new Date(Date.now() + (i - 1) * 5 * HOUR).toISOString()
+      sh.pickedAt ??= new Date(Date.now() - (3 - Math.min(i, 3)) * 40 * 60_000 - 10 * 60_000).toISOString()
+      i++
+    }
+    await route.fulfill({ response: res, json: body })
+  })
+  await page.route(/\/api\/fulfillment\/outbound\/today$/, async (route) => {
+    const res = await route.fetch()
+    const body = await res.json() as { done?: Record<string, number> }
+    await route.fulfill({ response: res, json: { ...body, done: { ...(body.done ?? {}), picked: 7 } } })
+  })
+}
+
 /** Pack home's Picked read answered with the to-pick parcels (or, with none, the stack's parcels), marked picked. */
 async function pickedFromToPick(page: Page) {
   await page.route(/\/api\/fulfillment\/pick-list\?status=PICKED/, async (route) => {
@@ -97,7 +129,7 @@ const box = (page: Page, selector: string) => page.locator(selector).first().eva
 })
 
 test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
-  test('pick list: 49 px rows with 32 px photos; Shipments is the wide column; the chevron opens a visible shipments row and never ticks; a tap on a cell still ticks', async ({ page }) => {
+  test('pick list: 49 px rows with 32 px photos; Shipments is a wide column; the chevron opens a visible shipments row and never ticks; a tap on a cell still ticks', async ({ page }) => {
     const writes = await readOnly(page)
     const grown = await toPick(page, true)
     const response = await page.goto(outbound('/pick-list'))
@@ -112,7 +144,8 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
     expect(Math.abs((await row.evaluate((el) => el.getBoundingClientRect().height)) - 49)).toBeLessThanOrEqual(2)
     expect((await box(page, '.ag-row .nds-thumb-img, .ag-row .nds-thumb-empty')).w).toBe(32)
     const width = (col: string) => page.locator(`.ag-header-cell[col-id="${col}"]`).evaluate((el) => el.getBoundingClientRect().width)
-    expect(await width('shipments')).toBeGreaterThan(await width('item'))
+    // Board O11 after the visual pass: Shipments and Item are the two wide columns (285 : 295 at 1440).
+    expect(await width('shipments')).toBeGreaterThan((await width('item')) * 0.85)
     expect(await width('open')).toBe(68)
 
     const count = page.locator('.nds-toolbar .cnt')
@@ -125,13 +158,13 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
     await expect(list.getByRole('listitem')).toHaveCount(grown.carriers)
     await expect(list.getByRole('link', { name: /^Pack / }).first()).toBeVisible()
     await expect(list.getByText('#4471')).toBeVisible()
-    await expect(count).not.toHaveText(/^Ticked/)
+    await expect(count).toHaveCount(0) // nothing ticked: the toolbar says nothing (the footer has the rows)
     await expect(page.locator('.ag-row-selected')).toHaveCount(0)
 
     // The chevron closes it again, still without a tick.
     await page.getByRole('button', { name: `Hide the shipments for ${sku}` }).click()
     await expect(list).toBeHidden()
-    await expect(count).not.toHaveText(/^Ticked/)
+    await expect(count).toHaveCount(0) // nothing ticked: the toolbar says nothing (the footer has the rows)
 
     // A tap on the row elsewhere ticks it (a real click on its Qty cell).
     await page.locator('.ag-cell[col-id="quantity"]').first().click()
@@ -246,6 +279,101 @@ test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
       await expect(page.getByRole('list', { name: 'Next to pack' }).getByRole('listitem').first()).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
       expect(writes).toEqual([])
+    })
+  })
+
+  test.describe('visual pass (P1 §3.2–3.4)', () => {
+    test('pick list: the progress ring, the walk strip (a bin press goes to its row), On hand and Ship by', async ({ page }) => {
+      const writes = await readOnly(page)
+      await toPick(page)
+      await visualFields(page)
+      await page.goto(outbound('/pick-list'))
+      await expect(page.getByRole('meter').first()).toBeVisible()
+      const walk = page.getByRole('group', { name: 'Walk order' })
+      await expect(walk).toBeVisible()
+      await expect(page.getByRole('columnheader', { name: 'Ship by' })).toBeVisible()
+      await expect(page.getByRole('columnheader', { name: 'On hand' })).toBeVisible()
+      const first = walk.getByRole('button').first()
+      const bin = (await first.textContent())!.trim()
+      await first.click()
+      await expect(page.getByRole('gridcell', { name: bin }).first()).toBeVisible()
+      expect(writes).toEqual([])
+    })
+
+    test('batches: one "Shipments · units" column with the size cell; held batches say how many', async ({ page }) => {
+      const writes = await readOnly(page)
+      await page.route(/\/api\/fulfillment\/pick-batches(\?|$)/, async (route) => {
+        const res = await route.fetch()
+        const body = await res.json() as { rows?: Record<string, unknown>[] }
+        if (body.rows?.[0]) body.rows[0].held = 1
+        await route.fulfill({ response: res, json: body })
+      })
+      await page.goto(outbound('/pick-list?status=batches'))
+      await expect(page.getByRole('columnheader', { name: 'Shipments · units' })).toBeVisible()
+      expect(writes).toEqual([])
+    })
+
+    test('pack station: the ring counts, the last scan shows big, a wrong scan flashes red; cells, the weight gauge, Sound', async ({ page }) => {
+      const writes = await readOnly(page)
+      const list = await toPick(page)
+      await page.goto(outbound('/pick-list'))
+      const href = await page.getByRole('link', { name: /^Pack / }).first().getAttribute('href')
+      if (list.stubbed) await pinShipment(page, href!.split('/').pop()!, () => 'PICKED')
+      await page.goto(href!)
+      const ring = page.getByRole('meter', { name: 'Units scanned' })
+      await expect(ring).toHaveAttribute('aria-valuenow', '0')
+      await expect(page.getByText('Scan the first item: it shows here, big.')).toBeVisible()
+      const sku = (await page.locator('.ag-row .nds-cell-sku').first().textContent())!.trim()
+      const scan = page.getByLabel('Scan items')
+      await scan.fill(sku)
+      await scan.press('Enter')
+      await expect(ring).toHaveAttribute('aria-valuenow', '1')
+      await expect(page.getByText(/^1 of \d+ of this item$/)).toBeVisible()
+      await expect(page.getByRole('status').filter({ hasText: `Counted ${sku}` })).toHaveCount(1)
+      await scan.fill('ZZ-NOT-HERE')
+      await scan.press('Enter')
+      await expect(page.locator('[class*="isBad"]')).toBeVisible()
+      await expect(page.getByRole('alert').filter({ hasText: 'Not in this parcel' })).toBeVisible()
+      await expect(page.getByRole('switch', { name: 'Scan sound' })).toHaveAttribute('aria-checked', 'true')
+      const gauge = page.getByText(/^Parcel weight · /)
+      const noWeight = page.getByText('No product weight stored: type the scale weight. No expected band is drawn.')
+      await expect(gauge.or(noWeight)).toBeVisible()
+      expect(writes).toEqual([])
+    })
+
+    test('looks: pick list, batches, pack home, pack station at 1440 and 390, light and dark', async ({ page }) => {
+      test.setTimeout(240_000)
+      mkdirSync(SHOTS, { recursive: true })
+      await readOnly(page)
+      const list = await toPick(page, true)
+      await pickedFromToPick(page)
+      await visualFields(page)
+      await page.goto(outbound('/pick-list'))
+      const href = await page.getByRole('link', { name: /^Pack / }).first().getAttribute('href')
+      if (list.stubbed) await pinShipment(page, href!.split('/').pop()!, () => 'PICKED')
+      for (const mode of ['light', 'dark'] as const) {
+        await theme(page, mode)
+        for (const vp of [DESKTOP, PHONE]) {
+          await page.setViewportSize(vp)
+          for (const [name, path] of [['pick', '/pick-list'], ['batches', '/pick-list?status=batches'], ['pack', '/pack']] as const) {
+            await page.goto(outbound(path))
+            await expectTheme(page, mode)
+            await page.waitForLoadState('networkidle')
+            await page.screenshot({ path: join(SHOTS, `${name}-${vp.width}-${mode}.png`), fullPage: vp === PHONE })
+          }
+          await page.goto(href!)
+          await expectTheme(page, mode)
+          const sku = vp === DESKTOP
+            ? (await page.locator('.ag-row .nds-cell-sku').first().textContent())!.trim()
+            : (await page.locator('.nds-floor-list-item').first().locator('[class*="mono"]').first().textContent())!.trim()
+          const scan = page.getByLabel('Scan items')
+          await scan.fill(sku)
+          await scan.press('Enter')
+          await expect(page.getByText(/^1 of \d+ of this item$/)).toBeVisible()
+          await page.waitForTimeout(800) // the flash is over
+          await page.screenshot({ path: join(SHOTS, `station-${vp.width}-${mode}.png`), fullPage: vp === PHONE })
+        }
+      }
     })
   })
 })

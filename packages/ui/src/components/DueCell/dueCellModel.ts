@@ -140,3 +140,26 @@ export function dueBar(input: unknown, { now, capHours = 72, windowHours = 24, t
   const used = Math.round(((win - Math.min(win, left)) / win) * 100)
   return { tone: day.tone === 'overdue' ? 'soon' : day.tone, days: day.days, hours: Math.floor(left), fill: used, capped: false }
 }
+
+export interface AgeBarView {
+  /** "2 h 10" · "40 min" (under a minute: "0 min"). */
+  words: string
+  /** Of the oldest, % (0–100). */
+  fill: number
+  /** `soon` (amber) from `warnMinutes` on, else `none` (grey). */
+  tone: 'soon' | 'none'
+}
+
+/**
+ * The age bar (Outbound visual pass, board O15aPackHome's Waiting column and "Oldest wait"): how long something has waited,
+ * the bar's fill relative to the oldest of the list, amber from `warnMinutes` (default 120) on. Ages, not deadlines: no red.
+ */
+export function ageBar(minutes: number, oldestMinutes: number, warnMinutes = 120): AgeBarView {
+  const m = Math.max(0, Math.floor(minutes))
+  const of = Math.max(m, Math.floor(oldestMinutes), 1)
+  return {
+    words: m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`,
+    fill: Math.round((m / of) * 100),
+    tone: m >= warnMinutes ? 'soon' : 'none',
+  }
+}

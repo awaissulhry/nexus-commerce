@@ -9,6 +9,16 @@
 - **`BarList`**: a row whose `value` is null prints its own `valueText` when given ("not counted"), else the list's "—" as
   before, and draws its track as a dashed outline (a place on the scale that is not counted, never a zero bar). Outbound
   visual pass, Shipping rules waterfall: the last row "Default carrier — everything else · not counted" (board O30).
+## Pick lists and Pack visuals — 2026-12-14
+
+- **`StageBar` share, 44 px chips on a phone** (Owner rule 12-14: phone touch targets ≥ 44 px; kit VIZ.md): under 760 px
+  of window every pressable share chip is at least 44 px tall, with or without an AreaFrame `phoneTouch` host. A
+  read-only legend chip (a span) keeps its size. The Ship queue's Due bar gets it too; with `phone="scroll"` the chips
+  stay one sideways row. The `touch` prop is no longer needed (deprecated; it still compiles and adds `is-touch`).
+- **`AgeBar`** (`components/DueCell`, new; model `ageBar`): how long something has waited, as a bar against the list's
+  oldest wait, with its words ("2 h 10", "40 min"); amber from `warnMinutes` (default 120). The Pack home's Waiting
+  column and its "Oldest wait" bar (board O15a) use it. Read as an image with its words; no colour alone.
+
 ## Ship queue Due / Today bars — 2026-12-14
 
 - **`StageBar` share, several picks**: `selected` may be a list (a multi-select filter, the Ship queue's Due chip); each

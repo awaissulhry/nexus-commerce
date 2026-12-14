@@ -4,11 +4,11 @@ import { PICK_SCAN_NONE, pickScan, pickScanHits } from './pickScan'
 
 const ship = (orderId: string | null, orderRef: string, quantity = 1, batch: string | null = null) => ({
   shipmentId: `s-${orderRef}`, orderId, orderRef, channel: 'AMAZON', market: 'IT', sub: 'Amazon IT · Giulia Ferri',
-  fulfilment: null, prime: false, business: false, batch: batch ? { id: 'b', code: batch } : null, quantity,
+  fulfilment: null, prime: false, business: false, batch: batch ? { id: 'b', code: batch } : null, shipBy: null, quantity,
 })
 const line = (sku: string, bin: string | null, shipments: ReturnType<typeof ship>[]): PickLine => ({
   key: `w·${bin}·${sku}`, warehouse: 'w', warehouseCode: 'IT-MAIN', bin, sku, title: null, variant: null, thumbnailUrl: null,
-  quantity: shipments.reduce((n, s) => n + s.quantity, 0), onHand: 5, shipments,
+  quantity: shipments.reduce((n, s) => n + s.quantity, 0), onHand: 5, shipBy: null, shipments,
 })
 const LINES = [
   line('GALE-JKT-BLK-L', 'A-03-2', [ship('o1', '402-8812345-1102231', 1, 'PL-0912')]),

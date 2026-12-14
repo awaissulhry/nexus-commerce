@@ -5,7 +5,7 @@
  * To pick, or one batch's pile.
  *
  *   Header   "To pick · IT-MAIN" · a batch: "Pick to pile · Marco R."
- *   Main     the page's notices · progress ("2 of 8 bins · 3 of 12 units") · scan a SKU or bin label to tick its row (a scanner, or typed) ·
+ *   Main     the page's notices · progress (ring "2/8 · 2 of 8 bins ticked", "3 of 12 units in the basket") · the walk strip · scan a SKU or bin label to tick its row (a scanner, or typed) ·
  *            what the last scan did · the next bin big, with one Picked button · every bin as a floor row (tap ticks or
  *            unticks it)
  *   Actions  the page's: Pack · "Mark all N picked" (To pick) · Cancel · "Mark batch picked" (a batch); the last is the main one
@@ -17,7 +17,9 @@ import { CheckCircle2, Check } from 'lucide-react'
 import { Banner, Card, Thumbnail } from '@/design-system/components'
 import { FloorActionBar, FloorButton, type FloorActions, FloorFrame, FloorHeader, FloorList, FloorListRow, ScanInput } from '@/design-system/floor'
 import { Tag } from '@/design-system/primitives'
-import { itemWords, lineForWords, nextLine, phoneProgress, phoneRowWords, stockWords, type PickLine } from './pickModel'
+import { itemWords, lineForWords, nextLine, phoneRowWords, stockWords, type PickLine } from './pickModel'
+import { ProgressLine, WalkStrip } from './WalkParts'
+import { floorProgressView, shipByPassedWords, walkView } from './walkModel'
 import s from './pick.module.css'
 
 export interface PickFloorProps {
@@ -32,10 +34,13 @@ export interface PickFloorProps {
   actions: FloorActions
   /** Banners above the progress (a refresh error, the answer to a write). */
   notices?: ReactNode
+  /** The clock (tests pin it). */
+  now?: number
 }
 
-export function PickFloor({ title, lines, ticked, note, onScan, onToggle, actions, notices }: PickFloorProps) {
+export function PickFloor({ title, lines, ticked, note, onScan, onToggle, actions, notices, now = Date.now() }: PickFloorProps) {
   const next = nextLine(lines, ticked)
+  const walk = walkView(lines, ticked)
   const nextStock = next ? stockWords(next) : null
   return (
     <div className={s.floor}>
@@ -49,7 +54,11 @@ export function PickFloor({ title, lines, ticked, note, onScan, onToggle, action
       >
         <div className={s.floorMain}>
           {notices}
-          <div><Tag tone="info">{phoneProgress(lines, ticked)}</Tag></div>
+          {/* Visual pass (board O11PickListsPhone): ring "1/5 · 1 of 5 bins ticked", the basket, then the walk (a bin pill
+              ticks its row). */}
+          <ProgressLine view={floorProgressView(lines, ticked)} label="Bins ticked">
+            {walk && <WalkStrip walk={walk} onGo={(key) => { if (!ticked.has(key)) onToggle(key) }} />}
+          </ProgressLine>
           <ScanInput
             label="Scan a SKU or bin to tick it"
             hint="Or tap a row"
@@ -85,12 +94,18 @@ export function PickFloor({ title, lines, ticked, note, onScan, onToggle, action
             {lines.map((line) => {
               const on = ticked.has(line.key)
               const words = phoneRowWords(line, on)
+              const late = on ? null : shipByPassedWords(line.shipBy, now)
               return (
                 <FloorListRow
                   key={line.key}
                   icon={<Thumbnail src={line.thumbnailUrl} alt={itemWords(line) || line.sku} size="lg" hoverPreview={false} />}
                   title={<span className={s.mono}>{line.bin ?? 'No bin'}</span>}
-                  meta={<span className={s.rowMeta}><span className={s.mono}>{line.sku}</span><span>{itemWords(line)}</span></span>}
+                  meta={(
+                    <span className={s.rowMeta}>
+                      <span className={s.mono}>{line.sku}</span><span>{itemWords(line)}</span>
+                      {late && <span><Tag tone="danger">{late}</Tag></span>}
+                    </span>
+                  )}
                   tone={words.tone}
                   count={line.quantity}
                   countLabel={words.status}

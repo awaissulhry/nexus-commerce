@@ -160,3 +160,114 @@
     display: block;
   }
 }
+
+/* Visual pass (P1 §3.2, board O11 .oc-prog / .oc-walk): the progress ring and its words, then the walk strip, one row
+   that wraps at 1440; on a phone the walk scrolls sideways and its bin pills are 44 px tall (touch). */
+.prog {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-10) var(--nds-space-24);
+  align-items: center;
+  min-width: 0;
+}
+
+.progWords {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.walk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6) var(--nds-space-12);
+  align-items: center;
+  min-width: 0;
+}
+
+.walk ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4);
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.walk li {
+  display: inline-flex;
+  gap: var(--nds-space-4);
+  align-items: center;
+}
+
+.walk :global(.nds-pill) {
+  font-family: var(--nds-font-mono);
+}
+
+.walkLabel,
+.aisle {
+  font-size: var(--nds-font-size-xs);
+  font-weight: 700;
+  color: var(--nds-text-2);
+}
+
+.aisle {
+  min-width: 14px;
+  text-align: center;
+}
+
+.walkWords {
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
+
+/* The have / need bar in the On hand cell (board .oc-onhand: 150 px wide), the whole bar a link to Stock. */
+.onHand {
+  display: block;
+  width: 150px;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The Batches tab's "4 · 6 u" stack with its "1 on hold" pill (board O12 .oc-size). */
+.size {
+  display: inline-flex;
+  gap: var(--nds-space-6);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hdPills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .walk {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+    overflow-x: auto;
+  }
+
+  .walk ol {
+    flex-wrap: nowrap;
+  }
+
+  .walk > * {
+    flex: none;
+  }
+
+  .walk :global(.nds-pill) {
+    min-height: 44px;
+    padding-inline: var(--nds-space-12);
+  }
+}
+
+/* The earned all-clear (board O14EmptyCap) sits on the page at the band's 16 px inner edge. */
+.end {
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}

@@ -46,21 +46,29 @@ test.describe('Ship queue · Due and Today bars @outbound', () => {
     for (const label of ['Overdue', 'Today', 'Tomorrow', 'This week', 'Later', 'No ship-by date']) {
       await expect(bar.getByRole('button', { name: new RegExp(`^${label}: \\d+ orders, \\d+ %$`) })).toHaveCount(1)
     }
-    await bar.getByRole('button', { name: /^Overdue: / }).click()
-    await expect(page).toHaveURL(/[?&]urgency=overdue/)
-    await expect(bar.getByRole('button', { name: /^Overdue: / })).toHaveAttribute('aria-pressed', 'true')
+    // The first part with orders (a part at 0 is held with its reason; which one has orders moves with the clock).
+    let pick: string | null = null
+    for (const label of ['Overdue', 'Today', 'Tomorrow', 'This week', 'Later']) {
+      if ((await bar.getByRole('button', { name: new RegExp(`^${label}: `) }).getAttribute('aria-disabled')) !== 'true') { pick = label; break }
+    }
+    expect(pick, 'some Due part has orders').not.toBeNull()
+    const chip = bar.getByRole('button', { name: new RegExp(`^${pick}: `) })
+    await chip.click()
+    await expect(page).toHaveURL(/[?&]urgency=/)
+    await expect(chip).toHaveAttribute('aria-pressed', 'true')
     // The toolbar's Due chip shows the same pick.
-    await expect(page.getByRole('group', { name: 'Filters' })).toContainText('Overdue')
-    await bar.getByRole('button', { name: /^Overdue: / }).click()
+    await expect(page.getByRole('group', { name: 'Filters' })).toContainText(new RegExp(pick!, 'i'))
+    await chip.click()
     await expect(page).not.toHaveURL(/[?&]urgency=/)
     // Keys: one Tab stop, → moves, Space presses, Esc clears.
-    await bar.getByRole('button', { name: /^Overdue: / }).focus()
-    await page.keyboard.press('ArrowRight')
-    await expect(bar.getByRole('button', { name: /^Today: / })).toBeFocused()
+    await chip.focus()
     await page.keyboard.press('Space')
-    await expect(page).toHaveURL(/[?&]urgency=today/)
+    await expect(page).toHaveURL(/[?&]urgency=/)
     await page.keyboard.press('Escape')
     await expect(page).not.toHaveURL(/[?&]urgency=/)
+    await page.keyboard.press('ArrowRight')
+    await expect(chip).not.toBeFocused()
+    await expect(bar.locator('button:focus')).toHaveCount(1)
     expect(writes).toEqual([])
   })
 
@@ -144,6 +152,10 @@ test.describe('Ship queue · Due and Today bars @outbound', () => {
       await page.goto(outbound('?tab=ready'))
       await expectTheme(page, mode)
       await expect(page.getByRole('list', { name: 'Ship queue' }).getByRole('listitem').first()).toBeVisible()
+      // Owner rule 12-14: every pressable Due chip is at least 44 px tall on a phone.
+      const chips = page.locator('.nds-stagebar[data-variant="share"] button.nds-stagebar-chip')
+      await expect(chips.first()).toBeVisible()
+      for (const h of await chips.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(44)
       // The phone keeps the page one column wide: no sideways scroll.
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width)
       await page.screenshot({ path: join(SHOTS, `ready-390-${mode}.png`), fullPage: false })

@@ -75,7 +75,8 @@ test.describe('Pick lists @outbound', () => {
       await expect(list.getByRole('link', { name: /^Pack / }).first()).toHaveAttribute('href', /\/fulfillment\/outbound\/pack\//)
       await expect(list.getByRole('link', { name: 'Open the order' }).or(list.locator('a[title="Open the order"]')).first()).toHaveAttribute('href', /[?&]order=/)
       // Opening the chevron does not tick the row.
-      await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/rows ·/)
+      await expect(page.locator('.ag-row-selected')).toHaveCount(0)
+      await expect(page.locator('.nds-grid-sheet-status-live')).toHaveText(/^\d+ rows?$/)
       await page.getByRole('button', { name: `Hide the shipments for ${sku}` }).click()
       await expect(list).toBeHidden()
     })
@@ -85,11 +86,11 @@ test.describe('Pick lists @outbound', () => {
       await toPickRows(page)
       await page.getByRole('button', { name: /^Show the shipments for / }).first().click()
       await expect(page.getByRole('list', { name: /^Shipments for / })).toBeVisible()
-      await page.getByRole('gridcell', { name: 'A-03-1' }).click()
+      await page.getByRole('gridcell', { name: 'A-03-1', exact: true }).click()
       await page.keyboard.press('j')
-      await expect(page.getByRole('gridcell', { name: 'A-03-2' })).toBeFocused()
+      await expect(page.getByRole('gridcell', { name: 'A-03-2', exact: true })).toBeFocused()
       await page.keyboard.press('k')
-      await expect(page.getByRole('gridcell', { name: 'A-03-1' })).toBeFocused()
+      await expect(page.getByRole('gridcell', { name: 'A-03-1', exact: true })).toBeFocused()
       await page.getByRole('columnheader', { name: 'Bin' }).click()
       await expect(page.getByRole('columnheader', { name: 'Bin' })).not.toHaveAttribute('aria-sort', /ascending|descending/)
     })
@@ -113,7 +114,8 @@ test.describe('Pick lists @outbound', () => {
       await expect(mark).toBeVisible()
       if (await mark.getAttribute('aria-disabled')) await expect(mark).toHaveAttribute('aria-description', /Tick every row of a shipment/)
       await page.getByRole('button', { name: 'Clear', exact: true }).click()
-      await expect(page.locator('.nds-toolbar .cnt')).toHaveText(/^1 row · /)
+      await expect(page.locator('.ag-row-selected')).toHaveCount(0)
+      await expect(page.locator('.nds-grid-sheet-status-live')).toHaveText('1 row')
     })
 
     // The order view is the DS DetailModal (ov2/order-modal-frame): on open the focus is on the dialog itself (its title is
@@ -174,14 +176,16 @@ test.describe('Pick lists @outbound', () => {
         await scan.press('Enter')
         await expect(page.getByText('MOSS-BOOT-BRN-43 is not on this list. Put it back.')).toBeVisible()
 
-        const progress = page.getByText(/^0 of \d+ bins · 0 of \d+ units$/)
-        await expect(progress).toBeVisible()
+        // Visual pass: the progress ring (CountMeter) says the bins ticked; the units in the basket under it.
+        const progress = page.getByRole('meter', { name: 'Bins ticked' })
+        await expect(progress).toHaveAttribute('aria-valuetext', /^0 of \d+ bins ticked$/)
+        await expect(page.getByText(/^0 of \d+ units? in the basket$/)).toBeVisible()
         await scan.fill('GALE-JKT-BLK-M')
         await scan.press('Enter')
         await expect(page.getByText(/^Ticked GALE-JKT-BLK-M · 1 from A-03-1$/)).toBeVisible()
-        await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
+        await expect(progress).toHaveAttribute('aria-valuetext', /^1 of \d+ bins ticked$/)
         await page.getByRole('button', { name: 'Picked', exact: true }).click()
-        await expect(page.getByText(/^2 of \d+ bins/)).toBeVisible()
+        await expect(progress).toHaveAttribute('aria-valuetext', /^2 of \d+ bins ticked$/)
         await expect(page.getByRole('button', { name: /^Mark all \d+ picked$/ })).toBeVisible()
       })
     })
@@ -366,7 +370,7 @@ test.describe('Pick lists @outbound', () => {
       await opener.click()
       await expect(page).toHaveURL(/[?&]batch=/)
       const dialog = page.getByRole('dialog', { name: 'Batch PL-0912' })
-      await expect(dialog.getByText(/^IT-MAIN · Pick to pile · 4 shipments · \d+ units$/)).toBeVisible()
+      await expect(dialog.getByLabel(/^IT-MAIN · Pick to pile · 4 shipments · \d+ units$/)).toBeVisible()
       return { origin, opener, dialog }
     }
 
@@ -386,7 +390,7 @@ test.describe('Pick lists @outbound', () => {
       const patch = page.waitForRequest((r) => r.method() === 'PATCH' && /\/api\/fulfillment\/pick-batches\/[^/?]+$/.test(r.url()))
       await dialog.getByRole('tab', { name: /^Per order/ }).click()
       expect((await patch).postDataJSON()).toMatchObject({ mode: 'ORDER', version: expect.any(Number) })
-      await expect(dialog.getByText(/^IT-MAIN · Pick by order · 4 shipments/)).toBeVisible()
+      await expect(dialog.getByLabel(/^IT-MAIN · Pick by order · 4 shipments/)).toBeVisible()
       await expect(dialog.getByRole('button', { name: /^Remove .+ from the batch$/ })).toHaveCount(4)
 
       // A second open batch (one shipment taken out of PL-0912 into its own): J / K move between them.
@@ -398,7 +402,7 @@ test.describe('Pick lists @outbound', () => {
       const reread = page.waitForResponse((r) => /\/api\/fulfillment\/pick-batches\?status=OPEN,PICKING&limit=200/.test(r.url()))
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await reread
-      await expect(dialog.getByText(/^IT-MAIN · Pick by order · 3 shipments/)).toBeVisible()
+      await expect(dialog.getByLabel(/^IT-MAIN · Pick by order · 3 shipments/)).toBeVisible()
       await expect(dialog.getByText(/^2 of 2$/)).toBeVisible()
       await dialog.focus()
       await expect(page.getByRole('group', { name: 'Move between open batches' })).toBeVisible()
@@ -546,7 +550,7 @@ test.describe('Pick lists @outbound', () => {
       await read
       await page.getByRole('row').filter({ hasText: 'PL-0912' }).getByRole('button', { name: 'Open PL-0912' }).click()
       const dialog = page.getByRole('dialog', { name: 'Batch PL-0912' })
-      await expect(dialog.getByText(/^IT-MAIN · Pick to pile · 4 shipments · \d+ units · 1 on hold$/)).toBeVisible()
+      await expect(dialog.getByLabel(/^IT-MAIN · Pick to pile · 4 shipments · \d+ units · 1 on hold$/)).toBeVisible()
       await expect(dialog.getByText('1 shipment on hold: Mark picked skips it')).toBeVisible()
       await expect(dialog.getByText(`${held} — Hold note: Address check`)).toBeVisible()
       await expect(dialog.getByText('1 shipment on hold is skipped')).toBeVisible()
@@ -624,7 +628,7 @@ test.describe('Pick lists @outbound', () => {
       expect(request.headers()['idempotency-key']).toBeTruthy()
       expect(request.postDataJSON()).toMatchObject({ shipmentIds: [expect.any(String)], version: expect.any(Number) })
       await expect(page.getByText(`${ref} left the batch; it is back on To pick`)).toBeVisible()
-      await expect(dialog.getByText(/^IT-MAIN · Pick by order · 3 shipments/)).toBeVisible()
+      await expect(dialog.getByLabel(/^IT-MAIN · Pick by order · 3 shipments/)).toBeVisible()
     })
 
     test('O13b: Batches by order shape from To pick — groups by lines, Buy + print labels held, untick one, Create 1 batch', async ({ page }) => {
@@ -676,19 +680,21 @@ test.describe('Pick lists @outbound', () => {
         await expect(page.getByText('Pick to pile · Nobody yet')).toBeVisible()
         await expect(page.locator('[aria-label^="Keys:"]')).toHaveCount(0)
         await expect(page.getByRole('button', { name: 'Mark batch picked' })).toBeVisible()
-        const progress = page.getByText(/^0 of \d+ bins · 0 of \d+ units$/)
-        await expect(progress).toBeVisible()
+        // Visual pass: the progress ring (CountMeter) says the bins ticked; the units in the basket under it.
+        const progress = page.getByRole('meter', { name: 'Bins ticked' })
+        await expect(progress).toHaveAttribute('aria-valuetext', /^0 of \d+ bins ticked$/)
+        await expect(page.getByText(/^0 of \d+ units? in the basket$/)).toBeVisible()
         const scan = page.getByLabel('Scan a SKU or bin to tick it')
         await scan.fill('GALE-JKT-BLK-M')
         await scan.press('Enter')
         await expect(page.getByText(/^Ticked GALE-JKT-BLK-M · \d+ from /)).toBeVisible()
-        await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
+        await expect(progress).toHaveAttribute('aria-valuetext', /^1 of \d+ bins ticked$/)
         await page.getByRole('button', { name: 'Cancel', exact: true }).click()
         const ask = page.getByRole('dialog', { name: 'Cancel batch PL-0912?' })
         await expect(ask).toBeVisible()
         await ask.getByRole('button', { name: 'Keep batch', exact: true }).click()
         await expect(ask).toBeHidden()
-        await expect(page.getByText(/^1 of \d+ bins/)).toBeVisible()
+        await expect(progress).toHaveAttribute('aria-valuetext', /^1 of \d+ bins ticked$/)
       })
     })
   })
@@ -708,8 +714,9 @@ test.describe('Pick lists @outbound', () => {
         await expect(page.getByText(`${count} shipments marked picked · they wait on Pack`)).toBeVisible()
         expect(calls).toEqual(Array(count).fill(200))
       }
-      await expect(page.getByText('Nothing to pick')).toBeVisible()
-      await expect(page.getByText('New shipments show here once they are created in the ship queue.')).toBeVisible()
+      // Board O14: shipments were picked today, so the empty To pick is earned: "All picked · n today", its way on Pack.
+      await expect(page.getByRole('heading', { name: /^All picked · \d+ today$/ })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Open Pack' })).toHaveAttribute('href', /\/fulfillment\/outbound\/pack/)
       await expect(tab(page, 'To pick').locator('.nds-tab-count')).toHaveText('0')
       await tab(page, 'Picked').click()
       await expect(page.getByRole('row').filter({ hasText: 'PL-0912' }).or(page.getByRole('button', { name: /^Show the shipments for / })).first()).toBeVisible()

@@ -7,11 +7,12 @@
  *   Header     crumbs Fulfillment › Outbound › Pack › <order no.>, "Pack <order no.>", "<channel market> · <buyer>";
  *              Pack slip (the server's pack-slip.html), Problem (put it on the problem shelf with a reason), Pack home.
  *   Left       the scan card: Scan / Split, the order's tags and its batch; the scan box + Count (a scanner types the SKU
- *              and Enter) and what the last scan did. Split swaps the box for a move column on the lines (O16).
- *              The lines (GridCard): Item · Ordered · Scanned · State; the toolbar says what is left. Scan log.
+ *              and Enter), the scan ring beside the last scan (flash + sound, the Sound switch), a wrong scan's banner.
+ *              Split swaps the box for a move column on the lines (O16).
+ *              The lines (GridCard): Item · Scanned (a cell per unit); the toolbar "2 lines · 3 units". Scan log.
  *   Right      Label: the service the shipping rule chose and its price (POST /shipments/bulk-rates for this parcel),
  *              Compare rates (the order popup's Parcels), the ONE primary "Pack + print label · €" and Mark packed only.
- *              Box: weight (from the products' weights; the check warns past ×1.25 or under ×0.75), size, Box presets
+ *              Box: weight (the gauge: the products' weight ± 25 %, the typed weight the needle), size, Box presets
  *              (Coming later). Customs: international parcels only (GET …/customs-preflight); a missing HS code holds
  *              the label, never Mark packed only.
  *
@@ -26,6 +27,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Boxes, ChevronLeft, FileText, ScanLine } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { FEEDBACK_FLASH_MS, confirmFeedback } from '@/design-system/floor'
 import {
   GridCard, GridFooterStrip, GridKeyHint, NexusGrid, useGridShortcuts,
   type ColDef, type GridShortcut, type ICellRendererParams, type NexusGridProps,
@@ -56,12 +58,12 @@ import { stationHref } from './PackHomeParts'
 import { PackPhone } from './PackPhone'
 import {
   BOX_PRESETS_HELD, HOLD_REASONS, KEYS, MANAGE, SCANNER_HINT, SPLIT_INFO,
-  canSplit, countScan, holdReasonText, holdToast, leftWords, lineState, logLine, packBody, packOnlyHeld, packedToast,
-  notPickedNotice, parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, scanNotice, splitPlan, splitToast, startForm, statusBlock,
-  printWord, stepMove, weightCheck, weightHint, whoWords,
-  type CustomsPreflight, type Notice, type PackForm, type PackItem, type PackOrder, type PackShipment, type ScanCounts,
+  SOUND_KEY, addExtra, canSplit, countScan, holdReasonText, holdToast, leftWords, linesWords, logLine, packBody, packOnlyHeld, packedToast,
+  notPickedNotice, parcelRef, phoneHeld, printHeld as printHeldReason, problemHeld, ringView, scanFlash, scanNotice, soundOn, splitPlan,
+  splitToast, startForm, statusBlock, printWord, stepMove, whoWords,
+  type CustomsPreflight, type Notice, type PackForm, type PackItem, type PackOrder, type PackShipment, type ScanCounts, type ScanExtras,
 } from './packModel'
-import { CustomsCard, ItemIdentity, LabelCard, MoveControl, PackEndView, ScanLog } from './PackStationParts'
+import { CustomsCard, ItemIdentity, LabelCard, LineCells, MoveControl, PackEndView, ScanHero, ScanLog, SoundSwitch, WeightGauge, type LastScan } from './PackStationParts'
 import s from './pack.module.css'
 
 const PACK_HOME = outboundHref('pack')
@@ -84,27 +86,21 @@ async function readJson<T>(path: string, init?: RequestInit): Promise<{ ok: bool
 
 // ── The lines grid ───────────────────────────────────────────────────────────────────────────────────────────────
 
-interface LineRow { item: PackItem; scanned: number; move: number }
+interface LineRow { item: PackItem; scanned: number; extra: number; move: number }
 interface LineContext { ref: { current: { step: (item: PackItem, by: 1 | -1) => void } } }
 type Cell = ICellRendererParams<LineRow, unknown, LineContext>
 
 const ROW_ID: NonNullable<NexusGridProps<LineRow>['getRowId']> = (p) => p.data.item.id
 const ItemCell = ({ data }: Cell) => (data ? <ItemIdentity item={data.item} /> : null)
-const OrderedCell = ({ data }: Cell) => (data ? <span className={`nds-cell-strong ${s.count}`}>{data.item.quantity}</span> : null)
-const ScannedCell = ({ data }: Cell) => (data ? <span className={`nds-cell-strong ${s.count}`}>{data.scanned}</span> : null)
-const StateCell = ({ data }: Cell) => {
-  if (!data) return null
-  const st = lineState(data.item.quantity, data.scanned)
-  return <Tag tone={st.tone}>{st.label}</Tag>
-}
+// Visual pass (P1 §3.4, board O15): one cell per unit, filled on a scan, a red cell per unit too many; "1 of 2 scanned".
+const ScannedCell = ({ data }: Cell) => (data ? <LineCells item={data.item} scanned={data.scanned} extra={data.extra} /> : null)
 const MoveCell = ({ data, context }: Cell) => (data ? <MoveControl item={data.item} move={data.move} onStep={(by) => context?.ref.current.step(data.item, by)} /> : null)
 
 const DEFAULT_COLDEF: ColDef<LineRow> = { suppressHeaderMenuButton: true, sortable: false }
 const BASE_COLUMNS: ColDef<LineRow>[] = [
-  { colId: 'item', headerName: 'Item', valueGetter: (p) => p.data?.item.sku ?? '', cellRenderer: ItemCell, minWidth: 240, flex: 2 },
-  { colId: 'ordered', headerName: 'Ordered', valueGetter: (p) => p.data?.item.quantity ?? 0, cellRenderer: OrderedCell, minWidth: 110, width: 110, type: 'rightAligned' },
-  { colId: 'scanned', headerName: 'Scanned', valueGetter: (p) => p.data?.scanned ?? 0, cellRenderer: ScannedCell, minWidth: 110, width: 110, type: 'rightAligned' },
-  { colId: 'state', headerName: 'State', valueGetter: (p) => p.data?.scanned ?? 0, cellRenderer: StateCell, minWidth: 110, width: 130 },
+  { colId: 'item', headerName: 'Item', valueGetter: (p) => p.data?.item.sku ?? '', cellRenderer: ItemCell, minWidth: 240, flex: 512 },
+  // The value carries the red cells too, so one unit too many (the count unchanged) still redraws the cell.
+  { colId: 'scanned', headerName: 'Scanned', valueGetter: (p) => (p.data ? `${p.data.scanned}+${p.data.extra}` : ''), cellRenderer: ScannedCell, minWidth: 200, flex: 321 },
 ]
 const SPLIT_COLUMNS: ColDef<LineRow>[] = [
   ...BASE_COLUMNS,
@@ -180,18 +176,44 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const [log, setLog] = useState<string[]>([])
   const [code, setCode] = useState('')
   const scanRef = useRef<HTMLInputElement>(null)
+  // Visual pass (P1 §3.4): the ring's flash, the last-scan card, the red cells, what a screen reader hears, the sound.
+  const [extras, setExtras] = useState<ScanExtras>({})
+  const [last, setLast] = useState<LastScan | null>(null)
+  const [flash, setFlash] = useState<'good' | 'bad' | null>(null)
+  const [said, setSaid] = useState('')
+  const [sound, setSound] = useState(true)
+  useEffect(() => { try { setSound(soundOn(window.localStorage.getItem(SOUND_KEY))) } catch { /* no storage: sound stays on */ } }, [])
+  const toggleSound = useCallback((on: boolean) => {
+    setSound(on)
+    try { window.localStorage.setItem(SOUND_KEY, on ? 'on' : 'off') } catch { /* kept for this screen only */ }
+  }, [])
+  useEffect(() => {
+    if (!flash) return
+    const t = window.setTimeout(() => setFlash(null), FEEDBACK_FLASH_MS)
+    return () => window.clearTimeout(t)
+  }, [flash])
   const countCode = useCallback((raw: string) => {
     const result = countScan(items, counts, raw)
     if (result.outcome.kind === 'empty') return
-    const line = logLine(result.outcome, new Date())
+    const outcome = result.outcome
+    const line = logLine(outcome, new Date())
+    const told = scanNotice(outcome, ref)
     setCounts(result.counts)
-    setNotice(scanNotice(result.outcome, ref))
+    setExtras((e) => addExtra(items, e, outcome))
+    // A counted unit shows on the last-scan card (no banner); a wrong code or one too many keeps its banner.
+    setNotice(told && told.tone !== 'success' ? told : null)
+    if (outcome.kind === 'counted') setLast({ item: outcome.item, scanned: outcome.scanned })
+    const kind = scanFlash(outcome)
+    setFlash(kind)
+    // A counted unit is said here (it has no banner); a wrong code or one too many is said by its own banner.
+    setSaid(told && outcome.kind === 'counted' ? `${told.title}: ${told.detail}` : '')
+    if (kind) confirmFeedback(kind === 'good' ? 'success' : 'error', { muted: !sound, haptics: true })
     if (line) setLog((l) => [line, ...l])
     setCode('')
     scanRef.current?.focus()
-  }, [items, counts, ref])
+  }, [items, counts, ref, sound])
   const onCount = useCallback(() => countCode(code), [countCode, code])
-  const restart = useCallback(() => { setCounts({}); setNotice(null); setLog([]); scanRef.current?.focus() }, [])
+  const restart = useCallback(() => { setCounts({}); setExtras({}); setLast(null); setNotice(null); setSaid(''); setLog([]); scanRef.current?.focus() }, [])
   const left = leftWords(items, counts)
 
   // ── Split ──
@@ -204,7 +226,8 @@ function Station({ shipmentId }: { shipmentId: string }) {
   }, [])
   const ctxRef = useRef({ step: (item: PackItem, by: 1 | -1) => setMoves((m) => stepMove(m, item, by)) })
   const context = useMemo<LineContext>(() => ({ ref: ctxRef }), [])
-  const rows = useMemo<LineRow[]>(() => items.map((item) => ({ item, scanned: counts[item.id] ?? 0, move: moves[item.id] ?? 0 })), [items, counts, moves])
+  const rows = useMemo<LineRow[]>(() => items.map((item) => ({ item, scanned: counts[item.id] ?? 0, extra: extras[item.id] ?? 0, move: moves[item.id] ?? 0 })), [items, counts, extras, moves])
+  const ring = ringView(items, counts)
 
   // ── Writes ──
   const [busy, setBusy] = useState<Busy>(null)
@@ -350,6 +373,8 @@ function Station({ shipmentId }: { shipmentId: string }) {
       emitInvalidation({ type: 'shipment.created', id: body?.created?.id })
       // The lines changed: the scans start again on what stays in this parcel.
       setCounts({})
+      setExtras({})
+      setLast(null)
       setNotice(null)
       setLog([])
       toMode('scan')
@@ -452,7 +477,6 @@ function Station({ shipmentId }: { shipmentId: string }) {
 
   const blocked = statusBlock(status, shipment.heldReason)
   const notPicked = notPickedNotice(status)
-  const check = weightCheck(shipment.suggestedWeightGrams, form.weight)
   const set = (key: keyof PackForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
   const compareHref = shipment.orderId ? orderHref(`${PACK_HOME}/${encodeURIComponent(shipmentId)}?section=parcels`, shipment.orderId, shipmentId) : null
   const orderLink = shipment.orderId ? orderHref(`${PACK_HOME}/${encodeURIComponent(shipmentId)}`, shipment.orderId, shipmentId) : null
@@ -462,7 +486,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
     <GridCard
       toolbar={(
         <GridToolbar
-          count={<Tag tone={left.tone}>{left.text}</Tag>}
+          count={linesWords(items)}
           right={log.length > 0 ? <Button size="sm" variant="link" onClick={restart}>Start the scans again</Button> : undefined}
         />
       )}
@@ -565,12 +589,18 @@ function Station({ shipmentId }: { shipmentId: string }) {
           ended={!!end}
           items={items}
           counts={counts}
+          extras={extras}
+          last={last}
+          flash={flash}
+          said={said}
+          sound={sound}
+          onSound={toggleSound}
           onScan={countCode}
           notice={notice ? <Banner tone={notice.tone} title={notice.title}>{notice.detail}</Banner> : null}
           leftText={left.text}
           weight={form.weight}
           onWeight={(value) => setForm((f) => ({ ...f, weight: value }))}
-          weightHint={weightHint(shipment.suggestedWeightGrams)}
+          expectedGrams={shipment.suggestedWeightGrams}
           labelLine={labelLine}
           printWord={printWord(rate)}
           printHeld={busy === 'print' ? 'Packing and buying the label…' : phoneHeld(printHeld)}
@@ -621,6 +651,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
                     ]}
                   />
                   <span className={s.grow} />
+                  <SoundSwitch on={sound} onChange={toggleSound} />
                   <span className={s.tags}>
                     {tags}
                     {batch && <Tag tone="info">{batch}</Tag>}
@@ -646,6 +677,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
                       </Field>
                       <Button type="submit" heldReason={code.trim() ? undefined : 'Scan or type a SKU first'}>Count</Button>
                     </form>
+                    <ScanHero done={ring.done} total={ring.total} text={ring.text} last={last} flash={flash} said={said} />
                     {notice && (
                       <Banner tone={notice.tone} title={notice.title}>{notice.detail}</Banner>
                     )}
@@ -681,15 +713,11 @@ function Station({ shipmentId }: { shipmentId: string }) {
             {/* ── Box ── */}
             <Card header="Box" description="Weight is needed for the label" headingLevel={2}>
               <div className={s.stack}>
-                <Field label="Weight" required hint={weightHint(shipment.suggestedWeightGrams)}>
+                <Field label="Weight" required>
                   <Input type="number" inputMode="decimal" min={1} value={form.weight} onChange={set('weight')} suffix="g" />
                 </Field>
-                {check && (
-                  <div className={s.row}>
-                    <Tag tone={check.tone}>Weight check</Tag>
-                    <span className={`${s.muted} ${s.grow}`}>{check.words}</span>
-                  </div>
-                )}
+                {/* Visual pass (P1 §3.4): the gauge replaces the hint and the check line ("expected 0.90–1.50"). */}
+                <WeightGauge expectedGrams={shipment.suggestedWeightGrams} typed={form.weight} parcelRef={ref} />
                 <div className={s.fields}>
                   <Field label="Length"><Input type="number" inputMode="decimal" min={0} value={form.length} onChange={set('length')} suffix="cm" /></Field>
                   <Field label="Width"><Input type="number" inputMode="decimal" min={0} value={form.width} onChange={set('width')} suffix="cm" /></Field>

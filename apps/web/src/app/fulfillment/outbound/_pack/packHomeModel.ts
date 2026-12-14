@@ -31,6 +31,9 @@ export const HELD_COUNT_QUERY = 'tab=held&pageSize=1'
 export const PACK_SUBTITLE = 'Scan anything on the parcel: it opens, you pack, the next one opens'
 export const SCAN_LABEL_DESKTOP = 'Scan the order no., batch, tracking or a SKU'
 export const SCAN_HINT_DESKTOP = 'Order no., batch and SKU match the picked parcels below; tracking is looked up in Shipments.'
+/** Visual pass (P1 §3.3, board O15aPackHome): the hint moved into an InfoTip; the field says what it takes. */
+export const SCAN_PLACEHOLDER = 'Order no., batch, SKU or tracking'
+export const NEXT_TO_PACK_WORDS = 'Next to pack, oldest first'
 export const SCAN_LABEL_PHONE = 'Scan the order no., batch or a SKU'
 export const SCAN_HINT_PHONE = 'Matches the picked parcels below; tracking is looked up in Shipments'
 export const SHELF_TITLE = 'Opens Ship queue › On hold: parcels held with a reason'
@@ -60,6 +63,8 @@ export interface PackRow {
   batch: string | null
   warehouse: string | null
   createdAt: string
+  /** When it was marked picked (its wait starts here); null from an older API. */
+  pickedAt: string | null
 }
 
 /** A picked parcel on hold: on the Problem shelf, never on the list; a scan of it says so. */
@@ -86,12 +91,15 @@ export function splitPicked(answer: PickListAnswer | null): { rows: PackRow[]; h
         batch: s.pickBatch?.code ?? null,
         warehouse: w.warehouseId ? w.code : null,
         createdAt: s.createdAt,
+        pickedAt: s.pickedAt ?? null,
       }
       if (s.held) held.push({ ...row, reason: s.heldReason?.trim() || null })
       else rows.push(row)
     }
   }
-  const oldest = (a: PackRow, b: PackRow) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
+  // Oldest wait first: by when it was picked (the parcel's wait), then by when it was created.
+  const since = (r: PackRow) => Date.parse(r.pickedAt ?? r.createdAt)
+  const oldest = (a: PackRow, b: PackRow) => since(a) - since(b) || Date.parse(a.createdAt) - Date.parse(b.createdAt)
   return { rows: rows.sort(oldest), held: held.sort(oldest) }
 }
 
@@ -412,4 +420,31 @@ export function createCoalescedRead<T>(run: () => Promise<T>, apply: (value: T) 
     return next
   }
   return { request }
+}
+
+// ── Waiting (visual pass P1 §3.3, board O15aPackHome) ────────────────────────────────────────────────────────────────
+
+/** Minutes a parcel has waited since it was picked; null when the read has no picked time. */
+export function waitMinutes(row: Pick<PackRow, 'pickedAt'>, now: number): number | null {
+  const at = row.pickedAt ? Date.parse(row.pickedAt) : Number.NaN
+  return Number.isNaN(at) ? null : Math.max(0, Math.floor((now - at) / 60_000))
+}
+
+/** The longest wait of the list (the bar's full length), or null when no row has a picked time. */
+export function oldestWait(rows: readonly Pick<PackRow, 'pickedAt'>[], now: number): number | null {
+  let max: number | null = null
+  for (const r of rows) {
+    const m = waitMinutes(r, now)
+    if (m !== null && (max === null || m > max)) max = m
+  }
+  return max
+}
+
+/** The waiting row's flow (board O15a): Picked, to pack → Packed, no label, then the Problem shelf as a branch. */
+export function waitRowSegments(c: { picked: number | null; packed: number | null; shelf: number | null; hrefs: { picked: string; packed: string; shelf: string } }) {
+  return [
+    { id: 'picked', label: 'Picked, to pack', value: c.picked, href: c.hrefs.picked },
+    { id: 'packed', label: 'Packed, no label', value: c.packed, href: c.hrefs.packed },
+    { id: 'shelf', label: 'Problem shelf', value: c.shelf, href: c.hrefs.shelf, branch: true },
+  ]
 }

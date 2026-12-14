@@ -159,20 +159,23 @@ export async function listPickers() {
   return { pickers, total }
 }
 
-/** Shipment and unit counts of these batches (one statement). */
+/** Shipment and unit counts of these batches, and how many of the shipments are on hold now (one statement). */
 async function countsOf(db: Tx | typeof prisma, batchIds: string[]) {
-  const out = new Map<string, { shipments: number; units: number }>()
+  const out = new Map<string, BatchCounts>()
   if (batchIds.length === 0) return out
-  const rows = await db.$queryRaw<Array<{ id: string; shipments: number; units: number }>>`
-    SELECT s."pickBatchId" AS id, COUNT(DISTINCT s.id)::int AS shipments, COALESCE(SUM(i.quantity), 0)::int AS units
+  const rows = await db.$queryRaw<Array<{ id: string; shipments: number; units: number; held: number }>>`
+    SELECT s."pickBatchId" AS id, COUNT(DISTINCT s.id)::int AS shipments, COALESCE(SUM(i.quantity), 0)::int AS units,
+      COUNT(DISTINCT s.id) FILTER (WHERE s."heldAt" IS NOT NULL)::int AS held
     FROM "Shipment" s LEFT JOIN "ShipmentItem" i ON i."shipmentId" = s.id
     WHERE s."pickBatchId" = ANY(${batchIds}::text[]) AND s."deletedAt" IS NULL
     GROUP BY s."pickBatchId"`
-  for (const r of rows) out.set(r.id, { shipments: r.shipments, units: r.units })
+  for (const r of rows) out.set(r.id, { shipments: r.shipments, units: r.units, held: r.held })
   return out
 }
 
-function present(batch: BatchRow, counts?: { shipments: number; units: number }) {
+type BatchCounts = { shipments: number; units: number; held: number }
+
+function present(batch: BatchRow, counts?: BatchCounts) {
   return {
     id: batch.id,
     code: batch.code,
@@ -192,6 +195,8 @@ function present(batch: BatchRow, counts?: { shipments: number; units: number })
     updatedAt: batch.updatedAt,
     shipments: counts?.shipments ?? 0,
     units: counts?.units ?? 0,
+    // Outbound visual pass (O12): the "1 on hold" pill on the Batches tab (Mark batch picked skips these).
+    held: counts?.held ?? 0,
   }
 }
 export type PickBatchView = ReturnType<typeof present>

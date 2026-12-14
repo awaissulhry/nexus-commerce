@@ -1,9 +1,9 @@
 import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { DueCell, DueCellRenderer, dueWords } from './DueCell'
+import { AgeBar, DueCell, DueCellRenderer, dueWords } from './DueCell'
 import { DUE_CELL_LABELS } from './DueCellLabels'
-import { dueComparator, dueDay, dueStatus, localToday } from './dueCellModel'
+import { ageBar, dueComparator, dueDay, dueStatus, localToday } from './dueCellModel'
 
 /** B-W2b-28 — DueCell: a due date as a tone and words, sorted by urgency. */
 const today = '2026-11-03'
@@ -95,5 +95,23 @@ describe('DueCell variant bar', () => {
     const html = render(h(DueCell, { value: '2026-12-10', today }))
     expect(html).not.toMatch(/data-variant|nds-duecell-bar/)
     expect(html).toContain('Overdue by 4 days')
+  })
+})
+
+describe('AgeBar (board O15aPackHome: how long a picked parcel has waited)', () => {
+  it('words the age in hours and minutes, fills relative to the oldest, amber from 2 h', () => {
+    expect(ageBar(130, 130)).toEqual({ words: '2 h 10', fill: 100, tone: 'soon' })
+    expect(ageBar(95, 130)).toEqual({ words: '1 h 35', fill: 73, tone: 'none' })
+    expect(ageBar(40, 130)).toEqual({ words: '40 min', fill: 31, tone: 'none' })
+    expect(ageBar(-3, 0)).toEqual({ words: '0 min', fill: 0, tone: 'none' })
+    expect(ageBar(30, 40, 30).tone).toBe('soon')
+  })
+
+  it('draws the DueCell bar markup with its words said once', () => {
+    const html = render(h(AgeBar, { minutes: 130, oldestMinutes: 130, prefix: 'Oldest wait ', title: 'Picked at 11:55' }))
+    expect(html).toContain('data-tone="soon"')
+    expect(html).toContain('data-variant="bar"')
+    expect(html).toContain('aria-label="Oldest wait 2 h 10"')
+    expect(html).toContain('--fill:100%')
   })
 })

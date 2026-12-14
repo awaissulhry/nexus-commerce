@@ -3,17 +3,22 @@
 /**
  * Outbound › Pack station — the parts the page draws (boards O15PackStation, O16SplitMeasureCustoms), kept apart from the
  * page so the markup test renders them in Node: a line's Item cell, its move control (Split), the Scan log, the Label
- * card's body, the Customs card, and the end after Pack + print label (O15bPackPrint).
+ * card's body, the Customs card, and the end after Pack + print label (O15bPackPrint). Visual pass (P1 §3.4, boards
+ * O15 / O17): the scan ring beside the last-scan card (green / red flash, said politely), a line's scan cells, the weight
+ * gauge (LimitMeter lg, ± 25 %) and the scan sound's switch.
  */
 import type { ReactNode } from 'react'
 import { Box, Minus, Plus, Printer } from 'lucide-react'
-import { Card } from '@/design-system/components'
+import { CountMeter } from '@/design-system/charts/count-meter'
+import { Card, Thumbnail } from '@/design-system/components'
 import { EndState } from '@/design-system/components/EndState'
-import { Button, Tag } from '@/design-system/primitives'
+import { LimitMeter, limitScaleWords, type LimitMeterProps } from '@/design-system/components/LimitMeter'
+import { Button, Tag, Toggle } from '@/design-system/primitives'
 import { OpensInNexus } from '../_ui/OpensInNexus'
 import { SmallPhotoCell } from '../_ui/SmallPhotoCell'
 import {
-  CUSTOMS_HELD_WORDS, LOG_SHOWN, customsCard, labelCard, moveHeld, printLine, printWord, productWords,
+  CUSTOMS_HELD_WORDS, LOG_SHOWN, NO_PRODUCT_WEIGHT, customsCard, labelCard, lastScanWords, lineCellWords, lineCells, moveHeld,
+  printLine, printWord, productWords, weightGauge,
   type CustomsPreflight, type PackItem,
 } from './packModel'
 import type { RateRead } from './packHomeModel'
@@ -176,5 +181,90 @@ export function PackEndView(p: PackEndViewProps) {
         { label: 'Pack home', onClick: p.onPackHome },
       ]}
     />
+  )
+}
+
+// ── Visual pass (P1 §3.4) ──────────────────────────────────────────────────────────────────────────────────────────
+
+export interface LastScan { item: PackItem; scanned: number }
+
+/**
+ * The scan ring "2 of 3" (CountMeter ring lg: 160 px; 120 on a phone) beside the last-scan card: photo, the SKU big, title ·
+ * variant, "1 of 1 of this item". A good scan flashes the ring green, a wrong one red; `said` goes to a screen reader.
+ */
+export function ScanHero({ done, total, text, last, flash, said, phone = false }: {
+  done: number; total: number; text: string; last: LastScan | null; flash: 'good' | 'bad' | null; said: string; phone?: boolean
+}) {
+  return (
+    <div className={s.hero}>
+      <div className={`${s.flash}${flash ? ` ${flash === 'good' ? s.isGood : s.isBad}` : ''}${phone ? ` ${s.ring120}` : ''}`}>
+        <CountMeter shape="ring" size="lg" label="Units scanned" value={done} max={total} tone="good" wordsText={text} />
+      </div>
+      <div className={s.last}>
+        {last ? (
+          <>
+            <Thumbnail src={last.item.thumbnailUrl ?? null} alt={productWords(last.item) || last.item.sku} size="lg" hoverPreview={false} />
+            <div className={s.lastText}>
+              <span className={s.muted}>Last scan</span>
+              <span className={s.lastSku}>{last.item.sku}</span>
+              {productWords(last.item) && <span className={s.lastTitle}>{productWords(last.item)}</span>}
+              <span className={s.muted}>{lastScanWords(last.scanned, last.item.quantity)}</span>
+            </div>
+          </>
+        ) : <span className={s.muted}>Scan the first item: it shows here, big.</span>}
+      </div>
+      <p className="nds-vh" role="status" aria-live="polite">{said}</p>
+    </div>
+  )
+}
+
+/** A line's scan cells (board O15): one cell per unit, filled on a scan, a red cell per unit too many; "1 of 2 scanned". */
+export function LineCells({ item, scanned, extra = 0, size = 'md' }: { item: PackItem; scanned: number; extra?: number; size?: 'md' | 'lg' }) {
+  const words = lineCellWords(item.quantity, scanned, extra)
+  return (
+    <CountMeter
+      label={`${item.sku} scanned`}
+      value={Math.min(scanned, item.quantity)}
+      max={item.quantity}
+      items={lineCells(item.quantity, scanned, extra)}
+      size={size}
+      tone={scanned >= item.quantity && extra === 0 ? 'good' : undefined}
+      words={<><b>{Math.min(scanned, item.quantity)}</b> of {item.quantity} scanned{extra > 0 && <> · <span className="nds-countmeter-wrong">{extra} too many</span></>}</>}
+      wordsText={words}
+    />
+  )
+}
+
+const WEIGHT_LABELS: LimitMeterProps['labels'] = {
+  nominal: (nominal) => `${nominal} kg expected · ±25 %`,
+  tolerance: { pass: 'In tolerance', over: 'Too heavy: check the parcel', under: 'Too light: check the parcel', notMeasured: 'Type the scale weight' },
+  // Board O15's verdict words, not the deviation ("over by 1.40 kg"): the scale words already show the band.
+  overBy: () => 'Too heavy: check the parcel',
+  underBy: () => 'Too light: check the parcel',
+}
+const kg = (n: number) => n.toFixed(2)
+
+/**
+ * The weight gauge (board O15 "Parcel weight · <order no.>"): LimitMeter lg, the products' weight ± 25 % as the band, the
+ * typed weight as the needle. No product weight: words only, never a made-up band.
+ */
+export function WeightGauge({ expectedGrams, typed, parcelRef }: { expectedGrams: number | null | undefined; typed: string; parcelRef: string }) {
+  const g = weightGauge(expectedGrams, typed)
+  if (!g) return <p className={s.mutedLine}>{NO_PRODUCT_WEIGHT}</p>
+  const props: LimitMeterProps = {
+    label: `Parcel weight · ${parcelRef}`, value: g.value, unit: 'kg', nominal: g.nominal, tolerance: g.tolerance, size: 'lg', format: kg, labels: WEIGHT_LABELS,
+  }
+  const words = limitScaleWords(props)
+  const scale = words.length === 5 ? [words[0], `×0.75 · ${words[1]}`, words[2], `×1.25 · ${words[3]}`, words[4]] : words
+  return <LimitMeter {...props} scale={scale} />
+}
+
+/** The scan sound's switch (plan §6.3: on, with an off switch). */
+export function SoundSwitch({ on, onChange }: { on: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <span className={s.sound}>
+      <Toggle size="sm" checked={on} onChange={onChange} aria-label="Scan sound" />
+      <span className={s.muted} aria-hidden>Sound</span>
+    </span>
   )
 }

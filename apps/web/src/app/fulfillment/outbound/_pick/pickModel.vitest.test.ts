@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MARK_ALL_TITLE, PICK_LIMIT, allShipments, isTruncated, itemWords, lineForWords, lineKey, markAllHeldReason,
   markAllWord, markHeldReason, markResultWords, markWord, nextLine, openBatchCount,
-  parsePickParams, phoneProgress, phoneRowWords, phoneTitle, pickApiQuery, pickLines, pickTabs, readErrorWords, scanTick, searchLines,
+  parsePickParams, phoneRowWords, phoneTitle, pickApiQuery, pickLines, pickTabs, readErrorWords, scanTick, searchLines,
   serializePickParams, shipmentsToMark, showsWarehouse, stockWords, tickedWords, totalsWords, visibleWarehouses, warehouseChoices,
   lineStamp, liveTicks, ticksToKeep,
   type PickItem, type PickLine, type PickListAnswer, type PickShipment, type PickWarehouse,
@@ -207,11 +207,10 @@ describe('mark picked', () => {
 describe('the phone walk (O11p)', () => {
   const lines = pickLines([MAIN])
 
-  it('the next bin is the first row not ticked; progress counts bins and units', () => {
+  it('the next bin is the first row not ticked', () => {
     expect(nextLine(lines, new Set())?.bin).toBe('A-03-2')
     expect(nextLine(lines, new Set([lines[0].key]))?.bin).toBe('B-01-4')
     expect(nextLine(lines, new Set(lines.map((l) => l.key)))).toBeNull()
-    expect(phoneProgress(lines, new Set([lines[1].key]))).toBe('1 of 3 bins · 3 of 5 units')
     expect(phoneTitle([MAIN])).toBe('To pick · IT-MAIN')
     expect(phoneTitle([MAIN, NORTH])).toBe('To pick · All warehouses')
     expect(phoneTitle([])).toBe('To pick')
@@ -234,8 +233,8 @@ describe('the phone walk (O11p)', () => {
 describe('ticks across a read (a tick never vouches for a shipment nobody picked)', () => {
   const line = (key: string, qty: number, ships: [string, number][]): PickLine => ({
     key, warehouse: 'w', warehouseCode: 'IT-MAIN', bin: 'A-1', sku: key, title: null, variant: null, thumbnailUrl: null,
-    quantity: qty, onHand: 5,
-    shipments: ships.map(([id, q]) => ({ shipmentId: id, orderId: id, orderRef: id, channel: null, market: null, sub: '', fulfilment: null, prime: false, business: false, batch: null, quantity: q })),
+    quantity: qty, onHand: 5, shipBy: null,
+    shipments: ships.map(([id, q]) => ({ shipmentId: id, orderId: id, orderRef: id, channel: null, market: null, sub: '', fulfilment: null, prime: false, business: false, batch: null, shipBy: null, quantity: q })),
   })
 
   it('keeps a tick while the row is the same, in any shipment order', () => {

@@ -37,7 +37,7 @@ import { OrderModalHost } from '../_ui/OrderModalHost'
 import { OUTBOUND_ROOT, OUTBOUND_SUBTITLE, OUTBOUND_TITLE, outboundCrumbTrail, outboundTitle } from './outbound-nav'
 import { buildOutboundNavigation } from './outbound-navigation'
 import { PipelineStrip } from './PipelineStrip'
-import { showsStrip } from './pipelineStripModel'
+import { showsStrip, type OutboundPipelineBody } from './pipelineStripModel'
 import { useOutboundPipeline } from './useOutboundPipeline'
 
 export interface OutboundFrameProps {
@@ -56,6 +56,12 @@ export interface OutboundFrameProps {
 type FrameHeader = Omit<OutboundFrameProps, 'children'>
 
 const FrameContext = createContext<Dispatch<SetStateAction<FrameHeader | null>> | null>(null)
+
+/** The shell's one pipeline reading, for a page that draws a part of it (Pack home's "Packed, no label"); null until read. */
+const PipelineContext = createContext<OutboundPipelineBody | null>(null)
+export function useOutboundPipelineReading(): OutboundPipelineBody | null {
+  return useContext(PipelineContext)
+}
 
 /** A page's header and room, handed to the Outbound shell. Renders its children as they are. */
 export function OutboundFrame({ title, subtitle, actions, kind, crumb, children }: OutboundFrameProps) {
@@ -101,10 +107,12 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
 
   return (
     <FrameContext.Provider value={setFrame}>
-      <AreaFrame ref={root} kind={frame?.kind ?? outboundFrame(path)} subheader={subheader} phoneTouch>
-        {children}
-        <OrderModalHost />
-      </AreaFrame>
+      <PipelineContext.Provider value={pipeline.pipeline}>
+        <AreaFrame ref={root} kind={frame?.kind ?? outboundFrame(path)} subheader={subheader} phoneTouch>
+          {children}
+          <OrderModalHost />
+        </AreaFrame>
+      </PipelineContext.Provider>
     </FrameContext.Provider>
   )
 }

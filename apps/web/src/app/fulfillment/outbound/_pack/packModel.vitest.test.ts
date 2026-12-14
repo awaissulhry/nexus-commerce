@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  BOX_PRESETS_HELD, MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, lineState, logLine,
+  BOX_PRESETS_HELD, MANAGE, countScan, customsCard, customsHold, holdReasonText, holdToast, leftWords, logLine,
   labelCard, moveHeld, packBody, packOnlyHeld, parcelRef, phoneHeld, printHeld, printLine, printWord, problemHeld, scanNotice,
-  notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightCheck, weightHint, whoWords,
+  notPickedNotice, splitPlan, splitToast, startForm, statusBlock, stepMove, weightGauge, NO_PRODUCT_WEIGHT, whoWords,
+  addExtra, lastScanWords, lineCellWords, lineCells, linesWords, ringView, scanFlash, soundOn, SOUND_KEY,
   type CustomsPreflight, type HoldInput, type PackItem, type PackShipment,
 } from './packModel'
 import type { RateRead } from './packHomeModel'
@@ -67,9 +68,6 @@ describe('scan', () => {
   })
 
   it('line states and what is left', () => {
-    expect(lineState(2, 0)).toEqual({ label: 'Not scanned', tone: 'neutral' })
-    expect(lineState(2, 1)).toEqual({ label: '1 to go', tone: 'warning' })
-    expect(lineState(2, 2)).toEqual({ label: 'Scanned', tone: 'success' })
     expect(leftWords(ITEMS, { l1: 1, l2: 1 })).toEqual({ text: '1 unit to scan', tone: 'warning' })
     expect(leftWords(ITEMS, {})).toEqual({ text: '3 units to scan', tone: 'warning' })
     expect(leftWords(ITEMS, { l1: 1, l2: 2 })).toEqual({ text: 'Every unit is scanned', tone: 'success' })
@@ -85,14 +83,12 @@ describe('box', () => {
     expect(startForm({ ...ship, suggestedWeightGrams: null }).weight).toBe('')
   })
 
-  it('the hint and the check (×1.25 / ×0.75)', () => {
-    expect(weightHint(2500)).toBe("From the products' weights: 2500 g. Change it if the scale says more.")
-    expect(weightHint(null)).toBe('Not every product has a weight: weigh the box.')
-    expect(weightCheck(2500, '4200')).toEqual({ tone: 'warning', words: "1.7× the products' weight (2500 g). Check the box, or keep it if the packaging is heavy." })
-    expect(weightCheck(2500, '1000')).toEqual({ tone: 'warning', words: "less than the products' weight (2500 g). Check the box, or keep it if the packaging is heavy." })
-    expect(weightCheck(2500, '2700')).toEqual({ tone: 'success', words: "Close to the products' weight (2500 g)." })
-    expect(weightCheck(2500, '')).toBeNull()
-    expect(weightCheck(null, '2500')).toBeNull()
+  it('the weight gauge: the products\' weight ± 25 % in kg, the typed weight the needle; none → no band', () => {
+    expect(weightGauge(1200, '1250')).toEqual({ nominal: 1.2, tolerance: 0.3, value: 1.25 })
+    expect(weightGauge(1200, '')).toEqual({ nominal: 1.2, tolerance: 0.3, value: null })
+    expect(weightGauge(null, '1200')).toBeNull()
+    expect(weightGauge(0, '1200')).toBeNull()
+    expect(NO_PRODUCT_WEIGHT).toBe('No product weight stored: type the scale weight. No expected band is drawn.')
   })
 
   it('the pack body: grams whole, sizes as typed, every SKU verified, never who packed', () => {
@@ -233,5 +229,45 @@ describe('notPickedNotice (station for a parcel still on the pick list)', () => 
       })
     }
     for (const status of ['PICKED', 'PACKED', 'ON_HOLD', 'SHIPPED', 'LABEL_PRINTED', '']) expect(notPickedNotice(status)).toBeNull()
+  })
+})
+
+describe('the scan visuals (P1 §3.4)', () => {
+  it('the ring counts units scanned of all, never past a line\'s quantity', () => {
+    expect(ringView(ITEMS, {})).toEqual({ done: 0, total: 3, text: '0 of 3 units scanned' })
+    expect(ringView(ITEMS, { l1: 1, l2: 1 })).toEqual({ done: 2, total: 3, text: '2 of 3 units scanned' })
+    expect(ringView(ITEMS, { l1: 5, l2: 2 }).done).toBe(3)
+  })
+
+  it('a line\'s cells: one per unit, filled when scanned, a red one per unit too many', () => {
+    expect(lineCells(2, 1)).toEqual([{ state: 'done' }, { state: 'todo' }])
+    expect(lineCells(1, 1, 1)).toEqual([{ state: 'done' }, { state: 'wrong' }])
+    expect(lineCellWords(2, 1)).toBe('1 of 2 scanned')
+    expect(lineCellWords(1, 1, 1)).toBe('1 of 1 scanned · 1 too many')
+  })
+
+  it('one too many adds a red cell on that SKU\'s line; anything else changes nothing', () => {
+    const many = countScan(ITEMS, { l1: 1 }, 'aireon-pnt-gry-32')
+    expect(addExtra(ITEMS, {}, many.outcome)).toEqual({ l1: 1 })
+    expect(addExtra(ITEMS, { l1: 1 }, many.outcome)).toEqual({ l1: 2 })
+    const counted = countScan(ITEMS, {}, 'AIREON-VEST-YEL-L')
+    const extras = { l1: 1 }
+    expect(addExtra(ITEMS, extras, counted.outcome)).toBe(extras)
+  })
+
+  it('the flash: green on a count, red on a wrong code or one too many, none on empty', () => {
+    expect(scanFlash(countScan(ITEMS, {}, 'AIREON-VEST-YEL-L').outcome)).toBe('good')
+    expect(scanFlash(countScan(ITEMS, {}, 'MOSS-BOOT-BRN-43').outcome)).toBe('bad')
+    expect(scanFlash(countScan(ITEMS, { l1: 1 }, 'AIREON-PNT-GRY-32').outcome)).toBe('bad')
+    expect(scanFlash({ kind: 'empty' })).toBeNull()
+  })
+
+  it('words: the last scan, the lines toolbar; the sound is on unless switched off on this device', () => {
+    expect(lastScanWords(1, 2)).toBe('1 of 2 of this item')
+    expect(linesWords(ITEMS)).toBe('2 lines · 3 units')
+    expect(soundOn(null)).toBe(true)
+    expect(soundOn('on')).toBe(true)
+    expect(soundOn('off')).toBe(false)
+    expect(SOUND_KEY).toBe('nexus.pack.scanSound')
   })
 })

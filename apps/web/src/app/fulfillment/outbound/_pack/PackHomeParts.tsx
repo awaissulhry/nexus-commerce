@@ -5,14 +5,18 @@
  * the markup test renders them in Node: a row's Order and Label cells, its Pack link, the phone row's lines, and what
  * the scan box said last.
  */
+import type { ReactNode } from 'react'
 import { AlertTriangle, PackageOpen } from 'lucide-react'
+import { StageBar, type StageBarLinkComponent } from '@/design-system/charts/stage-bar'
 import { Banner, useNarrow } from '@/design-system/components'
+import { AgeBar } from '@/design-system/components/DueCell'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { orderHref } from '../_lib/orderParam'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { OrderTags } from '../_ui/OrderTags'
-import { OPEN_UNLISTED, SHELF_TITLE, heldWords, hitWords, labelWords, whoWords, type PackRow, type RateRead, type ScanKind } from './packHomeModel'
+import { whenWords } from '../_lib/whenWords'
+import { OPEN_UNLISTED, SHELF_TITLE, heldWords, hitWords, labelWords, waitMinutes, waitRowSegments, whoWords, type PackRow, type RateRead, type ScanKind } from './packHomeModel'
 import s from './packHome.module.css'
 
 export const PACK_PATH = outboundHref('pack')
@@ -76,11 +80,12 @@ export function PackLink({ row }: { row: PackRow }) {
 }
 
 /** The phone row's lines: "Amazon DE · MOSS-BOOT-BRN-43", then the tags. */
-export function PhoneRowMeta({ row }: { row: PackRow }) {
+export function PhoneRowMeta({ row, wait }: { row: PackRow; wait?: ReactNode }) {
   const first = [row.channel ? whoWords({ channel: row.channel, market: row.market, customer: null }) : null, row.lines[0]?.sku].filter(Boolean).join(' · ')
   return (
     <span className={s.rowMeta}>
       <span>{first}</span>
+      {wait && <span>{wait}</span>}
       <span><RowTags row={row} /></span>
     </span>
   )
@@ -151,5 +156,33 @@ export function ScanNotice({ notice, onClear }: { notice: Notice | null; onClear
     <Banner tone="danger" title="No match" action={<Button size="sm" touch={narrow} onClick={onClear}>Clear</Button>}>
       {notice.words}
     </Banner>
+  )
+}
+
+const FlowLink = Link as unknown as StageBarLinkComponent
+
+/** A row's wait since it was picked (board O15a: "2 h 10" with a bar relative to the oldest); "—" without a picked time. */
+export function WaitBar({ row, now, oldest }: { row: Pick<PackRow, 'pickedAt'>; now: number; oldest: number | null }) {
+  const m = waitMinutes(row, now)
+  if (m === null || oldest === null) return <span className="nds-cell-muted" title="No picked time read">—</span>
+  return <AgeBar minutes={m} oldestMinutes={oldest} label={`Waiting ${ageWords(m)} since picked`} title={row.pickedAt ? `Picked ${whenWords(row.pickedAt, { now })}` : undefined} />
+}
+
+const ageWords = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`)
+
+/**
+ * The waiting row (visual pass P1 §3.3, board O15a): "Picked, to pack 2 → Packed, no label 1 | Problem shelf 3" as a small
+ * flow (this page's node outlined), then "Oldest wait 2 h 10". A count not read shows "—", never 0.
+ */
+export function WaitRow({ picked, packed, shelf, oldest, oldestAt }: { picked: number | null; packed: number | null; shelf: number | null; oldest: number | null; oldestAt: string | null }) {
+  return (
+    <div className={s.wait}>
+      <div className={s.waitFlow}>
+        <StageBar variant="flow" label="Pack flow" segments={waitRowSegments({ picked, packed, shelf, hrefs: { picked: PACK_PATH, packed: outboundHref('shipments', { stage: 'packed' }), shelf: SHELF_PATH } })} current="picked" linkAs={FlowLink} />
+      </div>
+      {oldest !== null && (
+        <AgeBar minutes={oldest} oldestMinutes={oldest} prefix="Oldest wait " title={oldestAt ? `The oldest picked parcel was picked ${whenWords(oldestAt)}` : undefined} />
+      )}
+    </div>
   )
 }
