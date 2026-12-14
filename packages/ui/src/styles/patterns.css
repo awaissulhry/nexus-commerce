@@ -2423,6 +2423,11 @@
 /* ISR v2 (S00P): an area with a phone bottom bar keeps its last content clear of the fixed bar (BottomBar's rule). */
 @media (max-width: 719px) {
   .nds-area-frame.has-bottombar { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  /* 2026-12-14 (ISR v2, K NEED 643, st-5 photo at 390): the app's rail stays drawn on a phone and sat over the bar's first
+     tab, and the Ask AI button sat over More. The bar starts after the rail (its reserve, else the collapsed 66 px), and
+     the Ask AI button rides just above the bar while an area bar is on the page. */
+  .nds-area-frame.has-bottombar .nds-bottombar:not(.inline) { inset-inline-start: var(--rail-reserve, var(--nds-rail-collapsed)); }
+  body:has(.nds-area-frame.has-bottombar) .nds-fab { bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-fab-inset)); }
 }
 
 .nds-area-frame-content {
