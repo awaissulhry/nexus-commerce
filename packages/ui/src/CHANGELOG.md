@@ -5,6 +5,17 @@
 - **Meter `bare`**: only the markers' words, no bar and no words, `aria-hidden` — one shared time axis under a list of
   lanes.
 
+## Outbound pipeline strip in the band — 2026-12-14
+
+- **`WorkspaceSubheader` tabs slot + `StageBar` flow** (`styles/patterns.css`): a flow StageBar placed in the band's
+  `tabs` slot takes the page header's side room and 10 px under it (board V01PipelineStrip; the Outbound shell draws it).
+- **`StageBar` flow, phone scroll** (fix): the red edge dot is measured again when a red node appears or the status
+  changes; before, a strip that loaded with "…" never showed the dot once the counts arrived (board V01PipelineStripPhone).
+- **`StageBar` flow, phone scroll** (fix): the page's node is really scrolled into the middle on load (it was measured
+  with `offsetLeft`, which is 0 inside its positioned `<li>`, so the row never moved).
+- **`FilterBar` chips, listbox** (fix): options that carry their own `''` row ("All", the inline bar's form) get no second
+  "any" row (two "All" rows and a duplicate React key before).
+
 ## `RunwayChart` — days of FBA stock, hand-drawn — 2026-12-14
 
 - **`RunwayChart`** (`charts/runway`, its own entry, `'use client'`; Outbound visual pass D5; markup and CSS = the

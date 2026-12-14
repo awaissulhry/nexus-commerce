@@ -15,6 +15,9 @@
  * scrolls and the DS sheet docks under it). Default: the route table's frame for the address.
  *
  * The order popup (`?order=&parcel=`) is mounted here once, for every page (`OrderModalHost`).
+ *
+ * Visual pass (P1 §1, boards V01): the pipeline strip sits in the band under the header on every page but FBA and the
+ * pack station; its one read (`useOutboundPipeline`) also gives the menu counts.
  */
 import {
   createContext, useContext, useLayoutEffect, useRef, useState,
@@ -33,7 +36,9 @@ import { outboundFrame } from '../_lib/outboundRoutes'
 import { OrderModalHost } from '../_ui/OrderModalHost'
 import { OUTBOUND_ROOT, OUTBOUND_SUBTITLE, OUTBOUND_TITLE, outboundCrumbTrail, outboundTitle } from './outbound-nav'
 import { buildOutboundNavigation } from './outbound-navigation'
-import { useOutboundCounts } from './useOutboundCounts'
+import { PipelineStrip } from './PipelineStrip'
+import { showsStrip } from './pipelineStripModel'
+import { useOutboundPipeline } from './useOutboundPipeline'
 
 export interface OutboundFrameProps {
   /** The page's title. Default: its row's label (what a loading page shows). */
@@ -71,7 +76,7 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
   const root = useRef<HTMLDivElement>(null)
   const chrome = useAreaChrome(root)
   const navigate = useAreaNavigate()
-  const counts = useOutboundCounts(status === 'authed')
+  const pipeline = useOutboundPipeline(status === 'authed')
   const [frame, setFrame] = useState<FrameHeader | null>(null)
 
   const subheader = (
@@ -80,7 +85,7 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
       navigationLabel="Outbound navigation"
       title={OUTBOUND_TITLE}
       subtitle={OUTBOUND_SUBTITLE}
-      groups={buildOutboundNavigation(address, status === 'authed' ? has : undefined, counts)}
+      groups={buildOutboundNavigation(address, status === 'authed' ? has : undefined, pipeline.counts)}
       onNavigate={navigate}
       header={
         <PageHeader
@@ -90,6 +95,7 @@ export function OutboundShell({ children }: { children?: ReactNode }) {
           actions={frame?.actions}
         />
       }
+      tabs={showsStrip(path) ? <PipelineStrip address={path} state={pipeline} /> : undefined}
     />
   )
 

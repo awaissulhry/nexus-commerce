@@ -1,25 +1,25 @@
 /**
- * Outbound › FBA shipments (`/fulfillment/outbound/fba`, plan U9; boards O25FbaShipments, O25FbaShipmentsPhone) — the
- * pure part: the address (`?view=&plan=&tab=`), the rows and cards in words, the plan's DetailModal in words (its tabs,
- * Overview, SKUs, Shipments, the footer's buttons and their held reasons), the confirms' words, the notices, the New
- * draft picker and the key hints. Framework-free: the tests import it in Node.
+ * Outbound › FBA (`/fulfillment/outbound/fba`, plan U9; the visual pass moved the address and the board to `fbaHome.ts` and
+ * `fbaBoardModel.ts`) — the pure part of the plan's window: its tabs, Overview, SKUs, Shipments, the footer's buttons and their
+ * held reasons in words, the confirms' words, the notices and the New draft picker. Framework-free: the tests import it
+ * in Node.
  *
  * Honest by construction: a fulfilment centre, a shipment id, a time or a box count is shown only when the server sent
  * it; "—" otherwise. The plan's steps and words are the shared ones (`@nexus/shared/fba-send`, `matrix/fba/plansDrawer`).
  */
-import { FBA_PLAN_VIEWS, FBA_SEND_COPY, type FbaPlanListView, type FbaPlanView, type FbaSendDraft, type FbaSendLine, type FbaSendSku, type FbaShipmentView } from '@nexus/shared/fba-send'
+import { FBA_SEND_COPY, type FbaPlanView, type FbaSendDraft, type FbaSendLine, type FbaSendSku, type FbaShipmentView } from '@nexus/shared/fba-send'
 import type { MediaChoice } from '@/design-system/lib/media-choice'
 import type { Tone } from '@/design-system/primitives'
 import { keepsKey } from '@/lib/command-key'
 
 import {
-  amazonWord, canPrintLabels, canShip, packedText, planName, planUpdatedAt, shipmentTransportText, statusText,
+  amazonWord, canPrintLabels, canShip, packedText, planName, shipmentTransportText, statusText,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { crossLinkHref } from '../_lib/outboundLinks'
 import { dayWords, whenWords, type WhenOptions } from '../_lib/whenWords'
+import { needsPermission } from '../_lib/heldWords'
 import { statusTone } from '../_ui/statusTone'
-import { comingLater, needsPermission } from '../_lib/heldWords'
-import { outboundHref, outboundRoute } from '../_lib/outboundRoutes'
+import { outboundHref } from '../_lib/outboundRoutes'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
@@ -33,77 +33,11 @@ export const PLAN_TABS = [
 ] as const
 export type PlanTab = (typeof PLAN_TABS)[number]['id']
 
-export interface FbaParams {
-  /** The tab the URL names; null = the page picks (`defaultView`). */
-  view: FbaPlanListView | null
-  /** The plan open in the DetailModal. */
-  plan: string | null
-  /** The DetailModal's tab. */
-  tab: PlanTab
-  /** The list's page (1-based). */
-  page: number
-}
-
-/** `?view=` → a tab; anything else → null (the page picks Drafts, or In progress when there is no draft). */
-export function viewOf(raw: string | null | undefined): FbaPlanListView | null {
-  return raw && (FBA_PLAN_VIEWS as readonly string[]).includes(raw) ? (raw as FbaPlanListView) : null
-}
-
-const tabOf = (raw: string | null): PlanTab => (PLAN_TABS.some((t) => t.id === raw) ? (raw as PlanTab) : 'overview')
-
-export function parseFbaParams(query: string): FbaParams {
-  const q = new URLSearchParams(query)
-  const page = Number(q.get('page'))
-  return {
-    view: viewOf(q.get('view')),
-    plan: q.get('plan')?.trim() || null,
-    tab: tabOf(q.get('tab')),
-    page: Number.isInteger(page) && page > 1 ? page : 1,
-  }
-}
-
-/**
- * The page's query after a change. Another tab closes the plan and goes back to page 1; opening a plan keeps the tab
- * and the page; closing it drops its tab. Other keys (`order`, …) stay.
- */
-export function withFbaParams(current: string, change: Partial<FbaParams>): string {
-  const next = new URLSearchParams(current)
-  const set = (key: string, value: string | null) => (value ? next.set(key, value) : next.delete(key))
-  if (change.view !== undefined) {
-    set('view', change.view)
-    next.delete('plan'); next.delete('tab'); next.delete('page')
-  }
-  if (change.page !== undefined) set('page', change.page > 1 ? String(change.page) : null)
-  if (change.plan !== undefined) {
-    set('plan', change.plan)
-    if (!change.plan) next.delete('tab')
-  }
-  if (change.tab !== undefined) set('tab', change.tab === 'overview' ? null : change.tab)
-  const q = next.toString()
-  return q ? `?${q}` : ''
-}
-
-/** The tab shown when the URL names none: Drafts while there is one, else In progress, else Drafts. */
-export function defaultView(counts: Readonly<Record<FbaPlanListView, number>> | null): FbaPlanListView {
-  if (!counts) return 'drafts'
-  if (counts.drafts > 0) return 'drafts'
-  return counts.active > 0 ? 'active' : 'drafts'
-}
-
 /* ── the page's words ─────────────────────────────────────────────────────────────────────────── */
-
-export const PAGE_SIZE = 50
 
 export const PAGE_COPY = {
   title: FBA_SEND_COPY.pageTitle,
   subtitle: 'Drafts and shipments to Amazon FBA, for every product.',
-  tabsLabel: 'FBA shipments',
-  automation: 'FBA automation',
-  fnsku: 'FNSKU labels',
-  newDraft: FBA_SEND_COPY.newDraft,
-  readFailed: 'FBA shipments could not be read',
-  columns: { name: 'Name', to: 'To', from: 'From', skus: 'SKUs', units: 'Units', boxes: 'Boxes', status: 'Status', updated: 'Updated', action: 'Action' },
-  open: 'Open',
   notHere: 'This shipment is not there any more.',
 } as const
 
@@ -114,25 +48,6 @@ export const R4 = {
   stock: { label: 'FBA stock', href: crossLinkHref('stockFba') },
   restock: { label: 'FBA restock', href: crossLinkHref('replenishFba') },
 } as const
-
-/** The tab's label (Drafts · In progress · Done). */
-export const tabLabel = (view: FbaPlanListView): string => FBA_SEND_COPY.views[view]
-
-export const EMPTY: Record<FbaPlanListView, { title: string; description: string }> = {
-  drafts: { title: 'No drafts', description: 'Send to FBA… in a product\'s Matrix adds SKUs to a draft. New draft starts one here.' },
-  active: { title: 'Nothing in progress', description: 'A draft you send to Amazon shows here until it is at Amazon.' },
-  done: { title: 'Nothing done yet', description: 'Shipments at Amazon and cancelled plans show here.' },
-}
-
-/** "1 shipment", "3 shipments". */
-export const countWords = (n: number): string => plural(n, 'shipment')
-
-/** Where "FBA automation" goes: its page while it is live (plan U12), else a held button that says why. */
-export function automationLink(): { href: string | null; held: string | null } {
-  return outboundRoute('fbaAutomation').live
-    ? { href: outboundHref('fbaAutomation'), held: null }
-    : { href: null, held: comingLater('rules that make FBA drafts by themselves are built next') }
-}
 
 /** "FNSKU labels": the labels page, with the plan's SKUs when it is opened from a plan. */
 export function fnskuHref(planId?: string | null): string {
@@ -146,83 +61,6 @@ export const NO_PERMISSION = needsPermission('Manage FBA inbound', 'change FBA s
 
 /** The status word: the shared one, except HELD — the writes switch is off, or Amazon asked to wait — says "Held". */
 export const statusWord = (status: FbaPlanView['status']): string => (status === 'HELD' ? 'Held' : statusText(status))
-
-/** One row (desktop) or card (phone), in words. */
-export interface ShipmentRow {
-  id: string
-  name: string
-  /** FBA15… of the first shipment; "Not sent yet" for a draft; "—" before Amazon names one. */
-  conf: string
-  to: string
-  fc: string
-  from: string
-  skus: number
-  units: number
-  boxes: string
-  status: string
-  tone: Tone
-  /** Every status pill has a dot, as boards O25 draw it (lead R4: Shipped = success pill with a dot). */
-  dot: boolean
-  updated: string
-  updatedAt: string
-  /** "2 SKUs · 7 units · 1 box" (the phone card's second line). */
-  sizeText: string
-  /** The FNSKU labels button on the row (Ready to ship). */
-  labels: boolean
-  /** HELD / FAILED: the plan's one sentence. */
-  why: string | null
-}
-
-const boxCount = (plan: Pick<FbaPlanView, 'shipments'>): number => plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
-const fcsOf = (plan: Pick<FbaPlanView, 'shipments'>): string => [...new Set(plan.shipments.map((s) => s.destinationFc).filter(Boolean))].join(', ')
-
-export function shipmentRow(plan: FbaPlanView, opts: WhenOptions = {}): ShipmentRow {
-  const updatedAt = planUpdatedAt(plan)
-  const boxes = boxCount(plan)
-  const first = plan.shipments[0]
-  return {
-    id: plan.id,
-    name: planName(plan),
-    conf: first?.shipmentConfirmationId || (plan.status === 'DRAFT' ? 'Not sent yet' : '—'),
-    to: plan.market ? `Amazon ${plan.market}` : '—',
-    fc: fcsOf(plan) || '—',
-    from: plan.from?.code || plan.from?.name || '—',
-    skus: plan.skus,
-    units: plan.units,
-    boxes: boxes > 0 ? boxes.toLocaleString('en-GB') : '—',
-    status: statusWord(plan.status),
-    tone: statusTone(statusWord(plan.status)),
-    dot: true,
-    updated: whenWords(updatedAt, opts),
-    updatedAt,
-    sizeText: [plural(plan.skus, 'SKU'), plural(plan.units, 'unit'), boxes > 0 ? plural(boxes, 'box', 'boxes') : null].filter(Boolean).join(' · '),
-    labels: plan.status === 'READY_TO_SHIP',
-    why: plan.status === 'HELD' || plan.status === 'FAILED' ? plan.message : null,
-  }
-}
-
-/** The phone card's first line under the name: "Amazon DE · LEJ1 · from IT-MAIN" (no FC yet: left out). */
-export const cardPlace = (row: Pick<ShipmentRow, 'to' | 'fc' | 'from'>): string =>
-  [row.to, row.fc !== '—' ? row.fc : null, `from ${row.from}`].filter(Boolean).join(' · ')
-
-/* ── the list's pages (the API pages by cursor) ───────────────────────────────────────────────── */
-
-/** The list's page count for a tab's count. */
-export const pageCountOf = (count: number | null | undefined): number => Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE))
-
-/**
- * The cursors to read before page `page` can be read: `cursors[k]` is the cursor of page k + 1 (`cursors[0]` = null,
- * the first page). Returns the page to read next to get closer (the last one known), or null when `page`'s own cursor
- * is known.
- */
-export function cursorWalk(cursors: ReadonlyArray<string | null | undefined>, page: number): { readPage: number; cursor: string | null } {
-  const want = Math.max(1, page)
-  for (let p = want; p >= 1; p--) {
-    const c = p === 1 ? null : cursors[p - 1]
-    if (p === 1 || typeof c === 'string') return { readPage: p, cursor: c ?? null }
-  }
-  return { readPage: 1, cursor: null }
-}
 
 /* ── the plan's DetailModal ───────────────────────────────────────────────────────────────────── */
 
@@ -245,8 +83,16 @@ export interface PlanHead {
 }
 
 export function planHead(plan: FbaPlanView): PlanHead {
-  const row = shipmentRow(plan)
-  return { title: row.name, subtitle: cardPlace(row), status: row.status, tone: row.tone, dot: row.dot }
+  const to = plan.market ? `Amazon ${plan.market}` : '—'
+  const fc = [...new Set(plan.shipments.map((s) => s.destinationFc).filter(Boolean))].join(', ')
+  const status = statusWord(plan.status)
+  return {
+    title: planName(plan),
+    subtitle: [to, fc || null, `from ${plan.from?.code || plan.from?.name || '—'}`].filter(Boolean).join(' · '),
+    status,
+    tone: statusTone(status),
+    dot: true,
+  }
 }
 
 /**
@@ -262,18 +108,20 @@ const timeOr = (iso: string | null | undefined, opts: WhenOptions, who?: string 
 
 /** The Overview's "Plan" card (board O25: three columns). */
 export function overviewItems(plan: FbaPlanView, opts: WhenOptions = {}): Array<{ label: string; value: string }> {
-  const row = shipmentRow(plan, opts)
+  const to = plan.market ? `Amazon ${plan.market}` : '—'
+  const fc = [...new Set(plan.shipments.map((s) => s.destinationFc).filter(Boolean))].join(', ')
+  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
   const confs = plan.shipments.map((s) => s.shipmentConfirmationId).filter(Boolean)
   return [
-    { label: 'To', value: row.fc !== '—' ? `${row.to} · ${row.fc}` : row.to },
-    { label: 'From', value: row.from },
+    { label: 'To', value: fc ? `${to} · ${fc}` : to },
+    { label: 'From', value: plan.from?.code || plan.from?.name || '—' },
     { label: 'Ready to ship', value: plan.readyToShipOn ? dayWords(`${plan.readyToShipOn}T12:00:00Z`, { timeZone: 'UTC' }) : '—' },
     { label: 'SKUs', value: String(plan.skus) },
     { label: 'Units', value: plan.units.toLocaleString('en-GB') },
-    { label: 'Boxes', value: row.boxes },
+    { label: 'Boxes', value: boxes > 0 ? boxes.toLocaleString('en-GB') : '—' },
     { label: 'Created', value: timeOr(plan.createdAt, opts, plan.createdBy) },
     { label: 'Confirmed with Amazon', value: timeOr(plan.confirmedAt, opts, plan.confirmedBy) },
-    { label: 'Shipment', value: confs.length ? confs.join(', ') : row.conf },
+    { label: 'Shipment', value: confs.length ? confs.join(', ') : plan.status === 'DRAFT' ? 'Not sent yet' : '—' },
   ]
 }
 
@@ -506,14 +354,3 @@ export function linesWithAdded(current: readonly FbaSendLine[], added: readonly 
 /** A plan's lines as the PATCH sends them back (cases and loose units as stored). */
 export const linesOfPlan = (plan: Pick<FbaPlanView, 'lines'>): FbaSendLine[] =>
   plan.lines.map((l) => ({ productId: l.productId, cases: l.cases ?? [], looseUnits: l.looseUnits }))
-
-/* ── the keys (ONE info icon by the pager lists them) ─────────────────────────────────────────── */
-
-export interface KeyHintLine { keyLabel: string; label: string; disabled?: boolean }
-export const KEY_HINTS: readonly KeyHintLine[] = [
-  { keyLabel: 'j', label: 'Next row' },
-  { keyLabel: 'k', label: 'Previous row' },
-  { keyLabel: 'Enter', label: 'Open the shipment' },
-  { keyLabel: '1–3', label: 'Tabs' },
-  { keyLabel: 'Esc', label: 'Close' },
-]

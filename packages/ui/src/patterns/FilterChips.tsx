@@ -191,7 +191,8 @@ function DimensionChip({ d, renderControl }: { d: FilterDimension; renderControl
         )
       case 'select':
       case 'listbox':
-        return <PickList options={d.options} value={d.value} anyLabel={d.placeholder ?? 'All'} onPick={(v) => { d.onChange(v); close() }} />
+        // Options that bring their own "any" row ('' = All, the inline bar's form) get no second one.
+        return <PickList options={d.options} value={d.value} anyLabel={d.options.some((o) => o.value === '') ? null : d.placeholder ?? 'All'} onPick={(v) => { d.onChange(v); close() }} />
       default:
         return (
           <div className="nds-fbar-pop-form">

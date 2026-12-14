@@ -68,6 +68,15 @@ export function tabCount(counts: TabCounts | null | undefined, tab: ShipTab): nu
 
 export type ShipSort = 'newest' | 'oldest'
 
+/** Visual pass (P1 §2, board V02): the statuses inside Label to buy the Stage chip picks (`stage=` on the read). */
+export type ShipStage = 'draft' | 'ready_to_pick' | 'picked' | 'packed'
+export const SHIP_STAGES: readonly { id: ShipStage; label: string }[] = [
+  { id: 'draft', label: 'Draft' },
+  { id: 'ready_to_pick', label: 'Ready to pick' },
+  { id: 'picked', label: 'Picked' },
+  { id: 'packed', label: 'Packed' },
+]
+
 export interface ShipParams {
   tab: ShipTab
   /** CarrierCode, '' = every carrier. */
@@ -76,6 +85,8 @@ export interface ShipParams {
   warehouse: string
   /** OrderChannel codes; none = every channel. */
   channel: string[]
+  /** Label to buy only: the statuses picked by the Stage chip; none = all four. */
+  stage: ShipStage[]
   /** Created from / to, ISO days ('' = open). */
   from: string
   to: string
@@ -83,10 +94,10 @@ export interface ShipParams {
   q: string
 }
 
-export const DEFAULT_PARAMS: ShipParams = { tab: 'label_to_buy', carrier: '', warehouse: '', channel: [], from: '', to: '', sort: 'newest', q: '' }
+export const DEFAULT_PARAMS: ShipParams = { tab: 'label_to_buy', carrier: '', warehouse: '', channel: [], stage: [], from: '', to: '', sort: 'newest', q: '' }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
-const KEYS = ['tab', 'carrier', 'warehouse', 'channel', 'from', 'to', 'sort', 'q'] as const
+const KEYS = ['tab', 'carrier', 'warehouse', 'channel', 'stage', 'from', 'to', 'sort', 'q'] as const
 
 export function parseShipParams(search: string): ShipParams {
   const p = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
@@ -97,6 +108,7 @@ export function parseShipParams(search: string): ShipParams {
     carrier: p.get('carrier')?.trim() ?? '',
     warehouse: p.get('warehouse')?.trim() ?? '',
     channel: (p.get('channel') ?? '').split(',').map((c) => c.trim()).filter(Boolean),
+    stage: tab === 'label_to_buy' ? SHIP_STAGES.map((st) => st.id).filter((id) => (p.get('stage') ?? '').split(',').includes(id)) : [],
     from: day('from'),
     to: day('to'),
     sort: p.get('sort') === 'oldest' ? 'oldest' : 'newest',
@@ -112,6 +124,7 @@ export function serializeShipParams(state: ShipParams, keep = ''): string {
   if (state.carrier) p.set('carrier', state.carrier)
   if (state.warehouse) p.set('warehouse', state.warehouse)
   if (state.channel.length) p.set('channel', state.channel.join(','))
+  if (state.tab === 'label_to_buy' && state.stage.length) p.set('stage', state.stage.join(','))
   if (state.from) p.set('from', state.from)
   if (state.to) p.set('to', state.to)
   if (state.sort === 'oldest') p.set('sort', 'oldest')
@@ -126,7 +139,7 @@ export function sameParams(a: ShipParams, b: ShipParams): boolean {
 
 /** How many filters are on (the search counts; the tab and the sort do not). */
 export function filtersOn(state: ShipParams): number {
-  return [state.carrier, state.warehouse, state.channel.length ? 'x' : '', state.from, state.to, state.q.trim()].filter(Boolean).length
+  return [state.carrier, state.warehouse, state.channel.length ? 'x' : '', state.tab === 'label_to_buy' && state.stage.length ? 'x' : '', state.from, state.to, state.q.trim()].filter(Boolean).length
 }
 
 /** Every filter off; the tab and the sort stay. */
@@ -144,6 +157,7 @@ export function shipApiQuery(state: ShipParams): string {
   if (state.carrier) p.set('carrierCode', state.carrier)
   if (state.warehouse) p.set('warehouseId', state.warehouse)
   if (state.channel.length) p.set('channel', state.channel.join(','))
+  if (state.tab === 'label_to_buy' && state.stage.length) p.set('stage', state.stage.join(','))
   if (state.from) p.set('dateFrom', state.from)
   if (state.to) p.set('dateTo', `${state.to}T23:59:59.999Z`)
   if (state.q.trim()) p.set('search', state.q.trim())

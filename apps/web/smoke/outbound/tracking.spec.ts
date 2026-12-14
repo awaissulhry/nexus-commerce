@@ -342,12 +342,14 @@ test.describe('Tracking to channels @outbound', () => {
     await expect(page.getByRole('tooltip')).toHaveText(/^Keys: \/ Search · j Next row · k Previous row · Enter Open the details · 1–4 Tabs$/)
   })
 
-  test('the date window: "Queued from" / "Shipped from" and "to" write the address; the count sits by the pages', async ({ page }) => {
+  test('the date chip (V02): "Queued" / "Shipped" opens From and To, writes the address; the count sits by the pages', async ({ page }) => {
     await open(page, '?tab=sent')
     // The count opens the sheet footer (round 2, L2: count · pages · `?`).
     await expect(page.locator('.nds-grid-sheetfoot .nds-grid-sheet-status-live')).toHaveText(/^\d+ (upload|uploads)$/)
-    const from = page.getByLabel('Queued from', { exact: true })
-    const to = page.getByLabel('to', { exact: true })
+    const chips = page.getByRole('group', { name: 'Filters' })
+    await chips.getByRole('button', { name: /^Queued/ }).click()
+    const from = page.getByLabel('From', { exact: true })
+    const to = page.getByLabel('To', { exact: true })
     await expect(from).toHaveAttribute('type', 'date')
     await from.fill('2026-12-01')
     await expect.poll(() => new URL(page.url()).searchParams.get('from')).toBe('2026-12-01')
@@ -355,11 +357,13 @@ test.describe('Tracking to channels @outbound', () => {
     await to.fill('2026-12-31')
     await expect.poll(() => new URL(page.url()).searchParams.get('to')).toBe('2026-12-31')
     await expect(from).toHaveAttribute('max', '2026-12-31')
-    await page.locator('.nds-fbar-clear').click()
+    await page.keyboard.press('Escape')
+    await expect(chips.getByRole('button', { name: /^Queued/ })).toHaveAttribute('aria-pressed', 'true')
+    await chips.getByRole('button', { name: 'Clear', exact: true }).click()
     await expect(page).not.toHaveURL(/from=|to=/)
 
     await tab(page, 'Missing').click()
-    await expect(page.getByLabel('Shipped from', { exact: true })).toBeVisible()
+    await expect(chips.getByRole('button', { name: /^Shipped/ })).toBeVisible()
     await expect(page.locator('.nds-grid-sheetfoot .nds-grid-sheet-status-live').or(page.getByText('Nothing missing')).first()).toBeVisible()
   })
 
