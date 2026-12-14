@@ -50,12 +50,12 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
   },
   {
     id: 'movements', label: 'Movements', path: `${R}/movements`, group: 'work', icon: History, frame: 'sheet',
-    permission: 'inventory.view', live: false,
+    permission: 'inventory.view', live: true,
     palette: { label: 'Go to Stock movements', keywords: 'movements ledger history as of movimenti storico' },
   },
   {
     id: 'reserved', label: 'Reserved', path: `${R}/reserved`, group: 'work', icon: Hand, frame: 'sheet',
-    permission: 'inventory.view', live: false, count: 'reserved', countTone: 'blue',
+    permission: 'inventory.view', live: true, count: 'reserved', countTone: 'blue',
     palette: { label: 'Go to Reserved stock', keywords: 'reserved reservations kept back prenotazioni riservato' },
   },
   {
@@ -132,7 +132,11 @@ export const STOCK_AREA: AreaDef<StockRouteId, StockRouteGroup, StockCountKey> =
  * The rows whose page is the rebuilt (v2) one and draws in the Stock frame. Each ST unit adds its row in the PR that
  * replaces the old page; until then the old page keeps its own header and `StockSubNav`. ST-18 removes this list.
  */
-export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>(['overview'])
+export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
+  'overview',
+  'movements',
+  'reserved',
+])
 
 const TABLE = areaTable(STOCK_AREA)
 
