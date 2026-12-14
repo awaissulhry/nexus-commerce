@@ -168,6 +168,8 @@ import { CalendarGridExample } from './calendar/CalendarGridExample'
 import { ReasonGridExample } from './floor/ReasonGridExample'
 import { IsrAreaMenuExample } from './isr/IsrAreaMenuExample'
 import { IsrLiveScanExample } from './isr/IsrLiveScanExample'
+import { BucketSplitExample } from './isr/BucketSplitExample'
+import { EquationStripExample } from './isr/EquationStripExample'
 import { PhotoCaptureExample } from './photo/PhotoCaptureExample'
 
 const ramps: Array<[string, Record<string, string>]> = [
@@ -1613,6 +1615,8 @@ export function TokenCatalog() {
       <Section title="Reason grid" desc="The floor's icon reason grid on the floor tier: big tiles with an icon or an example photo, a colour and a word; pick one (a radio group) or count (each tap adds one, − takes one off), nine a page with More reasons, held reasons with their reason, a reason that needs a photo (gap D20; packages/ui/src/floor/ReasonGrid)."><ReasonGridExample /></Section>
       <Section title="Area menu: sub-lines, link card, footer, phone bar" desc="An area menu row's smaller line under its label, a group that holds a link card into another area, outside links, a note under the last group, and the area's phone bottom bar whose More opens the area menu (ISR v2 S00, S00P, R00; patterns/WorkspaceSubheader, components/BottomBar onMore)."><IsrAreaMenuExample /></Section>
       <Section title="Live note and camera scan" desc="The list boards' 'Updated 10:42 · live' note with Refresh (live, checking, old, refresh failed, offline, reading) and the camera barcode reader with its blocked / not supported words and a typed fallback (ISR v2; packages/ui/src/patterns/LiveNote, floor/CameraScan)."><IsrLiveScanExample /></Section>
+      <Section title="Bucket split" desc="One received quantity split into Good / Hold / Failed / Scrap: ±1 and ±10 that stop at the room left, a status line that says what is left or over, one bucket as the rest (ISR v2; packages/ui/src/floor/BucketSplit)."><BucketSplitExample /></Section>
+      <Section title="Equation strip" desc="The why-this-number line: terms with operators and an emphasised result, one sentence for a screen reader, an unknown value as a dash (ISR v2; packages/ui/src/components/EquationStrip)."><EquationStripExample /></Section>
       <Section title="Photo capture" desc="A photo from the camera or a file with arrows and circles drawn on it: the outline guide and the faces hint, a blocked or missing camera said in words with Use a file, drag or tap to mark, a keyboard crosshair (arrows, Enter, Escape), Undo / Clear held with their reason, each mark numbered and listed in words; Use photo returns the photo, its marks and a marked copy — nothing is uploaded (gap D21; packages/ui/src/components/PhotoCapture)."><PhotoCaptureExample /></Section>
 
       <Section title="Radius">
