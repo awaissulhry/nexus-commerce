@@ -1,3 +1,10 @@
+## ISR v2 — Runway labels stay inside the chart — 2026-12-15
+
+- **`RunwayChart`**: at every measured width no words leave the plot (they move in from the left or right edge) and none
+  cover others: tags, the target words and the zone words share the one placing rule (`runwayTagLayout`, which until now
+  ran at a phone width only). Wider than a phone a word moves only when it would sit on another. A target or quarter day
+  that would touch another axis day is left out. The server draw is the same as before. Tested.
+
 ## ISR v2 D8 — a name for an area's frame — 2026-12-15
 
 - **`AreaFrame name`**: the value of the root's `data-area-frame`, so an app stylesheet can reach one area's pages (the

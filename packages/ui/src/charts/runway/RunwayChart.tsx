@@ -19,13 +19,15 @@
  * - 2026-12-14 (ISR v2, boards R04 / R16WindowPhone): at a phone width (plot ≤ 480 px, measured) the words on the plot
  *   keep 6 px apart: a tag that would touch another moves up or down by whole lines, one with no free line left is for a
  *   screen reader only (`runwayTagLayout`). Wider, and on the server, every tag keeps its place.
+ * - 2026-12-15: at every measured width no words leave the plot (they move in from the edge) and none cover others: wider
+ *   than a phone a tag, or a band's words, moves only when it would sit on another one.
  * Its own entry point (`charts/runway`). Words: `labels`; dates: `formatDay` or `startDate`.
  */
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
 import { mergeLabels } from '../../lib/labels'
 import { RUNWAY_LABELS, type RunwayLabels } from './RunwayLabels'
-import { RUNWAY_PHONE_MAX, RUNWAY_TAG_METRICS, bandAt, moveCursor, runwayTagLayout, runwayView, xPct, yPct, type RunwayBand, type RunwayTagBox } from './runwayModel'
+import { RUNWAY_PHONE_MAX, RUNWAY_TAG_METRICS, RUNWAY_WIDE_METRICS, runwayTagInside, runwayTicksOut, bandAt, moveCursor, runwayTagLayout, runwayView, xPct, yPct, type RunwayBand, type RunwayTagBox } from './runwayModel'
 import './runway.css'
 
 export interface RunwayChartProps {
@@ -145,7 +147,8 @@ export function RunwayChart({
     x: view.coverNow ?? H,
     y: view.coverNow != null ? 'calc(100% - 12px)' : `calc(${y(view.now[H])} - 10px)`,
     tx: view.coverNow != null ? (nowStart ? '4px' : '-100%') : '-100%',
-    // Right of its line, the words get the room up to the plot's end and wrap there, never cut (a phone).
+    // Right of its line, not measured yet: the words wrap in the room up to the plot's end. Measured, they stay on one
+    // line and move in from the edge.
     room: nowStart && view.coverNow != null ? `calc(100% - ${x(view.coverNow)} - 8px)` : undefined,
     spot: { x: at(view.coverNow ?? H), ...(view.coverNow != null ? { bottom: 12 } : { top: yPct(view.now[H], Y), lift: 10 }), align: nowStart ? 'start' : 'end', dx: nowStart ? 4 : 0 },
   })
@@ -172,30 +175,47 @@ export function RunwayChart({
     tags.push({ line: 'oos', text: t.outBefore(view.gapDays), x: view.coverNow, y: 'calc(100% - 30px)', tx: '2px', spot: { x: at(view.coverNow), bottom: 30, align: 'start', dx: 2 } })
   }
   const targetWords = t.target(target)
-  // A phone width: the tags in px (`bottom` px from the plot's bottom, or `top` % from its top less `lift` px), kept apart
-  // by whole lines; a tag with no room left is for a screen reader only.
-  const phone = !row && box != null && box.width > 0 && box.width <= RUNWAY_PHONE_MAX
+  // Measured: the tags in px (`bottom` px from the plot's bottom, or `top` % from its top less `lift` px), inside the
+  // plot and kept apart by whole lines (a phone 6 px, wider only never on each other); a tag with no room left is for a screen reader only.
+  const measured = !row && box != null && box.width > 0
+  const phone = measured && box.width <= RUNWAY_PHONE_MAX
   const placed = new Map<string, number | null>()
-  if (phone && box) {
+  const shifts = new Map<string, number>()
+  let ticksOut = new Set<number>()
+  if (measured) {
+    const metrics = phone ? RUNWAY_TAG_METRICS : RUNWAY_WIDE_METRICS
     const px = (pctX: number) => (pctX / 100) * box.width
     const boxes: RunwayTagBox[] = [
       { key: 'target', x: px(at(target)), y: 2 + RUNWAY_TAG_METRICS.line / 2, align: 'end', dx: -2, chars: targetWords.length, fixed: true },
+      // A phone says the bands in the legend under the plot. Their words are lighter, so narrower, than a tag's.
+      ...(phone ? [] : view.bands.flatMap((b, i): RunwayTagBox[] => (b.band.label && b.from < H
+        ? [{ key: `band-${i}`, x: px(at(b.from)), y: 2 + RUNWAY_TAG_METRICS.line / 2, align: 'start', dx: 2, chars: Math.max(3.5, b.band.label.length * 0.85) }] : []))),
       ...tags.map((tag): RunwayTagBox => {
         const yPx = tag.spot.bottom != null ? box.height - tag.spot.bottom : ((tag.spot.top ?? 0) / 100) * box.height - (tag.spot.lift ?? 0)
-        return { key: tag.line, x: px(tag.spot.x), y: yPx, align: tag.spot.align, dx: tag.spot.dx, chars: tag.text.length, room: tag.room ? box.width - px(tag.spot.x) - 8 : undefined }
+        return { key: tag.line, x: px(tag.spot.x), y: yPx, align: tag.spot.align, dx: tag.spot.dx, chars: tag.text.length }
       }),
     ]
-    for (const [key, value] of runwayTagLayout(boxes, box)) placed.set(key, value)
+    for (const [key, value] of runwayTagLayout(boxes, box, metrics)) placed.set(key, value)
+    for (const tag of boxes) shifts.set(tag.key, Math.round(runwayTagInside(tag, box.width, metrics).shift * 100) / 100)
+    ticksOut = runwayTicksOut(view.ticks.map((k) => ({ day: k.day, kind: k.kind, chars: (k.day === 0 ? t.today : t.day(k.day)).length })), H, box.width)
   }
   const dropped = new Set([...placed].filter(([, value]) => value === null).map(([key]) => key))
+  const shiftOf = (key: string): Record<string, string> => (shifts.get(key) ? { '--shift': `${shifts.get(key)}px` } : {})
   const styleOf = (tag: Tag): Record<string, string> => {
     const moved = placed.get(tag.line)
     return {
       '--x': x(tag.x),
       '--y': typeof moved === 'number' ? `${Math.round(moved * 100) / 100}px` : tag.y,
       ...(tag.tx ? { '--tx': tag.tx } : {}),
-      ...(tag.room ? { '--room': tag.room } : {}),
+      ...shiftOf(tag.line),
+      ...(tag.room && !measured ? { '--room': tag.room } : {}),
     }
+  }
+  /** A band's words moved down a line (their own place is the top edge). */
+  const bandY = (key: string): Record<string, string> => {
+    const y = placed.get(key)
+    const own = 2 + RUNWAY_TAG_METRICS.line / 2
+    return typeof y === 'number' && y !== own ? { '--by': `${Math.round((y - own) * 100) / 100}px` } : {}
   }
 
   return (
@@ -238,9 +258,9 @@ export function RunwayChart({
           {view.oos && <line className="nds-runway-oos" x1={view.oos.from} y1={Y.toFixed(2)} x2={view.oos.to} y2={Y.toFixed(2)} />}
         </svg>
         {view.bands.map((b, i) => b.band.label && b.from < H
-          ? <span key={i} className="nds-runway-bandlbl" style={vars({ '--x': x(b.from) })}>{b.band.label}</span>
+          ? <span key={i} className={`nds-runway-bandlbl${dropped.has(`band-${i}`) ? ' nds-vh' : ''}`} style={vars({ '--x': x(b.from), ...bandY(`band-${i}`), ...shiftOf(`band-${i}`) })}>{b.band.label}</span>
           : null)}
-        <span className="nds-runway-targetlbl" style={vars({ '--x': x(target) })}>{targetWords}</span>
+        <span className="nds-runway-targetlbl" style={vars({ '--x': x(target), ...shiftOf('target') })}>{targetWords}</span>
         {DOM_ORDER.flatMap((line) => tags.filter((tag) => tag.line === line)).map((tag) => (
           <span key={tag.line} className={`nds-runway-tag${dropped.has(tag.line) ? ' nds-vh' : ''}`} data-line={tag.line} style={vars(styleOf(tag))}>{tag.text}</span>
         ))}
@@ -250,7 +270,7 @@ export function RunwayChart({
       </div>
       {!row && (
         <div className="nds-runway-axis" aria-hidden>
-          {view.ticks.map((k) => (
+          {view.ticks.filter((k) => !ticksOut.has(k.day)).map((k) => (
             <span
               key={k.day}
               className={`nds-runway-tick${k.kind === 'start' ? ' is-start' : k.kind === 'end' ? ' is-end' : k.kind === 'minor' ? ' is-minor' : ''}${k.crowded ? ' is-crowded' : ''}`}
