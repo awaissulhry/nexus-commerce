@@ -97,6 +97,30 @@ test.describe('@stock sync books for real, per channel', () => {
       expect(await row.queued()).toEqual(['EBAY IT GALE-GLV-BLK-L = 4 (PENDING)'])
     })
 
+    // 6 free in IT-MAIN, which eBay IT sells from, and 1 in IT-RICCIONE, which it does not: a queued 7 (or 6 with buffer 1) counts both.
+    const VEST: Target = { family: 'MOSS-VEST-GRN', sku: 'MOSS-VEST-GRN-M', channel: 'EBAY', market: 'IT', lane: 'LISTING' }
+    const VEST_ROW = 'LISTING EBAY IT MOSS-VEST-GRN-M'
+
+    test('@stock eBay: follow queues only the units of the warehouse that eBay IT sells from', async ({ page }) => {
+      const pin = await ticked(page, VEST)
+      await pin.press('Pin…')
+      expect(await apply(page)).toMatchObject({ updated: 1 })
+      expect(await pin.queued()).toEqual(['EBAY IT MOSS-VEST-GRN-M = 6 (PENDING)'])
+      const follow = await ticked(page, VEST)
+      await follow.press('Set Follow')
+      expect(await apply(page)).toMatchObject({ updated: 1 })
+      expect(await follow.changed()).toEqual({ [VEST_ROW]: { mode: 'FOLLOW', intendedQty: 6, buffer: 0, endsAt: null } })
+      expect(await follow.queued(), 'the queued number is the one the page shows').toEqual(['EBAY IT MOSS-VEST-GRN-M = 6 (PENDING)'])
+    })
+
+    test('@stock eBay: buffer 1 counts from the units of the warehouse that eBay IT sells from', async ({ page }) => {
+      const row = await ticked(page, VEST)
+      await row.buffer(1)
+      expect(await apply(page)).toMatchObject({ updated: 1 })
+      expect(await row.changed()).toEqual({ [VEST_ROW]: { mode: 'FOLLOW', intendedQty: 5, buffer: 1, endsAt: null } })
+      expect(await row.queued(), 'the queued number is the one the page shows').toEqual(['EBAY IT MOSS-VEST-GRN-M = 5 (PENDING)'])
+    })
+
     test('@stock eBay: zero is refused while the out-of-stock option is not known to be on; nothing changes', async ({ page, fences }) => {
       fences.allowConsoleError(ASKED)
       const row = await ticked(page, GLOVE)

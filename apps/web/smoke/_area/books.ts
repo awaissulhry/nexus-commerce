@@ -100,6 +100,8 @@ export async function openRead(page: Page, url: string, read: RegExp) {
 
 /** A fresh read from the server, through the signed-in page (the page must be open): `server(page, '/api/stock/…')`. */
 export async function server(page: Page, path: string): Promise<Json> {
+  // The page's own reads tell where its API is: a window can be there before the first of them is back.
+  await page.waitForFunction(() => performance.getEntriesByType('resource').some((e) => /\/api\/(stock|fulfillment)\//.test(e.name)))
   const read = await page.evaluate(async (p) => {
     const app = performance.getEntriesByType('resource').map((e) => /^(.*?)\/api\/(stock|fulfillment)\//.exec(e.name)?.[1]).find(Boolean)
     if (!app) return { status: 0, body: 'the page sent no API read yet' }
