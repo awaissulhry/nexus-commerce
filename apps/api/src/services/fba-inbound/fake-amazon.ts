@@ -139,6 +139,9 @@ export interface FakeAmazonScript {
   v0PageSize?: number
   /** The partnered carrier is an LTL (pallet) carrier: shippingMode FREIGHT_LTL (default false: small parcel). */
   freight?: boolean
+  /** FB-18: asked with pallets, Amazon adds a partnered LTL quote (Kuehne-Nagel, 1 h void window) at this € (default
+   *  164); null = Amazon gives no pallet option. */
+  palletCost?: number | null
   /** Every file link answers 403, like an expired pre-signed link (FB-16). */
   expiredDocuments?: boolean
 }
@@ -481,7 +484,7 @@ export class FakeAmazon {
           if (!option.shipmentIds.includes(config.shipmentId)) return this.error(400, 'BadRequest', 'The requested shipmentId does not exist under the provided placement option.')
         }
         return this.operation(operation, () => {
-          for (const config of body.shipmentTransportationConfigurations) this.makeTransportOptions(plan.shipments.get(config.shipmentId)!)
+          for (const config of body.shipmentTransportationConfigurations) this.makeTransportOptions(plan.shipments.get(config.shipmentId)!, Array.isArray(config.pallets) && config.pallets.length > 0)
         })
       }
       case 'listTransportationOptions': {
@@ -631,7 +634,7 @@ export class FakeAmazon {
     for (const plan of this.plans.values()) for (const shipment of plan.shipments.values()) if (this.isPartnered(shipment)) this.carrierTrackingOf(shipment)
   }
 
-  private makeTransportOptions(shipment: FakeShipment): void {
+  private makeTransportOptions(shipment: FakeShipment, withPallets = false): void {
     const fx = inboundFixture()
     const own = { ...clone(fx.eu.transportationOptions.ownCarrier), shipmentId: shipment.shipmentId, transportationOptionId: this.next('to') }
     const options = [own]
@@ -643,6 +646,19 @@ export class FakeAmazon {
       partnered.quote.voidableUntil = this.iso(86_400_000)
       if (this.script.freight) partnered.shippingMode = 'FREIGHT_LTL'
       options.push(partnered)
+    }
+    // FB-18: asked with pallets, Amazon's partnered LTL carrier quotes too (its void window is 1 h).
+    const palletCost = this.script.palletCost === undefined ? 164 : this.script.palletCost
+    if (withPallets && palletCost !== null) {
+      const ltl = clone(fx.eu.transportationOptions.partnered)
+      ltl.shipmentId = shipment.shipmentId
+      ltl.transportationOptionId = this.next('to')
+      ltl.carrier = { name: 'Kuehne-Nagel', alphaCode: 'KNAG' }
+      ltl.shippingMode = 'FREIGHT_LTL'
+      ltl.quote.cost = { code: 'EUR', amount: palletCost }
+      ltl.quote.expiration = this.iso(86_400_000)
+      ltl.quote.voidableUntil = this.iso(3_600_000)
+      options.push(ltl)
     }
     shipment.transportOptions = options
   }

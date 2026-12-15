@@ -134,12 +134,12 @@ export const COMMANDS: Command[] = [
   { id: 'goto-stock-reservations', label: 'Go to Stock Reserved (active holds)', icon: Boxes, href: '/fulfillment/stock/reserved', group: 'Navigation', keywords: 'reservations prenotazioni hold cart pending order' },
   { id: 'goto-stockouts', label: 'Go to Stock Insights (stockouts, slow movers, write-offs)', icon: AlertTriangle, href: '/fulfillment/stock/insights?view=stockouts', group: 'Navigation', keywords: 'stockout esauriti out of stock loss revenue margin' },
   { id: 'goto-stock-analytics', label: 'Go to Stock Valuation (value, turnover, year-end)', icon: Activity, href: '/fulfillment/stock/valuation', group: 'Navigation', keywords: 'turnover rotazione doh abc rimanenze fiscal year-end valutazione' },
-  // CS.3 — channel→us inbound drift triage queue.
-  { id: 'goto-channel-drift', label: 'Go to Channel Stock Drift (inbound triage queue)', icon: Cable, href: '/fulfillment/stock/channel-drift', group: 'Navigation', keywords: 'channel drift shopify ebay amazon inbound reconcile pending review apply ignore drift canale shopify ebay riallineamento stock divergenza' },
+  // CS.3 — channel→us inbound drift triage queue (Stock sync › Drift tab).
+  { id: 'goto-channel-drift', label: 'Go to Channel Stock Drift (inbound triage queue)', icon: Cable, href: '/fulfillment/stock/sync-control?tab=drift', group: 'Navigation', keywords: 'channel drift shopify ebay amazon inbound reconcile pending review apply ignore drift canale shopify ebay riallineamento stock divergenza' },
   // LP.1 — lots dashboard (FEFO + expiry filters).
   { id: 'goto-stock-lots', label: 'Go to Lots (FEFO, expiry, supplier ref)', icon: Cable, href: '/fulfillment/stock/lots', group: 'Navigation', keywords: 'lots lot batch fefo expiry scadenza supplier ref recall traceability' },
   // Stock subpages — wayfinding for surfaces that operators reach
-  // through StockSubNav today; Cmd+K coverage for anywhere-to-here.
+  // through the Stock area menu; Cmd+K coverage for anywhere-to-here.
   { id: 'goto-stock-import', label: 'Go to Stock Import (CSV upload)', icon: Upload, href: '/fulfillment/stock/import', group: 'Navigation', keywords: 'import csv upload stock inventory carico file import csv' },
   { id: 'goto-shopify-locations', label: 'Go to Shopify Locations (multi-warehouse mapping)', icon: Boxes, href: '/fulfillment/stock/locations?view=shopify', group: 'Navigation', keywords: 'shopify location warehouse multi mapping discover sync sedi mappatura' },
   { id: 'goto-fba-pan-eu', label: 'Go to FBA Pan-EU (cross-marketplace distribution)', icon: Globe, href: '/fulfillment/stock/amazon-fba', group: 'Navigation', keywords: 'fba pan-eu pan eu distribution rebalance amazon IT DE FR ES NL trasferimento amazon paneu' },

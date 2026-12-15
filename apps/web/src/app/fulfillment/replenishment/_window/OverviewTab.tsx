@@ -2,6 +2,7 @@
 
 /**
  * ISR v2 RE-3 — Overview (board R04; phone R16Window): the decision (one NextStepHero, tone by severity), the event line,
+ * the M card "Supply status" (FBA v3 X10, `SupplyStatusCard`),
  * why this quantity (the DS Waterfall: the server's own steps, parts sum to the suggestion) + Show the maths, the runway
  * (stock now vs with this PO; the PO lands on day = lead time), stock by place (Amazon read only) and what is on the way.
  * A phone draws the runway first, then the why (R16Window).
@@ -14,6 +15,7 @@ import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { RunwayChart, runwayView } from '@/design-system/charts/runway'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Button } from '@/design-system/primitives'
+import type { SupplyStatus } from '@nexus/shared/supply-status'
 import {
   atRiskWords, eventLine, foreignWords, heroOf, onTheWayRows, runwayBands, runwayDayWords, shortDay, suggestedOf, stockRows, unitEuros, whyInputOf, whySteps,
   type DraftOutcome, type WindowRow,
@@ -31,6 +33,10 @@ export interface OverviewTabProps {
   moq: number | null
   /** A draft just made: the hero says so. */
   outcome: Extract<DraftOutcome, { kind: 'made' }> | null
+  /** X10: the M card "Supply status", under the event line. */
+  supply?: ReactNode
+  /** X10: the SKU's supply status, so the hero never says "covered" over an Out. */
+  supplyStatus?: SupplyStatus | null
 }
 
 const DAY = 86_400_000
@@ -40,7 +46,7 @@ const n = (v: unknown): number | null => {
   return typeof x === 'number' && Number.isFinite(x) ? x : null
 }
 
-export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome }: OverviewTabProps) {
+export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome, supply, supplyStatus }: OverviewTabProps) {
   const whyRef = useRef<HTMLHeadingElement>(null)
   const now = Date.now()
   const rec = detail?.recommendation ?? null
@@ -49,7 +55,7 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome }
   const hero = outcome
     ? <NextStepHero tone="success" icon="ok" title={outcome.title} description={outcome.desc} />
     : (() => {
-      const h = heroOf(row, { now, storedAt: rec?.generatedAt ?? null })
+      const h = heroOf(row, { now, storedAt: rec?.generatedAt ?? null, supply: supplyStatus })
       const why = row.needsReorder && suggested > 0
         ? <Button onClick={() => { whyRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); whyRef.current?.focus() }} touch={narrow}>Why {suggested}?</Button>
         : undefined
@@ -91,7 +97,7 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome }
         send={send}
         targetDays={lead}
         startDate={new Date(now)}
-        bands={runwayBands(horizon, narrow ? 330 : 520)}
+        bands={runwayBands(horizon, narrow ? 330 : 520, lead)}
         emptyText="No sales in the window: no runway to draw."
         labels={{
           now: (cover, left) => (cover != null ? `Now · out from day ${cover}` : `Now · ${left} left`),
@@ -154,12 +160,13 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome }
 
   const eventNode: ReactNode = event ? <p className={styles.flag}><CalendarDays size={14} aria-hidden />{event}</p> : null
   if (narrow) {
-    return <div className={styles.stack}>{hero}{eventNode}{runway}{why}{stock}{onTheWay}</div>
+    return <div className={styles.stack}>{hero}{eventNode}{supply}{runway}{why}{stock}{onTheWay}</div>
   }
   return (
     <div className={styles.stack}>
       {hero}
       {eventNode}
+      {supply}
       <div className={styles.split}>
         <div className={styles.col}>{why}</div>
         <div className={styles.col}>{runway}{stock}{onTheWay}</div>

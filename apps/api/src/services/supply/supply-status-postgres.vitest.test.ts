@@ -124,6 +124,9 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     // need = ceil(2 × (9 + 7 + 35)) − 3 = 99; the warehouse has 200 free.
     expect(s.pipeline.fba).toEqual({ inPlans: 0, inDrafts: 0, inTransit: 0, sendQty: 99, capReason: null })
     expect(s.next).toMatchObject({ words: 'Send 99 to Amazon', page: 'outbound', href: '/fulfillment/outbound/fba?sku=SUP-FBA' })
+    // FB-3e: the lane names the pool it judges, also when no other pool holds stock.
+    expect(s.where.fba?.pool).toEqual({ code: 'AMAZON-EU-FBA', market: 'IT' })
+    expect(s.where.fba?.otherPools).toEqual([])
   }, 60_000)
 
   it('the list: filters, sort by level, counts per level for the ladder bar and per acting page', async () => {
@@ -217,6 +220,33 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     const both = await inBusiness(() => status.listSupplyStatuses({ idsOnly: '1', parentIds: parent, level: 'CRITICAL' }))
     expect(both.ids).toEqual([ids.famM])
     expect(both.families?.[0]?.worst?.sku).toBe('SUP-FAM-L')
+  }, 60_000)
+
+  it('FB-3e: the other Amazon pools are facts beside the judged pool; the level, rule and next step stay', async () => {
+    const before = (await inBusiness(() => status.getSupplyStatus(ids.fba!))).status
+    const pool = async (code: string, market: string, active = true) => {
+      const id = randomUUID()
+      await q(`INSERT INTO "StockLocation" (id, "workspaceId", type, code, name, "servesMarketplaces", "isActive", "updatedAt") VALUES ($1,$2,'AMAZON_FBA',$3,$3,ARRAY[$4],$5,now())`, [id, WS, code, market, active])
+      return id
+    }
+    await level(ids.fba!, await pool('AMAZON-DE-FBA', 'DE'), 40)
+    await level(ids.fba!, await pool('AMAZON-FR-FBA', 'FR'), 12)
+    await level(ids.fba!, await pool('AMAZON-ES-FBA', 'ES'), 0) // nothing there: left out
+    await level(ids.fba!, await pool('AMAZON-PL-FBA', 'PL', false), 9) // inactive pool: left out
+
+    const after = (await inBusiness(() => status.getSupplyStatus(ids.fba!))).status
+    expect(after.where.fba?.pool).toEqual({ code: 'AMAZON-EU-FBA', market: 'IT' })
+    expect(after.where.fba?.otherPools).toEqual([
+      { code: 'AMAZON-DE-FBA', market: 'DE', units: 40 },
+      { code: 'AMAZON-FR-FBA', market: 'FR', units: 12 },
+    ])
+    expect(after.where.fba).toMatchObject({ level: before.where.fba!.level, units: 3, rule: before.where.fba!.rule })
+    expect({ level: after.level, rule: after.rule, next: after.next }).toEqual({ level: before.level, rule: before.rule, next: before.next })
+
+    // The list read carries the same facts (one batched read for every row).
+    const listed = await inBusiness(() => status.listSupplyStatuses({ ids: ids.fba! }))
+    expect(listed.rows[0]?.where.fba?.otherPools?.map((p) => p.units)).toEqual([40, 12])
+    expect(listed.warnings).toEqual([])
   }, 60_000)
 
   it('one SKU: unknown → 404 NOT_FOUND; another business\'s product is unknown here', async () => {

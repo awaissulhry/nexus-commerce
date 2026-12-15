@@ -6,9 +6,9 @@
  * A row is `live` only when its page exists and works (honest UI: no row leads to an empty page). The unit that builds a
  * page flips ONLY its own `live: true`, in its last commit. `stockRoutes.vitest.test.ts` pins "live ⇔ page.tsx on disk".
  *
- * During the build the old Stock pages still draw their own header and sub-nav (`StockSubNav`). The Stock frame wraps
- * only the pages already rebuilt: `STOCK_FRAMED` names them, and `stock/layout.tsx` leaves every other address as it is
- * (no double header). ST-18 removes the old pages and this list with them.
+ * The Stock frame wraps the rebuilt pages: `STOCK_FRAMED` names them, and `stock/layout.tsx` leaves every other address
+ * as it is (no double header). Since ST-19 no old page is left in Stock (the old sync, control tower, drift and import
+ * pages and their sub-nav are gone; their addresses redirect to the new tabs), so every row is in the list.
  *
  * Crumbs follow the boards: "Fulfillment › Stock" on the Overview, "› <row>" on the others; no group shows as a crumb.
  *
@@ -129,8 +129,8 @@ export const STOCK_AREA: AreaDef<StockRouteId, StockRouteGroup, StockCountKey> =
 }
 
 /**
- * The rows whose page is the rebuilt (v2) one and draws in the Stock frame. Each ST unit adds its row in the PR that
- * replaces the old page; until then the old page keeps its own header and `StockSubNav`. ST-18 removes this list.
+ * The rows whose page is the rebuilt (v2) one and draws in the Stock frame. Each ST unit added its row in the PR that
+ * replaced the old page; since ST-19 every row is rebuilt and no old Stock page is left.
  */
 export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'overview',

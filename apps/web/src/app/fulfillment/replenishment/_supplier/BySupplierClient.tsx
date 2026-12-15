@@ -40,6 +40,7 @@ import { usePoEvents } from '@/lib/sync/use-po-events'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -190,7 +191,8 @@ function BySupplierPage() {
   const hrefFor = useCallback((sku: string, tab?: string) => areaWindowHref(SKU_WINDOW, `${PAGE}?${queryRef.current}`, sku, undefined, tab ?? null), [])
   const supplierHref = useCallback((key: string) => {
     const qs = withWindowKeys(bySupplierQuery({ ...stateRef.current, supplier: stateRef.current.supplier === key ? null : key }), queryRef.current)
-    return qs ? `${PAGE}?${qs}` : PAGE
+    // Drawn as a plain <a> (grid and phone card), so it carries the business itself: a new tab must not lose it.
+    return workspaceHref(browserWorkspaceId(), qs ? `${PAGE}?${qs}` : PAGE)
   }, [])
   const toggle = useCallback((key: string) => setState(q => ({ ...q, supplier: q.supplier === key ? null : key })), [setState])
   const setQty = useCallback((productId: string, n: number) => setQtyMap(m => ({ ...m, [productId]: Math.max(0, Math.round(n)) })), [])

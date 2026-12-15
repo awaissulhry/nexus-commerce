@@ -187,22 +187,22 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
   // ── The list ──
   const columns: Column<AutoRule>[] = [
     {
-      key: 'rule', label: 'Rule', render: r => (
+      key: 'rule', label: 'Rule', width: 380, render: r => (
         <span className={s.cellStack}>
           <Button size="sm" variant="link" className={s.nameLink} onClick={() => { setFormError(null); setEditing(r) }}>{r.name}</Button>
-          {r.description && <span className={s.cellSub}>{r.description.length > 80 ? `${r.description.slice(0, 80)}…` : r.description}</span>}
+          {r.description && <span className={`${s.cellSub} ${s.wrap}`}>{r.description.length > 80 ? `${r.description.slice(0, 80)}…` : r.description}</span>}
         </span>
       ),
     },
     {
       // A set width and wrapping text: the sentence is the one long cell, so the Action column stays inside the card.
-      key: 'when', label: 'When → does', width: 360, render: r => {
+      key: 'when', label: 'When → does', width: 310, render: r => {
         const w = whenDoes(r)
         return <span className={s.wrap}>{w.when} → <strong>{w.does}</strong></span>
       },
     },
     {
-      key: 'mode', label: 'On · mode', render: r => {
+      key: 'mode', label: 'On · mode', width: 140, render: r => {
         const m = modeOf(r)
         return (
           <span className={s.row}>
@@ -213,19 +213,19 @@ export function AutomationTab({ ctx, read, list }: AutomationTabProps) {
       },
     },
     {
-      key: 'caps', label: 'Per day', render: r => {
+      key: 'caps', label: 'Per day', width: 110, render: r => {
         const c = capsWords(r)
         return <span className={s.cellStack}><span className={s.num}>{c.runs}</span><span className={s.cellSub}>{c.value}</span></span>
       },
     },
     {
-      key: 'last', label: 'Last run', render: r => {
+      key: 'last', label: 'Last run', width: 150, render: r => {
         const l = lastRunWords(r)
         return <span className={s.cellStack}><span>{l.when}</span>{l.sub && <span className={s.cellSub}>{l.sub}</span>}</span>
       },
     },
     {
-      key: 'action', label: 'Action', render: r => (
+      key: 'action', label: 'Action', width: 190, render: r => (
         <span className={s.actions}>
           <Button size="sm" touch={ctx.narrow} onClick={() => setPicked(r.id)}><Play size={13} aria-hidden /> Test</Button>
           <Button size="sm" variant="quiet" className="icon" touch={ctx.narrow} aria-label={`Runs of ${r.name}`} title="Runs" onClick={() => setPicked(r.id)}><History size={14} aria-hidden /></Button>

@@ -156,15 +156,8 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: Su
     },
 
     // ── Fulfillment ──────────────────────────────────────────────
-    {
-      label: 'Stock',
-      href: '/fulfillment/stock',
-      Icon: Warehouse,
-      children: [
-        { label: 'Control Tower', href: '/fulfillment/stock/control-tower' },
-        { label: 'Channel Drift', href: '/fulfillment/stock/channel-drift' },
-      ],
-    },
+    // Stock's pages (incl. Sync control › Push health / Drift) live in the Stock area menu (ISR v2).
+    { label: 'Stock', href: '/fulfillment/stock', Icon: Warehouse },
     // FBA v3 X14 page badges (ISR v2 FW-4): the SKUs whose next step is on this page (Out / Critical / Low), red when
     // an Out SKU is inside. Outbound keeps its Ship queue count (Outbound v2); its supply count is not drawn there.
     { label: 'Inbound', href: '/fulfillment/inbound', Icon: PackageCheck, ...railBadge(supply, 'inbound') },
