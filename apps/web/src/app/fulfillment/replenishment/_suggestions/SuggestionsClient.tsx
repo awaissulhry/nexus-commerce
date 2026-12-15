@@ -25,7 +25,7 @@ import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { Banner, DetailPopover, Disclosure, EmptyState, MetricStrip, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, NexusGrid, SelectionLabel,
-  csvFileName, downloadCsv, gridSelection, useGridShortcuts, useGridState,
+  csvFileName, downloadCsv, useGridShortcuts, useGridState,
   type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
@@ -46,8 +46,11 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
+import { childRowSelection, useChildRows } from '../../_ui/table/useChildRows'
 import { SKU_WINDOW } from '../_lib/replParams'
 import { REPL_ROOT } from '../_lib/replRoutes'
+import { useScopedHref } from '../_lib/useScopedHref'
+import { useTreeTicks } from '../_lib/useTreeTicks'
 import { ReplFrame } from '../_shell/ReplShell'
 import { BasisChip } from './BasisChip'
 import { BulkDraftModal } from './BulkDraftModal'
@@ -59,7 +62,7 @@ import { SuggestionCards } from './SuggestionCards'
 import {
   MORE, PRESETS, SORT_CHOICES, apiQuery, buildPage, channelMarketOptions, channelMarketValue, clearFilters,
   eventBanner, filterRows, filterRowsExceptLevel, focusTarget, groupSorted, sortRows, fromChannelMarket, hasFilters, presetCounts,
-  readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickWithFamilies, tiles,
+  readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickNode, tiles,
   viewStateOf, viewUnderAddress, whyNotHere,
   type DisplayRow, type Family, type KpisAnswer, type MoreKey, type Preset, type StockoutSummary, type SuggestionRow,
   type SuggestionsAnswer, type SuggestionsState, type UpcomingEvent, type ViewState,
@@ -85,8 +88,10 @@ const PRESET_WORDS: Record<Preset, string> = { 'order-now': 'Order now', 'out-of
 const MORE_WORDS: Record<MoreKey, string> = {
   buy: 'Bought from a supplier', make: 'Made in-house', forecast: 'From the forecast', trailing: 'From past sales (no forecast)', all: 'Also SKUs that need nothing',
 }
-const ROW_ID: NonNullable<NexusGridProps<DisplayRow>['getRowId']> = p => p.data.id
-const SELECTION = gridSelection<DisplayRow>({ selectAll: 'currentPage' }) as NexusGridProps<DisplayRow>['rowSelection']
+const rowIdOf = (d: DisplayRow) => d.id
+const isFamily = (d: DisplayRow) => d.kind === 'family'
+const sizesOf = (d: DisplayRow) => (d.kind === 'family' ? d.sizes : null)
+const SELECTION = childRowSelection<DisplayRow>({ selectAll: 'currentPage' }) as NexusGridProps<DisplayRow>['rowSelection']
 
 /** The window's keys stay in the address while the page's own state changes. */
 function withWindowKeys(next: string, current: string): string {
@@ -146,7 +151,6 @@ function SuggestionsPage() {
   const eventList = useMemo(() => events.data?.events ?? [], [events.data])
   const filtered = useMemo(() => filterRows(all, state, eventList), [all, state, eventList])
   const beforeLevel = useMemo(() => filterRowsExceptLevel(all, state, eventList), [all, state, eventList])
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const sorts = sortsOf(state)
   // The ?sku= window steps through the whole filtered list in the order shown ("Suggestions · 2 of 41", ▲▼).
   const skuList = useMemo(
@@ -154,7 +158,21 @@ function SuggestionsPage() {
     [filtered, sorts.join('|')], // eslint-disable-line react-hooks/exhaustive-deps
   )
   usePublishSkuList(skuList)
-  const view = useMemo(() => buildPage(filtered, sorts, state.page, state.pageSize, all, collapsed), [filtered, sorts.join('|'), state.page, state.pageSize, all, collapsed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const view = useMemo(() => buildPage(filtered, sorts, state.page, state.pageSize, all), [filtered, sorts.join('|'), state.page, state.pageSize, all]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Families start open; the page keeps the ones a person closed.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
+  const openFamilies = useMemo(() => new Set(view.rows.filter(d => isFamily(d) && !closed.has(d.id)).map(rowIdOf)), [view.rows, closed])
+  const tree = useChildRows<DisplayRow>({
+    rows: view.rows,
+    rowId: rowIdOf,
+    hasChildren: isFamily,
+    childrenOf: sizesOf,
+    open: openFamilies,
+    onToggle: useCallback((d: DisplayRow, nextOpen: boolean) => setClosed(c => { const n = new Set(c); if (nextOpen) n.delete(d.id); else n.add(d.id); return n }), []),
+    linesWords: d => (d.kind === 'family' ? `${d.sizes.length} ${d.sizes.length === 1 ? 'size' : 'sizes'}` : ''),
+    nameOf: d => (d.kind === 'family' ? d.family.name : d.row.name),
+  })
+  const shown = tree.data
   const filters = hasFilters(state)
   const read = readState({ answer, failed: !!list.error, shown: view.rows.length, filtered: filters })
   const refresh = useCallback(() => { list.refetch(); kpis.refetch() }, [list, kpis])
@@ -162,10 +180,11 @@ function SuggestionsPage() {
   // ── Window, ticks, writes ──
   const hrefFor = useCallback((sku: string, tab?: string) => areaWindowHref(SKU_WINDOW, `${REPL_ROOT}?${queryRef.current}`, sku, undefined, tab ?? null), [])
   const open = useCallback((sku: string, tab?: string) => router.replace(hrefFor(sku, tab), { scroll: false }), [router, hrefFor])
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const selected = useMemo(() => all.filter(r => selectedIds.includes(r.productId)), [all, selectedIds])
+  // The ticks are SKUs; a family's box stands for its sizes on the list.
+  const ticks = useTreeTicks<DisplayRow>(useMemo(() => shown.map(tickNode), [shown]))
+  const selected = useMemo(() => all.filter(r => ticks.ticked.has(r.productId)), [all, ticks.ticked])
   const apiRef = useRef<GridApi<DisplayRow> | null>(null)
-  const clearTicks = useCallback(() => { setSelectedIds([]); apiRef.current?.deselectAll() }, [])
+  const clearTicks = ticks.clear
   const listKey = `${query.replace(/(^|&)(sku|tab)=[^&]*/g, '')}`
   useEffect(() => { clearTicks() }, [listKey, narrow, clearTicks])
 
@@ -227,17 +246,17 @@ function SuggestionsPage() {
     }
   }, [toast, list, clearTicks])
 
-  const toggleFamily = useCallback((id: string) => setCollapsed(c => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n }), [])
   const draftFamily = useCallback((f: Family) => setBulkRows(all.filter(r => f.childIds.includes(r.productId) && r.needsReorder)), [all])
   const salesMap = useMemo(() => {
     if (state.salesDays === 30 || !sales.data?.items) return null
     return Object.fromEntries(Object.entries(sales.data.items).map(([k, v]) => [k, v.units]))
   }, [state.salesDays, sales.data])
 
+  const scoped = useScopedHref()
   const verbs: RowVerbs = useMemo(() => ({
-    draft: r => void draftOne(r), draftFamily, dismiss: r => setDismissRows([r]), toggleFamily, windowHref: hrefFor, open, busy, heldReason,
+    draft: r => void draftOne(r), draftFamily, dismiss: r => setDismissRows([r]), tree: tree.control, windowHref: hrefFor, scoped, open, busy, heldReason,
     salesDays: state.salesDays, sales: salesMap,
-  }), [draftOne, draftFamily, toggleFamily, hrefFor, open, busy, heldReason, state.salesDays, salesMap])
+  }), [draftOne, draftFamily, tree.control, hrefFor, scoped, open, busy, heldReason, state.salesDays, salesMap])
   const verbsRef = useRef<RowVerbs>(verbs)
   verbsRef.current = verbs
   const columnDefs = useMemo(() => suggestionColumns(verbsRef), [])
@@ -263,11 +282,13 @@ function SuggestionsPage() {
   const [visible, setVisible] = useState<string[]>(DEFAULT_VISIBLE)
   const [density, setDensity] = useState<GridDensityName>('compact')
   const readVisible = (api: GridApi<DisplayRow>) => setVisible((api.getAllGridColumns() ?? []).filter(c => c.isVisible()).map(c => c.getColId()))
+  const bindTicks = ticks.bind
   const onGridReady = useCallback((e: GridReadyEvent<DisplayRow>) => {
     apiRef.current = e.api
     bindState.current(e.api)
     readVisible(e.api)
-  }, [])
+    bindTicks(e.api)
+  }, [bindTicks])
   const onColumns = useCallback((next: string[]) => {
     setVisible(next)
     const api = apiRef.current
@@ -276,20 +297,13 @@ function SuggestionsPage() {
     api.applyColumnState({ state: [...next, ...ids.filter(id => !next.includes(id))].map(colId => ({ colId, hide: !next.includes(colId) })), applyOrder: true })
   }, [])
 
-  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<DisplayRow>['onSelectionChanged']>>(e => {
-    setSelectedIds(tickWithFamilies(e.api.getSelectedRows().map(r => r.id), view.rows))
-  }, [view.rows])
-  const onRowSelected = useCallback<NonNullable<NexusGridProps<DisplayRow>['onRowSelected']>>(e => {
-    if (e.data?.kind !== 'family' || e.source === 'api') return
-    const on = !!e.node.isSelected()
-    for (const id of e.data.family.childIds) e.api.getRowNode(id)?.setSelected(on, false, 'api')
-  }, [])
+  const toggleRow = tree.toggle
   const onRowClicked = useCallback<NonNullable<NexusGridProps<DisplayRow>['onRowClicked']>>(e => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, input, [role="dialog"], .ag-selection-checkbox')) return
     if (e.data?.kind === 'sku') open(e.data.row.sku)
-    else if (e.data?.kind === 'family') toggleFamily(e.data.id)
-  }, [open, toggleFamily])
+    else if (e.data?.kind === 'family') toggleRow(e.data)
+  }, [open, toggleRow])
 
   // ── Search (typed words reach the address after a pause) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
@@ -303,7 +317,7 @@ function SuggestionsPage() {
 
   // ── Keys (one "?" in the footer lists them) ──
   const hostRef = useRef<HTMLDivElement | null>(null)
-  const focused = useCallback((): DisplayRow | null => focusTarget(view.rows, apiRef.current?.getFocusedCell()?.rowIndex ?? null), [view.rows])
+  const focused = useCallback((): DisplayRow | null => focusTarget(shown, apiRef.current?.getFocusedCell()?.rowIndex ?? null), [shown])
   const moveFocus = useCallback((by: number) => {
     const api = apiRef.current
     if (!api) return
@@ -324,8 +338,8 @@ function SuggestionsPage() {
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
-    { key: 'x', label: 'Tick the row', run: () => { const d = focused(); const node = d ? apiRef.current?.getRowNode(d.id) : null; node?.setSelected(!node.isSelected()) } },
-    { key: 'Enter', label: 'Open the SKU', run: () => { const d = focused(); if (d?.kind === 'sku') open(d.row.sku); else if (d) toggleFamily(d.id) } },
+    { key: 'x', label: 'Tick the row', run: () => { const d = focused(); if (d) ticks.toggle(d.id) } },
+    { key: 'Enter', label: 'Open the SKU', run: () => { const d = focused(); if (d?.kind === 'sku') open(d.row.sku); else if (d) toggleRow(d) } },
     { key: 'p', label: 'Draft PO for the row', run: () => { const d = focused(); if (d?.kind === 'sku') void draftOne(d.row); else if (d) draftFamily(d.family) }, disabled: heldReason ?? false },
     { key: 'd', label: 'Dismiss…', run: () => { const d = focused(); if (d?.kind === 'sku' && d.row.recommendationId) setDismissRows([d.row]) }, disabled: heldReason ?? false },
     ...SUPPLY_LEVELS.map((l, i) => ({ key: String(i + 1), label: `${LEVEL_WORDS[l]} only`, run: () => toggleLevel(l) })),
@@ -492,15 +506,17 @@ function SuggestionsPage() {
             ))}
           </div>
           <SuggestionCards
-            rows={read === 'failed' ? [] : answer ? view.rows : null}
+            rows={read === 'failed' ? [] : answer ? tree.list : null}
+            tree={tree.cardTree}
             verbs={verbs}
             count={answer ? <span className={s.phoneHead}>{numbers}<span>{ladder.atRisk} out or critical · {sortWords}</span></span> : undefined}
             meta={liveNote}
             search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, title or supplier" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />}
             tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
             state={read === 'failed' ? readFailed : emptyState}
-            selected={selectedIds}
-            onSelect={ids => setSelectedIds(tickWithFamilies(ids, view.rows))}
+            selected={ticks.rowIds}
+            selectedCount={selected.length}
+            onSelect={ticks.setRows}
             actions={phoneBulk}
           />
           {answer && view.total > state.pageSize && (
@@ -601,8 +617,7 @@ function SuggestionsPage() {
               <NexusGrid<DisplayRow>
                 fill
                 rows="two-line"
-                rowData={view.rows}
-                getRowId={ROW_ID}
+                {...tree.gridProps}
                 columnDefs={columnDefs}
                 rowSelection={SELECTION}
                 initialState={gridState.initialState}
@@ -612,8 +627,7 @@ function SuggestionsPage() {
                 noRowsOverlayComponentParams={noRowsParams}
                 suppressCellFocus={false}
                 onGridReady={onGridReady}
-                onSelectionChanged={onSelectionChanged}
-                onRowSelected={onRowSelected}
+                {...ticks.gridProps}
                 onRowClicked={onRowClicked}
               />
             </GridDensityProvider>

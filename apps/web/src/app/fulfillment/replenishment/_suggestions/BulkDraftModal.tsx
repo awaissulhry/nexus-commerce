@@ -16,6 +16,7 @@
 import { useMemo, useState } from 'react'
 import { Copy, ExternalLink, FileText, Mail, ShoppingCart } from 'lucide-react'
 import { Banner, Modal, ProgressBar, SummaryTable, useToast } from '@/design-system/components'
+import { IdentityCell, SkuTag } from '@/design-system/grid'
 import { Button, Checkbox, NumberStepper, Pill, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
@@ -225,8 +226,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
             cells: [
               <Checkbox key="on" aria-label={`Include ${l.row.sku}`} checked={l.on && !l.leftOut} disabled={off} onChange={e => setLine(gi, li, { on: e.currentTarget.checked })} />,
               <div key="sku" className={`${s.cellStack}${cls ? ` ${cls}` : ''}`}>
-                <span>{l.row.name}</span>
-                <span className={s.cellSub}><span className={s.mono}>{l.row.sku}</span>{l.leftOut ? ` · ${l.leftOut}` : ''}</span>
+                <IdentityCell image={l.row.thumbnailUrl ?? l.row.parentThumbnailUrl ?? null} title={<span title={l.row.name}>{l.row.name}</span>} sub={<><SkuTag>{l.row.sku}</SkuTag>{l.leftOut ? <span>· {l.leftOut}</span> : null}</>} />
                 {raise && !l.leftOut && (
                   <span className={s.cellSub}>
                     {moqRaiseWords(raise)}{' '}
