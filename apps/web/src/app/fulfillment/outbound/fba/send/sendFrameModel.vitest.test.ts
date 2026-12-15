@@ -110,7 +110,13 @@ describe('the 8-step rail (F50–F59)', () => {
     const boxes = plan({ status: 'BOXES', step: 'BOXES', steps: [] })
     expect(sendStep(boxes)).toEqual({ index: 3, who: 'amazon' })
     expect(sendStep(boxes, 0, true)).toEqual({ index: 2, who: 'you' })
-    expect(sendStep(plan(), 0, true)).toEqual({ index: 3, who: 'amazon' })
+    // FW-30: the station opened again while Amazon makes the options: Pack & weigh, your turn.
+    expect(sendStep(plan(), 0, true)).toEqual({ index: 2, who: 'you' })
+    // FW-32: a person stopped the run: no refusal by Amazon.
+    const halted = plan({ status: 'FAILED', step: 'CONFIRM', message: 'The run was stopped for this plan: Amazon has the placement, but no carrier is booked' })
+    expect(sendRefusal(halted)).toBeNull()
+    expect(sendPill(halted, { now: NOW })).toEqual({ words: 'Run stopped', tone: 'warning' })
+    expect(sendNowTitle(halted)).toBe('Now · book the carrier or cancel')
     expect(sendRail(boxes, { ...OPTS, packing: true })[2]).toMatchObject({ state: 'current', yourTurn: true })
     expect(sendPill(boxes, { now: NOW, packing: true })).toEqual({ words: 'Packing', tone: 'info' })
     expect(sendPill(boxes, { now: NOW })).toEqual({ words: 'Waiting for Amazon', tone: 'neutral' })

@@ -9,7 +9,7 @@
  *   pick     WAITING_FOR_CHOICE, the person on Transport: one card per kind of carrier Amazon quoted for the picked
  *            option — Amazon partnered parcel, Amazon partnered pallet, own carrier (with Amazon's delivery window). A
  *            kind is offered when EVERY shipment of the option has one; its € is Σ Amazon's quotes (never added for an
- *            own carrier: Nexus does not know its price). The cheapest partnered card says so.
+ *            own carrier; a price the person typed is shown as theirs). The cheapest partnered card says so.
  *   booked   Amazon accepted the carriers (confirmTransportationOptions SUCCESS in the step log) for a partnered booking
  *            whose void window is open and no shipment is marked Shipped: the window stays on Transport with the €, the
  *            void deadline (Amazon's voidableUntil, read from the quote, NEVER assumed) and Void now, until "Next: labels".
@@ -17,11 +17,11 @@
  *
  * Nothing here books, voids or changes an Amazon FBA quantity.
  */
-import type { FbaPlacementOption, FbaPlanView, FbaTransportOption } from '@nexus/shared/fba-send'
+import { FBA_AUTO_STOPPED, fbaAutoStopped, type FbaPlacementOption, type FbaPlanView, type FbaTransportOption } from '@nexus/shared/fba-send'
 
 import { moneyWords } from '../../../_lib/money'
 import { cheapestPicks } from '../fbaPlanNowModel'
-import { fcOf, withTransport, type ChoicePicks } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { dayText, fcOf, ownTyped, pickupText, withTransport, type ChoicePicks } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 
 const TIME_ZONE = 'Europe/Rome'
 const PARTNERED = 'AMAZON_PARTNERED_CARRIER'
@@ -50,7 +50,7 @@ export const TRANSPORT_COPY = {
   next: 'Next: labels',
   back: 'Back',
   stopRun: 'Stop the run for this plan',
-  stopRunHeld: 'Coming later: stopping the run for one plan (the header\'s Emergency stop stops every run)',
+  ownOptional: 'Amazon is not told any of this. Nexus keeps it with the shipment and counts the price in the costs.',
   autoRule: 'The 02:00 run books a partnered parcel by itself only when a working day starts inside its 24 h void window (no Saturday or holiday-eve bookings: those wait for the morning). Pallets always wait for a person until the first live pallet plan.',
   chargedAs: 'Inbound Transportation Fee (settlement)',
 } as const
@@ -104,6 +104,7 @@ const chosenOf = (option: FbaPlacementOption, picks: ChoicePicks) => option.ship
   shipment: s,
   transport: s.transport.find((t) => t.transportationOptionId === picks[s.shipmentId]?.transportationOptionId) ?? null,
   windowId: picks[s.shipmentId]?.deliveryWindowOptionId ?? null,
+  own: ownTyped(option, picks[s.shipmentId]).own,
 }))
 
 /** The kind the picks book now (the selected card), or null when the shipments mix kinds. */
@@ -117,7 +118,7 @@ export function pickedKind(option: FbaPlacementOption, picks: ChoicePicks): Carr
 export const startPicks = (option: FbaPlacementOption): ChoicePicks => cheapestPicks(option)
 
 /** The three cards of F54 for the picked option. `market` IT adds the honest pallet words ("Not confirmed for Italy"). */
-export function carrierCards(plan: Pick<FbaPlanView, 'market' | 'options' | 'costs'>, option: FbaPlacementOption, picks: ChoicePicks, opts: { timeZone?: string } = {}): CarrierCard[] {
+export function carrierCards(plan: Pick<FbaPlanView, 'market' | 'options' | 'costs'> & Partial<Pick<FbaPlanView, 'readyToShipOn'>>, option: FbaPlacementOption, picks: ChoicePicks, opts: { timeZone?: string } = {}): CarrierCard[] {
   const tz = opts.timeZone ?? TIME_ZONE
   const readAt = plan.options?.readAt ?? null
   const italy = (plan.market ?? '').toUpperCase() === 'IT'
@@ -138,6 +139,7 @@ export function carrierCards(plan: Pick<FbaPlanView, 'market' | 'options' | 'cos
         ...base, title: `Amazon partnered · ${carrier ? `${carrier} parcel` : 'parcel'}`,
         lines: [
           ...(perFc ? [{ icon: 'check' as const, words: perFc }] : []),
+          pickupLine(chosen, plan.readyToShipOn ?? null, tz),
           { icon: 'check', words: 'Tracking comes from Amazon: nobody types it' },
           { icon: 'check', words: 'Lost or damaged: Amazon pays the replacement value' },
           { icon: 'clock', words: 'Void within 24 h of booking, then final' },
@@ -159,16 +161,31 @@ export function carrierCards(plan: Pick<FbaPlanView, 'market' | 'options' | 'cos
       }
       return {
         ...base, title: `Amazon partnered · pallet${carrier ? ` (${carrier})` : ''}`,
-        lines: [...(perFc ? [{ icon: 'check' as const, words: perFc }] : []), { icon: 'clock', words: 'Void within 1 h of booking, then final' }],
+        lines: [...(perFc ? [{ icon: 'check' as const, words: perFc }] : []), pickupLine(chosen, plan.readyToShipOn ?? null, tz), { icon: 'clock', words: 'Void within 1 h of booking, then final' }],
       }
     }
     if (!p) return { ...base, title: 'Own carrier', lines: [{ icon: 'ban', words: 'Amazon gave no own-carrier option for this plan.' }], why: 'Amazon gave no own-carrier option for this plan.' }
-    return { ...base, title: `Own carrier${carrier ? ` · ${carrier}` : ''}`, lines: [...windowLines(option, p, tz), { icon: 'edit', words: 'Tracking per box: typed when you mark it shipped' }, { icon: 'check', words: 'Lost in transit: your claim with the carrier' }] }
+    const mine = [...new Set(chosen.map((c) => c.own?.carrierName || c.transport?.carrierName || c.transport?.carrierCode).filter((n): n is string => !!n))].join(' + ') || null
+    // The typed prices, once every shipment has one (an own carrier is never booked or charged through Amazon).
+    const typed = chosen.length > 0 && chosen.every((c) => c.own && c.own.priceCents !== null) ? chosen.reduce((n, c) => n + c.own!.priceCents!, 0) : null
+    const days = [...new Set(chosen.map((c) => c.own?.pickupOn).filter((d): d is string => !!d))].sort()
+    return { ...base, carrier: mine, price: typed === null ? '—' : moneyWords(typed / 100, chosen[0].own!.currency), title: `Own carrier${mine ? ` · ${mine}` : ''}`, lines: [
+      ...(typed !== null ? [{ icon: 'edit' as const, words: 'The price you typed; your carrier bills you' }] : []),
+      ...(days.length ? [{ icon: 'calendar' as const, words: `Pick-up ${days.map(dayText).join(', ')}` }] : []),
+      ...windowLines(option, p, tz), { icon: 'edit', words: 'Tracking per box: typed when you mark it shipped' }, { icon: 'check', words: 'Lost in transit: your claim with the carrier' }] }
   })
   // F54 "Cheapest partnered": the partnered card with the lower € when there is a choice of one.
   const partnered = cards.filter((c) => c.kind !== 'own' && c.offered && c.cents !== null).sort((a, b) => a.cents! - b.cents!)
   if (partnered[0]) partnered[0].pill = { words: 'Cheapest partnered', tone: 'success' }
   return cards
+}
+
+/** When Amazon's carrier takes the boxes (per FC when they differ), or that Amazon named no time. */
+function pickupLine(chosen: ReturnType<typeof chosenOf>, readyOn: string | null, tz: string): CarrierLine {
+  const rows = chosen.filter((c) => c.transport?.pickup).map((c) => ({ fc: fcOf(c.shipment), words: pickupText(c.transport!.pickup!, tz) }))
+  if (!rows.length) return { icon: 'calendar', words: `Amazon gives no pick-up time${readyOn ? `; the boxes are ready from ${dayText(readyOn)}` : ''}` }
+  const same = rows.length === chosen.length && new Set(rows.map((r) => r.words)).size === 1
+  return { icon: 'calendar', words: `Amazon's carrier picks up ${same ? rows[0].words : rows.map((r) => `${r.fc} ${r.words}`).join(', ')}` }
 }
 
 /** "Amazon's delivery window 18–24 Dec · confirm it by 15 Dec 10:00" (per FC when the shipments differ). */
@@ -285,6 +302,10 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
     items.push({ label: 'Booked by', value: [by, at].filter(Boolean).join(' · ') })
     items.push({ label: 'Charged as', value: TRANSPORT_COPY.chargedAs })
   }
+  // FW-32 (3): the pick-up Amazon named, and the quote Amazon booked (its id, for a case with Amazon).
+  const pick = pickupLine(chosen.flatMap((c) => (c.shipment ? [{ shipment: c.shipment, transport: c.transport, windowId: null, own: null }] : [])), plan.readyToShipOn ?? null, tz)
+  items.push({ label: 'Pick-up', value: pick.words.replace(/^Amazon's carrier picks up /, '') })
+  items.push({ label: chosen.length > 1 ? 'Amazon quote ids' : 'Amazon quote id', value: chosen.map((c) => c.transport!.transportationOptionId).join(' · ') })
   return {
     mode: pallet ? 'PALLET' : 'PARCEL', carrier, amount, amountCents, bookedAt, voidableUntil,
     urgent: left < 3_600_000,
@@ -327,3 +348,20 @@ export function voidPillWords(voidableUntil: string, now: number): string {
 /** Auto within limits is booking (F54 fifth state): CONFIRMING with Auto's confirmedBy. */
 export const autoBooking = (plan: Pick<FbaPlanView, 'status' | 'confirmedBy'>): boolean =>
   plan.status === 'CONFIRMING' && !!plan.confirmedBy?.startsWith('auto:')
+
+/** A person stopped the run after Amazon had the placement: what stands, and the € the Book ask names. */
+export function stoppedBooking(plan: FbaPlanView): { title: string; text: string; book: { label: string; title: string } } | null {
+  if (!fbaAutoStopped(plan)) return null
+  const option = plan.options?.placements.find((p) => p.placementOptionId === plan.choice?.placementOptionId)
+  const chosen = (plan.choice?.shipments ?? []).map((pick) => option?.shipments.find((x) => x.shipmentId === pick.shipmentId)?.transport.find((t) => t.transportationOptionId === pick.transportationOptionId) ?? null)
+  const quotes = chosen.map((t) => t?.quote?.cost ?? null)
+  const carrier = [...new Set(chosen.map((t) => t?.carrierName || t?.carrierCode).filter((n): n is string => !!n))].join(' + ') || 'the carrier'
+  const known = quotes.length > 0 && quotes.every((q) => q && q.currency === quotes[0]!.currency)
+  const price = known ? moneyWords(quotes.reduce((n, q) => n + cents(q!.amount), 0) / 100, quotes[0]!.currency) : null
+  const said = (plan.message ?? '').slice(FBA_AUTO_STOPPED.length).replace(/^:\s*/, '')
+  return {
+    title: FBA_AUTO_STOPPED,
+    text: said ? `${said}.` : 'No carrier is booked.',
+    book: { label: price ? `Book ${carrier} · ${price}` : `Book ${carrier}`, title: price ? `Book ${carrier} for ${price}?` : `Book ${carrier}?` },
+  }
+}

@@ -21,14 +21,23 @@ export const PLACEMENT_COPY = {
 } as const
 
 /**
- * Why the footer's "Ask Amazon again" waits, or null when it may be pressed. The server asks Amazon again only after the
- * options ended (`can.newOptions`, POST …/retry); asking while they still stand has no server step yet (NEED F).
+ * Why the footer's "Ask Amazon again" waits, or null when it may be pressed (POST …/retry). While the options still stand
+ * the window asks once (`askAgainAsk`): they are replaced.
  */
-export function askAgainHeld(plan: Pick<FbaPlanView, 'status' | 'can' | 'options'>, when: (iso: string) => string): string | null {
-  if (plan.status !== 'WAITING_FOR_CHOICE') return 'There are no placement options to ask again for'
+export function askAgainHeld(plan: Pick<FbaPlanView, 'status' | 'can'>): string | null {
+  return plan.status === 'WAITING_FOR_CHOICE' && (plan.can.askAgain || plan.can.newOptions) ? null : 'There are no placement options to ask again for'
+}
+
+/** The confirm of "Ask Amazon again" while options stand; null = they ended, so nothing is lost and nothing is asked. */
+export function askAgainAsk(plan: Pick<FbaPlanView, 'can' | 'options'>, when: (iso: string) => string): { title: string; subtitle: string; aside: string } | null {
   if (plan.can.newOptions) return null
+  const n = plan.options?.placements.length ?? 0
   const ends = plan.options?.expiresAt ?? null
-  return `Coming later: new options while these stand${ends ? ` (they end ${when(ends)})` : ''}`
+  return {
+    title: 'Ask Amazon for new options?',
+    subtitle: `The ${n === 1 ? 'option' : `${n} options`} you see now ${n === 1 ? 'goes' : 'go'} away${ends ? ` (they stand until ${when(ends)})` : ''}.`,
+    aside: 'Amazon works out new ones in a few minutes. Its fees and carrier prices may be higher or lower. Nothing is confirmed and no money is spent.',
+  }
 }
 
 /**

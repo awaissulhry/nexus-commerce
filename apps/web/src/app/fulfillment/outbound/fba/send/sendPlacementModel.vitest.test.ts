@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { FbaPlanCosts, FbaPlanDecision, FbaPlanView } from '@nexus/shared/fba-send'
 
-import { askAgainHeld, autoDecision, autoPicked, autoStopped, limitLines, stoppedNote } from './sendPlacementModel'
+import { askAgainAsk, askAgainHeld, autoDecision, autoPicked, autoStopped, limitLines, stoppedNote } from './sendPlacementModel'
 
 /** FBA v3 FW-31 — the send window's Placement step, with the numbers of board F53 (IT restock 12-15). */
 
@@ -22,10 +22,13 @@ const costs: FbaPlanCosts = {
 }
 
 describe('Ask Amazon again (F53 footer)', () => {
-  it('live once the options ended; while they stand it is held with why', () => {
-    expect(askAgainHeld({ status: 'WAITING_FOR_CHOICE', can: { ...can, choose: false, newOptions: true }, options }, when)).toBeNull()
-    expect(askAgainHeld({ status: 'WAITING_FOR_CHOICE', can, options }, when)).toBe('Coming later: new options while these stand (they end 15 Dec 07:56)')
-    expect(askAgainHeld({ status: 'PLACING', can, options: null }, when)).toBe('There are no placement options to ask again for')
+  it('live while the plan waits for a pick; options that still stand are asked about once', () => {
+    const ended = { ...can, choose: false, newOptions: true, askAgain: true }
+    expect(askAgainHeld({ status: 'WAITING_FOR_CHOICE', can: ended })).toBeNull()
+    expect(askAgainHeld({ status: 'WAITING_FOR_CHOICE', can: { ...can, askAgain: true } })).toBeNull()
+    expect(askAgainHeld({ status: 'PLACING', can })).toBe('There are no placement options to ask again for')
+    expect(askAgainAsk({ can: ended, options }, when)).toBeNull()
+    expect(askAgainAsk({ can: { ...can, askAgain: true }, options }, when)!.subtitle).toBe('The 2 options you see now go away (they stand until 15 Dec 07:56).')
   })
 })
 

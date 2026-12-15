@@ -187,11 +187,14 @@ describe('answers and the frame', () => {
     expect(stationShown('BOXES', view(), false)).toBe(true)
     expect(stationShown('BOXES', view({ boxes: [box(1, { state: 'SENT' })] }), false)).toBe(false)
     expect(stationShown('PLACING', view(), false)).toBe(false)
+    // FW-30: the person opened it before the pick.
+    for (const status of ['PLACING', 'QUOTING', 'WAITING_FOR_CHOICE']) expect(stationShown(status, null, false, true)).toBe(true)
+    expect(stationShown('READY_TO_SHIP', view(), false, true)).toBe(false)
   })
   it('boxes not read yet: Pack & weigh, until the runner sent them (a BOXES step)', () => {
     expect(stationShown('BOXES', null, false)).toBe(true)
-    expect(stationShown('BOXES', null, false, sent('SUCCESS'))).toBe(false)
-    expect(stationShown('BOXES', null, false, sent('FAILED'))).toBe(true)
+    expect(stationShown('BOXES', null, false, false, sent('SUCCESS'))).toBe(false)
+    expect(stationShown('BOXES', null, false, false, sent('FAILED'))).toBe(true)
     expect(stationShown('PLACING', null, false)).toBe(false)
   })
 })

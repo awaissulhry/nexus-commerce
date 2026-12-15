@@ -102,6 +102,8 @@ export interface SkuNeed {
   free: number
   /** The From warehouse's available − the other drafts from it (before the own floor). */
   has: number
+  /** Units the other drafts send from it. */
+  inDrafts: number
   gross: number
 }
 
@@ -114,7 +116,7 @@ export function skuNeed(row: FbaSkuRow, settings: FbaSendSettings, savedHere: nu
   const has = Math.max(0, (row.fromAvailable ?? 0) - draftsHere)
   const free = fbaWarehouseFree({ fromAvailable: row.fromAvailable ?? 0, inOpenDraftsFromHere: draftsHere, keepBack: row.keepBack })
   const gross = Math.ceil(Math.round(row.speed * fbaTargetDays(settings) * 1e6) / 1e6)
-  return { need, others, free, has, gross }
+  return { need, others, free, has, inDrafts: draftsHere, gross }
 }
 
 /** "Capped · own floor" / "Capped · own stock" under Send: the own warehouse holds the send below the need. */
@@ -389,10 +391,11 @@ export interface SendCaps { capacity: FbaPlanCapacity | null | undefined; fresh:
 /** The Caps list: the own stock floor, this month's capacity and the limit a SKU (the server's numbers). */
 export function capLines(row: FbaSkuRow, n: SkuNeed, settings: FbaSendSettings, from: string, units: number, caps: SendCaps): CapLine[] {
   const capping = units >= n.free && n.need > n.free
+  // The units other drafts send from here are named, so "has 15" never reads as 0.
   return [
     {
       id: 'floor', title: 'Own stock floor', capping,
-      text: `${from} has ${n0(n.has)}, keeps ${n0(row.keepBack)} (${settings.keepBackDays} d of own sales) → ${n0(n.free)} free · ${capping ? 'capping' : 'not capping'}`,
+      text: `${from} has ${n0(row.fromAvailable ?? 0)}${n.inDrafts ? `, ${n0(n.inDrafts)} in other drafts` : ''}, keeps ${n0(row.keepBack)} (${settings.keepBackDays} d of own sales) → ${n0(n.free)} free · ${capping ? 'capping' : 'not capping'}`,
     },
     capacityCap(caps.capacity, caps.fresh),
     skuCap(caps.skuUnitsLimit, units),

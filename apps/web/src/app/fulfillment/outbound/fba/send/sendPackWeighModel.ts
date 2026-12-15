@@ -471,13 +471,18 @@ export function packingSince(view: PackingView | null, now: number, timeZone = '
   return [`since ${timeOrDay(first.createdAt, now, timeZone)}`, first.packedByName].filter(Boolean).join(' · ')
 }
 
+/** FW-30: Amazon is making, or made, the placement options: the real boxes can still go, and new options follow. */
+export const REWEIGH_STATUSES: readonly string[] = ['PLACING', 'QUOTING', 'WAITING_FOR_CHOICE']
+
 /**
- * The station is the plan's Now: a draft on step 3, or a plan at BOXES whose real boxes are not all with Amazon yet. Until the
+ * The station is the plan's Now: a draft on step 3, a plan before its pick when the person opened it ("Pack & weigh"), or a
+ * plan at BOXES whose real boxes are not all with Amazon yet. Until the
  * boxes are read (or when the read failed) the plan's own steps tell: the runner writes a BOXES step when it sends them, so
  * without one nothing is with Amazon and the window never says it waits for it.
  */
-export function stationShown(status: string, view: PackingView | null, draftOnPack: boolean, steps: ReadonlyArray<Pick<FbaPlanStepEntry, 'step' | 'result'>> = []): boolean {
+export function stationShown(status: string, view: PackingView | null, draftOnPack: boolean, asked = false, steps: ReadonlyArray<Pick<FbaPlanStepEntry, 'step' | 'result'>> = []): boolean {
   if (status === 'DRAFT') return draftOnPack
+  if (REWEIGH_STATUSES.includes(status)) return asked
   if (status !== 'BOXES') return false
   if (!view) return !steps.some((e) => e.step === 'BOXES' && e.result !== 'FAILED')
   return view.boxes.some((b) => b.state !== 'SENT')

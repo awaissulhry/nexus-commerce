@@ -13,14 +13,14 @@
 import type { ReactNode } from 'react'
 import { Ban, Calendar, CircleCheck, Clock, Info, Layers, MapPin, Pencil, RotateCcw, Truck } from 'lucide-react'
 
-import type { FbaPlacementOption, FbaPlanView } from '@nexus/shared/fba-send'
+import { FBA_OWN_CARRIER_LIMITS, fbaPlacementCurrency, type FbaPlacementOption, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, Countdown, Field, KeyValue, Listbox } from '@/design-system/components'
-import { Button, Pill, RadioCard } from '@/design-system/primitives'
+import { Banner, Countdown, DateField, Field, KeyValue, Listbox } from '@/design-system/components'
+import { Button, Input, Pill, RadioCard } from '@/design-system/primitives'
 
 import {
-  DRAWER_COPY, fcOf, transportText, windowText, windowsByStart, withTransport, withWindow, type ChoicePicks,
+  DRAWER_COPY, NO_OWN, fcOf, ownTyped, transportText, windowText, windowsByStart, withOwn, withTransport, withWindow, type ChoicePicks,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import {
   TRANSPORT_COPY, carrierCards, kindOf, pickedKind, transportNote, type CarrierCard, type CarrierIcon, type CarrierKind, type TransportBooked,
@@ -61,8 +61,40 @@ export function SendTransportPick({ plan, option, picks, onPicks }: {
         ))}
       </div>
       {kind && <KindPicks option={option} kind={kind} picks={picks} onPicks={onPicks} />}
+      {kind === 'own' && <OwnFields option={option} picks={picks} onPicks={onPicks} />}
       {note && <p className={s.note}><Info size={13} aria-hidden /> {note}</p>}
     </section>
+  )
+}
+
+/** FW-32 (2, 3): the own carrier's name, price and pick-up day per shipment — optional, kept in Nexus. */
+function OwnFields({ option, picks, onPicks }: { option: FbaPlacementOption; picks: ChoicePicks; onPicks: (picks: ChoicePicks) => void }) {
+  const several = option.shipments.length > 1
+  const currency = fbaPlacementCurrency(option)
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(Date.now())
+  return (
+    <>
+      {option.shipments.map((shipment) => {
+        const id = shipment.shipmentId
+        const typed = picks[id]?.own ?? NO_OWN
+        const of = several ? ` · ${fcOf(shipment)}` : ''
+        const problem = ownTyped(option, picks[id]).problem
+        return (
+          <div key={id} className={s.picks}>
+            <Field label={`Carrier name${of}`}>
+              <Input size="sm" value={typed.carrierName} maxLength={FBA_OWN_CARRIER_LIMITS.name} placeholder="Optional" autoComplete="off" onChange={(e) => onPicks(withOwn(picks, id, { carrierName: e.target.value }))} />
+            </Field>
+            <Field label={`Price, ${currency}${of}`} error={problem ?? undefined}>
+              <Input size="sm" value={typed.price} inputMode="decimal" placeholder="Optional" autoComplete="off" onChange={(e) => onPicks(withOwn(picks, id, { price: e.target.value }))} />
+            </Field>
+            <Field label={`Pick-up day${of}`}>
+              <DateField value={typed.pickupOn} min={today} clearable placeholder="Optional" ariaLabel={`Pick-up day${of}`} onChange={(v) => onPicks(withOwn(picks, id, { pickupOn: v ?? '' }))} />
+            </Field>
+          </div>
+        )
+      })}
+      <p className={s.note}><Pencil size={13} aria-hidden /> {TRANSPORT_COPY.ownOptional}</p>
+    </>
   )
 }
 

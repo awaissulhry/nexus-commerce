@@ -278,12 +278,20 @@ describe('confirmChoice — the one door to Amazon\'s final confirms', () => {
     expect(await unknown({ ...CHOICE, shipments: [CHOICE.shipments[0], CHOICE.shipments[0]] })).toBe('OPTION_UNKNOWN')
     expect(await unknown({ ...CHOICE, shipments: [{ ...CHOICE.shipments[0], transportationOptionId: 'to-x' }, CHOICE.shipments[1]] })).toBe('OPTION_UNKNOWN')
     expect(await unknown({ ...CHOICE, shipments: [{ ...CHOICE.shipments[0], deliveryWindowOptionId: null }, CHOICE.shipments[1]] })).toBe('OPTION_UNKNOWN')
+    // FW-32: the typed own-carrier facts — own carrier only, checked, in the currency of Amazon's money.
+    const typed = (own: unknown, i = 0) => caught(() => inside(() => send.confirmChoice(planId, { ...CHOICE, shipments: CHOICE.shipments.map((x, n) => n === i ? { ...x, own } : x) } as never, person)))
+    expect(await typed({ pickupOn: '2020-01-01' })).toMatchObject({ code: 'REFUSED', message: 'The pick-up day is in the past' })
+    expect(await typed({ priceCents: 1.5 })).toMatchObject({ code: 'REFUSED' })
+    expect(await typed({ carrierName: 'BRT' }, 1)).toMatchObject({ code: 'REFUSED', message: expect.stringContaining('your own carrier only') })
     await waiting(new Date(Date.now() - 1_000).toISOString())
     expect(await caught(() => inside(() => send.confirmChoice(planId, CHOICE, person)))).toMatchObject({ code: 'OPTIONS_EXPIRED', message: FBA_SEND_COPY.optionsExpired })
     await waiting()
     expect(dispatchFbaPlan).not.toHaveBeenCalled()
-    const view = await inside(() => send.confirmChoice(planId, CHOICE, person))
-    expect(view).toMatchObject({ status: 'CONFIRMING', step: 'CONFIRM', choice: CHOICE, confirmedBy: 'u-owner' })
+    const day = send.romeToday()
+    const picked = { ...CHOICE, shipments: [{ ...CHOICE.shipments[0], own: { carrierName: ' Corriere Rossi ', priceCents: 1850, currency: 'XXX', pickupOn: day } }, CHOICE.shipments[1]] }
+    const view = await inside(() => send.confirmChoice(planId, picked, person))
+    expect(view).toMatchObject({ status: 'CONFIRMING', step: 'CONFIRM', confirmedBy: 'u-owner' })
+    expect(view.choice).toEqual({ ...CHOICE, shipments: [{ ...CHOICE.shipments[0], own: { carrierName: 'Corriere Rossi', priceCents: 1850, currency: 'EUR', pickupOn: day } }, CHOICE.shipments[1]] })
     expect(view.confirmedAt).not.toBeNull()
     expect(dispatchFbaPlan).toHaveBeenCalledWith(planId)
     expect(await caught(() => inside(() => send.confirmChoice(planId, CHOICE, person)))).toMatchObject({ code: 'WRONG_STATE' })
@@ -294,15 +302,19 @@ describe('retryPlan and cancelPlan', () => {
   const planId = () => inside(() => db().fbaInboundPlanV2.findFirstOrThrow({ where: { source: 'matrix' } })).then((p) => p.id)
   const set = (id: string, data: Record<string, unknown>) => inside(() => db().fbaInboundPlanV2.update({ where: { id }, data: data as never }))
 
-  it('"Try again": FAILED → the failed step; expired options → PLACING; anything else refused', async () => {
+  it('"Try again": FAILED → the failed step; new options → PLACING, expired or not (FW-31); anything else refused', async () => {
     const id = await planId()
     await set(id, { status: 'FAILED', currentStep: 'PACK', lastError: 'Amazon said no', lastErrorAt: new Date() })
     expect(await inside(() => send.retryPlan(id, person))).toMatchObject({ status: 'PACKING', step: 'PACK', message: null, nextCheckAt: null })
     expect(dispatchFbaPlan).toHaveBeenCalledWith(id)
     expect(await caught(() => inside(() => send.retryPlan(id, person)))).toMatchObject({ code: 'WRONG_STATE' })
     await set(id, { status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', options: { readAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(), placements: [] } })
-    expect(await caught(() => inside(() => send.retryPlan(id, person)))).toMatchObject({ code: 'WRONG_STATE' })
-    await set(id, { options: { readAt: new Date().toISOString(), expiresAt: new Date(Date.now() - 60_000).toISOString(), placements: [] } })
+    // The packing station is sending the weighed boxes: not now.
+    await set(id, { nextCheckAt: new Date(Date.now() + 60_000) })
+    expect(await caught(() => inside(() => send.retryPlan(id, person)))).toMatchObject({ code: 'WRONG_STATE', message: expect.stringContaining('weighed boxes are going to Amazon') })
+    await set(id, { nextCheckAt: null })
+    expect(await inside(() => send.retryPlan(id, person))).toMatchObject({ status: 'PLACING', step: 'PLACE' })
+    await set(id, { status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', options: { readAt: new Date().toISOString(), expiresAt: new Date(Date.now() - 60_000).toISOString(), placements: [] } })
     expect(await inside(() => send.retryPlan(id, person))).toMatchObject({ status: 'PLACING', step: 'PLACE' })
   })
 
