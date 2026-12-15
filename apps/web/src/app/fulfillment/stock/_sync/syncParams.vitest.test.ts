@@ -41,3 +41,19 @@ describe('Stock sync address (ST-13)', () => {
     expect(hasProductScope(parseSyncParams('q=abc&family=F'))).toBe(false)
   })
 })
+
+describe('Stock sync address — History and Excel (ST-14)', () => {
+  it('History keeps its scope, field and 50 · 100 · 200 rows; another size falls back to 50', () => {
+    const s = parseSyncParams('tab=history&scope=policy&field=pushesPaused&page=2&pageSize=200')
+    expect(s).toMatchObject({ tab: 'history', scope: 'POLICY', field: 'pushesPaused', page: 2, pageSize: 200 })
+    expect(parseSyncParams(serializeSyncParams(s))).toEqual(s)
+    expect(parseSyncParams('tab=history&pageSize=500').pageSize).toBe(50)
+    expect(parseSyncParams('tab=history&scope=nope&field=a-b%20c')).toMatchObject({ scope: '', field: 'abc' })
+  })
+
+  it('the Excel round trip is ?excel=1, one product with &master=', () => {
+    const s = parseSyncParams('excel=1&master=abc&market=IT')
+    expect(s).toMatchObject({ excel: true, master: 'abc', markets: ['IT'] })
+    expect(serializeSyncParams(s)).toBe('market=IT&excel=1&master=abc')
+  })
+})

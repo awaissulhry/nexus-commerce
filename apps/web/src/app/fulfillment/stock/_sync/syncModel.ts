@@ -44,6 +44,8 @@ export interface SyncAuditRow {
   field: string
   before?: unknown
   after?: unknown
+  /** Why (a held policy's words, an end time's) — the History's "Why / source". */
+  reason?: string | null
 }
 
 export interface SyncLocation {

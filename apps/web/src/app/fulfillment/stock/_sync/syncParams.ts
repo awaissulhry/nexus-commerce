@@ -4,7 +4,11 @@
  *   /fulfillment/stock/sync-control?tab=overview|routes|push|drift|history
  *     &view=products|listings          the grid's view (Products is the default)
  *     &q=  &channel=  &market=  &mode=  &lane=  &family=  &drift=1   the grid's filters (lists comma-separated)
- *     &page=  &pageSize=               the grid's page (25 · 50 · 100 · 200 · 500)
+ *     &page=  &pageSize=               the grid's page (25 · 50 · 100 · 200 · 500; History: 50 · 100 · 200)
+ *     &scope=  &field=                 History (ST-14, S18): the audit's Scope (LISTING · MEMBERSHIP · LOCATION · POLICY)
+ *                                      and Field filters, both server side
+ *     &excel=1  &master=               the Excel round trip (ST-14, S18b), its export scoped to the filters above, or to
+ *                                      one product (`master`, from the product sync page)
  *
  * Defaults are left out, so a plain visit stays `/fulfillment/stock/sync-control`. `?tab=listings` (P2 §3b lists it as a
  * tab) reads as the Overview tab in the Listings view.
@@ -24,6 +28,13 @@ export type SyncLane = (typeof SYNC_LANES)[number]
 export const SYNC_PAGE_SIZES = [25, 50, 100, 200, 500] as const
 export const DEFAULT_SYNC_PAGE_SIZE = 50
 
+/** History's sizes (the old history page's 50 / 100 / 200). */
+export const HISTORY_PAGE_SIZES = [50, 100, 200] as const
+
+/** The audit's scopes (GET /sync-control/audit?scope=). */
+export const HISTORY_SCOPES = ['LISTING', 'MEMBERSHIP', 'LOCATION', 'POLICY'] as const
+export type HistoryScope = (typeof HISTORY_SCOPES)[number]
+
 export interface SyncParams {
   tab: SyncTab
   view: SyncView
@@ -36,11 +47,19 @@ export interface SyncParams {
   drift: boolean
   page: number
   pageSize: number
+  /** History: one audit scope, or '' for every scope. */
+  scope: HistoryScope | ''
+  /** History: one audit field (`pinnedUntil`, `syncRoutes` …), or ''. */
+  field: string
+  /** The Excel round trip is open (S18b). */
+  excel: boolean
+  /** The Excel round trip's export is one product's (its master id), or ''. */
+  master: string
 }
 
 export const DEFAULT_SYNC_PARAMS: SyncParams = {
   tab: 'overview', view: 'products', q: '', channels: [], markets: [], modes: [], lanes: [], family: '', drift: false,
-  page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE,
+  page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE, scope: '', field: '', excel: false, master: '',
 }
 
 const MODES = ['FOLLOW', 'PINNED', 'PAUSED', 'PAUSED_POLICY', 'UNCOUNTED', 'FBA', 'EXCLUDED', 'CLOSED']
@@ -63,6 +82,8 @@ export function parseSyncParams(search: SearchInput): SyncParams {
   const rawView = (p.get('view') ?? '').trim().toLowerCase()
   const view: SyncView = legacyListings || rawView === 'listings' ? 'listings' : 'products'
   const size = positive(p.get('pageSize'), DEFAULT_SYNC_PAGE_SIZE)
+  const sizes: readonly number[] = tab === 'history' ? HISTORY_PAGE_SIZES : SYNC_PAGE_SIZES
+  const scope = (p.get('scope') ?? '').trim().toUpperCase()
   return {
     tab,
     view,
@@ -74,7 +95,11 @@ export function parseSyncParams(search: SearchInput): SyncParams {
     family: (p.get('family') ?? '').trim(),
     drift: p.get('drift') === '1' || p.get('drift') === 'true',
     page: positive(p.get('page'), 1),
-    pageSize: (SYNC_PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_SYNC_PAGE_SIZE,
+    pageSize: sizes.includes(size) ? size : DEFAULT_SYNC_PAGE_SIZE,
+    scope: (HISTORY_SCOPES as readonly string[]).includes(scope) ? (scope as HistoryScope) : '',
+    field: (p.get('field') ?? '').trim().replace(/[^A-Za-z]/g, ''),
+    excel: p.get('excel') === '1',
+    master: (p.get('master') ?? '').trim(),
   }
 }
 
@@ -92,6 +117,10 @@ export function serializeSyncParams(s: SyncParams): string {
   if (s.drift) p.set('drift', '1')
   if (s.page > 1) p.set('page', String(s.page))
   if (s.pageSize !== DEFAULT_SYNC_PAGE_SIZE) p.set('pageSize', String(s.pageSize))
+  if (s.scope) p.set('scope', s.scope)
+  if (s.field) p.set('field', s.field)
+  if (s.excel) p.set('excel', '1')
+  if (s.master) p.set('master', s.master)
   return p.toString()
 }
 

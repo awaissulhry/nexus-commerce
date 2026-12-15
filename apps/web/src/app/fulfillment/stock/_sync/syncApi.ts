@@ -10,6 +10,25 @@ import type { ListingsPage, Row } from './syncModel'
 
 export const SYNC_OVERVIEW_URL = '/api/stock/sync-control/overview'
 export const STOCK_NAV_COUNTS_URL = '/api/stock/nav-counts'
+/** ST-14 — the business's accounts (a policy may name one). */
+export const CONNECTIONS_URL = '/api/connections?all=true'
+/** ST-14 — Shopify's own locations and their units (the mirror: read only, never added). */
+export const SHOPIFY_LOCATIONS_URL = '/api/stock/shopify-locations'
+/** ST-14 — the shared pool grants (this business lends or borrows stock). */
+export const POOL_GRANTS_URL = '/api/stock-pool/grants'
+
+/** ST-14 (S18) — History: the audit, server paged, one scope and one field at most. */
+export function auditUrl(q: { page: number; pageSize: number; scope?: string; field?: string }): string {
+  const p = new URLSearchParams({ page: String(q.page), pageSize: String(q.pageSize) })
+  if (q.scope) p.set('scope', q.scope)
+  if (q.field) p.set('field', q.field)
+  return `/api/stock/sync-control/audit?${p.toString()}`
+}
+
+/** ST-14 (S17) — one product's listings (`family` narrows to one parent listing on the server). */
+export function productUrl(masterId: string, family: string | null): string {
+  return `/api/stock/sync-control/products?masterId=${encodeURIComponent(masterId)}${family ? `&family=${encodeURIComponent(family)}` : ''}`
+}
 
 /** The Products view's read: the server filters, groups and pages (the same predicate a product action narrows with). */
 export function productsUrl(filters: URLSearchParams, page: number, pageSize: number): string {
@@ -29,6 +48,10 @@ export const OLD_PAGES = {
   channelDrift: '/fulfillment/stock/channel-drift',
   poolDrift: '/fulfillment/stock/pool-drift',
   product: (masterId: string) => `/fulfillment/stock/sync-control/product/${encodeURIComponent(masterId)}`,
+  syncControl: '/fulfillment/stock/sync-control',
+  shopifyLocations: '/fulfillment/stock/shopify-locations',
+  sharing: '/settings/sharing',
+  matrix: (masterId: string) => `/products/${encodeURIComponent(masterId)}/edit?tab=matrix`,
   productEditor: (masterId: string) => `/products/${encodeURIComponent(masterId)}/edit`,
   listings: '/listings',
   productSheet: '/products',
@@ -78,3 +101,31 @@ export const postSyncPolicy = (body: { channel: string; marketplace: string; cha
 
 /** POST /api/stock/sync-control/location-routes — which channels/markets a warehouse feeds. */
 export const postLocationRoutes = (body: { code: string; syncRoutes: string[] }) => post('/api/stock/sync-control/location-routes', body)
+
+// ── ST-14 (S18b) — the Excel round trip ──
+
+/** GET /sync-control/export — the 2-sheet workbook (Listings + Routes), scoped by `query` (no `?`). */
+export async function downloadWorkbook(query: string, fileName: string): Promise<void> {
+  const res = await fetch(`${API}/api/stock/sync-control/export${query ? `?${query}` : ''}`, { credentials: 'include' })
+  if (!res.ok) throw new Error(`The workbook did not come (HTTP ${res.status}).`)
+  const blob = await res.blob()
+  const href = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = href
+  a.download = fileName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(href)
+}
+
+/** POST /sync-control/import/preview — the file's changes and skips, with the preview's id and time (SK-3). */
+export async function previewWorkbook(file: File): Promise<PostAnswer> {
+  const fd = new FormData()
+  fd.append('file', file)
+  const res = await fetch(`${API}/api/stock/sync-control/import/preview`, { method: 'POST', credentials: 'include', body: fd })
+  return { status: res.status, body: await res.json().catch(() => null) }
+}
+
+/** POST /sync-control/import/apply — the preview (id, time, its changes), never the file: exactly those rows (SK-3). */
+export const applyPreview = (body: { previewId: string; madeAt: string; changes: unknown[] }) => post('/api/stock/sync-control/import/apply', body)

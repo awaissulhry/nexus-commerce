@@ -5,15 +5,13 @@
  *
  *   useEuConfirm      Amazon EU one quantity: the server answered 409 euExpandRequired with the true scope (nothing was
  *                     written). One confirm "This covers ALL Amazon EU markets", then the page resends with expandEuAligned.
- *   ExcelRoundTrip    the header's "Excel round trip": the existing Excel export / import flow (the old SyncExcelBar), its
- *                     export scoped to the filters on the page. ST-14 (board S18b) rebuilds it.
+ *                     (The Excel round trip is SyncExcel since ST-14, board S18b.)
  */
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { Modal } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button } from '@/design-system/primitives'
 import { actionLabel } from '../sync-control/sync-control-shared'
-import SyncExcelBar from '../sync-control/SyncExcelBar'
 import { EU_CONFIRM_TITLE, type EuPreview } from './syncModel'
 import s from './sync.module.css'
 
@@ -47,28 +45,4 @@ export function useEuConfirm(): { dialog: ReactNode; ask: (request: EuAsk) => Pr
     </Modal>
   ) : null
   return { dialog, ask }
-}
-
-/**
- * Drawn as a card under the header (not a dialog): the old bar's import preview is its own overlay, and a dialog around
- * it would trap it.
- */
-export function ExcelRoundTrip({ onClose, exportQuery, notify, onApplied }: {
-  onClose: () => void
-  exportQuery: string
-  notify: (msg: string) => void
-  onApplied: () => void
-}) {
-  return (
-    <section className={s.excelCard} aria-label="Excel round trip">
-      <div className={s.excelText}>
-        <b>Excel round trip</b>
-        <span className={s.muted}>Export the rows in view (Listings and Routes sheets, the filters on this page apply), edit them in Excel, import them back: a preview shows every change before anything is written. Amazon FBA rows come through greyed and locked.</span>
-      </div>
-      <div className={s.excelRow}>
-        <SyncExcelBar exportQuery={exportQuery} notify={notify} onApplied={onApplied} />
-        <Button size="sm" variant="ghost" onClick={onClose}>Close</Button>
-      </div>
-    </section>
-  )
 }

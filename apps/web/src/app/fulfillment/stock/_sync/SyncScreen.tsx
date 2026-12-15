@@ -10,8 +10,11 @@
  *            action result, the eBay-zero refusal, then the grid: Products | Listings (`?view=`), search, Channel / Market
  *            / Mode chips, More filters (Lane, Family), Drift only, Clear, Columns, Export CSV; the bulk bar while rows
  *            are ticked; the footer with 25 · 50 · 100 · 200 · 500 rows
- *   Routes   the old Location routing, Channel policies and "Your upload vs pool" cards until ST-14 (board S16)
- *   Push health · Drift · History   open their current pages until ST-14 / ST-15 rebuild them
+ *   Routes   ST-14 (board S16): how the number is chosen, channel policies, location routes, Sells from per market,
+ *            Shopify mirror, shared pool (SyncRoutes)
+ *   History  ST-14 (board S18): the audit, server paged (SyncHistory)
+ *   Excel    ST-14 (board S18b): `?excel=1`, the round trip on the preview id (SyncExcel)
+ *   Push health · Drift   open their current pages until ST-15 rebuilds them (Drift holds "Your upload vs pool")
  *
  * Every rule of the old page holds (ST-1 §2.1–2.4): Amazon EU 409 → one confirm, resent with expandEuAligned; eBay zero
  * refused in a banner; FBA and Inactive rows cannot be ticked; ticks survive paging; switching view clears them; a
@@ -19,7 +22,7 @@
  * end-time dialog (No end / At a date and time); a read every 30 s, on focus and on listing events, a stale answer dropped.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FileSpreadsheet, Search, Send } from 'lucide-react'
+import { ChevronLeft, FileSpreadsheet, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, Disclosure, EmptyState, Menu, MetricStrip, Tabs, useNarrow, type Metric } from '@/design-system/components'
 import { DataGrid } from '@/design-system/grid/datagrid'
@@ -27,43 +30,46 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { GridDensityToggle, GridSheetFooter, csvFileName, downloadCsv, toCsv, type ColDef, type GridDensityName, type KeyHint } from '@/design-system/grid'
 import { FilterBar, GridToolbar, PREFERENCES_DEFAULTS, PreferencesModal, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill, SegmentedControl } from '@/design-system/primitives'
-import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { emitInvalidation, useInvalidationChannel, type InvalidationType } from '@/lib/sync/invalidation-channel'
+import { useInvalidationChannel, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
-import { ConflictBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { StockFrame } from '../_shell/StockShell'
 import { stockHref } from '../_lib/stockRoutes'
-import { Tip, TipText } from '../sync-control/SyncTip'
-import { END_TIME_ACTIONS, useSyncActionDialog, type SyncActionAnswer } from '../sync-control/SyncActionDialog'
+import { Tip } from '../sync-control/SyncTip'
+import { END_TIME_ACTIONS } from '../sync-control/SyncActionDialog'
 import {
-  ACTION_HELP, BULK_ACTIONS, CONTROL_HELP, DENSITY_SIZE, MODE_LABEL, QUANTITY_CHANNELS, actionLabel, marketFilterOptions,
+  BULK_ACTIONS, CONTROL_HELP, DENSITY_SIZE, MODE_LABEL, QUANTITY_CHANNELS, actionLabel, marketFilterOptions,
   type Mode,
 } from '../sync-control/sync-control-shared'
-import { ExcelRoundTrip, useEuConfirm } from './SyncDialogs'
+import { BufferField, BulkBar, ProblemBanner, useSyncRun, type PreparedAction } from './SyncActions'
 import { ChannelTable, HeldBanners, NumbersFold } from './SyncChannels'
-import { SyncRulesCards, usePolicySave } from './SyncRulesCards'
+import { SyncExcel } from './SyncExcel'
+import { SyncHistory } from './SyncHistory'
+import { SyncRoutes, UploadVsPool } from './SyncRoutes'
+import { usePolicyDialog } from './SyncRulesDialogs'
+import { listingsInScope, type PolicyAsk } from './syncRulesModel'
+import type { AuditPage } from './syncHistoryModel'
 import {
   LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModeBar, ModeCell, PRODUCT_COLUMN_KEYS, productColumns, productRows, type ProductRow,
 } from './syncColumns'
 import {
-  OLD_PAGES, STOCK_NAV_COUNTS_URL, SYNC_OVERVIEW_URL, exportQueryOf, postSyncAction, productsUrl, readAllRows,
+  OLD_PAGES, STOCK_NAV_COUNTS_URL, SYNC_OVERVIEW_URL, auditUrl, productsUrl, readAllRows,
 } from './syncApi'
 import {
   ROW_NOT_TICKABLE, actionTargets, channelCards, channelWord, driftCount, expandMasterIds, familyOptions, filterListingRows,
   heldBanners, inStockWords, listingConfirmWords, listingRowKey, listingTickWords, marketCode, modeWords, numbersTiles,
-  productConfirmWords, productTickWords, productTickable, readAnswer, rowTickable, sortListingRows,
-  type ActionAnswer, type ChannelCard, type HeldBanner, type ProductMaster, type ProductsPage, type Row, type SyncOverview,
+  productConfirmWords, productTickWords, productTickable, rowTickable, sortListingRows,
+  type ChannelCard, type HeldBanner, type ProductMaster, type ProductsPage, type Row, type SyncOverview,
 } from './syncModel'
 import {
-  SYNC_LANES, SYNC_PAGE_SIZES, SYNC_TABS, clearedSyncFilters, hasProductScope, parseSyncParams, productScope,
+  DEFAULT_SYNC_PAGE_SIZE, DEFAULT_SYNC_PARAMS, SYNC_LANES, SYNC_PAGE_SIZES, SYNC_TABS, clearedSyncFilters, hasProductScope, parseSyncParams, productScope,
   serializeSyncParams, serverFilterQuery, syncFiltersOn, type SyncLane, type SyncParams, type SyncTab, type SyncView,
 } from './syncParams'
 import s from './sync.module.css'
@@ -72,7 +78,6 @@ const PATH = stockHref('syncControl')
 const TITLE = 'Stock sync'
 const SUBTITLE = 'What each channel shows for every listing, where the number comes from, and the switches that stop it. It never stops selling.'
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'listing.updated', 'product.updated', 'product.created', 'listing.created', 'product.deleted', 'listing.deleted']
-const PUSH_LATER = comingLater('there is no stock push per listing yet; Push now lives in the product studio Matrix')
 const LANE_HELD = 'Lane narrows what you see, not what a product action covers: switch to Listings to act on one lane.'
 const TAB_WORDS: Record<SyncTab, string> = { overview: 'Overview', routes: 'Routes & policies', push: 'Push health', drift: 'Drift', history: 'History' }
 const KEY_HINTS: KeyHint[] = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'r', label: 'Refresh' }, { keyLabel: 'Esc', label: 'Clear the ticks' }]
@@ -80,11 +85,6 @@ const MODES = Object.keys(MODE_LABEL) as Mode[]
 const LANE_WORDS: Record<SyncLane, string> = { LISTING: 'Listing', SHARED: 'Shared' }
 const LISTING_KEY = listingRowKey
 const PRODUCT_KEY = (r: ProductRow) => r.key
-
-/** The page's problem banner after an action (S13s), one at a time. */
-type Problem = Exclude<ActionAnswer, { kind: 'ok' | 'euExpand' }>
-
-interface LastRun { action: string; buffer?: number; extra: Partial<SyncActionAnswer> }
 
 /** Every row of the business, read 500 at a time: every 30 s, on focus, on listing events; a stale answer is dropped. */
 function useAllRows(enabled: boolean) {
@@ -141,7 +141,6 @@ export function SyncScreen() {
   const router = useRouter()
   const search = useSearchParams()
   const phone = useNarrow()
-  const confirm = useConfirm()
   const { status: authStatus, has } = useAuth()
   const canView = authStatus !== 'authed' || has('inventory.view')
   const writeHeld = authStatus === 'loading'
@@ -164,9 +163,10 @@ export function SyncScreen() {
     else router.replace(href, { scroll: false })
   }, [router])
   const tabHref = useCallback((tab: SyncTab) => {
-    const next = serializeSyncParams({ ...stateRef.current, tab })
+    const next = serializeSyncParams({ ...stateRef.current, tab, excel: false, master: '', page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE })
     return next ? `${PATH}?${next}` : PATH
   }, [])
+  const historyHref = useCallback((scope: SyncParams['scope']) => `${PATH}?${serializeSyncParams({ ...DEFAULT_SYNC_PARAMS, tab: 'history', scope })}`, [])
 
   // The search box: typed now, in the address 250 ms later (back to page 1).
   const [draft, setDraft] = useState(state.q)
@@ -183,13 +183,18 @@ export function SyncScreen() {
   const nav = usePolledList<{ pushFailures?: number | null }>({ url: canView ? STOCK_NAV_COUNTS_URL : null, intervalMs: 60_000 })
   const all = useAllRows(canView)
   const filterQuery = useMemo(() => serverFilterQuery(state), [state])
-  const productsOn = canView && state.tab === 'overview' && state.view === 'products'
+  const productsOn = canView && state.tab === 'overview' && state.view === 'products' && !state.excel
   const products = usePolledList<ProductsPage>({
     url: productsOn ? productsUrl(filterQuery, state.page, state.pageSize) : null,
     invalidationTypes: INVALIDATE,
   })
-  const reading = overview.loading || all.loading || products.loading
-  const refreshAll = useCallback(() => { overview.refetch(); nav.refetch(); void all.refresh(); products.refetch() }, [overview, nav, all, products])
+  const audit = usePolledList<AuditPage>({
+    url: canView && state.tab === 'history' && !state.excel ? auditUrl({ page: state.page, pageSize: state.pageSize, scope: state.scope, field: state.field }) : null,
+    intervalMs: 30_000,
+    invalidationTypes: INVALIDATE,
+  })
+  const reading = overview.loading || all.loading || products.loading || audit.loading
+  const refreshAll = useCallback(() => { overview.refetch(); nav.refetch(); void all.refresh(); products.refetch(); audit.refetch() }, [overview, nav, all, products, audit])
   const updatedAt = Math.max(overview.lastFetchedAt ?? 0, all.updatedAt ?? 0) || null
   const refreshFailed = (!!overview.error && !!overview.data) || (!!all.error && !!all.rows) || (!!products.error && !!products.data)
 
@@ -266,83 +271,35 @@ export function SyncScreen() {
     : null
   const tickCount = state.view === 'products' ? productSel.size : listingSel.size
 
-  // ── Actions ──
-  const [busy, setBusy] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-  const [problem, setProblem] = useState<Problem | null>(null)
-  const [lastRun, setLastRun] = useState<LastRun | null>(null)
-  const [bufferVal, setBufferVal] = useState('')
-  const [excelOpen, setExcelOpen] = useState(false)
-  const { dialog: endDialog, ask: askEnd } = useSyncActionDialog()
-  const { dialog: euDialog, ask: askEu } = useEuConfirm()
-  const setPolicyBusy = useCallback((b: boolean) => setBusy(b ? 'policy' : null), [])
-  const savePolicy = usePolicySave({ notify: setNotice, onSaved: refreshAll, setBusy: setPolicyBusy })
-
-  const run = useCallback(async (action: string, opts: { buffer?: number } = {}, again?: LastRun) => {
-    const view: SyncView = stateRef.current.view
+  // ── Actions (SyncActions: the confirm, the end-time and EU dialogs, the answer) ──
+  const prepare = useCallback((action: string, opts: { buffer?: number }): PreparedAction | string => {
     const f = stateRef.current
-    let body: Record<string, unknown>
-    let title: string
-    let description: string
-    let allowQuantity = false
-    if (view === 'products') {
-      if (productSel.size === 0) { setNotice('Select one or more products first.'); return }
+    if (f.view === 'products') {
+      if (productSel.size === 0) return 'Select one or more products first.'
       const masterIds = expandMasterIds([...productSel], products.data?.products ?? [])
-      ;({ title, description } = productConfirmWords(action, productSel.size, f))
-      body = { action, masterIds, buffer: opts.buffer, scope: productScope(f) }
-    } else {
-      const t = actionTargets([...listingSel.values()], action)
-      if (t.listingCount + t.sharedCount === 0) { setNotice(`No eligible rows for ${actionLabel(action)}.`); return }
-      ;({ title, description } = listingConfirmWords(action, t))
-      allowQuantity = action === 'PIN' && t.listingCount === 0 && t.sharedCount > 0
-      body = { action, buffer: opts.buffer, listings: t.listings, memberships: t.memberships }
+      return { ...productConfirmWords(action, productSel.size, f), body: { action, masterIds, buffer: opts.buffer, scope: productScope(f) } }
     }
-    let extra: Partial<SyncActionAnswer> = again?.extra ?? {}
-    if (!again) {
-      if (END_TIME_ACTIONS.has(action)) {
-        const answer = await askEnd({ action, title, description, allowQuantity })
-        if (!answer) return
-        extra = answer
-      } else if (!(await confirm({ title, description, confirmLabel: 'Apply' }))) return
+    const t = actionTargets([...listingSel.values()], action)
+    if (t.listingCount + t.sharedCount === 0) return `No eligible rows for ${actionLabel(action)}.`
+    return {
+      ...listingConfirmWords(action, t),
+      allowQuantity: action === 'PIN' && t.listingCount === 0 && t.sharedCount > 0,
+      body: { action, buffer: opts.buffer, listings: t.listings, memberships: t.memberships },
     }
-    setBusy(action)
-    setNotice(null)
-    setProblem(null)
-    try {
-      let res = await postSyncAction({ ...body, ...extra })
-      let answer = readAnswer(action, res.status, res.body)
-      if (answer.kind === 'euExpand') {
-        const ok = await askEu({ action, sentence: answer.sentence, preview: answer.preview, addedRows: answer.addedRows })
-        if (!ok) return
-        res = await postSyncAction({ ...body, ...extra, expandEuAligned: true })
-        answer = readAnswer(action, res.status, res.body)
-      }
-      setLastRun({ action, buffer: opts.buffer, extra })
-      if (answer.kind === 'ok') {
-        setNotice(answer.notice)
-        clearTicks()
-      } else if (answer.kind === 'euExpand') {
-        setProblem({ kind: 'failed', sentence: answer.sentence })
-      } else {
-        // PARTIAL and every refusal keep the ticks: the re-run is one click.
-        setProblem(answer)
-      }
-      if (answer.kind === 'ok' || answer.kind === 'partial') {
-        emitInvalidation({ type: 'listing.updated', meta: { source: 'stock-sync', action } })
-        refreshAll()
-      }
-    } catch (e) {
-      setProblem({ kind: 'failed', sentence: `${actionLabel(action)} failed: ${e instanceof Error ? e.message : String(e)}` })
-    } finally {
-      setBusy(null)
-    }
-  }, [productSel, products.data, listingSel, askEnd, askEu, confirm, clearTicks, refreshAll])
+  }, [productSel, products.data, listingSel])
+  const { run, busy, notice, setNotice, problem, setProblem, lastRun, dialogs: actionDialogs } = useSyncRun({ prepare, clearTicks, refresh: refreshAll, source: 'stock-sync' })
+  const { save: savePolicy, dialog: policyDialog, busy: policyBusy } = usePolicyDialog({ notify: setNotice, onSaved: refreshAll })
+  const policyAsk = useCallback((channel: string, marketplace: string, channelConnectionId: string | null | undefined, patch: PolicyAsk['patch']): PolicyAsk => ({
+    channel, marketplace, channelConnectionId: channelConnectionId ?? null, patch,
+    listings: all.rows ? listingsInScope(all.rows, channel, marketplace, channelConnectionId) : null,
+  }), [all.rows])
 
   const laneHeld = state.view === 'products' && state.lanes.length > 0 ? LANE_HELD : null
   const actionHeld = writeHeld ?? laneHeld ?? (busy ? 'Working…' : null)
-  const releaseBanner = useCallback((b: HeldBanner) => void savePolicy(b.policy.channel, b.policy.marketplace, { pushesPaused: false }, b.policy.channelConnectionId), [savePolicy])
-  const holdChannel = useCallback((c: ChannelCard) => void savePolicy(c.channel, '*', { pushesPaused: true }), [savePolicy])
-  const releaseChannel = useCallback((c: ChannelCard) => void savePolicy(c.channel, '*', { pushesPaused: false }), [savePolicy])
+  const switchHeld = writeHeld ?? (busy || policyBusy ? 'Working…' : null)
+  const releaseBanner = useCallback((b: HeldBanner) => savePolicy(policyAsk(b.policy.channel, b.policy.marketplace, b.policy.channelConnectionId, { pushesPaused: false })), [savePolicy, policyAsk])
+  const holdChannel = useCallback((c: ChannelCard) => savePolicy(policyAsk(c.channel, '*', null, { pushesPaused: true })), [savePolicy, policyAsk])
+  const releaseChannel = useCallback((c: ChannelCard) => savePolicy(policyAsk(c.channel, '*', null, { pushesPaused: false })), [savePolicy, policyAsk])
 
   // ── Keys: / search · r refresh · Esc clear the ticks ──
   const searchRef = useRef<HTMLInputElement>(null)
@@ -440,65 +397,15 @@ export function SyncScreen() {
       <Button size="sm" onClick={exportCsv} heldReason={(state.view === 'listings' ? listingRows.length : productList.length) === 0 ? 'No rows to export' : null}>Export CSV</Button>
     </>
   )
-  const bulkButtons = BULK_ACTIONS.map(([a, label]) => (
-    <Tip key={a} help={ACTION_HELP[a]}>
-      <Button size="sm" touch={phone} heldReason={actionHeld} onClick={() => void run(a)}>{END_TIME_ACTIONS.has(a) ? `${label}…` : label}</Button>
-    </Tip>
-  ))
-  const bufferField = (
-    <span className={s.bufferField}>
-      <TipText help={ACTION_HELP.BUFFER}>Buffer</TipText>
-      <Tip help={CONTROL_HELP.bufferInput}>
-        <Input size="sm" touch={phone} className={s.bufferInput} inputMode="numeric" aria-label="Buffer" placeholder="0" value={bufferVal}
-          onChange={(e) => setBufferVal(e.target.value.replace(/[^0-9]/g, ''))} />
-      </Tip>
-      <Tip help={CONTROL_HELP.bufferApply}>
-        <Button size="sm" touch={phone} heldReason={actionHeld ?? (bufferVal === '' ? 'Type a number first' : null)} onClick={() => void run('BUFFER', { buffer: Number(bufferVal) })}>Apply</Button>
-      </Tip>
-    </span>
-  )
-  const pushNow = <Button size="sm" variant="ghost" touch={phone} heldReason={PUSH_LATER}><Send size={13} aria-hidden /> Push now</Button>
+  const bufferField = <BufferField run={run} actionHeld={actionHeld} phone={phone} />
   const tickLine = state.view === 'products'
     ? productTickWords(productSel.size, tickedShown, tickedAll)
     : listingTickWords(listingSel.size)
-  const bulkBar = tickCount > 0 && (
-    <div className={s.bulk} role="region" aria-label="Bulk actions">
-      <span className={s.bulkLine}>{tickLine}</span>
-      <div className={s.bulkButtons}>
-        {bulkButtons}
-        {bufferField}
-        {pushNow}
-        <Tip help={CONTROL_HELP.clearSelection}><Button size="sm" variant="link" onClick={clearTicks}>Clear</Button></Tip>
-      </div>
-    </div>
+  const bulkBar = <BulkBar tickLine={tickLine} tickCount={tickCount} run={run} actionHeld={actionHeld} onClear={clearTicks} />
+  const problemBanner = (
+    <ProblemBanner problem={problem} onDismiss={() => setProblem(null)} run={run} lastRun={lastRun} tickCount={tickCount}
+      actionHeld={actionHeld} reading={reading} onReload={refreshAll} />
   )
-
-  const problemBanner = problem && (() => {
-    const dismiss = () => setProblem(null)
-    switch (problem.kind) {
-      case 'ebayZero':
-        return <Banner tone="danger" title="Not changed — eBay would end these listings" onDismiss={dismiss}
-          action={<Button size="sm" heldReason={actionHeld} onClick={() => void run('PAUSE')}>Hold stock sync instead…</Button>}>{problem.sentence}</Banner>
-      case 'partial':
-        return <Banner tone="warning" title={problem.sentence} onDismiss={dismiss}
-          action={lastRun && <Button size="sm" variant="primary" heldReason={actionHeld} onClick={() => void run(lastRun.action, { buffer: lastRun.buffer }, lastRun)}>{`Run again on the same ${tickCount}`}</Button>}>
-          Re-run the same action to continue (committed rows are no-ops).
-        </Banner>
-      case 'allInactive':
-        return <Banner tone="warning" title="Every ticked listing is Inactive" onDismiss={dismiss}
-          action={<Link href={OLD_PAGES.productSheet} className="nds-cell-title-link">Open the product sheet</Link>}>{problem.sentence}</Banner>
-      case 'offerMoved':
-        return <Banner tone="info" title="Close / reopen offer moved" onDismiss={dismiss}>{problem.sentence}</Banner>
-      case 'tooMany':
-        return <Banner tone="warning" title="Too many rows for one run" onDismiss={dismiss}>
-          One run takes at most 2 000 listings (3 000 for a product bulk). Narrow the filters, or run it in parts. ({problem.sentence})
-        </Banner>
-      case 'conflict':
-        return <ConflictBanner sentence={problem.sentence} onReload={() => { setProblem(null); refreshAll() }} reading={reading} />
-      default:
-        return <Banner tone="danger" title={problem.sentence} onDismiss={dismiss} />
-    }
-  })()
   const noticeBanner = notice && (
     <Banner tone="info" title={notice} onDismiss={() => setNotice(null)}
       action={<Link href={tabHref('history')} className="nds-cell-title-link">See it in History</Link>} />
@@ -570,18 +477,14 @@ export function SyncScreen() {
   const liveNote = <LiveNote updatedAt={updatedAt} live={connected} failed={refreshFailed} reading={reading} onRefresh={refreshAll} phone={phone} />
   const actions = (
     <span className={s.headerEnd}>
-      {!phone && <Button size="sm" onClick={() => setExcelOpen((v) => !v)} aria-expanded={excelOpen}><FileSpreadsheet size={14} aria-hidden /> Excel round trip</Button>}
+      {!phone && <Button size="sm" onClick={() => setState((q) => ({ ...q, excel: true }), true)}><FileSpreadsheet size={14} aria-hidden /> Excel round trip</Button>}
       {phone ? <RefreshButton phone reading={reading} onRefresh={refreshAll} /> : liveNote}
     </span>
   )
   const tabs = (
     <Tabs ariaLabel="Stock sync" size="lg" touch={phone} overflow={phone ? 'scroll' : undefined}
       tabs={SYNC_TABS.map((t) => ({ id: t, label: TAB_WORDS[t], count: tabCounts[t] ?? undefined }))}
-      active={state.tab} onChange={(id) => setState((q) => ({ ...q, tab: id as SyncTab }), true)} />
-  )
-  const excelCard = excelOpen && (
-    <ExcelRoundTrip onClose={() => setExcelOpen(false)} exportQuery={exportQueryOf(filterQuery)}
-      notify={setNotice} onApplied={() => { setExcelOpen(false); refreshAll() }} />
+      active={state.tab} onChange={(id) => setState((q) => ({ ...q, tab: id as SyncTab, page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE }), true)} />
   )
 
   if (!canView) {
@@ -597,14 +500,15 @@ export function SyncScreen() {
   )
   const overviewTop = (
     <>
-      <HeldBanners banners={banners} policiesHref={tabHref('routes')} onRelease={releaseBanner} heldReason={writeHeld ?? (busy ? 'Working…' : null)} phone={phone} />
+      <HeldBanners banners={banners} policiesHref={tabHref('routes')} onRelease={releaseBanner} heldReason={switchHeld} phone={phone} />
       {!phone && <ChannelTable cards={cards} pushHref={tabHref('push')} policiesHref={tabHref('routes')} onHold={holdChannel} onRelease={releaseChannel}
-        heldReason={writeHeld ?? (busy ? 'Working…' : null)} reading={!all.rows} />}
+        heldReason={switchHeld} reading={!all.rows} />}
       {!phone && <NumbersFold tiles={tiles} routesHref={tabHref('routes')} />}
     </>
   )
   const otherTab = state.tab === 'routes' ? (
-    <SyncRulesCards overview={overview.data} notify={setNotice} onChanged={refreshAll} heldReason={writeHeld} />
+    <SyncRoutes overview={overview.data} rows={all.rows} notify={setNotice} onChanged={refreshAll} heldReason={switchHeld} savePolicy={savePolicy}
+      policyHistoryHref={historyHref('POLICY')} />
   ) : state.tab === 'push' ? (
     <section className={s.linkCard} aria-label="Push health">
       <h2>Push health</h2>
@@ -621,14 +525,36 @@ export function SyncScreen() {
         <Button asChild size="sm"><Link href={OLD_PAGES.poolDrift}>Open pool drift</Link></Button>
         <Button size="sm" variant="link" onClick={() => setState((q) => ({ ...q, tab: 'overview', drift: true, page: 1 }), true)}>Show drift only in the grid</Button>
       </span>
+      <UploadVsPool overview={overview.data} />
     </section>
   ) : state.tab === 'history' ? (
-    <section className={s.linkCard} aria-label="History">
-      <h2>History</h2>
-      <p>Every stock sync change: who, what, before → after. The full history is on its page for now. This tab gets it next (ST-14).</p>
-      <span><Button asChild size="sm" variant="primary"><Link href={OLD_PAGES.history}>Open the full history</Link></Button></span>
-    </section>
+    <SyncHistory read={audit} state={state} phone={phone}
+      set={(patch) => setState((q) => ({ ...q, ...patch, page: 1 }))}
+      setPage={(page) => setState((q) => ({ ...q, page }))}
+      setPageSize={(size) => setState((q) => ({ ...q, pageSize: size, page: 1 }))} />
   ) : null
+
+  // ── Excel round trip (S18b): its own view of this page, `?excel=1` ──
+  if (state.excel) {
+    const back = serializeSyncParams({ ...state, excel: false, master: '' })
+    const backHref = state.master ? OLD_PAGES.product(state.master) : back ? `${PATH}?${back}` : PATH
+    return (
+      <StockFrame kind="page" title="Excel round trip" crumb="Excel round trip"
+        subtitle={phone ? undefined : 'Export what you see, change it in Excel, see every change before it is written, then apply exactly that.'}
+        actions={<span className={s.headerEnd}>
+          <Button asChild size="sm" variant="ghost"><Link href={backHref}><ChevronLeft size={14} aria-hidden /> {state.master ? 'Back to the product' : 'Back to Stock sync'}</Link></Button>
+          {phone ? <RefreshButton phone reading={reading} onRefresh={refreshAll} /> : liveNote}
+        </span>}>
+        <div className={s.page}>
+          <div className={s.above}>
+            {permissionBanner}
+            {noticeBanner}
+            <SyncExcel state={state} rows={all.rows} notify={setNotice} onApplied={refreshAll} historyHref={tabHref('history')} heldReason={writeHeld} />
+          </div>
+        </div>
+      </StockFrame>
+    )
+  }
 
   // ── Phone (S13P) ──
   if (phone) {
@@ -727,7 +653,7 @@ export function SyncScreen() {
               </Disclosure>
             </> : <>{noticeBanner}{otherTab}</>}
           </div>
-          {endDialog}{euDialog}
+          {actionDialogs}{policyDialog}
         </div>
       </StockFrame>
     )
@@ -738,7 +664,6 @@ export function SyncScreen() {
       <div className={s.page}>
         <div className={s.above}>
           {tabs}
-          {excelCard}
           {permissionBanner}
           {refreshBanner}
           {state.tab === 'overview' ? <>
@@ -767,8 +692,8 @@ export function SyncScreen() {
           {state.tab === 'overview' && <p className={s.muted}>“Your upload vs pool” is on <Link href={tabHref('routes')} className="nds-cell-title-link">Routes &amp; policies</Link> until Drift is rebuilt; “Latest changes” is on <Link href={tabHref('history')} className="nds-cell-title-link">History</Link>.</p>}
         </div>
         {colsDialog}
-        {endDialog}
-        {euDialog}
+        {actionDialogs}
+        {policyDialog}
       </div>
     </StockFrame>
   )
