@@ -31,14 +31,16 @@ export interface SlowMoverRow {
   abcClass: string | null
   totalStock: number
   unitCostCents: number | null
-  capitalTiedUpCents: number
+  /** null = no cost known. */
+  capitalTiedUpCents: number | null
   lastMovementAt: string | null
   daysSinceLastMovement: number | null
   bucket: Exclude<SlowBucket, 'ALL'>
 }
 
 export interface SlowMoversAnswer {
-  totals: { rows: number; totalCapitalTiedUpCents: number; totalUnits: number }
+  /** Every match, also those past the limit; the capital is of the known costs only. */
+  totals: { rows: number; totalCapitalTiedUpCents: number; withoutCost: number; totalUnits: number }
   rows: SlowMoverRow[]
 }
 
@@ -59,17 +61,25 @@ export function slowMoversFrom(body: unknown): SlowMoversAnswer | null {
 
 const euros = (cents: number) => `€${Math.round(cents / 100).toLocaleString('en-GB')}`
 
-/** "12 SKUs · €4,320 capital tied up · 310 units". */
+const count = (n: number) => n.toLocaleString('en-GB')
+
+/** "12 SKUs · €4,320 capital tied up · 2 without a cost · 310 units · the first 50 shown". No cost at all: "—", never €0. */
 export function slowSummaryWords(a: SlowMoversAnswer): string {
-  const n = a.totals.rows
-  return `${n.toLocaleString('en-GB')} ${n === 1 ? 'SKU' : 'SKUs'} · ${euros(a.totals.totalCapitalTiedUpCents)} capital tied up · ${a.totals.totalUnits.toLocaleString('en-GB')} units`
+  const { rows, totalCapitalTiedUpCents, withoutCost, totalUnits } = a.totals
+  return [
+    `${count(rows)} ${rows === 1 ? 'SKU' : 'SKUs'}`,
+    `${rows > 0 && withoutCost === rows ? '—' : euros(totalCapitalTiedUpCents)} capital tied up`,
+    withoutCost > 0 && `${count(withoutCost)} without a cost`,
+    `${count(totalUnits)} units`,
+    a.rows.length > 0 && rows > a.rows.length && `the first ${count(a.rows.length)} shown`,
+  ].filter(Boolean).join(' · ')
 }
 
 /** The cells of one row: stock, capital in full euros, last move ("never", "214 d"), the bucket pill. */
 export function slowRowWords(r: SlowMoverRow): { stock: string; capital: string; lastMove: string; abc: string; bucket: string } {
   return {
     stock: r.totalStock.toLocaleString('en-GB'),
-    capital: euros(r.capitalTiedUpCents),
+    capital: r.capitalTiedUpCents == null ? '—' : euros(r.capitalTiedUpCents),
     lastMove: r.daysSinceLastMovement == null ? 'never' : `${r.daysSinceLastMovement} d`,
     abc: r.abcClass ?? '—',
     bucket: BUCKET_WORDS[r.bucket],

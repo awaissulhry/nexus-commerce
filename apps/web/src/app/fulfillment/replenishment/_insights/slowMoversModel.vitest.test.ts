@@ -16,12 +16,19 @@ describe('slow movers', () => {
   })
   it('a broken answer is a failed read, never "none"', () => {
     expect(slowMoversFrom({ error: 'x' })).toBeNull()
-    expect(slowMoversFrom({ totals: { rows: 0, totalCapitalTiedUpCents: 0, totalUnits: 0 }, rows: [] })).not.toBeNull()
+    expect(slowMoversFrom({ totals: { rows: 0, totalCapitalTiedUpCents: 0, withoutCost: 0, totalUnits: 0 }, rows: [] })).not.toBeNull()
   })
   it('row and summary words: full euros, "never" for no move', () => {
     expect(slowRowWords(row)).toEqual({ stock: '1,240', capital: '€1,489', lastMove: '214 d', abc: 'D', bucket: 'Dormant (>180 d)' })
     expect(slowRowWords({ ...row, daysSinceLastMovement: null, abcClass: null })).toMatchObject({ lastMove: 'never', abc: '—' })
-    expect(slowSummaryWords({ totals: { rows: 12, totalCapitalTiedUpCents: 432_000, totalUnits: 310 }, rows: [] })).toBe('12 SKUs · €4,320 capital tied up · 310 units')
+    expect(slowSummaryWords({ totals: { rows: 12, totalCapitalTiedUpCents: 432_000, withoutCost: 0, totalUnits: 310 }, rows: [] })).toBe('12 SKUs · €4,320 capital tied up · 310 units')
+  })
+  it('no known cost is "—", never €0, and the summary says how many it misses and how many rows are shown', () => {
+    expect(slowRowWords({ ...row, unitCostCents: null, capitalTiedUpCents: null }).capital).toBe('—')
+    expect(slowSummaryWords({ totals: { rows: 60, totalCapitalTiedUpCents: 432_000, withoutCost: 2, totalUnits: 310 }, rows: [row] }))
+      .toBe('60 SKUs · €4,320 capital tied up · 2 without a cost · 310 units · the first 1 shown')
+    expect(slowSummaryWords({ totals: { rows: 1, totalCapitalTiedUpCents: 0, withoutCost: 1, totalUnits: 3 }, rows: [row] }))
+      .toBe('1 SKU · — capital tied up · 1 without a cost · 3 units')
   })
   it('the markdown suggestion: path, body and one key name per product', () => {
     expect(markdownRequest('p1')).toEqual({

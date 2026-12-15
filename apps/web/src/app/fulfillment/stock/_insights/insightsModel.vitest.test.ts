@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_INSIGHTS, ageBuckets, cleared, filterSlow, filterStockouts, filtersOn, knownHint, marginByWarehouse, parseInsightsParams,
-  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, writeOffByReason, writeOffFacts,
+  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, tiedUpWords, writeOffByReason, writeOffFacts,
   writeOffTargets, writeOffWhy,
   type ApiSlowMover, type ApiStockout,
 } from './insightsModel'
@@ -71,7 +71,7 @@ describe('slow movers', () => {
     api({ id: 'a', daysSinceLastMovement: 212, bucket: 'DORMANT', totalStock: 6, capitalTiedUpCents: 37548 }),
     api({ id: 'b' }),
     api({ id: 'c', daysSinceLastMovement: 40, bucket: 'OK', totalStock: 10 }),
-    api({ id: 'd', daysSinceLastMovement: null, bucket: 'DORMANT', unitCostCents: null, capitalTiedUpCents: 0, totalStock: 3 }),
+    api({ id: 'd', daysSinceLastMovement: null, bucket: 'DORMANT', unitCostCents: null, capitalTiedUpCents: null, totalStock: 3 }),
   ])
   it('shows no capital when no cost is known, and keeps only what did not move for the days picked', () => {
     expect(rows[3]!.capital).toBeNull()
@@ -80,10 +80,14 @@ describe('slow movers', () => {
     expect(filterSlow(rows, { ...DEFAULT_INSIGHTS, group: ['dormant'] }).map((r) => r.id)).toEqual(['a', 'd'])
   })
   it('tiles and the age buckets', () => {
-    const t = slowTiles(filterSlow(rows, DEFAULT_INSIGHTS), 614.2)
-    expect(t).toMatchObject({ dormant: 2, slow: 1, stockValueCents: 61420 })
+    const t = slowTiles(filterSlow(rows, DEFAULT_INSIGHTS), 1000)
+    expect(t).toMatchObject({ dormant: 2, slow: 1, stockValueCents: 100000 })
     expect(t.capital).toEqual({ cents: 77238, unknown: 1 })
-    expect(t.share).toBe(125.8)
+    expect(t.share).toBe(77.2)
+    expect(slowTiles(filterSlow(rows, DEFAULT_INSIGHTS), 614.2).share, 'never over 100 %').toBeNull()
+    expect(tiedUpWords(t.dormantCapital, (c) => `€${c! / 100}`)).toBe('€375.48 tied up · 1 without a cost')
+    expect(tiedUpWords(t.slowCapital, (c) => `€${c! / 100}`)).toBe('€396.9 tied up')
+    expect(ageBuckets(rows, 900).total, 'the read leaves out what moved in 30 days; its total does not').toBe(900)
     const a = ageBuckets(rows)
     expect(a.total).toBe(24)
     expect(a.parts.map((p) => p.units)).toEqual([10, 0, 5, 9])

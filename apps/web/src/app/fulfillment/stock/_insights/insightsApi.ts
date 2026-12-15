@@ -11,12 +11,12 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { READ_LIMIT, type ApiMovement, type MovementsAnswer } from './insightsModel'
+import { IDLE_DAYS, READ_LIMIT, type ApiMovement, type MovementsAnswer } from './insightsModel'
 
 export const INSIGHTS_READS = {
   stockouts: (windowDays: number) => `/api/fulfillment/replenishment/stockouts/events?status=all&limit=${READ_LIMIT}&sinceDays=${windowDays}`,
   sweepStatus: '/api/fulfillment/replenishment/stockouts/status',
-  slowMovers: `/api/fulfillment/replenishment/slow-movers?bucket=ALL&limit=${READ_LIMIT}`,
+  slowMovers: `/api/fulfillment/replenishment/slow-movers?bucket=ALL&minDays=${IDLE_DAYS[0]}&limit=${READ_LIMIT}`,
   kpis: '/api/stock/kpis',
 } as const
 
