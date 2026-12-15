@@ -1,3 +1,9 @@
+## ISR v2 D8 — a name for an area's frame — 2026-12-15
+
+- **`AreaFrame name`**: the value of the root's `data-area-frame`, so an app stylesheet can reach one area's pages (the
+  fulfillment pages draw their success `Pill` green). Left out: the empty value, as before. The `Pill` itself, its
+  tokens and every other page do not change.
+
 ## ISR v2 FW-4 — supply page badges on the rail — 2026-12-15
 
 - **`AppRail` `RailNavItem.badgeTone`** (board X14 "Page badges"): `'warning'` draws the count amber (the yellow tone's
