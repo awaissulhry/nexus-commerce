@@ -36,10 +36,22 @@ async function answerPrint(page: Page, status = 200) {
     if (request.method() !== 'POST') return route.fallback()
     sent.push({ body: request.postDataJSON(), key: request.headers()['idempotency-key'] ?? null })
     if (status !== 200) return route.fulfill({ status, json: { ok: false, code: 'STORAGE_OFF', error: 'The file store is not set up on this server' } })
-    const view = await (await page.request.get(request.url(), { headers: { cookie: request.headers().cookie ?? '' } })).json()
+    // The server's own GET view, with the page's headers (its workspace and sign-in).
+    const { 'content-type': _type, 'content-length': _length, ...headers } = request.headers()
+    const view = await (await route.fetch({ method: 'GET', headers, postData: '' })).json()
     return route.fulfill({ json: { ...view, printed: { proofId: 'e2e', url: PDF, at: new Date().toISOString(), by: 'e2e', labels: view.totals.labels }, built: { pages: {}, totalPages: 1, duplicate: false } } })
   })
   return sent
+}
+
+/** Tab from the window's first control; the names the keyboard reaches, in order. */
+async function tabbed(page: Page, presses: number) {
+  const names: string[] = []
+  for (let i = 0; i < presses; i++) {
+    await page.keyboard.press('Tab')
+    names.push(await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return (el?.getAttribute('aria-label') || el?.textContent || '').trim() }))
+  }
+  return names
 }
 
 test.describe('FBA send window · Labels @supply', () => {
@@ -82,7 +94,8 @@ test.describe('FBA send window · Labels @supply', () => {
     await expect(win.getByText('Reprint box 1: done.')).toBeVisible()
   })
 
-  test('refused: the server\'s sentence, still to print, and the step can be passed', async ({ page }) => {
+  test('refused: the server\'s sentence, still to print, and the step can be passed', async ({ page, fences }) => {
+    fences.allowConsoleError(/status of 503/)
     await answerPrint(page, 503)
     const win = await openPlan(page, TO_PRINT)
     await win.getByRole('button', { name: /^Print all/ }).click()
@@ -91,6 +104,23 @@ test.describe('FBA send window · Labels @supply', () => {
     await expect(win.getByText('Now · print everything once')).toBeVisible()
     await win.getByRole('button', { name: 'Next: ship & track' }).click()
     await expect(win.getByText('Now · ready to ship')).toBeVisible()
+  })
+
+  test('keyboard: Tab reaches the prints, Enter opens Reprint, Escape closes it', async ({ page }) => {
+    const win = await openPlan(page, TO_PRINT)
+    const names = await tabbed(page, 60)
+    for (const want of [/^Download PDF/, /^Next: ship & track/, /^Print all/]) expect(names.some((n) => want.test(n)), `${want} by Tab`).toBe(true)
+    await expect(win).toBeVisible()
+    const printed = await openPlan(page, PRINTED)
+    await printed.getByRole('button', { name: 'Labels', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await printed.getByRole('button', { name: 'Reprint one box' }).focus()
+    await page.keyboard.press('Enter')
+    const ask = page.getByRole('dialog', { name: 'Reprint' })
+    await expect(ask).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(ask).toBeHidden()
+    await expect(printed.getByRole('button', { name: 'Reprint one box' })).toBeFocused()
   })
 
   for (const mode of ['light', 'dark'] as const satisfies readonly ThemeMode[]) {

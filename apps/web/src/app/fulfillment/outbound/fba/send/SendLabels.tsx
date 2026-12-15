@@ -209,7 +209,7 @@ function RunTable({ rows }: { rows: readonly LabelRunRow[] }) {
       density="roomy"
       columns={COLUMNS}
       align={[undefined, undefined, 'right', undefined, undefined, undefined]}
-      widths={['36px', '21%', '64px', undefined, '20%', '130px']}
+      widths={['36px', '21%', '64px', undefined, '18%', '164px']}
       rows={rows.map((r) => ({
         id: r.id,
         cells: [
