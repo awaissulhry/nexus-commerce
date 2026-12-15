@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   actorWords, channelRows, costView, endsWords, heroOf, referenceWords, locationRows, lotRows, movementRows, ownLevel, reasonWords, reservationRows,
-  serialSummary, sizeRows, sizeStatus, startTab, subtitleOf, tagsOf, titleOf, toSellEquation, variantWords, windowTabs, writesHeld,
+  serialSummary, sizeRows, startTab, subtitleOf, tagsOf, titleOf, toSellEquation, variantWords, windowTabs, writesHeld,
   type BundleLevel, type ProductBundle,
 } from './productWindowModel'
 import { listRow, productListOf } from './productList'
 import { supplySample } from '@/design-system/viz/supply/supplySamples'
-import { fbaMissing, supplyHero, supplyLanes, windowHero } from './windowSupplyModel'
+import { NEUTRAL, type StockSupplyView } from '../../_area/supply/stockSupplyModel'
+import { fbaMissing, sizeSupplies, sizeSupplyRows, supplyHero, supplyLanes, windowHero } from './windowSupplyModel'
 
 const NOW = Date.parse('2026-12-14T10:42:00Z')
 const MAIN = { id: 'loc-main', code: 'IT-MAIN', name: 'Milano', type: 'WAREHOUSE' }
@@ -186,36 +187,14 @@ describe('lots, cost, sizes, movements', () => {
     expect(c).toMatchObject({ wacCents: 9640, ownUnits: 13, ownValueCents: 125320, fbaUnits: 14, fbaValueCents: 134960 })
     expect(c.layers[0]).toMatchObject({ received: '12 Dec', unitsLeft: 10, from: 'PO-2026-104' })
   })
-  it('sizes: per own warehouse, FBA locked apart, the supply ladder words', () => {
+  it('sizes: per own warehouse, FBA locked apart', () => {
     const b = bundle({ product: { ...bundle().product, sku: 'GALE-JKT-BLK', isParent: true }, family: { totalStock: 0, totalReserved: 0, totalAvailable: 0, locations: [], children: [
       { id: 'c1', sku: 'GALE-JKT-BLK-S', name: 'S', thumbnailUrl: null, abcClass: null, lowStockThreshold: 5, totalStock: 7, totalReserved: 1, totalAvailable: 6, inTransit: 0, poolSource: null,
         stockLevels: [{ locationId: 'loc-main', locationCode: 'IT-MAIN', locationType: 'WAREHOUSE', quantity: 4, reserved: 1, available: 3 }, { locationId: 'loc-ric', locationCode: 'IT-RICCIONE', locationType: 'WAREHOUSE', quantity: 3, reserved: 0, available: 3 }, { locationId: 'loc-fba', locationCode: 'DE', locationType: 'AMAZON_FBA', quantity: 156, reserved: 0, available: 156 }] },
     ] } })
     const [r] = sizeRows(b)
-    expect(r).toMatchObject({ label: 'Size S', byLocation: { 'IT-MAIN': { onHand: 4, reserved: 1 }, 'IT-RICCIONE': { onHand: 3, reserved: 0 } }, ownAvailable: 6, fba: 156, statusWord: 'In stock' })
-    expect([sizeStatus(0, 5), sizeStatus(2, 5), sizeStatus(5, 5), sizeStatus(9, 5)]).toEqual(['out', 'critical', 'low', 'ok'])
+    expect(r).toMatchObject({ label: 'Size S', byLocation: { 'IT-MAIN': { onHand: 4, reserved: 1 }, 'IT-RICCIONE': { onHand: 3, reserved: 0 } }, ownAvailable: 6, fba: 156 })
     expect(subtitleOf(b, null)).toBe('GALE-JKT-BLK · parent · 1 size · 2 warehouses')
-  })
-  it('a parent: the hero names the sizes that are out, critical or low; never "in order" above them', () => {
-    const size = (tail: string, own: number, over: Partial<NonNullable<ProductBundle['family']>['children'][number]> = {}, fba = 0) => ({
-      id: tail, sku: `VEST-${tail}`, name: tail, thumbnailUrl: null, abcClass: null, lowStockThreshold: 5, totalStock: own, totalReserved: 0, totalAvailable: own, inTransit: 0, poolSource: null,
-      stockLevels: [
-        { locationId: 'loc-main', locationCode: 'IT-MAIN', locationType: 'WAREHOUSE', quantity: own, reserved: 0, available: own },
-        ...(fba ? [{ locationId: 'loc-fba', locationCode: 'DE', locationType: 'AMAZON_FBA', quantity: fba, reserved: 0, available: fba }] : []),
-      ],
-      ...over,
-    })
-    const parent = (children: ReturnType<typeof size>[]) => bundle({
-      product: { ...bundle().product, sku: 'VEST', isParent: true }, lots: [], channelListings: [],
-      family: { totalStock: 0, totalReserved: 0, totalAvailable: 0, locations: [], children },
-    })
-    expect(heroOf(parent([size('56', 1), size('58', 9), size('62', 0)]), NOW)).toMatchObject({
-      id: 'sizes', tone: 'danger', action: null, title: '1 size out of stock · 1 critical',
-      desc: 'Own warehouses: 62 out of stock; 56 critical. Open a size for its next step.',
-    })
-    expect(heroOf(parent([size('S', 4), size('M', 5), size('L', 9)]), NOW)).toMatchObject({ tone: 'warning', title: '2 sizes low' })
-    // All at Amazon, or enough: nothing to say.
-    expect(heroOf(parent([size('S', 0, {}, 12), size('M', 9)]), NOW)).toMatchObject({ id: 'none', title: 'Nothing to do' })
   })
   it('movements: a reference and a person are named; a record id never shows', () => {
     expect(referenceWords({ referenceType: 'StockTransferLine', referenceId: 'isr2_st_tline_2', referenceLabel: 'TR-000129' })).toBe('TR-000129')
@@ -315,6 +294,25 @@ describe('X06 supply hero', () => {
     // OK: no reorder against it.
     const ok = supplySample({ sku: 'GALE-JKT-BLK-L', own: { level: 'OK', units: 40, coverDays: 40 } })
     expect(windowHero(b, NOW, ok)).toMatchObject({ id: 'supply', title: 'Nothing to do', supplyAction: null })
+  })
+  it('a parent: its sizes by their supply status, not by the shelf; a status that is not read is said', () => {
+    const size = (tail: string, own: number) => ({
+      id: tail, sku: `VEST-${tail}`, name: tail, thumbnailUrl: null, abcClass: null, lowStockThreshold: 5, totalStock: own, totalReserved: 0, totalAvailable: own, inTransit: 0, poolSource: null,
+      stockLevels: [{ locationId: 'loc-main', locationCode: 'IT-MAIN', locationType: 'WAREHOUSE', quantity: own, reserved: 0, available: own }],
+    })
+    const b = bundle({ product: { ...bundle().product, sku: 'VEST', isParent: true }, lots: [], channelListings: [],
+      family: { totalStock: 0, totalReserved: 0, totalAvailable: 0, locations: [], children: [size('S', 40), size('M', 1), size('L', 9)] } })
+    const at = (level: 'OUT' | 'CRITICAL' | 'LOW' | 'OK'): StockSupplyView => ({ kind: 'status', status: supplySample({ sku: 'x', own: { level, units: 9, coverDays: 9 } }) })
+    const hero = (views: Record<string, StockSupplyView>) => windowHero(b, NOW, null, sizeSupplies(b, sizeSupplyRows(b), (r) => views[r.productId]!))
+    const notRead: StockSupplyView = { kind: 'neutral', ...NEUTRAL.notRead }
+    // S has 40 on the shelf and is out (at Amazon); M has 1 and is fine.
+    expect(hero({ S: at('OUT'), M: at('OK'), L: at('CRITICAL') })).toMatchObject({
+      id: 'sizes', tone: 'danger', supplyAction: null, title: '1 size out · 1 critical', desc: 'Supply status: S out; L critical. Open a size for its next step.',
+    })
+    expect(hero({ S: at('LOW'), M: at('LOW'), L: at('OK') })).toMatchObject({ tone: 'warning', title: '2 sizes low' })
+    expect(hero({ S: at('OK'), M: at('OK'), L: { kind: 'neutral', ...NEUTRAL.notJudged } })).toMatchObject({ id: 'none', title: 'Nothing to do' })
+    expect(hero({ S: notRead, M: notRead, L: notRead })).toMatchObject({ id: 'sizes', title: 'The supply status of the sizes was not read' })
+    expect(hero({ S: { kind: 'loading' }, M: at('OK'), L: at('OK') }).title).toBe('Reading the supply status of the sizes…')
   })
   it('a recall and a failed push stay first; all at Amazon stays when the status is OK', () => {
     const recalled = bundle({ lots: [{ id: 'l', lotNumber: 'L-1', receivedAt: null, expiresAt: null, unitsReceived: 5, unitsRemaining: 2, supplierLotRef: null, recalls: [{ id: 'RC-1', reason: null, openedAt: null }] }] })

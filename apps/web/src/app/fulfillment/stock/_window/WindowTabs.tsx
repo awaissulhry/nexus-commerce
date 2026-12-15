@@ -14,7 +14,7 @@
  *   MovementsTab  the last 10 of all, More (paged, no 50 cap) and the link to Movements
  *   LotsTab       lots (OK / Expiring soon / Expired / Recalled + recall) and serials
  *   CostTab       WAC, own value, FBA apart, the layers; Recompute cost
- *   SizesTab      a parent: sizes × own warehouses, FBA locked, status words; no parent number
+ *   SizesTab      a parent: sizes × own warehouses, FBA locked, each size's supply status; no parent number
  */
 import { EquationStrip } from '@/design-system/components/EquationStrip'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -451,22 +451,22 @@ export function CostTab({ bundle, onRecompute, recomputeHeld, valuationHref }: {
 
 // ── Sizes (a parent) ──
 
-export function SizesTab({ bundle, sizeHref }: { bundle: ProductBundle; sizeHref: (sku: string) => string }) {
+/** `status`: the size's supply status pill, the same as its row on Overview and its own window's card. */
+export function SizesTab({ bundle, sizeHref, status }: { bundle: ProductBundle; sizeHref: (sku: string) => string; status: (id: string) => ReactNode }) {
   const cols = sizeColumns(bundle)
   const rows = sizeRows(bundle)
-  const tone = { out: 'danger', critical: 'danger', low: 'warning', ok: 'success' } as const
   return (
     <Card title="Sizes × locations" foot="Counts are per size: open a size to adjust, move or reserve. The parent has no editable number.">
-      <div className={s.tableWrap}>
-        <SummaryTable label={`Sizes of ${bundle.product.sku} by location`}
-          columns={['Size', ...cols, 'Own available', 'Amazon FBA (read only)', 'Status']}
+      <div className={`${s.tableWrap} ${s.sizes}`}>
+        <SummaryTable stackOnPhone label={`Sizes of ${bundle.product.sku} by location`}
+          columns={['Size', ...cols, 'Own available', 'Amazon FBA (read only)', 'Supply status']}
           align={[undefined, ...cols.map(() => 'right' as const), 'right', 'right', 'left']}
           rows={rows.map((r) => ({ id: r.id, cells: [
             <span key="s"><Link className={s.link} href={sizeHref(r.sku)} scroll={false}>{r.label}</Link> <span className={s.mono}>{r.sku}</span></span>,
             ...cols.map((c) => (r.byLocation[c] ? `${n(r.byLocation[c].onHand)} · ${n(r.byLocation[c].reserved)} res.` : '—')),
             <b key="a">{n(r.ownAvailable)}</b>,
             <span key="f" className={s.lock}><Lock size={11} aria-label="Read only" />{n(r.fba)}</span>,
-            <Tag key="t" tone={tone[r.status]}>{r.statusWord}</Tag>,
+            <span key="t">{status(r.id)}</span>,
           ] }))} />
         {!rows.length && <p className={`${s.sub} ${s.cardBody}`}>No size under this product.</p>}
       </div>
