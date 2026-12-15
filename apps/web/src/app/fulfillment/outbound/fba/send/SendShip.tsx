@@ -75,7 +75,7 @@ export function SendShip({ plan, cards, typed, onTyped, flag, note, narrow, now,
           </section>
         ))}
       </div>
-      {events.length > 0 && <Timeline label="What left" steps={events.map((e) => ({ key: e.key, label: e.title, tone: 'success' as const, at: e.at, detail: e.detail }))} />}
+      {events.length > 0 && <Timeline label="What left" steps={events.map((e) => ({ key: e.key, label: e.title, tone: 'success' as const, when: e.at, detail: e.detail }))} />}
     </div>
   )
 }

@@ -38,8 +38,8 @@ async function ownCarrier(page: Page) {
     }
     Object.values(node).forEach(change)
   }
-  await page.route('**/api/fba/inbound/plans**', async (route) => {
-    if (route.request().method() !== 'GET' || /labels$/.test(new URL(route.request().url()).pathname)) return route.fallback()
+  await page.route(/\/api\/fba\/inbound\/plans/, async (route) => {
+    if (route.request().method() !== 'GET' || /\/labels$/.test(new URL(route.request().url()).pathname)) return route.fallback()
     const response = await route.fetch()
     const json = await response.json().catch(() => null)
     if (!json) return route.fulfill({ response })
@@ -67,8 +67,19 @@ async function openPlan(page: Page, plan: string) {
   return win
 }
 
+/** Tab from the window's first control; the names the keyboard reaches, in order. */
+async function tabbed(page: Page, presses: number) {
+  const names: string[] = []
+  for (let i = 0; i < presses; i++) {
+    await page.keyboard.press('Tab')
+    names.push(await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return (el?.getAttribute('aria-label') || el?.textContent || '').trim() }))
+  }
+  return names
+}
+
 test.describe('FBA send window · Ship & track @supply', () => {
-  test('partnered: Amazon gives the tracking, nothing to type, the confirm sends none', async ({ page }) => {
+  test('partnered: Amazon gives the tracking, nothing to type, the confirm sends none', async ({ page, fences }) => {
+    fences.allowConsoleError(/status of 400/)
     const sent = await refuseShipped(page)
     const win = await openPlan(page, READY)
     await expect(win.getByText('Now · ready to ship')).toBeVisible()
@@ -85,7 +96,8 @@ test.describe('FBA send window · Ship & track @supply', () => {
     expect(sent[0].key).toBeTruthy()
   })
 
-  test('own carrier: Confirm waits for every box; a pasted list fills the boxes', async ({ page }) => {
+  test('own carrier: Confirm waits for every box; a pasted list fills the boxes', async ({ page, fences }) => {
+    fences.allowConsoleError(/status of 400/)
     await ownCarrier(page)
     const sent = await refuseShipped(page)
     const win = await openPlan(page, READY)
@@ -115,6 +127,7 @@ test.describe('FBA send window · Ship & track @supply', () => {
     await expect(win.getByText('3 of 3 boxes have tracking · nobody typed it')).toBeVisible()
     await expect(win.getByText('Partnered: nothing to confirm or type')).toBeVisible()
     await expect(win.getByText(/^Own stock moved: \d+ units left/)).toBeVisible()
+    await expect(win.getByText(/years? ago/)).toHaveCount(0)
     await expect(win.getByRole('button', { name: /^Confirm .* shipped$/ })).toHaveCount(0)
   })
 
@@ -129,6 +142,28 @@ test.describe('FBA send window · Ship & track @supply', () => {
     await expect(scan.getByText('Box 1: GLS-1')).toBeVisible()
     await scan.getByRole('button', { name: 'Done' }).click()
     await expect(win.getByText(/^1 of \d+ boxes have tracking$/)).toBeVisible()
+  })
+
+  test('keyboard: Tab goes box to box and to Confirm; Enter asks, Escape closes the question only', async ({ page }) => {
+    await ownCarrier(page)
+    const win = await openPlan(page, READY)
+    const fields = win.getByPlaceholder('Paste or scan')
+    const n = await fields.count()
+    await fields.first().focus()
+    for (let i = 0; i < n; i++) {
+      await expect(fields.nth(i)).toBeFocused()
+      await page.keyboard.type(`GLS-${i + 1}`)
+      await page.keyboard.press('Tab')
+    }
+    const names = await tabbed(page, 60)
+    expect(names.some((x) => /^Confirm .* shipped$/.test(x)), 'Confirm by Tab').toBe(true)
+    await win.getByRole('button', { name: /^Confirm .* shipped$/ }).focus()
+    await page.keyboard.press('Enter')
+    const ask = page.getByRole('dialog', { name: /^Mark .* shipped\?$/ })
+    await expect(ask).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(ask).toBeHidden()
+    await expect(win.getByRole('tablist', { name: 'Parts of this send' })).toBeVisible()
   })
 
   for (const mode of ['light', 'dark'] as const satisfies readonly ThemeMode[]) {
