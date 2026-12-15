@@ -15,7 +15,7 @@
  * again cannot run it twice. The window shows the plan the server answered with, never a state it did not send.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
-import { Barcode, Check, ChevronLeft, ChevronRight, CircleStop, Download, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
+import { Barcode, Check, ChevronLeft, ChevronRight, CircleStop, Download, ExternalLink, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
@@ -37,7 +37,7 @@ import {
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { useFbaDraftEditor } from './FbaDraftEditor'
-import { NowInWindow, OptionsCountdown, PlanNowPick, PlanNowReceiving, aheadWords } from './FbaPlanNow'
+import { NowInWindow, OptionsCountdown, PlanNowPick, aheadWords } from './FbaPlanNow'
 import { cancelledWords, cheapestPicks, nowKind, optionCards, pickButtonLabel, windowLine } from './fbaPlanNowModel'
 import {
   DELETE_ASK, NOTICES, NO_PERMISSION, PAGE_COPY, R4, READY_NOTE, activityItems, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
@@ -63,7 +63,9 @@ import { ReprintAsk, SendLabels, useLabelRun } from './send/SendLabels'
 import { LABELS_COPY, atLabelsStep, printAllWords, printHeld } from './send/sendLabelsModel'
 import { ScanAsk, SendShip } from './send/SendShip'
 import { SHIP_COPY, checkedWords, confirmShip, footerNote, shipCards, shipTitle } from './send/sendShipModel'
-import { boardCard } from './fbaBoardModel'
+import { SendReceiving, useReconciles } from './send/SendReceiving'
+import { RECEIVING_COPY, atReceiving, receivingAge, receivingNumbers, receivingPills, receivingRight, receivingTitle } from './send/sendReceivingModel'
+import { RECONCILE_HREF, boardCard } from './fbaBoardModel'
 import { MONEY_NOTE, type VoidTarget } from './views/today/stopVoidModel'
 import { whenWords } from '../../_lib/whenWords'
 import s from './fbaShipments.module.css'
@@ -344,10 +346,15 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     ? { at: atLabels, note: !atLabels && labelRun.printed ? `${labelRun.printed.labels.toLocaleString('en-GB')} labels` : null }
     : null
   /* ── Ship & track (FW-34, F56): the boxes' tracking and Confirm shipped, then on the way until Amazon counts a unit ── */
-  const atShip = !!plan && !atLabels && !atTransport && !atBooked && !packing && (nowKind(plan) === 'ready' || nowKind(plan) === 'way')
+  const atShip = !!plan && !atLabels && !atTransport && !atBooked && !packing && !atReceiving(plan) && (nowKind(plan) === 'ready' || nowKind(plan) === 'way')
   const ship = useMemo(() => (plan && atShip ? shipCards(plan, tracking, now) : []), [plan, atShip, tracking, now])
   const [scanFor, setScanFor] = useState<string | null>(null)
   const scanCard = ship.find((c) => c.id === scanFor) ?? null
+  /* ── Receiving (FW-35, F57): Amazon's count against what was sent, and the claim of a short shipment ── */
+  const atAmazon = !!plan && !atBooked && atReceiving(plan)
+  const reconciles = useReconciles(plan, atAmazon)
+  const counted = useMemo(() => (plan && atAmazon ? receivingNumbers(plan, reconciles.reads) : null), [plan, atAmazon, reconciles.reads])
+  const arrivedPills = plan && atAmazon ? receivingPills(plan, counted) : null
   const transportView = atTransport ? 'pick' as const : atBooked ? (booked!.mode === 'PALLET' ? 'pallet' as const : 'parcel' as const) : null
   const carrierCard = atTransport && plan && chosen && picking
     ? carrierCards(plan, chosen, picking.picks).find((c) => c.kind === pickedKind(chosen, picking.picks)) ?? null
@@ -539,6 +546,11 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       )
     }
   }
+  if (plan && atAmazon && plan.status !== 'CANCELLED') {
+    if (!counted?.all) left.push(<Button key="reconcile" className={s.touch} asChild><a href={RECONCILE_HREF} target="_blank" rel="noreferrer noopener"><ExternalLink size={13} aria-hidden /> {RECEIVING_COPY.reconcile}</a></Button>)
+    // F57: a close by hand has no server step (NEED F); the plan closes when Amazon closes receiving.
+    if (plan.status !== 'CLOSED') right.push(<Button key="close" className={s.touch} variant="primary" heldReason={RECEIVING_COPY.closeHeld}><Check size={13} aria-hidden /> {RECEIVING_COPY.close}</Button>)
+  }
   if (plan && autoBooking(plan)) {
     // F54: Auto within limits is booking. Stopping one plan's run has no server step yet (NEED F).
     right.push(
@@ -559,7 +571,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const body: ReactNode = !plan ? null : (
     <div className={s.scroll} ref={scrollRef}>
       <SendRail plan={plan} now={now} draftStep={draftStep} cartons={atCartons || atPack ? cartonsNote(cartons.plan) : null}
-        packing={packing && plan.status === 'BOXES'} packingNote={packing ? packingSince(station.view) : null} transport={railTransport} labels={railLabels} />
+        packing={packing && plan.status === 'BOXES'} packingNote={packing ? packingSince(station.view) : null} transport={railTransport} labels={railLabels} receiving={atAmazon ? { note: receivingAge(plan, now) } : null} />
       <div className={s.sendTabs} data-send-tabs>
         <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
       </div>
@@ -594,8 +606,10 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
             <SendShip plan={plan} cards={ship} typed={tracking} onTyped={(id, typed) => setTracking((prev) => ({ ...prev, [id]: typed }))}
               flag={aheadWords(plan) ?? boardCard(plan, { now, timeZone: 'Europe/Rome' }).flag?.text ?? null} note={labels.note} narrow={narrow} now={now} heldReason={writeHeld}
               onShip={(shipment) => { setAskError(null); setAsk({ kind: 'ship', shipmentId: shipment.id }) }} onScan={setScanFor} />
+          ) : atAmazon ? (
+            <ReceivingNow plan={plan} numbers={counted} reconciles={reconciles} narrow={narrow} now={now} heldReason={writeHeld} />
           ) : null}
-          shipWords={atShip ? { title: shipTitle(plan, ship), right: checkedWords(plan, now) } : null}
+          shipWords={atShip ? { title: shipTitle(plan, ship), right: checkedWords(plan, now) } : atAmazon ? { title: receivingTitle(plan, counted), right: receivingRight(plan, counted, now) } : null}
           transportRight={atTransport && chosen ? transportLine(plan, chosen) : null}
           transport={atTransport && chosen && picking ? (
             <SendTransportPick plan={plan} option={chosen} picks={picking.picks} onPicks={(picks) => setChoice({ ...picking, picks })} />
@@ -632,7 +646,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       </section>
     </div>
   )
-  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, booked: atBooked, labels: labelsView }) : null
+  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, booked: atBooked, labels: labelsView, receiving: arrivedPills?.state ?? null }) : null
 
   return (
     <>
@@ -644,6 +658,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
         meta={pill ? (
           <>
             <Pill tone={pill.tone} dot>{pill.words}</Pill>
+            {arrivedPills?.gap && <Pill tone="warning">{arrivedPills.gap}</Pill>}
             {atBooked && booked && <Pill tone={booked.urgent ? 'danger' : 'warning'}>{voidPillWords(booked.voidableUntil, now)}</Pill>}
           </>
         ) : undefined}
@@ -799,14 +814,15 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
 }
 
 /** The 8-step rail (FW-27): on top of Now only, so the other sections start high (F58). */
-function SendRail({ plan, now, draftStep, cartons, packing, packingNote, transport, labels }: {
+function SendRail({ plan, now, draftStep, cartons, packing, packingNote, transport, labels, receiving }: {
   plan: FbaPlanView; now: number; draftStep: DraftStep; cartons: string | null; packing: boolean; packingNote: string | null
   transport: { placement: string | null; note: string | null } | null
   labels: { at: boolean; note: string | null } | null
+  receiving: { note: string | null } | null
 }) {
   // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
   const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport, labels })} label="Where it is" />
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport, labels, receiving })} label="Where it is" />
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
@@ -842,9 +858,9 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   /** FW-33 (F55): the Labels step — the run to print, or printed. */
   labels: ReactNode
   labelsView: 'print' | 'printed' | null
-  /** FW-34 (F56): Ship & track — one card a shipment, its tracking and its confirm; its title and "Amazon's status read 10:30". */
+  /** FW-34 (F56) Ship & track, or FW-35 (F57) Receiving, with its title (null = the frame's) and the words on its right. */
   ship: ReactNode
-  shipWords: { title: string; right: string | null } | null
+  shipWords: { title: string | null; right: string | null } | null
 }) {
   const kind = nowKind(plan)
   const cancelled = cancelledWords(plan, { now, timeZone: 'Europe/Rome' })
@@ -917,7 +933,6 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
           {kind === 'pick' && !ended && (optionCards(plan).length ? (
             <PlanNowPick plan={plan} chosenId={chosenId} onChoose={onChoose} />
           ) : <Banner tone="warning">{DRAWER_COPY.noOptions}</Banner>)}
-          {kind === 'receiving' && <ReceivingNow plan={plan} now={now} />}
         </>
       )}
     </div>
@@ -989,9 +1004,9 @@ function LabelsNow(props: Omit<Parameters<typeof SendLabels>[0], 'titles'>) {
   return <SendLabels {...props} titles={useLineTitles(props.plan)} />
 }
 
-function ReceivingNow({ plan, now }: { plan: FbaPlanView; now: number }) {
-  const titles = useLineTitles(plan)
-  return <PlanNowReceiving plan={plan} now={now} titles={titles} />
+/** Receiving (F57): the rows carry the products' names. */
+function ReceivingNow(props: Omit<Parameters<typeof SendReceiving>[0], 'titles'>) {
+  return <SendReceiving {...props} titles={useLineTitles(props.plan)} />
 }
 
 /* ── the confirms (stacked over the window) ───────────────────────────────────────────────────── */
