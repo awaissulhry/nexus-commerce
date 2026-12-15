@@ -246,6 +246,10 @@ describe('FB-21 send window reads', () => {
     })
     expect(db.fbaSendDecision.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { planRowId: 'plan-1' }, orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }] }))
 
+    // An older record may hold a limit twice (held, then not known): the window gets one line.
+    const twice = fakeDb([], [], { decision: { id: 'd1', level: 'AUTO', verdict: 'NEEDS_PERSON', checks: [{ ...open, pass: true, words: 'fits' }, check, open], decidedAt: NOW, decidedBy: 'auto' } })
+    expect((await detail(plan(), twice)).decision?.checks.map((c) => [c.code, c.pass])).toEqual([['CAPACITY', null], ['EUR_PER_SEND', true]])
+
     const person = { id: 'd2', level: 'PROPOSE', verdict: 'PASS', checks: [], decidedAt: NOW, decidedBy: 'anna@example.test' }
     expect((await detail(plan(), fakeDb([], [], { decision: person, users: [anna] }))).decision).toMatchObject({ decidedBy: 'PERSON', decidedByName: 'Anna Rossi', checks: [] })
     const nameless = (await detail(plan(), fakeDb([], [], { decision: person }))).decision

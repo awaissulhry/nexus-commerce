@@ -594,6 +594,8 @@ describe('FB-13 — the exceptions of a card, the list, the window and a person\
     const [decision] = await inside(() => db().fbaSendDecision.findMany({ where: { ruleId } }))
     expect(decision.verdict).toBe('NEEDS_PERSON')
     expect((decision.checks as Array<{ code: string }>).map((c) => c.code)).toEqual(expect.arrayContaining(['NO_FNSKU', 'TERMS_NOT_ACCEPTED', 'CAPACITY']))
+    // Capacity held as a limit and is an exception (no month typed): one line, not known.
+    expect((decision.checks as Array<{ code: string; pass: boolean | null }>).filter((c) => c.code === 'CAPACITY').map((c) => c.pass)).toEqual([null])
 
     // FNSKUs set, one SKU dangerous goods, one prepped by Amazon → HAZMAT is the card's code.
     await listed()

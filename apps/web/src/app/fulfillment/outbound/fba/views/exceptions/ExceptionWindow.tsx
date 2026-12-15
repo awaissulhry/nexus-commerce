@@ -119,7 +119,7 @@ export function ExceptionWindow({ id, today, listIds, heldReason, phone, timeZon
   const expiry = card?.optionExpiresAt ?? null
 
   const fixButton = (f: (typeof fixes)[number], primary: boolean, className?: string): ReactNode => {
-    if (f.action.kind === 'link') return <Button key={f.id} variant={primary ? 'primary' : 'secondary'} touch={phone} className={className} asChild><Link href={f.action.href}>{f.words}</Link></Button>
+    if (f.action.kind === 'link') return <Button key={f.id} variant={primary ? 'primary' : 'secondary'} touch={phone} className={className} asChild><Link href={f.action.href} aria-keyshortcuts={primary ? 'Enter' : undefined}>{f.words}</Link></Button>
     return (
       <Button
         key={f.id}
