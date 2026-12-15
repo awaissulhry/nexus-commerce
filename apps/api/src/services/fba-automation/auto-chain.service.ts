@@ -41,7 +41,7 @@ import { autoConfirmChoice, confirmChoice, createSendPlan } from '../fba-inbound
 import { decisionRow, limitsForRule, monthToDateCents, sendOfLines } from './auto-limits.service.js'
 import { fbaAutoGate, fbaBusinessLevel } from './auto-gate.js'
 import { activeLines, FbaAutoError, fbaAutoLevelEnabled, linesOf, publishProposalChanged, type FbaAutoActor, type FbaAutoLevel, type FbaProposalLine } from './common.js'
-import { cardFactsOf, marketFactsOf, readSkuFacts } from './exception-facts.js'
+import { cardFactsOf, marketFactsOf, readSkuFacts, type FbaCardFacts } from './exception-facts.js'
 import { marketReadiness } from './market-settings.service.js'
 
 /** The most shipments Auto books in one send (more = PLACEMENT_SPLIT, a person). */
@@ -53,6 +53,8 @@ export interface ChainDeps {
   businessLevel: () => Promise<FbaAutoLevel>
   /** FB-10: does the send fit the capacity left this month? null = not known (NEEDS_PERSON). */
   capacity: (card: { market: string; planRowId: string }) => Promise<{ fits: boolean; words?: string } | null>
+  /** FB-13 card facts (FNSKU, hazmat, prep, case packs, market); absent = read from the database. */
+  cardFacts?: (card: { market: string; lines: readonly FbaProposalLine[] }) => Promise<FbaCardFacts>
 }
 export const DEFAULT_CHAIN_DEPS: ChainDeps = {
   businessLevel: fbaBusinessLevel,
@@ -137,7 +139,7 @@ export async function autoStartTick(now: Date, deps: ChainDeps = DEFAULT_CHAIN_D
 
 /* ── 2. book a parcel send ────────────────────────────────────────────────────────────────────── */
 
-type CardRow = Prisma.FbaAutomationProposalGetPayload<{ select: { id: true; ruleId: true; runId: true; market: true; fromLocationId: true; lines: true; status: true; planId: true; decidedBy: true } }>
+type CardRow = Prisma.FbaAutomationProposalGetPayload<{ select: { id: true; ruleId: true; runId: true; market: true; fromLocationId: true; lines: true; status: true; planId: true; decidedBy: true; exceptions: true } }>
 type PlanRow = { id: string; status: string; options: unknown; packing: unknown }
 
 export interface FbaBookingCheck {
@@ -179,14 +181,18 @@ export async function bookingCheck(card: CardRow, plan: PlanRow, now: Date, leve
   const amazonFeeCents = pick.found ? pick.feeCents : null
   const pre = checkFbaLimits(send, limits, month, { dataAgeHours, amazonFeeCents, capacity })
 
-  const [skuFacts, market] = await Promise.all([
-    readSkuFacts(lines.map((l) => l.productId)),
-    marketReadiness(workspaceIdForQuery(), card.market, now).then(marketFactsOf).catch(() => null),
-  ])
-  const { boxes: _cardBoxes, ...cardFacts } = cardFactsOf(lines, skuFacts, market)
+  const { boxes: _cardBoxes, ...cardFacts } = deps.cardFacts
+    ? await deps.cardFacts({ market: card.market, lines })
+    : await Promise.all([
+      readSkuFacts(lines.map((l) => l.productId)),
+      marketReadiness(workspaceIdForQuery(), card.market, now).then(marketFactsOf).catch(() => null),
+    ]).then(([skuFacts, market]) => cardFactsOf(lines, skuFacts, market))
   const working = pick.found ? workingDayInVoidWindow(now, pick.voidableUntil ? new Date(pick.voidableUntil) : null) : null
+  // Stuck inbound SKUs were the run's fact: a card the run found none on has none (Auto starts no card that had one);
+  // a card that had one keeps it unknown (a person).
+  const hadStuck = exceptionsOf(card.exceptions).some((e) => e.code === 'STUCK_INBOUND')
   const exceptions = fbaExceptionsFor({
-    ...cardFacts, checks: pre.checks, now: now.toISOString(),
+    ...cardFacts, checks: pre.checks, now: now.toISOString(), stuckInbound: hadStuck ? null : [],
     lines: activeLines(lines).map((line) => ({ sku: line.sku, units: line.units })),
     carrier: pick.found ? { partnered: true, expiresAt: pick.expiresAt } : (options?.placements?.length ? { partnered: false, expiresAt: options.expiresAt } : null),
     placement: pick.found ? { shipments: pick.shipments, max: FBA_AUTO_MAX_SHIPMENTS } : null,
@@ -224,7 +230,7 @@ export async function autoBookTick(now: Date, deps: ChainDeps = DEFAULT_CHAIN_DE
   if (!gate.ok) return `book: ${gate.words}`
   const cards = await prisma.fbaAutomationProposal.findMany({
     where: { status: 'APPROVED', decidedBy: FBA_AUTO_ACTOR, planId: { not: null } },
-    select: { id: true, ruleId: true, runId: true, market: true, fromLocationId: true, lines: true, status: true, planId: true, decidedBy: true },
+    select: { id: true, ruleId: true, runId: true, market: true, fromLocationId: true, lines: true, status: true, planId: true, decidedBy: true, exceptions: true },
   })
   if (!cards.length) return 'book: nothing to book'
   const plans = await prisma.fbaInboundPlanV2.findMany({ where: { id: { in: cards.map((c) => c.planId!) }, status: 'WAITING_FOR_CHOICE', source: 'automation' }, select: { id: true, status: true, options: true, packing: true } })
@@ -243,7 +249,7 @@ export async function autoBookTick(now: Date, deps: ChainDeps = DEFAULT_CHAIN_DE
     // The gate once more, just before the money step (an emergency stop pressed meanwhile wins).
     if (!(await fbaAutoGate(card.ruleId, deps.businessLevel)).ok) { person++; continue }
     try {
-      await autoConfirmChoice(plan.id, check.pick.choice, decisionId)
+      await autoConfirmChoice(plan.id, check.pick.choice, decisionId, now)
       booked++
       await auditLogService.write({
         userId: null, entityType: 'FbaInboundPlanV2', entityId: plan.id, action: 'fba_auto_booked',
@@ -275,7 +281,7 @@ export async function fbaAutoChainTick(now: Date, deps: ChainDeps = DEFAULT_CHAI
 async function cardOfPlan(planId: string): Promise<CardRow | null> {
   return prisma.fbaAutomationProposal.findFirst({
     where: { planId, status: 'APPROVED' },
-    select: { id: true, ruleId: true, runId: true, market: true, fromLocationId: true, lines: true, status: true, planId: true, decidedBy: true },
+    select: { id: true, ruleId: true, runId: true, market: true, fromLocationId: true, lines: true, status: true, planId: true, decidedBy: true, exceptions: true },
   })
 }
 

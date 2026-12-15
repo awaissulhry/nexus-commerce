@@ -552,7 +552,7 @@ export async function confirmChoice(planId: string, choice: FbaChoiceRequest, wh
  * plan that is a PASS at level AUTO, written before (`decisionId`); `confirmedBy` = 'auto:<decisionId>' so the runner
  * asks the Auto gate again before it confirms anything, and an emergency stop takes the plan back to a person.
  */
-export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest, decisionId: string): Promise<FbaPlanView> {
+export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest, decisionId: string, at: Date = new Date()): Promise<FbaPlanView> {
   const view = await prisma.$transaction(async (tx) => {
     const decision = await tx.fbaSendDecision.findFirst({ where: { id: decisionId, planRowId: planId }, select: { verdict: true, level: true } })
     if (!decision || decision.verdict !== 'PASS' || decision.level !== 'AUTO') {
@@ -563,7 +563,7 @@ export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest
     const options = (plan.options && typeof plan.options === 'object' ? plan.options : null) as unknown as FbaPlanOptions | null
     const problem = choiceProblem(choice, options)
     if (problem) throw new FbaSendError('OPTION_UNKNOWN', problem)
-    const now = new Date()
+    const now = at
     if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
     const stored: FbaChoiceRequest = {
       placementOptionId: choice.placementOptionId,

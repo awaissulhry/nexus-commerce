@@ -289,9 +289,6 @@ describe('the API’s command receipts', () => {
       '/api/fba/case-packs/:productId/weighed',
       // ISR v2 F (FB-13) — a person's fix on an exception card or in its window (one call for both).
       '/api/fba/inbound/automation/exceptions/:id/decide',
-      // ISR v2 F (FB-17) — Emergency stop (anyone) and Start again (Owner); "Book now" and "Void now" on a plan.
-      '/api/fba/inbound/automation/start',
-      '/api/fba/inbound/automation/stop',
       // Outbound visual pass B5c — the FBA home's automation views: a proposal's Approve → draft / Skip / Undo (Proposals),
       // a new rule and its Run now — watch only (Rules), all through sendCommand.
       '/api/fba/inbound/automation/proposals/:id/approve',
@@ -299,6 +296,9 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/automation/proposals/:id/undo',
       '/api/fba/inbound/automation/rules',
       '/api/fba/inbound/automation/rules/:id/run',
+      // ISR v2 F (FB-17) — Emergency stop (anyone) and Start again (Owner); "Book now" and "Void now" on a plan (below).
+      '/api/fba/inbound/automation/start',
+      '/api/fba/inbound/automation/stop',
       // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
       // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
       '/api/fba/inbound/drafts',
