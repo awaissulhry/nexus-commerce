@@ -51,11 +51,10 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
-import { BulkReceiveModal } from '../InboundWorkspace'
 import { NewInboundDialog } from '../_create/NewInboundDialog'
 import { usePublishShipmentList, type ShipmentList } from '../_window/shipmentList'
 import {
-  ETA_PARTS, INBOUND_STATUSES, OPEN_GROUP, OPEN_STATUSES, SHIPMENT_WINDOW, arrivalsApiQuery, hasLegacyArrivalsKeys, parseArrivalsParams,
+  ETA_PARTS, INBOUND_STATUSES, OPEN_GROUP, OPEN_STATUSES, SHIPMENT_WINDOW, arrivalsApiQuery, hasLegacyArrivalsKeys, parseArrivalsParams, receiveHref,
   serializeArrivalsParams, type ArrivalsParams, type ArrivalsSort, type EtaPart, type InboundTypeFilter, type StatusPick,
 } from '../_lib/inboundParams'
 import { INBOUND_ROOT } from '../_lib/inboundRoutes'
@@ -73,6 +72,7 @@ import {
   NO_ACCESS, PHONE_CARDS, PURGE_WORD, binAnswerOf, filteredWords, isNoAccess, moreCardsWords, purgeBlock, purgeKeptWords, readErrorOf,
   refusedSentence,
 } from './arrivalsExtras'
+import { useOldViewsOnce } from './useOldViewsOnce'
 import s from './arrivals.module.css'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -99,6 +99,9 @@ const REF_COLUMNS = ['shipment', 'flags', 'action']
 
 /** What a saved view keeps: the filters, never the page, an open shipment or the trash (board I07b). */
 type ViewState = Pick<ArrivalsParams, 'stage' | 'statuses' | 'sort' | 'late' | 'q' | 'warehouse' | 'supplier' | 'eta' | 'type' | 'pageSize'>
+
+/** Receive (and the phone's scan icon) opens the Receive desk: a scan there finds its open line on any shipment (I20). */
+const RECEIVE_DESK = receiveHref()
 
 /** The filters a landing address names: a saved view or the remembered state may apply only on a clean address. */
 const cleanLanding = (query: string) => serializeArrivalsParams(parseArrivalsParams(query)) === ''
@@ -260,6 +263,8 @@ function Arrivals() {
       setState((q) => parseArrivalsParams(serializeArrivalsParams({ ...q, ...view, trash: false, page: 1, newInbound: false })))
     },
   })
+  // The old Inbound page's saved views become Arrivals views on the first visit (IN-15, lead ruling 507).
+  useOldViewsOnce(getBackendUrl(), authStatus === 'authed' && canSaveViews, gridState)
   const bindState = useRef(gridState.bind)
   bindState.current = gridState.bind
   const [shown, setShown] = useState<string[]>([...ARRIVALS_DEFAULT_COLUMNS])
@@ -365,8 +370,7 @@ function Arrivals() {
     api.ensureIndexVisible(index)
     api.setFocusedCell(index, cell?.column ?? 'shipment')
   }, [liveApi])
-  const [receiveOpen, setReceiveOpen] = useState(false)
-  const dialogOpen = !!openId || state.newInbound || receiveOpen || !!trashAsk || !!purgeAsk
+  const dialogOpen = !!openId || state.newInbound || !!trashAsk || !!purgeAsk
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
@@ -469,8 +473,8 @@ function Arrivals() {
   const headerActions = narrow ? (
     <>
       {refreshButton}
-      <Button size="sm" variant="quiet" className={`icon ${s.phoneIcon}`} touch aria-label="Scan to receive" title="Scan to receive" onClick={() => setReceiveOpen(true)}>
-        <ScanLine size={18} aria-hidden />
+      <Button size="sm" variant="quiet" className={`icon ${s.phoneIcon}`} touch asChild>
+        <Link href={RECEIVE_DESK} aria-label="Scan to receive" title="Scan to receive"><ScanLine size={18} aria-hidden /></Link>
       </Button>
       <Button size="sm" variant="quiet" className={`icon ${s.phoneIcon}`} touch aria-label="New inbound" title="New inbound" onClick={newInbound} heldReason={held}>
         <Plus size={18} aria-hidden />
@@ -496,7 +500,7 @@ function Arrivals() {
           disabled={scanning}
         />
       </span>
-      <Button size="sm" onClick={() => setReceiveOpen(true)}><ScanLine size={13} aria-hidden /> Receive</Button>
+      <Button size="sm" asChild><Link href={RECEIVE_DESK}><ScanLine size={13} aria-hidden /> Receive</Link></Button>
       <Button size="sm" variant="primary" onClick={newInbound} heldReason={held}><Plus size={13} aria-hidden /> New inbound</Button>
     </>
   )
@@ -808,7 +812,6 @@ function Arrivals() {
           onCreated={(id) => { go(withWindow(SHIPMENT_WINDOW, serializeArrivalsParams({ ...stateRef.current, newInbound: false }, queryRef.current), id)); refreshAll() }}
         />
       )}
-      {receiveOpen && <BulkReceiveModal onClose={() => setReceiveOpen(false)} onReceived={refreshAll} />}
     </InboundFrame>
   )
 }

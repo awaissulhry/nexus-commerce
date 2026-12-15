@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ReceiveLine, ReceiveShipment, ScanCandidate, SessionRow } from './receiveModel'
 import {
-  barcodeLaterWords, cartonAdd, cartonApply, cartonBody, cartonDamaged, cartonOverNext, cartonRow, cartonUnits, catalogueWords,
+  barcodeNoMatchWords, cartonAdd, caseStep, matchWords, cartonApply, cartonBody, cartonDamaged, cartonOverNext, cartonRow, cartonUnits, catalogueWords,
   elsewhereWords, looksLikeBarcode, newCarton, noMatchWords, pickRows, pickTitle, sessionUndo, undoneRow, wrongItemBody, wrongItemHeld,
   UNDO_CARTON_LATER, UNDO_SPLIT_LATER,
 } from './scanEdges'
@@ -42,8 +42,21 @@ describe('I24 no match', () => {
   it('a barcode is told apart from a SKU; the EAN match is named as coming later', () => {
     expect(looksLikeBarcode('8051234567890')).toBe(true)
     expect(looksLikeBarcode('GALE-JKT-BLK-L')).toBe(false)
-    expect(barcodeLaterWords('8051234567890')).toContain('8051234567890')
-    expect(barcodeLaterWords(null)).toMatch(/backend S/)
+    expect(barcodeNoMatchWords('8051234567890')).toBe('8051234567890 was read as a barcode (EAN / UPC): no product with that barcode has an open line. A scan matches the SKU, the EAN or UPC, a PO no., reference, ASN or tracking.')
+  })
+
+  it('IB-8: a barcode scan says which code found the line; a SKU scan says nothing more', () => {
+    expect(matchWords({ sku: 'GALE-JKT-BLK-L', matchedBy: 'ean' }, ' 8051234567890 ')).toBe('EAN 8051234567890 = GALE-JKT-BLK-L')
+    expect(matchWords({ sku: 'GALE-JKT-BLK-L', matchedBy: 'upc' }, '012345678905')).toBe('UPC 012345678905 = GALE-JKT-BLK-L')
+    expect(matchWords({ sku: 'GALE-JKT-BLK-L', matchedBy: 'sku' }, 'GALE-JKT-BLK-L')).toBeNull()
+    expect(matchWords({ sku: 'GALE-JKT-BLK-L' }, 'GALE-JKT-BLK-L')).toBeNull()
+  })
+
+  it('IB-8: "+1 case (12)" adds the product\'s units per case; held with the reason when none is saved', () => {
+    expect(caseStep({ unitsPerCase: 12 })).toEqual({ by: 12, label: '+1 case (12)', held: null })
+    expect(caseStep({ unitsPerCase: null })).toMatchObject({ by: 0, label: '+1 case', held: expect.stringMatching(/^No case size/) })
+    expect(caseStep({})).toMatchObject({ by: 0 })
+    expect(cartonAdd(newCarton(1), { id: 'l1', quantityReceived: 0 }, caseStep({ unitsPerCase: 12 }).by).lines.l1.count).toBe(12)
     expect(noMatchWords('XYZ-1')).toContain('XYZ-1')
     expect(elsewhereWords('XYZ-1', ['PO-1'])).toContain('open on PO-1')
     expect(elsewhereWords('XYZ-1', ['PO-1', 'PO-2'])).toContain('2 other open shipments')

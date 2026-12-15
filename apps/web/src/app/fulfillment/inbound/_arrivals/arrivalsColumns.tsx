@@ -33,7 +33,7 @@ export interface ArrivalVerbs {
   shipmentHref: (id: string) => string
   /** Receive / Open: opens the shipment (the receive desk is IN-7). */
   open: (id: string) => void
-  /** Where "n in QC" and Decide QC go (the Quality check page, or the old QC queue until it is live). */
+  /** Where "n in QC" and Decide QC go (the Quality check page). */
   qcHref: string
   /** The list shows the trash: Restore and Delete permanently instead of the row's action (I06). */
   trash: boolean

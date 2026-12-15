@@ -3,7 +3,7 @@
 /**
  * ISR v2 IN-8 — I45 carton mode: every scan goes into the open carton (any SKU of this shipment); one Save books every
  * line, one receipt and one key per line, in one request (`scanEdges.cartonBody`). Lines stay at their booked count until
- * the carton is saved. "+1 case" waits for Receive to read the product's case size (backend S) and is drawn held.
+ * the carton is saved. "+1 case (12)" adds the product's own units per case (IB-8); held when none is saved.
  */
 import { Check, Minus, Package, Plus, ShieldAlert, Trash2 } from 'lucide-react'
 import { CountMeter } from '@/design-system/charts/count-meter'
@@ -11,10 +11,8 @@ import { Card, DateField, Field, Thumbnail } from '@/design-system/components'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { clockWords } from '../../_lib/whenWords'
 import { lineTitle, type LotBin, type ReceiveLine } from './receiveModel'
-import { cartonUnits, type Carton } from './scanEdges'
+import { cartonUnits, caseStep, type Carton } from './scanEdges'
 import s from './receive.module.css'
-
-export const CASE_LATER = 'Coming later: +1 case adds the product\'s own case size (several sizes → you choose "case of 12" or "of 6"; never a fixed number). Needs Receive to read ProductCaseSize · backend S.'
 
 export interface CartonCardProps {
   carton: Carton
@@ -68,6 +66,7 @@ export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onD
         {Object.entries(carton.lines).map(([id, l]) => {
           const line = lines.find((x) => x.id === id)
           if (!line) return null
+          const kase = caseStep(line)
           return (
             <div key={id} className={s.cartonRow}>
               <Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} hoverPreview={false} />
@@ -80,12 +79,11 @@ export function CartonCard({ carton, lines, flash, lotBin, onLotBin, onStep, onD
                 <Button touch aria-label={`${line.sku} minus 1`} onClick={() => onStep(id, -1)}><Minus size={16} aria-hidden /></Button>
                 <span className={s.big} aria-label={`${l.count} of ${line.sku} in the carton`}>{l.count}</span>
                 <Button touch aria-label={`${line.sku} plus 1`} onClick={() => onStep(id, 1)}><Plus size={16} aria-hidden /></Button>
-                {!phone && <Button touch heldReason={CASE_LATER}><Package size={16} aria-hidden /> +1 case</Button>}
+                {!phone && <Button touch aria-label={`${line.sku} ${kase.label}`} heldReason={kase.held} onClick={() => onStep(id, kase.by)}><Package size={16} aria-hidden /> {kase.label}</Button>}
               </span>
             </div>
           )
         })}
-        <p className={s.info}><Tag tone="neutral">Coming later</Tag> <b>+1 case</b> adds the product&apos;s own case size (several sizes → you choose &quot;case of 12&quot; or &quot;of 6&quot;; never a fixed number). Needs Receive to read ProductCaseSize · backend S.</p>
       </div>
 
       <div className={s.section}>

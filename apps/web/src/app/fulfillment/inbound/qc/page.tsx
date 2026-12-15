@@ -6,7 +6,7 @@ export const revalidate = 0
 
 /**
  * Inbound › Quality check (ISR v2 IN-11, boards I29 On hold, I29 phone, I30 Failed + Scrap, I31 Decided). The old
- * `/fulfillment/inbound/qc-queue` page stays on disk until the switch-over (IN-15 redirects it here).
+ * `/fulfillment/inbound/qc-queue` page moves here (IN-15, `fulfillment/_area/moves.cjs`).
  */
 export default function QcPage() {
   return (

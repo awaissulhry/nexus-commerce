@@ -303,6 +303,9 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/choice',
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
+      // ISR v2 F (FB-15) — the packing station: a box opened, and "Send the boxes to Amazon" (setPackingInformation).
+      '/api/fba/inbound/plans/:planId/boxes',
+      '/api/fba/inbound/plans/:planId/packing/send',
       // ISR v2 F (FB-14) — a proof file kept for a plan (box photo, scale weight, label / BOL PDF, carrier or receipt proof).
       '/api/fba/inbound/plans/:planId/proof',
       '/api/fba/inbound/shipments/:id/shipped',
@@ -475,6 +478,8 @@ describe('the API’s command receipts', () => {
       // ISR v2 F (FB-6) — a supply alert snooze lifted.
       'DELETE /api/notifications/supply/snoozes/:productId',
       'DELETE /api/orders/:id/notes/:noteId',
+      // ISR v2 F (FB-15) — a box changed at the packing station (scan, size, weight, photo, close, reopen).
+      'PATCH /api/fba/inbound/plans/:planId/boxes/:boxId',
       // ISR v2 R (RP-4a) — a custom event changed.
       'PATCH /api/fulfillment/replenishment/events/:id',
       // ISR v2 R (RP-4d) — a scenario changed.

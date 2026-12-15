@@ -17,7 +17,7 @@ const whole = (v: number | null | undefined) => (typeof v === 'number' && Number
 
 // ── I24: no match ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** An EAN / UPC (8, 12, 13 or 14 digits): Receive cannot match those yet (BE-in-7). */
+/** Looks like an EAN / UPC (8, 12, 13 or 14 digits): the server matches it against the products' EAN and UPC (IB-8). */
 export function looksLikeBarcode(code: string): boolean {
   return /^(\d{8}|\d{12,14})$/.test(code.trim())
 }
@@ -35,10 +35,25 @@ export function elsewhereWords(code: string, names: readonly string[]): string {
 
 export const NO_MATCH_HINT = 'Red flash and low tone. Put the item aside, or report it as a wrong item (the supplier sent it instead of something on the PO).'
 
-/** The EAN note, drawn "Coming later" as on the board. */
-export function barcodeLaterWords(code: string | null): string {
-  const like = code && looksLikeBarcode(code) ? code : '8051234567890'
-  return `A barcode like ${like} (EAN / UPC): scanning by barcode needs the product barcode match on Receive (backend S, N10). Today a scan matches the SKU, a PO no., reference, ASN or tracking.`
+/** A barcode with no open line (IB-8): no product with that EAN / UPC has an open line. */
+export function barcodeNoMatchWords(code: string): string {
+  return `${code.trim()} was read as a barcode (EAN / UPC): no product with that barcode has an open line. A scan matches the SKU, the EAN or UPC, a PO no., reference, ASN or tracking.`
+}
+
+/** Which code found the line (IB-8): "EAN 8051234567890 = GALE-JKT-BLK-L"; null for a plain SKU scan. */
+export function matchWords(c: { sku: string; matchedBy?: string | null }, code: string): string | null {
+  if (c.matchedBy !== 'ean' && c.matchedBy !== 'upc') return null
+  return `${c.matchedBy.toUpperCase()} ${code.trim()} = ${c.sku}`
+}
+
+// ── I45: "+1 case" ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const NO_CASE_SIZE = 'No case size is saved for this product: count it unit by unit, or save its case size on the product first.'
+
+/** "+1 case (12)" adds the product's own units per case (IB-8); held with the reason when none is saved. */
+export function caseStep(line: { unitsPerCase?: number | null }): { by: number; label: string; held: string | null } {
+  const n = whole(line.unitsPerCase)
+  return n > 0 ? { by: n, label: `+1 case (${n})`, held: null } : { by: 0, label: '+1 case', held: NO_CASE_SIZE }
 }
 
 // ── I24: several open lines → pick one ─────────────────────────────────────────────────────────────────────────────
