@@ -2,8 +2,9 @@
  * ISR v2 ST-1 — Stock addresses, as pure functions (P2 §3b). No React, no Next: the tests import it in Node.
  *
  *   PRODUCT_WINDOW                     the area's ONE window: `?product=<sku>&tab=` (S03*), shared WindowHost spec
- *   parseOverviewParams(search)        the Overview's state from its address (q, layout, view, location, status, abc,
+ *   parseOverviewParams(search)        the Overview's state from its address (q, layout, view, location, abc,
  *                                      fulfilment, sort, page, pageSize); the old StockWorkspace keys still read
+ *   legacyStatusLevels(search)         an old stock-status filter as the supply Status filter's levels (SK-4b)
  *   serializeOverviewParams(state)     back to a query string; defaults are left out, so a plain visit stays `/fulfillment/stock`
  *
  * Old keys (the 12-09 StockWorkspace and the links into it), read and never written again:
@@ -11,8 +12,11 @@
  *   `?view=table|matrix|cards` (the old layout switch) → `layout`; any other `view` is a saved view
  *   `?abcClass=`           → `abc`
  *   `?fulfillmentMethod=`  → `fulfilment`
- *   `?outOfStock=true`     → `status=OUT_OF_STOCK` (Fulfillment home's "out of stock" link; the old page ignored it)
+ *   `?status=OUT_OF_STOCK|CRITICAL|LOW|IN_STOCK` and `?outOfStock=true` (Fulfillment home's "out of stock" link)
+ *                          → the supply Status filter `supply=OUT|CRITICAL|LOW|OK` (SK-4b: the Status chip is the supply
+ *                            status; the old stock-status read is gone)
  */
+import type { SupplyLevel } from '@nexus/shared/supply-status'
 import { toParams, type SearchInput, type WindowSpec } from '../../_area/window/windowParam'
 
 /** The window's tabs (boards S03, S03b, S03c): a product's six, and a parent's Sizes. */
@@ -31,9 +35,8 @@ export function parseProductTab(value: string | null | undefined): ProductWindow
 export const OVERVIEW_LAYOUTS = ['table', 'matrix', 'cards'] as const
 export type OverviewLayout = (typeof OVERVIEW_LAYOUTS)[number]
 
-/** The stock levels the API knows (`StockLevel` status), in the order the Overview shows them. */
-export const STOCK_STATUSES = ['IN_STOCK', 'LOW', 'CRITICAL', 'OUT_OF_STOCK'] as const
-export type StockStatus = (typeof STOCK_STATUSES)[number]
+/** An old stock-status filter (`status=`) → the supply level it became (SK-4b). */
+const LEGACY_STATUS_LEVEL: Readonly<Record<string, SupplyLevel>> = { OUT_OF_STOCK: 'OUT', CRITICAL: 'CRITICAL', LOW: 'LOW', IN_STOCK: 'OK' }
 
 export const ABC_CLASSES = ['A', 'B', 'C', 'D'] as const
 export type AbcClass = (typeof ABC_CLASSES)[number]
@@ -60,7 +63,6 @@ export interface OverviewParams {
   view: string
   /** Location codes (IT-MAIN, IT-RICCIONE …). */
   location: string[]
-  status: StockStatus[]
   abc: AbcClass[]
   fulfilment: FulfilmentMethod[]
   sort: OverviewSort
@@ -69,7 +71,7 @@ export interface OverviewParams {
 }
 
 export const DEFAULT_OVERVIEW_PARAMS: OverviewParams = {
-  q: '', layout: 'table', view: '', location: [], status: [], abc: [], fulfilment: [], sort: 'product', page: 1,
+  q: '', layout: 'table', view: '', location: [], abc: [], fulfilment: [], sort: 'product', page: 1,
   pageSize: DEFAULT_OVERVIEW_PAGE_SIZE,
 }
 
@@ -99,8 +101,6 @@ export function parseOverviewParams(search: SearchInput): OverviewParams {
   const rawView = (p.get('view') ?? '').trim()
   const oldLayout = (OVERVIEW_LAYOUTS as readonly string[]).includes(rawView.toLowerCase())
   const layoutValue = (p.get('layout') ?? (oldLayout ? rawView : '')).trim().toLowerCase()
-  const status = pick(p.get('status'), STOCK_STATUSES)
-  if (p.get('outOfStock') === 'true' && !status.includes('OUT_OF_STOCK')) status.push('OUT_OF_STOCK')
   const pageSize = positive(p.get('pageSize'), DEFAULT_OVERVIEW_PAGE_SIZE)
   const sort = (p.get('sort') ?? '').trim().toLowerCase()
   return {
@@ -108,7 +108,6 @@ export function parseOverviewParams(search: SearchInput): OverviewParams {
     layout: (OVERVIEW_LAYOUTS as readonly string[]).includes(layoutValue) ? (layoutValue as OverviewLayout) : 'table',
     view: oldLayout ? '' : rawView,
     location: list(p.get('location')),
-    status,
     abc: pick(p.get('abc') ?? p.get('abcClass'), ABC_CLASSES),
     fulfilment: pick(p.get('fulfilment') ?? p.get('fulfillmentMethod'), FULFILMENT_METHODS),
     sort: (OVERVIEW_SORTS as readonly string[]).includes(sort) ? (sort as OverviewSort) : 'product',
@@ -134,7 +133,6 @@ export function serializeOverviewParams(state: OverviewParams, keep: SearchInput
   if (state.layout !== 'table') p.set('layout', state.layout)
   if (state.view) p.set('view', state.view)
   if (state.location.length) p.set('location', state.location.join(','))
-  if (state.status.length) p.set('status', state.status.join(','))
   if (state.abc.length) p.set('abc', state.abc.join(','))
   if (state.fulfilment.length) p.set('fulfilment', state.fulfilment.join(','))
   if (state.sort !== 'product') p.set('sort', state.sort)
@@ -147,21 +145,33 @@ export function serializeOverviewParams(state: OverviewParams, keep: SearchInput
 export function hasLegacyOverviewKeys(search: SearchInput): boolean {
   const p = toParams(search)
   const view = (p.get('view') ?? '').trim().toLowerCase()
-  return ['search', 'abcClass', 'fulfillmentMethod', 'outOfStock'].some(key => p.has(key))
+  return ['search', 'abcClass', 'fulfillmentMethod', 'outOfStock', 'status'].some(key => p.has(key))
     || (OVERVIEW_LAYOUTS as readonly string[]).includes(view)
 }
 
 /**
- * How many filters narrow the list (S01: the count Clear acts on): the search, location, status, ABC and fulfilment
+ * How many filters narrow the list (S01: the count Clear acts on): the search, location, ABC and fulfilment
  * each count once. ABC and fulfilment count too (the old page left them out, ST-1 §6.2 #10).
  */
 export function overviewFiltersOn(state: OverviewParams): number {
-  return [state.q, state.location.length, state.status.length, state.abc.length, state.fulfilment.length].filter(Boolean).length
+  return [state.q, state.location.length, state.abc.length, state.fulfilment.length].filter(Boolean).length
 }
 
 /** Clear: the search and every filter off, back to the first page; layout, sort, rows per page and the view stay. */
 export function clearedOverview(state: OverviewParams): OverviewParams {
-  return { ...state, q: '', location: [], status: [], abc: [], fulfilment: [], page: 1 }
+  return { ...state, q: '', location: [], abc: [], fulfilment: [], page: 1 }
+}
+
+/** The supply levels an old address asks for (`status=`, `outOfStock=true`), once each; [] when none. */
+export function legacyStatusLevels(search: SearchInput): SupplyLevel[] {
+  const p = toParams(search)
+  const out: SupplyLevel[] = []
+  for (const raw of list(p.get('status'))) {
+    const level = LEGACY_STATUS_LEVEL[raw.toUpperCase().replace(/[\s-]/g, '_')]
+    if (level && !out.includes(level)) out.push(level)
+  }
+  if (p.get('outOfStock') === 'true' && !out.includes('OUT')) out.push('OUT')
+  return out
 }
 
 /**

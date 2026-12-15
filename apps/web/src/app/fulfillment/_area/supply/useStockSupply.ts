@@ -6,6 +6,9 @@
  *   the rows' statuses     GET /api/fulfillment/supply?ids=… (the visible products and every family's sizes, ≤ 200 a read)
  *   the ladder counts      GET /api/fulfillment/supply?pageSize=1 (every judged SKU; the Where filter applies)
  *   the families          GET /api/fulfillment/supply?parentIds=… (≤ 200 a read; a family shows its WORST size)
+ *   the filter's ids      GET /api/fulfillment/supply?idsOnly=1&level=…&where=… (SK-4b): every judged SKU that matches;
+ *                         `useSupplyMatch`, mounted BEFORE the page's list read: the page hands them to that read
+ *                         (`stockIds` → `ids=`), so the filter covers every product, not only this page's rows
  *
  * Fresh: the rows' statuses are read again with the page's own stock read (`stamp`: its poll, its invalidation events,
  * Refresh), the counts on the same events and every minute, and both on `supply.status_changed` from the inbound event
@@ -23,10 +26,11 @@ import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import {
-  PAGE_ONLY_NOTE, SUPPLY_EVENT, deskCount, familiesUrl, familyIds, filterFromValues, filterSupplyRows, filterValues,
-  idChunks, neededIds, parseSupplyFilter, rowSupplyView, supplyCountsUrl, supplyDimensionOptions, supplyFiltersOn,
-  supplyIdsUrl, toggleLevel, withSupplyFilter,
-  type StockSupplyView, type SupplyFamily, type SupplyFilter, type SupplyListAnswer, type SupplyReadState, type SupplyRow,
+  SUPPLY_EVENT, deskCount, familiesUrl, familyIds, filterFromValues, filterValues, idChunks, matchNote, neededIds,
+  parseSupplyFilter, rowSupplyView, stockIdsParam, supplyCountsUrl, supplyDimensionOptions, supplyFiltersOn, supplyIdsUrl,
+  supplyMatchUrl, toggleLevel, withSupplyFilter,
+  type StockSupplyView, type SupplyFamily, type SupplyFilter, type SupplyIdsAnswer, type SupplyListAnswer, type SupplyReadState,
+  type SupplyRow,
 } from './stockSupplyModel'
 
 /** The cells' store: they redraw on its version, never the grid. */
@@ -87,12 +91,12 @@ export interface StockSupplyOptions<R extends SupplyRow> {
   stamp: number | null
   /** The page's invalidation events (stock moves): the counts are read again at once (the rows follow `stamp`). */
   invalidationTypes?: InvalidationType[]
+  /** The page's `useSupplyMatch`: read again with the statuses on `supply.status_changed`. */
+  match?: Pick<SupplyMatch, 'refetch'>
 }
 
-export interface StockSupply<R extends SupplyRow> {
+export interface StockSupply {
   store: SupplyStore
-  /** The rows that match the filter (every row when it is off). */
-  rows: R[]
   filter: SupplyFilter
   /** A ladder part pressed (null: clear the levels). */
   toggle: (level: SupplyFilter['levels'][number] | null) => void
@@ -104,11 +108,42 @@ export interface StockSupply<R extends SupplyRow> {
   countsState: 'loading' | 'ready' | 'failed'
   /** Out + Critical: "Supply desk N". */
   desk: number | null
-  /** Under the grid while the filter narrows only this page. */
-  note: string | null
 }
 
-export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, enabled, stamp, invalidationTypes = [] }: StockSupplyOptions<R>): StockSupply<R> {
+export const MATCH_FAILED_NOTE = 'The supply status filter could not be read: every product is shown. Refresh to try again.'
+
+/** The Status filter over every product (SK-4b): the matching ids for the page's Stock list read. */
+export interface SupplyMatch {
+  /**
+   * The Stock list read's `ids=` while the filter is on and its ids are read (the first 200, worst first; '' = none
+   * match). null: no filter, or the ids are still being read (`matching`), or their read failed (`failed`).
+   */
+  stockIds: string | null
+  /** The filter is on and its ids are being read: the page waits before it reads its list. */
+  matching: boolean
+  /** The filter is on but its ids could not be read: the page reads every product and says so (`note`). */
+  failed: boolean
+  /** Under the grid: more ids matched than one Stock read takes, or the read failed. */
+  note: string | null
+  refetch: () => void
+}
+
+export function useSupplyMatch({ query, enabled, invalidationTypes = [] }: { query: string; enabled: boolean; invalidationTypes?: InvalidationType[] }): SupplyMatch {
+  const filter = useMemo(() => parseSupplyFilter(query), [query])
+  const read = usePolledList<SupplyIdsAnswer>({ url: enabled ? supplyMatchUrl(filter) : null, intervalMs: 60_000, invalidationTypes })
+  const answer = read.data && Array.isArray(read.data.ids) ? read.data : null
+  const on = supplyFiltersOn(filter) > 0
+  const failed = on && !answer && !!read.error
+  return {
+    stockIds: on && answer ? stockIdsParam(answer) : null,
+    matching: on && !answer && !failed,
+    failed,
+    note: failed ? MATCH_FAILED_NOTE : on && answer ? matchNote(answer) : null,
+    refetch: read.refetch,
+  }
+}
+
+export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, enabled, stamp, invalidationTypes = [], match }: StockSupplyOptions<R>): StockSupply {
   const filter = useMemo(() => parseSupplyFilter(query), [query])
   const queryRef = useRef(query)
   queryRef.current = query
@@ -123,7 +158,8 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
 
   const [tick, setTick] = useState(0)
   const refetchCounts = countsRead.refetch
-  const refresh = useCallback(() => { setTick((t) => t + 1); refetchCounts() }, [refetchCounts])
+  const refetchMatch = match?.refetch
+  const refresh = useCallback(() => { setTick((t) => t + 1); refetchCounts(); refetchMatch?.() }, [refetchCounts, refetchMatch])
 
   // ── The families, each judged by its worst size: one parentIds= read per 200 families (FB-3b) ──
   const [families, setFamilies] = useState<Record<string, SupplyFamily | null>>({})
@@ -187,12 +223,6 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
     store.set({ statuses, families, loading: reading && statuses.size === 0, failed: failed && statuses.size === 0 })
   }, [store, statuses, families, reading, failed])
 
-  const read = useMemo<SupplyReadState>(() => ({ statuses, families, loading: reading, failed }), [statuses, families, reading, failed])
-  // TODO(NEED K: `ids=` on GET /api/stock/products): then the filter reads GET /api/fulfillment/supply?idsOnly=1 with
-  // level= / where= and hands the ids to the Stock list read, and PAGE_ONLY_NOTE goes. Until then it narrows this page.
-  const shown = useMemo(() => filterSupplyRows(rows, filter, read), [rows, filter, read])
-  const on = supplyFiltersOn(filter)
-
   const dimension = useMemo<FilterDimension>(() => ({
     key: 'status',
     label: 'Status',
@@ -204,14 +234,12 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
 
   return {
     store,
-    rows: shown,
     filter,
     toggle: (level) => setFilter(toggleLevel(filter, level)),
-    filtersOn: on,
+    filtersOn: supplyFiltersOn(filter),
     dimension,
     counts,
     countsState: counts ? 'ready' : countsRead.error ? 'failed' : 'loading',
     desk: deskCount(counts),
-    note: on ? PAGE_ONLY_NOTE : null,
   }
 }
