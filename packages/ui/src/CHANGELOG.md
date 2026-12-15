@@ -1,3 +1,10 @@
+## ISR v2 — Runway labels stay inside the chart — 2026-12-15
+
+- **`RunwayChart`**: at every measured width no words leave the plot (they move in from the left or right edge) and none
+  cover others: tags, the target words and the zone words share the one placing rule (`runwayTagLayout`, which until now
+  ran at a phone width only). Wider than a phone a word moves only when it would sit on another. A target or quarter day
+  that would touch another axis day is left out. The server draw is the same as before. Tested.
+
 ## ISR v2 FW-4 — supply page badges on the rail — 2026-12-15
 
 - **`AppRail` `RailNavItem.badgeTone`** (board X14 "Page badges"): `'warning'` draws the count amber (the yellow tone's

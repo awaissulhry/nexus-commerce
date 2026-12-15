@@ -119,7 +119,7 @@
 }
 .nds-runway-tag {
   max-width: var(--room, none);
-  transform: translate(var(--tx, 4px), -50%);
+  transform: translate(calc(var(--tx, 4px) + var(--shift, 0px)), -50%);
 }
 /* A tag given its room (`--room`) wraps inside it instead of running off the plot (fix batch V, the SKU window at 390). */
 .nds-runway-tag[style*='--room'] {
@@ -135,13 +135,17 @@
   background: none;
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-medium);
-  transform: translateX(var(--nds-space-2));
+  transform: translate(calc(var(--nds-space-2) + var(--shift, 0px)), var(--by, 0px));
+}
+/* Moved down a line, the words may lie on the plot's marks: they get the tags' ground. */
+.nds-runway-bandlbl[style*='--by'] {
+  background: var(--nds-surface);
 }
 .nds-runway-targetlbl {
   top: var(--nds-space-2);
   background: none;
   color: var(--nds-text);
-  transform: translateX(calc(-100% - var(--nds-space-2)));
+  transform: translateX(calc(-100% - var(--nds-space-2) + var(--shift, 0px)));
 }
 .nds-runway-axis {
   position: relative;
