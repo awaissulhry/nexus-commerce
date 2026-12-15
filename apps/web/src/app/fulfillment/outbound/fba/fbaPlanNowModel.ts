@@ -18,10 +18,9 @@ import type { FbaPlacementOption, FbaPlanView, FbaShipmentView } from '@nexus/sh
 
 import { moneyWords } from '../../_lib/money'
 import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
-import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 
 import { defaultPicks, withTransport, type ChoicePicks } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import { phaseOf, railSteps, shortDay } from './fbaBoardModel'
+import { phaseOf, shortDay } from './fbaBoardModel'
 import { isAmazonCancelled } from './fbaShipments'
 
 export type NowKind = 'pick' | 'ready' | 'way' | 'receiving' | 'other'
@@ -251,29 +250,6 @@ export const showReconcile = (plan: FbaPlanView): boolean => !!plan.receiving &&
 
 /** The rail's step index the Now part belongs to (for the window's full rail). */
 export const nowPhase = (plan: FbaPlanView): number => phaseOf(plan)
-
-/* ── the window's rail: the board's seven steps, with what happened under each (board F09) ──────── */
-
-export function windowRail(plan: FbaPlanView, opts: { now: number; timeZone?: string }): MilestoneStep[] {
-  const day = (iso: string | null | undefined) => (iso ? shortDay(Date.parse(iso), opts.now, opts.timeZone) : null)
-  const phase = phaseOf(plan)
-  const shipped = plan.shipments.map((s) => s.shippedAt).filter((x): x is string => !!x).sort()[0] ?? null
-  const carrier = plan.shipments.map((s) => s.transport?.carrierName).find(Boolean) ?? null
-  const checkedIn = checkedInAt(plan)
-  const picked = plan.costs && plan.costs.basis !== 'NONE' && plan.costs.total !== null ? `Picked · ${moneyWords(plan.costs.total, plan.costs.currency ?? 'EUR')}` : 'Picked'
-  const notes: Array<string | null> = [
-    `Made ${day(plan.createdAt)}`,
-    phase > 1 ? (plan.options ? `Amazon gave ${plural(plan.options.placements.length, 'option')}` : 'Amazon planned') : null,
-    phase > 2 ? picked : phase === 2 ? 'You pick one' : null,
-    phase > 3 ? (shipped ? `Packed ${day(shipped)}` : 'Packed') : phase === 3 ? 'Boxes packed' : null,
-    phase > 4 || (phase === 4 && shipped) ? [shipped ? `Shipped ${day(shipped)}` : 'Shipped', carrier].filter(Boolean).join(' · ') : null,
-    phase >= 5 && checkedIn ? `Checked in ${day(checkedIn)}` : null,
-    plan.status === 'CLOSED' && plan.receiving?.syncedAt ? `Closed ${day(plan.receiving.syncedAt)}` : null,
-  ]
-  // A done step's words take the place of its state word (board F09: "Draft · Made 12 Dec"); the current step keeps
-  // its age and says what it waits for.
-  return railSteps(plan, opts).map((step, i) => (!notes[i] ? step : step.state === 'done' ? { ...step, date: notes[i]! } : { ...step, note: notes[i]! }))
-}
 
 /** When Amazon first counted a unit of the plan (`receivingSince`, the earliest line receipt) — never `amazonStatusAt`,
  *  which the status poll rewrites on every read. Null when nothing was received. */
