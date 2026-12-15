@@ -9,6 +9,7 @@
 import type { Locator, Page, Response } from '@playwright/test'
 import { spawnSync } from 'node:child_process'
 import pg from 'pg'
+import Redis from 'ioredis'
 import { adminDatabaseUrl, type IsrPage } from './env'
 import { expect } from './test'
 
@@ -17,28 +18,59 @@ export type Method = 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 
 const GATE_DB = 'nexus_isr2_gate_test'
 
+/** The gate's database, or a refusal: see freshGateSeed. */
+function gateDatabase(): string {
+  const url = adminDatabaseUrl()
+  const database = new URL(url).pathname.slice(1)
+  if (process.env.ISR2_DB !== GATE_DB || database !== GATE_DB) throw new Error(`The write specs run on ${GATE_DB} only, not on ${database}: source the gate's env.sh first`)
+  return url
+}
+
+async function inGate<T>(work: (client: pg.Client) => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: gateDatabase() })
+  await client.connect()
+  try { return await work(client) } finally { await client.end() }
+}
+
+/** Rows of the gate's database, read only: for what no API shows (the outbound queue). */
+export const gateRows = (sql: string, params: unknown[] = []): Promise<Json[]> => inGate(async (client) => {
+  await client.query('SET default_transaction_read_only = on')
+  return (await client.query(sql, params)).rows
+})
+
+/**
+ * Nobody takes jobs on this stack: a BullMQ worker waits on its queue with a blocking read (bzpopmin, blmove, brpoplpush)
+ * on a connection named after the queue; QueueEvents listeners end in ":qe". With a worker a queued push would leave the Mac.
+ */
+export async function expectNoWorker() {
+  const redis = new Redis({ host: '127.0.0.1', port: 6460, db: Number(process.env.ISR2_REDIS_DB), lazyConnect: true })
+  await redis.connect()
+  try {
+    const clients = String(await redis.client('LIST')).split('\n').filter((line) => line.includes(` db=${process.env.ISR2_REDIS_DB} `))
+    expect(clients.length, 'the gate API is connected').toBeGreaterThan(1)
+    const workers = clients.filter((line) => /cmd=(bzpopmin|blmove|brpoplpush)/.test(line) || / name=bull:[^: ]+(:w:\S*)? /.test(line))
+    expect(workers, 'a queue worker runs on the gate stack').toEqual([])
+  } finally {
+    redis.disconnect()
+  }
+}
+
 /**
  * Put a page's seed back before a write spec, on the gate's database only. The shared stack holds the Owner's walk: without
  * the gate's env.sh this throws, so nothing is booked there. A run that holds the page lock may reseed (stack.sh e2e).
  */
 export async function freshGateSeed(page: IsrPage) {
-  const database = new URL(adminDatabaseUrl()).pathname.slice(1)
-  if (process.env.ISR2_DB !== GATE_DB || database !== GATE_DB) throw new Error(`The write specs run on ${GATE_DB} only, not on ${database}: source the gate's env.sh first`)
+  gateDatabase()
   // The seeds delete only their own rows: a draft PO that a spec made would catch the next run's lines ("no second PO").
   if (page === 'replenishment') {
-    const client = new pg.Client({ connectionString: adminDatabaseUrl() })
-    await client.connect()
-    try {
+    await inGate(async (client) => {
       const made = `SELECT id FROM "PurchaseOrder" WHERE status = 'DRAFT' AND id NOT LIKE 'isr2\\_%' AND "supplierId" LIKE 'isr2\\_%'`
       await client.query(`DELETE FROM "PurchaseOrderItem" WHERE "purchaseOrderId" IN (${made})`)
       await client.query(`DELETE FROM "PurchaseOrder" WHERE id IN (${made})`)
-    } finally {
-      await client.end()
-    }
+    })
   }
-  // Its exit code is 1 after a good `reseed stock` (the last test in stack.sh cmd_reseed), so read the seed's own "✓" line.
   const run = spawnSync('zsh', [process.env.ISR2_STACK!, 'reseed', page], { encoding: 'utf8', timeout: 120_000 })
-  if (!run.stdout?.includes(`✓ isr2 ${page} seed`)) throw new Error(`reseed ${page} failed: ${run.stderr} ${run.stdout}`)
+  if (run.status !== 0) throw new Error(`reseed ${page} failed: ${run.stderr} ${run.stdout}`)
 }
 
 const pathOf = (url: string) => new URL(url).pathname
