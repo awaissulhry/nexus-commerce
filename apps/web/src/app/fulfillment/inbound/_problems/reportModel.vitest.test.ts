@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { arrivedProblems, emptyWords, parseProblemsParams, tabTotalOf } from './problemsModel'
-import { pdfFailedWords, reportOf, reportPick, scorecardRow, scorecardSuppliers, scoreWindowOf, type ReportShipment } from './reportModel'
+import { pdfFailedWords, reportOf, reportPick, scorecardRow, scorecardSuppliers, scorecardsOf, scoreWindowOf, type ReportShipment } from './reportModel'
 
 const NOW = Date.parse('2026-12-14T10:00:00Z')
 
@@ -95,5 +95,14 @@ describe('the states (I39)', () => {
     const rows = [{ id: 'a', status: 'REPORTED' }, { id: 'b', status: 'REPORTED' }] as never[]
     expect(arrivedProblems(null, rows)).toEqual([])
     expect(arrivedProblems(new Set(['a']), rows)).toEqual([rows[1]])
+  })
+})
+
+describe('IB-8 the scorecard list read', () => {
+  it('one read gives every supplier\'s answer; a broken body gives none', () => {
+    const a = { supplierId: 's1', supplierName: 'Test Alpha', windowDays: 90 }
+    expect(scorecardsOf({ windowDays: 90, items: [a, { supplierName: 'no id' }, null] })).toEqual([a])
+    expect(scorecardsOf({ items: 'x' })).toEqual([])
+    expect(scorecardsOf(null)).toEqual([])
   })
 })

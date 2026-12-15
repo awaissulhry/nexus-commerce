@@ -65,8 +65,8 @@ import { CartonCard } from './carton'
 import { createPhoneWedge } from './phoneWedge'
 import { NoMatchPanel, ScanPickerModal } from './scanParts'
 import {
-  barcodeLaterWords, cartonAdd, cartonApply, cartonBody, cartonDamaged, cartonLineKey, cartonOverNext, cartonRow, cartonSplit, cartonUnits,
-  elsewhereWords, looksLikeBarcode, newCarton, noMatchWords, pickRows, type Carton, type PickRow,
+  barcodeNoMatchWords, cartonAdd, cartonApply, cartonBody, cartonDamaged, cartonLineKey, cartonOverNext, cartonRow, cartonSplit, cartonUnits,
+  elsewhereWords, looksLikeBarcode, matchWords, newCarton, noMatchWords, pickRows, type Carton, type PickRow,
 } from './scanEdges'
 import { UndoLastModal } from './undoLast'
 import { WrongItemModal } from './wrongItem'
@@ -82,7 +82,7 @@ const SUBTITLE_DESK = 'Scan to start. Floor screen: big targets, sound and flash
 const OPEN_STATUSES = [...HERE_STATUSES, ...ON_THE_WAY_STATUSES].join(',')
 
 type Flash = 'good' | 'bad' | null
-interface Pending { shipmentId: string; lineId: string | null; count: number }
+interface Pending { shipmentId: string; lineId: string | null; count: number; via?: string | null }
 
 export default function ReceiveClient() {
   return (
@@ -125,8 +125,8 @@ function Receive() {
   }, [sound])
 
   const pending = useRef<Pending | null>(null)
-  const go = useCallback((shipmentId: string | null, lineId: string | null = null, carry: number = 0) => {
-    pending.current = shipmentId && carry > 0 ? { shipmentId, lineId, count: carry } : null
+  const go = useCallback((shipmentId: string | null, lineId: string | null = null, carry: number = 0, via: string | null = null) => {
+    pending.current = shipmentId && carry > 0 ? { shipmentId, lineId, count: carry, via } : null
     router.replace(receiveHref({ shipment: shipmentId, line: lineId }), { scroll: false })
   }, [router])
 
@@ -200,7 +200,7 @@ interface Shared {
   toggleSound: (on: boolean) => void
   flash: Flash
   feedback: (kind: 'good' | 'bad') => void
-  go: (shipmentId: string | null, lineId?: string | null, carry?: number) => void
+  go: (shipmentId: string | null, lineId?: string | null, carry?: number, via?: string | null) => void
   scanRef: RefObject<HTMLInputElement | null>
   canManage: boolean
   checking: boolean
@@ -269,14 +269,15 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
       const cands = candidatesOf((await getCandidates(text)).body)
       if (cands.length === 1) {
         feedback('good')
-        go(cands[0].shipment.id, cands[0].itemId, 1)
+        go(cands[0].shipment.id, cands[0].itemId, 1, matchWords(cands[0], text))
         return
       }
       if (cands.length > 1) {
         feedback('good')
         setPicks(null)
         setPicker({ code: text, rows: pickRows(cands, list.data?.items ?? []) })
-        setNote({ words: `${text} is on ${cands.length} open shipments: pick one.`, tone: null })
+        const via = matchWords(cands[0], text)
+        setNote({ words: `${via ? `${via}: ` : ''}${text} is on ${cands.length} open shipments: pick one.`, tone: null })
         return
       }
       const found: CallAnswer<{ items?: ReceiveShipment[] }> = await findShipments<ReceiveShipment>(text, OPEN_STATUSES)
@@ -294,7 +295,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
       } else {
         feedback('bad')
         setPicks(null)
-        setNote({ words: looksLikeBarcode(text) ? `${noMatchWords(text)} ${barcodeLaterWords(text)}` : noMatchWords(text), tone: 'bad' })
+        setNote({ words: looksLikeBarcode(text) ? `${noMatchWords(text)} ${barcodeNoMatchWords(text)}` : noMatchWords(text), tone: 'bad' })
       }
     } finally {
       setBusy(false)
@@ -497,13 +498,17 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       lastBin: last.bin,
     })
   }, [])
+  // IB-8: a desk scan by barcode says which code matched once the line is open.
+  const carriedVia = useRef<string | null>(null)
   // The address names the line; it opens once its row is read (a scan carried from the desk counts 1).
   useEffect(() => {
     if (!lineId) { setOpen(null); return }
     if (open?.lineId === lineId) return
     const line = lines.find((l) => l.id === lineId)
     if (!line) return
-    const carry = pending.current && pending.current.shipmentId === shipmentId && pending.current.lineId === lineId ? pending.current.count : 0
+    const mine = pending.current && pending.current.shipmentId === shipmentId && pending.current.lineId === lineId ? pending.current : null
+    const carry = mine ? mine.count : 0
+    carriedVia.current = mine?.via ?? null
     pending.current = null
     openLine(line, carry)
   }, [lineId, lines, open?.lineId, openLine, pending, shipmentId])
@@ -526,6 +531,11 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   const [closeOpen, setCloseOpen] = useState(false)
   const [closedNote, setClosedNote] = useState<string | null>(null)
   const [note, setNote] = useState<{ words: string; tone: 'bad' | null } | null>(null)
+  useEffect(() => {
+    if (!open || !carriedVia.current) return
+    setNote({ words: `${carriedVia.current} · +1 on the open line · ${open.count} counted.`, tone: null })
+    carriedVia.current = null
+  }, [open])
   const [noteOpen, setNoteOpen] = useState(false)
   // Phone (IN-10, board I28): the camera scan card, open between reads.
   const [cameraScan, setCameraScan] = useState(false)
@@ -831,27 +841,33 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       else if (open && open.count > 0) void save()
       return
     }
-    const line = lineForCode(lines, text)
-    if (!line) {
+    let found = lineForCode(lines, text)
+    // IB-8: not a SKU of this shipment → the server also matches a product's EAN / UPC; a line here takes the scan.
+    const cands = found ? [] : candidatesOf((await getCandidates(text)).body)
+    const here = cands.find((c) => c.shipment.id === shipmentId && lines.some((l) => l.id === c.itemId))
+    const via = here ? matchWords(here, text) : null
+    if (here) found = lines.find((l) => l.id === here.itemId) ?? null
+    if (!found) {
       // I24: not on this shipment. On another open one → say where; on none → no open line anywhere. Nothing counted.
       feedback('bad')
-      const elsewhere = candidatesOf((await getCandidates(text)).body).filter((c) => c.shipment.id !== shipmentId)
+      const elsewhere = cands.filter((c) => c.shipment.id !== shipmentId)
       const names = [...new Set(elsewhere.map((c) => c.shipment.reference?.trim() || 'another shipment'))]
       const title = elsewhere.length ? elsewhereWords(text, names) : `No open line for ${text}`
       setNoMatch({ code: text, title })
       setNote({ words: elsewhere.length ? title : noMatchWords(text), tone: 'bad' })
       return
     }
+    const line = found
     setNoMatch(null)
     feedback('good')
     if (cartonMode) {
       setCarton((c) => cartonAdd(c, line))
-      setNote({ words: `${line.sku} · +1 into Carton ${carton.no} · nothing is booked until you save the carton.`, tone: null })
+      setNote({ words: `${via ?? line.sku} · +1 into Carton ${carton.no} · nothing is booked until you save the carton.`, tone: null })
       return
     }
     if (open && open.lineId === line.id) {
       setCount(open.count + 1)
-      setNote({ words: `${line.sku} · +1 on the open line · ${open.count + 1} counted. Scan another SKU to save this line and open that one.`, tone: null })
+      setNote({ words: `${via ?? line.sku} · +1 on the open line · ${open.count + 1} counted. Scan another SKU to save this line and open that one.`, tone: null })
       return
     }
     if (open && open.count > 0) {
@@ -861,7 +877,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
       return
     }
     go(shipmentId, line.id, 1)
-    setNote({ words: `${line.sku} · +1 on the open line · 1 counted. Scan another SKU to save this line and open that one.`, tone: null })
+    setNote({ words: `${via ?? line.sku} · +1 on the open line · 1 counted. Scan another SKU to save this line and open that one.`, tone: null })
   }, [open, lines, feedback, setCount, save, go, shipmentId, cartonMode, carton.no, saveCarton])
 
   // ── I27 (lead ruling): the phone line card has no scan box; a Bluetooth scanner (a keyboard wedge) still scans

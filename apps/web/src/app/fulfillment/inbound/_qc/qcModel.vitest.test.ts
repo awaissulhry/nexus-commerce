@@ -87,6 +87,9 @@ describe('Quality check — rows, bars, money', () => {
     expect([keyOf(b, lower[0]), keyOf(b, lower[1])]).toEqual(['k3', 'k2'])
     expect(passBody(lower[0], 'HELD', 'k3')).toEqual({ from: 'HELD', quantity: 2, expectedQuantity: 3, idempotencyKey: 'k3' })
     expect(passBody({ ...lower[0], bin: 'B-01' }, 'HELD', 'k')).toEqual({ from: 'HELD', quantity: 2, expectedQuantity: 3, idempotencyKey: 'k', binCode: 'B-01' })
+    // IB-8: the Pass dialog's "Note (optional)" goes with the release; blank → left out.
+    expect(passBody(lower[0], 'HELD', 'k', '  checked by hand  ')).toEqual({ from: 'HELD', quantity: 2, expectedQuantity: 3, idempotencyKey: 'k', note: 'checked by hand' })
+    expect(passBody(lower[0], 'HELD', 'k', '   ')).toEqual({ from: 'HELD', quantity: 2, expectedQuantity: 3, idempotencyKey: 'k' })
     expect(scrapBody(plan[1], 'FAILED', 'k', ' Faulty ', true)).toEqual({ from: 'FAILED', quantity: 2, expectedQuantity: 2, idempotencyKey: 'k', reason: 'Faulty', reportToSupplier: true })
   })
 
