@@ -7,6 +7,7 @@ import { askAgainHeld, autoDecision, autoPicked, autoStopped, limitLines, stoppe
 /** FBA v3 FW-31 — the send window's Placement step, with the numbers of board F53 (IT restock 12-15). */
 
 const can = { edit: false, send: false, discard: false, choose: true, newOptions: false, retry: false, cancel: true }
+const NOW = Date.parse('2026-12-14T11:00:00Z')
 const when = () => '15 Dec 07:56'
 const options = {
   readAt: '2026-12-14T09:42:00Z', expiresAt: '2026-12-15T06:56:00Z',
@@ -32,15 +33,15 @@ describe('Auto within limits picked (F53 third state)', () => {
   const base = { status: 'CONFIRMING', confirmedBy: 'auto:dec1', confirmedAt: '2026-12-14T01:12:00Z', options, choice: { placementOptionId: 'a' } as FbaPlanView['choice'], costs } as const
 
   it('names the option, the time, the € and the fee', () => {
-    expect(autoPicked(base, { timeZone: 'Europe/Rome' })).toEqual({
+    expect(autoPicked(base, { now: NOW, timeZone: 'Europe/Rome' })).toEqual({
       title: 'Option A picked by Nexus at 02:12 · €231.40, no fee',
       text: 'Auto within limits picked it: every limit held. Amazon is confirming it now.',
     })
   })
 
   it('a person\'s pick, or another step, says nothing', () => {
-    expect(autoPicked({ ...base, confirmedBy: 'user-1' })).toBeNull()
-    expect(autoPicked({ ...base, status: 'WAITING_FOR_CHOICE' })).toBeNull()
+    expect(autoPicked({ ...base, confirmedBy: 'user-1' }, { now: NOW })).toBeNull()
+    expect(autoPicked({ ...base, status: 'WAITING_FOR_CHOICE' }, { now: NOW })).toBeNull()
   })
 })
 
@@ -60,7 +61,8 @@ describe('what the run decided (F53 second state, FB-21 plan.decision)', () => {
 
   it('every option has a fee: the board\'s words, the time on the rail, the limits with their numbers', () => {
     expect(autoStopped(plan(decision()))!.title).toBe('Stopped for a person: every option Amazon gave has a fee')
-    expect(stoppedNote(plan(decision()), 'Europe/Rome')).toBe('stopped 11:12 by the run')
+    expect(stoppedNote(plan(decision()), NOW, 'Europe/Rome')).toBe('stopped 11:12 by the run')
+    expect(stoppedNote(plan(decision()), NOW + 86_400_000)).toBe('stopped 14 Dec 11:12 by the run')
     expect(limitLines(decision()).map((l) => [l.label, l.value, l.state])).toEqual([
       ['€ per send', '€231.40 of €250', 'held'], ['Units a SKU', '96 u of 120 u', 'held'],
       ['Fee €0', 'Amazon fee €9.60 above €0 stops (fixed)', 'stopped'], ['Capacity', 'Capacity left this month not known yet', 'unknown'],
@@ -73,7 +75,7 @@ describe('what the run decided (F53 second state, FB-21 plan.decision)', () => {
   })
   it('says nothing for a person\'s booking, another level, older options, a later step or no decision', () => {
     for (const d of [null, decision({ decidedBy: 'PERSON' }), decision({ level: 'PROPOSE' }), decision({ checks: [] }), decision({ decidedAt: '2026-12-14T01:12:00Z' })]) {
-      expect([autoDecision(plan(d)), autoStopped(plan(d)), stoppedNote(plan(d))]).toEqual([null, null, null])
+      expect([autoDecision(plan(d)), autoStopped(plan(d)), stoppedNote(plan(d), NOW)]).toEqual([null, null, null])
     }
     expect(autoDecision(plan(decision(), undefined, { status: 'READY_TO_SHIP' }))).toBeNull()
     // Auto is confirming: every limit it held is shown, nothing stopped.

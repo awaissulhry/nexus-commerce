@@ -95,7 +95,7 @@ test.describe('FBA send window · the FB-21 reads @supply', () => {
     const row = win.getByRole('row').filter({ hasText: 'GALE-JKT-BLK-XL × 6' }).filter({ hasText: 'To pack' })
     await expect(row.first()).toContainText('8.3')
     await expect(row.first()).toContainText('55 × 40 × 40')
-    await expect(win.getByText(/since \d\d:\d\d · Marco/)).toBeVisible()
+    await expect(win.getByText(/since (\d+ \w{3} )?\d\d:\d\d · Marco/)).toBeVisible()
     await expect(page.getByText(LOGIN)).toHaveCount(0)
   })
 
@@ -107,7 +107,7 @@ test.describe('FBA send window · the FB-21 reads @supply', () => {
     await expect(limits.getByRole('listitem')).toHaveCount(10)
     await expect(limits.getByText('9 of 10 hold')).toBeVisible()
     await expect(limits.getByText('€231.40 of €250')).toBeVisible()
-    await expect(win.getByText(/stopped \d\d:\d\d by the run/)).toBeVisible()
+    await expect(win.getByText(/stopped (\d+ \w{3} )?\d\d:\d\d by the run/)).toBeVisible()
   })
 
   test('F54: booked by a name, never the login', async ({ page }) => {
