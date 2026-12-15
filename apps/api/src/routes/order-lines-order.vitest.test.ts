@@ -42,6 +42,9 @@ describe('the lines of an order keep their order after an edit', () => {
 
   beforeAll(async () => {
     database = await formulaDatabase()
+    // Read the table itself, not an index: an index can still point to the old place of an edited row and hide the fault.
+    // (One session, so the settings hold for every read of this file.)
+    await database.db.exec('SET enable_indexscan = off; SET enable_bitmapscan = off; SET enable_indexonlyscan = off')
     app = Fastify()
     app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
     await app.register((await import('./orders.routes.js')).ordersRoutes)
