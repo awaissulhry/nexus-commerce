@@ -401,7 +401,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     </div>
   ) : undefined
 
-  const tabs = plan ? sendTabs(plan) : []
+  const tabs = plan ? sendTabs(plan, { packedBoxes: packing ? station.view?.boxes.length ?? null : null }) : []
   const unknownHere = unknown && unknown.planId === planId ? unknown : null
   const body: ReactNode = !plan ? null : (
     <div className={s.scroll} ref={scrollRef}>

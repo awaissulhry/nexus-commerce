@@ -10,7 +10,7 @@
 /* The box card beside the box list (desktop); one column on a phone. */
 .station {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr);
   gap: var(--nds-space-20);
   align-items: start;
 }
@@ -88,11 +88,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.mono {
-  font-family: var(--nds-font-mono);
-  font-size: var(--nds-font-size-sm);
-}
-
 .rule {
   width: 100%;
   margin: 0;
@@ -129,6 +124,17 @@
 .list {
   margin: 0;
   padding-left: var(--nds-space-16);
+}
+
+/* Contents in the box list: one line, cut, the whole text in its tooltip (the cell's measured width stays 174 px). */
+.cut {
+  display: block;
+  max-width: 174px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-sm);
 }
 
 .currentRow {

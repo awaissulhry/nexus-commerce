@@ -111,6 +111,9 @@ describe('the 8-step rail (F50–F59)', () => {
     expect(sendPill(boxes, { now: NOW })).toEqual({ words: 'Waiting for Amazon', tone: 'neutral' })
     expect(sendNowTitle(boxes, 0, 'pack')).toBe('Now · pack and weigh')
     expect(sendNowTitle(boxes, 0, 'review')).toBe('Now · check the differences')
+    // Boxes n: Amazon's boxes once named, else the station's real boxes.
+    expect(sendTabs({ ...boxes, shipments: [] }, { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(5)
+    expect(sendTabs(plan(), { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(2)
   })
 
   it('a closed plan: every step done', () => {

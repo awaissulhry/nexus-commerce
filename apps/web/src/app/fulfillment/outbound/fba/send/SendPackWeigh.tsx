@@ -347,13 +347,14 @@ function Packing({ station: st, view, narrow, placed }: { station: PackStation; 
 function BoxList({ view, current, expected }: { view: PackingView; current: number | null; expected: number }) {
   const rows = useMemo(() => boxRows(view, { current, expected }), [view, current, expected])
   const columns: Column<BoxRow>[] = [
-    { key: 'n', label: PACK_COPY.boxColumns[0], width: 56, numeric: true, render: (r) => String(r.n) },
-    { key: 'contents', label: PACK_COPY.boxColumns[1], width: 230, render: (r) => <span className={s.mono}>{r.contents}</span> },
-    { key: 'plan', label: PACK_COPY.boxColumns[2], width: 76, numeric: true, render: (r) => r.planKg },
-    { key: 'weighed', label: PACK_COPY.boxColumns[3], width: 80, numeric: true, render: (r) => <strong>{r.weighed}</strong> },
-    { key: 'size', label: PACK_COPY.boxColumns[4], width: 110, render: (r) => r.size },
-    { key: 'photos', label: PACK_COPY.boxColumns[5], width: 70, numeric: true, render: (r) => r.photos },
-    { key: 'state', label: PACK_COPY.boxColumns[6], width: 120, render: (r) => (r.state.tone === 'neutral' ? <span>{r.state.words}</span> : <Tag tone={r.state.tone}>{r.state.words}</Tag>) },
+    // F52 at 1440: the seven columns fit the right column (Σ 632 px); Contents is cut with its whole text as a tooltip.
+    { key: 'n', label: PACK_COPY.boxColumns[0], width: 44, numeric: true, render: (r) => String(r.n) },
+    { key: 'contents', label: PACK_COPY.boxColumns[1], width: 190, render: (r) => <span className={s.cut} title={r.contents}>{r.contents}</span> },
+    { key: 'plan', label: PACK_COPY.boxColumns[2], width: 64, numeric: true, render: (r) => r.planKg },
+    { key: 'weighed', label: PACK_COPY.boxColumns[3], width: 72, numeric: true, render: (r) => <strong>{r.weighed}</strong> },
+    { key: 'size', label: PACK_COPY.boxColumns[4], width: 100, render: (r) => r.size },
+    { key: 'photos', label: PACK_COPY.boxColumns[5], width: 58, numeric: true, render: (r) => r.photos },
+    { key: 'state', label: PACK_COPY.boxColumns[6], width: 104, render: (r) => (r.state.tone === 'neutral' ? <span>{r.state.words}</span> : <Tag tone={r.state.tone}>{r.state.words}</Tag>) },
   ]
   return (
     <DataGrid ariaLabel="Boxes of this send" size="sm" headerMenus={false} columns={columns} rows={rows} rowKey={(r) => r.id}

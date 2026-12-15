@@ -155,8 +155,8 @@ describe('answers and the frame', () => {
     expect(wrongScan({ code: 'WRONG_BOX', error: 'Not in this plan: ABC' })?.goTo).toBeNull()
     expect(wrongScan({ code: 'REFUSED', error: 'x' })).toBeNull()
   })
-  it('the rail note: since the first box, who packs now', () => {
-    expect(packingSince(view())).toBe('since 09:51 · marco')
+  it('the rail note: since the first box, never a login', () => {
+    expect(packingSince(view())).toBe('since 09:51')
     expect(packingSince(view({ boxes: [] }))).toBeNull()
   })
   it('the station is Now for a draft on step 3, or a plan at BOXES with boxes not sent', () => {

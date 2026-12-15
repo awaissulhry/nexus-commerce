@@ -421,13 +421,15 @@ export const isLocked = (body: unknown): boolean => isObj(body) && body.code ===
 /** The version read is old (409 CONFLICT): read the boxes again. */
 export const isConflict = (body: unknown): boolean => isObj(body) && body.code === 'CONFLICT'
 
-/** The rail's note under Pack & weigh: "since 09:58 · marco" (the first box opened, the person packing now). */
+/**
+ * The rail's note under Pack & weigh: "since 09:58" (the first box opened). The board adds the packer's name ("· Marco");
+ * the read gives only a login (`packedBy`), never shown — NEED F: the packer's display name in GET …/boxes.
+ */
 export function packingSince(view: PackingView | null, timeZone = 'Europe/Rome'): string | null {
   if (!view || !view.boxes.length) return null
   const first = [...view.boxes].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]
-  const who = (view.boxes.find((b) => b.state === 'OPEN') ?? first).packedBy.split('@')[0]
   const at = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(Date.parse(first.createdAt))
-  return `since ${at}${who ? ` · ${who}` : ''}`
+  return `since ${at}`
 }
 
 /** The station is the plan's Now: a draft on step 3, or a plan at BOXES whose real boxes are not all with Amazon yet. */

@@ -187,10 +187,11 @@ export const SEND_TAB_LABELS: Readonly<Record<SendTab, string>> = { overview: 'N
 export const sendSectionId = (tab: SendTab): string => `fba-send-${tab}`
 
 /** The tab row (F58): Now · SKUs 5 · Boxes 15 · Costs · Activity. */
-export function sendTabs(plan: Pick<FbaPlanView, 'lines' | 'skus' | 'shipments'>): Array<{ id: SendTab; label: string; count?: number }> {
+export function sendTabs(plan: Pick<FbaPlanView, 'lines' | 'skus' | 'shipments'>, opts: { packedBoxes?: number | null } = {}): Array<{ id: SendTab; label: string; count?: number }> {
   return SEND_TABS.map((id) => {
     if (id === 'skus') return { id, label: SEND_TAB_LABELS[id], count: Math.max(plan.lines.length, plan.skus) }
-    if (id === 'shipments') return { id, label: SEND_TAB_LABELS[id], count: boxCount(plan) }
+    // FW-30: before Amazon names the shipments, the packing station's real boxes are the count.
+    if (id === 'shipments') return { id, label: SEND_TAB_LABELS[id], count: boxCount(plan) || (opts.packedBoxes ?? 0) }
     return { id, label: SEND_TAB_LABELS[id] }
   })
 }
