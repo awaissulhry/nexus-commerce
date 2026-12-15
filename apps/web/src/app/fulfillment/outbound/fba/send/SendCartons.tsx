@@ -36,6 +36,7 @@ import {
   palletHeightWords, palletKgWords, palletLayersWords, palletMetrics, palletTitle, palletViews, planRequest, readCartonPlan, readCasePacks,
   sideWords, templateCheck, templateForm, templateWarning, type CartonMetric, type CartonRow, type CasePack, type MixedBoxView, type TemplateForm,
 } from './sendCartonsModel'
+import { SendRows } from './SendRows'
 import s from './sendCartons.module.css'
 
 export type CartonView = 'boxes' | 'pallets'
@@ -147,12 +148,12 @@ export function SendCartons({ plan: sendPlan, parts, cartons, view, onView, now 
 
   const columns: Column<CartonRow>[] = [
     {
-      key: 'sku', label: CARTONS_COPY.columns[0], width: 260,
+      key: 'sku', label: CARTONS_COPY.columns[0], width: 250,
       render: (r) => <IdentityCell image={r.imageUrl} title={r.name || r.sku} sub={<span className="nds-cell-sku">{r.sku}</span>} />,
     },
     { key: 'units', label: CARTONS_COPY.columns[1], width: 80, numeric: true, render: (r) => n0(r.units) },
     {
-      key: 'template', label: CARTONS_COPY.columns[2], width: 280,
+      key: 'template', label: CARTONS_COPY.columns[2], width: 240,
       render: (r) => (
         <span className={s.stack}>
           <span>{r.template ?? '—'}</span>
@@ -161,9 +162,9 @@ export function SendCartons({ plan: sendPlan, parts, cartons, view, onView, now 
       ),
     },
     { key: 'whole', label: CARTONS_COPY.columns[3], width: 110, numeric: true, render: (r) => (r.wholeCases === null ? '—' : n0(r.wholeCases)) },
-    { key: 'loose', label: CARTONS_COPY.columns[4], width: 140, numeric: true, render: (r) => r.loose ?? '—' },
+    { key: 'loose', label: CARTONS_COPY.columns[4], width: 130, numeric: true, render: (r) => r.loose ?? '—' },
     {
-      key: 'limits', label: CARTONS_COPY.columns[5], width: 220,
+      key: 'limits', label: CARTONS_COPY.columns[5], width: 200,
       render: (r) => (
         <span className={s.line}>
           {r.heavy && <Tag tone="warning">{`Heavy > ${FBA_BOX_RULES.heavyOverKg} kg`}</Tag>}
@@ -207,7 +208,7 @@ export function SendCartons({ plan: sendPlan, parts, cartons, view, onView, now 
       <MetricStrip metrics={metrics} size="sm" />
       {view === 'boxes' ? (
         <>
-          <DataGrid ariaLabel="Cartons per SKU" size="sm" headerMenus={false} columns={columns} rows={rows} rowKey={(r) => r.id}
+          <SendRows label="Cartons per SKU" columns={columns} rows={rows} footer={['edit']}
             emptyState={<p className={s.note}>{CARTONS_COPY.noUnits}</p>} />
           {mixed.length > 0 && <MixedBuilder boxes={mixed} title={mixedTitle(plan)} box={boxWords(form.mixedBox)} />}
         </>

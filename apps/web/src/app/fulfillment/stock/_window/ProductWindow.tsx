@@ -92,6 +92,12 @@ function Loading() {
   )
 }
 
+/** Opened from the address there is no opener: the focus goes to the product's own link in the list behind. */
+function rowLink(sku: string): HTMLElement | null {
+  const links = document.querySelectorAll<HTMLAnchorElement>('main a[href*="product="]')
+  return [...links].find((a) => !a.closest('[role="dialog"]') && new URL(a.href).searchParams.get('product') === sku) ?? null
+}
+
 export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowProps) {
   const list = useProductList()
   const row = listRow(list, sku)
@@ -383,6 +389,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
       <DetailModal
         open
         onClose={onClose}
+        returnFocusTo={() => rowLink(place ?? sku)}
         title={<span className={s.titleRow}>{thumb}<span className={s.title}>{title}</span></span>}
         subtitle={subtitle}
         meta={meta}
