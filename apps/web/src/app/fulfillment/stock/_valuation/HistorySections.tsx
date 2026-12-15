@@ -37,8 +37,8 @@ import {
 } from './valuationModel'
 import s from './valuation.module.css'
 
-const BACKEND_LATER = comingLater('the € value and the export as of a date need a backend change (BE-st-5)')
-const EXPORT_LATER = comingLater('the year-end export needs a backend change (BE-st-5)')
+const BACKEND_LATER = comingLater('the server does not work out the € value or the export as of a date yet')
+const EXPORT_LATER = comingLater('the server has no year-end export yet')
 const YE_COLUMNS = ['Warehouse', 'Units', 'Value at cost']
 const YE_ALIGN = [undefined, 'right', 'right'] as const
 const SAVED_BY_WORDS = 'The server does not keep who saved a snapshot yet.'
@@ -123,7 +123,7 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
         {gaps.slice(0, 3).join(' ')}{gaps.length > 3 ? ` And ${gaps.length - 3} more.` : ''} Those rows are marked “worked back”; the page total is not trusted.
       </Banner>
     )
-    : <Banner tone="info" title="Gap check: this page adds up">The movements of the {ownRows.toLocaleString('en-GB')} rows shown add up to today’s stock. The same check for the whole business is coming later (backend M).</Banner>)
+    : <Banner tone="info" title="Gap check: this page adds up">The movements of the {ownRows.toLocaleString('en-GB')} rows shown add up to today’s stock. The same check for the whole business is coming later.</Banner>)
 
   const form = (
     <div className={s.asOfForm}>

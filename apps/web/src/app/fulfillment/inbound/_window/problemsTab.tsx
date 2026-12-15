@@ -26,7 +26,7 @@ import type { WindowSend } from './windowWrite'
 import type { WindowShipment } from './windowModel'
 import s from './window.module.css'
 
-export const EMAIL_HELD = 'Coming later: e-mailing the supplier needs a mail route (backend M). Download the PDF and send it yourself.'
+export const EMAIL_HELD = 'Coming later: e-mailing the supplier is not built yet. Download the PDF and send it yourself.'
 
 export interface ProblemsTabProps {
   shipment: WindowShipment & { discrepancies?: WindowProblem[] }

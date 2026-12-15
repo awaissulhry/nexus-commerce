@@ -748,7 +748,7 @@ function MoveDialog({ rows, to: first, held, conflict, onReload, onClose, onSend
           <p className={s.info}><b>The supplier is not told by Nexus.</b> Nexus keeps the dispute and its note. Send the supplier report (PDF) yourself; e-mail from Nexus is Coming later.</p>
         )}
         {words.note === 'later' ? (
-          <p className={s.info}>Coming later: a note on a reopen. The server keeps notes on Resolved, Disputed and Waived only (backend S); the earlier note stays on the problem.</p>
+          <p className={s.info}>Coming later: a note on a reopen. The server keeps notes on Resolved, Disputed and Waived only; the earlier note stays on the problem.</p>
         ) : (
           <Field label={words.note === 'required' ? 'Resolution note *' : 'Resolution note (optional)'} hint="Saved on each problem with the time; it shows in Closed, on the shipment's Problems tab and in the supplier report.">
             <Textarea data-autofocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} limit={2000} />
