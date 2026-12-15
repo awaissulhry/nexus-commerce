@@ -281,6 +281,7 @@ import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename
 import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
 import { preflightAddressIssues, type PreflightAddressIssue } from '../services/address-validation/index.js'
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
+import { readReplenishmentFlow } from '../services/replenishment/flow-counts.service.js'
 
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
 
@@ -423,7 +424,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         prisma.product.count({ where: { totalStock: 0, isParent: false } }),
         prisma.return.count({ where: { status: { in: ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT'] as any } } }),
         prisma.return.count({ where: { status: 'INSPECTING' as any } }),
-        prisma.product.count({ where: { totalStock: 0, isParent: false } }),
+        // The strip's own number on Replenishment: products to decide that are Out or Critical in the supply status.
+        readReplenishmentFlow().then((flow) => flow.toDecide.critical),
         prisma.workOrder.count({ where: { status: { in: ['PLANNED', 'IN_PROGRESS'] as any } } }),
         prisma.supplier.count({ where: { isActive: true } }),
         prisma.warehouse.findFirst({ where: { isDefault: true } }),
