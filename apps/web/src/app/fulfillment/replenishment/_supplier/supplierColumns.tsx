@@ -423,13 +423,13 @@ export function supplierColumns(): ColDef<SupplierDisplayRow>[] {
   return [
     { colId: 'supplier', headerName: 'Supplier', minWidth: 210, flex: 1.6, cellRenderer: SupplierCell, sortable: false },
     { colId: 'worst', headerName: 'Worst · SKUs', width: 140, cellRenderer: WorstCell, sortable: false },
-    { colId: 'units', headerName: 'To order', width: 85, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'units', headerName: 'To order', width: 105, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'value', headerName: 'Value', width: 100, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'moq', headerName: 'MOQ', width: 115, cellRenderer: MoqGridCell, sortable: false },
     { colId: 'lead', headerName: 'Lead time · on time', width: 185, cellRenderer: LeadCell, sortable: false },
-    { colId: 'fill', headerName: 'Container fill', width: 130, cellRenderer: FillCell, sortable: false },
+    { colId: 'fill', headerName: 'Container fill', width: 120, cellRenderer: FillCell, sortable: false },
     { colId: 'orderBy', headerName: 'Order by', width: 95, cellRenderer: OrderByCell, sortable: false },
-    { colId: 'action', headerName: 'Action', width: 140, cellRenderer: ActionCell, sortable: false },
+    { colId: 'action', headerName: 'Action', width: 155, cellRenderer: ActionCell, sortable: false },
   ]
 }
 
