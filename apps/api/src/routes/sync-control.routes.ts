@@ -22,12 +22,13 @@ import { validateServesTokens } from '../services/sync-control-core.js'
 import { amazonManagedListingIds, setFollowMasterQuantity, setStockBuffer } from '../services/follow-master.service.js'
 import { recascadeAfterSyncControlChange } from '../services/stock-movement.service.js'
 import { announceListingValues } from '../services/listing-values-events.js'
-import { summarizeProductSync, marketMatches, rowMarkets, omitChildrenInList, INLINE_PREVIEW_ROWS, summarizeFamilies, familyKeyOf, rowMatchesScope, type SyncScope } from '../services/sync-control-product-view.js'
+import { summarizeProductSync, marketMatches, rowMarkets, omitChildrenInList, INLINE_PREVIEW_ROWS, summarizeFamilies, familyKeyOf, rowMatchesScope, sumQuantities, variantsOf, type SyncScope } from '../services/sync-control-product-view.js'
 import { projectBufferAndDetect, detectEuIntentConflict, AMAZON_EU_SHARED_MARKETS, EU_GUARD_REMEDY, type EuIntentRow } from '../services/amazon-eu-quantity-guard.js'
 import { isFbaCoordinate } from '../services/amazon-market-offer.service.js'
 import { SELLING_PAUSED_SENTENCE, sellingPaused } from '@nexus/shared/push-lock'
 import { pickFaceImage, FACE_IMAGE_SELECT, FACE_IMAGE_ORDER_BY } from '../services/product-read-cache.service.js'
 import { buildSyncControlWorkbook, parseSyncControlWorkbook, normalizeModeCell } from '../services/sync-control-excel.js'
+import { readProductFaces, withProductFaces } from '../services/stock/product-faces.service.js'
 import { excelAuditScopes } from '../services/stock/sync-excel-audit.service.js'
 import { checkExcelPreview, EXCEL_PREVIEW_VALID_MS, excelEbayZeroRefusals, excelPreviewIdOf, locationRoutesNow } from '../services/stock/sync-excel-guards.service.js'
 // MCP full control 08 S7 — the writes (and the rows they act on) live in the service, shared with Claude's tools.
@@ -69,7 +70,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
           where: { conflictType: 'CHANNEL_QTY_READBACK', createdAt: { gte: new Date(Date.now() - 24 * 3600e3) } },
           orderBy: { createdAt: 'desc' },
           take: 20,
-          select: { id: true, createdAt: true, channel: true, errorMessage: true, resolutionStatus: true },
+          select: { id: true, createdAt: true, channel: true, errorMessage: true, resolutionStatus: true, productId: true },
         }),
       ])
       const byMode: Record<string, number> = {}
@@ -103,7 +104,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
         policyRows,
         sellsFrom,
         audit,
-        uploadVsPool,
+        uploadVsPool: await withProductFaces(uploadVsPool),
       }
     } catch (err) {
       logger.error('[sync-control] overview failed', { error: err instanceof Error ? err.message : String(err) })
@@ -134,7 +135,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
     }
     rows.sort((a, b) => a.sku.localeCompare(b.sku) || a.channel.localeCompare(b.channel) || a.marketplace.localeCompare(b.marketplace))
     const total = rows.length
-    return { total, page, pageSize, rows: rows.slice((page - 1) * pageSize, page * pageSize) }
+    return { total, page, pageSize, rows: await withProductFaces(rows.slice((page - 1) * pageSize, page * pageSize)) }
   })
 
   // ── SCV.1 — product-first view: the SAME derived rows, grouped by product ──
@@ -271,6 +272,16 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       }
     })
 
+    // ISR v2 K (tables) — the sums of the shown listings, and the product's variants with their own (never cut). The
+    // names and photos are read for the products of this answer only.
+    const linesOf = async (shown: Array<{ p: (typeof all)[number]; kids: SyncControlRow[] }>) => {
+      const faces = await readProductFaces(shown.flatMap(({ kids }) => kids.map((c) => c.productId)))
+      return new Map(shown.map(({ p, kids }) => [p.masterId, {
+        ...sumQuantities(kids),
+        variants: variantsOf(p.masterId, new Set(p.memberMasterIds), kids, (id) => faces.get(id), poolOf),
+      }]))
+    }
+
     const chans = csvFilter(q.channel).map((x) => x.toUpperCase())
     const modes = csvFilter(q.mode).map((x) => x.toUpperCase())
     const mkts = csvFilter(q.market)
@@ -292,7 +303,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       const children = familyKey ? one.children.filter((c) => familyKeyOf(c) === familyKey) : one.children
       return {
         total: 1, page: 1, pageSize,
-        products: [{ ...one, children, listingCount: children.length, childrenOmitted: false, familyKey }],
+        products: [{ ...one, ...await linesOf([{ p: one, kids: children }]).then((m) => m.get(one.masterId)!), children, listingCount: children.length, childrenOmitted: false, familyKey }],
       }
     }
 
@@ -318,12 +329,14 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
 
     // SCV.1b — omit child rows for big families (client shows "Open ↗"); the
     // rollup/pool/drift on the master row stay intact so the overview is whole.
-    const products = filtered.slice((page - 1) * pageSize, page * pageSize).map((p) => {
+    const shown = filtered.slice((page - 1) * pageSize, page * pageSize)
+      .map((p) => ({ p, kids: hasScope ? p.children.filter((c) => rowMatchesScope(c, scopeNorm)) : p.children }))
+    const lines = await linesOf(shown)
+    const products = shown.map(({ p, kids }) => {
       // SCT.3 — with filters active, the family row shows/counts ONLY the
       // matching listings (and its Sync/Drift rollup re-derives from them), so
       // the grid displays exactly what a bulk action will touch. Pool/stock
       // stay family-wide — stock is per-product, not per-listing.
-      const kids = hasScope ? p.children.filter((c) => rowMatchesScope(c, scopeNorm)) : p.children
       // SCD.2 — big families still expand inline, but ship only a PREVIEW of
       // their listings; the row footer links to the full per-product page.
       // childrenOmitted stays HONEST under scope: if the narrowed set fits the
@@ -336,6 +349,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
         : p.families
       return {
         ...p,
+        ...lines.get(p.masterId)!,
         families: fams,
         rollup: hasScope ? summarizeProductSync(kids) : p.rollup,
         listingCount: kids.length,
