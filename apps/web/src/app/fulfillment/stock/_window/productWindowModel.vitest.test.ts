@@ -329,6 +329,11 @@ describe('X06 M card lanes', () => {
       OWN: { name: 'Own · IT-MAIN + IT-RICCIONE', sub: '0.5 a day · lead 21 d' },
       FBA: { sub: '1.1 a day · lead 16 d' },
     })
+    const judged = { ...X06, where: { ...X06.where, fba: { ...X06.where.fba!, pool: { code: 'AMAZON-IT-FBA', market: 'IT' } } } }
+    expect(supplyLanes(view, judged).FBA).toEqual({ name: 'Amazon · IT', sub: '1.1 a day · lead 16 d' })
+    expect(supplyHero(judged).desc).toContain('Amazon IT 12 days (lead 16 d).')
+    const multi = { ...X06, where: { ...X06.where, fba: { ...X06.where.fba!, pool: { code: 'AMAZON-EU-FBA', market: null } } } }
+    expect(supplyLanes(view, multi).FBA?.name).toBe('Amazon · AMAZON-EU-FBA')
     expect(fbaMissing(view.apart)).toBe('not-read')
     expect(fbaMissing([])).toBe('not-sold')
   })
