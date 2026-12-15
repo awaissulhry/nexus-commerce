@@ -13,7 +13,7 @@
 import { useCallback, useState } from 'react'
 import { Card, EmptyState, Modal, useToast } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { Button, Pill, SegmentedControl, Skeleton } from '@/design-system/primitives'
+import { Button, Pill, SegmentedControl, Select, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import { usePolledList } from '@/lib/sync/use-polled-list'
@@ -110,7 +110,12 @@ export function SlowMoversSection({ enabled, narrow, heldReason }: SlowMoversSec
       padded
       header="Slow movers"
       description={answer ? slowSummaryWords(answer) : 'Stock that has not moved, by the capital tied up'}
-      headerAction={(
+      // Four words side by side are wider than a phone: there it is a select.
+      headerAction={narrow ? (
+        <Select touch aria-label="Bucket" value={bucket} onChange={e => setBucket(e.target.value as SlowBucket)}>
+          {SLOW_BUCKETS.map(b => <option key={b} value={b}>{BUCKET_WORDS[b]}</option>)}
+        </Select>
+      ) : (
         <SegmentedControl
           ariaLabel="Bucket"
           size="sm"

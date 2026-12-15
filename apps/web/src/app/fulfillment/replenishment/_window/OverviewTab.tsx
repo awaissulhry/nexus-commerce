@@ -97,7 +97,7 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome, 
         send={send}
         targetDays={lead}
         startDate={new Date(now)}
-        bands={runwayBands(horizon, narrow ? 330 : 520)}
+        bands={runwayBands(horizon, narrow ? 330 : 520, lead)}
         emptyText="No sales in the window: no runway to draw."
         labels={{
           now: (cover, left) => (cover != null ? `Now · out from day ${cover}` : `Now · ${left} left`),

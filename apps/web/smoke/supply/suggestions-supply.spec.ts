@@ -77,6 +77,14 @@ test.describe('Replenishment › Suggestions, supply status @supply', () => {
     expect(seen).toEqual([])
   })
 
+  test('By supplier: a supplier name is a link that keeps the business (a new tab opens the same supplier)', async ({ page }) => {
+    await page.goto(replenishment('/by-supplier'))
+    const link = page.locator('a[href*="supplier="]').first()
+    await expect(link).toHaveAttribute('href', /^\/w\/[^/]+\/fulfillment\/replenishment\/by-supplier\?/)
+    await page.goto((await link.getAttribute('href'))!)
+    await expect(page.getByRole('heading', { name: 'By supplier', exact: true }).first()).toBeVisible()
+  })
+
   test('phone: the level chips filter, nothing scrolls sideways', async ({ page }) => {
     await page.setViewportSize(PHONE)
     await open(page)
