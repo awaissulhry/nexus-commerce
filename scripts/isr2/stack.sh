@@ -154,6 +154,7 @@ refuse_env_files() {
   (( ${#found} == 0 )) || die "refusing to start: .env file(s) in the tree: ${found[*]} (move them out first)"
 }
 
+# NEXUS_DISABLE_RATE_LIMIT=1: this local API only. Every lane and spec here is one IP, so a long run passes 2000 requests a minute.
 # NEXUS_ENABLE_AUTO_PO_CRON=0 always (Owner O8): auto-PO stays off. The scheduler is never started here anyway.
 cmd_api_start() {
   refuse_env_files $WT api
@@ -165,6 +166,7 @@ cmd_api_start() {
       DATABASE_URL=$app_db DIRECT_DATABASE_URL=$app_db REDIS_URL=redis://127.0.0.1:$REDIS_PORT \
       NEXUS_WORKSPACES_ENABLED=1 NEXUS_RBAC_MODE=enforce NEXUS_AMAZON_ENV_TOKEN=off \
       NEXUS_ENABLE_SENDCLOUD_REAL=false NEXUS_CREDENTIAL_ENC_KEY=$(cat $S/enc.key) \
+      NEXUS_DISABLE_RATE_LIMIT=1 \
       NEXUS_ENABLE_AUTO_PO_CRON=0 CLOUDINARY_CLOUD_NAME= CLOUDINARY_API_KEY= CLOUDINARY_API_SECRET= CLOUDINARY_URL= \
       nohup node --import tsx src/index.ts > $S/api.log 2>&1 & )
   for i in {1..90}; do curl -sf http://127.0.0.1:$API_PORT/api/health/ready >/dev/null 2>&1 && break; sleep 1; done
