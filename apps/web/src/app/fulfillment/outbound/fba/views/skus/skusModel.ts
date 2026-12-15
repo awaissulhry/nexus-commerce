@@ -95,6 +95,11 @@ export const skuWindowHref = (sku: string, market?: string | null): string => {
   return `${FBA_HOME}?view=skus&sku=${encodeURIComponent(sku)}${m ? `&market=${m}` : ''}`
 }
 
+/** The SKU window's last tab, the Supply story (FW-14, board X13: `&tab=supply`). */
+export const SUPPLY_TAB = 'supply'
+/** The Supply story of one SKU: its window on that tab (a capped proposal line links here, X12). */
+export const supplyStoryHref = (sku: string, market?: string | null): string => `${skuWindowHref(sku, market)}&tab=${SUPPLY_TAB}`
+
 /**
  * The markets to read: the asked one; else every market a rule names (A–Z), so a SKU a proposal is about is in the list
  * whatever its market; else the server's default (null) when no rule is read.

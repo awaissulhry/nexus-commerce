@@ -7,7 +7,7 @@
  * The view owns the reads, the writes and the edit state; this file draws.
  */
 import { useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronUp, CircleCheck, Info, Pencil, RotateCcw, Undo2, X, ArrowRight } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, CircleCheck, Clock, History, Info, Pencil, RotateCcw, Undo2, X, ArrowRight } from 'lucide-react'
 
 import { RunwayChart } from '@/design-system/charts/runway'
 import { StageBar } from '@/design-system/charts/stage-bar'
@@ -15,12 +15,15 @@ import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, Disclosure, Menu, Modal, SummaryTable, Thumbnail, type MenuItemDef } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, NumberStepper, Pill } from '@/design-system/primitives'
+import Link from '@/lib/workspaces/Link'
 
 import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
+import { supplyStoryHref } from '../skus/skusModel'
 
 import {
-  BAND_TONE, BAND_WORDS, COPY, STATUS_TONE, STATUS_WORDS, activeLines, amazonWords, approveLine, approvedWords, cardSubline,
-  cardTitle, changedLines, coverText, editStep, editedTotal, observedSubline, packText, runwayProps, waterfallSteps, whenText,
+  BAND_TONE, BAND_WORDS, COPY, STATUS_TONE, STATUS_WORDS, activeLines, amazonWords, approveLine, approvedWords, capPill, cardSubline,
+  cardTitle, changedLines, coverText, editStep, editedTotal, isWaiting, observedSubline, packText, runwayProps, tableLines, waitNotice,
+  waitOursWords, waitingLines, waitsWords, waterfallSteps, whenText,
   type ApproveOutcome, type Edits, type LineEdit, type OpenDraft, type Proposal, type ProposalLine,
 } from './proposalsModel'
 import s from './proposals.module.css'
@@ -79,6 +82,36 @@ function SkuCell({ line }: { line: ProposalLine }) {
   )
 }
 
+/** X12: the amber line above the table — whose send waits for own stock, why, what happens next; its Supply story. */
+function WaitNotices({ proposal, phone }: { proposal: Proposal; phone: boolean }) {
+  const waiting = waitingLines(proposal)
+  if (!waiting.length) return null
+  return (
+    <>
+      {waiting.map((l) => {
+        const w = waitNotice(l)
+        return (
+          <Banner
+            key={l.productId}
+            tone="warning"
+            icon={<Clock size={16} aria-hidden />}
+            title={w.title}
+            action={<Button variant="link" size="sm" touch={phone} asChild><Link href={supplyStoryHref(l.sku, proposal.market)}><History size={14} aria-hidden /> {COPY.supplyStory}</Link></Button>}
+          >
+            {w.words}
+          </Banner>
+        )
+      })}
+    </>
+  )
+}
+
+/** The card's sub line and, when a SKU waits, "1 SKU waits for own stock" (amber). */
+function Subline({ text, proposal }: { text: string; proposal: Proposal }) {
+  const waits = waitsWords(proposal)
+  return <p className={s.sub}>{text}{waits && <> · <span className={s.waits}>{waits}</span></>}</p>
+}
+
 function AmazonMeter({ line, value }: { line: ProposalLine; value: number }) {
   const w = amazonWords(line, value, new Date())
   const max = Math.max(value, w.says ?? 0, 1) * 1.25
@@ -128,6 +161,8 @@ export function ProposalCard(props: ProposalCardProps) {
   const [whyOpen, setWhyOpen] = useState(false)
   const title = cardTitle(p)
   const lines = activeLines(p)
+  /** The table's lines: the ones that send and the ones that wait for own stock (X12; never in totals or approve). */
+  const shownLines = tableLines(p)
   const editing = !!edits
   const total = edits ? editedTotal(p, edits) : p.units
   const changed = edits ? changedLines(p, edits) : []
@@ -197,7 +232,7 @@ export function ProposalCard(props: ProposalCardProps) {
         <div className={phone ? s.collapsedPhone : s.collapsed}>
           <div className={s.titleBlock}>
             <h3 id={headId} className={s.title}>{title}</h3>
-            <p className={s.sub}>{observed ? observedSubline(p) : cardSubline(p, timeZone, phone).replace(/ · run .*$/, '')}</p>
+            {observed ? <p className={s.sub}>{observedSubline(p)}</p> : <Subline proposal={p} text={cardSubline(p, timeZone, phone).replace(/ · run .*$/, '')} />}
           </div>
           <div className={s.collapsedEnd}>
             {pills}
@@ -215,7 +250,7 @@ export function ProposalCard(props: ProposalCardProps) {
   }
 
   /* ── open ── */
-  const focus = lines.find((l) => l.productId === focusSku) ?? lines[0] ?? null
+  const focus = shownLines.find((l) => l.productId === focusSku) ?? shownLines[0] ?? null
   const valueOf = (l: ProposalLine) => edits?.[l.productId]?.units ?? l.units
   const appr = approveLine(p, draft)
   const lineSkipItems = (l: ProposalLine) => skipItems((r) => actions.skip(r, [l.productId]), () => setOther({ productIds: [l.productId], text: '' }), false)
@@ -223,6 +258,15 @@ export function ProposalCard(props: ProposalCardProps) {
 
   const oursCell = (l: ProposalLine) => {
     const v = valueOf(l)
+    const pill = capPill(l)
+    if (isWaiting(l)) {
+      return (
+        <span className={s.ours}>
+          <span className={s.oursN}>{waitOursWords(l)}</span>
+          {pill && <Pill tone="warning" title={pill.title}>{pill.label}</Pill>}
+        </span>
+      )
+    }
     if (editing && !observed) {
       return (
         <NumberStepper
@@ -242,7 +286,7 @@ export function ProposalCard(props: ProposalCardProps) {
       <span className={s.ours}>
         <span className={s.oursN}>{units(v)}</span>
         {packText(l) && <span className={s.subSm}>{packText(l)}</span>}
-        {l.snapshot?.limitedBy === 'WAREHOUSE' && <Pill tone="warning">{COPY.capped}</Pill>}
+        {pill && <Pill tone="warning" title={pill.title}>{pill.label}</Pill>}
       </span>
     )
   }
@@ -322,7 +366,9 @@ export function ProposalCard(props: ProposalCardProps) {
     <div className={s.head}>
       <div className={s.titleBlock}>
         <h3 id={headId} className={s.title}>{title}</h3>
-        <p className={s.sub}>{observed ? observedSubline(p) : phone && editing ? `${n(lines.length)} SKUs · ${n(total)} units after your edit` : cardSubline(p, timeZone, phone)}</p>
+        {observed || (phone && editing)
+          ? <p className={s.sub}>{observed ? observedSubline(p) : `${n(lines.length)} SKUs · ${n(total)} units after your edit`}</p>
+          : <Subline proposal={p} text={cardSubline(p, timeZone, phone)} />}
         {phone && !observed && <p className={s.sub}>{appr.draftName ? <>Adds to your open draft {appr.draftName}.</> : appr.lead}</p>}
       </div>
       <div className={s.headEnd}>
@@ -333,18 +379,19 @@ export function ProposalCard(props: ProposalCardProps) {
   )
 
   if (phone) {
-    const shown = showAll ? lines : lines.slice(0, 2)
+    const shown = showAll ? shownLines : shownLines.slice(0, 2)
     return (
       <>
         <section className={s.card} aria-labelledby={headId} data-proposal={p.id} data-open>
           {head}
+          <WaitNotices proposal={p} phone />
           {shown.map((l) => (
             <div key={l.productId} className={s.phoneLine}>
               <div className={s.phoneLineTop}>
                 <SkuCell line={l} />
-                {!editing && <span className={s.phoneOurs}><span className={s.oursBig}>{units(valueOf(l))}</span><span className={s.subSm}>{packText(l)}</span></span>}
+                {!editing && !isWaiting(l) && <span className={s.phoneOurs}><span className={s.oursBig}>{units(valueOf(l))}</span><span className={s.subSm}>{packText(l)}</span></span>}
               </div>
-              {editing ? oursCell(l) : (
+              {editing || isWaiting(l) ? oursCell(l) : (
                 <div className={s.phoneBand}>{l.snapshot?.band && <BandPill band={l.snapshot.band} />}<span className={s.cover}>Cover {coverCell(l)}</span></div>
               )}
               {!editing && (() => { const r = runwayProps(l, valueOf(l), p.fromCode); return r ? <RunwayChart label={`Runway ${l.sku}`} startDate={new Date(p.runDay)} {...r} /> : null })()}
@@ -355,7 +402,7 @@ export function ProposalCard(props: ProposalCardProps) {
           {otherAsk}
           {!editing && (
             <div className={s.phoneMore}>
-              {lines.length > 2 && <Button variant="secondary" touch onClick={() => setShowAll((v) => !v)}>{showAll ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />} {showAll ? COPY.fewerSkus : COPY.moreSkus(lines.length - 2)}</Button>}
+              {shownLines.length > 2 && <Button variant="secondary" touch onClick={() => setShowAll((v) => !v)}>{showAll ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />} {showAll ? COPY.fewerSkus : COPY.moreSkus(shownLines.length - 2)}</Button>}
               {focus && <Button variant="link" touch onClick={() => setWhyOpen(true)}>{COPY.whyUnits(focus.units)}</Button>}
             </div>
           )}
@@ -395,13 +442,14 @@ export function ProposalCard(props: ProposalCardProps) {
           <Button variant="link" inline heldReason={COPY.newDraftHeld}>{COPY.newDraftInstead}</Button>
         </p>
       )}
+      <WaitNotices proposal={p} phone={false} />
       <SummaryTable
         label={`Lines of ${title}`}
         density="roomy"
         columns={['SKU', 'Band', 'Cover now → after', 'Runway (days from today)', 'Ours', 'Amazon says vs ours', '']}
         widths={['20%', '9%', '11%', '22%', editing ? '14%' : '9%', '20%', '5%']}
         align={[undefined, undefined, 'right', undefined, undefined, undefined, 'right']}
-        rows={lines.map((l) => ({
+        rows={shownLines.map((l) => ({
           id: l.productId,
           cells: [
             <Button key="sku" variant="quiet" block onClick={() => setFocusSku(l.productId)} aria-pressed={focus?.productId === l.productId} aria-label={`Why ${n(valueOf(l))} units · ${l.sku}`} className={focus?.productId === l.productId ? s.skuBtnOn : s.skuBtn}>
