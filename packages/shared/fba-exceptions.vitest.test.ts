@@ -62,7 +62,7 @@ describe('fbaExceptionsFor', () => {
       ['APPROVE_ONCE', 'BOOK', 'OWNER'], ['SEND_LESS', 'LATER', 'ROLE'], ['RAISE_LIMIT', 'RAISE_LIMIT', 'OWNER'],
     ])
     expect(e.fixes[0]).toMatchObject({ picked: true, words: 'Approve once · book €312.40', comesWith: null })
-    expect(e.fixes[1]).toMatchObject({ comesWith: 'a later build' })
+    expect(e.fixes[1]).toMatchObject({ comesWith: 'Comes in a later build' })
     expect(e.fixes[2]).toMatchObject({ limitKey: 'sendEurCents', to: 35_000, words: 'Raise the limit to €350 a send' })
   })
 
@@ -227,7 +227,7 @@ describe('fbaExceptionsFor', () => {
       expect(e.fixes.filter((f) => f.picked).map((f) => f.id)).toEqual([e.fixes[0].id])
       for (const f of e.fixes) {
         if (f.kind === 'LATER' && f.id === 'BOOK_PALLET') expect(f.comesWith).toMatch(/^Pallets are off for this market: /)
-        else if (f.kind === 'LATER') expect(['FB-18', 'a later build']).toContain(f.comesWith)
+        else if (f.kind === 'LATER') expect(['Comes after go-live', 'Comes in a later build']).toContain(f.comesWith)
         else expect(f.comesWith).toBeNull()
         if (f.kind === 'RAISE_LIMIT') expect(f.who).toBe('OWNER')
       }

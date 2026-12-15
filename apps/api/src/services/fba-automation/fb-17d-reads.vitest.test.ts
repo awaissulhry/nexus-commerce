@@ -286,7 +286,7 @@ describe('run log — FB-17d (FW-24)', () => {
     const fromSettings = await runRow(rule.id, 'LOW_STOCK', `low:${rule.id}:${product.id}:2026-12-14`, { lowStock: { productId: product.id, sku: 'T-LOW-1', day: '2026-12-14' } })
     const fromKey = await runRow(rule.id, 'LOW_STOCK', `low:${rule.id}:${product.id}:2026-12-13`)
     const scheduled = await runRow(rule.id, 'SCHEDULED', `sched:${rule.id}:2026-12-14`)
-    const plan = await bookedPlan({ confirmedAt: ago(HOUR), by: 'auto:d1', voidableUntil: new Date(NOW.getTime() + 20 * HOUR).toISOString() })
+    const plan = await bookedPlan({ confirmedAt: ago(HOUR), by: 'auto:d1', voidableUntil: new Date(Date.now() + 20 * HOUR).toISOString() }) // listRuns reads the real clock
     await cardRow(rule.id, scheduled.id, plan.id)
     await cardRow(rule.id, scheduled.id, null)
 

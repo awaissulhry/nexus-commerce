@@ -28,7 +28,7 @@
  *   OPEN   — opens a page, nothing is decided on the card;
  *   QUOTE  — FB-17: ask Amazon for the send's options (the card becomes a plan; nothing is booked);
  *   BOOK   — FB-17: a person books the send's partnered carrier now (one money step, the € named first);
- *   LATER  — not built yet: `comesWith` names the PR (pallets FB-18), nothing happens before it. FB-18: "Book the
+ *   LATER  — not built yet: `comesWith` is the sentence that says when, nothing happens before it. FB-18: "Book the
  *            pallet" (BOOK_PALLET) is a BOOK fix once the market's pallet path is confirmed AND the server's pallet switch
  *            is on (`market.palletQuotes`); a person books it, never Auto.
  */
@@ -76,10 +76,10 @@ export const FBA_EXCEPTION_OVERRIDE: Readonly<Record<FbaExceptionCode, FbaLimitO
 
 /** The PR that made booking, quoting and voiding real (FB-17); the fixes still to come name their own PR. */
 export const FBA_EXCEPTION_LATER = 'FB-17'
-/** Pallets and freight (FB-18). */
-export const FBA_EXCEPTION_PALLETS_LATER = 'FB-18'
+/** "Split in two sends": the lead's pick is after go-live (12-15). A sentence for the screen, like the pallet words. */
+export const FBA_EXCEPTION_AFTER_GO_LIVE = 'Comes after go-live'
 /** Not planned in a PR yet. */
-export const FBA_EXCEPTION_NOT_PLANNED = 'a later build'
+export const FBA_EXCEPTION_NOT_PLANNED = 'Comes in a later build'
 
 /* ── the fixes ────────────────────────────────────────────────────────────────────────────────── */
 
@@ -102,7 +102,7 @@ export interface FbaExceptionFix {
   picked: boolean
   /** The send stays inside every limit after it: true / false / null = not known. */
   insideLimits: boolean | null
-  /** LATER: the PR it comes with (not planned yet), or for BOOK_PALLET the pallet switch that is off ("Pallets are off
+  /** LATER: the sentence that says when it comes, or for BOOK_PALLET the pallet switch that is off ("Pallets are off
    *  for this market: …", fbaPalletsOffWords). */
   comesWith: string | null
   /** RAISE_LIMIT: the limit and its new value. */
@@ -203,9 +203,9 @@ export function fbaRaiseTo(key: FbaAutoLimitKey, value: number): number | null {
 const fix = (id: string, kind: FbaFixKind, words: string, effect: string, who: FbaLimitOverride, more: Partial<FbaExceptionFix> = {}): FbaExceptionFix => ({
   id, kind, words, effect, who, picked: false, insideLimits: null, comesWith: null, ...more,
 })
-/** Not built yet: names the PR it comes with. */
+/** Not built yet: says when it comes. */
 const later = (id: string, words: string, effect: string, who: FbaLimitOverride, comesWith: string, more: Partial<FbaExceptionFix> = {}) =>
-  fix(id, 'LATER', words, `${effect} · comes with ${comesWith}`, who, { comesWith, ...more })
+  fix(id, 'LATER', words, `${effect} · ${comesWith.charAt(0).toLowerCase()}${comesWith.slice(1)}`, who, { comesWith, ...more })
 /** FB-17: ask Amazon for the send's options (the card becomes a plan; nothing is booked). */
 const quote = (id: string, words: string, effect: string, who: FbaLimitOverride = 'ROLE', more: Partial<FbaExceptionFix> = {}) => fix(id, 'QUOTE', words, effect, who, more)
 /** FB-17: a person books the send now (the € named first). */
@@ -443,7 +443,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
       fixes: [
         bookPallet('Book 1 pallet', 'one pallet may carry it all for less'),
         fix('ACCEPT_ONCE', 'ACCEPT', `Approve ${plural(boxes.value!, 'box', 'boxes')} once`, 'this send only; the limit stays', 'ROLE', { insideLimits: false }),
-        later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE', FBA_EXCEPTION_PALLETS_LATER),
+        later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE', FBA_EXCEPTION_AFTER_GO_LIVE),
       ],
     } : {
       code: 'BOXES_PER_SEND', pass: null, limit: boxes.limit, value: null, words: boxes.words,
@@ -456,7 +456,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
       code: 'PALLETS_PER_SEND', pass: pallets.pass === false ? false : null, limit: pallets.limit, value: pallets.value,
       words: pallets.pass === false ? pallets.words : `${pallets.words} (parcel or pallet is known once Amazon quotes)`,
       fixes: pallets.pass === false
-        ? [later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE', FBA_EXCEPTION_PALLETS_LATER), fix('ACCEPT_ONCE', 'ACCEPT', `Approve ${plural(pallets.value!, 'pallet')} once`, 'this send only', 'ROLE', { insideLimits: false }), ...raise('sendPallets', pallets.value)]
+        ? [later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE', FBA_EXCEPTION_AFTER_GO_LIVE), fix('ACCEPT_ONCE', 'ACCEPT', `Approve ${plural(pallets.value!, 'pallet')} once`, 'this send only', 'ROLE', { insideLimits: false }), ...raise('sendPallets', pallets.value)]
         : [skipToday()],
     })
   } else if (pallets) {

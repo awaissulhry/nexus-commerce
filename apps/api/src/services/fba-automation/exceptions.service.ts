@@ -24,7 +24,7 @@
  */
 import { Prisma } from '@prisma/client'
 import {
-  FBA_EXCEPTION_CODES, FBA_EXCEPTION_LATER, fbaExceptionsOf, isFbaExceptionCode, primaryException,
+  FBA_EXCEPTION_CODES, FBA_EXCEPTION_LATER, FBA_EXCEPTION_NOT_PLANNED, fbaExceptionsOf, isFbaExceptionCode, primaryException,
   type FbaException, type FbaExceptionCode, type FbaExceptionFix,
 } from '@nexus/shared/fba-exceptions'
 import type { FbaLimitCheck, FbaLimitOverride } from '@nexus/shared/fba-limits'
@@ -247,7 +247,7 @@ export async function decideException(proposalId: string, body: Record<string, u
     const gate = await palletGate(pre.market)
     throw new FbaAutoError(gate.ok ? 'CHANGED' : 'COMES_LATER', gate.ok ? 'Pallets are on for this market now: read the card again.' : `${gate.words}. Nothing was changed.`)
   }
-  if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" comes with ${fix.comesWith ?? FBA_EXCEPTION_LATER}. Nothing was changed.`)
+  if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" is not built yet. ${fix.comesWith ?? FBA_EXCEPTION_NOT_PLANNED}. Nothing was changed.`)
   if (pre.updatedAt.toISOString() !== version) throw new FbaAutoError('CONFLICT', changedWords(pre))
   if (fix.kind === 'QUOTE' || fix.kind === 'BOOK') return decideWithAmazon(pre, exception.title, { id: fix.id, kind: fix.kind, words: fix.words }, code, body, who, reason)
   if (pre.status !== 'PENDING') throw new FbaAutoError('WRONG_STATE', `The proposal is ${pre.status}: only a PENDING one is decided.`)
