@@ -49,10 +49,10 @@ describe('supplier groups', () => {
     expect(groups.flatMap(g => g.lines.map(l => l.row.sku))).not.toContain('FINE')
   })
 
-  it('sorts by worst urgency, then the earliest order-by; "No supplier set" last', () => {
+  it('sorts by worst supply status, then the earliest order-by; "No supplier set" last', () => {
     expect(groups[0].orderByInDays).toBe(0)
     expect(groups.at(-1)?.supplierId).toBeNull()
-    expect(worstWords(groups[0])).toBe('2 SKUs · 1 crit. · 1 high')
+    expect(worstWords(groups[0])).toBe('2 SKUs · 1 out or critical')
   })
 
   it('a line already on the supplier open draft is left out of the units and the value, and named', () => {
@@ -187,7 +187,7 @@ describe('ticked lines (table rules R7): only the ticked products are drafted, e
   it('one line: the request holds that product only, and the numbers are that line\'s', () => {
     expect(sent(['p-GALE-JKT-BLK-L'])).toEqual(['p-GALE-JKT-BLK-L'])
     const [g] = tickedLines(groups, new Set(['p-GALE-JKT-BLK-L']))
-    expect(g).toMatchObject({ units: 144, valueCents: 144_000, worst: 'HIGH', name: 'Shenzhen Ridewear Co.' })
+    expect(g).toMatchObject({ units: 144, valueCents: 144_000, worst: 'LOW', name: 'Shenzhen Ridewear Co.' })
     expect(tickedWords([g!])).toBe('1 supplier · 1 line ticked')
   })
   it('all lines of a supplier = the supplier as it stands; lines of two suppliers = two POs, each product once', () => {
@@ -211,25 +211,25 @@ describe('ticked lines (table rules R7): only the ticked products are drafted, e
 describe('address, filters, CSV', () => {
   it('round-trips the page state; defaults left out', () => {
     const s = bySupplierAddress('view=in-house&supplier=s1&urgency=critical,HIGH&ship=sea&moq=below&autoPo=on&page=2&pageSize=25&q=gale')
-    expect(s).toMatchObject({ view: 'in-house', supplier: 's1', urgency: ['CRITICAL', 'HIGH'], ship: ['sea'], moq: 'below', autoPo: 'on', page: 2, pageSize: 25, q: 'gale' })
+    expect(s).toMatchObject({ view: 'in-house', supplier: 's1', supply: ['OUT', 'CRITICAL', 'LOW'], ship: ['sea'], moq: 'below', autoPo: 'on', page: 2, pageSize: 25, q: 'gale' })
     expect(bySupplierAddress(bySupplierQuery(s))).toEqual(s)
     expect(bySupplierQuery(bySupplierAddress(''))).toBe('')
     expect(bySupplierAddress('pageSize=7').pageSize).toBe(50)
   })
 
-  it('filters by search (supplier or SKU), urgency, shipping, MOQ, auto-PO; the empty state names them', () => {
+  it('filters by search (supplier or SKU), supply status, shipping, MOQ, auto-PO; the empty state names them', () => {
     const groups = supplierGroups({ rows, suppliers: [shenzhen, casco] })
     const base = bySupplierAddress('')
     expect(filterGroups(groups, { ...base, q: 'casco-h2' }).map(g => g.name)).toEqual(['Casco Lab Srl'])
     expect(filterGroups(groups, { ...base, autoPo: 'on' }).map(g => g.name)).toEqual(['Casco Lab Srl'])
     expect(filterGroups(groups, { ...base, ship: ['sea'] })).toEqual([])
-    expect(filterWords({ ...base, urgency: ['CRITICAL'], ship: ['air'] })).toBe('Urgency: Critical · Shipping: Air')
+    expect(filterWords({ ...base, supply: ['CRITICAL'], ship: ['air'] })).toBe('Supply status: Critical · Shipping: Air')
     expect(clearFilters({ ...base, q: 'x', moq: 'met', page: 3 })).toMatchObject({ q: '', moq: null, page: 1 })
   })
 
   it('exports one line per SKU under its supplier name', () => {
     const csv = suppliersCsv(supplierGroups({ rows, suppliers: [shenzhen, casco] }))
-    expect(csv.split('\n')[0]).toBe('Supplier,SKU,Product,Urgency,Order qty,Value EUR,MOQ,Case pack,Left out')
+    expect(csv.split('\n')[0]).toBe('Supplier,SKU,Product,Supply status,Order qty,Value EUR,MOQ,Case pack,Left out')
     expect(csv).toContain('Casco Lab Srl,CASCO-H1,CASCO-H1,Critical,24,240,,,already on PO-2655')
   })
 })

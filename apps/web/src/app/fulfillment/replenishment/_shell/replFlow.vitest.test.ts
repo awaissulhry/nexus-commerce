@@ -28,7 +28,7 @@ describe('the strip as R00 draws it', () => {
   it('nodes, words and links', () => {
     const s = flowSegments(BODY)
     expect(s.map(x => [x.label, x.value, x.sub ?? null, x.late ?? null, !!x.branch])).toEqual([
-      ['To decide', 47, '12 critical', null, false],
+      ['To decide', 47, '12 out or critical', null, false],
       ['Draft POs', 6, '€18,240', null, false],
       ['Sent', 9, '€61,300', 2, false],
       ['On the way', 4, 'next 18 Dec', null, false],

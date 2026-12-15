@@ -4,7 +4,7 @@
  * Replenishment › By supplier › Made in house (`?view=in-house`, board R09): the made SKUs that need stock (made SKUs
  * never become POs) and the work orders (GET /fulfillment/work-orders, no screen before).
  *
- *   SKUs to make   ticks → "Work orders · n" (the bulk draft dialog: one keyed request) · Product · Urgency · Cover · Suggest · Make at · Action: "Plan work order" (POST /fulfillment/work-orders
+ *   SKUs to make   ticks → "Work orders · n" (the bulk draft dialog: one keyed request) · Product · Supply status · Cover ·Suggest · Make at · Action: "Plan work order" (POST /fulfillment/work-orders
  *                  as today, with its recommendation, RP-1e) or the open work order that already covers it
  *   Work orders    ref · Product · Status · Made · Created · Source ("from suggestion · 14 Dec" / "by hand") · Action
  *   New work order the header's button: a made SKU, a quantity, a note
@@ -15,6 +15,7 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Hammer, Search } from 'lucide-react'
+import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { EmptyState, Field, Modal, ProgressBar, useNarrow, useToast } from '@/design-system/components'
 import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridDensityProvider, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel, SkuTag, type ColDef, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
@@ -25,11 +26,12 @@ import Link from '@/lib/workspaces/Link'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { childRowSelection } from '../../_ui/table/useChildRows'
-import { URGENCIES, type Urgency } from '../_lib/replParams'
 import { useTreeTicks } from '../_lib/useTreeTicks'
 import { BulkDraftModal } from '../_suggestions/BulkDraftModal'
-import { URGENCY_TONE, URGENCY_WORDS, type SuggestionRow } from '../_suggestions/suggestionsModel'
+import type { SuggestionRow } from '../_suggestions/suggestionsModel'
+import { LEVEL_WORDS, levelOf } from '../_suggestions/supplyModel'
 import { planRequest, planWords, recentOrders, toMake, woPressGate, woRef, workOrderRows, isOpen, type MakeRow, type WorkOrder, type WorkOrderRow } from './inHouseModel'
+import { LevelPill } from './supplierColumns'
 import s from './supplier.module.css'
 
 export const COMPLETE_HELD = 'Coming later: Complete books the units into stock, but Nexus does not yet refuse a second Complete, ask where the units go, or check that nobody booked first, so it could book the same units twice.'
@@ -74,7 +76,7 @@ function WoAction({ r, touch }: { r: WorkOrderRow; touch?: boolean }) {
 
 const MAKE_COLUMNS: ColDef<MakeRow>[] = [
   { colId: 'product', headerName: 'Product', minWidth: 260, flex: 2, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <MadeProduct sku={p.data.row.sku} name={p.data.row.name} image={makePhoto(p.data)} href={p.ctx.windowHref(p.data.row.sku)} /> : null },
-  { colId: 'urgency', headerName: 'Urgency', width: 130, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <Pill tone={URGENCY_TONE[p.data.row.urgency]} dot>{URGENCY_WORDS[p.data.row.urgency]}</Pill> : null },
+  { colId: 'supply', headerName: 'Supply status', width: 140, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <LevelPill r={p.data.row} /> : null },
   { colId: 'cover', headerName: 'Cover', width: 90, sortable: false, headerClass: 'ag-right-aligned-header', cellClass: 'ag-right-aligned-cell', valueGetter: p => (p.data?.row.daysOfStockLeft == null ? '—' : `${p.data.row.daysOfStockLeft} d`) },
   { colId: 'suggest', headerName: 'Suggest', width: 100, sortable: false, headerClass: 'ag-right-aligned-header', cellClass: 'ag-right-aligned-cell', valueGetter: p => p.data?.row.reorderQuantity ?? '' },
   { colId: 'at', headerName: 'Make at', width: 170, sortable: false, valueGetter: () => 'Our workshop' },
@@ -142,15 +144,15 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
   const narrow = useNarrow()
   const { plan, busy } = useWorkOrderPlanner(onChanged)
   const [q, setQ] = useState('')
-  const [urgency, setUrgency] = useState<Urgency[]>([])
+  const [levels, setLevels] = useState<SupplyLevel[]>([])
   const [woQ, setWoQ] = useState('')
   const [woStatus, setWoStatus] = useState<'recent' | 'open' | 'all'>('recent')
   const [woPage, setWoPage] = useState({ offset: 0, size: 50 })
 
   const make = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    return toMake(rows, orders).filter(m => (!needle || m.row.sku.toLowerCase().includes(needle) || m.row.name.toLowerCase().includes(needle)) && (!urgency.length || urgency.includes(m.row.urgency)))
-  }, [rows, orders, q, urgency])
+    return toMake(rows, orders).filter(m => (!needle || m.row.sku.toLowerCase().includes(needle) || m.row.name.toLowerCase().includes(needle)) && (!levels.length || levels.includes(levelOf(m.row))))
+  }, [rows, orders, q, levels])
   const woRows = useMemo(() => {
     if (!orders) return null
     const shown = woStatus === 'all' ? orders : woStatus === 'open' ? orders.filter(isOpen) : recentOrders(orders)
@@ -171,9 +173,9 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
   const woCtx = useMemo(() => ({ windowHref: (sku: string) => windowHref(sku) }), [windowHref])
   const woCols = useMemo(() => WO_COLUMNS.map(c => ({ ...c, ...fixedRight(c), cellRendererParams: { ctx: woCtx } })), [woCtx])
 
-  const urgencyDim = [{
-    key: 'urgency', label: 'Urgency', kind: 'multiselect' as const, allLabel: 'Every urgency', value: urgency,
-    options: URGENCIES.map(u => ({ value: u, label: URGENCY_WORDS[u] })), onChange: (next: string[]) => setUrgency(URGENCIES.filter(u => next.includes(u))),
+  const levelDim = [{
+    key: 'supply', label: 'Supply status', kind: 'multiselect' as const, allLabel: 'Every status', value: levels,
+    options: SUPPLY_LEVELS.map(l => ({ value: l, label: LEVEL_WORDS[l] })), onChange: (next: string[]) => setLevels(SUPPLY_LEVELS.filter(l => next.includes(l))),
   }]
   const statusDim = [{
     key: 'status', label: 'Status', kind: 'select' as const, value: woStatus,
@@ -217,10 +219,10 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
           columns={MAKE_CARD}
           fields={makeFields(makeCtx)}
           photo={m => ({ src: makePhoto(m) })}
-          cardMeta={m => <Pill tone={URGENCY_TONE[m.row.urgency]} dot>{URGENCY_WORDS[m.row.urgency]}</Pill>}
+          cardMeta={m => <LevelPill r={m.row} />}
           count={`${make.length} ${make.length === 1 ? 'SKU' : 'SKUs'} to make`}
           search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={q} onChange={e => setQ(e.target.value)} />}
-          tools={<FilterBar layout="chips" dimensions={urgencyDim} activeCount={urgency.length} onClear={urgency.length ? () => setUrgency([]) : undefined} />}
+          tools={<FilterBar layout="chips" dimensions={levelDim} activeCount={levels.length} onClear={levels.length ? () => setLevels([]) : undefined} />}
           state={nothingToMake}
           selection={{
             selected: ticks.rowIds,
@@ -264,7 +266,7 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
       ) : (
         <GridToolbar count={`${make.length} ${make.length === 1 ? 'SKU' : 'SKUs'} to make`}>
           <span className={s.search}><Input size="sm" type="search" touch={narrow} fieldClassName={s.searchField} aria-label="Search a SKU" placeholder="Search a SKU" leadingIcon={<Search size={13} aria-hidden />} value={q} onChange={e => setQ(e.target.value)} /></span>
-          <FilterBar layout="chips" dimensions={urgencyDim} activeCount={urgency.length} onClear={urgency.length ? () => setUrgency([]) : undefined} />
+          <FilterBar layout="chips" dimensions={levelDim} activeCount={levels.length} onClear={levels.length ? () => setLevels([]) : undefined} />
         </GridToolbar>
       )}>
         {nothingToMake ?? (

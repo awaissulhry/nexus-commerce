@@ -41,11 +41,11 @@ vi.mock('../db.js', () => ({
   default: {
     replenishmentRecommendation: {
       // Distinct reads only: products (distinct productId) or suppliers (distinct preferredSupplierId).
-      findMany: vi.fn(async ({ where, distinct }: { where: { urgency?: string; status: string }; distinct: string[] }) => {
+      findMany: vi.fn(async ({ where, distinct }: { where: { OR?: unknown[]; status: string }; distinct: string[] }) => {
         if (s.fail) throw new Error('db down')
         if (distinct[0] === 'preferredSupplierId') return [{ preferredSupplierId: 'a' }, { preferredSupplierId: 'b' }]
         s.counts.push(where)
-        const n = where.status === 'DISMISSED' ? 11 : where.urgency === 'CRITICAL' ? 12 : 47
+        const n = where.status === 'DISMISSED' ? 11 : where.OR ? 12 : 47
         return Array.from({ length: n }, (_, i) => ({ productId: `p${i}` }))
       }),
     },
@@ -120,6 +120,8 @@ describe('GET /api/fulfillment/replenishment/flow', () => {
     Object.assign(s, { supplyFail: false, supplyOff: true, supplyAsked: [], levels: { p0: 'LOW' } })
     expect((await get()).json().toDecide.critical).toBe(12)
     expect(s.supplyAsked).toEqual([])
+    // The set the pages show without a status: the suggestion's own Critical, or Out with nothing in stock.
+    expect(s.counts).toContainEqual({ status: 'ACTIVE', needsReorder: true, OR: [{ urgency: 'CRITICAL' }, { product: { totalStock: { lte: 0 } } }] })
   })
 
   it('counts products, never suggestion rows (one product may hold a row per channel)', async () => {

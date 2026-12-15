@@ -19,6 +19,7 @@ interface Money { count: number; eurCents: number; foreignCount: number }
 
 /** The fields of GET /fulfillment/replenishment/flow the web reads. */
 export interface ReplFlowBody {
+  /** `critical` counts Out + Critical in the supply status. */
   toDecide: { count: number; critical: number; suppliers: number }
   drafts: Money
   sent: Money & { late: number }
@@ -90,7 +91,7 @@ export function flowSegments(f: ReplFlowBody | null): StageSegment[] {
   return [
     {
       id: 'toDecide', label: 'To decide', value: f ? f.toDecide.count : null, href: `${REPL_ROOT}?filter=NEEDS_REORDER`,
-      sub: f && f.toDecide.critical ? `${f.toDecide.critical} critical` : undefined,
+      sub: f && f.toDecide.critical ? `${f.toDecide.critical} out or critical` : undefined,
       tone: f && f.toDecide.critical ? 'bad' : undefined,
     },
     { id: 'drafts', label: 'Draft POs', value: f ? f.drafts.count : null, href: `${PO}?status=DRAFT`, sub: f ? moneyLine(f.drafts) : undefined },

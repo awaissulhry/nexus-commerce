@@ -13,14 +13,15 @@
  *   valueShare                            "Value to order €37,244 from 5 suppliers · 1 SKU has no supplier"
  *   toDraftGroups / supplierDraftIntent   the R10 draft through the Suggestions bulk model (one POST, one key per press)
  *
+ * The level of a line is its supply status (`levelOf`), as on Suggestions, the strip and the desk; never the old urgency.
  * Money: € first, full euros (`euros`), a foreign unit cost in small text after it. A number no read gives is "—".
  */
+import { SUPPLY_LEVELS, supplySeverity, type SupplyLevel } from '@nexus/shared/supply-status'
 import { waitsForOrder } from '../_lib/dismissed'
 import { stepQty, type DraftGroup } from '../_suggestions/bulkModel'
-import {
-  URGENCY_RANK, URGENCY_WORDS, euros, openDraftOf, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow,
-} from '../_suggestions/suggestionsModel'
-import { URGENCIES, type Urgency } from '../_lib/replParams'
+import { euros, openDraftOf, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow } from '../_suggestions/suggestionsModel'
+import { LEVEL_WORDS, ladderCounts, levelOf, type LevelCounts } from '../_suggestions/supplyModel'
+import { levelsFromUrgency, type Urgency } from '../_lib/replParams'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 
 export { euros }
@@ -71,7 +72,8 @@ export interface BySupplierState {
   /** The supplier shown open (its lines under its row), or null. */
   supplier: string | null
   q: string
-  urgency: Urgency[]
+  /** A supplier shows when it has a line at one of these (`supply=`; an old `urgency=` link becomes its levels). */
+  supply: SupplyLevel[]
   ship: Ship[]
   moq: 'met' | 'below' | null
   autoPo: 'on' | 'off' | null
@@ -83,7 +85,8 @@ const list = (raw: string | null) => (raw ?? '').split(',').map(s => s.trim()).f
 
 export function bySupplierAddress(search: SearchInput): BySupplierState {
   const p = toParams(search)
-  const urg = new Set(list(p.get('urgency')).map(s => s.toUpperCase()))
+  const asked = new Set(list(p.get('supply')).map(s => s.toUpperCase()))
+  const supply = SUPPLY_LEVELS.filter(l => asked.has(l))
   const ship = new Set(list(p.get('ship')).map(s => s.toLowerCase()))
   const moq = p.get('moq')
   const auto = p.get('autoPo')
@@ -93,7 +96,7 @@ export function bySupplierAddress(search: SearchInput): BySupplierState {
     view: p.get('view') === 'in-house' ? 'in-house' : 'suppliers',
     supplier: p.get('supplier')?.trim() || null,
     q: p.get('q') ?? '',
-    urgency: URGENCIES.filter(u => urg.has(u)),
+    supply: supply.length ? supply : levelsFromUrgency(list(p.get('urgency'))),
     ship: SHIPS.filter(s => ship.has(s)),
     moq: moq === 'met' || moq === 'below' ? moq : null,
     autoPo: auto === 'on' || auto === 'off' ? auto : null,
@@ -108,7 +111,7 @@ export function bySupplierQuery(s: BySupplierState): string {
   if (s.view === 'in-house') out.set('view', 'in-house')
   if (s.supplier) out.set('supplier', s.supplier)
   if (s.q) out.set('q', s.q)
-  if (s.urgency.length) out.set('urgency', s.urgency.join(','))
+  if (s.supply.length) out.set('supply', s.supply.join(','))
   if (s.ship.length) out.set('ship', s.ship.join(','))
   if (s.moq) out.set('moq', s.moq)
   if (s.autoPo) out.set('autoPo', s.autoPo)
@@ -118,18 +121,18 @@ export function bySupplierQuery(s: BySupplierState): string {
 }
 
 export function hasFilters(s: BySupplierState): boolean {
-  return !!(s.q || s.urgency.length || s.ship.length || s.moq || s.autoPo)
+  return !!(s.q || s.supply.length || s.ship.length || s.moq || s.autoPo)
 }
 
 export function clearFilters(s: BySupplierState): BySupplierState {
-  return { ...s, q: '', urgency: [], ship: [], moq: null, autoPo: null, page: 1 }
+  return { ...s, q: '', supply: [], ship: [], moq: null, autoPo: null, page: 1 }
 }
 
-/** "Urgency: Critical · Shipping: Air" — the filtered-empty state names what hides the suppliers (R07b). */
+/** "Supply status: Critical · Shipping: Air" — the filtered-empty state names what hides the suppliers (R07b). */
 export function filterWords(s: BySupplierState): string {
   const parts: string[] = []
   if (s.q) parts.push(`Search: "${s.q}"`)
-  if (s.urgency.length) parts.push(`Urgency: ${s.urgency.map(u => URGENCY_WORDS[u]).join(', ')}`)
+  if (s.supply.length) parts.push(`Supply status: ${s.supply.map(l => LEVEL_WORDS[l]).join(', ')}`)
   if (s.ship.length) parts.push(`Shipping: ${s.ship.map(x => SHIP_WORDS[x]).join(', ')}`)
   if (s.moq) parts.push(`MOQ: ${s.moq === 'met' ? 'met' : 'below'}`)
   if (s.autoPo) parts.push(`Auto-PO: ${s.autoPo}`)
@@ -162,8 +165,9 @@ export interface SupplierGroup {
   name: string
   info: SupplierInfo | null
   lines: SupplierLine[]
-  worst: Urgency
-  tiers: Record<Urgency, number>
+  /** The worst supply status of its lines, and how many lines are at each level. */
+  worst: SupplyLevel
+  levels: LevelCounts
   /** Units and value of the lines that go (not those already on a draft). */
   units: number
   valueCents: number
@@ -232,8 +236,7 @@ export function roundUpToMoq(g: Pick<SupplierGroup, 'lines'>): Record<string, nu
 
 /** Every number of a supplier that comes from its lines. */
 function lineTotals(supplierId: string | null, lines: SupplierLine[]) {
-  const tiers = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 } as Record<Urgency, number>
-  for (const l of lines) tiers[l.row.urgency]++
+  const { levels } = ladderCounts(lines.map(l => l.row))
   const go = supplierId ? sending(lines) : lines
   let units = 0, valueCents = 0, noCost = 0
   for (const l of go) {
@@ -244,7 +247,7 @@ function lineTotals(supplierId: string | null, lines: SupplierLine[]) {
   }
   const first = go.filter(l => l.row.orderByInDays != null).sort((a, b) => (a.row.orderByInDays ?? 0) - (b.row.orderByInDays ?? 0))[0]?.row
   return {
-    lines, tiers, worst: URGENCIES.find(u => tiers[u] > 0) ?? 'LOW' as Urgency, units, valueCents, noCost,
+    lines, levels, worst: SUPPLY_LEVELS.find(l => levels[l] > 0) ?? 'OK', units, valueCents, noCost,
     moq: supplierId ? moqState(lines) : { kind: 'none', perSku: null, short: 0 } as MoqState,
     orderByInDays: first?.orderByInDays ?? null,
     orderByDate: first?.orderByDate ?? null,
@@ -263,7 +266,7 @@ export interface GroupInput {
 /**
  * The page's groups: the bought SKUs that need an order, one group per supplier (its id: a PO goes to one supplier
  * record), named from the supplier record; made SKUs left out (Made in house) and dismissed ones; SKUs with no supplier in the last group.
- * Sorted by worst urgency, then the earliest order-by, then name; "No supplier set" last.
+ * Sorted by worst supply status, then the earliest order-by, then name; "No supplier set" last.
  */
 export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput): SupplierGroup[] {
   const byId = new Map((suppliers ?? []).map(s => [s.id, s]))
@@ -283,7 +286,7 @@ export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput)
     let openDraft: OpenPoRef | null = null
     const lines: SupplierLine[] = members
       .slice()
-      .sort((a, b) => URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency] || (a.daysOfStockLeft ?? 1e9) - (b.daysOfStockLeft ?? 1e9) || a.sku.localeCompare(b.sku))
+      .sort((a, b) => supplySeverity(levelOf(a)) - supplySeverity(levelOf(b)) || (a.daysOfStockLeft ?? 1e9) - (b.daysOfStockLeft ?? 1e9) || a.sku.localeCompare(b.sku))
       .map(r => {
         const draft = supplierId ? openDraftOf(r) : null
         if (draft && !openDraft) openDraft = draft
@@ -307,7 +310,7 @@ export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput)
   }
   return groups.sort((a, b) => {
     if ((a.supplierId == null) !== (b.supplierId == null)) return a.supplierId == null ? 1 : -1
-    return URGENCY_RANK[a.worst] - URGENCY_RANK[b.worst]
+    return supplySeverity(a.worst) - supplySeverity(b.worst)
       || (a.orderByInDays ?? 1e9) - (b.orderByInDays ?? 1e9)
       || a.name.localeCompare(b.name)
   })
@@ -355,7 +358,8 @@ export function filterGroups(groups: readonly SupplierGroup[], s: BySupplierStat
   const q = s.q.trim().toLowerCase()
   return groups.filter(g => {
     if (q && !g.name.toLowerCase().includes(q) && !g.lines.some(l => l.row.sku.toLowerCase().includes(q) || l.row.name.toLowerCase().includes(q))) return false
-    if (s.urgency.length && !s.urgency.includes(g.worst)) return false
+    // Any line at the level, not only the worst: a supplier with an Out line keeps its Critical ones in "Critical".
+    if (s.supply.length && !s.supply.some(l => g.levels[l] > 0)) return false
     if (s.ship.length && !s.ship.includes(g.ship)) return false
     if (s.moq && g.moq.kind !== s.moq) return false
     if (s.autoPo && (!g.info || (g.info.autoTriggerEnabled ? 'on' : 'off') !== s.autoPo)) return false
@@ -365,14 +369,13 @@ export function filterGroups(groups: readonly SupplierGroup[], s: BySupplierStat
 
 // ── Words ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** "6 SKUs · 2 crit. · 3 high". */
-export function worstWords(g: Pick<SupplierGroup, 'lines' | 'tiers'>): string {
+/** "6 SKUs · 5 out or critical"; with none of those "6 SKUs · 2 low". The suppliers' numbers add up to the strip's. */
+export function worstWords(g: Pick<SupplierGroup, 'lines' | 'levels'>): string {
   const n = g.lines.length
   const parts = [`${n} ${n === 1 ? 'SKU' : 'SKUs'}`]
-  if (g.tiers.CRITICAL) parts.push(`${g.tiers.CRITICAL} crit.`)
-  if (g.tiers.HIGH) parts.push(`${g.tiers.HIGH} high`)
-  if (!g.tiers.CRITICAL && !g.tiers.HIGH && g.tiers.MEDIUM) parts.push(`${g.tiers.MEDIUM} medium`)
-  if (!g.tiers.CRITICAL && !g.tiers.HIGH && !g.tiers.MEDIUM && g.tiers.LOW) parts.push(`${g.tiers.LOW} low`)
+  const urgent = g.levels.OUT + g.levels.CRITICAL
+  if (urgent) parts.push(`${urgent} out or critical`)
+  else if (g.levels.LOW) parts.push(`${g.levels.LOW} low`)
   return parts.join(' · ')
 }
 
@@ -613,10 +616,10 @@ const csvCell = (v: string | number) => {
 
 /** One line per SKU, under its supplier (Export CSV / Export ticked). */
 export function suppliersCsv(groups: readonly SupplierGroup[]): string {
-  const head = ['Supplier', 'SKU', 'Product', 'Urgency', 'Order qty', 'Value EUR', 'MOQ', 'Case pack', 'Left out']
+  const head = ['Supplier', 'SKU', 'Product', 'Supply status', 'Order qty', 'Value EUR', 'MOQ', 'Case pack', 'Left out']
   const rows = groups.flatMap(g => g.lines.map(l => {
     const v = rowValueCents(l.row, l.qty)
-    return [g.name, l.row.sku, l.row.name, URGENCY_WORDS[l.row.urgency], l.qty, v == null ? '' : Math.round(v / 100), l.row.moq ?? '', l.row.casePack ?? '', l.leftOut ?? '']
+    return [g.name, l.row.sku, l.row.name, LEVEL_WORDS[levelOf(l.row)], l.qty, v == null ? '' : Math.round(v / 100), l.row.moq ?? '', l.row.casePack ?? '', l.leftOut ?? '']
   }))
   return [head, ...rows].map(r => r.map(csvCell).join(',')).join('\n')
 }

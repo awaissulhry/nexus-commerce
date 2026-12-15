@@ -311,13 +311,6 @@ export function foreignWords(r: SuggestionRow): string | null {
 
 // ── Row facts ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const URGENCY_WORDS: Record<Urgency, string> = { CRITICAL: 'Critical', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' }
-export const URGENCY_RANK: Record<Urgency, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 }
-/** One tone per tier on every page (Addendum 1): Critical red, High amber, Medium blue (with its word), Low neutral. */
-export const URGENCY_TONE: Record<Urgency, 'danger' | 'warning' | 'info' | 'neutral'> = {
-  CRITICAL: 'danger', HIGH: 'warning', MEDIUM: 'info', LOW: 'neutral',
-}
-
 /** The open draft (DRAFT / REVIEW) this SKU is already on: the decision sticks, the row is dimmed. */
 export function openDraftOf(r: Pick<SuggestionRow, 'openPurchaseOrders'>): OpenPoRef | null {
   return (r.openPurchaseOrders ?? []).find(p => p.status === 'DRAFT' || p.status === 'REVIEW') ?? null
