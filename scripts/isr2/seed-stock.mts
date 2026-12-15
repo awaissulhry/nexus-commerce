@@ -536,6 +536,8 @@ for (const p of CAT.filter((x) => AMZ_FAMS.some((f) => x.sku.startsWith(`${f}-`)
 LIST.push({ sku: 'AIREON-VEST-YEL-L', ch: 'AMAZON', m: 'ES', conn: CONN.amazon, closed: true })
 LIST.push({ sku: 'AIREON-VEST-YEL-M', ch: 'AMAZON', m: 'ES', conn: CONN.amazon, closed: true })
 LIST.push({ sku: 'MOSS-JKT-OLV-M', ch: 'AMAZON', m: 'GB', conn: CONN.amazon })
+// Sold on FBA and run out there: no Amazon stock row at all, stock at our own warehouse. It must still be Out on the Amazon lane.
+LIST.push({ sku: 'XAVIA-GLV-BLK-L', ch: 'AMAZON', m: 'IT', conn: CONN.amazon, fba: true })
 LIST.push({ sku: 'AIREON-HLM-WHT-58', ch: 'AMAZON', m: 'IT', conn: CONN.amazon, failed: 'Amazon 429 throttled' })
 for (const sku of ['XAVIA-GLV-RED-S', 'XAVIA-GLV-RED-M', 'XAVIA-GLV-RED-L', 'XAVIA-GLV-RED-XL', 'AIREON-VEST-YEL-M', 'AIREON-VEST-YEL-L', 'AIREON-VEST-YEL-XL',
   'AIREON-HLM-BLK-56', 'AIREON-HLM-BLK-58', 'AIREON-HLM-BLK-60', 'AIREON-HLM-BLK-62', 'MOSS-BOOT-BRN-42', 'MOSS-BOOT-BRN-43', 'MOSS-BOOT-BRN-44',

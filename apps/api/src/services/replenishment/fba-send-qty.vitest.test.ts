@@ -76,6 +76,7 @@ function setup(over: Over = {}) {
     loadLatestRowsForCohort: vi.fn(async () => new Map([[`AIREON-VEST-YEL-L:${DE}`, { sku: 'AIREON-VEST-YEL-L', marketplace: DE, recommendedReplenishmentQty: 60, daysOfSupply: 20, asOf: new Date('2026-12-08T00:00:00Z') }]])),
     defaultStockLocation: vi.fn(async () => ({ id: 'loc-it', code: 'IT-MAIN' })),
     // FB-8: no forecast, no OOS days, no FBA/FBM split, no season → the basis is the flat average (AVG), as before.
+    readFbaSkuFacts: vi.fn(async () => new Map(products.map((p) => [p.id, { fbaStock: 1, otherStock: 0, amazonOffers: new Set(), offers: new Set(), liveFbaListing: false, productMethod: 'FBA' }]))),
     readSendDemandFacts: vi.fn(async () => over.demandFacts ?? { forecast: new Map(), oosDays: new Map(), split: new Map(), season: new Map() }),
   }
   return { db, deps: deps as unknown as FbaSendQtyDeps, writes, groupBy, rawDeps: deps }
