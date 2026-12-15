@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest'
+
+import type { FbaSendSku, FbaSendSummary } from '@nexus/shared/fba-send'
+import { FBA_SEND_DEFAULTS } from '@nexus/shared/fba-send-qty'
+import type { SupplyStatus } from '@nexus/shared/supply-status'
+
+import type { FbaSkuRow } from '../views/skus/skusModel'
+import {
+  adviceWords, boxesM3, capLines, capTag, cartonsWords, changeWords, factsUrl, qtyMetrics, qtyRows, readAgesWords, skuNeed, stepOf,
+  steppedLine, supplyWords, typedLine, whySteps, whyTitle,
+} from './sendQuantitiesModel'
+
+/** FBA v3 FW-28 — the Quantities step (board F50, IT restock 12-15: GALE-JKT-GRY-M needs 87, sends 4 × 24). */
+
+const NOW = Date.parse('2026-12-14T09:42:00Z')
+const S = FBA_SEND_DEFAULTS // L 9 · SD 7 · C 35 = 51 d · keep-back 14 d
+
+const basis = {
+  method: 'SEASON_AVG' as const, forecastState: 'STALE' as const, forecastAt: '2026-12-14T01:00:00Z', windowDays: 30, oosDaysCorrected: 6,
+  trailingDaily: 2.6, seasonFactor: 1.2, dailyDemand: 3.12, fbaShare: 0.78, fbaShareFrom: 'ORDERS' as const, fbaDailyDemand: 2.4336,
+  coverTargetDays: 51, words: '2.6 a day on Amazon IT over the last 30 d, 6 out-of-stock days left out · season × 1.20 → 3.1 a day',
+}
+const fact = (over: Partial<FbaSkuRow> = {}): FbaSkuRow => ({
+  productId: 'gry', sku: 'GALE-JKT-GRY-M', name: 'GALE jacket grey M', thumbnailUrl: null,
+  fbaAvailable: 8, fbaInTransit: 0, fbaInTransitStale: false, inOpenPlans: 30, inDrafts: 96, inOpenPlansOrDrafts: 126, speed: 2.4336,
+  fbaCover: 3, band: 'CRITICAL', need: 0, keepBack: 43, warehouseFree: 121, ours: null, limitedBy: null, skip: null, flags: [], steps: [], basis,
+  amazonSays: { qty: 80, market: 'IT', daysOfSupply: 3, asOf: '2026-12-14T07:42:00Z' }, sendQty: 0,
+  amazonInTransit: 0, markedShipped: 0, fromAvailable: 260, fromFreeSealed: [{ unitsPerCase: 24, cases: 10 }], inOpenDraftsFromHere: 96, ownChannelsPerDay: 3,
+  ...over,
+})
+const sku = (over: Partial<FbaSendSku> = {}): FbaSendSku => ({
+  productId: 'gry', sku: 'GALE-JKT-GRY-M', msku: 'GALE-JKT-GRY-M', name: 'GALE jacket grey M', caseSizes: [{ unitsPerCase: 24, case: null }],
+  unitWeightKg: 1.1, unit: null, onHand: 260, free: 260, freeSealed: [{ unitsPerCase: 24, cases: 10 }], freeLoose: 20,
+  prepOwner: 'SELLER', labelOwner: 'SELLER', openPlanUnits: 0, ...over,
+})
+const status = (level: SupplyStatus['level'], which: 'OWN' | 'FBA' | 'BOTH', own: number | null, fba: number | null) =>
+  ({ level, where: { which }, coverDays: { own, fba } }) as unknown as SupplyStatus
+
+describe('the need, with this draft given back', () => {
+  it('reads F50: need 87, IT-MAIN has 260, keeps 43 → 217 free', () => {
+    const n = skuNeed(fact(), S, 96)
+    expect(n).toMatchObject({ need: 87, others: 30, has: 260, free: 217, gross: 125 })
+  })
+  it('counts the draft in when it was not saved yet', () => {
+    expect(skuNeed(fact({ inOpenPlansOrDrafts: 30, inOpenDraftsFromHere: 0 }), S, 0).need).toBe(87)
+  })
+})
+
+describe('the waterfall', () => {
+  it('runs forecast, season, FBA share, at Amazon, on the way, open plans to = Need, then the cases sent', () => {
+    const n = skuNeed(fact(), S, 96)
+    const steps = whySteps(fact(), n, S, { productId: 'gry', cases: [{ unitsPerCase: 24, cases: 4 }], looseUnits: 0 }, NOW)
+    expect(steps.map((x) => x.label)).toEqual([
+      'Forecast · 51 d × 2.6 a day (6 out-of-stock days left out)',
+      '+ Season · December × 1.20',
+      '× FBA share of sales 78 % (the rest sells from own stock)',
+      '− At Amazon now', '− On the way to Amazon', '− In open plans', '= Need', 'Whole cases · 4 × 24 (round up)',
+    ])
+    // The steps add up to the need, and the last bar is what we send.
+    const running = steps.slice(0, 6).reduce((sum, x) => (x.kind === 'start' ? (x.amount ?? 0) : sum + (x.amount ?? 0)), 0)
+    expect(running).toBe(87)
+    expect(steps.find((x) => x.id === 'need')?.amount).toBe(87)
+    expect(steps.at(-1)).toMatchObject({ kind: 'start', amount: 96, tone: 'good' })
+  })
+  it('never goes below 0, and without a basis starts at the speed', () => {
+    const f = fact({ basis: undefined, fbaAvailable: 400 })
+    const n = skuNeed(f, S, 96)
+    const steps = whySteps(f, n, S, undefined, NOW)
+    expect(steps[0].label).toBe('Speed · 51 d × 2.4 a day')
+    expect(steps.map((x) => x.id)).toContain('floor')
+    expect(steps.find((x) => x.id === 'need')?.amount).toBe(0)
+    expect(steps.at(-1)).toMatchObject({ label: '= Send', amount: 0 })
+  })
+  it('names the row', () => expect(whyTitle({ units: 96, sku: 'GALE-JKT-GRY-M' })).toBe('Why 96 · GALE-JKT-GRY-M'))
+})
+
+describe('editing', () => {
+  it('moves one case of the biggest size a press; a SKU without cases one unit', () => {
+    expect(stepOf(sku())).toBe(24)
+    expect(steppedLine({ productId: 'gry', cases: [{ unitsPerCase: 24, cases: 2 }], looseUnits: 4 }, sku(), 1))
+      .toEqual({ productId: 'gry', cases: [{ unitsPerCase: 24, cases: 3 }], looseUnits: 4 })
+    expect(steppedLine({ productId: 'gry', cases: [], looseUnits: 4 }, sku(), -1)).toEqual({ productId: 'gry', cases: [], looseUnits: 0 })
+    expect(steppedLine(undefined, sku({ caseSizes: [] }), 1)).toEqual({ productId: 'gry', cases: [], looseUnits: 1 })
+  })
+  it('rounds a typed number to whole cases (72 → 3 × 24, 52 → 2 × 24), never past what is free', () => {
+    expect(typedLine(72, sku())).toEqual({ productId: 'gry', cases: [{ unitsPerCase: 24, cases: 3 }], looseUnits: 0 })
+    expect(typedLine(52, sku()).cases).toEqual([{ unitsPerCase: 24, cases: 2 }])
+    expect(typedLine(0, sku())).toEqual({ productId: 'gry', cases: [], looseUnits: 0 })
+    // No sealed case free: loose, capped at free.
+    expect(typedLine(30, sku({ caseSizes: [], freeSealed: [], free: 20 }))).toEqual({ productId: 'gry', cases: [], looseUnits: 20 })
+  })
+  it('writes the cartons', () => {
+    expect(cartonsWords({ cases: [{ unitsPerCase: 24, cases: 2 }], looseUnits: 4 })).toBe('2 × 24 + 4 loose')
+    expect(cartonsWords({ cases: [{ unitsPerCase: 6, cases: 1 }], looseUnits: 3 })).toBe('1 × 6 + 3 loose')
+    expect(cartonsWords(undefined)).toBe('—')
+  })
+  it('says what changed', () => {
+    const w = changeWords({ productId: 'blk', sku: 'GALE-JKT-BLK-L', from: 52, to: 72, prev: { productId: 'blk', cases: [], looseUnits: 52 } },
+      { productId: 'blk', cases: [{ unitsPerCase: 24, cases: 3 }], looseUnits: 0 }, undefined)
+    expect(w).toEqual({ title: 'You changed GALE-JKT-BLK-L from 52 to 72', text: 'Rounded to whole cases (3 × 24). Caps checked again: still inside.' })
+  })
+})
+
+describe('caps', () => {
+  // AIREON vest: needs 55, IT-MAIN has 60 and keeps 36 for own channels → 24 may go.
+  const vest = fact({ productId: 'vest', sku: 'AIREON-VEST-YEL-L', speed: 1.5, fbaAvailable: 10, inOpenPlansOrDrafts: 24, basis: undefined, fromAvailable: 60, keepBack: 36, inOpenDraftsFromHere: 24 })
+  it('tags a send the own floor holds back', () => {
+    const n = skuNeed(vest, S, 24)
+    expect(n).toMatchObject({ need: 67, free: 24 })
+    expect(capTag(n, vest, S, 'IT-MAIN', 24)).toBe('Capped · own floor')
+    expect(capTag(n, vest, S, 'IT-MAIN', 0)).toBeNull()
+    expect(capTag(skuNeed(fact(), S, 96), fact(), S, 'IT-MAIN', 96)).toBeNull()
+  })
+  it('lists the own stock floor; capacity and the per-SKU limit are coming later', () => {
+    const lines = capLines(fact(), skuNeed(fact(), S, 96), S, 'IT-MAIN', 96)
+    expect(lines[0]).toEqual({ id: 'floor', title: 'Own stock floor', capping: false, text: 'IT-MAIN has 260, keeps 43 (14 d of own sales) → 217 free · not capping' })
+    expect(lines.slice(1).map((l) => [l.title, l.text, l.capping])).toEqual([['Capacity', 'Coming later', null], ['Max a SKU', 'Coming later', null]])
+  })
+  it('gives Amazon’s advice beside ours', () => {
+    expect(adviceWords(fact(), NOW)).toBe('80 units (Restock report IT, read 2 h ago). Shown beside ours; it never sets the number.')
+    expect(adviceWords(fact({ amazonSays: null }), NOW)).toMatch(/^No fresh Restock report row/)
+  })
+})
+
+describe('rows and the strip', () => {
+  const summary = {
+    skus: 5, units: 217, boxes: 15, caseBoxes: 14, mixedBoxes: 1, weightKg: 177.2,
+    plan: { boxes: [{ lengthCm: 60, widthCm: 40, heightCm: 40, quantity: 1 }, { lengthCm: 50, widthCm: 50, heightCm: 40, quantity: 2 }] },
+  } as unknown as FbaSendSummary
+  it('builds a row from the draft, the forecast numbers and the supply status', () => {
+    const rows = qtyRows({
+      skus: [sku()], lines: { gry: { productId: 'gry', cases: [{ unitsPerCase: 24, cases: 4 }], looseUnits: 0 } },
+      facts: new Map([['gry', fact()]]), settings: S, savedAtRead: new Map([['gry', 96]]),
+      supply: new Map([['gry', status('CRITICAL', 'FBA', 40, 3)]]), baseline: new Map([['gry', 72]]), from: 'IT-MAIN',
+    })
+    expect(rows[0]).toMatchObject({ need: 87, amazonSays: 80, units: 96, step: 24, cartons: '4 × 24', cap: null, was: 72, supply: { level: 'CRITICAL', words: 'FBA 3 d' } })
+  })
+  it('shows — without the forecast numbers', () => {
+    const rows = qtyRows({ skus: [sku()], lines: {}, facts: null, settings: null, savedAtRead: new Map(), supply: new Map(), baseline: new Map(), from: 'IT-MAIN' })
+    expect(rows[0]).toMatchObject({ need: null, amazonSays: null, units: 0, supply: null, was: null })
+  })
+  it('counts the strip', () => {
+    expect(boxesM3(summary)).toBeCloseTo(0.296, 3)
+    const rows = [
+      { supply: { level: 'OUT' }, cap: null }, { supply: { level: 'CRITICAL' }, cap: null }, { supply: { level: 'LOW' }, cap: 'Capped · own floor' },
+      { supply: { level: 'LOW' }, cap: null }, { supply: { level: 'LOW' }, cap: null },
+    ] as unknown as Parameters<typeof qtyMetrics>[1]
+    expect(qtyMetrics(summary, rows).map((m) => [m.label, m.value, m.hint])).toEqual([
+      ['Units', '217', '5 SKUs · 1 capped by own floor'],
+      ['Cartons', '15', '14 whole cases + 1 mixed'],
+      ['Weight', '177.2 kg', 'est. from case templates'],
+      ['Volume', '0.30 m³', 'capacity: Coming later'],
+      ['Supply', '1 Out · 1 Critical', '3 Low'],
+    ])
+  })
+  it('writes the supply cover', () => {
+    expect(supplyWords(status('LOW', 'BOTH', 12, 20))).toBe('both 12 d')
+    expect(supplyWords(status('OUT', 'FBA', 30, null))).toBe('FBA new')
+    expect(supplyWords(status('LOW', 'OWN', 9, 3))).toBe('own 9 d')
+  })
+})
+
+describe('reads', () => {
+  it('asks for the draft’s From and market', () => expect(factsUrl('IT-MAIN', 'IT')).toBe('/api/fulfillment/replenishment/fba?from=IT-MAIN&market=IT'))
+  it('says how old the forecast and the FBA stock are', () => {
+    expect(readAgesWords([fact()], '2026-12-14T00:40:00Z', 'Europe/Rome')).toBe('Forecast read 02:00 · FBA stock read 01:40')
+    expect(readAgesWords([fact({ basis: undefined })], null)).toBe('')
+  })
+})

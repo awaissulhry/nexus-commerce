@@ -15,7 +15,7 @@
  * again cannot run it twice. The window shows the plan the server answered with, never a state it did not send.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
-import { Barcode, Check, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
+import { Barcode, Check, ChevronRight, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
@@ -48,6 +48,8 @@ import {
   SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, endedBanner, optionsEnded, sendBoxRows, sendCostRows, sendNowTitle,
   sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type SendTab,
 } from './send/sendFrameModel'
+import { SendQuantities } from './send/SendQuantities'
+import { QTY_COPY } from './send/sendQuantitiesModel'
 import s from './fbaShipments.module.css'
 
 type Ask =
@@ -322,8 +324,11 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const right: ReactNode[] = []
   if (plan && acts?.draft) {
     left.push(<Button key="del" className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>)
+    if (draft.send.settled) left.push(<span key="units" className={s.saved}>{`${draft.send.units.toLocaleString('en-GB')} units`}</span>)
     right.push(<span key="saved" className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>)
-    right.push(<Button key="send" className={s.touch} variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>)
+    // Today's send (Amazon's plan made now) stays until the Cartons step (FW-29) is built; F50's primary is "Next: cartons".
+    right.push(<Button key="send" className={s.touch} heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>)
+    right.push(<Button key="next" className={s.touch} variant="primary" heldReason={QTY_COPY.coming}><ChevronRight size={14} aria-hidden /> {QTY_COPY.next}</Button>)
   }
   if (plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen && picking) {
     right.push(
@@ -359,6 +364,9 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           unknown={unknownHere}
           error={planError}
           why={why ?? (isDraft ? draft.send.held : null)}
+          quantities={!isDraft ? null : draft.quantities
+            ? <SendQuantities plan={plan} parts={draft.quantities} now={now} />
+            : <p className={s.note} role="status">{draft.send.settled ? 'The draft could not be read: SKUs below says why.' : 'Reading the draft…'}</p>}
           heldReason={writeHeld}
           onRetry={retry}
           retrying={busy === 'retry'}
@@ -560,8 +568,10 @@ function SendRail({ plan, now }: { plan: FbaPlanView; now: number }) {
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
-function PlanNow({ plan, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, heldReason, onRetry, retrying, onReload, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
+function PlanNow({ plan, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
   plan: FbaPlanView
+  /** A draft's Quantities step (FW-28, F50) in place of the plan card; null for any other plan. */
+  quantities: ReactNode
   now: number
   readAt: number | null
   refreshFailed: boolean
@@ -639,7 +649,7 @@ function PlanNow({ plan, now, readAt, refreshFailed, onRefresh, viewer, unknown,
       {cancelled && <Banner tone="info" title={cancelled.title}>{cancelled.text}</Banner>}
       {why && <Banner tone="warning" title="Cannot send yet">{why}</Banner>}
       {kind === 'other' ? (
-        !wait && <PlanOverview plan={plan} error={null} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} refusalShown={!!refusal} />
+        quantities ?? (!wait && <PlanOverview plan={plan} error={null} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} refusalShown={!!refusal} />)
       ) : (
         <>
           {kind === 'pick' && !ended && (optionCards(plan).length ? (
