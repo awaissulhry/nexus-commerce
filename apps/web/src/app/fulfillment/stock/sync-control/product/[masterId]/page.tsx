@@ -1,22 +1,14 @@
 /**
- * SCV.2b — dedicated per-product Sync Control page.
- *
- * Opened from a product row of the Stock sync page. Shows ONLY that master's variants → listings, with the full
- * per-listing control surface (and, from SCV.3, its own Excel export/import). Drawn in the Stock frame since ST-13 (the
- * page header is the frame's); ST-14 rebuilds it (S17).
+ * Stock › Stock sync › one product (ISR v2 ST-14, board S17): every listing of this product, one place to pin, hold or
+ * follow them, with the main page's rules and confirms. Opened from a product row of the Stock sync page. The old
+ * ProductDetailClient stays until ST-18 removes it.
  */
-
-import { StockFrame } from '../../../_shell/StockShell'
-import ProductDetailClient from './ProductDetailClient'
+import { SyncProduct } from '../../../_sync/SyncProduct'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export default async function SyncControlProductPage({ params }: { params: Promise<{ masterId: string }> }) {
   const { masterId } = await params
-  return (
-    <StockFrame kind="page" title="Stock sync — Product" subtitle="Every listing for this product — modes, quantities, drift">
-      <ProductDetailClient masterId={masterId} />
-    </StockFrame>
-  )
+  return <SyncProduct masterId={masterId} />
 }

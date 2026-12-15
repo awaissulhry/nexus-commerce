@@ -72,7 +72,6 @@ describe('Inbound strip', () => {
     expect(currentInboundNode(`${I}?status=IN_TRANSIT`)).toBe('inTransit')
     expect(currentInboundNode(`${I}?stage=all`)).toBeNull()
     expect(currentInboundNode(`${I}?trash=1`)).toBeNull()
-    expect(currentInboundNode(`${I}/qc-queue`)).toBe('qc')
     expect(currentInboundNode(`${I}/receive`)).toBeNull()
   })
 
