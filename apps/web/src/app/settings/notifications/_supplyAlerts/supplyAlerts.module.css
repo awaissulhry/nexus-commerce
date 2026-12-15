@@ -1,0 +1,199 @@
+/*
+ * Settings › Notifications › low-stock alerts (board X15; phone X18) — layout only, the parts are the design system's.
+ * Desktop: cards 16 px apart, fields in rows that wrap. Phone (≤ 760 px): one column, 44 px targets, Save sticky at the bottom.
+ */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+  margin-bottom: var(--nds-space-24);
+  font-size: var(--nds-font-size-base);
+}
+
+.business {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-8) var(--nds-space-16);
+}
+
+.businessField {
+  width: 240px;
+  max-width: 100%;
+}
+
+.muted {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.field {
+  width: 220px;
+  max-width: 100%;
+}
+
+.fieldNarrow {
+  width: 120px;
+  max-width: 100%;
+}
+
+.fieldWide {
+  width: 420px;
+  max-width: 100%;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.switchLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-height: 32px;
+  font-weight: 600;
+}
+
+.switchLinePlain {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-height: 32px;
+}
+
+.levelName {
+  font-weight: 600;
+}
+
+.levelPicker {
+  min-width: 150px;
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+}
+
+.lockLine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  padding: var(--nds-space-8) 0;
+}
+
+.example {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.exampleCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+.exampleGroup {
+  margin: 0;
+  font-size: var(--nds-font-size-base);
+  font-weight: 600;
+}
+
+.rowTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+/* Rules (X15 widths): the labels on one top line, "Only SKUs that sold in" never wraps. */
+.fieldRepeat {
+  width: 260px;
+  max-width: 100%;
+}
+
+.fieldSold {
+  width: 180px;
+  max-width: 100%;
+}
+
+.fieldBrands {
+  width: 220px;
+  max-width: 100%;
+}
+
+.phoneOnly {
+  display: none;
+}
+
+.phoneLevel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+}
+
+.phoneLevelHead {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--nds-space-8);
+  min-height: 32px;
+}
+
+.phoneSwitches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-16);
+}
+
+@media (max-width: 760px) {
+  /* X18: one column of cards; fields keep their own width and wrap (the board's phone form), never a stacked label list. */
+  .desktopOnly {
+    display: none;
+  }
+
+  .phoneOnly {
+    display: flex;
+    flex-direction: column;
+    gap: var(--nds-space-12);
+  }
+
+  .businessField {
+    width: 100%;
+  }
+
+  .switchLine,
+  .switchLinePlain,
+  .phoneLevelHead {
+    min-height: 44px;
+  }
+
+  /* X18: Save stays in reach at the bottom of the phone screen. */
+  .footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    justify-content: stretch;
+    padding: var(--nds-space-8) var(--nds-space-12);
+    border-top: 1px solid var(--nds-border-subtle);
+    background: var(--nds-surface);
+  }
+}
