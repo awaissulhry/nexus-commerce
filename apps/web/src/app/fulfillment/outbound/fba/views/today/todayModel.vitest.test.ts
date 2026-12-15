@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  STOP_LATER, capacityViews, cardView, coverViews, decideBody, decideOutcome, lastNightView, levelChoices, levelPill, needsYouWords,
+  capacityViews, cardView, coverViews, decideBody, decideOutcome, lastNightView, levelChoices, levelPill, needsYouWords,
   nextRunItems, nextRunWhen, openFixHref, parseToday, phoneLine, readAgesWords, rulesLevelWords, todayStates,
   type TodayAnswer, type TodayCard,
 } from './todayModel'
@@ -9,7 +9,8 @@ import {
 /**
  * FBA v3 FW-20 — Today (boards F30, F31, F42). Fixtures in the shapes of GET /api/fba/inbound/automation/today
  * (today.service.ts) with the seed's story (scripts/isr2/seed-fba.mts): the € per send card (€312.40 over €250) and
- * the Amazon fee card, AUTO month €420 of €1,500, 30 nights, the booking fields still in `comingLater` (FB-17).
+ * the Amazon fee card, AUTO month €420 of €1,500, 30 nights, the booking fields still in `comingLater`; FW-20b: what
+ * FB-17 fills (booked, void windows, the stop, Book on a quoted card).
  */
 const TZ = 'Europe/Rome'
 // Mon 14 Dec 2026 08:31 in Rome.
@@ -27,7 +28,7 @@ function eurCard(over: Partial<TodayCard> = {}): TodayCard {
       code: 'EUR_PER_SEND', title: '€ per send', state: 'STOP', override: 'OWNER',
       words: 'Stopped at the price: Amazon quoted €312.40. Your limit is €250 a send. Nothing was booked.',
       fixes: [
-        { id: 'APPROVE_ONCE', kind: 'LATER', words: 'Approve once · book €312.40', effect: 'void free 24 h after booking', who: 'OWNER', picked: true, insideLimits: false, comesWith: 'FB-17' },
+        { id: 'APPROVE_ONCE', kind: 'BOOK', words: 'Approve once · book €312.40', effect: 'this send only; the limit stays · void free until Amazon\'s deadline', who: 'OWNER', picked: true, insideLimits: false, comesWith: null },
         { id: 'SET_UNITS', kind: 'SET_UNITS', words: 'Send 2 cartons less · €241.10', effect: '7 SKUs · 168 u · cover 44 d, not 51 d', who: 'ROLE', picked: false, insideLimits: true, comesWith: null },
         { id: 'RAISE_LIMIT', kind: 'RAISE_LIMIT', words: 'Raise the limit to €350', effect: 'Owner · counts from tonight', who: 'OWNER', picked: false, insideLimits: true, comesWith: null },
       ],
@@ -135,9 +136,6 @@ describe('the header level', () => {
     expect(levelChoices({ level: 'OFF', ceiling: 'AUTO', autoSwitch: true, isOwner: false, heldReason: null }).every((c) => c.heldReason !== null)).toBe(true)
   })
 
-  it('the emergency stop waits for FB-17 (no route yet)', () => {
-    expect(STOP_LATER).toMatch(/^Coming later \(FB-17\)/)
-  })
 })
 
 describe('Needs you', () => {
@@ -155,10 +153,17 @@ describe('Needs you', () => {
     expect(v.expiry).toEqual({ at: null, later: 'Amazon option expiry is stored from FB-17' })
   })
 
-  it('fixes: a booking waits for FB-17; the Owner decides a raise, the role only its own fixes', () => {
+  it('fixes: a booking asks once on a quoted card, waits for the quote otherwise; the Owner decides a raise, the role only its own fixes', () => {
     const owner = cardView(eurCard(), OWNER, LATER_NEEDS).fixes
     expect(owner.map((f) => [f.id, f.primary, f.action.kind])).toEqual([['APPROVE_ONCE', true, 'held'], ['SET_UNITS', false, 'decide'], ['RAISE_LIMIT', false, 'decide']])
-    expect(owner[0].action).toEqual({ kind: 'held', reason: 'Coming later (FB-17): it books or asks Amazon. Nothing is booked from here yet.' })
+    expect(owner[0].action).toEqual({ kind: 'held', reason: 'Amazon has not quoted this send yet: pick "Get the carrier quote" first.' })
+    // Amazon quoted it (FB-17 planId): Book opens its dialog, naming the € before the decide.
+    expect(cardView(eurCard({ planId: 'plan-9', voidableUntil: '2026-12-15T07:31:00Z' }), OWNER, LATER_NEEDS).fixes[0].action).toEqual({ kind: 'book', planId: 'plan-9' })
+    // A € over a limit is the Owner's: the role sees Book held with why.
+    expect(cardView(eurCard({ planId: 'plan-9' }), ROLE, LATER_NEEDS).fixes[0].action).toEqual({ kind: 'held', reason: 'Only the Owner picks this (a € limit).' })
+    // A fix not built yet (pallets, FB-18) stays held with what it waits for.
+    const pallet = eurCard({ exception: { ...eurCard().exception, fixes: [{ id: 'BOOK_PALLET', kind: 'LATER', words: 'Book 1 pallet', effect: 'x', who: 'ROLE', picked: false, insideLimits: null, comesWith: 'FB-18' }] } })
+    expect(cardView(pallet, OWNER, LATER_NEEDS).fixes[0].action).toEqual({ kind: 'held', reason: 'Coming later (FB-18): "Book 1 pallet" is not built yet. Nothing is booked from here.' })
     const role = cardView(eurCard(), ROLE, LATER_NEEDS).fixes
     expect(role.find((f) => f.id === 'RAISE_LIMIT')?.action).toEqual({ kind: 'held', reason: 'Only the Owner picks this (a € limit).' })
     expect(role.find((f) => f.id === 'SET_UNITS')?.action.kind).toBe('decide')
@@ -182,6 +187,8 @@ describe('Needs you', () => {
     expect(v.decided).toBe('Decided by anna@x: Send 2 cartons less')
     expect(v.fixes[1].action).toEqual({ kind: 'held', reason: 'Decided: Send 2 cartons less' })
     expect(decideBody(eurCard(), 'SET_UNITS')).toEqual({ code: 'EUR_PER_SEND', fixId: 'SET_UNITS', version: '2026-12-14T01:12:00.000Z' })
+    // A BOOK fix sends the € its dialog named back (another € on the server → 409, nothing booked).
+    expect(decideBody(eurCard(), 'APPROVE_ONCE', 31_240)).toEqual({ code: 'EUR_PER_SEND', fixId: 'APPROVE_ONCE', version: '2026-12-14T01:12:00.000Z', expectCents: 31_240 })
   })
 
   it('the section words', () => {
@@ -211,16 +218,22 @@ describe('last night, cover, capacity, next run', () => {
     ])
     expect(n.tiles[0].later).toBe('Auto books sends from FB-17; until then every card waits for a person')
     expect(n.bookedLater).toBe('Auto books sends from FB-17; until then every card waits for a person')
+    expect(n.voidRows).toEqual([])
     expect(n.skipped).toBeNull()
   })
 
-  it('lights up by itself once booking is filled (FB-17)', () => {
+  it('lights up by itself once booking is filled (FB-17): the tiles and the booked rows with Void now', () => {
     const a = answer()
-    const n = lastNightView({ ...a, lastNight: { ...a.lastNight!, booked: { count: 2, byAuto: 1, byPerson: 1 }, spentSinceRunCents: 23_440, voidWindowsOpen: 2, comingLater: {} } })!
+    const voidWindows = [
+      { planId: 'plan-fr', carrier: 'Kuehne+Nagel LTL', mode: 'PALLET', amountCents: 14_800, bookedBy: 'PERSON' as const, voidableUntil: '2026-12-14T08:05:00Z', msLeft: 2_040_000, urgent: true },
+      { planId: 'plan-it', carrier: 'UPS', mode: 'PARCEL', amountCents: 8_640, bookedBy: 'AUTO' as const, voidableUntil: '2026-12-15T01:14:00Z', msLeft: 63_780_000, urgent: false },
+    ]
+    const n = lastNightView({ ...a, voidWindows, lastNight: { ...a.lastNight!, booked: { count: 2, byAuto: 1, byPerson: 1 }, spentSinceRunCents: 23_440, voidWindowsOpen: 2, comingLater: {} } })!
     expect(n.tiles.slice(0, 3).map((t) => [t.value, t.hint, t.later])).toEqual([
       ['2', '1 by Auto · 1 by a person', null], ['€234.40', 'month €420 of €1,500', null], ['2', 'Void now on each send below', null],
     ])
     expect(n.bookedLater).toBeNull()
+    expect(n.voidRows.map((w) => w.planId)).toEqual(['plan-fr', 'plan-it'])
   })
 
   it('a skipped run says why and that nothing was booked', () => {
@@ -267,8 +280,19 @@ describe('the states (F31)', () => {
     const watch = todayStates({ ...a, nextRun: { ...a.nextRun, level: { ...a.nextRun.level, business: 'WATCH' } } }, NOW, TZ)
     expect(watch.watch?.title).toBe('Watch only: nothing was booked or proposed')
     expect(watch.watch?.words).toBe('Last night the run would have sent 1 send (22 u). Switch a rule to Propose or Auto in Rules to act.')
-    const stop = todayStates({ ...a, nextRun: { ...a.nextRun, kill: true, nextRunAt: null }, viewer: { mayEditLimits: false, mayDecide: true, mayStop: false } }, NOW, TZ)
+    const stop = todayStates({ ...a, nextRun: { ...a.nextRun, kill: true, nextRunAt: null }, viewer: { mayEditLimits: false, mayDecide: true, mayStop: true, mayStart: false } }, NOW, TZ)
+    expect(stop.stop?.title).toBe('Emergency stop is on')
     expect(stop.stop?.words).toMatch(/Only the Owner can start again\.$/)
+    // FB-17: who pressed it and when; the sends booked before it keep their void windows; the Owner may start again.
+    const pressed = todayStates({
+      ...a, nextRun: { ...a.nextRun, kill: true, nextRunAt: null }, viewer: { mayEditLimits: true, mayDecide: true, mayStop: true, mayStart: true },
+      stop: { stopped: true, at: '2026-12-14T07:12:00Z', by: 'anna@x', words: '…' },
+      voidWindows: [{ planId: 'p1', carrier: 'UPS', mode: 'PARCEL', amountCents: 8_640, bookedBy: 'AUTO', voidableUntil: '2026-12-15T01:14:00Z', msLeft: 1, urgent: false }, { planId: 'p2', carrier: 'UPS', mode: 'PARCEL', amountCents: 1, bookedBy: 'AUTO', voidableUntil: '2026-12-15T02:14:00Z', msLeft: 1, urgent: false }],
+    }, NOW, TZ).stop
+    expect(pressed).toEqual({
+      title: 'Emergency stop is on · pressed by anna@x at 08:12',
+      words: 'No new plan, no booking, no proposal. The 2 sends booked before the stop stay void-free until their deadlines. You can start it again.',
+    })
     expect(stop.watch).toBeNull()
     expect(stop.noPermission?.title).toBe('You can see and decide exceptions; the level and the limits are Owner only')
     expect(todayStates(a, NOW, TZ).noPermission).toBeNull()

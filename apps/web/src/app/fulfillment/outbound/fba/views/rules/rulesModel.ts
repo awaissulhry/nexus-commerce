@@ -126,7 +126,7 @@ export const RULES_COPY = {
   levelSub: "The lower of this and each rule's own level counts. Approve always makes a DRAFT; Send to Amazon stays a person's click.",
   stop: 'Stop automation',
   start: 'Start automation again',
-  killOwner: 'Only the Owner moves the kill switch.',
+  killOwner: 'Anyone may stop. Only the Owner can start again.',
   serverRun: 'Daily run on this server',
   serverRunWords: 'server switch; Off stops every business',
   changed: 'Changed',

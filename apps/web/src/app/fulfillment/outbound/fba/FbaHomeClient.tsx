@@ -5,8 +5,9 @@
  * O25FbaShipmentsPhone; FBA v3 header F30 / F42).
  *
  *   header      "FBA" · the live note "Updated 08:31 · live" + Refresh · the automation pill (level · next run; its menu:
- *               the level Off · Watch · Propose · Auto within limits, Proposals, Rules) · Emergency stop (held until
- *               FB-17) · Print labels · New draft (phone: stop, + and a ⋯ menu with Print labels and the automation)
+ *               the level Off · Watch · Propose · Auto within limits, Proposals, Rules) · Emergency stop (FB-17: asks
+ *               once, "." opens it; `StopVoidDialogs`) · Print labels · New draft (phone: stop, + and a ⋯ menu with
+ *               Print labels and the automation)
  *   views       Today · Shipments · Proposals · SKUs · Rules · Run log (link tabs, keys 1–6) · the read ages at the right
  *   Today       the landing view (`views/TodayView`, FW-20): only what needs a person, then what ran by itself
  *   Shipments   the 5-lane board (`FbaBoard`)
@@ -56,7 +57,8 @@ import RulesView from './views/RulesView'
 import RunsView from './views/RunsView'
 import SkusView from './views/SkusView'
 import TodayView from './views/TodayView'
-import { STOP_LATER, TODAY_ROUTE, parseToday, readAgesWords } from './views/today/todayModel'
+import { TODAY_ROUTE, parseToday, readAgesWords } from './views/today/todayModel'
+import { useStopAndVoid } from './views/today/StopVoidDialogs'
 import { useLevelControl } from './views/today/useLevelControl'
 import { withViewParams, type FbaViewContext } from './views/viewContext'
 import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
@@ -72,7 +74,6 @@ const READ_LIMIT = 100
 const LIVE_DEBOUNCE_MS = 400
 const RUNNING_POLL_MS = 8_000
 const TIME_ZONE = 'Europe/Rome'
-const SETTINGS_ROUTE = '/api/fba/inbound/settings'
 /** A burst of supply.status_changed (a receipt moves many SKUs) reads Today once. */
 const SUPPLY_DEBOUNCE_MS = 1_000
 
@@ -317,6 +318,14 @@ export default function FbaHomeClient() {
     return () => document.removeEventListener('keydown', onKey)
   }, [keysOn, go])
 
+  // ── the emergency stop (anyone with the FBA role), Start again (the Owner) and Void now (FB-17, board F37) ──
+  const stopVoid = useStopAndVoid({
+    heldReason: held,
+    timeZone: TIME_ZONE,
+    onChanged: () => { setAutomationTick((n) => n + 1); void readHeader(); refreshToday() },
+    onNotice: viewNotice,
+  })
+
   // ── the other views ──
   const viewCtx: FbaViewContext = {
     query,
@@ -329,27 +338,9 @@ export default function FbaHomeClient() {
     automationTick,
     onNotice: viewNotice,
     timeZone: TIME_ZONE,
+    onStop: stopVoid.openStop,
+    onStartAgain: stopVoid.startAgain,
   }
-
-  // ── Start again after an emergency stop (the kill switch off; the Owner's — the server answers 403 for anyone else) ──
-  const [startBusy, setStartBusy] = useState(false)
-  const startAgain = useCallback(async () => {
-    setStartBusy(true)
-    try {
-      const { response, body } = await sendCommand(commandKeyFor('fba-auto-kill:false'), `${getBackendUrl()}${SETTINGS_ROUTE}`, {
-        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fbaAutoKill: false }),
-      })
-      const outcome = writeOutcome(response.status, body)
-      if (outcome === 'ok') setNotice({ tone: 'success', title: 'FBA automation started again', description: 'It runs again from the next run.' })
-      else setNotice({ tone: outcome === 'unknown' ? 'warning' : 'danger', title: outcome === 'unknown' ? 'Not sure it started again' : 'The automation did not start again', description: outcome === 'unknown' ? FBA_SEND_COPY.tryAgain : (body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string' ? (body as { error: string }).error : `Nexus answered ${response.status}.`) })
-    } catch {
-      setNotice(NOTICES.unknown(FBA_SEND_COPY.tryAgain))
-    } finally {
-      setStartBusy(false)
-      void readHeader()
-      refreshToday()
-    }
-  }, [readHeader, refreshToday])
 
   // ── render ──
   const shownAges = readAgesWords(today?.readAges, Date.now(), TIME_ZONE) ?? ages
@@ -392,10 +383,11 @@ export default function FbaHomeClient() {
     />
   )
   const liveNote = <LiveNote updatedAt={todayLive.updatedAt} live={todayLive.live} failed={todayView.refreshFailed} reading={todayLive.loading} onRefresh={refreshToday} touch={phone} />
-  // The emergency stop has no route yet (FB-17): drawn where the board draws it, held with why (RULING L6).
+  // The emergency stop (F37): anyone with the FBA role; it asks once. Already stopped → held with who pressed it.
+  const stopHeld = held ?? (today?.nextRun.kill ? (today.stop?.words || 'The emergency stop is on') : null)
   const stopButton = phone
-    ? <Button size="sm" variant="danger-outline" className={s.touchIcon} aria-label="Emergency stop" heldReason={STOP_LATER}><CircleStop size={15} aria-hidden /></Button>
-    : <Button size="sm" variant="danger-outline" heldReason={STOP_LATER}><CircleStop size={13} aria-hidden /> Emergency stop</Button>
+    ? <Button size="sm" variant="danger-outline" className={s.touchIcon} aria-label="Emergency stop" aria-keyshortcuts="." heldReason={stopHeld} onClick={stopVoid.openStop}><CircleStop size={15} aria-hidden /></Button>
+    : <Button size="sm" variant="danger-outline" aria-keyshortcuts="." heldReason={stopHeld} onClick={stopVoid.openStop}><CircleStop size={13} aria-hidden /> Emergency stop</Button>
   const actions = phone ? (
     <>
       {stopButton}
@@ -441,8 +433,9 @@ export default function FbaHomeClient() {
             heldReason={held}
             timeZone={TIME_ZONE}
             liveNote={liveNote}
-            onStartAgain={today?.viewer.mayStop ? () => void startAgain() : null}
-            startAgainBusy={startBusy}
+            onStartAgain={today?.viewer.mayStart ? stopVoid.startAgain : null}
+            startAgainBusy={stopVoid.startBusy}
+            onVoid={stopVoid.openVoid}
           />
         )}
         {state.view === 'proposals' && <ProposalsView ctx={{ ...viewCtx, phone }} />}
@@ -496,6 +489,7 @@ export default function FbaHomeClient() {
         onAskTaken={askTaken}
       />
       {level.confirm}
+      {stopVoid.dialogs}
       <NewDraftModal open={newOpen} heldReason={held} onClose={() => setNewOpen(false)} onCreated={onCreated} />
     </OutboundFrame>
   )

@@ -61,3 +61,13 @@
 .phone .fix { width: 100%; }
 .phone .actions > * { flex: 1; min-height: 44px; justify-content: center; }
 @media (max-width: 1100px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+
+/* Booked sends with an open void window (F37 rows) and the dialogs of F37 / F44. */
+.voidRows { display: flex; flex-direction: column; min-width: 0; }
+.voidRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: var(--nds-space-10) 0; border-bottom: 1px solid var(--nds-border-subtle); }
+.voidRow:last-child { border-bottom: 0; }
+.voidWhen { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dialog { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.list { margin: 0; padding-left: 18px; font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.phone .voidRow .actions { width: 100%; }

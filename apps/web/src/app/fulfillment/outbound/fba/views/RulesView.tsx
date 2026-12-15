@@ -4,7 +4,8 @@
  * FBA home › Rules (`?view=rules`, board F02FbaRuleEditor top half; spec P2 §B4, §B6). Below the tabs:
  *
  *   Automation level · this business   Off · Observe · Propose · Send by itself (LOCKED, held with its reason) ·
- *                                      Stop automation (the kill switch; the Owner only, the server says so) ·
+ *                                      Stop automation (the home's emergency stop: anyone, asks once) / Start again
+ *                                      (the Owner; the server says so) ·
  *                                      the run line · what each level does · the server switch · Changed
  *   Business defaults | Safety          the day ruler + bands from the business's days; Edit in Settings (`?rule=settings`)
  *   Rules                               the table (level · rule · which SKUs · proposes when · target · pack · caps · last
@@ -13,7 +14,8 @@
  * Windows: `?rule=new|<id>` the rule window (RuleEditor), `?rule=settings` FBA settings (FbaSettingsWindow). Esc closes.
  * Reads: GET /api/fba/inbound/automation (level, switch, kill, rules) and GET /api/fba/inbound/settings, again on every
  * `ctx.automationTick`. Writes (each keyed, `sendCommand`): PUT …/automation/level (`confirm: true` after the person's yes
- * to a raise), PUT /api/fba/inbound/settings { fbaAutoKill }, POST …/rules/:id/run (watch only). After a change:
+ * to a raise), POST …/rules/:id/run (watch only); the stop and Start again are the home's (`ctx.onStop`,
+ * `ctx.onStartAgain`: POST …/automation/stop | start, FB-17). After a change:
  * `ctx.reloadHeader()`.
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -105,27 +107,12 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
     else void sendLevel(to, false)
   }, [a, heldReason, onNotice, sendLevel])
 
-  // ── the kill switch (the Owner only: the server answers 403 with its sentence for anyone else) ──
-  const toggleKill = useCallback(async () => {
+  // ── the emergency stop (anyone; asks once in the home's dialog) and Start again (the Owner; POST …/automation/start) ──
+  const toggleKill = useCallback(() => {
     if (!a) return
-    const to = !a.kill
-    setBusy('kill')
-    try {
-      const { response, body } = await sendCommand(commandKeyFor(`fba-auto-kill:${to}`), `${getBackendUrl()}/api/fba/inbound/settings`, {
-        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fbaAutoKill: to }),
-      })
-      const outcome = writeOutcome(response.status, body)
-      if (outcome === 'unknown') onNotice({ tone: 'warning', title: 'Not sure the kill switch moved', description: UNKNOWN })
-      else if (outcome === 'refused') onNotice({ tone: 'danger', title: to ? 'The automation was not stopped' : 'The automation was not started', description: errorOf(response.status, body) })
-      else onNotice(to
-        ? { tone: 'warning', title: 'FBA automation stopped', description: 'No run and no Run now until the Owner starts it again. Open cards stay readable.' }
-        : { tone: 'success', title: 'FBA automation started again', description: 'Rules switched on run at the next run time.' })
-    } catch {
-      onNotice({ tone: 'warning', title: 'Not sure the kill switch moved', description: UNKNOWN })
-    } finally {
-      setBusy(null); reloadAll()
-    }
-  }, [a, onNotice, reloadAll])
+    if (a.kill) ctx.onStartAgain?.()
+    else ctx.onStop?.()
+  }, [a, ctx])
 
   // ── Run now — watch only (one rule; logs and an Observe card, never a pending one) ──
   const runNow = useCallback(async (rule: Rule) => {
@@ -175,7 +162,7 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
   const line = a ? runLine(a, timeZone) : null
   const changed = a ? changedLine(a, timeZone) : null
   const capped = a ? cappedWords(a) : null
-  const killHeld = heldReason ?? (busy === 'kill' ? 'Saving…' : null)
+  const killHeld = heldReason ?? (a?.kill ? (ctx.onStartAgain ? null : 'Start again is on the FBA home') : (ctx.onStop ? null : 'The emergency stop is on the FBA home'))
 
   return (
     <div className={s.view}>
@@ -187,7 +174,7 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
         header={RULES_COPY.levelTitle}
         description={RULES_COPY.levelSub}
         headerAction={a && (
-          <Button size="sm" variant={a.kill ? 'secondary' : 'danger-outline'} heldReason={killHeld} onClick={() => void toggleKill()} title={RULES_COPY.killOwner}>
+          <Button size="sm" variant={a.kill ? 'secondary' : 'danger-outline'} heldReason={killHeld} onClick={toggleKill} title={RULES_COPY.killOwner}>
             {a.kill ? <Play size={13} aria-hidden /> : <CircleStop size={13} aria-hidden />} {a.kill ? RULES_COPY.start : RULES_COPY.stop}
           </Button>
         )}

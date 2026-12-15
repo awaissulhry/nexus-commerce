@@ -8,13 +8,15 @@
  *   Needs you    one card per stopped send: the exception, the limit meter, the checks, its fixes (POST …/decide, keyed);
  *                the card's name opens its exception window (`?exception=<id>`, FW-22). All calm: "Nothing needs you".
  *   last night   four tiles (booked · spent since the run · void windows · watched only), the booked sends with Void now
+ *                (F37 rows: €, who booked, a Countdown to Amazon's deadline; Void asks once in the home's dialog)
  *   cover        the FBA lane of the one supply ladder, per market (SupplyLadderBar)
  *   capacity     m³ per storage type against the limits typed from Seller Central (StageBar meter)
  *   next run     when, on low stock, the level, parcels, pallets
  *
  * The read is the home's (`useAreaLive`, one GET /api/fba/inbound/automation/today, live on the FBA events and
- * supply.status_changed). What the server lists in `comingLater` is drawn held with its reason (RULING L6): it lights up
- * when FB-17 fills it. No control here changes an Amazon FBA quantity.
+ * supply.status_changed). What the server lists in `comingLater` is drawn held with its reason (RULING L6). A BOOK fix
+ * asks once in `BookDialog` (the € from GET …/plans/:id/book), then decides with `expectCents`. No control here changes
+ * an Amazon FBA quantity.
  */
 import { useCallback, useState, type ReactNode } from 'react'
 import { AlertTriangle, Check, CheckCircle2, CircleHelp, Info, Play, Printer, RotateCcw, X } from 'lucide-react'
@@ -30,8 +32,10 @@ import Link from '@/lib/workspaces/Link'
 import { ConflictBanner, RefreshFailedBanner } from '../../../_ui/AreaStates'
 import { ReadError } from '../../../_ui/ReadError'
 import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
+import { BookDialog } from './today/StopVoidDialogs'
+import { MONEY_NOTE, voidHeld, voidRowView, type VoidTarget } from './today/stopVoidModel'
 import {
-  VOID_LATER, capacityViews, cardView, coverViews, decideBody, decideOutcome, decideSlot, lastNightView, laterWords,
+  capacityViews, cardView, coverViews, decideBody, decideOutcome, decideSlot, lastNightView, laterWords,
   needsYouWords, nextRunItems, phoneLine, todayStates, type CardView, type TodayAnswer, type TodayCard,
 } from './today/todayModel'
 import s from './today/today.module.css'
@@ -57,33 +61,42 @@ export interface TodayViewProps {
   /** Start again after an emergency stop (the Owner's; null when it may not be pressed here). */
   onStartAgain?: (() => void) | null
   startAgainBusy?: boolean
+  /** Void now on a booked send (the home's dialog: asks once, naming the €). */
+  onVoid?: (target: VoidTarget) => void
 }
 
 const VOID_HREF = `${FBA_HOME}?view=shipments&lane=way`
+/** A booked send's plan window over the Shipments board. */
+const planHref = (planId: string) => `${FBA_HOME}?view=shipments&plan=${encodeURIComponent(planId)}`
 /** A person's fix of one exception (FB-13; keyed, 409 when the card changed meanwhile). */
 const decideRoute = (proposalId: string) => `/api/fba/inbound/automation/exceptions/${encodeURIComponent(proposalId)}/decide`
 
-export default function TodayView({ today, live, phone, heldReason, timeZone, liveNote, onStartAgain, startAgainBusy }: TodayViewProps) {
+export default function TodayView({ today, live, phone, heldReason, timeZone, liveNote, onStartAgain, startAgainBusy, onVoid }: TodayViewProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<string | null>(null)
   const [done, setDone] = useState<Record<string, string>>({})
+  /** A BOOK fix asking once (BookDialog); its refusal is said in the dialog. */
+  const [book, setBook] = useState<{ card: TodayCard; fixId: string; words: string; planId: string; error: string | null } | null>(null)
   const { refresh } = live
 
-  const decide = useCallback(async (card: TodayCard, fixId: string) => {
+  const decide = useCallback(async (card: TodayCard, fixId: string, expectCents?: number) => {
     if (busy) return
     setBusy(`${card.proposalId}:${fixId}`)
     setErrors((e) => { const next = { ...e }; delete next[card.proposalId]; return next })
     try {
       const { response, body, conflict: keyConflict } = await sendCommand(commandKeyFor(decideSlot(card.proposalId, fixId)), `${getBackendUrl()}${decideRoute(card.proposalId)}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(decideBody(card, fixId)),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(decideBody(card, fixId, expectCents)),
       })
       const outcome = keyConflict ? { kind: 'unknown' as const, words: 'Your earlier pick is still running on the server. Wait a few seconds, then load the new numbers.' } : decideOutcome(response.status, body)
-      if (outcome.kind === 'ok') setDone((d) => ({ ...d, [card.proposalId]: outcome.words }))
+      if (outcome.kind === 'ok') { setDone((d) => ({ ...d, [card.proposalId]: outcome.words })); setBook(null) }
+      // A book's 409 (another € now, or the card changed) is said in its dialog: nothing was booked.
+      else if (expectCents !== undefined) setBook((b) => (b ? { ...b, error: outcome.words } : b))
       else if (outcome.kind === 'conflict') setConflict(outcome.words)
       else setErrors((e) => ({ ...e, [card.proposalId]: outcome.words }))
     } catch {
-      setErrors((e) => ({ ...e, [card.proposalId]: decideOutcome(null, null).words }))
+      if (expectCents !== undefined) setBook((b) => (b ? { ...b, error: decideOutcome(null, null).words } : b))
+      else setErrors((e) => ({ ...e, [card.proposalId]: decideOutcome(null, null).words }))
     } finally {
       setBusy(null)
       refresh()
@@ -103,6 +116,9 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
   const night = lastNightView(today)
   const covers = coverViews(today)
   const capacity = capacityViews(today)
+  const voidWindows = today.voidWindows ?? []
+  // The stop banner's Void now: the booking whose window ends first (the rows below hold the others).
+  const soonest = voidWindows[0] ?? null
 
   return (
     <div className={phone ? `${s.today} ${s.phone}` : s.today} data-fba-today>
@@ -122,7 +138,15 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
           title={states.stop.title}
           action={(
             <span className={s.bannerActions}>
-              <Button size="sm" variant="danger-outline" touch={phone} heldReason={VOID_LATER}>Void now</Button>
+              <Button
+                size="sm"
+                variant="danger-outline"
+                touch={phone}
+                heldReason={!soonest ? 'No booking is void-free now' : !onVoid ? 'Void now is not available here' : voidHeld(soonest, now, heldReason)}
+                onClick={() => { if (soonest) onVoid?.(soonest) }}
+              >
+                <RotateCcw size={13} aria-hidden /> Void now{voidWindows.length > 1 ? ' · soonest' : ''}
+              </Button>
               {onStartAgain !== undefined && (
                 <Button size="sm" touch={phone} heldReason={!onStartAgain ? 'Only the Owner can start again' : startAgainBusy ? 'Starting…' : heldReason} onClick={() => onStartAgain?.()}>
                   <Play size={13} aria-hidden /> Start again
@@ -172,6 +196,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
                 error={errors[card.proposalId] ?? null}
                 done={done[card.proposalId] ?? null}
                 onDecide={(fixId) => void decide(card, fixId)}
+                onBook={(fixId, words, planId) => setBook({ card, fixId, words, planId, error: null })}
               />
             ))}
           </div>
@@ -209,14 +234,43 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
                 </div>
               </Card>
             )}
-            {night.bookedLater && (
+            {night.voidRows.length > 0 && (
+              <Card padded header="Booked sends with an open void window" description={MONEY_NOTE}>
+                <div className={s.voidRows}>
+                  {night.voidRows.map((w) => {
+                    const row = voidRowView(w, now, timeZone)
+                    return (
+                      <div key={w.planId} className={s.voidRow} data-fba-void={w.planId}>
+                        <div className={s.voidWhen}>
+                          <span className={s.strong}>{row.title}</span>
+                          <span className={s.muted}>{row.by}</span>
+                        </div>
+                        {row.amount && <span className={`${s.strong} ${s.num}`}>{row.amount}</span>}
+                        <div className={s.voidWhen}>
+                          {row.until
+                            ? <span className={row.urgent ? `${s.danger} ${s.num}` : `${s.strong} ${s.num}`}><Countdown to={row.until} label={(left) => left} doneLabel="window ended" /></span>
+                            : null}
+                          <span className={s.muted}>{row.untilWords}</span>
+                        </div>
+                        <div className={s.actions}>
+                          <Button size="sm" variant="danger-outline" touch={phone} heldReason={!onVoid ? 'Void now is not available here' : voidHeld(w, now, heldReason)} onClick={() => onVoid?.(w)}>
+                            <RotateCcw size={13} aria-hidden /> Void now
+                          </Button>
+                          <Button size="sm" touch={phone} asChild><Link href={planHref(w.planId)}>Open</Link></Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </Card>
+            )}
+            {night.bookedLater && night.voidRows.length === 0 && (
               <Card padded className={s.bookedLater} data-coming-later>
                 <div className={s.bookedText}>
                   <span className={s.strong}>Booked sends and their void windows</span>
                   <span className={s.muted}>{laterWords(night.bookedLater)}. Each booked send shows its €, its void deadline and Void now here; one print run for its labels.</span>
                 </div>
                 <div className={s.actions}>
-                  <Button size="sm" variant="danger-outline" touch={phone} heldReason={VOID_LATER}><RotateCcw size={13} aria-hidden /> Void now</Button>
                   <Button size="sm" touch={phone} asChild><Link href={VOID_HREF}>Open</Link></Button>
                   <Button size="sm" touch={phone} heldReason={laterWords(night.bookedLater)}><Printer size={13} aria-hidden /> Print all</Button>
                 </div>
@@ -309,6 +363,17 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
         </div>
       </div>
 
+      <BookDialog
+        planId={book?.planId ?? null}
+        fixWords={book?.words ?? ''}
+        timeZone={timeZone}
+        heldReason={heldReason}
+        busy={!!book && busy === `${book.card.proposalId}:${book.fixId}`}
+        error={book?.error ?? null}
+        onClose={() => setBook(null)}
+        onBook={(cents) => { if (book) void decide(book.card, book.fixId, cents) }}
+      />
+
       {!phone && (
         <p className={s.foot}><Info size={13} aria-hidden /> Today = exceptions first, then what Auto did, then cover, capacity and the next run. The 5 live views are unchanged behind the tabs.</p>
       )}
@@ -318,7 +383,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
 
 /* ── one Needs-you card (F30 left / right, F42) ─────────────────────────────────────────────────── */
 
-function NeedsYouCard({ card, view, phone, timeZone, busy, error, done, onDecide }: {
+function NeedsYouCard({ card, view, phone, timeZone, busy, error, done, onDecide, onBook }: {
   card: TodayCard
   view: CardView
   phone: boolean
@@ -327,6 +392,8 @@ function NeedsYouCard({ card, view, phone, timeZone, busy, error, done, onDecide
   error: string | null
   done: string | null
   onDecide: (fixId: string) => void
+  /** A BOOK fix: ask once in the Book dialog. */
+  onBook: (fixId: string, words: string, planId: string) => void
 }) {
   const m = view.meter
   return (
@@ -376,7 +443,16 @@ function NeedsYouCard({ card, view, phone, timeZone, busy, error, done, onDecide
             if (f.action.kind === 'link') return <Button key={f.id} variant={variant} wrap touch={phone} className={s.fix} asChild><Link href={f.action.href}>{label}</Link></Button>
             const held = f.action.kind === 'held' ? f.action.reason : busy ? 'Another pick is being saved…' : null
             return (
-              <Button key={f.id} variant={variant} wrap touch={phone} className={s.fix} heldReason={held} aria-busy={busy === `${card.proposalId}:${f.id}` || undefined} onClick={() => onDecide(f.id)}>
+              <Button
+                key={f.id}
+                variant={variant}
+                wrap
+                touch={phone}
+                className={s.fix}
+                heldReason={held}
+                aria-busy={busy === `${card.proposalId}:${f.id}` || undefined}
+                onClick={() => { const a = f.action; if (a.kind === 'book') onBook(f.id, f.words, a.planId); else onDecide(f.id) }}
+              >
                 {label}
               </Button>
             )

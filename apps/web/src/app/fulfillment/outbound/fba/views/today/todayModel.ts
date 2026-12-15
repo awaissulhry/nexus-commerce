@@ -8,8 +8,9 @@
  *
  * Honest about what is not built (RULING L6): a field the server names in a section's `comingLater` (booking, € since the
  * run, void windows, the carrier, Amazon's option expiry, m³ at Amazon) is drawn where the board draws it, held, with the
- * server's own reason — so it lights up by itself once FB-17 fills it. The emergency stop and "Void now" have no route
- * yet: held with "FB-17". Nothing here changes an Amazon FBA quantity.
+ * server's own reason — FB-17 fills booking, € since the run, the void windows, the carrier and the option expiry, so they
+ * leave `comingLater` by themselves. The emergency stop, Start again, Book and Void now are FB-17's routes
+ * (`stopVoidModel.ts`). Nothing here changes an Amazon FBA quantity.
  */
 import { euros } from '@nexus/shared/fba-limits'
 import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
@@ -69,6 +70,10 @@ export interface TodayCard {
   words: string
   estimateCents: number | null
   optionExpiresAt: string | null
+  /** FB-17: the plan Auto started for this card (Amazon quoted it; Auto did not book it); null = not asked yet. */
+  planId?: string | null
+  /** FB-17: Amazon's void deadline of the pick; null = not quoted (never assumed). */
+  voidableUntil?: string | null
   decidedAt: string
   exception: TodayException
 }
@@ -89,6 +94,16 @@ export interface TodayCapacityMarket {
   types: Array<{ type: string; limitM3: number; atAmazonM3: number | null; bookedLastNightM3: number | null; leftM3: number | null }>
 }
 export type Later = Record<string, string>
+export interface TodayVoidWindow {
+  planId: string
+  carrier: string | null
+  mode: string | null
+  amountCents: number | null
+  bookedBy: 'AUTO' | 'PERSON' | null
+  voidableUntil: string | null
+  msLeft: number | null
+  urgent: boolean
+}
 export interface TodayLastNight {
   night: string
   runs: { count: number; done: number; skipped: number; failed: number; skipReasons: string[] }
@@ -119,7 +134,11 @@ export interface TodayAnswer {
     pallets: string
     comingLater: Later
   }
-  viewer: { mayEditLimits: boolean; mayDecide: boolean; mayStop: boolean }
+  viewer: { mayEditLimits: boolean; mayDecide: boolean; mayStop: boolean; mayStart?: boolean }
+  /** FB-17: the emergency stop (F37): who pressed it and when. */
+  stop?: { stopped: boolean; at: string | null; by: string | null; words: string }
+  /** FB-17: bookings whose void window is open now, soonest end first. */
+  voidWindows?: TodayVoidWindow[]
   readAges: { fbaStockAt: string | null; fbaStockHours: number | null; restockAt: string | null; salesDay: string | null; runAt: string | null; comingLater: Later }
 }
 
@@ -137,9 +156,6 @@ export function parseToday(body: unknown): TodayAnswer | null {
 /* ── words that come later (RULING L6) ──────────────────────────────────────────────────────────── */
 
 export const COMING_LATER = 'Coming later'
-/** No server route for these yet: the buttons are drawn held. */
-export const STOP_LATER = 'Coming later (FB-17): the emergency stop comes with booking and void'
-export const VOID_LATER = 'Coming later (FB-17): Void now comes with booking'
 /** The reason a field waits, from the section's `comingLater` (the server's own words), or null when it is filled. */
 export const laterOf = (later: Later | null | undefined, key: string): string | null => (later && typeof later[key] === 'string' ? later[key] : null)
 export const laterWords = (reason: string) => `${COMING_LATER}: ${reason}`
@@ -258,6 +274,8 @@ export interface CardMeter { code: string; value: number; limit: number; max: nu
 export interface CardChip { code: string; label: string; state: 'fail' | 'open' }
 export type FixAction =
   | { kind: 'decide' }
+  /** A BOOK fix: asks once in a dialog naming the € (GET …/plans/:planId/book), then decides with `expectCents`. */
+  | { kind: 'book'; planId: string }
   | { kind: 'link'; href: string }
   | { kind: 'held'; reason: string }
 export interface FixView { id: string; words: string; effect: string; primary: boolean; action: FixAction }
@@ -303,7 +321,7 @@ export interface DecideContext {
 
 /** What a fix button does: decide on the card, open a page, or held with why. */
 export function fixAction(fix: TodayFix, card: TodayCard, ctx: DecideContext): FixAction {
-  if (fix.kind === 'LATER') return { kind: 'held', reason: `${COMING_LATER} (${fix.comesWith ?? 'FB-17'}): it books or asks Amazon. Nothing is booked from here yet.` }
+  if (fix.kind === 'LATER') return { kind: 'held', reason: `${COMING_LATER}${fix.comesWith ? ` (${fix.comesWith})` : ''}: "${fix.words}" is not built yet. Nothing is booked from here.` }
   if (fix.kind === 'OPEN') return { kind: 'link', href: openFixHref(fix.page, card) }
   if (fix.who === 'NEVER') return { kind: 'held', reason: 'Nobody may let this through: it is fixed for every send.' }
   if (ctx.heldReason) return { kind: 'held', reason: ctx.heldReason }
@@ -312,6 +330,7 @@ export function fixAction(fix: TodayFix, card: TodayCard, ctx: DecideContext): F
   if (fix.who === 'OWNER' && !ctx.viewer.mayEditLimits) return { kind: 'held', reason: 'Only the Owner picks this (a € limit).' }
   if (!card.exception.code) return { kind: 'held', reason: 'This card has no exception to decide.' }
   if (card.exception.decision) return { kind: 'held', reason: `Decided: ${card.exception.decision.words}` }
+  if (fix.kind === 'BOOK') return card.planId ? { kind: 'book', planId: card.planId } : { kind: 'held', reason: 'Amazon has not quoted this send yet: pick "Get the carrier quote" first.' }
   return { kind: 'decide' }
 }
 
@@ -360,8 +379,11 @@ export function needsYouWords(cards: readonly TodayCard[]): string {
   return `${why} · nothing was booked for these`
 }
 
-/** The body of a decide (POST …/exceptions/:id/decide): the code, the fix and the version as read. */
-export const decideBody = (card: TodayCard, fixId: string) => ({ code: card.exception.code, fixId, version: card.exception.version })
+/** The body of a decide (POST …/exceptions/:id/decide): the code, the fix and the version as read; a BOOK fix adds the €
+ *  its dialog named (`expectCents`: another € on the server → 409, nothing booked). */
+export const decideBody = (card: TodayCard, fixId: string, expectCents?: number) => ({
+  code: card.exception.code, fixId, version: card.exception.version, ...(expectCents !== undefined ? { expectCents } : {}),
+})
 
 /* ── last night ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -370,7 +392,9 @@ export interface LastNightView {
   summary: string
   link: { href: string; label: string }
   tiles: Tile[]
-  /** Booked sends with their void windows and their one print run: waits for booking (FB-17). */
+  /** Booked sends whose void window is open (F37 rows: €, who booked, the deadline, Void now), soonest end first. */
+  voidRows: TodayVoidWindow[]
+  /** Booked sends and their void windows when the server still lists them as coming later (its reason), else null. */
   bookedLater: string | null
   skipped: { title: string; words: string } | null
 }
@@ -421,6 +445,7 @@ export function lastNightView(t: TodayAnswer): LastNightView | null {
     summary,
     link: { href: `${FBA_HOME}?view=runs&day=${encodeURIComponent(n.night)}`, label: `Night of ${dayWords(n.night)} in the run log` },
     tiles,
+    voidRows: t.voidWindows ?? [],
     bookedLater: n.booked.count === null ? (bookedLater ?? voidLater) : null,
     skipped,
   }
@@ -560,10 +585,12 @@ export function todayStates(t: TodayAnswer, now: number, timeZone?: string): Tod
       words: `${sends.length ? `Last night the run would have sent ${plural(sends.length, 'send')} (${units.toLocaleString('en-GB')} u). ` : ''}Switch a rule to Propose or Auto in Rules to act.`,
     }
     : null
+  const open = t.voidWindows?.length ?? 0
+  const pressed = t.stop?.stopped && t.stop.by ? ` · pressed by ${t.stop.by}${t.stop.at ? ` at ${atWords(t.stop.at, now, timeZone)}` : ''}` : ''
   const stop = r.kill
     ? {
-      title: 'Emergency stop is on',
-      words: `No new plan, no booking, no proposal. Sends booked before the stop keep their void windows. ${t.viewer.mayStop ? 'You can start it again.' : 'Only the Owner can start again.'}`,
+      title: `Emergency stop is on${pressed}`,
+      words: `No new plan, no booking, no proposal. ${open === 0 ? 'Sends booked before the stop keep their void windows.' : `The ${open === 1 ? 'send' : `${open} sends`} booked before the stop stay void-free until their deadlines.`} ${t.viewer.mayStart ? 'You can start it again.' : 'Only the Owner can start again.'}`,
     }
     : null
   const noPermission = t.viewer.mayEditLimits

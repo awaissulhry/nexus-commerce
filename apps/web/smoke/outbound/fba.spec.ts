@@ -382,16 +382,14 @@ async function openToday(page: Page) {
 }
 
 test.describe('FBA home, Today @outbound', () => {
-  test('lands on Today: six tabs, the v3 header (live note, level, emergency stop held until FB-17), sections in board order', async ({ page }) => {
+  test('lands on Today: six tabs, the v3 header (live note, level, emergency stop), sections in board order', async ({ page }) => {
     const seen = writes(page)
     await openToday(page)
     await expect(views(page).getByRole('link')).toHaveText([/^Today/, /^Shipments/, /^Proposals/, /^SKUs/, /^Rules/, /^Run log/])
     await expect(views(page).getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByText(/^Updated \d{2}:\d{2}/).first()).toBeVisible()
     await expect(page.getByRole('button', { name: /^Automation: / })).toBeVisible()
-    const stop = page.getByRole('button', { name: 'Emergency stop' })
-    await expect(stop).toHaveAttribute('aria-disabled', 'true')
-    await expect(stop).toHaveAttribute('aria-description', /FB-17/)
+    await expect(page.getByRole('button', { name: 'Emergency stop' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Print labels' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
     const headings = page.locator('[data-fba-today] h2')
@@ -403,27 +401,72 @@ test.describe('FBA home, Today @outbound', () => {
     expect(seen).toEqual([])
   })
 
-  test('a card: its name opens its exception address; a fix that books is held (Coming later, FB-17) and sends nothing', async ({ page }) => {
+  test('a card: its name opens its exception address; a fix that books asks once naming the € (or waits for the quote) and Cancel sends nothing', async ({ page }) => {
     const seen = writes(page)
     await openToday(page)
     const first = exceptionCards(page).first()
     const id = await first.getAttribute('data-fba-exception')
     await expect(first.getByRole('link').first()).toHaveAttribute('href', new RegExp(`exception=${id}$`))
-    const later = first.getByRole('button', { name: /book €/ })
-    if (await later.count()) {
-      await expect(later.first()).toHaveAttribute('aria-description', /Coming later \(FB-17\)/)
-      await later.first().click()
+    const book = exceptionCards(page).getByRole('button', { name: /book €|^Book now|Approve once/ })
+    if (await book.count()) {
+      const b = book.first()
+      if ((await b.getAttribute('aria-disabled')) === 'true') {
+        // Amazon has not quoted the send yet: held with why, never a dialog.
+        await expect(b).toHaveAttribute('aria-description', /Get the carrier quote|Owner|Decided/)
+      } else {
+        await b.click()
+        const dialog = page.getByRole('dialog', { name: /^Book this send/ })
+        await expect(dialog).toBeVisible()
+        await expect(dialog.getByText(/Booking a partnered carrier spends money/)).toBeVisible()
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        await expect(dialog).toBeHidden()
+      }
     }
     expect(seen).toEqual([])
   })
 
-  test('last night: booked, € since the run and void windows wait for FB-17; the night opens in the run log', async ({ page }) => {
+  test('last night: the four tiles; a booked send shows its void deadline and Void now asks once naming the €; the night opens in the run log', async ({ page }) => {
+    const seen = writes(page)
     await openToday(page)
     const night = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Ran by itself last night' }) })
     await expect(night.getByText('Sends booked')).toBeVisible()
-    await expect(night.getByText(/^Coming later/).first()).toBeVisible()
-    await expect(night.getByRole('button', { name: /Void now/ })).toHaveAttribute('aria-disabled', 'true')
+    await expect(night.getByText('Void windows open')).toBeVisible()
+    const rows = night.locator('[data-fba-void]')
+    if (await rows.count()) {
+      await expect(rows.first().getByText(/void free until|no void deadline/)).toBeVisible()
+      await rows.first().getByRole('button', { name: /Void now/ }).click()
+      const dialog = page.getByRole('dialog', { name: /^Void this / })
+      await expect(dialog).toBeVisible()
+      await expect(dialog.getByText(/Amazon refunds the/)).toBeVisible()
+      await dialog.getByRole('button', { name: 'Keep the booking' }).click()
+      await expect(dialog).toBeHidden()
+    }
     await expect(night.getByRole('link', { name: /^Night of .* in the run log$/ })).toHaveAttribute('href', /view=runs&day=\d{4}-\d{2}-\d{2}/)
+    expect(seen).toEqual([])
+  })
+
+  test('emergency stop: the header button (or ".") asks once — what stops, what keeps going, who may start again; Cancel sends nothing', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    const stop = page.getByRole('button', { name: 'Emergency stop' })
+    if ((await stop.getAttribute('aria-disabled')) === 'true') {
+      // Already stopped: the Today banner says who pressed it; Start again is the Owner's.
+      await expect(page.getByText(/^Emergency stop is on/)).toBeVisible()
+      await expect(page.getByRole('button', { name: /Start again/ })).toBeVisible()
+    } else {
+      for (const open of [() => stop.click(), () => page.keyboard.press('.')]) {
+        await open()
+        const dialog = page.getByRole('dialog', { name: 'Emergency stop · every FBA automation' })
+        await expect(dialog).toBeVisible()
+        await expect(dialog.getByText('Stops at once')).toBeVisible()
+        await expect(dialog.getByText('Keeps going')).toBeVisible()
+        await expect(dialog.getByText('Anyone may stop. Only the Owner can start again.')).toBeVisible()
+        await expect(dialog.getByRole('button', { name: /Stop now/ })).toBeVisible()
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        await expect(dialog).toBeHidden()
+      }
+    }
+    expect(seen).toEqual([])
   })
 
   test('keys: 2 opens Shipments, 1 comes back to Today (the address leaves Today out)', async ({ page }) => {
