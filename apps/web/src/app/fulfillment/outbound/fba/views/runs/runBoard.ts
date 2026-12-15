@@ -290,11 +290,12 @@ export function runRowView(b: RunBatch, sends: readonly Send[], bookings: Bookin
 
 /* ── an open run ─────────────────────────────────────────────────────────────────────────────── */
 
-/** "Per SKU: 42 looked · 16 due · 11 sent · 2 capped by max a SKU · 1 under min · 2 in a draft." */
+/** "Per SKU: 42 looked · 16 due · 11 in a send · 2 capped by max a SKU · 1 under min · 2 in a draft." "In a send" = the SKUs the run
+ *  put in its sends (`counts.proposed`), whatever became of them: a stopped or skipped send went nowhere, so never "sent". */
 export function perSkuWords(c: RunCounts | null, watch: boolean): string {
   if (!c) return 'Per SKU: nothing looked at.'
   return `Per SKU: ${[
-    `${c.looked} looked`, `${c.due} due`, `${c.proposed} ${watch ? 'would send' : 'sent'}`,
+    `${c.looked} looked`, `${c.due} due`, `${c.proposed} ${watch ? 'would send' : 'in a send'}`,
     c.capped ? `${c.capped} capped by max a SKU` : null, c.belowMin ? `${c.belowMin} under min` : null, c.inDraft ? `${c.inDraft} in a draft` : null,
   ].filter(Boolean).join(' · ')}.`
 }

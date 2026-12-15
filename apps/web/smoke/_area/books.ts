@@ -59,7 +59,7 @@ export async function expectNoWorker() {
  * Put a page's seed back before a write spec, on the gate's database only. The shared stack holds the Owner's walk: without
  * the gate's env.sh this throws, so nothing is booked there. A run that holds the page lock may reseed (stack.sh e2e).
  */
-export async function freshGateSeed(page: IsrPage) {
+export async function freshGateSeed(page: IsrPage | 'fba') {
   gateDatabase()
   // The seeds delete only their own rows: a draft PO that a spec made would catch the next run's lines ("no second PO").
   if (page === 'replenishment') {
@@ -67,6 +67,14 @@ export async function freshGateSeed(page: IsrPage) {
       const made = `SELECT id FROM "PurchaseOrder" WHERE status = 'DRAFT' AND id NOT LIKE 'isr2\\_%' AND "supplierId" LIKE 'isr2\\_%'`
       await client.query(`DELETE FROM "PurchaseOrderItem" WHERE "purchaseOrderId" IN (${made})`)
       await client.query(`DELETE FROM "PurchaseOrder" WHERE id IN (${made})`)
+    })
+  }
+  // The same for a draft that Approve made: its SKUs would be "already in a draft" in the next run.
+  if (page === 'fba') {
+    await inGate(async (client) => {
+      const made = `SELECT id FROM "FbaInboundPlanV2" WHERE status = 'DRAFT' AND source = 'automation' AND id NOT LIKE 'isr2\\_%'`
+      await client.query(`DELETE FROM "FbaInboundPlanLine" WHERE "planRowId" IN (${made})`)
+      await client.query(`DELETE FROM "FbaInboundPlanV2" WHERE id IN (${made})`)
     })
   }
   const run = spawnSync('zsh', [process.env.ISR2_STACK!, 'reseed', page], { encoding: 'utf8', timeout: 120_000 })

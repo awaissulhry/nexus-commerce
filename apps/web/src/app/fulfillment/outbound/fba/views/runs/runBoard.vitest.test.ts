@@ -124,7 +124,7 @@ describe('an open run: one line per send (F38)', () => {
     expect(sendRows([s], { codeOf, bookings: booked, now: NOW })[0].why).toBe('Would send 22 u of 1 SKU · rule on Watch')
   })
   it('words around the sends', () => {
-    expect(perSkuWords(batch.counts, false)).toBe('Per SKU: 42 looked · 16 due · 11 sent · 2 capped by max a SKU · 1 under min · 2 in a draft.')
+    expect(perSkuWords(batch.counts, false)).toBe('Per SKU: 42 looked · 16 due · 11 in a send · 2 capped by max a SKU · 1 under min · 2 in a draft.')
     expect(perSkuWords({ ...batch.counts, capped: 0, belowMin: 0, inDraft: 0 }, true)).toBe('Per SKU: 42 looked · 16 due · 11 would send.')
     expect(perSkuWords(null, false)).toBe('Per SKU: nothing looked at.')
     expect([leftWords(30_000), leftWords(34 * 60_000), leftWords((17 * 60 + 43) * 60_000)]).toEqual(['under a minute', '34 min', '17 h 43 min'])

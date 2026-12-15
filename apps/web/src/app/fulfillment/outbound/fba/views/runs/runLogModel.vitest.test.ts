@@ -60,14 +60,14 @@ describe('batches', () => {
     expect([kindWords('SCHEDULED'), kindWords('LOW_STOCK'), kindWords('MANUAL'), kindWords('OTHER')]).toEqual(['Nightly', 'Low stock', 'Manual · watch only', 'OTHER'])
   })
   it('rule lines and the data the run used', () => {
-    expect(ruleLineWords(batches[0].runs[0])).toBe('2 SKUs, 14 u proposed')
-    expect(ruleLineWords(batches[0].runs[2])).toBe('would propose 2 SKUs, 14 u · nothing to approve')
+    expect(ruleLineWords(batches[0].runs[0])).toBe('2 SKUs, 14 u in a send')
+    expect(ruleLineWords(batches[0].runs[2])).toBe('would send 2 SKUs, 14 u · nothing to approve')
     expect(ruleLineWords(batches[1].runs[0])).toBe('Skipped — FBA stock read 7 h old (limit 6 h)')
     expect(ruleLineWords(rows(run({ counts: counts({ proposed: 0, due: 0, capped: 1 }) }))[0])).toBe('Looked at 5 SKUs · none due · 1 capped')
   })
   it('Export CSV: one line per rule run, quoted where needed', () => {
     const csv = runsCsv(batches, TZ).trim().split('\n')
-    expect(csv[0]).toBe('Run,Kind,Rule,Market,Level,Status,Looked,Due,Proposed,Skipped,Capped,In a draft,Units,Result')
+    expect(csv[0]).toBe('Run,Kind,Rule,Market,Level,Status,Looked,Due,In a send,Skipped,Capped,In a draft,Units,Result')
     expect(csv).toHaveLength(6)
     expect(csv[4]).toContain('12 Dec 06:30') // d's run
     expect(csv[4]).toContain(',,') // a skipped run stores no counts: empty, not 0
@@ -118,7 +118,7 @@ describe('Run now', () => {
     expect(runNowHeld({ heldReason: null, kill: false, rules })).toBeNull()
   })
   it('says what the run did, watch only', () => {
-    expect(runNowNotice('A', 200, { status: 'DONE', counts: counts() })).toMatchObject({ tone: 'success', description: 'would propose 2 SKUs, 14 u · nothing to approve. The run is in the log.' })
+    expect(runNowNotice('A', 200, { status: 'DONE', counts: counts() })).toMatchObject({ tone: 'success', description: 'would send 2 SKUs, 14 u · nothing to approve. The run is in the log.' })
     expect(runNowNotice('A', 200, { status: 'SKIPPED', skipReason: 'old' })).toMatchObject({ tone: 'warning', description: 'old' })
     expect(runNowNotice('A', 409, { error: 'busy' })).toMatchObject({ tone: 'danger', description: 'busy' })
   })

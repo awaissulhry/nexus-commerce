@@ -64,6 +64,6 @@ describe('the run row', () => {
   })
   it('says why a rule did not run, else its SKU counts', () => {
     expect(runWhy(batchOfRun({ status: 'SKIPPED', skipReason: 'data not fresh', counts: null, proposals: [] }))).toBe('IT: skipped — data not fresh')
-    expect(runWhy(batchOfRun())).toBe('Per SKU: 5 looked · 4 due · 2 sent · 1 capped by max a SKU · 1 under min.')
+    expect(runWhy(batchOfRun())).toBe('Per SKU: 5 looked · 4 due · 2 in a send · 1 capped by max a SKU · 1 under min.')
   })
 })
