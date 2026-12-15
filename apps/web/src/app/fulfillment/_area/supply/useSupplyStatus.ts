@@ -26,16 +26,26 @@ export interface SupplyStatusRead {
   refresh: () => void
 }
 
+/** GET /api/fulfillment/supply/:productId's answer. */
+export interface SupplyStatusAnswer { status: SupplyStatus; fbaRead?: unknown; warnings?: unknown[]; generatedAt?: string }
+
+/** The answer's status when it is this SKU's (a window that moved on to the next SKU shows nothing stale). */
+export function statusOf(answer: SupplyStatusAnswer | null | undefined, productId: string | null | undefined): SupplyStatus | null {
+  const status = answer?.status
+  return status && status.productId === productId ? status : null
+}
+
 /** A 404 is "not judged", not a failed read. */
 export const isNotJudged = (error: string | null) => /\b404\b/.test(error ?? '')
 
 export function useSupplyStatus(productId: string | null | undefined, opts: { enabled?: boolean; stream?: SupplyStream } = {}): SupplyStatusRead {
   const on = (opts.enabled ?? true) && !!productId
-  const read = usePolledList<SupplyStatus>({ url: on ? statusUrl(productId!) : null, intervalMs: 60_000 })
+  // The read answers { status, fbaRead, warnings, generatedAt } (supply-status.service getSupplyStatus).
+  const read = usePolledList<SupplyStatusAnswer>({ url: on ? statusUrl(productId!) : null, intervalMs: 60_000 })
   useSupplyStatusChanged({ enabled: on, productId, stream: opts.stream, onEvent: read.refetch })
   const notJudged = isNotJudged(read.error)
   // A status from another SKU (the window moved to the next product) is not shown while the new one is read.
-  const status = read.data && read.data.productId === productId ? read.data : null
+  const status = statusOf(read.data, productId)
   return {
     status: notJudged ? null : status,
     loading: on && !status && !read.error,
