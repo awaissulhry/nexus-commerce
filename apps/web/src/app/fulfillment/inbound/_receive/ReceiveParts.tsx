@@ -186,7 +186,7 @@ export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onU
           <span key="what" className={s.logWhat}>
             {r.carton ? <span className={s.tileSku}>{r.sku}</span> : (
               <span className="nds-cell-identity">
-                <Thumbnail src={r.photo ?? null} alt="" hoverPreview={false} />
+                <Thumbnail size="sm" src={r.photo ?? null} alt="" hoverPreview={false} />
                 <span className="nds-cell-identity-meta">
                   <span className="nds-cell-title-row">{r.title}</span>
                   <span className="nds-cell-sub"><span className="nds-cell-sku">{r.sku}</span></span>

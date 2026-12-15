@@ -142,7 +142,7 @@ export function CostsTab({ shipment, state, held }: CostsTabProps) {
                 <span role="cell" className={s.right}>{l.quantityExpected}</span>
                 <span role="cell" className={s.right}><b>{lineEuroWords(d.lines[l.id] ?? '', d)}</b></span>
                 <span role="cell">
-                  <Input size="sm" inputMode="decimal" suffix={symbolOf(d.currency)} aria-label={`Unit cost of ${l.sku} in ${d.currency}`}
+                  <Input size="sm" fieldClassName={s.cellInput} inputMode="decimal" suffix={symbolOf(d.currency)} aria-label={`Unit cost of ${l.sku} in ${d.currency}`}
                     aria-invalid={errorOf(`line:${l.id}`) ? true : undefined} title={errorOf(`line:${l.id}`)} disabled={readOnly}
                     value={d.lines[l.id] ?? ''} onChange={(e) => set({ ...d, lines: { ...d.lines, [l.id]: e.target.value } })} />
                 </span>
