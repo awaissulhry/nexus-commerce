@@ -9,6 +9,10 @@
  *                                      and Field filters, both server side
  *     &excel=1  &master=               the Excel round trip (ST-14, S18b), its export scoped to the filters above, or to
  *                                      one product (`master`, from the product sync page)
+ *     &status=                         Push health (ST-15, S19): the push statuses shown; absent = "Needs you" (Dead,
+ *                                      Failed, Clamped), `all` = every status. Channel and search are `channel` and `q`.
+ *     &dstatus=  &part=  &healthy=1    Drift (ST-15, S19b): the channel reports' status (Open by default), the section
+ *                                      the Drift tabs point at (channel · pool · upload), pool drift's healthy rows too
  *
  * Defaults are left out, so a plain visit stays `/fulfillment/stock/sync-control`. `?tab=listings` (P2 §3b lists it as a
  * tab) reads as the Overview tab in the Listings view.
@@ -28,12 +32,28 @@ export type SyncLane = (typeof SYNC_LANES)[number]
 export const SYNC_PAGE_SIZES = [25, 50, 100, 200, 500] as const
 export const DEFAULT_SYNC_PAGE_SIZE = 50
 
+/** Push health and Drift: the shared four (the boards' "25 · 50 · 100 · 200"). */
+export const AREA_PAGE_SIZES = [25, 50, 100, 200] as const
+
 /** History's sizes (the old history page's 50 / 100 / 200). */
 export const HISTORY_PAGE_SIZES = [50, 100, 200] as const
 
 /** The audit's scopes (GET /sync-control/audit?scope=). */
 export const HISTORY_SCOPES = ['LISTING', 'MEMBERSHIP', 'LOCATION', 'POLICY'] as const
 export type HistoryScope = (typeof HISTORY_SCOPES)[number]
+
+/** Push health (S19): the control tower's statuses, worst first. */
+export const PUSH_STATUSES = ['DEAD', 'FAILED', 'CLAMPED', 'PENDING', 'IN_SYNC', 'UNKNOWN'] as const
+export type PushStatus = (typeof PUSH_STATUSES)[number]
+/** "Needs you": the default of Push health. */
+export const NEEDS_YOU: readonly PushStatus[] = ['DEAD', 'FAILED', 'CLAMPED']
+
+/** Drift (S19b): the channel reports' status filter (the old page's chips; Open = Pending + Review needed). */
+export const DRIFT_STATUSES = ['OPEN', 'REVIEW_NEEDED', 'PENDING', 'AUTO_APPLIED', 'APPLIED', 'IGNORED', 'ALL'] as const
+export type DriftStatus = (typeof DRIFT_STATUSES)[number]
+/** Drift (S19b): the three sections. */
+export const DRIFT_PARTS = ['channel', 'pool', 'upload'] as const
+export type DriftPart = (typeof DRIFT_PARTS)[number]
 
 export interface SyncParams {
   tab: SyncTab
@@ -55,12 +75,23 @@ export interface SyncParams {
   excel: boolean
   /** The Excel round trip's export is one product's (its master id), or ''. */
   master: string
+  /** Push health: the statuses shown (empty = every status). */
+  pushStatus: PushStatus[]
+  /** Drift: the channel reports' status. */
+  driftStatus: DriftStatus
+  /** Drift: the section the Drift tabs point at. */
+  part: DriftPart
+  /** Drift: pool drift lists the healthy rows too. */
+  healthy: boolean
 }
 
 export const DEFAULT_SYNC_PARAMS: SyncParams = {
   tab: 'overview', view: 'products', q: '', channels: [], markets: [], modes: [], lanes: [], family: '', drift: false,
   page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE, scope: '', field: '', excel: false, master: '',
+  pushStatus: [...NEEDS_YOU], driftStatus: 'OPEN', part: 'channel', healthy: false,
 }
+
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v) => b.includes(v))
 
 const MODES = ['FOLLOW', 'PINNED', 'PAUSED', 'PAUSED_POLICY', 'UNCOUNTED', 'FBA', 'EXCLUDED', 'CLOSED']
 
@@ -82,8 +113,11 @@ export function parseSyncParams(search: SearchInput): SyncParams {
   const rawView = (p.get('view') ?? '').trim().toLowerCase()
   const view: SyncView = legacyListings || rawView === 'listings' ? 'listings' : 'products'
   const size = positive(p.get('pageSize'), DEFAULT_SYNC_PAGE_SIZE)
-  const sizes: readonly number[] = tab === 'history' ? HISTORY_PAGE_SIZES : SYNC_PAGE_SIZES
+  const sizes: readonly number[] = tab === 'history' ? HISTORY_PAGE_SIZES : tab === 'push' || tab === 'drift' ? AREA_PAGE_SIZES : SYNC_PAGE_SIZES
   const scope = (p.get('scope') ?? '').trim().toUpperCase()
+  const rawStatus = p.get('status')
+  const dstatus = (p.get('dstatus') ?? '').trim().toUpperCase()
+  const part = (p.get('part') ?? '').trim().toLowerCase()
   return {
     tab,
     view,
@@ -100,6 +134,11 @@ export function parseSyncParams(search: SearchInput): SyncParams {
     field: (p.get('field') ?? '').trim().replace(/[^A-Za-z]/g, ''),
     excel: p.get('excel') === '1',
     master: (p.get('master') ?? '').trim(),
+    pushStatus: rawStatus == null || rawStatus.trim() === '' ? [...NEEDS_YOU]
+      : rawStatus.trim().toLowerCase() === 'all' ? [] : list(rawStatus, PUSH_STATUSES) as PushStatus[],
+    driftStatus: (DRIFT_STATUSES as readonly string[]).includes(dstatus) ? (dstatus as DriftStatus) : 'OPEN',
+    part: (DRIFT_PARTS as readonly string[]).includes(part) ? (part as DriftPart) : 'channel',
+    healthy: p.get('healthy') === '1',
   }
 }
 
@@ -121,6 +160,10 @@ export function serializeSyncParams(s: SyncParams): string {
   if (s.field) p.set('field', s.field)
   if (s.excel) p.set('excel', '1')
   if (s.master) p.set('master', s.master)
+  if (!sameList(s.pushStatus, NEEDS_YOU)) p.set('status', s.pushStatus.length ? s.pushStatus.join(',') : 'all')
+  if (s.driftStatus !== 'OPEN') p.set('dstatus', s.driftStatus)
+  if (s.part !== 'channel') p.set('part', s.part)
+  if (s.healthy) p.set('healthy', '1')
   return p.toString()
 }
 
