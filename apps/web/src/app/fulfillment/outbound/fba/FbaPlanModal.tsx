@@ -55,7 +55,7 @@ import { CARTONS_COPY, blockingWords, cartonsNote, footerWords } from './send/se
 import { SendQuantities } from './send/SendQuantities'
 import { QTY_COPY } from './send/sendQuantitiesModel'
 import { SendAutoLimits } from './send/SendAutoLimits'
-import { PLACEMENT_COPY, askAgainAsk, askAgainHeld, autoDecision, autoPicked, autoStopped, stoppedNote } from './send/sendPlacementModel'
+import { PLACEMENT_COPY, askAgainAsk, askAgainHeld, autoDecision, autoPicked, autoStopped, stoppedNote, runStoppedPick, runStoppedTitle } from './send/sendPlacementModel'
 import { SendTransportAuto, SendTransportBooked, SendTransportPick } from './send/SendTransport'
 import {
   TRANSPORT_COPY, autoBooking, bookWords, carrierCards, pickedKind, stoppedBooking, transportBooked, transportLine, voidPillWords, type TransportBooked,
@@ -922,7 +922,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   const picked = autoPicked(plan, { now })
   // FB-21: the run's decision on this send: what stopped it (a person picks), or every limit it held.
   const limits = autoDecision(plan)
-  const stopped = ended ? null : autoStopped(plan)
+  const stopped = ended ? null : runStoppedPick(plan, now) ?? autoStopped(plan)
   const retryHeld = heldReason ?? (retrying ? DRAWER_COPY.retrying : null)
   const noticeAction = error?.kind === 'conflict'
     ? <Button size="sm" onClick={onReload}><RotateCcw size={13} aria-hidden /> {STATE_COPY.conflictAction}</Button>
@@ -972,7 +972,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
           {refusal.text}
         </Banner>
       )}
-      {stoppedRun && <Banner tone="warning" title={stoppedRun.title}>{stoppedRun.text}</Banner>}
+      {stoppedRun && <Banner tone="warning" title={runStoppedTitle(plan, now) ?? stoppedRun.title}>{stoppedRun.text}</Banner>}
       {ended && !packing && (() => { const b = endedBanner(ended); return (
         <Banner tone="warning" title={b.title}
           action={plan.can.newOptions ? <Button size="sm" heldReason={retryHeld} onClick={onRetry}><RotateCcw size={13} aria-hidden /> Ask Amazon again</Button> : undefined}>

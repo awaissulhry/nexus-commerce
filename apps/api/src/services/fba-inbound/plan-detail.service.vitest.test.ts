@@ -64,11 +64,12 @@ const plan = (over: Record<string, unknown> = {}) => ({
   ...over,
 }) as unknown as PlanViewRow
 
-const fakeDb = (packed: unknown[] = [], shipmentItems: Array<{ productId: string; fnsku: string | null }> = [], extra: { shipments?: unknown[]; settlements?: unknown[]; decision?: unknown; users?: Array<{ id: string; email: string; displayName: string }>; markets?: unknown[] } = {}) => {
+const fakeDb = (packed: unknown[] = [], shipmentItems: Array<{ productId: string; fnsku: string | null }> = [], extra: { shipments?: unknown[]; settlements?: unknown[]; decision?: unknown; users?: Array<{ id: string; email: string; displayName: string }>; markets?: unknown[]; stop?: { userId: string | null; createdAt: Date } } = {}) => {
   const db = {
     stockLocation: { findMany: vi.fn(async () => []) },
     marketplace: { findMany: vi.fn(async () => extra.markets ?? []) },
     fbaSendDecision: { findFirst: vi.fn(async (_args: unknown) => extra.decision ?? null) },
+    auditLog: { findFirst: vi.fn(async (_args: unknown) => extra.stop ?? null) },
     userProfile: { findMany: vi.fn(async () => extra.users ?? []) },
     fBAShipment: {
       findMany: vi.fn(async (args: { select: Record<string, unknown> }) => ('planRowId' in args.select ? extra.shipments ?? [] : [{ items: shipmentItems }])),
@@ -251,6 +252,20 @@ describe('FB-21 send window reads', () => {
     expect(nameless).toMatchObject({ decidedBy: 'PERSON', decidedByName: null })
     expect(JSON.stringify(nameless)).not.toContain('@')
     expect((await detail(plan())).decision).toBeNull()
+  })
+
+  it('runStopped: who stopped the run and when, by name only; read only while the plan waits for a person', async () => {
+    const stop = { userId: anna.id, createdAt: NOW }
+    const db = fakeDb([], [], { stop, users: [anna] })
+    expect((await detail(plan(), db)).runStopped).toEqual({ at: NOW.toISOString(), byName: 'Anna Rossi' })
+    expect(db.auditLog.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { entityType: 'FbaInboundPlanV2', entityId: 'plan-1', action: 'fba_auto_stopped_for_plan' } }))
+    expect((await detail(plan({ status: 'FAILED', lastError: 'The run was stopped for this plan: x' }), fakeDb([], [], { stop }))).runStopped).toEqual({ at: NOW.toISOString(), byName: null })
+    expect((await detail(plan())).runStopped).toBeNull()
+    for (const over of [{ status: 'LABELS' }, { status: 'FAILED', lastError: 'Amazon refused it' }]) {
+      const other = fakeDb([], [], { stop, users: [anna] })
+      expect((await detail(plan(over), other)).runStopped).toBeNull()
+      expect(other.auditLog.findFirst).not.toHaveBeenCalled()
+    }
   })
 
   const shipment = (boxes: unknown[]) => ({

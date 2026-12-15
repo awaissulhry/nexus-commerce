@@ -18,6 +18,8 @@
  * FB-21 (the send window):
  *   transport.bookedByName  the display name of the person who booked (person-names.ts); Auto or no name → null.
  *   decision        the latest FbaSendDecision of the plan (planRowId), its checks as they were; none → null.
+ *   runStopped      FB-23: the latest `fba_auto_stopped_for_plan` audit row (send.service `stopAutoPlan`), read only while the
+ *                   plan waits for a person (WAITING_FOR_CHOICE, or FAILED by the stop); else null. A display name or null.
  *   placementLoads  boxes and kg per shipment of each placement option. Amazon's options do not carry them; only the
  *                   placement Amazon confirmed has boxes (FBAShipment.boxes, the same sh… id): the rest null.
  *   capacity, skuUnitsLimit  a DRAFT only: the send against this month's capacity (capacity.service) and the business
@@ -29,6 +31,7 @@ import { plannedBoxesOf, unopenedPlanBoxes, type FbaPlannedBox } from '@nexus/sh
 import {
   fbaPlanSettled, fbaSettlementLinesFor, type FbaSettledExpected, type FbaSettledKind, type FbaSettlementLine,
 } from '@nexus/shared/fba-settlement'
+import { fbaAutoStopped } from '@nexus/shared/fba-send'
 import type {
   FbaBarcodeKind, FbaComingLater, FbaPackingSnapshot, FbaPlacementLoad, FbaPlanBoxRow, FbaPlanDecision, FbaPlanLineView, FbaPlanServiceCosts,
   FbaPlanTransportFacts, FbaPlanView,
@@ -206,7 +209,8 @@ async function draftCapacity(planRowId: string, market: string | null, now: Date
 /** The plan view with the window's extra facts (see the header): products, packed boxes, shipment FNSKUs, the decision, names, settlements. */
 export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, now: Date = new Date()): Promise<FbaPlanView> {
   const productIds = [...new Set(row.lines.map((l) => l.productId))]
-  const [products, packed, shipments, decided] = await Promise.all([
+  const waitsAfterStop = row.status === 'WAITING_FOR_CHOICE' || fbaAutoStopped({ status: row.status, message: row.lastError })
+  const [products, packed, shipments, decided, stop] = await Promise.all([
     productIds.length === 0 ? Promise.resolve([]) : db.product.findMany({ where: { id: { in: productIds } }, select: { id: true, hazmatUnNumber: true, hazmatClass: true } }),
     db.fbaPackedBox.findMany({
       where: { planId: row.id }, orderBy: { boxNumber: 'asc' },
@@ -214,6 +218,9 @@ export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, 
     }),
     db.fBAShipment.findMany({ where: { planRowId: row.id }, select: { items: { select: { productId: true, fnsku: true } } } }),
     db.fbaSendDecision.findFirst({ where: { planRowId: row.id }, orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }], select: DECISION_SELECT }),
+    waitsAfterStop
+      ? db.auditLog.findFirst({ where: { entityType: 'FbaInboundPlanV2', entityId: row.id, action: 'fba_auto_stopped_for_plan' }, orderBy: { createdAt: 'desc' }, select: { userId: true, createdAt: true } })
+      : Promise.resolve(null),
   ])
   const hazmatOf = new Map(products.map((p) => [p.id, isHazmatProduct(p)]))
   const shipmentFnsku = new Set(shipments.flatMap((s) => s.items).filter((i) => i.fnsku?.trim()).map((i) => i.productId))
@@ -230,7 +237,7 @@ export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, 
 
   const booking = bookingOf(row, view.shipments.filter((s) => s.shippedAt !== null).length, now)
   const bookedPerson = booking.bookedBy === 'PERSON' ? booking.confirmedBy : null
-  const names = await personNames(db, [bookedPerson, decided?.decidedBy === AUTO_ACTOR ? null : decided?.decidedBy])
+  const names = await personNames(db, [bookedPerson, decided?.decidedBy === AUTO_ACTOR ? null : decided?.decidedBy, stop?.userId])
   const transport: FbaPlanTransportFacts = {
     booked: booking.booked, bookedAt: booking.bookedAt, bookedBy: booking.bookedBy, bookedByActor: booking.booked ? booking.confirmedBy : null,
     bookedByName: bookedPerson ? names.get(bookedPerson) ?? null : null,
@@ -259,6 +266,7 @@ export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, 
     ],
     settled,
     decision: decisionOf(decided, names),
+    runStopped: stop ? { at: stop.createdAt.toISOString(), byName: (stop.userId && names.get(stop.userId)) || null } : null,
     placementLoads,
     capacity,
     skuUnitsLimit: draft ? (await businessLimits()).skuUnits : null,
