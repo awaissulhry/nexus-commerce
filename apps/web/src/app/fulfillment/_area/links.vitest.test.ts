@@ -163,7 +163,7 @@ describe('crossPageLinks: the Outbound files', () => {
   })
 
   it('the guard catches a hand-written cross-page link (positive control)', () => {
-    expect(OTHER_PAGE.test('<Link href="/fulfillment/stock/reservations">')).toBe(true)
+    expect(OTHER_PAGE.test('<Link href="/fulfillment/stock/reserved">')).toBe(true)
     expect(OTHER_PAGE.test('const ordersHref = `/orders/${id}`')).toBe(true)
     expect(OTHER_PAGE.test("outboundHref('carriers')")).toBe(false)
     expect(API_CALL.test("const r = await send('DELETE', `/orders/${id}/ship-to`)")).toBe(true)
