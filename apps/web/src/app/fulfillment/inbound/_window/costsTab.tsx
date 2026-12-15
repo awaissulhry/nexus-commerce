@@ -18,10 +18,10 @@ import { centsWords } from '../../_lib/money'
 import { Product } from './linesTab'
 import {
   EXTRAS, costingWords, costsBody, costsDirty, costsDraftOf, currencyOptions, landedFormat, landedSteps, lineEuroWords,
-  rateWords, splitOf, type CostsDraft, type ExtraKey, type SplitMode,
+  rateWords, splitOf, versusPo, type CostsDraft, type ExtraKey, type SplitMode,
 } from './costsModel'
 import type { WindowSend } from './windowWrite'
-import type { WindowShipment } from './windowModel'
+import type { WindowLine, WindowShipment } from './windowModel'
 import s from './window.module.css'
 
 type CostShipment = WindowShipment & Partial<Record<ExtraKey, number | null>>
@@ -146,7 +146,7 @@ export function CostsTab({ shipment, state, held }: CostsTabProps) {
                     aria-invalid={errorOf(`line:${l.id}`) ? true : undefined} title={errorOf(`line:${l.id}`)} disabled={readOnly}
                     value={d.lines[l.id] ?? ''} onChange={(e) => set({ ...d, lines: { ...d.lines, [l.id]: e.target.value } })} />
                 </span>
-                {!narrow && <span role="cell" className={`${s.right} ${s.muted}`} title="Coming later: the PO line price is not sent to this page yet">—</span>}
+                {!narrow && <VersusPo text={d.lines[l.id] ?? ''} line={l} currency={d.currency} poCurrency={shipment.purchaseOrder?.currencyCode} />}
               </div>
             ))}
           </div>
@@ -189,4 +189,9 @@ function symbolOf(currency: string): string {
   } catch {
     return currency
   }
+}
+
+function VersusPo({ text, line, currency, poCurrency }: { text: string; line: WindowLine; currency: string; poCurrency?: string | null }) {
+  const v = versusPo(text, currency, line, poCurrency)
+  return <span role="cell" className={`${s.right}${v.tone === 'over' ? ` ${s.over}` : v.tone === 'under' ? '' : ` ${s.muted}`}`} title={v.title}>{v.words}</span>
 }

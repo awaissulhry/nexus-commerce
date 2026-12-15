@@ -11,6 +11,7 @@
  *   ▬▬▬▬▬▬▬▬ 0 of 60                              (the Received meter)
  *   Tracking   GLS 6280 1923 44 ↗                 (only when there is one)
  *   Flags      ⚠ 1 · 6 in QC · 📄 3 / No flags
+ *   ▸ 3 lines                                     (folds the product lines open, each a card under this one)
  *   [ Receive ] / [ Open ] / [ Decide QC ]        (Trash: Restore · Delete permanently…)
  *
  * The bar holds the search, Filters and Select (as Outbound's Shipments); under it the count, the live note and the
@@ -18,20 +19,23 @@
  */
 import { useMemo, type ReactNode } from 'react'
 import { AlertTriangle, FileText, ShieldCheck } from 'lucide-react'
-import { GridCardList } from '@/design-system/grid/card-list'
+import { GridCardList, type GridCardListTree } from '@/design-system/grid/card-list'
 import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import type { ArrivalsSort } from '../_lib/inboundParams'
-import { ItemsCell, ReceivedCell, TrashActions, type ArrivalVerbs } from './arrivalsColumns'
+import { ItemsCell, LineQc, LineReceived, ReceivedCell, TrashActions, lineVariant, type ArrivalVerbs } from './arrivalsColumns'
 import { UrgentTag } from '../_lib/UrgentTag'
 import { ARRIVALS_CARD_SORTS, arrivalsSortOf, cardSortOf, trashedWords } from './arrivalsExtras'
-import { closedShort, etaView, flagsView, rowAction, shipmentSub, shipmentTitle, statusWords, trackingView, typeTag, type ArrivalRow } from './arrivalsModel'
+import {
+  closedShort, etaView, flagsView, isLineRow, lineView, rowAction, shipmentSub, shipmentTitle, statusWords, trackingView, typeTag,
+  type ArrivalLineRow, type ArrivalRow, type ArrivalSheetRow,
+} from './arrivalsModel'
 import s from './arrivals.module.css'
 
-const CARD_COLUMNS: ColDef<ArrivalRow>[] = [
+const CARD_COLUMNS: ColDef<ArrivalSheetRow>[] = [
   // The title line is the ETA; its text (the box's name, "Select PO-2026-0418") is the shipment's.
-  { colId: 'eta', headerName: 'ETA', valueGetter: (p) => (p.data ? shipmentTitle(p.data) : '') },
+  { colId: 'eta', headerName: 'ETA', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).title : shipmentTitle(p.data)) : '') },
   { colId: 'status', headerName: 'Status' },
   { colId: 'shipment', headerName: 'Shipment' },
   { colId: 'items', headerName: 'Items' },
@@ -43,6 +47,13 @@ const CARD_COLUMNS: ColDef<ArrivalRow>[] = [
 
 const CARD_WORDS = { selectAll: 'Select all shown', selected: (n: number) => `${n} ticked` }
 const SORT_CHOICES = ARRIVALS_CARD_SORTS.map(({ sort, label }) => ({ sort, label }))
+
+/** A card's field: the shipment's, or (on a line's card) the line's; nothing when the line has none. */
+const by = (doc: (r: ArrivalRow) => ReactNode, line?: (r: ArrivalLineRow) => ReactNode) =>
+  (r: ArrivalSheetRow): ReactNode => (isLineRow(r) ? line?.(r) ?? null : doc(r))
+/** A line's card has its product's photo; a shipment's card has none of its own (its first product stands in it). */
+const photoOf = (r: ArrivalSheetRow) => (isLineRow(r) ? { src: lineView(r).photo } : null)
+const lineHeld = (r: ArrivalSheetRow) => (isLineRow(r) ? 'Tick the shipment: its lines go with it' : null)
 
 /** A grid cell drawn on a card (the cell reads `data` only). */
 const asCell = (row: ArrivalRow) => ({ data: row }) as ICellRendererParams<ArrivalRow>
@@ -101,7 +112,9 @@ function CardAction({ row, verbs }: { row: ArrivalRow; verbs: ArrivalVerbs }) {
 
 export interface ArrivalsCardsProps {
   /** The cards shown; null while the first answer is read. */
-  rows: readonly ArrivalRow[] | null
+  rows: readonly ArrivalSheetRow[] | null
+  /** The open shipments' lines, each a card under its shipment. */
+  tree: GridCardListTree<ArrivalSheetRow>
   verbs: ArrivalVerbs
   count: ReactNode
   /** Beside the count: the live note. */
@@ -119,20 +132,20 @@ export interface ArrivalsCardsProps {
   onSort: (sort: ArrivalsSort) => void
 }
 
-export function ArrivalsCards({ rows, verbs, count, meta, search, tools, state, selected, onSelect, actions, more, sort, onSort }: ArrivalsCardsProps) {
+export function ArrivalsCards({ rows, tree, verbs, count, meta, search, tools, state, selected, onSelect, actions, more, sort, onSort }: ArrivalsCardsProps) {
   const fields = useMemo(() => ({
-    eta: { role: 'title' as const, draw: (r: ArrivalRow) => <EtaLine row={r} trash={verbs.trash} /> },
+    eta: { role: 'title' as const, draw: by((r) => <EtaLine row={r} trash={verbs.trash} />, (r) => lineView(r).title) },
     status: {
       role: 'aside' as const,
-      draw: (r: ArrivalRow) => {
+      draw: by((r) => {
         const w = statusWords(r.status)
         const short = closedShort(r)
         return <span className={s.nameLine}><Pill tone={w.tone} dot size="sm">{w.label}</Pill>{short > 0 && <Tag tone="warning">Short −{short}</Tag>}</span>
-      },
+      }, (r) => <LineQc row={r} />),
     },
     shipment: {
       role: 'subtitle' as const,
-      draw: (r: ArrivalRow) => {
+      draw: by((r) => {
         const tag = typeTag(r.type)
         return (
           <span className={s.cardShipment}>
@@ -144,13 +157,13 @@ export function ArrivalsCards({ rows, verbs, count, meta, search, tools, state, 
             <span className="nds-cell-sub">{shipmentSub(r)}</span>
           </span>
         )
-      },
+      }, (r) => <span className="nds-cell-sub"><span className={s.sku}>{r.line.sku}</span>{lineVariant(r)}</span>),
     },
-    items: { role: 'subtitle' as const, draw: (r: ArrivalRow) => <ItemsCell {...asCell(r)} /> },
-    received: { role: 'subtitle' as const, draw: (r: ArrivalRow) => <ReceivedCell {...asCell(r)} /> },
+    items: { role: 'subtitle' as const, draw: by((r) => <ItemsCell {...asCell(r)} />) },
+    received: { role: 'subtitle' as const, draw: by((r) => <ReceivedCell {...asCell(r)} />, (r) => <LineReceived row={r} />) },
     tracking: {
       role: 'field' as const,
-      draw: (r: ArrivalRow) => {
+      draw: by((r) => {
         const t = trackingView(r)
         if (!t.number && !t.carrier) return null
         return (
@@ -161,18 +174,21 @@ export function ArrivalsCards({ rows, verbs, count, meta, search, tools, state, 
               : <span className={s.sku}>{t.number}</span>)}
           </span>
         )
-      },
+      }),
     },
-    flags: { role: 'field' as const, draw: (r: ArrivalRow) => <CardFlags row={r} qcHref={verbs.qcHref} /> },
-    action: { role: 'footer' as const, draw: (r: ArrivalRow) => <CardAction row={r} verbs={verbs} /> },
+    flags: { role: 'field' as const, draw: by((r) => <CardFlags row={r} qcHref={verbs.qcHref} />) },
+    action: { role: 'footer' as const, draw: by((r) => <CardAction row={r} verbs={verbs} />) },
   }), [verbs])
   return (
-    <GridCardList<ArrivalRow>
+    <GridCardList<ArrivalSheetRow>
       touch
       className={s.cards}
       label="Arrivals"
       rows={rows}
       rowId={(r) => r.id}
+      photo={photoOf}
+      tree={tree}
+      isRowSelectable={lineHeld}
       columns={CARD_COLUMNS}
       fields={fields}
       count={count}

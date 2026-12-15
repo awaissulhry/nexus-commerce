@@ -31,7 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Check, ClipboardCheck, Lock, RefreshCw, ScanLine, Search, Trash2, X } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, Card, EmptyState, Modal, Tabs, Thumbnail, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, EmptyState, Modal, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { PhotoCapture, type CapturedPhoto } from '@/design-system/components/PhotoCapture'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid,
@@ -56,12 +56,12 @@ import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { postPhoto } from '../_receive/receiveApi'
 import { newTapKey } from '../_receive/receiveModel'
 import { InboundFrame } from '../_shell/InboundShell'
+import { DecidedCards, QcCards } from './QcCards'
 import { QcDecideDialog } from './QcDecideDialog'
 import { QcRowWindow } from './RowWindow'
 import { DECIDED_COLUMN_SPECS, DECIDED_DEFAULT_COLUMNS, QC_COLUMN_SPECS, QC_DEFAULT_COLUMNS, decidedColumns, qcColumns, type QcVerbs } from './qcColumns'
 import {
-  DECIDED_CSV_COLUMNS, PHOTO_OFF, QC_CSV_COLUMNS, QC_ROW_WINDOW, QC_TABS_WORDS, ageParts, atStakeOf, bucketOf, decidedUrl, emptyWords, euro, heldDays,
-  decidedComplete, lineAnswerWords, newLinesWords, parseQcParams, photoAnswer, photoTitle, queueComplete, qcRowOf, rowWindowQuery, serializeQcParams, splitWords, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
+  DECIDED_CSV_COLUMNS, PHOTO_OFF, QC_CSV_COLUMNS, QC_ROW_WINDOW, QC_TABS_WORDS, ageParts, bucketOf, decidedUrl, emptyWords, euro,   decidedComplete, lineAnswerWords, newLinesWords, parseQcParams, photoAnswer, photoTitle, queueComplete, qcRowOf, rowWindowQuery, serializeQcParams, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
   type DecidedAnswer, type DecidedItem, type QcBucket, type QcDetail, type QcParams, type QcRow, type QueueAnswer,
 } from './qcModel'
 import s from './qc.module.css'
@@ -248,12 +248,12 @@ function Qc() {
   const apiRef = useRef<GridApi<QcRow> | null>(null)
   const decidedApi = useRef<GridApi<DecidedItem> | null>(null)
   const verbs = useMemo<QcVerbs>(() => ({
-    bucket, now, windowHref, rowHref, poHref: (poId) => `/fulfillment/purchase-orders/${encodeURIComponent(poId)}`,
+    bucket, now, windowHref, rowHref, open: (row) => goRow(row), poHref: (poId) => `/fulfillment/purchase-orders/${encodeURIComponent(poId)}`,
     pass: (row) => (bucket === 'HELD' ? void passNow(row) : setDecide({ kind: 'pass', bucket, ids: [row.id] })),
     scrap: (row) => setDecide({ kind: 'scrap', bucket, ids: [row.id] }),
     photos: (row) => setPhotos({ row, index: 0 }),
     line: p.line, held, details,
-  }), [bucket, now, windowHref, rowHref, passNow, p.line, held, details])
+  }), [bucket, now, windowHref, rowHref, goRow, passNow, p.line, held, details])
   const verbsRef = useRef<QcVerbs>(verbs)
   verbsRef.current = verbs
   const columnDefs = useMemo(() => qcColumns(verbsRef), [])
@@ -330,6 +330,13 @@ function Qc() {
     if (ev.target instanceof Element && ev.target.closest('a, button, input')) return
     if (ev.key === 'Enter') { ev.preventDefault(); keyVerbs.current.goRow(row) }
     else if (ev.key === 'v' && row.photos.length) { ev.preventDefault(); keyVerbs.current.photos(row) }
+  }, [])
+
+  // A click on the row opens its window, as Enter and every other Inbound table do; a control in it acts alone.
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<QcRow>['onRowClicked']>>((e) => {
+    const target = e.event?.target as HTMLElement | null
+    if (target?.closest('a, button, input, [role="checkbox"]')) return
+    if (e.data) keyVerbs.current.goRow(e.data)
   }, [])
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -525,37 +532,6 @@ function Qc() {
   const reloadNote = useCallback(() => { setNote(null); refreshAll() }, [refreshAll])
   const lineOpen = new URLSearchParams(query).get('shipment') ? p.line : null
 
-  // ── A phone (I29OnHoldPhone): cards ──
-  const cards = (
-    <div className={s.cards}>
-      {pageRows.map((r) => {
-        const d = heldDays(r, now)
-        return (
-          <Card key={r.id} className={s.card}>
-            <span className={s.cardHead} data-tone={d != null && d > 7 ? 'bad' : 'warn'}>{d == null ? 'Held since: not known' : `${d} d held`}</span>
-            <div className={s.cardMain}>
-              <Thumbnail src={r.image} alt={r.title} hoverPreview={false} />
-              <span className="nds-cell-identity-meta">
-                <span className="nds-cell-title-row">{r.title}</span>
-                <span className="nds-cell-sub"><span className="nds-cell-sku">{r.sku}</span>{r.variant ? ` · ${r.variant}` : ''}</span>
-                <Link href={rowHref(r)} scroll={false} data-qc-line={r.id}>{r.shipmentTitle}</Link>{r.supplier ? ` · ${r.supplier}` : ''}
-              </span>
-            </div>
-            <p className={s.para}>{r.good} good · {splitWords(r, bucket).split(' of ')[0]}</p>
-            <p className={s.para}>At stake <b>{euro(atStakeOf(r, bucket))}</b></p>
-            <p className={s.para}>
-              {r.photos.length > 0 ? <Button size="sm" variant="link" onClick={() => setPhotos({ row: r, index: 0 })}>{plural(r.photos.length, 'photo')}</Button> : 'No photos'}
-              {r.note ? ` · ${r.note}` : ''}
-            </p>
-            {bucket === 'HELD'
-              ? <Button touch variant="primary" onClick={() => void passNow(r)} heldReason={held}>Pass {r.held}</Button>
-              : <Button touch variant="danger-outline" onClick={() => setDecide({ kind: 'scrap', bucket, ids: [r.id] })} heldReason={held}>Scrap {r.failed}…</Button>}
-          </Card>
-        )
-      })}
-    </div>
-  )
-
   const headerActions = (
     <>
       {!narrow && <LiveNote updatedAt={queue.updatedAt} live={queue.live} failed={queue.refreshFailed} reading={queue.loading} onRefresh={refreshAll} />}
@@ -566,6 +542,7 @@ function Qc() {
   const isDecided = p.tab === 'decided'
   const readFailed = isDecided ? decidedFailed : waitingFailed
   const readWords = (isDecided ? decided.error : queue.error) ?? 'Nexus did not answer.'
+  const phoneFailed = <ReadError thing="Quality check" error={readWords} shown={false} onRetry={refreshAll} reading={queue.loading || decided.loading} />
 
   return (
     <InboundFrame kind="sheet" title="Quality check" subtitle={SUBTITLE} actions={headerActions}>
@@ -589,10 +566,29 @@ function Qc() {
         </div>
         {noAccess ? (
           <div className={s.stateBox}>{noAccessState}</div>
-        ) : narrow && !isDecided ? (
+        ) : narrow ? (
           <>
-            {readFailed ? <ReadError thing="Quality check" error={readWords} shown={false} onRetry={refreshAll} reading={queue.loading} />
-              : queue.data && rows.length === 0 ? emptyState : cards}
+            {isDecided ? (
+              <DecidedCards
+                rows={readFailed ? [] : decided.data ? decided.data.items : null}
+                verbs={verbs}
+                count={decided.data ? plural(decided.data.total, 'decision') : undefined}
+                tools={<div className={s.phoneTools}>{decidedToolbar}</div>}
+                state={readFailed ? phoneFailed : decided.data && decided.data.items.length === 0 ? emptyState : null}
+              />
+            ) : (
+              <QcCards
+                key={p.tab}
+                rows={readFailed ? [] : queue.data ? pageRows : null}
+                verbs={verbs}
+                count={queue.data ? `${plural(rows.length, 'line')} · ${plural(totals.units, 'unit')}` : undefined}
+                tools={shipChip}
+                state={readFailed ? phoneFailed : queue.data && rows.length === 0 ? emptyState : null}
+                selected={selectedIds}
+                onSelect={setSelectedIds}
+                actions={waitingToolbar}
+              />
+            )}
             {total !== null && total > p.pageSize && footer}
           </>
         ) : (
@@ -663,6 +659,7 @@ function Qc() {
                     onGridReady={onReady}
                     onSelectionChanged={onSelectionChanged}
                     onCellKeyDown={onCellKeyDown}
+                    onRowClicked={onRowClicked}
                   />
                 )}
               </GridDensityProvider>

@@ -51,6 +51,8 @@ export interface WindowLine extends ArrivalLine {
   unitCostCents?: number | null
   lotNumber?: string | null
   expiryDate?: string | null
+  /** The PO line this line came from; null without a PO. Its price is in the PO's own currency. */
+  poLine?: { id: string; quantityOrdered: number; unitCostCents: number | null } | null
   receipts?: WindowReceipt[]
 }
 
@@ -74,6 +76,7 @@ export interface WindowShipment extends Omit<ArrivalRow, 'items' | 'purchaseOrde
   purchaseOrder?: {
     id?: string
     poNumber: string
+    currencyCode?: string | null
     supplierId?: string | null
     submittedAt?: string | null
     supplierConfirmedDeliveryDate?: string | null

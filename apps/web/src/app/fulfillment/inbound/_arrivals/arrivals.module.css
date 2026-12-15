@@ -162,6 +162,13 @@
   gap: var(--nds-space-4);
   white-space: nowrap;
 }
+/* A line's held and failed units, one over the other. */
+.lineQc {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
 /* A flag (board I01: "⚠ 1", "📄 1"): one 18 px line, so the date fits under it inside the row. */
 .flagTag {
   display: inline-flex;

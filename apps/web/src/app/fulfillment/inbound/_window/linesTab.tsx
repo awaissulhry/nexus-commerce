@@ -166,15 +166,15 @@ function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHe
   )
 }
 
-/** A line's product: thumbnail, title, (X08: the supply pill), SKU · variant. */
+/** A line's product: thumbnail, title, SKU · variant, (X08: the supply pill). */
 export function Product({ line, supply }: { line: WindowLine; supply?: ReactNode }) {
   return (
     <span className="nds-cell-identity">
       <Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} />
       <span className="nds-cell-identity-meta">
         <span className="nds-cell-title-row">{lineTitle(line)}</span>
-        {supply}
         <span className="nds-cell-sub"><span className="nds-cell-sku" title={line.sku}>{line.sku}</span>{line.product?.variant && <span>{line.product.variant}</span>}</span>
+        {supply}
       </span>
     </span>
   )

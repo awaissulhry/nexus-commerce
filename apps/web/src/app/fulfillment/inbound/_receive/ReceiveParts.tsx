@@ -184,7 +184,15 @@ export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onU
         cells: [
           clockWords(r.at),
           <span key="what" className={s.logWhat}>
-            <span className={s.tileSku}>{r.sku}</span>
+            {r.carton ? <span className={s.tileSku}>{r.sku}</span> : (
+              <span className="nds-cell-identity">
+                <Thumbnail src={r.photo ?? null} alt="" hoverPreview={false} />
+                <span className="nds-cell-identity-meta">
+                  <span className="nds-cell-title-row">{r.title}</span>
+                  <span className="nds-cell-sub"><span className="nds-cell-sku">{r.sku}</span></span>
+                </span>
+              </span>
+            )}
             <span className={s.logTags}>
               <LineTagList tags={r.results} />
               {r.refused ? <span>{r.refused}</span> : r.detail ? <span>{r.detail}</span> : r.stock ? <span>Stock +{r.stock}{r.movementId ? ` · ${r.movementId}` : ''}</span> : null}

@@ -13,17 +13,23 @@
  *   ETA                late: DueCell-like bar (fills over 7 d) + "5 d late"; today; "In 2 d"; arrived / done words
  *   Carrier · tracking carrier name over the tracking link (9 templates; the shipment's own link wins, tagged Own link)
  *   Flags · updated    ⚠ open problems · units in QC (link to Quality check) · files; "No flags"; when it last changed
- *   Action             Receive · Open · Decide QC
+ *   (actions)          Receive · Open · Decide QC, the shared actions column, fixed at the right
+ *
+ * One table structure (look/TABLE-RULES.md): the chevron of a shipment opens its product lines, each a row in the same
+ * columns: slot · photo · name · SKU, its expected units, its own Received meter, its held and failed units. A line has no
+ * tick box (every bulk action takes shipments) and no action.
  */
-import { memo, type MouseEvent, type ReactElement, type RefObject } from 'react'
+import { memo, type ComponentType, type MouseEvent, type ReactElement, type RefObject } from 'react'
 import { AlertTriangle, ArchiveRestore, ExternalLink, FileText, ShieldCheck } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { IdentityCell, actionsColumn, type ColDef, type ICellRendererParams, type RowVerbs } from '@/design-system/grid'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import {
-  closedShort, etaView, flagsView, itemsView, receivedSegments, receivedView, rowAction, shipmentSub, shipmentTitle, statusSub,
-  statusWords, trackingView, typeTag, type ArrivalRow,
+  closedShort, etaView, flagsView, isLineRow, itemsView, lineView, receivedSegments, receivedView, rowAction, shipmentOf, shipmentSub,
+  shipmentTitle, statusSub, statusWords, trackingView, typeTag, type ArrivalLineRow, type ArrivalRow, type ArrivalSheetRow, type ReceivedView,
 } from './arrivalsModel'
 import { purgeBlock, trashedWords } from './arrivalsExtras'
 import { UrgentTag } from '../_lib/UrgentTag'
@@ -36,6 +42,8 @@ export interface ArrivalVerbs {
   open: (id: string) => void
   /** Where "n in QC" and Decide QC go (the Quality check page). */
   qcHref: string
+  /** An address with this business in it, for the shared actions column (its link does not add it). */
+  scoped: (href: string) => string
   /** The list shows the trash: Restore and Delete permanently instead of the row's action (I06). */
   trash: boolean
   /** Trash: put this one back (bulk-restore). */
@@ -51,14 +59,16 @@ type Cell = ICellRendererParams<ArrivalRow> & { verbs: RefObject<ArrivalVerbs> }
 /** A link or button in a cell acts alone: the click never reaches the row (which would open the shipment again). */
 const ownClick = (e: MouseEvent) => e.stopPropagation()
 
-function ShipmentCell({ data, verbs }: Cell) {
+function ShipmentCell({ data, verbs, tree }: Cell & { tree: ChildRowsControl<ArrivalSheetRow> }) {
   const v = verbs.current
   if (!data || !v) return null
   const tag = typeTag(data.type)
   const sub = shipmentSub(data)
   return (
-    <IdentityCell
-      noImage
+    <RowIdentity<ArrivalSheetRow>
+      tree={tree}
+      row={data}
+      noPhoto
       title={(
         <span className={s.nameLine}>
           <Link href={v.shipmentHref(data.id)} className="nds-cell-title-link" title="Open the shipment" scroll={false} onClick={ownClick}>{shipmentTitle(data)}</Link>
@@ -109,15 +119,13 @@ export const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<A
   )
 })
 
-export const ReceivedCell = memo(function ReceivedCell({ data }: ICellRendererParams<ArrivalRow>) {
-  if (!data) return null
-  const r = receivedView(data)
+function ReceivedMeter({ view: r, label }: { view: ReceivedView; label: string }) {
   return (
     <div className={s.meterCell} title={r.words}>
       <StageBar
         variant="meter"
         size="sm"
-        label={`Received on ${shipmentTitle(data)}`}
+        label={label}
         segments={receivedSegments(r)}
         max={Math.max(r.expected, r.received, 1)}
         words={<><b>{r.lead}</b> {r.rest}</>}
@@ -125,7 +133,51 @@ export const ReceivedCell = memo(function ReceivedCell({ data }: ICellRendererPa
       />
     </div>
   )
+}
+
+export const ReceivedCell = memo(function ReceivedCell({ data }: ICellRendererParams<ArrivalRow>) {
+  return data ? <ReceivedMeter view={receivedView(data)} label={`Received on ${shipmentTitle(data)}`} /> : null
 })
+
+// ── A shipment's line: the same columns ──
+
+export const LineReceived = memo(function LineReceived({ row }: { row: ArrivalLineRow }) {
+  const v = lineView(row)
+  return <ReceivedMeter view={v.received} label={`Received of ${v.sku} on ${shipmentTitle(row.shipment)}`} />
+})
+
+const LineExpected = memo(function LineExpected({ row }: { row: ArrivalLineRow }) {
+  return <span>{lineView(row).expected}</span>
+})
+
+/** "2 on hold" over "1 failed"; nothing when the line has neither. */
+export const LineQc = memo(function LineQc({ row }: { row: ArrivalLineRow }) {
+  const v = lineView(row)
+  if (v.held === 0 && v.failed === 0) return null
+  return (
+    <span className={s.lineQc}>
+      {v.held > 0 && <Tag tone="warning">{v.held} on hold</Tag>}
+      {v.failed > 0 && <Tag tone="danger">{v.failed} failed</Tag>}
+    </span>
+  )
+})
+
+/** What stands under a line's name: " · Black · M" after its SKU. */
+export const lineVariant = (row: ArrivalLineRow) => {
+  const { variant } = lineView(row)
+  return variant ? <span className={s.cut}> · {variant}</span> : null
+}
+
+/** A column's cell: the shipment's, or (on a line) the line's; a column a line has nothing for stays empty. */
+function cell(Doc: ComponentType<ICellRendererParams<ArrivalRow>>, Line: ComponentType<{ row: ArrivalLineRow }> | null, name: string) {
+  const Cell = (p: ICellRendererParams<ArrivalSheetRow>) => {
+    if (!p.data) return null
+    if (isLineRow(p.data)) return Line ? <Line row={p.data} /> : null
+    return <Doc {...(p as ICellRendererParams<ArrivalRow>)} />
+  }
+  Cell.displayName = name
+  return Cell
+}
 
 export const EtaCell = memo(function EtaCell({ data }: ICellRendererParams<ArrivalRow>) {
   if (!data) return null
@@ -242,16 +294,19 @@ export function TrashActions({ row, verbs, touch = false }: { row: ArrivalRow; v
   )
 }
 
-function ActionCell({ data, verbs }: Cell) {
-  const v = verbs.current
-  if (!data || !v) return null
-  if (v.trash) return <TrashActions row={data} verbs={v} />
-  const a = rowAction(data, v.trash)
-  if (!a) return null
-  if (a.kind === 'decide-qc') {
-    return <Button size="sm" asChild><Link href={v.qcHref} onClick={ownClick}>{a.label}</Link></Button>
+/** The row's buttons, for the shared actions column; a line has none. */
+function rowVerbs(row: ArrivalSheetRow, v: ArrivalVerbs | null): RowVerbs<ArrivalSheetRow> {
+  if (!v || isLineRow(row)) return []
+  if (v.trash) {
+    return [
+      { id: 'restore', label: 'Restore', onClick: () => v.restore(row), disabled: () => v.held },
+      { id: 'purge', label: 'Delete…', tone: 'danger', ariaLabel: () => `Delete ${shipmentTitle(row)} permanently`, onClick: () => v.purge(row), disabled: () => v.held ?? purgeBlock(row) },
+    ]
   }
-  return <Button size="sm" onClick={(e) => { e.stopPropagation(); v.open(data.id) }}>{a.label}</Button>
+  const a = rowAction(row, v.trash)
+  if (!a) return []
+  if (a.kind === 'decide-qc') return [{ id: 'qc', label: a.label, href: () => v.scoped(v.qcHref) }]
+  return [{ id: a.kind, label: a.label, onClick: () => v.open(row.id) }]
 }
 
 /** A cell bound to the LIVE verbs ref (see the file comment). */
@@ -270,7 +325,6 @@ export const ARRIVALS_COLUMN_SPECS = [
   { key: 'eta', label: 'ETA' },
   { key: 'tracking', label: 'Carrier · tracking' },
   { key: 'flags', label: 'Flags · updated' },
-  { key: 'action', label: 'Action' },
 ] as const
 export const ARRIVALS_DEFAULT_COLUMNS: readonly string[] = ARRIVALS_COLUMN_SPECS.map((c) => c.key)
 
@@ -278,22 +332,27 @@ export const ARRIVALS_DEFAULT_COLUMNS: readonly string[] = ARRIVALS_COLUMN_SPECS
  * The columns. `done`: the ETA column is "When" (I04). `closedRows`: Status is wide enough for a pill and its "Closed
  * short −n" tag (I04, I05). No header ⋮ menu, as every Outbound grid (lead L5).
  */
-export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, done: boolean, closedRows = done, trash = false): ColDef<ArrivalRow>[] {
-  // Widths at 1440 (board I01): the grid has ~1372 px, the tick 43. Shipment and Items share what is left (1 : 1).
-  // Widths at 1440 (board I01, ~1326 px of grid with the 43 px tick): Shipment 260 and Items 250 flex, the rest fixed —
-  // Status 124 (200 with closed rows), Received 130, ETA 190, Carrier 130, Flags 110, Action 96 ("Decide QC") — so the
-  // row fits with no sideways scroll.
-  const cols: ColDef<ArrivalRow>[] = [
-    { colId: 'shipment', headerName: 'Shipment', valueGetter: (p) => (p.data ? shipmentTitle(p.data) : ''), cellRenderer: live(ShipmentCell, verbs, 'ArrivalShipmentCell'), minWidth: 220, width: 260, flex: 1.04, lockPosition: 'left' },
-    { colId: 'status', headerName: 'Status', valueGetter: (p) => (p.data ? statusWords(p.data.status).label : ''), cellRenderer: StatusCell, minWidth: closedRows ? 200 : 124, width: closedRows ? 200 : 124 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? itemsView(p.data).title : ''), cellRenderer: ItemsCell, minWidth: 210, width: 250, flex: 1 },
-    { colId: 'received', headerName: 'Received', valueGetter: (p) => (p.data ? receivedView(p.data).received : 0), cellRenderer: ReceivedCell, minWidth: 130, width: 130 },
+export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, tree: ChildRowsControl<ArrivalSheetRow>, done: boolean, closedRows = done, trash = false): ColDef<ArrivalSheetRow>[] {
+  const Shipment = live((p) => <ShipmentCell {...p} tree={tree} />, verbs, 'ArrivalShipmentCell')
+  const Line = ({ row }: { row: ArrivalLineRow }) => {
+    const v = lineView(row)
+    return <RowIdentity<ArrivalSheetRow> tree={tree} row={row} image={v.photo} title={v.title} sku={v.sku} sub={lineVariant(row)} />
+  }
+  // Widths at 1440 (board I01, ~1326 px of grid with the 43 px tick): Shipment and Items flex, the rest is fixed; the
+  // actions column fits its own buttons. Shipment holds the chevron's slot (29 px) too.
+  const cols: ColDef<ArrivalSheetRow>[] = [
+    { colId: 'shipment', headerName: 'Shipment', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).title : shipmentTitle(p.data)) : ''), cellRenderer: cell(Shipment, Line, 'ArrivalShipmentOrLine'), minWidth: 240, width: 280, flex: 1.2, lockPosition: 'left' },
+    { colId: 'status', headerName: 'Status', valueGetter: (p) => (p.data && !isLineRow(p.data) ? statusWords(p.data.status).label : ''), cellRenderer: cell(StatusCell, null, 'ArrivalStatus'), minWidth: closedRows ? 200 : 124, width: closedRows ? 200 : 124 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).expected : itemsView(p.data).title) : ''), cellRenderer: cell(ItemsCell, LineExpected, 'ArrivalItems'), minWidth: 200, width: 240, flex: 1 },
+    { colId: 'received', headerName: 'Received', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? p.data.line.quantityReceived : receivedView(p.data).received) : 0), cellRenderer: cell(ReceivedCell, LineReceived, 'ArrivalReceived'), minWidth: 130, width: 130 },
     trash
-      ? { colId: 'eta', headerName: 'When', valueGetter: (p) => p.data?.deletedAt ?? '', cellRenderer: TrashedCell, minWidth: 140, width: 140 }
-      : { colId: 'eta', headerName: done ? 'When' : 'ETA', valueGetter: (p) => p.data?.expectedAt ?? '', cellRenderer: EtaCell, minWidth: 190, width: 190 },
-    { colId: 'tracking', headerName: 'Carrier · tracking', valueGetter: (p) => p.data?.trackingNumber ?? '', cellRenderer: TrackingCell, minWidth: 130, width: 130 },
-    { colId: 'flags', headerName: 'Flags · updated', valueGetter: (p) => p.data?.updatedAt ?? '', cellRenderer: live(FlagsCell, verbs, 'ArrivalFlagsCell'), minWidth: 110, width: 110 },
-    { colId: 'action', headerName: 'Action', cellRenderer: live(ActionCell, verbs, 'ArrivalActionCell'), minWidth: trash ? 200 : 96, width: trash ? 200 : 96, resizable: false },
+      ? { colId: 'eta', headerName: 'When', valueGetter: (p) => (p.data ? shipmentOf(p.data).deletedAt ?? '' : ''), cellRenderer: cell(TrashedCell, null, 'ArrivalTrashed'), minWidth: 140, width: 140 }
+      : { colId: 'eta', headerName: done ? 'When' : 'ETA', valueGetter: (p) => (p.data ? shipmentOf(p.data).expectedAt ?? '' : ''), cellRenderer: cell(EtaCell, null, 'ArrivalEta'), minWidth: 170, width: 180 },
+    { colId: 'tracking', headerName: 'Carrier · tracking', valueGetter: (p) => (p.data && !isLineRow(p.data) ? p.data.trackingNumber ?? '' : ''), cellRenderer: cell(TrackingCell, null, 'ArrivalTracking'), minWidth: 130, width: 130 },
+    { colId: 'flags', headerName: 'Flags · updated', valueGetter: (p) => (p.data && !isLineRow(p.data) ? p.data.updatedAt : ''), cellRenderer: cell(live(FlagsCell, verbs, 'ArrivalFlagsCell'), LineQc, 'ArrivalFlags'), minWidth: 110, width: 110 },
   ]
-  return cols.map((c) => ({ ...c, sortable: false, suppressHeaderMenuButton: true }))
+  return [
+    ...cols.map((c) => ({ ...c, sortable: false, suppressHeaderMenuButton: true })),
+    actionsColumn<ArrivalSheetRow>({ primary: (row) => rowVerbs(row, verbs.current) }),
+  ]
 }

@@ -19,7 +19,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { carrierOptions, ownLinkHint } from '../_create/createModel'
 import {
-  CANCEL_REASONS, CANCEL_REASON_HELD, PO_QTY_HELD, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
+  CANCEL_REASONS, CANCEL_REASON_HELD, poQty, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
   type EditDraft, type EditPlan,
 } from './editModel'
 import { Product } from './linesTab'
@@ -158,7 +158,7 @@ export function EditDetailsDialog({ shipment, name, conflict, reading, onReload,
                 <div key={l.id} role="row" className={`${s.tr} ${s.editRow}`}>
                   <span role="cell"><Product line={l} /></span>
                   <span role="cell" className={s.right}>{l.quantityReceived}</span>
-                  <span role="cell" className={`${s.right} ${s.muted}`} title={PO_QTY_HELD}>—</span>
+                  <span role="cell" className={l.poLine ? s.right : `${s.right} ${s.muted}`} title={poQty(l).title}>{poQty(l).words}</span>
                   <span role="cell" className={s.editQty}>
                     <Input size="sm" inputMode="numeric" fieldClassName={s.cellInput} className={s.right} aria-label={`Expected quantity of ${l.sku}`} value={draft.qty[l.id] ?? ''}
                       aria-invalid={err ? true : undefined} onChange={(e) => setLine('qty', l.id, e.target.value)} />
