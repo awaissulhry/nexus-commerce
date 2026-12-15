@@ -51,7 +51,7 @@ const ActionsCell = memo(function ActionsCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
   return (
-    <span className={s.row} onClick={(e) => e.stopPropagation()}>
+    <span className={s.nowrap} onClick={(e) => e.stopPropagation()}>
       <Button size="sm" variant="quiet" onClick={() => ctx.onDetails(data)}>Details</Button>
       {canRevert(data) && <Button size="sm" variant="quiet" heldReason={ctx.held} onClick={() => ctx.onRevert(data)}>Revert…</Button>}
       {data.failed > 0 && <Button size="sm" variant="quiet" onClick={() => ctx.onFailed(data)}><Download size={13} aria-hidden /> Failed rows</Button>}
@@ -60,15 +60,15 @@ const ActionsCell = memo(function ActionsCell({ data, context }: Cell) {
 })
 
 const COLUMNS: ColDef<ImportJob>[] = [
-  { colId: 'job', headerName: 'Job', cellRenderer: JobCell, width: 96 },
-  { colId: 'when', headerName: 'When', valueGetter: (p) => whenWords(p.data?.appliedAt ?? p.data?.createdAt), width: 150 },
-  { colId: 'by', headerName: 'By', valueGetter: (p) => p.data?.createdBy ?? '—', width: 170 },
-  { colId: 'file', headerName: 'File', valueGetter: (p) => p.data?.filename ?? '(no file)', minWidth: 160, flex: 1 },
-  { colId: 'mode', headerName: 'Mode', valueGetter: (p) => (p.data ? jobModeWords(p.data) : ''), width: 150 },
+  { colId: 'job', headerName: 'Job', cellRenderer: JobCell, width: 90 },
+  { colId: 'when', headerName: 'When', valueGetter: (p) => whenWords(p.data?.appliedAt ?? p.data?.createdAt), width: 140 },
+  { colId: 'by', headerName: 'By', valueGetter: (p) => p.data?.createdBy ?? '—', width: 110 },
+  { colId: 'file', headerName: 'File', valueGetter: (p) => p.data?.filename ?? '(no file)', minWidth: 130, flex: 1 },
+  { colId: 'mode', headerName: 'Mode', valueGetter: (p) => (p.data ? jobModeWords(p.data) : ''), width: 160 },
   { colId: 'location', headerName: 'Location', valueGetter: (p) => p.data?.locationCode ?? '', width: 110 },
-  { colId: 'applied', headerName: 'Applied / failed', valueGetter: (p) => (p.data ? `${p.data.succeeded} / ${p.data.failed}` : ''), width: 140, ...numericColumn },
-  { colId: 'state', headerName: 'State', cellRenderer: StateCell, width: 190, autoHeight: true },
-  { colId: 'actions', headerName: '', cellRenderer: ActionsCell, minWidth: 260, flex: 1, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'applied', headerName: 'Applied / failed', valueGetter: (p) => (p.data ? `${p.data.succeeded} / ${p.data.failed}` : ''), width: 120, ...numericColumn },
+  { colId: 'state', headerName: 'State', cellRenderer: StateCell, width: 160, autoHeight: true },
+  { colId: 'actions', headerName: '', cellRenderer: ActionsCell, width: 300, suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 const DEFAULT_COLDEF: ColDef<ImportJob> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }
 const ROW_ID: NonNullable<NexusGridProps<ImportJob>['getRowId']> = (p) => p.data.id

@@ -108,7 +108,7 @@ export function AliasesTab({ aliases, readFailed, error, reading, onRetry, onCha
     <div className={s.cardBody}>
       <div className={s.addRow} role="group" aria-label="Add an alias">
         <Input touch={phone} size="sm" aria-label="New alias" placeholder="new alias" value={raw} onChange={(e) => setRaw(e.target.value)} />
-        <Button size="sm" touch={phone} heldReason={held} onClick={() => setPicking(true)}>
+        <Button size="sm" touch={phone} className={s.pickBtn} heldReason={held} onClick={() => setPicking(true)}>
           <Search size={13} aria-hidden /> {product ? <><span className={s.mono}>{product.sku}</span> <span className={s.sub}>{product.name}</span></> : 'Product SKU…'}
         </Button>
         <Button size="sm" touch={phone} heldReason={held ?? (saving ? 'Saving…' : !raw.trim() ? 'Type the alias first' : !product ? 'Pick the product first' : null)} onClick={() => void add()}><Plus size={14} aria-hidden /> Add</Button>

@@ -663,7 +663,12 @@ export function filterAliases(rows: readonly AliasRow[], q: string): AliasRow[] 
 }
 
 /** Own locations an import may write: active, never Amazon FBA. */
-export const importLocations = (all: readonly StockLocation[]) => all.filter((l) => l.type !== 'AMAZON_FBA' && l.isActive !== false)
+/** Own locations an import may write: never Amazon FBA; own warehouses first (the default), channel mirrors after. */
+export const importLocations = (all: readonly StockLocation[]) => all
+  .filter((l) => l.type !== 'AMAZON_FBA' && l.isActive !== false)
+  .map((l, i) => ({ l, i }))
+  .sort((a, b) => Number(b.l.type === 'WAREHOUSE') - Number(a.l.type === 'WAREHOUSE') || a.i - b.i)
+  .map(({ l }) => l)
 
 /** A page of a list. */
 export const pageOf = <T>(rows: readonly T[], page: number, size: number): T[] => rows.slice((page - 1) * size, page * size)

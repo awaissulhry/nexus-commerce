@@ -202,4 +202,11 @@ describe('done and history', () => {
     ])
     expect(locs.map((l) => l.code)).toEqual(['IT-MAIN'])
   })
+  it('puts own warehouses first, so the default is never a channel mirror', () => {
+    const locs = importLocations([
+      { id: '1', code: 'SHOP-RICCIONE', name: 'Shop', type: 'SHOPIFY_LOCATION', isActive: true },
+      { id: '2', code: 'IT-MAIN', name: 'Main', type: 'WAREHOUSE', isActive: true },
+    ])
+    expect(locs.map((l) => l.code)).toEqual(['IT-MAIN', 'SHOP-RICCIONE'])
+  })
 })

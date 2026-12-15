@@ -16,7 +16,7 @@
  * an Amazon FBA quantity: FBA locations are never offered.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, FileSpreadsheet, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { Download, FileSpreadsheet, MoreHorizontal } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, Menu, Tabs, tabPanelProps, useNarrow, useToast } from '@/design-system/components'
 import { downloadCsv } from '@/design-system/grid'
@@ -46,7 +46,7 @@ import { useImportWizard } from './useImportWizard'
 import s from './import.module.css'
 
 const PATH = stockHref('importExport')
-const SUBTITLE = 'Set or adjust stock from a file, with a preview of every row before anything is written'
+const SUBTITLE = 'Set or change stock from a file: map, match, preview every row, apply as one job.'
 const READ_TYPES: InvalidationType[] = ['stock.adjusted', 'inventory.stock_changed']
 const READ_WORDS = 'The server did not answer.'
 
@@ -153,7 +153,7 @@ export function ImportScreen() {
 
   if (!canView) {
     return (
-      <StockFrame kind="page" title="Import / export" subtitle={phone ? undefined : SUBTITLE}>
+      <StockFrame kind="page" title="Import / Export" subtitle={phone ? undefined : SUBTITLE}>
         <div className={s.emptyCentre}>
           <EmptyState title="You cannot see stock imports" description={needsPermission('See stock', 'see stock imports')} />
         </div>
@@ -206,7 +206,7 @@ export function ImportScreen() {
     const liveNote = <LiveNote updatedAt={history.updatedAt} live={history.live} failed={history.refreshFailed} reading={reading} onRefresh={refreshAll} phone />
     body = (
       <div className={s.cardBody}>
-        <StepBar step={w.step} phone={phone} onStep={w.setStep} />
+        <StepBar step={w.step} phone={phone} />
         {locationsRead.error && !locationsRead.data && (
           <Banner tone="danger" title="The locations were not read" action={<Button size="sm" touch={phone} onClick={() => locationsRead.refetch()}>Try again</Button>}>
             {locationsRead.error}
@@ -226,11 +226,11 @@ export function ImportScreen() {
   }
 
   return (
-    <StockFrame kind="page" title="Import / export" subtitle={phone ? undefined : SUBTITLE} actions={actions}>
-      <div className={s.page}>
+    <StockFrame kind="page" title="Import / Export" subtitle={phone ? undefined : SUBTITLE} actions={actions}>
+      <div className={`${s.page} ${phone ? s.phone : ''}`}>
         <div className={s.tabsRow}>
           <Tabs ariaLabel="Import / export" tabs={tabs} active={tab} onChange={(id) => setTab(id as ImportTab)} size="lg" overflow="scroll" touch={phone} idBase="stock-import" />
-          {!phone && <span className={s.session}><RefreshCw size={12} aria-hidden /> The session survives a refresh</span>}
+          {!phone && <span className={s.session}>The session survives a refresh</span>}
         </div>
         {history.refreshFailed && tab === 'history' && (
           <RefreshFailedBanner thing="the import history" error={READ_WORDS} at={history.updatedAt} onRetry={history.refresh} reading={history.loading} />

@@ -104,7 +104,10 @@ export function revert(jobId: string): Promise<Answer<{ warehouse?: { succeeded?
 
 export async function readJob(jobId: string): Promise<Answer<ImportJob>> {
   const a = await call<{ job: ImportJob }>(`${BASE}/history/${encodeURIComponent(jobId)}`)
-  return a.ok ? { ok: true, value: a.value.job } : a
+  if (!a.ok) return a
+  // results is a JSON column: anything but a list of rows reads as "no per-row results kept".
+  const results = (a.value.job as { results?: unknown }).results
+  return { ok: true, value: { ...a.value.job, results: Array.isArray(results) ? results as ImportJob['results'] : null } }
 }
 
 export function addAliases(entries: Array<{ productId: string; raw: string; source: string }>): Promise<Answer<{ created: number }>> {

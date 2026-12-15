@@ -69,7 +69,7 @@ export function QtyField({ row, onQty, held, wide }: { row: PreviewRow; onQty: (
       size={wide ? 'md' : 'sm'}
       touch={wide}
       inputMode="numeric"
-      className={`${wide ? s.phoneQty : s.qtyInput} ${row._qtyEmpty ? s.qtyEmpty : ''}`}
+      fieldClassName={`${wide ? s.phoneQty : s.qtyInput} ${row._qtyEmpty ? s.qtyEmpty : ''}`}
       aria-label={`Qty ${row.resolvedSku ?? row.raw}`}
       aria-invalid={row._qtyEmpty || undefined}
       data-import-qty={row._idx}

@@ -37,7 +37,7 @@ const STEP_WORDS: Record<WizardStep, [string, string]> = {
   APPLY: ['Apply', 'one job, cancel, revert once'],
 }
 
-export function StepBar({ step, phone, onStep }: { step: WizardStep; phone: boolean; onStep: (s: WizardStep) => void }) {
+export function StepBar({ step, phone }: { step: WizardStep; phone: boolean }) {
   const at = STEPS.indexOf(step)
   return (
     <ol className={s.stepper} aria-label="Import steps">
@@ -54,9 +54,7 @@ export function StepBar({ step, phone, onStep }: { step: WizardStep; phone: bool
         )
         return (
           <li key={id} className={cls} aria-current={i === at ? 'step' : undefined}>
-            {done
-              ? <Button size="sm" variant="ghost" touch={phone} className={s.row} aria-label={`Back to ${label}`} onClick={() => onStep(id)}>{body}</Button>
-              : body}
+            {body}
           </li>
         )
       })}
@@ -180,19 +178,23 @@ export function MapCard({ w, locations, held, phone }: { w: ImportWizard; locati
             <span className={s.sub}>{loc ? `all rows → ${loc.code}` : 'one location per import'}</span>
           </MapRow>
         </div>
+        <div className={s.fit}>
         <SegmentedControl
           ariaLabel="Mode"
           value={w.mode}
           onChange={(v) => w.setMode(v as 'SET' | 'ADJUST')}
           options={[{ value: 'SET', label: 'SET · set the count' }, { value: 'ADJUST', label: 'ADJUST · add or remove' }]}
         />
+        </div>
         <div className={s.cardBody}>
+          <div className={s.fit}>
           <SegmentedControl
             ariaLabel="Target"
             value={w.target}
             onChange={(v) => w.setTarget(v as 'WAREHOUSE' | 'CHANNEL' | 'BOTH')}
             options={[{ value: 'WAREHOUSE', label: 'Warehouse' }, { value: 'CHANNEL', label: 'Channel' }, { value: 'BOTH', label: 'Both' }]}
           />
+          </div>
           <span className={s.sub}>{TARGET_HELP[w.target]}</span>
           {w.target !== 'WAREHOUSE' && (
             <Checkbox
