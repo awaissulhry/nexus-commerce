@@ -181,7 +181,10 @@ export function sendRail(plan: FbaPlanView, opts: {
     const readAt = plan.options?.readAt ?? null
     const optionsNote = i === 3 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? `options in since ${time(readAt, timeZone)}` : null
     const transportNote = i === 4 ? opts.transport?.note ?? null : null
-    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy, packingNote, optionsNote, transportNote].filter(Boolean).join(' · ') || null
+    // F56: "MXP5 shipped" while another shipment still waits here.
+    const gone = i === 6 && plan.status === 'READY_TO_SHIP' ? plan.shipments.filter((s) => s.shippedAt && !isAmazonCancelled(s)).map((s) => s.destinationFc || s.shipmentConfirmationId) : []
+    const shipNote = gone.length ? `${gone.join(', ')} shipped` : null
+    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy, packingNote, optionsNote, transportNote, shipNote].filter(Boolean).join(' · ') || null
     if (ended) step.late = `ended ${time(ended, timeZone)}`
     return step
   })
@@ -243,9 +246,10 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
   if (JOB.has(plan.status)) return { words: 'Waiting for Amazon', tone: 'neutral' }
   if (plan.status === 'FAILED') return { words: 'Failed', tone: 'danger' }
   if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Options ended', tone: 'warning' } : { words: 'Your pick', tone: 'warning' }
-  if (plan.status === 'SHIPPED') {
-    const live = plan.shipments.filter((s) => !isAmazonCancelled(s))
-    const sent = live.filter((s) => s.shippedAt).length
+  // F56: some shipments left while others wait (the plan is still READY_TO_SHIP): "In transit · 1 of 2".
+  const live = plan.shipments.filter((s) => !isAmazonCancelled(s))
+  const sent = live.filter((s) => s.shippedAt).length
+  if (plan.status === 'SHIPPED' || (plan.status === 'READY_TO_SHIP' && sent > 0)) {
     return { words: live.length > 1 ? `In transit · ${sent} of ${live.length}` : 'In transit', tone: 'info' }
   }
   const words = statusPill(plan)
