@@ -194,7 +194,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       onChanged()
     },
   })
-  const packing = !!plan && stationShown(plan.status, station.view, atPack, reweigh)
+  const packing = !!plan && stationShown(plan.status, station.view, atPack, reweigh, plan.steps)
 
   const target = sendTabOf(tab)
   useEffect(() => {
@@ -620,7 +620,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const body: ReactNode = !plan ? null : (
     <div className={s.scroll} ref={scrollRef}>
       <SendRail plan={plan} now={now} draftStep={draftStep} cartons={atCartons || atPack ? cartonsNote(cartons.plan) : null}
-        packing={packing && !isDraft} packingNote={packing ? packingSince(station.view) : null} transport={railTransport} labels={railLabels} receiving={atAmazon ? { note: receivingAge(plan, now) } : null} />
+        packing={packing && !isDraft} packingNote={packing ? packingSince(station.view, now) : null} transport={railTransport} labels={railLabels} receiving={atAmazon ? { note: receivingAge(plan, now) } : null} />
       <div className={s.sendTabs} data-send-tabs>
         <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
       </div>
@@ -871,7 +871,7 @@ function SendRail({ plan, now, draftStep, cartons, packing, packingNote, transpo
 }) {
   // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
   const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport, labels, receiving, stopped: stoppedNote(plan) })} label="Where it is" />
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport, labels, receiving, stopped: stoppedNote(plan, now) })} label="Where it is" />
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
@@ -919,7 +919,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   const ended = optionsEnded(plan, now)
   const stoppedRun = stoppedBooking(plan)
   // F53: Auto within limits picked the placement (never a fee, every limit held): what and why, while Amazon confirms.
-  const picked = autoPicked(plan)
+  const picked = autoPicked(plan, { now })
   // FB-21: the run's decision on this send: what stopped it (a person picks), or every limit it held.
   const limits = autoDecision(plan)
   const stopped = ended ? null : autoStopped(plan)

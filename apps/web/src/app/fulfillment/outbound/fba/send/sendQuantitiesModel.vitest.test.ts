@@ -123,6 +123,9 @@ describe('caps', () => {
   it('lists the own stock floor, this month’s capacity and the limit a SKU', () => {
     const lines = capLines(fact(), skuNeed(fact(), S, 96), S, 'IT-MAIN', 96, { capacity: CAPACITY, fresh: true, skuUnitsLimit: 120 })
     expect(lines[0]).toEqual({ id: 'floor', title: 'Own stock floor', capping: false, text: 'IT-MAIN has 260, keeps 43 (14 d of own sales) → 217 free · not capping' })
+    // Other drafts send 24 of the 15 there: said, never "has 0".
+    const held = fact({ fromAvailable: 15, inOpenDraftsFromHere: 24, keepBack: 37 })
+    expect(capLines(held, skuNeed(held, S, 0), S, 'IT-MAIN', 0, { capacity: CAPACITY, fresh: true, skuUnitsLimit: 120 })[0].text).toBe('IT-MAIN has 15, 24 in other drafts, keeps 37 (14 d of own sales) → 0 free · capping')
     expect(lines.slice(1).map((l) => [l.title, l.text, l.capping])).toEqual([
       ['Capacity', 'Apparel 0.6 m³ of the 3.6 m³ left this month · Standard-size 0.8 m³ of the 1.3 m³ left this month · not capping', false],
       ['Max a SKU', '96 of 120 · not capping', false],

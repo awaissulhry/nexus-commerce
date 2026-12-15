@@ -166,11 +166,14 @@ describe('answers and the frame', () => {
     expect(wrongScan({ code: 'REFUSED', error: 'x' })).toBeNull()
   })
   it('the rail note: since the first box, never a login', () => {
-    expect(packingSince(view())).toBe('since 09:51')
-    expect(packingSince(view({ boxes: [box(1, { packedByName: 'Marco' })] }))).toBe('since 09:51 · Marco')
-    expect(packingSince(view({ boxes: [box(1, { packedByName: null })] }))).toBe('since 09:51')
-    expect(packingSince(view({ boxes: [] }))).toBeNull()
+    expect(packingSince(view(), DAY)).toBe('since 09:51')
+    expect(packingSince(view({ boxes: [box(1, { packedByName: 'Marco' })] }), DAY)).toBe('since 09:51 · Marco')
+    expect(packingSince(view({ boxes: [box(1, { packedByName: null })] }), DAY)).toBe('since 09:51')
+    expect(packingSince(view({ boxes: [] }), DAY)).toBeNull()
+    expect(packingSince(view(), DAY + 86_400_000)).toMatch(/^since \d+ \w{3} 09:51$/)
   })
+  const DAY = Date.parse(view().boxes[0].createdAt) + 60_000
+  const sent = (result: 'SUCCESS' | 'FAILED') => [{ step: 'BOXES' as const, result }]
   it('the station is Now for a draft on step 3, or a plan at BOXES with boxes not sent', () => {
     expect(stationShown('DRAFT', null, true)).toBe(true)
     expect(stationShown('DRAFT', view(), false)).toBe(false)
@@ -180,5 +183,11 @@ describe('answers and the frame', () => {
     // FW-30: the person opened it before the pick.
     for (const status of ['PLACING', 'QUOTING', 'WAITING_FOR_CHOICE']) expect(stationShown(status, null, false, true)).toBe(true)
     expect(stationShown('READY_TO_SHIP', view(), false, true)).toBe(false)
+  })
+  it('boxes not read yet: Pack & weigh, until the runner sent them (a BOXES step)', () => {
+    expect(stationShown('BOXES', null, false)).toBe(true)
+    expect(stationShown('BOXES', null, false, false, sent('SUCCESS'))).toBe(false)
+    expect(stationShown('BOXES', null, false, false, sent('FAILED'))).toBe(true)
+    expect(stationShown('PLACING', null, false)).toBe(false)
   })
 })
