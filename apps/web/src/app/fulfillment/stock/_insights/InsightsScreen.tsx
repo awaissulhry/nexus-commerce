@@ -10,12 +10,13 @@
  *               stockouts per week (stacked by warehouse); where the margin went (by warehouse: the read has no brand);
  *               the sheet (search a SKU, Status · Warehouse · Found by in the address, Columns · Export CSV, one footer)
  *   Slow movers 4 tiles (Marked for write-off: Coming later — the marks are notes nobody reads back yet); own units by
- *               days since the last movement; the sheet with "Suggest a markdown…" and ⋯ (Write off…, Mark for
- *               write-off); then the Write-offs section
+ *               days since the last movement; the sheet with "Suggest a markdown…" and ⋯ (Write off… held "Coming
+ *               later" — the live write-off is on Replenishment › Insights › Slow movers, lead ruling 2026-12-15 —, Mark
+ *               for write-off); then the Write-offs section
  *   Write-offs  window chips; units by fiscal reason from the movements; Value written off: Coming later (needs the cost
  *               per write-off kept on the movement, backend M)
  *   Phone       View + Window selects, two tiles, cards, Run the sweep now; write-offs are made at a desk
- * Writes: the sweep, markdown and mark (notes), and the write-off (one stock level, own warehouse, never Amazon FBA).
+ * Writes: the sweep, markdown and mark (notes). No stock write: the write-off is held here.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, Lock, Play, Search } from 'lucide-react'
@@ -51,7 +52,7 @@ import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { usePublishProductList } from '../_window/productList'
 import { INSIGHTS_READS, readWriteOffMoves, runSweep } from './insightsApi'
 import { INSIGHTS_DEFAULT_COLDEF, SLOW_COLUMNS, STOCKOUT_COLUMNS, specsOf, type InsightsGridContext } from './insightsColumns'
-import { MarkDialog, MarkdownDialog, WriteOffDialog } from './InsightsDialogs'
+import { MarkDialog, MarkdownDialog } from './InsightsDialogs'
 import {
   FOUND_BY, GROUP_WORDS, IDLE_DAYS, INSIGHTS_VIEWS, READ_LIMIT, SLOW_GROUPS, VIEW_WORDS, WINDOWS, ageBuckets, cleared, dayWords,
   filterSlow, filterStockouts, filtersOn, foundWords, knownHint, lastMoveWords, marginByWarehouse, n, parseInsightsParams, plural,
@@ -73,7 +74,7 @@ const WAREHOUSE_TONES = ['cat-1', 'cat-3', 'cat-2', 'cat-4', 'cat-5', 'cat-6']
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 const whole = (cents: number | null) => (cents == null ? NO_MONEY : centsWords(cents, 'EUR', { decimals: 'whole' }))
 
-type Pending = { kind: 'writeoff' | 'markdown' | 'mark'; row: SlowRow } | null
+type Pending = { kind: 'markdown' | 'mark'; row: SlowRow } | null
 
 const eur = (cents: number | null) => (cents == null ? '' : (cents / 100).toFixed(2))
 const OUT_CSV: CsvColumn<StockoutRow>[] = [
@@ -99,7 +100,7 @@ export function InsightsScreen() {
   const { status: authStatus, has, user } = useAuth()
   const canView = authStatus !== 'authed' || has('inventory.view')
   const canAdjust = authStatus !== 'authed' || has('inventory.adjust')
-  const writeHeld = authStatus === 'loading' ? 'Checking your access…' : canAdjust ? null : needsPermission('Stock: adjust', 'write off or mark stock')
+  const writeHeld = authStatus === 'loading' ? 'Checking your access…' : canAdjust ? null : needsPermission('Stock: adjust', 'suggest a markdown or mark stock')
 
   // ── The address is the state ──
   const query = search?.toString() ?? ''
@@ -192,7 +193,6 @@ export function InsightsScreen() {
   ctxRef.current = {
     productHref, writeHeld, marked,
     onMarkdown: (row) => setPending({ kind: 'markdown', row }),
-    onWriteOff: (row) => setPending({ kind: 'writeoff', row }),
     onMark: (row) => setPending({ kind: 'mark', row }),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
@@ -447,11 +447,9 @@ export function InsightsScreen() {
   )
 
   const dialogs = pending && (
-    pending.kind === 'writeoff'
-      ? <WriteOffDialog row={pending.row} onClose={() => setPending(null)} onDone={(d) => { setPending(null); toast(`${plural(d.units, 'unit')} of ${d.sku} written off at ${d.code}`, 'success'); refreshAll() }} />
-      : pending.kind === 'markdown'
-        ? <MarkdownDialog row={pending.row} userId={user?.id ?? null} onClose={() => setPending(null)} onDone={(w) => { setPending(null); toast(w, 'success') }} />
-        : <MarkDialog row={pending.row} userId={user?.id ?? null} onClose={() => setPending(null)} onDone={(w) => { const id = pending.row.id; setPending(null); setMarked((m) => new Set([...m, id])); toast(w, 'success') }} />
+    pending.kind === 'markdown'
+      ? <MarkdownDialog row={pending.row} userId={user?.id ?? null} onClose={() => setPending(null)} onDone={(w) => { setPending(null); toast(w, 'success') }} />
+      : <MarkDialog row={pending.row} userId={user?.id ?? null} onClose={() => setPending(null)} onDone={(w) => { const id = pending.row.id; setPending(null); setMarked((m) => new Set([...m, id])); toast(w, 'success') }} />
   )
 
   const headerActions = phone
@@ -599,7 +597,7 @@ export function InsightsScreen() {
             {ageCard}
             <GridCard toolbar={toolbar} footer={footer(true)}>{gridBody}</GridCard>
             {writeOffs}
-            <p className={s.footNote}><Check size={13} aria-hidden /> Suggest a markdown sends a note to pricing; it changes no price. Mark for write-off sends a note; only Write off books stock.</p>
+            <p className={s.footNote}><Check size={13} aria-hidden /> Suggest a markdown sends a note to pricing; it changes no price. Mark for write-off sends a note; it books no stock. Write off is Coming later here: until then, write off on <Link href={replHref('insights')} className={s.textLink}>Replenishment › Insights › Slow movers</Link>.</p>
           </>
         )}
         {state.view === 'write-offs' && writeOffs}

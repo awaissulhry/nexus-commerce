@@ -46,7 +46,7 @@ import * as abcService from '../services/abc-classification.service.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { loadPagePoolSources, loadPoolSources, pooledStockRisk, summarizePoolSources } from '../services/stock-pool/pool-sources.js'
 import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
-import { isStockStatus, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
+import { isStockStatus, STOCK_IDS_TOO_MANY, stockIdsParam, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
 import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
 import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../services/stock/variant-words.js'
@@ -182,9 +182,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // Each row is a Product with aggregated StockLevel totals. Parent rows
   // (isParent=true) aggregate stock from all leaf descendants (up to 3
   // levels deep). Leaf rows carry their individual stockLevels[].
+  //   ?ids=a,b (≤ 200, SK-4b)     → only those leaf products, and the parents that hold one of them (unknown ids
+  //                                 match nothing; absent = no filter). The supply filter hands its ids here.
   fastify.get('/stock/products', async (request, reply) => {
     try {
       const q = request.query as any
+      const ids = stockIdsParam(q.ids)
+      if (ids === 'TOO_MANY') return reply.code(400).send({ error: STOCK_IDS_TOO_MANY, code: 'BAD_QUERY' })
       const rawParentId = q.parentId
       const parentId = rawParentId && rawParentId !== 'null' ? rawParentId : null
       const page = Math.max(1, parseInt(q.page ?? '1', 10) || 1)
@@ -209,6 +213,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (isStockStatus(q.status)) {
         where.AND = [...(where.AND ?? []), withParentsOf(await stockStatusWhere(prisma, q.status))]
       }
+      if (ids) where.AND = [...(where.AND ?? []), withParentsOf({ id: { in: ids } })]
 
       // Location filters: include parent rows always; filter leaf rows by location.
       if (q.locationCode) {
@@ -733,9 +738,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // ignored here (matrix shows all locations as columns).
   // ISR v2 SK-2a — `locationId` (the Location chip): only products with a stock level at that location; each product
   // still carries all its levels (the matrix columns). Omitted = every product, as before.
+  // ISR v2 SK-4b — `ids=a,b` (≤ 200): only those products (the supply filter's ids); unknown ids match nothing.
   fastify.get('/stock/by-product', async (request, reply) => {
     try {
       const q = request.query as any
+      const ids = stockIdsParam(q.ids)
+      if (ids === 'TOO_MANY') return reply.code(400).send({ error: STOCK_IDS_TOO_MANY, code: 'BAD_QUERY' })
       const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
       const pageSize = Math.min(200, Math.max(1, Math.floor(safeNum(q.pageSize, 50) ?? 50)))
       const skip = (page - 1) * pageSize
@@ -746,6 +754,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Status per product, pool-aware, LOW against the product's own threshold (stock-status.ts).
       if (isStockStatus(q.status)) where.AND = [await stockStatusWhere(prisma, q.status)]
+      if (ids) where.id = { in: ids }
 
       if (q.search?.trim()) {
         const s = q.search.trim()

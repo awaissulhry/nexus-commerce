@@ -8,8 +8,9 @@
  *   supplyDimensionOptions / filterFromValues    the Status chip: the five ladder words + Where own / FBA / both
  *   rowSupplyView                                what a row's cell shows: loading, a status (a family: its worst size,
  *                                                "worst M" / "2 of 5 sizes out"), or the neutral word (Shared, Not judged)
- *   filterSupplyRows                             the rows of this page that match the filter (the Stock list read has
- *                                                no supply filter yet: said under the grid, never hidden)
+ *   supplyMatchUrl / stockIdsParam / matchNote   the filter over every product (SK-4b): supply names the matching ids
+ *                                                (`idsOnly=1`), the Stock list read keeps those rows (`ids=`, ≤ 200)
+ *   supplyCsvWords                               a row's supply status in words (the Export CSV column)
  *
  * Read only: nothing here writes, and never an Amazon FBA quantity.
  */
@@ -56,6 +57,36 @@ export function idChunks(ids: Iterable<string>, max = SUPPLY_IDS_MAX): string[][
 /** One read of the statuses of these products (≤ 200). */
 export function supplyIdsUrl(ids: readonly string[]): string {
   return `${SUPPLY_PATH}?ids=${ids.map(encodeURIComponent).join(',')}&pageSize=${Math.min(SUPPLY_IDS_MAX, Math.max(1, ids.length))}`
+}
+
+/** GET /api/fulfillment/supply?idsOnly=1 (FB-3b): the ids that match, sorted worst first; no row bodies. */
+export interface SupplyIdsAnswer {
+  ids: string[]
+  total: number
+  /** More than the API's 5,000 matched. */
+  capped: boolean
+}
+
+/** The ids that match the filter, over every judged SKU (null: the filter is off, nothing to ask). */
+export function supplyMatchUrl(f: SupplyFilter): string | null {
+  if (!supplyFiltersOn(f)) return null
+  const q = new URLSearchParams({ idsOnly: '1' })
+  if (f.levels.length) q.set('level', SUPPLY_LEVELS.filter((l) => f.levels.includes(l)).join(','))
+  if (f.where) q.set('where', f.where)
+  return `${SUPPLY_PATH}?${q.toString()}`
+}
+
+/** The cap of the Stock list reads' `ids=` (GET /api/stock/products and /by-product, SK-4b). */
+export const STOCK_IDS_MAX = 200
+
+/** The `ids=` the Stock list read is given: the first STOCK_IDS_MAX matching ids (worst first). */
+export const stockIdsParam = (answer: SupplyIdsAnswer): string => answer.ids.slice(0, STOCK_IDS_MAX).join(',')
+
+/** Under the sheet when the match is cut: the Stock read takes the first 200 (worst first). */
+export function matchNote(answer: SupplyIdsAnswer): string | null {
+  const total = Math.max(answer.total, answer.ids.length)
+  if (total <= STOCK_IDS_MAX) return null
+  return `Supply status shows the first ${STOCK_IDS_MAX} of ${total.toLocaleString('en-GB')} matching SKUs, worst first: narrow the filter to see the rest.`
 }
 
 /** The ladder bar's counts (every judged SKU; the Where filter applies, the level never does). */
@@ -233,35 +264,15 @@ export function neededIds(rows: readonly SupplyRow[], families: SupplyReadState[
   return [...ids].sort()
 }
 
-// ── The filter on the page ──────────────────────────────────────────────────────────────────────────────────────────
+// ── Export ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const matches = (s: SupplyStatus, f: SupplyFilter) =>
-  (!f.levels.length || f.levels.includes(s.level)) && (!f.where || s.where.which === f.where)
-
-/** A family matches when one of its sizes is at a picked level (its counts); Where is judged on its worst size. */
-function familyMatches(family: SupplyFamily | null | undefined, read: SupplyReadState, f: SupplyFilter): boolean {
-  if (!family?.worst) return false
-  if (f.levels.length && !f.levels.some((l) => (family.counts[l] ?? 0) > 0)) return false
-  if (!f.where) return true
-  const worst = read.statuses.get(family.worst.productId)
-  return worst?.where.which === f.where
+/** A row's supply status in words for a CSV cell: "Out · worst M", "Low", "Not judged"; '' while it is read. */
+export function supplyCsvWords(view: StockSupplyView): string {
+  if (view.kind === 'loading') return ''
+  if (view.kind === 'neutral') return view.word
+  const level = SUPPLY_LABELS.levels[view.status.level]
+  return view.cover ? `${level} · ${view.cover}` : level
 }
-
-/**
- * The rows that match: a size or a product by its own status; a family when one of its sizes is at a picked level. A
- * row with no status matches no filter. No filter: every row, as given.
- */
-export function filterSupplyRows<R extends SupplyRow>(rows: R[], f: SupplyFilter, read: SupplyReadState): R[] {
-  if (!supplyFiltersOn(f)) return rows
-  return rows.filter((r) => {
-    if (r.kind === 'parent') return familyMatches(read.families[r.productId], read, f)
-    const s = read.statuses.get(r.productId)
-    return s ? matches(s, f) : false
-  })
-}
-
-/** Under the grid while the filter is on: the Stock list read cannot filter by supply status yet. */
-export const PAGE_ONLY_NOTE = 'Supply status filters the rows of this page for now: the page count is every product.'
 
 // ── The ladder bar and the desk chip ────────────────────────────────────────────────────────────────────────────────
 

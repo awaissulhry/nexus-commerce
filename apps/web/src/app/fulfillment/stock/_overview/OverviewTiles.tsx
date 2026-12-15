@@ -2,20 +2,18 @@
 
 /**
  * ISR v2 ST-2 — above the sheet (board S01): the own-warehouse tiles and, apart with a lock, Amazon FBA · Shopify mirror ·
- * shared pool (never added together); the "Stock status" bar (a part = the Status filter; severe said in words, S14) and
- * the "Needs a look" chips. On a phone (S01P) the own tiles sit in one sideways row, the kept-apart group folds into one
+ * shared pool (never added together); lane F's "Supply status" ladder (X05: a part = the Status filter) and the "Needs a
+ * look" chips with the "Supply desk" chip. On a phone (S01P) the own tiles sit in one sideways row, the kept-apart group folds into one
  * line with links, and the chips scroll sideways. The own tiles and the status chips are each ONE row that scrolls
  * sideways inside itself (ST-3 fix: the first card starts within 600 px at 390 px).
  */
 import { Fragment, type ReactNode } from 'react'
 import { AlertOctagon, ArrowLeftRight, ClipboardCheck, History, Lock, TrendingDown, XCircle, type LucideIcon } from 'lucide-react'
 import { MetricStrip, Menu, type MenuItemDef, type Metric } from '@/design-system/components'
-import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import type { StockStatus } from '../_lib/stockParams'
 import { stockLink } from './overviewLinks'
-import { statusBar, tilesOf, type LookChip, type StockKpis, type Tile } from './overviewModel'
+import { tilesOf, type LookChip, type StockKpis, type Tile } from './overviewModel'
 import s from './overview.module.css'
 
 const TILE_LINKS: Record<string, () => string | null> = {
@@ -42,58 +40,33 @@ function metric(t: Tile): Metric {
 export interface OverviewTilesProps {
   kpis: StockKpis | null
   warehouses: readonly string[]
-  /** The Status filter (one pick). */
-  status: StockStatus | null
-  onStatus: (status: StockStatus | null) => void
   chips: readonly LookChip[]
   readFailed: boolean
   phone: boolean
-  /** FBA v3 X05 (lane F): the supply ladder in place of the stock status bar, and the "Supply desk" chip. */
-  supply?: { ladder: ReactNode; desk: ReactNode; deskItem: MenuItemDef | null }
+  /** FBA v3 X05 (lane F): the supply ladder (the Status filter) and the "Supply desk" chip. */
+  supply: { ladder: ReactNode; desk: ReactNode; deskItem: MenuItemDef | null }
 }
 
-export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readFailed, phone, supply }: OverviewTilesProps) {
+export function OverviewTiles({ kpis, warehouses, chips, readFailed, phone, supply }: OverviewTilesProps) {
   const tiles = tilesOf(readFailed ? null : kpis, warehouses)
-  const bar = kpis && !readFailed ? statusBar(kpis) : null
-  const barSummary = bar ? (
-    <>
-      <b>{bar.total.toLocaleString('en-GB')}</b> SKUs on own shelves · <span className={s.severe}>{bar.out.toLocaleString('en-GB')} out ({bar.outPct} %)</span>
-      {bar.severe && <span className={s.severe}> · severe: a quarter or more is out</span>}
-    </>
-  ) : readFailed ? 'Not read' : 'Reading…'
-  const stage = supply ? supply.ladder : (
-    <StageBar
-      label="Stock status"
-      title="Stock status"
-      summary={barSummary}
-      summaryTitle={bar?.summary}
-      noun="SKUs"
-      status={bar ? 'ready' : readFailed ? 'failed' : 'loading'}
-      segments={(bar?.parts ?? []).map((p) => ({ id: p.id, label: p.label, value: p.value, tone: p.tone, heldReason: `No ${p.label.toLowerCase()} SKUs` }))}
-      selected={status}
-      onSelect={(id) => onStatus((id as StockStatus | null) ?? null)}
-      // S01P: on a phone the chips sit in ONE row that scrolls sideways (never cut, never wrapped), with their shares.
-      phone="scroll"
-      size={phone ? 'sm' : undefined}
-    />
-  )
+  const stage = supply.ladder
   const shown = phone ? [] : chips.slice(0, 4)
   const rest = phone ? [] : chips.slice(4)
-  const look = !phone && (chips.length > 0 || supply?.desk) && (
+  const look = !phone && (chips.length > 0 || supply.desk) && (
     <div className={s.look} aria-label="Needs a look">
       <span className={s.lookTitle}>Needs a look</span>
       {shown.map((c, i) => {
         const Icon = LOOK_ICON[c.id]
         return (
           <Fragment key={c.id}>
-            {i === 3 && supply?.desk}
+            {i === 3 && supply.desk}
             <Button size="sm" variant={c.tone === 'danger' ? 'danger-outline' : 'secondary'} asChild>
               <Link href={c.href}>{Icon && <Icon size={13} aria-hidden />} {c.label} <b>{c.count}</b></Link>
             </Button>
           </Fragment>
         )
       })}
-      {shown.length < 4 && supply?.desk}
+      {shown.length < 4 && supply.desk}
       {rest.length > 0 && (
         <Menu
           label={`+${rest.length} more`}
@@ -108,7 +81,7 @@ export function OverviewTiles({ kpis, warehouses, status, onStatus, chips, readF
   if (phone) {
     const apart = tiles.apart
     const looks = chips.reduce((sum, c) => sum + c.count, 0)
-    const lookItems = [...chips.map((c) => ({ id: c.id, label: `${c.label} · ${c.count}`, href: c.href })), ...(supply?.deskItem ? [supply.deskItem] : [])]
+    const lookItems = [...chips.map((c) => ({ id: c.id, label: `${c.label} · ${c.count}`, href: c.href })), ...(supply.deskItem ? [supply.deskItem] : [])]
     return (
       <>
         <div className={s.phoneTiles} role="group" aria-label="Own warehouses (scrolls sideways)">

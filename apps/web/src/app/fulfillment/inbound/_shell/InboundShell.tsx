@@ -7,17 +7,12 @@
  *
  * Pages hand their header to the frame with `<InboundFrame title subtitle actions kind crumb>` (the shared `AreaPage`).
  *
- * While the build runs, an old Inbound page (not in `INBOUND_FRAMED`) is drawn as it was, with its own header: the frame
- * stays off there, so no page gets two headers. IN-15 removes that switch.
- *
  * The shipment window (`?shipment=<id>&tab=`, IN-5) is mounted here once, for every framed page (`ShipmentWindowHost`).
  */
 import { createContext, useContext, type ReactNode } from 'react'
-import { usePathname } from 'next/navigation'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { withoutWorkspace } from '@/lib/workspaces/paths'
 import { AreaPage, AreaShell } from '../../_area/AreaShell'
-import { INBOUND_AREA, INBOUND_ROOT, inboundFramed } from '../_lib/inboundRoutes'
+import { INBOUND_AREA } from '../_lib/inboundRoutes'
 import { InboundStrip } from './InboundStrip'
 import { showsInboundStrip, type InboundStripBody } from './inboundStripModel'
 import { useInboundPipeline } from './useInboundPipeline'
@@ -32,7 +27,7 @@ export function useInboundStripReading(): InboundStripBody | null {
   return useContext(StripContext)
 }
 
-function FramedInbound({ children }: { children?: ReactNode }) {
+export function InboundShell({ children }: { children?: ReactNode }) {
   const { status } = useAuth()
   const pipeline = useInboundPipeline(status === 'authed')
   return (
@@ -47,10 +42,4 @@ function FramedInbound({ children }: { children?: ReactNode }) {
       </AreaShell>
     </StripContext.Provider>
   )
-}
-
-export function InboundShell({ children }: { children?: ReactNode }) {
-  const path = withoutWorkspace(usePathname() ?? INBOUND_ROOT)
-  if (!inboundFramed(path)) return <>{children}</>
-  return <FramedInbound>{children}</FramedInbound>
 }

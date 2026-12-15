@@ -38,9 +38,9 @@ import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
-import { parseSupplyFilter, supplyFiltersOn, withoutSupplyFilter } from '../../_area/supply/stockSupplyModel'
+import { parseSupplyFilter, supplyCsvWords, supplyFiltersOn, withSupplyFilter, withoutSupplyFilter } from '../../_area/supply/stockSupplyModel'
 import { StockSupplyLadder, SupplyDeskChip, SupplyPhonePill, supplyDeskItem, supplyStatusColumn } from '../../_area/supply/StockSupplyParts'
-import { useStockSupply } from '../../_area/supply/useStockSupply'
+import { useStockSupply, useSupplyMatch } from '../../_area/supply/useStockSupply'
 import { windowHref } from '../../_area/window/windowParam'
 import { usePublishProductList } from '../_window/productList'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
@@ -51,7 +51,7 @@ import { ReadError } from '../../_ui/ReadError'
 import { StockFrame } from '../_shell/StockShell'
 import {
   ABC_CLASSES, FULFILMENT_METHODS, OVERVIEW_SORTS, PRODUCT_WINDOW, clearedOverview, hasLegacyOverviewKeys,
-  hasOverviewState, overviewFiltersOn, parseOverviewParams, serializeOverviewParams,
+  hasOverviewState, legacyStatusLevels, overviewFiltersOn, parseOverviewParams, serializeOverviewParams,
   type OverviewLayout, type OverviewParams, type OverviewSort,
 } from '../_lib/stockParams'
 import { stockHref } from '../_lib/stockRoutes'
@@ -60,7 +60,7 @@ import { readFamily, sendCount } from './overviewApi'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, type OverviewGridContext } from './overviewColumns'
 import { lookHrefs, stockLink } from './overviewLinks'
 import {
-  CSV_COLUMNS, SORT_WORDS, byProductQuery, lookChips, matrixIgnores, matrixOf, overviewRows, productRows, productsQuery,
+  SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery,
   type ApiLocation, type ApiProduct, type ByProductAnswer, type OverviewRow, type ProductsAnswer, type StockKpis,
 } from './overviewModel'
 import { LiveNote, RefreshButton, SyncChip } from './OverviewHeader'
@@ -117,10 +117,16 @@ export function OverviewScreen() {
     if (next === queryRef.current) return
     router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false })
   }, [router])
-  // An old key (`search`, `abcClass`, `view=matrix` …) is replaced once with the new spelling.
+  // An old key (`search`, `abcClass`, `view=matrix` …) is replaced once with the new spelling; an old stock-status filter
+  // (`status=`, `outOfStock=true`) becomes the supply Status filter (SK-4b).
   useEffect(() => {
     if (hasLegacyOverviewKeys(query)) {
-      const next = serializeOverviewParams(parseOverviewParams(query), query)
+      let next = serializeOverviewParams(parseOverviewParams(query), query)
+      const levels = legacyStatusLevels(query)
+      if (levels.length) {
+        const f = parseSupplyFilter(next)
+        next = withSupplyFilter(next, { ...f, levels: [...f.levels, ...levels.filter((l) => !f.levels.includes(l))] })
+      }
       router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false })
     }
   }, [query, router])
@@ -132,8 +138,13 @@ export function OverviewScreen() {
   // ── Reads ──
   const { connected } = useListingEvents(canView && streamsEnabled())
   const table = state.layout === 'table' || phone
-  const products = useAreaLive<ProductsAnswer>({ url: canView && table ? `/api/stock/products?${productsQuery(state)}` : null, stream: 'none', invalidationTypes: INVALIDATE })
-  const byProduct = useAreaLive<ByProductAnswer>({ url: canView && !table ? `/api/stock/by-product?${byProductQuery(state)}` : null, stream: 'none', invalidationTypes: INVALIDATE })
+  // FBA v3 X05 + SK-4b: the supply Status filter names its matching products first; the list reads keep those (`ids=`).
+  const match = useSupplyMatch({ query, enabled: canView, invalidationTypes: INVALIDATE })
+  const idsRef = useRef(match.stockIds)
+  idsRef.current = match.stockIds
+  const listReady = canView && !match.matching
+  const products = useAreaLive<ProductsAnswer>({ url: listReady && table ? `/api/stock/products?${productsQuery(state, undefined, match.stockIds)}` : null, stream: 'none', invalidationTypes: INVALIDATE })
+  const byProduct = useAreaLive<ByProductAnswer>({ url: listReady && !table ? `/api/stock/by-product?${byProductQuery(state, match.stockIds)}` : null, stream: 'none', invalidationTypes: INVALIDATE })
   const kpis = useAreaLive<StockKpis>({ url: canView ? '/api/stock/kpis' : null, stream: 'none', invalidationTypes: INVALIDATE })
   const locations = usePolledList<LocationsAnswer>({ url: canView ? '/api/stock/locations' : null, intervalMs: 120_000 })
   const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
@@ -144,8 +155,8 @@ export function OverviewScreen() {
   const list = table ? products : byProduct
   const reading = list.loading || kpis.loading
   const refreshAll = useCallback(() => {
-    products.refresh(); byProduct.refresh(); kpis.refresh(); insights.refetch(); sync.refetch(); push.refetch(); recalls.refetch(); cycles.refetch()
-  }, [products, byProduct, kpis, insights, sync, push, recalls, cycles])
+    match.refetch(); products.refresh(); byProduct.refresh(); kpis.refresh(); insights.refetch(); sync.refetch(); push.refetch(); recalls.refetch(); cycles.refetch()
+  }, [match, products, byProduct, kpis, insights, sync, push, recalls, cycles])
 
   const warehouses = useMemo(
     () => (locations.data?.locations ?? []).filter((l) => l.type === 'WAREHOUSE' && l.isActive !== false),
@@ -167,7 +178,7 @@ export function OverviewScreen() {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [kids, setKids] = useState<Record<string, ApiProduct[]>>({})
   const loadKids = useCallback(async (id: string) => {
-    const items = await readFamily(productsQuery(stateRef.current, id))
+    const items = await readFamily(productsQuery(stateRef.current, id, idsRef.current))
     if (items) setKids((k) => ({ ...k, [id]: items }))
   }, [])
   const openRef = useRef(open)
@@ -185,8 +196,11 @@ export function OverviewScreen() {
     () => (products.data ? overviewRows(products.data.items, kids, open, state) : []),
     [products.data, kids, open, state],
   )
-  // FBA v3 X05 (lane F): the rows' supply status, the ladder bar's counts and the Status filter (`supply=`).
-  const supply = useStockSupply({ rows, query, navigate, enabled: canView, stamp: products.updatedAt, invalidationTypes: INVALIDATE })
+  const matrix = useMemo(() => (byProduct.data ? matrixOf(byProduct.data, state.location) : null), [byProduct.data, state.location])
+  const matrixRows = useMemo(() => (matrix ? matrix.rows.map(matrixSupplyRow) : []), [matrix])
+  // FBA v3 X05 (lane F): the rows' supply status (Table, Matrix and Cards alike), the ladder bar's counts and the Status
+  // filter (`supply=`); the filter itself narrows the list reads above.
+  const supply = useStockSupply({ rows: table ? rows : matrixRows, query, navigate, enabled: canView, stamp: list.updatedAt, invalidationTypes: INVALIDATE, match })
   const phoneStatus = useCallback((r: OverviewRow) => <SupplyPhonePill store={supply.store} row={r} />, [supply.store])
   // A ticked family stands for its sizes (ST-3): the size rows the page would show for it, once read.
   const sizesOf = useCallback((parentId: string) => {
@@ -196,7 +210,6 @@ export function OverviewScreen() {
     return children.filter((c) => !c.isParent).flatMap((c) => productRows(c, { locations: state.location, parentSku }))
   }, [kids, products.data, state.location])
   const readSizes = useCallback(async (ids: readonly string[]) => { await Promise.all(ids.map((id) => loadKids(id))) }, [loadKids])
-  const matrix = useMemo(() => (byProduct.data ? matrixOf(byProduct.data, state.location) : null), [byProduct.data, state.location])
   usePublishProductList('Overview', rows) // ST-4: the product window's ▲▼ walk these rows
 
   // ── The product window's address (`?product=<sku>`; the window itself is ST-4) ──
@@ -356,8 +369,8 @@ export function OverviewScreen() {
 
   // ── Export ──
   const exportRows = useCallback((which: readonly OverviewRow[], suffix?: string) => {
-    downloadCsv(csvFileName('stock-overview', { filtered, suffix }), toCsv(which, CSV_COLUMNS))
-  }, [filtered])
+    downloadCsv(csvFileName('stock-overview', { filtered, suffix }), toCsv(which, csvColumns((r) => supplyCsvWords(supply.store.view(r)))))
+  }, [filtered, supply.store])
 
   // ── Toolbar ──
   const dimensions: FilterDimension[] = [
@@ -476,10 +489,10 @@ export function OverviewScreen() {
   } else if (!list.data) {
     body = <GridLoadingOverlay rows={6} />
   } else if (state.layout === 'matrix' && matrix) {
-    body = matrix.rows.length ? <OverviewMatrix view={matrix} ctx={ctxRef} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
+    body = matrix.rows.length ? <OverviewMatrix view={matrix} ctx={ctxRef} store={supply.store} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else if (state.layout === 'cards' && matrix) {
-    body = matrix.rows.length ? <OverviewCards view={matrix} productHref={productHref} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
-  } else if (supply.rows.length === 0) {
+    body = matrix.rows.length ? <OverviewCards view={matrix} productHref={productHref} store={supply.store} /> : <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
+  } else if (rows.length === 0) {
     body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   } else {
     body = (
@@ -487,7 +500,7 @@ export function OverviewScreen() {
         fill
         rows="two-line"
         density={density}
-        rowData={supply.rows}
+        rowData={rows}
         getRowId={ROW_ID}
         columnDefs={columnDefs}
         defaultColDef={OVERVIEW_DEFAULT_COLDEF}
@@ -505,10 +518,10 @@ export function OverviewScreen() {
   const ignores = !table ? matrixIgnores(state) : null
 
   // ── Phone (S01P) ──
-  const phoneState = list.readFailed ? body : products.data && supply.rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
+  const phoneState = list.readFailed ? body : products.data && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
   const phoneSheet = (
     <OverviewPhone
-      rows={list.readFailed ? [] : products.data ? supply.rows : null}
+      rows={list.readFailed ? [] : products.data ? rows : null}
       statusOf={phoneStatus}
       ctx={ctxRef.current}
       productHref={productHref}
@@ -605,8 +618,6 @@ export function OverviewScreen() {
           <OverviewTiles
             kpis={kpis.data}
             warehouses={warehouseCodes}
-            status={state.status[0] ?? null}
-            onStatus={(st) => setState((q) => ({ ...q, status: st ? [st] : [], page: 1 }))}
             chips={chips}
             readFailed={kpis.readFailed}
             phone={phone}
@@ -632,7 +643,7 @@ export function OverviewScreen() {
           <div className={s.sheet}>
             <GridCard dock toolbar={toolbar} footer={footer}>
               {ignores && <p className={s.note} role="note">{ignores}</p>}
-              {table && supply.note && <p className={s.note} role="note">{supply.note}</p>}
+              {match.note && <p className={s.note} role="note">{match.note}</p>}
               {body}
             </GridCard>
           </div>
