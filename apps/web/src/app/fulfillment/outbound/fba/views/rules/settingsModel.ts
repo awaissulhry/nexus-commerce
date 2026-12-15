@@ -109,7 +109,9 @@ export interface SettingsForm {
   packMode: FbaPackMode
   rounding: FbaRounding
   runAt: string
+  maxUnitsPerRun: string
   ignoreStuckDays: string
+  staleHours: string
   feedLocationIds: string[]
 }
 
@@ -119,7 +121,8 @@ export function settingsForm(x: FbaSettings): SettingsForm {
   return {
     daysToAmazon: s(x.fbaDaysToAmazon), safetyDays: s(x.fbaSafetyDays), targetCoverDays: s(x.fbaTargetCoverDays),
     keepBackDays: s(x.fbaKeepBackDays), packMode: x.fbaPackMode, rounding: x.fbaRounding, runAt: x.fbaAutoRunAt,
-    ignoreStuckDays: s(x.fbaAutoIgnoreStuckDays), feedLocationIds: [...x.fbaAutoFeedLocationIds],
+    maxUnitsPerRun: s(x.fbaAutoMaxUnitsPerRun), ignoreStuckDays: s(x.fbaAutoIgnoreStuckDays), staleHours: s(x.fbaAutoStaleHours),
+    feedLocationIds: [...x.fbaAutoFeedLocationIds],
   }
 }
 
@@ -147,21 +150,22 @@ export const savedDays = (x: FbaSettings): Days => ({ daysToAmazon: x.fbaDaysToA
 
 /**
  * The PUT body: only the fields that changed. A typed value that is not a whole number is sent as typed (a string), so
- * the server's sentence says what is wrong — the web never guesses a range. The max units a run and the stale-data
- * hours are the Limits window's now (F33 sendUnits, dataMaxHours): this body never sends them.
+ * the server's sentence says what is wrong — the web never guesses a range. Empty "Max units a day" = no cap (null).
  */
 export function settingsBody(saved: FbaSettings, form: SettingsForm): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  const whole = (key: keyof FbaSettings, text: string) => {
+  const whole = (key: keyof FbaSettings, text: string, nullable = false) => {
     const n = wholeOf(text)
-    const value = n === null ? text : Number.isNaN(n) ? text : n
+    const value = n === null ? (nullable ? null : text) : Number.isNaN(n) ? text : n
     if (value !== saved[key]) out[key] = value
   }
   whole('fbaDaysToAmazon', form.daysToAmazon)
   whole('fbaSafetyDays', form.safetyDays)
   whole('fbaTargetCoverDays', form.targetCoverDays)
   whole('fbaKeepBackDays', form.keepBackDays)
+  whole('fbaAutoMaxUnitsPerRun', form.maxUnitsPerRun, true)
   whole('fbaAutoIgnoreStuckDays', form.ignoreStuckDays)
+  whole('fbaAutoStaleHours', form.staleHours)
   if (form.packMode !== saved.fbaPackMode) out.fbaPackMode = form.packMode
   if (form.rounding !== saved.fbaRounding) out.fbaRounding = form.rounding
   if (form.runAt.trim() !== saved.fbaAutoRunAt) out.fbaAutoRunAt = form.runAt.trim()
@@ -192,7 +196,9 @@ export const SETTINGS_COPY = {
   termsTitle: 'Partnered-carrier terms · accepted once, by hand, in Seller Central',
   termsNote: 'Nexus cannot check this. Until a market is ticked, Auto never books a partnered carrier there.',
   runTitle: 'Run and data',
-  defaultsTitle: 'Business defaults: days, pack and rounding',
+  defaultsTitle: 'Business defaults: days, pack, rounding, max units a day, FBA stock age',
+  maxUnitsNote: 'All cards of a day together. Not the Limits window’s units per send, which caps one send.',
+  staleNote: 'The whole run is skipped, at every level. Not the Limits window’s data hours, which only Auto keeps.',
   notifyTitle: 'Notifications',
   quietNote: (digestAt: string) => `During quiet hours only "Void window ends" and "Emergency stop" ring; the rest waits for the ${digestAt} digest (the same digest as Alerts).`,
   webhookHint: 'signed; event names fba.exception, fba.booked, fba.void_ending, supply.status_changed',

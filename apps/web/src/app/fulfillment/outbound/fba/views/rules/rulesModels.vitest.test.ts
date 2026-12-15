@@ -123,11 +123,12 @@ describe('FBA settings', () => {
     expect(rulerText(d)).toBe('9 days to Amazon, 7 safety days, 35 days of cover: target 51 days')
     expect(formDays({ daysToAmazon: '', safetyDays: '7', targetCoverDays: '4x' }, { daysToAmazon: 10, safetyDays: 1, targetCoverDays: 30 })).toEqual({ daysToAmazon: 10, safetyDays: 7, targetCoverDays: 30 })
   })
-  it('sends only what changed; the max units a run and stale hours are the Limits window’s now (never sent here)', () => {
+  it('sends only what changed; an emptied max units a day is no cap; the FBA stock age is sent as typed', () => {
     const f = settingsForm(x)
     expect(settingsBody(x, f)).toEqual({})
-    expect(Object.keys(f)).not.toContain('maxUnitsPerRun')
-    expect(Object.keys(f)).not.toContain('staleHours')
+    expect([f.maxUnitsPerRun, f.staleHours]).toEqual(['400', '26'])
+    expect(settingsBody(x, { ...f, maxUnitsPerRun: '', staleHours: '30' })).toEqual({ fbaAutoMaxUnitsPerRun: null, fbaAutoStaleHours: 30 })
+    expect(settingsBody(x, { ...f, maxUnitsPerRun: '250', staleHours: '2x' })).toEqual({ fbaAutoMaxUnitsPerRun: 250, fbaAutoStaleHours: '2x' })
     expect(settingsBody(x, { ...f, daysToAmazon: '10', keepBackDays: '21', runAt: ' 02:00 ', feedLocationIds: [] })).toEqual({ fbaDaysToAmazon: 10, fbaKeepBackDays: 21, fbaAutoRunAt: '02:00', fbaAutoFeedLocationIds: [] })
     expect(settingsBody(x, { ...f, safetyDays: '' })).toEqual({ fbaSafetyDays: '' })
     expect(wholeOf(' 12 ')).toBe(12)

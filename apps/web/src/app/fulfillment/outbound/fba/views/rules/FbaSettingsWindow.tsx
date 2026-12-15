@@ -7,13 +7,14 @@
  *   left   Capacity limits per market (m³ per storage type: this month, used + booked from Today, next month) ·
  *          Partnered-carrier terms (one tick per market, accepted by hand in Seller Central) · Run and data (nightly at,
  *          ignore inbound stuck over, keep back, the warehouses that feed Amazon, the day ruler and the supply levels from
- *          the same days) · the business defaults (days, pack, rounding) in a disclosure
+ *          the same days) · the business defaults (days, pack, rounding, max units a day, skip the run when the FBA stock
+ *          read is older than) in a disclosure
  *   right  Notifications: the matrix (FBA events — no stored choice yet, held with the reason; the supply rows are
  *          Settings › Notifications' supply alerts), quiet hours, digest, e-mail and webhook (read here)
  *   foot   saved / defaults · Cancel · Save settings
  *
  * The level is not here: it is the header pill's (`useLevelControl`). The money and size limits are the Limits window's
- * (F33). Save (each keyed, `sendCommand`): PUT /api/fba/inbound/settings (only what changed) · per market that changed
+ * (F33); max units a day and the FBA stock age stay here (they are other server fields than the limits). Save (each keyed, `sendCommand`): PUT /api/fba/inbound/settings (only what changed) · per market that changed
  * PUT …/settings/markets/:mp { termsAccepted?, capacity? } (capacity rows from `capacityBodies`, FW-21) · PUT
  * /api/settings/notifications/supply-alerts (only what changed). Ticking terms and typing capacity are the Owner's: held
  * for anyone else with the reason (the server answers 403 too). No control here changes an Amazon FBA quantity.
@@ -273,6 +274,10 @@ export default function FbaSettingsWindow({ settings, settingsError, onRetry, to
                       <Field label="Days to Amazon"><Input size="sm" inputMode="numeric" suffix="d" value={form.daysToAmazon} onChange={(e) => patch({ daysToAmazon: e.target.value })} /></Field>
                       <Field label="Safety days"><Input size="sm" inputMode="numeric" suffix="d" value={form.safetyDays} onChange={(e) => patch({ safetyDays: e.target.value })} /></Field>
                       <Field label="Cover days"><Input size="sm" inputMode="numeric" suffix="d" value={form.targetCoverDays} onChange={(e) => patch({ targetCoverDays: e.target.value })} /></Field>
+                    </div>
+                    <div className={s.pair}>
+                      <Field label="Max units a day" hint={SETTINGS_COPY.maxUnitsNote}><Input size="sm" inputMode="numeric" suffix="u" placeholder="no limit" value={form.maxUnitsPerRun} onChange={(e) => patch({ maxUnitsPerRun: e.target.value })} /></Field>
+                      <Field label="Skip the run if FBA stock is older than" hint={SETTINGS_COPY.staleNote}><Input size="sm" inputMode="numeric" suffix="h" value={form.staleHours} onChange={(e) => patch({ staleHours: e.target.value })} /></Field>
                     </div>
                     <div className={s.pair}>
                       <Field label="Pack">
