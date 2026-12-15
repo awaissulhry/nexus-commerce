@@ -189,7 +189,7 @@ export function useChildRows<T>(options: ChildRowsOptions<T>) {
   /** DataGrid: what `renderExpanded` draws under an open row; null once its children are there. */
   const note = useCallback((row: T): ReactNode => {
     const only = childRows({ rows: [row], rowId, open, hasChildren, childrenOf, failed }).list[1]
-    return isChildNote(only) ? draw(only) : null
+    return isChildNote(only) ? <div className="nds-grid-noterow">{draw(only)}</div> : null
   }, [rowId, open, hasChildren, childrenOf, failed, draw])
 
   return { gridProps, control, cardTree, note, open, toggle, isChild, list: list as T[], data }
