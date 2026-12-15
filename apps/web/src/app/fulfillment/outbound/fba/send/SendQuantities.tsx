@@ -40,7 +40,7 @@ import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { NEED_WATERFALL_GOOD } from '../views/fbaWaterfall'
 import { readSkuAnswer, type FbaSkuRow } from '../views/skus/skusModel'
 import {
-  QTY_COPY, adviceWords, capLines, changeWords, factsUrl, forecastWords, qtyMetrics, qtyRows, readAgesWords, skuNeed, steppedLine,
+  QTY_COPY, adviceWords, capLines, changeWords, factsUrl, forecastWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, steppedLine,
   typedLine, whySteps, whyTitle, type QtyChange, type QtyRow,
 } from './sendQuantitiesModel'
 import s from './sendQuantities.module.css'
@@ -176,7 +176,7 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
               value={typed[r.id] ?? r.units}
               aria-label={`Units to send of ${r.sku}`}
               decrementLabel={r.step > 1 ? `One case less of ${r.sku}` : `One unit less of ${r.sku}`}
-              incrementLabel={r.step > 1 ? `One case more of ${r.sku}` : `One unit more of ${r.sku}`}
+              incrementLabel={r.full ? `${noMoreLabel(from ?? '')} (${r.sku})` : r.step > 1 ? `One case more of ${r.sku}` : `One unit more of ${r.sku}`}
               ref={(el) => { if (el) inputs.current.set(r.id, el); else inputs.current.delete(r.id) }}
               onFocus={(e) => e.currentTarget.select()}
               onBlur={() => commitTyped(r.id)}
@@ -190,6 +190,8 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
               }}
             />
             {r.cap && <Tag tone="warning">{r.cap}</Tag>}
+            {/* + is held at the units free at From: the reason, unless the cap tag already says it. */}
+            {!r.cap && r.full && <Tag tone="neutral">{r.full}</Tag>}
             {!r.cap && r.was !== null && <Tag tone="neutral">{`You · was ${n0(r.was)}`}</Tag>}
           </span>
         )
@@ -201,7 +203,7 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
       render: (r) => {
         const open = openId === r.id
         return (
-          <Button size="sm" variant="ghost" aria-expanded={open} aria-controls="fba-send-why" onClick={() => setWhyId(open ? null : r.id)}>
+          <Button size="sm" variant="quiet" aria-expanded={open} aria-controls="fba-send-why" onClick={() => setWhyId(open ? null : r.id)}>
             {open ? <ChevronUp size={13} aria-hidden /> : <ChevronDown size={13} aria-hidden />} {QTY_COPY.why}
           </Button>
         )

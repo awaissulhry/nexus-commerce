@@ -6,7 +6,7 @@ import type { SupplyStatus } from '@nexus/shared/supply-status'
 
 import type { FbaSkuRow } from '../views/skus/skusModel'
 import {
-  adviceWords, boxesM3, capLines, capTag, cartonsWords, changeWords, factsUrl, qtyMetrics, qtyRows, readAgesWords, skuNeed, stepOf,
+  adviceWords, boxesM3, capLines, capTag, cartonsWords, changeWords, factsUrl, fullWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, stepOf,
   steppedLine, supplyWords, typedLine, whySteps, whyTitle,
 } from './sendQuantitiesModel'
 
@@ -135,6 +135,17 @@ describe('rows and the strip', () => {
     })
     expect(rows[0]).toMatchObject({ need: 87, amazonSays: 80, units: 96, step: 24, cartons: '4 × 24', cap: null, was: 72, supply: { level: 'CRITICAL', words: 'FBA 3 d' } })
   })
+  it('says why + is held at the units free at From (never a silent disabled +)', () => {
+    expect(fullWords(24, 24, 'IT-MAIN')).toBe('All 24 free at IT-MAIN')
+    expect(fullWords(12, 10, 'IT-MAIN')).toBe('Only 10 free at IT-MAIN')
+    expect(fullWords(0, 0, 'IT-MAIN')).toBe('None free at IT-MAIN')
+    expect(fullWords(12, 24, 'IT-MAIN')).toBeNull()
+    expect(noMoreLabel('IT-MAIN')).toBe('No more free at IT-MAIN')
+    const base = { lines: {}, facts: null, settings: null, savedAtRead: new Map<string, number>(), supply: new Map(), baseline: new Map<string, number>(), from: 'IT-MAIN' }
+    const at = qtyRows({ ...base, skus: [sku({ caseSizes: [], free: 24 })], lines: { gry: { productId: 'gry', cases: [], looseUnits: 24 } } })[0]
+    expect(at).toMatchObject({ units: 24, max: 24, step: 1, full: 'All 24 free at IT-MAIN' })
+    expect(qtyRows({ ...base, skus: [sku({ free: 260 })] })[0].full).toBeNull()
+  })
   it('shows — without the forecast numbers', () => {
     const rows = qtyRows({ skus: [sku()], lines: {}, facts: null, settings: null, savedAtRead: new Map(), supply: new Map(), baseline: new Map(), from: 'IT-MAIN' })
     expect(rows[0]).toMatchObject({ need: null, amazonSays: null, units: 0, supply: null, was: null })
@@ -164,6 +175,9 @@ describe('reads', () => {
   it('asks for the draft’s From and market', () => expect(factsUrl('IT-MAIN', 'IT')).toBe('/api/fulfillment/replenishment/fba?from=IT-MAIN&market=IT'))
   it('says how old the forecast and the FBA stock are', () => {
     expect(readAgesWords([fact()], '2026-12-14T00:40:00Z', 'Europe/Rome')).toBe('Forecast read 02:00 · FBA stock read 01:40')
-    expect(readAgesWords([fact({ basis: undefined })], null)).toBe('')
+    // A part not read says so, the other still shows.
+    expect(readAgesWords([fact()], null, 'Europe/Rome')).toBe('Forecast read 02:00 · FBA stock not read yet')
+    expect(readAgesWords([fact({ basis: undefined })], '2026-12-14T00:40:00Z', 'Europe/Rome')).toBe('No forecast for these SKUs yet · FBA stock read 01:40')
+    expect(readAgesWords([fact({ basis: undefined })], null)).toBe('No forecast for these SKUs yet · FBA stock not read yet')
   })
 })

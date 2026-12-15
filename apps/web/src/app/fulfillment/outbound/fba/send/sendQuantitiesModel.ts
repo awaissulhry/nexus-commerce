@@ -155,9 +155,26 @@ export interface QtyRow {
   max: number
   cartons: string
   cap: string | null
+  /** At the most it may send (+ held): why, in words ("All 24 free at IT-MAIN"); null when + still works. */
+  full: string | null
   /** The units when the window opened, when the person changed them ("You · was 52"). */
   was: number | null
 }
+
+/**
+ * Why + cannot add (the stepper's max is the units free at From): "All 24 free at IT-MAIN" · "Only 10 free at IT-MAIN"
+ * (a saved number above what is free now) · "None free at IT-MAIN"; null while + still adds.
+ */
+export function fullWords(units: number, free: number, from: string): string | null {
+  const f = Math.max(0, Math.floor(free))
+  if (units < f) return null
+  const at = from ? ` at ${from}` : ''
+  if (f === 0) return `None free${at}`
+  return units === f ? `All ${n0(f)} free${at}` : `Only ${n0(f)} free${at}`
+}
+
+/** The + button's name when it cannot add ("No more free at IT-MAIN"). */
+export const noMoreLabel = (from: string): string => `No more free${from ? ` at ${from}` : ''}`
 
 export interface QtyInput {
   skus: readonly FbaSendSku[]
@@ -195,6 +212,7 @@ export function qtyRows(i: QtyInput): QtyRow[] {
       cartons: cartonsWords(line),
       cap: row && n && i.settings ? capTag(n, row, i.settings, i.from, units) : null,
       was: was !== undefined && was !== units ? was : null,
+      full: fullWords(units, s.free, i.from),
     }
   })
 }
@@ -334,8 +352,11 @@ const hhmm = (iso: string, timeZone: string) =>
 /** "Forecast read 02:00 · FBA stock read 01:40" (the oldest forecast the rows used; the last Amazon FBA stock read). */
 export function readAgesWords(rows: readonly FbaSkuRow[], fbaStockAt: string | null, timeZone = 'Europe/Rome'): string {
   const forecasts = rows.map((r) => r.basis?.forecastAt).filter((x): x is string => !!x && Number.isFinite(Date.parse(x))).sort()
-  return [forecasts[0] ? `Forecast read ${hhmm(forecasts[0], timeZone)}` : null, fbaStockAt && Number.isFinite(Date.parse(fbaStockAt)) ? `FBA stock read ${hhmm(fbaStockAt, timeZone)}` : null]
-    .filter(Boolean).join(' · ')
+  // A part that is not read says so (never hidden): no forecast for these SKUs, or no Amazon FBA stock read yet.
+  return [
+    forecasts[0] ? `Forecast read ${hhmm(forecasts[0], timeZone)}` : 'No forecast for these SKUs yet',
+    fbaStockAt && Number.isFinite(Date.parse(fbaStockAt)) ? `FBA stock read ${hhmm(fbaStockAt, timeZone)}` : 'FBA stock not read yet',
+  ].join(' · ')
 }
 
 /** GET /api/fulfillment/replenishment/fba for this draft's From and market. */
