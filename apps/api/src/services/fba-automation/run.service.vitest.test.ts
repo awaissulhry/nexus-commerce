@@ -24,6 +24,7 @@ import {
   FBA_SEND_DEFAULTS, fbaSendQty, fbaSendSettingsOf, type FbaSendQtyInput,
 } from '@nexus/shared/fba-send-qty'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { fbaCapacityLeft } from '@nexus/shared/fba-capacity'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import type { FbaSendQtyAnswer, FbaSendQtyQuery, FbaSendQtyRow } from '../replenishment/fba-send-qty.service.js'
 
@@ -104,7 +105,18 @@ const deps = () => ({
   businessLevel: async () => state.level,
   ...(sendFacts ? { sendFacts: async () => sendFacts! } : {}),
   ...(cardFacts ? { cardFacts: async () => cardFacts! } : {}),
+  ...(capacityM3 !== null ? { capacity: async (market: string, _now: Date, productIds: readonly string[]) => capacityStateOf(market, capacityM3!, productIds) } : {}),
 })
+/** FB-17b: the STANDARD m³ typed for the run's capacity read (every SKU 10 × 10 × 10 cm, 1 kg; nothing at Amazon); null = no read. */
+let capacityM3: number | null = null
+const capacityStateOf = (market: string, standard: number, productIds: readonly string[]) => {
+  const input = {
+    market, month: { month: '2026-12', m3ByType: { STANDARD: standard }, staleDays: 1, stale: false },
+    products: [...new Set(productIds)].map((productId) => ({ productId, sku: productId, unitCm: { lengthCm: 10, widthCm: 10, heightCm: 10 }, unitKg: 1 })),
+    atAmazon: [], booked: [],
+  }
+  return { left: fbaCapacityLeft(input), products: input.products, input }
+}
 /** FB-11: what other parts know of a send (quote, fee, boxes, pallets, capacity); null = nobody knows yet. */
 let sendFacts: Record<string, unknown> | null = null
 /** FB-13: the card facts (FNSKU, hazmat, prep, case packs, market, FB-17's carrier / placement / working day); null = read from the database. */
@@ -156,6 +168,7 @@ beforeEach(async () => {
   computed.length = 0
   sendFacts = null
   cardFacts = null
+  capacityM3 = null
   for (const key of Object.keys(fixture)) delete fixture[key]
   // Speed 2/d, L 9 SD 7 C 35 → target 102. A: 4 d cover (CRITICAL), B: 8 d (HIGH), C: 40 d (OK), D: 12 d (REORDER), E: no sales.
   fixture['TEST-MAIN'] = {
@@ -475,6 +488,28 @@ describe('FB-11 — one limits decision per send', () => {
     const [decision] = await decisionsOf(ruleId)
     expect(decision.verdict).toBe('STOP')
     expect(checksOf(decision).find((c) => c.code === code)).toMatchObject({ pass: false, words })
+  })
+
+  it('FB-17b: the run\'s capacity read decides CAPACITY (258 u × 0.001 m³ = 0.26 m³): fits → PASS', async () => {
+    const { capacity: _c, ...noCapacity } = KNOWN
+    sendFacts = noCapacity; cardFacts = KNOWN_CARD
+    capacityM3 = 1
+    const fits = await rule({})
+    await runOf(fits)
+    const [passed] = await decisionsOf(fits)
+    expect(passed.verdict).toBe('PASS')
+    expect(checksOf(passed).find((c) => c.code === 'CAPACITY')).toMatchObject({ pass: true, words: 'Fits the capacity left in IT 2026-12: STANDARD: the send needs 0.26 m³, 1.00 m³ left of 1.00 m³' })
+  })
+
+  it('FB-17b: a send that does not fit the run\'s capacity read stops on CAPACITY', async () => {
+    const { capacity: _c, ...noCapacity } = KNOWN
+    sendFacts = noCapacity; cardFacts = KNOWN_CARD
+    capacityM3 = 0.2
+    const full = await rule({})
+    await runOf(full)
+    const [stopped] = await decisionsOf(full)
+    expect(stopped.verdict).toBe('STOP')
+    expect(checksOf(stopped).find((c) => c.code === 'CAPACITY')).toMatchObject({ pass: false, words: 'Does not fit the capacity left in IT 2026-12: STANDARD: the send needs 0.26 m³, 0.20 m³ left of 0.20 m³' })
   })
 
   it('OBSERVE writes no decision; the Test answers the verdict and writes nothing', async () => {

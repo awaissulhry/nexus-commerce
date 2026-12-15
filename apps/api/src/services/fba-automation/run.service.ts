@@ -68,6 +68,8 @@ import { FBA_AUTO_RUN_AT_DEFAULT } from './common.js'
 import { ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
 import { cardFactsOf, marketFactsOf, readSkuFacts, type FbaCardFacts, type FbaSkuFacts } from './exception-facts.js'
 import { marketReadiness } from './market-settings.service.js'
+import { capacityForLines, linesLoad, readCapacityState, type FbaCapacityState } from './capacity.service.js'
+import type { FbaCapacityLoad } from '@nexus/shared/fba-capacity'
 import { DEFAULT_CHAIN_DEPS, fbaAutoChainTick, type ChainDeps } from './auto-chain.service.js'
 
 /* ── what a run reads, so a test can hand in fakes ────────────────────────────────────────────── */
@@ -91,6 +93,11 @@ export interface RunDeps {
    * market's readiness). Absent → read from Nexus once before the transaction (exception-facts.ts).
    */
   cardFacts?: (card: { ruleId: string; market: string; fromLocationId: string; lines: readonly FbaProposalLine[] }) => Promise<FbaCardFacts>
+  /**
+   * FB-17b: the capacity left in the rule's market this month, read once per run (capacity.service). Absent → capacity
+   * not known → NEEDS_PERSON (a `sendFacts` capacity wins).
+   */
+  capacity?: (market: string, now: Date, productIds: readonly string[]) => Promise<FbaCapacityState>
   /** FB-13a: the earliest open PO / inbound per capped SKU (cap.service.ts `readRefills` when absent). */
   refills?: (products: ReadonlyArray<{ id: string; sku: string }>) => Promise<Map<string, Refill>>
 }
@@ -117,6 +124,7 @@ export const DEFAULT_RUN_DEPS: RunDeps = {
     }
     return { ok: true, reason: null }
   },
+  capacity: (market, now, productIds) => readCapacityState(market, now, { alsoProducts: productIds }),
   async businessLevel() {
     const env = await engineEnv('fba-send')
     const { mode } = await engineMode('fba-send', env.ceiling)
@@ -603,13 +611,29 @@ async function work(
   // FB-13: the card facts, read once before the transaction (the cards' SKUs and those an open card may carry over).
   let skuFacts: Map<string, FbaSkuFacts> = new Map()
   let marketFacts: ReturnType<typeof marketFactsOf> | null = null
-  if (deciding && proposals.length && !deps.cardFacts) {
+  const needsCardFacts = deciding && proposals.length > 0 && !deps.cardFacts
+  const needsCapacity = deciding && proposals.length > 0 && !!deps.capacity
+  let cardIds: string[] = []
+  if (needsCardFacts || needsCapacity) {
     const carried = opts.dryRun ? [] : await prisma.fbaAutomationProposal.findMany({ where: { ruleId: rule.id, market: rule.market, status: 'PENDING' }, select: { lines: true } })
-    const ids = [...proposals.flatMap((p) => p.lines), ...carried.flatMap((c) => linesOf(c.lines))].map((line) => line.productId)
+    cardIds = [...proposals.flatMap((p) => p.lines), ...carried.flatMap((c) => linesOf(c.lines))].map((line) => line.productId)
+  }
+  if (needsCardFacts) {
     ;[skuFacts, marketFacts] = await Promise.all([
-      readSkuFacts(ids),
+      readSkuFacts(cardIds),
       marketReadiness(workspaceIdForQuery(), rule.market, now).then(marketFactsOf).catch(() => null),
     ])
+  }
+  // FB-17b: the capacity left in the market, read once before the transaction; each card is checked against it, and a
+  // card this run lets through at AUTO counts as booked for the next one.
+  let capacityState: FbaCapacityState | null = null
+  let capacityError: string | null = null
+  const passedLoads: FbaCapacityLoad[] = []
+  if (needsCapacity) {
+    capacityState = await deps.capacity!(rule.market, now, cardIds).catch((error) => {
+      capacityError = `Capacity could not be read: ${error instanceof Error ? error.message : String(error)}`
+      return null
+    })
   }
   const stuckOf = (fromLocationId: string) => decisions
     .filter((d) => d.fromLocationId === fromLocationId && stuck.has(d.productId))
@@ -624,8 +648,12 @@ async function work(
     const key = { ruleId: rule.id, market: rule.market, fromLocationId: p.fromLocationId, lines }
     const given = deps.sendFacts ? await deps.sendFacts(key) : {}
     const { boxes: cardBoxes, ...card } = deps.cardFacts ? await deps.cardFacts(key) : cardFactsOf(lines, skuFacts, marketFacts)
+    // FB-17b capacity from the run's read when nobody handed one in (the card's line units × unit m³).
+    const capacity = given.capacity !== undefined ? given.capacity
+      : capacityState ? capacityForLines(capacityState, activeLines(lines), passedLoads)
+        : capacityError ? { fits: null, words: capacityError } : undefined
     // FB-9 boxes from the carton builder when nobody handed boxes in.
-    const facts: FbaSendFacts = { ...given, boxes: given.boxes ?? cardBoxes ?? null }
+    const facts: FbaSendFacts = { ...given, ...(capacity !== undefined ? { capacity } : {}), boxes: given.boxes ?? cardBoxes ?? null }
     const send = sendOfLines(lines, ownDaysAfter, facts)
     // FB-13: the exceptions from the limit checks and the card facts; those the limit checks do not carry go into the
     // decision too, so a send with an exception is never a PASS.
@@ -642,7 +670,10 @@ async function work(
       facts: { ...facts, dataAgeHours, exceptions: [...(facts.exceptions ?? []), ...extra.map((e) => ({ code: e.code, words: e.words }))] },
     })
     // A later card of the same run counts what an earlier PASS at AUTO was allowed.
-    if (level === 'AUTO' && result.verdict === 'PASS') month += typeof facts.estimateCents === 'number' ? facts.estimateCents : 0
+    if (level === 'AUTO' && result.verdict === 'PASS') {
+      month += typeof facts.estimateCents === 'number' ? facts.estimateCents : 0
+      passedLoads.push(linesLoad(`card ${proposalId ?? 'new'}`, activeLines(lines)))
+    }
     p.limits = { verdict: result.verdict, held: result.held, total: result.total, words: result.words }
     p.exceptions = exceptions
     p.exceptionCode = primaryException(exceptions)?.code ?? null

@@ -257,12 +257,12 @@ describe('today', () => {
       { market: 'IT', skus: 3, levels: { OUT: 0, CRITICAL: 1, LOW: 1, OK: 1, OVER: 0 }, medianCoverDays: 12, nextLanding: { units: 200, fc: 'MXP5', date: '2026-12-17' } },
     ])
 
-    // Capacity per market this Rome month; at-Amazon and booked m³ come later.
+    // Capacity per market this Rome month; without the FB-17b read (no capacityLeft dep) the m³ stay null + comingLater.
     expect(t.capacity.markets).toEqual([
       { market: 'ES', month: '2026-12', typed: false, enteredAt: null, staleDays: null, stale: false, types: [] },
       { market: 'IT', month: '2026-12', typed: true, enteredAt: '2026-12-01T09:00:00.000Z', staleDays: 13, stale: false, types: [
-        { type: 'STANDARD', limitM3: 25, atAmazonM3: null, bookedLastNightM3: null, leftM3: null },
-        { type: 'OVERSIZE', limitM3: 6, atAmazonM3: null, bookedLastNightM3: null, leftM3: null },
+        { type: 'STANDARD', limitM3: 25, atAmazonM3: null, bookedLastNightM3: null, leftM3: null, unknown: null },
+        { type: 'OVERSIZE', limitM3: 6, atAmazonM3: null, bookedLastNightM3: null, leftM3: null, unknown: null },
       ] },
     ])
     expect(Object.keys(t.capacity.comingLater)).toEqual(['atAmazonM3', 'bookedLastNightM3', 'leftM3'])
