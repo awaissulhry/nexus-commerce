@@ -196,7 +196,7 @@ export default function FbaSettingsWindow({ settings, settingsError, onRetry, to
                       suffix="m³"
                       aria-label={`Amazon ${market} ${STORAGE_WORDS[t] ?? t} ${monthWords(m)} m³`}
                       value={(which === 'now' ? capNow : capNext)[market]?.[t] ?? ''}
-                      placeholder="not typed"
+                      placeholder="—"
                       readOnly={!!marketHeld}
                       title={marketHeld ?? undefined}
                       onChange={(e) => setCap(which, market, t, e.target.value)}

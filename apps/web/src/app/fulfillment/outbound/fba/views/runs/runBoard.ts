@@ -262,7 +262,9 @@ export function tally(sends: readonly Send[], bookings: Bookings): Tally {
     if (bookingUnknown(s, kind)) t.unknown += 1
     if (kind === 'STOPPED') { t.stopped += 1; if (s.proposal.status !== 'PENDING' || s.person) t.decided += 1 }
     if (kind === 'WATCHED') t.watched += 1
-    if (s.auto?.verdict === 'PASS' && fbaLevelOut(s.auto.level) === 'AUTO') t.autoSends += 1
+    // With its booking read, a send is Auto's when Auto booked it; a pass that booked nothing is not a send.
+    if (s.proposal.booking !== undefined ? kind === 'BOOKED' && bookings.byPlan.get(s.planId!)?.bookedBy === 'AUTO'
+      : s.auto?.verdict === 'PASS' && fbaLevelOut(s.auto.level) === 'AUTO') t.autoSends += 1
   }
   return t
 }

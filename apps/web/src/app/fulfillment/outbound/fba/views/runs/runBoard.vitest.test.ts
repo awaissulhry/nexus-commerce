@@ -182,7 +182,9 @@ describe('the booking each send carries (FB-17d)', () => {
   })
   it('the nights: spent without the voided €, its own bar part, no "coming later" line', () => {
     expect(nightBars(nights, b)[29].parts).toMatchObject({ parcels: 86.4, pallets: 0, voided: 50 })
-    expect(nightsSummary(nights, b)).toMatchObject({ spent: '€86.40', voided: '€50' })
+    expect(nightsSummary(nights, b)).toMatchObject({ autoSends: 2, spent: '€86.40', voided: '€50' })
+    const none = rows(run({ proposals: [{ id: 'p1', status: 'APPROVED', units: 120, planId: null, booking: null }] }))
+    expect(nightsSummary(nightsOf(none, byCard, '2026-12-14', 30), bookingsOf(today([]), none))).toMatchObject({ autoSends: 0, spent: '€0' })
     expect(nightsNote(nights, b)).toMatch(/^Voided = /)
   })
 })
