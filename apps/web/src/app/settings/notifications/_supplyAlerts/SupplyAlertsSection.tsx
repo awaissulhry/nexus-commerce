@@ -15,8 +15,8 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Lock, Send } from 'lucide-react'
-import { Banner, Card, Field, MultiSelect, SummaryTable, useToast } from '@/design-system/components'
-import { Button, Input, Pill, Select, Skeleton, Tag, TagInput, Toggle } from '@/design-system/primitives'
+import { Banner, Card, Field, Modal, MultiSelect, SummaryTable, useToast } from '@/design-system/components'
+import { Button, InfoTip, Input, Pill, Select, Skeleton, TagInput, Toggle, Tooltip } from '@/design-system/primitives'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
 import { FEATURES, SYSTEM_ROLES } from '@nexus/shared/permissions'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
@@ -38,7 +38,7 @@ import {
 } from './supplyAlertsModel'
 
 const REPEAT_LATER = 'Coming later: other repeat choices. Today a SKU alerts once per level change; one that stays Out is only in the digest.'
-const PEOPLE_LATER = 'Coming later: picking single people. Today you pick roles; people chosen earlier are kept.'
+const PEOPLE_LATER = 'Pick people: coming later. Today you pick roles; people chosen earlier are kept.'
 const WEBHOOKS_HREF = '/settings/webhooks'
 
 const SYSTEM_ROLE_NAMES: Record<string, string> = Object.fromEntries(Object.entries(SYSTEM_ROLES).map(([key, def]) => [key, def.name]))
@@ -73,6 +73,8 @@ export function SupplyAlertsSection() {
   const [webhooks, setWebhooks] = useState<WebhookChoice[] | null>(null)
   const [roleNames, setRoleNames] = useState<Record<string, string>>(SYSTEM_ROLE_NAMES)
   const [exampleOpen, setExampleOpen] = useState(false)
+  /** Phone (X18): the level whose Where and Who sheet is open. */
+  const [sheetLevel, setSheetLevel] = useState<AlertLevel | null>(null)
 
   const loadLog = useCallback(async () => {
     const [log, test] = await Promise.all([
@@ -201,12 +203,11 @@ export function SupplyAlertsSection() {
         header="Who hears what"
         headingLevel={2}
         description="Per level: in-app, e-mail, webhook; where it counts (own, Amazon or either) and which people."
-        headerAction={<Button size="sm" variant="ghost" heldReason={PEOPLE_LATER}><Lock size={13} aria-hidden /> Pick people <Tag>Coming later</Tag></Button>}
       >
+        <div className={s.desktopOnly}>
         <SummaryTable
           label="Who hears what"
           density="roomy"
-          stackOnPhone
           columns={['When a SKU becomes', 'Means', 'In-app', 'E-mail', 'Webhook', 'Where', 'Who']}
           widths={['14%', '26%', '8%', '8%', '8%', '18%', '18%']}
           align={['left', 'left', 'left', 'left', 'left', 'left', 'left']}
@@ -224,34 +225,45 @@ export function SupplyAlertsSection() {
                 <Select key="w" size="sm" aria-label={`${w.label}: where it counts`} value={r.where} onChange={(e) => setLevel(level, { where: e.target.value as AlertWhere })}>
                   {ALERT_WHERE.map((x) => <option key={x} value={x}>{WHERE_WORDS[x]}</option>)}
                 </Select>,
-                <MultiSelect
-                  key="p"
-                  size="sm"
-                  className={s.levelPicker}
-                  ariaLabel={`${w.label}: who hears it`}
-                  options={roles}
-                  value={r.roles}
-                  placeholder={whoWords([], r.userIds, roleNames)}
-                  formatLabel={(v) => whoWords(v, r.userIds, roleNames)}
-                  onChange={(v) => setLevel(level, { roles: v })}
-                />,
+                <WhoPicker key="p" level={level} rule={r} roles={roles} roleNames={roleNames} onChange={(v) => setLevel(level, { roles: v })} />,
               ],
             }
           })}
         />
+        </div>
+        <div className={s.phoneOnly}>
+          {ALERT_LEVELS.map((level) => {
+            const r = form.levels[level]
+            const w = LEVEL_WORDS[level]
+            return (
+              <div key={level} className={s.phoneLevel}>
+                <Button variant="ghost" inline className={s.phoneLevelHead} aria-label={`${w.label}: where and who`} onClick={() => setSheetLevel(level)}>
+                  {level === 'BACK_TO_OK' ? <span className={s.levelName}>{w.label}</span> : <SupplyLevelPill level={level} />}
+                  <span className={s.muted}>{w.phoneMeans}</span>
+                </Button>
+                <div className={s.phoneSwitches}>
+                  <span className={s.switchLinePlain}><Toggle checked={r.inApp} aria-label={`${w.label}: in-app`} onChange={(v) => setLevel(level, { inApp: v })} /> In-app</span>
+                  <span className={s.switchLinePlain}><Toggle checked={r.email} aria-label={`${w.label}: e-mail`} onChange={(v) => setLevel(level, { email: v })} /> E-mail</span>
+                  <span className={s.switchLinePlain}><Toggle checked={r.webhook} aria-label={`${w.label}: webhook`} onChange={(v) => setLevel(level, { webhook: v })} /> Webhook</span>
+                </div>
+              </div>
+            )
+          })}
+          <p className={s.muted}>Where and who per level: open a level.</p>
+        </div>
         {levelProblems.length > 0 && <Banner tone="warning">{levelProblems.join(' ')}</Banner>}
       </Card>
 
       <Card header="Rules" headingLevel={2} description="Fewer, better alerts.">
-        <div className={s.row}>
-          <Field label="Repeat" hint="A SKU that stays Out is only in the digest" className={s.field}>
+        <div className={s.rowTop}>
+          <Field label="Repeat" hint="A SKU that stays Out is only in the digest" className={s.fieldRepeat}>
             <Button heldReason={REPEAT_LATER}><Lock size={13} aria-hidden /> Once per level change</Button>
           </Field>
-          <Field label="Only SKUs that sold in" hint="Dead SKUs never alert" error={problems.soldWithinDays} className={s.fieldNarrow}>
+          <Field label="Only SKUs that sold in" hint="Dead SKUs never alert" error={problems.soldWithinDays} className={s.fieldSold}>
             <Input inputMode="numeric" suffix="days" value={form.soldWithinDays} onChange={(e) => patch({ soldWithinDays: e.target.value })} />
           </Field>
-          <Field label="Brands" hint={`${brandsWords(settingsBrands(form.brands))}. Empty = all brands.`} className={s.fieldWide}>
-            <TagInput aria-label="Brands" value={form.brands} placeholder="All brands — type a brand, then Enter" onChange={(v) => patch({ brands: v })} />
+          <Field label="Brands" hint={form.brands.length ? brandsWords(settingsBrands(form.brands)) : 'Type a brand, then Enter'} className={s.fieldBrands}>
+            <TagInput aria-label="Brands" value={form.brands} placeholder="All brands" onChange={(v) => patch({ brands: v })} />
           </Field>
         </div>
       </Card>
@@ -313,6 +325,7 @@ export function SupplyAlertsSection() {
             </Field>
             <Field
               label="To · e-mail addresses"
+              info={<InfoTip tip={BOUNCE_LATER} />}
               error={problems.digestTo}
               hint={form.digestUserIds.length ? `Also ${form.digestUserIds.length} ${form.digestUserIds.length === 1 ? 'person' : 'people'} chosen earlier.` : undefined}
               className={s.fieldWide}
@@ -325,7 +338,6 @@ export function SupplyAlertsSection() {
               One e-mail: every SKU at risk, grouped by the page that acts, with links. Sent only when something is at risk.{' '}
               <Button variant="link" inline onClick={() => setExampleOpen(true)}>See an example</Button>
             </p>
-            <Button size="sm" variant="ghost" heldReason={BOUNCE_LATER}><Lock size={13} aria-hidden /> Bounced e-mails <Tag>Coming later</Tag></Button>
           </div>
         </div>
       </Card>
@@ -355,6 +367,7 @@ export function SupplyAlertsSection() {
           {webhooks !== null && choices.length === 0 && !view.webhook && (
             <Banner tone="info">No webhook listens to Supply status yet. Make one, or tick &quot;Supply status&quot; on one, in Settings › Webhooks.</Banner>
           )}
+          <div className={s.desktopOnly}>
           {deliveries === null
             ? <Skeleton height={96} />
             : deliveries.length === 0
@@ -362,7 +375,6 @@ export function SupplyAlertsSection() {
               : (
                 <SummaryTable
                   label="Last webhook deliveries"
-                  stackOnPhone
                   columns={['Sent', 'Event', 'SKU', 'Answer', 'Tries']}
                   widths={['12%', '38%', '20%', '22%', '8%']}
                   rows={deliveries.map((d) => {
@@ -374,7 +386,7 @@ export function SupplyAlertsSection() {
                         eventWords(d),
                         d.sku ? <span key="s" className={s.mono}>{d.sku}</span> : '—',
                         a.held
-                          ? <Button key="a" size="sm" variant="ghost" heldReason={BOUNCE_LATER}><Lock size={13} aria-hidden /> {a.text} <Tag>Coming later</Tag></Button>
+                          ? <Button key="a" size="sm" variant="ghost" heldReason={BOUNCE_LATER}><Lock size={13} aria-hidden /> {a.text} · Coming later</Button>
                           : a.text,
                         String(d.attempts),
                       ],
@@ -382,6 +394,7 @@ export function SupplyAlertsSection() {
                   })}
                 />
               )}
+          </div>
         </div>
       </Card>
 
@@ -395,8 +408,60 @@ export function SupplyAlertsSection() {
         <Button variant="primary" heldReason={saveHeld} onClick={() => { void save() }}><Check size={14} aria-hidden /> Save</Button>
       </div>
 
+      {sheetLevel && (
+        <Modal
+          open
+          sheet
+          size="sm"
+          onClose={() => setSheetLevel(null)}
+          title={`${LEVEL_WORDS[sheetLevel].label}: where and who`}
+          subtitle={LEVEL_WORDS[sheetLevel].means}
+          footer={<Button variant="primary" touch onClick={() => setSheetLevel(null)}>Done</Button>}
+        >
+          <div className={s.stack}>
+            <Field label="Where it counts">
+              <Select touch value={form.levels[sheetLevel].where} onChange={(e) => setLevel(sheetLevel, { where: e.target.value as AlertWhere })}>
+                {ALERT_WHERE.map((x) => <option key={x} value={x}>{WHERE_WORDS[x]}</option>)}
+              </Select>
+            </Field>
+            <Field label="Who hears it" hint={PEOPLE_LATER}>
+              <MultiSelect
+                ariaLabel={`${LEVEL_WORDS[sheetLevel].label}: who hears it`}
+                options={roles}
+                value={form.levels[sheetLevel].roles}
+                placeholder={whoWords([], form.levels[sheetLevel].userIds, roleNames)}
+                formatLabel={(v) => whoWords(v, form.levels[sheetLevel].userIds, roleNames)}
+                onChange={(v) => setLevel(sheetLevel, { roles: v })}
+              />
+            </Field>
+            {problems[sheetLevel] && <Banner tone="warning">{problems[sheetLevel]}</Banner>}
+          </div>
+        </Modal>
+      )}
+
       <DigestExampleModal open={exampleOpen} onClose={() => setExampleOpen(false)} business={business} at={form.digestAt} />
     </section>
+  )
+}
+
+/** The desktop Who control: the roles picker; its tooltip says picking single people is coming later (RULINGS L6). */
+function WhoPicker({ level, rule, roles, roleNames, onChange }: {
+  level: AlertLevel; rule: AlertLevelRule; roles: Array<{ value: string; label: string }>; roleNames: Record<string, string>; onChange: (v: string[]) => void
+}) {
+  const label = LEVEL_WORDS[level].label
+  return (
+    <Tooltip portal label={<span className={s.lockLine}><Lock size={12} aria-hidden /> {PEOPLE_LATER}</span>}>
+      <MultiSelect
+        size="sm"
+        className={s.levelPicker}
+        ariaLabel={`${label}: who hears it. ${PEOPLE_LATER}`}
+        options={roles}
+        value={rule.roles}
+        placeholder={whoWords([], rule.userIds, roleNames)}
+        formatLabel={(v) => whoWords(v, rule.userIds, roleNames)}
+        onChange={onChange}
+      />
+    </Tooltip>
   )
 }
 

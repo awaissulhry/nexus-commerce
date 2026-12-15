@@ -117,21 +117,72 @@
   font-weight: 600;
 }
 
+.rowTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+/* Rules (X15 widths): the labels on one top line, "Only SKUs that sold in" never wraps. */
+.fieldRepeat {
+  width: 260px;
+  max-width: 100%;
+}
+
+.fieldSold {
+  width: 180px;
+  max-width: 100%;
+}
+
+.fieldBrands {
+  width: 220px;
+  max-width: 100%;
+}
+
+.phoneOnly {
+  display: none;
+}
+
+.phoneLevel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+}
+
+.phoneLevelHead {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--nds-space-8);
+  min-height: 32px;
+}
+
+.phoneSwitches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-16);
+}
+
 @media (max-width: 760px) {
-  .field,
-  .fieldNarrow,
-  .fieldWide,
+  /* X18: one column of cards; fields keep their own width and wrap (the board's phone form), never a stacked label list. */
+  .desktopOnly {
+    display: none;
+  }
+
+  .phoneOnly {
+    display: flex;
+    flex-direction: column;
+    gap: var(--nds-space-12);
+  }
+
   .businessField {
     width: 100%;
   }
 
-  .row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
   .switchLine,
-  .switchLinePlain {
+  .switchLinePlain,
+  .phoneLevelHead {
     min-height: 44px;
   }
 
