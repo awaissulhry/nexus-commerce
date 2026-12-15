@@ -325,6 +325,7 @@ export function ProposalTable(props: ProposalTableProps) {
   }
 
   const count = <><b>{cards.length}</b> {cards.length === 1 ? 'proposal' : 'proposals'}</>
+  const onGridReady = useCallback<NonNullable<NexusGridProps<ProposalRow>['onGridReady']>>((e) => { grid.current = e.api; e.api.setGridAriaProperty('label', 'Proposals') }, [])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<ProposalRow>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<ProposalRow>['onRowClicked']>>((e) => { if (e.data?.kind === 'line') toggleWhy(e.data.id) }, [toggleWhy])
 
@@ -383,7 +384,7 @@ export function ProposalTable(props: ProposalTableProps) {
             columnDefs={COLUMNS}
             defaultColDef={DEFAULT_COL}
             rowSelection={SELECTION}
-            onGridReady={(e) => { grid.current = e.api; e.api.setGridAriaProperty('label', 'Proposals') }}
+            onGridReady={onGridReady}
             onSelectionChanged={onSelectionChanged}
             onRowClicked={onRowClicked}
             {...gridProps}

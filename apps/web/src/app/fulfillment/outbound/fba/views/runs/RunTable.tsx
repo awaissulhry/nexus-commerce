@@ -8,7 +8,7 @@
  */
 import { createContext, forwardRef, useCallback, useContext, useImperativeHandle, useMemo, useRef, type ReactNode } from 'react'
 
-import { NexusGrid, keepFromGrid, numericColumn, type ColDef, type GridApi, type ICellRendererParams } from '@/design-system/grid'
+import { NexusGrid, keepFromGrid, numericColumn, type ColDef, type GridApi, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList, type CardFieldOverride } from '@/design-system/grid/card-list'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 
@@ -166,6 +166,11 @@ export const RunTable = forwardRef<RunTableHandle, RunTableProps>(function RunTa
     const batch = batches.current.get(r.id.split('~')[0])
     if (r.snapshot && batch) onWhy(batch, r.snapshot.id === whyId ? null : r.snapshot.id)
   }
+  // The grid keeps one handler for its life; the ref gives it the Why that is open now.
+  const toggleWhyNow = useRef(toggleWhy)
+  toggleWhyNow.current = toggleWhy
+  const onGridReady = useCallback<NonNullable<NexusGridProps<RunTableRow>['onGridReady']>>((e) => { grid.current = e.api; e.api.setGridAriaProperty('label', BOARD_COPY.runsTitle) }, [])
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<RunTableRow>['onRowClicked']>>((e) => { if (e.data?.kind === 'sku') toggleWhyNow.current(e.data) }, [])
   const c: Shared = { ...props, tree: tree.control, rowOf: (r) => byId.get(r.id) ?? r, toggleWhy }
 
   useImperativeHandle(handle, () => ({
@@ -243,8 +248,8 @@ export const RunTable = forwardRef<RunTableHandle, RunTableProps>(function RunTa
           suppressCellFocus={false}
           columnDefs={COLUMNS}
           defaultColDef={DEFAULT_COL}
-          onGridReady={(e) => { grid.current = e.api; e.api.setGridAriaProperty('label', BOARD_COPY.runsTitle) }}
-          onRowClicked={(e) => { if (e.data?.kind === 'sku') toggleWhy(e.data) }}
+          onGridReady={onGridReady}
+          onRowClicked={onRowClicked}
           {...gridProps}
         />
       </PanelDraw>
