@@ -23,11 +23,11 @@ export async function readProductFaces(productIds: Iterable<string | null | unde
   }]))
 }
 
-/** Each row with its product's `name`, `imageUrl` and `variant` (null when the row has no product). */
+/** Each row with its product's `productSku`, `name`, `imageUrl` and `variant` (null when the row has no product). */
 export async function withProductFaces<T extends { productId?: string | null }>(rows: readonly T[]) {
   const faces = await readProductFaces(rows.map((r) => r.productId))
   return rows.map((r) => {
     const face = r.productId ? faces.get(r.productId) : undefined
-    return { ...r, name: face?.name ?? null, imageUrl: face?.imageUrl ?? null, variant: face?.variant ?? null }
+    return { ...r, productSku: face?.sku ?? null, name: face?.name ?? null, imageUrl: face?.imageUrl ?? null, variant: face?.variant ?? null }
   })
 }

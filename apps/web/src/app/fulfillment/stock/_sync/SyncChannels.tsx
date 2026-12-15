@@ -81,19 +81,17 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
         <span className={s.chanName}>
           <b>{c.label}</b>
           <span className={s.sub}>{c.accounts} {c.accounts === 1 ? 'account' : 'accounts'}</span>
-          <span className={s.links}><Link href={pushHref} className="nds-cell-title-link">Push health</Link><Link href={policiesHref} className="nds-cell-title-link">Policies</Link></span>
         </span>
       ),
     },
     {
-      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 300,
+      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 230,
       render: (c) => (
         <span className={s.chanState}>
           <TipText help={PUBLISH_LATER}><Tag tone="neutral">Publish: coming later</Tag></TipText>
           {c.held
-            ? <><Pill tone="warning" dot>Stock sync held</Pill><Button size="xs" heldReason={heldReason} onClick={() => onRelease(c)}><Play size={12} aria-hidden /> Release</Button></>
-            : <><Pill tone={c.partlyHeld ? 'warning' : 'info'} dot>{c.partlyHeld ? 'Sending · part held' : 'Sending'}</Pill>
-              <TipText help={CONTROL_HELP.policyPause}><Button size="xs" variant="ghost" heldReason={heldReason} onClick={() => onHold(c)}><Pause size={12} aria-hidden /> Hold…</Button></TipText></>}
+            ? <Pill tone="warning" dot>Stock sync held</Pill>
+            : <Pill tone={c.partlyHeld ? 'warning' : 'info'} dot>{c.partlyHeld ? 'Sending · part held' : 'Sending'}</Pill>}
         </span>
       ),
     },
@@ -111,6 +109,18 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
       ),
     },
     { key: 'note', label: 'Note', render: (c) => <span className={s.note}>{c.held ? 'Held: quantities are not sent here; listings keep selling at the last number.' : c.note ?? ''}</span> },
+    {
+      key: 'actions', label: '', align: 'right', width: 250, stickyRight: true,
+      render: (c) => (
+        <span className={s.rowActions}>
+          <Link href={pushHref} className="nds-cell-title-link">Push health</Link>
+          <Link href={policiesHref} className="nds-cell-title-link">Policies</Link>
+          {c.held
+            ? <Button size="xs" heldReason={heldReason} aria-label={`Release the stock sync of ${c.label}`} onClick={() => onRelease(c)}><Play size={12} aria-hidden /> Release</Button>
+            : <TipText help={CONTROL_HELP.policyPause}><Button size="xs" variant="ghost" heldReason={heldReason} aria-label={`Hold the stock sync of ${c.label}`} onClick={() => onHold(c)}><Pause size={12} aria-hidden /> Hold…</Button></TipText>}
+        </span>
+      ),
+    },
   ], [pushHref, policiesHref, onHold, onRelease, heldReason])
   return (
     <div className={s.channels}>

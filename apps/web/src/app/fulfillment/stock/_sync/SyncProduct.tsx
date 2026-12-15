@@ -36,6 +36,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { needsPermission } from '../../_lib/heldWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ReadError } from '../../_ui/ReadError'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { StockFrame } from '../_shell/StockShell'
 import { TipText, Tip } from '../sync-control/SyncTip'
@@ -43,7 +44,7 @@ import { ACTION_HELP, CONTROL_HELP, DENSITY_SIZE, MODE_HELP, MODE_LABEL, MODE_TO
 import { BulkBar, ProblemBanner, useSyncRun, type PreparedAction } from './SyncActions'
 import { LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModeCell } from './syncColumns'
 import { OLD_PAGES, downloadWorkbook, productUrl } from './syncApi'
-import { ROW_NOT_TICKABLE, actionTargets, channelWord, listingConfirmWords, listingRowKey, listingTickWords, marketCode, rowTickable, type ProductMaster, type Row } from './syncModel'
+import { ROW_NOT_TICKABLE, actionTargets, channelWord, listingConfirmWords, listingName, listingRowKey, listingTickWords, marketCode, rowTickable, type ProductMaster, type Row } from './syncModel'
 import {
   DEFAULT_PRODUCT_PARAMS, cellNumbers, familyWhere, filterChildren, parseProductParams, productExportQuery, productFacets, productFiltersOn,
   productLine, productModeWords, scopedFamily, serializeProductParams, sortChildren, variantMatrix, whyNumber,
@@ -132,7 +133,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
       body: { action, buffer: opts.buffer, listings: t.listings, memberships: t.memberships },
     }
   }, [ticked])
-  const { run, busy, notice, setNotice, problem, setProblem, lastRun, dialogs } = useSyncRun({ prepare, clearTicks, refresh: read.refetch, source: 'sync-control-product' })
+  const { run, busy, notice, setNotice, problem, setProblem, lastRun, dialogs } = useSyncRun({ prepare, clearTicks, refresh: read.refetch, source: 'sync-control-product', rows: all })
   const actionHeld = writeHeld ?? (busy ? 'Working…' : null)
   const help = useCallback((a: string) => (family ? `${ACTION_HELP[a]} Scoped to THIS family only.` : ACTION_HELP[a] ?? ''), [family])
 
@@ -248,7 +249,13 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   )
 
   const matrixColumns: Array<Column<MatrixRow>> = [
-    { key: 'sku', label: 'Variant', width: 190, render: (r) => <span className={s.mono}>{r.sku}</span> },
+    {
+      key: 'sku', label: 'Variant', width: 280, sticky: true,
+      render: (r) => (
+        <RowIdentity row={r} image={r.imageUrl} fallbackImage={master?.imageUrl} sku={r.sku}
+          title={r.productId ? <Link href={OLD_PAGES.productEditor(r.productId)} target="_blank" rel="noopener" className="nds-cell-title-link" title={r.name}>{r.name}</Link> : r.name} />
+      ),
+    },
     ...matrix.columns.map<Column<MatrixRow>>((c) => ({
       key: c.key, label: c.label, align: 'center',
       render: (r) => {
@@ -287,7 +294,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
     { key: 'where', label: 'Where', render: (f) => <span className={s.small}>{familyWhere(f)}</span> },
     { key: 'listings', label: 'Listings', align: 'right', width: 76, render: (f) => <span className={s.num}>{f.listings}</span> },
     {
-      key: 'open', label: '', align: 'right', width: 130,
+      key: 'open', label: '', align: 'right', width: 130, stickyRight: true,
       render: (f) => family === f.key ? <span className={s.small}>open now</span> : (
         <Tip help={`${CONTROL_HELP.openFamilyTab} This one is ${f.channel} · ${f.marketplace}, ${f.skus} SKUs.`}>
           <Link href={`${path}?family=${encodeURIComponent(f.key)}`} target="_blank" rel="noopener" className="nds-cell-title-link" aria-label={`Open this family (${familyWhere(f)}) in a new tab`}>Open <ExternalLink size={11} aria-hidden /></Link>
@@ -359,7 +366,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   )
 
   if (phone) {
-    const cardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'SKU' }, { colId: 'mode', headerName: 'Mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
+    const cardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'Product', valueGetter: (p) => (p.data ? listingName(p.data) : '') }, { colId: 'mode', headerName: 'Mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
     return (
       <StockFrame kind="page" title={title} crumb={title} actions={actions}>
         <div className={s.page}>
@@ -369,16 +376,16 @@ export function SyncProduct({ masterId }: { masterId: string }) {
             {whyCard}
             {searchBox}
             <GridCardList<Row>
-              touch label="Listings" rows={read.data ? pageRows : null} rowId={listingRowKey} columns={cardCols} linkAs={Link}
+              touch label="Listings" rows={read.data ? pageRows : null} rowId={listingRowKey} photo={(r) => ({ src: r.imageUrl ?? master?.imageUrl ?? null })} columns={cardCols} linkAs={Link}
               count={<span className={s.phoneMeta}><span>{total == null ? '' : `${total} listings`}</span>{liveNote}</span>}
               tools={<FilterBar layout="chips" dimensions={dims} onClear={clearAll} activeCount={filtersOn} />}
               state={read.error && !read.data ? emptyState : read.data && pageRows.length === 0 ? emptyState : null}
               isRowSelectable={(r) => (rowTickable(r) ? null : ROW_NOT_TICKABLE)}
               selection={{ selected: [...ticked.keys()], onChange: (ids) => onTicks(new Set(ids)), actions: <BulkBar tickLine={listingTickWords(tickCount)} tickCount={tickCount} run={run} actionHeld={actionHeld} onClear={clearTicks} help={help} /> }}
               fields={{
-                sku: { role: 'title', draw: (r) => <span className={s.mono}>{r.sku}{r.itemId ? ` #${r.itemId}` : ''}</span> },
+                sku: { role: 'title', draw: listingName },
                 mode: { role: 'aside', draw: (r) => <ModeCell row={r} /> },
-                where: { role: 'subtitle', draw: (r) => `${channelWord(r.channel)} ${marketCode(r.marketplace)} · ${LANE_WORDS[r.lane]}` },
+                where: { role: 'subtitle', draw: (r) => <><span className={s.mono}>{r.sku}{r.itemId ? ` #${r.itemId}` : ''}</span> · {channelWord(r.channel)} {marketCode(r.marketplace)} · {LANE_WORDS[r.lane]}</> },
                 qty: { role: 'field', label: 'Intended → live', draw: (r) => (r.mode === 'FBA' ? '— · Amazon-managed' : `${r.intendedQty ?? '—'} → ${r.liveQty ?? '—'}`) },
               }}
             />

@@ -16,11 +16,11 @@
  */
 import {
   INACTIVE_ROW, MODE_LABEL, actionCounts, actionLabel, listingTarget,
-  type Mode, type ProductMaster, type Row,
+  type Mode, type ProductMaster, type Row, type SyncVariant,
 } from '../sync-control/sync-control-shared'
 import type { SyncParams } from './syncParams'
 
-export type { Mode, ProductMaster, Row }
+export type { Mode, ProductMaster, Row, SyncVariant }
 
 // ── The reads ──
 
@@ -76,7 +76,7 @@ export interface SyncOverview {
   policyRows?: SyncPolicy[]
   sellsFrom?: Array<{ channel: string; marketplace: string; sourceLocationCodes: string[] }>
   audit: SyncAuditRow[]
-  uploadVsPool?: Array<{ id: string; createdAt: string; channel: string; errorMessage: string; resolutionStatus: string }>
+  uploadVsPool?: Array<{ id: string; createdAt: string; channel: string; errorMessage: string; resolutionStatus: string; productId?: string | null; productSku?: string | null; name?: string | null; imageUrl?: string | null; variant?: string | null }>
 }
 
 export interface ListingsPage { total: number; page: number; pageSize: number; rows: Row[] }
@@ -294,18 +294,17 @@ export function listingConfirmWords(action: string, t: ActionTargets): { title: 
 }
 
 /** The confirm's sentence for a Products-view action: it acts only on the rows the filters show (the old words). */
-export function productConfirmWords(action: string, products: number, f: Pick<SyncParams, 'channels' | 'markets' | 'modes' | 'drift'>): { title: string; description: string } {
+export function productConfirmWords(action: string, products: number, f: Pick<SyncParams, 'channels' | 'markets' | 'modes' | 'drift'>, variants = 0): { title: string; description: string } {
   const scopeBits = [
     f.channels.length ? `channel ${f.channels.join('/')}` : '',
     f.markets.length ? `market ${f.markets.join('/')}` : '',
     f.modes.length ? `mode ${f.modes.join('/')}` : '',
     f.drift ? 'drifted rows only (evaluated at apply time — drift moves as syncs converge)' : '',
   ].filter(Boolean)
-  const noun = `product${products === 1 ? '' : 's'}`
   return {
-    title: `${actionLabel(action)} — ${products} ${noun}`,
+    title: `${actionLabel(action)} — ${tickNoun(products, variants)}`,
     description:
-      `Applies to every non-FBA listing across ${products} ${noun}` +
+      `Applies to every non-FBA listing across ${tickNoun(products, variants)}` +
       (scopeBits.length ? ` matching your filters (${scopeBits.join(', ')}) — other markets/listings stay untouched.` : ` (all channels + markets).`) +
       ` FBA stays Amazon-managed, and an Inactive listing (selling paused) gets no quantity.` +
       (action === 'ZERO_PIN' ? ' · pushes quantity 0 NOW and pins there.' : '') +
@@ -316,6 +315,43 @@ export function productConfirmWords(action: string, products: number, f: Pick<Sy
 /** A group's action covers the canonical master and its folded duplicate copies (SCD.3). */
 export function expandMasterIds(selected: readonly string[], products: readonly ProductMaster[]): string[] {
   return [...new Set(selected.flatMap((id) => [id, ...(products.find((p) => p.masterId === id)?.memberMasterIds ?? [])]))]
+}
+
+/** "2 products" · "3 variants" · "1 product and 2 variants". */
+export function tickNoun(products: number, variants: number): string {
+  const p = `${products} ${products === 1 ? 'product' : 'products'}`
+  const v = `${variants} ${variants === 1 ? 'variant' : 'variants'}`
+  return variants === 0 ? p : products === 0 ? v : `${p} and ${v}`
+}
+
+// ── Ticks of the Products view: a product or one of its variants ──
+
+export const productTick = (masterId: string): string => `m:${masterId}`
+export const variantTick = (masterId: string, variantId: string): string => `v:${masterId}:${variantId}`
+
+export interface ProductTicks { products: string[]; variants: Array<{ masterId: string; id: string }> }
+
+/** What the ticks mean: a ticked product covers its variants, so a variant ticked under it counts once. */
+export function readProductTicks(keys: Iterable<string>): ProductTicks {
+  const all = [...keys]
+  const products = all.filter((k) => k.startsWith('m:')).map((k) => k.slice(2))
+  const whole = new Set(products)
+  const variants = all.filter((k) => k.startsWith('v:')).map((k) => {
+    const [, masterId = '', ...id] = k.split(':')
+    return { masterId, id: id.join(':') }
+  }).filter((v) => !whole.has(v.masterId))
+  return { products, variants }
+}
+
+/** The ids an action sends (`masterIds`): the ticked products with their folded copies, and the single variants. */
+export const tickedIds = (t: ProductTicks, products: readonly ProductMaster[]): string[] =>
+  [...new Set([...expandMasterIds(t.products, products), ...t.variants.map((v) => v.id)])]
+
+/** How many listings the ticks cover, each once. */
+export function tickedListings(t: ProductTicks, products: readonly ProductMaster[]): number {
+  const byId = new Map(products.map((p) => [p.masterId, p]))
+  return t.products.reduce((n, id) => n + (byId.get(id)?.listingCount ?? 0), 0)
+    + t.variants.reduce((n, v) => n + (byId.get(v.masterId)?.variants.find((x) => x.id === v.id)?.listingCount ?? 0), 0)
 }
 
 export interface EuPreview { sku: string; addedMarkets: string[] }
@@ -366,15 +402,29 @@ export function listingTickWords(n: number): string {
  * "2 products ticked · 14 of their 40 listings shown by the filters". `shown`: the listings the filters show (what the
  * action covers); `all`: every listing of those products (null when not read: the words leave it out).
  */
-export function productTickWords(products: number, shown: number, all: number | null): string {
-  const head = `${products} ${products === 1 ? 'product' : 'products'} ticked`
+export function productTickWords(products: number, shown: number, all: number | null, variants = 0): string {
+  const head = `${tickNoun(products, variants)} ticked`
   if (all == null || all === shown) return `${head} · ${shown} ${shown === 1 ? 'listing' : 'listings'}${all == null ? ' shown by the filters' : ''}`
   return `${head} · ${shown} of their ${all} listings shown by the filters`
 }
 
 /** A product with only FBA listings has nothing to act on. */
-export const productTickable = (m: ProductMaster): boolean =>
+export const productTickable = (m: Pick<ProductMaster, 'rollup'>): boolean =>
   !(m.rollup.listings > 0 && (m.rollup.modeCounts.FBA ?? 0) === m.rollup.listings)
+
+/** A listing's product in words: its name and variant, else the SKU. */
+export const listingName = (r: Pick<Row, 'name' | 'variant' | 'sku'>): string => [r.name || r.sku, r.variant].filter(Boolean).join(' · ')
+
+/** A variant takes a tick when an action can name it alone and it has a listing to act on. */
+export const variantTickable = (v: SyncVariant): boolean => v.actionable && productTickable(v)
+
+/** Intended or Live of a product or a variant: the server's sum; null when every listing is Amazon-managed (FBA). */
+export const syncTotal = (m: Pick<ProductMaster, 'rollup' | 'intendedTotal' | 'liveTotal'>, of: 'intendedTotal' | 'liveTotal'): number | null =>
+  productTickable(m) ? m[of] : null
+
+/** The name of a line under a product: its variant words, else its name. */
+export const variantName = (v: Pick<SyncVariant, 'own' | 'variant' | 'name'>): string =>
+  (v.own ? 'The product’s own listings' : v.variant || v.name)
 
 /** "pool 0 · 23 in stock / 8" — the In stock cell. */
 export const inStockWords = (m: Pick<ProductMaster, 'poolTotal' | 'variantsInStock' | 'variantCount'>): string =>

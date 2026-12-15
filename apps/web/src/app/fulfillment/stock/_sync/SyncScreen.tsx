@@ -40,6 +40,7 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { needsPermission } from '../../_lib/heldWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ReadError } from '../../_ui/ReadError'
+import { useChildRows } from '../../_ui/table/useChildRows'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { StockFrame } from '../_shell/StockShell'
 import { stockHref } from '../_lib/stockRoutes'
@@ -60,16 +61,16 @@ import { usePolicyDialog } from './SyncRulesDialogs'
 import { listingsInScope, type PolicyAsk } from './syncRulesModel'
 import type { AuditPage } from './syncHistoryModel'
 import {
-  LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModeBar, ModeCell, PRODUCT_COLUMN_KEYS, productColumns, productRows, type ProductRow,
+  LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModeBar, ModeCell, PRODUCT_COLUMN_KEYS, productColumns, productRowHref, productRowName, productRowTickable, productRows, type ProductRow,
 } from './syncColumns'
 import {
   OLD_PAGES, STOCK_NAV_COUNTS_URL, SYNC_OVERVIEW_URL, auditUrl, productsUrl, readAllRows,
 } from './syncApi'
 import {
-  ROW_NOT_TICKABLE, actionTargets, channelCards, channelWord, driftCount, expandMasterIds, familyOptions, filterListingRows,
-  heldBanners, inStockWords, listingConfirmWords, listingRowKey, listingTickWords, marketCode, modeWords, numbersTiles,
-  productConfirmWords, productTickWords, productTickable, rowTickable, sortListingRows,
-  type ChannelCard, type HeldBanner, type ProductMaster, type ProductsPage, type Row, type SyncOverview,
+  ROW_NOT_TICKABLE, actionTargets, channelCards, channelWord, driftCount, familyOptions, filterListingRows,
+  heldBanners, inStockWords, listingConfirmWords, listingName, listingRowKey, listingTickWords, marketCode, modeWords, numbersTiles,
+  productConfirmWords, productTickWords, readProductTicks, rowTickable, sortListingRows, syncTotal, tickedIds, tickedListings,
+  type ChannelCard, type HeldBanner, type ProductsPage, type Row, type SyncOverview,
 } from './syncModel'
 import {
   DEFAULT_SYNC_PAGE_SIZE, DEFAULT_SYNC_PARAMS, SYNC_LANES, SYNC_PAGE_SIZES, SYNC_TABS, clearedSyncFilters, hasProductScope, parseSyncParams, productScope,
@@ -88,6 +89,10 @@ const MODES = Object.keys(MODE_LABEL) as Mode[]
 const LANE_WORDS: Record<SyncLane, string> = { LISTING: 'Listing', SHARED: 'Shared' }
 const LISTING_KEY = listingRowKey
 const PRODUCT_KEY = (r: ProductRow) => r.key
+const HAS_VARIANTS = (r: ProductRow) => r.kids.length > 0
+const VARIANTS_OF = (r: ProductRow) => r.kids
+const VARIANT_WORDS = (r: ProductRow) => `${r.kids.length} ${r.kids.length === 1 ? 'variant' : 'variants'}`
+const FBA_ONLY = 'Amazon-managed (FBA) — no non-FBA listings to act on'
 
 /** Every row of the business, read 500 at a time: every 30 s, on focus, on listing events; a stale answer is dropped. */
 function useAllRows(enabled: boolean) {
@@ -229,16 +234,16 @@ export function SyncScreen() {
   }, [products.data, state.family, state.lanes])
   const productTotal = state.family || state.lanes.length ? productList.length : products.data?.total ?? null
   const families = useMemo(() => familyOptions(products.data?.products ?? []), [products.data])
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const toggle = useCallback((id: string) => setExpanded((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next }), [])
-  const pRows = useMemo(() => productRows(productList, expanded), [productList, expanded])
-  const pColumns = useMemo(() => productColumns(expanded, toggle), [expanded, toggle])
+  const pRows = useMemo(() => productRows(productList), [productList])
+  const tree = useChildRows<ProductRow>({ rows: pRows, rowId: PRODUCT_KEY, hasChildren: HAS_VARIANTS, childrenOf: VARIANTS_OF, linesWords: VARIANT_WORDS, nameOf: productRowName })
+  const pColumns = useMemo(() => productColumns(tree.control), [tree.control])
 
   // ── Ticks ──
   const [listingSel, setListingSel] = useState<Map<string, Row>>(new Map())
   const [productSel, setProductSel] = useState<Set<string>>(new Set())
   const listingKeys = useMemo(() => new Set(listingSel.keys()), [listingSel])
-  const productKeys = useMemo(() => new Set([...productSel].map((id) => `m:${id}`)), [productSel])
+  // A ticked product covers its variants: a variant ticked under it counts, and is sent, once.
+  const productTicks = useMemo(() => readProductTicks(productSel), [productSel])
   const clearTicks = useCallback(() => { setListingSel(new Map()); setProductSel(new Set()) }, [])
   // Switching view clears the ticks; in Products, a search or a family change clears them (they narrow the list, not the
   // action's scope, so a hidden tick could still be acted on).
@@ -259,29 +264,25 @@ export function SyncScreen() {
       return map
     })
   }, [listingPage])
-  const onProductTicks = useCallback((next: Set<string>) => {
-    setProductSel(new Set([...next].filter((k) => k.startsWith('m:')).map((k) => k.slice(2))))
-  }, [])
-  const tickedProducts = useMemo(() => (products.data?.products ?? []).filter((p) => productSel.has(p.masterId)), [products.data, productSel])
   // "14 of their 40 listings": the unfiltered count of the ticked products, read only while a scope narrows them.
   const scoped = hasProductScope(state)
   const fullRead = usePolledList<ProductsPage>({
     url: productsOn && scoped && productSel.size > 0 ? productsUrl(serverFilterQuery({ ...state, channels: [], markets: [], modes: [], drift: false }), 1, 500) : null,
     intervalMs: 0,
   })
-  const tickedShown = tickedProducts.reduce((n, p) => n + p.listingCount, 0)
+  const tickedShown = tickedListings(productTicks, products.data?.products ?? [])
   const tickedAll = !scoped ? tickedShown : fullRead.data
-    ? fullRead.data.products.filter((p) => productSel.has(p.masterId)).reduce((n, p) => n + p.listingCount, 0)
+    ? tickedListings(productTicks, fullRead.data.products)
     : null
-  const tickCount = state.view === 'products' ? productSel.size : listingSel.size
+  const tickCount = state.view === 'products' ? productTicks.products.length + productTicks.variants.length : listingSel.size
 
   // ── Actions (SyncActions: the confirm, the end-time and EU dialogs, the answer) ──
   const prepare = useCallback((action: string, opts: { buffer?: number }): PreparedAction | string => {
     const f = stateRef.current
     if (f.view === 'products') {
-      if (productSel.size === 0) return 'Select one or more products first.'
-      const masterIds = expandMasterIds([...productSel], products.data?.products ?? [])
-      return { ...productConfirmWords(action, productSel.size, f), body: { action, masterIds, buffer: opts.buffer, scope: productScope(f) } }
+      if (productSel.size === 0) return 'Select one or more products or variants first.'
+      const masterIds = tickedIds(productTicks, products.data?.products ?? [])
+      return { ...productConfirmWords(action, productTicks.products.length, f, productTicks.variants.length), body: { action, masterIds, buffer: opts.buffer, scope: productScope(f) } }
     }
     const t = actionTargets([...listingSel.values()], action)
     if (t.listingCount + t.sharedCount === 0) return `No eligible rows for ${actionLabel(action)}.`
@@ -290,8 +291,8 @@ export function SyncScreen() {
       allowQuantity: action === 'PIN' && t.listingCount === 0 && t.sharedCount > 0,
       body: { action, buffer: opts.buffer, listings: t.listings, memberships: t.memberships },
     }
-  }, [productSel, products.data, listingSel])
-  const { run, busy, notice, setNotice, problem, setProblem, lastRun, dialogs: actionDialogs } = useSyncRun({ prepare, clearTicks, refresh: refreshAll, source: 'stock-sync' })
+  }, [productSel, productTicks, products.data, listingSel])
+  const { run, busy, notice, setNotice, problem, setProblem, lastRun, dialogs: actionDialogs } = useSyncRun({ prepare, clearTicks, refresh: refreshAll, source: 'stock-sync', rows: allRows })
   const { save: savePolicy, dialog: policyDialog, busy: policyBusy } = usePolicyDialog({ notify: setNotice, onSaved: refreshAll })
   const policyAsk = useCallback((channel: string, marketplace: string, channelConnectionId: string | null | undefined, patch: PolicyAsk['patch']): PolicyAsk => ({
     channel, marketplace, channelConnectionId: channelConnectionId ?? null, patch,
@@ -403,7 +404,7 @@ export function SyncScreen() {
   )
   const bufferField = <BufferField run={run} actionHeld={actionHeld} phone={phone} />
   const tickLine = state.view === 'products'
-    ? productTickWords(productSel.size, tickedShown, tickedAll)
+    ? productTickWords(productTicks.products.length, tickedShown, tickedAll, productTicks.variants.length)
     : listingTickWords(listingSel.size)
   const bulkBar = <BulkBar tickLine={tickLine} tickCount={tickCount} run={run} actionHeld={actionHeld} onClear={clearTicks} />
   const problemBanner = (
@@ -453,9 +454,9 @@ export function SyncScreen() {
   const gridSize = DENSITY_SIZE[density]
   const grid = state.view === 'products' ? (
     <DataGrid<ProductRow> size={gridSize} headerMenus={false} columns={productCols} rows={gridError && !gridData ? [] : pRows} rowKey={PRODUCT_KEY}
-      selectable selected={productKeys} onSelectedChange={onProductTicks}
-      rowSelectable={(r) => r.kind === 'master' && productTickable(r.m)}
-      selectAllHint={CONTROL_HELP.selectAll} rowSelectableHint="Amazon-managed (FBA) — no non-FBA listings to act on"
+      expanded={tree.open} getSubRows={VARIANTS_OF} subRowSelectable
+      selectable selected={productSel} onSelectedChange={setProductSel} rowSelectable={productRowTickable}
+      selectAllHint={CONTROL_HELP.selectAll} rowSelectableHint={FBA_ONLY}
       emptyState={emptyState} />
   ) : (
     <DataGrid<Row> size={gridSize} headerMenus={false} columns={listingCols} rows={gridError && !gridData ? [] : listingPage} rowKey={LISTING_KEY}
@@ -549,8 +550,8 @@ export function SyncScreen() {
 
   // ── Phone (S13P) ──
   if (phone) {
-    const cardCols: ColDef<ProductMaster>[] = [{ colId: 'name', headerName: 'Product' }, { colId: 'drift', headerName: 'Drift' }, { colId: 'sku', headerName: 'SKU' }, { colId: 'modes', headerName: 'Modes' }, { colId: 'qty', headerName: 'Intended → live' }, { colId: 'open', headerName: '' }]
-    const listingCardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'SKU' }, { colId: 'mode', headerName: 'Mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
+    const cardCols: ColDef<ProductRow>[] = [{ colId: 'name', headerName: 'Product', valueGetter: (p) => (p.data ? productRowName(p.data) : '') }, { colId: 'drift', headerName: 'Drift' }, { colId: 'sku', headerName: 'SKU' }, { colId: 'modes', headerName: 'Modes' }, { colId: 'qty', headerName: 'Intended → live' }, { colId: 'open', headerName: '' }]
+    const listingCardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'Product', valueGetter: (p) => (p.data ? listingName(p.data) : '') }, { colId: 'mode', headerName: 'Mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
     const moreItems = BULK_ACTIONS.filter(([a]) => a !== 'FOLLOW' && a !== 'PAUSE').map(([a, label]) => ({
       id: a, label: END_TIME_ACTIONS.has(a) ? `${label}…` : label, onSelect: () => void run(a), title: ACTION_HELP[a],
       ...(actionHeld ? { disabled: true, description: actionHeld } : {}),
@@ -590,23 +591,23 @@ export function SyncScreen() {
               <div className={s.phoneStack}>
                 {searchBox}
                 {state.view === 'products' ? (
-                  <GridCardList<ProductMaster>
-                    touch label="Products" rows={gridData ? productList : null} rowId={(p) => p.masterId} columns={cardCols} linkAs={Link}
+                  <GridCardList<ProductRow>
+                    touch label="Products" rows={gridData ? tree.list : null} rowId={PRODUCT_KEY} tree={tree.cardTree} photo={(r) => ({ src: r.v?.imageUrl ?? r.m.imageUrl })} columns={cardCols} linkAs={Link}
                     count={count} tools={tools} state={phoneState}
-                    isRowSelectable={(p) => (productTickable(p) ? null : 'Amazon-managed (FBA) — no non-FBA listings to act on')}
+                    isRowSelectable={(r) => (productRowTickable(r) ? null : FBA_ONLY)}
                     selection={{ selected: [...productSel], onChange: (ids) => setProductSel(new Set(ids)), actions: <>{<span className={s.bulkLine}>{tickLine}</span>}{phoneActions}</> }}
                     fields={{
-                      name: { role: 'title', draw: (p) => <Link href={OLD_PAGES.productEditor(p.masterId)} className="nds-cell-title-link">{p.name}</Link> },
-                      drift: { role: 'aside', draw: (p) => (p.rollup.driftCount > 0 ? <span className={s.drift}>drift {p.rollup.driftCount}</span> : <span className={s.inStep}>in step</span>) },
-                      sku: { role: 'subtitle', draw: (p) => <span className={s.mono}>{p.sku}{p.variantCount > 1 ? ` +${p.variantCount - 1}` : ''}</span> },
-                      modes: { role: 'field', label: '', draw: (p) => <ModeBar byMode={p.rollup.modeCounts} /> },
-                      qty: { role: 'field', label: 'Intended → live', draw: (p) => (p.childrenOmitted ? '—' : `${p.children.reduce((n, c) => n + (c.mode === 'FBA' ? 0 : c.intendedQty ?? 0), 0)} → ${p.children.reduce((n, c) => n + (c.mode === 'FBA' ? 0 : c.liveQty ?? 0), 0)}`) },
-                      open: { role: 'footer', hideWhileSelecting: true, draw: (p) => <Button asChild touch block><Link href={OLD_PAGES.product(p.masterId)}>Sync page</Link></Button> },
+                      name: { role: 'title', draw: (r) => <Link href={productRowHref(r)} className="nds-cell-title-link">{productRowName(r)}</Link> },
+                      drift: { role: 'aside', draw: (r) => { const n = (r.v ?? r.m).rollup.driftCount; return n > 0 ? <span className={s.drift}>drift {n}</span> : <span className={s.inStep}>in step</span> } },
+                      sku: { role: 'subtitle', draw: (r) => <span className={s.mono}>{(r.v ?? r.m).sku}</span> },
+                      modes: { role: 'field', label: '', draw: (r) => <ModeBar byMode={(r.v ?? r.m).rollup.modeCounts} /> },
+                      qty: { role: 'field', label: 'Intended → live', draw: (r) => `${syncTotal(r.v ?? r.m, 'intendedTotal') ?? '—'} → ${syncTotal(r.v ?? r.m, 'liveTotal') ?? '—'}` },
+                      open: { role: 'footer', hideWhileSelecting: true, draw: (r) => (r.v ? null : <Button asChild touch block><Link href={OLD_PAGES.product(r.m.masterId)}>Sync page</Link></Button>) },
                     }}
                   />
                 ) : (
                   <GridCardList<Row>
-                    touch label="Listings" rows={gridData ? listingPage : null} rowId={LISTING_KEY} columns={listingCardCols} linkAs={Link}
+                    touch label="Listings" rows={gridData ? listingPage : null} rowId={LISTING_KEY} photo={(r) => ({ src: r.imageUrl ?? null })} columns={listingCardCols} linkAs={Link}
                     count={count} tools={tools} state={phoneState}
                     isRowSelectable={(r) => (rowTickable(r) ? null : ROW_NOT_TICKABLE)}
                     selection={{
@@ -615,9 +616,9 @@ export function SyncScreen() {
                       actions: <><span className={s.bulkLine}>{tickLine}</span>{phoneActions}</>,
                     }}
                     fields={{
-                      sku: { role: 'title', draw: (r) => <span className={s.mono}>{r.sku}{r.itemId ? ` #${r.itemId}` : ''}</span> },
+                      sku: { role: 'title', draw: (r) => listingName(r) },
                       mode: { role: 'aside', draw: (r) => <ModeCell row={r} /> },
-                      where: { role: 'subtitle', draw: (r) => `${channelWord(r.channel)} ${marketCode(r.marketplace)} · ${LANE_WORDS[r.lane]}` },
+                      where: { role: 'subtitle', draw: (r) => <><span className={s.mono}>{r.sku}{r.itemId ? ` #${r.itemId}` : ''}</span> · {channelWord(r.channel)} {marketCode(r.marketplace)} · {LANE_WORDS[r.lane]}</> },
                       qty: { role: 'field', label: 'Intended → live', draw: (r) => (r.mode === 'FBA' ? '— · Amazon-managed' : `${r.intendedQty ?? '—'} → ${r.liveQty ?? '—'}`) },
                     }}
                   />

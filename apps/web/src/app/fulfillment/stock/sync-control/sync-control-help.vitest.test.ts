@@ -101,11 +101,10 @@ describe('SCT.1 — action help', () => {
       expect(src, f).toMatch(/isRowSelectable=\{\(r\) => \(rowTickable\(r\) \? null : ROW_NOT_TICKABLE\)\}/)
       expect(src, f).toMatch(/<ModeCell row=\{r\} \/>/)
     }
-    // The one mode cell (listing rows, the products view's child rows, the product page) shows the note under its mode.
+    // The one mode cell (listing rows, the product page; the products view adds its listings up per variant) shows the note under its mode.
     const cols = read('../_sync/syncColumns.tsx')
     expect(cols).toMatch(/row\.mode === 'CLOSED' && <span className=\{s\.inactiveNote\}>\{INACTIVE_NOTE\}/)
     expect(cols).toMatch(/render: \(r\) => <ModeCell row=\{r\} \/>/)
-    expect(cols).toMatch(/r\.kind === 'child' \? <ModeCell row=\{r\.c\} \/>/)
     expect(CONTROL_HELP.selectAll).toMatch(/Inactive rows cannot be selected/)
   })
 

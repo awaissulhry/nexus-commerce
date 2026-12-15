@@ -5,18 +5,19 @@
  * column header carries its old help text (COLUMN_HELP), every mode its MODE_HELP; FBA rows show "—" and
  * "Amazon-managed", an Inactive row its note.
  */
-import { AlertTriangle, ArrowRight, Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Check } from 'lucide-react'
 import type { Column } from '@/design-system/grid/datagrid'
 import { Button, Pill } from '@/design-system/primitives'
-import { Thumbnail } from '@/app/_shared/grid-lens'
 import Link from '@/lib/workspaces/Link'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import { TipText } from '../sync-control/SyncTip'
 import { endsAtWords } from '../sync-control/SyncActionDialog'
 import { COLUMN_HELP, CONTROL_HELP, INACTIVE_NOTE, MODE_HELP, MODE_LABEL, MODE_TONE } from '../sync-control/sync-control-shared'
 import { OLD_PAGES } from './syncApi'
 import {
-  MODE_BAR_TONE, channelWord, hasDrift, inStockWords, marketCode, modeParts, modeWords,
-  type Mode, type ProductMaster, type Row,
+  MODE_BAR_TONE, channelWord, inStockWords, marketCode, listingName, modeParts, modeWords, productTick, productTickable, syncTotal, variantName,
+  variantTick, variantTickable, type Mode, type ProductMaster, type Row, type SyncVariant,
 } from './syncModel'
 import s from './sync.module.css'
 
@@ -68,10 +69,19 @@ const routedWords = (r: Row) => (r.mode === 'FBA' ? 'Amazon-managed' : r.routedL
 
 // ── Listings view (S13a) ──
 
+/** A listing's product: photo, name (with its variant), SKU and item id. */
+function ListingIdentity({ r }: { r: Row }) {
+  const name = listingName(r)
+  return (
+    <RowIdentity row={r} image={r.imageUrl} sku={r.sku} sub={r.itemId ? <span className={s.sub}> #{r.itemId}</span> : undefined}
+      title={r.productId ? <Link href={OLD_PAGES.productEditor(r.productId)} target="_blank" rel="noopener" className="nds-cell-title-link" title={name}>{name}</Link> : <span title={name}>{name}</span>} />
+  )
+}
+
 export const LISTING_COLUMNS: Array<Column<Row>> = [
   {
-    key: 'sku', label: <Hdr k="sku" label="SKU (#item id)" />, sticky: true, width: 260, sortable: true, sortValue: (r) => r.sku, prefsLabel: 'SKU (#item id)',
-    render: (r) => <span className={s.mono}>{r.sku}{r.itemId ? <span className={s.sub}> #{r.itemId}</span> : null}</span>,
+    key: 'sku', label: <Hdr k="sku" label="Product · SKU (#item id)" />, sticky: true, width: 320, sortable: true, sortValue: (r) => r.sku, prefsLabel: 'Product · SKU (#item id)',
+    render: (r) => <ListingIdentity r={r} />,
   },
   { key: 'channel', label: <Hdr k="channel" label="Channel" />, width: 90, sortable: true, sortValue: (r) => r.channel, prefsLabel: 'Channel', render: (r) => channelWord(r.channel) },
   { key: 'market', label: <Hdr k="market" label="Market" />, width: 80, sortable: true, sortValue: (r) => r.marketplace, prefsLabel: 'Market', render: (r) => marketCode(r.marketplace) },
@@ -89,80 +99,37 @@ export const LISTING_COLUMNS: Array<Column<Row>> = [
   { key: 'routed', label: <Hdr k="routedFrom" label="Routed from" />, prefsLabel: 'Routed from', render: (r) => <span className={s.small}>{routedWords(r)}</span> },
 ]
 
-// ── Products view (S13) ──
+// ── Products view (S13): a product, and its variants under it in the same columns ──
 
-export type ProductRow =
-  | { key: string; kind: 'master'; m: ProductMaster }
-  | { key: string; kind: 'child'; c: Row }
-  | { key: string; kind: 'more'; m: ProductMaster }
-
-/** The products, with the listings of the expanded ones under them, and a "Showing 5 of 31" row under a big family. */
-export function productRows(products: readonly ProductMaster[], expanded: ReadonlySet<string>): ProductRow[] {
-  const out: ProductRow[] = []
-  for (const m of products) {
-    out.push({ key: `m:${m.masterId}`, kind: 'master', m })
-    if (!expanded.has(m.masterId)) continue
-    m.children.forEach((c, i) => out.push({ key: `c:${m.masterId}:${c.lane}:${c.channel}:${c.marketplace}:${c.sku}:${c.itemId ?? i}:${i}`, kind: 'child', c }))
-    if (m.childrenOmitted) out.push({ key: `more:${m.masterId}`, kind: 'more', m })
-  }
-  return out
+export interface ProductRow {
+  key: string
+  m: ProductMaster
+  /** Set on a variant's row. */
+  v: SyncVariant | null
+  kids: ProductRow[]
 }
 
-/** A product's Intended / Live: the sum over its listings when all of them are on the page, else null. */
-function productSum(m: ProductMaster, pick: (r: Row) => number | null): number | null {
-  if (m.childrenOmitted) return null
-  let sum = 0
-  for (const c of m.children) if (c.mode !== 'FBA') sum += pick(c) ?? 0
-  return sum
-}
+/** One row per product with its variants ready under it (the chevron shows them). */
+export const productRows = (products: readonly ProductMaster[]): ProductRow[] => products.map((m) => ({
+  key: productTick(m.masterId), m, v: null,
+  kids: m.variants.map((v) => ({ key: variantTick(m.masterId, v.id), m, v, kids: [] })),
+}))
 
-function MasterCell({ m, expanded, onToggle }: { m: ProductMaster; expanded: boolean; onToggle: () => void }) {
-  const variants = Math.max(0, m.variantCount - 1)
+export const productRowTickable = (r: ProductRow): boolean => (r.v ? variantTickable(r.v) : productTickable(r.m))
+
+const lst = (n: number) => `${n} ${n === 1 ? 'listing' : 'listings'}`
+export const productRowName = (r: ProductRow): string => (r.v ? variantName(r.v) : r.m.name)
+export const productRowHref = (r: ProductRow): string => OLD_PAGES.productEditor(r.v && !r.v.own ? r.v.id : r.m.masterId)
+
+function ProductCell({ r, tree }: { r: ProductRow; tree: ChildRowsControl<ProductRow> }) {
+  const name = productRowName(r)
   return (
-    <span className={s.product}>
-      {m.listingCount > 0 ? (
-        <TipText help={expanded ? 'Hide this product’s listings.' : CONTROL_HELP.expandRow}>
-          <Button size="xs" variant="ghost" aria-expanded={expanded} aria-label={expanded ? `Hide the listings of ${m.sku}` : `Show the listings of ${m.sku}`}
-            onClick={(e) => { e.stopPropagation(); onToggle() }}>
-            {expanded ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-          </Button>
+    <RowIdentity tree={tree} row={r} image={r.v ? r.v.imageUrl : r.m.imageUrl} fallbackImage={r.m.imageUrl} sku={r.v ? r.v.sku : r.m.sku}
+      title={(
+        <TipText help={`${name} — ${CONTROL_HELP.productLink}`}>
+          <Link href={productRowHref(r)} target="_blank" rel="noopener" className="nds-cell-title-link">{name}</Link>
         </TipText>
-      ) : <span style={{ width: 28 }} aria-hidden />}
-      <Thumbnail src={m.imageUrl} alt={m.name} />
-      <span className={s.productText}>
-        <TipText help={`${m.name} — ${CONTROL_HELP.productLink}`}>
-          <Link href={OLD_PAGES.productEditor(m.masterId)} target="_blank" rel="noopener" className="nds-cell-title-link" onClick={(e) => e.stopPropagation()}>{m.name}</Link>
-        </TipText>
-        <span className={s.mono}>{m.sku}{variants > 0 ? <span className={s.sub}> +{variants}</span> : null}</span>
-      </span>
-      {m.listingCount > 0 && (
-        <TipText help={CONTROL_HELP.openProductTab}>
-          <Button asChild size="xs" variant="ghost">
-            <Link href={OLD_PAGES.product(m.masterId)} aria-label={`Open the stock sync of ${m.sku}`} onClick={(e) => e.stopPropagation()}><ArrowRight size={14} aria-hidden /></Link>
-          </Button>
-        </TipText>
-      )}
-    </span>
-  )
-}
-
-function ChildCell({ c }: { c: Row }) {
-  return (
-    <span className={s.child}>
-      <span className={s.mono}>{c.sku}</span>
-      <span className={s.small}>{channelWord(c.channel)} {marketCode(c.marketplace)}{c.itemId ? ` · #${c.itemId}` : ''} · {c.lane === 'SHARED' ? 'Shared' : 'Listing'}</span>
-    </span>
-  )
-}
-
-function MoreCell({ m }: { m: ProductMaster }) {
-  return (
-    <span className={s.more}>
-      Showing {m.children.length} of {m.listingCount} listings ·{' '}
-      <TipText help={CONTROL_HELP.openAllListings}>
-        <Link href={OLD_PAGES.product(m.masterId)} className="nds-cell-title-link" onClick={(e) => e.stopPropagation()}>open all <ArrowRight size={12} aria-hidden /></Link>
-      </TipText>
-    </span>
+      )} />
   )
 }
 
@@ -172,53 +139,45 @@ function DriftCell({ n }: { n: number }) {
     : <span className={s.inStep}><Check size={13} aria-hidden />in step</span>
 }
 
-export function productColumns(expanded: ReadonlySet<string>, toggle: (masterId: string) => void): Array<Column<ProductRow>> {
+export function productColumns(tree: ChildRowsControl<ProductRow>): Array<Column<ProductRow>> {
   return [
     {
-      key: 'product', label: <Hdr k="product" label="Product" />, sticky: true, width: 380, prefsLabel: 'Product', prefsLocked: true,
-      render: (r) => r.kind === 'master' ? <MasterCell m={r.m} expanded={expanded.has(r.m.masterId)} onToggle={() => toggle(r.m.masterId)} />
-        : r.kind === 'more' ? <MoreCell m={r.m} /> : <ChildCell c={r.c} />,
+      key: 'product', label: <Hdr k="product" label="Product" />, sticky: true, width: 340, prefsLabel: 'Product', prefsLocked: true,
+      render: (r) => <ProductCell r={r} tree={tree} />,
     },
     {
       key: 'scope', label: <Hdr k="scope" label="Scope" />, width: 150, prefsLabel: 'Scope',
-      render: (r) => r.kind === 'master' ? (
+      render: (r) => r.v ? <span className={s.sub}>{lst(r.v.listingCount)} · {r.v.rollup.channels.length} ch</span> : (
         <span className={s.twoLine}>
           {r.m.family && <span><Pill tone="neutral">{r.m.family.label}</Pill></span>}
           <span className={s.sub}>{r.m.variantCount} var · {r.m.listingCount} lst · {r.m.rollup.channels.length} ch</span>
         </span>
-      ) : null,
+      ),
     },
-    {
-      key: 'sync', label: <Hdr k="sync" label="Sync rollup" />, width: 260, prefsLabel: 'Sync rollup',
-      render: (r) => r.kind === 'master' ? <ModeBar byMode={r.m.rollup.modeCounts} /> : r.kind === 'child' ? <ModeCell row={r.c} /> : null,
-    },
+    { key: 'sync', label: <Hdr k="sync" label="Sync rollup" />, width: 260, prefsLabel: 'Sync rollup', render: (r) => <ModeBar byMode={(r.v ?? r.m).rollup.modeCounts} /> },
     {
       key: 'intended', label: <Hdr k="intended" label="Intended" />, align: 'right', width: 90, prefsLabel: 'Intended',
-      render: (r) => r.kind === 'master' ? <span className={s.num}>{productSum(r.m, (c) => c.intendedQty) ?? dash}</span>
-        : r.kind === 'child' ? <span className={s.num}>{qty(r.c, r.c.intendedQty)}</span> : null,
+      render: (r) => <span className={s.num}>{syncTotal(r.v ?? r.m, 'intendedTotal') ?? dash}</span>,
     },
     {
       key: 'live', label: <Hdr k="live" label="Live" />, align: 'right', width: 80, prefsLabel: 'Live',
-      render: (r) => r.kind === 'master' ? <span className={s.num}>{productSum(r.m, (c) => c.liveQty) ?? dash}</span>
-        : r.kind === 'child' ? <LiveCell r={r.c} /> : null,
+      render: (r) => <span className={s.num}>{syncTotal(r.v ?? r.m, 'liveTotal') ?? dash}</span>,
     },
+    { key: 'stock', label: <Hdr k="stock" label="In stock" />, width: 200, prefsLabel: 'In stock', render: (r) => <span className={s.small}>{r.v ? `pool ${r.v.pool}` : inStockWords(r.m)}</span> },
+    { key: 'drift', label: <Hdr k="drift" label="Drift" />, width: 90, prefsLabel: 'Drift', render: (r) => <DriftCell n={(r.v ?? r.m).rollup.driftCount} /> },
+    { key: 'buffer', label: <Hdr k="buffer" label="Buffer" />, align: 'right', width: 80, prefsLabel: 'Buffer', render: (r) => <span className={s.num}>{(r.v ?? r.m).rollup.maxBuffer || dash}</span> },
     {
-      key: 'stock', label: <Hdr k="stock" label="In stock" />, width: 200, prefsLabel: 'In stock',
-      render: (r) => r.kind === 'master' ? <span className={s.small}>{inStockWords(r.m)}</span>
-        : r.kind === 'child' ? <span className={s.small}>{r.c.mode === 'FBA' ? 'from Amazon-managed' : r.c.routedLocations.length ? `from ${r.c.routedLocations.join(', ')}` : ''}</span> : null,
-    },
-    {
-      key: 'drift', label: <Hdr k="drift" label="Drift" />, width: 90, prefsLabel: 'Drift',
-      render: (r) => r.kind === 'master' ? <DriftCell n={r.m.rollup.driftCount} />
-        : r.kind === 'child' && hasDrift(r.c) ? <span className={s.drift}><AlertTriangle size={13} aria-label="Drift" /></span> : null,
-    },
-    {
-      key: 'buffer', label: <Hdr k="buffer" label="Buffer" />, align: 'right', width: 80, prefsLabel: 'Buffer',
-      render: (r) => r.kind === 'master' ? <span className={s.num}>{r.m.rollup.maxBuffer || dash}</span>
-        : r.kind === 'child' ? <span className={s.num}>{r.c.mode === 'FBA' ? dash : r.c.buffer}</span> : null,
+      key: 'open', label: '', align: 'right', width: 56, stickyRight: true, prefsLabel: 'Open the sync page',
+      render: (r) => !r.v && r.m.listingCount > 0 ? (
+        <TipText help={CONTROL_HELP.openProductTab}>
+          <Button asChild size="xs" variant="ghost">
+            <Link href={OLD_PAGES.product(r.m.masterId)} aria-label={`Open the stock sync of ${r.m.sku}`}><ArrowRight size={14} aria-hidden /></Link>
+          </Button>
+        </TipText>
+      ) : null,
     },
   ]
 }
 
-export const PRODUCT_COLUMN_KEYS = ['product', 'scope', 'sync', 'intended', 'live', 'stock', 'drift', 'buffer']
+export const PRODUCT_COLUMN_KEYS = ['product', 'scope', 'sync', 'intended', 'live', 'stock', 'drift', 'buffer', 'open']
 export const LISTING_COLUMN_KEYS = LISTING_COLUMNS.map((c) => c.key)

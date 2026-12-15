@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, listingConfirmWords, listingTickWords,
-  modeWords, numbersTiles, productConfirmWords, productTickWords, productTickable, readAnswer, rowTickable, sortListingRows,
+  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, readAnswer, readProductTicks, rowTickable, sortListingRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable,
   type ProductMaster, type Row, type SyncPolicy,
 } from './syncModel'
 import { parseSyncParams } from './syncParams'
@@ -99,6 +99,29 @@ describe('actions', () => {
   it('a group acts on its folded duplicate copies too', () => {
     const p = { masterId: 'm1', memberMasterIds: ['m2', 'm3'] } as unknown as ProductMaster
     expect(expandMasterIds(['m1', 'm9'], [p])).toEqual(['m1', 'm2', 'm3', 'm9'])
+  })
+  describe('ticks of products and variants', () => {
+    const roll = (listings: number, fba = 0) => ({ listings, modeCounts: { FBA: fba } })
+    const v = (id: string, listingCount: number, over: object = {}) => ({ id, sku: id, name: 'GALE', variant: null, own: false, actionable: true, listingCount, intendedTotal: 4, liveTotal: 3, rollup: roll(listingCount), ...over })
+    const products = [
+      { masterId: 'm1', memberMasterIds: ['m2'], listingCount: 9, rollup: roll(9), variants: [v('a', 4), v('b', 3, { rollup: roll(3, 3) }), v('m1', 2, { own: true, actionable: false })] },
+      { masterId: 'm9', listingCount: 1, rollup: roll(1), variants: [] },
+    ] as unknown as ProductMaster[]
+    const read = (...keys: string[]) => { const t = readProductTicks(keys); return { ids: tickedIds(t, products), listings: tickedListings(t, products), n: [t.products.length, t.variants.length] } }
+    it('the product only: the product with its folded copies', () => expect(read(productTick('m1'))).toEqual({ ids: ['m1', 'm2'], listings: 9, n: [1, 0] }))
+    it('a variant only: that variant, nothing else', () => expect(read(variantTick('m1', 'a'))).toEqual({ ids: ['a'], listings: 4, n: [0, 1] }))
+    it('both: the variant is inside the product, so it counts once', () => expect(read(productTick('m1'), variantTick('m1', 'a'), productTick('m9'))).toEqual({ ids: ['m1', 'm2', 'm9'], listings: 10, n: [2, 0] }))
+    it('with a filter on: the confirm names the variants and the filter', () => {
+      expect(productConfirmWords('PIN', 1, parseSyncParams('market=IT'), 2)).toMatchObject({ title: 'Pin — 1 product and 2 variants' })
+      expect(productConfirmWords('PIN', 0, parseSyncParams('market=IT'), 2).description).toContain('across 2 variants matching your filters (market IT)')
+      expect(productTickWords(0, 4, 6, 1)).toBe('1 variant ticked · 4 of their 6 listings shown by the filters')
+    })
+    it('no box on an FBA-only variant, nor on the line whose id means the whole product', () => {
+      expect(products[0]!.variants.map(variantTickable)).toEqual([true, false, false])
+    })
+    it('sums come from the server; an FBA-only line has none', () => {
+      expect(products[0]!.variants.map((x) => syncTotal(x, 'intendedTotal'))).toEqual([4, null, 4])
+    })
   })
   it('a product with only FBA listings cannot be ticked', () => {
     const p = (fba: number, listings: number) => ({ rollup: { listings, modeCounts: { FBA: fba } } }) as unknown as ProductMaster

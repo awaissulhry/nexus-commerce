@@ -8,7 +8,7 @@
  *                  sync · Unknown) with count and share; a chip toggles that status in the filter (the old cards). The
  *                  counts follow the search and the Channel filter (the old cards ignored every filter).
  *   Live alerts    the six SSE sync alerts, newest first, at most five, each dismissible (ControlTowerBanner)
- *   Grid           one row per SKU, variants under their parent (Expand all / Collapse all; a filter opens every group),
+ *   Grid           one row per product, its variants under it (Expand all / Collapse all; a filter opens every one), tick → Push now,
  *                  one column per channel: a cell per market with status, number, when, "suppressed"; Preview (the
  *                  read-only delta), Push now (= Resync), Suppress / Activate (offerActive) — none on FBA cells.
  *                  Toolbar: search SKU, Status (several), Channel, Clear · Expand all, Collapse all, Dead letters (DLQ
@@ -19,8 +19,8 @@
  * Every confirm keeps the old words. No FBA write: FBA cells offer nothing that writes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ChevronDown, ChevronRight, Columns3, Eye, Lock, Pause, Play, RotateCcw, Search, Send } from 'lucide-react'
-import { Banner, EmptyState, Modal } from '@/design-system/components'
+import { ArrowRight, Columns3, Eye, Lock, MoreHorizontal, Pause, Play, RotateCcw, Search, Send } from 'lucide-react'
+import { Banner, EmptyState, Menu, Modal, type MenuItemDef } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridDensityToggle, GridSheetFooter, type ColDef, type GridDensityName, type KeyHint } from '@/design-system/grid'
@@ -35,15 +35,18 @@ import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import { useChildRows } from '../../_ui/table/useChildRows'
 import { DENSITY_SIZE } from '../sync-control/sync-control-shared'
+import { OLD_PAGES } from './syncApi'
 import {
   DEAD_LETTERS_URL, OUTBOUND_QUEUE_PAGE, SYNC_DIAGNOSTICS_URL, orderEventsUrl, patchOfferActive, postResync, postRetryFailed,
   readControlTower, readDelta, type WriteAnswer,
 } from './syncPushApi'
 import {
-  ALERT_TYPES, STATUS_TONE, STATUS_WORDS, addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower,
-  groupKeys, isNeedsYou, pct, problemWords, problemsByChannel, resyncWords, retryResultWords, retryWords, rowStatus,
-  shownCells, statusChipWords, statusCounts, suppressWords, towerChannels, towerItems, whereWords,
+  ALERT_TYPES, PUSH_MAX, STATUS_TONE, STATUS_WORDS, addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower,
+  isNeedsYou, pct, problemWords, problemsByChannel, pushTickWords, pushable, resyncManyWords, resyncWords, retryResultWords, retryWords, rowStatus,
+  shownCells, statusChipWords, statusCounts, suppressWords, tickedPush, towerChannels, towerItems, whereWords, worstOf,
   type DeltaAnswer, type PushAlert, type TowerCell, type TowerItem, type TowerRow,
 } from './syncPushModel'
 import { channelWord, type Row } from './syncModel'
@@ -51,9 +54,15 @@ import { AREA_PAGE_SIZES, DEFAULT_SYNC_PARAMS, NEEDS_YOU, PUSH_STATUSES, type Pu
 import s from './sync.module.css'
 
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'listing.updated', 'product.updated']
-const KEY_HINTS: KeyHint[] = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'e', label: 'Expand all' }, { keyLabel: 'r', label: 'Refresh' }, { keyLabel: 'Esc', label: 'Close' }]
+const KEY_HINTS: KeyHint[] = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'e', label: 'Expand all' }, { keyLabel: 'r', label: 'Refresh' }, { keyLabel: 'Esc', label: 'Clear the ticks' }]
 const HEAL_LATER = comingLater('the heal job\'s server switch and its queued / skipped counts are not read by any route yet')
-const ITEM_KEY = (i: TowerItem) => `${i.kind}:${i.key}`
+const ITEM_KEY = (i: TowerItem) => i.key
+const HAS_VARIANTS = (i: TowerItem) => i.kids.length > 0
+const VARIANTS_OF = (i: TowerItem) => i.kids
+const VARIANT_WORDS = (i: TowerItem) => `${i.kids.length} ${i.kids.length === 1 ? 'variant' : 'variants'}`
+const NAME_OF = (i: TowerItem) => i.name
+const NONE: ReadonlySet<string> = new Set()
+const NOT_PUSHABLE = 'Nothing to push here: Amazon-managed (FBA), or not listed'
 const FOOT = 'Push now = the Resync route the control tower used. Suppress / Activate turns the offer off or on (not a stock number) and is never offered on FBA cells. Counts follow the filters.'
 
 export interface SyncPushProps {
@@ -131,6 +140,7 @@ function useAlerts() {
 
 type Ask =
   | { kind: 'resync'; cell: TowerCell; sku: string }
+  | { kind: 'resyncMany'; listingIds: string[] }
   | { kind: 'suppress'; cell: TowerCell; row: TowerRow; activate: boolean }
   | { kind: 'retry'; channel: string | null; rows: number | null }
 
@@ -157,21 +167,40 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
   const countTotal = PUSH_STATUSES.reduce((n, k) => n + counts[k], 0)
   const needYou = NEEDS_YOU.reduce((n, k) => n + counts[k], 0)
   const filtered = useMemo(() => filterTower(all, { channels: state.channels, statuses: state.pushStatus }), [all, state.channels, state.pushStatus])
-  const pageRows = useMemo(() => filtered.slice((state.page - 1) * state.pageSize, state.page * state.pageSize), [filtered, state.page, state.pageSize])
+  // One row per product, then paged: a page never cuts a family.
+  const families = useMemo(() => towerItems(filtered, state.channels), [filtered, state.channels])
+  const pageItems = useMemo(() => families.slice((state.page - 1) * state.pageSize, state.page * state.pageSize), [families, state.page, state.pageSize])
   const channelCols = useMemo(() => towerChannels(all, state.channels), [all, state.channels])
   const problems = useMemo(() => problemsByChannel(inChannelsOnly(filtered, state.channels), channelCols), [filtered, state.channels, channelCols])
   const filterOn = state.pushStatus.length > 0 || state.channels.length > 0 || !!state.q
 
-  // Groups: closed by default, every group open while a filter narrows the rows (the old page's rule).
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const baseItems = useMemo(() => towerItems(pageRows, new Set(), state.channels), [pageRows, state.channels])
-  const allGroups = useMemo(() => groupKeys(baseItems), [baseItems])
+  // Families: closed at the start, all open while a filter narrows the rows (the old page's rule). A chevron turns one the
+  // other way; a new filter starts again.
+  const allGroups = useMemo(() => pageItems.filter(HAS_VARIANTS).map(ITEM_KEY), [pageItems])
+  const openAtStart = filterOn
   const filterKey = `${state.pushStatus.join(',')}|${state.channels.join(',')}|${state.q}`
-  useEffect(() => { setExpanded(state.pushStatus.length || state.channels.length || state.q ? new Set(allGroups) : new Set()) }, [filterKey, tower.data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const items = useMemo(() => towerItems(pageRows, expanded, state.channels), [pageRows, expanded, state.channels])
-  const toggleGroup = useCallback((key: string) => setExpanded((prev) => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n }), [])
-  const expandAll = useCallback(() => setExpanded(new Set(allGroups)), [allGroups])
-  const collapseAll = useCallback(() => setExpanded(new Set()), [])
+  const [turned, setTurned] = useState<{ filter: string; keys: ReadonlySet<string> }>({ filter: filterKey, keys: NONE })
+  const turnedKeys = turned.filter === filterKey ? turned.keys : NONE
+  const expanded = useMemo(() => new Set(families.filter(HAS_VARIANTS).map(ITEM_KEY).filter((k) => turnedKeys.has(k) !== openAtStart)), [families, turnedKeys, openAtStart])
+  const turn = useCallback((keys: readonly string[], open: boolean) => setTurned((prev) => {
+    const next = new Set(prev.filter === filterKey ? prev.keys : NONE)
+    for (const k of keys) if (open === openAtStart) next.delete(k); else next.add(k)
+    return { filter: filterKey, keys: next }
+  }), [filterKey, openAtStart])
+  const expandAll = useCallback(() => turn(allGroups, true), [turn, allGroups])
+  const collapseAll = useCallback(() => turn(allGroups, false), [turn, allGroups])
+  const tree = useChildRows<TowerItem>({
+    rows: pageItems, rowId: ITEM_KEY, hasChildren: HAS_VARIANTS, childrenOf: VARIANTS_OF, linesWords: VARIANT_WORDS, nameOf: NAME_OF,
+    open: expanded, onToggle: (i, open) => turn([i.key], open),
+  })
+
+  // ── Ticks: Push now for the ticked rows. Each listing once; only the channels shown; never an FBA listing. A new filter clears them. ──
+  const [ticks, setTicks] = useState<{ filter: string; keys: Set<string> }>({ filter: filterKey, keys: new Set() })
+  const tickedKeys = useMemo(() => (ticks.filter === filterKey ? ticks.keys : new Set<string>()), [ticks, filterKey])
+  const setTicked = useCallback((keys: Set<string>) => setTicks({ filter: filterKey, keys }), [filterKey])
+  const clearTicks = useCallback(() => setTicked(new Set()), [setTicked])
+  const ticked = useMemo(() => tickedPush(families, tickedKeys, state.channels, fba), [families, tickedKeys, state.channels, fba])
+  const tickable = useCallback((i: TowerItem) => rows != null && pushable(i, state.channels, fba).length > 0, [rows, state.channels, fba])
 
   // ── Writes ──
   const [busy, setBusy] = useState<string | null>(null)
@@ -192,9 +221,13 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
     try {
       if (next.kind === 'resync') {
         const label = whereWords(next.cell.channel, next.cell.marketplace)
-        const a = await postResync(next.cell.channelListingId)
+        const a = await postResync([next.cell.channelListingId])
         const job = typeof a.body?.jobId === 'string' ? ` · job ${a.body.jobId.slice(-6)}` : ''
         answered(a, `Resync queued · ${next.sku} on ${label}${job}`)
+      } else if (next.kind === 'resyncMany') {
+        const a = await postResync(next.listingIds)
+        const job = typeof a.body?.jobId === 'string' ? ` · job ${a.body.jobId.slice(-6)}` : ''
+        if (answered(a, `Resync queued · ${next.listingIds.length.toLocaleString('en-GB')} ${next.listingIds.length === 1 ? 'listing' : 'listings'}${job}`)) clearTicks()
       } else if (next.kind === 'suppress') {
         const label = whereWords(next.cell.channel, next.cell.marketplace)
         const a = await patchOfferActive(next.row.productId, next.cell.channel, next.cell.marketplace, next.activate)
@@ -212,7 +245,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       setPreview(null)
       void tower.refresh()
     }
-  }, [answered, dead, tower])
+  }, [answered, dead, tower, clearTicks])
 
   const retryChannel = state.channels.length === 1 ? state.channels[0]! : null
   const retryRows = useMemo(() => {
@@ -232,10 +265,11 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[role="dialog"]')) return
       if (e.key === '/') { e.preventDefault(); searchRef.current?.focus() }
       else if (e.key === 'e') { e.preventDefault(); if (allGroups.every((k) => expanded.has(k))) collapseAll(); else expandAll() }
+      else if (e.key === 'Escape' && tickedKeys.size > 0) clearTicks()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [allGroups, expanded, expandAll, collapseAll])
+  }, [allGroups, expanded, expandAll, collapseAll, tickedKeys, clearTicks])
 
   // ── Columns + density (one dialog) ──
   const [colsOpen, setColsOpen] = useState(false)
@@ -258,17 +292,6 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
   const toggleStatus = (k: PushStatus) => set({ pushStatus: state.pushStatus.includes(k) ? state.pushStatus.filter((x) => x !== k) : [...state.pushStatus, k] })
 
   // ── Cells ──
-  const cellButtons = (row: TowerRow, c: TowerCell) => {
-    const label = `${row.sku} on ${whereWords(c.channel, c.marketplace)}`
-    return (
-      <span className={s.cellTools}>
-        <Button size="xs" variant="quiet" aria-label={`Preview the push of ${label}`} title="Preview the push (read only)" onClick={() => setPreview({ cell: c, sku: row.sku })}><Eye size={13} aria-hidden /></Button>
-        <Button size="xs" variant="quiet" aria-label={`Push now: ${label}`} title="Push now (Resync)" heldReason={held} onClick={() => setAsk({ kind: 'resync', cell: c, sku: row.sku })}><Send size={13} aria-hidden /></Button>
-        <Button size="xs" variant="quiet" aria-label={`${c.offerActive ? 'Suppress' : 'Activate'} ${label}`} title={c.offerActive ? 'Suppress pushes' : 'Activate pushes'} heldReason={held}
-          onClick={() => setAsk({ kind: 'suppress', cell: c, row, activate: !c.offerActive })}>{c.offerActive ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}</Button>
-      </span>
-    )
-  }
   const cellView = (row: TowerRow, c: TowerCell) => {
     const isFba = fba.has(cellKey(row.productId, c.channel, c.marketplace))
     return (
@@ -280,40 +303,54 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
           {c.marketplace && c.marketplace !== 'GLOBAL' && <span className={s.sub}>{c.marketplace}</span>}
           {!c.offerActive && <Pill tone="warning">suppressed</Pill>}
         </span>
-        {isFba ? <span className={s.sub}><Lock size={11} aria-hidden /> Amazon-managed</span> : cellButtons(row, c)}
+        {isFba && <span className={s.sub}><Lock size={11} aria-hidden /> Amazon-managed</span>}
       </span>
     )
   }
+  /** The row's actions, last: per listing Preview, Push now, Suppress / Activate. An FBA listing offers none. */
+  const rowMenu = (i: TowerItem) => {
+    const row = i.row
+    const cells = row ? pushable(i, state.channels, fba) : []
+    if (!row || cells.length === 0 || rows == null) return null
+    const why = held ? { disabled: true, description: held } : {}
+    const items: MenuItemDef[] = cells.flatMap((c) => {
+      const id = c.channelListingId
+      return [
+        ...(cells.length > 1 ? [{ id: `${id}:h`, heading: true, label: whereWords(c.channel, c.marketplace) }] : []),
+        { id: `${id}:preview`, label: 'Preview the push…', icon: <Eye size={13} aria-hidden />, onSelect: () => setPreview({ cell: c, sku: row.sku }) },
+        { id: `${id}:push`, label: 'Push now…', icon: <Send size={13} aria-hidden />, onSelect: () => setAsk({ kind: 'resync', cell: c, sku: row.sku }), ...why },
+        { id: `${id}:offer`, label: c.offerActive ? 'Suppress pushes…' : 'Activate pushes…', icon: c.offerActive ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />,
+          onSelect: () => setAsk({ kind: 'suppress', cell: c, row, activate: !c.offerActive }), ...why },
+      ]
+    })
+    return <Menu touch={phone} align="right" label={phone ? 'Push…' : <MoreHorizontal size={14} aria-hidden />} triggerProps={{ 'aria-label': `Push actions of ${row.sku}`, title: 'Preview, push now, suppress' }} items={items} />
+  }
+  const channelView = (i: TowerItem, ch: string) => {
+    if (!i.row) {
+      const st = i.rollup.find((r) => r.channel === ch)
+      return st ? <Pill tone={STATUS_TONE[st.status]} dot>{STATUS_WORDS[st.status]}</Pill> : <span className={s.later}>not listed</span>
+    }
+    const row = i.row
+    const cells = row.channels.filter((c) => c.channel === ch)
+    return cells.length ? <span className={s.pushCells}>{cells.map((c) => cellView(row, c))}</span> : <span className={s.later}>not listed</span>
+  }
+  const underName = (i: TowerItem) => <>
+    {i.of && <span className={s.sub}> of {i.of}</span>}
+    {i.row?.negativeAvailable && <span className={s.warnText}> Negative qty</span>}
+  </>
   const columns = useMemo<Array<Column<TowerItem>>>(() => [
     {
-      key: 'product', label: 'Product', width: 240, prefsLabel: 'Product', prefsLocked: true,
-      render: (i) => i.kind === 'group' ? (
-        <span className={s.product}>
-          <Button size="xs" variant="ghost" aria-expanded={expanded.has(i.key)} aria-label={`${expanded.has(i.key) ? 'Hide' : 'Show'} the variants of ${i.label}`} onClick={() => toggleGroup(i.key)}>
-            {expanded.has(i.key) ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-          </Button>
-          <span className={s.productText}><b className={s.mono}>{i.label}</b><span className={s.sub}>{i.members.length} {i.members.length === 1 ? 'variant' : 'variants'}</span></span>
-        </span>
-      ) : (
-        <span className={i.child ? s.pushChild : s.productText}>
-          <span className={s.mono}>{i.row.sku}</span>
-          {!i.child && i.row.parentSku && <span className={s.sub}>of {i.row.parentSku}</span>}
-          {i.row.negativeAvailable && <span className={s.warnText}>Negative qty</span>}
-        </span>
+      key: 'product', label: 'Product', width: 320, sticky: true, prefsLabel: 'Product', prefsLocked: true,
+      render: (i) => (
+        <RowIdentity tree={tree.control} row={i} image={i.imageUrl} sku={i.sku} sub={underName(i)}
+          title={<Link href={OLD_PAGES.productEditor(i.productId)} target="_blank" rel="noopener" className="nds-cell-title-link" title={i.name}>{i.name}</Link>} />
       ),
     },
     ...channelCols.filter((c) => !hidden.includes(c)).map<Column<TowerItem>>((ch) => ({
-      key: ch, label: channelWord(ch), prefsLabel: channelWord(ch),
-      render: (i) => {
-        if (i.kind === 'group') {
-          const st = i.rollup.find((r) => r.channel === ch)
-          return st ? <Pill tone={STATUS_TONE[st.status]} dot>{STATUS_WORDS[st.status]}</Pill> : <span className={s.later}>not listed</span>
-        }
-        const cells = i.row.channels.filter((c) => c.channel === ch)
-        return cells.length ? <span className={s.pushCells}>{cells.map((c) => cellView(i.row, c))}</span> : <span className={s.later}>not listed</span>
-      },
+      key: ch, label: channelWord(ch), prefsLabel: channelWord(ch), render: (i) => channelView(i, ch),
     })),
-  ], [channelCols, hidden, expanded, toggleGroup, held, fba]) // eslint-disable-line react-hooks/exhaustive-deps
+    { key: 'actions', label: '', align: 'right', width: 56, stickyRight: true, render: rowMenu },
+  ], [channelCols, hidden, tree.control, held, fba, rows, state.channels]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── States ──
   const read = <ReadError thing="the push status" error={tower.error} shown={!!tower.data} at={tower.at} onRetry={() => void tower.refresh()} reading={tower.loading} />
@@ -363,10 +400,11 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       <Button size="sm" onClick={() => { setDraftDensity(density); setColsOpen(true) }} title="Columns, order and density"><Columns3 size={13} aria-hidden /> Columns</Button>
     </span>
   )
-  const total = tower.data ? filtered.length : null
+  const skus = tower.data ? filtered.length : null
+  const total = tower.data ? families.length : null
   const footer = (
     <GridSheetFooter
-      count={total == null ? 'Reading…' : `${rangeWords((state.page - 1) * state.pageSize, state.pageSize, total)} SKUs`}
+      count={total == null ? 'Reading…' : `${rangeWords((state.page - 1) * state.pageSize, state.pageSize, total)} products · ${(skus ?? 0).toLocaleString('en-GB')} SKUs`}
       hints={phone ? null : KEY_HINTS}
       touch={phone}
       pager={{
@@ -375,7 +413,18 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       }}
     />
   )
-  const countWords = `${isNeedsYou(state.pushStatus) ? 'Needs you' : `Status: ${statusChipWords(state.pushStatus)}`} · ${total ?? '…'} ${total === 1 ? 'SKU' : 'SKUs'}`
+  const countWords = `${isNeedsYou(state.pushStatus) ? 'Needs you' : `Status: ${statusChipWords(state.pushStatus)}`} · ${skus ?? '…'} ${skus === 1 ? 'SKU' : 'SKUs'}`
+
+  const tooMany = ticked.listingIds.length > PUSH_MAX ? `One push takes at most ${PUSH_MAX.toLocaleString('en-GB')} listings: tick fewer rows` : null
+  const pushTicked = (
+    <Button size="sm" touch={phone} variant="primary" heldReason={held ?? tooMany} onClick={() => setAsk({ kind: 'resyncMany', listingIds: ticked.listingIds })}><Send size={13} aria-hidden /> Push now…</Button>
+  )
+  const bulkBar = tickedKeys.size > 0 && (
+    <div className={s.bulk} role="region" aria-label="Bulk actions">
+      <span className={s.bulkLine}>{pushTickWords(ticked)}</span>
+      <div className={s.bulkButtons}>{pushTicked}<Button size="sm" variant="link" onClick={clearTicks}>Clear</Button></div>
+    </div>
+  )
 
   const heal = diag.data?.crons?.find((c) => c.name === 'stock-push-heal') ?? null
   const healCard = (
@@ -430,25 +479,30 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
   </>
 
   if (phone) {
-    const cardCols: ColDef<TowerRow>[] = [{ colId: 'sku', headerName: 'SKU' }, { colId: 'status', headerName: 'Status' }, ...channelCols.map((c) => ({ colId: c, headerName: channelWord(c) }))]
+    const cardCols: ColDef<TowerItem>[] = [
+      { colId: 'name', headerName: 'Product', valueGetter: (p) => p.data?.name ?? '' }, { colId: 'status', headerName: 'Status' }, { colId: 'sku', headerName: 'SKU' },
+      ...channelCols.map((c) => ({ colId: c, headerName: channelWord(c) })), { colId: 'actions', headerName: '' },
+    ]
+    const statusOf = (i: TowerItem) => (i.row ? rowStatus(i.row, state.channels) : worstOf(i.rollup.map((r) => r.status)))
     return (
       <div className={s.phoneStack}>
         {strip}
         {alertBanners}
         {banners}
         {searchBox}
-        <GridCardList<TowerRow> touch label="Push status" rows={tower.data ? pageRows : null} rowId={(r) => r.productId} columns={cardCols}
+        <GridCardList<TowerItem> touch label="Push status" rows={tower.data ? tree.list : null} rowId={ITEM_KEY} tree={tree.cardTree} photo={(i) => ({ src: i.imageUrl })} columns={cardCols}
+          isRowSelectable={(i) => (tickable(i) ? null : NOT_PUSHABLE)}
+          selection={{ selected: [...tickedKeys], onChange: (ids) => setTicked(new Set(ids)), actions: <><span className={s.bulkLine}>{pushTickWords(ticked)}</span>{pushTicked}</> }}
           count={<span>{countWords}</span>}
           tools={<span className={s.phoneTools}><FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={(isNeedsYou(state.pushStatus) ? 0 : 1) + state.channels.length + (state.q ? 1 : 0)} />
             <Button touch heldReason={held} onClick={() => setAsk({ kind: 'retry', channel: retryChannel, rows: retryRows })}>Retry failed…</Button></span>}
-          state={(tower.error && !tower.data) || (tower.data && pageRows.length === 0) ? emptyState : null}
+          state={(tower.error && !tower.data) || (tower.data && pageItems.length === 0) ? emptyState : null}
           fields={{
-            sku: { role: 'title', draw: (r) => <span className={s.mono}>{r.sku}</span> },
-            status: { role: 'aside', draw: (r) => { const st = rowStatus(r, state.channels); return <Pill tone={STATUS_TONE[st]} dot>{STATUS_WORDS[st]}</Pill> } },
-            ...Object.fromEntries(channelCols.map((ch) => [ch, {
-              role: 'field' as const, label: channelWord(ch),
-              draw: (r: TowerRow) => { const cells = shownCells(r, [ch]); return cells.length ? <span className={s.pushCells}>{cells.map((c) => cellView(r, c))}</span> : <span className={s.later}>not listed</span> },
-            }])),
+            name: { role: 'title', draw: (i) => <Link href={OLD_PAGES.productEditor(i.productId)} className="nds-cell-title-link">{i.name}</Link> },
+            status: { role: 'aside', draw: (i) => { const st = statusOf(i); return <Pill tone={STATUS_TONE[st]} dot>{STATUS_WORDS[st]}</Pill> } },
+            sku: { role: 'subtitle', draw: (i) => <><span className={s.mono}>{i.sku}</span>{underName(i)}</> },
+            ...Object.fromEntries(channelCols.map((ch) => [ch, { role: 'field' as const, label: channelWord(ch), draw: (i: TowerItem) => channelView(i, ch) }])),
+            actions: { role: 'footer', hideWhileSelecting: true, draw: rowMenu },
           }}
         />
         {tower.data && footer}
@@ -473,8 +527,11 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
             <FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={filterOn ? 1 : 0} />
           </span>
         </GridToolbar>
+        {bulkBar}
         <DataGrid<TowerItem> key={channelCols.filter((c) => !hidden.includes(c)).join(',')} size={DENSITY_SIZE[density]} headerMenus={false}
-          columns={columns} rows={tower.error && !tower.data ? [] : items} rowKey={ITEM_KEY} emptyState={emptyState} />
+          columns={columns} rows={tower.error && !tower.data ? [] : pageItems} rowKey={ITEM_KEY} emptyState={emptyState}
+          expanded={tree.open} getSubRows={VARIANTS_OF} subRowSelectable
+          selectable selected={tickedKeys} onSelectedChange={setTicked} rowSelectable={tickable} rowSelectableHint={rows ? NOT_PUSHABLE : 'Reading which listings are Amazon-managed…'} />
         {tower.data && footer}
       </div>
       <div className={s.pushBelow}>
@@ -538,6 +595,15 @@ function AskDialog({ ask, busy, onClose, onConfirm }: { ask: Ask; busy: boolean;
     return (
       <Modal open onClose={onClose} size="md" title={w.title} subtitle={w.subtitle}
         footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="primary" onClick={onConfirm} heldReason={busy ? 'Working…' : null}><RotateCcw size={13} aria-hidden /> {w.confirm}</Button></>}>
+        <div className={s.dialogBody}><p>{w.description}</p></div>
+      </Modal>
+    )
+  }
+  if (ask.kind === 'resyncMany') {
+    const w = resyncManyWords(ask.listingIds.length)
+    return (
+      <Modal open onClose={onClose} size="sm" title={w.title}
+        footer={<><Button onClick={onClose} disabled={busy}>Cancel</Button><Button variant="warning" onClick={onConfirm} heldReason={busy ? 'Working…' : null}>Push now</Button></>}>
         <div className={s.dialogBody}><p>{w.description}</p></div>
       </Modal>
     )

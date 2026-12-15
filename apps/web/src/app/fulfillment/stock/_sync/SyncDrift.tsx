@@ -19,7 +19,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowRight, Columns3, ExternalLink, Search } from 'lucide-react'
 import { Banner, EmptyState, Modal, Tabs } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { GridDensityToggle, GridSheetFooter, type GridDensityName, type KeyHint } from '@/design-system/grid'
+import { GridCardList } from '@/design-system/grid/card-list'
+import { GridDensityToggle, GridSheetFooter, type ColDef, type GridDensityName, type KeyHint } from '@/design-system/grid'
 import { FilterBar, GridToolbar, PREFERENCES_DEFAULTS, PreferencesModal, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill, Textarea, Toggle, TokenChip } from '@/design-system/primitives'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
@@ -29,6 +30,7 @@ import { whenWords } from '../../_lib/whenWords'
 import { rangeWords } from '../../_ui/AreaGridFooter'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
 import { Tip } from '../sync-control/SyncTip'
 import { CONTROL_HELP, DENSITY_SIZE } from '../sync-control/sync-control-shared'
 import { OLD_PAGES } from './syncApi'
@@ -48,6 +50,12 @@ const EVENT_KEY = (e: ChannelEvent) => e.id
 const POOL_KEY = (r: PoolDriftRow) => `${r.productId}:${r.channel}:${r.marketplace}`
 const EVENT_COLUMN_KEYS = ['product', 'channel', 'local', 'reported', 'drift', 'status', 'observed', 'act']
 
+const eventName = (e: ChannelEvent) => [e.product?.name ?? e.sku, e.product?.variant].filter(Boolean).join(' · ')
+const EVENT_CARD_COLUMNS: ColDef<ChannelEvent>[] = [
+  { colId: 'product', headerName: 'Product', valueGetter: (p) => (p.data ? eventName(p.data) : '') }, { colId: 'status', headerName: 'Status' },
+  { colId: 'sku', headerName: 'SKU' }, { colId: 'numbers', headerName: 'Numbers' }, { colId: 'act', headerName: '' },
+]
+
 type Upload = NonNullable<SyncOverview['uploadVsPool']>[number]
 const UPLOAD_KEY = (u: Upload) => u.id
 
@@ -64,14 +72,17 @@ export interface SyncDriftProps {
   phone?: boolean
 }
 
-function ProductCell({ name, sku, href }: { name: string | null; sku: string; href: string | null }) {
+/** A report's product: photo, name (with its variant), SKU. No child rows here, so no slot. */
+function ProductCell({ row, name, variant, image, sku, href }: { row: object; name: string | null; variant?: string | null; image?: string | null; sku: string | null; href: string | null }) {
+  const words = [name ?? sku ?? 'Unknown product', variant].filter(Boolean).join(' · ')
   return (
-    <span className={s.productText}>
-      {href && name ? <Link href={href} className="nds-cell-title-link">{name}</Link> : <span>{name ?? sku}</span>}
-      <span className={s.mono}>{sku}</span>
-    </span>
+    <RowIdentity row={row} image={image} sku={sku}
+      title={href && name ? <Link href={href} className="nds-cell-title-link" title={words}>{words}</Link> : <span title={words}>{words}</span>} />
   )
 }
+const EventProduct = ({ e }: { e: ChannelEvent }) => (
+  <ProductCell row={e} name={e.product?.name ?? null} variant={e.product?.variant} image={e.product?.imageUrl} sku={e.sku} href={e.product ? OLD_PAGES.productEditor(e.product.id) : null} />
+)
 
 export function SyncDrift({ state, setState, overview, listingDrift, showDriftRows, heldReason, refreshTick, phone }: SyncDriftProps) {
   const events = usePolledList<{ items?: ChannelEvent[] }>({ url: channelEventsUrl(state.driftStatus), intervalMs: 30_000, invalidationTypes: EVENTS_INVALIDATE })
@@ -139,33 +150,28 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
   const [visible, setVisible] = useState<string[]>(EVENT_COLUMN_KEYS)
 
   const eventColumns = useMemo<Array<Column<ChannelEvent>>>(() => [
-    { key: 'product', label: 'Product', width: 260, sticky: true, prefsLabel: 'Product', prefsLocked: true,
-      render: (e) => (
-        <span className={s.twoLine}>
-          <ProductCell name={e.product?.name ?? null} sku={e.sku} href={e.product ? OLD_PAGES.productEditor(e.product.id) : null} />
-          {!e.product && <span className={s.warnText}><AlertTriangle size={11} aria-hidden /> Unmapped SKU</span>}
-        </span>
-      ) },
+    { key: 'product', label: 'Product', width: 300, sticky: true, prefsLabel: 'Product', prefsLocked: true, render: (e) => <EventProduct e={e} /> },
     { key: 'channel', label: 'Channel', width: 110, prefsLabel: 'Channel', render: (e) => channelWord(e.channel) },
     { key: 'local', label: 'Local', width: 80, numeric: true, prefsLabel: 'Local', render: (e) => e.localQtyAtObservation },
     { key: 'reported', label: 'Reported', width: 90, numeric: true, prefsLabel: 'Reported', render: (e) => e.channelReportedQty },
     { key: 'drift', label: 'Drift', width: 110, numeric: true, prefsLabel: 'Drift',
       render: (e) => <span><b className={bigDrift(e.drift) ? s.drift : undefined}>{signed(e.drift)}</b>{bigDrift(e.drift) && <span className={s.sub}> over 5</span>}</span> },
-    { key: 'status', label: 'Status', width: 180, prefsLabel: 'Status',
+    { key: 'status', label: 'Status', width: 250, prefsLabel: 'Status',
       render: (e) => (
         <span className={s.twoLine}>
           <span><Pill tone={EVENT_TONE[e.status]} dot>{DRIFT_STATUS_WORDS[e.status]}</Pill></span>
+          {!e.product && <span className={s.warnText}><AlertTriangle size={11} aria-hidden /> Unmapped SKU</span>}
+          {isOpenEvent(e) && refusalWords(e) && <span className={s.sub}>{refusalWords(e)}</span>}
           {e.resolution && <span className={s.sub} title={e.resolution}>{e.resolution}</span>}
         </span>
       ) },
     { key: 'observed', label: 'Observed', width: 150, prefsLabel: 'Observed', render: (e) => <span className={s.small}>{whenWords(e.createdAt)}</span> },
-    { key: 'act', label: '', prefsLabel: 'Actions',
+    { key: 'act', label: '', align: 'right', width: 190, stickyRight: true, prefsLabel: 'Actions',
       render: (e) => {
         if (!isOpenEvent(e)) return null
-        const refusal = refusalWords(e)
         return (
-          <span className={s.driftActions}>
-            {refusal ? <span className={s.sub}>{refusal}</span> : <Button size="xs" heldReason={APPLY_HELD}>Apply · held</Button>}
+          <span className={s.rowActions}>
+            {!refusalWords(e) && <Button size="xs" heldReason={APPLY_HELD}>Apply · held</Button>}
             <Button size="xs" variant="quiet" heldReason={held} onClick={() => openIgnore(e)}>Ignore…</Button>
           </span>
         )
@@ -235,13 +241,13 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
   const [poolText, setPoolText] = useState('')
   const poolRows = useMemo(() => filterPool(pool.data?.rows ?? [], poolText), [pool.data, poolText])
   const poolColumns = useMemo<Array<Column<PoolDriftRow>>>(() => [
-    { key: 'product', label: 'Product', width: 240, render: (r) => <ProductCell name={r.name} sku={r.sku} href={OLD_PAGES.productEditor(r.productId)} /> },
+    { key: 'product', label: 'Product', width: 300, sticky: true, render: (r) => <ProductCell row={r} name={r.name} variant={r.variant} image={r.imageUrl} sku={r.sku} href={OLD_PAGES.productEditor(r.productId)} /> },
     { key: 'where', label: 'Where', width: 120, render: (r) => poolWhere(r) },
     { key: 'publishes', label: 'Publishes', width: 90, numeric: true, render: (r) => r.publishedQty.toLocaleString() },
     { key: 'back', label: 'Pool can back', width: 200, numeric: true,
       render: (r) => <span className={s.twoLine}><span>{r.availableToPublish.toLocaleString()}</span><span className={s.sub}>{poolWords(r)}</span></span> },
     { key: 'over', label: 'Over', width: 70, numeric: true, render: (r) => (r.drift > 0 ? <b className={s.dangerText}>+{r.drift.toLocaleString()}</b> : <span className={s.goodText}>{r.drift.toLocaleString()}</span>) },
-    { key: 'fix', label: '', render: (r) => (
+    { key: 'fix', label: '', align: 'right', width: 170, stickyRight: true, render: (r) => (
       <Button asChild size="xs" variant="link"><Link href={r.channel === 'EBAY' ? productEbayTab(r.productId) : OLD_PAGES.matrix(r.productId)}><ExternalLink size={12} aria-hidden /> {fixWords(r)}</Link></Button>
     ) },
   ], [])
@@ -274,6 +280,7 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
   const uploads = overview?.uploadVsPool ?? []
   const uploadsShown = showAll ? uploads : uploads.slice(0, 5)
   const uploadColumns = useMemo<Array<Column<Upload>>>(() => [
+    { key: 'product', label: 'Product', width: 300, sticky: true, render: (u) => <ProductCell row={u} name={u.name ?? null} variant={u.variant} image={u.imageUrl} sku={u.productSku ?? null} href={u.productId ? OLD_PAGES.productEditor(u.productId) : null} /> },
     { key: 'at', label: 'When', width: 150, render: (u) => <span className={s.small}>{whenWords(u.createdAt)}</span> },
     { key: 'channel', label: 'Where', width: 110, render: (u) => channelWord(u.channel) },
     { key: 'what', label: 'Difference', render: (u) => <span className={s.small}>{u.errorMessage}</span> },
@@ -361,20 +368,23 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
         {banners}
         {state.part === 'channel' ? <>
           {searchBox}
-          <FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={filtersOn} />
-          {productChip}
-          <div className={s.phoneCards}>
-            {events.error && !events.data ? eventsRead : !events.data ? <span className={s.muted}>Reading…</span> : pageEvents.length === 0 ? eventsEmpty : pageEvents.map((e) => (
-              <div key={e.id} className={s.phoneCard}>
-                <span className={s.phoneMeta}><ProductCell name={e.product?.name ?? null} sku={e.sku} href={e.product ? OLD_PAGES.productEditor(e.product.id) : null} /><Pill tone={EVENT_TONE[e.status]} dot>{DRIFT_STATUS_WORDS[e.status]}</Pill></span>
-                <span className={s.small}>{channelWord(e.channel)} · local {e.localQtyAtObservation} · reported {e.channelReportedQty} · drift <b>{signed(e.drift)}</b> · {whenWords(e.createdAt)}</span>
-                {isOpenEvent(e) && <span className={s.driftActions}>
+          <GridCardList<ChannelEvent> touch label="Channel reports" rows={events.data ? pageEvents : null} rowId={EVENT_KEY} columns={EVENT_CARD_COLUMNS}
+            photo={(e) => ({ src: e.product?.imageUrl ?? null })}
+            tools={<span className={s.phoneTools}><FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={filtersOn} />{productChip}</span>}
+            state={events.error && !events.data ? eventsRead : events.data && pageEvents.length === 0 ? eventsEmpty : null}
+            fields={{
+              product: { role: 'title', draw: (e) => e.product ? <Link href={OLD_PAGES.productEditor(e.product.id)} className="nds-cell-title-link">{eventName(e)}</Link> : eventName(e) },
+              status: { role: 'aside', draw: (e) => <Pill tone={EVENT_TONE[e.status]} dot>{DRIFT_STATUS_WORDS[e.status]}</Pill> },
+              sku: { role: 'subtitle', draw: (e) => <><span className={s.mono}>{e.sku}</span>{!e.product && <span className={s.warnText}> Unmapped SKU</span>}</> },
+              numbers: { role: 'subtitle', draw: (e) => <span className={s.small}>{channelWord(e.channel)} · local {e.localQtyAtObservation} · reported {e.channelReportedQty} · drift <b>{signed(e.drift)}</b> · {whenWords(e.createdAt)}</span> },
+              act: { role: 'footer', draw: (e) => (isOpenEvent(e) ? (
+                <span className={s.driftActions}>
                   {refusalWords(e) ? <span className={s.sub}>{refusalWords(e)}</span> : <Button touch heldReason={APPLY_HELD}>Apply · held</Button>}
                   <Button touch heldReason={held} onClick={() => openIgnore(e)}>Ignore…</Button>
-                </span>}
-              </div>
-            ))}
-          </div>
+                </span>
+              ) : null) },
+            }}
+          />
           {events.data && <GridSheetFooter count={`${rangeWords((state.page - 1) * state.pageSize, state.pageSize, total ?? 0)} reports`} hints={null} touch
             pager={{ page: state.page, pageCount: Math.max(1, Math.ceil((total ?? 0) / state.pageSize)), pageSize: state.pageSize, pageSizes: AREA_PAGE_SIZES,
               onPage: (page) => setState((q) => ({ ...q, page })), onPageSize: (size) => setState((q) => ({ ...q, pageSize: size, page: 1 })) }} />}
