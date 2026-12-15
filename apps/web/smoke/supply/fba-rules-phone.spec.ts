@@ -29,6 +29,7 @@ test.describe('FBA rules on a phone @supply', () => {
         expect(name).not.toContain('isr2_fba_rule_')
       }
       await expect(page.getByText(/isr2_fba_rule_/)).toHaveCount(0)
+      await links.first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
       await page.screenshot({ path: join(SHOTS, `rules-390-${mode}.png`) })
       await links.first().click()
       await expect(page).toHaveURL(/[?&]rule=isr2_fba_rule_/)
