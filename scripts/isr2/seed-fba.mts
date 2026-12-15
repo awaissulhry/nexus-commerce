@@ -5,7 +5,7 @@
  * and seed-replenishment (BrandSettings, PO-2662). Spec: docs/fulfillment-redesign/fba-v3/plan-notes/P2-web-process.md §3.
  *
  * WHAT
- * - FbaMarketSetting IT · DE · ES (FB-10): IT + DE terms ticked, ES not; pallets confirmed nowhere; ES 2D box content;
+ * - FbaMarketSetting IT · DE · ES · FR (FB-10): IT + DE + FR terms ticked, ES not; pallets confirmed nowhere; ES 2D box content;
  *   capacity typed (ES 41 d ago = stale).
  * - The business limits (FB-11, BrandSettings.fbaAutoLimits + run time 02:00) and the business level (AutomationSwitch
  *   'fba-send' = PROPOSE). 15 rules IT/DE/ES at every level (OFF · Watch · Propose · Auto), business/brand/SKU scope.
@@ -20,6 +20,10 @@
  *   picked quote, from the WALL clock at seeding), labels printed (FB-16 LABEL_PDF proof), shipped (tracking from Amazon),
  *   receiving with a difference, closed, failed, cancelled. FBAShipment rows only for plans past placement. No FBA
  *   quantity, no StockReservation (holds are Stock's), no Amazon call: the runner only runs when a person dispatches.
+ * - The three cases of FW-37: a draft to FR whose capacity is known (FR has only STANDARD typed and every unit there has a size,
+ *   so F50's bars show); a plan Auto stopped (both placement options have a fee, its FbaSendDecision from the real
+ *   checkFbaLimits); a pack & weigh plan with boxes nobody opened yet. And for FW-32: a plan Auto is booking (CONFIRMING,
+ *   confirmedBy 'auto:<its PASS decision>', nothing confirmed at Amazon yet).
  * - Case packs (F50/F51): an FBA case-pack template for the SKUs of the two drafts and the pack & weigh plan (weights not
  *   verified by a scale), and 2 sealed cases of 6 at IT-MAIN for AIREON-VEST-YEL-L (the one SKU there with units on hand).
  * - Supply alerts (FB-6/7): settings (quiet hours, digest, webhook), a loopback webhook (nothing listens), deliveries:
@@ -27,8 +31,9 @@
  *   (until, level change, mute). Never BOUNCED (no source).
  * - Business B (`smoke_business_b`, the brand wall): its own location, rule, run, PENDING card + decision, plans, market
  *   setting, alert setting and delivery. Its rows are counted apart (extra.businessB), never in `rows`.
- * Rows other seeds own are never changed (products, stock levels, POs, reservations). Unique keys this seed owns by KEY,
- * not by prefix (a UI save makes them too): FbaMarketSetting IT/DE/ES, SupplyAlertSetting, AutomationSwitch 'fba-send',
+ * Rows other seeds own are never changed (stock levels, POs, reservations), but for one: the unit size (dimLength/Width/Height/
+ * Unit) of the four SKUs in UNIT_SIZES, which seed-base leaves empty. Unique keys this seed owns by KEY,
+ * not by prefix (a UI save makes them too): FbaMarketSetting IT/DE/ES/FR, SupplyAlertSetting, AutomationSwitch 'fba-send',
  * FbaAutomationRule by the seed's names — those rows are replaced in both businesses.
  * BrandSettings: only fbaAutoLimits / fbaAutoRunAt / fbaAutoKill of the row seed-replenishment made.
  *
@@ -44,7 +49,7 @@ import { begin, daysAgo, fail, finish, ids, insert, inserted, photo, purge, purg
 const id = ids('fba')
 const PREFIX = 'isr2_fba_'
 const B = 'smoke_business_b'
-const MARKET_ID: Record<string, string> = { IT: 'APJ6JRA9NG5V4', DE: 'A1PA6795UKMFR9', ES: 'A1RKKUPIHCS9HS' }
+const MARKET_ID: Record<string, string> = { IT: 'APJ6JRA9NG5V4', DE: 'A1PA6795UKMFR9', ES: 'A1RKKUPIHCS9HS', FR: 'A13V1IB3VIYZZH' }
 const CONN = 'isr2_b_conn_amazon'
 const LOC = { main: 'isr2_b_loc_it_main', ric: 'isr2_b_loc_it_riccione' } as const
 const CODE: Record<string, string> = { [LOC.main]: 'IT-MAIN', [LOC.ric]: 'IT-RICCIONE' }
@@ -87,7 +92,7 @@ for (const t of TABLES) {
   await purge(t, `"workspaceId" = $1 AND id LIKE $2`, [B, 'isr2\\_fba\\_%'])
 }
 for (const ws of [WORKSPACE, B]) {
-  await purge('FbaMarketSetting', `"workspaceId" = $1 AND marketplace = ANY($2)`, [ws, ['IT', 'DE', 'ES']])
+  await purge('FbaMarketSetting', `"workspaceId" = $1 AND marketplace = ANY($2)`, [ws, ['IT', 'DE', 'ES', 'FR']])
   await purge('SupplyAlertSetting', `"workspaceId" = $1`, [ws])
   await purge('AutomationSwitch', `"workspaceId" = $1 AND key = 'fba-send'`, [ws])
 }
@@ -110,6 +115,15 @@ for (const c of CASE_PACKS) {
   const level = (await q(`SELECT id, quantity FROM "StockLevel" WHERE "workspaceId" = $1 AND "productId" = $2 AND "locationId" = $3 AND "variationId" IS NULL`, [WORKSPACE, pid(c.sku), LOC.main])).rows[0]
   const cases = level ? Math.min(c.sealed, Math.floor(Number(level.quantity) / c.units)) : 0
   if (cases > 0) await insert('StockCaseCount', { id: id.of('casecount', c.sku.toLowerCase().replace(/-/g, '_')), stockLevelId: level.id, caseSizeId: sizeId, cases, updatedBy: `user:${OWNER.id}`, updatedAt: rome(10, 11, 0) })
+}
+
+/* ── unit sizes (cm): what Amazon FR holds and what the FR draft sends, so FR's capacity can be counted ──────────── */
+const UNIT_SIZES: Array<{ sku: string; cm: [number, number, number] }> = [
+  { sku: 'GALE-JKT-BLK-S', cm: [40, 30, 10] }, { sku: 'AIREON-VEST-YEL-L', cm: [30, 25, 4] },
+  { sku: 'MOSS-BAG-GRN-12', cm: [40, 30, 20] }, { sku: 'GALE-GLV-BLK-L', cm: [28, 18, 8] },
+]
+for (const u of UNIT_SIZES) {
+  await q(`UPDATE "Product" SET "dimLength" = $3, "dimWidth" = $4, "dimHeight" = $5, "dimUnit" = 'cm' WHERE id = $1 AND "workspaceId" = $2`, [pid(u.sku), WORKSPACE, ...u.cm])
 }
 
 /* ── business B rows are counted apart ─────────────────────────────────────────────────────────── */
@@ -141,7 +155,7 @@ const on = (key: string, day: number, hh: number, mm = 0) => new Date(Date.UTC(N
 type CapacityEntry = { month: string; typed: Date; m3: Record<string, number> }
 /** ES typed this month's and last month's numbers 41 days ago (stale: older than 35 d). */
 const ES_TYPED = new Date(BOARD_NOW.getTime() - 41 * DAY_MS)
-const MARKETS: Record<'IT' | 'DE' | 'ES', { terms: Date | null; pallet: boolean; box: string; capacity: CapacityEntry[] }> = {
+const MARKETS: Record<'IT' | 'DE' | 'ES' | 'FR', { terms: Date | null; pallet: boolean; box: string; capacity: CapacityEntry[] }> = {
   IT: { terms: rome(10, 10, 15, 11), pallet: false, box: 'API', capacity: [
     { month: LAST_MONTH, typed: on(LAST_MONTH, 1, 9, 10), m3: { STANDARD: 17.5, OVERSIZE: 3, APPAREL: 5.5 } },
     { month: THIS_MONTH, typed: on(THIS_MONTH, 1, 9, 30), m3: { STANDARD: 18.4, OVERSIZE: 3.2, APPAREL: 6 } },
@@ -151,6 +165,8 @@ const MARKETS: Record<'IT' | 'DE' | 'ES', { terms: Date | null; pallet: boolean;
     { month: THIS_MONTH, typed: on(THIS_MONTH, 2, 9, 45), m3: { STANDARD: 12, APPAREL: 4.5 } }] },
   ES: { terms: null, pallet: false, box: 'BARCODE_2D', capacity: [
     { month: LAST_MONTH, typed: ES_TYPED, m3: { STANDARD: 6.5 } }, { month: THIS_MONTH, typed: ES_TYPED, m3: { STANDARD: 6.5 } }] },
+  // STANDARD only: with APPAREL typed Nexus cannot tell a SKU's storage type (@nexus/shared/fba-capacity), so nothing is counted.
+  FR: { terms: rome(12, 11, 0, 11), pallet: false, box: 'API', capacity: [{ month: THIS_MONTH, typed: on(THIS_MONTH, 1, 9, 50), m3: { STANDARD: 2.5 } }] },
 }
 for (const [m, s] of Object.entries(MARKETS)) {
   const last = new Date(Math.max(...s.capacity.map((c) => c.typed.getTime())))
@@ -417,15 +433,21 @@ for (const c of CARDS) {
 const ADDRESS = { name: 'Nexus Logistics IT-MAIN', companyName: 'Nexus Moto Srl', addressLine1: "Via dell'Industria 12", city: 'Rimini', stateOrProvinceCode: 'RN',
   postalCode: '47923', countryCode: 'IT', phoneNumber: '+39 0541 000000', email: 'warehouse@isr2.example' }
 type PlanLine = { sku: string; qty: number; perCase?: number; received?: number }
-type PlanSpec = { key: string; status: string; step: string; market: 'IT' | 'DE' | 'ES'; created: Date; lines: PlanLine[]; source?: string; fc?: string
-  voidMs?: number | null; boxes?: 'pack' | 'sent'; error?: string; shipState?: 'WORKING' | 'IN_TRANSIT' | 'RECEIVING' | 'CLOSED' }
+type PlanSpec = { key: string; status: string; step: string; market: 'IT' | 'DE' | 'ES' | 'FR'; created: Date; lines: PlanLine[]; source?: string; fc?: string
+  voidMs?: number | null; boxes?: 'pack' | 'sent'; error?: string; shipState?: 'WORKING' | 'IN_TRANSIT' | 'RECEIVING' | 'CLOSED'
+  /** Pack plans: how many boxes somebody opened (the last of them is open); the rest have no row. Absent = all. */
+  opened?: number
+  /** The placement fee of the two options, euro. */
+  fees?: [number, number]
+  /** Auto checked the options with this rule, and what came out: STOP = a person picks, PASS = it is booking. */
+  auto?: { rule: string; verdict: 'STOP' | 'PASS' } }
 const PLANS: PlanSpec[] = [
   { key: 'draft-quantities', status: 'DRAFT', step: 'CREATE', market: 'IT', created: rome(13, 7, 40), source: 'automation', lines: [{ sku: 'GALE-JKT-BLK-S', qty: 12 }, { sku: 'AIREON-VEST-YEL-L', qty: 24 }] },
   { key: 'draft-cartons', status: 'DRAFT', step: 'CREATE', market: 'IT', created: rome(14, 8, 55), source: 'matrix', lines: [{ sku: 'XAVIA-HLM-WHT-S', qty: 8, perCase: 4 }, { sku: 'XAVIA-GLV-RED-M', qty: 15, perCase: 10 }] },
   { key: 'pack-weigh', status: 'BOXES', step: 'BOXES', market: 'IT', created: rome(12, 9, 10), boxes: 'pack', lines: [{ sku: 'GALE-JKT-BLK-XL', qty: 24, perCase: 6 }, { sku: 'MOSS-BOOT-BRN-42', qty: 9 }] },
   { key: 'placement', status: 'PLACING', step: 'PLACE', market: 'IT', created: rome(11, 15, 30), boxes: 'sent', lines: [{ sku: 'AIREON-PNT-GRY-34', qty: 20, perCase: 10 }, { sku: 'MOSS-PNT-GRN-32', qty: 6 }] },
   { key: 'your-pick', status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', market: 'DE', created: rome(11, 10, 0), boxes: 'sent', lines: [{ sku: 'MOSS-BOOT-BRN-44', qty: 18, perCase: 6 }, { sku: 'GALE-JKT-GRY-M', qty: 10 }] },
-  { key: 'void-open', status: 'LABELS', step: 'LABELS', market: 'IT', created: rome(13, 9, 0), boxes: 'sent', fc: 'MXP5', voidMs: 19 * 3_600_000, shipState: 'WORKING',
+  { key: 'void-open', status: 'LABELS', step: 'LABELS', market: 'IT', created: rome(12, 9, 0), boxes: 'sent', fc: 'MXP5', voidMs: 19 * 3_600_000, shipState: 'WORKING',
     lines: [{ sku: 'XAVIA-HLM-WHT-M', qty: 8, perCase: 4 }, { sku: 'GALE-GLV-BLK-M', qty: 12 }] },
   { key: 'void-near-end', status: 'READY_TO_SHIP', step: 'TRACKING', market: 'IT', created: rome(12, 16, 0), boxes: 'sent', fc: 'FCO1', voidMs: 25 * 60_000, shipState: 'WORKING',
     lines: [{ sku: 'AIREON-VEST-YEL-XL', qty: 12, perCase: 6 }, { sku: 'MOSS-JKT-OLV-M', qty: 4 }] },
@@ -440,6 +462,15 @@ const PLANS: PlanSpec[] = [
   { key: 'failed', status: 'FAILED', step: 'PLACE', market: 'ES', created: rome(13, 14, 0), boxes: 'sent', error: 'Amazon refused the placement: FBA_INB_0182 The item is not eligible for this destination marketplace.',
     lines: [{ sku: 'XAVIA-HLM-WHT-L', qty: 8, perCase: 4 }] },
   { key: 'cancelled', status: 'CANCELLED', step: 'CANCEL', market: 'IT', created: rome(9, 9, 0), lines: [{ sku: 'GALE-JKT-RED-S', qty: 6 }] },
+  // FW-37's three cases. Last, so the plans above keep their tags (ISR201…13).
+  { key: 'draft-capacity', status: 'DRAFT', step: 'CREATE', market: 'FR', created: rome(14, 9, 5), lines: [{ sku: 'MOSS-BAG-GRN-12', qty: 3 }, { sku: 'GALE-GLV-BLK-L', qty: 4 }] },
+  { key: 'auto-stopped', status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', market: 'IT', created: rome(12, 10, 0), boxes: 'sent', source: 'automation', fees: [9.6, 38.4], auto: { rule: 'it_gale_jkt', verdict: 'STOP' },
+    lines: [{ sku: 'GALE-JKT-BLK-L', qty: 12, perCase: 6 }, { sku: 'GALE-JKT-GRY-M', qty: 6 }] },
+  { key: 'pack-unopened', status: 'BOXES', step: 'BOXES', market: 'IT', created: rome(13, 9, 30), boxes: 'pack', opened: 3,
+    lines: [{ sku: 'XAVIA-HLM-WHT-M', qty: 16, perCase: 4 }, { sku: 'AIREON-PNT-GRY-32', qty: 6 }] },
+  // Nothing moves it on: no worker runs on this stack, and Nexus looks again only in 24 h.
+  { key: 'auto-booking', status: 'CONFIRMING', step: 'CONFIRM', market: 'IT', created: rome(12, 10, 30), boxes: 'sent', source: 'automation', auto: { rule: 'it_gale_jkt', verdict: 'PASS' },
+    lines: [{ sku: 'GALE-JKT-BLK-XL', qty: 12, perCase: 6 }] },
 ]
 const WEIGHT: Record<string, number> = { jacket: 1.6, gloves: 0.3, helmet: 1.7, vest: 0.4, trousers: 1.1, boots: 2.1, bag: 0.9, keyring: 0.05 }
 const kindOf = new Map((await q(`SELECT sku, "productType" AS t FROM "Product" WHERE "workspaceId" = $1 AND id LIKE 'isr2\\_b\\_product\\_%'`, [WORKSPACE])).rows.map((r) => [r.sku as string, r.t as string]))
@@ -485,7 +516,7 @@ for (const [pi, p] of PLANS.entries()) {
 
   // Amazon's offer: one placement, one shipment, the partnered carrier (quote + void window) and our own carrier.
   const shipmentId = `sh-isr2-${tag.toLowerCase()}`
-  const placed = ['WAITING_FOR_CHOICE', 'LABELS', 'READY_TO_SHIP', 'SHIPPED', 'AT_AMAZON', 'CLOSED'].includes(p.status)
+  const placed = ['WAITING_FOR_CHOICE', 'CONFIRMING', 'LABELS', 'READY_TO_SHIP', 'SHIPPED', 'AT_AMAZON', 'CLOSED'].includes(p.status)
   const booked = p.voidMs !== undefined && p.voidMs !== null
   const quoteEur = round2(18 + physical.length * 6.4)
   const voidableUntil = booked ? iso(new Date(WALL_NOW + p.voidMs!)) : null
@@ -497,14 +528,14 @@ for (const [pi, p] of PLANS.entries()) {
   ]
   const options = placed ? { readAt: iso(t(30)), expiresAt: iso(new Date(WALL_NOW + 2 * DAY_MS)), placements: [
     { placementOptionId: `plo-isr2-${tag.toLowerCase()}-1`, status: booked ? 'ACCEPTED' : 'OFFERED', expiresAt: iso(new Date(WALL_NOW + 2 * DAY_MS)),
-      fees: [{ type: 'FEE', target: 'Placement Services', description: 'Amazon-optimised placement', value: { amount: 0, currency: 'EUR' } }], discounts: [],
+      fees: [{ type: 'FEE', target: 'Placement Services', description: 'Amazon-optimised placement', value: { amount: p.fees?.[0] ?? 0, currency: 'EUR' } }], discounts: [],
       shipments: [{ shipmentId, destinationFc: p.fc ?? 'MXP5', destinationTown: p.fc === 'FCO1' ? 'Passo Corese' : p.fc === 'MUC3' ? 'Graben' : 'Castel San Giovanni', transport, deliveryWindows: [] }] },
     ...(booked ? [] : [{ placementOptionId: `plo-isr2-${tag.toLowerCase()}-2`, status: 'OFFERED', expiresAt: iso(new Date(WALL_NOW + 2 * DAY_MS)),
-      fees: [{ type: 'FEE', target: 'Placement Services', description: 'Minimal shipment splits', value: { amount: 11.4, currency: 'EUR' } }], discounts: [],
+      fees: [{ type: 'FEE', target: 'Placement Services', description: 'Minimal shipment splits', value: { amount: p.fees?.[1] ?? 11.4, currency: 'EUR' } }], discounts: [],
       shipments: [{ shipmentId: `${shipmentId}-b`, destinationFc: 'FCO1', destinationTown: 'Passo Corese', deliveryWindows: [],
         transport: transport.map((o) => ({ ...o, shipmentId: `${shipmentId}-b`, transportationOptionId: `${o.transportationOptionId}-b`, quote: o.quote ? { ...o.quote, cost: { amount: round2(quoteEur * 0.8), currency: 'EUR' } } : null })) }] }]),
   ] } : null
-  const choice = booked ? { placementOptionId: `plo-isr2-${tag.toLowerCase()}-1`, shipments: [{ shipmentId, transportationOptionId: transport[0].transportationOptionId, deliveryWindowOptionId: null }] } : null
+  const choice = booked || p.status === 'CONFIRMING' ? { placementOptionId: `plo-isr2-${tag.toLowerCase()}-1`, shipments: [{ shipmentId, transportationOptionId: transport[0].transportationOptionId, deliveryWindowOptionId: null }] } : null
 
   const steps = !atAmazon ? [] : [
     step('CREATE', 'createInboundPlan', t(1)), step('PACK', 'generatePackingOptions', t(1.2)), step('PACK', 'confirmPackingOption', t(1.4)),
@@ -520,9 +551,25 @@ for (const [pi, p] of PLANS.entries()) {
     shipmentIds: booked ? [shipmentId] : [], labels: null, createdBy: OWNER.email, createdAt: p.created, updatedAt: t(booked ? 41 : 2),
     lastError: p.error ?? null, lastErrorAt: p.error ? t(24) : null, channelConnectionId: CONN, marketplaceId: MARKET_ID[p.market], sourceLocationId: LOC.main,
     sourceAddress: ADDRESS, readyToShipOn: dayDate(t(48)), mixedBox: MIXED_BOX_DEFAULT, packing, options, choice, steps,
-    nextCheckAt: p.status === 'PLACING' ? new Date(WALL_NOW + 5 * 60_000) : null, confirmedBy: booked ? OWNER.email : null, confirmedAt: booked ? new Date(WALL_NOW + p.voidMs! - DAY_MS) : null, // a parcel: the void window is 24 h from the booking
+    nextCheckAt: p.status === 'PLACING' ? new Date(WALL_NOW + 5 * 60_000) : p.status === 'CONFIRMING' ? new Date(WALL_NOW + DAY_MS) : null,
+    confirmedBy: booked ? OWNER.email : p.auto?.verdict === 'PASS' ? `auto:${id.of('dec', p.key)}` : null,
+    confirmedAt: booked ? new Date(WALL_NOW + p.voidMs! - DAY_MS) : p.auto?.verdict === 'PASS' ? t(30.3) : null, // a parcel: the void window is 24 h from the booking
     cancelledAt: p.status === 'CANCELLED' ? t(3) : null, source: p.source ?? 'matrix' })
   bump(tally2.plans, p.status)
+  // Auto's check after the options came, by the pure limits: a fee on the cheapest option stops it.
+  if (p.auto) {
+    const rule = RULE.get(p.auto.rule) ?? fail(`unknown rule ${p.auto.rule}`)
+    const limits = effectiveFbaLimits(limitsA, rule.limits ?? {})
+    const feeCents = Math.round((p.fees?.[0] ?? 0) * 100)
+    const estimateCents = Math.round(quoteEur * 100) + feeCents
+    const result = checkFbaLimits({ units: p.lines.reduce((n, l) => n + l.qty, 0), skus: p.lines.map((l) => ({ sku: l.sku, units: l.qty, ownDaysAfter: 21 })), estimateCents, boxes: physical.length, pallets: 0 },
+      limits, month, { dataAgeHours: 2.2, amazonFeeCents: feeCents, capacity: p.auto.verdict === 'PASS' ? { fits: true, words: 'Fits the capacity left this month' }
+        : { fits: null, words: `Capacity left in ${p.market} ${THIS_MONTH} not known: ${p.lines[0].sku} has no unit size` } })
+    if (result.verdict !== p.auto.verdict) fail(`plan ${p.key}: Auto's verdict is ${result.verdict}, expected ${p.auto.verdict}`)
+    await insert('FbaSendDecision', { id: id.of('dec', p.key), runId: null, proposalId: null, planRowId: planId, ruleId: rule.id, level: rule.level, verdict: result.verdict, checks: result.checks,
+      money: { estimateCents, monthToDateCents: month, feeCents, limits: { sendEurCents: limits.sendEurCents, monthEurCents: limits.monthEurCents } },
+      decidedAt: t(30.2), decidedBy: 'auto', notes: result.words, createdAt: t(30.2) })
+  }
   const shippedAll = ['SHIPPED', 'AT_AMAZON', 'CLOSED'].includes(p.status)
   for (const l of p.lines) {
     const cases = l.perCase ? Math.floor(l.qty / l.perCase) : 0
@@ -534,9 +581,10 @@ for (const [pi, p] of PLANS.entries()) {
 
   // Real boxes (FB-15): the pack plan mid-way (scale-verified, typed, packed, open), the sent plans all SENT.
   if (p.boxes) {
-    for (const [bi, b] of physical.entries()) {
+    const opened = p.opened ?? physical.length
+    for (const [bi, b] of physical.slice(0, opened).entries()) {
       const n = bi + 1
-      const state = p.boxes === 'sent' ? 'SENT' : n <= 2 ? 'WEIGHED' : n === 3 ? 'WEIGHED' : n === physical.length ? 'OPEN' : 'PACKED'
+      const state = p.boxes === 'sent' ? 'SENT' : n === opened ? 'OPEN' : n <= 2 ? 'WEIGHED' : n === 3 ? 'WEIGHED' : 'PACKED'
       const scale = p.boxes === 'sent' || n <= 2
       const weighed = state === 'WEIGHED' || state === 'SENT'
       const at = t(4 + n * 0.2)
