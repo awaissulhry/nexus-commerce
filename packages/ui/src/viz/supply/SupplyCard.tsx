@@ -15,6 +15,8 @@
  *   node links in order, then the one button. Each node says its state in words to a screen reader.
  * - The lanes are worked out from the status (`supplyCardLanes`); a host that knows more (on hand, reserved, dates)
  *   replaces a lane's words or nodes through `lanes`.
+ * - Under the Amazon lane, one muted line names the other Amazon pools' units ("+40 at Amazon DE"), from
+ *   `status.where.fba.otherPools` (FB-3e): facts only, the lane is judged on its own pool.
  * - The ads line is read only. FBA is read only: no part here changes an Amazon quantity.
  * - Narrow (its own width under 560 px, or `layout="phone"`): lanes stack, nodes two by two, the button full width at
  *   44 px. No hook: a Server Component may use it.
@@ -148,6 +150,7 @@ export function SupplyCard(props: SupplyCardProps) {
                 </li>
               ))}
             </ol>
+            {lane.others && <p className="nds-supply-lane-others">{lane.others}</p>}
           </div>
         ))}
       </div>
