@@ -293,7 +293,7 @@ describe('FB-13 exceptions', () => {
     const window = { card: CARD, position: { index: 1, of: 2, prevId: null, nextId: 'p2' } }
     vi.mocked(readException).mockResolvedValueOnce(window as never)
     expect(await call('GET', '/api/fba/inbound/automation/exceptions/p1')).toEqual({ status: 200, body: window })
-    expect(readException).toHaveBeenCalledWith('p1')
+    expect(readException).toHaveBeenCalledWith('p1', expect.objectContaining({ isOwner: expect.any(Boolean) }))
     vi.mocked(readException).mockRejectedValueOnce(new FbaAutoError('NOT_FOUND', 'Proposal not found'))
     expect(await call('GET', '/api/fba/inbound/automation/exceptions/nope')).toEqual({ status: 404, body: { ok: false, code: 'NOT_FOUND', error: 'Proposal not found' } })
     expect((await call('GET', '/api/fba/inbound/automation/exceptions', undefined, { 'x-test-permissions': VIEWER })).status).toBe(403)

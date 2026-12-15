@@ -35,6 +35,7 @@ import { saveLimits } from './auto-limits.service.js'
 import { bookPlan, startSend } from './auto-chain.service.js'
 import { FbaSendError } from '../fba-inbound/contract.js'
 import { retryPlan } from '../fba-inbound/send.service.js'
+import { readBooking } from '../fba-inbound/booking.service.js'
 import {
   FBA_PROPOSAL_STATUSES, FbaAutoError, linesOf, publishProposalChanged, romeTime, type FbaAutoActor, type FbaProposalStatus,
 } from './common.js'
@@ -148,10 +149,37 @@ export interface FbaExceptionWindow {
   /** Where the card sits among the open (PENDING) exceptions, newest first: "1 of 2 · Needs you". */
   position: { index: number | null; of: number; prevId: string | null; nextId: string | null }
   comingLater: Record<string, string>
+  // FB-17c — the window's booking facts (F36 / F59), from FB-17's booking read (`readBooking`); null = not known yet.
+  /** The Send-to-FBA plan the proposal made (FbaAutomationProposal.planId); null = not sent yet. */
+  planId: string | null
+  /** Σ the chosen partnered carrier quotes in cents (`readBooking` amountCents); null = no pick or own carrier. */
+  quotedCents: number | null
+  currency: string | null
+  carrier: string | null
+  /** Amazon's void deadline of the booked quotes; null = none stored (never assumed). */
+  voidableUntil: string | null
+  /** What the person reading may do here (the same rule as the Today read's viewer). */
+  viewer: { mayDecideOwner: boolean; mayStart: boolean }
 }
 
-export async function readException(proposalId: string): Promise<FbaExceptionWindow> {
-  const row = await prisma.fbaAutomationProposal.findFirst({ where: { id: proposalId }, select: CARD_SELECT })
+/** The booking facts of the proposal's plan; all null when there is no plan (or it is gone). No Amazon call. */
+export async function bookingFactsOf(planId: string | null, now: Date): Promise<Pick<FbaExceptionWindow, 'quotedCents' | 'currency' | 'carrier' | 'voidableUntil'> & { why: string | null }> {
+  const none = { quotedCents: null, currency: null, carrier: null, voidableUntil: null }
+  if (!planId) return { ...none, why: 'No plan yet: the quoted €, the carrier and the void deadline come once the send is at Amazon.' }
+  const booking = await readBooking(planId, now).catch((error: unknown) => {
+    if (error instanceof FbaSendError && error.code === 'NOT_FOUND') return null
+    throw error
+  })
+  if (!booking) return { ...none, why: 'The plan of this proposal is gone: there is no quote to show.' }
+  return {
+    quotedCents: booking.amountCents, currency: booking.amountCents !== null ? booking.currency : null, carrier: booking.carrier,
+    voidableUntil: booking.void.voidableUntil,
+    why: booking.amountCents === null ? 'No partnered carrier quote is picked for this plan yet (or it goes by own carrier).' : null,
+  }
+}
+
+export async function readException(proposalId: string, who: Pick<FbaAutoActor, 'isOwner'> = {}, now: Date = new Date()): Promise<FbaExceptionWindow> {
+  const row = await prisma.fbaAutomationProposal.findFirst({ where: { id: proposalId }, select: { ...CARD_SELECT, planId: true } })
   if (!row) throw new FbaAutoError('NOT_FOUND', 'Proposal not found')
   if (!row.exceptionCode) throw new FbaAutoError('NOT_FOUND', 'This proposal has no exception')
   const [[card], proposal, decision, open] = await Promise.all([
@@ -162,6 +190,7 @@ export async function readException(proposalId: string): Promise<FbaExceptionWin
   ])
   const checks = (Array.isArray(decision?.checks) ? decision!.checks : []) as unknown as FbaLimitCheck[]
   const at = open.findIndex((o) => o.id === proposalId)
+  const { why, ...booking } = await bookingFactsOf(row.planId, now)
   return {
     card, proposal,
     limits: { decisionId: decision?.id ?? null, verdict: decision?.verdict ?? null, checks, held: checks.filter((c) => c.pass === true).length, total: checks.length },
@@ -169,7 +198,11 @@ export async function readException(proposalId: string): Promise<FbaExceptionWin
     comingLater: {
       carrierOptions: `Amazon's placement and carrier options come with ${FBA_EXCEPTION_LATER}`,
       booking: `Approve once, book and void come with ${FBA_EXCEPTION_LATER}`,
+      ...(why ? { quotedCents: why } : {}),
     },
+    planId: row.planId,
+    ...booking,
+    viewer: { mayDecideOwner: who.isOwner === true, mayStart: who.isOwner === true },
   }
 }
 

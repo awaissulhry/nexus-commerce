@@ -157,7 +157,7 @@ export default async function fbaAutomationRoutes(app: FastifyInstance) {
       code: text(q.code), market: text(q.market), ruleId: text(q.ruleId), status: text(q.status), cursor: text(q.cursor), limit: int(q.limit),
     }))
   })
-  app.get('/fba/inbound/automation/exceptions/:id', async (request, reply) => answer(reply, () => readException(idOf(request))))
+  app.get('/fba/inbound/automation/exceptions/:id', async (request, reply) => answer(reply, () => readException(idOf(request), actorOf(request))))
   app.post('/fba/inbound/automation/exceptions/:id/decide', async (request, reply) => answer(reply, () => decideException(idOf(request), body(request), actorOf(request))))
 
   // FB-17 — the emergency stop (anyone with the FBA role; Start again: the Owner), "Book now" and "Void now".

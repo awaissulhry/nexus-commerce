@@ -150,6 +150,7 @@ export { readSendDraft, createSendPlan, confirmChoice, cancelPlan, retryPlan } f
 export { addToDraft, updateDraft, deleteDraft, sendDraft } from './draft.service.js'
 export { markShipped, labelsFor } from './ship.service.js'
 export { readPlans, readPlan, readPlanList } from './read.service.js'
+export { readPlanDetail } from './plan-detail.service.js'
 
 /* ══ Part B — the job (built 2026-10-07; signatures unchanged, rules in each function's JSDoc there). ════════════════ */
 
