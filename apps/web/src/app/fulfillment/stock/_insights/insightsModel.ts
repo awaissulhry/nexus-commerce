@@ -382,6 +382,8 @@ export function filterSlow(rows: readonly SlowRow[], p: InsightsParams): SlowRow
 
 export interface SlowTiles { dormant: number; dormantCapital: Known; slow: number; slowCapital: Known; capital: Known; share: number | null; stockValueCents: number | null }
 
+/** `share` only when the capital fits in the stock value: a product with an average cost but no cost price counts in the
+ *  capital and not in that value, and a share over 100 % says nothing. */
 export function slowTiles(rows: readonly SlowRow[], stockValue: number | null | undefined): SlowTiles {
   const dormant = rows.filter((r) => r.group === 'dormant')
   const slow = rows.filter((r) => r.group === 'slow')
@@ -393,7 +395,7 @@ export function slowTiles(rows: readonly SlowRow[], stockValue: number | null | 
     slow: slow.length,
     slowCapital: known(slow.map((r) => r.capital)),
     capital,
-    share: capital.cents != null && stockValueCents ? Math.round((capital.cents / stockValueCents) * 1000) / 10 : null,
+    share: capital.cents != null && stockValueCents && capital.cents <= stockValueCents ? Math.round((capital.cents / stockValueCents) * 1000) / 10 : null,
     stockValueCents,
   }
 }

@@ -43,9 +43,9 @@ describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
     database = await concurrentDatabase({ maxConnections: 4 })
     service = await import('./slow-movers.service.js')
-    await product('AVERAGE', { days: 200, average: 9800, price: '120.00' })
-    await product('AVERAGE-AND-SUGGESTION', { days: 200, average: 9800, price: '120.00', suggestion: 15000 })
-    await product('PRICE-ONLY', { days: 120, price: '25.55' })
+    await product('PRICE', { days: 200, price: '98.00', average: 12000 })
+    await product('PRICE-AND-SUGGESTION', { days: 200, price: '98.00', average: 12000, suggestion: 15000 })
+    await product('AVERAGE-ONLY', { days: 120, average: 2555 })
     await product('SUGGESTION-ONLY', { days: null, suggestion: 1500 })
     await product('NO-COST', { days: 300, units: 7 })
     // Rich products that move: they must never push a slow mover out of the list.
@@ -57,15 +57,15 @@ describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_
     await database?.close()
   })
 
-  it('no suggestion: the product\'s average cost, else its cost price', async () => {
+  it('no suggestion: the product\'s cost price (the value on Overview and Valuation), else its average cost', async () => {
     const rows = bySku(await read())
-    expect(rows.get('AVERAGE')).toMatchObject({ unitCostCents: 9800, capitalTiedUpCents: 19600 })
-    expect(rows.get('PRICE-ONLY')).toMatchObject({ unitCostCents: 2555, capitalTiedUpCents: 5110 })
+    expect(rows.get('PRICE')).toMatchObject({ unitCostCents: 9800, capitalTiedUpCents: 19600 })
+    expect(rows.get('AVERAGE-ONLY')).toMatchObject({ unitCostCents: 2555, capitalTiedUpCents: 5110 })
   })
 
-  it('a suggestion with another cost does not win; it is the last fall back', async () => {
+  it('a suggestion with another cost: the same value as Overview\'s row; it is the last fall back', async () => {
     const rows = bySku(await read())
-    expect(rows.get('AVERAGE-AND-SUGGESTION')).toMatchObject({ unitCostCents: 9800, capitalTiedUpCents: 19600 })
+    expect(rows.get('PRICE-AND-SUGGESTION')).toMatchObject({ unitCostCents: 9800, capitalTiedUpCents: 19600 })
     expect(rows.get('SUGGESTION-ONLY')).toMatchObject({ unitCostCents: 1500, capitalTiedUpCents: 3000, bucket: 'DORMANT' })
   })
 
@@ -74,12 +74,12 @@ describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_
     expect(bySku(a).get('NO-COST')).toMatchObject({ unitCostCents: null, capitalTiedUpCents: null })
     expect(a.totals).toMatchObject({ rows: 4, totalUnits: 13, totalCapitalTiedUpCents: 19600 + 19600 + 3000, withoutCost: 1 })
     const dear = await read({ bucket: 'DORMANT', minCapitalCents: 19000 })
-    expect(dear.rows.map((r) => r.sku).sort()).toEqual(['AVERAGE', 'AVERAGE-AND-SUGGESTION'])
+    expect(dear.rows.map((r) => r.sku).sort()).toEqual(['PRICE', 'PRICE-AND-SUGGESTION'])
   })
 
   it('more products than the limit: the bucket and the days are applied first, and the totals count every match', async () => {
     const dormant = await read({ bucket: 'DORMANT', limit: 4 })
-    expect(dormant.rows.map((r) => r.sku).sort()).toEqual(['AVERAGE', 'AVERAGE-AND-SUGGESTION', 'NO-COST', 'SUGGESTION-ONLY'])
+    expect(dormant.rows.map((r) => r.sku).sort()).toEqual(['NO-COST', 'PRICE', 'PRICE-AND-SUGGESTION', 'SUGGESTION-ONLY'])
     const still = await read({ minDays: 30, limit: 5 })
     expect(still.rows).toHaveLength(5)
     expect(still.rows.every((r) => r.daysSinceLastMovement == null || r.daysSinceLastMovement >= 30)).toBe(true)
