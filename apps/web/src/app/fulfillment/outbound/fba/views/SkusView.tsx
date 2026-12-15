@@ -8,7 +8,8 @@
  *   note     where the numbers come from
  *   list     the SKU grid (1440) / SKU cards (390) — `views/skus/SkusGrid.tsx`; its last column is the supply status
  *            (X11, FW-12: `skus/skusSupply.ts`, the statuses read by the shared `useStockSupply`, live on supply.status_changed)
- *   window   `&sku=<sku>` (old `?calc=` read the same) — `views/skus/SkuWindow.tsx`
+ *   window   `&sku=<sku>` (old `?calc=` read the same) — `views/skus/SkuWindow.tsx`; `&tab=supply` its Supply story tab
+ *            (FW-14, X13: the Overview starts with the M card)
  *
  * Markets: no `market` = every market a rule names (one read each; a SKU is listed once per market, each with its own
  * rule), so the SKU a DE proposal is about opens here too. The Market / Rule / Decision chips are the DS FilterBar's
@@ -33,7 +34,7 @@ import { SkusGrid } from './skus/SkusGrid'
 import { SkuWindow } from './skus/SkuWindow'
 import {
   COPY, DECISION_FILTER_WORDS, DECISION_KEYS, READS, SKUS_EMPTY, SKUS_NO_MATCH, bandSegments, countText, csvName, filterRows, footText,
-  lastRuns, marketsToRead, parseSkusParams, pendingFor, proposalHref, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
+  SUPPLY_TAB, lastRuns, marketsToRead, parseSkusParams, pendingFor, proposalHref, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
   skuRefusalState, skuRows, skusChange, skusCsv, stripRows, stripSummary, unknownSku, windowRow, windowView,
   type AutoRead, type BandKey, type DecisionKey, type FbaSkuAnswer, type PendingProposal, type RunLine, type SkuRead, type SkusParams,
 } from './skus/skusModel'
@@ -158,7 +159,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
     : null
   const navIds = useMemo(() => [...new Set(rows.map((r) => r.sku))], [rows])
   const nav: DetailNav | undefined = winRow && navIds.includes(winRow.sku)
-    ? { ids: navIds, current: winRow.sku, onGo: (sku) => go({ sku }), noun: 'SKU' }
+    ? { ids: navIds, current: winRow.sku, onGo: (sku) => go({ sku, tab: state.tab }), noun: 'SKU' }
     : undefined
   const today = useMemo(() => new Date(answer?.generatedAt ?? Date.now()), [answer?.generatedAt])
 
@@ -281,6 +282,10 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
         runsError={winHist?.error ?? null}
         proposalHref={pending ? proposalHref(pending.id) : null}
         today={today}
+        tab={state.tab}
+        onTab={(tab) => go({ tab })}
+        storyHref={`${FBA_HOME}${withViewParams(query, skusChange({ tab: SUPPLY_TAB }))}`}
+        phone={phone}
       />
     </div>
   )

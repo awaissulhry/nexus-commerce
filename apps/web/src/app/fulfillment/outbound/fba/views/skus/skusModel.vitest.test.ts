@@ -8,7 +8,7 @@ import { FBA_SEND_DEFAULTS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type Fba
 
 import {
   bandSegments, decisionWords, filterRows, flagPills, footText, lastRuns, marketsToRead, parseSkusParams, pendingFor, readHistory, readPending, readRules,
-  readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, stripRows, stripSummary, windowRow, windowView,
+  readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, supplyStoryHref, stripRows, stripSummary, windowRow, windowView,
   type AutoRead, type AutoRule, type FbaSkuAnswer, type FbaSkuRow, type RunLine,
 } from './skusModel'
 
@@ -45,9 +45,9 @@ const line = (productId: string, ruleId: string, runDay: string, over: Partial<R
 
 describe('the address', () => {
   it('reads q, band, market, srule, decision and sku; the old ?calc= opens the window too', () => {
-    expect(parseSkusParams('')).toEqual({ q: '', band: null, market: null, rule: null, decision: null, sku: null })
+    expect(parseSkusParams('')).toEqual({ q: '', band: null, market: null, rule: null, decision: null, sku: null, tab: null })
     expect(parseSkusParams('view=skus&q=%20vest%20&band=High&market=de&srule=r1&decision=proposed&sku=A-1'))
-      .toEqual({ q: 'vest', band: 'high', market: 'DE', rule: 'r1', decision: 'proposed', sku: 'A-1' })
+      .toEqual({ q: 'vest', band: 'high', market: 'DE', rule: 'r1', decision: 'proposed', sku: 'A-1', tab: null })
     expect(parseSkusParams('calc=GALE-JKT-BLK-M&band=nope&market=Germany').sku).toBe('GALE-JKT-BLK-M')
     expect(parseSkusParams('band=nope&decision=maybe')).toMatchObject({ band: null, decision: null })
   })
@@ -55,8 +55,20 @@ describe('the address', () => {
   it('a change becomes address keys; opening or closing the window drops calc', () => {
     expect(skusChange({ band: 'critical' })).toEqual({ band: 'critical' })
     expect(skusChange({ rule: 'r1', decision: null })).toEqual({ srule: 'r1', decision: null })
-    expect(skusChange({ sku: 'A-1' })).toEqual({ sku: 'A-1', calc: null })
-    expect(skusChange({ sku: null, q: '  ' })).toEqual({ sku: null, calc: null, q: null })
+    expect(skusChange({ sku: 'A-1' })).toEqual({ sku: 'A-1', calc: null, tab: null })
+    expect(skusChange({ sku: null, q: '  ' })).toEqual({ sku: null, calc: null, tab: null, q: null })
+  })
+
+  it('FW-14: the window’s Supply story tab is `&tab=supply`, only with a window open; ▲ / ▼ pass it on, Close drops it', () => {
+    expect(parseSkusParams('sku=A-1&tab=supply').tab).toBe('supply')
+    expect(parseSkusParams('sku=A-1&tab=SUPPLY').tab).toBe('supply')
+    expect(parseSkusParams('sku=A-1&tab=overview').tab).toBeNull()
+    // The plan window's own tab (`?plan=…&tab=skus`) is not the SKU window's.
+    expect(parseSkusParams('plan=p1&tab=supply').tab).toBeNull()
+    expect(skusChange({ tab: 'supply' })).toEqual({ tab: 'supply' })
+    expect(skusChange({ sku: 'B-2', tab: 'supply' })).toEqual({ sku: 'B-2', tab: 'supply', calc: null })
+    expect(skusChange({ sku: null })).toEqual({ sku: null, calc: null, tab: null })
+    expect(supplyStoryHref('GALE-JKT-BLK-M', 'it')).toBe('/fulfillment/outbound/fba?view=skus&sku=GALE-JKT-BLK-M&market=IT&tab=supply')
   })
 
   it('the window of a SKU is an address of the FBA home', () => {
@@ -235,6 +247,7 @@ describe('the SKU window', () => {
     expect(v.facts.map((f) => f.label)).toEqual(['Speed', 'At Amazon', 'On the way', 'In open plans and drafts', 'IT-MAIN free', 'Amazon says'])
     expect(v.facts[4].value).toMatch(/^\d+ = 260 − 48 in drafts − \d+ kept back \(3\.1 a day × 14 d\)$/)
     expect(v.maths).toEqual(r.steps)
+    expect(v.supplyLanes).toEqual({ own: 'Own · IT-MAIN', fba: 'Amazon · IT' })
     expect(v.versus).toEqual({ ours: 96, amazon: 80, words: 'Ours 96 · Amazon says 80' })
     expect(v.rule).toEqual({ id: 'all-it', heading: 'This SKU’s rule · all-it', line: 'Case only, round up · target 51 d (default) · max 240 a SKU · level Propose' })
   })

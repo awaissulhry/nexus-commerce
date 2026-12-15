@@ -11,8 +11,15 @@
  *            right: the numbers · This SKU's rule (Edit the rule) · Last runs (stored numbers)
  *   footer   Close · Open the proposal (when an open proposal holds the SKU)
  *
- * Nothing here writes: the rule is edited in the Rules view's window, the proposal is decided in Proposals.
+ * FW-14 (board X13): two tabs. Overview starts with the M card "Supply status" (`SupplyCard`: the own lane and the Amazon
+ * lane, one next step, its one button to the page that acts, its "Supply story" link), then the body above. The last tab,
+ * "Supply story" (`&tab=supply`), mounts the shared `<SupplyStory here="outbound" stream="outbound" />`. The header's band
+ * pill stays the FBA band; the card says the SKU's ladder status — two different questions, each said once.
+ *
+ * Nothing here writes: the rule is edited in the Rules view's window, the proposal is decided in Proposals; never an
+ * Amazon FBA quantity.
  */
+import type { ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 
 import { RunwayChart } from '@/design-system/charts/runway'
@@ -21,10 +28,13 @@ import { Waterfall } from '@/design-system/charts/waterfall'
 import { Disclosure, KeyValue, SummaryTable } from '@/design-system/components'
 import { DetailModal, type DetailModalProps, type DetailNav } from '@/design-system/patterns'
 import { Button, Pill, Tag } from '@/design-system/primitives'
+import { SupplyCard, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
 
+import { SupplyStory } from '../../../../_area/supply/SupplyStory'
+import { useSupplyStatus } from '../../../../_area/supply/useSupplyStatus'
 import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
-import { BAND_PILL, BAND_WORDS, COPY, NEW_RULE_HREF, ruleHref, type LastRunRow, type WindowView } from './skusModel'
+import { BAND_PILL, BAND_WORDS, COPY, NEW_RULE_HREF, SUPPLY_TAB, ruleHref, type LastRunRow, type WindowView } from './skusModel'
 import s from './skus.module.css'
 
 export interface SkuWindowProps {
@@ -46,11 +56,45 @@ export interface SkuWindowProps {
   returnFocusTo?: DetailModalProps['returnFocusTo']
   /** The runway's day 0. */
   today: Date
+  /** The tab: null = Overview, 'supply' = the Supply story (`&tab=supply`). */
+  tab: typeof SUPPLY_TAB | null
+  onTab: (tab: typeof SUPPLY_TAB | null) => void
+  /** The M card's "Supply story" link (this window on its last tab). */
+  storyHref: string
+  phone: boolean
 }
 
 const n0 = (n: number) => Math.round(n).toLocaleString('en-GB')
+const LINK = Link as unknown as SupplyLinkComponent
 
-export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClose, runs, runsError, proposalHref, returnFocusTo, today }: SkuWindowProps) {
+export const WINDOW_TABS = [{ id: 'overview', label: 'Overview' }, { id: SUPPLY_TAB, label: 'Supply story' }] as const
+
+/** X13: "Supply status" first in the Overview — the M card; words instead when the SKU is not judged or not read. */
+export function SupplyStatusBlock({ read, lanes, storyHref }: {
+  read: Pick<ReturnType<typeof useSupplyStatus>, 'status' | 'loading' | 'notJudged' | 'error'>
+  lanes: WindowView['supplyLanes']
+  storyHref: string
+}) {
+  let body: ReactNode
+  if (read.notJudged) body = <p className={s.muted}>Supply status: not judged yet (no sales or supplier yet).</p>
+  else if (read.error && !read.status) body = <p className={s.muted}>Supply status could not be read ({read.error}). The rest of this window is today’s FBA numbers.</p>
+  else {
+    body = (
+      <SupplyCard
+        status={read.status}
+        loading={read.loading || !read.status}
+        lanes={{ OWN: { name: lanes.own }, FBA: { name: lanes.fba } }}
+        storyHref={storyHref}
+        linkAs={LINK}
+      />
+    )
+  }
+  return <section className={s.block} aria-label="Supply status">{body}</section>
+}
+
+export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClose, runs, runsError, proposalHref, returnFocusTo, today, tab, onTab, storyHref, phone }: SkuWindowProps) {
+  const story = tab === SUPPLY_TAB
+  const supply = useSupplyStatus(view?.productId ?? null, { enabled: open && !story, stream: 'outbound' })
   return (
     <DetailModal
       open={open}
@@ -71,6 +115,9 @@ export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClo
         </>
       ) : undefined}
       nav={nav}
+      tabs={view ? [...WINDOW_TABS] : undefined}
+      activeTab={story ? SUPPLY_TAB : 'overview'}
+      onTabChange={(id) => onTab(id === SUPPLY_TAB ? SUPPLY_TAB : null)}
       loading={loading}
       error={error ?? undefined}
       onRetry={onRetry}
@@ -82,7 +129,14 @@ export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClo
         </>
       )}
     >
-      {view && <WindowBody view={view} runs={runs} runsError={runsError} today={today} />}
+      {view && (story
+        ? <SupplyStory productId={view.productId} sku={view.sku} here="outbound" stream="outbound" layout={phone ? 'phone' : 'auto'} />
+        : (
+          <div className={s.window}>
+            <SupplyStatusBlock read={supply} lanes={view.supplyLanes} storyHref={storyHref} />
+            <WindowBody view={view} runs={runs} runsError={runsError} today={today} />
+          </div>
+        ))}
     </DetailModal>
   )
 }

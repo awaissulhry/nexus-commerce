@@ -40,6 +40,9 @@ export type BandKey = (typeof BAND_KEYS)[number]
 export const DECISION_KEYS = ['proposed', 'observed', 'in-draft', 'ok', 'skipped', 'capped', 'too-small', 'none'] as const
 export type DecisionKey = (typeof DECISION_KEYS)[number]
 
+/** The SKU window's last tab, the Supply story (FW-14, board X13: `&tab=supply`). */
+export const SUPPLY_TAB = 'supply'
+
 export interface SkusParams {
   /** The search box: SKU or name. */
   q: string
@@ -51,6 +54,8 @@ export interface SkusParams {
   decision: DecisionKey | null
   /** The SKU window; the old address `?calc=` is read the same. */
   sku: string | null
+  /** The SKU window's tab: null = Overview, 'supply' = the Supply story (FW-14, X13). */
+  tab: typeof SUPPLY_TAB | null
 }
 
 const marketOf = (raw: string | null): string | null => {
@@ -63,7 +68,7 @@ const oneOf = <T extends string>(list: readonly T[], raw: string | null): T | nu
 }
 
 /** The address keys this view owns (`rule` is the Rules view's window, so the Rule filter is `srule`). */
-export const SKU_KEYS = { q: 'q', band: 'band', market: 'market', rule: 'srule', decision: 'decision', sku: 'sku' } as const
+export const SKU_KEYS = { q: 'q', band: 'band', market: 'market', rule: 'srule', decision: 'decision', sku: 'sku', tab: 'tab' } as const
 
 export function parseSkusParams(query: string): SkusParams {
   const p = new URLSearchParams(query)
@@ -75,17 +80,25 @@ export function parseSkusParams(query: string): SkusParams {
     rule: (p.get('srule') ?? '').trim() || null,
     decision: oneOf(DECISION_KEYS, p.get('decision')),
     sku: sku || null,
+    // Only with a window open (the plan window's own `tab` lives beside `plan=`).
+    tab: sku && (p.get('tab') ?? '').trim().toLowerCase() === SUPPLY_TAB ? SUPPLY_TAB : null,
   }
 }
 
-/** A change as address keys for `ctx.setParams` (null drops a key). Opening or closing the window drops the old `calc`. */
+/**
+ * A change as address keys for `ctx.setParams` (null drops a key). Opening or closing the window drops the old `calc`,
+ * and the window's tab unless the change names one (▲ / ▼ pass the tab on).
+ */
 export function skusChange(change: Partial<SkusParams>): Record<string, string | null> {
   const out: Record<string, string | null> = {}
   for (const [k, v] of Object.entries(change) as [keyof SkusParams, string | null | undefined][]) {
     if (v === undefined) continue
     out[SKU_KEYS[k]] = typeof v === 'string' ? v.trim() || null : null
   }
-  if (change.sku !== undefined) out.calc = null
+  if (change.sku !== undefined) {
+    out.calc = null
+    if (change.tab === undefined) out.tab = null
+  }
   return out
 }
 
@@ -95,8 +108,6 @@ export const skuWindowHref = (sku: string, market?: string | null): string => {
   return `${FBA_HOME}?view=skus&sku=${encodeURIComponent(sku)}${m ? `&market=${m}` : ''}`
 }
 
-/** The SKU window's last tab, the Supply story (FW-14, board X13: `&tab=supply`). */
-export const SUPPLY_TAB = 'supply'
 /** The Supply story of one SKU: its window on that tab (a capped proposal line links here, X12). */
 export const supplyStoryHref = (sku: string, market?: string | null): string => `${skuWindowHref(sku, market)}&tab=${SUPPLY_TAB}`
 
@@ -686,6 +697,8 @@ export interface WindowView {
   rule: { id: string; heading: string; line: string } | null
   noRule: string
   links: { fbaStock: string; product: string; replenishment: string }
+  /** The M card's lane names (X13): "Own · IT-MAIN", "Amazon · IT + DE". */
+  supplyLanes: { own: string; fba: string }
 }
 
 export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'market' | 'from' | 'pool' | 'speedWindowDays' | 'generatedAt'>, auto: AutoRead | null, timeZone?: string): WindowView {
@@ -752,6 +765,7 @@ export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'set
     rule: rule ? { id: rule.id, heading: `This SKU’s rule · ${ruleWords(rule)}`, line: ruleLine(rule, answer.settings) } : null,
     noRule: auto ? `No rule covers this SKU in ${answer.market}: the daily run does not look at it.` : 'The rules could not be read.',
     links: { fbaStock: crossLinkHref('stockFba'), product: crossLinkHref('product', row.productId), replenishment: crossLinkHref('replenishFba') },
+    supplyLanes: { own: `Own · ${answer.from.code}`, fba: `Amazon · ${answer.pool.markets.join(' + ') || answer.market}` },
   }
 }
 
