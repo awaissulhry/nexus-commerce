@@ -1085,7 +1085,15 @@ export async function recordDiscrepancy(args: {
   description?: string
   photoUrls?: string[]
   reportedBy?: string
+  /** IB-9 — the key of the report tap. A retry with the same key returns the problem the first try made. */
+  idempotencyKey?: string
 }) {
+  // IB-9 — a retried report (its first answer lost) gets the problem it already made; nothing is recorded twice.
+  const key = discrepancyKeyOf(args.idempotencyKey)
+  if (key) {
+    const made = await discrepancyByKey(key)
+    if (made) return made
+  }
   const ship = await prisma.inboundShipment.findUnique({
     where: { id: args.shipmentId },
     select: { id: true },
@@ -1102,20 +1110,49 @@ export async function recordDiscrepancy(args: {
     }
   }
 
-  return prisma.inboundDiscrepancy.create({
-    data: {
-      inboundShipmentId: args.shipmentId,
-      inboundShipmentItemId: args.itemId ?? null,
-      reasonCode: args.reasonCode,
-      expectedValue: args.expectedValue ?? null,
-      actualValue: args.actualValue ?? null,
-      quantityImpact: args.quantityImpact ?? null,
-      costImpactCents: args.costImpactCents ?? null,
-      description: args.description ?? null,
-      photoUrls: args.photoUrls ?? [],
-      reportedBy: args.reportedBy ?? null,
-    },
-  })
+  try {
+    return await prisma.inboundDiscrepancy.create({
+      data: {
+        inboundShipmentId: args.shipmentId,
+        inboundShipmentItemId: args.itemId ?? null,
+        reasonCode: args.reasonCode,
+        expectedValue: args.expectedValue ?? null,
+        actualValue: args.actualValue ?? null,
+        quantityImpact: args.quantityImpact ?? null,
+        costImpactCents: args.costImpactCents ?? null,
+        description: args.description ?? null,
+        photoUrls: args.photoUrls ?? [],
+        reportedBy: args.reportedBy ?? null,
+        idempotencyKey: key,
+      },
+    })
+  } catch (error: any) {
+    // Two reports with one key at the same moment: the partial unique index lets one in; the other returns that one.
+    if (key && error?.code === 'P2002') {
+      const made = await discrepancyByKey(key)
+      if (made) return made
+    }
+    throw error
+  }
+}
+
+/** A report key refused before anything is written (400). */
+export class DiscrepancyKeyError extends Error {
+  readonly code = 'BAD_INPUT'
+}
+
+/** IB-9 — the trimmed key of a report tap; empty = none (today's behaviour). At most 200 characters. */
+function discrepancyKeyOf(raw: unknown): string | null {
+  if (raw == null) return null
+  const key = String(raw).trim()
+  if (!key) return null
+  if (key.length > 200) throw new DiscrepancyKeyError('idempotencyKey must be at most 200 characters')
+  return key
+}
+
+/** The problem a report tap with this key already made, in this business (row security scopes the read). */
+function discrepancyByKey(key: string) {
+  return prisma.inboundDiscrepancy.findFirst({ where: { idempotencyKey: key } })
 }
 
 export type DiscrepancyStatus = 'REPORTED' | 'ACKNOWLEDGED' | 'RESOLVED' | 'DISPUTED' | 'WAIVED'

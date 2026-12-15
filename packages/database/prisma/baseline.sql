@@ -5420,6 +5420,7 @@ CREATE TABLE "InboundDiscrepancy" (
     "acknowledgedAt" TIMESTAMP(3),
     "resolvedAt" TIMESTAMP(3),
     "resolutionNotes" TEXT,
+    "idempotencyKey" TEXT,
 
     CONSTRAINT "InboundDiscrepancy_pkey" PRIMARY KEY ("id")
 );
