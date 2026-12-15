@@ -285,6 +285,8 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // ISR v2 S (FW-29) — a box size added (Cartons, the Box select).
+      '/api/fba/box-sizes',
       // ISR v2 F (FB-9) — a case pack marked as weighed.
       '/api/fba/case-packs/:productId/weighed',
       // ISR v2 F (FB-13) — a person's fix on an exception card or in its window (one call for both).
@@ -316,6 +318,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/void',
       // ISR v2 F (FB-15) — the packing station: a box opened, and "Send the boxes to Amazon" (setPackingInformation).
       '/api/fba/inbound/plans/:planId/boxes',
+      // ISR v2 S (FW-30) — one difference from the plan accepted (Pack & weigh, Review).
+      '/api/fba/inbound/plans/:planId/boxes/:boxId/accept',
       // ISR v2 F (FB-16) — "Print all": one merged label PDF a press (item labels, box labels, Heavy).
       '/api/fba/inbound/plans/:planId/labels',
       '/api/fba/inbound/plans/:planId/packing/send',
@@ -481,6 +485,8 @@ describe('the API’s command receipts', () => {
 
   it('honours a PATCH / PUT / DELETE key on exactly the routes the web keys', () => {
     expect(methodRoutes.sort()).toEqual([
+      // ISR v2 S (FW-29) — one of the business's box sizes deleted.
+      'DELETE /api/fba/box-sizes/:id',
       // ISR v2 F (FB-14) — a proof file deleted (soft; refused while a claim holds it).
       'DELETE /api/fba/inbound/proof/:id',
       // Outbound v2 order page (B7) — a note's Delete and Pin / Unpin (orders/[id]/_outbound/NotesCard.tsx `change`), a
@@ -505,6 +511,8 @@ describe('the API’s command receipts', () => {
       'PATCH /api/orders/:id/notes/:noteId',
       // ISR v2 K (SK-1) — a stock level changed (reorder point).
       'PATCH /api/stock/:id',
+      // ISR v2 S (FW-29) — a box size changed.
+      'PUT /api/fba/box-sizes/:id',
       // ISR v2 F (FB-9) — a case-pack template saved.
       'PUT /api/fba/case-packs/:productId',
       // Outbound visual pass B5c — the FBA home's Rules view: the business level and the FBA settings' Save (sendCommand).

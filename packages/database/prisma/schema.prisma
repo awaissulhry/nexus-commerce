@@ -13831,9 +13831,35 @@ model FbaPackedBox {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
+  /// The differences from the plan a person accepted for this box (20261214q): [{ kind, words, by, at }]
+  /// (`FbaDifferenceAccept[]`, @nexus/shared/fba-packing). Emptied when what Amazon gets of the box changes.
+  acceptedDifferences Json @default("[]")
+
   @@unique([workspaceId, planId, boxNumber], name: "workspace_plan_box", map: "FbaPackedBox_workspace_plan_box_key")
   @@index([workspaceId])
   @@index([workspaceId, planId, state])
+}
+
+/// FBA v3 FW-29 (20261214q) — one of the business's own box sizes ("Our box M · 55 × 40 × 40 cm", board F51): a name, the
+/// outer size, the empty box's weight and the most it may weigh full. A send copies the size it picks into its own
+/// `mixedBox`, so a size changed or deleted later never changes a send. version guards every change (409).
+model BoxSize {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  name        String
+  lengthCm    Decimal  @db.Decimal(6, 1)
+  widthCm     Decimal  @db.Decimal(6, 1)
+  heightCm    Decimal  @db.Decimal(6, 1)
+  emptyKg     Decimal  @db.Decimal(6, 2)
+  maxKg       Decimal  @db.Decimal(6, 2)
+  updatedBy   String?
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, name], name: "workspace_name", map: "BoxSize_workspace_name_key")
+  @@index([workspaceId])
 }
 
 /// FBA v3 FB-19 (20261214o) — the claim draft of one FBA shipment Amazon received short (boards F57 "Claim draft", F59;

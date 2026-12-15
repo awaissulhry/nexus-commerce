@@ -10,9 +10,12 @@
  *         heightCm?, weight?, photoProofId?, packingGroupId?, close?, reopen?, takeOver? } → 200 FbaPackedBoxView
  *         · 400 REFUSED / WRONG_BOX ("Not in box 9: … belongs in boxes 1–4") · 404 · 409 CONFLICT (version) / LOCKED
  *         (someone else packs it) / WRONG_STATE (closed)
+ *   POST  /api/fba/inbound/plans/:planId/boxes/:boxId/accept   (Idempotency-Key) { version, kind, words } → 200
+ *         FbaPackingDifference (one difference from the plan accepted by the signed-in person) · 400 · 403 · 404
+ *         · 409 CONFLICT (the box or the plan changed) / WRONG_STATE (open, or placement confirmed)
  *   POST  /api/fba/inbound/plans/:planId/packing/send   (Idempotency-Key) { accept?: string[], manual?: boolean }
  *         → 200 FbaPackingSendAnswer (status SENT | HELD — HELD = Amazon writes off, nothing sent) · 404
- *         · 409 NOT_READY { mustFix } / EXCEPTION { exceptions } / WRONG_STATE · 403 · 502 AMAZON_REFUSED
+ *         · 409 NOT_READY { mustFix } / NOT_ACCEPTED { differences } / EXCEPTION { exceptions } / WRONG_STATE · 403 · 502 AMAZON_REFUSED
  *   GET   /api/fba/inbound/plans/:planId/packing/preview    → 200 FbaPackingPreviewAnswer (a read; nothing is sent) · 404
  *
  * Permission: under `/api/fba/inbound` → `inbound.manage` read and write (permissions-manifest.ts, no change). Who = the
@@ -21,8 +24,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { FbaAutoActor } from '../services/fba-automation/common.js'
 import {
-  FbaPackingError, changeBox, listBoxes, openBox, packingPreview, sendPacking,
-  type FbaBoxChangeBody, type FbaBoxOpenBody, type FbaPackingSendBody,
+  FbaPackingError, acceptDifference, changeBox, listBoxes, openBox, packingPreview, sendPacking,
+  type FbaBoxChangeBody, type FbaBoxOpenBody, type FbaDifferenceAcceptBody, type FbaPackingSendBody,
 } from '../services/fba-inbound/packing.service.js'
 
 function actorOf(request: FastifyRequest): FbaAutoActor {
@@ -56,6 +59,11 @@ export default async function fbaPackingRoutes(app: FastifyInstance) {
   app.patch('/fba/inbound/plans/:planId/boxes/:boxId', async (request, reply) => {
     const { planId, boxId } = request.params as { planId: string; boxId: string }
     return answer(reply, () => changeBox(planId, boxId, bodyOf<FbaBoxChangeBody>(request), actorOf(request)))
+  })
+
+  app.post('/fba/inbound/plans/:planId/boxes/:boxId/accept', async (request, reply) => {
+    const { planId, boxId } = request.params as { planId: string; boxId: string }
+    return answer(reply, () => acceptDifference(planId, boxId, bodyOf<FbaDifferenceAcceptBody>(request), actorOf(request)))
   })
 
   app.post('/fba/inbound/plans/:planId/packing/send', async (request, reply) => {

@@ -5134,6 +5134,10 @@
       "fields": []
     },
     {
+      "name": "BoxSize",
+      "fields": []
+    },
+    {
       "name": "FbaInboundClaim",
       "fields": []
     },

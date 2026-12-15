@@ -1256,6 +1256,18 @@ export function mixedBoxProblem(box: FbaMixedBox): string | null {
   return sidesOk && weightOk ? null : FBA_SEND_COPY.problem.boxOverLimit
 }
 
+/** One of the business's own box sizes (F51 "Our box M · 55 × 40 × 40 cm"): a name on a mixed box. */
+export interface BoxSizeFields extends FbaMixedBox { name: string }
+export interface BoxSizeView extends BoxSizeFields { id: string; version: number }
+export const BOX_SIZE_NAME_MAX = 60
+/** Why this box size cannot be kept, or null: a name of 1–60 characters and a box a mixed box may be. */
+export function boxSizeProblem(box: BoxSizeFields): string | null {
+  const name = box.name.trim()
+  if (!name) return 'Give the box a name'
+  if (name.length > BOX_SIZE_NAME_MAX) return `The name is at most ${BOX_SIZE_NAME_MAX} characters`
+  return mixedBoxProblem(box)
+}
+
 /* ── planBoxes ────────────────────────────────────────────────────────────────────────────────── */
 
 const grams = (kg: number) => Math.round(kg * 1000)

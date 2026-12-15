@@ -15,7 +15,7 @@
  * The host owns the state (the dialog reads a new draft when From / To change; the page saves the draft) and the
  * buttons. Nothing here computes a box, a count or a refusal: `sendToFba.ts` hands the shared rules the choice.
  */
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaSendDraft, type FbaSendLine, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
@@ -63,6 +63,12 @@ export function FbaSendForm(p: FbaSendFormProps) {
   const [sides, setSides] = useState<Record<Side, string>>(() => ({
     lengthCm: String(form.mixedBox.lengthCm), widthCm: String(form.mixedBox.widthCm), heightCm: String(form.mixedBox.heightCm),
   }))
+  // The box picked elsewhere (the send window's Cartons step) shows here too; what is being typed is never rewritten.
+  const { lengthCm, widthCm, heightCm } = form.mixedBox
+  useEffect(() => {
+    const box = { lengthCm, widthCm, heightCm }
+    setSides((s) => ((Object.keys(box) as Side[]).every((k) => (parseSide(s[k]) ?? 0) === box[k]) ? s : { lengthCm: String(lengthCm), widthCm: String(widthCm), heightCm: String(heightCm) }))
+  }, [lengthCm, widthCm, heightCm])
   const asked = ownersAsked(draft)
   const banners = useMemo(() => (summary ? problemBanners(summary.problems) : []), [summary])
 

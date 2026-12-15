@@ -47,6 +47,13 @@ export interface PackedBox {
   updatedAt: string
 }
 
+/** A difference from the plan and whether a person accepted it (FW-30). `open` = Send waits for a person. */
+export interface PackingDifference extends FbaPlanDifference {
+  boxId: string
+  accepted: { at: string; byName: string | null } | null
+  open: boolean
+}
+
 export interface PackingException { code: string; title?: string; words: string }
 
 export interface PackingView {
@@ -60,7 +67,7 @@ export interface PackingView {
   /** FB-21: the plan's boxes nobody opened yet (contents, plan kg, size). */
   unopenedBoxes: FbaPlanBoxRow[]
   totals: { boxes: number; closed: number; units: number; plannedUnits: number; weightKg: number; plannedWeightKg: number }
-  differences: FbaPlanDifference[]
+  differences: PackingDifference[]
   mustFix: FbaPackingProblem[]
   exceptions: PackingException[]
   canSend: boolean
@@ -128,6 +135,8 @@ export const PACK_COPY = {
   packTitle: 'Now · pack and weigh',
   reviewColumns: ['Box', 'Real', 'What happens', 'State'] as const,
   boxColumns: ['Box', 'Contents', 'Plan kg', 'Weighed', 'Size cm', 'Photos', 'State'] as const,
+  accept: 'Accept',
+  acceptOne: (n: number) => `Accept the difference of box ${n}`,
   sendAskTitle: 'Send the boxes to Amazon?',
   sendAccept: 'A person accepts these for this send:',
 } as const
@@ -380,7 +389,24 @@ export function reviewMetrics(view: PackingView, expected = 0): ReviewMetric[] {
   ]
 }
 
-export interface ReviewRow { id: string; box: string; real: string; what: string; state: { words: string; tone: Tone } }
+export interface ReviewRow {
+  id: string
+  box: string
+  real: string
+  what: string
+  state: { words: string; tone: Tone }
+  /** "Marco Bianchi · 15 Dec 10:42" under Accepted; '' = nobody to name. */
+  who: string
+  /** The difference an Accept button takes; null = nothing to accept. */
+  accept: PackingDifference | null
+}
+
+const acceptedAt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Rome' })
+/** A difference's state: accepted by a person, waiting for one, or with Amazon as it is. */
+function differenceState(d: PackingDifference): Pick<ReviewRow, 'state' | 'who' | 'accept'> {
+  if (d.accepted) return { state: { words: 'Accepted', tone: 'success' }, who: [d.accepted.byName, acceptedAt.format(new Date(d.accepted.at)).replace(',', '')].filter(Boolean).join(' · '), accept: null }
+  return d.open ? { state: { words: 'To accept', tone: 'warning' }, who: '', accept: d } : { state: { words: 'Sent', tone: 'neutral' }, who: '', accept: null }
+}
 
 const WHAT: Readonly<Record<FbaPlanDifference['kind'], string>> = {
   WEIGHT: 'Amazon gets the weighed box, not the plan',
@@ -388,16 +414,16 @@ const WHAT: Readonly<Record<FbaPlanDifference['kind'], string>> = {
   UNITS: 'Amazon gets the units in the box, not the plan',
 }
 
-/** One row per difference (it goes as packed) and per must-fix (it blocks Send), in box order. */
+/** One row per difference (a person accepts it, or reopens the box) and per must-fix (it blocks Send), in box order. */
 export function reviewRows(view: PackingView): ReviewRow[] {
   const strip = (words: string, n: number | null) => (n === null ? words : words.replace(new RegExp(`^Box ${n}:? `), ''))
   const rows: Array<ReviewRow & { n: number }> = [
     ...view.differences.map((d, i) => ({
-      id: `d${i}`, n: d.boxNumber, box: `Box ${d.boxNumber}`, real: strip(d.words, d.boxNumber), what: WHAT[d.kind], state: { words: 'Accepted', tone: 'success' as Tone },
+      id: `d${i}`, n: d.boxNumber, box: `Box ${d.boxNumber}`, real: strip(d.words, d.boxNumber), what: WHAT[d.kind], ...differenceState(d),
     })),
     ...view.mustFix.map((p, i) => ({
       id: `m${i}`, n: p.boxNumber ?? Number.MAX_SAFE_INTEGER, box: p.boxNumber === null ? 'All' : `Box ${p.boxNumber}`, real: strip(p.words, p.boxNumber),
-      what: 'Fix it before Send', state: { words: 'Must fix', tone: 'danger' as Tone },
+      what: 'Fix it before Send', state: { words: 'Must fix', tone: 'danger' as Tone }, who: '', accept: null,
     })),
   ]
   return rows.sort((a, b) => a.n - b.n).map(({ n: _n, ...r }) => r)
@@ -408,7 +434,7 @@ export function reviewFooter(view: PackingView): string {
   return `${plural(view.totals.units, 'unit')} · ${plural(view.boxes.length, 'box', 'boxes')} · ${n1(view.totals.weightKg)} kg`
 }
 
-/** Why "Send the boxes to Amazon" waits, in the server's words (the plan not at Amazon yet, a must-fix, an open box). */
+/** Why "Send the boxes to Amazon" waits, in the server's words (the plan not at Amazon yet, a must-fix, a difference to accept). */
 export function sendHeld(view: PackingView | null): string | null {
   if (!view) return 'Reading the boxes…'
   if (view.canSend) return null

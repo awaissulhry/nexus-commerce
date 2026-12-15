@@ -416,6 +416,7 @@ describe('Outbound v2 B7 — every keyed order route exists as registered (metho
       for (const plugin of [
         await import('../../routes/fba-market-settings.routes.js'),
         await import('../../routes/fba-case-packs.routes.js'),
+        await import('../../routes/fba-box-sizes.routes.js'),
         await import('../../routes/fba-proof.routes.js'),
         await import('../../routes/fba-claims.routes.js'),
         await import('../../routes/fba-packing.routes.js'),

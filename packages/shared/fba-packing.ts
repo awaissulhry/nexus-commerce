@@ -241,6 +241,29 @@ export function planDifferences(boxes: readonly FbaPackedBoxFacts[], planned: re
   return out
 }
 
+/** FW-30 — a person accepted one difference of a box: what it said then, who and when. */
+export interface FbaDifferenceAccept {
+  kind: FbaPlanDifference['kind']
+  words: string
+  by: string
+  at: string
+}
+/** The stored accepts of a box (`FbaPackedBox.acceptedDifferences`), read defensively. */
+export function differenceAcceptsOf(value: unknown): FbaDifferenceAccept[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((v) => {
+    const a = (v ?? {}) as Partial<FbaDifferenceAccept>
+    return (a.kind === 'WEIGHT' || a.kind === 'UNITS' || a.kind === 'HEAVY') && typeof a.words === 'string' && typeof a.by === 'string' && typeof a.at === 'string'
+      ? [{ kind: a.kind, words: a.words, by: a.by, at: a.at }] : []
+  })
+}
+/**
+ * The accept that stands for this difference: the same kind with the same words. The words hold the real and the plan's
+ * numbers, so an accept never covers another weight or count (the plan changed); a changed box loses its accepts at once.
+ */
+export const acceptFor = (accepts: readonly FbaDifferenceAccept[], difference: Pick<FbaPlanDifference, 'kind' | 'words'>): FbaDifferenceAccept | null =>
+  accepts.find((a) => a.kind === difference.kind && a.words === difference.words) ?? null
+
 /* ── the payload ──────────────────────────────────────────────────────────────────────────────── */
 
 export interface FbaPackingPayloadInput {

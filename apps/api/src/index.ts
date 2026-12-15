@@ -41,6 +41,7 @@ import fbaInboundV2Routes from "./routes/fba-inbound-v2.routes.js";
 import fbaSendRoutes from "./routes/fba-send.routes.js";
 import fbaAutomationRoutes from "./routes/fba-automation.routes.js";
 import fbaCasePacksRoutes from "./routes/fba-case-packs.routes.js";
+import fbaBoxSizesRoutes from "./routes/fba-box-sizes.routes.js";
 import fbaProofRoutes from "./routes/fba-proof.routes.js";
 import fbaPackingRoutes from "./routes/fba-packing.routes.js";
 import fbaLabelsRoutes from "./routes/fba-labels.routes.js";
@@ -652,6 +653,7 @@ app.register(fbaMarketSettingsRoutes, { prefix: '/api' }); // FBA v3 FB-10 — p
 app.register(fbaInboundV2Routes, { prefix: '/api' });
 app.register(fbaSendRoutes, { prefix: '/api' }); // Step 4 — Send to FBA from the Matrix: /api/fba/inbound/send-draft, /plans…, /shipments/:id/…
 app.register(fbaAutomationRoutes, { prefix: '/api' }); // Visual pass B5c — FBA automation: /api/fba/inbound/automation/* + /api/fba/inbound/settings
+app.register(fbaBoxSizesRoutes, { prefix: '/api' }); // FBA v3 FW-29 — the business's own box sizes: /api/fba/box-sizes*
 app.register(fbaCasePacksRoutes, { prefix: '/api' }); // FBA v3 FB-9 — case-pack templates + the carton/pallet plan: /api/fba/case-packs*
 app.register(fbaProofRoutes, { prefix: '/api' }); // FBA v3 FB-14 — the proof store: /api/fba/inbound/plans/:planId/proof, /api/fba/inbound/proof/:id
 app.register(fbaLabelsRoutes, { prefix: '/api' }); // FBA v3 FB-16 — the label run: /api/fba/inbound/plans/:planId/labels, …/labels/pdf

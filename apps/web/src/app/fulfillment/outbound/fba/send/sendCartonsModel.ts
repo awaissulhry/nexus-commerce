@@ -24,8 +24,6 @@ export const CARTONS_COPY = {
   back: 'Back',
   next: 'Next: pack & weigh',
   coming: 'Coming later',
-  /** Nexus stores no box sizes to pick from; the draft's one box is typed in the SKUs part. */
-  boxPicker: 'Coming later: Nexus does not store box sizes yet. The draft’s box is set in SKUs below.',
   mixedNote: 'Heaviest unit first, then the biggest; a box closes at 23 kg or when 85 % of its volume is filled. SKUs Amazon puts in different packing groups never share a box.',
   palletNote: 'Amazon decides the split at Placement; a pallet per shipment is rebuilt from these boxes then. Pallet labels (4 a pallet) and the bill of lading come in Labels.',
   readFailed: 'The cartons could not be worked out',

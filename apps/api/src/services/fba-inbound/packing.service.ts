@@ -15,7 +15,9 @@
  *            → WEIGHT_UNVERIFIED), a BOX_PHOTO proof, close, reopen. Over 63.5 cm a side or 23 kg is refused with words
  *            (a one-unit box may be bigger); over 15 kg is Heavy. A stale version → 409 with the server's sentence.
  *            Every write of a plan's boxes runs under that plan's row lock, so two packers never pass the plan's units.
- *   send     setPackingInformation with the real boxes through the existing client (amazon-fba-inbound-v2.client.ts →
+ *   accept   one difference of one closed box (FW-30, F52 "State"): the kind, what it said, who and when. It stands until what
+ *            Amazon gets of the box changes (size, weight, contents, group, close, reopen) or the plan's numbers do.
+ *   send     waits for every difference to be accepted; setPackingInformation with the real boxes through the existing client (amazon-fba-inbound-v2.client.ts →
  *            channel gateway). Box content: the market's mode (FbaMarketSetting.boxContentMode, API default, 2D
  *            fallback); `manual: true` = counted by hand at Amazon → MANUAL_BOX_COUNT, never sent unless a person accepts
  *            it. Amazon writes off (NEXUS_ENABLE_FBA_INBOUND_SEND ≠ 1) → HELD: nothing is sent and nothing changes.
@@ -27,7 +29,7 @@
 import { Prisma } from '@prisma/client'
 import { fbaExceptionsFor, type FbaException } from '@nexus/shared/fba-exceptions'
 import {
-  FBA_PACKED_BOX_STATE_WORDS, FBA_PACKING_CONTENT_WORDS, boxLimitProblems, buildPackingPayload, contentUpdatePreview,
+  FBA_PACKED_BOX_STATE_WORDS, FBA_PACKING_CONTENT_WORDS, acceptFor, boxLimitProblems, buildPackingPayload, contentUpdatePreview, differenceAcceptsOf,
   isFbaWeightSource, isHeavyBox, planDifferences, plannedBoxesOf, unitsIn, unopenedPlanBoxes, wrongScanWords,
   type FbaContentUpdatePreview, type FbaPackedBoxFacts, type FbaPackedBoxItem, type FbaPackedBoxState, type FbaPackingContentMode,
   type FbaPackingLine, type FbaPackingPayload, type FbaPackingProblem, type FbaPlanDifference, type FbaPlannedBox, type FbaWeightSource,
@@ -45,9 +47,9 @@ import { personNames } from './person-names.js'
 /* ── errors ───────────────────────────────────────────────────────────────────────────────────── */
 
 export type FbaPackingErrorCode =
-  | 'NOT_FOUND' | 'REFUSED' | 'WRONG_BOX' | 'CONFLICT' | 'LOCKED' | 'WRONG_STATE' | 'NOT_READY' | 'EXCEPTION' | 'FORBIDDEN' | 'AMAZON_REFUSED'
+  | 'NOT_FOUND' | 'REFUSED' | 'WRONG_BOX' | 'CONFLICT' | 'LOCKED' | 'WRONG_STATE' | 'NOT_READY' | 'NOT_ACCEPTED' | 'EXCEPTION' | 'FORBIDDEN' | 'AMAZON_REFUSED'
 const HTTP: Record<FbaPackingErrorCode, number> = {
-  NOT_FOUND: 404, REFUSED: 400, WRONG_BOX: 400, CONFLICT: 409, LOCKED: 409, WRONG_STATE: 409, NOT_READY: 409, EXCEPTION: 409,
+  NOT_FOUND: 404, REFUSED: 400, WRONG_BOX: 400, CONFLICT: 409, LOCKED: 409, WRONG_STATE: 409, NOT_READY: 409, NOT_ACCEPTED: 409, EXCEPTION: 409,
   FORBIDDEN: 403, AMAZON_REFUSED: 502,
 }
 export class FbaPackingError extends Error {
@@ -93,6 +95,15 @@ export interface FbaPackedBoxView {
   updatedAt: string
 }
 
+/** A difference from the plan and whether a person accepted it (F52 "State"). */
+export interface FbaPackingDifference extends FbaPlanDifference {
+  boxId: string
+  /** null = nobody accepted it. `byName` null = no name in Nexus (never an e-mail or a login). */
+  accepted: { at: string; byName: string | null } | null
+  /** Send waits for a person: the box is closed, not accepted, and Amazon does not have it as it is. */
+  open: boolean
+}
+
 export interface FbaPackingView {
   planId: string
   planStatus: string
@@ -106,12 +117,12 @@ export interface FbaPackingView {
   /** How many boxes the plan has (F52 "Box 9 of 15"). */
   plannedBoxes: number
   totals: { boxes: number; closed: number; units: number; plannedUnits: number; weightKg: number; plannedWeightKg: number }
-  differences: FbaPlanDifference[]
+  differences: FbaPackingDifference[]
   /** Blocks Send while any is left. */
   mustFix: FbaPackingProblem[]
   /** What a send raises (a person accepts each with `accept` on send). */
   exceptions: FbaException[]
-  /** Send can run now: no must-fix, the plan at Amazon and before its placement is confirmed. */
+  /** Send can run now: no must-fix, every difference accepted, the plan at Amazon and before its placement is confirmed. */
   canSend: boolean
   /** Amazon writes on this server (NEXUS_ENABLE_FBA_INBOUND_SEND=1); off → a send answers HELD. */
   writesOn: boolean
@@ -225,6 +236,20 @@ function exceptionsOf(codes: readonly string[], mode: FbaPackingContentMode, unv
   return all.filter((e) => codes.includes(e.code))
 }
 
+/** The differences from the plan with their accepts. A box Amazon has as it is (SENT) waits for nobody. */
+function differencesOf(rows: readonly BoxRow[], planned: readonly FbaPlannedBox[], names: ReadonlyMap<string, string>): FbaPackingDifference[] {
+  const byNumber = new Map(rows.map((r) => [r.boxNumber, r]))
+  return planDifferences(rows.map(factsOf), planned).map((d) => {
+    const row = byNumber.get(d.boxNumber)!
+    const accept = acceptFor(differenceAcceptsOf(row.acceptedDifferences), d)
+    return {
+      ...d, boxId: row.id, accepted: accept ? { at: accept.at, byName: names.get(accept.by) ?? null } : null,
+      open: !accept && row.packedAt !== null && row.state !== 'SENT',
+    }
+  })
+}
+const differencesWords = (n: number) => `${n} ${n === 1 ? 'difference' : 'differences'} from the plan to accept first`
+
 export const writesOn = (): boolean => amazon.inboundWritesEnabled()
 
 export async function listBoxes(planId: unknown): Promise<FbaPackingView> {
@@ -233,20 +258,22 @@ export async function listBoxes(planId: unknown): Promise<FbaPackingView> {
   const packing = packingOf(plan)
   const planned = plannedBoxesOf(packing)
   const photos = await photoCounts(plan.id)
-  const names = await personNames(prisma, rows.map((r) => r.packedBy))
+  const names = await personNames(prisma, rows.flatMap((r) => [r.packedBy, ...differenceAcceptsOf(r.acceptedDifferences).map((a) => a.by)]))
   const mode = await contentModeOf(plan)
   const facts = rows.map(factsOf)
   const built = buildPackingPayload({ mode, boxes: facts, lines: linesOf(plan), groups: packing?.groups ?? [] })
   const mustFix = [...built.mustFix]
   if (!plan.planId) mustFix.push({ code: 'NO_GROUP', boxNumber: null, words: 'The plan is not at Amazon yet: send it first' })
   const sendable = (FBA_PACKING_SENDABLE as readonly string[]).includes(plan.status)
-  const canSend = !mustFix.length && !!plan.planId && sendable
+  const differences = differencesOf(rows, planned, names)
+  const toAccept = differences.filter((d) => d.open).length
+  const canSend = !mustFix.length && !toAccept && !!plan.planId && sendable
   const closed = facts.filter((b) => b.packedAt).length
   const words = PLACED.includes(plan.status)
     ? 'Placement is confirmed at Amazon: a changed box goes as a content update (see the preview)'
     : rows.length && closed < rows.length
       ? `Nothing goes to Amazon until all ${Math.max(rows.length, planned.length)} are closed`
-      : mustFix.length ? `${mustFix.length} to fix before Amazon gets the real boxes` : 'Send to Amazon sends the weighed boxes (sizes, weights, contents). Changing a box later means asking Amazon for placement again.'
+      : mustFix.length ? `${mustFix.length} to fix before Amazon gets the real boxes` : toAccept ? `${differencesWords(toAccept)}, or reopen the box` : 'Send to Amazon sends the weighed boxes (sizes, weights, contents). Changing a box later means asking Amazon for placement again.'
   return {
     planId: plan.id, planStatus: plan.status, amazonPlanId: plan.planId, contentMode: mode, contentWords: FBA_PACKING_CONTENT_WORDS[mode],
     boxes: rows.map((r) => viewOf(r, planned, photos, names)),
@@ -256,7 +283,7 @@ export async function listBoxes(planId: unknown): Promise<FbaPackingView> {
       boxes: rows.length, closed, units: built.units, plannedUnits: plan.lines.reduce((s, l) => s + l.quantity, 0), weightKg: built.weightKg,
       plannedWeightKg: Math.round(planned.reduce((s, b) => s + b.weightKg, 0) * 100) / 100,
     },
-    differences: planDifferences(facts, planned), mustFix, exceptions: exceptionsOf(built.exceptions, mode, built.unverifiedSkus),
+    differences, mustFix, exceptions: exceptionsOf(built.exceptions, mode, built.unverifiedSkus),
     canSend, writesOn: writesOn(), words,
   }
 }
@@ -514,6 +541,8 @@ export async function changeBox(
     const weighed = [sizes.lengthCm, sizes.widthCm, sizes.heightCm, weightKg].every((v) => typeof v === 'number')
     data.state = wasSent ? (changedForAmazon || current.state === 'CHANGED' ? 'CHANGED' : 'SENT') : packedAt === null ? 'OPEN' : weighed ? 'WEIGHED' : 'PACKED'
     data.version = { increment: 1 }
+    // Amazon gets another box than the one a person accepted: the accepts end.
+    if (changedForAmazon) data.acceptedDifferences = []
 
     const done = await tx.fbaPackedBox.updateMany({ where: { id: current.id, version }, data })
     if (done.count === 0) throw conflict((await tx.fbaPackedBox.findFirst({ where: { id: current.id } })) ?? current)
@@ -522,6 +551,55 @@ export async function changeBox(
 
   const plan = await planOf(prisma, row.planId)
   return viewOf(row, plannedBoxesOf(packingOf(plan)), await photoCounts(row.planId), await personNames(prisma, [row.packedBy]))
+}
+
+/* ── accept one difference (FW-30) ────────────────────────────────────────────────────────────── */
+
+export interface FbaDifferenceAcceptBody {
+  version?: unknown
+  kind?: unknown
+  /** The difference as it was read: an accept is for these numbers only. */
+  words?: unknown
+}
+
+/** A person accepts one difference of a closed box. Refused when the box or the plan changed since it was read. */
+export async function acceptDifference(
+  planId: unknown, boxId: unknown, body: FbaDifferenceAcceptBody, who: FbaAutoActor, options: { now?: Date } = {},
+): Promise<FbaPackingDifference> {
+  if (!who.userId) throw new FbaPackingError('FORBIDDEN', 'A signed-in person accepts a difference')
+  if (typeof boxId !== 'string' || !boxId) throw refused('Name the box')
+  const { kind, words } = body
+  const version = Number(body.version)
+  if (body.version === undefined || body.version === null || !Number.isInteger(version) || version < 1) throw refused('Send the version you read (a whole number)')
+  if (typeof words !== 'string' || !words.trim()) throw refused('Send the words of the difference you read')
+  const at = (options.now ?? new Date()).toISOString()
+  const { row, planned, difference } = await prisma.$transaction(async (tx) => {
+    const plan = await lockPlan(tx, (await planOf(tx, planId)).id)
+    if (PLACED.includes(plan.status) || plan.status === 'CANCELLED' || plan.status === 'CANCELLING') {
+      throw new FbaPackingError('WRONG_STATE', `The plan is ${plan.status}: there is nothing left to accept`)
+    }
+    const current = await tx.fbaPackedBox.findFirst({ where: { id: boxId, planId: plan.id } })
+    if (!current) throw new FbaPackingError('NOT_FOUND', `No box ${boxId} in this plan`)
+    const boxes = plannedBoxesOf(packingOf(plan))
+    const found = planDifferences([factsOf(current)], boxes).find((d) => d.kind === kind && d.words === words)
+    if (current.version !== version || !found) {
+      throw new FbaPackingError('CONFLICT', `Box ${current.boxNumber} or the plan changed since you read it. Read it again.`, { version: current.version })
+    }
+    if (current.packedAt === null) throw new FbaPackingError('WRONG_STATE', `Box ${current.boxNumber} is open: close it first`)
+    const accepts = differenceAcceptsOf(current.acceptedDifferences)
+    if (acceptFor(accepts, found)) return { row: current, planned: boxes, difference: found }
+    const next = [...accepts, { kind: found.kind, words: found.words, by: who.actor, at }]
+    return {
+      row: await tx.fbaPackedBox.update({ where: { id: current.id }, data: { acceptedDifferences: next as unknown as Prisma.InputJsonValue, version: { increment: 1 } } }),
+      planned: boxes, difference: found,
+    }
+  }, TX_OPTIONS)
+  await auditLogService.write({
+    userId: who.userId, entityType: 'FbaPackedBox', entityId: row.id, action: 'fba_difference_accepted',
+    after: { planId: row.planId, boxNumber: row.boxNumber, kind: difference.kind, words: difference.words }, metadata: { by: who.actor },
+  }).catch(() => undefined)
+  const names = await personNames(prisma, differenceAcceptsOf(row.acceptedDifferences).map((a) => a.by))
+  return differencesOf([row], planned, names).find((d) => d.kind === difference.kind && d.words === difference.words)!
 }
 
 /* ── send ─────────────────────────────────────────────────────────────────────────────────────── */
@@ -534,7 +612,8 @@ export interface FbaPackingSendBody {
 }
 
 /**
- * Send the real boxes to Amazon (setPackingInformation). Refused while a must-fix is left (409 NOT_READY) or an exception
+ * Send the real boxes to Amazon (setPackingInformation). Refused while a must-fix is left (409 NOT_READY), a difference from
+ * the plan is not accepted (409 NOT_ACCEPTED) or an exception
  * is not accepted by a person (409 EXCEPTION). Amazon writes off → HELD: nothing is sent and no box changes.
  */
 export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who: FbaAutoActor): Promise<FbaPackingSendAnswer> {
@@ -554,6 +633,10 @@ export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who
   const built = buildPackingPayload({ mode, boxes: rows.map(factsOf), lines: linesOf(plan), groups: packingOf(plan)?.groups ?? [] })
   if (built.mustFix.length || !built.payload) {
     throw new FbaPackingError('NOT_READY', `${built.mustFix.length} to fix before Amazon gets the real boxes: ${built.mustFix[0]?.words ?? 'no box'}`, { mustFix: built.mustFix })
+  }
+  const toAccept = differencesOf(rows, plannedBoxesOf(packingOf(plan)), new Map()).filter((d) => d.open)
+  if (toAccept.length) {
+    throw new FbaPackingError('NOT_ACCEPTED', `${differencesWords(toAccept.length)}: ${toAccept[0].words}`, { differences: toAccept })
   }
   const exceptions = exceptionsOf(built.exceptions, mode, built.unverifiedSkus)
   const open = exceptions.filter((e) => !accept.includes(e.code))
@@ -590,8 +673,8 @@ export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who
 }
 
 /**
- * FB-17 — the runner's BOXES step takes the real boxes when they are all closed, nothing is left to fix and they raise no
- * exception a person must accept (else null: the runner sends the planned boxes, and the packing station sends the real
+ * FB-17 — the runner's BOXES step takes the real boxes when they are all closed, nothing is left to fix and no difference or
+ * exception waits for a person (else null: the runner sends the planned boxes, and the packing station sends the real
  * ones later with a person's accept). Read only.
  */
 export async function readyRealPacking(planRowId: string): Promise<{ payload: FbaPackingPayload; boxes: number; units: number; weightKg: number; contentMode: FbaPackingContentMode } | null> {
@@ -602,6 +685,7 @@ export async function readyRealPacking(planRowId: string): Promise<{ payload: Fb
   if (mode === 'MANUAL') return null
   const built = buildPackingPayload({ mode, boxes: rows.map(factsOf), lines: linesOf(plan), groups: packingOf(plan)?.groups ?? [] })
   if (built.mustFix.length || !built.payload || built.exceptions.length) return null
+  if (differencesOf(rows, plannedBoxesOf(packingOf(plan)), new Map()).some((d) => d.open)) return null
   return { payload: built.payload, boxes: built.boxes, units: built.units, weightKg: built.weightKg, contentMode: mode }
 }
 
