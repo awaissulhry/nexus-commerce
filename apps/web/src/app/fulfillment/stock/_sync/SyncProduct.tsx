@@ -283,14 +283,14 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   )
 
   const familyColumns: Array<Column<SyncFamily>> = [
-    { key: 'family', label: 'Family', width: 140, render: (f) => <span className={s.mono}>{f.ownerSku ?? channelWord(f.channel)}</span> },
+    { key: 'family', label: 'Family', width: 110, render: (f) => <span className={s.mono}>{f.ownerSku ?? channelWord(f.channel)}</span> },
     { key: 'where', label: 'Where', render: (f) => <span className={s.small}>{familyWhere(f)}</span> },
-    { key: 'listings', label: 'Listings', align: 'right', width: 90, render: (f) => <span className={s.num}>{f.listings}</span> },
+    { key: 'listings', label: 'Listings', align: 'right', width: 76, render: (f) => <span className={s.num}>{f.listings}</span> },
     {
-      key: 'open', label: '', align: 'right', width: 170,
+      key: 'open', label: '', align: 'right', width: 130,
       render: (f) => family === f.key ? <span className={s.small}>open now</span> : (
         <Tip help={`${CONTROL_HELP.openFamilyTab} This one is ${f.channel} · ${f.marketplace}, ${f.skus} SKUs.`}>
-          <Link href={`${path}?family=${encodeURIComponent(f.key)}`} target="_blank" rel="noopener" className="nds-cell-title-link">Open this family <ExternalLink size={11} aria-hidden /></Link>
+          <Link href={`${path}?family=${encodeURIComponent(f.key)}`} target="_blank" rel="noopener" className="nds-cell-title-link" aria-label={`Open this family (${familyWhere(f)}) in a new tab`}>Open <ExternalLink size={11} aria-hidden /></Link>
         </Tip>
       ),
     },
@@ -333,7 +333,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
     : <EmptyState title="No listing matches these filters" description="Clear the filters to see every listing of this product." action={<Button size="sm" onClick={clearAll}>Clear filters</Button>} />
 
   const searchBox = (
-    <Tip help={CONTROL_HELP.searchRows}>
+    <Tip help={CONTROL_HELP.searchRows} style={phone ? { display: 'block', width: '100%' } : undefined}>
       <Input ref={searchRef} type="search" size="sm" touch={phone} className={phone ? s.phoneSearch : s.search} aria-label="Search SKU or item id"
         placeholder="Search SKU or item id" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
     </Tip>
