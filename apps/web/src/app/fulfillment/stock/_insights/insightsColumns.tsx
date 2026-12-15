@@ -7,7 +7,8 @@
  *                       Lost units · Lost sales · Lost margin ↓ · Found by · Status · Note. An amount the event does not
  *                       know says "—" with its reason (no price / no cost), never 0.
  *   Slow movers (S15b)  Product (title → the product window, SKU, ABC) · Last move · Group · Own units · Capital at
- *                       cost · Actions ("Suggest a markdown…" and ⋯: Write off…, Mark for write-off, Open the product)
+ *                       cost · Actions ("Suggest a markdown…" and ⋯: Write off… (held: WRITE_OFF_HELD, sends
+ *                       nothing), Mark for write-off, Open the product)
  * The renderers read the page's callbacks from `context.ref` (one stable context object; GDS §8.5).
  */
 import { memo, type RefObject } from 'react'
@@ -18,7 +19,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { centsWords, NO_MONEY } from '../../_lib/money'
 import {
-  GROUP_WORDS, daysWords, foundWords, lastMoveWords, missingWhy, n, outWords, paceWords, type SlowRow, type StockoutRow,
+  GROUP_WORDS, WRITE_OFF_HELD, daysWords, foundWords, lastMoveWords, missingWhy, n, outWords, paceWords, type SlowRow, type StockoutRow,
 } from './insightsModel'
 import s from './insights.module.css'
 
@@ -27,7 +28,6 @@ export interface InsightsGridContext {
   /** Why a write is held (no permission), or null. */
   writeHeld: string | null
   onMarkdown: (row: SlowRow) => void
-  onWriteOff: (row: SlowRow) => void
   onMark: (row: SlowRow) => void
   marked: ReadonlySet<string>
 }
@@ -105,7 +105,7 @@ const SlowActions = memo(function SlowActions({ data, context }: SlowCell) {
         align="right"
         triggerProps={{ 'aria-label': `More for ${data.sku}` }}
         items={[
-          { id: 'writeoff', label: 'Write off…', tone: 'danger', disabled: !!ctx.writeHeld, description: ctx.writeHeld ?? undefined, onSelect: () => ctx.onWriteOff(data) },
+          { id: 'writeoff', label: 'Write off… · Coming later', disabled: true, description: WRITE_OFF_HELD },
           { id: 'mark', label: 'Mark for write-off', disabled: !!ctx.writeHeld, description: ctx.writeHeld ?? undefined, onSelect: () => ctx.onMark(data) },
           { id: 'open', label: 'Open the product', href: ctx.productHref(data.sku) },
         ]}
