@@ -5,7 +5,7 @@
  *   GET /fulfillment/replenishment/products/:id/supplier-comparison  { candidates: SupplierCandidate[] }
  *   GET /fulfillment/replenishment/forecast-accuracy?sku=            AccuracyRead
  *   GET /fulfillment/replenishment/:productId/history?limit=50       { history: HistoryRead[] }
- *   GET /fulfillment/replenishment/fba-restock/by-sku/:sku?marketplaceCode=   RestockRow (404: none)
+ *   GET /fulfillment/replenishment/fba-restock/by-sku/:sku?marketplaceCode=   RestockRow (null: none)
  */
 import type { AccuracyRead, HistoryRead, SeriesPoint, SupplierCandidate, WindowCover, WindowLocation, WindowShipment } from './skuWindowModel'
 

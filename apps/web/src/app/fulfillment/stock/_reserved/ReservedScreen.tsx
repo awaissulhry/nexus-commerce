@@ -69,8 +69,8 @@ const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'stock.transferred', '
 const ROW_ID: NonNullable<NexusGridProps<ReservedRow>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<ReservedRow>({ selectAll: 'filtered' }) as NexusGridProps<ReservedRow>['rowSelection']
 const READ_WORDS = 'The reservations read did not answer. Check the connection, then try again.'
-const SETTLED_HELD = comingLater('the read cannot filter consumed or released reservations by kind, location or product yet (BE-st-5); use Active or Expired')
-const SOURCE_LATER = comingLater('the read cannot filter by source yet, and does not carry who made a reservation (BE-st-5)')
+const SETTLED_HELD = comingLater('the read cannot filter consumed or released reservations by kind, location or product yet; use Active or Expired')
+const SOURCE_LATER = comingLater('the read cannot filter by source yet, and does not carry who made a reservation')
 const CSV: Array<{ header: string; value: (r: ReservedRow) => string | number }> = [
   { header: 'Kind', value: (r) => r.kindWord }, { header: 'Source', value: (r) => r.source }, { header: 'For', value: (r) => r.forWords },
   { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'Where', value: (r) => r.where },

@@ -47,6 +47,7 @@ import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.serv
 import { loadPagePoolSources, loadPoolSources, pooledStockRisk, summarizePoolSources } from '../services/stock-pool/pool-sources.js'
 import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
 import { isStockStatus, STOCK_IDS_TOO_MANY, stockIdsParam, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
+import { PRODUCT_PHOTO } from '../services/stock/product-photo.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
 import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
 import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../services/stock/variant-words.js'
@@ -1684,7 +1685,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         orderBy: [{ expiresAt: 'asc' }, { receivedAt: 'asc' }],
         take: limit,
         include: {
-          product: { select: { id: true, sku: true, name: true, amazonAsin: true } },
+          product: { select: { id: true, sku: true, name: true, amazonAsin: true, ...PRODUCT_PHOTO } },
           variation: { select: { id: true, sku: true } },
         },
       })
@@ -1787,7 +1788,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         where, take: limit,
         orderBy: [{ status: 'asc' }, { receivedAt: 'desc' }],
         include: {
-          product: { select: { id: true, sku: true, name: true } },
+          product: { select: { id: true, sku: true, name: true, ...PRODUCT_PHOTO } },
           lot: { select: { id: true, lotNumber: true } },
           location: { select: { id: true, code: true, name: true } },
         },

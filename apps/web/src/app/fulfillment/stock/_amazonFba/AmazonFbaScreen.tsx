@@ -68,8 +68,8 @@ const INVALIDATE: InvalidationType[] = ['inventory.stock_changed', 'stock.adjust
 const ROW_ID: NonNullable<NexusGridProps<FbaRow>['getRowId']> = (p) => p.data.id
 const READ_WORDS = 'The FBA numbers did not answer. Nothing was changed. Check the connection, then try again.'
 const READ_AGAIN_HELD = comingLater('asking Amazon for a fresh read is a write, and this page sends nothing; the 15-min read runs by itself')
-const NOT_WIRED = 'The reader is a stub today, so the nightly 03:00 job skips and this list stays empty. Nexus shows nothing rather than a wrong number. When it is wired, this view fills by itself.'
-const RECON_WORDS = 'Which SKUs Amazon counts differently from what we sent and received. Needs a reconciliation read of Amazon’s ledger (backend M, Owner list).'
+const NOT_WIRED = 'Nexus does not read this Amazon report yet, so this list stays empty. Nexus shows nothing rather than a wrong number. When Nexus reads it, this view fills by itself.'
+const RECON_WORDS = 'Which SKUs Amazon counts differently from what we sent and received. Coming later: Nexus does not read Amazon’s ledger yet.'
 const FOOT_WORDS = 'Only the FBA read writes these numbers, and it never zeroes a SKU that Amazon’s answer leaves out.'
 
 interface ViewPage extends Partial<Omit<FbaParams, 'page' | 'view'>> { columns?: string[]; density?: GridDensityName }
@@ -501,7 +501,7 @@ export function AmazonFbaScreen() {
               {filtered && footer(false)}
               {!pan && (
                 <Banner tone="warning" title="Per centre, aged and unfulfillable: not connected yet">
-                  They need Amazon’s Pan-EU report reader, a stub today. Nothing is shown rather than a wrong number.
+                  They need Amazon’s Pan-EU report, which Nexus does not read yet. Nothing is shown rather than a wrong number.
                 </Banner>
               )}
               <Link href={outboundHref('fbaShipments')} className={s.phoneLink}><Truck size={16} aria-hidden /> Send stock · Outbound › FBA</Link>

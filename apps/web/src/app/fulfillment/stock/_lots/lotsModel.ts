@@ -102,7 +102,10 @@ export function clearedLots(s: LotsParams): LotsParams {
 
 // ── API shapes ──
 
-export interface ApiProductLite { id: string; sku: string; name: string }
+type Photos = { images?: Array<{ url: string }> | null }
+export interface ApiProductLite extends Photos { id: string; sku: string; name: string; parent?: Photos | null }
+/** The product's first photo, else its family's. */
+const photoOf = (p: ApiProductLite | null | undefined): string | null => p?.images?.[0]?.url ?? p?.parent?.images?.[0]?.url ?? null
 
 export interface ApiLot {
   id: string
@@ -211,6 +214,7 @@ export interface LotRow {
   productId: string
   sku: string
   title: string
+  image: string | null
   left: number
   of: number
   receivedAt: string
@@ -230,7 +234,7 @@ export function lotRow(l: ApiLot, recallId: string | null, now: number): LotRow 
   const status: LotStatus = recallId ? 'recalled' : days != null && days < 0 ? 'expired' : l.unitsRemaining > 0 ? 'active' : 'used'
   return {
     id: l.id, lotNumber: l.lotNumber, supplierLot: l.supplierLotRef, productId: l.product.id, sku: l.variation?.sku ?? l.product.sku,
-    title: l.product.name, left: l.unitsRemaining, of: l.unitsReceived, receivedAt: l.receivedAt, expiresAt: l.expiresAt, days,
+    title: l.product.name, image: photoOf(l.product), left: l.unitsRemaining, of: l.unitsReceived, receivedAt: l.receivedAt, expiresAt: l.expiresAt, days,
     expiryTone: days == null ? 'neutral' : days < 0 ? 'danger' : days <= 30 ? 'warning' : 'neutral',
     status, recallId, originPoId: l.originPoId ?? null, originInboundShipmentId: l.originInboundShipmentId ?? null,
   }
@@ -363,6 +367,7 @@ export interface RecallRow {
   productId: string
   sku: string
   title: string
+  image: string | null
   reason: string
   open: boolean
   openedAt: string
@@ -374,7 +379,7 @@ export interface RecallRow {
 export function recallRow(r: ApiRecall): RecallRow {
   return {
     id: r.id, ref: recallRef(r.id), lotId: r.lotId, lotNumber: r.lot?.lotNumber ?? '—', productId: r.lot?.product.id ?? '',
-    sku: r.lot?.product.sku ?? '—', title: r.lot?.product.name ?? 'Unknown product', reason: r.reason, open: r.status === 'OPEN',
+    sku: r.lot?.product.sku ?? '—', title: r.lot?.product.name ?? 'Unknown product', image: photoOf(r.lot?.product), reason: r.reason, open: r.status === 'OPEN',
     openedAt: r.openedAt, openedBy: r.openedBy, closedAt: r.closedAt, closedBy: r.closedBy,
   }
 }
@@ -393,6 +398,7 @@ export interface SerialRow {
   productId: string
   sku: string
   title: string
+  image: string | null
   lotNumber: string | null
   state: SerialState | string
   stateWord: string
@@ -407,7 +413,7 @@ export function serialRow(s: ApiSerial, now: number): SerialRow {
       : state === 'RETURNED' ? (s.lastReturnId ?? 'Returned')
         : state === 'DISPOSED' ? `Scrap${s.disposedAt ? ` · ${dayWords(s.disposedAt, now)}` : ''}`
           : s.location?.code ?? '—'
-  return { id: s.id, serial: s.serialNumber, productId: s.product.id, sku: s.product.sku, title: s.product.name, lotNumber: s.lot?.lotNumber ?? null, state, stateWord: word, where }
+  return { id: s.id, serial: s.serialNumber, productId: s.product.id, sku: s.product.sku, title: s.product.name, image: photoOf(s.product), lotNumber: s.lot?.lotNumber ?? null, state, stateWord: word, where }
 }
 
 // ── New lot ──

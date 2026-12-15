@@ -421,21 +421,23 @@ function ShipmentsSection({ plan, busy, tracking, onTracking, onShipped, labelBu
 
             {shipping && (
               <>
-                <fieldset className={styles.tracking}>
-                  <legend className={styles.legend}>{FBA_SEND_COPY.tracking}</legend>
-                  {rows.map(row => (
-                    <Field key={row.boxId} label={row.label} hint={row.content || undefined}>
-                      <Input
-                        size="sm"
-                        value={row.value}
-                        autoComplete="off"
-                        spellCheck={false}
-                        onChange={event => onTracking(shipment.id, { ...typed, [row.boxId]: event.target.value })}
-                        onPaste={onPaste(row.boxId)}
-                      />
-                    </Field>
-                  ))}
-                </fieldset>
+                {rows.length > 0 && (
+                  <fieldset className={styles.tracking}>
+                    <legend className={styles.legend}>{FBA_SEND_COPY.tracking}</legend>
+                    {rows.map(row => (
+                      <Field key={row.boxId} label={row.label} hint={row.content || undefined}>
+                        <Input
+                          size="sm"
+                          value={row.value}
+                          autoComplete="off"
+                          spellCheck={false}
+                          onChange={event => onTracking(shipment.id, { ...typed, [row.boxId]: event.target.value })}
+                          onPaste={onPaste(row.boxId)}
+                        />
+                      </Field>
+                    ))}
+                  </fieldset>
+                )}
                 <div className={styles.actions}>
                   <Button size="md" variant="primary" disabled={held !== null || busy !== null} onClick={() => onShipped(shipment)}>{FBA_SEND_COPY.markShipped}</Button>
                   {held && <span className={styles.muted}>{held}</span>}

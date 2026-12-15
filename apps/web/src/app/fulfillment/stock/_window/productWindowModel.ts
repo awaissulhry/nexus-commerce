@@ -87,6 +87,9 @@ export interface BundleMovement {
   referenceType?: string | null
   referenceId?: string | null
   actor?: string | null
+  /** The names behind the ids (absent from an older API). */
+  referenceLabel?: string | null
+  actorName?: string | null
   notes?: string | null
   createdAt: string
   locationId?: string | null
@@ -747,7 +750,30 @@ export function actorWords(actor: string | null | undefined): string {
   const a = (actor ?? '').trim()
   if (!a) return 'System'
   if (/^(system|cron|sweep|sync|job|worker)/i.test(a) || /-(sweep|cron|sync|job)$/i.test(a) || /^[a-z]+(-[a-z]+)+$/.test(a)) return 'System'
-  return a
+  // A person with no name in Nexus: never their id.
+  return isRecordId(a.replace(/^user:/, '')) ? 'A team member' : a
+}
+
+/** A cuid or an id with a UUID in it: ours, for nobody to read. */
+const isRecordId = (v: string) => /^c[a-z0-9]{20,}$/i.test(v) || /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(v)
+
+/** What a reference is, when it has no name of its own (by kind, "_" and case left out). */
+const REFERENCE_KIND: Record<string, string> = {
+  RESERVATION: 'Hold', STOCKRESERVATION: 'Hold', TRANSFER: 'Transfer', STOCKTRANSFER: 'Transfer', STOCKTRANSFERLINE: 'Transfer', CYCLECOUNT: 'Count', CASECOUNT: 'Case count',
+  INBOUNDSHIPMENT: 'Shipment', IMPORT: 'Import', BULKIMPORT: 'Import', BULKIMPORTREVERT: 'Import undone', RETURN: 'Return', WORKORDER: 'Work order', STOCKMOVEMENT: 'Undo',
+  FBAINBOUNDPLAN: 'FBA plan', FBAINBOUNDSHIPMENT: 'FBA shipment', CHANNELSTOCKEVENT: 'Channel count', ORDER: 'Order',
+}
+
+/** The reference in a person's words: its name ("TR-000129", "PO-2026-0412", the order number), else its kind ("Hold"). */
+export function referenceWords(m: { referenceType?: string | null; referenceId?: string | null; referenceLabel?: string | null; orderId?: string | null }): string {
+  const kind = (m.referenceType ?? '').replace(/_/g, '').toUpperCase()
+  const label = m.referenceLabel?.trim()
+  if (label) return kind === 'CYCLECOUNT' && /^auto-scheduled/i.test(label) ? 'Auto count (ABC)' : label
+  const id = m.orderId ?? m.referenceId ?? null
+  if (!id) return '—'
+  // A marketplace's own order number and a number like "TR-0042" are names; every other id here is a record id of ours.
+  if ((m.orderId || kind === 'ORDER' || /^[A-Z]{2,4}-[\d-]*\d$/.test(id)) && !isRecordId(id)) return id
+  return m.orderId ? 'Order' : REFERENCE_KIND[kind] ?? (isRecordId(id) ? '—' : id)
 }
 
 export interface MovementRow { id: string; when: string; where: string; change: number; changeWords: string; after: number | null; reason: string; by: string; reference: string; usedBy: UsedBy | null }
@@ -773,7 +799,7 @@ export function movementRows(list: readonly BundleMovement[], codes: ReadonlyMap
     const where = from && to ? `${from} → ${to}` : at(m.locationId) ?? from ?? to ?? '—'
     return {
       id: m.id, when: dayTime(m.createdAt, timeZone), where, change: m.change, changeWords: signed(m.change), after: m.balanceAfter ?? null,
-      reason: reasonWords(m.reason, m.notes), by: actorWords(m.actor), reference: m.referenceId ?? '—', usedBy: m.usedBy ?? null,
+      reason: reasonWords(m.reason, m.notes), by: actorWords(m.actorName ?? m.actor), reference: referenceWords(m), usedBy: m.usedBy ?? null,
     }
   })
 }

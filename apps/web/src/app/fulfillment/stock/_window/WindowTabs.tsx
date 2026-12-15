@@ -102,7 +102,7 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
   const fbaRow = view.apart.find((r) => r.kind === 'fba')
   const fbaHref = stockHref('amazonFba')
   const locHref = stockHref('locations')
-  const countHeld = comingLater('counts open from here when Counts is rebuilt (ST-8)')
+  const countHeld = comingLater('a count of one product. Until then, start a count in Stock › Counts')
   const po = (bundle.atp?.openPurchaseOrders ?? []).find((p) => p.countsAsSupply && p.remainingUnits > 0)
   const ship = (bundle.atp?.openShipments ?? []).find((x) => x.countsAsSupply && x.remainingUnits > 0)
   const incoming = po
@@ -364,7 +364,7 @@ export function MovementsTab({ bundle, timeZone }: { bundle: ProductBundle; time
   return (
     <Card title={title} actions={all
       ? <Link className={s.link} href={all}>{page.total != null ? `Open all ${n(page.total)} in Movements` : 'Open in Movements'}</Link>
-      : <Button size="sm" variant="quiet" heldReason={comingLater('the Movements page is rebuilt in ST-5')}>Open in Movements</Button>}
+      : <Button size="sm" variant="quiet" heldReason={comingLater('the Movements page')}>Open in Movements</Button>}
       foot={page.failed ? 'Could not read the full list: these are the last movements the product read returned.' : undefined}>
       <div className={s.tableWrap}>
         <SummaryTable label={`Movements of ${bundle.product.sku}`}

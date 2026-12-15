@@ -13,7 +13,7 @@ import type { Tone } from '@/design-system/primitives'
 import { keepsKey } from '@/lib/command-key'
 
 import {
-  amazonWord, canPrintLabels, canShip, planName, shipmentTransportText, statusText, timelineItems, type TimelineItem,
+  amazonWord, canPrintLabels, canShip, planName, shipmentTransportText, statusText, timelineItems, type TimelineItem, trackingFromAmazon,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { crossLinkHref } from '../../_area/links'
 import { dayWords, whenWords, type WhenOptions } from '../../_lib/whenWords'
@@ -208,7 +208,7 @@ function trackingText(plan: Pick<FbaPlanView, 'status'>, s: FbaShipmentView): st
   // Honest past: a shipment Amazon cancelled, or one already shipped, is never told it will be typed later.
   if (isAmazonCancelled(s)) return 'None: Amazon cancelled this shipment'
   if (s.shippedAt) return 'None was typed'
-  return 'Typed when you mark it shipped'
+  return trackingFromAmazon(s) ? 'Amazon gives it' : 'Typed when you mark it shipped'
 }
 
 /** Amazon cancelled or deleted this shipment (its own word, or ours mapped from it). */
@@ -301,9 +301,9 @@ export function shipAsk(plan: FbaPlanView, s: FbaShipmentView): { title: string;
   for (const box of s.boxes) for (const item of box.items) skus.set(item.msku, (skus.get(item.msku) ?? 0) + item.quantity)
   return {
     title: `Mark ${s.shipmentConfirmationId || 'this shipment'} shipped?`,
-    subtitle: `${plural(s.units, 'unit')} leave ${from}. Amazon needs one tracking number per box.`,
+    subtitle: `${plural(s.units, 'unit')} leave ${from}. ${trackingFromAmazon(s) ? 'Amazon\'s carrier gives the tracking: nothing to type.' : 'Amazon needs one tracking number per box.'}`,
     lines: [...skus].map(([sku, qty]) => `${sku} · ${plural(qty, 'unit')}`),
-    aside: `On hand at ${from} goes down by these units; available does not move (they were held for this plan). The tracking goes to Amazon.`,
+    aside: `On hand at ${from} goes down by these units; available does not move (they were held for this plan).${trackingFromAmazon(s) ? '' : ' The tracking goes to Amazon.'}`,
   }
 }
 
@@ -346,7 +346,7 @@ export const NOTICES = {
   deleted: (): Notice => ({ tone: 'success', title: 'Draft deleted', description: 'Nothing was at Amazon and no stock was held.' }),
   sent: (): Notice => ({ tone: 'success', title: 'Sent to Amazon', description: 'The units are held at the warehouse. The plan moves to In progress while Amazon\'s steps run.' }),
   cancelled: (plan: FbaPlanView): Notice => ({ tone: 'success', title: 'Plan cancelled at Amazon', description: `${planName(plan)} moved to Done. Its stock holds were released.` }),
-  shipped: (s: FbaShipmentView): Notice => ({ tone: 'success', title: `${s.shipmentConfirmationId} marked shipped`, description: `${plural(s.units, 'unit')} left the warehouse: on hand went down, available did not move (they were held for this plan). The tracking goes to Amazon with the next run.` }),
+  shipped: (s: FbaShipmentView): Notice => ({ tone: 'success', title: `${s.shipmentConfirmationId} marked shipped`, description: `${plural(s.units, 'unit')} left the warehouse: on hand went down, available did not move (they were held for this plan). ${trackingFromAmazon(s) ? 'Amazon\'s carrier gives the tracking.' : 'The tracking goes to Amazon with the next run.'}` }),
   unknown: (verb: string): Notice => ({ tone: 'warning', title: 'Outcome unknown', description: `No clear answer from Nexus. Press ${verb} again: it cannot run twice.` }),
 } as const
 

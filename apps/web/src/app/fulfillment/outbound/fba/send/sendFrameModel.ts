@@ -65,9 +65,14 @@ export function sendStep(
   /** FW-32: the window holds the plan on Transport — the carrier pick after "Pick option A", or a booking whose void
    *  window is open until "Next: labels" (see sendTransportModel). */
   transport = false,
+  /** FW-33: a plan ready to ship whose labels are not printed (or the window holds it there): Labels, your turn. */
+  labels = false,
+  /** FW-35: one shipment reached Amazon while another is still in transit (the plan is SHIPPED): Receiving. */
+  receiving = false,
 ): { index: SendStepIndex | null; who: SendWho } {
   if (packing && plan.status === 'BOXES') return { index: 2, who: 'you' }
   if (transport) return { index: 4, who: 'you' }
+  if (labels && plan.status === 'READY_TO_SHIP') return { index: 5, who: 'you' }
   const atRunner = (fallback: SendStepIndex): SendStepIndex => {
     const step = plan.step ?? [...plan.steps].reverse().find((e) => e.step !== 'CANCEL')?.step ?? null
     return step && step !== 'CANCEL' ? STEP_OF_RUNNER[step] : fallback
@@ -82,7 +87,7 @@ export function sendStep(
     case 'CONFIRMING': return { index: 4, who: plan.confirmedBy?.startsWith('auto:') ? 'nexus' : 'amazon' }
     case 'LABELS': return { index: 5, who: 'nexus' }
     case 'READY_TO_SHIP': return { index: 6, who: 'you' }
-    case 'SHIPPED': return { index: 6, who: 'amazon' }
+    case 'SHIPPED': return { index: receiving ? 7 : 6, who: 'amazon' }
     case 'AT_AMAZON': return { index: 7, who: 'amazon' }
     case 'CLOSED': return { index: null, who: 'amazon' }
     case 'FAILED': return { index: atRunner(3), who: 'you' }
@@ -146,12 +151,17 @@ export function sendRail(plan: FbaPlanView, opts: {
   /** FW-32: the window holds the plan on Transport: Placement's result ("Option A · 2 FCs") and Transport's note
    *  ("quotes in since 10:44", "booked 10:12"). */
   transport?: { placement: string | null; note: string | null } | null
+  /** FW-33: the plan is on Labels (see sendStep), and the printed run's words once it is past it ("155 labels"). */
+  labels?: { at: boolean; note: string | null } | null
+  /** FW-35: the plan is on Receiving, and its age there ("2 d"). */
+  receiving?: { note: string | null } | null
 }): MilestoneStep[] {
   const timeZone = opts.timeZone ?? TIME_ZONE
-  const { index, who } = sendStep(plan, opts.draftStep ?? 0, opts.packing ?? false, !!opts.transport)
+  const { index, who } = sendStep(plan, opts.draftStep ?? 0, opts.packing ?? false, !!opts.transport, opts.labels?.at ?? false, !!opts.receiving)
   const results = stepResults(plan, opts.now, timeZone)
   if (plan.status === 'DRAFT' && opts.cartons) results[1] = opts.cartons
   if (opts.transport?.placement) results[3] = opts.transport.placement
+  if (opts.labels?.note) results[5] = opts.labels.note
   const closed = plan.status === 'CLOSED'
   const ended = optionsEnded(plan, opts.now)
   const since = currentSince(plan, index)
@@ -175,7 +185,10 @@ export function sendRail(plan: FbaPlanView, opts: {
     const readAt = plan.options?.readAt ?? null
     const optionsNote = i === 3 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? `options in since ${time(readAt, timeZone)}` : null
     const transportNote = i === 4 ? opts.transport?.note ?? null : null
-    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy, packingNote, optionsNote, transportNote].filter(Boolean).join(' · ') || null
+    // F56: "MXP5 shipped" while another shipment still waits here.
+    const gone = i === 6 && plan.status === 'READY_TO_SHIP' ? plan.shipments.filter((s) => s.shippedAt && !isAmazonCancelled(s)).map((s) => s.destinationFc || s.shipmentConfirmationId) : []
+    const shipNote = gone.length ? `${gone.join(', ')} shipped` : null
+    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy, packingNote, optionsNote, transportNote, shipNote, i === 7 ? opts.receiving?.note : null].filter(Boolean).join(' · ') || null
     if (ended) step.late = `ended ${time(ended, timeZone)}`
     return step
   })
@@ -224,7 +237,7 @@ export type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 const JOB = new Set(['QUEUED', 'CREATING', 'PACKING', 'BOXES', 'PLACING', 'QUOTING', 'CONFIRMING', 'LABELS'])
 
 /** The window's state pill (F58/F59). `unknown` = a write whose answer never came (the key is kept). */
-export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boolean; packing?: boolean; booked?: boolean }): { words: string; tone: PillTone } {
+export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boolean; packing?: boolean; booked?: boolean; labels?: 'print' | 'printed' | null; receiving?: string | null }): { words: string; tone: PillTone } {
   if (opts.unknown) return { words: 'Outcome unknown', tone: 'warning' }
   // F52: the packing station holds the boxes (a draft on Pack & weigh, or a plan at BOXES): "Packing".
   if (opts.packing) return { words: 'Packing', tone: 'info' }
@@ -232,12 +245,17 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
   // F54: a booking the window shows on Transport (its void window open); Auto within limits booking at CONFIRMING.
   if (opts.booked) return { words: 'Booked', tone: 'info' }
   if (plan.status === 'CONFIRMING' && plan.confirmedBy?.startsWith('auto:')) return { words: 'Booking', tone: 'info' }
+  // F55: the label run — to print (amber), printed (blue).
+  if (opts.labels) return { words: 'Labels', tone: opts.labels === 'print' ? 'warning' : 'info' }
+  // F57: Receiving, or Received once every unit is counted.
+  if (opts.receiving) return { words: opts.receiving, tone: 'info' }
   if (JOB.has(plan.status)) return { words: 'Waiting for Amazon', tone: 'neutral' }
   if (plan.status === 'FAILED') return { words: 'Failed', tone: 'danger' }
   if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Options ended', tone: 'warning' } : { words: 'Your pick', tone: 'warning' }
-  if (plan.status === 'SHIPPED') {
-    const live = plan.shipments.filter((s) => !isAmazonCancelled(s))
-    const sent = live.filter((s) => s.shippedAt).length
+  // F56: some shipments left while others wait (the plan is still READY_TO_SHIP): "In transit · 1 of 2".
+  const live = plan.shipments.filter((s) => !isAmazonCancelled(s))
+  const sent = live.filter((s) => s.shippedAt).length
+  if (plan.status === 'SHIPPED' || (plan.status === 'READY_TO_SHIP' && sent > 0)) {
     return { words: live.length > 1 ? `In transit · ${sent} of ${live.length}` : 'In transit', tone: 'info' }
   }
   const words = statusPill(plan)
@@ -249,13 +267,15 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
 /* ── Now: the states ──────────────────────────────────────────────────────────────────────────── */
 
 /** "Now · Amazon is working" · "Now · pick where it goes" · "Now · pick the carrier" · "Now · how many to send" · "Now · booked". */
-export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0, packing: 'pack' | 'review' | null = null, transport: 'pick' | 'parcel' | 'pallet' | null = null): string {
+export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0, packing: 'pack' | 'review' | null = null, transport: 'pick' | 'parcel' | 'pallet' | null = null, labels: 'print' | 'printed' | null = null): string {
   // F52: the station's two states — packing the boxes, then every box closed.
   if (packing) return packing === 'review' ? 'Now · check the differences' : 'Now · pack and weigh'
   // F54: the carrier pick, and a booking that can still be voided.
   if (transport === 'pick') return 'Now · pick the carrier'
   if (transport === 'parcel') return 'Now · booked · you can still void it'
   if (transport === 'pallet') return 'Now · booked · pallet'
+  // F55: the label run.
+  if (labels) return labels === 'print' ? 'Now · print everything once' : 'Now · printed'
   if (plan.status === 'CONFIRMING' && plan.confirmedBy?.startsWith('auto:')) return 'Now · Nexus is booking'
   const { index, who } = sendStep(plan, draftStep)
   if (who === 'amazon' && JOB.has(plan.status)) return 'Now · Amazon is working'
