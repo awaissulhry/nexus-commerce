@@ -3,6 +3,7 @@
  *
  *   2  GET /stock/insights allocationGaps: own WAREHOUSE → WAREHOUSE only, filtered BEFORE the cap of 8.
  *   3  brand + variant words on GET /stock rows and GET /stock/by-product (variant-words.ts).
+ *   4  GET /stock/bins?allProducts=1 (every product of a bin) and GET /stock/bins/unbinned (SKUs with units in no bin).
  *
  * Real SQL (PGlite with the production schema); the real route plugins in a Fastify app.
  */
@@ -130,5 +131,49 @@ describe('3 — brand and variant words on the stock reads', () => {
     expect(byProduct.body.products.find((p: Json) => p.id === child)).toMatchObject({ brand: 'Gale', variantWords: 'Black · L' })
     expect(byProduct.body.products.find((p: Json) => p.id === plain)).toMatchObject({ brand: null, variantWords: null })
     expect(byProduct.body.products[0]).not.toHaveProperty('categoryAttributes')
+  })
+})
+
+describe('4 — bins: every product, and the SKUs in no bin', () => {
+  it('allProducts=1 lists every product of a bin (the default stays the top 3); unbinned = on hand − bin units, loose only', async () => {
+    const { whId, ids } = await inside(async () => {
+      const whId = (await db().stockLocation.create({ data: { type: 'WAREHOUSE', code: 'TEST-SK4A-BINS', name: 'Bins warehouse' } })).id
+      const bin = await db().stockBin.create({ data: { locationId: whId, code: 'A-01' } })
+      const off = await db().stockBin.create({ data: { locationId: whId, code: 'Z-99', isActive: false } })
+      const ids: string[] = []
+      // five products: 10, 9, 8, 7, 6 units on hand; 5, 5, 8, 7, 6 of them in A-01; the first also has 2 in the switched-off bin.
+      for (const [i, [onHand, inBin]] of ([[10, 5], [9, 5], [8, 8], [7, 7], [6, 6]] as const).entries()) {
+        const p = await db().product.create({ data: { sku: `TEST-SK4A-BIN-${i}`, name: `Bin product ${i}`, basePrice: '1.00', totalStock: onHand } as never })
+        const level = await db().stockLevel.create({ data: { productId: p.id, locationId: whId, quantity: onHand, reserved: 0, available: onHand } })
+        await db().stockBinQuantity.create({ data: { stockLevelId: level.id, binId: bin.id, quantity: inBin } })
+        if (i === 0) await db().stockBinQuantity.create({ data: { stockLevelId: level.id, binId: off.id, quantity: 2 } })
+        ids.push(p.id)
+      }
+      // one product with no bin at all
+      const none = await db().product.create({ data: { sku: 'TEST-SK4A-BIN-NONE', name: 'No bin', basePrice: '1.00', totalStock: 3 } as never })
+      await db().stockLevel.create({ data: { productId: none.id, locationId: whId, quantity: 3, reserved: 0, available: 3 } })
+      ids.push(none.id)
+      return { whId, ids }
+    })
+    const top = await get(`/api/stock/bins?locationId=${whId}`)
+    expect(top.status).toBe(200)
+    const a01 = top.body.items.find((b: Json) => b.code === 'A-01')
+    expect(a01).toMatchObject({ productCount: 5, units: 31 })
+    expect(a01.products).toHaveLength(3)
+    const all = await get(`/api/stock/bins?locationId=${whId}&allProducts=1&activeOnly=0`)
+    const full = all.body.items.find((b: Json) => b.code === 'A-01')
+    expect(full.products.map((p: Json) => p.sku)).toEqual(['TEST-SK4A-BIN-2', 'TEST-SK4A-BIN-3', 'TEST-SK4A-BIN-4', 'TEST-SK4A-BIN-0', 'TEST-SK4A-BIN-1'])
+    const loose = await get(`/api/stock/bins/unbinned?locationId=${whId}`)
+    expect(loose.status).toBe(200)
+    expect(loose.body).toEqual({
+      loose: 10,
+      items: [
+        { productId: ids[1], variationId: null, sku: 'TEST-SK4A-BIN-1', name: 'Bin product 1', onHand: 9, inBins: 5, loose: 4 },
+        // the switched-off bin's 2 units count as in a bin (the bins list counts them too)
+        { productId: ids[0], variationId: null, sku: 'TEST-SK4A-BIN-0', name: 'Bin product 0', onHand: 10, inBins: 7, loose: 3 },
+        { productId: ids[5], variationId: null, sku: 'TEST-SK4A-BIN-NONE', name: 'No bin', onHand: 3, inBins: 0, loose: 3 },
+      ],
+    })
+    expect((await get('/api/stock/bins/unbinned')).status).toBe(400)
   })
 })

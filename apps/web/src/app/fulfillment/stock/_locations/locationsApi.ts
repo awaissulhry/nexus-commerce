@@ -5,7 +5,9 @@
  * new) except a bin move, whose press is held while it runs.
  *
  *   reads    LOCATIONS_URL · WAREHOUSES_URL · SHOPIFY_URL — polled by the page (useAreaLive)
- *            readBins(locationIds) GET /api/stock/bins?locationId=…&activeOnly=0 (one per own warehouse)
+ *            readBins(locationIds) GET /api/stock/bins?locationId=…&activeOnly=0&allProducts=1 (one per own warehouse;
+ *                                  every product of each bin, so Move units offers all of them)
+ *            readUnbinned(locationId) GET /api/stock/bins/unbinned — the SKUs with units in no bin
  *            readBinUnits(productId, locationId) GET /api/stock/bins/by-product — the Move picker
  *   writes   createLocation POST /api/stock/locations · patchLocation PATCH /api/stock/locations/:id (switch, name) ·
  *            patchWarehouse PATCH /api/stock/warehouses/:id (name, address: blank clears it) ·
@@ -17,7 +19,7 @@
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { answerWords } from '../../_lib/readErrorWords'
-import type { ApiBin, ApiBinUnits, ApiDiscover } from './locationsModel'
+import type { ApiBin, ApiBinUnits, ApiDiscover, ApiUnbinned } from './locationsModel'
 
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 
@@ -32,11 +34,16 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   return body as T
 }
 
-/** Every bin (switched off too) of each own warehouse: one read per warehouse, together. */
+/** Every bin (switched off too) of each own warehouse, each with every product it holds: one read per warehouse, together. */
 export async function readBins(locationIds: readonly string[], signal?: AbortSignal): Promise<Map<string, ApiBin[]>> {
   const answers = await Promise.all(locationIds.map((id) =>
-    read<{ items: ApiBin[] }>(`/stock/bins?locationId=${encodeURIComponent(id)}&activeOnly=0`, signal).then((a) => [id, a.items] as const)))
+    read<{ items: ApiBin[] }>(`/stock/bins?locationId=${encodeURIComponent(id)}&activeOnly=0&allProducts=1`, signal).then((a) => [id, a.items] as const)))
   return new Map(answers)
+}
+
+/** The SKUs at one warehouse whose units are not all in a bin (most loose first). */
+export function readUnbinned(locationId: string, signal?: AbortSignal): Promise<ApiUnbinned> {
+  return read<ApiUnbinned>(`/stock/bins/unbinned?${new URLSearchParams({ locationId })}`, signal)
 }
 
 export async function readBinUnits(productId: string, locationId: string, signal?: AbortSignal): Promise<ApiBinUnits[]> {

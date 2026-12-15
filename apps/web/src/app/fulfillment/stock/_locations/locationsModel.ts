@@ -142,6 +142,14 @@ export interface ApiBin {
   productCount: number
   products: ApiBinProduct[]
 }
+/** GET /api/stock/bins/unbinned: per SKU, on hand − the units its bins hold (only SKUs with loose units). */
+export interface ApiUnbinnedItem { productId: string; variationId: string | null; sku: string | null; name: string | null; onHand: number; inBins: number; loose: number }
+export interface ApiUnbinned { items: ApiUnbinnedItem[]; loose: number }
+
+/** "GALE-JKT-BLK-L 4 · AIREON-VEST 3 · and 2 more": the first `max` SKUs with no bin. */
+export function unbinnedWords(items: readonly ApiUnbinnedItem[], max = 8): { shown: ApiUnbinnedItem[]; more: number } {
+  return { shown: items.slice(0, max), more: Math.max(0, items.length - max) }
+}
 export interface ApiBinUnits { binId: string; code: string; name: string | null; zone: string | null; units: number }
 
 // ── Words ──

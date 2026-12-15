@@ -82,6 +82,7 @@ import {
   deactivateBin,
   listBinsForLocation,
   listBinUnitsForProduct,
+  listUnbinnedAtLocation,
   moveStockBetweenBins,
 } from '../services/bin.service.js'
 import { updateWarehouse } from '../services/warehouse.service.js'
@@ -1884,7 +1885,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // ── BN.3 — Bins ─────────────────────────────────────────────────
   // A refusal (unknown bin or location 404, bad input 400, duplicate code / switched-off bin / not enough units /
   // units still in the bin 409) is a LocationWriteError from bin.service: its status, code and sentence.
-  fastify.get<{ Querystring: { locationId?: string; activeOnly?: string } }>(
+  // ISR v2 K (SK-4a) — `allProducts=1`: each bin lists every product it holds (else the top 3).
+  fastify.get<{ Querystring: { locationId?: string; activeOnly?: string; allProducts?: string } }>(
     '/stock/bins',
     async (request, reply) => {
       try {
@@ -1892,11 +1894,27 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         if (!q.locationId) return reply.code(400).send({ error: 'locationId required', code: 'MISSING_FIELDS' })
         const items = await listBinsForLocation(q.locationId, {
           activeOnly: q.activeOnly !== '0' && q.activeOnly !== 'false',
+          allProducts: q.allProducts === '1' || q.allProducts === 'true',
         })
         return { items }
       } catch (error: any) {
         if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[stock/bins] failed')
+        return reply.code(500).send({ error: error?.message ?? String(error) })
+      }
+    },
+  )
+
+  // ISR v2 K (SK-4a) — the SKUs at a location with units in no bin: { items: [{ productId, variationId, sku, name,
+  // onHand, inBins, loose }], loose } (most loose first). Read only.
+  fastify.get<{ Querystring: { locationId?: string } }>(
+    '/stock/bins/unbinned',
+    async (request, reply) => {
+      try {
+        return await listUnbinnedAtLocation(request.query.locationId)
+      } catch (error: any) {
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
+        fastify.log.error({ err: error }, '[stock/bins/unbinned] failed')
         return reply.code(500).send({ error: error?.message ?? String(error) })
       }
     },
