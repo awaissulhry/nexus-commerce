@@ -25,9 +25,11 @@ import { fbaReplaySendOf, replayFbaLimits, type FbaLimitsReplay, type FbaReplayS
 import prisma from '../../db.js'
 import { auditLogService } from '../audit-log.service.js'
 import {
-  DAY_MS, FBA_STOP_KEY, FbaAutoError, activeLines, addDays, dayDate, fbaAutoLevelEnabled, fbaLevelOut, romeDay, romeTime,
+  DAY_MS, FBA_STOP_KEY, FbaAutoError, activeLines, addDays, assertNotChanged, changedError, dayDate, expectedUpdatedAtOf, fbaAutoLevelEnabled,
+  fbaLevelOut, romeDay, romeTime, withoutExpect,
   type FbaAutoActor, type FbaAutoLevel, type FbaProposalLine,
 } from './common.js'
+import { bookingWindowsFor, bookingsSince, sendBookingView, type FbaSendBookingView } from '../fba-inbound/booking.service.js'
 
 const refused = (message: string) => new FbaAutoError('REFUSED', message)
 
@@ -61,6 +63,44 @@ export async function monthToDateCents(now: Date = new Date()): Promise<number> 
   }, 0)
 }
 
+/**
+ * FB-17d: who saved the limits last and when, kept in the same row (BrandSettings.fbaAutoLimits.saved — no migration, the
+ * way the emergency stop keeps its record). BrandSettings.updatedAt is not it: any FBA setting moves that.
+ */
+export const FBA_LIMITS_SAVED_KEY = 'saved'
+
+const LIMITS_WORDS = {
+  neverSaved: 'Nothing saved yet: these are the defaults',
+  noRecord: 'Saved before Nexus kept who and when: the next save records it',
+} as const
+
+/** The limits' own stamp: the saved record, else the latest limits audit row (saves before FB-17d), else none. */
+async function limitsStamp(stored: unknown): Promise<{ at: Date | null; by: string | null }> {
+  const raw = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>)[FBA_LIMITS_SAVED_KEY] : null
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const r = raw as Record<string, unknown>
+    const at = typeof r.at === 'string' ? new Date(r.at) : null
+    if (at && !Number.isNaN(at.getTime())) return { at, by: typeof r.by === 'string' ? r.by : null }
+  }
+  const audit = await prisma.auditLog.findFirst({
+    where: { entityType: 'BrandSettings', action: 'set_fba_auto_limits' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { createdAt: true, userId: true, metadata: true },
+  })
+  if (!audit) return { at: null, by: null }
+  const actor = (audit.metadata as Record<string, unknown> | null)?.actor
+  return { at: audit.createdAt, by: typeof actor === 'string' && actor ? actor : audit.userId }
+}
+
+/**
+ * FB-17d: the sends booked this Rome month (Amazon accepted the carriers — FB-17's booking facts), by Auto and by a person.
+ * A send voided with Void now is not counted (Amazon refunds it); one cancelled after its window is (Amazon kept the €).
+ */
+export async function sendsThisMonth(now: Date = new Date()): Promise<{ count: number; byAuto: number; byPerson: number; voided: number }> {
+  const all = await bookingsSince(romeMonthStart(now), now)
+  const kept = all.filter((b) => b.window !== 'VOIDED')
+  return { count: kept.length, byAuto: kept.filter((b) => b.bookedBy === 'AUTO').length, byPerson: kept.filter((b) => b.bookedBy === 'PERSON').length, voided: all.length - kept.length }
+}
+
 export interface FbaLimitsView {
   limits: FbaAutoLimits
   defaults: FbaAutoLimits
@@ -75,6 +115,14 @@ export interface FbaLimitsView {
   month: { from: string; usedCents: number; leftCents: number }
   /** The server switch for Auto within limits (NEXUS_ENABLE_FBA_AUTO_LEVEL); off → Auto acts as Propose. */
   autoSwitch: boolean
+  /** FB-17d: when and by whom the limits were last saved; null = not known (`comingLater` says why). Send it back as
+   *  `expectUpdatedAt` on the PUT to refuse a save over a newer one (409 CHANGED). */
+  updatedAt: string | null
+  updatedBy: string | null
+  /** FB-17d: the sends booked this Rome month (Auto and a person; voided ones not counted). */
+  sendsThisMonth: number
+  sendsThisMonthBy: { auto: number; person: number; voided: number }
+  comingLater: Record<string, string>
 }
 
 export async function readLimits(now: Date = new Date()): Promise<FbaLimitsView> {
@@ -82,7 +130,8 @@ export async function readLimits(now: Date = new Date()): Promise<FbaLimitsView>
   const limits = fbaLimitsOf(row?.fbaAutoLimits)
   const stored = row?.fbaAutoLimits && typeof row.fbaAutoLimits === 'object' && !Array.isArray(row.fbaAutoLimits) ? (row.fbaAutoLimits as Record<string, unknown>) : {}
   const set = FBA_AUTO_LIMIT_KEYS.filter((key) => key in stored && limits[key] === stored[key])
-  const used = await monthToDateCents(now)
+  const [used, stamp, sends] = await Promise.all([monthToDateCents(now), limitsStamp(row?.fbaAutoLimits), sendsThisMonth(now)])
+  const unknownWhy = set.length || stamp.at ? LIMITS_WORDS.noRecord : LIMITS_WORDS.neverSaved
   return {
     limits, defaults: { ...FBA_AUTO_LIMIT_DEFAULTS }, set, source: set.length ? 'BUSINESS' : 'DEFAULTS',
     words: { ...FBA_AUTO_LIMIT_WORDS },
@@ -90,6 +139,12 @@ export async function readLimits(now: Date = new Date()): Promise<FbaLimitsView>
     who: { raiseMoney: 'OWNER', other: 'inbound.manage' },
     month: { from: romeMonthStart(now).toISOString(), usedCents: used, leftCents: Math.max(0, limits.monthEurCents - used) },
     autoSwitch: fbaAutoLevelEnabled(),
+    updatedAt: stamp.at?.toISOString() ?? null, updatedBy: stamp.by,
+    sendsThisMonth: sends.count, sendsThisMonthBy: { auto: sends.byAuto, person: sends.byPerson, voided: sends.voided },
+    comingLater: {
+      ...(stamp.at ? {} : { updatedAt: unknownWhy }),
+      ...(stamp.by ? {} : { updatedBy: stamp.at ? LIMITS_WORDS.noRecord : unknownWhy }),
+    },
   }
 }
 
@@ -125,9 +180,15 @@ export function checkedLimitChanges(body: unknown): Partial<FbaAutoLimits> {
  * (`inbound.manage`); raising a € limit is the Owner's (403). The fee stop is not a setting.
  */
 export async function saveLimits(body: Record<string, unknown>, who: FbaAutoActor, now: Date = new Date()): Promise<FbaLimitsView> {
-  const changes = checkedLimitChanges(body)
+  // FB-17d: `expectUpdatedAt` (the updatedAt the screen read) refuses a save over a newer one — 409 CHANGED.
+  const expected = expectedUpdatedAtOf(body)
+  const changes = checkedLimitChanges(withoutExpect(body))
 
-  const existing = await prisma.brandSettings.findFirst({ select: { id: true, fbaAutoLimits: true } })
+  const existing = await prisma.brandSettings.findFirst({ select: { id: true, fbaAutoLimits: true, updatedAt: true } })
+  if (expected !== undefined) {
+    const stamp = await limitsStamp(existing?.fbaAutoLimits)
+    assertNotChanged(expected, stamp.at, 'the limits', stamp.by)
+  }
   const before = fbaLimitsOf(existing?.fbaAutoLimits)
   const changed = (Object.keys(changes) as FbaAutoLimitKey[]).filter((key) => changes[key] !== before[key])
   const raised = changed.filter((key) => FBA_AUTO_MONEY_KEYS.includes(key) && changes[key]! > before[key])
@@ -141,8 +202,13 @@ export async function saveLimits(body: Record<string, unknown>, who: FbaAutoActo
   // FB-17: the emergency stop's record lives in the same row (who pressed it, when): a limits save keeps it.
   const raw = existing?.fbaAutoLimits && typeof existing.fbaAutoLimits === 'object' && !Array.isArray(existing.fbaAutoLimits) ? existing.fbaAutoLimits as Record<string, unknown> : {}
   const stop = raw[FBA_STOP_KEY] !== undefined ? { [FBA_STOP_KEY]: raw[FBA_STOP_KEY] } : {}
-  const next = { ...stored, ...stop, ...Object.fromEntries(changed.map((k) => [k, changes[k]])) } as Prisma.InputJsonValue
-  if (existing) await prisma.brandSettings.update({ where: { id: existing.id }, data: { fbaAutoLimits: next } })
+  const saved = { [FBA_LIMITS_SAVED_KEY]: { at: now.toISOString(), by: who.actor } }
+  const next = { ...stored, ...stop, ...saved, ...Object.fromEntries(changed.map((k) => [k, changes[k]])) } as Prisma.InputJsonValue
+  if (existing && expected !== undefined) {
+    // The row as read, or nothing: a save in between (this one's check passed on the old row) loses here.
+    const { count } = await prisma.brandSettings.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt }, data: { fbaAutoLimits: next } })
+    if (count === 0) throw changedError('the limits', null)
+  } else if (existing) await prisma.brandSettings.update({ where: { id: existing.id }, data: { fbaAutoLimits: next } })
   else await prisma.brandSettings.create({ data: { fbaAutoLimits: next } as Prisma.BrandSettingsCreateInput })
   await auditLogService.write({
     userId: who.userId, entityType: 'BrandSettings', entityId: existing?.id ?? 'fba-auto-limits', action: 'set_fba_auto_limits',
@@ -239,6 +305,17 @@ export interface DecisionView {
   id: string; runId: string | null; proposalId: string | null; planRowId: string | null; ruleId: string; ruleName: string | null
   level: string; verdict: string; checks: FbaLimitCheck[]; held: number; total: number; words: string
   money: unknown; decidedAt: string; decidedBy: string; notes: string | null
+  /** FB-17d: the send's boxes and pallets as the check counted them (BOXES_PER_SEND / PALLETS_PER_SEND); null = not counted. */
+  boxes: number | null
+  pallets: number | null
+  /** FB-17d: the booking of the send's plan (planRowId) — who, mode, €, void window (open or closed), voided + refund;
+   *  null when the decision has no plan yet. */
+  booking: FbaSendBookingView | null
+}
+
+const countOf = (checks: readonly FbaLimitCheck[], code: string): number | null => {
+  const v = checks.find((c) => c.code === code)?.value
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
 }
 
 export async function listDecisions(q: {
@@ -261,6 +338,7 @@ export async function listDecisions(q: {
     ? await prisma.fbaAutomationRule.findMany({ where: { id: { in: [...new Set(page.map((r) => r.ruleId))] } }, select: { id: true, name: true } })
     : []
   const names = new Map(rules.map((r) => [r.id, r.name]))
+  const bookings = await bookingWindowsFor(page.map((r) => r.planRowId).filter((id): id is string => !!id))
   return {
     decisions: page.map((row) => {
       const checks = (Array.isArray(row.checks) ? row.checks : []) as unknown as FbaLimitCheck[]
@@ -270,6 +348,8 @@ export async function listDecisions(q: {
         id: row.id, runId: row.runId, proposalId: row.proposalId, planRowId: row.planRowId, ruleId: row.ruleId, ruleName: names.get(row.ruleId) ?? null,
         level: fbaLevelOut(row.level), verdict: row.verdict, checks, held: checks.filter((c) => c.pass === true).length, total: checks.length,
         words: stop?.words ?? open?.words ?? 'Inside every limit', money: row.money, decidedAt: row.decidedAt.toISOString(), decidedBy: row.decidedBy, notes: row.notes,
+        boxes: countOf(checks, 'BOXES_PER_SEND'), pallets: countOf(checks, 'PALLETS_PER_SEND'),
+        booking: row.planRowId ? sendBookingView(row.planRowId, bookings.get(row.planRowId)) : null,
       }
     }),
     next: rows.length > limit ? page[page.length - 1].id : null,

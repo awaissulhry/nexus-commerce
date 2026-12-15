@@ -5,7 +5,8 @@
  *
  *   QUEUED → CREATING (createInboundPlan) → PACKING (generate / list / pick / confirm packing option) → BOXES
  *   (planBoxes per packing group → setPackingInformation) → PLACING (generatePlacementOptions, getShipment per shipment)
- *   → QUOTING (generateTransportationOptions per option, generateDeliveryWindowOptions per shipment) →
+ *   → QUOTING (generateTransportationOptions per option, generateDeliveryWindowOptions per shipment; FB-18: with a
+ *   person's pallets AND the pallet gate on, a one-shipment option is asked with them for partnered LTL quotes) →
  *   WAITING_FOR_CHOICE ── a person's click (confirmChoice, Part C) ──► CONFIRMING (confirmPlacementOption — FINAL at
  *   Amazon —, FBAShipment rows, confirmDeliveryWindowOptions, confirmTransportationOptions) → LABELS (listShipmentBoxes)
  *   → READY_TO_SHIP ── a person marks each shipment Shipped (Part C) ──► TRACKING (updateShipmentTrackingDetails for
@@ -38,7 +39,7 @@ import {
   FBA_AMAZON_OPERATIONS, FBA_CLAIMABLE_STATUSES, FBA_EVENT_MAX_PRODUCTS, FBA_SEND_COPY, FBA_STEP_STATUS, MIXED_BOX_DEFAULT,
   addressMissing, fbaAmazonPlanName, fbaIsPartnered, fbaTrackingFromAmazon, isFbaPlanStatus, isFbaPlanStep, lengthCm, planBoxes, unitWeightKg,
   type FbaAmazonOperation, type FbaAmazonProblem, type FbaBoxPlan, type FbaBoxSku, type FbaChoiceRequest, type FbaDeliveryWindowOption,
-  type FbaFee, type FbaMixedBox, type FbaPackingSnapshot, type FbaPlanOptions, type FbaPlanStatus, type FbaPlanStep,
+  type FbaFee, type FbaMixedBox, type FbaPackingSnapshot, type FbaPalletInput, type FbaPlanOptions, type FbaPlanStatus, type FbaPlanStep,
   type FbaPlanStepEntry, type FbaPlacementOption, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
   type FbaSourceAddress, type FbaTransportOption,
 } from '@nexus/shared/fba-send'
@@ -46,6 +47,7 @@ import { FBA_LEASE_MS, FBA_POLL_SECONDS, FBA_POST_SPACING_MS, FBA_RECHECK_MS, ty
 import { lineCaseCounts } from './read.service.js'
 import { markRealBoxesSent, readyRealPacking } from './packing.service.js'
 import { fbaAutoGate } from '../fba-automation/auto-gate.js'
+import { palletGate } from './pallet-gate.js'
 import { caseSizesOf } from '../stock/stock-cases.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 
@@ -382,12 +384,27 @@ const mixedBoxOf = (row: PlanRow): FbaMixedBox => {
   return box && [box.lengthCm, box.widthCm, box.heightCm, box.emptyKg, box.maxKg].every(v => typeof v === 'number') ? (box as FbaMixedBox) : { ...MIXED_BOX_DEFAULT }
 }
 /** Amazon's ready day: the plan's day at 00:00Z, or the next full hour when that is already past ('YYYY-MM-DDTHH:mmZ'). */
-function readyStartOf(ctx: Ctx): string {
+function readyStartOf(ctx: Ctx, palletDay: string | null = null): string {
   const now = ctx.now()
-  const day = ctx.row.readyToShipOn ?? now
+  const day = palletDay ? new Date(`${palletDay}T00:00:00.000Z`) : ctx.row.readyToShipOn ?? now
   let start = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()))
   if (start.getTime() < now.getTime()) start = new Date(Math.ceil(now.getTime() / 3_600_000) * 3_600_000)
   return `${start.toISOString().slice(0, 16)}Z`
+}
+/** FB-18: a person's pallets as Amazon's PalletInput + FreightInformation. */
+function palletConfigOf(input: FbaPalletInput): Pick<amazon.ShipmentTransportationConfiguration, 'pallets' | 'freightInformation'> {
+  return {
+    pallets: input.pallets.map(p => ({
+      quantity: p.quantity,
+      dimensions: { length: p.lengthCm, width: p.widthCm, height: p.heightCm, unitOfMeasurement: 'CM' as const },
+      weight: { value: p.weightKg, unit: 'KG' as const },
+      stackability: p.stackable ? 'STACKABLE' as const : 'NON_STACKABLE' as const,
+    })),
+    freightInformation: {
+      freightClass: input.freightClass ?? undefined,
+      declaredValue: input.declaredValueCents !== null ? { amount: input.declaredValueCents / 100, code: 'EUR' } : undefined,
+    },
+  }
 }
 const feeOf = (i: amazon.AmazonIncentive): FbaFee => ({
   type: i.type ?? null, target: i.target ?? null, description: i.description ?? null,
@@ -707,13 +724,21 @@ async function quoteStep(ctx: Ctx): Promise<StepResult> {
     return 'continue'
   }
   const contact = contactOf(ctx)
-  const start = readyStartOf(ctx)
+  // FB-18: a person's pallets (plan.packing.pallet) go with the ask only behind the pallet gate (the server switch AND the
+  // market's pallet path); a new set of pallets is a new ask (its own step-log key), one-shipment placements only.
+  const pallet = (ctx.row.packing as unknown as FbaPackingSnapshot | null)?.pallet ?? null
+  const palletOn = !!pallet && (await palletGate(ctx.row.marketplaceId)).ok
+  const start = readyStartOf(ctx, palletOn ? pallet!.readyToShipOn : null)
   const placements: FbaPlacementOption[] = []
   for (const placement of options.placements) {
-    await ensureOperation(ctx, { step: 'QUOTE', call: 'generateTransportationOptions', target: `placement ${placement.placementOptionId}` },
+    const withPallets = palletOn && placement.shipments.length === 1
+    await ensureOperation(ctx, { step: 'QUOTE', call: 'generateTransportationOptions', target: withPallets ? `pallets ${pallet!.savedAt} · placement ${placement.placementOptionId}` : `placement ${placement.placementOptionId}` },
       () => amazon.generateTransportationOptions(accountId, planId, {
         placementOptionId: placement.placementOptionId,
-        shipmentTransportationConfigurations: placement.shipments.map(s => ({ shipmentId: s.shipmentId, readyToShipWindow: { start }, ...(contact ? { contactInformation: contact } : {}) })),
+        shipmentTransportationConfigurations: placement.shipments.map(s => ({
+          shipmentId: s.shipmentId, readyToShipWindow: { start }, ...(contact ? { contactInformation: contact } : {}),
+          ...(withPallets ? palletConfigOf(pallet!) : {}),
+        })),
       }))
     const transports = await amazon.allPages(async token => {
       const page = await read(ctx, () => amazon.listTransportationOptions(accountId, planId, { placementOptionId: placement.placementOptionId, paginationToken: token }))

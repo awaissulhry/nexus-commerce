@@ -10,6 +10,7 @@ import { buildCartons, type CartonSkuInput } from '@nexus/shared/fba-cartons'
 import type { FbaExceptionFacts } from '@nexus/shared/fba-exceptions'
 import prisma from '../../db.js'
 import { cartonInputsFor } from '../fba-inbound/case-packs.service.js'
+import { fbaPalletQuotesEnabled } from '../fba-inbound/contract.js'
 import { activeLines, type FbaProposalLine } from './common.js'
 import type { FbaMarketReadiness } from './market-settings.service.js'
 
@@ -30,6 +31,10 @@ export type FbaCardFacts = Pick<FbaExceptionFacts, 'noFnsku' | 'noCasePack' | 'w
   boxes?: number | null
 }
 
+/** The product carries dangerous goods: a UN number or a hazmat class (the one rule; FB-17c's plan read uses it too). */
+export const isHazmatProduct = (p: { hazmatUnNumber: string | null; hazmatClass: string | null }): boolean =>
+  !!(p.hazmatUnNumber?.trim() || p.hazmatClass?.trim())
+
 /** Read the SKU facts of these products (four reads, none per row). Unknown products are left out. */
 export async function readSkuFacts(productIds: readonly string[]): Promise<Map<string, FbaSkuFacts>> {
   const ids = [...new Set(productIds)]
@@ -44,7 +49,7 @@ export async function readSkuFacts(productIds: readonly string[]): Promise<Map<s
   const cartonOf = new Map(cartons.map(({ units: _units, ...input }) => [input.productId, input]))
   for (const p of products) {
     out.set(p.id, {
-      sku: p.sku, fnsku: p.fnsku?.trim() ? p.fnsku : null, hazmat: !!(p.hazmatUnNumber?.trim() || p.hazmatClass?.trim()),
+      sku: p.sku, fnsku: p.fnsku?.trim() ? p.fnsku : null, hazmat: isHazmatProduct(p),
       prepOwner: prepOf.get(p.id) ?? null, carton: cartonOf.get(p.id) ?? null,
     })
   }
@@ -54,7 +59,7 @@ export async function readSkuFacts(productIds: readonly string[]): Promise<Map<s
 /** The market facts of FB-10's readiness. */
 export function marketFactsOf(r: FbaMarketReadiness): NonNullable<FbaExceptionFacts['market']> {
   return {
-    termsAccepted: r.termsAccepted, palletConfirmed: r.palletConfirmed, boxContentMode: r.boxContentMode,
+    termsAccepted: r.termsAccepted, palletConfirmed: r.palletConfirmed, palletQuotes: fbaPalletQuotesEnabled(), boxContentMode: r.boxContentMode,
     capacity: r.capacity ? { month: r.capacity.month, stale: r.capacity.stale, staleDays: r.capacity.staleDays } : null,
   }
 }

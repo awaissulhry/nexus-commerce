@@ -27,6 +27,7 @@ import {
   type FbaSendLocation, type FbaSendMarket, type FbaSendOwners, type FbaSendSku,
 } from '@nexus/shared/fba-send'
 import { caseSplit, countsFor, isCaseOwner, type CaseCount, type CaseOwner } from '@nexus/shared/stock-cases'
+import { isFbaFreightMode } from '@nexus/shared/fba-booking'
 import prisma from '../../db.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { logger } from '../../utils/logger.js'
@@ -563,6 +564,10 @@ export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest
     const options = (plan.options && typeof plan.options === 'object' ? plan.options : null) as unknown as FbaPlanOptions | null
     const problem = choiceProblem(choice, options)
     if (problem) throw new FbaSendError('OPTION_UNKNOWN', problem)
+    // FB-18: pallets always a person — Auto's door never confirms a freight (LTL / FTL) carrier.
+    const placement = options?.placements?.find((p) => p.placementOptionId === choice.placementOptionId)
+    const freight = choice.shipments.some((pick) => isFbaFreightMode(placement?.shipments.find((sh) => sh.shipmentId === pick.shipmentId)?.transport.find((t) => t.transportationOptionId === pick.transportationOptionId)?.shippingMode))
+    if (freight) throw new FbaSendError('NEEDS_PERSON', 'A pallet always goes to a person: Auto never books a pallet.')
     const now = at
     if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
     const stored: FbaChoiceRequest = {
