@@ -12,6 +12,7 @@
  * leave `comingLater` by themselves. The emergency stop, Start again, Book and Void now are FB-17's routes
  * (`stopVoidModel.ts`). Nothing here changes an Amazon FBA quantity.
  */
+import { FBA_EXCEPTION_TITLES } from '@nexus/shared/fba-exceptions'
 import { euros } from '@nexus/shared/fba-limits'
 import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 
@@ -322,7 +323,13 @@ export interface DecideContext {
 
 /** What a fix button does: decide on the card, open a page, or held with why. */
 export function fixAction(fix: TodayFix, card: TodayCard, ctx: DecideContext): FixAction {
-  if (fix.kind === 'LATER') return { kind: 'held', reason: `${COMING_LATER}${fix.comesWith ? ` (${fix.comesWith})` : ''}: "${fix.words}" is not built yet. Nothing is booked from here.` }
+  if (fix.kind === 'LATER') {
+    // comesWith is either a build step ("FB-18") or the server's own sentence (e.g. "Pallets are off for this market: …").
+    const step = !fix.comesWith || /^FB-\d/.test(fix.comesWith)
+    return { kind: 'held', reason: step
+      ? `${COMING_LATER}${fix.comesWith ? ` (${fix.comesWith})` : ''}: "${fix.words}" is not built yet. Nothing is booked from here.`
+      : `${(fix.comesWith ?? "").replace(/\.$/, '')}. Nothing is booked from here.` }
+  }
   if (fix.kind === 'OPEN') return { kind: 'link', href: openFixHref(fix.page, card) }
   if (fix.who === 'NEVER') return { kind: 'held', reason: 'Nobody may let this through: it is fixed for every send.' }
   if (ctx.heldReason) return { kind: 'held', reason: ctx.heldReason }
@@ -335,6 +342,13 @@ export function fixAction(fix: TodayFix, card: TodayCard, ctx: DecideContext): F
   return { kind: 'decide' }
 }
 
+/** A check's or an exception's chip word: the limit's ("€ per send", "Fee €0"), else the exception's title ("Hazmat"). */
+export const checkLabel = (code: string): string => CHECK_LABEL[code] ?? (FBA_EXCEPTION_TITLES as Readonly<Record<string, string>>)[code] ?? code
+
+/**
+ * One card as drawn on Today, in All exceptions and in the exception window (FW-22: the same card, the same fixes, the same
+ * call). A fix nobody may pick (`who: NEVER`) is not offered; an Owner fix is held with why for anyone else.
+ */
 export function cardView(card: TodayCard, ctx: DecideContext, later: Later): CardView {
   const ex = card.exception
   const code = ex.code ?? card.failing[0]?.code ?? ''
@@ -353,7 +367,7 @@ export function cardView(card: TodayCard, ctx: DecideContext, later: Later): Car
     card.ruleName ? `Rule "${card.ruleName}"` : null, plural(card.skus, 'SKU'), `${card.units.toLocaleString('en-GB')} u`,
     card.boxes !== null ? plural(card.boxes, 'box', 'boxes') : null, card.carrier,
   ].filter(Boolean).join(' · ')
-  const chips: CardChip[] = card.failing.map((c) => ({ code: c.code, label: CHECK_LABEL[c.code] ?? c.code, state: c.pass === false ? 'fail' : 'open' }))
+  const chips: CardChip[] = card.failing.map((c) => ({ code: c.code, label: checkLabel(c.code), state: c.pass === false ? 'fail' : 'open' }))
   const decision = ex.decision
   return {
     id: card.proposalId,
@@ -366,7 +380,7 @@ export function cardView(card: TodayCard, ctx: DecideContext, later: Later): Car
     meter,
     chips,
     heldWords: card.total > 0 ? `${card.held} of ${plural(card.total, 'check')} held` : null,
-    fixes: ex.fixes.map((f) => ({ id: f.id, words: f.words, effect: f.effect, primary: f.picked, action: fixAction(f, card, ctx) })),
+    fixes: ex.fixes.filter((f) => f.who !== 'NEVER').map((f) => ({ id: f.id, words: f.words, effect: f.effect, primary: f.picked, action: fixAction(f, card, ctx) })),
     expiry: { at: card.optionExpiresAt, later: card.optionExpiresAt ? null : laterOf(later, 'optionExpiresAt') },
     decided: decision ? `Decided by ${decision.by}: ${decision.words}` : null,
   }
@@ -486,7 +500,7 @@ export function coverViews(t: TodayAnswer): CoverView[] {
 
 /* ── capacity this month ──────────────────────────────────────────────────────────────────────────── */
 
-const STORAGE_WORDS: Readonly<Record<string, string>> = { STANDARD: 'Standard-size', OVERSIZE: 'Oversize', APPAREL: 'Apparel', FOOTWEAR: 'Footwear', EXTRA_LARGE: 'Extra-large' }
+export const STORAGE_WORDS: Readonly<Record<string, string>> = { STANDARD: 'Standard-size', OVERSIZE: 'Oversize', APPAREL: 'Apparel', FOOTWEAR: 'Footwear', EXTRA_LARGE: 'Extra-large' }
 const m3 = (v: number) => `${Math.round(v * 10) / 10} m³`
 
 export interface CapacityRow {

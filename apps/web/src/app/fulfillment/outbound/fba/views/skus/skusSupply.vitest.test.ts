@@ -16,7 +16,7 @@ vi.mock('@/lib/workspaces/Link', () => ({
 }))
 
 const { flagPills } = await import('./skusModel')
-const { SUPPLY_COPY, ownCoverText, supplyFlag, supplyRowOf } = await import('./skusSupply')
+const { SUPPLY_COPY, fbaCoverText, ownCoverText, supplyFlag, supplyRowOf } = await import('./skusSupply')
 const { SupplyStatusCell } = await import('../../../../_area/supply/StockSupplyParts')
 const { rowSupplyView } = await import('../../../../_area/supply/stockSupplyModel')
 
@@ -73,6 +73,15 @@ describe('the flag under the S cell', () => {
   })
 })
 
+describe('line 1 on a row of another Amazon market', () => {
+  const both = SUPPLY_SAMPLES.outBoth
+  const judgedIt = { ...both, where: { ...both.where, fba: { ...both.where.fba!, level: 'OUT' as const, units: 0, coverDays: 0, pool: { code: 'AMAZON-IT-FBA', market: 'IT' } } } }
+  it('the judged market: "FBA 0"; another: its own cover first, then the judged one', () => {
+    expect(fbaCoverText(judgedIt, { market: 'IT', marketCover: '0' })).toBe('FBA 0')
+    expect(fbaCoverText(judgedIt, { market: 'DE', marketCover: '6 d' })).toBe('DE 6 d · IT 0')
+  })
+})
+
 describe('the cell in the column', () => {
   const row = supplyRowOf({ id: 'IT:prod-GALE-JKT-BLK-M', productId: 'prod-GALE-JKT-BLK-M', sku: 'GALE-JKT-BLK-M' })
   const storeOf = (statuses: Map<string, typeof SUPPLY_SAMPLES.outBoth>, loading = false) => {
@@ -95,10 +104,11 @@ describe('the cell in the column', () => {
     expect(decode(renderToStaticMarkup(createElement(SupplyStatusCell, { store: storeOf(new Map()), row, coverOf: ownCoverText })))).toContain('Not judged')
   })
 
-  it('the grid: the Flag column is now "Supply · own + FBA", keeps its id, owns its keys; nothing writes', () => {
+  it('the grid: v3 (F39) names the column "Supply", the S cell owns its keys; nothing writes', () => {
     const src = readFileSync(path.join(__dirname, 'SkusGrid.tsx'), 'utf8')
-    expect(SUPPLY_COPY.header).toBe('Supply · own + FBA')
-    expect(src).toMatch(/colId: 'flag', headerName: SUPPLY_COPY\.header/)
+    expect(SUPPLY_COPY.header).toBe('Supply')
+    expect(src).toMatch(/colId: 'supply', headerName: SUPPLY_COPY\.header/)
+    expect(src).toContain('coverOf={(status) => fbaCoverText(status, data)}')
     expect(src).toContain('suppressKeyboardEvent: rendererOwnsKeyboard')
     expect(src).not.toMatch(/headerName: 'Flag'/)
     const view = readFileSync(path.join(__dirname, '..', 'SkusView.tsx'), 'utf8')

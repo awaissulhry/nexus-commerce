@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  MONEY_NOTE, bookDialog, bookHeld, parseBookPick, parseBooking, parseStop,
+  MONEY_NOTE, bookDialog, sendLineOf, bookHeld, parseBookPick, parseBooking, parseStop,
   stopDialog, stopOutcome, voidDialog, voidHeld, voidOutcome, voidRowView, voidSlot, type VoidTarget,
 } from './stopVoidModel'
 
@@ -76,8 +76,8 @@ describe('the words (F37)', () => {
       lead: 'Free until 09:05. After that the booking is final.',
       booking: 'Kuehne+Nagel LTL partnered · pallet · booked by a person',
       refund: 'Amazon refunds the €148 in full; the pallet label stops working.',
-      back: 'The plan goes back to "Your pick" with fresh options; its units stay held.',
-      auto: 'Auto will not book this plan again by itself: it becomes a card in Needs you.',
+      back: 'The plan is cancelled and its units are free at the warehouse again.',
+      auto: 'Auto will not book this plan again. The next run looks at these SKUs again.',
       keep: 'Keep the booking',
       yes: 'Void now · get €148 back',
     })
@@ -86,9 +86,15 @@ describe('the words (F37)', () => {
   it('the Book dialog names the € and the void deadline; held until the pick has a parcel €', () => {
     const pick = { planId: 'plan-9', found: true, estimateCents: 31_240, carrier: 'UPS', mode: 'PARCEL', shipments: 2, feeCents: 0, voidableUntil: '2026-12-15T07:31:00Z', expiresAt: null, verdict: 'STOP' as const, words: '€312.40 is over the €250 a send limit' }
     expect(bookDialog(pick, NOW, TZ)).toEqual({
-      title: 'Book this send for €312.40?', pick: 'UPS partnered · 2 shipments · parcel', fee: null,
-      void: 'Void free until 15 Dec 08:31.', auto: 'Auto did not book it: €312.40 is over the €250 a send limit', yes: 'Book · €312.40',
+      title: 'Book UPS for €312.40?', lead: 'Money is spent when you tap Book.', send: null, cost: '€312.40', monthAfter: null,
+      pick: 'UPS partnered · 2 shipments · parcel', fee: null,
+      void: 'Void free until 15 Dec 08:31.', auto: 'Auto did not book it: €312.40 is over the €250 a send limit', yes: 'Book €312.40',
     })
+    // F44: the send, the € over the limit for this send only, and the month after it.
+    const f44 = bookDialog(pick, NOW, TZ, { send: sendLineOf({ from: { code: 'IT-MAIN' }, market: 'DE', boxes: 11, units: 216 }), sendLimitCents: 25_000, month: { usedCents: 64_640, limitCents: 150_000 } })
+    expect(f44.send).toBe('IT-MAIN → Amazon DE · 11 boxes')
+    expect(f44.cost).toBe('€312.40 · over €250, this send only')
+    expect(f44.monthAfter).toBe('€958.80 of €1,500')
     expect(bookDialog({ ...pick, feeCents: 1_368 }, NOW, TZ).fee).toBe('Includes Amazon\'s fee of €13.68 (the Owner\'s to accept).')
     expect(bookHeld(pick)).toBeNull()
     expect(bookHeld(null)).toMatch(/^Reading/)

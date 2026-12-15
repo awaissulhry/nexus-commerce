@@ -21,7 +21,7 @@ import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import {
   MONEY_NOTE, START_SLOT, STOP_SLOT, bookDialog, bookHeld, parseBookPick, parseBooking, parseStop,
   stopDialog, stopOutcome, voidDialog, voidHeld, voidOutcome, voidSlot,
-  type BookPickRead, type StopRead, type VoidTarget,
+  type BookContext, type BookPickRead, type StopRead, type VoidTarget,
 } from './stopVoidModel'
 
 /**
@@ -168,6 +168,7 @@ export function useStopAndVoid({ heldReason, timeZone, onChanged, onNotice }: St
         open={stopOpen}
         onClose={() => setStopOpen(false)}
         size="md"
+        sheet
         title={sd.title}
         subtitle={sd.lead}
         footer={(
@@ -195,6 +196,7 @@ export function useStopAndVoid({ heldReason, timeZone, onChanged, onNotice }: St
         open={!!target}
         onClose={closeVoid}
         size="sm"
+        sheet
         title={vd?.title ?? ''}
         subtitle={vd?.lead}
         footer={vd && target && (
@@ -232,9 +234,11 @@ export function useStopAndVoid({ heldReason, timeZone, onChanged, onNotice }: St
 
 /* ── Book (a card's BOOK fix) ───────────────────────────────────────────────────────────────────── */
 
-export function BookDialog({ planId, fixWords, timeZone, heldReason, busy, error, onClose, onBook }: {
+export function BookDialog({ planId, fixWords, timeZone, heldReason, busy, error, context, onClose, onBook }: {
   /** The plan to book; null = closed. */
   planId: string | null
+  /** F44: the send's route, the € a send and the month so far, when the caller knows them. */
+  context?: BookContext
   fixWords: string
   timeZone: string
   heldReason: string | null
@@ -259,14 +263,16 @@ export function BookDialog({ planId, fixWords, timeZone, heldReason, busy, error
     return () => { live = false }
   }, [planId])
   const now = Date.now()
-  const d = pick ? bookDialog(pick, now, timeZone) : null
+  const d = pick ? bookDialog(pick, now, timeZone, context) : null
   const held = heldReason ?? (readError ? 'The € could not be read' : bookHeld(pick)) ?? (busy ? 'Booking…' : null)
   return (
     <Modal
       open={!!planId}
       onClose={onClose}
       size="sm"
+      sheet
       title={d?.title ?? fixWords}
+      subtitle={d?.lead}
       footer={(
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -280,6 +286,9 @@ export function BookDialog({ planId, fixWords, timeZone, heldReason, busy, error
         {d && pick && (
           <>
             <KeyValue labelCase="sentence" items={[
+              ...(d.send ? [{ label: 'Send', value: d.send }] : []),
+              ...(d.cost ? [{ label: 'Cost', value: d.cost }] : []),
+              ...(d.monthAfter ? [{ label: 'Month after', value: d.monthAfter }] : []),
               { label: 'Amazon\'s pick', value: d.pick },
               {
                 label: 'Void free until',

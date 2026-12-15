@@ -1,17 +1,19 @@
 'use client'
 
 /**
- * FBA home › Run log — the reads. The list (90 days, up to `LIST_PAGES` pages at once, "Show older runs" for the rest)
- * and the open run's SKU lines (one read per rule run of the open run time). Both read again when `tick` changes (the
- * home's `automationTick`: a run finished, a card changed).
+ * FBA home › Run log — the reads. The list (90 days, up to `LIST_PAGES` pages at once, "Show older runs" for the rest),
+ * the stored decisions of the last 30 nights (FB-11, one per send) and the open run's SKU lines and cards (one read per
+ * rule run of the open run time). All read again when `tick` changes (the home's `automationTick`, live on
+ * fba.automation_changed: a run finished, a card changed).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { getBackendUrl } from '@/lib/backend-url'
 
 import {
   LIST_PAGES, RUN_READS, readRunDetail, readRunList, type RunDetail, type RunRow,
 } from './runLogModel'
+import { DECISIONS_READ, DECISION_PAGES, readDecisions, type SendDecision } from './runBoard'
 
 async function getJson(url: string, signal?: AbortSignal): Promise<{ status: number; body: unknown }> {
   try {
@@ -79,18 +81,13 @@ export interface RunDetailState {
   /** One per rule run of the open run time, in the batch's order; null while the first read runs. */
   details: RunDetail[] | null
   error: string | null
-  more: (runId: string) => void
-  loadingMore: boolean
 }
 
-/** The SKU lines of the open run time (`runIds` = its rule runs). */
+/** The SKU lines and cards of the open run time (`runIds` = its rule runs; the first page names the SKUs the board picks). */
 export function useRunDetails(runIds: readonly string[] | null, tick: number): RunDetailState {
   const key = runIds ? runIds.join(',') : ''
   const [details, setDetails] = useState<RunDetail[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const detailsRef = useRef<RunDetail[] | null>(null)
-  detailsRef.current = details
 
   useEffect(() => {
     if (!key) { setDetails(null); setError(null); return }
@@ -113,16 +110,38 @@ export function useRunDetails(runIds: readonly string[] | null, tick: number): R
     return () => controller.abort()
   }, [key, tick])
 
-  const more = useCallback((runId: string) => {
-    const current = detailsRef.current?.find((d) => d.run.id === runId)
-    if (!current?.next || loadingMore) return
-    setLoadingMore(true)
-    void getJson(RUN_READS.one(runId, current.next)).then(({ status, body }) => {
-      const read = readRunDetail(status, body)
-      if (!read.ok) { setError(read.message); return }
-      setDetails((ds) => ds?.map((d) => (d.run.id === runId ? { ...d, skus: [...d.skus, ...read.value.skus], next: read.value.next } : d)) ?? ds)
-    }).finally(() => setLoadingMore(false))
-  }, [loadingMore])
+  return { details, error }
+}
 
-  return { details, error, more, loadingMore }
+export interface DecisionsState {
+  /** The stored decisions of the last 30 nights; null before the first answer. */
+  decisions: SendDecision[] | null
+  error: string | null
+}
+
+/** Every send's stored decision (FB-11) of the last 30 nights, up to `DECISION_PAGES` pages; again on `tick`. */
+export function useDecisions(tick: number): DecisionsState {
+  const [decisions, setDecisions] = useState<SendDecision[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    void (async () => {
+      const all: SendDecision[] = []
+      let cursor: string | null = null
+      try {
+        for (let page = 0; page < DECISION_PAGES; page++) {
+          const { status, body } = await getJson(DECISIONS_READ(cursor), controller.signal)
+          const read = readDecisions(status, body)
+          if (!read.ok) { setError(read.message); return }
+          all.push(...read.value.decisions)
+          cursor = read.value.next
+          if (!cursor) break
+        }
+      } catch { return }
+      setError(null)
+      setDecisions(all)
+    })()
+    return () => controller.abort()
+  }, [tick])
+  return { decisions, error }
 }
