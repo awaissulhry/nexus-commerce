@@ -15,6 +15,7 @@
  * Writes (New count, Auto-schedule, Start) send ONE keyed write per press; a refusal keeps the server's words. The
  * nightly scheduler (02:30) makes the same auto count by itself. Counts change no stock until a line is applied.
  */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarClock, Play, Plus, Search } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
@@ -315,7 +316,7 @@ export function CountsScreen() {
     { label: 'Due for a count', value: due.data ? String(due.data.count) : dash, hint: due.data ? `at ${due.data.locationCode}${dueList.length ? ` · ${dueMix(dueList)}` : ''}` : undefined, accent: 'var(--nds-warning)', onClick: () => document.getElementById('counts-due')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
     { label: 'Completed · 30 d', value: tiles ? String(tiles.completed30.n) : dash, hint: tiles ? (tiles.completed30.net == null ? 'net booked: not read' : `net ${signed(tiles.completed30.net)} ${Math.abs(tiles.completed30.net) === 1 ? 'unit' : 'units'} booked`) : undefined, onClick: () => setState((q) => ({ ...q, tab: 'completed', page: 1 })), active: state.tab === 'completed' },
   ]
-  const tabs = <Tabs ariaLabel="Counts by state" size="lg" touch={phone} tabs={COUNT_TABS.map((t) => ({ id: t, label: TAB_WORDS[t], count: totals ? totals[t] : null }))} active={state.tab} onChange={(id) => setState((q) => ({ ...q, tab: id as CountTab, page: 1 }))} />
+  const tabs = <Tabs ariaLabel="Counts by state" size="lg" overflow="scroll" touch={phone} tabs={COUNT_TABS.map((t) => ({ id: t, label: TAB_WORDS[t], count: totals ? totals[t] : null }))} active={state.tab} onChange={(id) => setState((q) => ({ ...q, tab: id as CountTab, page: 1 }))} />
 
   // ── Toolbar ──
   const codes = useMemo(() => [...new Set([...(allRows ?? []).map((r) => r.locationCode), ...warehouses.map((w) => w.code)])].sort(), [allRows, warehouses])

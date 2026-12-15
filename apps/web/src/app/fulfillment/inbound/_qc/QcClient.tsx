@@ -374,6 +374,7 @@ function Qc() {
   const tabs = (
     <Tabs
       ariaLabel="Quality check"
+      overflow="scroll"
       active={p.tab}
       onChange={(id) => setP((q) => ({ ...q, tab: id as QcParams['tab'], page: 1 }))}
       tabs={[

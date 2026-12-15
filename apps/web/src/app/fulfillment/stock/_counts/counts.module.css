@@ -82,7 +82,7 @@
 
 .dueTitle { margin: 0; font-size: var(--nds-font-size-base); font-weight: 600; }
 .dueWords { flex: 1 1 auto; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
-.dueEnd { display: inline-flex; align-items: center; gap: var(--nds-space-10); }
+.dueEnd { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }
 .overdue { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
 .overdueWords { color: var(--nds-danger); white-space: nowrap; }
 .overdueTrack { display: inline-block; width: 48px; height: 4px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken, var(--nds-border)); overflow: hidden; }
