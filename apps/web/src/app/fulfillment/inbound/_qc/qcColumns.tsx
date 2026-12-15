@@ -25,7 +25,7 @@ export interface QcVerbs {
   windowHref: (shipmentId: string) => string
   /** IN-12: the row window, THE shipment window on the row's line (`?shipment=&line=`). */
   rowHref: (row: QcRow) => string
-  poHref: (po: string) => string
+  poHref: (poId: string) => string
   pass: (row: QcRow) => void
   scrap: (row: QcRow) => void
   photos: (row: QcRow) => void
@@ -70,7 +70,7 @@ function ShipmentCell({ data, verbs }: Cell<QcRow>) {
     <IdentityCell
       noImage
       title={<Link href={v.rowHref(data)} className="nds-cell-title-link" scroll={false} onClick={ownClick} title="Open the shipment on this line">{data.shipmentTitle}</Link>}
-      sub={<span className={s.cut}>{data.po && <><Link href={v.poHref(data.po)} onClick={ownClick} className={s.poLink}>{data.po}</Link>{rest ? ' · ' : ''}</>}{rest}</span>}
+      sub={<span className={s.cut}>{data.po && <>{data.poId ? <Link href={v.poHref(data.poId)} onClick={ownClick} className={s.poLink}>{data.po}</Link> : data.po}{rest ? ' · ' : ''}</>}{rest}</span>}
     />
   )
 }
@@ -193,12 +193,12 @@ function DecidedShipment({ data, verbs }: Cell<DecidedItem>) {
   const v = verbs.current
   if (!data || !v) return null
   const d = v.details.get(data.shipment.id)
-  const po = data.purchaseOrder?.poNumber ?? null
+  const po = data.purchaseOrder
   return (
     <IdentityCell
       noImage
       title={<Link href={v.windowHref(data.shipment.id)} className="nds-cell-title-link" scroll={false} onClick={ownClick}>{decidedTitle(data, d)}</Link>}
-      sub={<span className={s.cut}>{po && <Link href={v.poHref(po)} onClick={ownClick} className={s.poLink}>{po}</Link>}{decidedWarehouse(data, d) ? `${po ? ' · ' : ''}${decidedWarehouse(data, d)}` : ''}</span>}
+      sub={<span className={s.cut}>{po && <Link href={v.poHref(po.id)} onClick={ownClick} className={s.poLink}>{po.poNumber}</Link>}{decidedWarehouse(data, d) ? `${po ? ' · ' : ''}${decidedWarehouse(data, d)}` : ''}</span>}
     />
   )
 }

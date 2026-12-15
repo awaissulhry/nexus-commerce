@@ -248,7 +248,7 @@ function Qc() {
   const apiRef = useRef<GridApi<QcRow> | null>(null)
   const decidedApi = useRef<GridApi<DecidedItem> | null>(null)
   const verbs = useMemo<QcVerbs>(() => ({
-    bucket, now, windowHref, rowHref, poHref: (po) => `/fulfillment/purchase-orders/${encodeURIComponent(po)}`,
+    bucket, now, windowHref, rowHref, poHref: (poId) => `/fulfillment/purchase-orders/${encodeURIComponent(poId)}`,
     pass: (row) => (bucket === 'HELD' ? void passNow(row) : setDecide({ kind: 'pass', bucket, ids: [row.id] })),
     scrap: (row) => setDecide({ kind: 'scrap', bucket, ids: [row.id] }),
     photos: (row) => setPhotos({ row, index: 0 }),
@@ -374,6 +374,7 @@ function Qc() {
   const tabs = (
     <Tabs
       ariaLabel="Quality check"
+      overflow="scroll"
       active={p.tab}
       onChange={(id) => setP((q) => ({ ...q, tab: id as QcParams['tab'], page: 1 }))}
       tabs={[

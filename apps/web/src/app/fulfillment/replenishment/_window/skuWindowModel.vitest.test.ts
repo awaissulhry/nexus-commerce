@@ -89,6 +89,9 @@ describe('runway bands', () => {
     expect(runwayBands(40, 520).map((b) => b.label)).toEqual(['Under 7 d', '7–14 d'])
     expect(runwayBands(85, 520).map((b) => b.label)).toEqual(['Under 7 d', ''])
     expect(runwayBands(30, 330).map((b) => b.label)).toEqual(['Under 7 d', '7–14 d'])
+    // The PO lands on day 14 of 33: its words sit on the second band.
+    expect(runwayBands(33, 520, 14).map((b) => b.label)).toEqual(['Under 7 d', ''])
+    expect(runwayBands(40, 520, 35).map((b) => b.label)).toEqual(['Under 7 d', '7–14 d'])
     expect(runwayBands(45, 330).map((b) => b.label)).toEqual(['Under 7 d', ''])
     expect(runwayBands(85, 520).map((b) => [b.until, b.tone])).toEqual([[7, 'bad'], [14, 'warn']])
   })

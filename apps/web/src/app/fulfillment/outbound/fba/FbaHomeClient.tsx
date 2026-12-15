@@ -344,7 +344,8 @@ export default function FbaHomeClient() {
   const stopVoid = useStopAndVoid({
     heldReason: held,
     timeZone: TIME_ZONE,
-    onChanged: () => { setAutomationTick((n) => n + 1); void readHeader(); refreshToday() },
+    // FW-32: a void from the plan window's Transport step also re-reads the plan.
+    onChanged: () => { setAutomationTick((n) => n + 1); void readHeader(); refreshToday(); changed() },
     onNotice: viewNotice,
   })
 
@@ -531,6 +532,7 @@ export default function FbaHomeClient() {
         returnFocusTo={returnFocusTo}
         ask={state.ask}
         onAskTaken={askTaken}
+        onVoid={stopVoid.openVoid}
       />
       <ExceptionWindow
         id={state.exception}

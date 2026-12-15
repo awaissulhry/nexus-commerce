@@ -200,13 +200,15 @@ export function bracketTab<T extends string>(tabs: readonly T[], current: T, key
 /**
  * The runway's two warning bands (R04: under 7 d, 7–14 d). A 7-day band on a long runway is too narrow for its words,
  * and the two labels ran into each other: below ~72 px a band the second label is dropped (the colour stays; the
- * first label names the danger).
+ * first label names the danger). Also dropped when the PO lands so early (`landsOn`) that its own words, drawn to the left
+ * of its line (~100 px), would cover it.
  */
-export function runwayBands(horizonDays: number, plotPx: number): Array<{ until: number; tone: 'bad' | 'warn'; label: string }> {
+export function runwayBands(horizonDays: number, plotPx: number, landsOn = Infinity): Array<{ until: number; tone: 'bad' | 'warn'; label: string }> {
   const bandPx = horizonDays > 0 ? (7 / horizonDays) * plotPx : plotPx
+  const clear = (landsOn / 7) * bandPx - 100 >= bandPx + 50 || landsOn <= 7
   return [
     { until: 7, tone: 'bad', label: 'Under 7 d' },
-    { until: 14, tone: 'warn', label: bandPx >= 72 ? '7–14 d' : '' },
+    { until: 14, tone: 'warn', label: bandPx >= 72 && clear ? '7–14 d' : '' },
   ]
 }
 

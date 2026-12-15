@@ -136,11 +136,11 @@ export function EventsTab({ ctx, read, upcoming, rows, view, today }: EventsTabP
         </span>
       ),
     },
-    { key: 'dates', label: 'Dates', render: e => eventDates(e, today) },
-    { key: 'where', label: 'Where', render: e => whereWords(e) },
-    { key: 'lift', label: 'Lift', numeric: true, render: e => liftWords(e.expectedLift) },
+    { key: 'dates', label: 'Dates', width: 170, render: e => eventDates(e, today) },
+    { key: 'where', label: 'Where', width: 180, render: e => whereWords(e) },
+    { key: 'lift', label: 'Lift', width: 90, numeric: true, render: e => liftWords(e.expectedLift) },
     {
-      key: 'deadline', label: 'Last day to PO', render: e => {
+      key: 'deadline', label: 'Last day to PO', width: 240, render: e => {
         const d = deadlineWords(e, today)
         return (
           <span className={s.cellStack}>
@@ -151,7 +151,7 @@ export function EventsTab({ ctx, read, upcoming, rows, view, today }: EventsTabP
       },
     },
     {
-      key: 'skus', label: 'SKUs lifted', render: e => (e.skuCount == null
+      key: 'skus', label: 'SKUs lifted', width: 150, render: e => (e.skuCount == null
         ? <span className={s.cellSub} title="Counted for events in the next 90 days">—</span>
         : (
           <span className={s.cellStack}>
@@ -161,7 +161,7 @@ export function EventsTab({ ctx, read, upcoming, rows, view, today }: EventsTabP
         )),
     },
     {
-      key: 'action', label: 'Action', render: e => (readOnly(e)
+      key: 'action', label: 'Action', width: 150, render: e => (readOnly(e)
         ? <Button size="sm" variant="link" touch={ctx.narrow} asChild><Link href={PRICING_HREF} title={e.readOnlyReason ? READ_ONLY_WORDS[e.readOnlyReason] : undefined}>Open in Pricing</Link></Button>
         : <Button size="sm" touch={ctx.narrow} heldReason={ctx.heldReason} onClick={() => { setFormError(null); setEditing(e) }}><Pencil size={13} aria-hidden /> Edit</Button>),
     },
