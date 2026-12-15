@@ -41,10 +41,18 @@ export interface RunBooking {
   mode: string | null; amountCents: number | null; voidableUntil: string | null
   voided: boolean; refundCents: number | null
 }
+/** One SKU of a send, with what the run stored about it (null = the line came from an earlier proposal). */
+export interface SendLine {
+  productId: string; sku: string; name: string | null; imageUrl: string | null
+  units: number; skipped: boolean; skipReason: string | null; snapshot: SkuLine | null
+}
+
 export interface RunProposal {
   id: string; status: ProposalStatus; units: number; skus: number | null; fromLocationId: string | null; planId: string | null
   /** null = no plan, so nothing booked; undefined = this read does not carry bookings (an older server). */
   booking?: RunBooking | null
+  /** The send's SKU lines (the one-run read only). */
+  lines?: SendLine[]
 }
 
 export interface DataAges {
@@ -65,7 +73,7 @@ export interface RunRow {
 export interface RunList { runs: RunRow[]; next: string | null }
 
 export interface SkuLine {
-  id: string; runId: string; productId: string; sku: string; fromLocationId: string | null
+  id: string; runId: string; productId: string; sku: string; name: string | null; imageUrl: string | null; fromLocationId: string | null
   band: FbaBand | null; cover: number | null; need: number | null; ours: number | null
   decision: string; reason: string | null
   inputs: Record<string, unknown> | null; result: Record<string, unknown> | null; steps: string[]
@@ -102,12 +110,21 @@ function readBooking(raw: unknown): RunBooking | null {
   }
 }
 
-function readProposal(raw: unknown): RunProposal | null {
+function readSendLine(raw: unknown, runId: string): SendLine | null {
+  if (!isRecord(raw) || !str(raw.sku)) return null
+  return {
+    productId: str(raw.productId) ?? '', sku: String(raw.sku), name: str(raw.name), imageUrl: str(raw.imageUrl),
+    units: num(raw.units) ?? 0, skipped: raw.skipped === true, skipReason: str(raw.skipReason), snapshot: readSkuLine(raw.snapshot, runId),
+  }
+}
+
+function readProposal(raw: unknown, runId: string): RunProposal | null {
   if (!isRecord(raw) || !str(raw.id)) return null
   return {
     id: String(raw.id), status: str(raw.status) ?? 'PENDING', units: num(raw.units) ?? 0, skus: num(raw.skus),
     fromLocationId: str(raw.fromLocationId), planId: str(raw.planId),
     ...('booking' in raw ? { booking: readBooking(raw.booking) } : {}),
+    ...(Array.isArray(raw.lines) ? { lines: raw.lines.map((l) => readSendLine(l, runId)).filter((l): l is SendLine => l !== null) } : {}),
   }
 }
 
@@ -120,7 +137,7 @@ export function readRun(raw: unknown): RunRow | null {
     counts: readCounts(raw.counts), dataAges: readAges(raw.dataAges),
     startedBy: str(raw.startedBy), startedAt: String(raw.startedAt), finishedAt: str(raw.finishedAt),
     durationMs: num(raw.durationMs) ?? (str(raw.finishedAt) ? Date.parse(String(raw.finishedAt)) - Date.parse(String(raw.startedAt)) : null),
-    proposals: Array.isArray(raw.proposals) ? raw.proposals.map(readProposal).filter((p): p is RunProposal => p !== null) : [],
+    proposals: Array.isArray(raw.proposals) ? raw.proposals.map((p) => readProposal(p, String(raw.id))).filter((p): p is RunProposal => p !== null) : [],
   }
 }
 
@@ -144,7 +161,7 @@ function readSkuLine(raw: unknown, runId: string): SkuLine | null {
   if (!isRecord(raw) || !str(raw.id) || !str(raw.sku)) return null
   const band = str(raw.band)
   return {
-    id: String(raw.id), runId, productId: str(raw.productId) ?? '', sku: String(raw.sku), fromLocationId: str(raw.fromLocationId),
+    id: String(raw.id), runId, productId: str(raw.productId) ?? '', sku: String(raw.sku), name: str(raw.name), imageUrl: str(raw.imageUrl), fromLocationId: str(raw.fromLocationId),
     band: band && isFbaBand(band) ? (band as FbaBand) : null,
     cover: num(raw.cover), need: num(raw.need), ours: num(raw.ours), decision: str(raw.decision) ?? 'OK', reason: str(raw.reason),
     inputs: isRecord(raw.inputs) ? raw.inputs : null, result: isRecord(raw.result) ? raw.result : null,
