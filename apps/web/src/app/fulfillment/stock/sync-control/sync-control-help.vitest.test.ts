@@ -99,7 +99,9 @@ describe('SCT.1 — action help', () => {
       expect(src, f).toMatch(/rowSelectable=\{rowTickable\}/)
       expect(src, f).toMatch(/rowSelectableHint=\{ROW_NOT_TICKABLE\}/)
       expect(src, f).toMatch(/isRowSelectable=\{\(r\) => \(rowTickable\(r\) \? null : ROW_NOT_TICKABLE\)\}/)
-      expect(src, f).toMatch(/<ModeCell row=\{r\} \/>/)
+      // A phone card: the mode beside the name, its note on a line of its own.
+      expect(src, f).toMatch(/<ModePill mode=\{r\.mode\} \/>/)
+      expect(src, f).toMatch(/modeNote: \{ role: 'subtitle', draw: modeNote \}/)
     }
     // The one mode cell (listing rows, the product page; the products view adds its listings up per variant) shows the note under its mode.
     const cols = read('../_sync/syncColumns.tsx')
