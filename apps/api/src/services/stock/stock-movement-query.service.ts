@@ -9,6 +9,7 @@
  *   reason          one reason or several, comma separated (StockMovementReason names)
  *   from, to        calendar days YYYY-MM-DD in the operator's zone, both inclusive
  *   q               SKU or product name contains (case ignored)
+ *   document        every line of one document, by the `document.key` a row carries (movement-document.ts)
  *   cursor          the `nextCursor` of the previous page
  *
  * Each row also carries `product` ({ id, sku, name, thumbnailUrl }) and `location` ({ id, code, name, type }) so a list can show
@@ -16,6 +17,8 @@
  * Each row also carries `referenceLabel` and `actorName` (movement-names.ts): what a screen shows instead of an id.
  * Each row also carries `lot` ({ id, lotNumber, expiresAt }: the movement's own lot, or for a receive the lot it
  * created) and `bin` ({ id, code }), each null when there is none.
+ * Each row also carries `document` ({ key, others }: its transfer, receipt, count, import, order …, and how many other
+ * lines that document has), null when the movement stands alone.
  * The first page (no cursor) also carries `total`: every row the filters match. `count` stays the page length.
  * `exportStockMovements` writes the same filtered rows as CSV (GET /api/stock/movements/export.csv).
  */
@@ -23,6 +26,7 @@ import { StockMovementReason, type Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { spreadsheetSafe } from '../pim/listing-readiness-export.service.js'
 import { buildCsv } from '../stock-import-export.js'
+import { documentWhere, withMovementDocuments } from './movement-document.js'
 import { withMovementNames } from './movement-names.js'
 import { PRODUCT_PHOTO, photoUrl } from './product-photo.js'
 import { dayBounds, pageSize, StockQueryError } from './stock-as-of.service.js'
@@ -72,6 +76,13 @@ export async function movementWhere(query: Record<string, unknown>): Promise<Pri
   if (query.from != null && query.from !== '') and.push({ createdAt: { gte: dayBounds(query.from, 'from').start } })
   if (query.to != null && query.to !== '') and.push({ createdAt: { lt: dayBounds(query.to, 'to').end } })
 
+  const document = text(query.document)
+  if (document) {
+    const where = documentWhere(document)
+    if (!where) throw new StockQueryError('document is not valid')
+    and.push(where)
+  }
+
   const q = text(query.q)
   if (q) {
     const matched = await prisma.product.findMany({
@@ -109,7 +120,7 @@ export async function listStockMovementsPage(query: Record<string, unknown>) {
     cursor ? Promise.resolve(undefined) : prisma.stockMovement.count({ where: whereOf(filters) }),
   ])
   const more = rows.length > limit
-  const movements = await withMovementNames(rows.slice(0, limit))
+  const movements = await withMovementDocuments(await withMovementNames(rows.slice(0, limit)))
   const last = movements[movements.length - 1]
   return {
     movements,
