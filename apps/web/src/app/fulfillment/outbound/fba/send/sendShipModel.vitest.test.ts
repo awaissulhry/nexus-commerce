@@ -95,11 +95,11 @@ describe('edges', () => {
     expect(confirmShip(p, cards)).toBeNull()
     expect(shipTitle(p, cards)).toBe('Now · ready to ship')
   })
-  it('a shipment Amazon cancelled has no card; one without boxes cannot be confirmed; an ended hold says so', () => {
+  it('a shipment Amazon cancelled has no card; one without boxes shows its confirm, held with why; an ended hold says so', () => {
     const p = plan([{ ...fco, amazonStatus: 'CANCELLED' }, { ...lej, boxes: [] }], { holdEndsAt: '2026-12-16T09:00:00Z' })
     const cards = shipCards(p, {}, NOW)
     expect(cards.map((c) => c.fc)).toEqual(['LEJ1'])
-    expect(confirmShip(p, cards)).toBeNull()
+    expect(confirmShip(p, cards)).toMatchObject({ label: 'Confirm LEJ1 shipped', held: 'Amazon has not given this shipment\'s boxes yet: wait for the labels.' })
     expect(cards[0].hold).toMatchObject({ tone: 'bad', before: 'The hold on 60 units at IT-MAIN ended: they are free again' })
   })
 })

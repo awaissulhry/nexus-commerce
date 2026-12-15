@@ -69,7 +69,7 @@ export function SendShip({ plan, cards, typed, onTyped, flag, note, narrow, now,
             {/* The footer confirms one shipment; with more than one still here each card has its own. */}
             {open.length > 1 && open.includes(c) && (
               <div className={s.actions}>
-                <Button size="sm" className={s.touch} heldReason={heldReason ?? c.missing} onClick={() => onShip(c.shipment)}><Truck size={13} aria-hidden /> {confirmLabel(c)}</Button>
+                <Button size="sm" className={s.touch} heldReason={heldReason ?? c.held} onClick={() => onShip(c.shipment)}><Truck size={13} aria-hidden /> {confirmLabel(c)}</Button>
               </div>
             )}
           </section>
