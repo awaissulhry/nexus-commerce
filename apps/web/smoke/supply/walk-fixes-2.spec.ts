@@ -50,6 +50,14 @@ test.describe('Pre-walk audit, smaller faults @supply', () => {
     expect(await count.evaluate((e) => e.getBoundingClientRect().right <= e.closest('.nds-gridcard')!.getBoundingClientRect().right)).toBe(true)
   })
 
+  test('on Suggestions the SKU and its place tag are whole', async ({ page }) => {
+    await page.goto(replenishment(''))
+    const tags = page.locator('main .ag-row [col-id="product"] .nds-tag')
+    await expect(tags.first()).toBeVisible()
+    const cut = await tags.evaluateAll((all) => all.filter((t) => t.getBoundingClientRect().right > t.closest('.nds-cell-sub')!.getBoundingClientRect().right + 0.5 || t.scrollWidth > t.clientWidth).map((t) => t.parentElement!.textContent))
+    expect(cut).toEqual([])
+  })
+
   test('16: a family line is whole', async ({ page }) => {
     await page.goto(replenishment(''))
     const line = page.locator('main').getByText(/\d+ of \d+ sizes need stock/).first()
