@@ -103,6 +103,18 @@ export interface FbaCapacityLeft {
   /** Why nothing can be counted at all (no month, stale); null = see each type. */
   words: string | null
 }
+/** One storage type of a send next to this month's capacity: the typed types, and any other the send needs. */
+export interface FbaCapacityRow {
+  type: FbaCapacityType
+  /** The send's m³ of this type, 2 decimals; null = a SKU of the send may be this type and Nexus cannot tell (`unknown`). */
+  needM3: number | null
+  /** Typed for the month; null = this type is not typed. */
+  limitM3: number | null
+  atAmazonM3: number | null
+  bookedM3: number | null
+  leftM3: number | null
+  unknown: string | null
+}
 export type FbaCapacityFit =
   | { fits: boolean; words: string; needM3ByType: Partial<Record<FbaCapacityType, number>> }
   | { fits: null; words: string; needM3ByType: Partial<Record<FbaCapacityType, number>> }
@@ -250,4 +262,21 @@ export function fbaCapacityFits(left: FbaCapacityLeft, send: FbaCapacityLoad, pr
   if (unknown.length) return { fits: null, words: `Capacity left in ${left.market} ${left.month} not known: ${unknown.join('; ')}`, needM3ByType }
   if (!yeses.length) return { fits: null, words: `The send has no m³ Nexus can count in ${left.market} ${left.month}`, needM3ByType }
   return { fits: true, words: `Fits the capacity left in ${left.market} ${left.month}: ${yeses.join('; ')}`, needM3ByType }
+}
+
+/** The send's m³ per storage type next to what is left (the bars of F50). A type the send may need but Nexus cannot tell: null. */
+export function fbaCapacityRows(left: FbaCapacityLeft, send: FbaCapacityLoad, products: readonly FbaCapacityProduct[]): FbaCapacityRow[] {
+  const need = newTally()
+  tallyLoad(need, send, new Map(products.map((p) => [p.productId, p])), new Set(left.types.map((t) => t.type)))
+  return FBA_CAPACITY_TYPES.flatMap((type): FbaCapacityRow[] => {
+    const row = left.types.find((t) => t.type === type)
+    const cm3 = need.cm3.get(type) ?? 0
+    if (!row && cm3 <= 0) return []
+    const why = need.unknown.get(type)
+    const unknown = [...(why?.length ? [`the send: ${list(why)}`] : []), ...(row?.unknown ? [row.unknown] : [])]
+    return [{
+      type, needM3: why?.length ? null : round2(cm3 / CM3_PER_M3), limitM3: row?.limitM3 ?? null, atAmazonM3: row?.atAmazonM3 ?? null,
+      bookedM3: row?.bookedM3 ?? null, leftM3: row?.leftM3 ?? null, unknown: unknown.length ? unknown.join('; ') : null,
+    }]
+  })
 }

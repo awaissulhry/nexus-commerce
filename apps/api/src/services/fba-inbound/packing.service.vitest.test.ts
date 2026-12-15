@@ -211,6 +211,27 @@ describe('size, weight, photo, close', () => {
 })
 
 describe('list and send', () => {
+  it('FB-21: the packer by display name, never the e-mail; the planned boxes nobody opened with contents and plan kg', async () => {
+    await inside(() => db().userProfile.create({ data: { id: 'u-marco', email: 'marco@example.test', displayName: 'Marco Bianchi' } as never }))
+    try {
+      const unopened = (await inside(() => svc.listBoxes(ids.plan))).unopenedBoxes
+      expect(unopened.map((b) => b.boxNumber)).toEqual([1, 2, 3])
+      expect((await inside(() => svc.openBox(ids.plan, {}, marco))).packedByName).toBe('Marco Bianchi')
+      const second = await inside(() => svc.openBox(ids.plan, {}, anna))
+      expect(second.packedByName).toBeNull()
+      expect((await inside(() => svc.changeBox(ids.plan, second.id, { version: 1, scan: { code: 'GRY' }, takeOver: true }, marco))).packedByName).toBe('Marco Bianchi')
+      const view = await inside(() => svc.listBoxes(ids.plan))
+      expect(view.boxes.map((b) => [b.boxNumber, b.packedByName])).toEqual([[1, 'Marco Bianchi'], [2, 'Marco Bianchi']])
+      expect(view.unopenedBoxes).toEqual([{
+        boxNumber: 3, packingGroupId: 'pg-1', contents: [{ productId: ids.b, sku: 'XAVIA-HLM-WHT-M', msku: 'HLM', units: 6 }], units: 6,
+        planKg: 9.9, weighedKg: null, weightVerified: false, lengthCm: 62, widthCm: 42, heightCm: 42, state: null,
+      }])
+      expect((await inside(async () => svc.listBoxes(await newPlan({ status: 'DRAFT', planId: null, packing: undefined })))).unopenedBoxes).toEqual([])
+    } finally {
+      await inside(() => db().userProfile.deleteMany({ where: { id: 'u-marco' } }))
+    }
+  })
+
   it('the list shows must-fix and exceptions; a send with must-fix → 409 NOT_READY', async () => {
     await pack(ids.plan, 'GRY', 24, { kg: 14.9, source: 'SCALE' })
     await inside(() => svc.openBox(ids.plan, {}, marco))

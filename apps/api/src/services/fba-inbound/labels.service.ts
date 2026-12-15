@@ -17,7 +17,8 @@
  *            pallet labels + bill of lading — FB-18, only with the pallet path on (palletPcpConfirmed +
  *              NEXUS_ENABLE_FBA_PALLET_QUOTES): per pallet shipment, v0 getLabels PALLET (4 a pallet, the pallets the
  *              person entered) and v0 getBillOfLading — reads. Off → the rows say Coming later, nothing is asked.
- *          `boxIds` reprints those boxes only (their box label and Heavy labels; no item labels).
+ *          `boxIds` reprints those boxes only (their box label and Heavy labels; no item labels). `kinds` prints those
+ *          rows only (FB-21): nothing of another kind is built or asked of Amazon.
  *   pdf    the link of the last run kept.
  *
  * Every Amazon call goes through the client (amazon-fba-inbound-v2.client.ts → channel gateway, or the fake Amazon);
@@ -27,7 +28,8 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_HEAVY_LABELS_PER_BOX, FBA_HEAVY_OVER_KG, FBA_HEAVY_WORDS, FBA_PALLET_LABELS_PER_PALLET, fbaItemLabelPlan, fbaLabelRows, fbaLabelTotals, isFbaPalletMode,
+  FBA_HEAVY_LABELS_PER_BOX, FBA_HEAVY_OVER_KG, FBA_HEAVY_WORDS, FBA_LABEL_KINDS, FBA_PALLET_LABELS_PER_PALLET, fbaItemLabelPlan, fbaLabelRows, fbaLabelTotals,
+  isFbaPalletMode,
   type FbaHeavyBox, type FbaLabelContentMode, type FbaLabelFacts, type FbaLabelItemFacts, type FbaLabelKind, type FbaLabelShipmentFacts,
   type FbaLabelsBuildAnswer, type FbaLabelsPrinted, type FbaLabelsView,
 } from '@nexus/shared/fba-labels'
@@ -45,6 +47,7 @@ import { barcodeProblem, renderFnskuLabelPdf } from '../fnsku-label-pdf.service.
 import { DEFAULT_CONFIG as DEFAULT_FNSKU_TEMPLATE, type TemplateConfig } from '../fnsku-template.service.js'
 import { FBA_WRITES_ENV } from './contract.js'
 import { palletGate } from './pallet-gate.js'
+import { personNames } from './person-names.js'
 
 /* ── errors ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -62,6 +65,8 @@ export class FbaLabelsError extends Error {
 
 /** The note every kept run starts with (the last one is the plan's "printed" state). */
 export const FBA_LABELS_NOTE = 'fba-labels'
+/** What the note of a partial run carries after its counts (FB-21): the boxes reprinted, or the only rows printed. */
+const PARTIAL_NOTES = [' · reprint ', ' · only '] as const
 /** A plan in these statuses prints nothing. */
 const CLOSED: readonly string[] = ['CANCELLING', 'CANCELLED']
 /** Amazon's box labels for a 100 × 150 mm thermal printer (F55: "Zebra ZD421 · 100 × 150 mm"). */
@@ -166,18 +171,39 @@ async function gather(planId: unknown): Promise<Gathered> {
   return { plan, facts, names: new Map(plan.lines.map((l) => [l.productId, l.product.name])), marketCode }
 }
 
-async function lastPrinted(planId: string): Promise<FbaLabelsPrinted | null> {
-  const row = await prisma.fbaProofFile.findFirst({
-    where: { planId, kind: 'LABEL_PDF', deletedAt: null, note: { startsWith: FBA_LABELS_NOTE } },
+/** The last run kept; `full` = the last one that printed everything ready (not a reprint, not only some rows). */
+async function lastRun(planId: string, full: boolean) {
+  return prisma.fbaProofFile.findFirst({
+    where: {
+      planId, kind: 'LABEL_PDF', deletedAt: null, note: { startsWith: FBA_LABELS_NOTE },
+      ...(full ? { NOT: PARTIAL_NOTES.map((mark) => ({ note: { contains: mark } })) } : {}),
+    },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { id: true, url: true, createdAt: true, uploadedBy: true, note: true },
   })
-  if (!row) return null
-  const labels = Number(/(\d+) labels?/.exec(row.note ?? '')?.[1] ?? 0)
-  return { proofId: row.id, url: row.url, at: row.createdAt.toISOString(), by: row.uploadedBy, labels }
 }
 
-function viewOf(g: Gathered, printed: FbaLabelsPrinted | null): FbaLabelsView {
+const labelsIn = (note: string | null): number | null => { const n = /(\d+) labels?/.exec(note ?? '')?.[1]; return n ? Number(n) : null }
+const isPartial = (note: string | null): boolean => PARTIAL_NOTES.some((mark) => (note ?? '').includes(mark))
+
+/** A kept run as the answers carry it. */
+const runOf = (row: { id: string; url: string | null; createdAt: Date | string; uploadedBy: string; note: string | null }, names: ReadonlyMap<string, string>, labels = 0): FbaLabelsPrinted => ({
+  proofId: row.id, url: row.url, at: typeof row.createdAt === 'string' ? row.createdAt : row.createdAt.toISOString(), by: row.uploadedBy,
+  labels: labelsIn(row.note) ?? labels, byName: names.get(row.uploadedBy) ?? null, partial: isPartial(row.note),
+})
+
+type Printed = Pick<FbaLabelsView, 'printed' | 'printedFull'>
+
+/** The last run kept and the last full run, with who printed them by display name. */
+async function lastPrinted(planId: string): Promise<Printed> {
+  const last = await lastRun(planId, false)
+  if (!last) return { printed: null, printedFull: null }
+  const full = isPartial(last.note) ? await lastRun(planId, true) : last
+  const names = await personNames(prisma, [last.uploadedBy, full?.uploadedBy])
+  return { printed: runOf(last, names), printedFull: full ? runOf(full, names) : null }
+}
+
+function viewOf(g: Gathered, printed: Printed): FbaLabelsView {
   const rows = fbaLabelRows(g.facts)
   const totals = fbaLabelTotals(rows)
   const closed = CLOSED.includes(g.plan.status)
@@ -188,7 +214,7 @@ function viewOf(g: Gathered, printed: FbaLabelsPrinted | null): FbaLabelsView {
       : `Print everything once: ${totals.labels} label${totals.labels === 1 ? '' : 's'} in one PDF${totals.waiting ? ` (${totals.waiting} wait)` : ''}.`
   return {
     planId: g.plan.id, planStatus: g.plan.status, rows, items: fbaItemLabelPlan(g.facts.items), heavyBoxes: [...g.facts.heavyBoxes],
-    totals: closed ? { ...totals, canPrint: false } : totals, writesOn: g.facts.writesOn, printed, words,
+    totals: closed ? { ...totals, canPrint: false } : totals, writesOn: g.facts.writesOn, ...printed, words,
   }
 }
 
@@ -201,9 +227,9 @@ export async function readLabels(planId: unknown): Promise<FbaLabelsView> {
 /** The link of the last run kept (404 NOT_BUILT before the first). */
 export async function labelsPdfLink(planId: unknown): Promise<{ proofId: string; url: string }> {
   const plan = await planOf(planId)
-  const printed = await lastPrinted(plan.id)
+  const printed = await lastRun(plan.id, false)
   if (!printed?.url) throw new FbaLabelsError('NOT_BUILT', 'No labels kept for this plan yet: print them first')
-  return { proofId: printed.proofId, url: printed.url }
+  return { proofId: printed.id, url: printed.url }
 }
 
 /* ── building ─────────────────────────────────────────────────────────────────────────────────── */
@@ -211,6 +237,17 @@ export async function labelsPdfLink(planId: unknown): Promise<{ proofId: string;
 export interface FbaLabelsBuildBody {
   /** Reprint these boxes only (Amazon's box ids): their box label and Heavy labels, no item labels. */
   boxIds?: unknown
+  /** FB-21 — print these rows only (`FBA_LABEL_KINDS`); absent = every row that is ready. */
+  kinds?: unknown
+}
+
+/** The rows asked for; null = all. An empty list or an unknown kind is refused in words. */
+function kindsOf(value: unknown): ReadonlySet<FbaLabelKind> | null {
+  if (value === undefined) return null
+  if (!Array.isArray(value) || value.length === 0) throw new FbaLabelsError('REFUSED', `kinds is a list of rows to print (${FBA_LABEL_KINDS.join(', ')})`)
+  const unknown = value.filter((k) => !(FBA_LABEL_KINDS as readonly unknown[]).includes(k))
+  if (unknown.length) throw new FbaLabelsError('REFUSED', `Unknown kind: ${unknown.map(String).join(', ').slice(0, 200)} (kinds: ${FBA_LABEL_KINDS.join(', ')})`)
+  return new Set(value as FbaLabelKind[])
 }
 
 async function fnskuTemplate(): Promise<TemplateConfig> {
@@ -300,7 +337,12 @@ export async function buildLabels(
     if (reprint.size === 0 || unknown.length) throw new FbaLabelsError('REFUSED', unknown.length ? `Not a box of this plan: ${unknown.join(', ')}` : 'Name the boxes to reprint')
   }
 
+  const kinds = kindsOf(body.kinds)
+  const wants = (kind: FbaLabelKind) => kinds === null || kinds.has(kind)
+
   const rows = fbaLabelRows(facts)
+  // Every ready row named = a full run; a ready row left out = a partial one.
+  const only = kinds && rows.some((r) => r.state === 'READY' && r.count > 0 && !kinds.has(r.kind)) ? FBA_LABEL_KINDS.filter((k) => kinds.has(k)) : null
   const parts: Array<{ kind: FbaLabelKind; bytes: Uint8Array }> = []
   let labels = 0
   let fromAmazon = 0
@@ -308,7 +350,7 @@ export async function buildLabels(
   const marketplaceId = plan.marketplaceId
 
   // 1. Item labels (not on a reprint of boxes).
-  if (!reprint) {
+  if (!reprint && wants('ITEM')) {
     const items = fbaItemLabelPlan(facts.items).filter((i) => i.labels > 0)
     const local = items.filter((i) => i.source === 'LOCAL')
     const template = await fnskuTemplate()
@@ -348,7 +390,7 @@ export async function buildLabels(
 
   // 2. Box labels, per shipment with Amazon's box ids (a read).
   const boxLabelType = facts.contentMode === 'BARCODE_2D' ? 'BARCODE_2D' : 'UNIQUE'
-  for (const shipment of facts.shipments) {
+  for (const shipment of wants('BOX') ? facts.shipments : []) {
     const boxIds = shipment.boxIds.filter((b) => !reprint || reprint.has(b))
     if (!boxIds.length) continue
     if (!account) throw new FbaLabelsError('WRONG_STATE', 'The plan names no Amazon account')
@@ -363,7 +405,7 @@ export async function buildLabels(
   }
 
   // 3. Heavy labels (drawn here).
-  const heavy = facts.heavyBoxes.filter((b) => !reprint || reprint.has(b.ref))
+  const heavy = wants('HEAVY') ? facts.heavyBoxes.filter((b) => !reprint || reprint.has(b.ref)) : []
   if (heavy.length) {
     parts.push({ kind: 'HEAVY', bytes: await heavyPdf(heavy, g.marketCode) })
     labels += heavy.length * FBA_HEAVY_LABELS_PER_BOX
@@ -371,10 +413,10 @@ export async function buildLabels(
   // 4. FB-18: pallet labels (v0 getLabels PALLET, 4 a pallet) and the bill of lading (v0 getBillOfLading), per pallet
   //    shipment — reads, only with the pallet path on (gate off → the rows say COMING_LATER, nothing asked). Not on a
   //    reprint of boxes.
-  if (!reprint && facts.palletPath && facts.atAmazon) {
+  if (!reprint && facts.palletPath && facts.atAmazon && (wants('PALLET') || wants('BOL'))) {
     for (const shipment of facts.shipments.filter((s) => isFbaPalletMode(s.shippingMode))) {
       if (!account) throw new FbaLabelsError('WRONG_STATE', 'The plan names no Amazon account')
-      if (shipment.pallets && shipment.pallets > 0) {
+      if (wants('PALLET') && shipment.pallets && shipment.pallets > 0) {
         let link: { downloadUrl: string }
         try {
           link = await amazon.getShipmentLabels(account, { shipmentConfirmationId: shipment.shipmentId, packageLabelsToPrint: [], pageType: BOX_PAGE, labelType: 'PALLET', numberOfPallets: shipment.pallets })
@@ -384,6 +426,7 @@ export async function buildLabels(
         parts.push({ kind: 'PALLET', bytes: await amazonFile(link.downloadUrl, 'pallet label') })
         labels += shipment.pallets * FBA_PALLET_LABELS_PER_PALLET
       }
+      if (!wants('BOL')) continue
       let bol: { downloadUrl: string }
       try {
         bol = await amazon.getBillOfLading(account, shipment.shipmentId)
@@ -396,12 +439,13 @@ export async function buildLabels(
   }
 
   if (!parts.length) {
+    if (kinds) throw new FbaLabelsError('NOTHING_TO_PRINT', `Nothing to print for the rows chosen. ${rows.filter((r) => kinds.has(r.kind)).map((r) => r.words).join(' ')}`)
     const why = rows.find((r) => r.kind === 'ITEM' && (r.state === 'HELD' || r.state === 'WAITING'))?.words
     throw new FbaLabelsError('NOTHING_TO_PRINT', why ? `Nothing to print yet. ${why}` : 'Nothing to print yet: the box labels come from Amazon after booking.')
   }
 
   const merged = await merge(parts)
-  const note = `${FBA_LABELS_NOTE}: ${labels} labels · ${merged.total} pages${reprint ? ` · reprint ${[...reprint].join(', ')}` : ''}`
+  const note = `${FBA_LABELS_NOTE}: ${labels} labels · ${merged.total} pages${reprint ? ` · reprint ${[...reprint].join(', ')}` : ''}${only ? ` · only ${only.join(', ')}` : ''}`
   let kept: Awaited<ReturnType<typeof addProof>>
   try {
     kept = await addProof(plan.id, {
@@ -416,9 +460,10 @@ export async function buildLabels(
   await auditLogService.write({
     userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: plan.id, action: 'fba_labels_built',
     after: { proofId: kept.proof.id, labels, pages: merged.pages, totalPages: merged.total, duplicate: kept.duplicate },
-    metadata: { by: who.actor, itemLabelsFromAmazon: fromAmazon, reprint: reprint ? [...reprint] : null, writesOn: facts.writesOn, writesEnv: FBA_WRITES_ENV },
+    metadata: { by: who.actor, itemLabelsFromAmazon: fromAmazon, reprint: reprint ? [...reprint] : null, ...(kinds ? { kinds: [...kinds] } : {}), writesOn: facts.writesOn, writesEnv: FBA_WRITES_ENV },
   }).catch((error) => logger.warn('[fba-labels] audit row not written', { planId: plan.id, error: error instanceof Error ? error.message : String(error) }))
 
-  const printed: FbaLabelsPrinted = { proofId: kept.proof.id, url: kept.proof.url, at: kept.proof.createdAt, by: kept.proof.uploadedBy, labels: Number(/(\d+) labels?/.exec(kept.proof.note ?? '')?.[1] ?? labels) }
-  return { ...viewOf(g, printed), built: { pages: merged.pages, totalPages: merged.total, duplicate: kept.duplicate } }
+  const printed = runOf(kept.proof, await personNames(prisma, [kept.proof.uploadedBy]), labels)
+  const printedFull = printed.partial ? (await lastPrinted(plan.id)).printedFull : printed
+  return { ...viewOf(g, { printed, printedFull }), built: { pages: merged.pages, totalPages: merged.total, duplicate: kept.duplicate } }
 }

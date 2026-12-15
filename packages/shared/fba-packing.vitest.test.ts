@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  boxLimitProblems, boxRanges, buildPackingPayload, contentUpdatePreview, isHeavyBox, planDifferences, plannedBoxesOf, wrongScanWords,
+  boxLimitProblems, boxRanges, buildPackingPayload, contentUpdatePreview, isHeavyBox, planDifferences, plannedBoxesOf, unopenedPlanBoxes, wrongScanWords,
   type FbaPackedBoxFacts, type FbaPackingLine,
 } from './fba-packing.js'
 import type { FbaPackingSnapshot } from './fba-send.js'
@@ -40,6 +40,12 @@ describe('limits and words', () => {
     expect(wrongScanWords(1, 'vest', 'AIREON-VEST', planned)).toBe('Not in box 1: the plan has no box for AIREON-VEST')
     expect(boxRanges([9, 1, 2, 3, 7])).toBe('1–3, 7, 9')
     expect(plannedBoxesOf(null)).toEqual([])
+    // FB-21: only the boxes nobody opened, with the plan's contents and kg; a product off the plan's lines has no SKU
+    const left = unopenedPlanBoxes(planned, new Set([1, 2, 3, 4, 5]), new Map())
+    expect(left).toEqual([{
+      boxNumber: 6, packingGroupId: 'pg-1', contents: [{ productId: 'hlm', sku: null, msku: 'HLM', units: 6 }], units: 6,
+      planKg: 9.9, weighedKg: null, weightVerified: false, lengthCm: 62, widthCm: 42, heightCm: 42, state: null,
+    }])
   })
 
   it('differences from the plan: > 5 % weight, a new Heavy, units short', () => {

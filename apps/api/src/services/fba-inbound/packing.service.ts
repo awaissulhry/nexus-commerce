@@ -5,7 +5,8 @@
  * them to Amazon.
  *
  *   list     a plan's boxes with their plan template, the differences from the plan (F52), the must-fix list that blocks
- *            Send, and the exceptions the send would raise (MANUAL_BOX_COUNT, WEIGHT_UNVERIFIED — FB-13's words).
+ *            Send, and the exceptions the send would raise (MANUAL_BOX_COUNT, WEIGHT_UNVERIFIED — FB-13's words). The
+ *            plan's boxes nobody opened yet come apart (`unopenedBoxes`): they are no rows and have no id or version.
  *   open     a box (the next number, or the one named): its size from the plan's box of that number when there is one.
  *            The box is locked to the person who opened it while it is open (F52 phone: "each box locks to one person").
  *   change   one PATCH with the version read: scan (a SKU, MSKU, FNSKU or product id; a SKU the plan does not put in this
@@ -27,11 +28,11 @@ import { Prisma } from '@prisma/client'
 import { fbaExceptionsFor, type FbaException } from '@nexus/shared/fba-exceptions'
 import {
   FBA_PACKED_BOX_STATE_WORDS, FBA_PACKING_CONTENT_WORDS, boxLimitProblems, buildPackingPayload, contentUpdatePreview,
-  isFbaWeightSource, isHeavyBox, planDifferences, plannedBoxesOf, unitsIn, wrongScanWords,
+  isFbaWeightSource, isHeavyBox, planDifferences, plannedBoxesOf, unitsIn, unopenedPlanBoxes, wrongScanWords,
   type FbaContentUpdatePreview, type FbaPackedBoxFacts, type FbaPackedBoxItem, type FbaPackedBoxState, type FbaPackingContentMode,
   type FbaPackingLine, type FbaPackingPayload, type FbaPackingProblem, type FbaPlanDifference, type FbaPlannedBox, type FbaWeightSource,
 } from '@nexus/shared/fba-packing'
-import type { FbaPackingSnapshot, FbaPlanStatus, FbaPlanStepEntry, FbaShipmentBox } from '@nexus/shared/fba-send'
+import type { FbaPackingSnapshot, FbaPlanBoxRow, FbaPlanStatus, FbaPlanStepEntry, FbaShipmentBox } from '@nexus/shared/fba-send'
 import prisma from '../../db.js'
 import * as amazon from '../../clients/amazon-fba-inbound-v2.client.js'
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
@@ -39,6 +40,7 @@ import { auditLogService } from '../audit-log.service.js'
 import { addProof, type ProofStorage } from '../fba-automation/proof-files.service.js'
 import type { FbaAutoActor } from '../fba-automation/common.js'
 import { FBA_WRITES_ENV } from './contract.js'
+import { personNames } from './person-names.js'
 
 /* ── errors ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -80,6 +82,8 @@ export interface FbaPackedBoxView {
   state: FbaPackedBoxState
   stateWords: string
   packedBy: string
+  /** FB-21 — the packer's display name; null = no name in Nexus (never an e-mail or a login). */
+  packedByName: string | null
   packedAt: string | null
   /** Send it back as `version` on PATCH. */
   version: number
@@ -97,6 +101,8 @@ export interface FbaPackingView {
   contentMode: FbaPackingContentMode
   contentWords: string
   boxes: FbaPackedBoxView[]
+  /** FB-21 — the plan's boxes nobody opened yet: contents and plan kg (`planKg`), by number; `state` null. */
+  unopenedBoxes: FbaPlanBoxRow[]
   /** How many boxes the plan has (F52 "Box 9 of 15"). */
   plannedBoxes: number
   totals: { boxes: number; closed: number; units: number; plannedUnits: number; weightKg: number; plannedWeightKg: number }
@@ -163,12 +169,12 @@ function factsOf(row: BoxRow): FbaPackedBoxFacts {
   }
 }
 
-function viewOf(row: BoxRow, planned: readonly FbaPlannedBox[], photos: Map<string, number>): FbaPackedBoxView {
+function viewOf(row: BoxRow, planned: readonly FbaPlannedBox[], photos: Map<string, number>, names: ReadonlyMap<string, string>): FbaPackedBoxView {
   const facts = factsOf(row)
   return {
     id: row.id, planId: row.planId, ...facts, units: unitsIn(facts), heavy: isHeavyBox(facts.weightKg),
     photoProofId: row.photoProofId, scaleProofId: row.scaleProofId, photos: photos.get(String(row.boxNumber)) ?? 0,
-    stateWords: FBA_PACKED_BOX_STATE_WORDS[facts.state], packedBy: row.packedBy, version: row.version,
+    stateWords: FBA_PACKED_BOX_STATE_WORDS[facts.state], packedBy: row.packedBy, packedByName: names.get(row.packedBy) ?? null, version: row.version,
     planned: planned.find((p) => p.boxNumber === row.boxNumber) ?? null,
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
   }
@@ -227,6 +233,7 @@ export async function listBoxes(planId: unknown): Promise<FbaPackingView> {
   const packing = packingOf(plan)
   const planned = plannedBoxesOf(packing)
   const photos = await photoCounts(plan.id)
+  const names = await personNames(prisma, rows.map((r) => r.packedBy))
   const mode = await contentModeOf(plan)
   const facts = rows.map(factsOf)
   const built = buildPackingPayload({ mode, boxes: facts, lines: linesOf(plan), groups: packing?.groups ?? [] })
@@ -242,7 +249,9 @@ export async function listBoxes(planId: unknown): Promise<FbaPackingView> {
       : mustFix.length ? `${mustFix.length} to fix before Amazon gets the real boxes` : 'Send to Amazon sends the weighed boxes (sizes, weights, contents). Changing a box later means asking Amazon for placement again.'
   return {
     planId: plan.id, planStatus: plan.status, amazonPlanId: plan.planId, contentMode: mode, contentWords: FBA_PACKING_CONTENT_WORDS[mode],
-    boxes: rows.map((r) => viewOf(r, planned, photos)), plannedBoxes: planned.length,
+    boxes: rows.map((r) => viewOf(r, planned, photos, names)),
+    unopenedBoxes: unopenedPlanBoxes(planned, new Set(rows.map((r) => r.boxNumber)), new Map(plan.lines.map((l) => [l.productId, l.product.sku]))),
+    plannedBoxes: planned.length,
     totals: {
       boxes: rows.length, closed, units: built.units, plannedUnits: plan.lines.reduce((s, l) => s + l.quantity, 0), weightKg: built.weightKg,
       plannedWeightKg: Math.round(planned.reduce((s, b) => s + b.weightKg, 0) * 100) / 100,
@@ -314,7 +323,7 @@ export async function openBox(planId: unknown, body: FbaBoxOpenBody, who: FbaAut
     }
   }, TX_OPTIONS)
   const plan = await planOf(prisma, row.planId)
-  return viewOf(row, plannedBoxesOf(packingOf(plan)), new Map())
+  return viewOf(row, plannedBoxesOf(packingOf(plan)), new Map(), await personNames(prisma, [row.packedBy]))
 }
 
 export interface FbaBoxChangeBody {
@@ -512,7 +521,7 @@ export async function changeBox(
   }, TX_OPTIONS)
 
   const plan = await planOf(prisma, row.planId)
-  return viewOf(row, plannedBoxesOf(packingOf(plan)), await photoCounts(row.planId))
+  return viewOf(row, plannedBoxesOf(packingOf(plan)), await photoCounts(row.planId), await personNames(prisma, [row.packedBy]))
 }
 
 /* ── send ─────────────────────────────────────────────────────────────────────────────────────── */
