@@ -90,8 +90,9 @@ export function summarizeProductSync(rows: SyncRowLike[]): ProductSyncRollup {
  * calculation for both, so the variants of a product always add up to the product.
  */
 export function sumQuantities(rows: ReadonlyArray<Pick<SyncRowLike, 'mode' | 'intendedQty' | 'liveQty'> & { amazonManaged?: true }>): { intendedTotal: number; liveTotal: number; amazonRows: number } {
-  // The listings Follow, Pin, Zero & Pin and Buffer leave to Amazon (the confirm says how many).
-  const amazonRows = rows.filter((r) => r.mode === 'FBA' || r.amazonManaged).length
+  // The listings Follow, Pin, Zero & Pin and Buffer leave to Amazon (the confirm says how many). An Inactive
+  // listing gets no number either, but the action counts it as Inactive.
+  const amazonRows = rows.filter((r) => r.mode === 'FBA' || (r.amazonManaged && r.mode !== 'CLOSED')).length
   let intendedTotal = 0
   let liveTotal = 0
   for (const r of rows) {
