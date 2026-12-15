@@ -45,13 +45,16 @@
 /* I12b: Product · Expected · Unit cost · Rate */
 .transitRow { grid-template-columns: minmax(0, 2fr) 72px 140px 96px; }
 /* I13: When · Who · Product · Qty · QC · Lot · Bin · Stock movement · Note */
-.receiptRow { grid-template-columns: 104px 104px minmax(180px, 2fr) 44px 64px 84px 64px 112px minmax(120px, 1.2fr); }
+.receiptRow { grid-template-columns: minmax(180px, 2fr) 104px 104px 44px 64px 84px 64px 112px minmax(120px, 1.2fr); }
 .lastRow { background: var(--nds-grid-selected-bg); }
-.lotRow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) 56px; }
+.lotRow { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.2fr) 56px; }
 .receiveRow { grid-template-columns: minmax(0, 2fr) 96px 112px; }
 .noteCell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); }
 .cost { display: block; }
 .done { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-text-2); }
+.link { color: var(--nds-text-link); font-weight: 600; }
+.link:hover { text-decoration: underline; }
+.over { color: var(--nds-warning-text); }
 .lotLink { font-family: var(--nds-font-mono); }
 .extLink { display: inline-flex; align-items: center; gap: 3px; font-family: var(--nds-font-mono); color: var(--nds-text-link); font-weight: 600; }
 

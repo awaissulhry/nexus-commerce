@@ -383,6 +383,14 @@ export function movable<T extends Pick<ProblemRow, 'status'>>(rows: readonly T[]
   return rows.filter((r) => FROM[to].includes(r.status))
 }
 
+/** The other steps a problem can take from here, for the row's ⋯ menu (the first one is its button). */
+export function otherMoves(status: string): Array<{ to: PageMove; label: string }> {
+  const first = rowMove(status)?.to
+  return (['RESOLVED', 'DISPUTED', 'WAIVED'] as const)
+    .filter((to) => to !== first && FROM[to].includes(status))
+    .map((to) => ({ to, label: `${PAGE_MOVE_WORDS[to].verb}…` }))
+}
+
 /** The bulk bar's held reason for a move over the ticked rows (null = it can go). */
 export function moveHeld(rows: ReadonlyArray<Pick<ProblemRow, 'status'>>, to: PageMove): string | null {
   if (rows.length === 0) return 'Tick problems first'

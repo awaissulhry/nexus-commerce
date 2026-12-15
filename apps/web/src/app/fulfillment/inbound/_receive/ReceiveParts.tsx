@@ -8,6 +8,7 @@ import { forwardRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Box, Check, ScanLine, Truck, Undo2, Volume2, VolumeX } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Modal, SummaryTable, Thumbnail } from '@/design-system/components'
+import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { clockWords } from '../../_lib/whenWords'
@@ -184,7 +185,15 @@ export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onU
         cells: [
           clockWords(r.at),
           <span key="what" className={s.logWhat}>
-            <span className={s.tileSku}>{r.sku}</span>
+            {r.carton ? <span className={s.tileSku}>{r.sku}</span> : (
+              <span className="nds-cell-identity">
+                <GridDensityProvider value="compact"><Thumbnail src={r.photo ?? null} alt="" hoverPreview={false} /></GridDensityProvider>
+                <span className="nds-cell-identity-meta">
+                  <span className="nds-cell-title-row">{r.title}</span>
+                  <span className="nds-cell-sub"><span className="nds-cell-sku">{r.sku}</span></span>
+                </span>
+              </span>
+            )}
             <span className={s.logTags}>
               <LineTagList tags={r.results} />
               {r.refused ? <span>{r.refused}</span> : r.detail ? <span>{r.detail}</span> : r.stock ? <span>Stock +{r.stock}{r.movementId ? ` · ${r.movementId}` : ''}</span> : null}

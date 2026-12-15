@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * ISR v2 IN-5 — the window's Receipts tab (board I13): every receipt, newest first — when, who, product, +qty, QC
+ * ISR v2 IN-5 — the window's Receipts tab (board I13): every receipt, newest first — product, when, who, +qty, QC
  * bucket, lot, bin, the stock movement (good units only; held and failed units have none until they are released) and
  * the note. "Undo last receipt…" books the newest receipt back as a lower total through the same receive route
  * (409-safe, keyed: `windowModel.undoBody`); a receipt split into good + held is held ("coming later"). A lot opens the
@@ -14,11 +14,15 @@ import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Skeleton, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
+import { withWindow } from '../../_area/window/windowParam'
 import { answerWords } from '../../_lib/readErrorWords'
+import { SHIPMENT_WINDOW } from '../_lib/inboundParams'
+import { INBOUND_ROOT } from '../_lib/inboundRoutes'
 import { receiptRows, type ReceiptRow, type UndoView, type WindowShipment } from './windowModel'
 import s from './window.module.css'
 
 export const STOCK_LOTS_HREF = '/fulfillment/stock/lots'
+const STOCK_MOVEMENTS_HREF = '/fulfillment/stock/movements'
 
 export interface ReceiptsTabProps {
   shipment: WindowShipment
@@ -54,9 +58,9 @@ export function ReceiptsTab({ shipment, undo, undoHeld, onUndo, onLot }: Receipt
           <div className={s.scroll}>
             <div role="table" aria-label="Receipts" className={`${s.table} ${s.receiptsTable}`}>
               <div role="row" className={`${s.tr} ${s.receiptRow} ${s.th}`}>
+                <span role="columnheader">Product</span>
                 <span role="columnheader">When</span>
                 <span role="columnheader">Who</span>
-                <span role="columnheader">Product</span>
                 <span role="columnheader" className={s.right}>Qty</span>
                 <span role="columnheader">QC</span>
                 <span role="columnheader">Lot</span>
@@ -66,8 +70,6 @@ export function ReceiptsTab({ shipment, undo, undoHeld, onUndo, onLot }: Receipt
               </div>
               {rows.map((r, i) => (
                 <div key={r.id} role="row" className={`${s.tr} ${s.receiptRow}${i === 0 ? ` ${s.lastRow}` : ''}`}>
-                  <span role="cell" className="nds-cell-strong">{r.when}{i === 0 && <span className="nds-cell-sub">Last</span>}</span>
-                  <span role="cell">{r.who}</span>
                   <span role="cell">
                     <span className="nds-cell-identity">
                       <Thumbnail src={r.photo} alt={r.title} />
@@ -77,6 +79,8 @@ export function ReceiptsTab({ shipment, undo, undoHeld, onUndo, onLot }: Receipt
                       </span>
                     </span>
                   </span>
+                  <span role="cell" className="nds-cell-strong">{r.when}{i === 0 && <span className="nds-cell-sub">Last</span>}</span>
+                  <span role="cell">{r.who}</span>
                   <span role="cell" className={`${s.right} nds-cell-strong`}>{r.qty}</span>
                   <span role="cell"><Tag tone={r.qc.tone}>{r.qc.word}</Tag></span>
                   <span role="cell">{r.lot ? <LotButton lot={r.lot} onLot={onLot} /> : '—'}</span>
@@ -99,8 +103,8 @@ function LotButton({ lot, onLot }: { lot: string; onLot: (lot: string) => void }
 
 function Movement({ row }: { row: ReceiptRow }) {
   if (row.movement.kind === 'words') return <span className="nds-cell-muted">{row.movement.words}</span>
-  // No page shows one stock movement yet: the id, whole in its title, so it can be looked up.
-  return <span className="nds-cell-sku" title={`Stock movement ${row.movement.id}`}>{row.movement.id.slice(-8)}</span>
+  // No page shows one stock movement yet: the link opens this SKU's movements; the whole id is in its title.
+  return <Link href={`${STOCK_MOVEMENTS_HREF}?q=${encodeURIComponent(row.sku)}`} className={`nds-cell-sku ${s.link}`} title={`Open the stock movements of ${row.sku}. This one: ${row.movement.id}`}>{row.movement.id.slice(-8)}</Link>
 }
 
 function ReceiptCard({ row, last, onLot }: { row: ReceiptRow; last: boolean; onLot: (lot: string) => void }) {
@@ -156,8 +160,10 @@ export function UndoDialog({ undo, busy, onKeep, onUndo }: { undo: UndoView; bus
 
 interface LotAnswer {
   lotNumber: string
-  items: Array<{ itemId: string; sku: string; quantityReceived: number; shipment: { id: string; reference: string | null; status: string } }>
+  items: Array<{ itemId: string; sku: string; product?: { title: string | null; variant: string | null; thumbnailUrl: string | null } | null; quantityReceived: number; shipment: { id: string; reference: string | null; status: string } }>
 }
+
+const shipmentLink = (id: string) => `${INBOUND_ROOT}?stage=all&${withWindow(SHIPMENT_WINDOW, '', id)}`
 
 export function LotDialog({ lot, onClose, nameOf }: { lot: string; onClose: () => void; nameOf: (shipmentId: string, reference: string | null) => string }) {
   const [answer, setAnswer] = useState<LotAnswer | null>(null)
@@ -189,20 +195,30 @@ export function LotDialog({ lot, onClose, nameOf }: { lot: string; onClose: () =
       ) : !answer ? (
         <div className={s.stack} aria-busy="true"><Skeleton width="80%" height={14} /><Skeleton width="60%" height={14} /></div>
       ) : (
+        <GridDensityProvider value="compact">
         <div role="table" aria-label={`Lines with lot ${lot}`} className={s.table}>
           <div role="row" className={`${s.tr} ${s.lotRow} ${s.th}`}>
+            <span role="columnheader">Product</span>
             <span role="columnheader">Shipment</span>
-            <span role="columnheader">SKU</span>
             <span role="columnheader" className={s.right}>Units</span>
           </div>
           {answer.items.map((it) => (
             <div key={it.itemId} role="row" className={`${s.tr} ${s.lotRow}`}>
-              <span role="cell">{nameOf(it.shipment.id, it.shipment.reference)}{it.shipment.status === 'CLOSED' ? ' · closed' : ''}</span>
-              <span role="cell" className="nds-cell-sku">{it.sku}</span>
+              <span role="cell">
+                <span className="nds-cell-identity">
+                  <Thumbnail src={it.product?.thumbnailUrl ?? null} alt={it.product?.title ?? it.sku} />
+                  <span className="nds-cell-identity-meta">
+                    <span className="nds-cell-title-row">{it.product?.title ?? it.sku}</span>
+                    <span className="nds-cell-sub"><span className="nds-cell-sku">{it.sku}</span>{it.product?.variant && <span>{it.product.variant}</span>}</span>
+                  </span>
+                </span>
+              </span>
+              <span role="cell"><Link href={shipmentLink(it.shipment.id)} className={s.link} onClick={onClose} title="Open the shipment">{nameOf(it.shipment.id, it.shipment.reference)}</Link>{it.shipment.status === 'CLOSED' ? ' · closed' : ''}</span>
               <span role="cell" className={s.right}>{it.quantityReceived}</span>
             </div>
           ))}
         </div>
+        </GridDensityProvider>
       )}
     </Modal>
   )

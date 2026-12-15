@@ -3592,14 +3592,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         orderBy: { id: 'asc' },
       })
 
-      const productIds = Array.from(new Set(items.map((i) => i.productId).filter((x): x is string => !!x)))
-      const products = productIds.length > 0
-        ? await prisma.product.findMany({
-            where: { id: { in: productIds } },
-            select: { id: true, name: true, sku: true },
-          })
-        : []
-      const byId = new Map(products.map((p) => [p.id, p]))
+      // I15 — title, variant and photo (the variant's, else its parent's), as on every other Inbound line.
+      const products = await lineProducts(items.map((i) => i.productId))
 
       return {
         lotNumber: lotNumber.trim(),
@@ -3607,7 +3601,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         items: items.map((it) => ({
           itemId: it.id,
           sku: it.sku,
-          productName: it.productId ? (byId.get(it.productId)?.name ?? null) : null,
+          productName: productOf(products, it.productId).title,
+          product: productOf(products, it.productId),
           quantityExpected: it.quantityExpected,
           quantityReceived: it.quantityReceived,
           expiryDate: it.expiryDate,
