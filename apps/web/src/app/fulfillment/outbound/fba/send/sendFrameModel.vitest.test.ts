@@ -59,9 +59,9 @@ describe('the 8-step rail (F50–F59)', () => {
   it('F59 Amazon async wait: done steps carry their result, the current one says "Amazon 10:42"', () => {
     const rail = sendRail(plan(), OPTS)
     expect(rail.map((s) => s.state)).toEqual(['done', 'done', 'done', 'current', 'todo', 'todo', 'todo', 'todo'])
-    expect(rail[0].date).toBe('217 units · 5 SKUs')
-    expect(rail[1].date).toBe('2 boxes · 177 kg')
-    expect(rail[2].date).toBe('Weighed 14 Dec')
+    expect(rail[0].note).toBe('217 units · 5 SKUs')
+    expect(rail[1].note).toBe('2 boxes · 177 kg')
+    expect(rail[2].note).toBe('Weighed 14 Dec')
     expect(rail[3]).toMatchObject({ label: 'Placement', current: true, note: 'Amazon 10:42' })
     expect(rail[3].yourTurn).toBeUndefined()
   })
@@ -95,7 +95,7 @@ describe('the 8-step rail (F50–F59)', () => {
       shipments: [shipment(), shipment({ id: 's2', destinationFc: 'FCO1' })],
     })
     expect(optionName(p)).toBe('Option A')
-    expect(sendRail(p, OPTS)[3].date).toBe('Option A · 2 FCs')
+    expect(sendRail(p, OPTS)[3].note).toBe('Option A · 2 FCs')
   })
 })
 

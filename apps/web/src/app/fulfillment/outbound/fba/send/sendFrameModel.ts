@@ -123,7 +123,8 @@ export function sendRail(plan: FbaPlanView, opts: { now: number; timeZone?: stri
     const done = closed || (index !== null && i < index)
     const current = !closed && i === index
     const step: MilestoneStep = { id: `send-${i}`, label, state: done ? 'done' : current ? 'current' : 'todo', current }
-    if (done && results[i]) step.date = results[i]
+    // The window draws the rail with hideStateWords (F59: no Done / Now / To come): a step's words go in its note line.
+    if (done && results[i]) step.note = results[i]
     if (!current) return step
     if (plan.status === 'CANCELLED') return { ...step, label: `${label} · cancelled` }
     if (who === 'you') step.yourTurn = true
