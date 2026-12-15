@@ -19,7 +19,17 @@ const TO_PRINT = 'isr2_fba_plan_void_near_end'
 const PRINTED = 'isr2_fba_plan_void_passed_labels'
 const PDF = 'data:application/pdf;base64,JVBERi0xLjQKJSVFT0YK'
 
+/** A fresh seed leaves TO_PRINT's void window open for 10 minutes (it is Transport's then): the read says it ended. */
+async function voidEnded(page: Page) {
+  await page.route(/\/api\/fba\/inbound\/plans/, async (route) => {
+    if (route.request().method() !== 'GET' || /\/labels$/.test(new URL(route.request().url()).pathname)) return route.fallback()
+    const response = await route.fetch()
+    return route.fulfill({ response, body: (await response.text()).replace(/"voidableUntil":"[^"]+"/g, '"voidableUntil":"2026-01-01T00:00:00.000Z"') })
+  })
+}
+
 async function openPlan(page: Page, plan: string) {
+  await voidEnded(page)
   const response = await page.goto(`${HOME}?plan=${plan}`)
   expect(response?.status()).toBe(200)
   const win = page.getByRole('dialog').first()
