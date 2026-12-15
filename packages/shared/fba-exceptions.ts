@@ -28,7 +28,9 @@
  *   OPEN   — opens a page, nothing is decided on the card;
  *   QUOTE  — FB-17: ask Amazon for the send's options (the card becomes a plan; nothing is booked);
  *   BOOK   — FB-17: a person books the send's partnered carrier now (one money step, the € named first);
- *   LATER  — not built yet: `comesWith` names the PR (pallets FB-18), nothing happens before it.
+ *   LATER  — not built yet: `comesWith` names the PR (pallets FB-18), nothing happens before it. FB-18: "Book the
+ *            pallet" (BOOK_PALLET) is a BOOK fix once the market's pallet path is confirmed AND the server's pallet switch
+ *            is on (`market.palletQuotes`); a person books it, never Auto.
  */
 import { FBA_AUTO_LIMIT_RANGE, euros, limitWords, type FbaAutoLimitKey, type FbaLimitCheck, type FbaLimitOverride } from './fba-limits.js'
 
@@ -154,6 +156,9 @@ export interface FbaExceptionFacts {
   market?: {
     termsAccepted: boolean
     palletConfirmed: boolean
+    /** FB-18: the server switch NEXUS_ENABLE_FBA_PALLET_QUOTES=1. With it AND `palletConfirmed`, "Book the pallet" is a
+     *  real BOOK fix (a person, never Auto); otherwise it stays LATER. Absent = off. */
+    palletQuotes?: boolean
     /** API | BARCODE_2D | MANUAL. */
     boxContentMode: string
     capacity: { month: string; stale: boolean; staleDays: number } | null
@@ -241,6 +246,12 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
     notChecked('PALLETS_PER_SEND', 'pallets')
   }
   const open1 = (code: string) => { const c = check(code); return c && c.pass !== true ? c : undefined }
+  // FB-18: "Book the pallet" is a real BOOK fix (a person, the role) only with the market's pallet path confirmed AND the
+  // server's pallet switch on; otherwise it stays LATER with its words.
+  const palletPath = facts.market?.palletConfirmed === true && facts.market.palletQuotes === true
+  const bookPallet = (words: string, effect: string) => (palletPath
+    ? book('BOOK_PALLET', words, `${effect} · a person books it, never Auto`, 'ROLE')
+    : later('BOOK_PALLET', words, effect, 'ROLE', FBA_EXCEPTION_PALLETS_LATER))
 
   const data = open1('DATA_FRESH')
   if (data) {
@@ -428,7 +439,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
       code: 'BOXES_PER_SEND', pass: false, limit: boxes.limit, value: boxes.value,
       words: `${plural(boxes.value!, 'box', 'boxes')}; your limit is ${plural(boxes.limit!, 'box', 'boxes')}.`,
       fixes: [
-        later('BOOK_PALLET', 'Book 1 pallet', 'one pallet may carry it all for less', 'ROLE', FBA_EXCEPTION_PALLETS_LATER),
+        bookPallet('Book 1 pallet', 'one pallet may carry it all for less'),
         fix('ACCEPT_ONCE', 'ACCEPT', `Approve ${plural(boxes.value!, 'box', 'boxes')} once`, 'this send only; the limit stays', 'ROLE', { insideLimits: false }),
         later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE', FBA_EXCEPTION_PALLETS_LATER),
       ],
@@ -452,7 +463,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
     put('PALLET', {
       code: 'PALLET', pass: unconfirmed ? false : null, limit: pallets.limit, value: pallets.value,
       words: unconfirmed ? `${pallets.words}; the pallet path is not confirmed for this market.` : pallets.words,
-      fixes: [later('BOOK_PALLET', 'Book the pallet', 'a person confirms', 'ROLE', FBA_EXCEPTION_PALLETS_LATER), ...(unconfirmed ? [open('OPEN_SETTINGS', 'FBA_SETTINGS', 'Confirm the pallet path', 'Owner', 'OWNER')] : []), skipToday()],
+      fixes: [bookPallet('Book the pallet', 'a person confirms'), ...(unconfirmed ? [open('OPEN_SETTINGS', 'FBA_SETTINGS', 'Confirm the pallet path', 'Owner', 'OWNER')] : []), skipToday()],
     })
   }
 

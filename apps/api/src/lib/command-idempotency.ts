@@ -118,6 +118,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/automation/start': 'fba-auto-start',
   '/api/fba/inbound/plans/:id/book': 'fba-plan-book',
   '/api/fba/inbound/plans/:id/void': 'fba-plan-void',
+  // ISR v2 F (FB-18) — one "Get the pallet quote" per press (a resend replays it, never asks Amazon twice) and one "Book the
+  // pallet" per press (one booking at Amazon, even when the answer is lost).
+  '/api/fba/inbound/plans/:id/pallets': 'fba-plan-pallets-quote',
+  '/api/fba/inbound/plans/:id/pallets/book': 'fba-plan-pallets-book',
   // FBA v3 FB-9 — one "weighed a real case" per press: a resend replays it, never stamps the weight twice.
   '/api/fba/case-packs/:productId/weighed': 'fba-case-weighed',
   // ISR v2 F (FB-19) — one claim draft (or refresh) per press, one "Filed" with its case id and one Resolved / Rejected per

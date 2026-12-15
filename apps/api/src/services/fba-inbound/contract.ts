@@ -116,6 +116,10 @@ export const FBA_INBOUND_QUEUE = 'fba-inbound'
 export const fbaPlanJobId = (planRowId: string): string => `fba-plan-${planRowId}`
 /** Amazon writes (every POST/PUT of the inbound client) only when this is '1'; off → the plan is HELD. Reads unaffected. */
 export const FBA_WRITES_ENV = 'NEXUS_ENABLE_FBA_INBOUND_SEND'
+/** FB-18: pallet (LTL) quotes and a person's pallet booking only when this is '1' (default off) AND the market's pallet
+ *  path is confirmed (FbaMarketSetting.palletPcpConfirmed). Off → every pallet door answers its held words. */
+export const FBA_PALLET_QUOTES_ENV = 'NEXUS_ENABLE_FBA_PALLET_QUOTES'
+export const fbaPalletQuotesEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env[FBA_PALLET_QUOTES_ENV] === '1'
 /** The fake Amazon behind the client's transport seam; honoured only off production on a loopback `*test*` database. */
 export const FBA_FAKE_ENV = 'NEXUS_FBA_INBOUND_FAKE'
 /** '0' switches the resume cron off. */

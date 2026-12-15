@@ -13,8 +13,9 @@
  *   BOX_CONTENT  nothing to print by default: box content goes by API (free); 2D barcode is the fallback (on the box
  *                labels); counted by hand at Amazon is never the default (an exception a person accepted, FB-13/FB-15).
  *   HEAVY        a "Heavy package" label on top and on one side of every box over 15 kg.
- *   PALLET, BOL  pallet labels and the bill of lading of a pallet (LTL) shipment — not built yet: pallet shipments come
- *                with FB-18 (palletPcpConfirmed + NEXUS_ENABLE_FBA_PALLET_QUOTES). A pallet plan answers COMING_LATER.
+ *   PALLET, BOL  pallet labels (4 a pallet) and the bill of lading of a pallet (LTL) shipment, from Amazon — FB-18: only
+ *                with the pallet path on (`palletPath`: palletPcpConfirmed + NEXUS_ENABLE_FBA_PALLET_QUOTES); off, a pallet
+ *                plan answers COMING_LATER as before.
  */
 import { FBA_BOX_RULES } from './fba-cartons.js'
 
@@ -107,6 +108,8 @@ export interface FbaLabelShipmentFacts {
   boxIds: string[]
   /** Amazon's shipping mode once the transport is chosen (GROUND_SMALL_PARCEL, FREIGHT_LTL, …); null = not chosen. */
   shippingMode: string | null
+  /** FB-18: the pallets of this (pallet) shipment as the person entered them; null / absent = not known. */
+  pallets?: number | null
 }
 export interface FbaHeavyBox {
   /** The box as printed: Amazon's box id when it has one, else "Box 5". */
@@ -125,6 +128,9 @@ export interface FbaLabelFacts {
   contentMode: FbaLabelContentMode
   /** setPackingInformation went with box content (FB-15 boxes SENT). */
   contentSent: boolean
+  /** FB-18: the pallet path is on for this plan (the market's pallet path confirmed AND NEXUS_ENABLE_FBA_PALLET_QUOTES=1).
+   *  Off / absent → pallet rows say COMING_LATER. */
+  palletPath?: boolean
 }
 
 export interface FbaLabelRow {
@@ -202,8 +208,32 @@ function heavyRow(facts: FbaLabelFacts): FbaLabelRow {
   return { kind: 'HEAVY', count, waiting: 0, forWords, paper: FBA_LABEL_PAPER.HEAVY, state: 'READY', words: `Over ${FBA_HEAVY_OVER_KG} kg: a Heavy label on the top and on one side of each.` }
 }
 
+/** Amazon's pallet labels: 4 a pallet, one on each side (F55). */
+export const FBA_PALLET_LABELS_PER_PALLET = 4
+
 function palletRows(facts: FbaLabelFacts): FbaLabelRow[] {
   const pallets = facts.shipments.some((s) => isFbaPalletMode(s.shippingMode))
+  if (pallets && facts.palletPath && facts.atAmazon) {
+    // FB-18: Amazon's pallet labels (v0 getLabels PALLET) and bill of lading (v0 getBillOfLading), per pallet shipment.
+    const shipments = facts.shipments.filter((s) => isFbaPalletMode(s.shippingMode))
+    const known = shipments.filter((s) => typeof s.pallets === 'number' && s.pallets > 0)
+    const count = known.reduce((n, s) => n + s.pallets! * FBA_PALLET_LABELS_PER_PALLET, 0)
+    const palletsN = known.reduce((n, s) => n + s.pallets!, 0)
+    const unknown = shipments.filter((s) => !known.includes(s)).map((s) => s.shipmentId)
+    const palletRow: FbaLabelRow = count > 0
+      ? {
+        kind: 'PALLET', count, waiting: 0, forWords: `${FBA_PALLET_LABELS_PER_PALLET} a pallet, one each side · ${plural(palletsN, 'pallet')}`, paper: FBA_LABEL_PAPER.PALLET, state: 'READY',
+        words: `${plural(count, 'pallet label')} from Amazon${unknown.length ? `; ${unknown.join(', ')}: the pallets are not known, enter them in the plan window` : ''}.`,
+      }
+      : { kind: 'PALLET', count: 0, waiting: 0, forWords: 'Pallet shipment', paper: FBA_LABEL_PAPER.PALLET, state: 'WAITING', words: 'The pallets of this send are not known: enter them in the plan window.' }
+    return [
+      palletRow,
+      {
+        kind: 'BOL', count: shipments.length, waiting: 0, forWords: 'One per pallet shipment · from Amazon', paper: FBA_LABEL_PAPER.BOL, state: 'READY',
+        words: `${plural(shipments.length, 'bill of lading', 'bills of lading')} from Amazon, for the carrier.`,
+      },
+    ]
+  }
   const state: FbaLabelState = pallets ? 'COMING_LATER' : 'NONE'
   const words = pallets ? FBA_PALLET_COMING_LATER_WORDS : 'No pallets in this plan.'
   const forWords = pallets ? 'Pallet shipment' : 'No pallets in this plan'

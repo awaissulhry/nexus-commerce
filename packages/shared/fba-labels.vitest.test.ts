@@ -86,6 +86,18 @@ describe('the rows', () => {
     expect(isFbaPalletMode('FREIGHT_FTL_NONPALLET')).toBe(false)
   })
 
+  it('FB-18: with the pallet path on, the pallet labels (4 a pallet) and the bill of lading print from Amazon', () => {
+    const ltl = facts({ palletPath: true, shipments: [{ shipmentId: 'FBA15P', boxIds: ['FBA15PU000001'], shippingMode: 'FREIGHT_LTL', pallets: 2 }] })
+    expect(row(ltl, 'PALLET')).toMatchObject({ state: 'READY', count: 8, forWords: '4 a pallet, one each side · 2 pallets' })
+    expect(row(ltl, 'BOL')).toMatchObject({ state: 'READY', count: 1, paper: 'A4' })
+    // Pallets not entered: the labels wait, the bill of lading still prints.
+    const unknown = facts({ palletPath: true, shipments: [{ shipmentId: 'FBA15P', boxIds: [], shippingMode: 'FREIGHT_LTL', pallets: null }] })
+    expect(row(unknown, 'PALLET')).toMatchObject({ state: 'WAITING', count: 0 })
+    expect(row(unknown, 'BOL')).toMatchObject({ state: 'READY', count: 1 })
+    // The gate off: Coming later, as before.
+    expect(row(facts({ palletPath: false, shipments: [{ shipmentId: 'FBA15P', boxIds: [], shippingMode: 'FREIGHT_LTL', pallets: 2 }] }), 'PALLET').state).toBe('COMING_LATER')
+  })
+
   it('totals count the READY rows only', () => {
     expect(fbaLabelTotals(fbaLabelRows(facts()))).toEqual({ labels: 57 + 3 + 2, waiting: 0, canPrint: true })
     expect(fbaLabelTotals(fbaLabelRows(facts({ items: [], shipments: [], heavyBoxes: [] })))).toEqual({ labels: 0, waiting: 0, canPrint: false })

@@ -122,14 +122,16 @@ describe('every call against Amazon\'s example request', () => {
       await callers[op](ok(op))
       expect(sent[0].body, op).toEqual(ok(op).request.body)
     }
+    // FB-18: the pallets and the freight information are copied too (Amazon's example is a pallet ask) …
     sent = []
     await callers.generateTransportationOptions(ok('generateTransportationOptions'))
-    const config = ok('generateTransportationOptions').request.body.shipmentTransportationConfigurations[0]
-    expect(sent[0].body).toEqual({
-      placementOptionId: ok('generateTransportationOptions').request.body.placementOptionId,
-      // Small parcel: no pallets or freight information.
-      shipmentTransportationConfigurations: [{ shipmentId: config.shipmentId, readyToShipWindow: config.readyToShipWindow, contactInformation: config.contactInformation }],
-    })
+    expect(sent[0].body).toEqual(ok('generateTransportationOptions').request.body)
+    // … and a small-parcel ask sends neither.
+    sent = []
+    const example = ok('generateTransportationOptions')
+    const { pallets: _pallets, freightInformation: _freight, ...parcel } = example.request.body.shipmentTransportationConfigurations[0]
+    await callers.generateTransportationOptions({ ...example, request: { ...example.request, body: { ...example.request.body, shipmentTransportationConfigurations: [parcel] } } })
+    expect(sent[0].body).toEqual({ placementOptionId: example.request.body.placementOptionId, shipmentTransportationConfigurations: [parcel] })
     sent = []
     await callers.updateShipmentTrackingDetails(ok('updateShipmentTrackingDetails'))
     expect(sent[0].body).toEqual({ trackingDetails: { spdTrackingDetail: ok('updateShipmentTrackingDetails').request.body.trackingDetails.spdTrackingDetail } })

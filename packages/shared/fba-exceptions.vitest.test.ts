@@ -111,6 +111,18 @@ describe('fbaExceptionsFor', () => {
     expect(one(confirmed, 'PALLET')).toMatchObject({ pass: null, state: 'NEEDS_PERSON' })
   })
 
+  it('FB-18: "Book the pallet" is a BOOK fix (the role) only with the pallet path confirmed AND the server switch on', () => {
+    const within = checkFbaLimits({ ...cleanSend, pallets: 1 }, limits, 0, { dataAgeHours: 1, amazonFeeCents: 0, capacity: { fits: true } }).checks
+    const boxes = checkFbaLimits({ ...cleanSend, boxes: 23 }, limits, 0, { dataAgeHours: 1, amazonFeeCents: 0, capacity: { fits: true } }).checks
+    const kind = (palletConfirmed: boolean, palletQuotes: boolean | undefined, checks = within, code: 'PALLET' | 'BOXES_PER_SEND' = 'PALLET') =>
+      one(fbaExceptionsFor(clean({ checks, market: { ...clean().market!, palletConfirmed, palletQuotes } })), code).fixes.find((f) => f.id === 'BOOK_PALLET')
+    expect(kind(true, true)).toMatchObject({ kind: 'BOOK', who: 'ROLE', comesWith: null })
+    expect(kind(true, true, boxes, 'BOXES_PER_SEND')).toMatchObject({ kind: 'BOOK', who: 'ROLE' })
+    expect(kind(true, false)).toMatchObject({ kind: 'LATER', comesWith: 'FB-18' })
+    expect(kind(true, undefined)).toMatchObject({ kind: 'LATER', comesWith: 'FB-18' })
+    expect(kind(false, true)).toMatchObject({ kind: 'LATER', comesWith: 'FB-18' })
+  })
+
   it('the Amazon fee is fixed: NEVER, and prep by us is offered for the SKUs Amazon preps', () => {
     const checks = checkFbaLimits(cleanSend, limits, 0, { dataAgeHours: 1, amazonFeeCents: 1_368, capacity: { fits: true } }).checks
     const list = fbaExceptionsFor(clean({ checks, prep: { amazon: ['XAVIA-HLM-WHT-M', 'XAVIA-HLM-WHT-L'], unset: [] } }))

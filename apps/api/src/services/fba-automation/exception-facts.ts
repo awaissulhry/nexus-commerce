@@ -10,6 +10,7 @@ import { buildCartons, type CartonSkuInput } from '@nexus/shared/fba-cartons'
 import type { FbaExceptionFacts } from '@nexus/shared/fba-exceptions'
 import prisma from '../../db.js'
 import { cartonInputsFor } from '../fba-inbound/case-packs.service.js'
+import { fbaPalletQuotesEnabled } from '../fba-inbound/contract.js'
 import { activeLines, type FbaProposalLine } from './common.js'
 import type { FbaMarketReadiness } from './market-settings.service.js'
 
@@ -58,7 +59,7 @@ export async function readSkuFacts(productIds: readonly string[]): Promise<Map<s
 /** The market facts of FB-10's readiness. */
 export function marketFactsOf(r: FbaMarketReadiness): NonNullable<FbaExceptionFacts['market']> {
   return {
-    termsAccepted: r.termsAccepted, palletConfirmed: r.palletConfirmed, boxContentMode: r.boxContentMode,
+    termsAccepted: r.termsAccepted, palletConfirmed: r.palletConfirmed, palletQuotes: fbaPalletQuotesEnabled(), boxContentMode: r.boxContentMode,
     capacity: r.capacity ? { month: r.capacity.month, stale: r.capacity.stale, staleDays: r.capacity.staleDays } : null,
   }
 }

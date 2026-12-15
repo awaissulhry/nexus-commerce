@@ -36,6 +36,7 @@ import { bookPlan, startSend } from './auto-chain.service.js'
 import { FbaSendError } from '../fba-inbound/contract.js'
 import { retryPlan } from '../fba-inbound/send.service.js'
 import { readBooking } from '../fba-inbound/booking.service.js'
+import { bookPallet } from '../fba-inbound/pallets.service.js'
 import {
   FBA_PROPOSAL_STATUSES, FbaAutoError, linesOf, publishProposalChanged, romeTime, type FbaAutoActor, type FbaProposalStatus,
 } from './common.js'
@@ -306,7 +307,8 @@ export async function decideException(proposalId: string, body: Record<string, u
 /**
  * FB-17 — the fixes that ask Amazon or book (QUOTE, BOOK). QUOTE on a PENDING card starts its send (its own plan; the
  * runner asks Amazon, nothing is booked); "Ask Amazon again" on a card with a plan gets new options. BOOK books the
- * send's partnered parcel by this person (auto-chain.service `bookPlan`): the plan must be waiting for a choice and the
+ * send's partnered parcel by this person (auto-chain.service `bookPlan`; FB-18 BOOK_PALLET: pallets.service `bookPallet`):
+ * the plan must be waiting for a choice and the
  * body must name the € the dialog showed (`expectCents`; a changed price is 409).
  */
 async function decideWithAmazon(
@@ -330,8 +332,15 @@ async function decideWithAmazon(
       throw new FbaAutoError('WRONG_STATE', `The proposal is ${pre.status}: there is no send to ask Amazon about.`)
     }
   } else {
-    if (pre.status !== 'APPROVED' || !pre.planId) throw new FbaAutoError('WRONG_STATE', 'Amazon has not quoted this send yet: pick "Get the carrier quote" first.')
-    const booked = await bookPlan(pre.planId, { expectCents: body.expectCents }, who)
+    if (pre.status !== 'APPROVED' || !pre.planId) {
+      throw new FbaAutoError('WRONG_STATE', fix.id === 'BOOK_PALLET'
+        ? 'Amazon has not quoted this send yet: pick "Get the carrier quote" first, then enter the pallets in the plan window.'
+        : 'Amazon has not quoted this send yet: pick "Get the carrier quote" first.')
+    }
+    // FB-18: "Book the pallet" books the pallet pick (pallets.service: the pallet gate again, a person, the € named).
+    const booked = fix.id === 'BOOK_PALLET'
+      ? await bookPallet(pre.planId, { expectCents: body.expectCents }, who)
+      : await bookPlan(pre.planId, { expectCents: body.expectCents }, who)
     after = { planId: pre.planId, words: booked.words, estimateCents: booked.booking.estimateCents }
   }
   const decision: FbaExceptionDecision = { code, fixId: fix.id, kind: fix.kind, words: fix.words, by: who.actor, at: new Date().toISOString(), reason: reason ?? `${title}: ${fix.words}` }

@@ -10,12 +10,15 @@
  *             at €0, the cheapest overall (its fee then stops Auto). Money is euro cents; another currency is not booked.
  *   void      Amazon's void deadline is the quote's `voidableUntil`, read from the quote, NEVER assumed: a pick whose quote
  *             names none has `voidableUntil: null` (a person books it). `fbaVoidState` = open / ended for the dialog.
+ *   pallets   FB-18: `fbaBookingPick(…, 'PALLET')` picks only partnered freight (a person's pallet booking, never Auto's);
+ *             `parseFbaPalletInput` checks a person's pallets (size, kg, freight class, ready day) before Amazon is asked.
  *   stages    the exceptions a card carries before Amazon was asked (`FBA_QUOTE_STAGE_CODES`, all NEEDS_PERSON): only
  *             with nothing else open may Auto start the send (`autoMayStart`).
  *
  * Pure: nothing here reads, books or sends.
  */
-import type { FbaChoiceRequest, FbaFee, FbaPackingSnapshot, FbaPlanOptions } from './fba-send.js'
+import type { FbaChoiceRequest, FbaFee, FbaPackingSnapshot, FbaPalletInput, FbaPlanOptions } from './fba-send.js'
+import { FBA_PALLET } from './fba-cartons.js'
 import type { FbaException, FbaExceptionCode } from './fba-exceptions.js'
 import { euros } from './fba-limits.js'
 
@@ -70,8 +73,11 @@ const empty = (words: string): FbaBookingPick => ({
 })
 const earliest = (values: ReadonlyArray<string | null | undefined>) => values.filter((v): v is string => !!v).sort()[0] ?? null
 
-/** The option Auto would book (see the header). `now` ISO. */
-export function fbaBookingPick(options: FbaPlanOptions | null | undefined, packing: FbaPackingSnapshot | null | undefined, now: string): FbaBookingPick {
+/**
+ * The option Auto would book (see the header). `now` ISO. `only: 'PALLET'` (FB-18, a person's pallet booking): only
+ * partnered freight (LTL / FTL) quotes count, so the pick is a pallet send or nothing.
+ */
+export function fbaBookingPick(options: FbaPlanOptions | null | undefined, packing: FbaPackingSnapshot | null | undefined, now: string, only: 'ANY' | 'PALLET' = 'ANY'): FbaBookingPick {
   if (!options?.placements?.length) return empty('Amazon has given no placement options yet')
   const at = Date.parse(now)
   const alive = (iso: string | null | undefined) => !iso || Date.parse(iso) > at
@@ -82,7 +88,7 @@ export function fbaBookingPick(options: FbaPlanOptions | null | undefined, packi
   for (const placement of options.placements) {
     if (placement.status === 'EXPIRED' || !alive(placement.expiresAt) || placement.shipments.length === 0) continue
     const picks = placement.shipments.map((s) => {
-      const partnered = s.transport.filter((t) => t.shippingSolution === FBA_PARTNERED && t.quote?.cost && alive(t.quote.expiresAt))
+      const partnered = s.transport.filter((t) => t.shippingSolution === FBA_PARTNERED && t.quote?.cost && alive(t.quote.expiresAt) && (only === 'ANY' || isFbaFreightMode(t.shippingMode)))
       if (partnered.length) partneredAnywhere = true
       // Per shipment the cheapest partnered parcel, else the cheapest partnered freight.
       const sorted = [...partnered].sort((a, b) => Number(isFbaFreightMode(a.shippingMode)) - Number(isFbaFreightMode(b.shippingMode)) || a.quote!.cost.amount - b.quote!.cost.amount)
@@ -110,6 +116,7 @@ export function fbaBookingPick(options: FbaPlanOptions | null | undefined, packi
     })
   }
   if (!candidates.length) {
+    if (only === 'PALLET') return empty(partneredAnywhere ? 'No placement option has an Amazon-partnered pallet quote in euro for every shipment' : FBA_NO_PALLET_OPTION_WORDS)
     return empty(partneredAnywhere
       ? 'No placement option has an Amazon-partnered carrier in euro for every shipment'
       : 'Amazon offered no partnered carrier for this send')
@@ -123,6 +130,62 @@ export function fbaBookingPick(options: FbaPlanOptions | null | undefined, packi
     words: `${best.carrier ?? 'Partnered carrier'} ${best.mode === 'PALLET' ? `freight · ${best.pallets} pallet${best.pallets === 1 ? '' : 's'}` : 'parcel'} · ${euros(best.carrierCents ?? 0)}${(best.feeCents ?? 0) > 0 ? ` + Amazon fee ${euros(best.feeCents!)}` : ''} · ${best.shipments} shipment${best.shipments === 1 ? '' : 's'}`,
   }
 }
+
+/* ── pallets (FB-18) ──────────────────────────────────────────────────────────────────────────── */
+
+/** What a pallet door answers while a gate is off (the words the held paths said before FB-18). */
+export const FBA_PALLET_BOOK_HELD_WORDS = 'A pallet is booked in the plan window (pallet booking comes with FB-18). Nothing was booked.'
+/** F54: Amazon answered the pallet ask without a partnered pallet option. */
+export const FBA_NO_PALLET_OPTION_WORDS = 'Amazon gave no pallet option for this plan.'
+/** Amazon's freight classes (FreightInformation.freightClass). */
+export const FBA_FREIGHT_CLASSES = [
+  'NONE', 'FC_50', 'FC_55', 'FC_60', 'FC_65', 'FC_70', 'FC_77_5', 'FC_85', 'FC_92_5', 'FC_100', 'FC_110', 'FC_125', 'FC_150',
+  'FC_175', 'FC_200', 'FC_250', 'FC_300', 'FC_400', 'FC_500',
+] as const
+/** Most pallets in one ask (Amazon's LTL ends at 26 EPAL; the limits' range ends there too). */
+export const FBA_PALLETS_MAX = 26
+
+const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null)
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/**
+ * A person's pallet inputs (POST …/plans/:id/pallets), checked: 1..26 pallets, each ≤ 180 cm high and ≤ 500 kg incl. the
+ * pallet (EPAL, fba-cartons FBA_PALLET), a known freight class, the ready day not before `today` (YYYY-MM-DD, Rome).
+ * Returns the input or the words of the first problem.
+ */
+export function parseFbaPalletInput(body: unknown, today: string, who: string, at: string): { ok: true; input: FbaPalletInput } | { ok: false; words: string } {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  if (!Array.isArray(b.pallets) || b.pallets.length === 0) return { ok: false, words: 'Send { pallets: [{ lengthCm, widthCm, heightCm, weightKg, quantity, stackable }], readyToShipOn }' }
+  const pallets: FbaPalletInput['pallets'] = []
+  for (const [i, raw] of b.pallets.entries()) {
+    const p = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+    const row = { lengthCm: num(p.lengthCm), widthCm: num(p.widthCm), heightCm: num(p.heightCm), weightKg: num(p.weightKg), quantity: int(p.quantity) }
+    const n = i + 1
+    if (row.lengthCm === null || row.widthCm === null || row.heightCm === null || row.weightKg === null || row.quantity === null) return { ok: false, words: `Pallet row ${n}: lengthCm, widthCm, heightCm, weightKg and quantity are numbers` }
+    if (row.lengthCm <= 0 || row.widthCm <= 0 || row.heightCm <= 0 || row.weightKg <= 0 || row.quantity < 1) return { ok: false, words: `Pallet row ${n}: every size, the weight and the quantity are above 0` }
+    if (row.lengthCm > 300 || row.widthCm > 300) return { ok: false, words: `Pallet row ${n}: a pallet is at most 300 cm long or wide` }
+    if (row.heightCm > FBA_PALLET.maxHeightCm) return { ok: false, words: `Pallet row ${n}: ${row.heightCm} cm is over ${FBA_PALLET.maxHeightCm} cm high (incl. the pallet)` }
+    if (row.weightKg > FBA_PALLET.maxKg) return { ok: false, words: `Pallet row ${n}: ${row.weightKg} kg is over ${FBA_PALLET.maxKg} kg a pallet (incl. the pallet)` }
+    if (p.stackable !== undefined && typeof p.stackable !== 'boolean') return { ok: false, words: `Pallet row ${n}: stackable is true or false` }
+    pallets.push({ lengthCm: row.lengthCm, widthCm: row.widthCm, heightCm: row.heightCm, weightKg: row.weightKg, quantity: row.quantity, stackable: p.stackable === true })
+  }
+  const count = pallets.reduce((s, p) => s + p.quantity, 0)
+  if (count > FBA_PALLETS_MAX) return { ok: false, words: `${count} pallets: at most ${FBA_PALLETS_MAX} in one send` }
+  const freightClass = b.freightClass === undefined || b.freightClass === null ? null : b.freightClass
+  if (freightClass !== null && (typeof freightClass !== 'string' || !(FBA_FREIGHT_CLASSES as readonly string[]).includes(freightClass))) {
+    return { ok: false, words: `freightClass is one of ${FBA_FREIGHT_CLASSES.join(', ')}` }
+  }
+  const declared = b.declaredValueCents === undefined || b.declaredValueCents === null ? null : int(b.declaredValueCents)
+  if (declared === null && b.declaredValueCents !== undefined && b.declaredValueCents !== null) return { ok: false, words: 'declaredValueCents is whole euro cents' }
+  if (declared !== null && declared < 0) return { ok: false, words: 'declaredValueCents is 0 or more' }
+  const ready = b.readyToShipOn
+  if (typeof ready !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ready) || Number.isNaN(Date.parse(`${ready}T00:00:00Z`))) return { ok: false, words: 'readyToShipOn is a day, YYYY-MM-DD' }
+  if (ready < today) return { ok: false, words: `readyToShipOn ${ready} is before today (${today})` }
+  return { ok: true, input: { pallets, freightClass: freightClass as string | null, declaredValueCents: declared, readyToShipOn: ready, savedAt: at, savedBy: who } }
+}
+
+/** Pallets in the input. */
+export const fbaPalletCount = (input: Pick<FbaPalletInput, 'pallets'> | null | undefined): number => (input?.pallets ?? []).reduce((s, p) => s + p.quantity, 0)
 
 /* ── the void window ──────────────────────────────────────────────────────────────────────────── */
 

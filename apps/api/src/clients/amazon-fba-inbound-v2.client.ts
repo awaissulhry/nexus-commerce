@@ -458,6 +458,15 @@ export interface ShipmentTransportationConfiguration {
   /** Amazon's WindowInput: the day the boxes are ready, e.g. '2026-10-08T00:00Z'. */
   readyToShipWindow: { start: string }
   contactInformation?: ContactInformation
+  /** FB-18: the pallets of a pallet (LTL) quote — Amazon's PalletInput. */
+  pallets?: Array<{
+    quantity: number
+    dimensions: { length: number; width: number; height: number; unitOfMeasurement: 'CM' }
+    weight: { value: number; unit: 'KG' }
+    stackability?: 'STACKABLE' | 'NON_STACKABLE'
+  }>
+  /** FB-18: Amazon's FreightInformation (freight class, declared value). */
+  freightInformation?: { freightClass?: string; declaredValue?: { amount: number; code: string } }
 }
 /** POST /inboundPlans/{id}/transportationOptions { placementOptionId, shipmentTransportationConfigurations } → operation. */
 export async function generateTransportationOptions(accountId: string, inboundPlanId: string, input: {
@@ -467,6 +476,8 @@ export async function generateTransportationOptions(accountId: string, inboundPl
     placementOptionId: input.placementOptionId,
     shipmentTransportationConfigurations: input.shipmentTransportationConfigurations.map(c => compact({
       shipmentId: c.shipmentId, readyToShipWindow: c.readyToShipWindow, contactInformation: c.contactInformation ? compact(c.contactInformation) : undefined,
+      pallets: c.pallets?.length ? c.pallets.map(p => compact({ ...p })) : undefined,
+      freightInformation: c.freightInformation && Object.values(c.freightInformation).some(v => v !== undefined) ? compact({ ...c.freightInformation }) : undefined,
     })),
   }
   return operationOf(await call<any>(accountId, 'POST', `${plan(inboundPlanId)}/transportationOptions`, 'generateTransportationOptions', 202, body), 'generateTransportationOptions')

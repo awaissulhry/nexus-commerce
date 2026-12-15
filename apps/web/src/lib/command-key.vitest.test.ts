@@ -308,6 +308,9 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/book',
       '/api/fba/inbound/plans/:id/cancel',
       '/api/fba/inbound/plans/:id/choice',
+      // ISR v2 F (FB-18) — "Get the pallet quote" and "Book the pallet" in the plan window (pallet gate on).
+      '/api/fba/inbound/plans/:id/pallets',
+      '/api/fba/inbound/plans/:id/pallets/book',
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
       '/api/fba/inbound/plans/:id/void',

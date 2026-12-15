@@ -45,6 +45,14 @@
  *   POST   /fba/inbound/automation/start         (Idempotency-Key) → Start again: the Owner only (403)
  *   GET    /fba/inbound/plans/:id/book                               → FB-17 "Book now": Auto's pick and its € (no Amazon call)
  *   POST   /fba/inbound/plans/:id/book           (Idempotency-Key) → { expectCents } a person books it; another € → 409
+ *   GET    /fba/inbound/plans/:id/pallets                            → FB-18 the pallets entered + Amazon's partnered pallet
+ *                                                                      option (€, carrier, void window); gates off → held + words
+ *   POST   /fba/inbound/plans/:id/pallets        (Idempotency-Key) → { pallets: [{ lengthCm, widthCm, heightCm, weightKg,
+ *                                                                      quantity, stackable }], freightClass?, declaredValueCents?,
+ *                                                                      readyToShipOn } a person asks Amazon for a pallet quote
+ *                                                                      (the runner asks; nothing booked); gates off → 409 COMES_LATER
+ *   POST   /fba/inbound/plans/:id/pallets/book   (Idempotency-Key) → { expectCents } a person books the pallet (never Auto);
+ *                                                                      another € → 409; gates off → 409 COMES_LATER
  *   GET    /fba/inbound/plans/:id/void                               → FB-17 the booking: €, carrier, Amazon's voidableUntil
  *   POST   /fba/inbound/plans/:id/void           (Idempotency-Key) → Void now while now < voidableUntil (else 409
  *                                                                      VOID_WINDOW_CLOSED with the words); Amazon's cancel
@@ -70,6 +78,7 @@ import { decideException, listExceptions, readException } from '../services/fba-
 import { bookPlan, readBookPick } from '../services/fba-automation/auto-chain.service.js'
 import { emergencyStop, readStop, startAgain } from '../services/fba-automation/emergency-stop.service.js'
 import { readBooking, voidPlan } from '../services/fba-inbound/booking.service.js'
+import { askPalletQuotes, bookPallet, readPallets } from '../services/fba-inbound/pallets.service.js'
 import { FbaSendError } from '../services/fba-inbound/contract.js'
 
 function actorOf(request: FastifyRequest): FbaAutoActor {
@@ -171,6 +180,10 @@ export default async function fbaAutomationRoutes(app: FastifyInstance) {
   app.post('/fba/inbound/automation/start', async (request, reply) => answer(reply, () => startAgain(actorOf(request))))
   app.get('/fba/inbound/plans/:id/book', async (request, reply) => answer(reply, () => readBookPick(idOf(request))))
   app.post('/fba/inbound/plans/:id/book', async (request, reply) => answer(reply, () => bookPlan(idOf(request), body(request), actorOf(request))))
+  // FB-18 — pallets (partnered LTL) behind the pallet gate: a person asks for the quote and books it; never Auto.
+  app.get('/fba/inbound/plans/:id/pallets', async (request, reply) => answer(reply, () => readPallets(idOf(request))))
+  app.post('/fba/inbound/plans/:id/pallets', async (request, reply) => answer(reply, () => askPalletQuotes(idOf(request), body(request), actorOf(request))))
+  app.post('/fba/inbound/plans/:id/pallets/book', async (request, reply) => answer(reply, () => bookPallet(idOf(request), body(request), actorOf(request))))
   app.get('/fba/inbound/plans/:id/void', async (request, reply) => answer(reply, () => readBooking(idOf(request))))
   app.post('/fba/inbound/plans/:id/void', async (request, reply) => answer(reply, () => voidPlan(idOf(request), actorOf(request))))
 

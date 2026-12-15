@@ -451,6 +451,25 @@ export interface FbaPackingSnapshot {
   groups: Array<{ packingGroupId: string; items: Array<{ msku: string; quantity: number }>; boxes: FbaBoxPlan[] }>
   /** When setPackingInformation was accepted; null = not yet. */
   sentAt: string | null
+  /** FB-18: the pallets a person entered to ask Amazon for pallet (LTL) quotes; absent = none asked. */
+  pallet?: FbaPalletInput | null
+}
+
+/**
+ * FB-18 — the pallet inputs of a send (F52 / F54): what Amazon's generateTransportationOptions needs for a partnered LTL
+ * quote (`pallets`, `freightInformation`, the ready day). Stored on `plan.packing.pallet` (no new column).
+ */
+export interface FbaPalletInput {
+  /** One row per kind of pallet: its size (cm, incl. the pallet), its weight (kg, one pallet incl. the pallet), how many. */
+  pallets: Array<{ lengthCm: number; widthCm: number; heightCm: number; weightKg: number; quantity: number; stackable: boolean }>
+  /** Amazon's freight class (FC_50 … FC_500, NONE); null = not given. */
+  freightClass: string | null
+  /** The goods' declared value, euro cents; null = not given. */
+  declaredValueCents: number | null
+  /** The day the pallets are ready (YYYY-MM-DD). */
+  readyToShipOn: string
+  savedAt: string
+  savedBy: string
 }
 
 export interface FbaTransportOption {
