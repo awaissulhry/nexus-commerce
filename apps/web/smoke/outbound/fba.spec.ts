@@ -397,13 +397,15 @@ test.describe('FBA home, Today @outbound', () => {
     // The tab's count is the cards drawn (seed: one PENDING card per exception kind).
     const count = Number((await views(page).getByRole('link', { name: /^Today/ }).innerText()).replace(/\D+/g, ''))
     await expect(exceptionCards(page)).toHaveCount(count)
-    await expect(page.getByText(/Tonight 02:00 · nightly|No run: /)).toBeVisible()
+    // The day word follows the clock and the business run time (seed 02:00; the gate DB has 06:30): never a fixed time.
+    await expect(page.getByText(/^(Tonight|Today|Tomorrow|\d{1,2} \w{3}) \d{2}:\d{2} · nightly$|No run: /)).toBeVisible()
     expect(seen).toEqual([])
   })
 
   test('a card: its name opens its exception address; a fix that books asks once naming the € (or waits for the quote) and Cancel sends nothing', async ({ page }) => {
     const seen = writes(page)
     await openToday(page)
+    test.skip(await exceptionCards(page).count() === 0, 'no PENDING exception card in this database (seed-fba.mts seeds 14)')
     const first = exceptionCards(page).first()
     const id = await first.getAttribute('data-fba-exception')
     await expect(first.getByRole('link').first()).toHaveAttribute('href', new RegExp(`exception=${id}$`))

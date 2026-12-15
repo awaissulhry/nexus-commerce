@@ -49,10 +49,10 @@ test.describe('FBA automation views @outbound', () => {
     await expect(menu.getByRole('link', { name: /^FBA automation/ })).toHaveCount(0)
   })
 
-  test('keys 1–5 switch the views', async ({ page }) => {
+  test('keys 1–6 switch the views (Today first)', async ({ page }) => {
     await view(page, 'view=proposals')
     await page.locator('body').click({ position: { x: 5, y: 400 } })
-    for (const [key, want] of [['3', 'skus'], ['4', 'rules'], ['5', 'runs'], ['2', 'proposals']] as const) {
+    for (const [key, want] of [['4', 'skus'], ['5', 'rules'], ['6', 'runs'], ['3', 'proposals'], ['1', 'today']] as const) {
       await page.keyboard.press(key)
       await expect.poll(() => param(page, 'view')).toBe(want)
     }
