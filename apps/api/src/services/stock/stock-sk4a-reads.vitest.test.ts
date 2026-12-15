@@ -4,6 +4,7 @@
  *   2  GET /stock/insights allocationGaps: own WAREHOUSE → WAREHOUSE only, filtered BEFORE the cap of 8.
  *   3  brand + variant words on GET /stock rows and GET /stock/by-product (variant-words.ts).
  *   4  GET /stock/bins?allProducts=1 (every product of a bin) and GET /stock/bins/unbinned (SKUs with units in no bin).
+ *   5  GET /stock/transfer-orders/by-number/:number and the list's `q` (number, reference, line SKU).
  *
  * Real SQL (PGlite with the production schema); the real route plugins in a Fastify app.
  */
@@ -76,6 +77,7 @@ beforeAll(async () => {
   app = Fastify()
   app.addHook('onRequest', (_request, _reply, done) => { withWorkspace(business, done) })
   await app.register((await import('../../routes/stock.routes.js')).default, { prefix: '/api' })
+  await app.register((await import('../../routes/stock-transfers.routes.js')).default, { prefix: '/api' })
   await app.ready()
 }, 180_000)
 
@@ -175,5 +177,33 @@ describe('4 — bins: every product, and the SKUs in no bin', () => {
       ],
     })
     expect((await get('/api/stock/bins/unbinned')).status).toBe(400)
+  })
+})
+
+describe('5 — transfers: by number, and q on the server', () => {
+  it('finds an older number beyond the newest page; q matches number, reference or a line SKU, case ignored', async () => {
+    const productId = await aProduct([[loc.main, 50]], 'TEST-SK4A-TR-HELMET')
+    await inside(async () => {
+      await db().stockTransfer.create({ data: { number: 'TR-000001', reference: 'Pallet 7', sourceLocationId: loc.main, destinationLocationId: loc.second, createdAt: new Date('2026-01-01T00:00:00Z'),
+        lines: { create: [{ productId, quantity: 3 }] } } as never })
+      for (let i = 2; i <= 6; i++) {
+        await db().stockTransfer.create({ data: { number: `TR-00000${i}`, sourceLocationId: loc.main, destinationLocationId: loc.second } as never })
+      }
+    })
+    // the newest page of 2 does not hold TR-000001 …
+    const newest = await get('/api/stock/transfer-orders?limit=2')
+    expect(newest.body.items.map((t: Json) => t.number)).not.toContain('TR-000001')
+    // … the number read and q find it
+    const one = await get('/api/stock/transfer-orders/by-number/tr-000001')
+    expect(one.status).toBe(200)
+    expect(one.body.transfer).toMatchObject({ number: 'TR-000001', reference: 'Pallet 7' })
+    expect(one.body.transfer.lines[0]).toMatchObject({ productId, quantity: 3 })
+    expect((await get('/api/stock/transfer-orders/by-number/TR-999999')).body).toMatchObject({ ok: false, code: 'NOT_FOUND' })
+    const numbers = async (q: string) => (await get(`/api/stock/transfer-orders?limit=2&q=${encodeURIComponent(q)}`)).body.items.map((t: Json) => t.number)
+    expect(await numbers('000001')).toEqual(['TR-000001'])
+    expect(await numbers('pallet')).toEqual(['TR-000001'])
+    expect(await numbers('tr-helmet')).toEqual(['TR-000001'])
+    expect(await numbers('nothing-like-this')).toEqual([])
+    expect((await get('/api/stock/transfer-orders?q=TR-00000&locationId=' + loc.main + '&limit=200')).body.items).toHaveLength(6)
   })
 })

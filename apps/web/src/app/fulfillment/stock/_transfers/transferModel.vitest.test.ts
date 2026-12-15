@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
+import { searchWord,
   addLine, availableAt, createBody, filterRows, historyOf, lineProblem, loweredLines, milestones, readyHeld, resultOf,
   saveHeld, statusWords, stepBody, stripOf, transferRow, type ApiTransfer, type ApiTransferLine, type NewForm, type PickProduct,
 } from './transferModel'
@@ -204,5 +204,13 @@ describe('new transfer (S06a): a move never takes reserved units', () => {
     expect(readyHeld(form, 'IT-MAIN')).toMatch(/^XAVIA-HLM-BLK-M: Only 0 available/)
     expect(saveHeld({ ...form, to: MAIN.id })).toBe('From and To must be two different warehouses.')
     expect(createBody(form)).toEqual({ sourceLocationId: MAIN.id, destinationLocationId: RIC.id, lines: [{ productId: 'p1', quantity: 1 }, { productId: 'p2', quantity: 1 }], reference: 'week 51' })
+  })
+})
+
+describe('the search on the server (SK-4a)', () => {
+  it('sends the longest typed word; nothing typed sends nothing', () => {
+    expect(searchWord('  TR-000001 ')).toBe('TR-000001')
+    expect(searchWord('gale TR-0001 l')).toBe('TR-0001')
+    expect(searchWord('   ')).toBeNull()
   })
 })

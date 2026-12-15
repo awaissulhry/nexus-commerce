@@ -3,6 +3,8 @@
  *
  *   GET   /api/stock/transfer-orders              ?status=READY,IN_TRANSIT &locationId= (either end) &sourceLocationId=
  *         &destinationLocationId= &cursor= &limit= (≤ 200) → { ok, items, nextCursor } (newest first)
+ *         &q= (number, reference or a line's SKU contains it; ISR v2 SK-4a)
+ *   GET   /api/stock/transfer-orders/by-number/:number → { ok, transfer } · 404 NOT_FOUND (SK-4a: an older number too)
  *   GET   /api/stock/transfer-orders/:id          → { ok, transfer } · 404 NOT_FOUND
  *   POST  /api/stock/transfer-orders              { sourceLocationId, destinationLocationId, lines: [{ productId,
  *         variationId?, quantity }], reference?, notes? } → 201 { ok, transfer } (DRAFT)
@@ -37,6 +39,7 @@ import {
   createTransfer,
   editTransfer,
   getTransfer,
+  getTransferByNumber,
   listTransfers,
   readyTransfer,
   receiveTransfer,
@@ -84,7 +87,7 @@ export default async function stockTransfersRoutes(app: FastifyInstance) {
     try {
       const page = await listTransfers({
         status: status as TransferStatus[], locationId: text(q.locationId), sourceLocationId: text(q.sourceLocationId),
-        destinationLocationId: text(q.destinationLocationId), cursor: text(q.cursor), limit,
+        destinationLocationId: text(q.destinationLocationId), q: text(q.q)?.slice(0, 100), cursor: text(q.cursor), limit,
       })
       return { ok: true, ...page }
     } catch (error) {
@@ -109,6 +112,15 @@ export default async function stockTransfersRoutes(app: FastifyInstance) {
       return reply.code(201).send({ ok: true, ...done })
     } catch (error) {
       return answerError(request, reply, error, 'inbound cutover')
+    }
+  })
+
+  app.get('/stock/transfer-orders/by-number/:number', async (request, reply) => {
+    const { number } = request.params as { number: string }
+    try {
+      return { ok: true, transfer: await getTransferByNumber(number) }
+    } catch (error) {
+      return answerError(request, reply, error, 'read by number')
     }
   })
 
