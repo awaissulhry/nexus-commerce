@@ -44,6 +44,7 @@ import fbaCasePacksRoutes from "./routes/fba-case-packs.routes.js";
 import fbaProofRoutes from "./routes/fba-proof.routes.js";
 import fbaPackingRoutes from "./routes/fba-packing.routes.js";
 import fbaLabelsRoutes from "./routes/fba-labels.routes.js";
+import fbaClaimsRoutes from "./routes/fba-claims.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
@@ -654,6 +655,7 @@ app.register(fbaAutomationRoutes, { prefix: '/api' }); // Visual pass B5c — FB
 app.register(fbaCasePacksRoutes, { prefix: '/api' }); // FBA v3 FB-9 — case-pack templates + the carton/pallet plan: /api/fba/case-packs*
 app.register(fbaProofRoutes, { prefix: '/api' }); // FBA v3 FB-14 — the proof store: /api/fba/inbound/plans/:planId/proof, /api/fba/inbound/proof/:id
 app.register(fbaLabelsRoutes, { prefix: '/api' }); // FBA v3 FB-16 — the label run: /api/fba/inbound/plans/:planId/labels, …/labels/pdf
+app.register(fbaClaimsRoutes, { prefix: '/api' }); // FBA v3 FB-19 — receiving reconcile + claim draft: /api/fba/inbound/shipments/:id/reconcile|claim, /api/fba/inbound/claims/:id(/file|/resolve)
 app.register(fbaPackingRoutes, { prefix: '/api' }); // FBA v3 FB-15 — the packing station: /api/fba/inbound/plans/:planId/boxes…, …/packing/send, …/packing/preview
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
