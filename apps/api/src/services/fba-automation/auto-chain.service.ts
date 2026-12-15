@@ -23,6 +23,9 @@
  *             ("Book now": names the €; POST must name the same € — a changed price is 409 — one PASS decision by the
  *             person, then send.service `confirmChoice` with the person's id).
  *
+ * FB-18: a pallet pick (or a plan a person asked pallet quotes for) is never PASS for Auto; a person's "Book now" on a
+ * pallet pick goes to pallets.service `bookPallet` when the pallet gate is on, else answers the held words.
+ *
  * Never: a pallet / LTL booked by Auto, a booking with an Amazon fee, a booking without a decision row, an FBA quantity
  * written, a call to Amazon from here (the runner makes every call through the client → the channel gateway).
  */
@@ -38,6 +41,8 @@ import { logger } from '../../utils/logger.js'
 import { auditLogService } from '../audit-log.service.js'
 import { FbaSendError } from '../fba-inbound/contract.js'
 import { autoConfirmChoice, confirmChoice, createSendPlan } from '../fba-inbound/send.service.js'
+import { palletGate } from '../fba-inbound/pallet-gate.js'
+import { bookPallet } from '../fba-inbound/pallets.service.js'
 import { decisionRow, limitsForRule, monthToDateCents, sendOfLines } from './auto-limits.service.js'
 import { fbaAutoGate, fbaBusinessLevel } from './auto-gate.js'
 import { activeLines, FbaAutoError, fbaAutoLevelEnabled, linesOf, publishProposalChanged, type FbaAutoActor, type FbaAutoLevel, type FbaProposalLine } from './common.js'
@@ -208,10 +213,14 @@ export async function bookingCheck(card: CardRow, plan: PlanRow, now: Date, leve
     notes: pick.found ? `${pick.words}` : pick.words,
   })
   data.money = json({ ...(data.money as object), carrier: pick.carrier, carrierCents: pick.carrierCents, voidableUntil: pick.voidableUntil, optionsReadAt: options?.readAt ?? null, placementOptionId: pick.placementOptionId, mode: pick.mode })
-  // A send Auto cannot book at all (no partnered parcel) is never a PASS, whatever the checks.
-  const verdict = !pick.found ? 'NEEDS_PERSON' : result.verdict
+  // A send Auto cannot book at all (no partnered parcel) is never a PASS, whatever the checks. FB-18: a pallet pick, or a
+  // plan a person asked pallet quotes for, is never Auto's (pallets always a person) — at most NEEDS_PERSON.
+  const palletWords = pick.found && pick.mode === 'PALLET'
+    ? 'A pallet always goes to a person: Auto never books a pallet'
+    : packing?.pallet ? 'A person asked Amazon for pallet quotes on this send: a person books it' : null
+  const verdict = !pick.found ? 'NEEDS_PERSON' : palletWords ? (result.verdict === 'STOP' ? 'STOP' : 'NEEDS_PERSON') : result.verdict
   data.verdict = verdict
-  return { pick, estimateCents, verdict, words: !pick.found ? pick.words : result.words, exceptions, data }
+  return { pick, estimateCents, verdict, words: !pick.found ? pick.words : palletWords && result.verdict === 'PASS' ? palletWords : result.words, exceptions, data }
 }
 
 async function storeCheck(card: CardRow, check: FbaBookingCheck, now: Date): Promise<string> {
@@ -313,20 +322,25 @@ export async function readBookPick(planId: string, now: Date = new Date(), deps:
 
 /**
  * "Book now" by a person (POST …/plans/:id/book { expectCents }): the pick must still cost what the dialog named (else
- * 409), pallets are refused here (FB-18), an Amazon fee above €0 needs the Owner. ONE FbaSendDecision PASS by the person
+ * 409), a pallet goes to the pallet door (FB-18; gate off → 409 COMES_LATER), an Amazon fee above €0 needs the Owner. ONE FbaSendDecision PASS by the person
  * is written before the click goes to send.service `confirmChoice` (the person's own door).
  */
 export async function bookPlan(planId: string, body: Record<string, unknown>, who: FbaAutoActor, now: Date = new Date(), deps: ChainDeps = DEFAULT_CHAIN_DEPS) {
   if (!who.userId) throw new FbaAutoError('FORBIDDEN', 'Booking is final: a signed-in person books it')
   const expect = body.expectCents
   if (typeof expect !== 'number' || !Number.isInteger(expect) || expect < 0) throw new FbaAutoError('REFUSED', 'Send { expectCents }: the € the dialog named, in cents')
-  const plan = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planId }, select: { id: true, status: true, options: true, packing: true, source: true } })
+  const plan = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planId }, select: { id: true, status: true, options: true, packing: true, source: true, marketplaceId: true } })
   if (!plan || plan.source === null) throw new FbaAutoError('NOT_FOUND', 'FBA plan not found')
   if (plan.status !== 'WAITING_FOR_CHOICE') throw new FbaAutoError('WRONG_STATE', `The plan is ${plan.status}: there is nothing to book now.`)
   const card = await cardOfPlan(planId)
   const read = await readBookPick(planId, now, deps)
   if (!read.pick.found || !read.pick.choice) throw new FbaAutoError('WRONG_STATE', `${read.pick.words}. Choose in the plan window instead.`)
-  if (read.pick.mode === 'PALLET') throw new FbaAutoError('COMES_LATER', 'A pallet is booked in the plan window (pallet booking comes with FB-18). Nothing was booked.')
+  // FB-18: a pallet is booked through the pallet door (both gates on, a person); gates off → the held words, nothing booked.
+  if (read.pick.mode === 'PALLET') {
+    const gate = await palletGate(plan.marketplaceId)
+    if (!gate.ok) throw new FbaAutoError('COMES_LATER', gate.words)
+    return bookPallet(planId, { expectCents: expect }, who, now)
+  }
   if (read.estimateCents !== expect) throw new FbaAutoError('CONFLICT', `The price changed: it is now ${euros(read.estimateCents ?? 0)}, not ${euros(expect)}. Nothing was booked; read it again.`)
   if ((read.pick.feeCents ?? 0) > 0 && !who.isOwner) throw new FbaAutoError('FORBIDDEN', `Amazon charges ${euros(read.pick.feeCents!)} on this send: only the Owner accepts a fee once`)
 

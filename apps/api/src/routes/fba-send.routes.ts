@@ -13,7 +13,7 @@
  *   DELETE /fba/inbound/plans/:id                                        → 200 { planId, deleted: true }
  *   POST /fba/inbound/plans/:id/send            (Idempotency-Key)        → 202 { planId }      "Send to Amazon"
  *   GET  /fba/inbound/plans?view=drafts|active|done&productId=&cursor=&limit=  (or open=1) → 200 FbaPlanListAnswer
- *   GET  /fba/inbound/plans/:id                                          → 200 FbaPlanView | 404
+ *   GET  /fba/inbound/plans/:id                                          → 200 FbaPlanView | 404 (+ FB-17c window facts)
  *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → 200 FbaPlanView
@@ -30,7 +30,7 @@ import {
   type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import {
-  addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlan, readPlanList, readSendDraft,
+  addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, updateDraft, type FbaActor,
 } from '../services/fba-inbound/contract.js'
 
@@ -100,7 +100,7 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
   app.get('/fba/inbound/plans/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     return answer(reply, async () => {
-      const plan = await readPlan(id)
+      const plan = await readPlanDetail(id)
       if (!plan) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
       return plan
     })

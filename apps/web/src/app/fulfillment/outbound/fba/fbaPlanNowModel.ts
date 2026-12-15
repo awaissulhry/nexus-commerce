@@ -166,7 +166,8 @@ export const optionsMax = (cards: readonly OptionCard[]): number =>
 /**
  * The words under the cards (board F53): where the fees come from, for which boxes, and what a pick starts — "Amazon's fees
  * in EUR, read 14 Dec 10:42 for the 15 weighed boxes. Picking one confirms it at Amazon (it cannot be undone) and starts
- * the 45-day hold on 217 units at IT-MAIN. The other options lapse."
+ * the 45-day hold on 217 units at IT-MAIN. The other options lapse." FW-32: the server confirms the placement and the
+ * carriers in one write, so the pick moves the window to Transport and Transport's Book confirms both: the words say so.
  */
 export function pickNote(plan: FbaPlanView, readAt: string | null, when: (iso: string) => string): string {
   const cur = plan.costs?.currency ?? 'EUR'
@@ -175,7 +176,7 @@ export function pickNote(plan: FbaPlanView, readAt: string | null, when: (iso: s
   const read = readAt
     ? `Amazon's fees in ${cur}, read ${when(readAt).replace(/^(Today|Yesterday|Tomorrow)\b/, (w) => w.toLowerCase())}${boxes ? ` for the ${plural(boxes, 'weighed box', 'weighed boxes')}` : ''}. `
     : ''
-  return `${read}Picking one confirms it at Amazon (it cannot be undone) and starts the ${FBA_SEND_HOLD.days}-day hold on ${plural(plan.units, 'unit')} at ${plan.from?.code || plan.from?.name || 'the warehouse'}. The other options lapse.`
+  return `${read}Picking one takes it to Transport; booking the carrier there confirms it at Amazon (it cannot be undone) and starts the ${FBA_SEND_HOLD.days}-day hold on ${plural(plan.units, 'unit')} at ${plan.from?.code || plan.from?.name || 'the warehouse'}. The other options lapse.`
 }
 
 /* ── ready: the boxes ─────────────────────────────────────────────────────────────────────────── */

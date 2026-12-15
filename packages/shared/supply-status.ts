@@ -127,6 +127,41 @@ export interface SupplyLaneStatus {
   leadTimeDays: number
   /** Units a day the cover is worked out with. */
   speed: number
+  /** FB-3e — FBA lane only: the Amazon FBA pool this lane judges (its market when it serves one, else null). */
+  pool?: SupplyPoolRef
+  /**
+   * FB-3e — FBA lane only: available units at the business's OTHER active Amazon FBA pools (units > 0, most first).
+   * Facts only: they never change the level, the rule or the next step. Empty when there are none.
+   */
+  otherPools?: SupplyOtherPool[]
+}
+
+/** An Amazon FBA pool: its stock location code and the one market it serves (null for a pool of several or none). */
+export interface SupplyPoolRef {
+  code: string
+  market: string | null
+}
+
+export interface SupplyOtherPool extends SupplyPoolRef {
+  units: number
+}
+
+/** The most other pools the line names; the rest are counted ("· +2 more"). */
+export const SUPPLY_OTHER_POOLS_SHOWN = 3
+
+/** "Amazon DE" for a one-market pool; the pool's code (AMAZON-EU-FBA) when it serves several. */
+export const supplyPoolName = (pool: SupplyPoolRef): string => (pool.market ? `Amazon ${pool.market}` : pool.code)
+
+/**
+ * FB-3e — the M card's line under the Amazon lane: "+40 at Amazon DE · +12 at Amazon FR"; more than three pools:
+ * the first three and "· +N more" (N other pools). null when no other pool holds stock.
+ */
+export function supplyOtherPoolsWords(pools: ReadonlyArray<SupplyOtherPool> | null | undefined): string | null {
+  const held = (pools ?? []).filter((p) => p.units > 0)
+  if (held.length === 0) return null
+  const named = held.slice(0, SUPPLY_OTHER_POOLS_SHOWN).map((p) => `+${p.units} at ${supplyPoolName(p)}`)
+  const rest = held.length - named.length
+  return rest > 0 ? `${named.join(' · ')} · +${rest} more` : named.join(' · ')
 }
 
 export interface SupplyWhere {

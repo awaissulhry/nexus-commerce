@@ -15,11 +15,11 @@
  * again cannot run it twice. The window shows the plan the server answered with, never a state it did not send.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
-import { Barcode, Check, ChevronLeft, ChevronRight, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
+import { Barcode, Check, ChevronLeft, ChevronRight, CircleStop, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
-import { Banner, Card, Field, KeyValue, Listbox, Menu, Modal, SummaryTable, Tabs, Timeline, useNarrow, type MenuItemDef, type TimelineStep } from '@/design-system/components'
+import { Banner, Card, Field, KeyValue, Menu, Modal, SummaryTable, Tabs, Timeline, useNarrow, type MenuItemDef, type TimelineStep } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { IdentityCell } from '@/design-system/grid'
 import { DetailModal, LiveNote, type DetailNav } from '@/design-system/patterns'
@@ -31,9 +31,9 @@ import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 
 import {
-  DRAWER_COPY, FBA_ROUTES, choiceHeld, choicePayload, commandSlot, fcOf, fillDown, isPartnered, offeredPlacements,
+  DRAWER_COPY, FBA_ROUTES, choiceHeld, choicePayload, commandSlot, fillDown, offeredPlacements,
   placementLines, placementTitle, planProductIds, readLabelsAnswer, readPlanAnswer, shippedPayload, timelineTone,
-  trackingHeld, trackingRows, transportText, windowText, windowsByStart, withTransport, withWindow, type ChoicePicks, type TrackingDraft,
+  trackingHeld, trackingRows, type ChoicePicks, type TrackingDraft,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { useFbaDraftEditor } from './FbaDraftEditor'
@@ -55,6 +55,11 @@ import { CARTONS_COPY, blockingWords, cartonsNote, footerWords } from './send/se
 import { SendQuantities } from './send/SendQuantities'
 import { QTY_COPY } from './send/sendQuantitiesModel'
 import { PLACEMENT_COPY, askAgainHeld, autoPicked } from './send/sendPlacementModel'
+import { SendTransportAuto, SendTransportBooked, SendTransportPick } from './send/SendTransport'
+import {
+  TRANSPORT_COPY, autoBooking, bookWords, carrierCards, pickedKind, transportBooked, transportLine, voidPillWords, type TransportBooked,
+} from './send/sendTransportModel'
+import { MONEY_NOTE, type VoidTarget } from './views/today/stopVoidModel'
 import { whenWords } from '../../_lib/whenWords'
 import s from './fbaShipments.module.css'
 
@@ -63,7 +68,7 @@ type Ask =
   | { kind: 'cancel' }
   | { kind: 'send' }
   | { kind: 'delete' }
-  | { kind: 'choice'; option: FbaPlacementOption; picks: ChoicePicks }
+  | { kind: 'choice'; option: FbaPlacementOption; picks: ChoicePicks; book?: { label: string; title: string; partnered: boolean } }
 
 export interface FbaPlanModalProps {
   open: boolean
@@ -92,10 +97,12 @@ export interface FbaPlanModalProps {
   /** A board card's action that asks here (`?do=`): asked once the plan is read, then dropped (`onAskTaken`). */
   ask?: CardAsk | null
   onAskTaken?: () => void
+  /** FW-32 (F54): Void now on the booking Transport shows — the home's dialog (asks once naming the €, then a keyed POST). */
+  onVoid?: (target: VoidTarget) => void
 }
 
 export function FbaPlanModal(props: FbaPlanModalProps) {
-  const { open, plan, loading, error, onRetryRead, readAt = null, refreshFailed = false, tab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken } = props
+  const { open, plan, loading, error, onRetryRead, readAt = null, refreshFailed = false, tab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken, onVoid } = props
   const [ask, setAsk] = useState<Ask | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [askError, setAskError] = useState<Notice | null>(null)
@@ -156,6 +163,16 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     setActive(id)
     // Inside the window's own scroll; the sticky tab row stays on top of the section.
     requestAnimationFrame(() => document.getElementById(sendSectionId(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }, [])
+  /** FW-32: a step change inside the window (Pick → Transport, Back, Next: labels) starts at the top: the rail, then the
+   *  Now title (scrolling to the Now section would put the rail out of view). */
+  const toTop = useCallback(() => {
+    pressed.current = { id: 'overview', until: Date.now() + 1000 }
+    setActive('overview')
+    requestAnimationFrame(() => {
+      let el: HTMLElement | null = scrollRef.current
+      while (el) { if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el.scrollTop = 0; el = el.parentElement }
+    })
   }, [])
   const target = sendTabOf(tab)
   useEffect(() => {
@@ -249,8 +266,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       return
     }
     if (ask.kind === 'choice') {
-      const next = await post('choice', plan.id, FBA_ROUTES.choice(plan.id), choicePayload(ask.option, ask.picks), FBA_SEND_COPY.confirm)
-      if (next) { setAsk(null); setChoice(null) }
+      const next = await post('choice', plan.id, FBA_ROUTES.choice(plan.id), choicePayload(ask.option, ask.picks), ask.book?.label ?? FBA_SEND_COPY.confirm)
+      if (next) { setAsk(null); setChoice(null); setTransportFor(null) }
       return
     }
     const shipment = plan.shipments.find((x) => x.id === ask.shipmentId)
@@ -296,6 +313,32 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     return first ? { key: choiceKey, optionId: first.placementOptionId, picks: cheapestPicks(first) } : null
   }, [choice, choiceKey, offered, plan])
   const chosen = picking ? offered.find((o) => o.placementOptionId === picking.optionId) ?? null : null
+
+  /* ── Transport (FW-32, F54): the server confirms the placement and the carriers in ONE write, so the window holds the
+     two steps apart. "Pick option A" moves it here (nothing sent); Book is the one confirm. A partnered booking whose void
+     window is open stays here (€, countdown, Void now) until "Next: labels". ── */
+
+  const [transportFor, setTransportFor] = useState<string | null>(null)
+  const [labelsFor, setLabelsFor] = useState<string | null>(null)
+  const atTransport = !!plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && transportFor === planId && !!chosen && !!picking
+  const booked: TransportBooked | null = useMemo(() => (plan ? transportBooked(plan, now) : null), [plan, now])
+  const atBooked = !!booked && labelsFor !== planId
+  const transportView = atTransport ? 'pick' as const : atBooked ? (booked!.mode === 'PALLET' ? 'pallet' as const : 'parcel' as const) : null
+  const carrierCard = atTransport && plan && chosen && picking
+    ? carrierCards(plan, chosen, picking.picks).find((c) => c.kind === pickedKind(chosen, picking.picks)) ?? null
+    : null
+  const railTransport = useMemo(() => {
+    if (!plan) return null
+    const at = (iso: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Rome' }).format(Date.parse(iso))
+    if (atTransport && chosen) {
+      const name = optionCards(plan).find((c) => c.id === chosen.placementOptionId)?.name ?? null
+      const fcs = new Set(chosen.shipments.map((x) => x.destinationFc || x.shipmentId)).size
+      const readAt = plan.options?.readAt ?? null
+      return { placement: [name, `${fcs} FC${fcs === 1 ? '' : 's'}`].filter(Boolean).join(' · '), note: readAt ? `quotes in since ${at(readAt)}` : null }
+    }
+    if (atBooked && booked) return { placement: null, note: `booked ${at(booked.bookedAt)}` }
+    return null
+  }, [plan, atTransport, atBooked, booked, chosen])
 
   /* ── the parts ───────────────────────────────────────────────────────────────────────────────── */
 
@@ -388,6 +431,10 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     left.push(...parts.left)
     right.push(...parts.right)
   }
+  if (plan && atTransport) {
+    // F54: back to Placement to pick another option (nothing was sent yet).
+    left.push(<Button key="back" className={s.touch} onClick={() => { setTransportFor(null); toTop() }}><ChevronLeft size={14} aria-hidden /> {TRANSPORT_COPY.back}</Button>)
+  }
   if (plan && plan.status === 'WAITING_FOR_CHOICE') {
     // F53: the second choice on the left. The server asks Amazon again once the options ended (POST …/retry); while
     // they stand it is held with why (NEED F).
@@ -398,10 +445,38 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     )
   }
   if (plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen && picking) {
+    if (atTransport) {
+      // F54: the one confirm — a DS Modal naming the €, then POST …/choice (placement + carriers, one key).
+      const book = carrierCard ? bookWords(carrierCard) : null
+      right.push(
+        <Button key="book" className={s.touch} variant="primary" heldReason={writeHeld ?? (book ? choiceHeld(chosen, picking.picks) : 'Pick a carrier above first')}
+          onClick={() => { if (book) { setAskError(null); setAsk({ kind: 'choice', option: chosen, picks: picking.picks, book }) } }}>
+          <Truck size={13} aria-hidden /> {book?.label ?? 'Book'}
+        </Button>,
+      )
+    } else {
+      // F53: picking moves the window to Transport; nothing is sent until Book there.
+      right.push(
+        <Button key="pick" className={s.touch} variant="primary" heldReason={writeHeld}
+          onClick={() => { setTransportFor(planId); toTop() }}>
+          <Check size={13} aria-hidden /> {pickButtonLabel(plan, chosen, picking.picks)}
+        </Button>,
+      )
+    }
+  }
+  if (plan && atBooked && !packing) {
+    // F54: the booking stays on Transport while it can be voided; Labels is the next step.
     right.push(
-      <Button key="pick" className={s.touch} variant="primary" heldReason={writeHeld ?? choiceHeld(chosen, picking.picks)}
-        onClick={() => { setAskError(null); setAsk({ kind: 'choice', option: chosen, picks: picking.picks }) }}>
-        <Check size={13} aria-hidden /> {pickButtonLabel(plan, chosen, picking.picks)}
+      <Button key="labels" className={s.touch} variant="primary" onClick={() => { setLabelsFor(planId); toTop() }}>
+        <ChevronRight size={14} aria-hidden /> {TRANSPORT_COPY.next}
+      </Button>,
+    )
+  }
+  if (plan && autoBooking(plan)) {
+    // F54: Auto within limits is booking. Stopping one plan's run has no server step yet (NEED F).
+    right.push(
+      <Button key="stop" className={s.touch} variant="danger-outline" heldReason={TRANSPORT_COPY.stopRunHeld}>
+        <CircleStop size={13} aria-hidden /> {TRANSPORT_COPY.stopRun}
       </Button>,
     )
   }
@@ -417,7 +492,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const body: ReactNode = !plan ? null : (
     <div className={s.scroll} ref={scrollRef}>
       <SendRail plan={plan} now={now} draftStep={draftStep} cartons={atCartons || atPack ? cartonsNote(cartons.plan) : null}
-        packing={packing && plan.status === 'BOXES'} packingNote={packing ? packingSince(station.view) : null} />
+        packing={packing && plan.status === 'BOXES'} packingNote={packing ? packingSince(station.view) : null} transport={railTransport} />
       <div className={s.sendTabs} data-send-tabs>
         <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
       </div>
@@ -445,8 +520,16 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           onReload={() => { setPlanError(null); onChanged() }}
           chosenId={picking?.optionId ?? null}
           onChoose={(id) => { const o = offered.find((x) => x.placementOptionId === id); if (o) setChoice({ key: choiceKey, optionId: id, picks: cheapestPicks(o) }) }}
-          carriers={plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen ? (
-            <CarrierPicks chosen={chosen} picks={picking?.picks ?? {}} onPicks={(picks) => picking && setChoice({ ...picking, picks })} />
+          transportView={transportView}
+          transportRight={atTransport && chosen ? transportLine(plan, chosen) : null}
+          transport={atTransport && chosen && picking ? (
+            <SendTransportPick plan={plan} option={chosen} picks={picking.picks} onPicks={(picks) => setChoice({ ...picking, picks })} />
+          ) : atBooked && booked ? (
+            <SendTransportBooked booked={booked} voidHeld={writeHeld ?? (onVoid ? null : 'Void now is not available here')}
+              onVoid={() => onVoid?.({
+                planId: plan.id, carrier: booked.carrier, mode: booked.mode, amountCents: booked.amountCents,
+                bookedBy: plan.confirmedBy?.startsWith('auto:') ? 'AUTO' : 'PERSON', voidableUntil: booked.voidableUntil, urgent: booked.urgent,
+              })} />
           ) : null}
           onShip={(shipment) => { setAskError(null); setAsk({ kind: 'ship', shipmentId: shipment.id }) }}
           onLabels={(shipment) => void openLabels(shipment)}
@@ -477,7 +560,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       </section>
     </div>
   )
-  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing }) : null
+  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, booked: atBooked }) : null
 
   return (
     <>
@@ -486,7 +569,12 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
         onClose={onClose}
         title={<span className={s.titleWrap}>{head?.title ?? PAGE_COPY.title}</span>}
         subtitle={plan ? windowLine(plan) : head?.subtitle}
-        meta={pill ? <Pill tone={pill.tone} dot>{pill.words}</Pill> : undefined}
+        meta={pill ? (
+          <>
+            <Pill tone={pill.tone} dot>{pill.words}</Pill>
+            {atBooked && booked && <Pill tone={booked.urgent ? 'danger' : 'warning'}>{voidPillWords(booked.voidableUntil, now)}</Pill>}
+          </>
+        ) : undefined}
         actions={headerActions}
         nav={nav}
         loading={loading}
@@ -633,16 +721,17 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
 }
 
 /** The 8-step rail (FW-27): on top of Now only, so the other sections start high (F58). */
-function SendRail({ plan, now, draftStep, cartons, packing, packingNote }: {
+function SendRail({ plan, now, draftStep, cartons, packing, packingNote, transport }: {
   plan: FbaPlanView; now: number; draftStep: DraftStep; cartons: string | null; packing: boolean; packingNote: string | null
+  transport: { placement: string | null; note: string | null } | null
 }) {
   // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
   const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote })} label="Where it is" />
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport })} label="Where it is" />
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
-function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
+function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, transport, transportView, transportRight, onShip, onLabels, labelsBusy }: {
   plan: FbaPlanView
   /** A draft's step: Quantities (F50), Cartons (F51) or Pack & weigh (F52). */
   draftStep?: DraftStep
@@ -666,7 +755,11 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   onReload: () => void
   chosenId: string | null
   onChoose: (id: string) => void
-  carriers: ReactNode
+  /** FW-32 (F54): the Transport step the window holds — the carrier cards, or the booking with its void window. */
+  transport: ReactNode
+  transportView: 'pick' | 'parcel' | 'pallet' | null
+  /** "2 shipments · 15 boxes · 180.1 kg" right of the title while picking the carrier. */
+  transportRight: string | null
   onShip: (shipment: FbaShipmentView) => void
   onLabels: (shipment: FbaShipmentView) => void
   labelsBusy: string | null
@@ -674,7 +767,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   const kind = nowKind(plan)
   const cancelled = cancelledWords(plan, { now, timeZone: 'Europe/Rome' })
   // The packing station holds a plan at BOXES (F52): its boxes, not Amazon's wait card.
-  const wait = packing ? null : sendWait(plan, now)
+  const wait = packing || transport ? null : sendWait(plan, now)
   const refusal = sendRefusal(plan, { timeZone: 'Europe/Rome' })
   const ended = optionsEnded(plan, now)
   // F53: Auto within limits picked the placement (never a fee, every limit held): what and why, while Amazon confirms.
@@ -695,9 +788,10 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
     <NowInWindow.Provider value>
     <div className={s.body}>
       <div className={s.nowHead}>
-        <h3 className={s.nowTitle}>{sendNowTitle(plan, draftStep, packing)}</h3>
+        <h3 className={s.nowTitle}>{sendNowTitle(plan, draftStep, packing, transportView)}</h3>
         <span className={s.nowRight}>
-          {kind === 'pick' && !ended && <OptionsCountdown plan={plan} />}
+          {transportRight}
+          {kind === 'pick' && !ended && !transport && <OptionsCountdown plan={plan} />}
           <LiveNote updatedAt={readAt} live={!refreshFailed} failed={refreshFailed} reading={readAt === null} />
         </span>
       </div>
@@ -733,12 +827,13 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
       ) })()}
       {cancelled && <Banner tone="info" title={cancelled.title}>{cancelled.text}</Banner>}
       {why && <Banner tone="warning" title="Cannot send yet">{why}</Banner>}
-      {kind === 'other' ? (
+      {autoBooking(plan) && <SendTransportAuto />}
+      {transport ? transport : kind === 'other' ? (
         quantities ?? (!wait && <PlanOverview plan={plan} error={null} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} refusalShown={!!refusal} />)
       ) : (
         <>
           {kind === 'pick' && !ended && (optionCards(plan).length ? (
-            <PlanNowPick plan={plan} chosenId={chosenId} onChoose={onChoose} below={carriers} />
+            <PlanNowPick plan={plan} chosenId={chosenId} onChoose={onChoose} />
           ) : <Banner tone="warning">{DRAWER_COPY.noOptions}</Banner>)}
           {kind === 'ready' && <PlanNowReady plan={plan} now={now} heldReason={heldReason} onShip={onShip} onLabels={onLabels} labelsBusy={labelsBusy} />}
           {kind === 'receiving' && <ReceivingNow plan={plan} now={now} />}
@@ -812,35 +907,6 @@ function SendCosts({ plan }: { plan: FbaPlanView }) {
 function ReceivingNow({ plan, now }: { plan: FbaPlanView; now: number }) {
   const titles = useLineTitles(plan)
   return <PlanNowReceiving plan={plan} now={now} titles={titles} />
-}
-
-/** The chosen option's carriers and windows, when Amazon offers more than one (the cheapest is picked first). */
-function CarrierPicks({ chosen, picks, onPicks }: { chosen: FbaPlacementOption; picks: ChoicePicks; onPicks: (picks: ChoicePicks) => void }) {
-  const rows = chosen.shipments.map((shipment) => {
-    const pick = picks[shipment.shipmentId]
-    const transport = pick ? shipment.transport.find((t) => t.transportationOptionId === pick.transportationOptionId) : undefined
-    const windows = windowsByStart(shipment)
-    const carrier = shipment.transport.length > 1
-    const window = !!transport && !isPartnered(transport) && windows.length > 1
-    if (!carrier && !window) return null
-    return (
-      <div key={shipment.shipmentId} className={s.pair}>
-        {carrier && (
-          <Field label={DRAWER_COPY.carrier(fcOf(shipment))}>
-            <Listbox size="sm" options={shipment.transport.map((t) => ({ value: t.transportationOptionId, label: transportText(t) }))} value={pick?.transportationOptionId}
-              onChange={(value) => onPicks(withTransport(picks, chosen, shipment.shipmentId, value))} />
-          </Field>
-        )}
-        {window && (
-          <Field label={DRAWER_COPY.window(fcOf(shipment))}>
-            <Listbox size="sm" options={windows.map((w) => ({ value: w.deliveryWindowOptionId, label: windowText(w) }))} value={pick?.deliveryWindowOptionId ?? undefined}
-              onChange={(value) => onPicks(withWindow(picks, chosen, shipment.shipmentId, value))} />
-          </Field>
-        )}
-      </div>
-    )
-  }).filter(Boolean)
-  return rows.length ? <>{rows}</> : null
 }
 
 /* ── the confirms (stacked over the window) ───────────────────────────────────────────────────── */
@@ -918,13 +984,15 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
     confirmLabel = FBA_SEND_COPY.deleteDraft
     danger = true
   } else {
-    title = DRAWER_COPY.confirmTitle
+    // F54: Book asks once, naming the € ("Book UPS for €231.40?"); it confirms the placement and the carriers together.
+    title = ask.book?.title ?? DRAWER_COPY.confirmTitle
     subtitle = placementTitle(ask.option)
-    confirmLabel = FBA_SEND_COPY.confirm
+    confirmLabel = ask.book?.label ?? FBA_SEND_COPY.confirm
     content = (
       <>
         <ul className="nds-grid-confirm-list">{placementLines(ask.option, ask.picks).map((line) => <li key={line}>{line}</li>)}</ul>
         <div className="nds-grid-confirm-aside">{FBA_SEND_COPY.confirmFinal}</div>
+        {ask.book?.partnered && <div className="nds-grid-confirm-aside spaced">{MONEY_NOTE}</div>}
       </>
     )
   }
