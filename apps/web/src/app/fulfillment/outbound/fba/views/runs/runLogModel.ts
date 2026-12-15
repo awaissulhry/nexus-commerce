@@ -481,12 +481,10 @@ export function runNowNotice(ruleName: string, status: number, body: unknown): N
 /* ── words ───────────────────────────────────────────────────────────────────────────────────── */
 
 export const RUNS_COPY = {
+  linesFailed: 'The sends and SKUs of this run could not be read.',
   runNowItem: (name: string) => `${name} · watch only`,
   exportCsv: 'Export CSV',
-  open: (when: string) => `Open the run of ${when}`,
-  close: (when: string) => `Close the run of ${when}`,
   openCard: 'Open the card',
-  whyOf: (sku: string) => `Why: the numbers the run stored for ${sku}`,
   noLines: 'The run stored no SKU lines.',
   older: 'Show older runs',
   emptyTitle: 'No runs in the last 90 days',
@@ -494,7 +492,6 @@ export const RUNS_COPY = {
   loading: 'Reading the run log…',
   readThing: 'the run log',
   unreadHeld: 'The run log could not be read: read it again first.',
-  linesLoading: 'Reading the run’s SKU lines…',
   skuWindow: 'SKU window',
   waterfall: 'Waterfall',
   whyChart: (ours: number | null, sku: string) => (ours != null ? `Why ${ours} units · ${sku}` : `Why no send · ${sku}`),

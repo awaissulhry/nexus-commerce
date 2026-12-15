@@ -49,6 +49,7 @@ describe('the rows under a run', () => {
   it('a line with no snapshot says nothing is stored; unread decisions are said first', () => {
     const rows = under(detailOf([line('a', { snapshot: null })], []), null, 'Not read')
     expect(short(rows)).toEqual(['warn', 'send', 'sku A'])
+    expect(rows[1]).toMatchObject({ v: { decision: '—', money: '—', why: '' } })
     expect(rows[2]).toMatchObject({ status: '—', snapshot: null, why: expect.stringContaining('Nothing stored') })
   })
 })

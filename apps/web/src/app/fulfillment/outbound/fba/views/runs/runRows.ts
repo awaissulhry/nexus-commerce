@@ -7,7 +7,7 @@ import type { Tone } from '@/design-system/primitives'
 import { perSkuWords, ruleOutcomes, watchOnly, type RunRowView, type SendRowView } from './runBoard'
 import { bandView, decisionWords, type RunBatch, type RunDetail, type RunRow, type SkuLine } from './runLogModel'
 
-export interface RunLine { kind: 'run'; id: string; batch: RunBatch; v: RunRowView; why: string }
+export interface RunLine { kind: 'run'; id: string; batch: RunBatch; v: RunRowView; why: string; units: number | null }
 export interface SendLineRow { kind: 'send'; id: string; v: SendRowView }
 /** The heading over the SKUs that are in no send. */
 export interface RestRow { kind: 'rest'; id: string; skus: number }
@@ -23,6 +23,9 @@ export interface WhyRow { kind: 'why'; id: string; line: SkuLine; detail: RunDet
 /** The decisions could not be read: said under the run, over its sends. */
 export interface WarnRow { kind: 'warn'; id: string; words: string }
 export type RunTableRow = RunLine | SendLineRow | RestRow | SkuRow | WhyRow | WarnRow
+
+/** A run's units: what its rules decided to send; null = nothing counted. */
+export const runUnits = (b: RunBatch): number | null => (b.runs.some((r) => r.counts) ? b.counts.units : null)
 
 export const isPanel = (r: RunTableRow): r is WhyRow | WarnRow => r.kind === 'why' || r.kind === 'warn'
 
@@ -67,7 +70,8 @@ export function underRun(b: RunBatch, details: readonly RunDetail[], o: { sends:
     if (row.snapshot && row.snapshot.id === o.whyId && detail) out.push({ kind: 'why', id: `${row.id}~why`, line: row.snapshot, detail })
   }
   for (const v of o.sends) {
-    out.push({ kind: 'send', id: `${b.id}~${v.id}`, v })
+    // Decisions not read: what was decided is not known, so nothing is claimed.
+    out.push({ kind: 'send', id: `${b.id}~${v.id}`, v: o.unread ? { ...v, decision: '—', tone: 'neutral', why: '', chips: [], heldWords: null, notChecked: null, moneyHeld: o.unread, money: '—', void: { kind: 'text', words: '—', held: o.unread } } : v })
     const at = proposals.get(v.id)
     for (const l of at?.p.lines ?? []) {
       inSend.add(placeOf(at!.run.id, at!.p.fromLocationId, l.productId))
