@@ -1,3 +1,9 @@
+## ISR v2 FW-4 — supply page badges on the rail — 2026-12-15
+
+- **`AppRail` `RailNavItem.badgeTone`** (board X14 "Page badges"): `'warning'` draws the count amber (the yellow tone's
+  ground and text), `'danger'` or none keeps the rail's red, byte for byte. The rail's Inbound / Replenishment counts
+  use it: red when an Out SKU is inside, amber otherwise.
+
 ## ISR v2 area needs, round 3 (isr2/w0-8-area-needs-3) — 2026-12-14
 
 - **`GridCardList beforeHeader` / `cardMeta`** (lane R, board R16): `beforeHeader` is a slot between the search bar and

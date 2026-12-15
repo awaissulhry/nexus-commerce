@@ -61,8 +61,8 @@ async function readJson<T>(path: string, signal?: AbortSignal): Promise<T | null
   }
 }
 
-/** Listens for `supply.status_changed` on the inbound event stream (only where the page's streams are on). */
-function useSupplyEvent(enabled: boolean, onEvent: () => void) {
+/** Listens for `supply.status_changed` on the inbound event stream (only where the page's streams are on). Exported for the bell (FW-4). */
+export function useSupplyEvent(enabled: boolean, onEvent: () => void) {
   const cb = useRef(onEvent)
   cb.current = onEvent
   useEffect(() => {
