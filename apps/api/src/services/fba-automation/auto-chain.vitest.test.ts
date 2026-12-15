@@ -317,7 +317,8 @@ describe('the emergency stop', () => {
     expect(await inside(() => startAgain(OWNER, clock.now()))).toMatchObject({ stopped: false, at: null })
     const settings = await inside(() => db().brandSettings.findFirstOrThrow())
     expect(settings.fbaAutoKill).toBe(false)
-    expect(settings.fbaAutoLimits).toEqual({ sendUnits: 300 })
+    // FB-17d: the limits keep who saved them and when (the `saved` record), never the stop's record once started again.
+    expect(settings.fbaAutoLimits).toEqual({ sendUnits: 300, saved: { at: expect.any(String), by: 'anna@example.test' } })
   })
 
   it('a stop pressed while the runner holds Auto\'s pick: the runner hands it back before Amazon\'s first confirm', async () => {

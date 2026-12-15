@@ -157,6 +157,8 @@ export interface QcRow {
   /** Line one of the Shipment cell: the reference, "Expected from <PO>", the work order. */
   shipmentTitle: string
   po: string | null
+  /** The PO's id: its page is found by id, never by the number. */
+  poId: string | null
   /** "Pakistan Leatherworks", "Own production"; null not read. */
   supplier: string | null
   warehouse: string | null
@@ -186,7 +188,8 @@ export function qcRowOf(it: QueueItem, d: QcDetail | null | undefined): QcRow {
   const full = queueComplete(it)
   const since = full ? (it.heldSince ? [Date.parse(it.heldSince)] : []) : waitingReceipts.map((r) => Date.parse(r.receivedAt)).filter(Number.isFinite)
   const last = full ? { lotNumber: it.lotNumber ?? null, binCode: it.binCode ?? null } : waitingReceipts[waitingReceipts.length - 1] ?? null
-  const po = (full ? it.shipment.purchaseOrder?.poNumber : d?.purchaseOrder?.poNumber) ?? null
+  const order = (full ? it.shipment.purchaseOrder : d?.purchaseOrder) ?? null
+  const po = order?.poNumber ?? null
   const cost = full ? it.unitCostCents ?? null : line?.unitCostCents ?? null
   const money = full ? { currencyCode: it.shipment.currencyCode ?? 'EUR', exchangeRate: it.shipment.exchangeRate ?? null } : d
   const ref = it.shipment.reference?.trim() || null
@@ -205,6 +208,7 @@ export function qcRowOf(it: QueueItem, d: QcDetail | null | undefined): QcRow {
     failed,
     shipmentTitle: ref ?? (po ? `Expected from ${po}` : `Shipment ${it.shipment.id.slice(-6)}`),
     po,
+    poId: order?.id ?? null,
     supplier: it.shipment.supplier?.name ?? d?.purchaseOrder?.supplier?.name ?? (workOrder ? 'Own production' : null),
     warehouse: (full ? it.shipment.warehouseCode : d?.warehouse?.code) ?? null,
     workOrder,

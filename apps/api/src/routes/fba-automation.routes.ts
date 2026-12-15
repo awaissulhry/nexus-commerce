@@ -8,10 +8,11 @@
  *   GET    /fba/inbound/automation/rules                             → rules
  *   POST   /fba/inbound/automation/rules             (Idempotency-Key) → 201 rule (starts OFF)
  *   PATCH  /fba/inbound/automation/rules/:id                         → rule (level OFF | WATCH | PROPOSE | AUTO; AUTO = server switch + Owner)
+ *                                                                      FB-17d: { expectUpdatedAt? } another updatedAt → 409 CHANGED { words }
  *   DELETE /fba/inbound/automation/rules/:id                         → { id, deleted } (soft)
  *   POST   /fba/inbound/automation/rules/:id/test                    → the run's answer, nothing saved
  *   POST   /fba/inbound/automation/rules/:id/run     (Idempotency-Key) → Run now (watch only)
- *   GET    /fba/inbound/automation/runs?ruleId=&cursor=&limit=&days= → run log
+ *   GET    /fba/inbound/automation/runs?ruleId=&cursor=&limit=&days= → run log (FB-17d: triggerSku; per card planId + booking)
  *   GET    /fba/inbound/automation/runs/:id?cursor=&limit=&decision= → one run + its SKU lines
  *   GET    /fba/inbound/automation/skus/:productId/history?days=60   → a SKU's decisions per day
  *   GET    /fba/inbound/automation/proposals?status=&ruleId=&cursor=&limit= → cards + counts per status
@@ -23,10 +24,14 @@
  *   PUT    /fba/inbound/automation/level                             → { mode, reason?, confirm? } the business switch
  *                                                                      (WATCH = OBSERVE; AUTO = server switch + Owner)
  *   GET    /fba/inbound/automation/limits                            → FB-11 limits Auto keeps (defaults, month used, who)
- *   PUT    /fba/inbound/automation/limits          (Idempotency-Key) → save them (raising a € limit: Owner only)
+ *                                                                      (FB-17d: updatedAt, updatedBy, sendsThisMonth)
+ *   PUT    /fba/inbound/automation/limits          (Idempotency-Key) → save them (raising a € limit: Owner only;
+ *                                                                      FB-17d { expectUpdatedAt? } → 409 CHANGED)
  *   POST   /fba/inbound/automation/limits/replay                     → FB-12 proposed limits over the last 30 nights (READ ONLY: no key)
- *   GET    /fba/inbound/automation/today                             → FB-12 the Today tab in one read (F30 F31 F42)
+ *   GET    /fba/inbound/automation/today                             → FB-12 the Today tab in one read (F30 F31 F42; FB-17d:
+ *                                                                      turnOnAuto, bookedWindows, viewer.businessName)
  *   GET    /fba/inbound/automation/decisions?runId=&proposalId=&ruleId=&verdict=&cursor=&limit=&days= → one per send (F38)
+ *                                                                      (FB-17d: boxes, pallets, booking: who, mode, €, void window, voided + refund)
  *   GET    /fba/inbound/automation/exceptions?code=&market=&ruleId=&status=&cursor=&limit= → FB-13 cards with an exception,
  *                                                                      newest first (status PENDING by default, or ALL)
  *   GET    /fba/inbound/automation/exceptions/:id                    → FB-13 the exception window (F36): card, proposal, limits, "1 of 2"
@@ -40,6 +45,14 @@
  *   POST   /fba/inbound/automation/start         (Idempotency-Key) → Start again: the Owner only (403)
  *   GET    /fba/inbound/plans/:id/book                               → FB-17 "Book now": Auto's pick and its € (no Amazon call)
  *   POST   /fba/inbound/plans/:id/book           (Idempotency-Key) → { expectCents } a person books it; another € → 409
+ *   GET    /fba/inbound/plans/:id/pallets                            → FB-18 the pallets entered + Amazon's partnered pallet
+ *                                                                      option (€, carrier, void window); gates off → held + words
+ *   POST   /fba/inbound/plans/:id/pallets        (Idempotency-Key) → { pallets: [{ lengthCm, widthCm, heightCm, weightKg,
+ *                                                                      quantity, stackable }], freightClass?, declaredValueCents?,
+ *                                                                      readyToShipOn } a person asks Amazon for a pallet quote
+ *                                                                      (the runner asks; nothing booked); gates off → 409 COMES_LATER
+ *   POST   /fba/inbound/plans/:id/pallets/book   (Idempotency-Key) → { expectCents } a person books the pallet (never Auto);
+ *                                                                      another € → 409; gates off → 409 COMES_LATER
  *   GET    /fba/inbound/plans/:id/void                               → FB-17 the booking: €, carrier, Amazon's voidableUntil
  *   POST   /fba/inbound/plans/:id/void           (Idempotency-Key) → Void now while now < voidableUntil (else 409
  *                                                                      VOID_WINDOW_CLOSED with the words); Amazon's cancel
@@ -65,6 +78,7 @@ import { decideException, listExceptions, readException } from '../services/fba-
 import { bookPlan, readBookPick } from '../services/fba-automation/auto-chain.service.js'
 import { emergencyStop, readStop, startAgain } from '../services/fba-automation/emergency-stop.service.js'
 import { readBooking, voidPlan } from '../services/fba-inbound/booking.service.js'
+import { askPalletQuotes, bookPallet, readPallets } from '../services/fba-inbound/pallets.service.js'
 import { FbaSendError } from '../services/fba-inbound/contract.js'
 
 function actorOf(request: FastifyRequest): FbaAutoActor {
@@ -82,7 +96,7 @@ async function answer<T>(reply: FastifyReply, work: () => Promise<T>, okStatus =
   try {
     return reply.code(okStatus).send(await work())
   } catch (error) {
-    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
+    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message, ...(error.code === 'CHANGED' ? { words: error.message } : {}) })
     if (error instanceof FbaSendError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
     // Never log a request body: only the route and the message.
     reply.request.log.error({ route: reply.request.routeOptions.url, message: error instanceof Error ? error.message : String(error) }, '[fba-automation] failed')
@@ -157,7 +171,7 @@ export default async function fbaAutomationRoutes(app: FastifyInstance) {
       code: text(q.code), market: text(q.market), ruleId: text(q.ruleId), status: text(q.status), cursor: text(q.cursor), limit: int(q.limit),
     }))
   })
-  app.get('/fba/inbound/automation/exceptions/:id', async (request, reply) => answer(reply, () => readException(idOf(request))))
+  app.get('/fba/inbound/automation/exceptions/:id', async (request, reply) => answer(reply, () => readException(idOf(request), actorOf(request))))
   app.post('/fba/inbound/automation/exceptions/:id/decide', async (request, reply) => answer(reply, () => decideException(idOf(request), body(request), actorOf(request))))
 
   // FB-17 — the emergency stop (anyone with the FBA role; Start again: the Owner), "Book now" and "Void now".
@@ -166,6 +180,10 @@ export default async function fbaAutomationRoutes(app: FastifyInstance) {
   app.post('/fba/inbound/automation/start', async (request, reply) => answer(reply, () => startAgain(actorOf(request))))
   app.get('/fba/inbound/plans/:id/book', async (request, reply) => answer(reply, () => readBookPick(idOf(request))))
   app.post('/fba/inbound/plans/:id/book', async (request, reply) => answer(reply, () => bookPlan(idOf(request), body(request), actorOf(request))))
+  // FB-18 — pallets (partnered LTL) behind the pallet gate: a person asks for the quote and books it; never Auto.
+  app.get('/fba/inbound/plans/:id/pallets', async (request, reply) => answer(reply, () => readPallets(idOf(request))))
+  app.post('/fba/inbound/plans/:id/pallets', async (request, reply) => answer(reply, () => askPalletQuotes(idOf(request), body(request), actorOf(request))))
+  app.post('/fba/inbound/plans/:id/pallets/book', async (request, reply) => answer(reply, () => bookPallet(idOf(request), body(request), actorOf(request))))
   app.get('/fba/inbound/plans/:id/void', async (request, reply) => answer(reply, () => readBooking(idOf(request))))
   app.post('/fba/inbound/plans/:id/void', async (request, reply) => answer(reply, () => voidPlan(idOf(request), actorOf(request))))
 

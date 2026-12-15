@@ -9,15 +9,15 @@
  *                                     its page), so the hero, the M card and the grid's Status cell never disagree.
  *                                     No status (not read yet, not judged, read failed): the hero as S03 drew it.
  *   supplyLanes(view, status)         the M card's own-lane name from the window's own locations ("Own · IT-MAIN +
- *                                     IT-RICCIONE") and both lanes' words ("0.53 a day · lead 21 d"). The Amazon lane keeps
- *                                     the card's own name: the status judges ONE Amazon market and does not say which, so
- *                                     the window's FBA rows (other markets too) must not name it.
+ *                                     IT-RICCIONE") and both lanes' words ("0.53 a day · lead 21 d"). The Amazon lane is
+ *                                     named after the ONE pool the status judged (`where.fba.pool`: "Amazon · IT"), never
+ *                                     after the window's FBA rows (other markets; the card adds "+40 at Amazon DE").
  *   fbaMissing(view)                  no FBA lane in the status: Amazon's stock not read (the window has an FBA row), or
  *                                     not sold through FBA
  *
  * Read only: nothing here writes, and never an Amazon FBA quantity.
  */
-import { isAtRisk, type SupplyLaneStatus, type SupplyLevel, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
+import { isAtRisk, supplyOtherPoolsWords, supplyPoolName, worstLevel, type SupplyLaneStatus, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { coverDaysText, speedText } from '@/design-system/viz/supply/supplyModel'
 import { heroOf, type Hero, type HeroTone, type LocationRow, type ProductBundle } from './productWindowModel'
@@ -32,7 +32,6 @@ export interface WindowHero extends Omit<Hero, 'id'> {
 }
 
 const LEVEL_TITLE: Record<SupplyLevel, string> = { OUT: 'Out', CRITICAL: 'Critical', LOW: 'Low', OK: 'Enough stock', OVER: 'Too much' }
-const WHERE_TITLE: Record<SupplyWhich, string> = { OWN: 'here', FBA: 'at Amazon', BOTH: 'here and at Amazon' }
 const LEVEL_TONE: Record<SupplyLevel, HeroTone> = { OUT: 'danger', CRITICAL: 'danger', LOW: 'warning', OK: 'neutral', OVER: 'info' }
 
 const n = (v: number) => Math.max(0, v).toLocaleString('en-GB')
@@ -44,12 +43,26 @@ function days(lane: SupplyLaneStatus): string {
   return d === '<1 d' ? 'under a day' : `${d.replace(' d', '')} ${d === '1 d' ? 'day' : 'days'}`
 }
 
-/** "19 days of own stock (lead 21 d)." / "Amazon 12 days (lead 16 d)." */
+/** "19 days of own stock (lead 21 d)." / "Amazon IT 12 days (lead 16 d)." (the judged pool; plain "Amazon" if unknown) */
 export function laneSentence(lane: SupplyLaneStatus): string {
   if (lane.lane === 'OWN') {
     return lane.level === 'OUT' ? `No own stock to sell (lead ${lane.leadTimeDays} d).` : `${days(lane)} of own stock (lead ${lane.leadTimeDays} d).`.replace(/^./, (c) => c.toUpperCase())
   }
-  return `Amazon ${days(lane)} (lead ${lane.leadTimeDays} d).`
+  // The other Amazon pools' units are facts, never judged here; without them "nothing to sell" reads as all of Amazon.
+  const others = supplyOtherPoolsWords(lane.otherPools)
+  return `${lane.pool ? supplyPoolName(lane.pool) : 'Amazon'} ${days(lane)} (lead ${lane.leadTimeDays} d${others ? `; ${others}` : ''}).`
+}
+
+const placeOf = (lane: SupplyLaneStatus) => (lane.lane === 'OWN' ? 'here' : `at ${lane.pool ? supplyPoolName(lane.pool) : 'Amazon'}`)
+
+/** "Low here and at Amazon IT"; each place keeps its own word when they differ, the worst first: "Out at Amazon IT · Low here". */
+export function heroTitle(lanes: readonly SupplyLaneStatus[]): string {
+  const [a, b] = lanes
+  if (!a) return ''
+  if (!b) return `${LEVEL_TITLE[a.level]} ${placeOf(a)}`
+  if (a.level === b.level) return `${LEVEL_TITLE[a.level]} ${placeOf(a)} and ${placeOf(b)}`
+  const first = worstLevel([a.level, b.level]) === a.level ? [a, b] : [b, a]
+  return first.map((l) => `${LEVEL_TITLE[l.level]} ${placeOf(l)}`).join(' · ')
 }
 
 /** The hero from the supply status alone. */
@@ -66,7 +79,7 @@ export function supplyHero(status: SupplyStatus): WindowHero {
   return {
     id: 'supply',
     tone: next.late && LEVEL_TONE[level] === 'warning' ? 'warning' : LEVEL_TONE[level],
-    title: `${LEVEL_TITLE[level]} ${WHERE_TITLE[where.which]}${tail}`,
+    title: `${heroTitle(lanes)}${tail}`,
     desc: [...lanes.map((l) => laneSentence(l)), step].join(' '),
     action: null,
     actionLabel: acts ? SUPPLY_LABELS.openIn(SUPPLY_LABELS.pages[next.page!]) : null,
@@ -100,7 +113,7 @@ export function supplyLanes(view: { own: readonly Pick<LocationRow, 'code'>[]; a
   }
   const fba = status.where.fba
   if (view.apart.some((r) => r.kind === 'fba')) {
-    lanes.FBA = { ...(fba ? { sub: [fba.speed > 0 ? SUPPLY_LABELS.aDay(speedText(fba.speed)) : null, `lead ${fba.leadTimeDays} d`].filter(Boolean).join(' · ') } : {}) }
+    lanes.FBA = { ...(fba?.pool ? { name: `${SUPPLY_LABELS.amazon} · ${fba.pool.market ?? fba.pool.code}` } : {}), ...(fba ? { sub: [fba.speed > 0 ? SUPPLY_LABELS.aDay(speedText(fba.speed)) : null, `lead ${fba.leadTimeDays} d`].filter(Boolean).join(' · ') } : {}) }
   }
   return lanes
 }

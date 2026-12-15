@@ -13,6 +13,8 @@
  *                                      Failed, Clamped), `all` = every status. Channel and search are `channel` and `q`.
  *     &dstatus=  &part=  &healthy=1    Drift (ST-15, S19b): the channel reports' status (Open by default), the section
  *                                      the Drift tabs point at (channel · pool · upload), pool drift's healthy rows too
+ *     &productId=                      Drift (ST-19): the channel reports of one product only (the product page's drift
+ *                                      chip and the old `/channel-drift?productId=` link land here), a removable chip
  *
  * Defaults are left out, so a plain visit stays `/fulfillment/stock/sync-control`. `?tab=listings` (P2 §3b lists it as a
  * tab) reads as the Overview tab in the Listings view.
@@ -83,12 +85,14 @@ export interface SyncParams {
   part: DriftPart
   /** Drift: pool drift lists the healthy rows too. */
   healthy: boolean
+  /** Drift: the channel reports of this product only (its id), or ''. */
+  productId: string
 }
 
 export const DEFAULT_SYNC_PARAMS: SyncParams = {
   tab: 'overview', view: 'products', q: '', channels: [], markets: [], modes: [], lanes: [], family: '', drift: false,
   page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE, scope: '', field: '', excel: false, master: '',
-  pushStatus: [...NEEDS_YOU], driftStatus: 'OPEN', part: 'channel', healthy: false,
+  pushStatus: [...NEEDS_YOU], driftStatus: 'OPEN', part: 'channel', healthy: false, productId: '',
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v) => b.includes(v))
@@ -139,6 +143,7 @@ export function parseSyncParams(search: SearchInput): SyncParams {
     driftStatus: (DRIFT_STATUSES as readonly string[]).includes(dstatus) ? (dstatus as DriftStatus) : 'OPEN',
     part: (DRIFT_PARTS as readonly string[]).includes(part) ? (part as DriftPart) : 'channel',
     healthy: p.get('healthy') === '1',
+    productId: (p.get('productId') ?? '').trim(),
   }
 }
 
@@ -164,6 +169,7 @@ export function serializeSyncParams(s: SyncParams): string {
   if (s.driftStatus !== 'OPEN') p.set('dstatus', s.driftStatus)
   if (s.part !== 'channel') p.set('part', s.part)
   if (s.healthy) p.set('healthy', '1')
+  if (s.productId) p.set('productId', s.productId)
   return p.toString()
 }
 

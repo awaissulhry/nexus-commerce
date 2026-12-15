@@ -19,10 +19,10 @@ const READY = 'isr2_fba_plan_void_passed_labels'
 const SHIPPED = 'isr2_fba_plan_shipped'
 const REFUSAL = 'Refused by the test'
 
-interface SeedPlan { id: string; amazonAhead?: unknown; shipments: Array<{ id: string; shipmentConfirmationId: string; transport: Record<string, unknown> | null; tracking: unknown }> }
+interface SeedPlan { id: string; amazonAhead?: unknown; shipments: Array<{ id: string; shipmentConfirmationId: string; transport: Record<string, unknown> | null; tracking: unknown; boxes: unknown[] }> }
 
 /** The READY plan as an own-carrier one Amazon is ahead on (F56's second board). */
-async function ownCarrier(page: Page) {
+async function ownCarrier(page: Page, { noBoxes = false } = {}) {
   const change = (node: unknown): void => {
     if (Array.isArray(node)) { node.forEach(change); return }
     if (!node || typeof node !== 'object') return
@@ -30,6 +30,7 @@ async function ownCarrier(page: Page) {
     if (plan.id === READY && Array.isArray(plan.shipments)) {
       for (const s of plan.shipments) {
         s.tracking = null
+        if (noBoxes) s.boxes = []
         s.transport = { ...s.transport, carrierName: 'GLS', carrierCode: 'GLS', quote: null, shippingSolution: 'USE_YOUR_OWN_CARRIER', deliveryWindow: { start: '2026-12-18T08:00:00Z', end: '2026-12-24T08:00:00Z' } }
       }
       const first = plan.shipments[0]
@@ -119,6 +120,23 @@ test.describe('FBA send window · Ship & track @supply', () => {
     await page.getByRole('dialog', { name: /^Mark .* shipped\?$/ }).getByRole('button', { name: 'Mark shipped' }).click()
     await expect(page.getByText(REFUSAL).first()).toBeVisible()
     expect((sent[0].body as { tracking: Array<{ trackingId: string }> }).tracking.map((t) => t.trackingId)).toEqual(Array.from({ length: n }, (_, i) => `GLS-${i + 1}`))
+  })
+
+  test('no boxes from Amazon yet: Print box labels and Confirm are shown, held with why', async ({ page }) => {
+    await ownCarrier(page, { noBoxes: true })
+    const sent = await refuseShipped(page)
+    const win = await openPlan(page, READY)
+    await expect(win.getByText('Now · ready to ship · own carrier')).toBeVisible()
+    for (const name of [/^Print box labels$/, /^Confirm .* shipped$/]) {
+      const button = win.getByRole('button', { name })
+      await expect(button).toBeVisible()
+      await expect(button).toHaveAttribute('aria-disabled', 'true')
+      await button.hover()
+      await expect(page.getByText(/Amazon has not given this shipment.s boxes yet: wait for the labels\./).first()).toBeVisible()
+      await button.click({ force: true })
+    }
+    await expect(page.getByRole('dialog', { name: /^Mark .* shipped\?$/ })).toHaveCount(0)
+    expect(sent).toEqual([])
   })
 
   test('on the way: the carrier\'s numbers, what left, nothing to confirm', async ({ page }) => {

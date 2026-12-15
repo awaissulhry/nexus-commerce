@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   apiQuery, buildPage, eventBanner, eurUnitCents, euros, familyOf, filterRows, focusTarget, groupSorted, hasFilters,
   readFailedWords, readState, rowValueCents, sortRows, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickWithFamilies,
-  tierCounts, tiles, viewUnderAddress, whyLines, whyNotHere, type SuggestionRow,
+  tiles, viewUnderAddress, whyLines, whyNotHere, type SuggestionRow,
 } from './suggestionsModel'
 
 function row(over: Partial<SuggestionRow> & { sku: string }): SuggestionRow {
@@ -47,7 +47,8 @@ describe('a family row is the SUM of its variations', () => {
     expect(f.valueCents).toBe((168 + 48 + 48) * 1000)
     expect(f.variations).toBe(4)
     expect(f.needing).toBe(3)
-    expect(f.worst).toBe('CRITICAL')
+    expect(f.level).toBe('CRITICAL')
+    expect(f.worst?.sku).toBe('GALE-JKT-BLK-L') // both Critical, the same cover: the SKU breaks the tie
   })
 })
 
@@ -73,7 +74,7 @@ describe('sort applies to families AND inside them', () => {
     expect(groups[1].map(r => r.sku)).toEqual(['Z-LOOSE'])
     expect(groups[2].map(r => r.sku)).toEqual(['GALE-JKT-BLK-XL', 'GALE-JKT-BLK-L', 'GALE-JKT-BLK-M'])
   })
-  it('uses Urgency then Order by when the address names no sort', () => {
+  it('uses Supply status then Order by when the address names no sort', () => {
     expect(sortsOf({ sorts: [] })).toEqual(['urgency.asc', 'orderBy.asc'])
     expect(sortsOf({ sorts: ['bogus.asc'] })).toEqual(['urgency.asc', 'orderBy.asc'])
   })
@@ -134,9 +135,11 @@ describe('filters', () => {
     row({ sku: 'OK', urgency: 'LOW', needsReorder: false }),
   ]
   const at = (q: string) => suggestionsAddress(q)
-  it('each urgency chip is exactly its tier (High no longer shows Critical)', () => {
-    expect(filterRows(rows, at('urgency=HIGH')).map(r => r.sku)).toEqual(['H'])
-    expect(filterRows(rows, at('filter=HIGH')).map(r => r.sku)).toEqual(['H'])
+  it('each level chip is exactly its level; an old tier link opens its levels', () => {
+    expect(filterRows(rows, at('supply=LOW')).map(r => r.sku)).toEqual(['H', 'N'])
+    expect(filterRows(rows, at('supply=OUT')).map(r => r.sku)).toEqual(['C'])
+    expect(filterRows(rows, at('supply=CRITICAL'))).toEqual([])
+    expect(filterRows(rows, at('filter=CRITICAL')).map(r => r.sku)).toEqual(['C'])
   })
   it('presets and tiles set their own filters', () => {
     expect(filterRows(rows, at('preset=order-now')).map(r => r.sku)).toEqual(['C', 'H'])
@@ -147,7 +150,6 @@ describe('filters', () => {
   it('lists only what needs an order unless More says all', () => {
     expect(filterRows(rows, at('')).length).toBe(3)
     expect(filterRows(rows, at('more=all')).length).toBe(4)
-    expect(tierCounts(filterRows(rows, at('')))).toEqual({ CRITICAL: 1, HIGH: 1, MEDIUM: 1, LOW: 0 })
   })
   it('search matches SKU, title and supplier name', () => {
     expect(filterRows(rows, at('q=shenzhen')).length).toBe(2)
@@ -156,7 +158,7 @@ describe('filters', () => {
 
 describe('the address', () => {
   it('round-trips every filter, sort, view and page', () => {
-    const q = 'q=gale&urgency=CRITICAL,HIGH&preset=order-now&supplier=s1&more=make&sorts=value.desc&view=v1&page=2&pageSize=50&basis=period&uplift=10&salesDays=60'
+    const q = 'q=gale&supply=CRITICAL,LOW&preset=order-now&supplier=s1&more=make&sorts=value.desc&view=v1&page=2&pageSize=50&basis=period&uplift=10&salesDays=60'
     const s = suggestionsAddress(q)
     expect(suggestionsAddress(suggestionsQuery(s))).toEqual(s)
     expect(hasFilters(s)).toBe(true)
@@ -170,13 +172,15 @@ describe('the address', () => {
 
 describe('the default view is applied on load', () => {
   it('fills what the address does not say; a link still wins', () => {
-    const view = { urgency: ['CRITICAL', 'HIGH'] as Array<'CRITICAL' | 'HIGH'>, more: ['buy' as const], sorts: ['orderBy.asc'] }
+    const view = { supply: ['CRITICAL', 'LOW'] as Array<'CRITICAL' | 'LOW'>, more: ['buy' as const], sorts: ['orderBy.asc'] }
     const plain = viewUnderAddress(view, '', suggestionsAddress(''))
-    expect(plain.urgency).toEqual(['CRITICAL', 'HIGH'])
+    expect(plain.supply).toEqual(['CRITICAL', 'LOW'])
     expect(plain.more).toEqual(['buy'])
     expect(plain.sorts).toEqual(['orderBy.asc'])
+    // A view saved before the ONE ladder kept urgency tiers.
+    expect(viewUnderAddress({ urgency: ['CRITICAL'] }, '', suggestionsAddress('')).supply).toEqual(['OUT', 'CRITICAL'])
     const linked = viewUnderAddress(view, 'urgency=LOW', suggestionsAddress('urgency=LOW'))
-    expect(linked.urgency).toEqual(['LOW'])
+    expect(linked.supply).toEqual(['OK'])
     expect(linked.sorts).toEqual(['orderBy.asc'])
   })
 })

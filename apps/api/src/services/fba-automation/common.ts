@@ -108,9 +108,10 @@ export const totalsOf = (lines: readonly FbaProposalLine[]) => {
 
 /** An answer the routes map to a status: `{ ok: false, code, error }`. */
 /** COMES_LATER (FB-13): a fix that books or calls Amazon — it comes with FB-17 and changes nothing now. */
-export type FbaAutoErrorCode = 'NOT_FOUND' | 'REFUSED' | 'WRONG_STATE' | 'KILL_SWITCH' | 'FORBIDDEN' | 'CONFLICT' | 'ALREADY_IN_DRAFT' | 'COMES_LATER'
+/** CHANGED (FB-17d): the save named the updatedAt it read (`expectUpdatedAt`) and the row is newer — nothing was saved. */
+export type FbaAutoErrorCode = 'NOT_FOUND' | 'REFUSED' | 'WRONG_STATE' | 'KILL_SWITCH' | 'FORBIDDEN' | 'CONFLICT' | 'ALREADY_IN_DRAFT' | 'COMES_LATER' | 'CHANGED'
 const HTTP: Record<FbaAutoErrorCode, number> = {
-  NOT_FOUND: 404, REFUSED: 400, WRONG_STATE: 409, KILL_SWITCH: 409, FORBIDDEN: 403, CONFLICT: 409, ALREADY_IN_DRAFT: 409, COMES_LATER: 409,
+  NOT_FOUND: 404, REFUSED: 400, WRONG_STATE: 409, KILL_SWITCH: 409, FORBIDDEN: 403, CONFLICT: 409, ALREADY_IN_DRAFT: 409, COMES_LATER: 409, CHANGED: 409,
 }
 export class FbaAutoError extends Error {
   constructor(readonly code: FbaAutoErrorCode, message: string) {
@@ -118,6 +119,40 @@ export class FbaAutoError extends Error {
     this.name = 'FbaAutoError'
   }
   get httpStatus(): number { return HTTP[this.code] }
+}
+
+/* ── stale writes (FB-17d) ─────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The `expectUpdatedAt` a save sent: undefined = not sent (no check, as before); null = "I read it never saved"; else the
+ * ISO instant the screen read. Anything else is refused in words (400).
+ */
+export function expectedUpdatedAtOf(body: unknown): Date | null | undefined {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !('expectUpdatedAt' in body)) return undefined
+  const v = (body as Record<string, unknown>).expectUpdatedAt
+  if (v === undefined) return undefined
+  if (v === null) return null
+  const at = typeof v === 'string' ? new Date(v) : null
+  if (!at || Number.isNaN(at.getTime())) throw new FbaAutoError('REFUSED', 'expectUpdatedAt: the updatedAt you read (an ISO date-time), or null when it was never saved')
+  return at
+}
+
+/** The body without `expectUpdatedAt` (it is never a field to save). */
+export function withoutExpect<T>(body: T): T {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !('expectUpdatedAt' in body)) return body
+  const { expectUpdatedAt: _drop, ...rest } = body as Record<string, unknown>
+  return rest as T
+}
+
+/** "Changed by someone else: <what> was saved at … by …. Read it again." — the words of the other F routes (claims, boxes). */
+export function changedError(what: string, at: Date | null, by: string | null = null): FbaAutoError {
+  return new FbaAutoError('CHANGED', `Changed by someone else: ${what} ${at ? `was saved at ${at.toISOString()}${by ? ` by ${by}` : ''}` : 'is no longer as you read it'}. Nothing was saved. Read it again.`)
+}
+
+/** Refuse (409 CHANGED) when a save named an updatedAt and the row's is another one. Not sent → no check. */
+export function assertNotChanged(expected: Date | null | undefined, current: Date | null, what: string, by: string | null = null): void {
+  if (expected === undefined) return
+  if ((expected?.getTime() ?? null) !== (current?.getTime() ?? null)) throw changedError(what, current, by)
 }
 
 /** FB-17: the emergency stop's record in BrandSettings.fbaAutoLimits (who pressed it, when) — never a limit key. */

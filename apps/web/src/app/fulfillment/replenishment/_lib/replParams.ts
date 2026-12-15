@@ -9,14 +9,16 @@
  *
  * Old keys (the 12-09 ReplenishmentWorkspace and the links into it: Stock, palette, dashboard, overview, PO empty
  * state), read and never written again:
- *   `?filter=CRITICAL|HIGH|MEDIUM|LOW` → `urgency=<tier>` (that tier only; the live "High" also showed Critical)
+ *   `?filter=CRITICAL|HIGH|MEDIUM|LOW`, `?urgency=<tiers>` → `supply=<levels>` on the ONE ladder (FBA v3 X09):
+ *                                        Critical → Out + Critical · High, Medium → Low · Low → OK
  *   `?filter=ALL`                      → no filter
  *   `?search=`                         → `q`
  *   `?drawer=<productId>`              → the `?sku=` window (the host looks the product up once: legacy 'lookup')
  */
+import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { toParams, type SearchInput, type WindowSpec } from '../../_area/window/windowParam'
 
-export const SKU_WINDOW_TABS = ['overview', 'forecast', 'channels', 'supplier', 'history'] as const
+export const SKU_WINDOW_TABS = ['overview', 'forecast', 'channels', 'supplier', 'history', 'supply'] as const
 export type SkuWindowTab = (typeof SKU_WINDOW_TABS)[number]
 
 /** The Replenishment window: `?sku=<sku>&tab=<tab>`; the old `?drawer=<productId>` opens it once. */
@@ -37,6 +39,17 @@ export type SuggestionFilter = (typeof SUGGESTION_FILTERS)[number]
 export const URGENCIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const
 export type Urgency = (typeof URGENCIES)[number]
 
+/** Old urgency tiers → ladder levels, in ladder order. Old "Critical" held the SKUs with nothing to sell too. */
+export function levelsFromUrgency(tiers: readonly string[]): SupplyLevel[] {
+  const on = new Set<SupplyLevel>()
+  for (const t of tiers) {
+    const u = t.trim().toUpperCase()
+    if (u === 'CRITICAL') { on.add('OUT'); on.add('CRITICAL') } else if (u === 'HIGH' || u === 'MEDIUM') on.add('LOW')
+    else if (u === 'LOW') on.add('OK')
+  }
+  return SUPPLY_LEVELS.filter(l => on.has(l))
+}
+
 /** The shared grid footer's choices (DESIGN-BRIEF Addendum 1). */
 export const SUGGESTION_PAGE_SIZES = [25, 50, 100, 200] as const
 export const DEFAULT_SUGGESTION_PAGE_SIZE = 25
@@ -45,8 +58,8 @@ export interface SuggestionParams {
   q: string
   /** A preset; null = none. */
   filter: SuggestionFilter | null
-  /** Urgency tiers chosen (each exactly its tier). */
-  urgency: Urgency[]
+  /** Supply levels chosen (each exactly its level). */
+  supply: SupplyLevel[]
   channel: string
   marketplace: string
   /** Multi-sort, in order: `field.asc|desc` (R01 "Sort 1/2"). */
@@ -77,14 +90,15 @@ export function parseSuggestionParams(search: SearchInput): SuggestionParams {
   const p = toParams(search)
   const rawFilter = (p.get('filter') ?? '').trim().toUpperCase()
   const filter = (SUGGESTION_FILTERS as readonly string[]).includes(rawFilter) ? (rawFilter as SuggestionFilter) : null
-  const urgency = upperList(URGENCIES, p.get('urgency'))
-  // Old key: a tier sent through `filter` is that tier only.
-  if (!urgency.length && (URGENCIES as readonly string[]).includes(rawFilter)) urgency.push(rawFilter as Urgency)
+  let supply = upperList(SUPPLY_LEVELS, p.get('supply'))
+  // Old keys: the tiers of `urgency`, or one sent through `filter`.
+  if (!supply.length) supply = levelsFromUrgency((p.get('urgency') ?? '').split(','))
+  if (!supply.length) supply = levelsFromUrgency([rawFilter])
   const pageSize = whole(p.get('pageSize'), DEFAULT_SUGGESTION_PAGE_SIZE, 1)
   return {
     q: (p.get('q') ?? p.get('search') ?? '').trim(),
     filter,
-    urgency,
+    supply,
     channel: (p.get('channel') ?? '').trim().toUpperCase(),
     marketplace: (p.get('marketplace') ?? '').trim().toUpperCase(),
     sorts: (p.get('sorts') ?? '').split(',').map(s => s.trim()).filter(s => SORT.test(s)),
@@ -99,7 +113,7 @@ export function serializeSuggestionParams(s: Partial<SuggestionParams>): string 
   const out = new URLSearchParams()
   if (s.q) out.set('q', s.q)
   if (s.filter) out.set('filter', s.filter)
-  if (s.urgency?.length) out.set('urgency', URGENCIES.filter(u => s.urgency!.includes(u)).join(','))
+  if (s.supply?.length) out.set('supply', SUPPLY_LEVELS.filter(l => s.supply!.includes(l)).join(','))
   if (s.channel) out.set('channel', s.channel)
   if (s.marketplace) out.set('marketplace', s.marketplace)
   if (s.sorts?.length) out.set('sorts', s.sorts.join(','))

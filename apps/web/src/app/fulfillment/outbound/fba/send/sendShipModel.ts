@@ -28,6 +28,8 @@ export const SHIP_COPY = {
   paste: 'Paste or scan',
   partneredNothing: 'Partnered: nothing to confirm or type',
   partneredType: 'Partnered: tracking comes from Amazon, nobody types it',
+  /** The server's own sentence (ship.service.ts): without boxes it refuses the confirm. */
+  noBoxes: 'Amazon has not given this shipment\'s boxes yet: wait for the labels.',
 } as const
 
 export type ShipTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
@@ -52,6 +54,8 @@ export interface ShipCard {
   /** Own carrier: Amazon's delivery window, and the boxes that still need a number (the phone's line). */
   note: string | null
   missing: string | null
+  /** Why its confirm is held: boxes without a number, or no boxes from Amazon yet. */
+  held: string | null
   hold: { used: number; rest: number; before: string; left: string; after: string; tone: 'seq-3' | 'bad' } | null
   trackingColumn: string
   rows: ShipBoxRow[]
@@ -116,6 +120,7 @@ export function shipCards(plan: FbaPlanView, typed: Readonly<Record<string, Read
       trackedWords: `${tracked} of ${total} boxes have tracking${tracked && s.tracking?.source === 'AMAZON' ? ' · nobody typed it' : partnered && !tracked ? ' · Amazon gives it' : ''}`,
       note: window ? `Amazon's delivery window ${dayRangeWords(window.start, window.end, timeZone)}.` : null,
       missing: missing.length ? boxNumbers(missing) : null,
+      held: total === 0 ? SHIP_COPY.noBoxes : missing.length ? boxNumbers(missing) : null,
       hold: days === null ? null : days === 0
         ? { used: HOLD_DAYS, rest: 0, before: `The hold on ${plural(s.units, 'unit')} at ${from} ended: they are free again`, left: '', after: '', tone: 'bad' }
         : { used: Math.max(0, HOLD_DAYS - days), rest: Math.min(HOLD_DAYS, days), before: `Hold on ${plural(s.units, 'unit')} at ${from} · `, left: `${days} d`, after: ' left · released when you confirm it shipped', tone: days <= 3 ? 'bad' : 'seq-3' },
@@ -127,14 +132,14 @@ export function shipCards(plan: FbaPlanView, typed: Readonly<Record<string, Read
   return cards.sort((a, b) => rank(a) - rank(b))
 }
 
-/** The shipments a person can confirm now: still here, with Amazon's boxes. */
+/** The shipments whose confirm is shown: every one still here. One that cannot be confirmed yet says why (`held`). */
 export const confirmable = (plan: Pick<FbaPlanView, 'status'>, cards: readonly ShipCard[]): ShipCard[] =>
-  plan.status === 'READY_TO_SHIP' ? cards.filter((c) => c.open && c.total > 0) : []
+  plan.status === 'READY_TO_SHIP' ? cards.filter((c) => c.open) : []
 
 /** The footer's confirm (F56 "Confirm LEJ1 shipped") for the one shipment still here; with several each card has its own. */
 export function confirmShip(plan: Pick<FbaPlanView, 'status'>, cards: readonly ShipCard[]): { card: ShipCard; label: string; held: string | null } | null {
   const open = confirmable(plan, cards)
-  return open.length === 1 ? { card: open[0], label: confirmLabel(open[0]), held: open[0].missing } : null
+  return open.length === 1 ? { card: open[0], label: confirmLabel(open[0]), held: open[0].held } : null
 }
 export const confirmLabel = (card: Pick<ShipCard, 'fc'>): string => `Confirm ${card.fc} shipped`
 

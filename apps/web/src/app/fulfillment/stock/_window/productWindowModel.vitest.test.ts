@@ -196,6 +196,27 @@ describe('lots, cost, sizes, movements', () => {
     expect([sizeStatus(0, 5), sizeStatus(2, 5), sizeStatus(5, 5), sizeStatus(9, 5)]).toEqual(['out', 'critical', 'low', 'ok'])
     expect(subtitleOf(b, null)).toBe('GALE-JKT-BLK · parent · 1 size · 2 warehouses')
   })
+  it('a parent: the hero names the sizes that are out, critical or low; never "in order" above them', () => {
+    const size = (tail: string, own: number, over: Partial<NonNullable<ProductBundle['family']>['children'][number]> = {}, fba = 0) => ({
+      id: tail, sku: `VEST-${tail}`, name: tail, thumbnailUrl: null, abcClass: null, lowStockThreshold: 5, totalStock: own, totalReserved: 0, totalAvailable: own, inTransit: 0, poolSource: null,
+      stockLevels: [
+        { locationId: 'loc-main', locationCode: 'IT-MAIN', locationType: 'WAREHOUSE', quantity: own, reserved: 0, available: own },
+        ...(fba ? [{ locationId: 'loc-fba', locationCode: 'DE', locationType: 'AMAZON_FBA', quantity: fba, reserved: 0, available: fba }] : []),
+      ],
+      ...over,
+    })
+    const parent = (children: ReturnType<typeof size>[]) => bundle({
+      product: { ...bundle().product, sku: 'VEST', isParent: true }, lots: [], channelListings: [],
+      family: { totalStock: 0, totalReserved: 0, totalAvailable: 0, locations: [], children },
+    })
+    expect(heroOf(parent([size('56', 1), size('58', 9), size('62', 0)]), NOW)).toMatchObject({
+      id: 'sizes', tone: 'danger', action: null, title: '1 size out of stock · 1 critical',
+      desc: 'Own warehouses: 62 out of stock; 56 critical. Open a size for its next step.',
+    })
+    expect(heroOf(parent([size('S', 4), size('M', 5), size('L', 9)]), NOW)).toMatchObject({ tone: 'warning', title: '2 sizes low' })
+    // All at Amazon, or enough: nothing to say.
+    expect(heroOf(parent([size('S', 0, {}, 12), size('M', 9)]), NOW)).toMatchObject({ id: 'none', title: 'Nothing to do' })
+  })
   it('movements: signed change, transfer path, reason pick, actor words', () => {
     const codes = new Map([['loc-main', 'IT-MAIN'], ['loc-ric', 'IT-RICCIONE']])
     const rows = movementRows([
@@ -292,6 +313,13 @@ describe('X06 supply hero', () => {
     expect(windowHero(fbaOnly, NOW, ok).id).toBe('fbaOnly')
     expect(windowHero(fbaOnly, NOW, X06).id).toBe('supply')
   })
+  it('two places, two levels: each keeps its own word, the judged market and the other markets are named (audit 4, 5)', () => {
+    const both = supplySample({ sku: 'AIREON-PNT-GRY-34', own: { level: 'LOW', units: 1, coverDays: 16, leadTimeDays: 21 }, fba: { level: 'OUT', units: 0, coverDays: 0, leadTimeDays: 16 } })
+    expect(supplyHero(both).title).toMatch(/^Out at Amazon · Low here/)
+    const judged = { ...both, where: { ...both.where, fba: { ...both.where.fba!, pool: { code: 'AMAZON-IT-FBA', market: 'IT' }, otherPools: [{ code: 'AMAZON-DE-FBA', market: 'DE', units: 100 }] } } }
+    expect(supplyHero(judged).title).toMatch(/^Out at Amazon IT · Low here/)
+    expect(supplyHero(judged).desc).toContain('16 days of own stock (lead 21 d). Amazon IT nothing to sell (lead 16 d; +100 at Amazon DE).')
+  })
   it('out here is red; a step on the Stock page itself has no button', () => {
     const out = supplySample({ sku: 'S', own: { level: 'OUT', units: 0, coverDays: 0 }, reorderQuantity: 48 })
     expect(supplyHero(out)).toMatchObject({ tone: 'danger', title: 'Out here', supplyAction: { label: 'Open in Replenishment' } })
@@ -308,6 +336,11 @@ describe('X06 M card lanes', () => {
       OWN: { name: 'Own · IT-MAIN + IT-RICCIONE', sub: '0.5 a day · lead 21 d' },
       FBA: { sub: '1.1 a day · lead 16 d' },
     })
+    const judged = { ...X06, where: { ...X06.where, fba: { ...X06.where.fba!, pool: { code: 'AMAZON-IT-FBA', market: 'IT' } } } }
+    expect(supplyLanes(view, judged).FBA).toEqual({ name: 'Amazon · IT', sub: '1.1 a day · lead 16 d' })
+    expect(supplyHero(judged).desc).toContain('Amazon IT 12 days (lead 16 d).')
+    const multi = { ...X06, where: { ...X06.where, fba: { ...X06.where.fba!, pool: { code: 'AMAZON-EU-FBA', market: null } } } }
+    expect(supplyLanes(view, multi).FBA?.name).toBe('Amazon · AMAZON-EU-FBA')
     expect(fbaMissing(view.apart)).toBe('not-read')
     expect(fbaMissing([])).toBe('not-sold')
   })

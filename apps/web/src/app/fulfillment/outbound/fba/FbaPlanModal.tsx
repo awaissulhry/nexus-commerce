@@ -528,7 +528,9 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   if (plan && atShip) {
     const printable = ship.filter((c) => c.total > 0)
     const opening = labels.busy ? DRAWER_COPY.labelsOpening : null
-    if (printable.length === 1) {
+    if (printable.length === 0 && ship.length > 0) {
+      left.push(<Button key="boxes" className={s.touch} heldReason={SHIP_COPY.noBoxes}><Printer size={13} aria-hidden /> {SHIP_COPY.printBoxes}</Button>)
+    } else if (printable.length === 1) {
       left.push(<Button key="boxes" className={s.touch} heldReason={opening} onClick={() => void openLabels(printable[0].shipment)}><Printer size={13} aria-hidden /> {SHIP_COPY.printBoxes}</Button>)
     } else if (printable.length > 1) {
       // Amazon gives one label file a shipment: with several the button asks which.
