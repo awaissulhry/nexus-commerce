@@ -326,12 +326,12 @@ export function suggestionColumns(verbs: RefObject<RowVerbs>): ColDef<DisplayRow
   const cols: ColDef<DisplayRow>[] = [
     { colId: 'product', headerName: 'Product', minWidth: 270, flex: 1.8, pinned: 'left', lockPinned: true, cellRenderer: ProductCell, cellRendererParams: p, sortable: false },
     // The column keeps its id, so saved views and Columns still work.
-    { colId: 'urgency', headerName: 'Supply status', width: 188, minWidth: 176, cellRenderer: SupplyStatusCell, suppressKeyboardEvent: rendererOwnsKeyboard, sortable: false },
-    { colId: 'orderBy', headerName: 'Order by', width: 118, cellRenderer: OrderByCell, sortable: false },
+    { colId: 'urgency', headerName: 'Supply status', width: 184, minWidth: 176, cellRenderer: SupplyStatusCell, suppressKeyboardEvent: rendererOwnsKeyboard, sortable: false },
+    { colId: 'orderBy', headerName: 'Order by', width: 112, cellRenderer: OrderByCell, sortable: false },
     { colId: 'cover', headerName: 'Cover · sales', width: 135, cellRenderer: CoverCell, cellRendererParams: p, sortable: false },
     { colId: 'stock', headerName: 'Stock · coming', width: 145, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'suggested', headerName: 'Suggested · value', width: 150, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'supplier', headerName: 'Supplier', minWidth: 140, flex: 1, cellRenderer: SupplierCell, sortable: false },
+    { colId: 'supplier', headerName: 'Supplier', minWidth: 166, flex: 1, cellRenderer: SupplierCell, sortable: false },
     { colId: 'math', headerName: 'Safety stock · EOQ', width: 180, cellRenderer: MathCell, sortable: false, hide: true },
     { colId: 'asin', headerName: 'ASIN', width: 130, cellRenderer: AsinCell, sortable: false, hide: true },
   ]

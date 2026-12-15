@@ -16,7 +16,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Hammer, Search } from 'lucide-react'
 import { EmptyState, Field, Modal, ProgressBar, useNarrow, useToast } from '@/design-system/components'
-import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel, SkuTag, type ColDef, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
+import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridDensityProvider, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel, SkuTag, type ColDef, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
+import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
 import { Button, Input, NumberStepper, Pill, Select, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -46,31 +47,40 @@ export interface InHouseViewProps {
 type MakeCell = ICellRendererParams<MakeRow> & { ctx: { plan: (r: SuggestionRow) => void; busy: ReadonlySet<string>; held: string | null; windowHref: (sku: string) => string } }
 type WoCell = ICellRendererParams<WorkOrderRow> & { ctx: { windowHref: (sku: string) => string } }
 
+const GONE = 'A product no longer in Replenishment'
+const openWords = (wo: WorkOrder) => `${woRef(wo.id)} ${wo.status === 'IN_PROGRESS' ? 'in progress' : 'planned'}`
+
 function MadeProduct({ sku, name, image, href }: { sku: string | null; name: string | null; image: string | null; href: string | null }) {
   return (
     <IdentityCell
       image={image}
-      title={href && name ? <Link href={href} scroll={false} className="nds-cell-title-link">{name}</Link> : name ?? 'A product no longer in Replenishment'}
+      title={href && name ? <Link href={href} scroll={false} className="nds-cell-title-link">{name}</Link> : name ?? GONE}
       sub={<>{sku && <SkuTag>{sku}</SkuTag>}<Tag>Made here</Tag></>}
     />
   )
 }
 
+function MakeAction({ m: { row, open }, ctx, touch }: { m: MakeRow; ctx: MakeCell['ctx']; touch?: boolean }) {
+  if (open) return <span>{openWords(open)}</span>
+  const busy = ctx.busy.has(row.productId)
+  return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={ctx.held ?? (busy ? 'Planning…' : null)} onClick={() => ctx.plan(row)}>{busy ? 'Planning…' : 'Plan work order'}</Button>
+}
+
+function WoAction({ r, touch }: { r: WorkOrderRow; touch?: boolean }) {
+  if (r.booked) return <span className={s.cellSub}>{r.booked}</span>
+  if (!isOpen(r.wo)) return <span className={s.cellSub}>—</span>
+  return <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={COMPLETE_HELD}>Complete…</Button>
+}
+
 const MAKE_COLUMNS: ColDef<MakeRow>[] = [
-  { colId: 'product', headerName: 'Product', minWidth: 260, flex: 2, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <MadeProduct sku={p.data.row.sku} name={p.data.row.name} image={p.data.row.thumbnailUrl ?? p.data.row.parentThumbnailUrl ?? null} href={p.ctx.windowHref(p.data.row.sku)} /> : null },
+  { colId: 'product', headerName: 'Product', minWidth: 260, flex: 2, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <MadeProduct sku={p.data.row.sku} name={p.data.row.name} image={makePhoto(p.data)} href={p.ctx.windowHref(p.data.row.sku)} /> : null },
   { colId: 'urgency', headerName: 'Urgency', width: 130, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <Pill tone={URGENCY_TONE[p.data.row.urgency]} dot>{URGENCY_WORDS[p.data.row.urgency]}</Pill> : null },
   { colId: 'cover', headerName: 'Cover', width: 90, sortable: false, headerClass: 'ag-right-aligned-header', cellClass: 'ag-right-aligned-cell', valueGetter: p => (p.data?.row.daysOfStockLeft == null ? '—' : `${p.data.row.daysOfStockLeft} d`) },
   { colId: 'suggest', headerName: 'Suggest', width: 100, sortable: false, headerClass: 'ag-right-aligned-header', cellClass: 'ag-right-aligned-cell', valueGetter: p => p.data?.row.reorderQuantity ?? '' },
   { colId: 'at', headerName: 'Make at', width: 170, sortable: false, valueGetter: () => 'Our workshop' },
   {
     colId: 'action', headerName: 'Action', width: 180, sortable: false,
-    cellRenderer: (p: MakeCell) => {
-      if (!p.data) return null
-      const { row, open } = p.data
-      if (open) return <span>{woRef(open.id)} {open.status === 'IN_PROGRESS' ? 'in progress' : 'planned'}</span>
-      const busy = p.ctx.busy.has(row.productId)
-      return <Button size="sm" variant="primary" heldReason={p.ctx.held ?? (busy ? 'Planning…' : null)} onClick={() => p.ctx.plan(row)}>{busy ? 'Planning…' : 'Plan work order'}</Button>
-    },
+    cellRenderer: (p: MakeCell) => (p.data ? <MakeAction m={p.data} ctx={p.ctx} /> : null),
   },
 ]
 
@@ -87,18 +97,15 @@ const WO_COLUMNS: ColDef<WorkOrderRow>[] = [
       </div>
     ) : null,
   },
-  { colId: 'created', headerName: 'Created', width: 110, sortable: false, valueGetter: p => (p.data ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short' }).format(new Date(p.data.wo.createdAt)) : '') },
+  { colId: 'created', headerName: 'Created', width: 110, sortable: false, valueGetter: p => (p.data ? dayWords(p.data.wo.createdAt) : '') },
   { colId: 'source', headerName: 'Source', width: 190, sortable: false, valueGetter: p => p.data?.source ?? '' },
   {
     colId: 'action', headerName: 'Action', width: 200, sortable: false,
-    cellRenderer: (p: WoCell) => {
-      if (!p.data) return null
-      if (p.data.booked) return <span className={s.cellSub}>{p.data.booked}</span>
-      if (!isOpen(p.data.wo)) return <span className={s.cellSub}>—</span>
-      return <Button size="sm" variant="primary" heldReason={COMPLETE_HELD}>Complete…</Button>
-    },
+    cellRenderer: (p: WoCell) => (p.data ? <WoAction r={p.data} /> : null),
   },
 ]
+
+const dayWords = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short' }).format(new Date(iso))
 
 const ROW_ID_MAKE = (p: { data: MakeRow }) => p.data.row.productId
 /** A SKU that an open work order covers already has no box: nothing is made twice. */
@@ -160,9 +167,9 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
   const [conflict, setConflict] = useState<string | null>(null)
 
   const makeCtx = useMemo(() => ({ plan: (r: SuggestionRow) => void plan(r), busy, held: heldReason, windowHref: (sku: string) => windowHref(sku) }), [plan, busy, heldReason, windowHref])
-  const makeCols = useMemo(() => MAKE_COLUMNS.map(c => ({ ...c, ...fixedRight(c, narrow), cellRendererParams: { ctx: makeCtx } })), [makeCtx, narrow])
+  const makeCols = useMemo(() => MAKE_COLUMNS.map(c => ({ ...c, ...fixedRight(c), cellRendererParams: { ctx: makeCtx } })), [makeCtx])
   const woCtx = useMemo(() => ({ windowHref: (sku: string) => windowHref(sku) }), [windowHref])
-  const woCols = useMemo(() => WO_COLUMNS.map(c => ({ ...c, ...fixedRight(c, narrow), cellRendererParams: { ctx: woCtx } })), [woCtx, narrow])
+  const woCols = useMemo(() => WO_COLUMNS.map(c => ({ ...c, ...fixedRight(c), cellRendererParams: { ctx: woCtx } })), [woCtx])
 
   const urgencyDim = [{
     key: 'urgency', label: 'Urgency', kind: 'multiselect' as const, allLabel: 'Every urgency', value: urgency,
@@ -174,9 +181,79 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
     onChange: (next: string) => setWoStatus(next === 'open' || next === 'all' ? next : 'recent'),
   }]
 
+  const conflictBanner = conflict && <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); onChanged() }} reading={false} />
+  const nothingToMake = make.length === 0 && rows.length > 0
+    ? <EmptyState title="Nothing to make" description="Every made SKU has enough stock, or an open work order covers it." />
+    : undefined
+  const noOrders = ordersFailed && !orders
+    ? <EmptyState title="Could not read the work orders" description={ordersFailed} action={<Button size="sm" touch={narrow} onClick={onChanged}>Try again</Button>} />
+    : woRows && woRows.length === 0
+      ? <EmptyState title="No work order" description="Plan one from a made SKU above, or with New work order." />
+      : undefined
+  const woShown = (woRows ?? []).slice(woPage.offset, woPage.offset + woPage.size)
+  const woFooter = <AreaGridFooter offset={woPage.offset} pageSize={woPage.size} total={woRows ? woRows.length : null} onPage={offset => setWoPage(p => ({ ...p, offset }))} onPageSize={size => setWoPage({ offset: 0, size })} />
+  const searchWo = (text: string) => { setWoQ(text); setWoPage(p => ({ ...p, offset: 0 })) }
+  const bulkModal = bulk && (
+    <BulkDraftModal
+      rows={bulk}
+      fills={[]}
+      heldReason={heldReason}
+      windowHref={windowHref}
+      onClose={() => setBulk(null)}
+      onDone={() => { ticks.clear(); onChanged() }}
+      onConflict={sentence => { setBulk(null); setConflict(sentence) }}
+    />
+  )
+
+  if (narrow) {
+    return (
+      <>
+        {conflictBanner}
+        <GridCardList<MakeRow>
+          touch
+          label="SKUs to make"
+          rows={!orders && !ordersFailed ? null : make}
+          rowId={m => m.row.productId}
+          columns={MAKE_CARD}
+          fields={makeFields(makeCtx)}
+          photo={m => ({ src: makePhoto(m) })}
+          cardMeta={m => <Pill tone={URGENCY_TONE[m.row.urgency]} dot>{URGENCY_WORDS[m.row.urgency]}</Pill>}
+          count={`${make.length} ${make.length === 1 ? 'SKU' : 'SKUs'} to make`}
+          search={<Input type="search" touch aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={q} onChange={e => setQ(e.target.value)} />}
+          tools={<FilterBar layout="chips" dimensions={urgencyDim} activeCount={urgency.length} onClear={urgency.length ? () => setUrgency([]) : undefined} />}
+          state={nothingToMake}
+          selection={{
+            selected: ticks.rowIds,
+            onChange: ticks.setRows,
+            actions: <Button touch variant="primary" heldReason={heldReason} onClick={() => setBulk(ticked)}><Hammer size={15} aria-hidden /> Work orders · {ticked.length}</Button>,
+          }}
+          isRowSelectable={m => (m.open ? `${openWords(m.open)}: it is not made twice` : null)}
+          linkAs={Link}
+        />
+        <GridCardList<WorkOrderRow>
+          touch
+          label="Work orders"
+          rows={ordersFailed && !orders ? [] : woRows ? woShown : null}
+          rowId={r => r.wo.id}
+          columns={WO_CARD}
+          fields={woFields(woCtx)}
+          photo={r => ({ src: r.thumbnailUrl })}
+          cardMeta={r => <Pill tone={r.status.tone} dot>{r.status.words}</Pill>}
+          count={woRows ? `${woRows.length} work ${woRows.length === 1 ? 'order' : 'orders'}` : undefined}
+          search={<Input type="search" touch aria-label="Search a work order or SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={woQ} onChange={e => searchWo(e.target.value)} />}
+          tools={<FilterBar layout="chips" dimensions={statusDim} activeCount={woStatus === 'recent' ? 0 : 1} />}
+          state={noOrders}
+          linkAs={Link}
+        />
+        {woRows && woRows.length > woPage.size && woFooter}
+        {bulkModal}
+      </>
+    )
+  }
+
   return (
-    <>
-      {conflict && <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); onChanged() }} reading={false} />}
+    <GridDensityProvider value="compact">
+      {conflictBanner}
       <GridCard toolbar={ticked.length ? (
         <GridToolbar count={`${ticked.length} ${ticked.length === 1 ? 'SKU' : 'SKUs'} ticked`}>
           <GridSelectionActions>
@@ -190,46 +267,62 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
           <FilterBar layout="chips" dimensions={urgencyDim} activeCount={urgency.length} onClear={urgency.length ? () => setUrgency([]) : undefined} />
         </GridToolbar>
       )}>
-        {make.length === 0 && rows.length > 0 ? (
-          <EmptyState title="Nothing to make" description="Every made SKU has enough stock, or an open work order covers it." />
-        ) : (
+        {nothingToMake ?? (
           <NexusGrid<MakeRow> domLayout="autoHeight" rows="two-line" rowData={make} getRowId={ROW_ID_MAKE} columnDefs={makeCols} rowSelection={SELECTION} suppressCellFocus={false} onGridReady={onReady} {...ticks.gridProps} loading={!orders && !ordersFailed} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} />
         )}
       </GridCard>
       <GridCard
         toolbar={(
           <GridToolbar count={woRows ? `${woRows.length} work ${woRows.length === 1 ? 'order' : 'orders'}` : 'Reading…'}>
-            <span className={s.search}><Input size="sm" type="search" touch={narrow} fieldClassName={s.searchField} aria-label="Search a work order or SKU" placeholder="Search a work order or SKU" leadingIcon={<Search size={13} aria-hidden />} value={woQ} onChange={e => { setWoQ(e.target.value); setWoPage(p => ({ ...p, offset: 0 })) }} /></span>
+            <span className={s.search}><Input size="sm" type="search" touch={narrow} fieldClassName={s.searchField} aria-label="Search a work order or SKU" placeholder="Search a work order or SKU" leadingIcon={<Search size={13} aria-hidden />} value={woQ} onChange={e => searchWo(e.target.value)} /></span>
             <FilterBar layout="chips" dimensions={statusDim} activeCount={woStatus === 'recent' ? 0 : 1} />
           </GridToolbar>
         )}
-        footer={<AreaGridFooter offset={woPage.offset} pageSize={woPage.size} total={woRows ? woRows.length : null} onPage={offset => setWoPage(p => ({ ...p, offset }))} onPageSize={size => setWoPage({ offset: 0, size })} />}
+        footer={woFooter}
       >
-        {ordersFailed && !orders ? (
-          <EmptyState title="Could not read the work orders" description={ordersFailed} action={<Button size="sm" onClick={onChanged}>Try again</Button>} />
-        ) : woRows && woRows.length === 0 ? (
-          <EmptyState title="No work order" description="Plan one from a made SKU above, or with New work order." />
-        ) : (
-          <NexusGrid<WorkOrderRow> domLayout="autoHeight" rows="two-line" rowData={(woRows ?? []).slice(woPage.offset, woPage.offset + woPage.size)} getRowId={ROW_ID_WO} columnDefs={woCols} suppressCellFocus={false} loading={!woRows} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} />
+        {noOrders ?? (
+          <NexusGrid<WorkOrderRow> domLayout="autoHeight" rows="two-line" rowData={woShown} getRowId={ROW_ID_WO} columnDefs={woCols} suppressCellFocus={false} loading={!woRows} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} />
         )}
       </GridCard>
-      {bulk && (
-        <BulkDraftModal
-          rows={bulk}
-          fills={[]}
-          heldReason={heldReason}
-          windowHref={windowHref}
-          onClose={() => setBulk(null)}
-          onDone={() => { ticks.clear(); onChanged() }}
-          onConflict={sentence => { setBulk(null); setConflict(sentence) }}
-        />
-      )}
-    </>
+      {bulkModal}
+    </GridDensityProvider>
   )
 }
 
-/** Actions last, fixed right; on a phone the columns need the room. */
-const fixedRight = (c: { colId?: string }, narrow: boolean) => (c.colId === 'action' ? { pinned: narrow ? null : 'right' as const, lockPinned: true } : {})
+/** Actions last, fixed right. */
+const fixedRight = (c: { colId?: string }) => (c.colId === 'action' ? { pinned: 'right' as const, lockPinned: true } : {})
+
+// ── The phone cards: photo, name, SKU; the pill at the head; the action at the foot (look/TABLE-RULES.md, rule 10) ──
+
+const makePhoto = (m: MakeRow) => m.row.thumbnailUrl ?? m.row.parentThumbnailUrl ?? null
+
+const MAKE_CARD: ColDef<MakeRow>[] = [
+  { colId: 'product', headerName: 'Product', valueGetter: p => p.data?.row.name ?? '' },
+  { colId: 'sku', headerName: 'SKU' },
+  { colId: 'suggest', headerName: 'Suggest' },
+  { colId: 'action', headerName: 'Action' },
+]
+const makeFields = (ctx: MakeCell['ctx']) => ({
+  product: { role: 'title' as const, draw: (m: MakeRow) => <Link href={ctx.windowHref(m.row.sku)} scroll={false} className="nds-cardlist-link">{m.row.name}</Link> },
+  sku: { role: 'subtitle' as const, draw: (m: MakeRow) => <SkuTag>{m.row.sku}</SkuTag> },
+  suggest: { role: 'field' as const, draw: (m: MakeRow) => `${m.row.reorderQuantity.toLocaleString('en-GB')} u · cover ${m.row.daysOfStockLeft == null ? '—' : `${m.row.daysOfStockLeft} d`}` },
+  action: { role: 'footer' as const, hideWhileSelecting: true, draw: (m: MakeRow) => <MakeAction m={m} ctx={ctx} touch /> },
+})
+
+const WO_CARD: ColDef<WorkOrderRow>[] = [
+  { colId: 'product', headerName: 'Product', valueGetter: p => p.data?.name ?? p.data?.ref ?? '' },
+  { colId: 'ref', headerName: 'Work order' },
+  { colId: 'made', headerName: 'Made' },
+  { colId: 'source', headerName: 'Source' },
+  { colId: 'action', headerName: 'Action' },
+]
+const woFields = (ctx: WoCell['ctx']) => ({
+  product: { role: 'title' as const, draw: (r: WorkOrderRow) => (r.sku && r.name ? <Link href={ctx.windowHref(r.sku)} scroll={false} className="nds-cardlist-link">{r.name}</Link> : <b>{r.name ?? GONE}</b>) },
+  ref: { role: 'subtitle' as const, draw: (r: WorkOrderRow) => <span className={s.links}>{r.sku && <SkuTag>{r.sku}</SkuTag>}<span>{r.ref}</span></span> },
+  made: { role: 'field' as const, draw: (r: WorkOrderRow) => r.made },
+  source: { role: 'field' as const, draw: (r: WorkOrderRow) => `${r.source} · created ${dayWords(r.wo.createdAt)}` },
+  action: { role: 'footer' as const, draw: (r: WorkOrderRow) => (r.booked || isOpen(r.wo) ? <WoAction r={r} touch /> : null) },
+})
 
 /** The header's "New work order": a made SKU, how many, a note. One press at a time (no Idempotency-Key on the route). */
 export function NewWorkOrderModal({ rows, heldReason, onClose, onChanged }: { rows: readonly SuggestionRow[]; heldReason: string | null; onClose: () => void; onChanged: () => void }) {

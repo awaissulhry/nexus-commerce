@@ -476,7 +476,8 @@ export function supplierColumns(verbs: RefObject<SupplierVerbs>): ColDef<Supplie
     { colId: 'units', headerName: 'To order', width: 135, cellRenderer: ToOrderCell, suppressKeyboardEvent: rendererOwnsKeyboard, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'value', headerName: 'Value', width: 100, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'moq', headerName: 'MOQ', width: 115, cellRenderer: MoqGridCell, sortable: false },
-    { colId: 'lead', headerName: 'Lead time · on time', width: 185, cellRenderer: LeadCell, sortable: false },
+    { colId: 'lead', headerName: 'Lead time · on time', minWidth: 185, flex: 1, // takes the free room: the two edges are fixed
+      cellRenderer: LeadCell, sortable: false },
     { colId: 'fill', headerName: 'Container fill', width: 120, cellRenderer: FillCell, sortable: false },
     { colId: 'orderBy', headerName: 'Order by', width: 95, cellRenderer: OrderByCell, sortable: false },
     actionColumn(verbs),

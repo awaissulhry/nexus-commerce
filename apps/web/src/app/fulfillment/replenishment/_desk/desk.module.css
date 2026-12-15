@@ -165,11 +165,6 @@
   background: var(--nds-surface);
 }
 
-.phoneSearch {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 .cardLine {
   display: flex;
   flex-wrap: wrap;

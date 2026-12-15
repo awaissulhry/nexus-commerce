@@ -412,7 +412,7 @@ function SupplyDeskPage() {
             cardMeta={levelPill}
             columns={CARD_COLUMNS}
             fields={cardFields(hrefFor)}
-            search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU or title" placeholder="SKU, title" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} />}
+            search={<Input ref={searchRef} type="search" touch aria-label="Search SKU or title" placeholder="SKU, title" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} />}
             tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
             state={read === 'failed' ? readFailed : emptyState}
             linkAs={Link}

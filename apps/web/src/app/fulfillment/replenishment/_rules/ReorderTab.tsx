@@ -18,9 +18,10 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Pencil, Search } from 'lucide-react'
 import { Banner, EmptyState, useToast } from '@/design-system/components'
-import { GridCard, GridSelectionActions, SelectionLabel, SkuTag, csvFileName, downloadCsv } from '@/design-system/grid'
+import { GridCard, GridSelectionActions, SelectionLabel, SkuTag, csvFileName, downloadCsv, type ColDef } from '@/design-system/grid'
+import { GridCardList } from '@/design-system/grid/card-list'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
-import { FilterBar, GridToolbar } from '@/design-system/patterns'
+import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
@@ -57,6 +58,17 @@ const sizesOf = (d: ShownRow) => d.sizes ?? null
 /** The SKUs a row stands for: every size on the list, or itself. */
 const membersOf = (d: ShownRow): ReorderRow[] => (d.kind === 'family' ? d.members : [d.row])
 const lowest = (d: ShownRow, of: (r: ReorderRow) => number) => Math.min(...membersOf(d).map(of))
+
+/** The phone card: photo, name, SKU, the numbers, Edit at the foot. */
+const CARD_COLUMNS: ColDef<ShownRow>[] = [
+  { colId: 'product', headerName: 'Product', valueGetter: p => (p.data ? (p.data.kind === 'family' ? p.data.head.name ?? p.data.head.sku : p.data.row.name) : '') },
+  { colId: 'sku', headerName: 'SKU' },
+  { colId: 'supplier', headerName: 'Supplier' },
+  { colId: 'point', headerName: 'Reorder point' },
+  { colId: 'qty', headerName: 'Reorder qty' },
+  { colId: 'autoPo', headerName: 'Auto-PO' },
+  { colId: 'edit', headerName: 'Edit' },
+]
 
 export interface ReorderTabProps {
   ctx: RulesContext
@@ -274,6 +286,24 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
     },
   ]
 
+  const cell = (key: string) => columns.find(c => c.key === key)!.render!
+  const cardFields = {
+    product: {
+      role: 'title' as const,
+      draw: (d: ShownRow) => (d.kind === 'family' ? <b>{d.head.name ?? d.head.sku}</b> : <Link href={hrefFor(d.row.sku)} scroll={false} className="nds-cardlist-link">{d.row.name}</Link>),
+    },
+    sku: { role: 'subtitle' as const, draw: (d: ShownRow) => { const sku = d.kind === 'family' ? d.head.sku : d.row.sku; return sku ? <SkuTag>{sku}</SkuTag> : null } },
+    supplier: { role: 'field' as const, draw: cell('supplier') },
+    point: { role: 'field' as const, draw: cell('point') },
+    qty: { role: 'field' as const, draw: cell('qty') },
+    autoPo: { role: 'field' as const, draw: cell('autoPo') },
+    edit: {
+      role: 'footer' as const,
+      hideWhileSelecting: true,
+      draw: (d: ShownRow) => <Button touch block heldReason={ctx.heldReason} onClick={() => open(membersOf(d).map(r => r.productId))}><Pencil size={15} aria-hidden /> {d.kind === 'family' ? `Edit ${sizesWords(d.members.length)}` : 'Edit'}</Button>,
+    },
+  }
+
   const body = failed
     ? <ReadError thing="the reorder settings" error={readFailedWords(read.error ?? stored.error)} shown={false} onRetry={refresh} reading={read.loading || stored.loading} />
     : !rows
@@ -292,19 +322,46 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
             expanded={tree.open}
             getSubRows={d => d.sizes}
             subRowSelectable
-            selectable={!ctx.heldReason}
+            selectable
+            rowSelectable={() => !ctx.heldReason}
+            rowSelectableHint={ctx.heldReason ?? undefined}
             selected={boxes}
             onSelectedChange={next => setTicked(t => applyTicks(t, nodes, [...next]))}
           />
         )
 
   const supplierOptions = [{ value: 'none', label: 'No supplier' }, ...supplierList.map(x => ({ value: x.id, label: x.name }))]
+  const dimensions: FilterDimension[] = [
+    { key: 'supplier', label: 'Supplier', kind: 'multiselect', allLabel: 'Every supplier', value: filters.suppliers, options: supplierOptions, onChange: next => setF({ suppliers: [...next] }) },
+    { key: 'buy', label: 'Buy or make', kind: 'multiselect', allLabel: 'Buy and make', value: filters.buyMake, options: [{ value: 'buy', label: 'Buy' }, { value: 'make', label: 'Make' }], onChange: next => setF({ buyMake: next as BuyMake[] }) },
+    { key: 'hand', label: 'Set by hand', kind: 'multiselect', allLabel: 'Any', value: filters.byHand, options: [{ value: 'point', label: 'Reorder point' }, { value: 'qty', label: 'Reorder qty' }, { value: 'none', label: 'Nothing by hand' }], onChange: next => setF({ byHand: next as ByHand[] }) },
+    { key: 'autoPo', label: 'Auto-PO', kind: 'multiselect', allLabel: 'On and off', value: filters.autoPo, options: ON_OFF, onChange: next => setF({ autoPo: next as OnOff[] }) },
+    { key: 'active', label: 'Active', kind: 'multiselect', allLabel: 'On and off', value: filters.active, options: ON_OFF, onChange: next => setF({ active: next as OnOff[] }) },
+  ]
+  const activeCount = (filters.q.trim() ? 1 : 0) + filters.suppliers.length + filters.buyMake.length + filters.byHand.length + filters.autoPo.length + filters.active.length
+  const viewsAndExport = (
+    <>
+      <Select size="sm" touch={ctx.narrow} aria-label="Views" value={view} onChange={e => { const v = REORDER_VIEWS.find(x => x.id === e.target.value); if (v) setF(v.filters) }}>
+        {!view && <option value="">Views: Custom</option>}
+        {REORDER_VIEWS.map(v => <option key={v.id} value={v.id}>Views: {v.label}</option>)}
+      </Select>
+      <Button size="sm" touch={ctx.narrow} heldReason={shown.length ? null : 'No rows to export'} onClick={() => downloadCsv(csvFileName('replenishment-reorder-settings', { filtered }), csvLines(reorderCsvRows(shown)))}>Export CSV</Button>
+    </>
+  )
+  const footer = rows && shown.length > 0 ? (
+    <PlanFooter offset={offset} pageSize={pageSize} total={shown.length} noun="SKUs" note="a number set by hand wins over auto; empty = auto" onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />
+  ) : undefined
+  const bulkButtons = (
+    <>
+      <Button size={ctx.narrow ? undefined : 'sm'} touch={ctx.narrow} variant="primary" heldReason={ctx.heldReason} onClick={() => open(tickedRows.map(r => r.productId))}><SelectionLabel>Edit {ticked.size}…</SelectionLabel></Button>
+      <Button size={ctx.narrow ? undefined : 'sm'} touch={ctx.narrow} heldReason={ctx.heldReason} onClick={() => open(shown.map(r => r.productId))}><SelectionLabel>Apply to every match ({shown.length})…</SelectionLabel></Button>
+    </>
+  )
   const toolbar = ticked.size > 0
     ? (
       <GridToolbar count={`${ticked.size} of ${shown.length.toLocaleString('en-GB')} ticked`}>
         <GridSelectionActions>
-          <Button size="sm" variant="primary" heldReason={ctx.heldReason} onClick={() => open(tickedRows.map(r => r.productId))}><SelectionLabel>Edit {ticked.size}…</SelectionLabel></Button>
-          <Button size="sm" heldReason={ctx.heldReason} onClick={() => open(shown.map(r => r.productId))}><SelectionLabel>Apply to every match ({shown.length})…</SelectionLabel></Button>
+          {bulkButtons}
           <Button size="sm" variant="link" onClick={() => setTicked(new Set())}>Clear</Button>
         </GridSelectionActions>
       </GridToolbar>
@@ -312,30 +369,16 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
     : (
       <GridToolbar
         count={rows ? `${filtered ? `${shown.length.toLocaleString('en-GB')} of ` : ''}${plural(rows.length, 'SKU', 'SKUs')} with reorder settings` : failed ? 'Not read' : 'Reading…'}
-        right={(
-          <>
-            <Select size="sm" aria-label="Views" value={view} onChange={e => { const v = REORDER_VIEWS.find(x => x.id === e.target.value); if (v) setF(v.filters) }}>
-              {!view && <option value="">Views: Custom</option>}
-              {REORDER_VIEWS.map(v => <option key={v.id} value={v.id}>Views: {v.label}</option>)}
-            </Select>
-            <Button size="sm" heldReason={shown.length ? null : 'No rows to export'} onClick={() => downloadCsv(csvFileName('replenishment-reorder-settings', { filtered }), csvLines(reorderCsvRows(shown)))}>Export CSV</Button>
-          </>
-        )}
+        right={viewsAndExport}
       >
         <span className={s.toolbarSearch}>
           <Input size="sm" type="search" aria-label="Search a SKU" placeholder="Search a SKU" leadingIcon={<Search size={13} aria-hidden />} value={filters.q} onChange={e => setF({ q: e.target.value })} />
         </span>
         <FilterBar
           layout="chips"
-          dimensions={[
-            { key: 'supplier', label: 'Supplier', kind: 'multiselect', allLabel: 'Every supplier', value: filters.suppliers, options: supplierOptions, onChange: next => setF({ suppliers: [...next] }) },
-            { key: 'buy', label: 'Buy or make', kind: 'multiselect', allLabel: 'Buy and make', value: filters.buyMake, options: [{ value: 'buy', label: 'Buy' }, { value: 'make', label: 'Make' }], onChange: next => setF({ buyMake: next as BuyMake[] }) },
-            { key: 'hand', label: 'Set by hand', kind: 'multiselect', allLabel: 'Any', value: filters.byHand, options: [{ value: 'point', label: 'Reorder point' }, { value: 'qty', label: 'Reorder qty' }, { value: 'none', label: 'Nothing by hand' }], onChange: next => setF({ byHand: next as ByHand[] }) },
-            { key: 'autoPo', label: 'Auto-PO', kind: 'multiselect', allLabel: 'On and off', value: filters.autoPo, options: ON_OFF, onChange: next => setF({ autoPo: next as OnOff[] }) },
-            { key: 'active', label: 'Active', kind: 'multiselect', allLabel: 'On and off', value: filters.active, options: ON_OFF, onChange: next => setF({ active: next as OnOff[] }) },
-          ]}
+          dimensions={dimensions}
           onClear={filtered ? () => setF(NO_REORDER_FILTERS) : undefined}
-          activeCount={(filters.q.trim() ? 1 : 0) + filters.suppliers.length + filters.buyMake.length + filters.byHand.length + filters.autoPo.length + filters.active.length}
+          activeCount={activeCount}
         />
       </GridToolbar>
     )
@@ -354,14 +397,36 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
           A reorder point typed on the old Stock page can be used as a reorder point here. {OLD_POINTS_LATER}
         </Banner>
       )}
-      <GridCard
-        toolbar={toolbar}
-        footer={rows && shown.length > 0 ? (
-          <PlanFooter offset={offset} pageSize={pageSize} total={shown.length} noun="SKUs" note="a number set by hand wins over auto; empty = auto" onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />
-        ) : undefined}
-      >
-        {body}
-      </GridCard>
+      {ctx.narrow && !failed ? (
+        <>
+          <div className={s.row}>{viewsAndExport}</div>
+          <GridCardList<ShownRow>
+            touch
+            label="Reorder settings"
+            rows={rows ? tree.list : null}
+            rowId={rowIdOf}
+            tree={tree.cardTree}
+            photo={d => ({ src: d.kind === 'family' ? d.head.thumbnailUrl ?? d.members[0]?.thumbnailUrl ?? null : d.row.thumbnailUrl ?? d.parentPhoto })}
+            columns={CARD_COLUMNS}
+            fields={cardFields}
+            count={rows ? `${shown.length.toLocaleString('en-GB')} ${shown.length === 1 ? 'SKU' : 'SKUs'}` : undefined}
+            search={<Input type="search" touch aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={filters.q} onChange={e => setF({ q: e.target.value })} />}
+            tools={<FilterBar layout="chips" dimensions={dimensions} onClear={filtered ? () => setF(NO_REORDER_FILTERS) : undefined} activeCount={activeCount} />}
+            state={rows && shown.length === 0 ? body : undefined}
+            selection={{ selected: [...boxes], count: ticked.size, onChange: ids => setTicked(t => applyTicks(t, nodes, ids)), actions: bulkButtons }}
+            isRowSelectable={() => ctx.heldReason}
+            linkAs={Link}
+          />
+          {footer}
+        </>
+      ) : (
+        <GridCard
+          toolbar={toolbar}
+          footer={footer}
+        >
+          {body}
+        </GridCard>
+      )}
 
       {editing && editRows.length > 0 && (
         <ReorderModal

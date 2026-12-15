@@ -170,7 +170,6 @@
   height: 100%;
 }
 
-/* A small bar (lead time, container fill): the DS bar tones, words beside it carry the meaning (never colour alone). */
 .supplierSub {
   display: flex;
   flex-direction: column;
@@ -178,6 +177,7 @@
   min-width: 0;
 }
 
+/* A small bar (lead time, container fill): the DS bar tones, words beside it carry the meaning (never colour alone). */
 .miniBar {
   display: flex;
   overflow: hidden;

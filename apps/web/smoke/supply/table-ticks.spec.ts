@@ -12,7 +12,8 @@ import { PHONE, expect, replenishment, test } from '../_area/test'
 type Row = { productId: string; sku: string; parentId: string | null }
 
 const row = (page: Page, id: string) => page.locator(`.ag-row[row-id="${id}"]`)
-const box = (page: Page, id: string) => row(page, id).locator('input[type="checkbox"]').first()
+// A row without a tick keeps a hidden, disabled box in the page: that is "no box".
+const box = (page: Page, id: string) => row(page, id).locator('input[type="checkbox"]:not([disabled])').first()
 const chevron = (page: Page, id: string) => row(page, id).locator('button[aria-expanded]').first()
 const rowIds = (page: Page, under = '.ag-row') => page.locator(under).evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('row-id') ?? ''))].filter(Boolean))
 
@@ -36,7 +37,7 @@ async function create(page: Page, open: Locator) {
 }
 
 async function openSuggestions(page: Page, query = '') {
-  const read = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/fulfillment/replenishment' && r.ok())
+  const read = page.waitForResponse((r) => /\/api\/fulfillment\/replenishment$/.test(new URL(r.url()).pathname) && r.ok())
   await page.goto(replenishment(query))
   const { suggestions } = (await (await read).json()) as { suggestions: Row[] }
   await expect(page.locator('.ag-row[row-id^="family:"]').first()).toBeVisible()
