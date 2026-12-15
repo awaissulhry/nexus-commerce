@@ -72,7 +72,7 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
   const toolbar = (
     <div className={s.filterRow} style={{ justifyContent: 'space-between', paddingTop: 'var(--nds-space-10)' }}>
       <span className={s.headerEnd}>
-        {ticked.size > 0 ? <b>{ticked.size} ticked</b> : <b>{rows?.length ?? '—'} suggestions</b>}
+        {ticked.size > 0 ? <b>{ticked.size} ticked</b> : <b>{rows?.length ?? '—'} {rows?.length === 1 ? 'suggestion' : 'suggestions'}</b>}
         <span className={s.sub}>{routesWords(routes)}</span>
       </span>
       <span className={s.headerEnd}>
@@ -130,7 +130,7 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
     )
   } else {
     body = (
-      <DataGrid<Suggestion>
+      <DataGrid<Suggestion> headerMenus={false}
         columns={columns} rows={rows} rowKey={(x) => x.id}
         selectable selected={ticked} onSelectedChange={setTicked}
       />
