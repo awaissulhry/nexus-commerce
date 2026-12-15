@@ -152,9 +152,10 @@ test.describe('FBA automation views @outbound', () => {
   test('FW-13 (X12): a capped card says which SKU waits for own stock, links its Supply story', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=proposals')
-    const waits = page.getByText(/ waits for own stock\.$/)
-    test.skip(await waits.count() === 0, 'the seed has no card with a SKU waiting for own stock (seed-fba.mts)')
-    await expect(page.getByText(/\d+ SKUs? waits? for own stock/).first()).toBeVisible()
+    // The closed row says it; open, the amber line names the SKU.
+    const card = page.getByRole('grid', { name: 'Proposals' }).getByRole('row').filter({ hasText: /\d+ SKUs? waits? for own stock/ }).first()
+    await card.getByRole('button', { name: /^Show / }).first().click()
+    await expect(page.getByText(/ waits for own stock\.$/).first()).toBeVisible()
     await expect(page.getByRole('link', { name: 'Supply story' }).first()).toHaveAttribute('href', /view=skus&sku=[^&]+.*&tab=supply/)
     await expect(page.getByText('Capped · own stock 0').first()).toBeVisible()
     expect(seen).toEqual([])

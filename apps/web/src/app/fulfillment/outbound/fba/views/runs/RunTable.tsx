@@ -114,15 +114,15 @@ const NameCell = cell((r, c) => {
 const runCell = (draw: (r: RunLine) => ReactNode) => cell((r) => (r.kind === 'run' ? draw(r) : null))
 
 const COLUMNS: ColDef<RunTableRow>[] = [
-  { colId: 'run', headerName: 'Run', minWidth: 250, flex: 2, cellRenderer: NameCell },
+  { colId: 'run', headerName: 'Run', minWidth: 240, flex: 2, cellRenderer: NameCell },
   { colId: 'status', headerName: 'Status', width: 140, cellRenderer: cell((r) => <StatusOf row={r} />) },
-  { colId: 'why', headerName: 'Why · limits', minWidth: 240, flex: 3, cellRenderer: cell((r) => <WhyWords row={r} />) },
+  { colId: 'why', headerName: 'Why · limits', minWidth: 230, flex: 3, cellRenderer: cell((r) => <WhyWords row={r} />) },
   { ...numericColumn, colId: 'units', headerName: 'Units', width: 68, cellRenderer: cell((r) => (r.kind === 'run' || r.kind === 'sku' ? r.units ?? '—' : r.kind === 'send' ? r.v.units.toLocaleString('en-GB') : null)) },
   { ...numericColumn, colId: 'looked', headerName: 'SKUs looked', width: 100, cellRenderer: runCell((r) => r.v.looked) },
-  { ...numericColumn, colId: 'booked', headerName: 'Booked', width: 88, cellRenderer: cell((r) => (r.kind === 'run' ? <Held cell={r.v.booked} /> : r.kind === 'send' ? <Held cell={{ words: r.v.money, held: r.v.moneyHeld }} /> : null)) },
-  { ...numericColumn, colId: 'stopped', headerName: 'Stopped for you', width: 120, cellRenderer: runCell((r) => r.v.stopped) },
+  { ...numericColumn, colId: 'booked', headerName: 'Booked', width: 112, cellRenderer: cell((r) => (r.kind === 'run' ? <Held cell={r.v.booked} /> : r.kind === 'send' ? <Held cell={{ words: r.v.money, held: r.v.moneyHeld }} /> : null)) },
+  { ...numericColumn, colId: 'stopped', headerName: 'Stopped for you', width: 116, cellRenderer: runCell((r) => r.v.stopped) },
   { ...numericColumn, colId: 'watched', headerName: 'Watched', width: 80, cellRenderer: runCell((r) => r.v.watched) },
-  { colId: 'voided', headerName: 'Voided', width: 108, cellRenderer: cell((r) => (r.kind === 'run' ? <Held cell={r.v.voided} /> : r.kind === 'send' ? <VoidWords v={r.v} /> : null)) },
+  { colId: 'voided', headerName: 'Voided', width: 96, cellRenderer: cell((r) => (r.kind === 'run' ? <Held cell={r.v.voided} /> : r.kind === 'send' ? <VoidWords v={r.v} /> : null)) },
   {
     colId: 'actions', headerName: '', width: 112, pinned: 'right', lockPinned: true, resizable: false,
     cellRenderer: cell((r, c) => (r.kind === 'send' ? <span className={s.rowActions}><NeedsYou v={r.v} onException={c.onException} phone={false} /></span> : null)),
@@ -208,13 +208,13 @@ export const RunTable = forwardRef<RunTableHandle, RunTableProps>(function RunTa
   if (phone) {
     const fields: Record<string, CardFieldOverride<RunTableRow>> = {
       title: { role: 'title', draw: (r) => (r.kind === 'send' ? <SendTitle v={r.v} onPlan={props.onPlan} /> : r.kind === 'sku' ? <WhyButton c={c} row={r} /> : <b>{nameOf(r)}</b>) },
-      status: { role: 'aside', draw: (r) => <StatusOf row={r} /> },
+      status: { role: 'aside', draw: (r) => (r.kind === 'run' ? <StatusOf row={r} /> : null) },
       sub: { role: 'subtitle', draw: (r) => (r.kind === 'run' ? <span className="nds-cell-sub">{r.v.kind} · {r.v.looked} SKUs looked</span> : r.kind === 'sku' ? <span className="nds-cell-sub">{r.sku}</span> : r.kind === 'rest' ? <span className="nds-cell-sub">{REST_SUB}</span> : null) },
-      why: { role: 'subtitle', draw: (r) => <WhyWords row={r} /> },
+      why: { role: 'subtitle', draw: (r) => <span className={s.whyCell}>{(r.kind === 'send' || r.kind === 'sku') && <span><StatusOf row={r} /></span>}<WhyWords row={r} /></span> },
       numbers: {
         role: 'subtitle',
         draw: (r) => (r.kind === 'run' ? <span className="nds-cell-sub">Booked {r.v.booked.words} · stopped for you {r.v.stopped} · watched {r.v.watched} · voided {r.v.voided.words}</span>
-          : r.kind === 'send' ? <span className="nds-cell-sub">€ <Held cell={{ words: r.v.money, held: r.v.moneyHeld }} /> <VoidWords v={r.v} /></span>
+          : r.kind === 'send' ? <span className="nds-cell-sub">Booked <Held cell={{ words: r.v.money, held: r.v.moneyHeld }} /> <VoidWords v={r.v} /></span>
             : r.kind === 'sku' && r.units != null ? <span className="nds-cell-sub">{plural(r.units, 'unit')}</span> : null),
       },
       foot: { role: 'footer', draw: (r) => (r.kind === 'send' && r.v.void.kind === 'needsYou' ? <NeedsYou v={r.v} onException={props.onException} phone /> : null) },

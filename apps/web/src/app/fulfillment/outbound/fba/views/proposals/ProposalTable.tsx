@@ -24,7 +24,7 @@ import { AmazonMeter, BandPill, CardBand, CoverCell, LineBand, OtherReason, Ours
 import { canTick, cardRows, lineId, skipTargets, skipWords, underCard, type ProposalRow, type SkipTarget } from './proposalRows'
 import {
   COPY, STATUS_TONE, STATUS_WORDS, approvedWords, cardSubline, cardTitle, changedLines, editedTotal, isWaiting, observedSubline, tableLines,
-  type ApproveOutcome, type Edits, type LineEdit, type OpenDraft, type Proposal, type ProposalLine,
+  waitsWords, type ApproveOutcome, type Edits, type LineEdit, type OpenDraft, type Proposal, type ProposalLine,
 } from './proposalsModel'
 import s from './proposals.module.css'
 
@@ -87,7 +87,7 @@ function words(c: Shared, card: Proposal): { title: string; sub: ReactNode } {
     const w = approvedWords(card, c.outcomes[card.id] ?? null, draft && draft.id === card.planId ? draft : null, c.timeZone, card.decidedBy ?? 'you')
     return { title: w.title, sub: w.line }
   }
-  return { title: cardTitle(card), sub: card.status === 'OBSERVED' ? observedSubline(card) : <Subline proposal={card} text={cardSubline(card, c.timeZone, c.phone)} /> }
+  return { title: cardTitle(card), sub: card.status === 'OBSERVED' ? observedSubline(card) : c.phone ? <Subline proposal={card} text={cardSubline(card, c.timeZone, true)} /> : cardSubline(card, c.timeZone) }
 }
 
 /* ── the cells ── */
@@ -157,7 +157,11 @@ const lineCell = (draw: (c: Shared, card: Proposal, line: ProposalLine) => React
   }
 
 const Cover = lineCell((c, card, line) => <CoverCell line={line} value={valueOf(c, card, line)} />)
-const Runway = lineCell((c, card, line) => <RunwayCell line={line} value={valueOf(c, card, line)} proposal={card} phone={false} />)
+const Runway = lineCell((c, card, line) => <RunwayCell line={line} value={valueOf(c, card, line)} proposal={card} phone={false} />, (_c, card) => {
+  // Whose send waits for own stock: said on the closed row too.
+  const waits = card.status === 'PENDING' ? waitsWords(card) : null
+  return waits && <span className={s.waits} title={waits}>{waits}</span>
+})
 const Ours = lineCell(
   (c, card, line) => <span onClickCapture={keepFromGrid}>{oursOf(c, card, line)}</span>,
   (c, card) => (card.status === 'PENDING' || card.status === 'OBSERVED' ? <span className={s.oursN}>{n(totalOf(c, card))}</span> : null),
@@ -327,13 +331,13 @@ export function ProposalTable(props: ProposalTableProps) {
   if (phone) {
     const fields: Record<string, CardFieldOverride<ProposalRow>> = {
       title: { role: 'title', draw: (r) => (r.kind === 'line' ? <WhyButton c={c} row={r} /> : <b data-proposal={r.card.id}>{words(c, r.card).title}</b>) },
-      status: { role: 'aside', draw: (r) => (r.kind === 'card' ? <StatusPills card={r.card} /> : r.kind === 'line' && r.line.snapshot?.band ? <BandPill band={r.line.snapshot.band} /> : null) },
+      status: { role: 'aside', draw: (r) => (r.kind === 'card' ? <StatusPills card={r.card} /> : null) },
       sub: { role: 'subtitle', draw: (r) => <span className="nds-cell-sub">{r.kind === 'line' ? r.line.sku : words(c, r.card).sub}</span> },
       numbers: {
         role: 'subtitle',
         draw: (r) => (r.kind !== 'line' ? null : (
           <span className={s.phoneLine}>
-            <span className={s.phoneLineTop}>{oursOf(c, r.card, r.line)}<span>Cover <CoverCell line={r.line} value={valueOf(c, r.card, r.line)} /></span></span>
+            <span className={s.phoneLineTop}>{oursOf(c, r.card, r.line)}{r.line.snapshot?.band && <BandPill band={r.line.snapshot.band} />}<span>Cover <CoverCell line={r.line} value={valueOf(c, r.card, r.line)} /></span></span>
             {!(editsOf(c, r.card) && !isWaiting(r.line)) && <RunwayCell line={r.line} value={valueOf(c, r.card, r.line)} proposal={r.card} phone />}
             <AmazonMeter line={r.line} value={valueOf(c, r.card, r.line)} />
           </span>

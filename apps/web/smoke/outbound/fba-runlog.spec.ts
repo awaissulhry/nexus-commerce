@@ -95,6 +95,7 @@ test.describe('FBA run log v3 @outbound', () => {
   test('keys: J and K walk the runs, Enter opens one', async ({ page }) => {
     const seen = writes(page)
     await open(page)
+    await expect(toggles(page).first()).toBeVisible() // the runs are read
     await page.locator('body').click({ position: { x: 5, y: 400 } })
     // The focus sits on the run's cell; its chevron answers Enter.
     const focused = () => runs(page).locator('[role="gridcell"]:focus')
