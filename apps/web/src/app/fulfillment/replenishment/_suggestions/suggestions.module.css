@@ -159,7 +159,25 @@
   display: inline-flex;
   align-items: center;
   gap: var(--nds-space-6);
+  flex-wrap: wrap;
+  align-content: flex-start;
+  row-gap: var(--nds-space-8);
   min-width: 0;
+  max-width: 100%;
+  max-height: 20px;
+  overflow: hidden;
+}
+
+/* One line: the SKU and the tag stay whole. The channels end in "…"; with no room for a word they wrap out of sight
+   (the whole line is in the title). */
+.productSub > * { flex: none; }
+
+.productSub > .productChannels {
+  flex: 1 1 10ch;
+  min-width: 10ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .familyName {
