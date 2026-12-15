@@ -506,6 +506,8 @@ export interface SkuRowView {
   bandText: string
   bandTone: Tone
   cover: string
+  /** The cover at THIS row's Amazon market, for the Supply cell: "6 d", "0", "12 u" (no sales). */
+  marketCover: string
   coverDays: number | null
   need: string
   ours: string
@@ -593,6 +595,7 @@ export function skuRow(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'setting
     bandText: band ? fbaBandWords(band) : NO_BAND,
     bandTone: band ? fbaBandTone(band) : 'neutral',
     cover: row.fbaCover === null ? '—' : `${n0(row.fbaCover)} d`,
+    marketCover: row.fbaAvailable <= 0 ? '0' : row.fbaCover === null ? `${n0(row.fbaAvailable)} u` : `${n0(row.fbaCover)} d`,
     coverDays: row.fbaCover,
     need: skipped ? '—' : n0(row.need),
     ours: !skipped && row.ours && row.ours.units > 0 ? n0(row.ours.units) : '—',

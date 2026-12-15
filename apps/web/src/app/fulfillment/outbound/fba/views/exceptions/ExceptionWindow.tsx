@@ -31,7 +31,7 @@ import { cardView, type TodayAnswer } from '../today/todayModel'
 import { useGet } from '../useGet'
 import {
   WINDOW_TAB_IDS, decideContext, defaultFixId, exceptionRoute, readExceptionWindow, skipFixId, windowCard, windowNav, windowView,
-  type WindowTab,
+  type WindowTab, fixWords,
 } from './exceptionsModel'
 import { useExceptionDecide } from './useExceptionDecide'
 import s from './exceptions.module.css'
@@ -226,7 +226,7 @@ export function ExceptionWindow({ id, today, listIds, heldReason, phone, timeZon
                               selected={f.id === pickedId}
                               onChange={() => setPicked(f.id)}
                               title={f.words}
-                              description={held ? `${f.effect} · ${held}` : f.effect}
+                              description={fixWords(f.effect, held)}
                               aside={f.primary ? <Tag tone="info">Nexus’s pick</Tag> : undefined}
                             />
                           )

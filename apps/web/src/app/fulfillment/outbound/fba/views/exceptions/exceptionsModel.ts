@@ -279,6 +279,13 @@ export function checkChips(checks: readonly TodayCheck[]): CheckChip[] {
   return checks.map((c) => ({ code: c.code, label: checkLabel(c.code), state: c.pass === true ? 'ok' : c.pass === false ? 'fail' : 'open' }))
 }
 
+/** A held fix's line: its effect, then why it is held. The server's effect may already end with that why: said once. */
+export function fixWords(effect: string, held: string | null): string {
+  if (!held) return effect
+  const [why, ...rest] = held.split('. ')
+  return effect.toLowerCase().includes(why.toLowerCase().replace(/\.$/, '')) ? `${effect.replace(/\.$/, '')}. ${rest.join('. ')}`.trim() : `${effect} · ${held}`
+}
+
 /** "Every other limit held." / "7 of 9 limits held." / why none was checked. */
 export function checksNote(w: Pick<ExceptionWindowRead, 'limits'>): string {
   const { held, total } = w.limits

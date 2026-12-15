@@ -42,7 +42,7 @@ describe('the level at Amazon (one ladder, the band’s own days)', () => {
   it('the strip: counts per level and "n out or critical"; the address value', () => {
     const rows = [{ supplyLevel: 'OUT' as const }, { supplyLevel: 'CRITICAL' as const }, { supplyLevel: 'OK' as const }, { supplyLevel: null }]
     expect(supplyCounts(rows)).toEqual({ OUT: 1, CRITICAL: 1, LOW: 0, OK: 1, OVER: 0 })
-    expect(supplySummary(rows)).toEqual({ count: '4 SKUs', atRisk: '2 out or critical' })
+    expect(supplySummary(rows)).toEqual({ count: '4 SKUs · 1 with no Amazon sales', atRisk: '2 out or critical' })
     expect(supplySummary([{ supplyLevel: 'OK' as const }]).atRisk).toBeNull()
     expect([parseSupplyLevel('critical'), parseSupplyLevel('Over'), parseSupplyLevel('x')]).toEqual(['CRITICAL', 'OVER', null])
   })

@@ -17,11 +17,12 @@
 .block { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
 .h3 { margin: 0; font-size: var(--nds-font-size-base); font-weight: 700; color: var(--nds-text); }
 .muted { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.text svg { display: inline-block; vertical-align: -2px; }
 .text { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-sm); }
 .error { margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
 .done { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--nds-success-text); font-size: var(--nds-font-size-sm); font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips svg { vertical-align: -2px; }
+.chips svg { display: inline-block; vertical-align: -2px; }
 .fixList { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .meterWords { font-weight: 700; color: var(--nds-text); }
 .over { color: var(--nds-danger-text); font-weight: 600; }

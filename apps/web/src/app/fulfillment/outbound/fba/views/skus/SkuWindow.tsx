@@ -29,6 +29,7 @@ import { Button, Pill, Tag } from '@/design-system/primitives'
 import { SupplyCard, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
 
+import { crossLinkHref } from '../../../../_area/links'
 import { SupplyStory } from '../../../../_area/supply/SupplyStory'
 import { useSupplyStatus } from '../../../../_area/supply/useSupplyStatus'
 import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
@@ -83,11 +84,14 @@ export function SupplyStatusBlock({ read, lanes, storyHref }: {
   else if (read.error && !read.status) body = <p className={s.muted}>Supply status could not be read ({read.error}). The rest of this window is today’s FBA numbers.</p>
   else {
     named = false
+    // The status judges ONE Amazon pool; the lane carries that pool's name, never this window's market.
+    const pool = read.status?.where.fba?.pool
+    const judged = pool ? `Amazon · ${pool.market ?? pool.code}` : lanes.fba
     body = (
       <SupplyCard
         status={read.status}
         loading={read.loading || !read.status}
-        lanes={{ OWN: { name: lanes.own }, FBA: { name: lanes.fba } }}
+        lanes={{ OWN: { name: lanes.own }, FBA: { name: judged } }}
         storyHref={storyHref}
         linkAs={LINK}
       />
@@ -173,6 +177,11 @@ export function AdviceBlock({ view }: { view: WindowView }) {
         wordsText={view.versus.words}
       />
       <p className={s.muted}>{view.adviceNote}</p>
+      {/* Not on F40: the two page links the window had before v3 (F04). Nothing the window had may be lost. */}
+      <div className={s.links}>
+        <Button size="sm" variant="link" asChild><Link href={crossLinkHref('stockFba')}><ExternalLink size={13} aria-hidden /> FBA stock</Link></Button>
+        <Button size="sm" variant="link" asChild><Link href={crossLinkHref('replenishFba')}><ExternalLink size={13} aria-hidden /> Replenishment</Link></Button>
+      </div>
     </section>
   )
 }

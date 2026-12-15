@@ -4,7 +4,8 @@
  *
  * Reads (no new route): the run log (`runLogModel` RUN_READS), the stored decision of every send (GET
  * /api/fba/inbound/automation/decisions, FB-11: verdict, the limit checks, the € quote, who decided) and Today's
- * `voidWindows` (FB-17, the home's live read): a booking is drawn only from there — €, who booked, the void window. A
+ * `voidWindows` (FB-17, the home's live read). A booking is drawn from the run's own card (FB-17d: €, who booked, the void
+ * window, a void) and, while its window is open, from Today's live read. A
  * field no read carries yet is drawn "—" with why (RULING L6), never a number made up. Nothing here changes an Amazon FBA
  * quantity.
  */
@@ -14,10 +15,10 @@ import type { DayBarsDay, DayBarsKey } from '@/design-system/charts/day-bars'
 import type { Tone } from '@/design-system/primitives'
 import { checkChips, type CheckChip } from '../exceptions/exceptionsModel'
 import { fbaLevelOut } from '../fbaLevel'
-import { laterOf, type TodayAnswer, type TodayCheck, type TodayOverride, type TodayVoidWindow } from '../today/todayModel'
+import { laterOf, type TodayAnswer, type TodayCheck, type TodayOverride } from '../today/todayModel'
 import {
   STATUS_TONE, STATUS_WORDS, addDay, batchRuns, dayWords, errorWords, kindWords, personWords, runTime,
-  type BatchStatus, type Read, type RunBatch, type RunCounts, type RunProposal, type RunRow, type SkuLine,
+  type BatchStatus, type Read, type RunBatch, type RunBooking, type RunCounts, type RunProposal, type RunRow, type SkuLine,
 } from './runLogModel'
 
 /* ── the decisions read (FB-11) ──────────────────────────────────────────────────────────────── */
@@ -68,18 +69,24 @@ export function readDecisions(status: number, body: unknown): Read<{ decisions: 
 /** Why a booking is not drawn: the server's own words while FB-17 is not in, else what no read carries yet. */
 export const BOOKING_LATER_DEFAULT = 'only a booking whose void window is still open is in a read; older bookings and voids are not kept per run yet'
 
+/** What the board says of a booked send. */
+export type SendBooking = Pick<RunBooking, 'planId' | 'bookedBy' | 'person' | 'mode' | 'amountCents' | 'voidableUntil' | 'voided' | 'refundCents'> & { urgent: boolean }
+
 export interface Bookings {
-  /** Booked sends by plan id (void window still open). */
-  byPlan: ReadonlyMap<string, TodayVoidWindow>
+  /** Booked sends by plan id: every void window, open, closed or voided. */
+  byPlan: ReadonlyMap<string, SendBooking>
   /** Why € booked / voided are "—" (RULING L6). */
   later: string
 }
 
-export function bookingsOf(today: TodayAnswer | null | undefined): Bookings {
+export function bookingsOf(today: TodayAnswer | null | undefined, runs: readonly RunRow[] = []): Bookings {
   const windows = today?.voidWindows
   const server = today?.lastNight ? laterOf(today.lastNight.comingLater, 'booked') ?? laterOf(today.lastNight.comingLater, 'voidWindowsOpen') : null
   return {
-    byPlan: new Map((windows ?? []).map((w) => [w.planId, w])),
+    byPlan: new Map<string, SendBooking>([
+      ...runs.flatMap((r) => r.proposals.flatMap((p) => (p.booking?.booked ? [[p.booking.planId, { ...p.booking, urgent: false }] as const] : []))),
+      ...(windows ?? []).map((w) => [w.planId, { ...w, person: null, voided: false, refundCents: null }] as const),
+    ]),
     later: windows ? BOOKING_LATER_DEFAULT : server ?? BOOKING_LATER_DEFAULT,
   }
 }
@@ -133,7 +140,8 @@ export function sendKind(s: Send, bookings: Bookings): SendKind {
 }
 
 /** Its booking is not known: a send that may be booked (Auto's pass, an approved card) with no booking in any read. */
-const bookingUnknown = (s: Send, kind: SendKind) => kind === 'INSIDE' || (kind === 'PROPOSED' && s.proposal.status === 'APPROVED')
+const bookingUnknown = (s: Send, kind: SendKind) =>
+  s.proposal.booking === undefined && (kind === 'INSIDE' || (kind === 'PROPOSED' && s.proposal.status === 'APPROVED'))
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -192,11 +200,11 @@ export function sendRowView(s: Send, c: SendContext): SendRowView {
     const until = b.voidableUntil ? Date.parse(b.voidableUntil) - c.now : null
     return {
       ...base, ...limits,
-      decision: byAuto ? 'Booked by Auto' : `Proposed · ${s.person ? personWords(s.person.decidedBy, c.me ?? null) : 'a person'} booked`,
+      decision: byAuto ? 'Booked by Auto' : `Proposed · ${s.person ? personWords(s.person.decidedBy, c.me ?? null) : b.person ? personWords(b.person, c.me ?? null) : 'a person'} booked`,
       tone: byAuto ? 'success' : 'info',
       why: s.auto?.words && !stoppedVerdict(s.auto.verdict) ? `${what}; ${s.auto.words.toLowerCase()}` : what,
       money: b.amountCents == null ? '—' : euros(b.amountCents),
-      void: until == null ? { kind: 'text', words: 'no void deadline' } : until > 0 ? { kind: 'text', words: `void open · ${leftWords(until)}`, urgent: b.urgent } : { kind: 'text', words: 'void closed' },
+      void: b.voided ? { kind: 'text', words: `voided${b.refundCents == null ? '' : ` · ${euros(b.refundCents)} back`}` } : until == null ? { kind: 'text', words: 'no void deadline' } : until > 0 ? { kind: 'text', words: `void open · ${leftWords(until)}`, urgent: b.urgent } : { kind: 'text', words: 'void closed' },
     }
   }
   if (kind === 'STOPPED') {
@@ -207,7 +215,7 @@ export function sendRowView(s: Send, c: SendContext): SendRowView {
     }
   }
   if (kind === 'INSIDE') {
-    return { ...base, ...limits, decision: 'Inside limits · Auto', tone: 'success', why: `${what}; ${(s.auto!.words || 'inside every limit').toLowerCase()}`, money: '—', moneyHeld: later, void: { kind: 'text', words: '—', held: later } }
+    return { ...base, ...limits, decision: 'Inside limits · Auto', tone: 'success', why: `${what}; ${(s.auto!.words || 'inside every limit').toLowerCase()}`, money: '—', moneyHeld: bookingUnknown(s, kind) ? later : 'Not booked', void: { kind: 'text', words: '—', held: bookingUnknown(s, kind) ? later : 'Not booked' } }
   }
   const status = p.status === 'PENDING' ? 'Proposed' : `Proposed · ${(CARD_STATUS[p.status] ?? p.status).toLowerCase()}`
   return {
@@ -239,17 +247,24 @@ export interface RunRowView {
   looked: string; booked: Cell; stopped: string; watched: string; voided: Cell
 }
 
-export interface Tally { booked: number; bookedCents: number; unknown: number; stopped: number; decided: number; watched: number; autoSends: number }
+/** `bookedCents` = the € that stay spent; a voided send's € are in `voidedCents` (a void inside the window refunds it in full). */
+export interface Tally { booked: number; bookedCents: number; voided: number; voidedCents: number; unknown: number; stopped: number; decided: number; watched: number; autoSends: number }
 
 export function tally(sends: readonly Send[], bookings: Bookings): Tally {
-  const t: Tally = { booked: 0, bookedCents: 0, unknown: 0, stopped: 0, decided: 0, watched: 0, autoSends: 0 }
+  const t: Tally = { booked: 0, bookedCents: 0, voided: 0, voidedCents: 0, unknown: 0, stopped: 0, decided: 0, watched: 0, autoSends: 0 }
   for (const s of sends) {
     const kind = sendKind(s, bookings)
-    if (kind === 'BOOKED') { t.booked += 1; t.bookedCents += bookings.byPlan.get(s.planId!)?.amountCents ?? 0 }
+    if (kind === 'BOOKED') {
+      const b = bookings.byPlan.get(s.planId!)
+      t.booked += 1
+      if (b?.voided) { t.voided += 1; t.voidedCents += b.refundCents ?? b.amountCents ?? 0 } else t.bookedCents += b?.amountCents ?? 0
+    }
     if (bookingUnknown(s, kind)) t.unknown += 1
     if (kind === 'STOPPED') { t.stopped += 1; if (s.proposal.status !== 'PENDING' || s.person) t.decided += 1 }
     if (kind === 'WATCHED') t.watched += 1
-    if (s.auto?.verdict === 'PASS' && fbaLevelOut(s.auto.level) === 'AUTO') t.autoSends += 1
+    // With its booking read, a send is Auto's when Auto booked it; a pass that booked nothing is not a send.
+    if (s.proposal.booking !== undefined ? kind === 'BOOKED' && bookings.byPlan.get(s.planId!)?.bookedBy === 'AUTO'
+      : s.auto?.verdict === 'PASS' && fbaLevelOut(s.auto.level) === 'AUTO') t.autoSends += 1
   }
   return t
 }
@@ -268,7 +283,7 @@ export function runRowView(b: RunBatch, sends: readonly Send[], bookings: Bookin
     id: b.id, when: runTime(b.startedAt, timeZone), kind: kindWords(b.kind), status,
     statusWords: status === 'WATCHED' ? 'Watched' : STATUS_WORDS[status], tone: status === 'WATCHED' ? 'info' : STATUS_TONE[status],
     looked, booked, stopped: unread ? '—' : String(t.stopped), watched: watch ? '—' : String(t.watched),
-    voided: { words: '—', held: t.booked || t.unknown ? later : null },
+    voided: t.unknown ? { words: '—', held: later } : { words: t.voided ? `${t.voided} · ${euros(t.voidedCents)}` : watch ? '—' : '0', held: null },
   }
 }
 
@@ -329,21 +344,23 @@ export function nightBars(nights: readonly Night[], bookings: Bookings): DayBars
   const money = nights.map((n) => {
     let parcels = 0
     let pallets = 0
+    let voided = 0
     for (const s of n.sends) {
       if (sendKind(s, bookings) !== 'BOOKED') continue
       const b = bookings.byPlan.get(s.planId!)!
-      if (b.mode === 'PALLET') pallets += b.amountCents ?? 0
+      if (b.voided) voided += b.refundCents ?? b.amountCents ?? 0
+      else if (b.mode === 'PALLET') pallets += b.amountCents ?? 0
       else parcels += b.amountCents ?? 0
     }
-    return { parcels: cents(parcels), pallets: cents(pallets) }
+    return { parcels: cents(parcels), pallets: cents(pallets), voided: cents(voided) }
   })
-  const busiest = Math.max(1, ...money.map((m) => m.parcels + m.pallets))
+  const busiest = Math.max(1, ...money.map((m) => m.parcels + m.pallets + m.voided))
   const stub = Math.max(0.5, Math.round(busiest * STUB_SHARE * 10) / 10)
   return nights.map((n, i) => {
     const skipped = n.batches.filter((b) => b.status === 'SKIPPED' || b.status === 'FAILED')
     const runSkipped = skipped.length ? stub : 0
     const m = money[i]
-    return { id: n.day, value: m.parcels + m.pallets + runSkipped, label: nightLabel(n, bookings), parts: { parcels: m.parcels, pallets: m.pallets, voided: 0, runSkipped } }
+    return { id: n.day, value: m.parcels + m.pallets + m.voided + runSkipped, label: nightLabel(n, bookings), parts: { parcels: m.parcels, pallets: m.pallets, voided: m.voided, runSkipped } }
   })
 }
 
@@ -360,6 +377,7 @@ export function nightLabel(n: Night, bookings: Bookings): string {
   return [
     day,
     t.unknown ? `${plural(t.booked + t.unknown, 'send')} passed, booked € —` : `${plural(t.booked, 'send')} booked ${euros(t.bookedCents)}`,
+    ...(t.voided ? [`${t.voided} voided ${euros(t.voidedCents)}`] : []),
     `${t.stopped} stopped for you`,
     `${t.watched} watched`,
   ].join(' · ')
@@ -377,10 +395,17 @@ export function nightsSummary(nights: readonly Night[], bookings: Bookings): Nig
     failed: batches.filter((b) => b.status === 'FAILED').length,
     autoSends: t.autoSends,
     spent: t.unknown ? '€ —' : euros(t.bookedCents),
-    voided: '—',
+    voided: t.unknown ? '—' : euros(t.voidedCents),
     stopped: t.stopped,
     decided: t.decided,
   }
+}
+
+/** The line under the nights: why € are "—" (an older server), else what a voided € is; null when nothing is to say. */
+export function nightsNote(nights: readonly Night[], bookings: Bookings): string | null {
+  const t = tally(nights.flatMap((n) => n.sends), bookings)
+  if (t.unknown) return `€ booked and voided: coming later — ${bookings.later}.`
+  return t.voided ? 'Voided = the booked €, which a void inside its window gives back in full; what Amazon paid back is not read yet.' : null
 }
 
 /* ── words ───────────────────────────────────────────────────────────────────────────────────── */

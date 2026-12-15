@@ -104,7 +104,7 @@ test.describe('FBA automation views @outbound', () => {
     await page.goto(`${HOME}?view=skus&sku=AIREON-VEST-YEL-L`)
     const window = page.getByRole('dialog').first()
     for (const name of ['Overview', 'Forecast', 'Case pack', 'Supply story', /^Runs/]) await expect(window.getByRole('tab', { name })).toBeVisible()
-    await expect(window.getByText(/ · forecast send line$/)).toBeVisible()
+    await expect(window.getByRole('heading', { name: / · forecast send line/ })).toBeVisible()
     await expect(window.getByRole('heading', { name: 'Case pack' })).toBeVisible()
     await expect(window.getByRole('link', { name: 'Edit on the product' })).toBeVisible()
     await window.getByRole('tab', { name: 'Runs' }).click()

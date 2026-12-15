@@ -32,6 +32,10 @@
 .triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-12); }
 .keepRow { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.8fr); gap: var(--nds-space-12); align-items: start; }
 .group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+/* A box in a table cell: as wide as its column, never over the next one. */
+.capGroup { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.capBox { display: block; width: 100%; max-width: 132px; min-width: 0; }
+.capBox > * { width: 100%; min-width: 0; }
 .group > legend { padding: 0; margin-bottom: 6px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .sub { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

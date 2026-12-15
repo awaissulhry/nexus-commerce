@@ -56,7 +56,7 @@ const SupplyFlagCell = memo(function SupplyFlagCell({ data, store }: Cell & { st
   if (!data) return null
   return (
     <span className={s.supply}>
-      {store && <SupplyStatusCell store={store} row={supplyRowOf(data)} coverOf={fbaCoverText} />}
+      {store && <SupplyStatusCell store={store} row={supplyRowOf(data)} coverOf={(status) => fbaCoverText(status, data)} />}
       <Flag row={data} />
     </span>
   )
@@ -76,7 +76,8 @@ export function SendLineBar({ row }: { row: SkuRowView }) {
         { id: 'amazon', label: 'At Amazon and on the way', value: l.atAmazon, tone: 'neutral' },
         { id: 'ours', label: 'Ours', value: l.send, tone: 'cat-1' },
       ]}
-      markers={l.target > 0 ? [{ at: l.target, label: `Target ${l.target}` }] : []}
+      // No words under the tick: the cell is two lines tall; the target is in the bar's name and the strip's note.
+      markers={l.target > 0 ? [{ at: l.target, label: '' }] : []}
       words={words}
       wordsText={[l.lead, l.bold, l.tail].filter(Boolean).join(' ')}
     />
@@ -109,7 +110,7 @@ const AdviceCell = memo(function AdviceCell({ data }: Cell) {
       label={a.aria}
       max={a.max}
       segments={[{ id: 'ours', label: 'Ours', value: a.ours, tone: 'cat-1' }]}
-      markers={[{ at: a.amazon, label: 'Amazon says' }]}
+      markers={[{ at: a.amazon, label: '' }]}
       words={<>Ours <b>{a.oursText}</b> · Amazon {a.amazonText}</>}
       wordsText={`Ours ${a.oursText} · Amazon ${a.amazonText}`}
     />

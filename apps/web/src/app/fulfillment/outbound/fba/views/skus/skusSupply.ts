@@ -30,8 +30,18 @@ export function ownCoverText(status: SupplyStatus): string {
   return supplyCoverText({ ...status, where: { ...status.where, which: 'OWN', fba: null } }, SUPPLY_LABELS)
 }
 
-/** v3 (F39): line 1's words are the FBA cover ("FBA 3 d", "FBA 0"); a SKU not at Amazon keeps its own cover. */
-export function fbaCoverText(status: SupplyStatus): string {
+/**
+ * v3 (F39): line 1's words are the FBA cover ("FBA 3 d", "FBA 0"); a SKU not at Amazon keeps its own cover. The status
+ * judges ONE Amazon pool (`where.fba.pool`): a row of another market says both, its own first ("DE 6 d · IT 0").
+ */
+export function fbaCoverText(status: SupplyStatus, row?: Pick<SkuRowView, 'market' | 'marketCover'>): string {
+  if (!status.where.fba) return ownCoverText(status)
+  const words = fbaWords(status)
+  const judged = status.where.fba.pool?.market
+  return row && judged && judged !== row.market ? `${row.market} ${row.marketCover} · ${words.replace(/^FBA/, judged)}` : words
+}
+
+function fbaWords(status: SupplyStatus): string {
   if (!status.where.fba) return ownCoverText(status)
   return supplyCoverText({ ...status, where: { ...status.where, which: 'FBA', own: status.where.fba } }, SUPPLY_LABELS).split(' · ')[0]
 }

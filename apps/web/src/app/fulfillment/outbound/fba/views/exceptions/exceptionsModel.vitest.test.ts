@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { cardView, type TodayAnswer, type TodayCard } from '../today/todayModel'
 import {
-  ALL_EXCEPTIONS_HREF, asTodayCard, codeFilter, decideContext, defaultFixId, exceptionsListRoute, isAllExceptions, listCards, listWords,
+  ALL_EXCEPTIONS_HREF, asTodayCard, codeFilter, decideContext, defaultFixId, fixWords, exceptionsListRoute, isAllExceptions, listCards, listWords,
   readExceptionList, readExceptionWindow, skipFixId, windowCard, windowHref, windowNav, windowView,
 } from './exceptionsModel'
 
@@ -80,6 +80,14 @@ describe('the address', () => {
     expect(windowHref('view=skus&exception=p-old', 'p-eur')).toBe('/fulfillment/outbound/fba?view=skus&exception=p-eur')
     expect(exceptionsListRoute(null)).toBe('/api/fba/inbound/automation/exceptions?limit=100')
     expect(exceptionsListRoute('EUR_PER_SEND')).toBe('/api/fba/inbound/automation/exceptions?limit=100&code=EUR_PER_SEND')
+  })
+})
+
+describe('a held fix says its why once', () => {
+  it('the server already put the why in the effect: not repeated; else effect, then why', () => {
+    expect(fixWords('the rest on the 1st · comes in a later build', 'Comes in a later build. Nothing is booked from here.')).toBe('the rest on the 1st · comes in a later build. Nothing is booked from here.')
+    expect(fixWords('Owner · counts from tonight', 'Only the Owner picks this (a € limit).')).toBe('Owner · counts from tonight · Only the Owner picks this (a € limit).')
+    expect(fixWords('nothing is sent', null)).toBe('nothing is sent')
   })
 })
 
