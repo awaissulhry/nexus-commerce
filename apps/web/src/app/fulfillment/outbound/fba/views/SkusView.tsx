@@ -6,7 +6,8 @@
  *   strip    Cover at Amazon, every SKU in a rule · N SKUs · n below the reorder point — the band strip (a chip = `&band=`);
  *            it counts the SKUs in a rule that runs, as the run's bands on Proposals do (fix batch V)
  *   note     where the numbers come from
- *   list     the SKU grid (1440) / SKU cards (390) — `views/skus/SkusGrid.tsx`
+ *   list     the SKU grid (1440) / SKU cards (390) — `views/skus/SkusGrid.tsx`; its last column is the supply status
+ *            (X11, FW-12: `skus/skusSupply.ts`, the statuses read by the shared `useStockSupply`, live on supply.status_changed)
  *   window   `&sku=<sku>` (old `?calc=` read the same) — `views/skus/SkuWindow.tsx`
  *
  * Markets: no `market` = every market a rule names (one read each; a SKU is listed once per market, each with its own
@@ -27,6 +28,7 @@ import { Button, Input } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 
 import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
+import { useStockSupply } from '../../../_area/supply/useStockSupply'
 import { SkusGrid } from './skus/SkusGrid'
 import { SkuWindow } from './skus/SkuWindow'
 import {
@@ -35,10 +37,13 @@ import {
   skuRefusalState, skuRows, skusChange, skusCsv, stripRows, stripSummary, unknownSku, windowRow, windowView,
   type AutoRead, type BandKey, type DecisionKey, type FbaSkuAnswer, type PendingProposal, type RunLine, type SkuRead, type SkusParams,
 } from './skus/skusModel'
+import { supplyRowOf } from './skus/skusSupply'
 import { withViewParams, type FbaViewContext } from './viewContext'
 import s from './skus/skus.module.css'
 
 const SEARCH_DEBOUNCE_MS = 250
+/** The supply hook writes no address here (no filter on this page). */
+const noop = () => {}
 
 async function getJson(url: string, signal?: AbortSignal): Promise<{ status: number; body: unknown }> {
   let res: Response
@@ -100,6 +105,12 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   const refusal = current ? read.refusal : null
   const all = useMemo(() => (answers ? skuRows(answers, auto.data) : []), [answers, auto.data])
   const rows = useMemo(() => filterRows(all, state), [all, state])
+
+  // ── X11: the shown rows' supply statuses (batched GET /api/fulfillment/supply?ids=…), read again with the FBA read and
+  //    on supply.status_changed (the Outbound stream). Cells only: no ladder counts, no filter here. ──
+  const supplyRows = useMemo(() => rows.map(supplyRowOf), [rows])
+  const supplyStamp = answer ? Date.parse(answer.generatedAt) || automationTick : null
+  const supply = useStockSupply({ rows: supplyRows, query: '', navigate: noop, enabled: !!answer, stamp: supplyStamp, stream: 'outbound', counts: false })
 
   // ── The search box: typed here, written to the address a moment later ──
   const [draft, setDraft] = useState(state.q)
@@ -254,6 +265,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
         onOpen={open}
         focusSearch={() => searchRef.current?.focus()}
         windowOpen={!!state.sku}
+        supply={supply.store}
       />
 
       <SkuWindow

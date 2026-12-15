@@ -418,7 +418,8 @@ export function flagPills(row: FbaSkuRow, fromCode: string): FlagPill[] {
   if (row.skip?.code === 'INBOUND_STALE') out.push({ key: 'INBOUND_STALE', label: 'Inbound old', tone: 'warning', words: row.skip.words || FBA_SKIP_WORDS.INBOUND_STALE })
   if (row.skip?.code === 'NO_CASE_SIZE') out.push({ key: 'NO_CASE_SIZE', label: 'No case size', tone: 'warning', words: row.skip.words || FBA_SKIP_WORDS.NO_CASE_SIZE })
   if (!row.skip && row.limitedBy === 'WAREHOUSE') {
-    out.push({ key: 'WAREHOUSE', label: `Capped · ${n0(row.warehouseFree)} free`, tone: 'warning', words: `Capped by ${fromCode} free stock: ${n0(row.warehouseFree)} may leave, the need is ${n0(row.need)}` })
+    // X11: nothing free at all reads as what it is, "Capped · own stock 0" (the send waits for own stock).
+    out.push({ key: 'WAREHOUSE', label: row.warehouseFree > 0 ? `Capped · ${n0(row.warehouseFree)} free` : 'Capped · own stock 0', tone: 'warning', words: `Capped by ${fromCode} free stock: ${n0(row.warehouseFree)} may leave, the need is ${n0(row.need)}` })
   }
   if (!row.skip && row.limitedBy === 'CASES') out.push({ key: 'CASES', label: 'Whole cases only', tone: 'warning', words: 'No whole case fits what may leave the warehouse' })
   for (const f of row.flags) {
