@@ -9,7 +9,7 @@
  *   Top row     Value to order (the DS StageBar, share by supplier; "Set a budget" Coming later) · Send to FBA card (R08)
  *   Grid        one row per supplier that has something to order, by NAME; `?supplier=<id>` opens its lines under it
  *               (quantities, the container top-up capped at 90 days, lines already on an open draft left out, the note,
- *               Draft PO); toolbar = count · search · chips (Urgency · Shipping · MOQ · Auto-PO) · Clear | Views ·
+ *               Draft PO); toolbar = count · search · chips (Supply status · Shipping · MOQ · Auto-PO) · Clear | Views ·
  *               Columns · Export CSV; ticks → Draft POs (n) · Round up to MOQ · Export ticked; the shared area footer
  *   Below       Spend by supplier · Lead times (Recompute)
  *   Phone       the DS card list, "Select" → ticks → the bottom bulk bar; "Draft POs for N suppliers" at the bottom
@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Download, Hammer, Inbox, RefreshCw, Search, ShoppingCart } from 'lucide-react'
+import { SUPPLY_LEVELS } from '@nexus/shared/supply-status'
 import { BarList } from '@/design-system/charts/bar-list'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { EmptyState, SummaryTable, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
@@ -47,12 +48,14 @@ import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
 import { childRowSelection, useChildRows } from '../../_ui/table/useChildRows'
-import { SKU_WINDOW, URGENCIES } from '../_lib/replParams'
+import { SKU_WINDOW } from '../_lib/replParams'
 import { REPL_ROOT } from '../_lib/replRoutes'
 import { useScopedHref } from '../_lib/useScopedHref'
 import { useTreeTicks } from '../_lib/useTreeTicks'
 import { ReplFrame } from '../_shell/ReplShell'
-import { URGENCY_WORDS, readFailedWords, type SuggestionsAnswer } from '../_suggestions/suggestionsModel'
+import { readFailedWords, type SuggestionsAnswer } from '../_suggestions/suggestionsModel'
+import { LEVEL_WORDS } from '../_suggestions/supplyModel'
+import { useSuggestionsSupply } from '../_suggestions/supplyParts'
 import { DraftSendModal } from './DraftSendModal'
 import { FbaSendCard } from './FbaSendCard'
 import { InHouseView, NewWorkOrderModal } from './InHouseView'
@@ -168,7 +171,9 @@ function BySupplierPage() {
   const leadStatus = usePolledList<LeadStatus>({ url: reading && state.view === 'suppliers' ? `${API}/lead-time-stats/status` : null, intervalMs: 300_000 })
 
   const answer = list.data && Array.isArray(list.data.suggestions) ? list.data : null
-  const rows = useMemo(() => answer?.suggestions ?? [], [answer])
+  const listed = useMemo(() => answer?.suggestions ?? [], [answer])
+  // Each row's supply status, read again with every list read: "critical" is the same set here, in the strip and on Suggestions.
+  const rows = useSuggestionsSupply(listed, { everyRow: false, enabled: reading, stamp: list.lastFetchedAt })
   const suppliers = useMemo(() => suppliersFrom(supplierRead.data), [supplierRead.data])
   const supplierById = useMemo(() => new Map((suppliers ?? []).map(x => [x.id, x])), [suppliers])
   const orders = useMemo(() => workOrdersFrom(woRead.data), [woRead.data])
@@ -343,9 +348,9 @@ function BySupplierPage() {
   // ── Filters ──
   const dimensions: FilterDimension[] = [
     {
-      key: 'urgency', label: 'Urgency', kind: 'multiselect', allLabel: 'Every urgency', value: state.urgency,
-      options: URGENCIES.map(u => ({ value: u, label: URGENCY_WORDS[u] })),
-      onChange: next => setState(q => ({ ...q, urgency: URGENCIES.filter(u => next.includes(u)), page: 1 })),
+      key: 'supply', label: 'Supply status', kind: 'multiselect', allLabel: 'Every status', value: state.supply,
+      options: SUPPLY_LEVELS.map(l => ({ value: l, label: LEVEL_WORDS[l] })),
+      onChange: next => setState(q => ({ ...q, supply: SUPPLY_LEVELS.filter(l => next.includes(l)), page: 1 })),
     },
     {
       key: 'ship', label: 'Shipping', kind: 'multiselect', allLabel: 'Every way', value: state.ship,
@@ -363,7 +368,7 @@ function BySupplierPage() {
       onChange: next => setState(q => ({ ...q, autoPo: next === 'on' || next === 'off' ? next : null, page: 1 })),
     },
   ]
-  const activeCount = state.urgency.length + state.ship.length + (state.moq ? 1 : 0) + (state.autoPo ? 1 : 0) + (state.q ? 1 : 0)
+  const activeCount = state.supply.length + state.ship.length + (state.moq ? 1 : 0) + (state.autoPo ? 1 : 0) + (state.q ? 1 : 0)
   const clearAll = useCallback(() => { setSearchDraft(''); setState(clearFilters) }, [setState])
 
   const exportCsv = useCallback((only?: readonly SupplierGroup[]) => {

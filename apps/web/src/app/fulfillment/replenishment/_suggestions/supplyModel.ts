@@ -38,6 +38,15 @@ export function fallbackLevel(r: Pick<SupplyFacts, 'currentStock' | 'urgency'>):
 
 export const levelOf = (r: Pick<SupplyFacts, 'currentStock' | 'urgency' | 'supply'>): SupplyLevel => r.supply?.level ?? fallbackLevel(r)
 
+/**
+ * "Out or critical": one set of SKUs wherever the words stand (the strip's count in flow-counts.service.ts, the bar, a
+ * supplier's row, the desk). Never the suggestion's old urgency score, which only decides how much to order and when.
+ */
+export const outOrCritical = (r: Pick<SupplyFacts, 'currentStock' | 'urgency' | 'supply'>): boolean => {
+  const level = levelOf(r)
+  return level === 'OUT' || level === 'CRITICAL'
+}
+
 export interface OtherStep { words: string; page: SupplyPage | null; href: string | null; late: boolean }
 
 const NONE: OtherStep = { words: '—', page: null, href: null, late: false }

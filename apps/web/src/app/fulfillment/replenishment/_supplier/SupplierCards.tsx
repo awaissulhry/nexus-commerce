@@ -8,10 +8,9 @@
 import type { ReactNode } from 'react'
 import { GridCardList, type GridCardListTree } from '@/design-system/grid/card-list'
 import { SkuTag, type ColDef } from '@/design-system/grid'
-import { Pill } from '@/design-system/primitives'
+import { SupplyLevelPill } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
-import { URGENCY_TONE, URGENCY_WORDS } from '../_suggestions/suggestionsModel'
-import { ContactLinks, LineQty, SupplierAction, UrgencyPill, useSupplierVerbs, type SupplierDisplayRow, type SupplierVerbs } from './supplierColumns'
+import { ContactLinks, LevelPill, LineQty, SupplierAction, useSupplierVerbs, type SupplierDisplayRow, type SupplierVerbs } from './supplierColumns'
 import { fillShort, moqWords, orderByWords, supplierMeta, valueWords, worstWords, type SupplierGroup, type SupplierLine } from './supplierModel'
 import s from './supplier.module.css'
 
@@ -90,7 +89,7 @@ export function SupplierCards({ rows, tree, count, meta, search, tools, state, s
   const meter = (d: SupplierDisplayRow) => {
     const r = lineOf(d)?.row
     const g = v.groups.get(d.key)
-    return r ? <UrgencyPill r={r} /> : g ? <Pill tone={URGENCY_TONE[g.worst]} dot>{URGENCY_WORDS[g.worst]}</Pill> : null
+    return r ? <LevelPill r={r} /> : g ? <SupplyLevelPill level={g.worst} /> : null
   }
   // On a phone the tick is the supplier's; a line is left out with quantity 0.
   const held = (d: SupplierDisplayRow) => {

@@ -173,7 +173,7 @@ export function AutoPoTab({ ctx, enabled, suggestions }: AutoPoTabProps) {
           <div><dt>Scheduled</dt><dd>{scheduled}</dd></div>
           {!sw.on && <div><dt>Why off</dt><dd>Held until a production dry run after a nightly recompute, and the Owner&apos;s call</dd></div>}
           <div><dt>When on</dt><dd>Daily 05:00 UTC, after the 04:30 suggestions run</dd></div>
-          <div><dt>Only</dt><dd>{urgencies.map(u => URGENCY_WORDS[u] ?? u).join(' and ')} · bought in (made SKUs never)</dd></div>
+          <div><dt>Only</dt><dd>Order urgency {urgencies.map(u => URGENCY_WORDS[u] ?? u).join(' and ')} · bought in (made SKUs never)</dd></div>
           <div><dt>Most per PO</dt><dd>{qtyDefault != null ? `${qtyDefault.toLocaleString('en-GB')} u` : '—'} · {euros(costDefault)} (a supplier may set lower)</dd></div>
           <div><dt>Never</dt><dd>Sends a PO, or drafts a second one (DRAFT / REVIEW blocks)</dd></div>
         </dl>
@@ -254,7 +254,7 @@ export function AutoPoTab({ ctx, enabled, suggestions }: AutoPoTabProps) {
           return <IdentityCell image={p?.thumbnailUrl ?? null} title={p?.name ?? l.sku} sub={<span className={s.mono}>{l.sku}</span>} />
         },
       },
-      { key: 'urgency', label: 'Urgency', render: l => { const u = products.get(l.productId)?.urgency; return u ? <Pill tone={u === 'CRITICAL' ? 'danger' : u === 'HIGH' ? 'warning' : 'info'} dot>{URGENCY_WORDS[u] ?? u}</Pill> : '—' } },
+      { key: 'urgency', label: 'Order urgency', render: l => { const u = products.get(l.productId)?.urgency; return u ? <Pill tone={u === 'CRITICAL' ? 'danger' : u === 'HIGH' ? 'warning' : 'info'} dot>{URGENCY_WORDS[u] ?? u}</Pill> : '—' } },
       { key: 'qty', label: 'Qty', numeric: true, render: l => l.quantity.toLocaleString('en-GB') },
       { key: 'value', label: 'Value', numeric: true, render: l => l.value },
       { key: 'result', label: 'Result', render: l => <Pill tone={l.tone}>{l.result}</Pill> },
