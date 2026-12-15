@@ -9,14 +9,17 @@
  *    warehouses (WAREHOUSE locations): 0 there is Out.
  *  - FBA lane = the FBA send quantity read (computeFbaSendQty, the one behind GET /fulfillment/replenishment/fba):
  *    Amazon's available as stored, FBA cover, the send lead L and L + SD, plans, drafts, in transit, our send quantity.
- *    Judged only for an FBA SKU (sold FBA, stocked at Amazon, or on its way there).
+ *    Judged only for an FBA SKU (sold FBA, stocked at Amazon, or on its way there). FB-3e: the lane names the pool it
+ *    judges (`pool`) and lists, as facts only, the available units at the business's OTHER active AMAZON_FBA pools
+ *    (`otherPools`, one batched StockLevel read; they never change the level, the rule or the next step).
  * Read only: nothing is written, sent or queued; never an Amazon FBA quantity. Workspace: every read goes through the
  * business's client (db.js), so another business's rows are never seen.
  * Kill switch: NEXUS_DISABLE_SUPPLY_STATUS=1 (the routes answer 503; FB-4 reuses it).
  */
 import {
   combineLanes, familyWorst, isAtRisk, supplyLevel, supplyNext, supplySeverity, SUPPLY_LEVELS, SUPPLY_PAGES,
-  type SupplyFamilySummary, type SupplyLaneStatus, type SupplyLevel, type SupplyPage, type SupplyPipeline, type SupplyStatus, type SupplyWhich,
+  type SupplyFamilySummary, type SupplyLaneStatus, type SupplyLevel, type SupplyOtherPool, type SupplyPage, type SupplyPipeline, type SupplyPoolRef,
+  type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
 import prisma from '../../db.js'
 import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
@@ -60,6 +63,38 @@ export interface SupplyStatusRead {
 
 const DAY_MS = 86_400_000
 const iso = (d: Date | string | null | undefined): string | null => (d == null ? null : new Date(d).toISOString())
+/** A pool's one market (the market judged when it serves it), else null for a pool of several or none. */
+const poolMarket = (markets: readonly string[], judged?: string): string | null => {
+  const up = markets.map((m) => m.toUpperCase())
+  if (judged && up.includes(judged.toUpperCase())) return judged.toUpperCase()
+  return up.length === 1 ? up[0] : null
+}
+
+/**
+ * FB-3e — available units (StockLevel.available, variationId null, like the send quantity read) of these products at
+ * every active AMAZON_FBA pool but `judgedPoolId`: units > 0 only, most first (then code). ONE query.
+ */
+export async function readOtherFbaPools(productIds: readonly string[], judgedPoolId: string): Promise<Map<string, SupplyOtherPool[]>> {
+  const out = new Map<string, SupplyOtherPool[]>()
+  if (productIds.length === 0) return out
+  const levels = await prisma.stockLevel.findMany({
+    where: {
+      productId: { in: [...productIds] }, variationId: null, available: { gt: 0 },
+      location: { type: 'AMAZON_FBA', isActive: true, id: { not: judgedPoolId } },
+    },
+    select: { productId: true, available: true, location: { select: { code: true, servesMarketplaces: true } } },
+  })
+  for (const l of levels) {
+    const list = out.get(l.productId) ?? []
+    const at = list.find((p) => p.code === l.location.code)
+    if (at) at.units += l.available
+    else list.push({ code: l.location.code, market: poolMarket(l.location.servesMarketplaces), units: l.available })
+    out.set(l.productId, list)
+  }
+  for (const list of out.values()) list.sort((a, b) => b.units - a.units || a.code.localeCompare(b.code))
+  return out
+}
+
 const isFbaSku = (s: Suggestion) => s.fulfillmentMethod === 'FBA' || s.fulfillmentMethod === 'BOTH' || (s.fbaStock ?? 0) > 0 || (s.fbaInbound ?? 0) > 0
 
 /**
@@ -87,17 +122,30 @@ export async function readSupplyStatuses(
   const fbaRows = new Map<string, FbaSendQtyRow>()
   let fbaRead: FbaSyncStatus | null = null
   let lead = { daysToAmazon: 0, safetyDays: 0 }
+  let judged: (SupplyPoolRef & { locationId: string }) | null = null
   try {
     for (let i = 0; i < fbaIds.length; i += FBA_SEND_QTY_MAX_ROWS) {
       const answer = await deps.computeFbaSendQty({ productIds: fbaIds.slice(i, i + FBA_SEND_QTY_MAX_ROWS), now })
       fbaRead = answer.fbaSync
       lead = { daysToAmazon: answer.settings.daysToAmazon, safetyDays: answer.settings.safetyDays }
+      judged = { locationId: answer.pool.locationId, code: answer.pool.code, market: poolMarket(answer.pool.markets, answer.market) }
       for (const r of answer.rows) fbaRows.set(r.productId, r)
     }
   } catch (err) {
     fbaRows.clear()
     fbaRead = null
+    judged = null
     warnings.push({ source: 'fba', message: err instanceof FbaSendQtyError ? err.message : `Amazon FBA numbers could not be read: ${err instanceof Error ? err.message : String(err)}` })
+  }
+
+  // FB-3e — the other Amazon pools' units (facts beside the judged pool; never part of the level).
+  let otherPools = new Map<string, SupplyOtherPool[]>()
+  if (judged && fbaRows.size > 0) {
+    try {
+      otherPools = await readOtherFbaPools([...fbaRows.keys()], judged.locationId)
+    } catch (err) {
+      warnings.push({ source: 'fba-pools', message: `The other Amazon FBA pools could not be read: ${err instanceof Error ? err.message : String(err)}` })
+    }
   }
 
   // The unit fallback's low line, and which PO dates the supplier confirmed.
@@ -126,6 +174,8 @@ export async function readSupplyStatuses(
           lane: 'FBA',
           ...supplyLevel({ sellable: f.fbaAvailable, coverDays: f.fbaCover, leadTimeDays: lead.daysToAmazon, reorderCoverDays: lead.daysToAmazon + lead.safetyDays, lowLine: lowLines.get(s.productId) ?? null }),
           units: f.fbaAvailable, coverDays: f.fbaCover, leadTimeDays: lead.daysToAmazon, speed: f.speed,
+          ...(judged ? { pool: { code: judged.code, market: judged.market } } : {}),
+          otherPools: otherPools.get(s.productId) ?? [],
         }
       : null
     const combined = combineLanes(own, fba)
