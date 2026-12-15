@@ -258,7 +258,7 @@ function SuggestionsPage() {
       if (single && b.status !== 'DISMISSED') { setConflict('This suggestion changed first. Nothing was dismissed.'); return }
       const done = single ? 1 : b.succeeded ?? 0
       toast(
-        <span className={s.mutedLine}>{dismissedWords(done, b.alreadyTerminal ?? 0, b.failed?.length ?? 0, choice)} <Button size="xs" variant="link" onClick={() => void bringBack(ids)}>Undo</Button></span>,
+        <span className={s.mutedLine}>{dismissedWords(done, b.alreadyTerminal ?? 0, b.failed?.length ?? 0, choice)} <Button size="xs" variant="secondary" onClick={() => void bringBack(ids)}>Undo</Button></span>,
         'success', { duration: 8000 },
       )
       forgetCommandKeys(`repl-restore:${ids.join(',')}`)
@@ -446,7 +446,7 @@ function SuggestionsPage() {
         </Banner>
       )}
       {conflict && <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refresh() }} reading={list.loading} />}
-      {banner && (
+      {banner && !dismissedList && (
         <Banner
           tone="warning"
           title={narrow ? banner.short : banner.text}
@@ -535,18 +535,18 @@ function SuggestionsPage() {
       <ReplFrame kind="sheet" title="Suggestions" actions={headActions}>
         <div ref={hostRef} className={s.phone}>
           {banners}
-          <div className={s.chipsScroll} role="group" aria-label="Supply status">
+          {!dismissedList && <div className={s.chipsScroll} role="group" aria-label="Supply status">
             {SUPPLY_LEVELS.map(l => (
               <Button key={l} touch size="sm" active={state.supply.includes(l)} aria-pressed={state.supply.includes(l)} onClick={() => toggleLevel(l)}>
                 <span className={s.tierDot} data-level={l} aria-hidden /> {LEVEL_WORDS[l]}{answer ? ` ${ladder.levels[l]}` : ''}
               </Button>
             ))}
-          </div>
+          </div>}
           <SuggestionCards
             rows={read === 'failed' ? [] : answer ? tree.list : null}
             tree={tree.cardTree}
             verbs={verbs}
-            count={answer ? <span className={s.phoneHead}>{numbers}<span>{ladder.atRisk} out or critical · {sortWords}</span></span> : undefined}
+            count={answer && dismissedList ? `${view.total} dismissed` : answer ? <span className={s.phoneHead}>{numbers}<span>{ladder.atRisk} out or critical · {sortWords}</span></span> : undefined}
             meta={liveNote}
             search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, title or supplier" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />}
             tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
@@ -594,8 +594,9 @@ function SuggestionsPage() {
       <div ref={hostRef} className={s.page}>
         <div className={s.above}>
           {banners}
-          <MetricStrip metrics={metrics} linkAs={Link} size="sm" />
-          <div className={s.tierRow}>
+          {/* The numbers, the ladder and the presets speak of what waits for a decision: not of the Dismissed list. */}
+          {!dismissedList && <MetricStrip metrics={metrics} linkAs={Link} size="sm" />}
+          {!dismissedList && <div className={s.tierRow}>
             <SuggestionsLadder rows={answer ? beforeLevel : null} selected={state.supply} onSelect={toggleLevel} failed={read === 'failed'} />
             <div className={s.presetSide}>
               <div className={s.presets}>
@@ -614,7 +615,7 @@ function SuggestionsPage() {
                 <WhyNotHerePopover rows={all} shared={shared?.products ?? 0} />
               </div>
             </div>
-          </div>
+          </div>}
         </div>
 
         <GridCard
