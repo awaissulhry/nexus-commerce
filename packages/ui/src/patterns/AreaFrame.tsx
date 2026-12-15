@@ -18,7 +18,8 @@
  * takes its 44 px touch target (`lib/phoneTouch.tsx`). Off by default.
  *
  * App-free: the app builds the subheader (its navigation, crumbs, router and permissions) and passes it in.
- * `[data-area-frame]` marks the root, so an area's layout can tell a page that renders the frame from one that does not.
+ * `[data-area-frame]` marks the root, so an area's layout can tell a page that renders the frame from one that does not;
+ * `name` is its value, so one app's stylesheet can tell its own area frames from the others.
  */
 import { forwardRef, useRef, type ReactNode } from 'react'
 import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '../lib/phoneTouch'
@@ -31,6 +32,8 @@ export interface AreaFrameProps {
   subheader: ReactNode
   /** `page` (default) or `sheet`: see the file comment. */
   kind?: AreaFrameKind
+  /** The value of the root's `data-area-frame` (ISR v2 D8), for an app rule on these pages only. Default: empty, as before. */
+  name?: string
   /** Phone touch sizes for every DS control in the frame and its overlays (≤ 760 px): see the file comment. */
   phoneTouch?: boolean
   /** `page` only: `tight` keeps the 16 px inset of a sheet at every width (Outbound ruling R-V6: one page inset). */
@@ -43,13 +46,13 @@ export interface AreaFrameProps {
   children?: ReactNode
 }
 
-export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', phoneTouch = false, inset = 'default', bottomBar, children }, ref) {
+export const AreaFrame = forwardRef<HTMLDivElement, AreaFrameProps>(function AreaFrame({ subheader, kind = 'page', name = '', phoneTouch = false, inset = 'default', bottomBar, children }, ref) {
   const band = useRef<HTMLDivElement>(null)
   const dock = useSheetDock(band, kind === 'sheet')
   const end = useSheetDockEnd(band, kind === 'sheet')
   return (
     <PhoneTouchProvider value={phoneTouch}>
-      <div ref={ref} className={['nds-area-frame', phoneTouch ? PHONE_TOUCH_CLASS : '', bottomBar != null ? 'has-bottombar' : ''].filter(Boolean).join(' ')} data-area-frame="">
+      <div ref={ref} className={['nds-area-frame', phoneTouch ? PHONE_TOUCH_CLASS : '', bottomBar != null ? 'has-bottombar' : ''].filter(Boolean).join(' ')} data-area-frame={name}>
         {kind === 'sheet' ? <div ref={band} className="nds-area-frame-band">{subheader}</div> : subheader}
         <div className={kind === 'sheet' ? 'nds-area-frame-sheet' : inset === 'tight' ? 'nds-area-frame-content tight' : 'nds-area-frame-content'}
           style={kind === 'sheet' ? sheetDockStyle(dock, end) : undefined}>{children}</div>

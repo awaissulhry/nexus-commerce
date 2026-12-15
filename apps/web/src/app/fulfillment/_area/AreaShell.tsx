@@ -40,6 +40,7 @@ import { withoutWorkspace } from '@/lib/workspaces/paths'
 import { useAreaChrome, useAreaNavigate } from '@/lib/workspaces/useAreaChrome'
 import { buildAreaNavigation, countBadge, type AreaCounts, type AreaMenuCardRenderer } from './areaNav'
 import { areaTable, type AreaDef } from './areaRoutes'
+import './area-frame.css'
 
 export interface AreaPageProps {
   /** The page's title. Default: its row's label (what a loading page shows). */
@@ -162,6 +163,7 @@ export function AreaShell<Id extends string, Group extends string, Count extends
     <FrameContext.Provider value={setFrame}>
       <AreaFrame
         ref={root}
+        name="fulfillment"
         kind={frame?.kind ?? table.frame(path)}
         subheader={subheader}
         phoneTouch

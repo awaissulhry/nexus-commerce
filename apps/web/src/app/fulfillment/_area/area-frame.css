@@ -1,0 +1,13 @@
+/*
+ * ISR v2 D8 (Owner, 2026-12-15) — on the fulfillment pages (Outbound, FBA, Inbound, Stock, Replenishment) a "good" label
+ * is GREEN, as the boards draw it: "No fee", "Cheapest", "MOQ met". The DS success Pill is blue by design (css-vars.ts,
+ * "ok = blue Enabled"), and ads, /products and the factory keep it. Here the pill's two tokens point at the DS's own
+ * success pair, the same as a success Tag: 9.3 : 1 light, 8.1 : 1 dark.
+ *
+ * On the pill itself, not on the page: the two tokens resolve where the pill sits, so a dark window takes the dark pair.
+ * `:root:has(…)`, so a window or popup that opens outside the frame (a portal) is green too.
+ */
+:where(:root:has([data-area-frame='fulfillment'])) .nds-pill.success {
+  --nds-pill-success-fg: var(--nds-success-text);
+  --nds-pill-success-bg: var(--nds-success-soft);
+}
