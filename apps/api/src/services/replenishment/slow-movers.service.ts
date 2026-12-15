@@ -1,5 +1,5 @@
 /**
- * Slow movers (GET /fulfillment/replenishment/slow-movers): turns one raw SQL row into the JSON row.
+ * Slow movers (GET /fulfillment/replenishment/slow-movers): reads them and turns one raw SQL row into the JSON row.
  *
  * Postgres answers `EXTRACT(...)::bigint / 86400` and products of int columns as BIGINT, which Prisma's $queryRaw
  * returns as a JS `bigint`. Fastify cannot serialize a bigint (500 "Do not know how to serialize a BigInt"), so every
@@ -7,7 +7,11 @@
  *
  * ISR v2 D3 A — each row also carries where its units are: `shelves` = the own WAREHOUSE levels that hold some (on hand,
  * reserved, bins), `fbaUnits` = what Amazon holds (read only, never a shelf). Stock › Insights writes off from them.
+ *
+ * The unit cost is what the units cost us: the product's average cost, then its cost price (the order of "Cost now" in
+ * the product window), then the cost on its active suggestion. None of them = not known (null), never 0.
  */
+import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 
 export type SlowMoverBucket = 'DORMANT' | 'SLOW' | 'OK'
@@ -31,7 +35,8 @@ export interface SlowMoverRow {
   abcClass: string | null
   totalStock: number
   unitCostCents: number | null
-  capitalTiedUpCents: number
+  /** null = no cost known; never 0 for that. */
+  capitalTiedUpCents: number | null
   lastMovementAt: Date | null
   daysSinceLastMovement: number | null
   bucket: SlowMoverBucket
@@ -109,9 +114,99 @@ export function toSlowMoverRow(r: SlowMoverSqlRow): SlowMoverRow {
     abcClass: r.abcClass,
     totalStock: num(r.totalStock),
     unitCostCents: num(r.unit_cost_cents),
-    capitalTiedUpCents: num(r.capital_cents) ?? 0,
+    capitalTiedUpCents: num(r.capital_cents),
     lastMovementAt: r.last_movement_at,
     daysSinceLastMovement: days,
     bucket: slowMoverBucket(days),
+  }
+}
+
+export interface SlowMoversQuery {
+  bucket: SlowMoverBucket | 'ALL'
+  limit: number
+  /** Above 0: a product with no known cost is left out. */
+  minCapitalCents?: number
+  /** Only what did not move for at least this many days (never moved counts). */
+  minDays?: number
+}
+
+export interface SlowMoversTotals {
+  /** Every product that matches, also those past the limit. */
+  rows: number
+  /** The known costs only; `withoutCost` = how many products are missing from it. */
+  totalCapitalTiedUpCents: number
+  withoutCost: number
+  totalUnits: number
+  /** All own units, moved or not: no filter narrows it. */
+  allUnits: number
+}
+
+/** The slow movers, most capital first (no known cost last). Every filter runs before the limit. */
+export async function readSlowMovers(o: SlowMoversQuery): Promise<{ totals: SlowMoversTotals; rows: SlowMoverRow[] }> {
+  const minDays = o.minDays ?? 0
+  const minCapital = o.minCapitalCents ?? 0
+  // The same edges as slowMoverBucket.
+  const inBucket = o.bucket === 'DORMANT' ? Prisma.sql`(days_since_last_movement IS NULL OR days_since_last_movement > 180)`
+    : o.bucket === 'SLOW' ? Prisma.sql`(days_since_last_movement > 90 AND days_since_last_movement <= 180)`
+      : o.bucket === 'OK' ? Prisma.sql`days_since_last_movement <= 90`
+        : Prisma.sql`TRUE`
+  const longEnough = minDays > 0 ? Prisma.sql`(days_since_last_movement IS NULL OR days_since_last_movement >= ${minDays}::int)` : Prisma.sql`TRUE`
+  const dearEnough = minCapital > 0 ? Prisma.sql`capital_cents >= ${minCapital}::bigint` : Prisma.sql`TRUE`
+  const matches = Prisma.sql`(${inBucket} AND ${longEnough} AND ${dearEnough})`
+  const held = Prisma.sql`
+    SELECT
+      p.id,
+      p.sku,
+      p.name,
+      p."abcClass",
+      p."totalStock",
+      cost.cents AS unit_cost_cents,
+      moved.last_at AS last_movement_at,
+      EXTRACT(EPOCH FROM (NOW() - moved.last_at))::bigint / 86400 AS days_since_last_movement,
+      p."totalStock"::bigint * cost.cents AS capital_cents
+    FROM "Product" p
+    LEFT JOIN LATERAL (
+      SELECT COALESCE("landedCostPerUnitCents", "unitCostCents") AS cents
+      FROM "ReplenishmentRecommendation"
+      WHERE "productId" = p.id AND status = 'ACTIVE'
+      ORDER BY "generatedAt" DESC
+      LIMIT 1
+    ) suggestion ON true
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(p."weightedAvgCostCents", ROUND(p."costPrice" * 100)::int, suggestion.cents) AS cents
+    ) cost
+    LEFT JOIN (
+      SELECT "productId", MAX("createdAt") AS last_at
+      FROM "StockMovement"
+      GROUP BY "productId"
+    ) moved ON moved."productId" = p.id
+    WHERE p."isParent" = false
+      AND p.status = 'ACTIVE'
+      AND p."totalStock" > 0`
+
+  const [rows, [sum]] = await Promise.all([
+    prisma.$queryRaw<SlowMoverSqlRow[]>`
+      SELECT * FROM (${held}) held
+      WHERE ${matches}
+      ORDER BY capital_cents DESC NULLS LAST, sku
+      LIMIT ${o.limit}`,
+    prisma.$queryRaw<Array<Record<'matching' | 'capital' | 'without_cost' | 'units' | 'all_units', bigint | null>>>`
+      SELECT
+        COUNT(*) FILTER (WHERE ${matches}) AS matching,
+        (SUM(capital_cents) FILTER (WHERE ${matches}))::bigint AS capital,
+        COUNT(*) FILTER (WHERE ${matches} AND capital_cents IS NULL) AS without_cost,
+        (SUM("totalStock") FILTER (WHERE ${matches}))::bigint AS units,
+        SUM("totalStock")::bigint AS all_units
+      FROM (${held}) held`,
+  ])
+  return {
+    totals: {
+      rows: Number(sum?.matching ?? 0),
+      totalCapitalTiedUpCents: Number(sum?.capital ?? 0),
+      withoutCost: Number(sum?.without_cost ?? 0),
+      totalUnits: Number(sum?.units ?? 0),
+      allUnits: Number(sum?.all_units ?? 0),
+    },
+    rows: rows.map(toSlowMoverRow),
   }
 }

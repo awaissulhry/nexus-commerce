@@ -145,7 +145,7 @@ import {
 } from '../services/supplier-comparison.service.js'
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
 import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fba-send-qty.service.js'
-import { readSlowMoverPlaces, toSlowMoverRow, type SlowMoverSqlRow } from '../services/replenishment/slow-movers.service.js'
+import { readSlowMoverPlaces, readSlowMovers } from '../services/replenishment/slow-movers.service.js'
 import {
   runAutoPoSweep,
   getAutoPoStatus,
@@ -10002,10 +10002,11 @@ Return ONLY valid JSON, no prose:
   // Includes:
   //   - abcClass + daysSinceLastMovement (from StockMovement, or
   //     null if there's never been a movement row)
-  //   - totalStock + unitCost (most recent rec snapshot, falls back
-  //     to product.cost when no rec exists)
-  //   - capitalTiedUpCents = totalStock × unitCost
+  //   - totalStock + unitCost (the product's own cost first: see
+  //     slow-movers.service readSlowMovers), null when not known
+  //   - capitalTiedUpCents = totalStock × unitCost, null when not known
   //   - bucket: DORMANT (>180d) | SLOW (>90d) | OK (<=90d)
+  //   - ?minDays=30: only what did not move for that long
   //
   // 30s cache.
   fastify.get(
@@ -10015,71 +10016,19 @@ Return ONLY valid JSON, no prose:
         limit?: string
         bucket?: 'DORMANT' | 'SLOW' | 'OK' | 'ALL'
         minCapitalCents?: string
+        minDays?: string
       }
       const limit = Math.max(1, Math.min(parseInt(q.limit ?? '100', 10) || 100, 500))
       const bucket = q.bucket ?? 'DORMANT'
       const minCapital = Math.max(0, parseInt(q.minCapitalCents ?? '0', 10) || 0)
+      const minDays = Math.max(0, parseInt(q.minDays ?? '0', 10) || 0)
 
-      // Single aggregation. LATERAL join to ReplenishmentRecommendation
-      // grabs the most recent unit cost per SKU; LEFT JOIN to
-      // StockMovement aggregate gets last-movement timestamp without
-      // an N+1 row read.
-      const rows = await prisma.$queryRaw<SlowMoverSqlRow[]>`
-        SELECT
-          p.id,
-          p.sku,
-          p.name,
-          p."abcClass",
-          p."totalStock",
-          rec_cost.cents AS unit_cost_cents,
-          mv.last_at AS last_movement_at,
-          CASE
-            WHEN mv.last_at IS NULL THEN NULL
-            ELSE EXTRACT(EPOCH FROM (NOW() - mv.last_at))::bigint / 86400
-          END AS days_since_last_movement,
-          CASE
-            WHEN rec_cost.cents IS NULL THEN 0
-            ELSE p."totalStock" * rec_cost.cents
-          END AS capital_cents
-        FROM "Product" p
-        LEFT JOIN LATERAL (
-          SELECT COALESCE("landedCostPerUnitCents", "unitCostCents") AS cents
-          FROM "ReplenishmentRecommendation"
-          WHERE "productId" = p.id AND status = 'ACTIVE'
-          ORDER BY "generatedAt" DESC
-          LIMIT 1
-        ) rec_cost ON true
-        LEFT JOIN (
-          SELECT "productId", MAX("createdAt") AS last_at
-          FROM "StockMovement"
-          GROUP BY "productId"
-        ) mv ON mv."productId" = p.id
-        WHERE p."isParent" = false
-          AND p.status = 'ACTIVE'
-          AND p."totalStock" > 0
-        ORDER BY capital_cents DESC NULLS LAST
-        LIMIT ${limit}
-      `
-
-      // BIGINT columns → numbers (a raw bigint made this route answer 500).
-      const filtered = rows
-        .map(toSlowMoverRow)
-        .filter((r) => bucket === 'ALL' || r.bucket === bucket)
-        .filter((r) => r.capitalTiedUpCents >= minCapital)
-
-      const totals = {
-        rows: filtered.length,
-        totalCapitalTiedUpCents: filtered.reduce(
-          (s, r) => s + r.capitalTiedUpCents,
-          0,
-        ),
-        totalUnits: filtered.reduce((s, r) => s + r.totalStock, 0),
-      }
+      const { totals, rows } = await readSlowMovers({ bucket, limit, minCapitalCents: minCapital, minDays })
 
       reply.header('Cache-Control', 'private, max-age=30')
       // ISR v2 D3 A: the own shelves (and bins) of each row, for "Write off…" on Stock › Insights.
-      const places = await readSlowMoverPlaces(filtered.map((r) => r.id))
-      return { totals, rows: filtered.map((r) => ({ ...r, ...(places.get(r.id) ?? { shelves: [], fbaUnits: 0 }) })) }
+      const places = await readSlowMoverPlaces(rows.map((r) => r.id))
+      return { totals, rows: rows.map((r) => ({ ...r, ...(places.get(r.id) ?? { shelves: [], fbaUnits: 0 }) })) }
     },
   )
 

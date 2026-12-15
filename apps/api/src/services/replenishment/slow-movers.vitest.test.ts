@@ -16,12 +16,12 @@ describe('toSlowMoverRow', () => {
     expect(() => JSON.stringify(row)).not.toThrow()
   })
 
-  it('keeps nulls: no cost → null unit cost and 0 capital; no movement → DORMANT', () => {
+  it('keeps nulls: no cost → null unit cost and null capital, never 0; no movement → DORMANT', () => {
     const row = toSlowMoverRow({
       ...base, last_movement_at: null, totalStock: 3, unit_cost_cents: null, days_since_last_movement: null,
       capital_cents: null,
     })
-    expect(row).toMatchObject({ unitCostCents: null, capitalTiedUpCents: 0, daysSinceLastMovement: null, bucket: 'DORMANT' })
+    expect(row).toMatchObject({ unitCostCents: null, capitalTiedUpCents: null, daysSinceLastMovement: null, bucket: 'DORMANT' })
   })
 })
 

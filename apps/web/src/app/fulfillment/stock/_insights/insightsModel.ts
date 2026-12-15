@@ -14,7 +14,7 @@
  *     stockoutWeeks(rows, …)        new stockouts per week (per day for a 7–30 d window), stacked by warehouse
  *     marginByWarehouse(rows)       where the margin went (the read carries no brand: by warehouse)
  *
- *   Slow movers (GET …/replenishment/slow-movers?bucket=ALL — own warehouses, last MOVEMENT, not last sale)
+ *   Slow movers (GET …/replenishment/slow-movers?bucket=ALL&minDays=30 — own warehouses, last MOVEMENT, not last sale)
  *     slowRows(items) / filterSlow  Dormant (no movement in 180 d, or never) · Slow (90–180 d) · Idle (under 90 d,
  *                                   only when "No movement in" is set below 90 d)
  *     slowTiles(rows, stockValue)   Dormant · Slow · Capital tied up (and its share of the stock value at cost price)
@@ -321,7 +321,8 @@ export interface ApiSlowMover {
   abcClass: string | null
   totalStock: number
   unitCostCents: number | null
-  capitalTiedUpCents: number
+  /** null = no cost known. */
+  capitalTiedUpCents: number | null
   lastMovementAt: string | null
   daysSinceLastMovement: number | null
   bucket: 'DORMANT' | 'SLOW' | 'OK'
@@ -331,7 +332,7 @@ export interface ApiSlowMover {
   fbaUnits?: number
 }
 export interface Shelf { levelId: string; locationId: string; code: string; onHand: number; reserved: number; bins: Array<{ code: string; units: number }> }
-export interface SlowAnswer { totals?: unknown; rows: ApiSlowMover[] }
+export interface SlowAnswer { totals?: { allUnits?: number }; rows: ApiSlowMover[] }
 export interface KpisAnswer { totalStockValue?: number | null }
 
 export interface SlowRow {
@@ -342,7 +343,7 @@ export interface SlowRow {
   units: number
   /** Cents a unit; null = no cost known. */
   unitCost: number | null
-  /** Cents; null = no cost known (the read says 0). */
+  /** Cents; null = no cost known. */
   capital: number | null
   /** Days since the last stock movement; null = never moved. */
   days: number | null
@@ -361,7 +362,7 @@ export function slowRows(items: readonly ApiSlowMover[]): SlowRow[] {
     abc: r.abcClass,
     units: r.totalStock,
     unitCost: r.unitCostCents ?? null,
-    capital: r.unitCostCents == null ? null : r.capitalTiedUpCents,
+    capital: r.capitalTiedUpCents,
     days: r.daysSinceLastMovement,
     group: r.bucket === 'DORMANT' ? 'dormant' : r.bucket === 'SLOW' ? 'slow' : 'idle',
     shelves: r.shelves ?? [],
@@ -399,15 +400,19 @@ export function slowTiles(rows: readonly SlowRow[], stockValue: number | null | 
 
 export interface AgeBuckets { total: number; over30: number; parts: { id: string; label: string; units: number; share: number }[] }
 
-/** Own units by days since the last movement (never moved counts as over 180 d). */
-export function ageBuckets(rows: readonly SlowRow[]): AgeBuckets {
+export const withoutCostWords = (k: Known): string => (k.unknown ? ` · ${n(k.unknown)} without a cost` : '')
+/** "€412 tied up", and how many products the sum misses: "€412 tied up · 2 without a cost". */
+export const tiedUpWords = (k: Known, euros: (cents: number | null) => string): string => `${euros(k.cents)} tied up${withoutCostWords(k)}`
+
+/** Own units by days since the last movement (never moved counts as over 180 d). `allUnits` = moved or not. */
+export function ageBuckets(rows: readonly SlowRow[], allUnits?: number): AgeBuckets {
   const defs = [
     { id: 'd60', label: '30–60 d', min: 30, max: 60 },
     { id: 'd90', label: '60–90 d', min: 60, max: 90 },
     { id: 'd180', label: '90–180 d', min: 90, max: 180 },
     { id: 'over', label: 'Over 180 d', min: 180, max: Infinity },
   ]
-  const total = rows.reduce((a, r) => a + r.units, 0)
+  const total = allUnits ?? rows.reduce((a, r) => a + r.units, 0)
   const units = defs.map((d) => rows.filter((r) => { const x = r.days ?? Infinity; return x >= d.min && (x < d.max || d.max === Infinity) }).reduce((a, r) => a + r.units, 0))
   const over30 = units.reduce((a, v) => a + v, 0)
   return {

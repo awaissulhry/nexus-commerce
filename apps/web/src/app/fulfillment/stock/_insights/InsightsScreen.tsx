@@ -57,8 +57,8 @@ import { MarkDialog, MarkdownDialog } from './InsightsDialogs'
 import {
   FOUND_BY, GROUP_WORDS, IDLE_DAYS, INSIGHTS_VIEWS, READ_LIMIT, SLOW_GROUPS, VIEW_WORDS, WINDOWS, ageBuckets, cleared, dayWords,
   filterSlow, filterStockouts, filtersOn, foundWords, knownHint, lastMoveWords, marginByWarehouse, n, parseInsightsParams, plural,
-  serializeInsightsParams, slowRows, slowTiles, stockoutLine, stockoutRows, stockoutTiles, stockoutWarehouses, stockoutWeeks, windowFrom,
-  writeOffByReason, writeOffFacts, writeOffTargets, writeOffWhy, type ApiMovement, type InsightsParams, type InsightsView, type KpisAnswer, type SlowAnswer, type SlowRow,
+  serializeInsightsParams, slowRows, slowTiles, stockoutLine, stockoutRows, stockoutTiles, stockoutWarehouses, stockoutWeeks, tiedUpWords, windowFrom,
+  withoutCostWords, writeOffByReason, writeOffFacts, writeOffTargets, writeOffWhy, type ApiMovement, type InsightsParams, type InsightsView, type KpisAnswer, type SlowAnswer, type SlowRow,
   type StockoutRow, type StockoutStatus, type StockoutsAnswer,
 } from './insightsModel'
 import s from './insights.module.css'
@@ -173,7 +173,7 @@ export function InsightsScreen() {
   const outTiles = outRows ? stockoutTiles(outRows) : null
   const warehouses = useMemo(() => (outAll ? stockoutWarehouses(outAll) : []), [outAll])
   const sTiles = slowList ? slowTiles(slowList, kpis.data?.totalStockValue ?? null) : null
-  const ages = useMemo(() => (slowAll ? ageBuckets(slowAll) : null), [slowAll])
+  const ages = useMemo(() => (slowAll ? ageBuckets(slowAll, slow.data?.totals?.allUnits) : null), [slowAll, slow.data])
   const wo = useMemo(() => (woRead ? writeOffByReason(woRead.moves) : null), [woRead])
 
   // ── Writes ──
@@ -360,9 +360,9 @@ export function InsightsScreen() {
 
   // Slow movers
   const slowMetrics: Metric[] = [
-    { label: 'Dormant · no movement in 180 d', value: sTiles ? n(sTiles.dormant) : dash, hint: sTiles ? `${whole(sTiles.dormantCapital.cents)} tied up` : 'not read', accent: 'var(--nds-danger)' },
-    { label: 'Slow · no movement in 90 d', value: sTiles ? n(sTiles.slow) : dash, hint: sTiles ? `${whole(sTiles.slowCapital.cents)} tied up` : 'not read', accent: 'var(--nds-warning)' },
-    { label: 'Capital tied up', value: sTiles ? whole(sTiles.capital.cents) : dash, hint: sTiles ? (sTiles.share != null && sTiles.stockValueCents != null ? `at cost · ${sTiles.share.toLocaleString('en-GB')} % of stock value (${whole(sTiles.stockValueCents)})` : knownHint(sTiles.capital, 'at cost', 'no unit cost')) : undefined },
+    { label: 'Dormant · no movement in 180 d', value: sTiles ? n(sTiles.dormant) : dash, hint: sTiles ? tiedUpWords(sTiles.dormantCapital, whole) : 'not read', accent: 'var(--nds-danger)' },
+    { label: 'Slow · no movement in 90 d', value: sTiles ? n(sTiles.slow) : dash, hint: sTiles ? tiedUpWords(sTiles.slowCapital, whole) : 'not read', accent: 'var(--nds-warning)' },
+    { label: 'Capital tied up', value: sTiles ? whole(sTiles.capital.cents) : dash, hint: sTiles ? (sTiles.share != null && sTiles.stockValueCents != null ? `at cost · ${sTiles.share.toLocaleString('en-GB')} % of stock value (${whole(sTiles.stockValueCents)})${withoutCostWords(sTiles.capital)}` : knownHint(sTiles.capital, 'at cost', 'no unit cost')) : undefined },
     { label: <span className={s.tileLabel}>Marked for write-off <Tag tone="neutral">Coming later</Tag></span>, value: marked.size ? n(marked.size) : dash, hint: marked.size ? 'marked on this screen' : MARKED_HELD },
   ]
   const ageCard = ages && (
@@ -507,8 +507,8 @@ export function InsightsScreen() {
         { label: 'Lost margin', value: outTiles ? whole(outTiles.lostMargin.cents) : dash, hint: 'an estimate', accent: 'var(--nds-danger)' },
       ]
       : [
-        { label: 'Dormant', value: sTiles ? n(sTiles.dormant) : dash, hint: sTiles ? `${whole(sTiles.dormantCapital.cents)} tied up` : 'not read', accent: 'var(--nds-danger)' },
-        { label: 'Slow', value: sTiles ? n(sTiles.slow) : dash, hint: sTiles ? `${whole(sTiles.slowCapital.cents)} tied up` : 'not read', accent: 'var(--nds-warning)' },
+        { label: 'Dormant', value: sTiles ? n(sTiles.dormant) : dash, hint: sTiles ? tiedUpWords(sTiles.dormantCapital, whole) : 'not read', accent: 'var(--nds-danger)' },
+        { label: 'Slow', value: sTiles ? n(sTiles.slow) : dash, hint: sTiles ? tiedUpWords(sTiles.slowCapital, whole) : 'not read', accent: 'var(--nds-warning)' },
       ]
     const listView = state.view === 'write-offs' ? 'slow-movers' : state.view
     return (
