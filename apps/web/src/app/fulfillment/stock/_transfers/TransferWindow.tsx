@@ -51,7 +51,6 @@ export interface TransferWindowProps {
   /** Close short (ST-7); null = held with its reason. */
   onCloseShort: ((t: ApiTransfer) => void) | null
   closeShortHeld?: string | null
-  /** Where the stock movements of a transfer are (null: that page is not built yet). */
   /** Stock › Movements, this transfer's lines only. */
   movementsHref: (transferId: string) => string | null
   productHref: (sku: string) => string
