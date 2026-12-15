@@ -140,7 +140,7 @@ describe('booked: the void window (F54 second and third states)', () => {
       { label: 'Booked by', value: '14 Dec 10:12' },
       { label: 'Charged as', value: 'Inbound Transportation Fee (settlement)' },
     ])
-    const named = { ...bookedPlan(), transport: { bookedByName: 'Anna' } } as unknown as FbaPlanView
+    const named = { ...bookedPlan(), confirmedAt: '2026-12-14T09:00:00Z', transport: { bookedByName: 'Anna' } } as unknown as FbaPlanView
     expect(transportBooked(named, NOW, { timeZone: TZ })!.items[2]).toEqual({ label: 'Booked by', value: 'Anna · 14 Dec 10:12' })
     expect(b.used).toBeCloseTo(30 / (24 * 60), 3)
     expect(voidPillWords(voidUntil, NOW)).toBe('Void 23 h 30 m')

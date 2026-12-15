@@ -285,12 +285,17 @@ export function capacityBars(capacity: FbaPlanCapacity | null | undefined): Capa
   })
 }
 
-/** Why a bar is missing, in the server's words: nothing typed or too old, or one storage type Nexus cannot count. */
+/** Why a bar is missing, in the server's words. Not known as a whole: its one sentence, never the same reason again per storage type. */
 export function capacityNotes(capacity: FbaPlanCapacity | null | undefined): string[] {
   if (!capacity) return [QTY_COPY.capacityUnread]
-  const types = capacity.types.filter((t) => t.needM3 === null || (t.needM3 > 0 && t.leftM3 === null))
-  if (!capacity.month || (capacity.fits === null && !types.length)) return [`${capacity.words.replace(/\.$/, '')}.`]
-  return types.map((t) => `${STORAGE_WORDS[t.type] ?? t.type}: ${(t.unknown ?? 'no limit typed for this month').replace(/\.$/, '')}.`)
+  if (!capacity.month || capacity.fits === null) return [`${capacity.words.replace(/\.$/, '')}.`]
+  const byReason = new Map<string, string[]>()
+  for (const t of capacity.types) {
+    if (t.needM3 !== null && (t.needM3 <= 0 || t.leftM3 !== null)) continue
+    const why = (t.unknown ?? 'no limit typed for this month').replace(/\.$/, '')
+    byReason.set(why, [...(byReason.get(why) ?? []), STORAGE_WORDS[t.type] ?? t.type])
+  }
+  return [...byReason].map(([why, types]) => `${types.join(', ')}: ${why}.`)
 }
 
 /** Units · Cartons · Weight · Volume · Supply (board F50's strip). */
