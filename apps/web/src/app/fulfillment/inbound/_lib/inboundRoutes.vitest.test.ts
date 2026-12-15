@@ -1,13 +1,13 @@
 /**
  * ISR v2 IN-1 — the Inbound route table (board I00): live ⇔ page on disk, menu rows and badges, crumbs as the boards
- * draw them, Cmd+K, and the frame switch that keeps the old page as it is during the build.
+ * draw them, Cmd+K.
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildAreaNavigation } from '../../_area/areaNav'
 import {
-  INBOUND_AREA, INBOUND_FRAMED, INBOUND_ROOT, INBOUND_ROUTES, inboundCommands, inboundCrumbTrail, inboundFramed, inboundTitle,
+  INBOUND_AREA, INBOUND_ROOT, INBOUND_ROUTES, inboundCommands, inboundCrumbTrail, inboundTitle,
 } from './inboundRoutes'
 
 /** apps/web/src/app — this file sits in app/fulfillment/inbound/_lib. */
@@ -50,12 +50,5 @@ describe('Inbound route table', () => {
     expect(commands.map(c => c.href)).toEqual(INBOUND_ROUTES.filter(r => r.live && r.palette).map(r => r.path))
     expect(new Set(commands.map(c => c.id)).size).toBe(commands.length)
     expect(INBOUND_ROUTES.flatMap(r => (r.palette?.chord ? [[r.id, r.palette.chord]] : []))).toEqual([['qc', 'g q']])
-  })
-
-  it('the frame wraps only rebuilt live rows; old pages keep their own header', () => {
-    for (const route of INBOUND_ROUTES) expect([route.id, inboundFramed(route.path)]).toEqual([route.id, route.live && INBOUND_FRAMED.has(route.id)])
-    expect(inboundFramed(`${I}/qc-queue`)).toBe(false)
-    expect(inboundFramed(`${I}/abc/receive`)).toBe(false)
-    for (const id of INBOUND_FRAMED) expect(INBOUND_ROUTES.find(r => r.id === id)?.live).toBe(true)
   })
 })
