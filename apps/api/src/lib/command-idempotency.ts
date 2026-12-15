@@ -109,6 +109,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   // and one "Send the boxes to Amazon" per press (a resend replays the answer, never a second setPackingInformation).
   '/api/fba/inbound/plans/:planId/boxes': 'fba-packing-box-open',
   '/api/fba/inbound/plans/:planId/packing/send': 'fba-packing-send',
+  // ISR v2 F (FB-16) — one "Print all" per press: a resend replays the answer (the same kept PDF), never asks Amazon for
+  // the new SKUs' item labels twice.
+  '/api/fba/inbound/plans/:planId/labels': 'fba-labels-build',
   // FBA v3 FB-9 — one "weighed a real case" per press: a resend replays it, never stamps the weight twice.
   '/api/fba/case-packs/:productId/weighed': 'fba-case-weighed',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
