@@ -8,6 +8,9 @@
  *                                     matters), then the supply status's own next step (`status.next`: its words and
  *                                     its page), so the hero, the M card and the grid's Status cell never disagree.
  *                                     No status (not read yet, not judged, read failed): the hero as S03 drew it.
+ *   sizeSupplyRows(bundle)            a parent's sizes as supply rows: the same read and the same words as Overview's rows
+ *   sizesHero(sizes)                  a parent's hero: its sizes counted by their supply status (D1: one meaning of
+ *                                     "critical"); a status that is not read is said, never guessed from the shelves
  *   supplyLanes(view, status)         the M card's own-lane name from the window's own locations ("Own · IT-MAIN +
  *                                     IT-RICCIONE") and both lanes' words ("0.53 a day · lead 21 d"). The Amazon lane is
  *                                     named after the ONE pool the status judged (`where.fba.pool`: "Amazon · IT"), never
@@ -20,13 +23,14 @@
 import { isAtRisk, supplyOtherPoolsWords, supplyPoolName, worstLevel, type SupplyLaneStatus, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { coverDaysText, speedText } from '@/design-system/viz/supply/supplyModel'
-import { heroOf, type Hero, type HeroTone, type LocationRow, type ProductBundle } from './productWindowModel'
+import { NEUTRAL, type StockSupplyView, type SupplyRow } from '../../_area/supply/stockSupplyModel'
+import { heroOf, sizeRows, type Hero, type HeroTone, type LocationRow, type ProductBundle } from './productWindowModel'
 
 /** The hero's button when the supply status acts: the page that acts and its address. */
 export interface SupplyHeroAction { href: string; label: string }
 
 export interface WindowHero extends Omit<Hero, 'id'> {
-  id: Hero['id'] | 'supply'
+  id: Hero['id'] | 'supply' | 'sizes'
   /** Set when the supply status gives the step (`id === 'supply'`); null: no button (nothing to do, or the step is here). */
   supplyAction: SupplyHeroAction | null
 }
@@ -90,16 +94,64 @@ export function supplyHero(status: SupplyStatus): WindowHero {
 /**
  * The window's hero. A recalled lot and a failed push stay first (they are not supply matters). Then the supply status:
  * at risk or over, its step; OK, the S03 info heroes (all at Amazon, shared pool) stay, and S03's own "Reorder soon"
- * never shows against it. No status: the hero as S03 drew it.
+ * never shows against it. No status: the hero as S03 drew it. A parent: its sizes' supply statuses (`sizes`).
  */
-export function windowHero(b: ProductBundle, now: number, status: SupplyStatus | null): WindowHero {
+export function windowHero(b: ProductBundle, now: number, status: SupplyStatus | null, sizes: readonly SizeSupply[] = []): WindowHero {
   const base: WindowHero = { ...heroOf(b, now), supplyAction: null }
-  if (!status || b.product.isParent) return base
+  if (b.product.isParent) return base.id === 'none' ? sizesHero(sizes) ?? base : base
+  if (!status) return base
   if (base.id === 'recall' || base.id === 'push') return base
   if (isAtRisk(status.level) || status.level === 'OVER') return supplyHero(status)
   if (base.id === 'reorder' || base.id === 'none') return supplyHero(status)
   return base
 }
+
+// ── A parent's sizes ──
+
+/** A size and what its supply status shows (the store of `useStockSupply`, as on Overview). */
+export interface SizeSupply { label: string; view: StockSupplyView }
+
+/** The sizes as the supply read takes them: each by its own id, like Overview's size rows. */
+export function sizeSupplyRows(b: ProductBundle): SupplyRow[] {
+  return (b.family?.children ?? []).map((c) => ({
+    id: c.id, kind: 'child', productId: c.id, sku: c.sku, sizes: 0, shared: c.poolSource?.available ?? null, tags: c.poolSource ? ['Shared pool'] : [],
+  }))
+}
+
+/** Each size with what its supply status shows now. */
+export const sizeSupplies = (b: ProductBundle, rows: readonly SupplyRow[], viewOf: (row: SupplyRow) => StockSupplyView): SizeSupply[] => {
+  const labels = new Map(sizeRows(b).map((r) => [r.id, r.label]))
+  return rows.map((r) => ({ label: labels.get(r.id) ?? r.sku, view: viewOf(r) }))
+}
+
+/** "62", "62, 56", "S, M, L and 2 more". */
+const sizeNames = (sizes: readonly SizeSupply[]): string => {
+  const names = sizes.map((r) => r.label.replace(/^Size /, ''))
+  return names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')
+}
+
+/**
+ * A parent's hero from the statuses of the table under it, so it never says "in order" above an Out. None at risk: null
+ * ("Nothing to do"), but only once every size is read: before that, or when the read failed, it says so.
+ */
+export function sizesHero(sizes: readonly SizeSupply[]): WindowHero | null {
+  const hero = (tone: HeroTone, title: string, desc: string): WindowHero => ({ id: 'sizes', tone, title, desc, action: null, actionLabel: null, supplyAction: null })
+  const groups = (['OUT', 'CRITICAL', 'LOW'] as const)
+    .map((level) => ({ level, word: SUPPLY_LABELS.levels[level].toLowerCase(), sizes: sizes.filter((z) => z.view.kind === 'status' && z.view.status.level === level) }))
+    .filter((g) => g.sizes.length > 0)
+  const unread = sizes.filter((z) => z.view.kind === 'neutral' && z.view.word === NEUTRAL.notRead.word).length
+  if (groups.length > 0) {
+    const [first, ...rest] = groups
+    return hero(LEVEL_TONE[first!.level],
+      [`${first!.sizes.length} ${first!.sizes.length === 1 ? 'size' : 'sizes'} ${first!.word}`, ...rest.map((g) => `${g.sizes.length} ${g.word}`)].join(' · '),
+      `Supply status: ${groups.map((g) => `${sizeNames(g.sizes)} ${g.word}`).join('; ')}. Open a size for its next step.`)
+  }
+  if (unread > 0) return hero('warning', 'The supply status of the sizes was not read', 'The stock numbers below are right. It is read again with the product, every 30 seconds.')
+  if (sizes.some((z) => z.view.kind === 'loading')) return hero('neutral', 'Reading the supply status of the sizes…', 'The stock numbers below are right.')
+  return null
+}
+
+// ── The M card ──
 
 export interface SupplyLaneWords { name?: string; sub?: string }
 

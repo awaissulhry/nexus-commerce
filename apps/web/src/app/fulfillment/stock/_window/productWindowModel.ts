@@ -18,7 +18,8 @@
  *                                 business; a hold kept for another business says so instead
  *   lotRows(bundle, now)          Lots & serials: OK / expiring soon (≤ 30 d) / Recalled + the recall
  *   costView(bundle)              Cost: WAC, own value, FBA value apart, the layers (all the read returned)
- *   sizeRows(bundle)              Sizes × locations of a parent; FBA locked; status words; no editable parent number
+ *   sizeRows(bundle)              Sizes × locations of a parent; FBA locked; no editable parent number (each size's
+ *                                 status is its supply status: windowSupplyModel)
  *   movementRows(list, locations) Movements: when, where, signed change, after, reason words, by, reference
  *
  * FBA is read only everywhere: no function here offers a write on an Amazon FBA level (`ownLevel` is the only door).
@@ -395,7 +396,7 @@ export type HeroAction =
   | { kind: 'replenish'; sku: string }
   | null
 
-export interface Hero { id: 'recall' | 'push' | 'fbaOnly' | 'pool' | 'reorder' | 'sizes' | 'none'; tone: HeroTone; title: string; desc: string; action: HeroAction; actionLabel: string | null }
+export interface Hero { id: 'recall' | 'push' | 'fbaOnly' | 'pool' | 'reorder' | 'none'; tone: HeroTone; title: string; desc: string; action: HeroAction; actionLabel: string | null }
 
 const DAY = 24 * 3600_000
 
@@ -408,32 +409,6 @@ export function shortDate(at: string | number | Date | null | undefined): string
 }
 
 const n = (v: number) => v.toLocaleString('en-GB')
-
-/** "62", "62, 56", "S, M, L and 2 more". */
-const sizeNames = (rows: readonly SizeRow[]): string => {
-  const names = rows.map((r) => r.label.replace(/^Size /, ''))
-  return names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')
-}
-
-/**
- * A parent's hero from the sizes table under it, so it never says "in order" above an Out: the sizes that are out,
- * critical or low on our own shelves. A size that sells from a shared pool, or that is only at Amazon, is not one
- * (a size's own window says so too). None → null.
- */
-function sizesHero(b: ProductBundle): Hero | null {
-  const pooled = new Set((b.family?.children ?? []).filter((c) => c.poolSource).map((c) => c.id))
-  const rows = sizeRows(b).filter((r) => !pooled.has(r.id) && !(r.fba > 0 && Object.values(r.byLocation).every((l) => l.onHand === 0)))
-  const at = (status: SizeStatus) => rows.filter((r) => r.status === status)
-  const groups = ([['out', 'out of stock'], ['critical', 'critical'], ['low', 'low']] as const)
-    .map(([status, words]) => ({ status, words, rows: at(status) })).filter((g) => g.rows.length > 0)
-  if (groups.length === 0) return null
-  const [first, ...rest] = groups
-  return {
-    id: 'sizes', tone: first!.status === 'out' ? 'danger' : 'warning', action: null, actionLabel: null,
-    title: [`${first!.rows.length} ${first!.rows.length === 1 ? 'size' : 'sizes'} ${first!.words}`, ...rest.map((g) => `${g.rows.length} ${g.words}`)].join(' · '),
-    desc: `Own warehouses: ${groups.map((g) => `${sizeNames(g.rows)} ${g.words}`).join('; ')}. Open a size for its next step.`,
-  }
-}
 
 export function heroOf(b: ProductBundle, now: number): Hero {
   const recalled = b.lots.find((l) => l.recalls.length > 0 && l.unitsRemaining > 0)
@@ -486,8 +461,6 @@ export function heroOf(b: ProductBundle, now: number): Hero {
     }
   }
   void now
-  const sizes = b.product.isParent ? sizesHero(b) : null
-  if (sizes) return sizes
   return { id: 'none', tone: 'neutral', action: null, actionLabel: null, title: 'Nothing to do', desc: 'Stock, channels and lots are in order.' }
 }
 
@@ -681,8 +654,6 @@ export function costView(b: ProductBundle): CostView {
 
 // ── Sizes (a parent) ──
 
-export type SizeStatus = 'out' | 'critical' | 'low' | 'ok'
-
 export interface SizeRow {
   id: string
   sku: string
@@ -691,20 +662,7 @@ export interface SizeRow {
   byLocation: Record<string, { onHand: number; reserved: number }>
   ownAvailable: number
   fba: number
-  status: SizeStatus
-  statusWord: string
 }
-
-/** The supply ladder (RULING L8) on own available against the size's threshold: Out · Critical · Low · OK. */
-export function sizeStatus(available: number, threshold: number | null | undefined): SizeStatus {
-  if (available <= 0) return 'out'
-  const t = threshold && threshold > 0 ? threshold : 5
-  if (available <= Math.max(1, Math.floor(t / 2))) return 'critical'
-  if (available <= t) return 'low'
-  return 'ok'
-}
-
-const SIZE_WORDS: Record<SizeStatus, string> = { out: 'Out of stock', critical: 'Critical', low: 'Low', ok: 'In stock' }
 
 export function sizeColumns(b: ProductBundle): string[] {
   const codes = new Set<string>()
@@ -723,9 +681,8 @@ export function sizeRows(b: ProductBundle): SizeRow[] {
         byLocation[l.locationCode] = { onHand: cur.onHand + l.quantity, reserved: cur.reserved + l.reserved }
       } else if (isFba(l.locationType)) fba += l.quantity
     }
-    const status = sizeStatus(c.totalAvailable, c.lowStockThreshold)
     const tail = c.sku.startsWith(`${parentSku}-`) ? c.sku.slice(parentSku.length + 1) : c.sku
-    return { id: c.id, sku: c.sku, label: `Size ${tail}`, byLocation, ownAvailable: c.totalAvailable, fba, status, statusWord: SIZE_WORDS[status] }
+    return { id: c.id, sku: c.sku, label: `Size ${tail}`, byLocation, ownAvailable: c.totalAvailable, fba }
   })
 }
 
