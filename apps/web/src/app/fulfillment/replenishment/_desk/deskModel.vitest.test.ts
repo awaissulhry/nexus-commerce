@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { SupplyLaneStatus, SupplyStatus } from '@nexus/shared/supply-status'
 import {
   DEFAULT_DESK, DESK_COUNT_URL, actsInWords, addressHasDeskKeys, amazonCoverWords, atRiskCount, atRiskSummary, deskAddress, deskCsv,
-  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf,
+  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf, worstSize,
 } from './deskModel'
 
 const lane = (over: Partial<SupplyLaneStatus> = {}): SupplyLaneStatus => ({
@@ -134,5 +134,17 @@ describe('a row', () => {
     const [head, row] = csv.split('\r\n')
     expect(head).toBe('SKU,Product,Level,Where,Own cover,Amazon cover,Next step,Late,Waits,Acts in,Rule')
     expect(row).toBe('GALE-JKT-BLK-M,"GALE jacket, black M",Critical,Own,4 d,—,Chase PO-2026-0418 · 5 d late,yes,yes,Inbound,cover 4 d ≤ ½ lead time 9 d')
+  })
+})
+
+describe('sizes under their product (table rules R5)', () => {
+  it('the family shows its worst size: the level first, then the shortest cover', () => {
+    const low = status({ sku: 'LOW', level: 'LOW', coverDays: { own: 1, fba: null } })
+    const late = status({ sku: 'CRIT-9', coverDays: { own: 9, fba: null } })
+    const soon = status({ sku: 'CRIT-2', coverDays: { own: 20, fba: 2 } })
+    expect(worstSize([low, late, soon]).sku).toBe('CRIT-2')
+    expect(worstSize([low]).sku).toBe('LOW')
+    const noCover = { own: null, fba: null }
+    expect(worstSize([status({ sku: 'A', coverDays: noCover }), status({ sku: 'B', coverDays: noCover })]).sku).toBe('A')
   })
 })

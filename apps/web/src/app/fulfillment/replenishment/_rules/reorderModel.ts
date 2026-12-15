@@ -14,6 +14,7 @@
  *   staleWords         the 409 banner's sentence
  */
 import { plural } from '../_plan/planWords'
+import type { FamilyHead, FamilyRead } from '../_lib/families'
 
 // ── The reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -38,6 +39,10 @@ export interface ReorderSource {
   sku: string
   name: string
   thumbnailUrl: string | null
+  parentId?: string | null
+  parentSku?: string | null
+  parentName?: string | null
+  parentThumbnailUrl?: string | null
   fulfillmentMethod: 'FBA' | 'FBM' | 'BOTH' | null
   preferredSupplierId: string | null
   supplierName?: string | null
@@ -59,6 +64,8 @@ export interface ReorderRow {
   sku: string
   name: string
   thumbnailUrl: string | null
+  /** The product this SKU is a size of; null for a single. */
+  parent: FamilyHead | null
   channels: string[]
   supplierId: string | null
   supplierName: string | null
@@ -87,6 +94,7 @@ export function reorderRows(sources: readonly ReorderSource[], stored: ReadonlyM
       sku: s.sku,
       name: s.name,
       thumbnailUrl: s.thumbnailUrl,
+      parent: s.parentId ? { id: s.parentId, sku: s.parentSku ?? null, name: s.parentName ?? null, thumbnailUrl: s.parentThumbnailUrl ?? null } : null,
       channels: s.fulfillmentMethod === 'BOTH' ? ['FBA', 'FBM'] : s.fulfillmentMethod ? [s.fulfillmentMethod] : [],
       supplierId: r?.preferredSupplierId ?? s.preferredSupplierId,
       supplierName: s.supplierName ?? null,
@@ -105,6 +113,22 @@ export function reorderRows(sources: readonly ReorderSource[], stored: ReadonlyM
       stored: r,
     }
   })
+}
+
+/** Sizes under their product (table rules R14). */
+export const REORDER_FAMILY: FamilyRead<ReorderRow> = { idOf: r => r.productId, headOf: r => r.parent }
+
+/** A family's number: the one every size has, else "12–40" (the sizes keep their own). */
+export function spanWords(values: readonly number[]): string {
+  const lo = Math.min(...values), hi = Math.max(...values)
+  const n = (v: number) => v.toLocaleString('en-GB')
+  return !values.length ? '—' : lo === hi ? n(lo) : `${n(lo)}–${n(hi)}`
+}
+
+/** A family's supplier: the one every size has, else "Several suppliers". */
+export function familySupplier(rows: readonly ReorderRow[]): string {
+  const names = new Set(rows.map(r => (supplierMissing(r) ? 'Not set' : r.isManufactured ? 'Made in house' : r.supplierName ?? '—')))
+  return names.size === 1 ? [...names][0]! : 'Several suppliers'
 }
 
 // ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────────

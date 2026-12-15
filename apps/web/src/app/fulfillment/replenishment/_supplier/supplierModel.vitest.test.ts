@@ -3,7 +3,7 @@ import { draftRequest } from '../_suggestions/bulkModel'
 import type { ContainerFill, SuggestionRow } from '../_suggestions/suggestionsModel'
 import {
   bySupplierAddress, bySupplierQuery, clearFilters, draftAllLabel, draftable, fillRequest, fillShort, fillSkippedWords, filterGroups,
-  filterWords, leadTimeWords, moqState, moqWords, orderByWords, roundUpToMoq, supplierDraftIntent, supplierGroups, suppliersCsv,
+  filterWords, leadTimeWords, moqState, moqWords, orderByWords, roundUpToMoq, supplierDraftIntent, supplierGroups, suppliersCsv, tickableIds, tickedLines, tickedWords,
   toDraftGroups, topUpCap, topUps, topUpWords, valueShare, valueShareWords, valueWords, withTopUp, worstWords,
   type SupplierInfo,
 } from './supplierModel'
@@ -177,6 +177,33 @@ describe('draft & send: one POST, one key per press', () => {
   })
 })
 
+describe('ticked lines (table rules R7): only the ticked products are drafted, each once', () => {
+  const groups = supplierGroups({ rows, suppliers: [shenzhen, casco] })
+  const sent = (ticked: string[]) => draftRequest(toDraftGroups(tickedLines(groups, new Set(ticked)))).items.map(i => i.productId)
+
+  it('a supplier stands for its lines that can go: not one already on its draft, not one without a supplier', () => {
+    expect(groups.map(tickableIds)).toEqual([['p-GALE-JKT-BLK-M', 'p-GALE-JKT-BLK-L'], ['p-CASCO-H2'], []])
+  })
+  it('one line: the request holds that product only, and the numbers are that line\'s', () => {
+    expect(sent(['p-GALE-JKT-BLK-L'])).toEqual(['p-GALE-JKT-BLK-L'])
+    const [g] = tickedLines(groups, new Set(['p-GALE-JKT-BLK-L']))
+    expect(g).toMatchObject({ units: 144, valueCents: 144_000, worst: 'HIGH', name: 'Shenzhen Ridewear Co.' })
+    expect(tickedWords([g!])).toBe('1 supplier · 1 line ticked')
+  })
+  it('all lines of a supplier = the supplier as it stands; lines of two suppliers = two POs, each product once', () => {
+    expect(tickedLines(groups, new Set(tickableIds(groups[0]!)))[0]).toBe(groups[0])
+    expect(sent(['p-GALE-JKT-BLK-M', 'p-CASCO-H2'])).toEqual(['p-GALE-JKT-BLK-M', 'p-CASCO-H2'])
+  })
+  it('a line on an open draft is never sent, even when its id is ticked; the rest still joins that draft', () => {
+    expect(sent(['p-CASCO-H1'])).toEqual([])
+    expect(tickedLines(groups, new Set(['p-CASCO-H1', 'p-CASCO-H2']))[0]).toMatchObject({ openDraft: { poNumber: 'PO-2655' }, units: 88 })
+  })
+  it('with a filter on: the suppliers shown are picked from, nothing else', () => {
+    const shown = filterGroups(groups, { ...bySupplierAddress(''), q: 'casco' })
+    expect(tickedLines(shown, new Set(['p-GALE-JKT-BLK-M', 'p-CASCO-H2'])).map(g => g.name)).toEqual(['Casco Lab Srl'])
+  })
+})
+
 describe('address, filters, CSV', () => {
   it('round-trips the page state; defaults left out', () => {
     const s = bySupplierAddress('view=in-house&supplier=s1&urgency=critical,HIGH&ship=sea&moq=below&autoPo=on&page=2&pageSize=25&q=gale')
@@ -222,6 +249,8 @@ describe('made in house', () => {
       ['WO-0038', 'MADE-GLV', 'Done', '60 of 60', 'by hand'],
     ])
     expect(list[1].booked).toBe('Booked 4 Dec · +60')
+    // A SKU that left Replenishment keeps its name and photo: they come with the work order.
+    expect(workOrderRows([{ ...orders[0]!, product: { sku: 'OLD-GLV', name: 'Old gloves', thumbnailUrl: 'old.jpg' } }], [])[0]).toMatchObject({ sku: 'OLD-GLV', name: 'Old gloves', thumbnailUrl: 'old.jpg' })
     expect(sourceWords({ notes: 'Replenishment auto-suggestion', createdAt: '2026-12-10T08:00:00.000Z' })).toBe('from suggestion · 10 Dec')
   })
 
