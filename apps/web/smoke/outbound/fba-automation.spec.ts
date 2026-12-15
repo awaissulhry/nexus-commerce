@@ -69,6 +69,26 @@ test.describe('FBA automation views @outbound', () => {
     expect(seen).toEqual([])
   })
 
+  test('Proposals: one table; a line opens its Why under itself; ticks are for Skip only, parent, child or both', async ({ page }) => {
+    const seen = writes(page)
+    await view(page, 'view=proposals')
+    const grid = page.getByRole('grid', { name: 'Proposals' })
+    const card = grid.getByRole('row').filter({ has: page.locator('[data-current]') })
+    const line = grid.getByRole('row').filter({ has: page.getByRole('button', { name: /^Show why / }) }).first()
+    await line.getByRole('checkbox').check()
+    await expect(page.getByText(/^1 SKU ticked$/)).toBeVisible()
+    await card.getByRole('checkbox').check()
+    await expect(page.getByText(/^1 proposal ticked$/)).toBeVisible()
+    await line.getByRole('checkbox').uncheck()
+    await expect(page.getByText(/^1 proposal ticked$/)).toBeVisible()
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(page.getByText(/ ticked$/)).toHaveCount(0)
+    await line.getByRole('button', { name: /^Show why / }).click()
+    await expect(grid.getByRole('button', { name: /^Hide why / })).toHaveCount(1)
+    await expect(grid.getByText('Why', { exact: false }).first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
   test('SKUs: the list, and a row opens the SKU window (Esc closes it); reading writes nothing', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=skus')

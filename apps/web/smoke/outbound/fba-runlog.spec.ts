@@ -4,8 +4,9 @@
  * write left the page (R only opens Run now's menu when several rules are on, and the menu is closed with Esc).
  *
  *   The nights   "Last 30 nights": the summary, the € key, a bar picks its night (`&day=` and `&run=`)
- *   The runs     Run · Kind · Status · SKUs looked · Booked · Stopped for you · Watched · Voided; a row opens its sends
- *                (Send · Decision · Why · Limits · € · Void) and the per-SKU line; "Needs you" opens the exception window
+ *   The runs     Run · Status · Why · Units · SKUs looked · Booked · Stopped for you · Watched · Voided; the chevron opens
+ *                the sends and their SKU lines as rows in the same columns; a SKU opens its stored Why right under it;
+ *                "Needs you" opens the exception window
  *   Keys         J / K walk the runs, Enter opens, the pager's "?" lists them
  *   Themes       1440 and 390, light and dark, nothing scrolls sideways
  *
@@ -18,7 +19,8 @@ import { PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/t
 const PAGE = outbound('/fba')
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key)
 const runs = (page: Page) => page.locator('[data-fba-runs]')
-const toggles = (page: Page) => runs(page).locator('[data-run-toggle]')
+/** The chevrons of the run rows (a run without a send or a held-back SKU has none). */
+const toggles = (page: Page) => runs(page).getByRole('button', { name: /the run of / })
 
 /** Every FBA write this page makes while a test runs (none is expected). */
 function writes(page: Page) {
@@ -50,16 +52,21 @@ test.describe('FBA run log v3 @outbound', () => {
     expect(seen).toEqual([])
   })
 
-  test('the runs: the board columns; a row opens its sends and the per-SKU line', async ({ page }) => {
+  test('the runs: the board columns; a row opens its sends and SKU lines, a SKU its stored Why', async ({ page }) => {
     const seen = writes(page)
     await open(page)
-    for (const c of ['Run', 'Kind', 'Status', 'SKUs looked', 'Booked', 'Stopped for you', 'Watched', 'Voided']) {
+    for (const c of ['Run', 'Status', 'Why · limits', 'Units', 'SKUs looked', 'Booked', 'Stopped for you', 'Watched', 'Voided']) {
       await expect(runs(page).getByRole('columnheader', { name: c, exact: true })).toBeVisible()
     }
     await toggles(page).first().click()
     await expect.poll(() => param(page, 'run')).not.toBeNull()
-    await expect(runs(page).getByText(/(sends?|No send) decided · stored numbers kept 90 days/)).toBeVisible()
-    await expect(runs(page).getByText(/^Per SKU: /)).toBeVisible()
+    await expect(runs(page).getByText(/^Per SKU: /).first()).toBeVisible()
+    const why = runs(page).getByRole('button', { name: /^Show why: the numbers the run stored for / }).first()
+    await why.click()
+    await expect.poll(() => param(page, 'why')).not.toBeNull()
+    await expect(runs(page).getByText('The maths, step by step').or(runs(page).getByRole('button', { name: /^Close/ })).first()).toBeVisible()
+    await runs(page).getByRole('button', { name: /^Hide why: / }).first().click()
+    await expect.poll(() => param(page, 'why')).toBeNull()
     await toggles(page).first().click()
     await expect.poll(() => param(page, 'run')).toBeNull()
     expect(seen).toEqual([])
@@ -89,12 +96,15 @@ test.describe('FBA run log v3 @outbound', () => {
     const seen = writes(page)
     await open(page)
     await page.locator('body').click({ position: { x: 5, y: 400 } })
+    // The focus sits on the run's cell; its chevron answers Enter.
+    const focused = () => runs(page).locator('[role="gridcell"]:focus')
     await page.keyboard.press('j')
-    await expect(toggles(page).first()).toBeFocused()
+    await expect(focused()).toHaveCount(1)
+    const first = await focused().innerText()
     await page.keyboard.press('j')
-    await expect(toggles(page).nth(1)).toBeFocused()
+    await expect.poll(() => focused().innerText()).not.toBe(first)
     await page.keyboard.press('k')
-    await expect(toggles(page).first()).toBeFocused()
+    await expect.poll(() => focused().innerText()).toBe(first)
     await page.keyboard.press('Enter')
     await expect.poll(() => param(page, 'run')).not.toBeNull()
     // The key list lives in the footer's one info icon (its label), never as page text.
@@ -124,7 +134,7 @@ test.describe('FBA run log v3 on a phone @outbound', () => {
       const first = toggles(page).first()
       expect((await first.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
       await first.click()
-      await expect(runs(page).getByText(/^Per SKU: /)).toBeVisible()
+      await expect(runs(page).getByText(/^Per SKU: /).first()).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     })
   }
