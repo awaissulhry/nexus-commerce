@@ -117,7 +117,11 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
 
   const [active, setActive] = useState<SendTab>('overview')
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  // A pressed tab stays the active one while the scroll it started runs, and at the end of the scroll when the last
+  // sections are too short to reach the top (the spy would otherwise name the section above it).
+  const pressed = useRef<{ id: SendTab; until: number } | null>(null)
   const showSection = useCallback((id: PlanTab | SendTab) => {
+    pressed.current = { id, until: Date.now() + 1000 }
     setActive(id)
     // Inside the window's own scroll; the sticky tab row stays on top of the section.
     requestAnimationFrame(() => document.getElementById(sendSectionId(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
@@ -134,6 +138,10 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
     if (!host || !scroller) return
     const onScroll = () => {
+      const pin = pressed.current
+      const atEnd = scroller!.scrollTop + scroller!.clientHeight >= scroller!.scrollHeight - 2
+      if (pin && (Date.now() < pin.until || atEnd)) return
+      pressed.current = null
       const bar = host.querySelector<HTMLElement>('[data-send-tabs]')
       const line = (bar?.getBoundingClientRect().bottom ?? scroller!.getBoundingClientRect().top) + 8
       let at: SendTab = 'overview'
