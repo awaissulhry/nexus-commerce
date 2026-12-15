@@ -547,8 +547,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   //
   //   stockoutRisk    — products at zero, plus products with
   //                     daysOfStock < leadTime + 7 (when sales data exists)
-  //   allocationGaps  — one location has a healthy surplus while another
-  //                     is at zero or critical (transfer candidate)
+  //   allocationGaps  — one own warehouse has a healthy surplus while another
+  //                     is at zero or critical (transfer candidate; WAREHOUSE only)
   //   syncConflicts   — recent SYNC_RECONCILIATION movements (last 24h)
   //                     where the FBA cron found a delta vs Nexus
   fastify.get('/stock/insights', async (_request, reply) => {
@@ -591,8 +591,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Find products with ≥2 locations where one is at ≤ 5 units and
       // another has > 4× the threshold. Strong signal that a transfer
       // would rebalance without touching reorder cadence.
+      // ISR v2 K (SK-4a) — own warehouses only, BEFORE the cap: a transfer runs WAREHOUSE → WAREHOUSE, never from or
+      // to Amazon FBA, a Shopify location or a channel mirror. Filtering after the cap left 0 suggestions when the
+      // first 8 gaps all touched FBA / Shopify.
+      const ownWarehouse = { type: 'WAREHOUSE', isActive: true }
       const productsWithMultipleLocations = await prisma.stockLevel.groupBy({
         by: ['productId'],
+        where: { location: ownWarehouse },
         having: { productId: { _count: { gt: 1 } } },
         _count: { productId: true },
       })
@@ -612,9 +617,11 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             id: true, sku: true, name: true, lowStockThreshold: true,
             images: { select: { url: true }, take: 1 },
             stockLevels: {
+              where: { location: ownWarehouse },
               include: { location: { select: { id: true, code: true } } },
             },
           },
+          orderBy: { sku: 'asc' },
           take: 200,
         })
 
