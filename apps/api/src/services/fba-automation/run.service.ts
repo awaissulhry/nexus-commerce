@@ -68,6 +68,7 @@ import { FBA_AUTO_RUN_AT_DEFAULT } from './common.js'
 import { ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
 import { cardFactsOf, marketFactsOf, readSkuFacts, type FbaCardFacts, type FbaSkuFacts } from './exception-facts.js'
 import { marketReadiness } from './market-settings.service.js'
+import { DEFAULT_CHAIN_DEPS, fbaAutoChainTick, type ChainDeps } from './auto-chain.service.js'
 
 /* ── what a run reads, so a test can hand in fakes ────────────────────────────────────────────── */
 
@@ -841,7 +842,7 @@ export async function housekeeping(now: Date): Promise<{ expired: number; pruned
  * One tick in one business: kill switch and level first, then — once Rome time is at or past the run time — each rule
  * switched on that has no scheduled run today runs once.
  */
-export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = DEFAULT_RUN_DEPS): Promise<string> {
+export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = DEFAULT_RUN_DEPS, chainDeps?: Partial<ChainDeps>): Promise<string> {
   const settings = await prisma.brandSettings.findFirst({ select: { fbaAutoKill: true, fbaAutoRunAt: true } })
   const kept = await housekeeping(now)
   const tidy = kept.expired || kept.pruned ? ` (expired ${kept.expired}, pruned ${kept.pruned})` : ''
@@ -861,7 +862,9 @@ export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = 
     tally[outcome.status] = (tally[outcome.status] ?? 0) + 1
   }
   const words = Object.entries(tally).map(([k, v]) => `${k.toLowerCase()}=${v}`).join(' ')
-  return `${words || 'all rules ran today'}${tidy}`
+  // FB-17: the Auto chain (parcels only), behind its own gate (server switch, kill switch, levels); else it says why.
+  const chain = await fbaAutoChainTick(now, { ...DEFAULT_CHAIN_DEPS, businessLevel: deps.businessLevel, ...(chainDeps ?? {}) })
+  return `${words || 'all rules ran today'}${tidy}${chain ? ` · ${chain}` : ''}`
 }
 
 /* ── a person's doors ─────────────────────────────────────────────────────────────────────────── */

@@ -296,13 +296,18 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/automation/proposals/:id/undo',
       '/api/fba/inbound/automation/rules',
       '/api/fba/inbound/automation/rules/:id/run',
+      // ISR v2 F (FB-17) — Emergency stop (anyone) and Start again (Owner); "Book now" and "Void now" on a plan (below).
+      '/api/fba/inbound/automation/start',
+      '/api/fba/inbound/automation/stop',
       // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
       // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
       '/api/fba/inbound/drafts',
+      '/api/fba/inbound/plans/:id/book',
       '/api/fba/inbound/plans/:id/cancel',
       '/api/fba/inbound/plans/:id/choice',
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
+      '/api/fba/inbound/plans/:id/void',
       // ISR v2 F (FB-15) — the packing station: a box opened, and "Send the boxes to Amazon" (setPackingInformation).
       '/api/fba/inbound/plans/:planId/boxes',
       // ISR v2 F (FB-16) — "Print all": one merged label PDF a press (item labels, box labels, Heavy).

@@ -180,11 +180,12 @@ describe('today', () => {
       generatedAt: NOW.toISOString(), needsYou: { count: 0, cards: [] }, lastNight: null,
       coverByMarket: { markets: [], disabled: null }, capacity: { markets: [] },
       nextRun: { runAt: '02:00', kill: false, level: { business: 'PROPOSE', autoSwitch: false, rules: { OFF: 0, WATCH: 0, PROPOSE: 0, AUTO: 0 } }, onLowStock: { on: false } },
-      viewer: { mayEditLimits: false, mayDecide: true, mayStop: false },
+      viewer: { mayEditLimits: false, mayDecide: true, mayStop: true, mayStart: false },
+      stop: { stopped: false, at: null, by: null }, voidWindows: [],
       readAges: { fbaStockAt: null, restockAt: null, comingLater: { restockAt: expect.any(String) } },
     })
     expect(t.nextRun.nextRunAt).toBe('2026-12-15T01:00:00.000Z')
-    expect((await inside(() => today.fbaToday(owner, NOW, deps()))).viewer).toEqual({ mayEditLimits: true, mayDecide: true, mayStop: true })
+    expect((await inside(() => today.fbaToday(owner, NOW, deps()))).viewer).toEqual({ mayEditLimits: true, mayDecide: true, mayStop: true, mayStart: true })
   })
 
   it('needs you, last night, cover, capacity and next run in one read; nothing written', async () => {
@@ -230,24 +231,24 @@ describe('today', () => {
     expect(t.needsYou.cards.map((c) => [c.proposalId, c.verdict])).toEqual([[stopped.id, 'STOP'], [old.id, 'STOP']])
     expect(t.needsYou.cards[0]).toMatchObject({
       ruleName: 'IT gale', market: 'IT', from: { id: ids.main, code: 'IT-MAIN' }, skus: 2, units: 100, boxes: 7, carrier: null, level: 'AUTO',
-      estimateCents: 7_120, optionExpiresAt: null, words: 'Amazon fee above €0 stops (fixed)', held: 9, total: 10,
+      estimateCents: 7_120, optionExpiresAt: null, planId: null, voidableUntil: null, words: 'Amazon fee above €0 stops (fixed)', held: 9, total: 10,
       failing: [{ code: 'AMAZON_FEE', limit: 0, value: 1_368, pass: false, words: 'Amazon fee above €0 stops (fixed)', override: 'NEVER' }],
     })
-    expect(t.needsYou.comingLater).toEqual({ carrier: expect.any(String), optionExpiresAt: expect.any(String) })
+    expect(t.needsYou.comingLater).toEqual({ carrier: expect.any(String) })
     expect(t.needsYou.cards[0].exception).toMatchObject({ code: 'AMAZON_FEE_NONZERO', title: 'Amazon fee', state: 'STOP', override: 'NEVER', decision: null, exceptionAt: NOW.toISOString() })
     expect(t.needsYou.cards[0].exception.fixes.map((f) => [f.id, f.who])).toEqual([['PREP_BY_US', 'ROLE'], ['ACCEPT_FEE_ONCE', 'OWNER'], ['LEAVE_OUT', 'ROLE']])
     expect(t.needsYou.cards[0].exception.exceptions.map((e) => e.code)[0]).toBe('AMAZON_FEE_NONZERO')
     // A card the run found no exception on answers code null.
     expect(t.needsYou.cards[1].exception).toMatchObject({ code: null, fixes: [], exceptions: [] })
 
-    // Last night: the 14th's three runs; booking, spend and void windows come later.
+    // Last night: the 14th's three runs; nothing booked (FB-17 counts the bookings), no void window open.
     expect(t.lastNight).toMatchObject({
       night: '2026-12-14', runs: { count: 3, done: 3, skipped: 0, failed: 0 }, looked: 30,
       cards: { pending: 2, observed: 1 }, verdicts: { PASS: 1, STOP: 2, NEEDS_PERSON: 0 },
-      booked: { count: null, byAuto: null, byPerson: null }, spentSinceRunCents: null, voidWindowsOpen: null,
+      booked: { count: 0, byAuto: 0, byPerson: 0 }, spentSinceRunCents: 0, voidWindowsOpen: 0,
       monthUsedCents: 0, monthLimitCents: 150_000,
       watchedOnly: { rules: 1, sends: [{ ruleId: es.id, ruleName: 'ES watch', market: 'ES', units: 100, skus: 2 }] },
-      comingLater: { booked: expect.any(String), spentSinceRunCents: expect.any(String), voidWindowsOpen: expect.any(String) },
+      comingLater: {},
     })
 
     // Cover: markets of rules switched on (DE is OFF); each SKU counted under the rule that owns it in that market.

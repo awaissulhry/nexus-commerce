@@ -17,7 +17,8 @@
  *            and from the window. The version is the proposal's updatedAt as read: changed meanwhile → 409 with the
  *            server's sentence ("Decided by someone else: …"). Only fixes done inside Nexus run here (skip the card,
  *            leave lines out, set units, raise a limit, set prep owner = us through the case keeper, accept once); an OPEN fix is a page (400);
- *            a LATER fix books or calls Amazon and comes with FB-17 (409, nothing changed). Who may pick a fix is the
+ *            a LATER fix is not built yet and names its PR (409 COMES_LATER, nothing changed); QUOTE / BOOK fixes ask
+ *            Amazon or book (FB-17, `decideWithAmazon`). Who may pick a fix is the
  *            fix's: OWNER (403 for anyone else), ROLE (the route's `inbound.manage`), NEVER (403). One audit row each.
  * Nothing here calls Amazon, books, confirms or sends anything, or writes an FBA quantity.
  */
@@ -31,6 +32,9 @@ import prisma from '../../db.js'
 import { auditLogService } from '../audit-log.service.js'
 import { setCasePacks } from '../stock/stock-cases.service.js'
 import { saveLimits } from './auto-limits.service.js'
+import { bookPlan, startSend } from './auto-chain.service.js'
+import { FbaSendError } from '../fba-inbound/contract.js'
+import { retryPlan } from '../fba-inbound/send.service.js'
 import {
   FBA_PROPOSAL_STATUSES, FbaAutoError, linesOf, publishProposalChanged, romeTime, type FbaAutoActor, type FbaProposalStatus,
 } from './common.js'
@@ -203,8 +207,9 @@ export async function decideException(proposalId: string, body: Record<string, u
   if (fix.who === 'NEVER') throw new FbaAutoError('FORBIDDEN', `Nobody may pick "${fix.words}"`)
   if (fix.who === 'OWNER' && !who.isOwner) throw new FbaAutoError('FORBIDDEN', `Only the Owner picks "${fix.words}"`)
   if (fix.kind === 'OPEN') throw new FbaAutoError('REFUSED', `"${fix.words}" opens a page (${fix.page ?? 'elsewhere'}): nothing is decided here`)
-  if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" comes with ${fix.comesWith ?? FBA_EXCEPTION_LATER}: it books or asks Amazon. Nothing was changed.`)
+  if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" comes with ${fix.comesWith ?? FBA_EXCEPTION_LATER}. Nothing was changed.`)
   if (pre.updatedAt.toISOString() !== version) throw new FbaAutoError('CONFLICT', changedWords(pre))
+  if (fix.kind === 'QUOTE' || fix.kind === 'BOOK') return decideWithAmazon(pre, exception.title, { id: fix.id, kind: fix.kind, words: fix.words }, code, body, who, reason)
   if (pre.status !== 'PENDING') throw new FbaAutoError('WRONG_STATE', `The proposal is ${pre.status}: only a PENDING one is decided.`)
 
   const lines = linesOf(pre.lines)
@@ -263,4 +268,47 @@ export async function decideException(proposalId: string, body: Record<string, u
   const fresh = await prisma.fbaAutomationProposal.findFirst({ where: { id: proposalId }, select: CARD_SELECT })
   const [card] = await cardViews([fresh!])
   return { decision, card, proposal: await readProposal(proposalId) }
+}
+
+/**
+ * FB-17 — the fixes that ask Amazon or book (QUOTE, BOOK). QUOTE on a PENDING card starts its send (its own plan; the
+ * runner asks Amazon, nothing is booked); "Ask Amazon again" on a card with a plan gets new options. BOOK books the
+ * send's partnered parcel by this person (auto-chain.service `bookPlan`): the plan must be waiting for a choice and the
+ * body must name the € the dialog showed (`expectCents`; a changed price is 409).
+ */
+async function decideWithAmazon(
+  pre: ProposalRow, title: string, fix: { id: string; kind: 'QUOTE' | 'BOOK'; words: string }, code: string,
+  body: Record<string, unknown>, who: FbaAutoActor, reason: string | null,
+): Promise<DecideAnswer> {
+  let after: Record<string, unknown>
+  if (fix.kind === 'QUOTE') {
+    if (pre.status === 'PENDING') {
+      const { planId } = await startSend(pre.id, who)
+      after = { planId, words: 'Nexus asks Amazon for the options; nothing is booked.' }
+    } else if (pre.status === 'APPROVED' && pre.planId) {
+      try {
+        await retryPlan(pre.planId, { actor: who.actor, userId: who.userId })
+      } catch (error) {
+        if (error instanceof FbaSendError) throw new FbaAutoError(error.httpStatus === 404 ? 'NOT_FOUND' : 'WRONG_STATE', `${error.message} Amazon's options are on the plan.`)
+        throw error
+      }
+      after = { planId: pre.planId, words: 'Amazon is asked again for new options.' }
+    } else {
+      throw new FbaAutoError('WRONG_STATE', `The proposal is ${pre.status}: there is no send to ask Amazon about.`)
+    }
+  } else {
+    if (pre.status !== 'APPROVED' || !pre.planId) throw new FbaAutoError('WRONG_STATE', 'Amazon has not quoted this send yet: pick "Get the carrier quote" first.')
+    const booked = await bookPlan(pre.planId, { expectCents: body.expectCents }, who)
+    after = { planId: pre.planId, words: booked.words, estimateCents: booked.booking.estimateCents }
+  }
+  const decision: FbaExceptionDecision = { code, fixId: fix.id, kind: fix.kind, words: fix.words, by: who.actor, at: new Date().toISOString(), reason: reason ?? `${title}: ${fix.words}` }
+  await prisma.fbaAutomationProposal.update({ where: { id: pre.id }, data: { exceptionDecision: decision as unknown as Prisma.InputJsonValue } })
+  await auditLogService.write({
+    userId: who.userId, entityType: 'FbaAutomationProposal', entityId: pre.id, action: 'decide_fba_exception',
+    before: { status: pre.status, exceptionDecision: exceptionDecisionOf(pre.exceptionDecision) },
+    after: { decision, ...after }, metadata: { actor: who.actor, code, fixId: fix.id, kind: fix.kind },
+  }).catch(() => undefined)
+  const fresh = await prisma.fbaAutomationProposal.findFirst({ where: { id: pre.id }, select: CARD_SELECT })
+  const [card] = await cardViews([fresh!])
+  return { decision, card, proposal: await readProposal(pre.id) }
 }

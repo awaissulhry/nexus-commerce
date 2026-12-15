@@ -25,7 +25,7 @@ import { fbaReplaySendOf, replayFbaLimits, type FbaLimitsReplay, type FbaReplayS
 import prisma from '../../db.js'
 import { auditLogService } from '../audit-log.service.js'
 import {
-  DAY_MS, FbaAutoError, activeLines, addDays, dayDate, fbaAutoLevelEnabled, fbaLevelOut, romeDay, romeTime,
+  DAY_MS, FBA_STOP_KEY, FbaAutoError, activeLines, addDays, dayDate, fbaAutoLevelEnabled, fbaLevelOut, romeDay, romeTime,
   type FbaAutoActor, type FbaAutoLevel, type FbaProposalLine,
 } from './common.js'
 
@@ -138,7 +138,10 @@ export async function saveLimits(body: Record<string, unknown>, who: FbaAutoActo
 
   // Keep only valid stored keys, then lay the changes over.
   const stored = fbaRuleLimitsOf(existing?.fbaAutoLimits)
-  const next = { ...stored, ...Object.fromEntries(changed.map((k) => [k, changes[k]])) } as Prisma.InputJsonValue
+  // FB-17: the emergency stop's record lives in the same row (who pressed it, when): a limits save keeps it.
+  const raw = existing?.fbaAutoLimits && typeof existing.fbaAutoLimits === 'object' && !Array.isArray(existing.fbaAutoLimits) ? existing.fbaAutoLimits as Record<string, unknown> : {}
+  const stop = raw[FBA_STOP_KEY] !== undefined ? { [FBA_STOP_KEY]: raw[FBA_STOP_KEY] } : {}
+  const next = { ...stored, ...stop, ...Object.fromEntries(changed.map((k) => [k, changes[k]])) } as Prisma.InputJsonValue
   if (existing) await prisma.brandSettings.update({ where: { id: existing.id }, data: { fbaAutoLimits: next } })
   else await prisma.brandSettings.create({ data: { fbaAutoLimits: next } as Prisma.BrandSettingsCreateInput })
   await auditLogService.write({
