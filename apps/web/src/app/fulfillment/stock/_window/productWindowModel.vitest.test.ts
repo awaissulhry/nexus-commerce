@@ -196,6 +196,27 @@ describe('lots, cost, sizes, movements', () => {
     expect([sizeStatus(0, 5), sizeStatus(2, 5), sizeStatus(5, 5), sizeStatus(9, 5)]).toEqual(['out', 'critical', 'low', 'ok'])
     expect(subtitleOf(b, null)).toBe('GALE-JKT-BLK · parent · 1 size · 2 warehouses')
   })
+  it('a parent: the hero names the sizes that are out, critical or low; never "in order" above them', () => {
+    const size = (tail: string, own: number, over: Partial<NonNullable<ProductBundle['family']>['children'][number]> = {}, fba = 0) => ({
+      id: tail, sku: `VEST-${tail}`, name: tail, thumbnailUrl: null, abcClass: null, lowStockThreshold: 5, totalStock: own, totalReserved: 0, totalAvailable: own, inTransit: 0, poolSource: null,
+      stockLevels: [
+        { locationId: 'loc-main', locationCode: 'IT-MAIN', locationType: 'WAREHOUSE', quantity: own, reserved: 0, available: own },
+        ...(fba ? [{ locationId: 'loc-fba', locationCode: 'DE', locationType: 'AMAZON_FBA', quantity: fba, reserved: 0, available: fba }] : []),
+      ],
+      ...over,
+    })
+    const parent = (children: ReturnType<typeof size>[]) => bundle({
+      product: { ...bundle().product, sku: 'VEST', isParent: true }, lots: [], channelListings: [],
+      family: { totalStock: 0, totalReserved: 0, totalAvailable: 0, locations: [], children },
+    })
+    expect(heroOf(parent([size('56', 1), size('58', 9), size('62', 0)]), NOW)).toMatchObject({
+      id: 'sizes', tone: 'danger', action: null, title: '1 size out of stock · 1 critical',
+      desc: 'Own warehouses: 62 out of stock; 56 critical. Open a size for its next step.',
+    })
+    expect(heroOf(parent([size('S', 4), size('M', 5), size('L', 9)]), NOW)).toMatchObject({ tone: 'warning', title: '2 sizes low' })
+    // All at Amazon, or enough: nothing to say.
+    expect(heroOf(parent([size('S', 0, {}, 12), size('M', 9)]), NOW)).toMatchObject({ id: 'none', title: 'Nothing to do' })
+  })
   it('movements: signed change, transfer path, reason pick, actor words', () => {
     const codes = new Map([['loc-main', 'IT-MAIN'], ['loc-ric', 'IT-RICCIONE']])
     const rows = movementRows([
