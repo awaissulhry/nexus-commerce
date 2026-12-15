@@ -4,7 +4,7 @@ import { SKU_WINDOW, parseSkuTab } from '../_lib/replParams'
 import {
   accuracyTiles, biasPct, bracketTab, casesWords, chosenSupplier, coverRows, draftHeldReason, draftOutcome, euros, eventLine, findRowBySku, forecastDays,
   foreignWords, heroOf, historyRows, legacyDrawerSku, listPosition, marketsWords, noEuroWhy, noForecastWords, onTheWayRows, outsideListWords, runwayDayWords, suggestedOf, whyBridge, parseQuantity, runwayBands, shareFraction, stepQuantity,
-  supplyWord, unitCentsFor, unitEuros, whyInputOf, whyRunningTotal, whySteps, windowRowFrom, type WindowRow,
+  supplyLevelOf, supplyPlaces, unitCentsFor, unitEuros, whyInputOf, whyRunningTotal, whySteps, windowRowFrom, type WindowRow,
 } from './skuWindowModel'
 
 const UTC = { timeZone: 'UTC' }
@@ -65,11 +65,16 @@ describe('header words', () => {
   })
 
   it('uses the one supply ladder (L8): Out when nothing sellable, else Critical / Low / OK', () => {
-    expect(supplyWord({ ...ROW, totalAvailable: 0 })).toEqual({ word: 'Out', tone: 'danger' })
-    expect(supplyWord(ROW).word).toBe('Critical')
-    expect(supplyWord({ ...ROW, urgency: 'HIGH' }).word).toBe('Low')
-    expect(supplyWord({ ...ROW, urgency: 'MEDIUM' }).word).toBe('Low')
-    expect(supplyWord({ ...ROW, urgency: 'LOW', needsReorder: false }).word).toBe('OK')
+    expect(supplyLevelOf({ ...ROW, totalAvailable: 0 })).toBe('OUT')
+    expect(supplyLevelOf(ROW)).toBe('CRITICAL')
+    expect(supplyLevelOf({ ...ROW, urgency: 'HIGH' })).toBe('LOW')
+    expect(supplyLevelOf({ ...ROW, urgency: 'MEDIUM' })).toBe('LOW')
+    expect(supplyLevelOf({ ...ROW, urgency: 'LOW', needsReorder: false })).toBe('OK')
+  })
+
+  it('X10: the M card names the own warehouses and keeps Amazon apart', () => {
+    const at = (locationCode: string, locationType: string) => ({ locationId: locationCode, locationCode, locationName: locationCode, locationType, servesMarketplaces: [], quantity: 1, reserved: 0, available: 1 })
+    expect(supplyPlaces([at('IT-MAIN', 'WAREHOUSE'), at('AMAZON-EU-FBA', 'AMAZON_FBA')])).toEqual({ own: [{ code: 'IT-MAIN' }], apart: [{ kind: 'fba', code: 'AMAZON-EU-FBA' }] })
   })
 
   it('says each channel once with its markets', () => {

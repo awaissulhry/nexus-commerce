@@ -4,7 +4,7 @@
  *
  *   windowRowFrom(row)              a page row or a list-read row → the window's own row (only the fields it uses)
  *   legacyDrawerSku(body)           old `?drawer=<productId>`: the forecast-detail answer → its SKU (the host rewrites)
- *   supplyWord(row)                 the header tag on the ONE supply ladder (RULINGS L8): Out · Critical · Low · OK
+ *   supplyLevelOf(row)              the header tag's level from the suggestion, until the supply status is read (L8, X10)
  *   heroOf(row, rec, opts)          R04 hero: "Order 168 today · 32 days late" + why, tone by severity
  *   whySteps(input)                 R04 "Why 168": the Waterfall steps; the parts always sum to the suggestion
  *   stepQuantity / casesWords       the footer quantity: steps by the case pack, "= 14 cases"
@@ -16,6 +16,7 @@
  *
  * Never a control that changes an Amazon FBA quantity: the Amazon numbers here are read only (RULINGS O8).
  */
+import { levelOfUrgency, type SupplyLevel } from '@nexus/shared/supply-status'
 import { moneyWords, NO_MONEY } from '../../_lib/money'
 import { dayWords, clockWords, type WhenOptions } from '../../_lib/whenWords'
 
@@ -160,14 +161,12 @@ const DAY = 86_400_000
 export type WordTone = 'danger' | 'warning' | 'info' | 'success' | 'neutral'
 
 /**
- * The ONE supply ladder (RULINGS L8, fba-v3 X10): Out · Critical · Low · OK (· Over from lane F's read). Own sellable 0 →
- * Out; the engine's Critical stays Critical; old High / Medium → Low; old Low → OK.
+ * The header tag while the SKU's supply status (lane F's read) is not here: the suggestion on the ONE ladder (RULINGS L8).
+ * 0 sellable → Out; the engine's Critical stays Critical; old High / Medium → Low; old Low → OK.
  */
-export function supplyWord(row: Pick<WindowRow, 'urgency' | 'totalAvailable' | 'needsReorder'>): { word: string; tone: WordTone } {
-  if (row.totalAvailable != null && row.totalAvailable <= 0 && row.needsReorder) return { word: 'Out', tone: 'danger' }
-  if (row.urgency === 'CRITICAL') return { word: 'Critical', tone: 'danger' }
-  if (row.urgency === 'HIGH' || row.urgency === 'MEDIUM') return { word: 'Low', tone: 'warning' }
-  return { word: 'OK', tone: 'success' }
+export function supplyLevelOf(row: Pick<WindowRow, 'urgency' | 'totalAvailable' | 'needsReorder'>): SupplyLevel {
+  if (row.totalAvailable != null && row.totalAvailable <= 0 && row.needsReorder) return 'OUT'
+  return levelOfUrgency(row.urgency)
 }
 
 const CHANNEL_WORD: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', SHARED_POOL: 'Shared stock' }
@@ -727,6 +726,14 @@ export function historyRows(rows: readonly HistoryRead[] | null | undefined, opt
 export interface StockRow { id: string; where: string; available: number | null; reserved: number | null; countsFor: string; readOnly: boolean }
 
 const isAmazon = (l: WindowLocation) => /AMAZON|FBA/i.test(l.locationType)
+
+/** The places as the M card's lane words read them (X10): own warehouses by code, Amazon FBA kept apart. */
+export function supplyPlaces(locations: readonly WindowLocation[]): { own: { code: string }[]; apart: { kind: 'fba'; code: string }[] } {
+  return {
+    own: locations.filter((l) => !isAmazon(l)).map((l) => ({ code: l.locationCode })),
+    apart: locations.filter(isAmazon).map((l) => ({ kind: 'fba' as const, code: l.locationCode })),
+  }
+}
 
 /** "Stock now": own warehouses first, then Amazon FBA (read only). */
 export function stockRows(locations: readonly WindowLocation[] | null | undefined): StockRow[] {

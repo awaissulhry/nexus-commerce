@@ -6,7 +6,10 @@
  *
  *   header   thumbnail · name · SKU, then the supply tag (L8 ladder), Buy / Make, FBA, the markets
  *            ⋯ (Open the product · Open in Stock · Copy the link) · ▲ "Suggestions · 2 of 47" ▼ · ✕ — no primary here
- *   tabs     Overview · Forecast · Channels (n) · Supplier (n) · History (n); [ ] between them, J / K walk the list
+ *   tabs     Overview · Forecast · Channels (n) · Supplier (n) · History (n) · Supply story (n); [ ] between them, J / K
+ *            walk the list
+ *   X10      (FBA v3) the M card "Supply status" on Overview, the header tag and the last tab read lane F's supply status
+ *            and story, live on `supply.status_changed`. The card has no button: the footer keeps the one primary.
  *   footer   live note + Dismiss… + Work order left · quantity (steps by the case pack) + "= 14 cases · €5,796" +
  *            supplier + the ONE primary "Draft PO · 168" right; after a draft: "In draft PO-2662 …" + Open PO-2662.
  *            On a phone: quantity row, then the primary full width (44 px); the secondary actions in ⋯.
@@ -23,15 +26,21 @@ import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { Banner, EmptyState, Menu, Modal, Thumbnail, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { DetailModal, LiveNote } from '@/design-system/patterns'
-import { Button, Input, Pill, Select, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, Input, Select, Skeleton, Tag } from '@/design-system/primitives'
+import { SupplyLevelPill } from '@/design-system/viz/supply'
+import { usePathname, useSearchParams } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
+import { SupplyStory } from '../../_area/supply/SupplyStory'
+import { useSupplyStatus } from '../../_area/supply/useSupplyStatus'
+import { windowHref } from '../../_area/window/windowParam'
+import { useStoryCount } from '../../stock/_window/windowSupply'
 import { crossLinkHref } from '../../_area/links'
-import { SKU_WINDOW_TABS, parseSkuTab, type SkuWindowTab } from '../_lib/replParams'
+import { SKU_WINDOW, SKU_WINDOW_TABS, parseSkuTab, type SkuWindowTab } from '../_lib/replParams'
 import { createDraftPress, pressWhat } from './draftPress'
 import { skuListRow, useSkuList } from './skuList'
 import {
   bracketTab, casesWords, chosenSupplier, draftHeldReason, draftOutcome, euros, findRowBySku, listPosition, marketsWords, parseQuantity,
-  noEuroWhy, outsideListWords, stepQuantity, suggestedOf, supplyWord, unitCentsFor, windowRowFrom, type DraftOutcome, type WindowRow,
+  noEuroWhy, outsideListWords, stepQuantity, suggestedOf, supplyLevelOf, unitCentsFor, windowRowFrom, type DraftOutcome, type WindowRow,
 } from './skuWindowModel'
 import { useWindowRead, sendJson } from './useWindowRead'
 import type { ComparisonBody, DetailBody, HistoryBody } from './windowTypes'
@@ -40,6 +49,7 @@ import { ForecastTab } from './ForecastTab'
 import { ChannelsTab } from './ChannelsTab'
 import { SupplierTab } from './SupplierTab'
 import { HistoryTab } from './HistoryTab'
+import { SupplyStatusCard } from './SupplyStatusCard'
 import styles from './skuWindow.module.css'
 
 export interface SkuWindowProps {
@@ -54,7 +64,7 @@ export interface SkuWindowProps {
 
 const R = '/api/fulfillment/replenishment'
 const EVENTS = ['po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received', 'inbound.updated', 'inbound.received', 'stock.adjusted'] as const
-const TAB_LABEL: Record<SkuWindowTab, string> = { overview: 'Overview', forecast: 'Forecast', channels: 'Channels', supplier: 'Supplier', history: 'History' }
+const TAB_LABEL: Record<SkuWindowTab, string> = { overview: 'Overview', forecast: 'Forecast', channels: 'Channels', supplier: 'Supplier', history: 'History', supply: 'Supply story' }
 
 interface Flash { tone: 'success' | 'warning' | 'danger'; title: string; desc: string }
 
@@ -79,6 +89,12 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   const comparison = useWindowRead<ComparisonBody>(productId ? `${R}/products/${encodeURIComponent(productId)}/supplier-comparison?urgency=${row?.urgency ?? 'MEDIUM'}` : null)
   const history = useWindowRead<HistoryBody>(productId ? `${R}/${encodeURIComponent(productId)}/history?limit=50` : null)
   const candidates = comparison.data?.candidates ?? null
+  const supply = useSupplyStatus(productId)
+  const refreshSupply = supply.refresh
+  const storyCount = useStoryCount(productId, true)
+  const pathname = usePathname()
+  const search = useSearchParams()
+  const storyHref = windowHref(SKU_WINDOW, `${pathname ?? ''}?${search?.toString() ?? ''}`, sku, undefined, 'supply')
 
   // ── footer state, fresh for each SKU ──
   const [qtyText, setQtyText] = useState('')
@@ -108,9 +124,9 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   const done = outcome?.kind === 'made' || outcome?.kind === 'already'
 
   const reload = useCallback(() => {
-    live.refresh(); comparison.reload(); history.reload()
+    live.refresh(); comparison.reload(); history.reload(); refreshSupply()
     if (!pageRow) own.reload()
-  }, [live, comparison, history, own, pageRow])
+  }, [live, comparison, history, own, pageRow, refreshSupply])
 
   const draft = useCallback(async (kind: 'po' | 'wo') => {
     if (!row || !productId || qty == null) return
@@ -135,9 +151,9 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     setBusy(false)
     if (out.kind === 'made' || out.kind === 'already') {
       emitInvalidation({ type: 'po.created', meta: { productId } })
-      live.refresh(); history.reload()
+      live.refresh(); history.reload(); refreshSupply()
     }
-  }, [row, productId, qty, chosen, recId, totalCents, live, history])
+  }, [row, productId, qty, chosen, recId, totalCents, live, history, refreshSupply])
 
   const dismiss = useCallback(async () => {
     if (!recId) return
@@ -177,7 +193,6 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
 
   // ── header ──
   const name = row?.name ?? detail?.product.name ?? sku
-  const supply = row ? supplyWord(row) : null
   const markets = marketsWords(detail?.channelCover ?? row?.channelCover)
   const fba = row?.fulfillmentMethod === 'FBA' || row?.fulfillmentMethod === 'BOTH'
   const title: ReactNode = (
@@ -191,7 +206,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   )
   const meta: ReactNode = row ? (
     <>
-      {supply && <Pill tone={supply.tone} dot>{supply.word}</Pill>}
+      <SupplyLevelPill level={supply.status?.level ?? supplyLevelOf(row)} title={supply.status?.rule} />
       <Tag tone="neutral">{make ? 'Make' : 'Buy'}</Tag>
       {fba && <Tag tone="neutral">FBA</Tag>}
       {markets && <span className={styles.small}>{markets}</span>}
@@ -226,6 +241,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     channels: (detail?.channelCover ?? row?.channelCover)?.filter((c) => c.channel !== 'SHARED_POOL').length ?? null,
     supplier: candidates ? candidates.length : null,
     history: history.data ? history.data.history.length : null,
+    supply: storyCount,
   }
   const tabs = SKU_WINDOW_TABS.map((id) => ({ id, label: TAB_LABEL[id], count: counts[id] ?? undefined }))
 
@@ -356,7 +372,8 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
         {outcomeBanner}
         {flashBanner}
         {active === 'overview' && (
-          <OverviewTab {...common} qty={qty ?? suggested} casePack={casePack} moq={chosen?.moq ?? row.moq ?? null} outcome={outcome?.kind === 'made' ? outcome : null} />
+          <OverviewTab {...common} qty={qty ?? suggested} casePack={casePack} moq={chosen?.moq ?? row.moq ?? null} outcome={outcome?.kind === 'made' ? outcome : null}
+            supply={<SupplyStatusCard read={supply} locations={detail?.atp?.byLocation ?? row.byLocation ?? []} storyHref={storyHref} phone={narrow} />} />
         )}
         {active === 'forecast' && <ForecastTab {...common} />}
         {active === 'channels' && <ChannelsTab {...common} />}
@@ -364,6 +381,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
           <SupplierTab {...common} productId={productId} comparison={comparison} onChanged={() => { comparison.reload(); live.refresh(); if (!pageRow) own.reload() }} />
         )}
         {active === 'history' && <HistoryTab history={history} />}
+        {active === 'supply' && <SupplyStory productId={productId} sku={row.sku} here="replenishment" layout={narrow ? 'phone' : 'auto'} />}
       </div>
     )
   }

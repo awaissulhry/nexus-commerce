@@ -9,22 +9,24 @@ import {
 describe('Suggestions address', () => {
   it('a bare visit is all defaults and writes back to nothing', () => {
     const p = parseSuggestionParams('')
-    expect(p).toEqual({ q: '', filter: null, urgency: [], channel: '', marketplace: '', sorts: [], view: '', page: 1, pageSize: DEFAULT_SUGGESTION_PAGE_SIZE })
+    expect(p).toEqual({ q: '', filter: null, supply: [], channel: '', marketplace: '', sorts: [], view: '', page: 1, pageSize: DEFAULT_SUGGESTION_PAGE_SIZE })
     expect(serializeSuggestionParams(p)).toBe('')
   })
 
   it('reads presets, tiers, market, multi-sort, view and paging', () => {
-    const p = parseSuggestionParams('filter=order_by_passed&urgency=high,critical,bogus&channel=amazon&marketplace=de&sorts=urgency.desc,orderBy.asc,bad&view=v1&page=2&pageSize=100')
-    expect(p).toMatchObject({ filter: 'ORDER_BY_PASSED', urgency: ['CRITICAL', 'HIGH'], channel: 'AMAZON', marketplace: 'DE', sorts: ['urgency.desc', 'orderBy.asc'], view: 'v1', page: 2, pageSize: 100 })
+    const p = parseSuggestionParams('filter=order_by_passed&supply=critical,out,bogus&channel=amazon&marketplace=de&sorts=urgency.desc,orderBy.asc,bad&view=v1&page=2&pageSize=100')
+    expect(p).toMatchObject({ filter: 'ORDER_BY_PASSED', supply: ['OUT', 'CRITICAL'], channel: 'AMAZON', marketplace: 'DE', sorts: ['urgency.desc', 'orderBy.asc'], view: 'v1', page: 2, pageSize: 100 })
     expect(parseSuggestionParams(serializeSuggestionParams(p))).toEqual(p)
   })
 
-  it('old keys: ?filter=CRITICAL is that tier only, ?filter=ALL is nothing, ?search= is q', () => {
-    expect(parseSuggestionParams('filter=CRITICAL')).toMatchObject({ filter: null, urgency: ['CRITICAL'] })
-    expect(parseSuggestionParams('filter=HIGH')).toMatchObject({ urgency: ['HIGH'] })
-    expect(parseSuggestionParams('filter=ALL')).toMatchObject({ filter: null, urgency: [] })
+  it('old keys: urgency tiers become levels of the ONE ladder, ?filter=ALL is nothing, ?search= is q', () => {
+    expect(parseSuggestionParams('filter=CRITICAL')).toMatchObject({ filter: null, supply: ['OUT', 'CRITICAL'] })
+    expect(parseSuggestionParams('filter=HIGH')).toMatchObject({ supply: ['LOW'] })
+    expect(parseSuggestionParams('urgency=MEDIUM,LOW')).toMatchObject({ supply: ['LOW', 'OK'] })
+    expect(parseSuggestionParams('urgency=LOW&supply=OUT')).toMatchObject({ supply: ['OUT'] })
+    expect(parseSuggestionParams('filter=ALL')).toMatchObject({ filter: null, supply: [] })
     expect(parseSuggestionParams('search=gale')).toMatchObject({ q: 'gale' })
-    expect(serializeSuggestionParams(parseSuggestionParams('filter=CRITICAL&search=gale'))).toBe('q=gale&urgency=CRITICAL')
+    expect(serializeSuggestionParams(parseSuggestionParams('filter=CRITICAL&search=gale'))).toBe('q=gale&supply=OUT%2CCRITICAL')
   })
 
   it('NEEDS_REORDER stays the Order now preset', () => {
@@ -42,6 +44,7 @@ describe('the ?sku= window', () => {
     expect(parseWindowParam(SKU_WINDOW, 'sku=GALE-JKT-BLK-M&tab=forecast')).toMatchObject({ id: 'GALE-JKT-BLK-M', tab: 'forecast', legacy: null })
     expect(parseWindowParam(SKU_WINDOW, 'drawer=cm123')).toMatchObject({ id: null, legacy: { key: 'drawer', value: 'cm123', resolve: 'lookup' } })
     expect(parseSkuTab('Channels')).toBe('channels')
+    expect(parseSkuTab('supply')).toBe('supply')
     expect(parseSkuTab('nope')).toBe('overview')
   })
 })
