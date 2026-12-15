@@ -1059,8 +1059,9 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
   return { itemId: item.id, action, taken: done.taken, counts: done.counts, discrepancyId: done.discrepancyId, repeated: done.repeated }
 }
 
-/** Release held (then failed) units of a line into stock. See applyQcAction. */
-export function releaseQc(args: QcActionArgs): Promise<QcActionResult> {
+/** Release held (then failed) units of a line into stock. See applyQcAction. `reason` (IB-8): the Pass note, kept on the
+ *  RELEASE action and in the line's QC log. */
+export function releaseQc(args: QcActionArgs & { reason?: string }): Promise<QcActionResult> {
   return applyQcAction('RELEASE', args)
 }
 

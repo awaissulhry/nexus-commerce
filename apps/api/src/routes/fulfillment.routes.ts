@@ -268,6 +268,8 @@ import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
 import { readSupplierScorecard } from '../services/supply/supplier-scorecard.js'
+import { readSupplierScorecards } from '../services/supply/supplier-scorecards.js'
+import { barcodeProducts, caseSizes } from '../services/supply/inbound-scan-facts.js'
 import { lookupInboundSkus } from '../services/supply/inbound-sku-lookup.js'
 import { listQcDecided, QC_DECIDED_ACTIONS, QC_DECIDED_DAYS, QC_DECIDED_FROM } from '../services/supply/inbound-qc-decided.js'
 import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS, ProblemQueryError } from '../services/supply/inbound-problems.js'
@@ -3670,16 +3672,20 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // quantityExpected. Sorted by (expectedAt asc, createdAt asc) so
   // the oldest open shipment ranks first — that's almost always
   // what the operator wants when there's ambiguity.
+  // IB-8 — a barcode finds its line too: a code that is a product's EAN or UPC (exact) matches that product's open lines;
+  // each row says which code matched (`matchedBy`: sku | ean | upc) and carries the product's units per case (`unitsPerCase`,
+  // null when none is saved).
   fastify.get('/fulfillment/inbound/receive-candidates', async (request, reply) => {
     const q = request.query as { sku?: string }
     const sku = (q.sku ?? '').trim()
     if (!sku) return reply.code(400).send({ error: 'sku query param required' })
 
     const TERMINAL = ['RECEIVED', 'RECONCILED', 'CLOSED', 'CANCELLED']
+    const byBarcode = await barcodeProducts(sku)
 
     const candidates = await prisma.inboundShipmentItem.findMany({
       where: {
-        sku,
+        ...(byBarcode.size ? { OR: [{ sku }, { productId: { in: [...byBarcode.keys()] } }] } : { sku }),
         // Only shipments that can still be received: not finished, not in the bin, not an old FBA send.
         inboundShipment: { status: { notIn: TERMINAL as any }, deletedAt: null, type: { not: 'FBA' } },
       },
@@ -3704,8 +3710,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
     const open = candidates.filter((c) => c.quantityReceived < c.quantityExpected)
 
-    // Title, variant and photo for every row in at most two queries.
-    const products = await lineProducts(open.map((c) => c.productId))
+    // Title, variant and photo for every row in at most two queries; units per case in one more.
+    const [products, perCase] = await Promise.all([lineProducts(open.map((c) => c.productId)), caseSizes(open.map((c) => c.productId))])
+    const matchOf = (c: (typeof open)[number]) => (c.sku === sku ? 'sku' : (c.productId && byBarcode.get(c.productId)) || 'sku')
 
     return {
       sku,
@@ -3713,6 +3720,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       candidates: open.map((c) => ({
         itemId: c.id,
         sku: c.sku,
+        matchedBy: matchOf(c),
+        unitsPerCase: (c.productId && perCase.get(c.productId)) || null,
         productName: productOf(products, c.productId).title,
         product: productOf(products, c.productId),
         productId: c.productId,
@@ -3885,7 +3894,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/inbound/:id/items/:itemId/release-hold', async (request, reply) => {
     try {
       const { id, itemId } = request.params as { id: string; itemId: string }
-      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string; lotNumber?: unknown; expiresAt?: unknown; supplierLotRef?: unknown; binCode?: unknown }
+      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string; lotNumber?: unknown; expiresAt?: unknown; supplierLotRef?: unknown; binCode?: unknown; note?: unknown }
       const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined)
       const result = await inboundReleaseQc({
         shipmentId: id,
@@ -3897,6 +3906,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         actor: sessionActor(request),
         // Inbound A4 — omitted: the lot and bin typed when the units arrived.
         lotNumber: text(body.lotNumber), expiresAt: text(body.expiresAt), supplierLotRef: text(body.supplierLotRef), binCode: text(body.binCode),
+        // IB-8 — the Pass dialog's "Note (optional)", kept on the RELEASE action (InboundQcAction.reason).
+        reason: typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 500) : undefined,
       })
       return { ok: true, ...result }
     } catch (error: any) {
@@ -4417,6 +4428,17 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   //   - openPOs — non-terminal POs.
   //   - spend — sum of PurchaseOrder.totalCents (all-time, since
   //     totals don't change after submit).
+  // IB-8 — every active supplier's scorecard in one read (services/supply/supplier-scorecards.ts), same numbers per row.
+  fastify.get('/fulfillment/suppliers/scorecards', async (request, reply) => {
+    try {
+      const q = request.query as { period?: string; windowDays?: string }
+      return await readSupplierScorecards(q.period, q.windowDays)
+    } catch (err: any) {
+      fastify.log.error({ err }, '[suppliers/scorecards] failed')
+      return reply.code(500).send({ error: err?.message ?? String(err) })
+    }
+  })
+
   fastify.get('/fulfillment/suppliers/:id/scorecard', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
@@ -13013,7 +13035,31 @@ Return ONLY valid JSON, no prose:
         target ? r.deletedAt === null && r.items.length === 0 : r.deletedAt !== null,
       )
       // Only when there are some: the answer keeps its old shape otherwise.
-      const refusedOut = refused.length ? { refused: refused.map((r) => ({ id: r.id, reference: r.reference, code: 'HAS_RECEIPTS' as const })) } : {}
+      // IB-8 — each refused shipment names its newest receipt (who, when) so the banner can say it (IN-3 L6).
+      const lastReceipt = new Map<string, { receivedBy: string | null; receivedAt: Date }>()
+      for (const r of refused) {
+        const last = await tx.inboundReceipt.findFirst({
+          where: { inboundShipmentItem: { inboundShipmentId: r.id } }, orderBy: { receivedAt: 'desc' }, select: { receivedBy: true, receivedAt: true },
+        })
+        if (last) lastReceipt.set(r.id, last)
+      }
+      // Read on the transaction (one connection): display name, else e-mail; an unknown id → null (as userNames).
+      const receivers = [...new Set([...lastReceipt.values()].map((l) => l.receivedBy).filter((x): x is string => !!x))]
+      const receiverName = new Map<string, string>()
+      if (receivers.length) {
+        for (const u of await tx.userProfile.findMany({ where: { id: { in: receivers } }, select: { id: true, displayName: true, email: true } })) {
+          const name = u.displayName?.trim() || u.email?.trim()
+          if (name) receiverName.set(u.id, name)
+        }
+      }
+      const refusedOut = refused.length ? { refused: refused.map((r) => {
+        const last = lastReceipt.get(r.id)
+        return {
+          id: r.id, reference: r.reference, code: 'HAS_RECEIPTS' as const,
+          receivedByName: last?.receivedBy ? receiverName.get(last.receivedBy) ?? null : null,
+          receivedAt: last?.receivedAt.toISOString() ?? null,
+        }
+      }) } : {}
       if (eligible.length === 0) {
         return { changed: 0, skipped: rows.length, ...refusedOut, shipmentIds: [] as string[] }
       }

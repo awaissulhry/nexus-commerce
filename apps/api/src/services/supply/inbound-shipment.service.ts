@@ -19,6 +19,7 @@ import { PO_SECRET_OMIT } from './po-secrets.js'
 import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
 import { userNames } from './inbound-user-names.js'
+import { caseSizes } from './inbound-scan-facts.js'
 import { arrivalsRowFlags, dayStart } from './inbound-arrivals-tiles.js'
 import { InboundEditError } from './inbound-edit.js'
 
@@ -224,8 +225,9 @@ export async function readInboundShipment(id: string) {
     ...shipment.items.flatMap((i) => [...i.receipts.map((r) => r.receivedBy), ...i.discrepancies.map((d) => d.reportedBy)]),
     ...shipment.attachments.map((a) => a.uploadedBy), ...shipment.discrepancies.map((d) => d.reportedBy),
   ]
-  const [products, history, nameOf] = await Promise.all([
+  const [products, history, nameOf, perCase] = await Promise.all([
     lineProducts(shipment.items.map((i) => i.productId)), readStatusHistory(shipment.id), userNames(people),
+    caseSizes(shipment.items.map((i) => i.productId)),
   ])
   const named = (id: string | null) => (id ? nameOf.get(id) ?? null : null)
   return {
@@ -238,6 +240,8 @@ export async function readInboundShipment(id: string) {
     items: shipment.items.map(({ purchaseOrderItem, ...i }) => ({
       ...i,
       product: productOf(products, i.productId),
+      // IB-8 — units per case of the line's product (carton mode "+1 case", I45); null when none is saved.
+      unitsPerCase: (i.productId && perCase.get(i.productId)) || null,
       poLine: purchaseOrderItem ? { id: purchaseOrderItem.id, quantityOrdered: purchaseOrderItem.quantityOrdered, unitCostCents: purchaseOrderItem.unitCostCents } : null,
       receipts: i.receipts.map((r) => ({ ...r, receivedByName: named(r.receivedBy) })),
       discrepancies: i.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
