@@ -47,20 +47,23 @@ export function otherPagesStep(r: Pick<SupplyFacts, 'supply' | 'prepEvent'>): Ot
   const s = r.supply
   if (!s) return NONE
   const at = { productId: s.productId, sku: s.sku }
-  if (s.next.page && s.next.page !== 'replenishment') return { words: s.next.words, page: s.next.page, href: s.next.href, late: s.next.late }
+  const acts = s.next.page && s.next.page !== 'replenishment' ? s.next.page : null
   const ib = s.pipeline.inbound.first
-  if (ib) {
+  // The page that acts first; its short words when its pipeline has them (the column is narrow).
+  if (ib && acts !== 'outbound' && acts !== 'stock') {
     const when = ib.late ? `${ib.lateDays} d late` : ib.eta ? `lands ${supplyDay(ib.eta)}` : 'on the way'
     return { words: `+${s.pipeline.inbound.units}${ib.late ? ' ·' : ''} ${when}`, page: 'inbound', href: supplyHref('inbound', { ...at, shipmentId: ib.shipmentId }), late: ib.late }
   }
   const { fba } = s.pipeline
   const outbound = (words: string): OtherStep => ({ words, page: 'outbound', href: supplyHref('outbound', at), late: false })
-  if (fba.inTransit > 0) return outbound(`FBA: ${fba.inTransit} on way`)
+  if (acts === 'stock') return { words: s.next.words, page: acts, href: s.next.href, late: s.next.late }
+  if (fba.inTransit > 0 && !acts) return outbound(`FBA: ${fba.inTransit} on way`)
   if (fba.inPlans > 0) return outbound(`FBA: ${fba.inPlans} in plan`)
   if (fba.inDrafts > 0) return outbound(`FBA: ${fba.inDrafts} in a draft`)
   if (fba.capReason === 'OWN_STOCK') return outbound('FBA waits for PO')
+  if (acts) return { words: s.next.words, page: acts, href: s.next.href, late: s.next.late }
   // A row that is OK can still be here: its event says why.
-  if (r.prepEvent) return { ...NONE, words: `Plan: ${r.prepEvent.name}` }
+  if (r.prepEvent && s.level === 'OK') return { ...NONE, words: `Plan: ${r.prepEvent.name}` }
   return NONE
 }
 

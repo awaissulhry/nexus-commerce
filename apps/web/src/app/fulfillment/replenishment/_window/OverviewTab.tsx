@@ -15,6 +15,7 @@ import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { RunwayChart, runwayView } from '@/design-system/charts/runway'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Button } from '@/design-system/primitives'
+import type { SupplyStatus } from '@nexus/shared/supply-status'
 import {
   atRiskWords, eventLine, foreignWords, heroOf, onTheWayRows, runwayBands, runwayDayWords, shortDay, suggestedOf, stockRows, unitEuros, whyInputOf, whySteps,
   type DraftOutcome, type WindowRow,
@@ -34,6 +35,8 @@ export interface OverviewTabProps {
   outcome: Extract<DraftOutcome, { kind: 'made' }> | null
   /** X10: the M card "Supply status", under the event line. */
   supply?: ReactNode
+  /** X10: the SKU's supply status, so the hero never says "covered" over an Out. */
+  supplyStatus?: SupplyStatus | null
 }
 
 const DAY = 86_400_000
@@ -43,7 +46,7 @@ const n = (v: unknown): number | null => {
   return typeof x === 'number' && Number.isFinite(x) ? x : null
 }
 
-export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome, supply }: OverviewTabProps) {
+export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome, supply, supplyStatus }: OverviewTabProps) {
   const whyRef = useRef<HTMLHeadingElement>(null)
   const now = Date.now()
   const rec = detail?.recommendation ?? null
@@ -52,7 +55,7 @@ export function OverviewTab({ row, detail, narrow, qty, casePack, moq, outcome, 
   const hero = outcome
     ? <NextStepHero tone="success" icon="ok" title={outcome.title} description={outcome.desc} />
     : (() => {
-      const h = heroOf(row, { now, storedAt: rec?.generatedAt ?? null })
+      const h = heroOf(row, { now, storedAt: rec?.generatedAt ?? null, supply: supplyStatus })
       const why = row.needsReorder && suggested > 0
         ? <Button onClick={() => { whyRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); whyRef.current?.focus() }} touch={narrow}>Why {suggested}?</Button>
         : undefined

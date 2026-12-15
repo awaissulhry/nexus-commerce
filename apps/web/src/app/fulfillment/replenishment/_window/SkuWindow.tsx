@@ -373,6 +373,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
         {flashBanner}
         {active === 'overview' && (
           <OverviewTab {...common} qty={qty ?? suggested} casePack={casePack} moq={chosen?.moq ?? row.moq ?? null} outcome={outcome?.kind === 'made' ? outcome : null}
+            supplyStatus={supply.status}
             supply={<SupplyStatusCard read={supply} locations={detail?.atp?.byLocation ?? row.byLocation ?? []} storyHref={storyHref} phone={narrow} />} />
         )}
         {active === 'forecast' && <ForecastTab {...common} />}

@@ -119,6 +119,9 @@ describe('hero', () => {
   it('a made SKU says Make; nothing to order says so', () => {
     expect(heroOf({ ...ROW, isManufactured: true }, { now: NOW, ...UTC }).title).toMatch(/^Make 168/)
     expect(heroOf({ ...ROW, needsReorder: false }, { now: NOW, ...UTC })).toMatchObject({ tone: 'success', title: 'No order needed now' })
+    const next = { words: 'DRG-INV-88120 4 d late', page: 'inbound' as const, href: '/x', waits: true, late: true }
+    expect(heroOf({ ...ROW, needsReorder: false }, { now: NOW, supply: { level: 'OUT', next }, ...UTC }))
+      .toEqual({ tone: 'warning', title: 'No new order needed', desc: 'With what is on the way, stock covers the lead time and the safety stock. Next: DRG-INV-88120 4 d late.' })
   })
 
   it('the event line', () => {

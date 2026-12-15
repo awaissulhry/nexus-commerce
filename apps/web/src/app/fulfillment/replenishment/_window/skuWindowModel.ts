@@ -16,7 +16,7 @@
  *
  * Never a control that changes an Amazon FBA quantity: the Amazon numbers here are read only (RULINGS O8).
  */
-import { levelOfUrgency, type SupplyLevel } from '@nexus/shared/supply-status'
+import { isAtRisk, levelOfUrgency, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
 import { moneyWords, NO_MONEY } from '../../_lib/money'
 import { dayWords, clockWords, type WhenOptions } from '../../_lib/whenWords'
 
@@ -236,10 +236,14 @@ export interface Hero { tone: WordTone; title: string; desc: string }
 const URGENCY_TONE: Record<Urgency, WordTone> = { CRITICAL: 'danger', HIGH: 'warning', MEDIUM: 'info', LOW: 'neutral' }
 
 /** R04 hero: the decision in one line and why. `storedAt`: the stored suggestion's time ("Stored suggestion of 04:30"). */
-export function heroOf(row: WindowRow, opts: { now: number; storedAt?: string | null; qty?: number } & WhenOptions): Hero {
+export function heroOf(row: WindowRow, opts: { now: number; storedAt?: string | null; qty?: number; supply?: Pick<SupplyStatus, 'level' | 'next'> | null } & WhenOptions): Hero {
   const qty = opts.qty ?? suggestedOf(row)
   const stored = opts.storedAt ? ` Stored suggestion of ${clockWords(opts.storedAt, opts)}.` : ''
   if (!row.needsReorder || qty <= 0) {
+    // X10: never a green "covered" over a supply status at risk: what is coming covers the need, it is not here yet.
+    if (opts.supply && isAtRisk(opts.supply.level)) {
+      return { tone: 'warning', title: 'No new order needed', desc: `With what is on the way, stock covers the lead time and the safety stock. Next: ${opts.supply.next.words}.${stored}` }
+    }
     return { tone: 'success', title: 'No order needed now', desc: `Stock covers the lead time and the safety stock.${stored}` }
   }
   const verb = row.isManufactured ? 'Make' : 'Order'

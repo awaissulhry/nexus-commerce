@@ -45,6 +45,8 @@ describe('line 2 says what the OTHER pages do', () => {
   it('keeps a step another page acts on', () => {
     const s = status('CRITICAL', { next: { words: 'Send 40 to Amazon', page: 'outbound', href: '/fulfillment/outbound/fba?sku=X', waits: false, late: false } })
     expect(otherPagesStep(row({ supply: s }))).toMatchObject({ words: 'Send 40 to Amazon', page: 'outbound' })
+    const draft = status('CRITICAL', { next: { words: '12 in a draft to Amazon', page: 'outbound', href: '/x', waits: false, late: false } }, { fba: { inDrafts: 12 } })
+    expect(otherPagesStep(row({ supply: draft }))).toMatchObject({ words: 'FBA: 12 in a draft', page: 'outbound' })
   })
   it('links an inbound on its way, and says when it is late', () => {
     const first = { shipmentId: 's1', reference: 'IN-1', eta: '2026-12-18T00:00:00Z', late: false, lateDays: 0 }
@@ -56,6 +58,7 @@ describe('line 2 says what the OTHER pages do', () => {
   })
   it('an OK row says the event it is here for', () => {
     expect(otherPagesStep(row({ supply: status('OK', { next: { words: 'Nothing to do', page: null, href: null, waits: false, late: false } }), prepEvent: { name: 'Winter sale DE' } })).words).toBe('Plan: Winter sale DE')
+    expect(otherPagesStep(row({ supply: status('OUT'), prepEvent: { name: 'Winter sale DE' } })).words).toBe('—')
   })
 })
 
