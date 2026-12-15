@@ -86,7 +86,7 @@ describe('pick: the option cards (board F09)', () => {
   it('the note under the cards (F53): fees read when, for which boxes; the pick cannot be undone and starts the 45-day hold', () => {
     const when = () => '14 Dec 10:42'
     expect(pickNote(pick(), iso(NOW), when)).toBe(
-      "Amazon's fees in EUR, read 14 Dec 10:42. Picking one confirms it at Amazon (it cannot be undone) and starts the 45-day hold on 214 units at IT-MAIN. The other options lapse.",
+      "Amazon's fees in EUR, read 14 Dec 10:42. Picking one takes it to Transport; booking the carrier there confirms it at Amazon (it cannot be undone) and starts the 45-day hold on 214 units at IT-MAIN. The other options lapse.",
     )
     const boxed = { ...pick(), shipments: [shipment()] }
     expect(pickNote(boxed, iso(NOW), () => 'Today 10:42')).toMatch(/^Amazon's fees in EUR, read today 10:42 for the 4 weighed boxes\. /)
