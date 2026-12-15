@@ -9,17 +9,19 @@
  */
 import { memo, type RefObject } from 'react'
 import { Info, Lock, MoreHorizontal } from 'lucide-react'
-import { ExpandButton, IdentityCell, SkuTag, numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { SkuTag, numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Menu } from '@/design-system/components'
 import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import { CountCell, type CountCellCtx } from './CountCell'
 import { lastMoveWords, rowWhere, rowWhereShort, type OverviewRow } from './overviewModel'
 import s from './overview.module.css'
 
 export interface OverviewGridContext extends CountCellCtx {
-  open: ReadonlySet<string>
-  toggle: (row: OverviewRow) => void
+  /** Which families are open (the shared child rows). */
+  tree: ChildRowsControl<OverviewRow>
   /** The product window's address (`?product=<sku>`; the window itself is ST-4). */
   productHref: (sku: string) => string
   /** Replenishment, for the ABC chip. */
@@ -37,17 +39,13 @@ const euros = (v: number) => `€${Math.round(v).toLocaleString('en-GB')}`
 const ProductCell = memo(function ProductCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
-  const open = ctx.open.has(data.productId)
-  const leading = data.kind === 'parent'
-    ? <ExpandButton expanded={open} onToggle={() => ctx.toggle(data)} labels={[`Show the ${data.sizes} sizes of ${data.title}`, `Hide the sizes of ${data.title}`]} />
-    : data.kind === 'child' ? <span className="nds-cell-expand-slot" aria-hidden /> : undefined
   const tags = data.tags.length > 0 && data.kind !== 'child' && (
     <span className={s.tags}>{data.tags.map((t) => <Tag key={t} tone={t === 'Shared pool' ? 'info' : t === 'FBA' ? 'warning' : 'neutral'}>{t}</Tag>)}</span>
   )
   return (
-    <IdentityCell
-      leading={leading}
-      noImage={data.kind === 'child'}
+    <RowIdentity
+      tree={ctx.tree}
+      row={data}
       image={data.thumbnailUrl}
       title={<Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${data.title}`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>}
       sub={<span className={s.subLine}><SkuTag>{data.sku}</SkuTag>{data.kind === 'parent' ? ` · ${data.sizes} sizes` : ''}{tags}</span>}
