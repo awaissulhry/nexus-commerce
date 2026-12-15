@@ -23,6 +23,6 @@ describe('OpensInNexus markup', () => {
     }
   })
   it('a link without an argument (Holds)', () => {
-    expect(renderToStaticMarkup(h(OpensInNexus, { to: 'stockHolds' }))).toBe('<a href="/fulfillment/stock/reservations" class="nds-btn link">Holds</a>')
+    expect(renderToStaticMarkup(h(OpensInNexus, { to: 'stockHolds' }))).toBe('<a href="/fulfillment/stock/reserved" class="nds-btn link">Holds</a>')
   })
 })

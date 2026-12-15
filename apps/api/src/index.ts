@@ -41,6 +41,7 @@ import fbaInboundV2Routes from "./routes/fba-inbound-v2.routes.js";
 import fbaSendRoutes from "./routes/fba-send.routes.js";
 import fbaAutomationRoutes from "./routes/fba-automation.routes.js";
 import fbaCasePacksRoutes from "./routes/fba-case-packs.routes.js";
+import fbaProofRoutes from "./routes/fba-proof.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
@@ -649,6 +650,7 @@ app.register(fbaInboundV2Routes, { prefix: '/api' });
 app.register(fbaSendRoutes, { prefix: '/api' }); // Step 4 — Send to FBA from the Matrix: /api/fba/inbound/send-draft, /plans…, /shipments/:id/…
 app.register(fbaAutomationRoutes, { prefix: '/api' }); // Visual pass B5c — FBA automation: /api/fba/inbound/automation/* + /api/fba/inbound/settings
 app.register(fbaCasePacksRoutes, { prefix: '/api' }); // FBA v3 FB-9 — case-pack templates + the carton/pallet plan: /api/fba/case-packs*
+app.register(fbaProofRoutes, { prefix: '/api' }); // FBA v3 FB-14 — the proof store: /api/fba/inbound/plans/:planId/proof, /api/fba/inbound/proof/:id
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
 app.register(orderBuyerMessagesRoutes, { prefix: '/api' }); // Outbound v2 — Contact buyer saves a DRAFT (never sends)

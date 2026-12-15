@@ -16,6 +16,8 @@
  *   every layout incl. `compact`) and `yourTurn` (a "Your turn" tag). A step without them draws as before.
  * - `compact` in a grid row (Outbound Shipments, board O19c): `stepOf={false}` drops "Step 3 of 6" (the dots say it; the
  *   screen-reader list keeps every step). Every step done: the last step's name and its `since` ("Delivered · 2 days").
+ * - 2026-12-14 (ISR v2, boards I12 / I12b): `hideStateWords` leaves out the visible state line (Done · Now · To come);
+ *   the step's `note` takes its place ("PO sent 21 Nov"), and a screen reader still hears the state (a hidden span).
  */
 import { createElement } from 'react'
 import { AlertTriangle, Check, CircleDot, Circle, Contrast, Minus } from 'lucide-react'
@@ -37,11 +39,16 @@ export interface MilestoneTrackerProps {
   labels?: Partial<MilestoneTrackerLabels>
   /** `compact`: "Step 3 of 6" after the step's name. Default true; a grid row passes false (board O19c). */
   stepOf?: boolean
+  /**
+   * 2026-12-14 (ISR v2, boards I12 / I12b): no visible state words under each step; the mark says it, the step's `note`
+   * is drawn in that line instead, and a screen reader still hears the state. Default false. No effect in `compact`.
+   */
+  hideStateWords?: boolean
 }
 
 const MARK = { done: Check, partly: Contrast, current: CircleDot, todo: Circle, skipped: Minus } as const satisfies Record<MilestoneShownState, unknown>
 
-export function MilestoneTracker({ steps, promise, layout = 'auto', label, className, labels, stepOf = true }: MilestoneTrackerProps) {
+export function MilestoneTracker({ steps, promise, layout = 'auto', label, className, labels, stepOf = true, hideStateWords = false }: MilestoneTrackerProps) {
   const lw = mergeLabels(MILESTONE_TRACKER_LABELS, labels)
   const views = milestoneViews(steps, lw)
   const current = milestoneCurrentIndex(steps)
@@ -96,7 +103,14 @@ export function MilestoneTracker({ steps, promise, layout = 'auto', label, class
             <span className="nds-milestone-text">
               <span className="nds-milestone-label">{v.step.label}</span>
               {v.step.yourTurn ? <span className="nds-tag warning nds-milestone-turn">{lw.yourTurn}</span> : null}
-              <span className="nds-milestone-detail">{v.detail}</span>
+              {hideStateWords ? (
+                <>
+                  <span className="nds-vh">{v.detail}</span>
+                  {v.step.note ? <span className="nds-milestone-detail">{v.step.note}</span> : null}
+                </>
+              ) : (
+                <span className="nds-milestone-detail">{v.detail}</span>
+              )}
               {v.step.since ? <span className="nds-milestone-since">{v.step.since}</span> : null}
               {v.late ? (
                 <span className="nds-milestone-late">
@@ -104,7 +118,7 @@ export function MilestoneTracker({ steps, promise, layout = 'auto', label, class
                   {v.late}
                 </span>
               ) : null}
-              {v.step.note ? <span className="nds-milestone-note">{v.step.note}</span> : null}
+              {v.step.note && !hideStateWords ? <span className="nds-milestone-note">{v.step.note}</span> : null}
             </span>
           </li>
         ))}

@@ -82,12 +82,9 @@
 .routeInput { width: 240px; }
 .policyAdd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 
-/* ── Dialogs, Excel ── */
+/* ── Dialogs ── */
 .dialogBody { display: grid; gap: var(--nds-space-12); }
 .dialogBody p { margin: 0; }
-.excelCard { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
-.excelText { display: flex; flex-direction: column; gap: 2px; flex: 1 1 360px; min-width: 0; }
-.excelRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 
 /* ── Phone (S13P) ── */
 .phoneStack { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
@@ -154,3 +151,6 @@
   .stepBox { display: block; }
   .stepArrow { display: none; }
 }
+
+/* Phone: the search box runs the full width (S13P). */
+.phoneSearch { width: 100%; }

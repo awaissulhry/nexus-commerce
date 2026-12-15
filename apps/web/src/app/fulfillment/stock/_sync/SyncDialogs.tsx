@@ -41,7 +41,7 @@ export function useEuConfirm(): { dialog: ReactNode; ask: (request: EuAsk) => Pr
       </>}>
       <div className={s.dialogBody}>
         <p>{request.sentence} Nothing was written.</p>
-        {skus > 0 && <DataGrid<EuPreview> size="sm" columns={EU_COLUMNS} rows={request.preview} rowKey={EU_KEY} />}
+        {skus > 0 && <DataGrid<EuPreview> size="sm" headerMenus={false} columns={EU_COLUMNS} rows={request.preview} rowKey={EU_KEY} />}
         <p className={s.muted}>It never expands into a closed market. The server answered 409 euExpandRequired with this true scope.</p>
       </div>
     </Modal>

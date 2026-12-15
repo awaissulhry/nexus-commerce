@@ -4162,6 +4162,11 @@
     "compound": {},
     "relations": []
   },
+  "FbaProofFile": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
   "FbaRemovalOrder": {
     "scalar": {},
     "compound": {

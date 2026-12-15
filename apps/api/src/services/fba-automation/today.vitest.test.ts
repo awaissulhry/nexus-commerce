@@ -203,6 +203,10 @@ describe('today', () => {
     const n3 = await run(es.id, '2026-12-14', 'OBSERVE')
     const stopped = await card(gale.id, n2.id, '2026-12-14')
     await decision(gale.id, n2.id, stopped.id, '2026-12-14T01:12:00Z', checks({ estimate: 7_120, fee: 1_368, boxes: 7 }), 'AUTO')
+    // FB-13: the run stores the card's exceptions; Today answers them with the card.
+    const { fbaExceptionsFor } = await import('@nexus/shared/fba-exceptions')
+    const stoppedExceptions = fbaExceptionsFor({ checks: checks({ estimate: 7_120, fee: 1_368, boxes: 7 }), prep: { amazon: ['T-GALE'], unset: [] }, now: NOW.toISOString() })
+    await inside(() => db().fbaAutomationProposal.update({ where: { id: stopped.id }, data: { exceptionCode: 'AMAZON_FEE_NONZERO', exceptions: stoppedExceptions as never, exceptionAt: NOW } }))
     const passed = await card(it1.id, n1.id, '2026-12-14')
     await decision(it1.id, n1.id, passed.id, '2026-12-14T01:11:00Z', checks({ estimate: 8_640 }))
     const approved = await card(it1.id, n1.id, '2026-12-14', 'APPROVED')
@@ -230,6 +234,11 @@ describe('today', () => {
       failing: [{ code: 'AMAZON_FEE', limit: 0, value: 1_368, pass: false, words: 'Amazon fee above €0 stops (fixed)', override: 'NEVER' }],
     })
     expect(t.needsYou.comingLater).toEqual({ carrier: expect.any(String), optionExpiresAt: expect.any(String) })
+    expect(t.needsYou.cards[0].exception).toMatchObject({ code: 'AMAZON_FEE_NONZERO', title: 'Amazon fee', state: 'STOP', override: 'NEVER', decision: null, exceptionAt: NOW.toISOString() })
+    expect(t.needsYou.cards[0].exception.fixes.map((f) => [f.id, f.who])).toEqual([['PREP_BY_US', 'ROLE'], ['ACCEPT_FEE_ONCE', 'OWNER'], ['LEAVE_OUT', 'ROLE']])
+    expect(t.needsYou.cards[0].exception.exceptions.map((e) => e.code)[0]).toBe('AMAZON_FEE_NONZERO')
+    // A card the run found no exception on answers code null.
+    expect(t.needsYou.cards[1].exception).toMatchObject({ code: null, fixes: [], exceptions: [] })
 
     // Last night: the 14th's three runs; booking, spend and void windows come later.
     expect(t.lastNight).toMatchObject({

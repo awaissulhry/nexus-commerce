@@ -118,6 +118,29 @@
   outline-offset: 2px;
   border-radius: var(--nds-radius-xs);
 }
+/* 2026-12-14 (ISR v2, board R16): the slot between the search bar and the count / sort line (urgency chips, the
+   "Numbers" fold). */
+.nds-cardlist-before {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+/* 2026-12-14 (ISR v2, board R16): a card's meta at the right end of its head line — one line, at most 60 % of the line;
+   the title beside it shrinks and wraps, the meta never drops under it (390 px). */
+.nds-cardlist-cardmeta {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--nds-space-6);
+  max-width: 60%;
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--nds-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .nds-cardlist-aside,
 .nds-cardlist-actions {
   display: inline-flex;

@@ -42,7 +42,7 @@ import { ReadError } from '../../_ui/ReadError'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { StockFrame } from '../_shell/StockShell'
 import { stockHref } from '../_lib/stockRoutes'
-import { Tip, TipText } from '../sync-control/SyncTip'
+import { Tip } from '../sync-control/SyncTip'
 import { END_TIME_ACTIONS } from '../sync-control/SyncActionDialog'
 import {
   BULK_ACTIONS, CONTROL_HELP, DENSITY_SIZE, MODE_LABEL, QUANTITY_CHANNELS, actionLabel, marketFilterOptions,
@@ -348,28 +348,28 @@ export function SyncScreen() {
   // ── Filters (chips; Lane and Family under More in Products, Lane a chip in Listings) ──
   const set = useCallback((patch: Partial<SyncParams>) => setState((q) => ({ ...q, ...patch, page: 1 })), [setState])
   const channelDim: FilterDimension = {
-    key: 'channel', label: <TipText help={CONTROL_HELP.filterChannel}>Channel</TipText>, kind: 'multiselect', value: state.channels,
+    key: 'channel', label: 'Channel', kind: 'multiselect', value: state.channels,
     onChange: (v) => set({ channels: v }), options: [...QUANTITY_CHANNELS],
   }
   const marketDim: FilterDimension = {
-    key: 'market', label: <TipText help={CONTROL_HELP.filterMarket}>Market</TipText>, kind: 'multiselect', value: state.markets,
+    key: 'market', label: 'Market', kind: 'multiselect', value: state.markets,
     onChange: (v) => set({ markets: v }), options: marketFilterOptions(overview.data?.markets ?? [], state.markets),
   }
   const modeDim: FilterDimension = {
-    key: 'mode', label: <TipText help={CONTROL_HELP.filterMode}>Mode</TipText>, kind: 'multiselect', value: state.modes,
+    key: 'mode', label: 'Mode', kind: 'multiselect', value: state.modes,
     onChange: (v) => set({ modes: v }), options: MODES.map((m) => ({ value: m, label: MODE_LABEL[m] })),
   }
   const laneDim: FilterDimension = {
-    key: 'lane', label: <TipText help={CONTROL_HELP.filterLane}>Lane</TipText>, kind: 'multiselect', value: state.lanes,
+    key: 'lane', label: 'Lane', kind: 'multiselect', value: state.lanes,
     onChange: (v) => set({ lanes: v.filter((x): x is SyncLane => (SYNC_LANES as readonly string[]).includes(x)) }),
     options: SYNC_LANES.map((l) => ({ value: l, label: LANE_WORDS[l] })),
   }
   const familyDim: FilterDimension = {
-    key: 'family', label: <TipText help={CONTROL_HELP.filterFamily}>Family</TipText>, kind: 'select', value: state.family,
+    key: 'family', label: 'Family', kind: 'select', value: state.family,
     onChange: (v) => set({ family: v }), options: [{ value: '', label: 'All families' }, ...families],
   }
   const driftDim: FilterDimension = {
-    key: 'drift', label: <TipText help={CONTROL_HELP.driftOnly}>Drift only</TipText>, kind: 'toggle', value: state.drift,
+    key: 'drift', label: 'Drift only', kind: 'toggle', value: state.drift,
     onChange: (v) => set({ drift: v }),
   }
   const dims = state.view === 'listings' ? [channelDim, marketDim, modeDim, laneDim, driftDim] : [channelDim, marketDim, modeDim, driftDim]
@@ -386,7 +386,7 @@ export function SyncScreen() {
   )
   const searchBox = (
     <Tip help={state.view === 'products' ? CONTROL_HELP.searchProducts : CONTROL_HELP.searchRows}>
-      <Input ref={searchRef} type="search" size="sm" touch={phone} className={phone ? undefined : s.search} aria-label="Search"
+      <Input ref={searchRef} type="search" size="sm" touch={phone} className={phone ? s.phoneSearch : s.search} aria-label="Search"
         placeholder={state.view === 'products' ? 'Search product or SKU' : 'Search SKU'}
         leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
     </Tip>
@@ -448,13 +448,13 @@ export function SyncScreen() {
   )
   const gridSize = DENSITY_SIZE[density]
   const grid = state.view === 'products' ? (
-    <DataGrid<ProductRow> size={gridSize} columns={productCols} rows={gridError && !gridData ? [] : pRows} rowKey={PRODUCT_KEY}
+    <DataGrid<ProductRow> size={gridSize} headerMenus={false} columns={productCols} rows={gridError && !gridData ? [] : pRows} rowKey={PRODUCT_KEY}
       selectable selected={productKeys} onSelectedChange={onProductTicks}
       rowSelectable={(r) => r.kind === 'master' && productTickable(r.m)}
       selectAllHint={CONTROL_HELP.selectAll} rowSelectableHint="Amazon-managed (FBA) — no non-FBA listings to act on"
       emptyState={emptyState} />
   ) : (
-    <DataGrid<Row> size={gridSize} columns={listingCols} rows={gridError && !gridData ? [] : listingPage} rowKey={LISTING_KEY}
+    <DataGrid<Row> size={gridSize} headerMenus={false} columns={listingCols} rows={gridError && !gridData ? [] : listingPage} rowKey={LISTING_KEY}
       selectable selected={listingKeys} onSelectedChange={onListingTicks} rowSelectable={rowTickable}
       selectAllHint={CONTROL_HELP.selectAll} rowSelectableHint={ROW_NOT_TICKABLE} emptyState={emptyState} />
   )
@@ -586,7 +586,7 @@ export function SyncScreen() {
     )
     const phoneState = gridError && !gridData ? gridRead : gridData && (state.view === 'products' ? productList.length === 0 : listingPage.length === 0) ? emptyState : null
     return (
-      <StockFrame kind="sheet" title={TITLE} actions={actions}>
+      <StockFrame kind="page" title={TITLE} actions={actions}>
         <div className={s.page}>
           <div className={s.above}>
             {tabs}
@@ -660,7 +660,7 @@ export function SyncScreen() {
   }
 
   return (
-    <StockFrame kind="sheet" title={TITLE} subtitle={SUBTITLE} actions={actions}>
+    <StockFrame kind="page" title={TITLE} subtitle={SUBTITLE} actions={actions}>
       <div className={s.page}>
         <div className={s.above}>
           {tabs}

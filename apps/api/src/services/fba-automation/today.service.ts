@@ -29,6 +29,7 @@ import {
   type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
 import { marketReadiness, type FbaMarketReadiness } from './market-settings.service.js'
+import { cardView, type FbaExceptionCardView } from './exceptions.service.js'
 import { ownerOf, type ScopeRule } from './rule-shape.js'
 
 /** The reads Today reuses from other services; a test hands in fakes. */
@@ -83,6 +84,8 @@ export interface FbaTodayNeedsYouCard {
   estimateCents: number | null
   optionExpiresAt: string | null
   decidedAt: string
+  /** FB-13: the card's one exception code, its words and fixes, every exception, the version a decide sends back, a pick. */
+  exception: Pick<FbaExceptionCardView, 'code' | 'title' | 'state' | 'override' | 'words' | 'fixes' | 'exceptions' | 'version' | 'decision' | 'exceptionAt'>
 }
 
 export interface FbaTodayCoverMarket {
@@ -160,7 +163,10 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
     prisma.brandSettings.findFirst({ select: { fbaAutoKill: true, fbaAutoRunAt: true } }),
     prisma.fbaAutomationProposal.findMany({
       where: { status: 'PENDING' },
-      select: { id: true, ruleId: true, market: true, fromLocationId: true, runDay: true, units: true, skus: true },
+      select: {
+        id: true, ruleId: true, market: true, fromLocationId: true, runDay: true, units: true, skus: true, status: true, updatedAt: true,
+        exceptionCode: true, exceptions: true, exceptionAt: true, exceptionDecision: true,
+      },
     }),
     prisma.fbaAutomationRun.findFirst({ orderBy: [{ runDay: 'desc' }, { startedAt: 'desc' }], select: { runDay: true } }),
     monthToDateCents(now),
@@ -194,6 +200,7 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
     const stop = checks.find((c) => c.pass === false)
     const open = checks.find((c) => c.pass === null)
     const money = (d.money ?? {}) as Record<string, unknown>
+    const ex = cardView(p, nameOf.get(p.ruleId) ?? null, codeOf.get(p.fromLocationId) ?? null)
     return [{
       proposalId: p.id, decisionId: d.id, ruleId: p.ruleId, ruleName: nameOf.get(p.ruleId) ?? null, market: p.market,
       from: { id: p.fromLocationId, code: codeOf.get(p.fromLocationId) ?? null }, runDay: p.runDay.toISOString().slice(0, 10),
@@ -201,7 +208,11 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
       verdict: d.verdict as FbaTodayNeedsYouCard['verdict'], level: fbaLevelOut(d.level),
       failing: checks.filter((c) => c.pass !== true).map(({ code, limit, value, pass, words, override }) => ({ code, limit, value, pass, words, override })),
       held: checks.filter((c) => c.pass === true).length, total: checks.length, words: stop?.words ?? open?.words ?? 'Inside every limit',
-      estimateCents: num(money.estimateCents), optionExpiresAt: null, decidedAt: d.decidedAt.toISOString(),
+      estimateCents: num(money.estimateCents), optionExpiresAt: ex.optionExpiresAt, decidedAt: d.decidedAt.toISOString(),
+      exception: {
+        code: ex.code, title: ex.title, state: ex.state, override: ex.override, words: ex.words, fixes: ex.fixes, exceptions: ex.exceptions,
+        version: ex.version, decision: ex.decision, exceptionAt: ex.exceptionAt,
+      },
     }]
   }).sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || b.proposalId.localeCompare(a.proposalId))
 
