@@ -159,6 +159,16 @@
 }
 
 /*
+ * The DS focus ring is `outline: 2px solid var(--nds-text)`: dark text on the dark chrome, so the search field showed
+ * no focus mark at all (pre-walk audit FBA, 2026-12-15). Keep the DS geometry; draw the ring in the chrome's strong
+ * foreground, as the rail does with its own current-row colour.
+ */
+.nds-topbar .nds-field:focus-within {
+  outline-color: var(--nds-chrome-fg-strong);
+  border-color: var(--nds-chrome-fg-strong);
+}
+
+/*
  * The placeholder is held to BODY-TEXT contrast, not the DS's `--nds-text-disabled`.
  *
  * In a normal field a placeholder is a hint and low contrast is correct. Here "Jump to anything…"
