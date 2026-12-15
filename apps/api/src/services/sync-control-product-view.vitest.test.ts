@@ -2,7 +2,7 @@
  * SCV.1 — product rollup reducer (pure).
  */
 import { describe, it, expect } from 'vitest'
-import { summarizeProductSync, marketMatches, resolveCanonicalMap, type SyncRowLike, rowMatchesScope, rowMarkets } from './sync-control-product-view.js'
+import { sumQuantities, summarizeProductSync, marketMatches, resolveCanonicalMap, type SyncRowLike, rowMatchesScope, rowMarkets } from './sync-control-product-view.js'
 
 const row = (over: Partial<SyncRowLike>): SyncRowLike => ({
   channel: 'EBAY',
@@ -252,5 +252,12 @@ describe('2026-10-01 — rowMarkets: the Market filter offers every market the r
       expect(hit.every((r) => r.marketplace.toUpperCase().replace(/^EBAY_/, '') === market), market).toBe(true)
     }
     expect(rows.filter((r) => rowMatchesScope({ ...r, mode: 'FOLLOW' }, { markets: ['GLOBAL'] })).map((r) => r.channel)).toEqual(['SHOPIFY', 'ETSY'])
+  })
+})
+
+describe('sumQuantities: the rows left to Amazon', () => {
+  it('counts FBA rows and Amazon-managed rows; an Inactive one is counted as Inactive by the action, so not here', () => {
+    const row = (mode: string, amazonManaged?: true) => ({ mode, intendedQty: 1, liveQty: 1, ...(amazonManaged ? { amazonManaged } : {}) }) as never
+    expect(sumQuantities([row('FBA'), row('FOLLOW', true), row('CLOSED', true), row('FOLLOW')]).amazonRows).toBe(2)
   })
 })

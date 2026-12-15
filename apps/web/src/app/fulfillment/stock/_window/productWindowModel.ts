@@ -172,6 +172,8 @@ export interface ProductBundle {
     sku: string
     name: string
     amazonAsin: string | null
+    /** "Black · L"; null = the product has no variation values. */
+    variantWords?: string | null
     isParent: boolean
     abcClass: string | null
     lowStockThreshold: number | null
@@ -815,17 +817,11 @@ export function locationCodes(b: ProductBundle): Map<string, string> {
 // ── Header ──
 
 /**
- * The variant words of a size/colour ("Black · L"): the product's own variant attributes (PIM, in their order), else —
- * a child without attributes — the last SKU segment ("GALE-JKT-BLK-L" → "L"). A product with no parent has none.
+ * The variant words of a size/colour ("Black · L"): the server's (`product.variantWords`, the words of every Stock table),
+ * else — a child without values — the last SKU segment ("GALE-JKT-BLK-L" → "L"). A product with no parent has none.
  */
-export function variantWords(attrs: unknown, sku: string, parentId: string | null): string | null {
-  if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) {
-    // jsonb keeps keys by length, not as written ("Size" before "Color"): colour first, then size, then the rest.
-    const rank = (k: string) => (/^(colou?re?|farbe|couleur)$/i.test(k) ? 0 : /^(size|taglia|größe|groesse|taille)$/i.test(k) ? 1 : 2)
-    const entries = Object.entries(attrs as Record<string, unknown>).sort((a, b) => rank(a[0]) - rank(b[0]))
-    const values = entries.map(([, v]) => (v == null ? '' : String(v).trim())).filter(Boolean)
-    if (values.length) return values.join(' · ')
-  }
+export function variantWords(words: string | null | undefined, sku: string, parentId: string | null): string | null {
+  if (words) return words
   if (!parentId) return null
   const tail = sku.split('-').pop()?.trim()
   return tail && tail !== sku ? tail : null

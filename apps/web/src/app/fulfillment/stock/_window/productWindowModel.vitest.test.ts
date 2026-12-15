@@ -272,10 +272,9 @@ describe('the list the window walks', () => {
 
 describe('window title', () => {
   it('names the variant from the PIM attributes, else the SKU tail of a child', () => {
-    expect(variantWords({ Color: 'Black', Size: 'L' }, 'GALE-JKT-BLK-L', 'p1')).toBe('Black · L')
-    expect(variantWords({ Size: 'L', Color: 'Black' }, 'GALE-JKT-BLK-L', 'p1')).toBe('Black · L')
+    expect(variantWords('Black · L', 'GALE-JKT-BLK-L', 'p1')).toBe('Black · L')
     expect(variantWords(null, 'GALE-JKT-BLK-L', 'p1')).toBe('L')
-    expect(variantWords({}, 'MOSS-KEY-OLV', null)).toBeNull()
+    expect(variantWords(undefined, 'MOSS-KEY-OLV', null)).toBeNull()
     expect(titleOf('GALE Touring Jacket', 'Black · L')).toBe('GALE Touring Jacket · Black · L')
     expect(titleOf('GALE Touring Jacket', null)).toBe('GALE Touring Jacket')
   })

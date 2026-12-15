@@ -177,7 +177,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   useInvalidationChannel([...CHANGED], () => { void load(true) })
 
   const bundle = read.state === 'ok' ? read.bundle : null
-  // Variant words and ASIN for the title come from the PIM product (one small read per product, not per poll).
+  // The ASIN and the parent for the title come from the PIM product (one small read per product, not per poll).
   const productId = bundle?.product.id ?? null
   const [identity, setIdentity] = useState<{ id: string; v: ProductIdentity | null } | null>(null)
   useEffect(() => {
@@ -251,7 +251,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
 
   // ── Header ──
   const variant = bundle && !bundle.product.isParent
-    ? variantWords(ident?.variantAttributes, bundle.product.sku, ident?.parentId ?? (read.state === 'ok' ? read.parentId : null)) : null
+    ? variantWords(bundle.product.variantWords, bundle.product.sku, ident?.parentId ?? (read.state === 'ok' ? read.parentId : null)) : null
   const title: ReactNode = bundle ? titleOf(bundle.product.name, variant) : row?.title ?? (read.state === 'reading' ? <Skeleton width={260} height={18} /> : sku)
   const subtitle: ReactNode = bundle
     ? subtitleOf(ident?.amazonAsin && !bundle.product.amazonAsin ? { ...bundle, product: { ...bundle.product, amazonAsin: ident.amazonAsin } } : bundle, mainBin) : sku
