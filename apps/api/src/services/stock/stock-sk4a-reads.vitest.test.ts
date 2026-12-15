@@ -5,6 +5,7 @@
  *   3  brand + variant words on GET /stock rows and GET /stock/by-product (variant-words.ts).
  *   4  GET /stock/bins?allProducts=1 (every product of a bin) and GET /stock/bins/unbinned (SKUs with units in no bin).
  *   5  GET /stock/transfer-orders/by-number/:number and the list's `q` (number, reference, line SKU).
+ *   6  GET /fulfillment/cycle-counts/:id lines carry on hand now + what they booked; /due rows carry names (the services).
  *
  * Real SQL (PGlite with the production schema); the real route plugins in a Fastify app.
  */
@@ -13,6 +14,8 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { brandOf, variantWords } from './variant-words.js'
+import { readCycleCount } from './stock-read.service.js'
+import { findDueForCount } from '../cycle-count-scheduler.service.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -205,5 +208,37 @@ describe('5 — transfers: by number, and q on the server', () => {
     expect(await numbers('tr-helmet')).toEqual(['TR-000001'])
     expect(await numbers('nothing-like-this')).toEqual([])
     expect((await get('/api/stock/transfer-orders?q=TR-00000&locationId=' + loc.main + '&limit=200')).body.items).toHaveLength(6)
+  })
+})
+
+describe('6 — counts: on hand now, booked, and names on the due list', () => {
+  it('each line carries on hand now at the count location (0 with no level), what it booked (its movement), and the photo; the count its net', async () => {
+    const { countId, ids, whId } = await inside(async () => {
+      const whId = (await db().stockLocation.create({ data: { type: 'WAREHOUSE', code: 'TEST-SK4A-COUNT', name: 'Count warehouse' } })).id
+      const make = async (sku: string, onHand: number | null) => {
+        const p = await db().product.create({ data: { sku, name: `Name ${sku}`, basePrice: '1.00', totalStock: onHand ?? 0, images: { create: [{ url: `https://img.test/${sku}.jpg`, type: 'MAIN' }] } } as never })
+        if (onHand != null) await db().stockLevel.create({ data: { productId: p.id, locationId: whId, quantity: onHand, reserved: 0, available: onHand } })
+        return p.id
+      }
+      const ids = { sold: await make('TEST-SK4A-CNT-SOLD', 7), applied: await make('TEST-SK4A-CNT-APPLIED', 4), gone: await make('TEST-SK4A-CNT-GONE', null) }
+      const count = await db().cycleCount.create({ data: { locationId: whId, status: 'IN_PROGRESS' } as never })
+      const moved = await db().stockMovement.create({ data: { productId: ids.applied, locationId: whId, change: -2, balanceAfter: 4, reason: 'INVENTORY_COUNT', referenceType: 'CycleCount', referenceId: count.id } as never })
+      await db().cycleCountItem.createMany({ data: [
+        { cycleCountId: count.id, productId: ids.sold, sku: 'TEST-SK4A-CNT-SOLD', expectedQuantity: 9 },
+        { cycleCountId: count.id, productId: ids.applied, sku: 'TEST-SK4A-CNT-APPLIED', expectedQuantity: 6, countedQuantity: 4, status: 'RECONCILED', reconciledMovementId: moved.id },
+        { cycleCountId: count.id, productId: ids.gone, sku: 'TEST-SK4A-CNT-GONE', expectedQuantity: 1 },
+      ] as never })
+      return { countId: count.id, ids, whId }
+    })
+    const count: Json = await inside(() => readCycleCount(countId))
+    const line = (id: string) => count.items.find((i: Json) => i.productId === id)
+    expect(line(ids.sold)).toMatchObject({ expectedQuantity: 9, onHandNow: 7, booked: null, productName: 'Name TEST-SK4A-CNT-SOLD', thumbnailUrl: 'https://img.test/TEST-SK4A-CNT-SOLD.jpg' })
+    expect(line(ids.applied)).toMatchObject({ onHandNow: 4, booked: { change: -2 } })
+    expect(line(ids.applied).booked.movementId).toBeTruthy()
+    expect(line(ids.gone)).toMatchObject({ onHandNow: 0, booked: null })
+    expect(count.bookedNet).toBe(-2)
+
+    const due: Json = await inside(() => findDueForCount({ locationId: whId, limit: 50 }))
+    expect(due.find((d: Json) => d.productId === ids.sold)).toMatchObject({ sku: 'TEST-SK4A-CNT-SOLD', name: 'Name TEST-SK4A-CNT-SOLD', thumbnailUrl: 'https://img.test/TEST-SK4A-CNT-SOLD.jpg', quantity: 7 })
   })
 })

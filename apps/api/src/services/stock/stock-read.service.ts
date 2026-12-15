@@ -884,10 +884,28 @@ export async function readCycleCount(id: string) {
   const products = productIds.length > 0
     ? await prisma.product.findMany({
         where: { id: { in: productIds } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, images: { select: { url: true }, take: 1 } },
       })
     : []
   const nameById = new Map(products.map((p) => [p.id, p.name] as const))
+  const thumbById = new Map(products.map((p) => [p.id, p.images?.[0]?.url ?? null] as const))
+
+  // ISR v2 K (SK-4a) — on hand NOW at the count's location per line (its stock level: product + variation; 0 when
+  // there is none), and what each applied line booked (its movement, reconciledMovementId). The page read these from
+  // 2–3 other reads before.
+  const levels = productIds.length > 0
+    ? await prisma.stockLevel.findMany({
+        where: { locationId: count.locationId, productId: { in: productIds } },
+        select: { productId: true, variationId: true, quantity: true },
+      })
+    : []
+  const levelKey = (productId: string, variationId: string | null) => `${productId}:${variationId ?? ''}`
+  const onHandByKey = new Map(levels.map((l) => [levelKey(l.productId, l.variationId), l.quantity] as const))
+  const movementIds = count.items.map((i) => i.reconciledMovementId).filter((id): id is string => !!id)
+  const movements = movementIds.length > 0
+    ? await prisma.stockMovement.findMany({ where: { id: { in: movementIds } }, select: { id: true, change: true, createdAt: true } })
+    : []
+  const movementById = new Map(movements.map((m) => [m.id, m] as const))
 
   // L.14 — fetch active lots for every counted product so the
   // session UI can show lot-level context inline. Variance
@@ -929,9 +947,17 @@ export async function readCycleCount(id: string) {
 
   return {
     ...count,
-    items: count.items.map((it) => ({
+    // Net units the applied lines booked (their movements); 0 when none booked.
+    bookedNet: movements.reduce((t, m) => t + m.change, 0),
+    items: count.items.map((it) => {
+      const moved = it.reconciledMovementId ? movementById.get(it.reconciledMovementId) ?? null : null
+      return {
       ...it,
       productName: nameById.get(it.productId) ?? null,
+      thumbnailUrl: thumbById.get(it.productId) ?? null,
+      onHandNow: onHandByKey.get(levelKey(it.productId, it.variationId)) ?? 0,
+      /** null: nothing booked (not applied, or applied when the shelf matched on hand). */
+      booked: moved ? { change: moved.change, at: moved.createdAt, movementId: moved.id } : null,
       variance:
         it.countedQuantity != null
           ? it.countedQuantity - it.expectedQuantity
@@ -939,7 +965,8 @@ export async function readCycleCount(id: string) {
       // L.14 — empty array for non-lot-tracked products
       // (operator UI hides the section when length === 0).
       lots: lotsByProductId.get(it.productId) ?? [],
-    })),
+      }
+    }),
   }
 }
 
