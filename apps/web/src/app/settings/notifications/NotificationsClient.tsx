@@ -3,7 +3,7 @@
 /**
  * Settings rebuild — Phase E.2
  *
- * /settings/notifications. Two cards:
+ * /settings/notifications. First the low-stock alerts (ISR v2 FW-5, board X15: _supplyAlerts/, its own Save), then:
  *
  *   1. Quiet hours — single time-range that suppresses delivery
  *      across all event-types (digest-able events still queue;
@@ -36,6 +36,7 @@ import { saveNotificationPreferences } from './actions'
 import { EVENT_TYPES } from './event-types'
 import { cn } from '@/lib/utils'
 import { Listbox } from '@/design-system/components/Listbox'
+import { SupplyAlertsSection } from './_supplyAlerts/SupplyAlertsSection'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
 
@@ -158,6 +159,8 @@ export default function NotificationsClient({
   })
 
   return (
+    <>
+    <SupplyAlertsSection />
     <div className="max-w-4xl space-y-6">
       <QuietHoursCard
         start={qhStart}
@@ -174,6 +177,7 @@ export default function NotificationsClient({
           email/SMS prefs above. */}
       <BrowserNotificationsCard />
     </div>
+    </>
   )
 }
 
