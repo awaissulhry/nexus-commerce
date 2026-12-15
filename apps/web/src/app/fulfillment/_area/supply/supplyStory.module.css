@@ -1,0 +1,71 @@
+/* FBA v3 FW-2 — the Supply story tab's layout (boards X02 `.fb-col g12`, `.fb-bar`, `.xs-panel`; X04 phone). Layout
+   only: the timeline, the chart, the chips and the card are design-system parts. Semantic tokens only. */
+.story {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  min-width: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.chipsPhone {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 2px;
+  overflow-x: auto;
+}
+.chipsPhone > * {
+  flex: none;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+.h3 {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  font-weight: 700;
+  color: var(--nds-text-2);
+}
+.muted {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+}
+.held {
+  cursor: not-allowed;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
