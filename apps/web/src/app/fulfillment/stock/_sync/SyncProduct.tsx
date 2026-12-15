@@ -182,15 +182,15 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   // ── Filters (all in the URL) ──
   const families = master?.families ?? []
   const dims: FilterDimension[] = [
-    { key: 'channel', label: <TipText help={CONTROL_HELP.filterChannel}>Channel</TipText>, kind: 'multiselect', value: state.channels, onChange: (v) => set({ channels: v }), options: facets.channels.map((c) => ({ value: c, label: channelWord(c) })) },
-    { key: 'market', label: <TipText help={CONTROL_HELP.filterMarket}>Market</TipText>, kind: 'multiselect', value: state.markets, onChange: (v) => set({ markets: v }), options: facets.markets.map((m) => ({ value: m, label: m })) },
-    { key: 'mode', label: <TipText help={CONTROL_HELP.filterMode}>Mode</TipText>, kind: 'multiselect', value: state.modes, onChange: (v) => set({ modes: v }), options: facets.modes.map((m) => ({ value: m, label: MODE_LABEL[m] })) },
-    { key: 'lane', label: <TipText help={CONTROL_HELP.filterLane}>Lane</TipText>, kind: 'multiselect', value: state.lanes, onChange: (v) => set({ lanes: v.filter((x): x is SyncLane => (SYNC_LANES as readonly string[]).includes(x)) }), options: SYNC_LANES.map((l) => ({ value: l, label: LANE_WORDS[l] })) },
+    { key: 'channel', label: 'Channel', kind: 'multiselect', value: state.channels, onChange: (v) => set({ channels: v }), options: facets.channels.map((c) => ({ value: c, label: channelWord(c) })) },
+    { key: 'market', label: 'Market', kind: 'multiselect', value: state.markets, onChange: (v) => set({ markets: v }), options: facets.markets.map((m) => ({ value: m, label: m })) },
+    { key: 'mode', label: 'Mode', kind: 'multiselect', value: state.modes, onChange: (v) => set({ modes: v }), options: facets.modes.map((m) => ({ value: m, label: MODE_LABEL[m] })) },
+    { key: 'lane', label: 'Lane', kind: 'multiselect', value: state.lanes, onChange: (v) => set({ lanes: v.filter((x): x is SyncLane => (SYNC_LANES as readonly string[]).includes(x)) }), options: SYNC_LANES.map((l) => ({ value: l, label: LANE_WORDS[l] })) },
     ...(families.length > 1 || state.families.length ? [{
-      key: 'family', label: <TipText help={CONTROL_HELP.filterFamily}>Family</TipText>, kind: 'multiselect' as const, value: state.families,
+      key: 'family', label: 'Family', kind: 'multiselect' as const, value: state.families,
       onChange: (v: string[]) => set({ families: v }), options: families.map((f) => ({ value: f.key, label: `${f.ownerSku ?? channelWord(f.channel)} · ${familyWhere(f)}` })),
     }] : []),
-    { key: 'drift', label: <TipText help={CONTROL_HELP.driftOnly}>Drift only</TipText>, kind: 'toggle', value: state.drift, onChange: (v: boolean) => set({ drift: v }) },
+    { key: 'drift', label: 'Drift only', kind: 'toggle', value: state.drift, onChange: (v: boolean) => set({ drift: v }) },
   ]
   const filtersOn = productFiltersOn(state)
   const clearAll = useCallback(() => { setDraft(''); setState(() => ({ ...DEFAULT_PRODUCT_PARAMS, pageSize: stateRef.current.pageSize })) }, [setState])
@@ -277,7 +277,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
         <Tip help={CONTROL_HELP.exportXlsx}><Button size="sm" heldReason={exporting ? 'Exporting…' : null} onClick={() => void exportXlsx()}><Download size={13} aria-hidden /> Excel export (this product)</Button></Tip>
       </div>
       <div className={s.matrixScroll}>
-        <DataGrid<MatrixRow> size="sm" columns={matrixColumns} rows={matrix.rows} rowKey={MATRIX_KEY} emptyState={<span className={s.muted}>No listings.</span>} />
+        <DataGrid<MatrixRow> headerMenus={false} size="sm" columns={matrixColumns} rows={matrix.rows} rowKey={MATRIX_KEY} emptyState={<span className={s.muted}>No listings.</span>} />
       </div>
     </section>
   )
@@ -298,7 +298,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   const familiesCard = master && families.length > 0 && (
     <section className={s.card} aria-label="Listing families">
       <h2 className={s.cardTitle}>{families.length} {families.length === 1 ? 'listing family shares' : 'listing families share'} these child SKUs</h2>
-      <DataGrid<SyncFamily> size="sm" columns={familyColumns} rows={families} rowKey={FAMILY_KEY} rowClassName={(f) => (family === f.key ? s.editRow : undefined)} />
+      <DataGrid<SyncFamily> headerMenus={false} size="sm" columns={familyColumns} rows={families} rowKey={FAMILY_KEY} rowClassName={(f) => (family === f.key ? s.editRow : undefined)} />
       <p className={s.cardFoot}>Each family is one parent listing pooling the same child SKUs. Open one to change only its child SKUs — the other copies stay untouched.</p>
     </section>
   )
@@ -334,7 +334,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
 
   const searchBox = (
     <Tip help={CONTROL_HELP.searchRows}>
-      <Input ref={searchRef} type="search" size="sm" touch={phone} className={phone ? undefined : s.search} aria-label="Search SKU or item id"
+      <Input ref={searchRef} type="search" size="sm" touch={phone} className={phone ? s.phoneSearch : s.search} aria-label="Search SKU or item id"
         placeholder="Search SKU or item id" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />
     </Tip>
   )
@@ -361,7 +361,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   if (phone) {
     const cardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'SKU' }, { colId: 'mode', headerName: 'Mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
     return (
-      <StockFrame kind="sheet" title={title} crumb={title} actions={actions}>
+      <StockFrame kind="page" title={title} crumb={title} actions={actions}>
         <div className={s.page}>
           <div className={s.above}>
             {strip}
@@ -392,7 +392,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   }
 
   return (
-    <StockFrame kind="sheet" title={title} crumb={title} subtitle={SUBTITLE} actions={actions}>
+    <StockFrame kind="page" title={title} crumb={title} subtitle={SUBTITLE} actions={actions}>
       <div className={s.page}>
         <div className={s.above}>
           {strip}
@@ -421,7 +421,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
               </span>
             </GridToolbar>
             <BulkBar tickLine={listingTickWords(tickCount)} tickCount={tickCount} run={run} actionHeld={actionHeld} onClear={clearTicks} help={help} />
-            <DataGrid<Row> size={DENSITY_SIZE[density]} columns={columns} rows={read.error && !read.data ? [] : pageRows} rowKey={listingRowKey}
+            <DataGrid<Row> headerMenus={false} size={DENSITY_SIZE[density]} columns={columns} rows={read.error && !read.data ? [] : pageRows} rowKey={listingRowKey}
               selectable selected={tickedKeys} onSelectedChange={onTicks} rowSelectable={rowTickable}
               selectAllHint={CONTROL_HELP.selectAll} rowSelectableHint={ROW_NOT_TICKABLE} emptyState={emptyState} />
             {footer}

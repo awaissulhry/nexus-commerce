@@ -178,10 +178,10 @@ export function SyncExcel({ state, rows, productName, notify, onApplied, history
           </div>
           {preview.changes.length === 0
             ? <p className={s.muted}>No changes detected — the sheet matches the current state (or only had blank/locked rows).</p>
-            : <DataGrid<SheetChange> size="sm" columns={CHANGE_COLUMNS} rows={preview.changes} rowKey={(c) => CHANGE_KEY(c, preview.changes.indexOf(c))} />}
+            : <DataGrid<SheetChange> headerMenus={false} size="sm" columns={CHANGE_COLUMNS} rows={preview.changes} rowKey={(c) => CHANGE_KEY(c, preview.changes.indexOf(c))} />}
           {preview.skipped.length > 0 && <>
             <b className={s.small}>Skipped, with the reason</b>
-            <DataGrid<SheetSkip> size="sm" columns={SKIP_COLUMNS} rows={preview.skipped} rowKey={SKIP_KEY} />
+            <DataGrid<SheetSkip> headerMenus={false} size="sm" columns={SKIP_COLUMNS} rows={preview.skipped} rowKey={SKIP_KEY} />
           </>}
         </section>
       )}
@@ -224,7 +224,7 @@ export function SyncExcel({ state, rows, productName, notify, onApplied, history
                 {resultParts(result).map((p) => <span key={p.key} className={s[`res_${p.key}`]} style={{ flexGrow: p.value }} />)}
               </span>
               <p className={s.small}>{resultWords(result)}</p>
-              {result.skipped.length > 0 && <DataGrid<SheetSkip> size="sm" columns={SKIP_COLUMNS} rows={result.skipped} rowKey={SKIP_KEY} />}
+              {result.skipped.length > 0 && <DataGrid<SheetSkip> headerMenus={false} size="sm" columns={SKIP_COLUMNS} rows={result.skipped} rowKey={SKIP_KEY} />}
               <p className={s.muted}>The audit actor is Excel · you; every row names its listing, so <Link href={historyHref} className="nds-cell-title-link">History</Link> joins Excel and actions per listing.</p>
             </>}
           </section>

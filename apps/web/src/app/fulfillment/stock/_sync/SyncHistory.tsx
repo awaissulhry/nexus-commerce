@@ -98,7 +98,7 @@ export function SyncHistory({ read, state, set, setPage, setPageSize, phone }: S
             <FilterBar layout="chips" dimensions={[scopeDim, fieldDim, actorDim, whenDim]} onClear={() => set({ scope: '', field: '' })} activeCount={filtersOn} />
           </span>
         </GridToolbar>
-        <DataGrid<AuditRow> size="sm" columns={columns} rows={read.error && !data ? [] : data?.rows ?? []} rowKey={ROW_KEY}
+        <DataGrid<AuditRow> headerMenus={false} size="sm" columns={columns} rows={read.error && !data ? [] : data?.rows ?? []} rowKey={ROW_KEY}
           customizable storageKey={STORAGE_KEY} customizeOpen={colsOpen} onCustomizeOpenChange={setColsOpen} customizeTitle="Columns"
           emptyState={emptyState} />
         <GridSheetFooter

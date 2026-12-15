@@ -250,7 +250,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
           </div>
           <Link href={policyHistoryHref} className="nds-cell-title-link">History of policies</Link>
         </div>
-        <DataGrid<PolicyRow> size="sm" columns={policyColumns} rows={table} rowKey={policyRowKey}
+        <DataGrid<PolicyRow> headerMenus={false} size="sm" columns={policyColumns} rows={table} rowKey={policyRowKey}
           rowClassName={(p) => (p.pushesPaused ? s.heldRow : undefined)}
           emptyState={<span className={s.muted}>{overview ? 'No policies — every channel-market pushes normally, new listings are born Following.' : 'Reading…'}</span>} />
         <div className={s.policyAdd}>
@@ -295,7 +295,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
                 {ownList}: set in Sells from per market (next card). These routes apply to the other markets.
               </Banner>
             )}
-            <DataGrid<SyncLocation> size="sm" columns={locColumns} rows={locations} rowKey={LOC_KEY}
+            <DataGrid<SyncLocation> headerMenus={false} size="sm" columns={locColumns} rows={locations} rowKey={LOC_KEY}
               rowClassName={(l) => (editing === l.code ? s.editRow : undefined)}
               emptyState={<span className={s.muted}>{overview ? 'No locations.' : 'Reading…'}</span>} />
             {pending && (
@@ -312,7 +312,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
           <section className={s.card} aria-label="Shared pool">
             <h2 className={s.cardTitle}>Shared pool</h2>
             <p className={s.muted}>Products that sell from another business’s stock</p>
-            <DataGrid<PoolGrant> size="sm" columns={poolColumns} rows={grants} rowKey={POOL_KEY}
+            <DataGrid<PoolGrant> headerMenus={false} size="sm" columns={poolColumns} rows={grants} rowKey={POOL_KEY}
               emptyState={<span className={s.muted}>{pool.error ? `The pool did not answer: ${pool.error}` : pool.data ? 'No shared pool: every product sells from this business’s own stock.' : 'Reading…'}</span>} />
             <p className={s.cardFoot}>
               Pool is shown beside own stock, never added. A hold kept for another business shows “Held for …” in place of Release. Switch own stock ↔ shared pool in <Link href={OLD_PAGES.sharing} className="nds-cell-title-link">Settings › Sharing</Link>.
@@ -324,7 +324,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
           <section className={s.card} aria-label="Sells from, per market">
             <h2 className={s.cardTitle}>Sells from, per market</h2>
             <p className={s.muted}>Ordered warehouse list per market. A market with a list sells only from it, the top warehouse first.</p>
-            <DataGrid<SellsFromRow> size="sm" columns={sellsColumns} rows={sellsFrom} rowKey={SELLS_KEY}
+            <DataGrid<SellsFromRow> headerMenus={false} size="sm" columns={sellsColumns} rows={sellsFrom} rowKey={SELLS_KEY}
               emptyState={<span className={s.muted}>{overview ? 'No market has a list: the location routes decide everywhere.' : 'Reading…'}</span>} />
             <p className={s.cardFoot}>
               Edit opens the same Sells from picker as the product Matrix: it shows a dry run first (which listings change) and saves on your yes. A single Amazon EU market is refused: the EU list is one for the group. The same list also decides the sale location of an order. For one product: open the Matrix from its <Link href={OLD_PAGES.productSheet} className="nds-cell-title-link">product page</Link>.
@@ -334,7 +334,7 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
           <section className={s.card} aria-label="Shopify mirror">
             <h2 className={s.cardTitle}>Shopify mirror{shopify.data ? ` · ${shopUnits.toLocaleString('en')} units` : ''}</h2>
             <p className={s.muted}>Read on Shopify webhooks and by the read-back job</p>
-            <DataGrid<ShopifyLocation> size="sm" columns={shopColumns} rows={shopLocations} rowKey={SHOP_KEY}
+            <DataGrid<ShopifyLocation> headerMenus={false} size="sm" columns={shopColumns} rows={shopLocations} rowKey={SHOP_KEY}
               emptyState={<span className={s.muted}>{shopify.error ? `Shopify locations did not answer: ${shopify.error}` : shopify.data ? 'No Shopify location.' : 'Reading…'}</span>} />
             <p className={s.cardFoot}>
               Shopify’s own number at its locations: read only, shown apart, never added to stock. Switched on or off in <Link href={OLD_PAGES.shopifyLocations} className="nds-cell-title-link">Locations › Shopify locations</Link>.
@@ -369,7 +369,7 @@ export function UploadVsPool({ overview }: { overview: SyncOverview | null }) {
       <h2 className={s.cardTitle}>Your upload vs pool (last 24h)</h2>
       {uploads.length === 0
         ? <p className={s.muted}>No divergence detected — marketplace quantities match the pool everywhere the read-backs looked.</p>
-        : <DataGrid<Upload> size="sm" columns={columns} rows={shown} rowKey={UPLOAD_KEY} />}
+        : <DataGrid<Upload> headerMenus={false} size="sm" columns={columns} rows={shown} rowKey={UPLOAD_KEY} />}
       {uploads.length > 5 && (
         <Tip help={showAll ? CONTROL_HELP.showFewerRows : CONTROL_HELP.showAllRows}>
           <Button size="xs" variant="link" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show fewer' : `Show all ${uploads.length}`}</Button>
