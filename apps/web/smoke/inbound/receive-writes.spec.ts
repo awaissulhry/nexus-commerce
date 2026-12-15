@@ -88,6 +88,24 @@ const plus = (page: Page, bucket: 'Hold' | 'Failed' | 'Scrap') => page.locator('
 const save = (page: Page, words: string) => page.locator('main').getByRole('button', { name: `Save · ${words}`, exact: true })
 const session = (page: Page, sku: string) => page.locator('main').getByRole('table', { name: 'This session' }).getByRole('row').filter({ hasText: sku })
 
+/** "€1,231.41" → 123141 cents. */
+const cents = (words: string | null): number => {
+  const m = /€([\d,]+(?:\.\d\d)?)/.exec(words ?? '')
+  if (!m) throw new Error(`no euro amount in "${words}"`)
+  return Math.round(Number(m[1].replaceAll(',', '')) * 100)
+}
+/** The money at stake as a person reads it: the Problems step on Arrivals (whole euros) and the tile on Problems. */
+async function atStake(page: Page): Promise<{ arrivals: number; problems: number }> {
+  await page.goto(inbound())
+  const step = page.getByRole('link', { name: /^Problems: \d+, €.* at stake/ })
+  await expect(step).toBeVisible()
+  const arrivals = cents(await step.getAttribute('aria-label'))
+  await page.goto(inbound('/problems'))
+  const tile = page.locator('button[title="Show at stake"]')
+  await expect(tile).toContainText('€')
+  return { arrivals, problems: cents(await tile.textContent()) }
+}
+
 test.describe('@inbound writes: units and money', () => {
   test('@inbound hold, then release: held units are not in stock until the release', async ({ page }) => {
     const sent = writesOf(page)
@@ -204,6 +222,7 @@ test.describe('@inbound writes: units and money', () => {
     const before = await state(page, QC, 'GALE-JKT-GRY-L')
     const { sku } = before.line
     expect(before.line.quantityHeld, 'the seed holds 5').toBe(5)
+    const stakeBefore = await atStake(page)
     await page.goto(inbound(`/qc?ship=${QC}`))
     const line = page.getByRole('row').filter({ hasText: sku })
     await line.getByRole('checkbox').check()
@@ -230,6 +249,9 @@ test.describe('@inbound writes: units and money', () => {
     const had = new Set(before.line.discrepancies.map((p) => p.id))
     expect(after.line.discrepancies.filter((p) => !had.has(p.id)).map((p) => [p.reasonCode, p.quantityImpact, p.costImpactCents]))
       .toEqual([['QUALITY_ISSUE', 2, 2 * before.line.unitCostCents!]])
+    const claim = 2 * before.line.unitCostCents!
+    expect(claim % 100, 'whole euros: the Arrivals step shows no cents').toBe(0)
+    expect(await atStake(page)).toEqual({ arrivals: stakeBefore.arrivals + claim, problems: stakeBefore.problems + claim })
     expect(sent).toEqual(['/release-hold', '/scrap'])
   })
 
