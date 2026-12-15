@@ -30,7 +30,7 @@
  * written, a call to Amazon from here (the runner makes every call through the client → the channel gateway).
  */
 import { Prisma } from '@prisma/client'
-import { autoMayStart, FBA_PALLET_BOOK_HELD_WORDS, fbaBookingPick, type FbaBookingPick } from '@nexus/shared/fba-booking'
+import { autoMayStart, fbaBookingPick, type FbaBookingPick } from '@nexus/shared/fba-booking'
 import { FBA_LIMIT_EXCEPTION_CODES, fbaExceptionsFor, primaryException, type FbaException } from '@nexus/shared/fba-exceptions'
 import { checkFbaLimits, euros } from '@nexus/shared/fba-limits'
 import type { FbaPackingSnapshot, FbaPlanOptions } from '@nexus/shared/fba-send'
@@ -337,7 +337,8 @@ export async function bookPlan(planId: string, body: Record<string, unknown>, wh
   if (!read.pick.found || !read.pick.choice) throw new FbaAutoError('WRONG_STATE', `${read.pick.words}. Choose in the plan window instead.`)
   // FB-18: a pallet is booked through the pallet door (both gates on, a person); gates off → the held words, nothing booked.
   if (read.pick.mode === 'PALLET') {
-    if (!(await palletGate(plan.marketplaceId)).ok) throw new FbaAutoError('COMES_LATER', FBA_PALLET_BOOK_HELD_WORDS)
+    const gate = await palletGate(plan.marketplaceId)
+    if (!gate.ok) throw new FbaAutoError('COMES_LATER', gate.words)
     return bookPallet(planId, { expectCents: expect }, who, now)
   }
   if (read.estimateCents !== expect) throw new FbaAutoError('CONFLICT', `The price changed: it is now ${euros(read.estimateCents ?? 0)}, not ${euros(expect)}. Nothing was booked; read it again.`)

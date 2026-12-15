@@ -77,11 +77,12 @@ describe('the rows', () => {
     expect(row(facts({ heavyBoxes: [] }), 'HEAVY').state).toBe('NONE')
   })
 
-  it('pallets: none in a parcel plan; a pallet plan says Coming later (FB-18), prints nothing', () => {
+  it('pallets: none in a parcel plan; with a pallet switch off a pallet plan says which, prints nothing', () => {
     expect(row(facts(), 'PALLET')).toMatchObject({ state: 'NONE', count: 0, forWords: 'No pallets in this plan' })
     const ltl = facts({ shipments: [{ shipmentId: 'FBA15P', boxIds: ['FBA15PU000001'], shippingMode: 'FREIGHT_LTL' }] })
     expect(row(ltl, 'PALLET')).toMatchObject({ state: 'COMING_LATER', count: 0 })
-    expect(row(ltl, 'BOL').words).toContain('FB-18')
+    expect(row(ltl, 'BOL').words).toBe('Pallets are off for this market: partnered pallet carrier not confirmed; pallet quotes are switched off on this server: not printed here.')
+    expect(row(facts({ palletSwitches: { confirmed: true, quotesOn: false }, shipments: ltl.shipments }), 'PALLET').words).toBe('Pallets are off for this market: pallet quotes are switched off on this server: not printed here.')
     expect(isFbaPalletMode('FREIGHT_FTL_PALLET')).toBe(true)
     expect(isFbaPalletMode('FREIGHT_FTL_NONPALLET')).toBe(false)
   })

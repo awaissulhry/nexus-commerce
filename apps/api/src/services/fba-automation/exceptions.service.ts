@@ -37,6 +37,7 @@ import { FbaSendError } from '../fba-inbound/contract.js'
 import { retryPlan } from '../fba-inbound/send.service.js'
 import { readBooking } from '../fba-inbound/booking.service.js'
 import { bookPallet } from '../fba-inbound/pallets.service.js'
+import { palletGate } from '../fba-inbound/pallet-gate.js'
 import {
   FBA_PROPOSAL_STATUSES, FbaAutoError, linesOf, publishProposalChanged, romeTime, type FbaAutoActor, type FbaProposalStatus,
 } from './common.js'
@@ -241,6 +242,11 @@ export async function decideException(proposalId: string, body: Record<string, u
   if (fix.who === 'NEVER') throw new FbaAutoError('FORBIDDEN', `Nobody may pick "${fix.words}"`)
   if (fix.who === 'OWNER' && !who.isOwner) throw new FbaAutoError('FORBIDDEN', `Only the Owner picks "${fix.words}"`)
   if (fix.kind === 'OPEN') throw new FbaAutoError('REFUSED', `"${fix.words}" opens a page (${fix.page ?? 'elsewhere'}): nothing is decided here`)
+  if (fix.kind === 'LATER' && fix.id === 'BOOK_PALLET') {
+    // FB-18: the pallet switches as they are now (one shared sentence); both on meanwhile → read the card again.
+    const gate = await palletGate(pre.market)
+    throw new FbaAutoError(gate.ok ? 'CHANGED' : 'COMES_LATER', gate.ok ? 'Pallets are on for this market now: read the card again.' : `${gate.words}. Nothing was changed.`)
+  }
   if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" comes with ${fix.comesWith ?? FBA_EXCEPTION_LATER}. Nothing was changed.`)
   if (pre.updatedAt.toISOString() !== version) throw new FbaAutoError('CONFLICT', changedWords(pre))
   if (fix.kind === 'QUOTE' || fix.kind === 'BOOK') return decideWithAmazon(pre, exception.title, { id: fix.id, kind: fix.kind, words: fix.words }, code, body, who, reason)

@@ -118,9 +118,11 @@ describe('fbaExceptionsFor', () => {
       one(fbaExceptionsFor(clean({ checks, market: { ...clean().market!, palletConfirmed, palletQuotes } })), code).fixes.find((f) => f.id === 'BOOK_PALLET')
     expect(kind(true, true)).toMatchObject({ kind: 'BOOK', who: 'ROLE', comesWith: null })
     expect(kind(true, true, boxes, 'BOXES_PER_SEND')).toMatchObject({ kind: 'BOOK', who: 'ROLE' })
-    expect(kind(true, false)).toMatchObject({ kind: 'LATER', comesWith: 'FB-18' })
-    expect(kind(true, undefined)).toMatchObject({ kind: 'LATER', comesWith: 'FB-18' })
-    expect(kind(false, true)).toMatchObject({ kind: 'LATER', comesWith: 'FB-18' })
+    expect(kind(true, false)).toMatchObject({ kind: 'LATER', comesWith: 'Pallets are off for this market: pallet quotes are switched off on this server' })
+    expect(kind(true, undefined)).toMatchObject({ kind: 'LATER', comesWith: 'Pallets are off for this market: pallet quotes are switched off on this server' })
+    expect(kind(false, true)).toMatchObject({ kind: 'LATER', comesWith: 'Pallets are off for this market: partnered pallet carrier not confirmed' })
+    expect(kind(false, false)!.effect).toContain('Pallets are off for this market: partnered pallet carrier not confirmed; pallet quotes are switched off on this server')
+    expect(kind(false, false)!.effect).not.toContain('FB-18')
   })
 
   it('the Amazon fee is fixed: NEVER, and prep by us is offered for the SKUs Amazon preps', () => {
@@ -224,7 +226,8 @@ describe('fbaExceptionsFor', () => {
       expect(e.fixes.length).toBeLessThanOrEqual(3)
       expect(e.fixes.filter((f) => f.picked).map((f) => f.id)).toEqual([e.fixes[0].id])
       for (const f of e.fixes) {
-        if (f.kind === 'LATER') expect(['FB-18', 'a later build']).toContain(f.comesWith)
+        if (f.kind === 'LATER' && f.id === 'BOOK_PALLET') expect(f.comesWith).toMatch(/^Pallets are off for this market: /)
+        else if (f.kind === 'LATER') expect(['FB-18', 'a later build']).toContain(f.comesWith)
         else expect(f.comesWith).toBeNull()
         if (f.kind === 'RAISE_LIMIT') expect(f.who).toBe('OWNER')
       }

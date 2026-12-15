@@ -32,6 +32,7 @@
  *            pallet" (BOOK_PALLET) is a BOOK fix once the market's pallet path is confirmed AND the server's pallet switch
  *            is on (`market.palletQuotes`); a person books it, never Auto.
  */
+import { fbaPalletsOffWords } from './fba-booking.js'
 import { FBA_AUTO_LIMIT_RANGE, euros, limitWords, type FbaAutoLimitKey, type FbaLimitCheck, type FbaLimitOverride } from './fba-limits.js'
 
 /* ── the codes ────────────────────────────────────────────────────────────────────────────────── */
@@ -101,7 +102,8 @@ export interface FbaExceptionFix {
   picked: boolean
   /** The send stays inside every limit after it: true / false / null = not known. */
   insideLimits: boolean | null
-  /** LATER: the PR it comes with (FB-18 pallets, or not planned yet). */
+  /** LATER: the PR it comes with (not planned yet), or for BOOK_PALLET the pallet switch that is off ("Pallets are off
+   *  for this market: …", fbaPalletsOffWords). */
   comesWith: string | null
   /** RAISE_LIMIT: the limit and its new value. */
   limitKey?: FbaAutoLimitKey
@@ -248,10 +250,10 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
   const open1 = (code: string) => { const c = check(code); return c && c.pass !== true ? c : undefined }
   // FB-18: "Book the pallet" is a real BOOK fix (a person, the role) only with the market's pallet path confirmed AND the
   // server's pallet switch on; otherwise it stays LATER with its words.
-  const palletPath = facts.market?.palletConfirmed === true && facts.market.palletQuotes === true
-  const bookPallet = (words: string, effect: string) => (palletPath
+  const palletOff = fbaPalletsOffWords({ confirmed: facts.market?.palletConfirmed === true, quotesOn: facts.market?.palletQuotes === true })
+  const bookPallet = (words: string, effect: string) => (!palletOff
     ? book('BOOK_PALLET', words, `${effect} · a person books it, never Auto`, 'ROLE')
-    : later('BOOK_PALLET', words, effect, 'ROLE', FBA_EXCEPTION_PALLETS_LATER))
+    : fix('BOOK_PALLET', 'LATER', words, `${effect} · ${palletOff}`, 'ROLE', { comesWith: palletOff }))
 
   const data = open1('DATA_FRESH')
   if (data) {

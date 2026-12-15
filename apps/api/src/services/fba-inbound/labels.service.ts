@@ -101,6 +101,13 @@ async function contentModeOf(marketCode: string | null): Promise<FbaLabelContent
   return row?.boxContentMode === 'BARCODE_2D' ? 'BARCODE_2D' : 'API'
 }
 
+/** FB-18: the pallet gate as label facts (only read for a plan with a pallet shipment). */
+async function palletFacts(marketplaceId: string | null, pallets: boolean): Promise<Pick<FbaLabelFacts, 'palletPath' | 'palletSwitches'>> {
+  if (!pallets) return { palletPath: false }
+  const gate = await palletGate(marketplaceId)
+  return { palletPath: gate.ok, palletSwitches: { confirmed: gate.confirmed, quotesOn: gate.env } }
+}
+
 async function gather(planId: unknown): Promise<Gathered> {
   const plan = await planOf(planId)
   const marketCode = plan.marketplaceId ? MARKETPLACE_ID_TO_CODE[plan.marketplaceId] ?? null : null
@@ -154,7 +161,7 @@ async function gather(planId: unknown): Promise<Gathered> {
     heavyBoxes,
     contentMode: await contentModeOf(marketCode),
     contentSent: packed.some((b) => b.state === 'SENT'),
-    palletPath: palletShipments.length > 0 ? (await palletGate(plan.marketplaceId)).ok : false,
+    ...(await palletFacts(plan.marketplaceId, palletShipments.length > 0)),
   }
   return { plan, facts, names: new Map(plan.lines.map((l) => [l.productId, l.product.name])), marketCode }
 }

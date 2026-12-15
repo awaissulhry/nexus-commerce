@@ -390,7 +390,7 @@ describe('FB-18 — pallets behind the pallet gate', () => {
     expect(bookPallet).toHaveBeenCalledTimes(1)
     expect(bookPallet).toHaveBeenCalledWith('pl1', { expectCents: 16_400 }, WHO)
 
-    const held = 'A pallet is booked in the plan window (pallet booking comes with FB-18). Nothing was booked.'
+    const held = 'Pallets are off for this market: partnered pallet carrier not confirmed'
     vi.mocked(bookPallet).mockRejectedValueOnce(new FbaAutoError('COMES_LATER', held))
     expect(await call('POST', '/api/fba/inbound/plans/pl1/pallets/book', { expectCents: 16_400 }, { 'idempotency-key': 'palbook-2' })).toEqual({ status: 409, body: { ok: false, code: 'COMES_LATER', error: held } })
     vi.mocked(bookPallet).mockRejectedValueOnce(new FbaAutoError('CONFLICT', 'The price changed'))

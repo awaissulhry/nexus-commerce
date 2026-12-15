@@ -133,8 +133,21 @@ export function fbaBookingPick(options: FbaPlanOptions | null | undefined, packi
 
 /* ── pallets (FB-18) ──────────────────────────────────────────────────────────────────────────── */
 
-/** What a pallet door answers while a gate is off (the words the held paths said before FB-18). */
-export const FBA_PALLET_BOOK_HELD_WORDS = 'A pallet is booked in the plan window (pallet booking comes with FB-18). Nothing was booked.'
+/** The pallet switches: the market's partnered pallet carrier confirmed (palletPcpConfirmed) and the server's pallet
+ *  quotes (NEXUS_ENABLE_FBA_PALLET_QUOTES=1). */
+export interface FbaPalletSwitches { confirmed: boolean; quotesOn: boolean }
+export const FBA_PALLETS_OFF_PREFIX = 'Pallets are off for this market'
+/**
+ * THE words of every held pallet door (409 COMES_LATER, "Book now" on a pallet pick, the LATER "Book the pallet" fix,
+ * the pallet label rows): "Pallets are off for this market: <the switch that is off>" (both named when both are off).
+ * '' when both are on.
+ */
+export function fbaPalletsOffWords(s: FbaPalletSwitches): string {
+  const off: string[] = []
+  if (!s.confirmed) off.push('partnered pallet carrier not confirmed')
+  if (!s.quotesOn) off.push('pallet quotes are switched off on this server')
+  return off.length ? `${FBA_PALLETS_OFF_PREFIX}: ${off.join('; ')}` : ''
+}
 /** F54: Amazon answered the pallet ask without a partnered pallet option. */
 export const FBA_NO_PALLET_OPTION_WORDS = 'Amazon gave no pallet option for this plan.'
 /** Amazon's freight classes (FreightInformation.freightClass). */

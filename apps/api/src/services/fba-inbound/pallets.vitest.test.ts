@@ -18,7 +18,6 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MIXED_BOX_DEFAULT, type FbaPackingSnapshot } from '@nexus/shared/fba-send'
-import { FBA_PALLET_BOOK_HELD_WORDS } from '@nexus/shared/fba-booking'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -52,6 +51,7 @@ import { askPalletQuotes, bookPallet, readPallets } from './pallets.service.js'
 import { autoConfirmChoice } from './send.service.js'
 import { buildLabels, readLabels } from './labels.service.js'
 import { bookPlan, fbaAutoChainTick, type ChainDeps } from '../fba-automation/auto-chain.service.js'
+import { decideException } from '../fba-automation/exceptions.service.js'
 import type { ProofStorage } from '../fba-automation/proof-files.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -177,32 +177,42 @@ beforeEach(async () => {
 
 describe('held: either gate off', () => {
   it.each([
-    ['the server switch off', async () => { vi.stubEnv('NEXUS_ENABLE_FBA_PALLET_QUOTES', '') }, 'NEXUS_ENABLE_FBA_PALLET_QUOTES'],
-    ['the market\'s pallet path not confirmed', async () => { await setPalletPath(false) }, 'not confirmed for IT'],
+    ['the server switch off', async () => { vi.stubEnv('NEXUS_ENABLE_FBA_PALLET_QUOTES', '') }, 'Pallets are off for this market: pallet quotes are switched off on this server'],
+    ['the market\'s pallet path not confirmed', async () => { await setPalletPath(false) }, 'Pallets are off for this market: partnered pallet carrier not confirmed'],
+    ['both off', async () => { vi.stubEnv('NEXUS_ENABLE_FBA_PALLET_QUOTES', ''); await setPalletPath(false) }, 'Pallets are off for this market: partnered pallet carrier not confirmed; pallet quotes are switched off on this server'],
   ])('%s: the read is held, the presses are 409 COMES_LATER with the held words; nothing kept, Amazon never asked with pallets', async (_name, off, why) => {
     const planId = await autoPlan()
     await off()
     const read = await inside(() => readPallets(planId, clock.now()))
     expect(read).toMatchObject({ held: true, pick: null, estimateCents: null })
-    expect(read.words).toContain(FBA_PALLET_BOOK_HELD_WORDS)
-    expect(read.words).toContain(why)
+    expect(read.words).toBe(why)
+    expect(read.words).not.toContain('FB-18')
 
     const ask = await caught(() => inside(() => askPalletQuotes(planId, PALLETS, PERSON, clock.now())))
     expect(ask).toMatchObject({ code: 'COMES_LATER', httpStatus: 409 })
-    expect(ask!.message).toContain(FBA_PALLET_BOOK_HELD_WORDS)
+    expect(ask!.message).toBe(why)
     expect(await caught(() => inside(() => bookPallet(planId, { expectCents: 16_400 }, PERSON, clock.now())))).toMatchObject({ code: 'COMES_LATER', httpStatus: 409 })
     const plan = await planOf(planId)
     expect(plan.status).toBe('WAITING_FOR_CHOICE')
     expect((plan.packing as unknown as FbaPackingSnapshot).pallet).toBeUndefined()
     expect(palletAsks()).toHaveLength(0)
     expect(await decisionsOf(planId)).toEqual([])
+
+    // The card's LATER "Book the pallet": 409 COMES_LATER with the same sentence, nothing changed.
+    const cardId = (await inside(() => db().fbaAutomationProposal.findFirstOrThrow({ where: { planId } }))).id
+    const card = await inside(() => db().fbaAutomationProposal.update({
+      where: { id: cardId },
+      data: { exceptions: [{ code: 'PALLET', pass: null, words: '1 pallet', fixes: [{ id: 'BOOK_PALLET', kind: 'LATER', words: 'Book the pallet', effect: 'x', who: 'ROLE', picked: true, insideLimits: null, comesWith: why }] }] as never },
+    }))
+    const decided = await caught(() => inside(() => decideException(card.id, { code: 'PALLET', fixId: 'BOOK_PALLET', version: card.updatedAt.toISOString() }, PERSON)))
+    expect(decided).toMatchObject({ code: 'COMES_LATER', httpStatus: 409, message: `${why}. Nothing was changed.` })
   })
 
   it('"Book now" on a freight pick keeps the held words while a gate is off', async () => {
     vi.stubEnv('NEXUS_ENABLE_FBA_PALLET_QUOTES', '')
     const planId = await autoPlan({ partnered: true, placements: 1, freight: true })
     const error = await caught(() => inside(() => bookPlan(planId, { expectCents: 2_450 }, PERSON, clock.now(), chainDeps())))
-    expect(error).toMatchObject({ code: 'COMES_LATER', message: FBA_PALLET_BOOK_HELD_WORDS })
+    expect(error).toMatchObject({ code: 'COMES_LATER', message: 'Pallets are off for this market: pallet quotes are switched off on this server' })
     expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
   })
 })

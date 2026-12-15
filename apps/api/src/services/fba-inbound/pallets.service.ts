@@ -25,7 +25,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_PALLET_BOOK_HELD_WORDS, FBA_VOID_HOURS, fbaBookingPick, fbaPalletCount, fbaVoidState, parseFbaPalletInput,
+  FBA_VOID_HOURS, fbaBookingPick, fbaPalletCount, fbaVoidState, parseFbaPalletInput,
   type FbaBookingPick,
 } from '@nexus/shared/fba-booking'
 import { euros } from '@nexus/shared/fba-limits'
@@ -89,7 +89,7 @@ export async function readPallets(planId: string, now: Date = new Date()): Promi
   const options = plan.options as unknown as FbaPlanOptions | null
   const input = packing?.pallet ?? null
   const base = { planId, status: plan.status, gate: { env: gate.env, confirmed: gate.confirmed, market: gate.market }, input, pallets: fbaPalletCount(input), voidHours: FBA_VOID_HOURS.PALLET }
-  if (!gate.ok) return { ...base, held: true, quoted: false, pick: null, estimateCents: null, words: `${FBA_PALLET_BOOK_HELD_WORDS} ${gate.words}` }
+  if (!gate.ok) return { ...base, held: true, quoted: false, pick: null, estimateCents: null, words: gate.words }
   const quoted = !!input && !!options?.readAt && options.readAt >= input.savedAt && plan.status === 'WAITING_FOR_CHOICE'
   const pick = fbaBookingPick(options, packing, now.toISOString(), 'PALLET')
   const estimateCents = estimateOf(pick)
@@ -110,7 +110,7 @@ export async function readPallets(planId: string, now: Date = new Date()): Promi
 export async function askPalletQuotes(planId: string, body: Record<string, unknown>, who: FbaAutoActor, now: Date = new Date()): Promise<{ plan: FbaPlanView; pallets: FbaPalletsView; words: string }> {
   const plan = await planOf(planId)
   const gate = await palletGate(plan.marketplaceId)
-  if (!gate.ok) throw new FbaAutoError('COMES_LATER', `${FBA_PALLET_BOOK_HELD_WORDS} ${gate.words}`)
+  if (!gate.ok) throw new FbaAutoError('COMES_LATER', gate.words)
   if (!who.userId) throw new FbaAutoError('FORBIDDEN', 'A signed-in person asks for a pallet quote')
   const parsed = parseFbaPalletInput(body, romeToday(now), who.actor, now.toISOString())
   if ('words' in parsed) throw new FbaAutoError('REFUSED', parsed.words)
@@ -150,7 +150,7 @@ export async function askPalletQuotes(planId: string, body: Record<string, unkno
 export async function bookPallet(planId: string, body: Record<string, unknown>, who: FbaAutoActor, now: Date = new Date()) {
   const plan = await planOf(planId)
   const gate = await palletGate(plan.marketplaceId)
-  if (!gate.ok) throw new FbaAutoError('COMES_LATER', `${FBA_PALLET_BOOK_HELD_WORDS} ${gate.words}`)
+  if (!gate.ok) throw new FbaAutoError('COMES_LATER', gate.words)
   if (!who.userId) throw new FbaAutoError('FORBIDDEN', 'Booking a pallet is final: a signed-in person books it')
   const expect = body.expectCents
   if (typeof expect !== 'number' || !Number.isInteger(expect) || expect < 0) throw new FbaAutoError('REFUSED', 'Send { expectCents }: the € the window named, in cents')

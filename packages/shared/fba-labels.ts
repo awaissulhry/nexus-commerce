@@ -18,6 +18,7 @@
  *                plan answers COMING_LATER as before.
  */
 import { FBA_BOX_RULES } from './fba-cartons.js'
+import { fbaPalletsOffWords, type FbaPalletSwitches } from './fba-booking.js'
 
 /** The rows of the run, in print order. */
 export const FBA_LABEL_KINDS = ['ITEM', 'BOX', 'BOX_CONTENT', 'HEAVY', 'PALLET', 'BOL'] as const
@@ -28,7 +29,7 @@ export type FbaLabelKind = (typeof FBA_LABEL_KINDS)[number]
  * WAITING      not yet: the plan is not at Amazon, or Amazon has not given the boxes' ids (they come with booking).
  * HELD         Amazon writes are off on this server: Amazon's item labels for new SKUs are not asked for (nothing sent).
  * NONE         nothing of this kind in this plan.
- * COMING_LATER pallet labels + bill of lading: pallet shipments come with FB-18.
+ * COMING_LATER pallet labels + bill of lading while a pallet switch is off ("Pallets are off for this market: …").
  * EXCEPTION    box content counted by hand at Amazon (a person accepted it).
  */
 export const FBA_LABEL_STATES = ['READY', 'WAITING', 'HELD', 'NONE', 'COMING_LATER', 'EXCEPTION'] as const
@@ -50,8 +51,6 @@ export const FBA_HEAVY_WORDS: Readonly<Record<string, string>> = Object.freeze({
   SE: 'TUNGT PAKET', BE: 'ZWAAR PAKKET', UK: 'HEAVY PACKAGE', IE: 'HEAVY PACKAGE',
 })
 
-/** Coming later: what the pallet rows say until FB-18. */
-export const FBA_PALLET_COMING_LATER_WORDS = 'Pallet labels and the bill of lading come with pallet shipments (FB-18): not printed here yet.'
 
 /** Amazon's freight modes that travel on pallets. */
 export const isFbaPalletMode = (shippingMode: string | null | undefined): boolean =>
@@ -131,6 +130,8 @@ export interface FbaLabelFacts {
   /** FB-18: the pallet path is on for this plan (the market's pallet path confirmed AND NEXUS_ENABLE_FBA_PALLET_QUOTES=1).
    *  Off / absent → pallet rows say COMING_LATER. */
   palletPath?: boolean
+  /** FB-18: which pallet switch is off, for the held rows' words; absent = both counted off. */
+  palletSwitches?: FbaPalletSwitches
 }
 
 export interface FbaLabelRow {
@@ -235,7 +236,9 @@ function palletRows(facts: FbaLabelFacts): FbaLabelRow[] {
     ]
   }
   const state: FbaLabelState = pallets ? 'COMING_LATER' : 'NONE'
-  const words = pallets ? FBA_PALLET_COMING_LATER_WORDS : 'No pallets in this plan.'
+  const words = pallets
+    ? `${fbaPalletsOffWords(facts.palletSwitches ?? { confirmed: false, quotesOn: false }) || 'Pallet labels and the bill of lading wait for the plan at Amazon'}: not printed here.`
+    : 'No pallets in this plan.'
   const forWords = pallets ? 'Pallet shipment' : 'No pallets in this plan'
   return [
     { kind: 'PALLET', count: 0, waiting: 0, forWords, paper: FBA_LABEL_PAPER.PALLET, state, words },

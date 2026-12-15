@@ -6,7 +6,8 @@
  */
 import prisma from '../../db.js'
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
-import { FBA_PALLET_QUOTES_ENV, fbaPalletQuotesEnabled } from './contract.js'
+import { fbaPalletsOffWords } from '@nexus/shared/fba-booking'
+import { fbaPalletQuotesEnabled } from './contract.js'
 
 export interface FbaPalletGate {
   ok: boolean
@@ -15,7 +16,7 @@ export interface FbaPalletGate {
   /** The market's pallet path (palletPcpConfirmed). */
   confirmed: boolean
   market: string | null
-  /** Why it is off (empty when on). */
+  /** Why it is off — the one shared sentence, "Pallets are off for this market: …" (empty when on). */
   words: string
 }
 
@@ -25,8 +26,5 @@ export async function palletGate(marketplace: string | null | undefined): Promis
   const market = marketplace ? (MARKETPLACE_ID_TO_CODE[marketplace] ?? (/^[A-Z]{2}$/.test(marketplace) ? marketplace : null)) : null
   const row = market ? await prisma.fbaMarketSetting.findFirst({ where: { marketplace: market }, select: { palletPcpConfirmed: true } }) : null
   const confirmed = row?.palletPcpConfirmed === true
-  const why: string[] = []
-  if (!env) why.push(`pallet quotes are off on this server (${FBA_PALLET_QUOTES_ENV})`)
-  if (!confirmed) why.push(market ? `the pallet path is not confirmed for ${market} (FBA settings, the Owner)` : 'the plan names no Amazon market')
-  return { ok: env && confirmed, env, confirmed, market, words: why.length ? `Pallets are held: ${why.join('; ')}.` : '' }
+  return { ok: env && confirmed, env, confirmed, market, words: fbaPalletsOffWords({ confirmed, quotesOn: env }) }
 }
