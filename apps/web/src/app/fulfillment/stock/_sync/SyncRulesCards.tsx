@@ -3,7 +3,8 @@
 /**
  * ISR v2 ST-13 — the three cards of the old Sync Control page that the "Routes & policies" tab holds until ST-14 rebuilds
  * it (board S16): Location routing, Channel policies and "Your upload vs pool (last 24h)". Moved out of the old
- * `SyncControlClient` unchanged in behaviour and words (the old page imports them back); drawn with DS parts.
+ * `SyncControlClient` unchanged in behaviour and words; drawn with DS parts. Since ST-19 (the old page removed) nothing
+ * imports this file: the Routes & policies tab is SyncRoutes.tsx.
  *
  *   usePolicySave   the policy write with its confirm words (the held banner's Release… and a channel's Hold… use it too)
  */

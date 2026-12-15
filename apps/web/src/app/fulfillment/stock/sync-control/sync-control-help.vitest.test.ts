@@ -12,7 +12,9 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ACTION_HELP, BULK_ACTIONS, COLUMN_HELP, CONTROL_HELP, INACTIVE_ROW, MODE_HELP, MODE_LABEL, PAGE_SIZES, actionCounts, actionLabel } from './sync-control-shared'
+import { ACTION_HELP, BULK_ACTIONS, COLUMN_HELP, CONTROL_HELP, INACTIVE_ROW, MODE_HELP, MODE_LABEL, actionCounts, actionLabel } from './sync-control-shared'
+import { ROW_NOT_TICKABLE, actionTargets, rowTickable, type Row } from '../_sync/syncModel'
+import { SYNC_PAGE_SIZES as PAGE_SIZES } from '../_sync/syncParams'
 
 // Resolved from THIS file, not cwd: the suite runs from the repo root and from
 // apps/web, and a cwd-relative path silently fails in one of them.
@@ -23,11 +25,11 @@ const read = (rel: string) => readFileSync(join(DIR, rel), 'utf8')
 const readApi = () => ['apps/api/src/routes/sync-control.routes.ts', 'apps/api/src/services/stock/sync-control-actions.service.ts']
   .map((file) => readFileSync(join(REPO, file), 'utf8')).join('\n')
 
-const SURFACES = [
-  'SyncControlClient.tsx',
-  'SyncProductsGrid.tsx',
-  'product/[masterId]/ProductDetailClient.tsx',
-]
+// ISR v2 ST-19: the old pages are gone. The bulk buttons are drawn ONCE (../_sync/SyncActions.tsx: BulkBar / bulkButtons);
+// the main page (listings + products view, ../_sync/SyncScreen.tsx) and the product page (../_sync/SyncProduct.tsx) use it.
+const ACTIONS_FILE = '../_sync/SyncActions.tsx'
+const PAGES = ['../_sync/SyncScreen.tsx', '../_sync/SyncProduct.tsx']
+const SURFACES = [ACTIONS_FILE, ...PAGES]
 const ACTIONS = ['FOLLOW', 'PIN', 'PAUSE', 'RESUME', 'ZERO_PIN', 'EXCLUDE', 'INCLUDE', 'BUFFER']
 
 describe('SCT.1 — action help', () => {
@@ -53,9 +55,12 @@ describe('SCT.1 — action help', () => {
       const src = read(f)
       expect(src, f).not.toMatch(/CLOSE_OFFER|REOPEN_OFFER|Close offer|Reopen offer/)
       // One list of actions for every surface: no screen keeps its own copy.
-      expect(src, f).toMatch(/BULK_ACTIONS\.map/)
       expect(src, f).not.toMatch(/const BULK_ACTIONS/)
     }
+    expect(read(ACTIONS_FILE)).toMatch(/BULK_ACTIONS\.map/)
+    for (const f of PAGES) expect(read(f), f).toMatch(/<BulkBar /)
+    // The phone's More menu takes its actions from the same list.
+    expect(read('../_sync/SyncScreen.tsx')).toMatch(/BULK_ACTIONS\.filter\(/)
     // The help never sends anyone to Seller Central or to Sync Control to stop selling in one market.
     expect(Object.values(ACTION_HELP).join(' ')).not.toMatch(/Seller Central|close that offer/)
     expect(ACTION_HELP.ZERO_PIN).toMatch(/Status column/)
@@ -80,13 +85,27 @@ describe('SCT.1 — action help', () => {
     expect(MODE_HELP.CLOSED.startsWith(INACTIVE_ROW)).toBe(true)
     expect(MODE_HELP.CLOSED).not.toMatch(/Reopen|SCT\.6|Closed/)
     // The two surfaces that list single rows never let one be selected, and show the note under its mode.
-    for (const f of ['SyncControlClient.tsx', 'product/[masterId]/ProductDetailClient.tsx']) {
+    const row = (mode: Row['mode']) => ({ lane: 'LISTING', sku: 'S', productId: 'p1', channel: 'AMAZON', marketplace: 'IT', mode,
+      intendedQty: 1, liveQty: 1, buffer: 0, routedLocations: [], channelConnectionId: 'a', aliasKey: '' }) as Row
+    expect(rowTickable(row('CLOSED'))).toBe(false)
+    expect(rowTickable(row('FBA'))).toBe(false)
+    expect(rowTickable(row('FOLLOW'))).toBe(true)
+    expect(ROW_NOT_TICKABLE).toBe(`Not selectable: Amazon-managed (FBA), or ${INACTIVE_ROW}`)
+    // An action never writes an Inactive listing (the target split).
+    expect(actionTargets([row('CLOSED'), row('FOLLOW')], 'FOLLOW').listingCount).toBe(1)
+    expect(read('../_sync/syncModel.ts')).toMatch(/r\.mode !== 'CLOSED' && r\.productId/)
+    for (const f of PAGES) {
       const src = read(f)
-      expect(src, f).toMatch(/rowSelectable=\{\(r\) => r\.mode !== 'FBA' && r\.mode !== 'CLOSED'\}/)
-      expect(src, f).toMatch(/r\.mode !== 'CLOSED' && r\.productId/)
-      expect(src, f).toMatch(/r\.mode === 'CLOSED' && <span className=\{styles\.inactiveNote\}>\{INACTIVE_NOTE\}/)
+      expect(src, f).toMatch(/rowSelectable=\{rowTickable\}/)
+      expect(src, f).toMatch(/rowSelectableHint=\{ROW_NOT_TICKABLE\}/)
+      expect(src, f).toMatch(/isRowSelectable=\{\(r\) => \(rowTickable\(r\) \? null : ROW_NOT_TICKABLE\)\}/)
+      expect(src, f).toMatch(/<ModeCell row=\{r\} \/>/)
     }
-    expect(read('SyncProductsGrid.tsx')).toMatch(/r\.c\.mode === 'CLOSED' && <span className=\{styles\.inactiveNote\}>\{INACTIVE_NOTE\}/)
+    // The one mode cell (listing rows, the products view's child rows, the product page) shows the note under its mode.
+    const cols = read('../_sync/syncColumns.tsx')
+    expect(cols).toMatch(/row\.mode === 'CLOSED' && <span className=\{s\.inactiveNote\}>\{INACTIVE_NOTE\}/)
+    expect(cols).toMatch(/render: \(r\) => <ModeCell row=\{r\} \/>/)
+    expect(cols).toMatch(/r\.kind === 'child' \? <ModeCell row=\{r\.c\} \/>/)
     expect(CONTROL_HELP.selectAll).toMatch(/Inactive rows cannot be selected/)
   })
 
@@ -111,11 +130,15 @@ describe('SCT.1 — action help', () => {
   })
 
   it('renders every bulk-action button inside a <Tip>', () => {
+    // The buttons are drawn once, in SyncActions (BulkBar → bulkButtons), each inside its Tip; the pages draw BulkBar
+    // (pinned above). GAP (ST-19, reported): the phone bar of SyncScreen (Set Follow, Hold…, the More menu) has no
+    // ACTION_HELP — a phone has no hover; the old pages drew the same Tips at every width.
+    const src = read(ACTIONS_FILE)
+    expect(src, `${ACTIONS_FILE}: bulk actions not wrapped`).toMatch(/<Tip[^>]*help=\{[^}]*ACTION_HELP/)
+    expect(src).toMatch(/BULK_ACTIONS\.map\(\(\[a, label\]\) => \(\s*<Tip key=\{a\} help=\{help \? help\(a\) : ACTION_HELP\[a\]\}>/)
     for (const f of SURFACES) {
-      const src = read(f)
-      expect(src, `${f}: bulk actions not wrapped`).toMatch(/<Tip[^>]*help=\{[^}]*ACTION_HELP/)
       // a Button rendered by the bulk-action map must be inside the Tip
-      const bare = /\{BULK_ACTIONS\.map\(\(\[a, label\]\) => <Button/.test(src)
+      const bare = /\{BULK_ACTIONS\.map\(\(\[a, label\]\) => <Button/.test(read(f))
       expect(bare, `${f}: BULK_ACTIONS maps straight to a bare <Button>`).toBe(false)
     }
   })
@@ -156,7 +179,7 @@ describe('SCT.1 — control + column help', () => {
   })
 
   it('wires Export/Import help in the Excel bar', () => {
-    const src = read('SyncExcelBar.tsx')
+    const src = read('../_sync/SyncExcel.tsx')
     expect(src).toMatch(/CONTROL_HELP\.exportXlsx/)
     expect(src).toMatch(/CONTROL_HELP\.importXlsx/)
     expect(src).toMatch(/CONTROL_HELP\.importApply/)
@@ -174,10 +197,10 @@ describe('SCT.2 — page sizes', () => {
   })
 
   it('is the single source of truth — no surface hard-codes its own ladder', () => {
-    for (const f of SURFACES) {
+    for (const f of PAGES) {
       const src = read(f)
-      expect(src, `${f} still hard-codes page sizes`).not.toMatch(/\[(25|50), 100, 200\]\.map/)
-      expect(src, `${f} does not use PAGE_SIZES`).toMatch(/PAGE_SIZES\.map/)
+      expect(src, `${f} still hard-codes page sizes`).not.toMatch(/\[(25|50), 100, 200/)
+      expect(src, `${f} does not use SYNC_PAGE_SIZES`).toMatch(/pageSizes: SYNC_PAGE_SIZES/)
     }
   })
 

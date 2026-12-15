@@ -155,15 +155,8 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavIt
     },
 
     // ── Fulfillment ──────────────────────────────────────────────
-    {
-      label: 'Stock',
-      href: '/fulfillment/stock',
-      Icon: Warehouse,
-      children: [
-        { label: 'Control Tower', href: '/fulfillment/stock/control-tower' },
-        { label: 'Channel Drift', href: '/fulfillment/stock/channel-drift' },
-      ],
-    },
+    // Stock's pages (incl. Sync control › Push health / Drift) live in the Stock area menu (ISR v2).
+    { label: 'Stock', href: '/fulfillment/stock', Icon: Warehouse },
     { label: 'Inbound', href: '/fulfillment/inbound', Icon: PackageCheck },
     {
       label: 'Outbound',
