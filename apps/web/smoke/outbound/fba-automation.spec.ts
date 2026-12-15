@@ -71,24 +71,46 @@ test.describe('FBA automation views @outbound', () => {
   test('SKUs: the list, and a row opens the SKU window (Esc closes it); reading writes nothing', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=skus')
-    await expect(page.getByText(/^Cover at Amazon/)).toBeVisible()
+    await expect(page.getByText(/^Supply status at Amazon/)).toBeVisible()
     await page.goto(`${HOME}?view=skus&sku=AIREON-VEST-YEL-L`)
     const window = page.getByRole('dialog').first()
     await expect(window).toBeVisible()
-    await expect(window.getByText(/^Why \d+ units/)).toBeVisible()
+    await expect(window.getByText(/^Why (\d+ units|nothing to send)/)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(window).toBeHidden()
     await expect.poll(() => param(page, 'sku')).toBeNull()
     expect(seen).toEqual([])
   })
 
-  test('FW-12 (X11): the SKU list ends with "Supply · own + FBA", the S cell first; reading writes nothing', async ({ page }) => {
+  test('FW-12 / FW-25 (X11, F39): the SKU list v3 — the supply ladder, the v3 columns, the S cell; reading writes nothing', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=skus')
-    await expect(page.getByRole('columnheader', { name: 'Supply · own + FBA' })).toBeVisible()
+    await expect(page.getByText('Supply status at Amazon, every SKU in a rule')).toBeVisible()
+    for (const name of ['Supply', 'Send line · forecast', 'Case pack · u, cm, kg', 'Min – max', 'Ours', 'Amazon restock advice', 'Last night']) {
+      await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    }
     await expect(page.getByRole('columnheader', { name: 'Flag', exact: true })).toHaveCount(0)
+    await expect(page.getByText(/ SKUs? in a rule$/).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Views: / })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Columns', exact: true })).toBeVisible()
     // The cell's pipeline dots are an image with words; a judged SKU has them once its status is read.
     await expect(page.locator('.nds-supply-s').first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('FW-25 (F40): the SKU window v3 — five tabs, the forecast send line, the case pack, its tab in the address; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(`${HOME}?view=skus&sku=AIREON-VEST-YEL-L`)
+    const window = page.getByRole('dialog').first()
+    for (const name of ['Overview', 'Forecast', 'Case pack', 'Supply story', /^Runs/]) await expect(window.getByRole('tab', { name })).toBeVisible()
+    await expect(window.getByText(/ · forecast send line$/)).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Case pack' })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Edit on the product' })).toBeVisible()
+    await window.getByRole('tab', { name: 'Runs' }).click()
+    await expect.poll(() => param(page, 'tab')).toBe('runs')
+    await expect(window.getByText('Last runs (stored numbers)')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => param(page, 'sku')).toBeNull()
     expect(seen).toEqual([])
   })
 

@@ -43,14 +43,28 @@ export interface NeedWaterfallInput {
    * free"): the waterfall then goes on past Need to "= Ours" 0 instead of ending at Need.
    */
   capLabel?: string | null
+  /**
+   * FW-25 (F40, the SKU window): the forecast head — Amazon demand a day and the FBA share. The waterfall then starts
+   * "Forecast X a day × T d", takes "− FBM share N %" and totals "= FBA demand" before the stock steps.
+   */
+  forecast?: { daily: number; fbaShare: number } | null
 }
 
 /** The steps; null when there is no speed (no Amazon sales: no cover, no need). */
 export function needWaterfall(i: NeedWaterfallInput): NeedWaterfallStep[] | null {
   if (!(i.speed > 0)) return null
   const gross = Math.ceil(Math.round(i.speed * i.targetDays * 1e6) / 1e6)
+  const f = i.forecast && i.forecast.fbaShare < 1 && i.forecast.daily > 0 ? i.forecast : null
+  const demand = f ? Math.max(gross, Math.ceil(Math.round(f.daily * i.targetDays * 1e6) / 1e6)) : gross
+  const head: NeedWaterfallStep[] = f
+    ? [
+        { id: 'forecast', kind: 'start', label: `Forecast ${n1(f.daily)} a day × ${n0(i.targetDays)} d`, amount: demand, tone: 'info' },
+        { id: 'fbm', kind: 'step', label: `− FBM share ${Math.round((1 - f.fbaShare) * 100)} %`, amount: minus(demand - gross) },
+        { id: 'speed', kind: 'total', label: '= FBA demand', amount: gross, tone: 'info' },
+      ]
+    : [{ id: 'speed', kind: 'start', label: `Speed ${n1(i.speed)} a day × ${n0(i.targetDays)} d`, amount: gross, tone: 'info' }]
   const steps: NeedWaterfallStep[] = [
-    { id: 'speed', kind: 'start', label: `Speed ${n1(i.speed)} a day × ${n0(i.targetDays)} d`, amount: gross, tone: 'info' },
+    ...head,
     { id: 'fba', kind: 'step', label: '− At Amazon now', amount: minus(i.available) },
     { id: 'transit', kind: 'step', label: '− On the way to Amazon', amount: minus(i.inTransit) },
     { id: 'plans', kind: 'step', label: '− In open plans and drafts', amount: minus(i.plans) },
