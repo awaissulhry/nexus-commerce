@@ -10,7 +10,9 @@
  *   /fba/automation/runs                        → /fba?view=runs
  *   /fba/automation/settings                    → /fba?view=rules&rule=settings
  *   /fba/automation/rules/new                   → /fba?view=rules&rule=new
- *   /fba/automation/drafts/<planId>             → /fba?plan=<planId>
+ *   /fba/automation/drafts/<planId>             → /fba?view=shipments&plan=<planId>
+ *
+ * The home's own landing view is Today (FBA v3 FW-20, Owner pick FA 1): it is the one view the address leaves out.
  *
  * A view moves only once it is built in the home (`FBA_HOME_LIVE_VIEWS`): until then its old page stays (honest UI: no
  * address leads to an empty view).
@@ -20,7 +22,7 @@ import { OUTBOUND_ROOT } from './outboundRoot'
 export const FBA_HOME = `${OUTBOUND_ROOT}/fba`
 const AUTOMATION = `${FBA_HOME}/automation`
 
-export const FBA_HOME_VIEWS = ['shipments', 'proposals', 'skus', 'rules', 'runs'] as const
+export const FBA_HOME_VIEWS = ['today', 'shipments', 'proposals', 'skus', 'rules', 'runs'] as const
 export type FbaHomeView = (typeof FBA_HOME_VIEWS)[number]
 /** The views the home draws today. The unit that builds a view adds it here, in its last commit. */
 export const FBA_HOME_LIVE_VIEWS: readonly FbaHomeView[] = FBA_HOME_VIEWS
@@ -33,7 +35,7 @@ export function fbaLegacyRedirect(path: string, query: URLSearchParams, live: re
   const to = (view: FbaHomeView | null, extra: Record<string, string | null> = {}) => {
     if (view && !live.includes(view)) return null
     const q = new URLSearchParams()
-    if (view && view !== 'shipments') q.set('view', view)
+    if (view && view !== 'today') q.set('view', view)
     for (const [k, v] of Object.entries(extra)) if (v) q.set(k, v)
     const s = q.toString()
     return s ? `${FBA_HOME}?${s}` : FBA_HOME

@@ -117,11 +117,11 @@ describe('the rule of a SKU', () => {
     expect(ruleOf('p-X', 'FR', [business, brand], [])).toBeNull()
   })
 
-  it('words: the rule’s own name (as Rules and Proposals say it); the line merges the rule over the settings, level Off / Observe / Propose', () => {
+  it('words: the rule’s own name (as Rules and Proposals say it); the line merges the rule over the settings, level Off / Watch / Propose', () => {
     expect(ruleWords({ ...sku, name: 'AIREON vest L → Amazon IT' })).toBe('AIREON vest L → Amazon IT')
     expect(ruleLine({ ...business, maxUnitsPerSku: 240 }, settings)).toBe('Case only, round up · target 51 d (default) · max 240 a SKU · level Propose')
     expect(ruleLine({ ...sku, level: 'OBSERVE', overrides: { targetCoverDays: 60, packMode: 'CASE_AND_LOOSE', rounding: 'NEAREST' } }, settings))
-      .toBe('Case + loose, round to nearest · target 76 d (this rule) · no max a SKU · level Observe')
+      .toBe('Case + loose, round to nearest · target 76 d (this rule) · no max a SKU · level Watch')
   })
 })
 
@@ -281,7 +281,7 @@ describe('the SKU window works with the numbers of the rule it names (one source
   it('the waterfall, the runway target and the rule line all say the rule’s target days', () => {
     expect(fbaTargetDays(ruled)).toBe(86)
     expect(v.rule?.line).toContain('target 86 d (this rule)')
-    expect(v.rule?.line).toContain('level Observe')
+    expect(v.rule?.line).toContain('level Watch')
     expect(v.waterfall?.[0].label).toBe('Speed 3.9 a day × 86 d')
     expect(v.runway?.targetDays).toBe(86)
   })

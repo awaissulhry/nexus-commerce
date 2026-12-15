@@ -5,7 +5,7 @@
  * opens (`?rule=new|settings|<id>`), and the Safety card's words from the settings. Framework-free (Node tests).
  */
 import { readRules, type Rule } from './ruleEditorModel'
-import { serverSwitchWords } from '../fbaLevel'
+import { FBA_RUN_AT_DEFAULT, serverSwitchWords } from '../fbaLevel'
 import { LEVEL_WORDS, asLevel, type FbaSettings, type Level } from './settingsModel'
 
 export const AUTOMATION_ROUTE = '/api/fba/inbound/automation'
@@ -42,7 +42,7 @@ export function readAutomation(status: number, body: unknown): AutomationRead {
     ceiling: str(env.ceiling),
     ceilingReason: str(env.reason),
     kill: body.kill === true,
-    runAt: str(body.runAt) ?? '06:30',
+    runAt: str(body.runAt) ?? FBA_RUN_AT_DEFAULT,
     nextRunAt: str(body.nextRunAt),
     rules: readRules(body.rules),
   }
@@ -80,7 +80,7 @@ export function lastRunOf(rules: readonly Rule[]): Rule['lastRun'] {
 }
 
 /**
- * "Runs daily 06:30 Rome · last 14 Dec 06:30 done · next 15 Dec 06:30" — and what is true instead when it does not run:
+ * "Runs daily 02:00 Rome · last 14 Dec 02:00 done · next 15 Dec 02:00" — and what is true instead when it does not run:
  * stopped by the kill switch, the level Off, or the server switch Off.
  */
 export function runLine(a: AutomationRead, timeZone: string): { text: string; last: { at: string; status: string } | null; next: string | null } {

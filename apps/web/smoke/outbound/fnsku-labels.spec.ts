@@ -22,7 +22,8 @@ const GALE = 'GALE-JKT-BLK-L'
 
 /** The seeded plan's id, read off its card's name button on the FBA shipments lane board (desktop and phone). */
 async function planId(page: Page): Promise<string> {
-  await page.goto(outbound('/fba'))
+  // Today is the FBA home's landing view (FW-20): the lane board is Shipments.
+  await page.goto(outbound('/fba?view=shipments'))
   const openButton = page.locator('[data-fba-card]').filter({ hasText: READY }).locator('[data-fba-open]').first()
   await expect(openButton).toBeVisible()
   return (await openButton.getAttribute('data-fba-open'))!

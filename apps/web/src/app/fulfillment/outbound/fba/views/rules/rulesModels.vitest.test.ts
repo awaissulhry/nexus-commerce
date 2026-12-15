@@ -143,7 +143,7 @@ describe('FBA settings', () => {
     expect(needsConfirm('OFF', 'PROPOSE')).toBe(true)
     expect(needsConfirm('PROPOSE', 'OBSERVE')).toBe(false)
     expect(aboveCeiling('PROPOSE', 'OFF', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON is not 1')).toBe("Automatic runs are off on this server. It is the Owner's server setting and is not changed here.")
-    expect(aboveCeiling('PROPOSE', 'OBSERVE', 'x')).toMatch(/^This server lets it go no higher than Observe\./)
+    expect(aboveCeiling('PROPOSE', 'OBSERVE', 'x')).toMatch(/^This server lets it go no higher than Watch\./)
     expect(aboveCeiling('OBSERVE', 'PROPOSE', null)).toBeNull()
   })
 })

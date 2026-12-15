@@ -29,6 +29,7 @@ import { commandKeyFor, sendCommand } from '@/lib/command-key'
 
 import { statusTone } from '../../../_ui/statusTone'
 import { useGet } from './useGet'
+import { FBA_RUN_AT_DEFAULT } from './fbaLevel'
 import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { writeOutcome } from '../fbaShipments'
 import { withViewParams, type FbaViewContext } from './viewContext'
@@ -327,7 +328,7 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
           rule={win.kind === 'rule' ? rules.find((r) => r.id === win.id) ?? null : null}
           rulesRead={!!a}
           settings={set ?? null}
-          runAt={set?.fbaAutoRunAt ?? a?.runAt ?? '06:30'}
+          runAt={set?.fbaAutoRunAt ?? a?.runAt ?? FBA_RUN_AT_DEFAULT}
           heldReason={heldReason}
           phone={ctx.phone}
           onClose={close}

@@ -1,6 +1,8 @@
 /**
  * Outbound v2 — the FBA home, Shipments view (visual pass ov2v/w3-fba-home; boards O25FbaShipments, O25FbaShipmentsPhone):
- * the five-lane board, the cards' one action, the plan window. Real clicks on the local stack. The seed has three
+ * the five-lane board, the cards' one action, the plan window. FBA v3 FW-20: Today is the landing view (F30, F31, F42;
+ * seed scripts/isr2/seed-fba.mts: one PENDING exception card per kind, 30 nights) — its own describe at the end.
+ * Shipments is opened by its address (`?view=shipments`) since Today lands first. Real clicks on the local stack. The seed has three
  * Send-to-FBA plans (FIXTURES.json fbaShipments): one Ready to ship (Needs you, "Pack & mark shipped"), two Shipped (On the way).
  *
  * Nothing here sends to Amazon: "Send to Amazon" and "Cancel plan" are only opened and kept ("Keep the plan", "Cancel");
@@ -17,7 +19,9 @@ const PAGE = outbound('/fba')
 const READY = 'DE restock GALE 12-09'
 
 async function open(page: Page, query = '') {
-  const response = await page.goto(`${PAGE}${query}`)
+  // Today is the landing view (FW-20): the board is Shipments, by its address (an old ?view=drafts|active|done still works).
+  const q = /[?&]view=/.test(query) ? query : `?view=shipments${query ? `&${query.replace(/^\?/, '')}` : ''}`
+  const response = await page.goto(`${PAGE}${q}`)
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'FBA', exact: true }).first()).toBeVisible()
   // The plans have answered: the board has its cards.
@@ -50,7 +54,7 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Print labels' })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/labels$/)
     const views = page.getByRole('navigation', { name: 'FBA views' })
-    await expect(views.getByRole('link')).toHaveText([/^Shipments/, /^Proposals/, /^SKUs/, /^Rules/, /^Run log/])
+    await expect(views.getByRole('link')).toHaveText([/^Today/, /^Shipments/, /^Proposals/, /^SKUs/, /^Rules/, /^Run log/])
     await expect(views.getByRole('link', { name: /^Shipments/ })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByText('Where they are')).toBeVisible()
     for (const id of ['needs', 'working', 'way', 'receiving', 'done']) await expect(lane(page, id)).toBeVisible()
@@ -363,4 +367,109 @@ test.describe('FBA home in dark @outbound', () => {
     await confirm.getByRole('button', { name: 'Keep the plan' }).click()
     await expect(confirm).toBeHidden()
   })
+})
+
+/* ── FBA v3 FW-20: Today (boards F30, F31, F42) ──────────────────────────────────────────────────────────────── */
+
+const views = (page: Page) => page.getByRole('navigation', { name: 'FBA views' })
+const exceptionCards = (page: Page) => page.locator('[data-fba-exception]')
+
+async function openToday(page: Page) {
+  const response = await page.goto(PAGE)
+  expect(response?.status()).toBe(200)
+  await expect(page.getByRole('heading', { name: 'FBA', exact: true }).first()).toBeVisible()
+  await expect(page.locator('[data-fba-today]')).toBeVisible()
+}
+
+test.describe('FBA home, Today @outbound', () => {
+  test('lands on Today: six tabs, the v3 header (live note, level, emergency stop held until FB-17), sections in board order', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    await expect(views(page).getByRole('link')).toHaveText([/^Today/, /^Shipments/, /^Proposals/, /^SKUs/, /^Rules/, /^Run log/])
+    await expect(views(page).getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByText(/^Updated \d{2}:\d{2}/).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Automation: / })).toBeVisible()
+    const stop = page.getByRole('button', { name: 'Emergency stop' })
+    await expect(stop).toHaveAttribute('aria-disabled', 'true')
+    await expect(stop).toHaveAttribute('aria-description', /FB-17/)
+    await expect(page.getByRole('link', { name: 'Print labels' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
+    const headings = page.locator('[data-fba-today] h2')
+    await expect(headings).toHaveText(['Needs you', 'Ran by itself last night', 'FBA cover per market', /^Capacity used/, 'Next run'])
+    // The tab's count is the cards drawn (seed: one PENDING card per exception kind).
+    const count = Number((await views(page).getByRole('link', { name: /^Today/ }).innerText()).replace(/\D+/g, ''))
+    await expect(exceptionCards(page)).toHaveCount(count)
+    await expect(page.getByText(/Tonight 02:00 · nightly|No run: /)).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('a card: its name opens its exception address; a fix that books is held (Coming later, FB-17) and sends nothing', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    const first = exceptionCards(page).first()
+    const id = await first.getAttribute('data-fba-exception')
+    await expect(first.getByRole('link').first()).toHaveAttribute('href', new RegExp(`exception=${id}$`))
+    const later = first.getByRole('button', { name: /book €/ })
+    if (await later.count()) {
+      await expect(later.first()).toHaveAttribute('aria-description', /Coming later \(FB-17\)/)
+      await later.first().click()
+    }
+    expect(seen).toEqual([])
+  })
+
+  test('last night: booked, € since the run and void windows wait for FB-17; the night opens in the run log', async ({ page }) => {
+    await openToday(page)
+    const night = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Ran by itself last night' }) })
+    await expect(night.getByText('Sends booked')).toBeVisible()
+    await expect(night.getByText(/^Coming later/).first()).toBeVisible()
+    await expect(night.getByRole('button', { name: /Void now/ })).toHaveAttribute('aria-disabled', 'true')
+    await expect(night.getByRole('link', { name: /^Night of .* in the run log$/ })).toHaveAttribute('href', /view=runs&day=\d{4}-\d{2}-\d{2}/)
+  })
+
+  test('keys: 2 opens Shipments, 1 comes back to Today (the address leaves Today out)', async ({ page }) => {
+    await openToday(page)
+    await page.keyboard.press('2')
+    await expect.poll(() => param(page, 'view')).toBe('shipments')
+    await page.keyboard.press('1')
+    await expect.poll(() => param(page, 'view')).toBeNull()
+    await expect(page.locator('[data-fba-today]')).toBeVisible()
+  })
+
+  test('the level menu: Off · Watch · Propose · Auto within limits, each held with why where it may not be picked', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    await page.getByRole('button', { name: /^Automation: / }).click()
+    for (const name of [/Off/, /Watch/, /Propose/, /Auto within limits/]) await expect(page.getByRole('menuitem', { name }).first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    expect(seen).toEqual([])
+  })
+
+  for (const mode of ['light', 'dark'] as const) {
+    test(`1440 ${mode}: follows the theme, nothing scrolls sideways`, async ({ page }) => {
+      await theme(page, mode)
+      await openToday(page)
+      await expectTheme(page, mode)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    })
+  }
+})
+
+test.describe('FBA home, Today on a phone @outbound', () => {
+  test.use({ viewport: PHONE })
+
+  for (const mode of ['light', 'dark'] as const) {
+    test(`390 ${mode}: the phone line, one column, 44 px fixes, stop + and ⋯ in the header, nothing scrolls sideways`, async ({ page }) => {
+      await theme(page, mode)
+      await openToday(page)
+      await expectTheme(page, mode)
+      await expect(page.getByText(/^\d+ needs? you/)).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      for (const name of ['Emergency stop', 'New draft', 'More']) {
+        const b = await page.getByRole('button', { name, exact: true }).boundingBox()
+        expect(Math.min(b?.width ?? 0, b?.height ?? 0)).toBeGreaterThanOrEqual(44)
+      }
+      const fix = exceptionCards(page).first().getByRole('button').first()
+      if (await fix.count()) expect((await fix.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    })
+  }
 })
