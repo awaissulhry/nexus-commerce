@@ -103,6 +103,10 @@ test.describe('FBA home, Shipments @outbound', () => {
     expect(param(page, 'plan')).toBe(id)
     // One scroll (R-V9) with the F58 tab row: Now first, then SKUs, Boxes, Costs, Activity.
     await expect(dialog.getByRole('tablist', { name: 'Parts of this send' }).getByRole('tab')).toHaveText([/^Now/, /^SKUs\s*\d+/, /^Boxes\s*\d+/, /^Costs/, /^Activity/])
+    // FW-33 (F55): ready to ship is Labels until the run is printed, then Ship & track; the step can be passed.
+    await expect(dialog.getByText(/^Now · print everything once/)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /^Print all/ })).toBeVisible()
+    await dialog.getByRole('button', { name: 'Next: ship & track' }).click()
     await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
     await expect(dialog.getByRole('button', { name: /Print box labels|Mark shipped|Confirm shipped/ }).first()).toBeVisible()
 
@@ -124,6 +128,7 @@ test.describe('FBA home, Shipments @outbound', () => {
     await card(page, READY).getByRole('button', { name: /Pack & mark shipped/ }).click()
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Next: ship & track' }).click()
     await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
     expect(seen).toEqual([])
   })
