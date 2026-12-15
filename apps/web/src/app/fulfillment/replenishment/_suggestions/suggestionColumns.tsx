@@ -89,16 +89,18 @@ function ProductCell({ data, verbs }: Cell) {
   }
   const r = data.row
   const method = r.fulfillmentMethod === 'FBA' ? 'FBA' : r.isManufactured ? 'Made in-house' : 'Own warehouse'
+  // The column holds the SKU and one short word; the whole line is in its title.
+  const short = r.fulfillmentMethod === 'FBA' ? 'FBA' : r.isManufactured ? 'Made' : 'Own'
   const title = r.parentId && r.parentName ? r.name.replace(r.parentName, '').replace(/^\s*[·\-–]\s*/, '') || r.name : r.name
   return (
     <IdentityCell
       image={r.thumbnailUrl ?? r.parentThumbnailUrl ?? null}
       title={<Link href={v.windowHref(r.sku)} scroll={false} className="nds-cell-title-link" title="Open the SKU window" onClick={own}>{title}</Link>}
       sub={(
-        <span className={s.productSub}>
+        <span className={s.productSub} title={[r.sku, method, channelsWords(r)].filter(Boolean).join(' · ')}>
           <span className={s.mono}>{r.sku}</span>
-          <Tag tone={r.fulfillmentMethod === 'FBA' ? 'info' : 'neutral'}>{method}</Tag>
-          <span>{channelsWords(r)}</span>
+          <Tag tone={r.fulfillmentMethod === 'FBA' ? 'info' : 'neutral'}>{short}</Tag>
+          <span className={s.productChannels}>{channelsWords(r)}</span>
         </span>
       )}
     />
