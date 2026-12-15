@@ -22,16 +22,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
 import type { FilterDimension } from '@/design-system/patterns'
 import { getBackendUrl } from '@/lib/backend-url'
-import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import {
-  SUPPLY_EVENT, deskCount, familiesUrl, familyIds, filterFromValues, filterValues, idChunks, matchNote, neededIds,
+  deskCount, familiesUrl, familyIds, filterFromValues, filterValues, idChunks, matchNote, neededIds,
   parseSupplyFilter, rowSupplyView, stockIdsParam, supplyCountsUrl, supplyDimensionOptions, supplyFiltersOn, supplyIdsUrl,
   supplyMatchUrl, toggleLevel, withSupplyFilter,
   type StockSupplyView, type SupplyFamily, type SupplyFilter, type SupplyIdsAnswer, type SupplyListAnswer, type SupplyReadState,
   type SupplyRow,
 } from './stockSupplyModel'
+import { useSupplyStatusChanged } from './useSupplyLive'
 
 /** The cells' store: they redraw on its version, never the grid. */
 export interface SupplyStore {
@@ -59,23 +59,6 @@ async function readJson<T>(path: string, signal?: AbortSignal): Promise<T | null
   } catch {
     return null
   }
-}
-
-/** Listens for `supply.status_changed` on the inbound event stream (only where the page's streams are on). Exported for the bell (FW-4). */
-export function useSupplyEvent(enabled: boolean, onEvent: () => void) {
-  const cb = useRef(onEvent)
-  cb.current = onEvent
-  useEffect(() => {
-    if (!enabled || typeof window === 'undefined' || typeof EventSource === 'undefined' || !streamsEnabled()) return
-    const source = new EventSource(`${getBackendUrl()}/api/fulfillment/inbound/events`)
-    const named = () => cb.current()
-    const message = (e: MessageEvent) => {
-      try { if ((JSON.parse(String(e.data)) as { type?: string }).type === SUPPLY_EVENT) cb.current() } catch { /* a ping or a heartbeat */ }
-    }
-    source.addEventListener(SUPPLY_EVENT, named)
-    source.addEventListener('message', message)
-    return () => source.close()
-  }, [enabled])
 }
 
 export interface StockSupplyOptions<R extends SupplyRow> {
@@ -215,7 +198,7 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
     return () => ac.abort()
   }, [enabled, idsKey, stamp, tick])
 
-  useSupplyEvent(enabled, refresh)
+  useSupplyStatusChanged({ enabled, onEvent: refresh })
 
   // ── The cells' store ──
   const [store] = useState(createStore)

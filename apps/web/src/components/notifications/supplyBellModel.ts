@@ -23,8 +23,6 @@ export const SUPPLY_WEBHOOK_FAILED_TYPE = 'supply-alert-webhook-failed'
 /** How many notices one read asks for (the API caps at 200; unread come first). */
 export const BELL_READ_LIMIT = 100
 export const BELL_READ_PATH = `/api/notifications?limit=${BELL_READ_LIMIT}`
-export const SNOOZES_PATH = '/api/notifications/supply/snoozes'
-export const ALERT_SETTINGS_READ_PATH = '/api/settings/notifications/supply-alerts'
 /** Where the gear goes (X14 / X18 header). */
 export const ALERT_SETTINGS_HREF = '/settings/notifications'
 
@@ -301,4 +299,3 @@ export function snoozedToastWords(choice: SnoozeChoice, sku: string, until: stri
 
 /** The PUT body of a snooze (FB-6 snoozeFor). */
 export const snoozeBody = (choice: SnoozeChoice): string => JSON.stringify({ for: choice })
-export const snoozePath = (productId: string): string => `${SNOOZES_PATH}/${encodeURIComponent(productId)}`

@@ -49,20 +49,25 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { useSupplyEvent } from '@/app/fulfillment/_area/supply/useStockSupply'
+import { useSupplyStatusChanged } from '@/app/fulfillment/_area/supply/useSupplyLive'
 import { comingLater } from '@/app/fulfillment/_lib/heldWords'
 import { orderNotifications } from './notifications-order'
 import { SupplyBellEntry } from './notifications/SupplyBellEntry'
 import {
-  ALERT_SETTINGS_HREF, ALERT_SETTINGS_READ_PATH, BELL_CHIPS, BELL_CHIP_WORDS, BELL_READ_PATH, SNOOZES_PATH,
+  ALERT_SETTINGS_HREF, BELL_CHIPS, BELL_CHIP_WORDS, BELL_READ_PATH,
   bellSettingsOf, chipCounts, dayGroups, nothingNewWords, quietHoursUntil, readFailedWords, rowsForChip,
-  snoozeBody, snoozePath, snoozedToastWords, snoozesByProduct, supplyEntries, supplyEntryOf, supplyUnreadCount,
+  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntries, supplyEntryOf, supplyUnreadCount,
   type BellAlertSettings, type BellChip, type BellReadFailure, type NotificationRow, type SnoozeChoice, type SnoozeView,
   type SupplyEntry,
 } from './notifications/supplyBellModel'
 import { refreshSupplyBadges, useSupplyBadges } from './notifications/useSupplyBadges'
 import styles from './NotificationsBell.module.css'
 import entryStyles from './notifications/SupplyBell.module.css'
+
+/** The keyed snooze routes (and the alert settings read) are named only here, next to their sendCommand calls (command-key.vitest). */
+const SNOOZES_PATH = '/api/notifications/supply/snoozes'
+const ALERT_SETTINGS_READ_PATH = '/api/settings/notifications/supply-alerts'
+export const snoozePath = (productId: string): string => `${SNOOZES_PATH}/${encodeURIComponent(productId)}`
 
 const POLL_MS = 30_000
 /** Shorter than POLL_MS, so a timed-out poll can never shadow the next tick. */
@@ -153,10 +158,10 @@ function BellPanel() {
   }, [refresh])
 
   // Live (FB-5): a level change reads the bell and the page badges again at once.
-  useSupplyEvent(true, () => {
+  useSupplyStatusChanged({ enabled: true, onEvent: () => {
     void refresh()
     void refreshSupplyBadges()
-  })
+  } })
 
   // On open: the person's snoozes and the business's quiet hours / digest time (a 403 for a Buyer = no banner).
   const readSide = useCallback(async () => {

@@ -3,7 +3,9 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { SupplyLevel } from '@nexus/shared/supply-status'
 
-import { SupplyCard, SupplyCell, SupplyLadderBar, SupplyLevelPill, SUPPLY_STAGES } from '@/design-system/viz/supply'
+import {
+  SupplyCard, SupplyCell, SupplyLadderBar, SupplyLevelPill, SupplyStoryTimeline, SUPPLY_STAGES, type SupplyStoryGroup,
+} from '@/design-system/viz/supply'
 import { SUPPLY_SAMPLES as S } from '@/design-system/viz/supply/supplySamples'
 
 /*
@@ -23,6 +25,24 @@ const panel: CSSProperties = {
 }
 const cap: CSSProperties = { margin: 0, fontSize: 'var(--nds-font-size-xs-plus)', fontWeight: 700, color: 'var(--nds-text-2)' }
 const col: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 'var(--nds-space-12)' }
+
+/** FW-2: the Supply story timeline (board X02) — ahead hollow on a dashed line, today on its tint, page tags, New. */
+const STORY: SupplyStoryGroup[] = [
+  { key: 'ahead', heading: 'Ahead · forecast and dates, not yet happened', steps: [
+    { key: 'a1', label: 'PO-2662 lands: 108 units (PO date)', tone: 'info', at: null, when: '18 Jan', page: 'Replenishment', detail: 'PO date (the supplier has not confirmed it)' },
+    { key: 'a2', label: 'Out of stock from about 18 Dec (forecast): 11 sellable now', tone: 'warning', at: null, when: '~18 Dec', page: 'Forecast' },
+    { key: 'a3', label: 'IB-2662-A lands: 60 units', tone: 'info', at: null, when: 'Fri 18 Dec', page: 'Inbound', detail: 'Supplier ETA (confirmed)' },
+  ] },
+  { key: 'today', heading: 'Today · Mon 14 Dec', today: true, steps: [
+    { key: 'e1', label: 'Alert sent: Out · Both', tone: 'neutral', at: '2026-12-14T16:05:00Z', when: '16:05', page: 'Alerts', detail: 'Nexus', isNew: true },
+    { key: 'e2', label: 'Draft PO-2662 made · 168 units', tone: 'info', at: '2026-12-14T10:44:00Z', when: '10:44', page: 'Replenishment', detail: 'Marta · €5,796' },
+    { key: 'e3', label: 'Out of stock at IT-MAIN', tone: 'danger', at: '2026-12-14T09:02:00Z', when: '09:02', page: 'Stock' },
+  ] },
+  { key: 'nov', heading: 'Sat 28 Nov · Fri 27 Nov', steps: [
+    { key: 'e4', label: 'FBA plan booked: 48 units', tone: 'success', at: '2026-11-28T15:30:00Z', when: '28 Nov 15:30', page: 'Outbound › FBA', detail: 'Luca' },
+    { key: 'e5', label: 'FBA plan made: 48 units', tone: 'info', at: '2026-11-27T11:05:00Z', when: '27 Nov 11:05', page: 'Outbound › FBA', detail: 'Rule' },
+  ] },
+]
 
 function Cell({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -108,6 +128,9 @@ export function SupplyPartsExample() {
         <SupplyCard status={S.outBoth} lanes={{ OWN: { name: 'Own · IT-MAIN' }, FBA: { name: 'Amazon · IT + DE' } }} />
       </div>
       <SupplyCard status={S.criticalOwn} loading />
+
+      <p style={cap}>Supply story timeline (FW-2, X02): ahead, then each day; the page tag after the time</p>
+      <div style={panel}><SupplyStoryTimeline label="Supply story GALE-JKT-BLK-M" groups={STORY} /></div>
     </div>
   )
 }

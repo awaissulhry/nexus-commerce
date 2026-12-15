@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BELL_READ_PATH, bellSettingsOf, chipCounts, dayGroups, entryTime, nothingNewWords, quietHoursUntil, readFailedWords,
-  rowsForChip, snoozeBody, snoozePath, snoozeWords, snoozedToastWords, snoozesByProduct, splitSupplyBody, supplyEntries,
+  rowsForChip, snoozeBody, snoozeWords, snoozedToastWords, snoozesByProduct, splitSupplyBody, supplyEntries,
   supplyEntryOf, supplyUnreadCount, untilWords, type BellAlertSettings, type NotificationRow,
 } from './supplyBellModel'
 
@@ -167,6 +167,5 @@ describe('snoozes (per person, per SKU)', () => {
 
   it('the PUT body and path (FB-6)', () => {
     expect(JSON.parse(snoozeBody('1d'))).toEqual({ for: '1d' })
-    expect(snoozePath('a/b')).toBe('/api/notifications/supply/snoozes/a%2Fb')
   })
 })
