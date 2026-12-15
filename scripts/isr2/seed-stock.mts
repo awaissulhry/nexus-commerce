@@ -366,15 +366,15 @@ ev(LOC.main, 'AIREON-HLM-WHT-58', { at: at(8, 16, 0), change: 1, reason: 'MANUAL
 // (INITIAL_LOAD = the opening rows below.) Board S04 rows:
 ev(LOC.main, 'GALE-JKT-BLK-L', { at: at(14, 10, 41), change: -1, reason: 'ORDER_PLACED', notes: 'Amazon IT 402-8812345-1102231 shipped', actor: 'system:order-sync', refType: 'Order', refId: '402-8812345-1102231' })
 ev(LOC.main, 'XAVIA-HLM-WHT-M', { at: at(14, 9, 58), change: 4, reason: 'INBOUND_RECEIVED', notes: 'PO-2026-117', actor: 'Luca', lotId: lotId.get('LOT-2411') })
-// Transfers: out at the source when shipped, in at the destination when received, lost booked at the destination (0 units).
+// Transfers: out at the source when shipped, in at the destination when received, lost booked at the destination (0 units). Their document is the transfer, as the API writes it.
 for (const t of TRANSFERS) {
   const num = `TR-${String(t.n).padStart(6, '0')}`
+  const ref = id.of('transfer', `TR-${String(t.n).padStart(6, '0')}`)
   for (const [sku, , shipped, received, lost] of t.lines) {
-    const ref = transferLineId.get(`${t.n}|${sku}`)!
-    if (shipped && t.shipped) ev(t.from, sku, { at: t.shipped, change: -shipped, reason: 'TRANSFER_OUT', notes: num, actor: t.by, refType: 'StockTransferLine', refId: ref })
+    if (shipped && t.shipped) ev(t.from, sku, { at: t.shipped, change: -shipped, reason: 'TRANSFER_OUT', notes: num, actor: t.by, refType: 'StockTransfer', refId: ref })
     const recvAt = t.received ?? (t.n === 128 ? at(14, 9, 12) : null)
-    if (received && recvAt) ev(t.to, sku, { at: recvAt, change: received, reason: 'TRANSFER_IN', notes: num, actor: t.n === 128 ? 'Marco' : t.by, refType: 'StockTransferLine', refId: ref })
-    if (lost && t.closed) ev(t.to, sku, { at: t.closed, change: 0, reason: 'TRANSIT_LOST', notes: `${num}: ${lost} lost in transit`, actor: t.by, refType: 'StockTransferLine', refId: ref })
+    if (received && recvAt) ev(t.to, sku, { at: recvAt, change: received, reason: 'TRANSFER_IN', notes: num, actor: t.n === 128 ? 'Marco' : t.by, refType: 'StockTransfer', refId: ref })
+    if (lost && t.closed) ev(t.to, sku, { at: t.closed, change: 0, reason: 'TRANSIT_LOST', notes: `${num}: ${lost} lost in transit`, actor: t.by, refType: 'StockTransfer', refId: ref })
   }
 }
 // TR-000130 holds: the RESERVATION_CREATED row the API links a transfer hold by (referenceType StockTransferLine).
