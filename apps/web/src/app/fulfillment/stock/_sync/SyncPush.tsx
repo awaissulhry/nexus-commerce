@@ -303,7 +303,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
           {c.marketplace && c.marketplace !== 'GLOBAL' && <span className={s.sub}>{c.marketplace}</span>}
           {!c.offerActive && <Pill tone="warning">suppressed</Pill>}
         </span>
-        {isFba && <span className={s.sub}><Lock size={11} aria-hidden /> Amazon-managed</span>}
+        {isFba && <span className={`${s.sub} ${s.lockLine}`}><Lock size={11} aria-hidden /> Amazon-managed</span>}
       </span>
     )
   }
@@ -349,7 +349,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
     ...channelCols.filter((c) => !hidden.includes(c)).map<Column<TowerItem>>((ch) => ({
       key: ch, label: channelWord(ch), prefsLabel: channelWord(ch), render: (i) => channelView(i, ch),
     })),
-    { key: 'actions', label: '', align: 'right', width: 56, stickyRight: true, render: rowMenu },
+    { key: 'actions', label: '', align: 'right', width: 76, stickyRight: true, render: rowMenu },
   ], [channelCols, hidden, tree.control, held, fba, rows, state.channels]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── States ──

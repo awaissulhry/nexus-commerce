@@ -161,7 +161,7 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
         <span className={s.twoLine}>
           <span><Pill tone={EVENT_TONE[e.status]} dot>{DRIFT_STATUS_WORDS[e.status]}</Pill></span>
           {!e.product && <span className={s.warnText}><AlertTriangle size={11} aria-hidden /> Unmapped SKU</span>}
-          {isOpenEvent(e) && refusalWords(e) && <span className={s.sub}>{refusalWords(e)}</span>}
+          {isOpenEvent(e) && refusalWords(e) && <span className={s.note}>{refusalWords(e)}</span>}
           {e.resolution && <span className={s.sub} title={e.resolution}>{e.resolution}</span>}
         </span>
       ) },

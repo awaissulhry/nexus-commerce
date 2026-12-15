@@ -167,7 +167,7 @@ export function productColumns(tree: ChildRowsControl<ProductRow>): Array<Column
     { key: 'drift', label: <Hdr k="drift" label="Drift" />, width: 90, prefsLabel: 'Drift', render: (r) => <DriftCell n={(r.v ?? r.m).rollup.driftCount} /> },
     { key: 'buffer', label: <Hdr k="buffer" label="Buffer" />, align: 'right', width: 80, prefsLabel: 'Buffer', render: (r) => <span className={s.num}>{(r.v ?? r.m).rollup.maxBuffer || dash}</span> },
     {
-      key: 'open', label: '', align: 'right', width: 56, stickyRight: true, prefsLabel: 'Open the sync page',
+      key: 'open', label: '', align: 'right', width: 76, stickyRight: true, prefsLabel: 'Open the sync page',
       render: (r) => !r.v && r.m.listingCount > 0 ? (
         <TipText help={CONTROL_HELP.openProductTab}>
           <Button asChild size="xs" variant="ghost">

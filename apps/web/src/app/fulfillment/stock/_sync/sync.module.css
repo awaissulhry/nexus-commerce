@@ -160,6 +160,7 @@
 .alerts { display: flex; flex-direction: column; gap: var(--nds-space-6); }
 .pushCells { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; white-space: normal; }
 .pushCell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lockLine { display: inline-flex; align-items: center; gap: 4px; }
 .pushCellHead { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .pushBelow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-12); align-items: start; }
 .problemRows { display: grid; gap: var(--nds-space-6); }
