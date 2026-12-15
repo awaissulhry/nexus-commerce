@@ -20,8 +20,9 @@ describe('Replenishment route table', () => {
     for (const route of REPL_ROUTES) expect([route.id, pageOnDisk(route.path)]).toEqual([route.id, route.live])
   })
 
-  it('keeps the R00 menu: 6 rows in order, in 3 groups', () => {
-    expect(REPL_ROUTES.map(r => r.label)).toEqual(['Suggestions', 'By supplier', 'Plan', 'Rules', 'Health', 'Insights'])
+  it('keeps the R00 menu (+ X19 Supply desk under Suggestions): 7 rows in order, in 3 groups', () => {
+    expect(REPL_ROUTES.map(r => r.label)).toEqual(['Suggestions', 'Supply desk', 'By supplier', 'Plan', 'Rules', 'Health', 'Insights'])
+    expect(REPL_ROUTES.find(r => r.id === 'supplyDesk')).toMatchObject({ path: `${R}/supply-desk`, group: 'work', frame: 'sheet' })
     expect(REPL_AREA.groups.map(g => [g.label, g.hideLabel])).toEqual([
       ['Replenishment', true], ['Plan and rules', false], ['How it runs', false],
     ])
@@ -29,9 +30,9 @@ describe('Replenishment route table', () => {
     for (const r of REPL_ROUTES) expect([r.id, r.path === R || r.path.startsWith(`${R}/`)]).toEqual([r.id, true])
   })
 
-  it('badges: Suggestions = To decide (red), By supplier (neutral), Health = late jobs (yellow)', () => {
+  it('badges: Suggestions = To decide (red), Supply desk = Out + Critical (red), By supplier (neutral), Health = late jobs (yellow)', () => {
     expect(REPL_ROUTES.filter(r => r.count).map(r => [r.id, r.count, r.countTone])).toEqual([
-      ['suggestions', 'toDecide', 'red'], ['bySupplier', 'suppliers', undefined], ['health', 'healthLate', 'yellow'],
+      ['suggestions', 'toDecide', 'red'], ['supplyDesk', 'supplyDesk', 'red'], ['bySupplier', 'suppliers', undefined], ['health', 'healthLate', 'yellow'],
     ])
   })
 
@@ -57,6 +58,7 @@ describe('Replenishment route table', () => {
     expect(home?.chord).toBe('g r r')
     expect(commands.map(c => c.href)).toEqual(expect.arrayContaining([`${R}?urgency=CRITICAL`, `${R}?filter=NEEDS_REORDER`]))
     expect(commands.some(c => c.href.includes('#'))).toBe(false)
+    expect(commands.map(c => c.href)).toContain(`${R}/supply-desk`)
     expect(new Set(commands.map(c => c.id)).size).toBe(commands.length)
   })
 

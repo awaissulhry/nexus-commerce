@@ -30,6 +30,7 @@ export const CROSS_LINKS = {
   stockProduct: { board: 'S03ProductDetail', words: 'On hand', to: (sku?: string) => `/fulfillment/stock?search=${enc(sku ?? '')}` },
   stockFba: { board: 'S09AmazonFba', words: 'FBA stock', to: () => '/fulfillment/stock/amazon-fba' },
   replenishFba: { board: 'R08FbaSend', words: 'FBA restock', to: () => '/fulfillment/replenishment' },
+  inbound: { board: 'I01Expected', words: 'Inbound', to: () => '/fulfillment/inbound' },
   product: { board: 'outside (R-9)', words: 'Opens Product in Nexus', to: (id?: string) => `/products/${enc(id ?? '')}` },
   order: { board: 'outside (R-9)', words: 'Opens Orders in Nexus', to: (id?: string) => `/orders/${enc(id ?? '')}` },
   // The Returns page opens no return from its address (it reads no `?id=`), so the link is the list, as board O99 draws it.

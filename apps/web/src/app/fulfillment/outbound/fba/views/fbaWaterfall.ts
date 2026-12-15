@@ -38,6 +38,11 @@ export interface NeedWaterfallInput {
   fromCode: string | null
   /** A person's edited quantity (Proposals' Edit quantities). */
   edited?: number | null
+  /**
+   * The cap row of a line that sends nothing because own stock holds it back (X12 / X13: "Capped by own stock · IT-MAIN 0
+   * free"): the waterfall then goes on past Need to "= Ours" 0 instead of ending at Need.
+   */
+  capLabel?: string | null
 }
 
 /** The steps; null when there is no speed (no Amazon sales: no cover, no need). */
@@ -65,6 +70,9 @@ export function needWaterfall(i: NeedWaterfallInput): NeedWaterfallStep[] | null
       })
     }
     steps.push({ id: 'ours', kind: 'total', label: i.pack ? `= Ours · ${i.pack}` : '= Ours', amount: ours, tone: 'good' })
+  } else if (i.capLabel && i.need > 0) {
+    steps.push({ id: 'pack', kind: 'step', label: i.capLabel, amount: -i.need })
+    steps.push({ id: 'ours', kind: 'total', label: '= Ours', amount: 0, tone: 'good' })
   }
   if (i.edited != null && i.edited !== ours) {
     steps.push({ id: 'you', kind: 'step', label: 'You · edited', amount: i.edited - ours })

@@ -8,6 +8,7 @@
 import { isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding } from '@nexus/shared/fba-send-qty'
 
 import type { StatusTone } from '../../../../_ui/statusTone'
+import { fbaBandWords } from '../fbaBand'
 import { fbaLevelTone } from '../fbaLevel'
 import { LEVEL_WORDS, PACK_WORDS, ROUNDING_WORDS, asLevel, targetDays, wholeOf, type Days, type Level } from './settingsModel'
 
@@ -135,7 +136,7 @@ export function packWords(r: Pick<Rule, 'overrides' | 'maxUnitsPerSku' | 'minLin
   return { pack: own ? words : `${words} (default)`, caps: caps || '—' }
 }
 
-/** The last run in words (a Run now or an Observe rule only logs: "would"): "4 SKUs · 14 u" · "would: 1 SKU · 22 u" · "skipped: …" · "No run yet". */
+/** The last run in words (a Run now or a Watch rule only logs: "would"): "4 SKUs · 14 u" · "would: 1 SKU · 22 u" · "skipped: …" · "No run yet". */
 export function lastRunWords(r: Pick<Rule, 'lastRun' | 'level'>): { text: string; units: number | null; tone: 'neutral' | 'warning' | 'danger' } {
   const run = r.lastRun
   if (!run) return { text: 'No run yet', units: null, tone: 'neutral' }
@@ -303,16 +304,14 @@ export function readTest(body: unknown): TestAnswer | null {
   }
 }
 
-const BAND_WORDS: Record<string, string> = { CRITICAL: 'Critical', HIGH: 'High', REORDER: 'Reorder', OK: 'OK' }
-
-/** The test in the board's words: { head: "2 SKUs · 72 units", text: "to Amazon DE: GALE-JKT-RED-M 48 (High, 8 d), …" }. */
+/** The test in the board's words: { head: "2 SKUs · 72 units", text: "to Amazon DE: GALE-JKT-RED-M 48 (Low, 8 d), …" }. */
 export function testWords(a: TestAnswer, market: string): { head: string | null; text: string } {
   if (a.status === 'SKIPPED') return { head: null, text: `The run would be skipped: ${a.skipReason ?? 'no reason given'}. Nothing would be proposed.` }
   if (a.status === 'FAILED') return { head: null, text: 'The test failed on the server. Nothing was saved.' }
   const proposed = a.skus.filter((s) => s.ours > 0 && (s.decision === 'PROPOSE' || s.decision === 'OBSERVE' || s.decision === 'CAPPED'))
   if (proposed.length === 0) return { head: null, text: `Would propose nothing: ${a.counts.looked} ${a.counts.looked === 1 ? 'SKU' : 'SKUs'} looked at, none due.` }
   const units = proposed.reduce((n, s) => n + s.ours, 0)
-  const lines = proposed.slice(0, 6).map((s) => `${s.sku} ${s.ours}${s.band ? ` (${BAND_WORDS[s.band] ?? s.band}${s.cover !== null ? `, ${s.cover} d` : ''})` : ''}`)
+  const lines = proposed.slice(0, 6).map((s) => `${s.sku} ${s.ours}${s.band ? ` (${fbaBandWords(s.band)}${s.cover !== null ? `, ${s.cover} d` : ''})` : ''}`)
   const more = proposed.length > 6 ? `, and ${proposed.length - 6} more` : ''
   const rest = a.counts.looked - proposed.length
   return {

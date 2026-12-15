@@ -17,6 +17,7 @@ import { areaStripEnd, isWhole as whole, splitAddress as split } from '../../_ar
 import { centsWords } from '../../_lib/money'
 import { DEFAULT_ARRIVALS_PARAMS, parseArrivalsParams, serializeArrivalsParams, type ArrivalsStage } from '../_lib/inboundParams'
 import { INBOUND_ROOT, inboundRoute, type InboundCounts } from '../_lib/inboundRoutes'
+import { lateSubWords } from '../_lib/urgentModel'
 
 /** The `strip` block of GET /fulfillment/inbound/kpis. */
 export interface InboundStripBody {
@@ -27,6 +28,11 @@ export interface InboundStripBody {
   done: { count: number; closedShort: number; days: number }
   late: { count: number; oldestDays: number | null }
   problems: { open: number; atStake: Array<{ currencyCode: string; cents: number }>; unpriced: number }
+  /**
+   * X07 — late shipments that carry an Out / Critical SKU (kpis `lateUrgent`, beside `strip`); null = the supply status is
+   * off or failed, or not sent: the Late tile then says nothing about it (never a made-up 0).
+   */
+  lateUrgent?: number | null
 }
 
 export type InboundNodeId = 'expected' | 'inTransit' | 'receiving' | 'qc' | 'done' | 'late' | 'problems'
@@ -43,7 +49,8 @@ export function inboundStripFrom(body: unknown): InboundStripBody | null {
   if (!(s.late.oldestDays === null || whole(s.late.oldestDays))) return null
   if (!ok(s.problems, ['open', 'unpriced']) || !Array.isArray(s.problems.atStake)) return null
   if (!s.problems.atStake.every(m => typeof m?.currencyCode === 'string' && whole(m.cents))) return null
-  return s
+  const lateUrgent = (body as { lateUrgent?: unknown }).lateUrgent
+  return { ...s, lateUrgent: whole(lateUrgent) ? lateUrgent : null }
 }
 
 /** The menu badges from the same reading: Arrivals = not received yet (Expected + In transit + Receiving). */
@@ -125,7 +132,8 @@ export function inboundStripSegments(s: InboundStripBody | null, current: Inboun
     {
       id: 'late', label: 'Late', value: s ? s.late.count : null, branch: true, href: again('late', arrivalsHref('all', true)),
       tone: s && s.late.count > 0 ? 'bad' : undefined,
-      sub: s && s.late.count && s.late.oldestDays !== null ? `oldest ${s.late.oldestDays} d` : undefined,
+      // X07: "oldest 5 d · 1 urgent" when late shipments carry an Out / Critical SKU.
+      sub: s ? lateSubWords(s.late, s.lateUrgent) : undefined,
     },
     {
       id: 'problems', label: 'Problems', value: s ? s.problems.open : null, branch: true,

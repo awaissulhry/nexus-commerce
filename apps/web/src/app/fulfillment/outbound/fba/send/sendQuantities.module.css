@@ -1,0 +1,105 @@
+/* Outbound › FBA send window — step 1 Quantities (FW-28, board F50). Layout only; every control is the DS's. */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+}
+
+.ages {
+  margin: 0;
+  align-self: flex-end;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.send {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nds-space-6);
+}
+
+.why {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: var(--nds-space-20);
+  padding: var(--nds-space-16);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken);
+}
+
+@media (max-width: 720px) {
+  .why {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+.h4 {
+  margin: 0;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-base);
+  font-weight: 600;
+}
+
+.caps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.cap {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+}
+
+.capIcon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--nds-success-text);
+}
+
+.capIconOn {
+  flex: none;
+  margin-top: 2px;
+  color: var(--nds-warning-text);
+}
+
+.capIconLater {
+  flex: none;
+  margin-top: 2px;
+  color: var(--nds-text-3);
+}
+
+.capTitle {
+  color: var(--nds-text);
+  font-weight: 600;
+}
+
+.note {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}

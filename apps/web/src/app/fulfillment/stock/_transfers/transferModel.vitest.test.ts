@@ -23,7 +23,7 @@ function line(id: string, sku: string, q: Partial<ApiTransferLine> = {}): ApiTra
 function transfer(t: Partial<ApiTransfer> = {}): ApiTransfer {
   const lines = t.lines ?? [line('l1', 'GALE-JKT-BLK-S')]
   return {
-    id: 't1', number: 'TR-000128', reference: 'Riccione top-up week 50', status: 'DRAFT', notes: null, createdBy: 'a.rossi@nexus.it',
+    id: 't1', number: 'TR-000128', reference: 'Riccione top-up week 50', status: 'DRAFT', notes: null, createdBy: 'a.rossi@example.com',
     version: 1, readyAt: null, shippedAt: null, receivedAt: null, closedAt: null, cancelledAt: null,
     createdAt: '2026-12-09T15:02:00Z', updatedAt: '2026-12-09T15:02:00Z', sourceLocationId: MAIN.id, destinationLocationId: RIC.id,
     sourceLocation: MAIN, destinationLocation: RIC, lines, inTransit: lines.reduce((s, l) => s + l.inTransit, 0), ...t,

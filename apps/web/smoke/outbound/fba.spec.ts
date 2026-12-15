@@ -1,6 +1,8 @@
 /**
  * Outbound v2 — the FBA home, Shipments view (visual pass ov2v/w3-fba-home; boards O25FbaShipments, O25FbaShipmentsPhone):
- * the five-lane board, the cards' one action, the plan window. Real clicks on the local stack. The seed has three
+ * the five-lane board, the cards' one action, the plan window. FBA v3 FW-20: Today is the landing view (F30, F31, F42;
+ * seed scripts/isr2/seed-fba.mts: one PENDING exception card per kind, 30 nights) — its own describe at the end.
+ * Shipments is opened by its address (`?view=shipments`) since Today lands first. Real clicks on the local stack. The seed has three
  * Send-to-FBA plans (FIXTURES.json fbaShipments): one Ready to ship (Needs you, "Pack & mark shipped"), two Shipped (On the way).
  *
  * Nothing here sends to Amazon: "Send to Amazon" and "Cancel plan" are only opened and kept ("Keep the plan", "Cancel");
@@ -17,7 +19,9 @@ const PAGE = outbound('/fba')
 const READY = 'DE restock GALE 12-09'
 
 async function open(page: Page, query = '') {
-  const response = await page.goto(`${PAGE}${query}`)
+  // Today is the landing view (FW-20): the board is Shipments, by its address (an old ?view=drafts|active|done still works).
+  const q = /[?&]view=/.test(query) ? query : `?view=shipments${query ? `&${query.replace(/^\?/, '')}` : ''}`
+  const response = await page.goto(`${PAGE}${q}`)
   expect(response?.status()).toBe(200)
   await expect(page.getByRole('heading', { name: 'FBA', exact: true }).first()).toBeVisible()
   // The plans have answered: the board has its cards.
@@ -28,8 +32,10 @@ const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(
 const planWindow = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 const card = (page: Page, name: string) => page.locator('[data-fba-card]').filter({ hasText: name })
 const lane = (page: Page, id: string) => page.locator(`[data-fba-lane="${id}"]`)
-/** The window's sections under Now (board F09, R-V9: one scroll, no tab row): "Lines · …", "Boxes · …", "Activity". */
-const section = (dialog: ReturnType<Page['getByRole']>, name: RegExp) => dialog.locator('details').filter({ has: dialog.page().locator('summary', { hasText: name }) })
+/** The send window's sections (FBA v3 F58, R-V9: one scroll, a tab row that jumps): Now · SKUs · Boxes · Costs · Activity. */
+const section = (dialog: ReturnType<Page['getByRole']>, name: string) => dialog.getByRole('region', { name, exact: true })
+const sendTab = (dialog: ReturnType<Page['getByRole']>, name: string) =>
+  dialog.getByRole('tablist', { name: 'Parts of this send' }).getByRole('tab', { name: new RegExp(`^${name}`) })
 /** The window's ⋯ menu: Print labels, Activity, Cancel plan. */
 async function menuItem(page: Page, dialog: ReturnType<Page['getByRole']>, name: string | RegExp) {
   await dialog.getByRole('button', { name: /^More for / }).click()
@@ -50,7 +56,7 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Print labels' })).toHaveAttribute('href', /\/fulfillment\/outbound\/fba\/labels$/)
     const views = page.getByRole('navigation', { name: 'FBA views' })
-    await expect(views.getByRole('link')).toHaveText([/^Shipments/, /^Proposals/, /^SKUs/, /^Rules/, /^Run log/])
+    await expect(views.getByRole('link')).toHaveText([/^Today/, /^Shipments/, /^Proposals/, /^SKUs/, /^Rules/, /^Run log/])
     await expect(views.getByRole('link', { name: /^Shipments/ })).toHaveAttribute('aria-current', 'page')
     await expect(page.getByText('Where they are')).toBeVisible()
     for (const id of ['needs', 'working', 'way', 'receiving', 'done']) await expect(lane(page, id)).toBeVisible()
@@ -95,16 +101,15 @@ test.describe('FBA home, Shipments @outbound', () => {
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
     expect(param(page, 'plan')).toBe(id)
-    // One scroll (R-V9): no tab row; Now first, then the disclosures.
-    await expect(dialog.getByRole('tab')).toHaveCount(0)
-    await expect(dialog.locator('summary')).toHaveText([/^Lines · \d+ SKUs?, \d+ units?$/, /^Boxes · /, /^Activity$/])
+    // One scroll (R-V9) with the F58 tab row: Now first, then SKUs, Boxes, Costs, Activity.
+    await expect(dialog.getByRole('tablist', { name: 'Parts of this send' }).getByRole('tab')).toHaveText([/^Now/, /^SKUs\s*\d+/, /^Boxes\s*\d+/, /^Costs/, /^Activity/])
     await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
     await expect(dialog.getByRole('button', { name: /Print box labels|Mark shipped|Confirm shipped/ }).first()).toBeVisible()
 
-    await dialog.locator('summary', { hasText: /^Lines/ }).click()
-    await expect(dialog.getByText('GALE-JKT-BLK-L').first()).toBeVisible()
+    await sendTab(dialog, 'SKUs').click()
+    await expect(section(dialog, 'SKUs').getByText('GALE-JKT-BLK-L').first()).toBeVisible()
     await menuItem(page, dialog, 'Activity')
-    await expect(section(dialog, /^Activity/)).toHaveAttribute('open', '')
+    await expect(sendTab(dialog, 'Activity')).toHaveAttribute('aria-selected', 'true')
     await expect(dialog.getByText('Options ready')).toBeVisible()
 
     await page.keyboard.press('Escape')
@@ -164,15 +169,14 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(planWindow(page, READY)).toBeVisible()
   })
 
-  test('Lines as the board: Product (title over SKU) · Amazon SKU · Cases · Prep by · Labels by · Units', async ({ page }) => {
+  test('SKUs as board F58: SKU · Units · Prep category · Who preps · Barcode · Dangerous goods · Cases', async ({ page }) => {
     await open(page)
     await card(page, READY).locator('[data-fba-open]').click()
     const dialog = planWindow(page, READY)
-    await dialog.locator('summary', { hasText: /^Lines/ }).click()
-    for (const header of ['Product', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units']) {
-      await expect(dialog.getByRole('columnheader', { name: header, exact: true })).toBeVisible()
+    await sendTab(dialog, 'SKUs').click()
+    for (const header of ['SKU', 'Units', 'Prep category', 'Who preps', 'Barcode', 'Dangerous goods', 'Cases']) {
+      await expect(section(dialog, 'SKUs').getByRole('columnheader', { name: header, exact: true })).toBeVisible()
     }
-    await expect(dialog.getByRole('columnheader', { name: 'SKU', exact: true })).toHaveCount(0)
   })
 
   test('Cancel plan asks once; "Keep the plan" sends nothing', async ({ page }) => {
@@ -241,8 +245,8 @@ test.describe('FBA home, Shipments @outbound', () => {
       await expect(page.getByText(/^Draft started with 1 SKU$/)).toBeVisible()
       const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Delete draft' }) })
       await expect(dialog).toBeVisible()
-      // A draft opens with its Lines open (the quantities are the work).
-      await expect(section(dialog, /^Lines/)).toHaveAttribute('open', '')
+      // A new draft opens on its SKUs (the quantities are the work).
+      await expect(sendTab(dialog, 'SKUs')).toHaveAttribute('aria-selected', 'true')
 
       // Send to Amazon: asked once, then kept — never sent from a test.
       const send = dialog.getByRole('button', { name: /^Send to Amazon/ })
@@ -273,15 +277,15 @@ test.describe('FBA home, Shipments @outbound', () => {
     }
   })
 
-  test('the old saved state: a plan opened by its address on a tab lands on that section, open', async ({ page }) => {
+  test('the old saved state: a plan opened by its address on a tab lands on that section', async ({ page }) => {
     await open(page)
     const id = await card(page, READY).locator('[data-fba-open]').getAttribute('data-fba-open')
     await open(page, `?view=active&plan=${id}&tab=shipments`)
     await expect.poll(() => param(page, 'lane')).toBe('working')
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
-    await expect(section(dialog, /^Boxes/)).toHaveAttribute('open', '')
-    await expect(section(dialog, /^Boxes/)).toBeInViewport()
+    await expect(sendTab(dialog, 'Boxes')).toHaveAttribute('aria-selected', 'true')
+    await expect(section(dialog, 'Boxes')).toBeInViewport()
   })
 
   // Audit V MUST: ?do=ship and ?do=delete crashed the page ("Maximum update depth exceeded"). The fixtures fail on any
@@ -363,4 +367,154 @@ test.describe('FBA home in dark @outbound', () => {
     await confirm.getByRole('button', { name: 'Keep the plan' }).click()
     await expect(confirm).toBeHidden()
   })
+})
+
+/* ── FBA v3 FW-20: Today (boards F30, F31, F42) ──────────────────────────────────────────────────────────────── */
+
+const views = (page: Page) => page.getByRole('navigation', { name: 'FBA views' })
+const exceptionCards = (page: Page) => page.locator('[data-fba-exception]')
+
+async function openToday(page: Page) {
+  const response = await page.goto(PAGE)
+  expect(response?.status()).toBe(200)
+  await expect(page.getByRole('heading', { name: 'FBA', exact: true }).first()).toBeVisible()
+  await expect(page.locator('[data-fba-today]')).toBeVisible()
+}
+
+test.describe('FBA home, Today @outbound', () => {
+  test('lands on Today: six tabs, the v3 header (live note, level, emergency stop), sections in board order', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    await expect(views(page).getByRole('link')).toHaveText([/^Today/, /^Shipments/, /^Proposals/, /^SKUs/, /^Rules/, /^Run log/])
+    await expect(views(page).getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByText(/^Updated \d{2}:\d{2}/).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Automation: / })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Emergency stop' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Print labels' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
+    const headings = page.locator('[data-fba-today] h2')
+    await expect(headings).toHaveText(['Needs you', 'Ran by itself last night', 'FBA cover per market', /^Capacity used/, 'Next run'])
+    // The tab's count is the cards drawn (seed: one PENDING card per exception kind).
+    const count = Number((await views(page).getByRole('link', { name: /^Today/ }).innerText()).replace(/\D+/g, ''))
+    await expect(exceptionCards(page)).toHaveCount(count)
+    // The day word follows the clock and the business run time (seed 02:00; the gate DB has 06:30): never a fixed time.
+    await expect(page.getByText(/^(Tonight|Today|Tomorrow|\d{1,2} \w{3}) \d{2}:\d{2} · nightly$|No run: /)).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('a card: its name opens its exception address; a fix that books asks once naming the € (or waits for the quote) and Cancel sends nothing', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    test.skip(await exceptionCards(page).count() === 0, 'no PENDING exception card in this database (seed-fba.mts seeds 14)')
+    const first = exceptionCards(page).first()
+    const id = await first.getAttribute('data-fba-exception')
+    await expect(first.getByRole('link').first()).toHaveAttribute('href', new RegExp(`exception=${id}$`))
+    const book = exceptionCards(page).getByRole('button', { name: /book €|^Book now|Approve once/ })
+    if (await book.count()) {
+      const b = book.first()
+      if ((await b.getAttribute('aria-disabled')) === 'true') {
+        // Amazon has not quoted the send yet: held with why, never a dialog.
+        await expect(b).toHaveAttribute('aria-description', /Get the carrier quote|Owner|Decided/)
+      } else {
+        await b.click()
+        const dialog = page.getByRole('dialog', { name: /^Book this send/ })
+        await expect(dialog).toBeVisible()
+        await expect(dialog.getByText(/Booking a partnered carrier spends money/)).toBeVisible()
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        await expect(dialog).toBeHidden()
+      }
+    }
+    expect(seen).toEqual([])
+  })
+
+  test('last night: the four tiles; a booked send shows its void deadline and Void now asks once naming the €; the night opens in the run log', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    const night = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Ran by itself last night' }) })
+    await expect(night.getByText('Sends booked')).toBeVisible()
+    await expect(night.getByText('Void windows open')).toBeVisible()
+    const rows = night.locator('[data-fba-void]')
+    if (await rows.count()) {
+      await expect(rows.first().getByText(/void free until|no void deadline/)).toBeVisible()
+      await rows.first().getByRole('button', { name: /Void now/ }).click()
+      const dialog = page.getByRole('dialog', { name: /^Void this / })
+      await expect(dialog).toBeVisible()
+      await expect(dialog.getByText(/Amazon refunds the/)).toBeVisible()
+      await dialog.getByRole('button', { name: 'Keep the booking' }).click()
+      await expect(dialog).toBeHidden()
+    }
+    await expect(night.getByRole('link', { name: /^Night of .* in the run log$/ })).toHaveAttribute('href', /view=runs&day=\d{4}-\d{2}-\d{2}/)
+    expect(seen).toEqual([])
+  })
+
+  test('emergency stop: the header button (or ".") asks once — what stops, what keeps going, who may start again; Cancel sends nothing', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    const stop = page.getByRole('button', { name: 'Emergency stop' })
+    if ((await stop.getAttribute('aria-disabled')) === 'true') {
+      // Already stopped: the Today banner says who pressed it; Start again is the Owner's.
+      await expect(page.getByText(/^Emergency stop is on/)).toBeVisible()
+      await expect(page.getByRole('button', { name: /Start again/ })).toBeVisible()
+    } else {
+      for (const open of [() => stop.click(), () => page.keyboard.press('.')]) {
+        await open()
+        const dialog = page.getByRole('dialog', { name: 'Emergency stop · every FBA automation' })
+        await expect(dialog).toBeVisible()
+        await expect(dialog.getByText('Stops at once')).toBeVisible()
+        await expect(dialog.getByText('Keeps going')).toBeVisible()
+        await expect(dialog.getByText('Anyone may stop. Only the Owner can start again.')).toBeVisible()
+        await expect(dialog.getByRole('button', { name: /Stop now/ })).toBeVisible()
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+        await expect(dialog).toBeHidden()
+      }
+    }
+    expect(seen).toEqual([])
+  })
+
+  test('keys: 2 opens Shipments, 1 comes back to Today (the address leaves Today out)', async ({ page }) => {
+    await openToday(page)
+    await page.keyboard.press('2')
+    await expect.poll(() => param(page, 'view')).toBe('shipments')
+    await page.keyboard.press('1')
+    await expect.poll(() => param(page, 'view')).toBeNull()
+    await expect(page.locator('[data-fba-today]')).toBeVisible()
+  })
+
+  test('the level menu: Off · Watch · Propose · Auto within limits, each held with why where it may not be picked', async ({ page }) => {
+    const seen = writes(page)
+    await openToday(page)
+    await page.getByRole('button', { name: /^Automation: / }).click()
+    for (const name of [/Off/, /Watch/, /Propose/, /Auto within limits/]) await expect(page.getByRole('menuitem', { name }).first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    expect(seen).toEqual([])
+  })
+
+  for (const mode of ['light', 'dark'] as const) {
+    test(`1440 ${mode}: follows the theme, nothing scrolls sideways`, async ({ page }) => {
+      await theme(page, mode)
+      await openToday(page)
+      await expectTheme(page, mode)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    })
+  }
+})
+
+test.describe('FBA home, Today on a phone @outbound', () => {
+  test.use({ viewport: PHONE })
+
+  for (const mode of ['light', 'dark'] as const) {
+    test(`390 ${mode}: the phone line, one column, 44 px fixes, stop + and ⋯ in the header, nothing scrolls sideways`, async ({ page }) => {
+      await theme(page, mode)
+      await openToday(page)
+      await expectTheme(page, mode)
+      await expect(page.getByText(/^\d+ needs? you/)).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      for (const name of ['Emergency stop', 'New draft', 'More']) {
+        const b = await page.getByRole('button', { name, exact: true }).boundingBox()
+        expect(Math.min(b?.width ?? 0, b?.height ?? 0)).toBeGreaterThanOrEqual(44)
+      }
+      const fix = exceptionCards(page).first().getByRole('button').first()
+      if (await fix.count()) expect((await fix.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    })
+  }
 })

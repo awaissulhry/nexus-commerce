@@ -71,6 +71,16 @@ describe('the Arrivals API query', () => {
     expect(q('stage=receiving&late=1')).toMatchObject({ status: 'DRAFT,SUBMITTED,IN_TRANSIT', eta: 'late' })
   })
 
+  it('X07: ?urgent=1 is the Urgent chip (urgent=1 to the API); sort=urgent asks the server\'s urgent order', () => {
+    const st = parseArrivalsParams('urgent=1&sort=urgent')
+    expect([st.urgent, st.sort]).toEqual([true, 'urgent'])
+    expect(serializeArrivalsParams(st)).toBe('sort=urgent&urgent=1')
+    expect(q('urgent=1&sort=urgent')).toMatchObject({ urgent: '1', sortBy: 'urgent' })
+    expect(q('').urgent).toBeUndefined()
+    expect(q('').sortBy).toBe('expectedAt')
+    expect(parseArrivalsParams('urgent=0').urgent).toBe(false)
+  })
+
   it('filters map to the API names (IB-3)', () => {
     expect(q('stage=all&trash=1&q=gale&warehouse=w1&supplier=own,s2&eta=week&type=FBA')).toMatchObject({
       deleted: 'true', search: 'gale', warehouseId: 'w1', supplierId: 'own,s2', eta: 'week', type: 'FBA',

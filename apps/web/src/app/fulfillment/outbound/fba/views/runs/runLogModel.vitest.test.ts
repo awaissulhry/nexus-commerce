@@ -57,7 +57,7 @@ describe('batches', () => {
     expect(batchOfDay(batches, '2026-12-12')?.id).toBe('d')
   })
   it('says the result in the board words', () => {
-    expect(resultWords(batches[0])).toBe('204 + 72 u · 2 cards + 1 observe')
+    expect(resultWords(batches[0])).toBe('204 + 72 u · 2 cards + 1 watch')
     expect(resultWords(batches[1])).toBe('FBA stock read 7 h old (limit 6 h)')
     expect(resultWords(batches[2])).toBe('Nothing to send')
   })
@@ -94,7 +94,7 @@ describe('day bars', () => {
     expect(days).toHaveLength(30)
     expect(days[0].id).toBe(addDay('2026-12-13', -29))
     expect(days[29]).toMatchObject({ id: '2026-12-13', value: 14, parts: { approved: 10, observed: 4, waiting: 0, skipped: 0, runSkipped: 0 } })
-    expect(days[29].label).toBe('13 Dec: 10 u approved, 4 u observed')
+    expect(days[29].label).toBe('13 Dec: 10 u approved, 4 u watched')
   })
   it('a skipped run shows a short red stub and says why', () => {
     expect(days[28].parts?.runSkipped).toBeGreaterThan(0)
@@ -102,7 +102,7 @@ describe('day bars', () => {
     expect(days[0].label).toMatch(/no run$/)
   })
   it('summary over the days shown', () => {
-    expect(daysSummary(list, '2026-11-14')).toBe('2 runs · 1 skipped · 10 u approved · 0 u skipped or expired · 4 u observed')
+    expect(daysSummary(list, '2026-11-14')).toBe('2 runs · 1 skipped · 10 u approved · 0 u skipped or expired · 4 u watched')
   })
   it('today in the zone', () => {
     expect(todayIn(TZ, Date.parse('2026-12-13T23:30:00Z'))).toBe('2026-12-14')
@@ -119,7 +119,7 @@ describe('SKU lines and Why', () => {
     result: { speed: 1.9, fbaAvailable: 14, fbaInTransit: 0, inOpenPlansOrDrafts: 36, need: 47, limitedBy: null, ours: { cases: [{ unitsPerCase: 24, cases: 2 }], looseUnits: 0, units: 48 } },
   }
   it('a line in words; "band X" is not a why, the last step is', () => {
-    expect(skuLineView(line)).toMatchObject({ band: 'High', bandTone: 'warning', cover: '7 d', ours: '48', decided: 'Proposed', why: 'Send qty = 48 (2 × 24)' })
+    expect(skuLineView(line)).toMatchObject({ band: 'Low', bandTone: 'warning', cover: '7 d', ours: '48', decided: 'Proposed', why: 'Send qty = 48 (2 × 24)' })
     expect(whyLine({ reason: 'Amazon inbound numbers older than 48 h', steps, decision: 'SKIP' })).toBe('Amazon inbound numbers older than 48 h')
   })
   it('Why: the stored numbers, as the board says them', () => {

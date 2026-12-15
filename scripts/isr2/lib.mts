@@ -128,7 +128,7 @@ export function encryptSecret(plaintext: string): string {
 }
 
 /** COMMIT, then write this seed's part of isr2-seed.json (mode 600). Specs and `prove` read the counts; never pin a number. */
-export async function finish(part: 'base' | 'inbound' | 'stock' | 'replenishment', counts: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+export async function finish(part: 'base' | 'inbound' | 'stock' | 'replenishment' | 'fba', counts: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   await q('COMMIT')
   await client.end()
   const all = existsSync(OUT) ? readJson<Record<string, unknown>>(OUT) : {}
