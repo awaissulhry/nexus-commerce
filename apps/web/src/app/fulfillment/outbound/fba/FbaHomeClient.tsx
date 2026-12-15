@@ -11,13 +11,16 @@
  *   views       Today · Shipments · Proposals · SKUs · Rules · Run log (link tabs, keys 1–6) · the read ages at the right
  *   Today       the landing view (`views/TodayView`, FW-20): only what needs a person, then what ran by itself
  *   Shipments   the 5-lane board (`FbaBoard`)
- *   windows     `?plan=<id>&tab=` the plan window (`FbaPlanModal`) on top of any view; `?do=` a card's action asks there
+ *   windows     `?plan=<id>&tab=` the plan window (`FbaPlanModal`) on top of any view; `?do=` a card's action asks there;
+ *               `?exception=<id>` the exception window (`ExceptionWindow`, FW-22, F36) on top of any view
+ *   All exceptions  `?exceptions=all[&code=]` on Today (FW-22, F35): every open exception card (`ExceptionsList`)
  *
  * The address is the state (`fbaHome.ts`). Reads: GET /api/fba/inbound/plans (drafts, active, done — 100 each, the board's
  * whole picture), GET /api/fba/inbound/automation (the pill and the tab counts), the Restock report's status (the read age),
  * GET /api/fba/inbound/automation/today (Today, its tab count, the live note and the read ages; `useAreaLive`).
  * Live: the server's plan event re-reads the board and the open plan (coalesced); while the job moves a plan, every 8 s.
- * Today re-reads on the FBA events (fba.automation_changed), supply.status_changed (outbound stream) and every 30 s.
+ * Today re-reads on the FBA events (fba.automation_changed), supply.status_changed (outbound stream) and every 30 s;
+ * All exceptions and the exception window re-read on fba.automation_changed (GET …/automation/exceptions[/:id]).
  * A person without "Manage FBA inbound" sees every card and held buttons that say why.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -61,6 +64,10 @@ import { TODAY_ROUTE, parseToday, readAgesWords } from './views/today/todayModel
 import { useStopAndVoid } from './views/today/StopVoidDialogs'
 import { useLevelControl } from './views/today/useLevelControl'
 import { withViewParams, type FbaViewContext } from './views/viewContext'
+import { ExceptionWindow } from './views/exceptions/ExceptionWindow'
+import { ExceptionsList } from './views/exceptions/ExceptionsList'
+import { codeFilter, exceptionsListRoute, listCards, readExceptionList } from './views/exceptions/exceptionsModel'
+import { useGet } from './views/useGet'
 import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
 import { ReadError } from '../../_ui/ReadError'
 import { readFailedTitle } from '../../_lib/readErrorWords'
@@ -186,6 +193,21 @@ export default function FbaHomeClient() {
     refresh: refreshToday,
   }
 
+  // ── All exceptions (FW-22, F35): read while shown, again on every fba.automation_changed ──
+  const showAll = state.view === 'today' && state.allExceptions
+  const code = codeFilter(query)
+  const exList = useGet(showAll ? exceptionsListRoute(code) : null, readExceptionList)
+  const { reload: reloadList } = exList
+  const listTick = useRef(automationTick)
+  useEffect(() => { if (automationTick !== listTick.current) { listTick.current = automationTick; if (showAll) reloadList() } }, [automationTick, showAll, reloadList])
+  const [listAt, setListAt] = useState<number | null>(null)
+  useEffect(() => { if (exList.data) setListAt(Date.now()) }, [exList.data])
+  const allCards = useMemo(() => (exList.data ? listCards(exList.data, today) : []), [exList.data, today])
+  const exceptionDecided = useCallback(() => { refreshToday(); void readHeader(); if (showAll) reloadList() }, [refreshToday, readHeader, showAll, reloadList])
+  const lastException = useRef<string | null>(null)
+  if (state.exception) lastException.current = state.exception
+  const exceptionFocus = useCallback(() => (lastException.current ? document.getElementById(`fba-ex-${lastException.current}`) : null), [])
+
   // ── the board ──
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
@@ -300,7 +322,7 @@ export default function FbaHomeClient() {
   const askTaken = useCallback(() => go({ ask: null }), [go])
 
   // ── keys 1–6 pick a view (never while typing or a window is open) ──
-  const keysOn = !state.plan && !newOpen
+  const keysOn = !state.plan && !state.exception && !newOpen
   useEffect(() => {
     if (!keysOn) return
     const onKey = (e: KeyboardEvent) => {
@@ -425,7 +447,24 @@ export default function FbaHomeClient() {
           {!phone && shownAges && <span className={s.ages}>{shownAges}</span>}
         </div>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
-        {state.view === 'today' && (
+        {showAll && (
+          <ExceptionsList
+            list={exList.data}
+            cards={allCards}
+            error={exList.status === 403 ? NO_PERMISSION : exList.error}
+            loading={exList.loading}
+            updatedAt={listAt}
+            onReload={reloadList}
+            today={today}
+            query={query}
+            code={code}
+            heldReason={held}
+            phone={phone}
+            timeZone={TIME_ZONE}
+            onDecided={() => { refreshToday(); void readHeader() }}
+          />
+        )}
+        {state.view === 'today' && !showAll && (
           <TodayView
             today={today}
             live={todayView}
@@ -487,6 +526,19 @@ export default function FbaHomeClient() {
         returnFocusTo={returnFocusTo}
         ask={state.ask}
         onAskTaken={askTaken}
+      />
+      <ExceptionWindow
+        id={state.exception}
+        today={today}
+        listIds={showAll ? allCards.map((c) => c.proposalId) : null}
+        heldReason={held}
+        phone={phone}
+        timeZone={TIME_ZONE}
+        automationTick={automationTick}
+        onGo={(id) => go({ exception: id })}
+        onClose={() => go({ exception: null })}
+        onDecided={exceptionDecided}
+        returnFocusTo={exceptionFocus}
       />
       {level.confirm}
       {stopVoid.dialogs}

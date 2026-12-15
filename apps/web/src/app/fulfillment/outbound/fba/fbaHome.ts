@@ -5,7 +5,8 @@
  *
  *   ?view=today (default, not written) | shipments | proposals | skus | rules | runs
  *   ?lane=needs|working|way|receiving|done   the StageBar part pressed (the phone's lane)
- *   ?exception=<proposalId>                  a Today card's exception window (FW-22; Today keeps the key)
+ *   ?exception=<proposalId>                  the exception window over any view (FW-22, board F36; Esc closes it)
+ *   ?exceptions=all[&code=]                  Today's "All exceptions" (FW-22, board F35): every card, one kind with `code`
  *   ?q= · ?market=IT,DE · ?from=IT-MAIN       the board's search and filters
  *   ?plan=<id>&tab=                           the plan window, on top of any view
  *   ?do=send|delete|ship                      a card's action that asks in the plan window (dropped once asked)
@@ -36,10 +37,14 @@ export interface FbaHomeParams {
   plan: string | null
   tab: PlanTab
   ask: PlanAsk | null
+  /** The exception window's card (`?exception=<proposalId>`), over any view. */
+  exception: string | null
+  /** Today shows every exception card (`?exceptions=all`, F35) instead of its sections. */
+  allExceptions: boolean
 }
 
 /** Address keys the non-board views own; another view drops them. */
-export const VIEW_OWN_KEYS = ['exception', 'proposal', 'sku', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
+export const VIEW_OWN_KEYS = ['exception', 'exceptions', 'code', 'proposal', 'sku', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
 
 const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
 /** The old tabs' `view` values (drafts / active / done), written as their lane on load. */
@@ -65,6 +70,8 @@ export function parseHomeParams(query: string): FbaHomeParams {
     plan: q.get('plan')?.trim() || null,
     tab: PLAN_TABS.some((t) => t.id === tab) ? (tab as PlanTab) : 'overview',
     ask: (PLAN_ASKS as readonly string[]).includes(ask ?? '') ? (ask as PlanAsk) : null,
+    exception: q.get('exception')?.trim() || null,
+    allExceptions: q.get('exceptions') === 'all',
   }
 }
 
@@ -101,6 +108,11 @@ export function withHomeParams(current: string, change: Partial<FbaHomeParams>):
   }
   if (change.tab !== undefined) set('tab', change.tab === 'overview' ? null : change.tab)
   if (change.ask !== undefined) set('do', change.ask)
+  if (change.exception !== undefined) set('exception', change.exception)
+  if (change.allExceptions !== undefined) {
+    set('exceptions', change.allExceptions ? 'all' : null)
+    if (!change.allExceptions) next.delete('code')
+  }
   const s = next.toString()
   return s ? `?${s}` : ''
 }

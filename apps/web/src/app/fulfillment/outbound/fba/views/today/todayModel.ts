@@ -12,6 +12,7 @@
  * leave `comingLater` by themselves. The emergency stop, Start again, Book and Void now are FB-17's routes
  * (`stopVoidModel.ts`). Nothing here changes an Amazon FBA quantity.
  */
+import { FBA_EXCEPTION_TITLES } from '@nexus/shared/fba-exceptions'
 import { euros } from '@nexus/shared/fba-limits'
 import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 
@@ -334,6 +335,13 @@ export function fixAction(fix: TodayFix, card: TodayCard, ctx: DecideContext): F
   return { kind: 'decide' }
 }
 
+/** A check's or an exception's chip word: the limit's ("€ per send", "Fee €0"), else the exception's title ("Hazmat"). */
+export const checkLabel = (code: string): string => CHECK_LABEL[code] ?? (FBA_EXCEPTION_TITLES as Readonly<Record<string, string>>)[code] ?? code
+
+/**
+ * One card as drawn on Today, in All exceptions and in the exception window (FW-22: the same card, the same fixes, the same
+ * call). A fix nobody may pick (`who: NEVER`) is not offered; an Owner fix is held with why for anyone else.
+ */
 export function cardView(card: TodayCard, ctx: DecideContext, later: Later): CardView {
   const ex = card.exception
   const code = ex.code ?? card.failing[0]?.code ?? ''
@@ -352,7 +360,7 @@ export function cardView(card: TodayCard, ctx: DecideContext, later: Later): Car
     card.ruleName ? `Rule "${card.ruleName}"` : null, plural(card.skus, 'SKU'), `${card.units.toLocaleString('en-GB')} u`,
     card.boxes !== null ? plural(card.boxes, 'box', 'boxes') : null, card.carrier,
   ].filter(Boolean).join(' · ')
-  const chips: CardChip[] = card.failing.map((c) => ({ code: c.code, label: CHECK_LABEL[c.code] ?? c.code, state: c.pass === false ? 'fail' : 'open' }))
+  const chips: CardChip[] = card.failing.map((c) => ({ code: c.code, label: checkLabel(c.code), state: c.pass === false ? 'fail' : 'open' }))
   const decision = ex.decision
   return {
     id: card.proposalId,
@@ -365,7 +373,7 @@ export function cardView(card: TodayCard, ctx: DecideContext, later: Later): Car
     meter,
     chips,
     heldWords: card.total > 0 ? `${card.held} of ${plural(card.total, 'check')} held` : null,
-    fixes: ex.fixes.map((f) => ({ id: f.id, words: f.words, effect: f.effect, primary: f.picked, action: fixAction(f, card, ctx) })),
+    fixes: ex.fixes.filter((f) => f.who !== 'NEVER').map((f) => ({ id: f.id, words: f.words, effect: f.effect, primary: f.picked, action: fixAction(f, card, ctx) })),
     expiry: { at: card.optionExpiresAt, later: card.optionExpiresAt ? null : laterOf(later, 'optionExpiresAt') },
     decided: decision ? `Decided by ${decision.by}: ${decision.words}` : null,
   }

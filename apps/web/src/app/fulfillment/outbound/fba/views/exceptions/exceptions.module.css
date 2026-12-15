@@ -1,0 +1,38 @@
+/* FBA exceptions (FBA v3 FW-22; boards F35 cards, F36 window, F43 phone). DS tokens only. The cards are Today's
+   (today.module.css); this file holds the list's line and the window's layout. */
+
+.list { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.sub { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.filterLine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.link { font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-primary); text-decoration: none; white-space: nowrap; }
+.link:hover { text-decoration: underline; }
+.link:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
+/* F35: two cards a row at 1440 (min 560 px each), one column on a phone. */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: var(--nds-space-12); align-items: start; }
+
+/* F36: the window — two columns (min 420 px), one on a phone. */
+.window { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--nds-space-16) var(--nds-space-24); align-items: start; }
+.col { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+.block { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.h3 { margin: 0; font-size: var(--nds-font-size-base); font-weight: 700; color: var(--nds-text); }
+.muted { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.text { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-sm); }
+.error { margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
+.done { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--nds-success-text); font-size: var(--nds-font-size-sm); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips svg { vertical-align: -2px; }
+.fixList { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.meterWords { font-weight: 700; color: var(--nds-text); }
+.over { color: var(--nds-danger-text); font-weight: 600; }
+.identity { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sku { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.subtitle { display: inline; }
+
+/* The footer: the live note left, then the secondary buttons, the primary fix on the right. */
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.footGrow { flex: 1; min-width: 0; }
+.footPrimary { max-width: 100%; }
+.phone .foot > :not(.footGrow) { flex: 1 1 auto; min-height: 44px; justify-content: center; }
+.phone .footGrow { flex-basis: 100%; }
