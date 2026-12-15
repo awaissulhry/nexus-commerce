@@ -26,14 +26,15 @@ import { amazonMarketplaceId } from '../categories/marketplace-ids.js'
 import { SUPPLY_DISABLED_WORDS, readSupplyStatuses, supplyStatusDisabled, type SupplyStatusRead } from '../supply/supply-status.service.js'
 import { businessLimits, monthToDateCents } from './auto-limits.service.js'
 import {
-  FBA_AUTO_RUN_AT_DEFAULT, fbaAutoLevelEnabled, fbaLevelOut, isFbaAutoLevel, isRunAt, nextRunAt, romeDay, romeTime,
+  DAY_MS, FBA_AUTO_RUN_AT_DEFAULT, fbaAutoLevelEnabled, fbaLevelOut, isFbaAutoLevel, isRunAt, nextRunAt, romeDay, romeTime,
   type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
 import { marketReadiness, type FbaMarketReadiness } from './market-settings.service.js'
 import { cardView, type FbaExceptionCardView } from './exceptions.service.js'
 import { ownerOf, type ScopeRule } from './rule-shape.js'
 import { romeInstant } from '@nexus/shared/fba-working-day'
-import { openBookings } from '../fba-inbound/booking.service.js'
+import { bookingsSince, openBookings, type FbaBookingWindowState } from '../fba-inbound/booking.service.js'
+import { readEngineSwitch } from '../automation/engine-switch.service.js'
 import { FBA_AUTO_ACTOR } from './auto-chain.service.js'
 import { stopRecordOf } from './emergency-stop.service.js'
 import { readCapacityState } from './capacity.service.js'
@@ -65,6 +66,11 @@ const LATER = {
   leftM3: 'Needs the m³ at Amazon',
   restock: 'The run does not store the restock report age yet',
 } as const
+
+/** FB-17d: the bookings Today lists with their window state, beyond open (days back from now). */
+export const FBA_TODAY_BOOKED_DAYS = 7
+/** FB-17d: the cards a person decided (approved or skipped) counted for "Turn on Auto" (days back from now). */
+export const FBA_TURN_ON_AUTO_DECIDED_DAYS = 14
 
 export type FbaTodayCheck = Pick<FbaLimitCheck, 'code' | 'limit' | 'value' | 'pass' | 'words' | 'override'>
 
@@ -148,11 +154,41 @@ export interface FbaToday {
     pallets: string
     comingLater: Record<string, string>
   }
-  viewer: { mayEditLimits: boolean; mayDecide: boolean; mayStop: boolean; mayStart: boolean }
+  /** FB-17d businessName: the business (profile) this Today is for, by its own name; null = not read. */
+  viewer: { mayEditLimits: boolean; mayDecide: boolean; mayStop: boolean; mayStart: boolean; businessName: string | null }
+  /**
+   * FB-17d: the facts "Turn on Auto within limits" shows. daysOnPropose = whole days since the business switch was set to
+   * Propose (AutomationSwitch 'fba-send' setAt); 0 when the business is not at Propose; null when not known (Auto on
+   * already, or the server caps the level — `comingLater` says why). decidedCards = cards a person approved or skipped in
+   * the last `decidedDays` days (Auto's own approvals not counted).
+   */
+  turnOnAuto: {
+    daysOnPropose: number | null
+    proposeSince: string | null
+    decidedCards: number
+    decidedDays: number
+    decided: { approved: number; skipped: number }
+    words: string
+    comingLater: Record<string, string>
+  }
   /** FB-17: the emergency stop (F37): who pressed it and when; the bookings still void-free. */
   stop: { stopped: boolean; at: string | null; by: string | null; words: string }
   /** FB-17: bookings whose void window is open now, soonest end first. */
-  voidWindows: Array<{ planId: string; carrier: string | null; mode: string | null; amountCents: number | null; bookedBy: string | null; voidableUntil: string | null; msLeft: number | null; urgent: boolean }>
+  voidWindows: Array<{ planId: string; carrier: string | null; mode: string | null; amountCents: number | null; bookedBy: string | null; voidableUntil: string | null; msLeft: number | null; urgent: boolean; state: 'OPEN' }>
+  /**
+   * FB-17d: every send booked in the last `days` days, newest first, with where its void window stands — OPEN, FINAL (ended
+   * or shipped: Amazon keeps the €), VOIDED (Void now pressed), CANCELLED (cancelled after booking), UNKNOWN (own carrier
+   * or no deadline named). `voidWindows` stays the open ones only.
+   */
+  bookedWindows: {
+    days: number
+    windows: Array<{
+      planId: string; carrier: string | null; mode: string | null; amountCents: number | null; bookedBy: string | null; bookedAt: string | null
+      marketplaceId: string | null; units: number; voidableUntil: string | null; msLeft: number | null; urgent: boolean
+      state: FbaBookingWindowState; words: string; voidedAt: string | null
+    }>
+    comingLater: Record<string, string>
+  }
   readAges: { fbaStockAt: string | null; fbaStockHours: number | null; restockAt: string | null; salesDay: string | null; runAt: string | null; comingLater: Record<string, string> }
 }
 
@@ -172,7 +208,7 @@ const when = async <T>(yes: boolean, read: () => PromiseLike<T[]>): Promise<T[]>
 
 export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: TodayDeps = DEFAULT_TODAY_DEPS): Promise<FbaToday> {
   // One read per table, side by side.
-  const [rules, settings, pendingRead, latestRun, monthUsed, limits, level, voidOpen] = await Promise.all([
+  const [rules, settings, pendingRead, latestRun, monthUsed, limits, level, voidOpen, booked, autoFacts, business] = await Promise.all([
     prisma.fbaAutomationRule.findMany({
       select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true, deletedAt: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -197,6 +233,9 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
     businessLimits(),
     deps.businessLevel(),
     openBookings(now),
+    bookingsSince(new Date(now.getTime() - FBA_TODAY_BOOKED_DAYS * DAY_MS), now),
+    turnOnAutoFacts(now),
+    prisma.workspace.findUnique({ where: { id: workspaceIdForQuery() }, select: { name: true } }).catch(() => null),
   ])
   const { rows: pending, plans: waitingPlans } = pendingRead
   const live = rules.filter((r) => r.deletedAt === null)
@@ -365,7 +404,8 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
       comingLater: {},
     },
     // F31: anyone may press Emergency stop; Start again, Auto, limits and capacity are the Owner's.
-    viewer: { mayEditLimits: who.isOwner === true, mayDecide: true, mayStop: true, mayStart: who.isOwner === true },
+    viewer: { mayEditLimits: who.isOwner === true, mayDecide: true, mayStop: true, mayStart: who.isOwner === true, businessName: business?.name ?? null },
+    turnOnAuto: turnOnAutoOf(level, autoFacts, now),
     stop: (() => {
       const record = kill ? stopRecordOf(settings?.fbaAutoLimits) : null
       return {
@@ -373,13 +413,58 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
         words: kill ? `Emergency stop · pressed by ${record?.by ?? 'someone'}${record ? ` at ${romeTime(new Date(record.at))}` : ''}. Only the Owner can start again.` : 'FBA automation runs. Anyone may stop it.',
       }
     })(),
-    voidWindows: voidOpen.map((b) => ({ planId: b.planId, carrier: b.carrier, mode: b.mode, amountCents: b.amountCents, bookedBy: b.bookedBy, voidableUntil: b.void.voidableUntil, msLeft: b.void.msLeft, urgent: b.void.urgent })),
+    voidWindows: voidOpen.map((b) => ({ planId: b.planId, carrier: b.carrier, mode: b.mode, amountCents: b.amountCents, bookedBy: b.bookedBy, voidableUntil: b.void.voidableUntil, msLeft: b.void.msLeft, urgent: b.void.urgent, state: 'OPEN' as const })),
+    bookedWindows: {
+      days: FBA_TODAY_BOOKED_DAYS,
+      windows: booked.map((b) => ({
+        planId: b.planId, carrier: b.carrier, mode: b.mode, amountCents: b.amountCents, bookedBy: b.bookedBy, bookedAt: b.bookedAt,
+        marketplaceId: b.marketplaceId, units: b.units, voidableUntil: b.void.voidableUntil, msLeft: b.window === 'OPEN' ? b.void.msLeft : null,
+        urgent: b.window === 'OPEN' && b.void.urgent, state: b.window, words: b.windowWords, voidedAt: b.voidedAt,
+      })),
+      comingLater: {},
+    },
     readAges: {
       fbaStockAt: str(ages.fbaStockAt), fbaStockHours: num(ages.fbaStockHours), restockAt, salesDay: str(ages.salesDay),
       runAt: latestWithAges?.startedAt.toISOString() ?? null,
       comingLater: restockAt ? {} : { restockAt: LATER.restock },
     },
   }
+}
+
+/** FB-17d: the business switch's own record and the cards a person decided lately (two reads). */
+async function turnOnAutoFacts(now: Date): Promise<{ switchMode: string | null; setAt: string | null; approved: number; skipped: number }> {
+  const since = new Date(now.getTime() - FBA_TURN_ON_AUTO_DECIDED_DAYS * DAY_MS)
+  const [row, decided] = await Promise.all([
+    readEngineSwitch('fba-send'),
+    prisma.fbaAutomationProposal.groupBy({
+      by: ['status'], where: { status: { in: ['APPROVED', 'SKIPPED'] }, decidedAt: { gte: since }, decidedBy: { not: FBA_AUTO_ACTOR } }, _count: { _all: true },
+    }),
+  ])
+  const count = (status: string) => decided.find((g) => g.status === status)?._count._all ?? 0
+  return { switchMode: row?.mode ?? null, setAt: row?.setAt ?? null, approved: count('APPROVED'), skipped: count('SKIPPED') }
+}
+
+function turnOnAutoOf(level: FbaAutoLevel, f: Awaited<ReturnType<typeof turnOnAutoFacts>>, now: Date): FbaToday['turnOnAuto'] {
+  const decidedCards = f.approved + f.skipped
+  const base = { decidedCards, decidedDays: FBA_TURN_ON_AUTO_DECIDED_DAYS, decided: { approved: f.approved, skipped: f.skipped } }
+  const decidedWords = `${decidedCards} ${decidedCards === 1 ? 'card' : 'cards'} decided by a person in the last ${FBA_TURN_ON_AUTO_DECIDED_DAYS} days`
+  if (level === 'PROPOSE' && f.switchMode === 'PROPOSE' && f.setAt) {
+    const days = Math.max(0, Math.floor((now.getTime() - Date.parse(f.setAt)) / DAY_MS))
+    return { ...base, daysOnPropose: days, proposeSince: f.setAt, words: `${days} ${days === 1 ? 'day' : 'days'} on Propose · ${decidedWords}`, comingLater: {} }
+  }
+  if (level === 'AUTO') {
+    return {
+      ...base, daysOnPropose: null, proposeSince: null, words: `Auto is on already · ${decidedWords}`,
+      comingLater: { daysOnPropose: 'Auto is on already: the days on Propose before it are not counted (the switch keeps only its latest setting)' },
+    }
+  }
+  if (level === 'PROPOSE') {
+    return {
+      ...base, daysOnPropose: null, proposeSince: null, words: `Propose · ${decidedWords}`,
+      comingLater: { daysOnPropose: 'The server caps this business at Propose: the switch holds a higher setting, so the day it went to Propose is not kept' },
+    }
+  }
+  return { ...base, daysOnPropose: 0, proposeSince: null, words: `The business is at ${fbaLevelOut(level)}, not Propose · ${decidedWords}`, comingLater: {} }
 }
 
 /**

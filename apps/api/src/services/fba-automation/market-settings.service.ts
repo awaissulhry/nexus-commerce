@@ -19,7 +19,7 @@ import { FBA_CAPACITY_TYPES, type FbaCapacityType } from '@nexus/shared/fba-capa
 import prisma from '../../db.js'
 import { withWorkspace, workspaceContext } from '../../lib/workspace-context.js'
 import { auditLogService } from '../audit-log.service.js'
-import { DAY_MS, FbaAutoError, romeDay, type FbaAutoActor } from './common.js'
+import { DAY_MS, FbaAutoError, assertNotChanged, changedError, expectedUpdatedAtOf, romeDay, withoutExpect, type FbaAutoActor } from './common.js'
 
 export const FBA_BOX_CONTENT_MODES = ['API', 'BARCODE_2D'] as const
 export type FbaBoxContentMode = (typeof FBA_BOX_CONTENT_MODES)[number]
@@ -191,7 +191,9 @@ const KNOWN = new Set(['termsAccepted', 'palletPcpConfirmed', 'boxContentMode', 
 export async function saveMarketSetting(marketplace: unknown, body: unknown, who: FbaAutoActor, now: Date = new Date()): Promise<FbaMarketSettingView> {
   const code = checkedMarketCode(marketplace)
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw refused('Send the settings to change')
-  const b = body as Record<string, unknown>
+  // FB-17d: `expectUpdatedAt` (the market's updatedAt the screen read; null = never saved) refuses a save over a newer one.
+  const expected = expectedUpdatedAtOf(body)
+  const b = withoutExpect(body) as Record<string, unknown>
   const unknown = Object.keys(b).filter((k) => !KNOWN.has(k))
   if (unknown.length) throw refused(`Unknown setting: ${unknown.join(', ')}`)
   if (Object.keys(b).length === 0) throw refused('Send the settings to change')
@@ -211,6 +213,7 @@ export async function saveMarketSetting(marketplace: unknown, body: unknown, who
 
   const current = await prisma.fbaMarketSetting.findUnique({ where: { marketplace: code } as never, select: SELECT }) as Row | null
   const before = viewOf(code, current, active)
+  assertNotChanged(expected, current?.updatedAt ?? null, `the ${code} settings`, current?.updatedBy ?? null)
   const data: Prisma.FbaMarketSettingUncheckedUpdateInput = {}
   const changed = new Set<keyof FbaMarketSettingView>()
 
@@ -240,7 +243,13 @@ export async function saveMarketSetting(marketplace: unknown, body: unknown, who
 
   if (changed.size === 0) return before
   data.updatedBy = who.userId
-  const saved = current
+  let saved: Row
+  if (current && expected !== undefined) {
+    // The row as read, or nothing: a save in between loses here, never overwritten.
+    const { count } = await prisma.fbaMarketSetting.updateMany({ where: { id: current.id, updatedAt: current.updatedAt }, data })
+    if (count === 0) throw changedError(`the ${code} settings`, null)
+    saved = await prisma.fbaMarketSetting.findUniqueOrThrow({ where: { id: current.id }, select: SELECT }) as Row
+  } else saved = current
     ? await prisma.fbaMarketSetting.update({ where: { id: current.id }, data, select: SELECT })
     : await prisma.fbaMarketSetting.upsert({
       where: { marketplace: code } as never,

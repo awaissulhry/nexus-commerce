@@ -82,7 +82,7 @@ async function answer<T>(reply: FastifyReply, work: () => Promise<T>, okStatus =
   try {
     return reply.code(okStatus).send(await work())
   } catch (error) {
-    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
+    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message, ...(error.code === 'CHANGED' ? { words: error.message } : {}) })
     if (error instanceof FbaSendError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
     // Never log a request body: only the route and the message.
     reply.request.log.error({ route: reply.request.routeOptions.url, message: error instanceof Error ? error.message : String(error) }, '[fba-automation] failed')

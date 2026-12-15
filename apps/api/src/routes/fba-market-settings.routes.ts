@@ -31,7 +31,7 @@ async function answer<T>(reply: FastifyReply, work: () => Promise<T>) {
   try {
     return reply.send(await work())
   } catch (error) {
-    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
+    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message, ...(error.code === 'CHANGED' ? { words: error.message } : {}) })
     // Never log a request body: only the route and the message.
     reply.request.log.error({ route: reply.request.routeOptions.url, message: error instanceof Error ? error.message : String(error) }, '[fba-market-settings] failed')
     return reply.code(500).send({ ok: false, code: 'FAILED', error: error instanceof Error ? error.message.slice(0, 400) : String(error) })

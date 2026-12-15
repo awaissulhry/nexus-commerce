@@ -123,6 +123,67 @@ export async function openBookings(now: Date = new Date()): Promise<Array<FbaBoo
     .sort((a, b) => (a.void.voidableUntil ?? '').localeCompare(b.void.voidableUntil ?? ''))
 }
 
+/**
+ * FB-17d — where a booking's void window stands, beyond open: OPEN (void free now), FINAL (the window ended, or a shipment
+ * is marked Shipped: Amazon keeps the €), VOIDED (a person pressed Void now: the `fba_booking_voided` audit row; the plan
+ * is cancelling or cancelled), CANCELLED (cancelled after booking without Void now), UNKNOWN (own carrier, or Amazon named
+ * no deadline: never assumed).
+ */
+export type FbaBookingWindowState = 'OPEN' | 'FINAL' | 'VOIDED' | 'CANCELLED' | 'UNKNOWN'
+export interface FbaBookingWindow extends FbaBooking {
+  marketplaceId: string | null
+  units: number
+  window: FbaBookingWindowState
+  windowWords: string
+  /** When Void now was pressed (the audit row); null = not voided here. */
+  voidedAt: string | null
+}
+
+export function bookingWindowOf(b: FbaBooking, voidedAt: Date | null): Pick<FbaBookingWindow, 'window' | 'windowWords' | 'voidedAt'> {
+  const money = b.amountCents !== null ? euros(b.amountCents) : 'the carrier'
+  if (b.status === 'CANCELLING' || b.status === 'CANCELLED') {
+    if (voidedAt) {
+      return {
+        window: 'VOIDED', voidedAt: voidedAt.toISOString(),
+        windowWords: b.status === 'CANCELLING'
+          ? `Void asked at ${voidedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC: Amazon cancels the plan and refunds ${money}.`
+          : `Voided at ${voidedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC: the plan is cancelled and Amazon refunds ${money}.`,
+      }
+    }
+    return { window: 'CANCELLED', voidedAt: null, windowWords: 'The plan was cancelled after booking (not with Void now here).' }
+  }
+  if (b.voidable) return { window: 'OPEN', voidedAt: null, windowWords: b.void.words }
+  if (b.void.state === 'ENDED') return { window: 'FINAL', voidedAt: null, windowWords: b.void.words }
+  if (b.booked && b.partnered && b.shipped > 0) return { window: 'FINAL', voidedAt: null, windowWords: b.words }
+  return { window: 'UNKNOWN', voidedAt: null, windowWords: b.void.words }
+}
+
+/**
+ * FB-17d — every plan booked since `since` (Amazon accepted its carriers), any state, with where its void window stands;
+ * newest booking first. One read per table (plans, shipped shipments, void audit rows); no Amazon call.
+ */
+export async function bookingsSince(since: Date, now: Date = new Date()): Promise<FbaBookingWindow[]> {
+  const plans = await prisma.fbaInboundPlanV2.findMany({
+    where: { source: { not: null }, confirmedAt: { gte: since } },
+    select: { ...SELECT, marketplaceId: true, lines: { select: { quantity: true } } },
+    orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
+    take: 500,
+  })
+  if (!plans.length) return []
+  const ids = plans.map((p) => p.id)
+  const [shippedRows, voids] = await Promise.all([
+    prisma.fBAShipment.findMany({ where: { planRowId: { in: ids }, shippedAt: { not: null } }, select: { planRowId: true } }),
+    prisma.auditLog.findMany({ where: { entityType: 'FbaInboundPlanV2', action: 'fba_booking_voided', entityId: { in: ids } }, select: { entityId: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
+  ])
+  const voidedAt = new Map<string, Date>()
+  for (const v of voids) if (!voidedAt.has(v.entityId)) voidedAt.set(v.entityId, v.createdAt)
+  return plans.flatMap((p) => {
+    const b = bookingOf(p, shippedRows.filter((s) => s.planRowId === p.id).length, now)
+    if (!b.booked) return []
+    return [{ ...b, marketplaceId: p.marketplaceId, units: p.lines.reduce((n, l) => n + l.quantity, 0), ...bookingWindowOf(b, voidedAt.get(p.id) ?? null) }]
+  })
+}
+
 export interface FbaVoidAnswer { plan: FbaPlanView; booking: FbaBooking; held: boolean; words: string }
 
 /** "Void now" (POST …/plans/:id/void). See the header. */

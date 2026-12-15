@@ -16,7 +16,8 @@ import { engineEnv, engineMode } from '../automation/engine-switch.service.js'
 import { fbaRuleLimitsOf, type FbaAutoLimits } from '@nexus/shared/fba-limits'
 import {
   FBA_AUTO_RUN_AT_DEFAULT, FBA_AUTO_SCOPES, FbaAutoError, assertMayTurnOnAuto, fbaAutoLevelEnabled, fbaLevelIn, fbaLevelOut,
-  isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged, romeDay, dayDate, addDays, type FbaAutoActor, type FbaAutoLevel,
+  isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged, romeDay, dayDate, addDays, assertNotChanged, changedError,
+  expectedUpdatedAtOf, withoutExpect, type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
 import { checkedRuleLimits, checkedRuleSkuCap } from './auto-limits.service.js'
 import { overridesOf, triggerOf } from './rule-shape.js'
@@ -196,10 +197,14 @@ export async function createRule(body: RuleInput, who: FbaAutoActor): Promise<Ru
  * Change a rule; `level` OFF | WATCH (= OBSERVE) | PROPOSE | AUTO (the business level still caps it). AUTO: the server
  * switch and the Owner (assertMayTurnOnAuto), else REFUSED / FORBIDDEN.
  */
-export async function updateRule(id: string, body: RuleInput, who: FbaAutoActor): Promise<RuleView> {
-  if (!body || typeof body !== 'object') throw refused('Send what changes')
-  const current = await prisma.fbaAutomationRule.findFirst({ where: { id, deletedAt: null }, select: { scope: true, brands: true, productIds: true } })
+export async function updateRule(id: string, rawBody: RuleInput, who: FbaAutoActor): Promise<RuleView> {
+  if (!rawBody || typeof rawBody !== 'object') throw refused('Send what changes')
+  // FB-17d: `expectUpdatedAt` (the rule's updatedAt the editor read) refuses a save over a newer one — 409 CHANGED.
+  const expected = expectedUpdatedAtOf(rawBody)
+  const body = withoutExpect(rawBody)
+  const current = await prisma.fbaAutomationRule.findFirst({ where: { id, deletedAt: null }, select: { scope: true, brands: true, productIds: true, updatedAt: true, updatedBy: true } })
   if (!current) throw new FbaAutoError('NOT_FOUND', 'FBA automation rule not found')
+  assertNotChanged(expected, current.updatedAt, 'the rule', current.updatedBy)
   const data = await checkedRule(body, current)
   if (body.level !== undefined) {
     const level = fbaLevelIn(body.level)
@@ -208,7 +213,13 @@ export async function updateRule(id: string, body: RuleInput, who: FbaAutoActor)
     data.level = level
   }
   try {
-    await prisma.fbaAutomationRule.update({ where: { id }, data: { ...(data as Prisma.FbaAutomationRuleUncheckedUpdateInput), updatedBy: who.actor } })
+    const write = { ...(data as Prisma.FbaAutomationRuleUncheckedUpdateInput), updatedBy: who.actor }
+    if (expected === undefined) await prisma.fbaAutomationRule.update({ where: { id }, data: write })
+    else {
+      // The rule as read, or nothing: a save in between loses here, never overwritten.
+      const { count } = await prisma.fbaAutomationRule.updateMany({ where: { id, deletedAt: null, updatedAt: current.updatedAt }, data: write })
+      if (count === 0) throw changedError('the rule', null)
+    }
   } catch (error) {
     if (nameTaken(error)) throw new FbaAutoError('CONFLICT', `A rule named "${String(data.name)}" exists`)
     throw error
