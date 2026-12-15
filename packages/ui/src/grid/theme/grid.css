@@ -1335,6 +1335,8 @@
    `size` (a default-size Input is 35.5 on its own) and its whole width: the slot grew to 330px while the field inside
    stayed at its intrinsic 188, leaving a dead 53px gap before the next control. */
 .nds-grid-search .nds-field { width: 100%; height: var(--nds-grid-toolbar-slot-h); min-height: 0; box-sizing: border-box; }
+/* `Input touch` (a phone): the field keeps its 44 px. The rule above took it back to 28, and the 44 px input hung out of it. */
+.nds-grid-search .nds-field.touch { height: auto; min-height: 44px; }
 .nds-grid-search .nds-field > input { padding-top: 0; padding-bottom: 0; }
 .nds-ag-wrap, .nds-gridcard { --nds-grid-toolbar-slot-h: var(--nds-control-h-sm); }
 /* the toolbar's OVERFLOW rule (`../toolbars/GridToolbarFold`, LX.F2 / ruling R-LX-18). MEASURED on the
