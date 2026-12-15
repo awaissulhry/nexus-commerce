@@ -6276,6 +6276,41 @@ CREATE TABLE "FbaPackedBox" (
 );
 
 -- CreateTable
+CREATE TABLE "FbaInboundClaim" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "shipmentId" TEXT NOT NULL,
+    "shipmentConfirmationId" TEXT NOT NULL,
+    "destinationFc" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'DRAFT',
+    "reason" TEXT NOT NULL DEFAULT 'MISSING_UNITS',
+    "lines" JSONB NOT NULL DEFAULT '[]',
+    "unitsMissing" INTEGER NOT NULL DEFAULT 0,
+    "expectedCents" INTEGER,
+    "currency" TEXT NOT NULL DEFAULT 'EUR',
+    "valueBasis" TEXT,
+    "proofIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "amazonText" TEXT,
+    "note" TEXT,
+    "deadlineAt" TIMESTAMP(3),
+    "caseId" TEXT,
+    "filedBy" TEXT,
+    "filedAt" TIMESTAMP(3),
+    "resolvedBy" TEXT,
+    "resolvedAt" TIMESTAMP(3),
+    "reimbursedCents" INTEGER,
+    "resolution" TEXT,
+    "createdBy" TEXT NOT NULL,
+    "updatedBy" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaInboundClaim_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "FbaMarketSetting" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -15587,6 +15622,18 @@ CREATE INDEX "FbaPackedBox_workspaceId_planId_state_idx" ON "FbaPackedBox"("work
 
 -- CreateIndex
 CREATE UNIQUE INDEX "FbaPackedBox_workspace_plan_box_key" ON "FbaPackedBox"("workspaceId", "planId", "boxNumber");
+
+-- CreateIndex
+CREATE INDEX "FbaInboundClaim_workspaceId_idx" ON "FbaInboundClaim"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaInboundClaim_workspaceId_planId_idx" ON "FbaInboundClaim"("workspaceId", "planId");
+
+-- CreateIndex
+CREATE INDEX "FbaInboundClaim_workspaceId_status_idx" ON "FbaInboundClaim"("workspaceId", "status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaInboundClaim_workspace_shipment_key" ON "FbaInboundClaim"("workspaceId", "shipmentId");
 
 -- CreateIndex
 CREATE INDEX "FbaMarketSetting_workspaceId_idx" ON "FbaMarketSetting"("workspaceId");

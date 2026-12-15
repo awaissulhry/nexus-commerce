@@ -1,0 +1,180 @@
+/*
+ * ISR v2 FW-4 — the bell's Supply panel (boards X14 desktop, X18 phone). Design-system tokens only. The level words are
+ * the DS SupplyLevelPill, the chips DS FilterChip, the "⋯" a DS Menu; this file lays them out.
+ */
+
+/* Desktop: the board's 440 px panel (wider than the old 24 rem list). */
+.panel[role='dialog'] {
+  inline-size: min(27.5rem, calc(100vw - 32px));
+  max-block-size: min(80vh, 46rem);
+}
+
+/* Phone: the sheet's body holds the chips, the list and the foot in one column. */
+.sheet {
+  font-size: var(--nds-font-size-base);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--nds-border-subtle);
+}
+
+.scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.group + .group {
+  border-block-start: 1px solid var(--nds-border-subtle);
+}
+
+.groupHead {
+  margin: 0;
+  padding: 10px 16px 4px;
+  font-size: var(--nds-font-size-xs-plus);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nds-text-2);
+}
+
+.entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  border-block-end: 1px solid var(--nds-border-subtle);
+}
+.entry:last-child {
+  border-block-end: 0;
+}
+
+/* The whole entry is ONE link to the page that acts. */
+.link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-inline-size: 0;
+  padding: 10px 4px 10px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+.link:hover {
+  background: var(--nds-surface-hover);
+}
+.link:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
+}
+.entry[data-touch] .link {
+  min-block-size: 44px;
+  padding-block: 12px;
+}
+
+.more {
+  flex-shrink: 0;
+  padding: 8px 8px 0 0;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Unread is the dot AND the heavier title AND hidden text — never colour alone. */
+.dot {
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-start: -11px;
+  border-radius: var(--nds-radius-full);
+}
+.dot[data-unread] {
+  background: var(--nds-primary);
+}
+
+.arrow {
+  color: var(--nds-text-2);
+}
+
+.sku {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}
+
+.time {
+  margin-inline-start: auto;
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-text-2);
+  white-space: nowrap;
+}
+
+.title {
+  margin-block-start: 4px;
+  font-size: var(--nds-font-size-sm-plus);
+  color: var(--nds-text-2);
+}
+.entry[data-unread] .title {
+  font-weight: 600;
+  color: var(--nds-text-strong);
+}
+
+.facts {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+  overflow-wrap: anywhere;
+}
+
+.next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text);
+}
+
+.page {
+  color: var(--nds-text-2);
+}
+
+.snoozed {
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-text-2);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-block-start: 1px solid var(--nds-border-subtle);
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-text-2);
+}
+
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

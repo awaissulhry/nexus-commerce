@@ -19,6 +19,8 @@ import { useReplFlow } from './useReplFlow'
 import { SkuWindowHost } from '../_window/SkuWindowHost'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { healthFrom, healthLateCount } from '../_health/healthModel'
+import { deskCount, type SupplyListAnswer } from '../../_area/supply/stockSupplyModel'
+import { DESK_COUNT_URL } from '../_desk/deskModel'
 
 /** A page's header and room, handed to the Replenishment frame (the shared `AreaPage`). */
 export const ReplFrame = AreaPage
@@ -29,7 +31,14 @@ function FramedRepl({ children }: { children?: ReactNode }) {
   // The menu's Health badge: jobs that need a look (R18), from the same read the Health page polls; slow, it is a badge.
   const health = usePolledList<unknown>({ url: status === 'authed' ? '/api/fulfillment/replenishment/health' : null, intervalMs: 300_000 })
   const late = healthLateCount(healthFrom(health.data))
-  const counts = late == null ? countsFromFlow(flow.reading) : { ...countsFromFlow(flow.reading), healthLate: late }
+  // The menu's Supply desk badge (X19 "Supply desk 23"): Out + Critical, one count-only read, slow like the Health badge.
+  const supply = usePolledList<SupplyListAnswer>({ url: status === 'authed' ? DESK_COUNT_URL : null, intervalMs: 300_000 })
+  const desk = deskCount(supply.data?.counts ?? null)
+  const counts = {
+    ...countsFromFlow(flow.reading),
+    ...(late == null ? {} : { healthLate: late }),
+    ...(desk == null ? {} : { supplyDesk: desk }),
+  }
   return (
     <AreaShell
       area={REPL_AREA}

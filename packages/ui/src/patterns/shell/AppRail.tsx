@@ -79,6 +79,9 @@ export interface RailNavItem {
   Icon: LucideIcon
   /** Optional count shown as a badge over the icon corner. */
   badge?: number
+  /** The badge's colour: `danger` (the rail's red, the default) or `warning` (amber) — FBA v3 X14 page badges: red when
+   *  an Out SKU is inside, amber otherwise. */
+  badgeTone?: 'danger' | 'warning'
   /** Sub-items revealed when this item is expanded. */
   children?: RailSubItem[]
   /** Trailing status: red dot (action), amber dot (warning), or a
@@ -219,7 +222,7 @@ export function AppRail({ navItems, pathname, LinkComponent, brand, header, foot
               <span className="lbl">{it.label}</span>
               {it.badge !== undefined && it.badge > 0 && (
                 <span
-                  className="h10-nav-badge"
+                  className={it.badgeTone === 'warning' ? 'h10-nav-badge warning' : 'h10-nav-badge'}
                   aria-label={words.count(it.badge)}
                 >
                   {it.badge > 99 ? '99+' : it.badge}

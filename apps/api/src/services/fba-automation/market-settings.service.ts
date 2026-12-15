@@ -15,6 +15,7 @@
  * from the session — never from the body. Who ticked and when come from the session and the clock, never the body.
  */
 import { Prisma } from '@prisma/client'
+import { FBA_CAPACITY_TYPES, type FbaCapacityType } from '@nexus/shared/fba-capacity'
 import prisma from '../../db.js'
 import { withWorkspace, workspaceContext } from '../../lib/workspace-context.js'
 import { auditLogService } from '../audit-log.service.js'
@@ -23,8 +24,8 @@ import { DAY_MS, FbaAutoError, romeDay, type FbaAutoActor } from './common.js'
 export const FBA_BOX_CONTENT_MODES = ['API', 'BARCODE_2D'] as const
 export type FbaBoxContentMode = (typeof FBA_BOX_CONTENT_MODES)[number]
 /** Amazon's capacity storage types (Seller Central › Capacity); F41 draws the first three. */
-export const FBA_STORAGE_TYPES = ['STANDARD', 'OVERSIZE', 'APPAREL', 'FOOTWEAR', 'EXTRA_LARGE'] as const
-export type FbaStorageType = (typeof FBA_STORAGE_TYPES)[number]
+export const FBA_STORAGE_TYPES = FBA_CAPACITY_TYPES
+export type FbaStorageType = FbaCapacityType
 /** Capacity typed longer ago than this is stale (F31 / FB-13 exception "capacity stale > 35 d"). */
 export const FBA_CAPACITY_STALE_DAYS = 35
 /** The largest m³ a person may type for one storage type in one month. */

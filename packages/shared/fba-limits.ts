@@ -159,8 +159,8 @@ export interface FbaLimitFacts {
   dataAgeHours?: number | null
   /** Amazon's fees on the plan (prep, label, manual count, placement), euro cents. Missing → NEEDS_PERSON. */
   amazonFeeCents?: number | null
-  /** The send fits the capacity left this month (FB-10). */
-  capacity?: { fits: boolean; words?: string } | null
+  /** The send fits the capacity left this month (FB-10 / FB-17b). fits null = not known (words name what is missing). */
+  capacity?: { fits: boolean | null; words?: string } | null
   /** Exception codes found for the send (FB-13): each one needs a person. */
   exceptions?: ReadonlyArray<{ code: string; words: string }>
 }
@@ -253,11 +253,11 @@ export function checkFbaLimits(send: FbaLimitSend, limits: FbaAutoLimits, monthT
   }
 
   // Capacity left this month at Amazon.
-  if (facts.capacity) {
+  if (facts.capacity && facts.capacity.fits !== null) {
     add({ code: 'CAPACITY', limit: null, value: null, pass: facts.capacity.fits, override: 'ROLE',
       words: facts.capacity.words ?? (facts.capacity.fits ? 'Fits the capacity left this month' : 'Does not fit the capacity left this month') })
   } else {
-    add({ code: 'CAPACITY', limit: null, value: null, pass: null, override: 'ROLE', words: 'Capacity left this month not known yet' })
+    add({ code: 'CAPACITY', limit: null, value: null, pass: null, override: 'ROLE', words: facts.capacity?.words ?? 'Capacity left this month not known yet' })
   }
 
   // Own stock floor: every SKU keeps at least the floor's days of own sales at the From warehouse.

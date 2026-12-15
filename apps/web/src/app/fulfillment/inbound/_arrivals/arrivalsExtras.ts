@@ -131,6 +131,7 @@ export function filteredWords(state: ArrivalsParams, names: FilterNames = {}): s
   const named = (ids: readonly string[], map: ReadonlyMap<string, string> | undefined, own?: string) =>
     ids.map((id) => (own && id === 'own' ? own : map?.get(id) ?? '1 picked')).join(', ')
   const chips = [
+    state.urgent ? 'Urgent' : null,
     state.type.length ? `Type: ${state.type.map((t) => TYPE_WORDS[t] ?? t).join(', ')}` : null,
     state.warehouse.length ? `Warehouse: ${named(state.warehouse, names.warehouses)}` : null,
     state.supplier.length ? `Supplier: ${named(state.supplier, names.suppliers, 'Own manufacturing')}` : null,
@@ -148,6 +149,7 @@ export function filteredWords(state: ArrivalsParams, names: FilterNames = {}): s
 /** The cards' sort control (GridCardList `sortChoices`): the page's one sort, by the column it sorts on. */
 export const ARRIVALS_CARD_SORTS: ReadonlyArray<{ sort: { colId: string; dir: 'asc' | 'desc' }; label: string; value: ArrivalsSort }> = [
   { sort: { colId: 'eta', dir: 'asc' }, label: 'ETA, soonest', value: 'eta' },
+  { sort: { colId: 'urgent', dir: 'desc' }, label: 'Urgent first, then ETA', value: 'urgent' },
   { sort: { colId: 'created', dir: 'desc' }, label: 'Newest first', value: 'newest' },
   { sort: { colId: 'updated', dir: 'desc' }, label: 'Last updated', value: 'updated' },
 ]
