@@ -133,6 +133,11 @@ beforeAll(async () => {
     await list('jacketFr', 'jacket', 'AMAZON', 'FR')
     await product('fba', 'TEST-SKU-S7-FBA', { fulfillmentMethod: 'FBA' })
     await list('fbaIt', 'fba', 'AMAZON', 'IT', { fulfillmentMethod: 'FBA', quantity: 7, quantityOverride: 7, followMasterQuantity: false })
+    // FBM rows, but the product has units at Amazon: any FBA signal counts.
+    await product('mixed', 'TEST-SKU-S7-MIXED')
+    await c.stockLevel.create({ data: { productId: ids.mixed, locationId: ids.fbaLocation, quantity: 12, reserved: 0, available: 12 } })
+    await list('mixedIt', 'mixed', 'AMAZON', 'IT')
+    await list('mixedDe', 'mixed', 'AMAZON', 'DE')
     await product('pooled', 'TEST-SKU-S7-POOLED')
     await list('pooledEbay', 'pooled', 'EBAY', 'IT')
     // Build shape v2 — an eBay listing paused from the product sheet (Inactive): quantity 0 on eBay, held by Nexus.
@@ -269,6 +274,18 @@ describe('08 S7 — bulk-listing-stock', { timeout: 60_000 }, () => {
     }
     expect(await preview('bulk-listing-stock', { action: 'FOLLOW', productIds: [ids.fba] })).toMatchObject({ ok: false, error: expect.stringContaining('every row named is left out') })
     expect(await inside(() => db().channelListing.findUniqueOrThrow({ where: { id: ids.fbaIt }, select: fields }))).toEqual(before)
+  })
+
+  it('an FBM row of a product with units at Amazon: every quantity action leaves it out, Zero & Pin too, and names no EU market for it', async () => {
+    for (const action of ['FOLLOW', 'PIN', 'ZERO_PIN', 'BUFFER']) {
+      const more = action === 'BUFFER' ? { buffer: 2 } : {}
+      expect(await preview('bulk-listing-stock', { action, listingIds: [ids.mixedDe], ...more }), action).toMatchObject({ ok: false, error: expect.stringContaining('fulfilled by Amazon (FBA)') })
+    }
+    // With a product that does take part: one left out, and only the other one's EU markets are named.
+    const shown = await preview('bulk-listing-stock', { action: 'ZERO_PIN', productIds: [ids.mixed, ids.jacket], channel: 'AMAZON', marketplace: 'IT' })
+    expect(shown.ok, shown.error).toBe(true)
+    expect(shown.preview.euMarketsAdded).toEqual([{ sku: 'TEST-SKU-S7-JACKET', markets: ['DE', 'FR'] }])
+    expect(shown.preview.totals).toMatchObject({ listings: 3 })
   })
 
   it('a fixed number on a SKU that sells from shared stock is refused; a pause of it is not', async () => {

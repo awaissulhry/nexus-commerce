@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, listingConfirmWords, listingTickWords,
-  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, readAnswer, readProductTicks, rowTickable, sortListingRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable, withVariantFaces,
+  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, readAnswer, readProductTicks, rowTickable, sortListingRows, tickedAmazonRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable, withVariantFaces,
   type ProductMaster, type Row, type SyncPolicy,
 } from './syncModel'
 import { parseSyncParams } from './syncParams'
@@ -130,7 +130,30 @@ describe('actions', () => {
   })
 })
 
+describe('rows Amazon manages although they are not FBA rows', () => {
+  const rows = [row({}), row({ marketplace: 'DE', amazonManaged: true })]
+  it('the confirm of a number action says how many are left alone; Hold still covers them', () => {
+    expect(rows.filter(rowTickable)).toHaveLength(2)
+    for (const action of ['FOLLOW', 'PIN', 'ZERO_PIN', 'BUFFER']) {
+      expect(listingConfirmWords(action, actionTargets(rows, action)).description).toContain('1 listing row(s) · 1 FBA row(s) skipped (Amazon-managed)')
+    }
+    const hold = listingConfirmWords('PAUSE', actionTargets(rows, 'PAUSE')).description
+    expect(hold).toContain('2 listing row(s)')
+    expect(hold).not.toContain('Amazon-managed')
+  })
+  it('the products view counts them too', () => {
+    const p = { masterId: 'm', amazonRows: 3, variants: [{ id: 'v', amazonRows: 2 }] } as unknown as ProductMaster
+    expect(tickedAmazonRows({ products: ['m'], variants: [] }, [p])).toBe(3)
+    expect(tickedAmazonRows({ products: [], variants: [{ id: 'v', masterId: 'm' }] }, [p])).toBe(2)
+    expect(productConfirmWords('ZERO_PIN', 1, parseSyncParams(''), 0, 3).description).toContain('FBA stays Amazon-managed (3 row(s) skipped)')
+    expect(productConfirmWords('PAUSE', 1, parseSyncParams(''), 0, 3).description).not.toContain('skipped')
+  })
+})
+
 describe('reading the action answer', () => {
+  it('rows no warehouse feeds are named, with what happened to them', () => {
+    expect(readAnswer('FOLLOW', 200, { updated: 2, notCounted: 1 })).toEqual({ kind: 'ok', notice: 'Set Follow: updated 2, unchanged 0, FBA skipped 0, 1 with no warehouse that feeds them (number kept, nothing sent)' })
+  })
   it('ok → the old notice words', () => {
     expect(readAnswer('PIN', 200, { updated: 12, unchanged: 3, skippedFba: 2, skippedInactive: 1, euExpanded: 4, scopedOut: 9, recascadeQueued: 5 })).toEqual({
       kind: 'ok',

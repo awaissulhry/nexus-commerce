@@ -26,6 +26,8 @@ export interface ExcelApplied {
   failed: Array<{ key: string; error: string }>
   skipped: SheetSkip[]
   changedSincePreview: Array<{ key: string; field: string; from: string; now: string | null }>
+  /** Rows no warehouse feeds: written, their number kept, nothing sent. Only present when there are any. */
+  notCounted?: string[]
 }
 
 const arr = <T>(v: unknown, ok: (x: unknown) => boolean): T[] => (Array.isArray(v) ? (v.filter(ok) as T[]) : [])
@@ -66,6 +68,7 @@ export function readApply(status: number, body: unknown): ApplyAnswer {
         failed: arr(b.failed, (f) => isObj(f) && typeof f.key === 'string'),
         skipped: arr(b.skipped, (f) => isObj(f) && typeof f.key === 'string'),
         changedSincePreview: arr(b.changedSincePreview, (f) => isObj(f) && typeof f.key === 'string'),
+        ...(Array.isArray(b.notCounted) && b.notCounted.length ? { notCounted: arr<string>(b.notCounted, (k) => typeof k === 'string') } : {}),
       },
     }
   }
@@ -100,6 +103,7 @@ export function resultWords(r: ExcelApplied): string {
     r.failed.length ? `${r.failed.length} failed` : '',
     r.changedSincePreview.length ? `${r.changedSincePreview.length} ${r.changedSincePreview.length === 1 ? 'waits' : 'wait'} for a new preview` : '',
     r.skipped.length ? `${r.skipped.length} skipped` : '',
+    r.notCounted?.length ? `${r.notCounted.length} with no warehouse that feeds them (number kept, nothing sent)` : '',
   ].filter(Boolean).join(' · ')
 }
 

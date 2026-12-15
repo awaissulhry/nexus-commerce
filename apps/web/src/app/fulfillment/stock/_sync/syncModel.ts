@@ -255,6 +255,8 @@ export function numbersTiles(s: SyncOverview['summary'] | null | undefined): Num
 // ── Actions ──
 
 const LISTING_ACTIONS = ['FOLLOW', 'PIN', 'PAUSE', 'RESUME', 'ZERO_PIN', 'BUFFER']
+/** The actions that send a number: the API leaves every Amazon-managed listing alone (any FBA signal counts). */
+const NUMBER_ACTIONS = ['FOLLOW', 'PIN', 'ZERO_PIN', 'BUFFER']
 const SHARED_ACTIONS = ['EXCLUDE', 'INCLUDE', 'BUFFER', 'PIN', 'FOLLOW'] // PIN/FOLLOW: shared stock step 3
 
 export interface ActionTargets {
@@ -263,6 +265,9 @@ export interface ActionTargets {
   /** Listing rows and shared rows the action names (for the confirm's words). */
   listingCount: number
   sharedCount: number
+  /** Of `listingCount`: rows the API will leave alone because Amazon manages the product's units. */
+  amazonManaged: number
+  /** Every row left to Amazon: FBA rows and `amazonManaged`. */
   fbaSkipped: number
 }
 
@@ -272,12 +277,14 @@ export function actionTargets(rows: readonly Row[], action: string): ActionTarge
   const shared = rows.filter((r) => r.lane === 'SHARED')
   const l = LISTING_ACTIONS.includes(action) ? listings : []
   const m = SHARED_ACTIONS.includes(action) ? shared : []
+  const amazon = NUMBER_ACTIONS.includes(action) ? l.filter((r) => r.amazonManaged).length : 0
   return {
     listings: l.map(listingTarget),
     memberships: m.map((r) => ({ itemId: r.itemId, marketplace: r.marketplace, sku: r.sku })),
     listingCount: l.length,
     sharedCount: m.length,
-    fbaSkipped: rows.filter((r) => r.mode === 'FBA').length,
+    amazonManaged: amazon,
+    fbaSkipped: rows.filter((r) => r.mode === 'FBA').length + amazon,
   }
 }
 
@@ -286,7 +293,7 @@ export function listingConfirmWords(action: string, t: ActionTargets): { title: 
   return {
     title: `${actionLabel(action)} — ${t.listingCount + t.sharedCount} row(s)`,
     description:
-      `${t.listingCount} listing row(s)${t.sharedCount ? ` + ${t.sharedCount} shared variant(s)` : ''}` +
+      `${t.listingCount - t.amazonManaged} listing row(s)${t.sharedCount ? ` + ${t.sharedCount} shared variant(s)` : ''}` +
       (t.fbaSkipped ? ` · ${t.fbaSkipped} FBA row(s) skipped (Amazon-managed)` : '') +
       (action === 'ZERO_PIN' ? ' · pushes quantity 0 NOW and pins there (undo with Set Follow)' : '') +
       (action === 'PAUSE' ? ' · freezes current quantities; nothing pushes until Release stock sync' : ''),
@@ -294,7 +301,7 @@ export function listingConfirmWords(action: string, t: ActionTargets): { title: 
 }
 
 /** The confirm's sentence for a Products-view action: it acts only on the rows the filters show (the old words). */
-export function productConfirmWords(action: string, products: number, f: Pick<SyncParams, 'channels' | 'markets' | 'modes' | 'drift'>, variants = 0): { title: string; description: string } {
+export function productConfirmWords(action: string, products: number, f: Pick<SyncParams, 'channels' | 'markets' | 'modes' | 'drift'>, variants = 0, amazonRows = 0): { title: string; description: string } {
   const scopeBits = [
     f.channels.length ? `channel ${f.channels.join('/')}` : '',
     f.markets.length ? `market ${f.markets.join('/')}` : '',
@@ -306,7 +313,7 @@ export function productConfirmWords(action: string, products: number, f: Pick<Sy
     description:
       `Applies to every non-FBA listing across ${tickNoun(products, variants)}` +
       (scopeBits.length ? ` matching your filters (${scopeBits.join(', ')}) — other markets/listings stay untouched.` : ` (all channels + markets).`) +
-      ` FBA stays Amazon-managed, and an Inactive listing (selling paused) gets no quantity.` +
+      ` FBA stays Amazon-managed${amazonRows > 0 && NUMBER_ACTIONS.includes(action) ? ` (${amazonRows} row(s) skipped)` : ''}, and an Inactive listing (selling paused) gets no quantity.` +
       (action === 'ZERO_PIN' ? ' · pushes quantity 0 NOW and pins there.' : '') +
       (action === 'PAUSE' ? ' · freezes current quantities; nothing pushes until Release stock sync.' : ''),
   }
@@ -354,6 +361,13 @@ export function tickedListings(t: ProductTicks, products: readonly ProductMaster
     + t.variants.reduce((n, v) => n + (byId.get(v.masterId)?.variants.find((x) => x.id === v.id)?.listingCount ?? 0), 0)
 }
 
+/** How many of the ticked listings Follow, Pin, Zero & Pin and Buffer leave to Amazon. */
+export function tickedAmazonRows(t: ProductTicks, products: readonly ProductMaster[]): number {
+  const byId = new Map(products.map((p) => [p.masterId, p]))
+  return t.products.reduce((n, id) => n + (byId.get(id)?.amazonRows ?? 0), 0)
+    + t.variants.reduce((n, v) => n + (byId.get(v.masterId)?.variants.find((x) => x.id === v.id)?.amazonRows ?? 0), 0)
+}
+
 export interface EuPreview { sku: string; addedMarkets: string[] }
 
 /** Every answer POST /sync-control/actions gives, read once. */
@@ -370,7 +384,7 @@ export type ActionAnswer =
 
 interface ActionBody {
   error?: unknown; message?: unknown; code?: unknown; euExpandRequired?: unknown; preview?: unknown; addedRowCount?: unknown
-  updated?: number; unchanged?: number; skippedFba?: number; skippedInactive?: number; euExpanded?: number; scopedOut?: number; recascadeQueued?: number
+  updated?: number; unchanged?: number; skippedFba?: number; skippedInactive?: number; notCounted?: number; euExpanded?: number; scopedOut?: number; recascadeQueued?: number
 }
 
 export function readAnswer(action: string, status: number, raw: unknown): ActionAnswer {

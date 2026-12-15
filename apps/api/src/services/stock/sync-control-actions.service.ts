@@ -30,7 +30,8 @@ import { KNOWN_CHANNELS, normalizeMarket, resolveIntendedQuantity, resolveMember
 import { announceListingValues } from '../listing-values-events.js'
 import { loadChannelPolicies, policyFor, validatePolicyInput, enforceNewListingDefaults, writeChannelPolicy } from '../sync-control-policy.service.js'
 import { ledgerInputs, loadSyncLedgers, type ProductLedger } from '../stock-pool/sync-ledgers.js'
-import { setFollowMasterQuantity, setStockBuffer } from '../follow-master.service.js'
+import { amazonManagedListingIds, isAmazonManaged, pinNumbers, setFollowMasterQuantity, setStockBuffer } from '../follow-master.service.js'
+import { withEuSources } from '../amazon/send-quantity.js'
 import { recascadeAfterSyncControlChange } from '../stock-movement.service.js'
 import { enqueueOutboundRowsInstant } from '../outbound-enqueue.js'
 import { resolveCanonicalMap, canonicalStem, rowMatchesScope, type SyncScope } from '../sync-control-product-view.js'
@@ -74,6 +75,8 @@ export interface SyncControlRow {
    *  it names exactly this listing. Without them every Listings-view action failed (found 2026-09-19). */
   channelConnectionId?: string | null
   aliasKey?: string
+  /** An Amazon listing whose product has an FBA signal although the row itself is not FBA: Follow, Pin, Zero & Pin and Buffer leave it alone. */
+  amazonManaged?: true
 }
 
 /** Shared stock — the same ledgers the cascade uses: a pooled product shows the pool's numbers. */
@@ -116,7 +119,7 @@ export async function computeRows(): Promise<SyncControlRow[]> {
       },
       select: {
         id: true, productId: true, channel: true, marketplace: true, quantity: true, quantityOverride: true, stockBuffer: true,
-        followMasterQuantity: true, fulfillmentMethod: true, syncPaused: true, sourceLocationCodes: true, offerClosedAt: true,
+        followMasterQuantity: true, fulfillmentMethod: true, platformAttributes: true, syncPaused: true, sourceLocationCodes: true, offerClosedAt: true,
         pinnedUntil: true, pausedUntil: true, channelConnectionId: true, aliasKey: true,
         product: { select: { sku: true, fulfillmentMethod: true } },
       },
@@ -180,6 +183,7 @@ export async function computeRows(): Promise<SyncControlRow[]> {
       endsAt: endOf(r, cl.pinnedUntil, cl.pausedUntil),
       channelConnectionId: cl.channelConnectionId,
       aliasKey: cl.aliasKey,
+      ...(!isFba && isAmazonManaged(cl, new Map([[cl.productId, ledgers.get(cl.productId)?.fbaBucket ?? 0]])) ? { amazonManaged: true as const } : {}),
     })
   }
 
@@ -382,6 +386,8 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
     skippedShared: number; scopedOut: number; error?: string; partial?: boolean
     /** Build shape v2 — listings left out because their selling is paused (Inactive); only present when > 0. */
     skippedInactive?: number
+    /** Rows no warehouse feeds: their number stayed and nothing was queued; only present when > 0. */
+    notCounted?: number
   } = { updated: 0, skippedFba: 0, unchanged: 0, recascadeQueued: 0, skippedShared: 0, scopedOut: 0 }
   const recascadeProducts = new Set<string>()
   // SCT.3 — no more bare 500s: any throw below is caught, logged, and
@@ -523,8 +529,8 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
         const euRows = await prisma.channelListing.findMany({
           where: { productId: { in: pids }, channel: 'AMAZON', isPublished: true, listingStatus: { notIn: ['ENDED', 'REMOVED'] } },
           select: {
-            productId: true, channel: true, channelConnectionId: true, aliasKey: true, marketplace: true, followMasterQuantity: true, quantityOverride: true,
-            quantity: true, syncPaused: true, fulfillmentMethod: true, offerClosedAt: true, stockBuffer: true,
+            id: true, productId: true, channel: true, channelConnectionId: true, aliasKey: true, marketplace: true, followMasterQuantity: true, quantityOverride: true,
+            quantity: true, syncPaused: true, fulfillmentMethod: true, offerClosedAt: true, stockBuffer: true, sourceLocationCodes: true,
             product: { select: { sku: true } },
           },
         })
@@ -535,24 +541,47 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
           set.add(t.marketplace.toUpperCase())
           targetsByPid.set(euKey(t), set)
         }
+        // The same numbers the write and the send step use: the warehouses each Follow row sells from, and, for a Pin,
+        // the number it will fix (a row with no number to fix is not pinned, so it has no say).
+        const ledgers = await loadSyncLedgers(prisma, pids)
+        // Amazon's own rows take no part and are never added: the same fail-closed test as the write.
+        const managed = await amazonManagedListingIds(euRows.map((r) => r.id))
+        const toPin = body.action === 'PIN' ? await pinNumbers(euRows) : null
+        const detect = (prodRows: Parameters<typeof projectBufferAndDetect>[0], mkts: Set<string>) => body.action === 'BUFFER'
+          ? projectBufferAndDetect(prodRows, mkts, Math.max(0, Math.trunc(body.buffer ?? 0)))
+          : projectActionAndDetect(prodRows, mkts, body.action as 'FOLLOW' | 'PIN' | 'ZERO_PIN')
         const conflictedPids: string[] = []
+        const split: string[] = []
         for (const [pid, mkts] of targetsByPid) {
-          const prodRows = euRows
-            .filter((r) => euKey(r) === pid)
+          const mine = euRows.filter((r) => euKey(r) === pid && (!toPin || toPin.get(r.id) !== null))
+          const prodRows = withEuSources(mine
             .map((r) => ({
               marketplace: r.marketplace,
               followMasterQuantity: r.followMasterQuantity,
-              quantityOverride: r.quantityOverride,
+              quantityOverride: toPin && mkts.has(r.marketplace.toUpperCase()) ? toPin.get(r.id)! : r.quantityOverride,
               quantity: r.quantity,
               syncPaused: r.syncPaused,
-              isFba: r.fulfillmentMethod === 'FBA',
+              isFba: r.fulfillmentMethod === 'FBA' || managed.has(r.id),
               offerClosed: !!r.offerClosedAt,
               stockBuffer: r.stockBuffer,
-            }))
-          const v = body.action === 'BUFFER'
-            ? projectBufferAndDetect(prodRows, mkts, Math.max(0, Math.trunc(body.buffer ?? 0)))
-            : projectActionAndDetect(prodRows, mkts, body.action as 'FOLLOW' | 'PIN' | 'ZERO_PIN')
-          if (v.conflict) conflictedPids.push(pid)
+              sourceLocationCodes: r.sourceLocationCodes,
+              // Read again for the whole group, below.
+              pinsAt: toPin?.get(r.id) ?? null,
+            })), ledgers.get(mine[0]?.productId ?? '')) as Array<Parameters<typeof projectBufferAndDetect>[0][number] & { pinsAt: number | null }>
+          if (!detect(prodRows, mkts).conflict) continue
+          conflictedPids.push(pid)
+          // Every EU market of the SKU together: still two numbers for Amazon's one? Then no wider press can repair it.
+          const whole = detect(toPin ? prodRows.map((r) => ({ ...r, quantityOverride: r.pinsAt })) : prodRows, new Set(AMAZON_EU_SHARED_MARKETS))
+          if (whole.conflict) split.push(`${mine[0]?.product?.sku ?? pid}: ${whole.detail}`)
+        }
+        if (split.length > 0) {
+          return answer(409, {
+            code: 'EU_QUANTITY_SPLIT',
+            error: `${split.slice(0, 3).join('. ')}${split.length > 3 ? ` and ${split.length - 3} more SKU(s)` : ''}. ` +
+              (body.action === 'FOLLOW'
+                ? 'Set the same "Sells from" warehouses for these markets first.'
+                : 'Type one fixed number for this SKU in the product sheet: it goes to every Amazon EU market.') + ' Nothing was changed.',
+          })
         }
         if (conflictedPids.length > 0) {
           // The extra rows the TRUE (EU-wide) action covers.
@@ -561,7 +590,7 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
           for (const pid of conflictedPids) {
             const targeted = targetsByPid.get(pid) ?? new Set<string>()
             const extra = euRows.filter(
-              (r) => euKey(r) === pid && r.fulfillmentMethod !== 'FBA' &&
+              (r) => euKey(r) === pid && r.fulfillmentMethod !== 'FBA' && !managed.has(r.id) &&
                 // SCT.6 — NEVER expand into a CLOSED market: consenting to an
                 // EU-wide quantity action must not reopen a closed offer.
                 !r.offerClosedAt &&
@@ -634,6 +663,7 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
           result.updated += r.updated
           result.skippedFba += r.skippedFba
           result.unchanged += r.unchanged
+          if (r.notCounted) result.notCounted = (result.notCounted ?? 0) + r.notCounted
           if (r.error) {
             // Mid-bulk chunk failure AFTER commits — report it, never pretend.
             result.partial = true
@@ -654,7 +684,7 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
           // Shared stock step 3 — the end of the fixed number, on every listing now pinned by this
           // action (newly, or already: a PIN with an end time sets the end of an existing pin).
           if (body.action === 'PIN' && until !== undefined) {
-            const pinned = r.results.filter((x) => x.action === 'PIN' || x.action === 'UNCHANGED')
+            const pinned = r.results.filter((x) => x.action === 'PIN' || (x.action === 'UNCHANGED' && !x.notCounted))
             if (pinned.length) {
               // The end it replaces goes in the history too (an existing pin can already have one).
               const endBefore = await setListingPinEnds(pinned.map((x) => x.listingId), until)
@@ -672,6 +702,7 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
           const r = await setStockBuffer({ productIds, channel: channel as never, markets, buffer, actor, coordinates: targets })
           result.updated += r.updated
           result.skippedFba += r.skippedFba
+          if (r.notCounted) result.notCounted = (result.notCounted ?? 0) + r.notCounted
           if (r.error) {
             result.partial = true
             const msg = `BUFFER stopped after ${r.updated} update(s) in ${groupKey}: ${r.error}` +
@@ -700,8 +731,11 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
             product: { select: { fulfillmentMethod: true, sku: true } },
           },
         })
+        // Zero & Pin sends a number, so it takes the same fail-closed test as Follow, Pin and Buffer: any FBA signal of the
+        // product, its units at Amazon too. Hold and Release send none and keep the row's own test.
+        const managed = body.action === 'ZERO_PIN' ? await amazonManagedListingIds(rows.map((r) => r.id)) : new Set<string>()
         const eligible = rows.filter((r) => {
-          const fba = isFbaCoordinate(r)
+          const fba = isFbaCoordinate(r) || managed.has(r.id)
           if (fba) result.skippedFba++
           return !fba
         })
@@ -781,7 +815,7 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
       const or = memberships.map((t) => ({ itemId: t.itemId, marketplace: t.marketplace, sku: t.sku }))
       const rows = await prisma.sharedListingMembership.findMany({
         where: { OR: or },
-        select: { id: true, itemId: true, marketplace: true, sku: true, productId: true, followPool: true, pinnedQuantity: true, lastQtyPushed: true, pinnedUntil: true, pausedUntil: true },
+        select: { id: true, itemId: true, marketplace: true, sku: true, productId: true, followPool: true, stockBuffer: true, pinnedQuantity: true, lastQtyPushed: true, pinnedUntil: true, pausedUntil: true },
       })
       if (body.action === 'EXCLUDE' || body.action === 'INCLUDE') {
         const want = body.action === 'INCLUDE'
@@ -806,9 +840,11 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
         }
       } else if (body.action === 'PIN' || body.action === 'FOLLOW') {
         // Shared stock step 3 — Fixed number for a shared variant: exactly this number on this eBay
-        // listing, whatever the pool (default: what eBay shows now). FOLLOW returns it to the pool.
+        // listing, whatever the pool (default: `membershipPinNumbers`). FOLLOW returns it to the pool.
+        const toFix = body.action === 'PIN' ? await membershipPinNumbers(rows, body.quantity) : null
         for (const r of rows) {
-          const next = body.action === 'PIN' ? (body.quantity ?? r.lastQtyPushed ?? 0) : null
+          const next = toFix ? toFix.get(r.id) ?? null : null
+          if (toFix && next === null) { result.unchanged++; result.notCounted = (result.notCounted ?? 0) + 1; continue }
           const changes = next !== r.pinnedQuantity || (body.action === 'PIN' && until !== undefined)
           if (!changes) { result.unchanged++; continue }
           await setMembershipFixedNumber(r.id, next, body.action === 'PIN' ? until : undefined)
@@ -875,27 +911,49 @@ export async function runSyncControlAction(body: SyncControlActionBody, actor: s
  * shows, so only one that shows 0 and is not pinned yet is a pin to 0; a shared variant's fixed number is the one given,
  * else what eBay shows. Null when nothing would be pinned to 0 there.
  */
+/**
+ * The fixed number a Pin gives each shared eBay variant: the typed one, else what eBay shows now (the last number sent),
+ * else the number it would be sent now. null = none of them: eBay never got a number and no warehouse feeds it, so there
+ * is nothing to fix. A 0 there would be made up, and eBay can end a listing at 0.
+ */
+export async function membershipPinNumbers(
+  rows: ReadonlyArray<{ id: string; marketplace: string; productId: string | null; stockBuffer: number | null; lastQtyPushed: number | null }>, typed?: number,
+): Promise<Map<string, number | null>> {
+  const unknown = typed === undefined ? rows.filter((r) => r.lastQtyPushed === null && r.productId) : []
+  const ledgers = unknown.length ? await loadSyncLedgers(prisma, unknown.map((r) => r.productId!)) : new Map<string, ProductLedger>()
+  return new Map(rows.map((r) => {
+    const known = typed ?? r.lastQtyPushed
+    if (known != null) return [r.id, known]
+    const { ledger, uncountedIsZero } = ledgerInputs(r.productId ? ledgers.get(r.productId) : undefined)
+    const v = resolveMembershipIntended({ marketplace: r.marketplace, followPool: true, stockBuffer: r.stockBuffer ?? 0, ledger, uncountedIsZero })
+    return [r.id, v.kind === 'FOLLOW' ? v.quantity : null]
+  }))
+}
+
 async function ebayZeroRefusal(body: SyncControlActionBody, listings: ListingTarget[], memberships: MembershipTarget[]) {
   const zeroes: Array<{ sku: string; accountId: string | null; market: string }> = []
   const ebay = listings.filter((t) => t.channel === 'EBAY')
   if (ebay.length) {
     const rows = await prisma.channelListing.findMany({
       where: { OR: ebay.map(whereCoordinate) },
-      select: { channelConnectionId: true, marketplace: true, quantity: true, quantityOverride: true, followMasterQuantity: true, fulfillmentMethod: true, platformAttributes: true, product: { select: { sku: true, fulfillmentMethod: true } } },
+      select: { id: true, productId: true, channel: true, stockBuffer: true, sourceLocationCodes: true, syncPaused: true, offerClosedAt: true,
+        channelConnectionId: true, marketplace: true, quantity: true, quantityOverride: true, followMasterQuantity: true, fulfillmentMethod: true, platformAttributes: true, product: { select: { sku: true, fulfillmentMethod: true } } },
     })
+    const toPin = body.action === 'PIN' ? await pinNumbers(rows) : null
     for (const r of rows) {
       if (isFbaCoordinate(r)) continue
-      const toZero = body.action === 'ZERO_PIN' || (r.followMasterQuantity !== false && (r.quantity ?? r.quantityOverride) === 0)
+      const toZero = body.action === 'ZERO_PIN' || (r.followMasterQuantity !== false && toPin?.get(r.id) === 0)
       if (toZero) zeroes.push({ sku: r.product?.sku ?? '?', accountId: r.channelConnectionId, market: r.marketplace })
     }
   }
   if (body.action === 'PIN' && memberships.length) {
     const rows = await prisma.sharedListingMembership.findMany({
       where: { OR: memberships.map((t) => ({ itemId: t.itemId, marketplace: t.marketplace, sku: t.sku })) },
-      select: { sku: true, marketplace: true, channelConnectionId: true, pinnedQuantity: true, lastQtyPushed: true },
+      select: { id: true, productId: true, stockBuffer: true, sku: true, marketplace: true, channelConnectionId: true, pinnedQuantity: true, lastQtyPushed: true },
     })
+    const toFix = await membershipPinNumbers(rows, body.quantity)
     for (const r of rows) {
-      const next = body.quantity ?? r.lastQtyPushed ?? 0
+      const next = toFix.get(r.id)
       if (next === 0 && r.pinnedQuantity !== 0) zeroes.push({ sku: r.sku, accountId: r.channelConnectionId, market: r.marketplace })
     }
   }
