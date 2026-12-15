@@ -92,14 +92,16 @@ export function createLot(run: string, body: Record<string, unknown>): Promise<W
   return write<ApiLot>(`stock-lot-create:${run}`, '/stock/lots', body)
 }
 
-export function openRecall(b: { lotId: string; reason: string; openedBy: string | null }): Promise<WriteAnswer<{ recall: ApiRecall; alreadyOpen: boolean }>> {
+// Who opened, closed or released a recall is the signed-in person: the server reads it from the session (SK-4a1);
+// the body sends no name.
+export function openRecall(b: { lotId: string; reason: string }): Promise<WriteAnswer<{ recall: ApiRecall; alreadyOpen: boolean }>> {
   return write(`stock-recall-open:${b.lotId}`, '/stock/recalls', b)
 }
 
-export function closeRecall(id: string, closedBy: string | null): Promise<WriteAnswer<{ recall: ApiRecall; alreadyClosed: boolean }>> {
-  return write(`stock-recall-close:${id}`, `/stock/recalls/${encodeURIComponent(id)}/close`, { closedBy })
+export function closeRecall(id: string): Promise<WriteAnswer<{ recall: ApiRecall; alreadyClosed: boolean }>> {
+  return write(`stock-recall-close:${id}`, `/stock/recalls/${encodeURIComponent(id)}/close`, {})
 }
 
-export function releaseReservations(id: string, actor: string | null): Promise<WriteAnswer<{ released: number; productId: string }>> {
-  return write(`stock-recall-release:${id}`, `/stock/recalls/${encodeURIComponent(id)}/release-reservations`, { actor })
+export function releaseReservations(id: string): Promise<WriteAnswer<{ released: number; productId: string }>> {
+  return write(`stock-recall-release:${id}`, `/stock/recalls/${encodeURIComponent(id)}/release-reservations`, {})
 }
