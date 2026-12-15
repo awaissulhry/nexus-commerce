@@ -52,7 +52,8 @@ export interface TransferWindowProps {
   onCloseShort: ((t: ApiTransfer) => void) | null
   closeShortHeld?: string | null
   /** Where the stock movements of a transfer are (null: that page is not built yet). */
-  movementsHref: (number: string) => string | null
+  /** Stock › Movements, this transfer's lines only. */
+  movementsHref: (transferId: string) => string | null
   productHref: (sku: string) => string
 }
 
@@ -160,7 +161,7 @@ export function TransferWindow(p: TransferWindowProps) {
       </div>
     )
   } else if (t && row) {
-    const movements = p.movementsHref(t.number)
+    const movements = p.movementsHref(t.id)
     body = (
       <div className={s.windowBody}>
         <section className={s.card} aria-label="Facts">

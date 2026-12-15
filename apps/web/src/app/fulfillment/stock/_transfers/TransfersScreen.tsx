@@ -630,7 +630,7 @@ export function TransfersScreen() {
 
   const windowRows = shown.map((r) => r.number)
   const productHref = (sku: string) => windowHref(PRODUCT_WINDOW, PATH, sku)
-  const movementsHref = (number: string) => stockLink('movements') ? stockLink('movements', { q: number }) : null
+  const movementsHref = (transferId: string) => stockLink('movements', { document: `StockTransfer:${transferId}` })
 
   const phoneSheet = (
     <TransfersPhone

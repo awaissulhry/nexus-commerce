@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_MOVEMENTS_PARAMS, REASON_GROUPS, apiReasons, asOfMatches, asOfRows, clearedMovements, cursorStep, daysBefore,
+  DEFAULT_MOVEMENTS_PARAMS, REASON_GROUPS, apiReasons, asOfMatches, asOfRows, clearedMovements, cursorStep, daysBefore, documentLines, linesQuery, otherLinesWords,
   exportQuery, movementFiltersOn, movementRow, movementsQuery, parseMovementsParams, rangeWords, referenceWords,
   serializeMovementsParams, subReason, type ApiMovement,
 } from './movementsModel'
@@ -112,5 +112,33 @@ describe('as of a date', () => {
     expect(rangeWords('2026-11-20', '2026-12-14')).toBe('20 Nov – 14 Dec')
     expect(rangeWords('', '')).toBe('')
     expect(daysBefore('2026-12-14', 90)).toBe('2026-09-15')
+  })
+})
+
+describe('a document and its other lines', () => {
+  const m = (id: string, over: Partial<ApiMovement> = {}): ApiMovement => ({
+    id, productId: `p-${id}`, change: -1, balanceAfter: 4, reason: 'TRANSFER_OUT', referenceType: 'StockTransfer', referenceId: 't1', referenceLabel: 'TR-0042',
+    createdAt: '2026-12-14T10:00:00Z', product: { id: `p-${id}`, sku: `SKU-${id}`, name: id }, document: { key: 'StockTransfer:t1', others: 2 }, ...over,
+  })
+  it('the address, the list and the export narrow to one document; clearing drops it', () => {
+    const s = parseMovementsParams('document=StockTransfer:t1')
+    expect(s.document).toBe('StockTransfer:t1')
+    expect(serializeMovementsParams(s)).toBe('document=StockTransfer%3At1')
+    expect(movementsQuery(s, null, 50, null)).toBe('document=StockTransfer%3At1&limit=50')
+    expect(exportQuery(s, null)).toBe('document=StockTransfer%3At1')
+    expect(movementFiltersOn(s)).toBe(1)
+    expect(clearedMovements(s).document).toBe('')
+  })
+  it('a row knows its document; a movement alone, or an older API, has none', () => {
+    expect(movementRow(m('a'))).toMatchObject({ document: 'StockTransfer:t1', others: 2, movementId: 'a' })
+    expect(movementRow(m('b', { document: null }))).toMatchObject({ document: null, others: 0 })
+    expect(movementRow(m('c', { document: undefined }))).toMatchObject({ document: null, others: 0 })
+  })
+  it('the lines leave out the row itself and never share its row id', () => {
+    const parent = movementRow(m('a'))
+    const lines = documentLines(parent, [m('a'), m('b'), m('c')], (p, id) => `${p}~${id}`)
+    expect(lines.map((l) => [l.id, l.movementId, l.sku])).toEqual([['a~b', 'b', 'SKU-b'], ['a~c', 'c', 'SKU-c']])
+    expect(linesQuery('StockTransfer:t1')).toBe('document=StockTransfer%3At1&limit=500')
+    expect([otherLinesWords(1), otherLinesWords(1200)]).toEqual(['1 other line', '1,200 other lines'])
   })
 })
