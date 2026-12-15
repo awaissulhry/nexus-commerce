@@ -303,8 +303,8 @@ export function ruleLineWords(run: RunRow): string {
     c.belowMin ? `${c.belowMin} below the minimum` : null,
   ].filter(Boolean)
   if (c.proposed === 0) return [`Looked at ${plural(c.looked, 'SKU')} · ${c.due ? `${c.due} due, none to send` : 'none due'}`, ...extra].join(' · ')
-  if (run.level === 'OBSERVE' || run.level === 'WATCH') return [`would propose ${plural(c.proposed, 'SKU')}, ${c.units} u`, ...extra, 'nothing to approve'].join(' · ')
-  return [`${plural(c.proposed, 'SKU')}, ${c.units} u proposed`, ...extra].join(' · ')
+  if (run.level === 'OBSERVE' || run.level === 'WATCH') return [`would send ${plural(c.proposed, 'SKU')}, ${c.units} u`, ...extra, 'nothing to approve'].join(' · ')
+  return [`${plural(c.proposed, 'SKU')}, ${c.units} u in a send`, ...extra].join(' · ')
 }
 
 /* ── bands and decisions ───────────────────────────────────────────────────────────────────────────────── */
@@ -430,7 +430,7 @@ const cell = (v: string | number | null) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-export const CSV_COLUMNS = ['Run', 'Kind', 'Rule', 'Market', 'Level', 'Status', 'Looked', 'Due', 'Proposed', 'Skipped', 'Capped', 'In a draft', 'Units', 'Result'] as const
+export const CSV_COLUMNS = ['Run', 'Kind', 'Rule', 'Market', 'Level', 'Status', 'Looked', 'Due', 'In a send', 'Skipped', 'Capped', 'In a draft', 'Units', 'Result'] as const
 
 export function runsCsv(batches: readonly RunBatch[], timeZone: string): string {
   const lines = [CSV_COLUMNS.join(',')]
@@ -474,7 +474,7 @@ export function runNowNotice(ruleName: string, status: number, body: unknown): N
   if (outcome === 'FAILED') return { tone: 'danger', title: `${ruleName}: run failed`, description: str(body.error) ?? undefined }
   if (outcome === 'OFF') return { tone: 'info', title: `${ruleName} is off: nothing ran` }
   if (outcome === 'DUPLICATE') return { tone: 'info', title: `${ruleName} already ran for this day: nothing new` }
-  const would = counts && counts.proposed ? `would propose ${plural(counts.proposed, 'SKU')}, ${counts.units} u` : 'nothing to send'
+  const would = counts && counts.proposed ? `would send ${plural(counts.proposed, 'SKU')}, ${counts.units} u` : 'nothing to send'
   return { tone: 'success', title: `${ruleName} ran, watch only`, description: `${would} · nothing to approve. The run is in the log.` }
 }
 

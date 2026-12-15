@@ -153,7 +153,12 @@ test.describe('FBA automation views @outbound', () => {
     const seen = writes(page)
     await view(page, 'view=proposals')
     // The closed row says it; open, the amber line names the SKU.
-    const card = page.getByRole('grid', { name: 'Proposals' }).getByRole('row').filter({ hasText: /\d+ SKUs? waits? for own stock/ }).first()
+    const rows = page.getByRole('grid', { name: 'Proposals' }).getByRole('row')
+    const card = rows.filter({ hasText: /\d+ SKUs? waits? for own stock/ }).first()
+    // Only the ISR seed (seed-fba.mts) has such a card. The rows come first, so that a slow read never looks like "no card".
+    await expect(rows.getByRole('button', { name: /^Show / }).first()).toBeVisible()
+    const capped = await card.waitFor({ timeout: 3_000 }).then(() => true, () => false)
+    test.skip(!capped, 'this seed has no card with a SKU waiting for own stock (seed-fba.mts has one)')
     await card.getByRole('button', { name: /^Show / }).first().click()
     await expect(page.getByText(/ waits for own stock\.$/).first()).toBeVisible()
     await expect(page.getByRole('link', { name: 'Supply story' }).first()).toHaveAttribute('href', /view=skus&sku=[^&]+.*&tab=supply/)

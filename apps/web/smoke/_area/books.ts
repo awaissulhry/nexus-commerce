@@ -59,7 +59,7 @@ export async function expectNoWorker() {
  * Put a page's seed back before a write spec, on the gate's database only. The shared stack holds the Owner's walk: without
  * the gate's env.sh this throws, so nothing is booked there. A run that holds the page lock may reseed (stack.sh e2e).
  */
-export async function freshGateSeed(page: IsrPage) {
+export async function freshGateSeed(page: IsrPage | 'fba') {
   gateDatabase()
   // The seeds delete only their own rows: a draft PO that a spec made would catch the next run's lines ("no second PO").
   if (page === 'replenishment') {
