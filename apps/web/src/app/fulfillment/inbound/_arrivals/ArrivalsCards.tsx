@@ -24,6 +24,7 @@ import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import type { ArrivalsSort } from '../_lib/inboundParams'
 import { ItemsCell, ReceivedCell, TrashActions, type ArrivalVerbs } from './arrivalsColumns'
+import { UrgentTag } from '../_lib/UrgentTag'
 import { ARRIVALS_CARD_SORTS, arrivalsSortOf, cardSortOf, trashedWords } from './arrivalsExtras'
 import { closedShort, etaView, flagsView, rowAction, shipmentSub, shipmentTitle, statusWords, trackingView, typeTag, type ArrivalRow } from './arrivalsModel'
 import s from './arrivals.module.css'
@@ -138,6 +139,7 @@ export function ArrivalsCards({ rows, verbs, count, meta, search, tools, state, 
             <span className={s.cardName}>
               <Link href={verbs.shipmentHref(r.id)} className={s.cardLink} scroll={false}>{shipmentTitle(r)}</Link>
               <Tag tone={tag.tone}>{tag.label}</Tag>
+              <UrgentTag urgent={r.urgentSkus} />
             </span>
             <span className="nds-cell-sub">{shipmentSub(r)}</span>
           </span>

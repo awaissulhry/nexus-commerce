@@ -19,6 +19,7 @@
 import type { StageSegment } from '@/design-system/charts/stage-bar'
 import { dayWords, clockWords, whenWords } from '../../_lib/whenWords'
 import type { ArrivalsParams, ArrivalsSort, ArrivalsStage, EtaPart, InboundTypeFilter } from '../_lib/inboundParams'
+import type { UrgentReadNote, UrgentSkus } from '../_lib/urgentModel'
 
 // ── The API rows ──
 
@@ -55,11 +56,15 @@ export interface ArrivalRow {
   workOrder?: { id: string; productId?: string | null; quantity: number } | null
   _count?: { attachments: number; discrepancies: number }
   flags?: { openProblems: number; qcUnits: number }
+  /** X07 (lane F FB-3c): the line SKUs that are Out / Critical; null when the supply status is off or failed. */
+  urgentSkus?: UrgentSkus | null
   items: ArrivalLine[]
 }
 
 export interface ArrivalsAnswer {
   items: ArrivalRow[]
+  /** X07: why urgentSkus is null and ?urgent=1 / sortBy=urgent were ignored; null when the supply status was read. */
+  urgentRead?: UrgentReadNote | null
   total: number
   page: number
   pageSize: number
@@ -446,6 +451,7 @@ export function todaySegments(t: NonNullable<ArrivalsKpis['today']>): StageSegme
 
 export const ARRIVALS_SORT_OPTIONS: { value: ArrivalsSort; label: string; short: string }[] = [
   { value: 'eta', label: 'ETA, soonest', short: 'ETA, soonest' },
+  { value: 'urgent', label: 'Urgent first, then ETA', short: 'Urgent first' },
   { value: 'newest', label: 'Newest first', short: 'Newest' },
   { value: 'updated', label: 'Last updated', short: 'Last updated' },
 ]
@@ -478,11 +484,11 @@ export function emptyWords(state: Pick<ArrivalsParams, 'stage' | 'trash' | 'late
 
 /** Something filters the list beyond the stage (search, chips, the Arriving parts). */
 export function hasArrivalsFilters(s: ArrivalsParams): boolean {
-  return !!s.q || s.warehouse.length > 0 || s.supplier.length > 0 || s.eta.length > 0 || s.type.length > 0 || s.statuses.length > 0
+  return !!s.q || s.urgent || s.warehouse.length > 0 || s.supplier.length > 0 || s.eta.length > 0 || s.type.length > 0 || s.statuses.length > 0
 }
 
 export function clearArrivalsFilters(s: ArrivalsParams): ArrivalsParams {
-  return { ...s, q: '', warehouse: [], supplier: [], eta: [], type: [], statuses: [], page: 1 }
+  return { ...s, q: '', urgent: false, warehouse: [], supplier: [], eta: [], type: [], statuses: [], page: 1 }
 }
 
 // ── Move to trash (I02) ──

@@ -6,7 +6,7 @@
  * through a ref (never `cellRendererParams`: AG deep-copies it — the Outbound Ship queue's lesson). The server sorts.
  *
  *   Shipment           the name (a link that opens the shipment, as the row does) + the type tag, over PO · supplier ·
- *                      warehouse
+ *                      warehouse (+ the X07 urgent tag on that second line)
  *   Status             the board's status Pill; "not started" under Arrived; "Closed short −N" (I04)
  *   Items              photo · first product "+n more" · SKU · "3 lines · 60 units"
  *   Received           StageBar meter passed / held / failed / scrapped of expected, "56 of 60 · 6 in QC"
@@ -26,6 +26,7 @@ import {
   statusWords, trackingView, typeTag, type ArrivalRow,
 } from './arrivalsModel'
 import { purgeBlock, trashedWords } from './arrivalsExtras'
+import { UrgentTag } from '../_lib/UrgentTag'
 import s from './arrivals.module.css'
 
 export interface ArrivalVerbs {
@@ -64,7 +65,13 @@ function ShipmentCell({ data, verbs }: Cell) {
           <Tag tone={tag.tone}>{tag.label}</Tag>
         </span>
       )}
-      sub={<span className={s.cut} title={sub}>{sub}</span>}
+      // X07: the urgent tag rides the second line (after the warehouse), so the reference keeps its room on the first.
+      sub={(
+        <span className={s.nameLine}>
+          <span className={s.cut} title={sub}>{sub}</span>
+          <UrgentTag urgent={data.urgentSkus} />
+        </span>
+      )}
     />
   )
 }
