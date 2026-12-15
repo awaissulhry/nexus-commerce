@@ -61,6 +61,9 @@ describe('an event in words', () => {
   it('who: a rule, Nexus, Amazon, a name; an id is "A person"', () => {
     expect(whoWords('rule')).toBe('Rule')
     expect(whoWords('system')).toBe('Nexus')
+    expect(whoWords('system:amazon-inventory-cron')).toBe('Nexus')
+    expect(whoWords('products-next-inventory-editor')).toBe('Nexus')
+    expect(whoWords('Anna-Maria Rossi')).toBe('Anna-Maria Rossi')
     expect(whoWords('AMAZON')).toBe('Amazon')
     expect(whoWords('Marta')).toBe('Marta')
     expect(whoWords('clx1a2b3c4d5e6f7g8h9i0j')).toBe('A person')

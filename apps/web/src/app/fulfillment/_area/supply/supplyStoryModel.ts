@@ -169,7 +169,8 @@ export function whoWords(who: string | null | undefined): string | null {
   const w = who?.trim()
   if (!w) return null
   const low = w.toLowerCase()
-  if (low === 'system') return 'Nexus'
+  // A job or a page of Nexus by its program name ("system:amazon-inventory-cron", "products-next-inventory-editor"): as Stock's actorWords.
+  if (/^(system|cron|sweep|sync|job|worker)\b/.test(low) || /^[a-z]+(-[a-z]+)+$/.test(w)) return 'Nexus'
   if (low === 'rule') return 'Rule'
   if (low === 'amazon') return 'Amazon'
   // A person with no name in Nexus: never their id or their login.
