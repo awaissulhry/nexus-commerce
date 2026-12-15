@@ -266,6 +266,13 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     expect(s.nextCursor).toBeNull()
     expect(s.forecast).toBe('off')
     expect(s.ahead).toEqual([expect.objectContaining({ kind: 'inbound.eta', page: 'inbound', etaSource: 'INBOUND_DATE', sentence: 'PO-0418 lands: 3 units', numbers: { units: 3 } })])
+
+    // A person is shown by name, stored as an id or as a login; with no display name the stored value stays.
+    await q(`INSERT INTO "UserProfile" (id, email, "displayName", status, "updatedAt") VALUES ('user-1','marta@example.test','Marta B.','active',now())`)
+    const who = async () => (await inBusiness(() => story.getSupplyStory(ids.low!, { range: 30 }))).events[2]!.who
+    expect(await who()).toBe('Marta B.')
+    await q(`UPDATE "UserProfile" SET id = 'user-9' WHERE id = 'user-1'`)
+    expect(await who()).toBe('user-1')
   }, 60_000)
 
   it('the story pages by cursor and names a failing source while answering the rest', async () => {
