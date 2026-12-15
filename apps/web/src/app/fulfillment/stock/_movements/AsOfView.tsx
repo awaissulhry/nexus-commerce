@@ -35,7 +35,7 @@ import s from './movements.module.css'
 const ASOF_DEFAULT_COLDEF: ColDef<AsOfRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }
 
 const SUBTITLE = 'What we had on a past date, worked from the ledger'
-const BACKEND_LATER = 'the € value, the export and the whole-business check as of a date need a medium backend change (BE-st-5)'
+const BACKEND_LATER = 'the € value, the export and the whole-business check as of a date are not worked out by the server yet'
 /** The most products read (10 pages of 500). */
 const READ_CAP = 5000
 
@@ -68,7 +68,7 @@ type Cell = ICellRendererParams<AsOfRow, unknown, { href: (sku: string) => strin
 function ProductCell({ data, context }: Cell) {
   if (!data) return null
   const title = data.sku === '—' ? <span>{data.title}</span> : <Link href={context.href(data.sku)} className="nds-cell-title-link" scroll={false}>{data.title}</Link>
-  return <IdentityCell image={null} title={title} sub={<SkuTag>{data.sku}</SkuTag>} />
+  return <IdentityCell image={data.image} title={title} sub={<SkuTag>{data.sku}</SkuTag>} />
 }
 
 function SinceCell({ data }: Cell) {

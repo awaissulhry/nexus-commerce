@@ -15,6 +15,7 @@ import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from
 import type { Prisma } from '@prisma/client'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
+import { withMovementNames } from './movement-names.js'
 import { listStockMovements } from '../stock-movement.service.js'
 import { resolveAtp } from '../atp.service.js'
 import { resolveAtpAcrossChannels } from '../atp-channel.service.js'
@@ -491,7 +492,7 @@ export async function readProductStock(productId: string, opts: { family: boolea
       activeReservations: sl.reservations.length,
     })),
     channelListings,
-    movements: movements.map((movement) => ({
+    movements: (await withMovementNames(movements)).map((movement) => ({
       ...movement,
       usedBy: movement.consumerWorkspaceId
         ? { businessName: lent.names.get(movement.consumerWorkspaceId) ?? 'another business', orderRef: movement.consumerOrderRef }

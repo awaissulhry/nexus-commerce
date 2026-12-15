@@ -16,7 +16,7 @@ import { newTapKey, toGo, type ReceiveLine } from './receiveModel'
 import { catalogueWords, wrongItemBody, wrongItemHeld } from './scanEdges'
 import s from './receive.module.css'
 
-const ADD_LINE_LATER = 'Coming later: receiving it on this shipment as a new line needs a route that adds a line to an open shipment (backend S).'
+const ADD_LINE_LATER = 'Coming later: receiving it on this shipment as a new line the server cannot add a line to an open shipment yet.'
 
 export interface WrongItemProps {
   sku: string
@@ -144,7 +144,7 @@ export function WrongItemModal({ sku, shipmentId, shipmentName, lines, openLineI
             <li>Nothing goes into stock. The {n} {n === 1 ? 'unit waits' : 'units wait'} aside until the supplier answers.</li>
           </ul>
         </div>
-        <p className={s.info}><Tag tone="neutral">Coming later</Tag> <b>Receive it on this shipment as a new line</b>: needs a route that adds a line to an open shipment (backend S). Until then: report it here, or receive it as a manual inbound.</p>
+        <p className={s.info}><Tag tone="neutral">Coming later</Tag> <b>Receive it on this shipment as a new line</b>: the server cannot add a line to an open shipment yet. Until then: report it here, or receive it as a manual inbound.</p>
       </div>
     </Modal>
   )

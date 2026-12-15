@@ -300,7 +300,7 @@ export function PlanNowWay({ plan, now }: { plan: FbaPlanView; now: number }) {
 
 /** Board F09 Amazon-ahead: the time, and what it means for our stock ("…since 13 Dec 10:20, but nobody marked it shipped
  *  here. Stock still counts as held at IT-MAIN."). */
-function aheadWords(plan: FbaPlanView): string | null {
+export function aheadWords(plan: FbaPlanView): string | null {
   const a = plan.amazonAhead
   if (!a) return null
   const s = plan.shipments.find((x) => x.id === a.shipmentId)

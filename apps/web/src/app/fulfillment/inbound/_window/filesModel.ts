@@ -35,8 +35,8 @@ export function kindWords(kind: string): string {
   return FILE_KINDS.find((k) => k.code === kind.toUpperCase())?.word ?? 'Other'
 }
 
-export const UPLOAD_HELD = 'Coming later: upload needs a file route (backend N4, size S; the line photo upload route can be reused)'
-export const REMOVE_HELD = 'Coming later: removing a file needs its route (backend N5)'
+export const UPLOAD_HELD = 'Coming later: file upload'
+export const REMOVE_HELD = 'Coming later: removing a file'
 
 export interface FileRow {
   id: string
