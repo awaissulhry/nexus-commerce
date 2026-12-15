@@ -13,7 +13,7 @@
  */
 import { useMemo, type ReactNode } from 'react'
 import { Lock } from 'lucide-react'
-import { GridCardList } from '@/design-system/grid/card-list'
+import { GridCardList, type GridCardListTree } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
 import Link from '@/lib/workspaces/Link'
 import { CountCell, type CountCellCtx } from './CountCell'
@@ -29,8 +29,12 @@ const CARD_COLUMNS: ColDef<OverviewRow>[] = [
   { colId: 'note', headerName: 'Count' },
 ]
 
+const photoOf = (r: OverviewRow) => ({ src: r.thumbnailUrl })
+
 export interface OverviewPhoneProps {
+  /** The list with the open families' sizes under them, notes included (`tree` draws them). */
   rows: readonly OverviewRow[] | null
+  tree: GridCardListTree<OverviewRow>
   ctx: CountCellCtx
   productHref: (sku: string) => string
   count: ReactNode
@@ -44,12 +48,12 @@ export interface OverviewPhoneProps {
   statusOf: (row: OverviewRow) => ReactNode
 }
 
-export function OverviewPhone({ rows, ctx, productHref, count, search, tools, state, selected, onSelect, actions, statusOf }: OverviewPhoneProps) {
+export function OverviewPhone({ rows, tree, ctx, productHref, count, search, tools, state, selected, onSelect, actions, statusOf }: OverviewPhoneProps) {
   const fields = useMemo(() => ({
     status: { role: 'aside' as const, draw: (r: OverviewRow) => statusOf(r) },
     where: {
       role: 'subtitle' as const,
-      draw: (r: OverviewRow) => <span className="nds-cell-sub">{r.sku} · {rowWhere(r)}{r.kind === 'parent' ? ` · ${r.sizes} sizes` : ''}</span>,
+      draw: (r: OverviewRow) => <span className="nds-cell-sub">{r.sku} · {rowWhere(r)}</span>,
     },
     numbers: {
       role: 'subtitle' as const,
@@ -87,6 +91,8 @@ export function OverviewPhone({ rows, ctx, productHref, count, search, tools, st
       label="Stock"
       rows={rows}
       rowId={(r) => r.id}
+      photo={photoOf}
+      tree={tree}
       columns={CARD_COLUMNS}
       fields={fields}
       hrefOf={(r) => productHref(r.sku)}

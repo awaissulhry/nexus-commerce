@@ -208,6 +208,30 @@
   background-color: var(--nds-grid-child-bg);
 }
 
+/* The same child look in a FLAT list whose page puts the children under their parent itself (`nds-grid-kid`, the DataGrid's
+   class for the same thing): the rows are all level 0 for AG. A DataGrid keeps its own (datagrid.css). */
+.nds-ag-nexus:not(.nds-dg-grid) .ag-row.nds-grid-kid { background-color: var(--nds-grid-child-bg); }
+.nds-ag-nexus:not(.nds-dg-grid) .ag-row.nds-grid-kid.ag-row-hover { background-color: var(--nds-grid-child-hover-bg); }
+/* The rail is the row's ::before: ::after is AG's own filler between the columns and the pinned actions (taking it moved
+   the actions of every child row to the left). The filler takes the child ground. */
+.nds-ag-nexus:not(.nds-dg-grid) .ag-row.nds-grid-kid::after { background-color: inherit; }
+.nds-ag-nexus:not(.nds-dg-grid) .ag-row.nds-grid-kid::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 3px;
+  background-color: var(--nds-grid-child-rail);
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* The one grey row under an open row that has no children to show ("Reading…", a failed read, "No lines"), a full-width
+   row. Its words start where a child's photo does: after the tick box column, when the table has one, and the slot. */
+.nds-grid-noterow { display: flex; align-items: center; height: 100%; padding-inline-start: calc(var(--nds-space-12) + 29px); }
+.nds-ag-nexus:has(.ag-header-cell[col-id='ag-Grid-SelectionColumn']) .nds-grid-noterow { padding-inline-start: calc(43px + var(--nds-space-12) + 29px); }
+.nds-grid-note { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+
 /* On the ROW, not the first cell: a cell is 1px shorter than its row, which left a gap in the
    rail at every row boundary. The DS drew it on the `td`, whose box includes the row rule, so the
    rail ran continuously down the family — the row is AG's equivalent box.
@@ -625,6 +649,9 @@
   border-radius: var(--nds-radius-pill); border: none; background: none; color: var(--nds-text-3); cursor: pointer; padding: 0;
   transition: background 0.1s ease, color 0.1s ease;
 }
+/* The icon is never the click's target: it is swapped (right / down) during the click, and a grid asks only afterwards
+   where the click was. An icon that has left the page no longer knows its button; the button does. */
+.nds-cell-expand > svg { pointer-events: none; }
 .nds-cell-expand:hover { background: var(--nds-surface-hover); color: var(--nds-grid-cell-fg); }
 /* 1.17:1 as the only focus signal is not a focus indicator — see the note at `.nds-ag-floating-set`
    above for how this rule came to be flagged, and why `outline` is written literally here rather
