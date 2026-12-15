@@ -97,7 +97,8 @@ test.describe('FBA run log v3 @outbound', () => {
     await expect(toggles(page).first()).toBeFocused()
     await page.keyboard.press('Enter')
     await expect.poll(() => param(page, 'run')).not.toBeNull()
-    await expect(page.getByText(/Keys: J Next run/).first()).toBeAttached()
+    // The key list lives in the footer's one info icon (its label), never as page text.
+    await expect(page.getByLabel(/^Keys: J Next run/).first()).toBeAttached()
     expect(seen).toEqual([])
   })
 
