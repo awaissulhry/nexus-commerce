@@ -94,6 +94,8 @@ describe('durable API command idempotency', () => {
   const post = (app: FastifyInstance, url = ROUTES[0], key = 'one-command', payload: object = BODY, headers: Record<string, string> = {}) =>
     app.inject({ method: 'POST', url, payload, headers: { 'idempotency-key': key, ...headers } })
   const receipts = (workspace = LEGACY_WORKSPACE_ID) => inside(workspace, () => database.client.commandReceipt.findMany())
+  /** The key is released in `onResponse`, after the answer is sent: wait for it, and fail when it never comes. */
+  const keyReleased = () => vi.waitFor(async () => expect(await receipts()).toHaveLength(0), { timeout: 2_000, interval: 20 })
   const products = (workspace = LEGACY_WORKSPACE_ID) => inside(workspace, () => database.client.product.count())
   /** Simulate the receipt window passing, without waiting for it. */
   const expireReceipts = () => inside(LEGACY_WORKSPACE_ID, () =>
@@ -255,7 +257,7 @@ describe('durable API command idempotency', () => {
       return performCommand(request, reply)
     })
     expect((await post(app)).statusCode).toBe(502)
-    expect(await receipts()).toHaveLength(0)
+    await keyReleased()
     const retried = await post(app)
     expect(retried.statusCode).toBe(201)
     expect(handlerRuns).toBe(2)
@@ -270,7 +272,7 @@ describe('durable API command idempotency', () => {
       return performCommand(request, reply)
     })
     expect((await post(app)).statusCode).toBe(500)
-    expect(await receipts()).toHaveLength(0)
+    await keyReleased()
     expect((await post(app)).statusCode).toBe(201)
     expect(handlerRuns).toBe(1)
   })

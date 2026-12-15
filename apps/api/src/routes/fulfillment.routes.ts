@@ -59,6 +59,7 @@ import { resolveAtp, DEFAULT_LEAD_TIME_DAYS } from '../services/atp.service.js'
 import { resolveStockForChannel, type ChannelLocationSource } from '../services/atp-channel.service.js'
 import {
   bulkPersistRecommendationsIfChanged,
+  heldDismissals,
   getActiveRecommendations,
   dismissRecommendation,
   bulkDismissRecommendations,
@@ -8618,12 +8619,22 @@ Return ONLY valid JSON, no prose:
             ),
           )
 
+      // A dismissed SKU does not wait for a decision while the dismissal holds: the row says until when, the pages leave
+      // it out of "to decide" and "to order". A read that fails fails the list (never a dismissed SKU offered as open).
+      const dismissals = await heldDismissals(
+        recommendationInputs.map((i) => ({ productId: i.productId, urgency: isCanonicalSuggestionParams(params) ? i.urgency : 'LOW' })),
+      )
+
       // Attach recommendationId to each suggestion so the UI can
       // round-trip it back when creating a PO.
-      const suggestionsWithRecId = suggestions.map((s) => ({
-        ...s,
-        recommendationId: recIdsByProduct.get(s.productId) ?? null,
-      }))
+      const suggestionsWithRecId = suggestions.map((s) => {
+        const dismissed = dismissals.get(s.productId) ?? null
+        return {
+          ...s,
+          recommendationId: recIdsByProduct.get(s.productId) ?? dismissed?.recommendationId ?? null,
+          dismissed: dismissed ? { at: dismissed.dismissedAt, until: dismissed.until } : null,
+        }
+      })
 
       const counts = {
         critical: suggestionsWithRecId.filter((s) => s.urgency === 'CRITICAL').length,

@@ -22,6 +22,7 @@ import {
 import { checkedRuleLimits, checkedRuleSkuCap } from './auto-limits.service.js'
 import { bookingWindowsFor, sendBookingView } from '../fba-inbound/booking.service.js'
 import { overridesOf, triggerOf } from './rule-shape.js'
+import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 
 /* ── rules ────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -300,7 +301,7 @@ async function triggerSkus(runs: ReadonlyArray<{ id: string; kind: string; dedup
 
 /** One run with a page of its SKU lines (worst band first) — "why 48 units on 14 Dec", as it was that day. */
 export async function readRun(id: string, q: { cursor?: string | null; limit?: number | null; decision?: string | null }) {
-  const run = await prisma.fbaAutomationRun.findFirst({ where: { id }, include: { rule: { select: { name: true, market: true } }, proposals: { select: { id: true, status: true, units: true, skus: true, fromLocationId: true, planId: true } } } })
+  const run = await prisma.fbaAutomationRun.findFirst({ where: { id }, include: { rule: { select: { name: true, market: true } }, proposals: { select: { id: true, status: true, units: true, skus: true, fromLocationId: true, planId: true, lines: true } } } })
   if (!run) throw new FbaAutoError('NOT_FOUND', 'Run not found')
   const limit = Math.min(500, Math.max(1, Number.isInteger(q.limit) ? q.limit! : 200))
   const snapshots = await prisma.fbaAutomationSkuSnapshot.findMany({
@@ -309,20 +310,40 @@ export async function readRun(id: string, q: { cursor?: string | null; limit?: n
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
   })
   const page = snapshots.slice(0, limit)
-  const runBookings = await bookingsOfRuns([run])
+  // A send's lines keep their own snapshot, so a send is whole even when its SKUs are on a later page of `skus`.
+  const sendLines = run.proposals.flatMap((p) => linesOf(p.lines))
+  const onPage = new Set(page.map((s) => s.id))
+  const others = [...new Set(sendLines.map((l) => l.snapshotId).filter((x): x is string => !!x && !onPage.has(x)))]
+  const [runBookings, shown, more] = await Promise.all([
+    bookingsOfRuns([run]),
+    lineProducts([...page, ...sendLines].map((l) => l.productId)),
+    others.length ? prisma.fbaAutomationSkuSnapshot.findMany({ where: { runId: id, id: { in: others } } }) : [],
+  ])
+  const skuView = (s: (typeof page)[number]) => ({
+    id: s.id, productId: s.productId, sku: s.sku, name: productOf(shown, s.productId).title, imageUrl: productOf(shown, s.productId).thumbnailUrl,
+    fromLocationId: s.fromLocationId, band: s.band, cover: s.cover, need: s.need, ours: s.ours,
+    decision: s.decision, reason: s.reason, inputs: s.inputs, result: s.result, steps: s.steps,
+  })
+  const snapshotOf = new Map([...page, ...more].map((s) => [s.id, s]))
   return {
     run: {
       id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: fbaLevelOut(run.level),
       runDay: run.runDay.toISOString().slice(0, 10), status: run.status, skipReason: run.skipReason, settings: run.settings, counts: run.counts,
       dataAges: run.dataAges, fbaSyncAt: run.fbaSyncAt?.toISOString() ?? null, startedBy: run.startedBy, startedAt: run.startedAt.toISOString(),
       finishedAt: run.finishedAt?.toISOString() ?? null, error: run.error,
-      proposals: run.proposals.map((p) => ({ ...p, booking: p.planId ? sendBookingView(p.planId, runBookings.get(p.planId)) : null })),
+      proposals: run.proposals.map((p) => ({
+        ...p, booking: p.planId ? sendBookingView(p.planId, runBookings.get(p.planId)) : null,
+        lines: linesOf(p.lines).map((l) => {
+          const snapshot = l.snapshotId ? snapshotOf.get(l.snapshotId) : undefined
+          return {
+            productId: l.productId, sku: l.sku, name: productOf(shown, l.productId).title, imageUrl: productOf(shown, l.productId).thumbnailUrl,
+            units: l.units, skipped: l.skipped, skipReason: l.skipReason ?? null, snapshot: snapshot ? skuView(snapshot) : null,
+          }
+        }),
+      })),
       triggerSku: (await triggerSkus([run])).get(run.id) ?? null,
     },
-    skus: page.map((s) => ({
-      id: s.id, productId: s.productId, sku: s.sku, fromLocationId: s.fromLocationId, band: s.band, cover: s.cover, need: s.need, ours: s.ours,
-      decision: s.decision, reason: s.reason, inputs: s.inputs, result: s.result, steps: s.steps,
-    })),
+    skus: page.map(skuView),
     next: snapshots.length > limit ? page[page.length - 1].id : null,
   }
 }

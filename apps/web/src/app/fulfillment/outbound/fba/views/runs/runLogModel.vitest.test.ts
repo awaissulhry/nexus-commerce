@@ -84,7 +84,7 @@ describe('time words', () => {
 describe('Why (the stored waterfall)', () => {
   const steps = ['FBA in transit = max(Amazon 0, marked shipped 0) = 0', 'Send qty = 48 (2 × 24)']
   const line = {
-    id: 's1', runId: 'r1', productId: 'p', sku: 'GALE-JKT-BLK-L', fromLocationId: 'loc1', band: 'HIGH' as const, cover: 7, need: 47, ours: 48,
+    id: 's1', runId: 'r1', productId: 'p', sku: 'GALE-JKT-BLK-L', name: null, imageUrl: null, fromLocationId: 'loc1', band: 'HIGH' as const, cover: 7, need: 47, ours: 48,
     decision: 'PROPOSE', reason: 'band HIGH', steps,
     inputs: { from: 'IT-MAIN', speed: 1.9, settings: { daysToAmazon: 9, safetyDays: 7, targetCoverDays: 35, rounding: 'UP' } },
     result: { speed: 1.9, fbaAvailable: 14, fbaInTransit: 0, inOpenPlansOrDrafts: 36, need: 47, limitedBy: null, ours: { cases: [{ unitsPerCase: 24, cases: 2 }], looseUnits: 0, units: 48 } },

@@ -85,7 +85,7 @@ describe('words', () => {
   it('Amazon says is advice: not read, or stale after 7 days', () => {
     expect(amazonWords(p.lines[0], 6, new Date()).text).toBe('Ours 6 · Amazon says: not read')
     const line = { ...p.lines[0], snapshot: { ...p.lines[0].snapshot!, amazonSays: { qty: 80, asOf: '2026-12-01T00:00:00Z' } } }
-    expect(amazonWords(line, 4, new Date('2026-12-14T00:00:00Z'))).toEqual({ text: 'You 4 · ours 6 · Amazon says 80 (stale)', says: 80, stale: true })
+    expect(amazonWords(line, 4, new Date('2026-12-14T00:00:00Z'))).toEqual({ text: 'You 4 · ours 6 · Amazon says 80 (stale)', short: 'ours 6 · Amazon says 80 (stale)', says: 80, stale: true })
   })
 })
 

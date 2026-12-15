@@ -13,7 +13,7 @@
  *                Supplier tab) · Open PO-2655 (already on a draft: the decision sticks, the row is dimmed) + "…"
  */
 import { Fragment, type MouseEvent, type ReactNode, type RefObject } from 'react'
-import { AlertTriangle, Clock, MoreHorizontal, ShoppingCart, Wrench } from 'lucide-react'
+import { AlertTriangle, Clock, MoreHorizontal, ShoppingCart, Undo2, Wrench } from 'lucide-react'
 import { DetailPopover, Menu, type MenuItemDef } from '@/design-system/components'
 import { SkuTag, actionsColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams, type RowVerb } from '@/design-system/grid'
 import { Button, Pill, Tag } from '@/design-system/primitives'
@@ -34,6 +34,10 @@ export interface RowVerbs {
   /** The family's SKUs that need an order, in the bulk dialog. */
   draftFamily: (family: Family) => void
   dismiss: (row: SuggestionRow) => void
+  /** A dismissed suggestion back in To decide. */
+  bringBack: (rows: SuggestionRow[]) => void
+  /** The dismissed SKUs of a family on the list. */
+  bringBackFamily: (family: Family) => void
   /** Which families are open (the shared child rows). */
   tree: ChildRowsControl<DisplayRow>
   /** The address that opens the `?sku=` window (on a tab). */
@@ -240,6 +244,7 @@ function AsinCell({ data }: ICellRendererParams<DisplayRow>) {
 
 /** The row's one action (the grid's; `RowAction` draws the same on a phone card). */
 function rowVerb(r: SuggestionRow, v: RowVerbs): RowVerb<DisplayRow> {
+  if (r.dismissed) return { id: 'bringBack', label: 'Bring back', ariaLabel: () => `Bring back ${r.sku}`, onClick: () => v.bringBack([r]), disabled: () => (v.busy.has(r.productId) ? 'Working…' : v.heldReason) }
   const draft = openDraftOf(r)
   if (draft) return { id: 'open', label: `Open ${draft.poNumber}`, href: () => v.scoped(poHref(draft.purchaseOrderId)) }
   if (noSupplier(r)) return { id: 'supplier', label: 'Set supplier', ariaLabel: () => `Set supplier for ${r.sku}`, onClick: () => v.open(r.sku, 'supplier') }
@@ -257,6 +262,7 @@ const poHref = (id: string) => `/fulfillment/purchase-orders/${encodeURIComponen
 export function RowAction({ r, v }: { r: SuggestionRow; v: RowVerbs }) {
   const draft = openDraftOf(r)
   const held = v.busy.has(r.productId) ? 'Working…' : v.heldReason
+  if (r.dismissed) return <Button touch heldReason={held} onClick={() => v.bringBack([r])} aria-label={`Bring back ${r.sku}`}><Undo2 size={13} aria-hidden /> Bring back</Button>
   if (draft) return <Button touch asChild><Link href={poHref(draft.purchaseOrderId)}>Open {draft.poNumber}</Link></Button>
   if (noSupplier(r)) return <Button touch asChild><Link href={v.windowHref(r.sku, 'supplier')} scroll={false}>Set supplier</Link></Button>
   const make = r.isManufactured
@@ -271,9 +277,9 @@ const menuItems = (r: SuggestionRow, v: RowVerbs): MenuItemDef[] => [
   { id: 'open', label: 'Open the window', onSelect: () => v.open(r.sku) },
   { id: 'forecast', label: 'Forecast and channels', onSelect: () => v.open(r.sku, 'forecast') },
   { id: 'supplier', label: 'Suppliers', onSelect: () => v.open(r.sku, 'supplier') },
-  r.recommendationId
+  ...(r.dismissed ? [] : [r.recommendationId
     ? { id: 'dismiss', label: 'Dismiss…', onSelect: () => v.dismiss(r), disabled: !!v.heldReason, description: v.heldReason ?? undefined }
-    : { id: 'dismiss', label: 'Dismiss…', disabled: true, description: 'This suggestion is not stored yet (a filtered or what-if view): switch back to the plain list to dismiss it.' },
+    : { id: 'dismiss', label: 'Dismiss…', disabled: true, description: 'This suggestion is not stored yet (a filtered or what-if view): switch back to the plain list to dismiss it.' }]),
 ]
 
 export function RowMenu({ r, v }: { r: SuggestionRow; v: RowVerbs }) {
@@ -288,6 +294,12 @@ const actionColumn = (verbs: RefObject<RowVerbs>): ColDef<DisplayRow> => ({
       if (!v) return []
       if (d.kind === 'sku') return [rowVerb(d.row, v)]
       const f = d.family
+      if (f.dismissed) {
+        return [{
+          id: 'bringBack', label: `Bring back · ${f.dismissed}`, onClick: () => v.bringBackFamily(f),
+          ariaLabel: () => `Bring back ${f.dismissed} ${f.dismissed === 1 ? 'size' : 'sizes'} of ${f.name}`, disabled: () => v.heldReason,
+        }]
+      }
       return [{
         id: 'family', label: `Draft PO · ${f.needing}`, onClick: () => v.draftFamily(f),
         ariaLabel: () => `Draft PO for ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'} of ${f.name}`,

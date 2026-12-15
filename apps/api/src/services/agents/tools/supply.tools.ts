@@ -35,7 +35,7 @@ import { publishInboundEvent } from '../../inbound-events.service.js'
 import { defaultStockLocation, StockLocationUnresolved } from '../../default-stock-location.js'
 import { bulkSetCosts } from '../../product-costs.service.js'
 import { masterCurrency } from '../../fx-rate.service.js'
-import { dismissRecommendation } from '../../replenishment-recommendation.service.js'
+import { dismissRecommendation, restoreRecommendations } from '../../replenishment-recommendation.service.js'
 import { setPreferredSupplier } from '../../supplier-comparison.service.js'
 import { createSubstitution } from '../../substitution.service.js'
 
@@ -1521,9 +1521,11 @@ const replenishmentAction: AgentTool = {
     const plan = await planReplenish(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     if (plan.action === 'dismiss' || plan.action === 'restore') {
-      for (const r of plan.recs) {
-        if (plan.action === 'dismiss') await dismissRecommendation({ recommendationId: r.id, userId: ctx.userId ?? null, reason: plan.reason })
-        else await prisma.replenishmentRecommendation.updateMany({ where: { id: r.id, status: 'DISMISSED' }, data: { status: 'ACTIVE', dismissedAt: null, dismissedByUserId: null, dismissedReason: null } })
+      if (plan.action === 'dismiss') {
+        for (const r of plan.recs) await dismissRecommendation({ recommendationId: r.id, userId: ctx.userId ?? null, reason: plan.reason })
+      } else {
+        const { failed } = await restoreRecommendations(plan.recs.map((r) => r.id))
+        if (failed.length) return { ok: false, error: `Not brought back: ${listed(failed.map((f) => `${plan.recs.find((r) => r.id === f.id)?.sku ?? f.id}: ${f.error}`))}` }
       }
       const ids = plan.recs.map((r) => r.productId)
       return { ok: true, data: { [plan.action === 'dismiss' ? 'dismissed' : 'restored']: plan.recs.length }, change: { before: { action: plan.action, productIds: ids }, after: { action: plan.action, recs: plan.recs.map((r) => ({ id: r.id, status: plan.action === 'dismiss' ? 'DISMISSED' : 'ACTIVE' })) } } }

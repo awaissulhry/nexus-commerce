@@ -219,3 +219,17 @@ describe('cartons (FB-9): boxes and kg on the card', () => {
     }
   })
 })
+
+describe('the lines as shown', () => {
+  it('a variant with no photo of its own has its parent\'s; its own photo wins', async () => {
+    const photo = (productId: string, url: string) => db().productImage.create({ data: { productId, url, type: 'MAIN' } as never })
+    await inside(async () => {
+      await photo(ids.a, 'https://img.test/parent.jpg')
+      await photo(ids.c, 'https://img.test/own.jpg')
+      await db().product.updateMany({ where: { id: { in: [ids.b, ids.c] } }, data: { parentId: ids.a } })
+    })
+    const id = await card([line(ids.b, 'PROP-B', 10), line(ids.c, 'PROP-C', 10)])
+    const shown = (await inside(() => proposals.listProposals({}))).proposals.find((p) => p.id === id)!
+    expect(shown.lines.map((l) => [l.name, l.imageUrl])).toEqual([['b', 'https://img.test/parent.jpg'], ['c', 'https://img.test/own.jpg']])
+  })
+})

@@ -6,7 +6,7 @@
  *   To decide → Draft POs → Sent → On the way → Received · 7 d   |   Work orders · Dismissed · 14 d (apart, after the divider)
  *
  * Each node opens the page that lists it (workspace-free hrefs; the shell's Link adds the business). A node with no page
- * yet (Work orders, Dismissed) is not a link (honest UI). Money: € first, full euros ("€18,240"); a foreign-currency PO
+ * yet is not a link (honest UI). Money: € first, full euros ("€18,240"); a foreign-currency PO
  * is never summed into it ("+1 in another currency").
  */
 import type { StageSegment } from '@/design-system/charts/stage-bar'
@@ -80,7 +80,7 @@ const WORK_ORDERS_PATH = `${REPL_ROOT}/by-supplier`
 
 export function currentNode(address: string): ReplNodeId | null {
   const { path, q } = splitAddress(address)
-  if (path === REPL_ROOT) return 'toDecide'
+  if (path === REPL_ROOT) return (q.get('filter') ?? '').toUpperCase() === 'DISMISSED' ? 'dismissed' : 'toDecide'
   if (path === WORK_ORDERS_PATH && q.get('view') === 'in-house') return 'workOrders'
   return null
 }
@@ -104,7 +104,7 @@ export function flowSegments(f: ReplFlowBody | null): StageSegment[] {
     },
     { id: 'received', label: 'Received · 7 d', value: f ? f.received7d.count : null, href: `${INBOUND}?status=RECEIVED` },
     { id: 'workOrders', label: 'Work orders', value: f ? f.workOrders.count : null, branch: true, href: `${WORK_ORDERS_PATH}?view=in-house` },
-    { id: 'dismissed', label: 'Dismissed', value: f ? f.dismissed14d.count : null, branch: true, sub: f ? '14 d' : undefined },
+    { id: 'dismissed', label: 'Dismissed', value: f ? f.dismissed14d.count : null, branch: true, href: `${REPL_ROOT}?filter=DISMISSED`, sub: f ? '14 d' : undefined },
   ]
 }
 

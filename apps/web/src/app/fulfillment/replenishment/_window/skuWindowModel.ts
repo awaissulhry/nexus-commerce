@@ -38,6 +38,7 @@ export interface WindowRow {
   thumbnailUrl?: string | null
   urgency: Urgency
   needsReorder: boolean
+  dismissed?: { at: string; until: string } | null
   isManufactured: boolean
   reorderPoint: number
   reorderQuantity: number
@@ -240,6 +241,9 @@ const URGENCY_TONE: Record<Urgency, WordTone> = { CRITICAL: 'danger', HIGH: 'war
 /** R04 hero: the decision in one line and why. `storedAt`: the stored suggestion's time ("Stored suggestion of 04:30"). */
 export function heroOf(row: WindowRow, opts: { now: number; storedAt?: string | null; qty?: number; supply?: Pick<SupplyStatus, 'level' | 'next'> | null } & WhenOptions): Hero {
   const qty = opts.qty ?? suggestedOf(row)
+  if (row.dismissed) {
+    return { tone: 'neutral', title: `Dismissed until ${shortDay(row.dismissed.until, opts)}`, desc: 'Somebody decided not to order it now. It comes back on that day, or sooner if it turns more urgent.' }
+  }
   const stored = opts.storedAt ? ` Stored suggestion of ${clockWords(opts.storedAt, opts)}.` : ''
   if (!row.needsReorder || qty <= 0) {
     // X10: never a green "covered" over a supply status at risk: what is coming covers the need, it is not here yet.

@@ -1,9 +1,9 @@
 /**
  * FBA v3 FW-13 — the capped proposal (board X12): a line carries the run's cap reason (FB-13a `lines[].cap`); a SKU own
  * stock left at 0 is on the card as "waits for own stock" — shown with its reason and refill, never in the totals, never
- * edited or approved. The model, then the card's markup (Node, no clicks).
+ * edited or approved. The model, then the markup of its parts (Node, no clicks).
  */
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -17,7 +17,7 @@ const {
   activeLines, capPill, cardSubline, changedLines, editBody, editedTotal, isWaiting, readProposal, runwayProps, tableLines, waitNotice,
   waitOursWords, waitRunwayWords, waitingLines, waitsWords, waterfallSteps,
 } = await import('./proposalsModel')
-const { ProposalCard } = await import('./ProposalCard')
+const { CardBand, LineBand, OursCell, RunwayCell, Subline } = await import('./ProposalCard')
 type Proposal = NonNullable<ReturnType<typeof readProposal>>
 
 const decode = (s: string) => s.replace(/&#x27;/g, '\'').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -116,39 +116,32 @@ describe('the words (X12)', () => {
   })
 })
 
-describe('the card (markup)', () => {
-  const actions = {
-    open: () => {}, close: () => {}, approve: () => {}, skip: () => {}, undo: () => {}, openDraft: () => {}, startEdit: () => {},
-    cancelEdit: () => {}, resetEdit: () => {}, setEdit: () => {}, skipMenu: () => {},
-  }
-  const draw = (phone: boolean, edits: Record<string, { units: number; chip: string | null; other: string }> | null = null) => decode(renderToStaticMarkup(createElement(ProposalCard, {
-    proposal: p, open: true, phone, draft: null, timeZone: 'Europe/Rome', heldReason: null, busy: false, edits, skipOpen: false,
-    outcome: null, justDecided: false, error: null, actions,
-  })))
+describe('the parts of its rows (markup)', () => {
+  const html = (el: ReactElement) => decode(renderToStaticMarkup(el))
+  const none = () => {}
 
-  it('1440: the amber line with its Supply story link, the waiting line, Approve counts what can go now', () => {
-    const out = draw(false)
-    expect(out).toContain('1 SKU waits for own stock')
-    expect(out).toContain('GALE jacket black M waits for own stock.')
-    expect(out).toMatch(/href="\/fulfillment\/outbound\/fba\?view=skus&sku=GALE-JKT-BLK-M&market=IT&tab=supply"/)
-    expect(out).toContain('Supply story')
-    expect(out).toContain('0 now · re-check 18 Dec')
-    expect(out).toContain('Capped · own stock 0')
-    expect(out).toContain('Waits for own stock · PO-2662 18 Dec')
+  it('the band under the card: the amber line with its Supply story link, and what Approve does', () => {
+    for (const phone of [false, true]) {
+      const out = html(createElement(CardBand, { proposal: p, draft: null, phone, heldReason: null, editing: false, onEdit: none, onCancelEdit: none, onOpenDraft: none, other: null }))
+      expect(out).toContain('GALE jacket black M waits for own stock.')
+      expect(out).toMatch(/href="\/fulfillment\/outbound\/fba\?view=skus&sku=GALE-JKT-BLK-M&market=IT&tab=supply"/)
+      expect(out).toContain('Nothing goes to Amazon until a person presses Send there.')
+      expect(out).toContain('Edit quantities')
+    }
+    expect(html(createElement(Subline, { proposal: p, text: 'x' }))).toContain('1 SKU waits for own stock')
+  })
+
+  it('the waiting line: its words and pill, never a number field; another line gets one while editing', () => {
+    const ours = (l: typeof waiting) => html(createElement(OursCell, { line: l, value: l.units, onUnits: none }))
+    expect(ours(waiting)).toContain('0 now · re-check 18 Dec')
+    expect(ours(waiting)).toContain('Capped · own stock 0')
+    expect(ours(waiting)).not.toContain('Units of')
+    expect(ours(p.lines[0])).toContain('Units of GALE-JKT-BLK-L')
+    expect(html(createElement(RunwayCell, { line: waiting, value: 0, proposal: p, phone: false }))).toContain('Waits for own stock · PO-2662 18 Dec')
+  })
+
+  it('its Why ends at the cap', () => {
+    const out = html(createElement(LineBand, { proposal: p, line: waiting, changed: null, onEdit: none, why: true, edited: null, timeZone: 'Europe/Rome', phone: false, other: null }))
     expect(out).toContain('Capped by own stock · IT-MAIN 0 free')
-    expect(out).toContain('Approve → draft · 108 units')
-  })
-
-  it('editing: the waiting line has no number field', () => {
-    const out = draw(false, {})
-    expect(out).toContain('Units of GALE-JKT-BLK-L')
-    expect(out).not.toContain('Units of GALE-JKT-BLK-M')
-    expect(out).toContain('0 now · re-check 18 Dec')
-  })
-
-  it('390: the amber line too; Approve · 108', () => {
-    const out = draw(true)
-    expect(out).toContain('GALE jacket black M waits for own stock.')
-    expect(out).toContain('Approve · 108')
   })
 })

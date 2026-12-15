@@ -15,6 +15,7 @@
  *
  * Money: € first, full euros (`euros`), a foreign unit cost in small text after it. A number no read gives is "—".
  */
+import { waitsForOrder } from '../_lib/dismissed'
 import { stepQty, type DraftGroup } from '../_suggestions/bulkModel'
 import {
   URGENCY_RANK, URGENCY_WORDS, euros, openDraftOf, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow,
@@ -261,14 +262,14 @@ export interface GroupInput {
 
 /**
  * The page's groups: the bought SKUs that need an order, one group per supplier (its id: a PO goes to one supplier
- * record), named from the supplier record; made SKUs left out (Made in house); SKUs with no supplier in the last group.
+ * record), named from the supplier record; made SKUs left out (Made in house) and dismissed ones; SKUs with no supplier in the last group.
  * Sorted by worst urgency, then the earliest order-by, then name; "No supplier set" last.
  */
 export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput): SupplierGroup[] {
   const byId = new Map((suppliers ?? []).map(s => [s.id, s]))
   const buckets = new Map<string, SuggestionRow[]>()
   for (const r of rows) {
-    if (!r.needsReorder || r.isManufactured) continue
+    if (!waitsForOrder(r) || r.isManufactured) continue
     const key = r.preferredSupplierId ?? NO_SUPPLIER
     const b = buckets.get(key)
     if (b) b.push(r)

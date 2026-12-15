@@ -265,6 +265,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   // a resend after a lost answer replays it, never a second draft.
   '/api/fulfillment/replenishment/bulk-draft-po': 'replenishment-bulk-draft-po',
   '/api/fulfillment/replenishment/:productId/draft-po': 'replenishment-draft-po',
+  // ISR v2 R — one Undo / Bring back press brings the dismissed suggestions back once.
+  '/api/fulfillment/replenishment/recommendations/restore': 'replenishment-recommendation-restore',
   // ISR v2 RE-8: the slow-movers actions kept on Replenishment › Insights — one markdown suggestion / write-off flag per press.
   '/api/fulfillment/replenishment/slow-movers/:id/suggest-markdown': 'replenishment-slow-movers-markdown',
   '/api/fulfillment/replenishment/slow-movers/:id/flag-write-off': 'replenishment-slow-movers-write-off',

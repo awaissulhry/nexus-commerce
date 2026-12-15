@@ -32,8 +32,11 @@ const pick = <T extends string>(list: readonly T[], value: string | null | undef
 /** A window tab from the address; anything else → Overview. */
 export const parseSkuTab = (value: string | null | undefined): SkuWindowTab => pick(SKU_WINDOW_TABS, value, 'overview')
 
-/** The presets by the chips (R01). Each one is its own filter (the live "Order-by passed" tile set Critical). */
-export const SUGGESTION_FILTERS = ['NEEDS_REORDER', 'COVER_UNDER_7', 'ORDER_BY_PASSED'] as const
+/**
+ * The presets by the chips (R01). Each one is its own filter (the live "Order-by passed" tile set Critical). DISMISSED is
+ * the other list: the suggestions somebody dismissed, with Bring back (the strip's Dismissed tile opens it).
+ */
+export const SUGGESTION_FILTERS = ['NEEDS_REORDER', 'COVER_UNDER_7', 'ORDER_BY_PASSED', 'DISMISSED'] as const
 export type SuggestionFilter = (typeof SUGGESTION_FILTERS)[number]
 
 export const URGENCIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const

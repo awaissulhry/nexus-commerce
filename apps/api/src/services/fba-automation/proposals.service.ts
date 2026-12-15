@@ -20,6 +20,7 @@ import { openDraftOf } from '../fba-inbound/read.service.js'
 import { cartonInputsFor } from '../fba-inbound/case-packs.service.js'
 import { lockPlan, publishPlanChanged } from '../fba-inbound/send.service.js'
 import { FbaSendError } from '../fba-inbound/contract.js'
+import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import {
   FBA_PROPOSAL_STATUSES, FbaAutoError, linesOf, lockProposalKey, publishProposalChanged, totalsOf,
   type FbaAutoActor, type FbaProposalLine, type FbaProposalStatus, type Tx,
@@ -103,27 +104,26 @@ async function views(rows: ProposalRow[], withDetail: boolean): Promise<Proposal
   const snapshotIds = lines.map((line) => line.snapshotId).filter((id): id is string => !!id)
   const rules = await prisma.fbaAutomationRule.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.ruleId))] } }, select: { id: true, name: true } })
   const locations = await prisma.stockLocation.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.fromLocationId))] } }, select: { id: true, code: true } })
-  const products = await prisma.product.findMany({
-    where: { id: { in: productIds } },
-    select: { id: true, name: true, fnsku: true, images: { select: { url: true }, orderBy: { sortOrder: 'asc' }, take: 1 } },
-  })
+  const products = await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, fnsku: true } })
+  // Name and photo as every supply line shows them: a variant with no photo of its own has its parent's.
+  const shown = await lineProducts(productIds)
   const snapshots = await prisma.fbaAutomationSkuSnapshot.findMany({
     where: { id: { in: snapshotIds } },
     select: { id: true, band: true, cover: true, need: true, ours: true, decision: true, reason: true, inputs: true, result: true, steps: true },
   })
   const ruleOf = new Map(rules.map((r) => [r.id, r.name]))
   const codeOf = new Map(locations.map((l) => [l.id, l.code]))
-  const productOf = new Map(products.map((p) => [p.id, p]))
+  const fnskuOf = new Map(products.map((p) => [p.id, p.fnsku]))
   const snapOf = new Map(snapshots.map((s) => [s.id, s]))
   const cartonInputOf = new Map((await cartonInputsFor(productIds.map((productId) => ({ productId, units: 0 })))).map((input) => [input.productId, input]))
   return rows.map((row) => {
     const own = linesOf(row.lines).map((line) => {
-      const product = productOf.get(line.productId)
+      const product = productOf(shown, line.productId)
       const snap = line.snapshotId ? snapOf.get(line.snapshotId) : undefined
       return {
         ...line,
         cap: line.cap ?? null,
-        name: product?.name ?? null, imageUrl: product?.images[0]?.url ?? null, fnsku: product?.fnsku ?? null,
+        name: product.title, imageUrl: product.thumbnailUrl, fnsku: fnskuOf.get(line.productId) ?? null,
         snapshot: snap
           ? { band: snap.band, cover: snap.cover, need: snap.need, ours: snap.ours, decision: snap.decision, reason: snap.reason, inputs: withDetail ? snap.inputs : null, result: withDetail ? snap.result : null, steps: withDetail ? snap.steps : [] }
           : null,

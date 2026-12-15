@@ -33,7 +33,7 @@ const supplyRow = (r: Pick<SuggestionRow, 'productId' | 'sku'>): SupplyRow =>
 
 /** The rows with their supply status. `read` = the rows the page can show (the others keep no status). */
 export function useSuggestionsSupply(rows: readonly SuggestionRow[], o: { everyRow: boolean; enabled: boolean; stamp: number | null }): SuggestionRow[] {
-  const asked = useMemo(() => rows.filter(r => o.everyRow || r.needsReorder).map(supplyRow), [rows, o.everyRow])
+  const asked = useMemo(() => rows.filter(r => o.everyRow || r.needsReorder || r.dismissed).map(supplyRow), [rows, o.everyRow])
   const { store } = useStockSupply({ rows: asked, query: '', navigate: NO_NAVIGATE, enabled: o.enabled && asked.length > 0, stamp: o.stamp, counts: false })
   const version = useSyncExternalStore(store.subscribe, store.version, store.version)
   return useMemo(() => rows.map(r => {

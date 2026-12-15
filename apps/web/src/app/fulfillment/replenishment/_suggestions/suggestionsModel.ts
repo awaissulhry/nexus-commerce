@@ -11,6 +11,7 @@
  *   euros / eurUnitCents / rowValueCents    money in full euros ("€148,920"), never 10× off
  *   whyLines / whyNotHere                   the "Why?" equation and "Why isn't my SKU here?"
  */
+import { dismissedUntil, waitsForOrder, type Dismissed } from '../_lib/dismissed'
 import { supplySeverity, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
 import { euros } from '../_shell/replFlow'
 import {
@@ -79,6 +80,8 @@ export interface SuggestionRow {
   reorderQuantity: number
   urgency: Urgency
   needsReorder: boolean
+  /** Dismissed, and the dismissal still holds: it does not wait for a decision. */
+  dismissed?: Dismissed | null
   isManufactured: boolean
   ruleActive?: boolean
   parentId: string | null
@@ -380,9 +383,13 @@ export function qtyReason(r: SuggestionRow): string {
 const coverUnder7 = (r: SuggestionRow) => r.daysOfStockLeft != null && r.daysOfStockLeft < 7
 const orderByPassed = (r: SuggestionRow) => r.orderByStatus === 'OVERDUE' || (r.orderByInDays != null && r.orderByInDays < 0)
 
-/** The rows the page decides on: those that need an order (More › "also SKUs that need nothing" shows the rest). */
-export function baseRows(rows: readonly SuggestionRow[], s: Pick<SuggestionsState, 'more'>): SuggestionRow[] {
-  return s.more.includes('all') ? [...rows] : rows.filter(r => r.needsReorder)
+/**
+ * The rows the page decides on: those that need an order (More › "also SKUs that need nothing" shows the rest). A
+ * dismissed one is never among them: `filter=DISMISSED` lists those, and only those.
+ */
+export function baseRows(rows: readonly SuggestionRow[], s: Pick<SuggestionsState, 'more' | 'filter'>): SuggestionRow[] {
+  if (s.filter === 'DISMISSED') return rows.filter(r => r.dismissed)
+  return s.more.includes('all') ? rows.filter(r => !r.dismissed) : rows.filter(waitsForOrder)
 }
 
 export function presetMatch(r: SuggestionRow, p: Preset): boolean {
@@ -504,6 +511,8 @@ export interface Family {
   childIds: string[]
   /** Its variations that need an order. */
   needing: number
+  /** Its variations on the list that are dismissed (the Dismissed list only). */
+  dismissed: number
   /** The worst level of its variations on the list, and the variation that sets it. */
   level: SupplyLevel
   worst: SuggestionRow | null
@@ -522,7 +531,7 @@ export interface Family {
 
 export function familyOf(parentId: string, members: readonly SuggestionRow[], allInRead: readonly SuggestionRow[]): Family {
   const first = members[0]
-  const needing = members.filter(m => m.needsReorder)
+  const needing = members.filter(waitsForOrder)
   const worst = worstOf(members)
   const orderBys = members.map(m => m.orderByInDays).filter((d): d is number => d != null && Number.isFinite(d))
   const suppliers = new Set(members.map(m => supplierWords(m)))
@@ -542,6 +551,7 @@ export function familyOf(parentId: string, members: readonly SuggestionRow[], al
     variations: allInRead.filter(r => r.parentId === parentId).length || members.length,
     childIds: members.map(m => m.productId),
     needing: needing.length,
+    dismissed: members.filter(m => m.dismissed).length,
     level: worst ? levelOf(worst) : 'OK',
     worst,
     worstOrderBy: orderBys.length ? Math.min(...orderBys) : null,
@@ -774,7 +784,8 @@ export function whyNotHere(all: readonly SuggestionRow[], sku: string, sharedPro
       { words: 'Reorder point', value: String(r.reorderPoint) },
       { words: 'Needs an order', value: r.needsReorder ? 'Yes' : `No · ${Math.max(0, above)} above`, strong: true },
     ],
-    verdict: r.needsReorder ? 'It needs an order: a filter or the search hides it.' : 'It does not need an order now.',
+    verdict: r.dismissed ? `${dismissedUntil(r.dismissed)}: somebody decided not to order it now. The Dismissed list brings it back.`
+      : r.needsReorder ? 'It needs an order: a filter or the search hides it.' : 'It does not need an order now.',
   }
 }
 
