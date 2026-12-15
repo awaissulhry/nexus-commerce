@@ -280,7 +280,6 @@ export function supplyCsvWords(view: StockSupplyView): string {
 export const deskCount = (counts: Partial<Record<SupplyLevel, number>> | null): number | null =>
   counts ? (counts.OUT ?? 0) + (counts.CRITICAL ?? 0) : null
 
-export const DESK_LATER = 'the Supply desk (Replenishment › Supply desk, board X19) is built next'
 
 /** The ladder bar's summary words: "186 SKUs · own + Amazon · 14 out (8 %) · 23 critical or out". */
 export function ladderSummary(counts: Partial<Record<SupplyLevel, number>>, where: SupplyWhich | null) {

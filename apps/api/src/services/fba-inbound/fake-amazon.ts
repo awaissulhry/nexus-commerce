@@ -12,6 +12,10 @@
  *    `inProgressPolls` times (default 1), then SUCCESS;
  *  - a script injects trouble: an operation FAILED with problems, a 429, "accepted then the answer is lost" (the change
  *    is made at Amazon, then the transport throws ECONNRESET), an operation stuck IN_PROGRESS.
+ *  - FB-16: item labels (createMarketplaceItemLabels), box / pallet labels (v0 getLabels) and the bill of lading (v0
+ *    getBillOfLading) answer links to files only this fake serves (`transport.download`): small real PDFs (pdf-lib), one
+ *    page a box label, 4 a pallet, one a SKU of item labels, one for a bill of lading; `expiredDocuments` makes every link
+ *    answer 403 like an expired one.
  *
  * Who may use it: tests (directly, through `setInboundTransportForTests`) and the private stack with
  * `NEXUS_FBA_INBOUND_FAKE=1` — honoured only when NODE_ENV is not production AND DATABASE_URL is a loopback host with a
@@ -19,8 +23,9 @@
  */
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { testDatabaseVerdict } from '../../lib/testing/database-target.js'
-import type { InboundAnswer, InboundRequest, InboundTransport } from '../../clients/amazon-fba-inbound-v2.client.js'
+import type { InboundAnswer, InboundDocument, InboundRequest, InboundTransport } from '../../clients/amazon-fba-inbound-v2.client.js'
 import { FBA_FAKE_ENV } from './contract.js'
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────── */
@@ -50,7 +55,7 @@ interface Fixture {
   source: { model: string; commitDate: string; sha256: string }
   operations: Record<string, { method: string; path: string; body: string | null; query: string[]; examples: Array<{ status: number; request: any; response: any }> }>
   schemas: Record<string, SchemaEntry>
-  v0: { getLabels: { response: any }; getShipmentItemsByShipmentId: { response: any } }
+  v0: { getLabels: { response: any }; getShipmentItemsByShipmentId: { response: any }; getBillOfLading: { response: any } }
   eu: {
     marketplaceId: string
     currency: string
@@ -132,7 +137,14 @@ export interface FakeAmazonScript {
   v0Shipments?: Record<string, Array<{ msku: string; shipped: number; received?: number; fnsku?: string }>>
   /** v0 getShipmentItemsByShipmentId: lines per page (default 1000: one page), to test NextToken. */
   v0PageSize?: number
+  /** The partnered carrier is an LTL (pallet) carrier: shippingMode FREIGHT_LTL (default false: small parcel). */
+  freight?: boolean
+  /** Every file link answers 403, like an expired pre-signed link (FB-16). */
+  expiredDocuments?: boolean
 }
+
+/** A file the fake serves behind one of its links: a title and one line a page. */
+interface FakeDocument { title: string; pages: string[] }
 
 export interface FakeRequest {
   operation: string
@@ -199,6 +211,8 @@ const ROUTES: Array<[string, RegExp, string]> = [
   ['PUT', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/shipments\/([^/]+)\/trackingDetails$/, 'updateShipmentTrackingDetails'],
   ['GET', /^\/fba\/inbound\/v0\/shipments\/([^/]+)\/labels$/, 'getLabels'],
   ['GET', /^\/fba\/inbound\/v0\/shipments\/([^/]+)\/items$/, 'getShipmentItemsByShipmentId'],
+  ['POST', /^\/inbound\/fba\/2024-03-20\/items\/labels$/, 'createMarketplaceItemLabels'],
+  ['GET', /^\/fba\/inbound\/v0\/shipments\/([^/]+)\/billOfLading$/, 'getBillOfLading'],
 ]
 
 /** An Amazon-shaped id of 38 characters: `wf` + a 36-character uuid-like tail (Amazon's inboundPlanId pattern). Each
@@ -218,11 +232,39 @@ export class FakeAmazon {
   private readonly seed = randomBytes(4).toString('hex')
   private readonly now: () => Date
   readonly transport: InboundTransport
+  /** The files behind the links this fake gave (FB-16), by link. */
+  readonly documents = new Map<string, FakeDocument>()
+  /** The links fetched through `transport.download`, in order. */
+  readonly downloads: string[] = []
 
   constructor(options: { now?: () => Date; script?: FakeAmazonScript } = {}) {
     this.now = options.now ?? (() => new Date())
     this.script = options.script ?? {}
-    this.transport = { kind: 'fake', send: request => this.send(request) }
+    this.transport = { kind: 'fake', send: request => this.send(request), download: url => this.download(url) }
+  }
+
+  /** The file behind a link this fake gave: a small real PDF, one line a page; an unknown or expired link → 403. */
+  async download(url: string): Promise<InboundDocument> {
+    this.downloads.push(url)
+    const doc = this.documents.get(url)
+    const denied = (): InboundDocument => ({ status: 403, contentType: 'application/xml', bytes: new TextEncoder().encode('<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>') })
+    if (!doc || this.script.expiredDocuments) return denied()
+    const pdf = await PDFDocument.create()
+    const font = await pdf.embedFont(StandardFonts.Helvetica)
+    pdf.setTitle(doc.title)
+    for (const line of doc.pages) {
+      const page = pdf.addPage([283, 425]) // 100 × 150 mm
+      page.drawText(doc.title.slice(0, 60), { x: 12, y: 400, size: 9, font })
+      page.drawText(line.slice(0, 60), { x: 12, y: 380, size: 11, font })
+    }
+    return { status: 200, contentType: 'application/pdf', bytes: await pdf.save() }
+  }
+
+  /** A link to a new file this fake serves. */
+  private document(path: string, title: string, pages: string[]): string {
+    const url = `https://fake-amazon.invalid/fba/inbound/${path}${path.includes('?') ? '&' : '?'}doc=${this.next('dl').slice(2)}`
+    this.documents.set(url, { title, pages: pages.length ? pages : [title] })
+    return url
   }
 
   /** The recorded requests of one operation. */
@@ -308,8 +350,38 @@ export class FakeAmazon {
     const [planId, second, third] = params
     if (operation === 'getLabels') {
       const response = clone(fx.v0.getLabels.response)
-      response.payload.DownloadURL = `https://fake-amazon.invalid/fba/inbound/labels/${encodeURIComponent(planId)}.pdf?boxes=${encodeURIComponent(query.PackageLabelsToPrint ?? '')}`
+      const labelType = query.LabelType ?? 'UNIQUE'
+      let pages: string[]
+      if (labelType === 'PALLET') {
+        const pallets = Number(query.NumberOfPallets)
+        if (!Number.isInteger(pallets) || pallets < 1) return this.error(400, 'InvalidInput', 'NumberOfPallets is required for PALLET labels.')
+        pages = Array.from({ length: pallets * 4 }, (_, i) => `${planId} pallet ${Math.floor(i / 4) + 1} side ${(i % 4) + 1}`)
+      } else {
+        const boxes = (query.PackageLabelsToPrint ?? '').split(',').filter(Boolean)
+        if (boxes.length === 0) return this.error(400, 'InvalidInput', 'PackageLabelsToPrint is required for UNIQUE and BARCODE_2D labels.')
+        pages = boxes.map(box => `${labelType} ${box}`)
+      }
+      response.payload.DownloadURL = this.document(`labels/${encodeURIComponent(planId)}.pdf?boxes=${encodeURIComponent(query.PackageLabelsToPrint ?? '')}`, `${planId} ${labelType} ${query.PageType ?? ''}`.trim(), pages)
       return this.json(200, response)
+    }
+    if (operation === 'getBillOfLading') {
+      const shipment = [...this.plans.values()].flatMap(p => [...p.shipments.values()]).find(s => s.confirmationId === planId)
+      if (!shipment) return this.error(400, 'InvalidInput', `Shipment ${planId} was not found.`)
+      const mode = shipment.transportOptions.find(o => o.transportationOptionId === shipment.selectedTransportationOptionId)?.shippingMode ?? ''
+      if (!this.isPartnered(shipment) || !String(mode).startsWith('FREIGHT')) return this.error(400, 'InvalidInput', 'A bill of lading exists only for an Amazon-partnered LTL shipment.')
+      const response = clone(fx.v0.getBillOfLading.response)
+      response.payload.DownloadURL = this.document(`bill-of-lading/${encodeURIComponent(planId)}.pdf`, `${planId} bill of lading`, [`Bill of lading ${planId}`])
+      return this.json(200, response)
+    }
+    if (operation === 'createMarketplaceItemLabels') {
+      const skus: Array<{ msku: string; quantity: number }> = body.mskuQuantities
+      if (skus.length > 100) return this.error(400, 'InvalidInput', 'mskuQuantities takes at most 100 SKUs.')
+      const known = new Set([...this.plans.values()].flatMap(p => p.items.map(i => i.msku)))
+      const unknown = known.size ? skus.find(m => !known.has(m.msku)) : undefined
+      if (unknown) return this.error(400, 'BadRequest', `The requested MSKU is not valid: ${unknown.msku}`)
+      const example = clone(fx.operations.createMarketplaceItemLabels.examples.find(e => e.status === 200)!.response)
+      const uri = this.document('item-labels.pdf', `item labels ${body.marketplaceId} ${body.labelType} ${body.pageType ?? ''}`.trim(), skus.map(m => `X00${m.msku} × ${m.quantity}`))
+      return this.json(200, { ...example, documentDownloads: [{ ...example.documentDownloads[0], uri, downloadType: 'URL', expiration: this.iso(5 * 60_000) }] })
     }
     if (operation === 'getShipmentItemsByShipmentId') return this.v0ShipmentItems(planId, query)
     if (operation === 'createInboundPlan') {
@@ -569,6 +641,7 @@ export class FakeAmazon {
       partnered.transportationOptionId = this.next('to')
       partnered.quote.expiration = this.iso(86_400_000)
       partnered.quote.voidableUntil = this.iso(86_400_000)
+      if (this.script.freight) partnered.shippingMode = 'FREIGHT_LTL'
       options.push(partnered)
     }
     shipment.transportOptions = options

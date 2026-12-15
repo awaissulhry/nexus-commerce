@@ -5,6 +5,7 @@
  */
 import type { AutomationHomeAnswer } from '../fbaHome'
 import type { TodayAnswer } from './today/todayModel'
+import type { LevelStep } from './today/useLevelControl'
 
 export interface FbaViewContext {
   /** The current query string (without "?"). */
@@ -31,6 +32,8 @@ export interface FbaViewContext {
   onStop?: () => void
   /** Start again after an emergency stop (POST …/automation/start; the server answers 403 for anyone but the Owner). */
   onStartAgain?: () => void
+  /** The business level's four steps (FW-20 `useLevelControl`, the header pill's own state): the Rules ladder (F32). */
+  levelSteps?: LevelStep[]
 }
 
 /** The query after a view's own change: `null` drops a key. */

@@ -49,12 +49,14 @@ import { INBOUND_ROOT, inboundRoute } from '../_lib/inboundRoutes'
 import { parseReceiveParams, receiveHref } from '../_lib/inboundParams'
 import { withWindow } from '../../_area/window/windowParam'
 import { InboundFrame, useInboundStripReading } from '../_shell/InboundShell'
+import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
+import { urgentReadOf, urgentReadWords } from '../_lib/urgentModel'
 import { atStakeWords } from '../_shell/inboundStripModel'
 import { qcHref as qcPage } from '../_qc/qcModel'
 import { getCandidates, findShipments, getShipment, postPhoto, postProblem, postReceive, postRelease, postScrap, type CallAnswer } from './receiveApi'
 import {
   DESK_LIST_QUERY, HERE_STATUSES, NO_SPLIT, ON_THE_WAY_STATUSES,
-  afterSaveWords, applyOverChoice, candidatesOf, daysLate, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked,
+  afterSaveWords, applyOverChoice, candidatesOf, daysLate, deskOrderWords, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked,
   lastReceiptValues, lineForCode, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overReceipt, overShipmentBody,
   qcLeader, receiveAnswer, receiveBody, refusedRow, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, sessionRow, shipmentName,
   shipmentTotals, splitChanged, splitForCount, supplierName, toGo, totalsWords, unitCostWords,
@@ -250,6 +252,9 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
   const rows = useMemo(() => deskRows(list.data?.items ?? [], now || Date.now()), [list.data, now])
   const dock = dockUnits(rows)
   const leader = qcLeader(rows)
+  // X07: urgent tags and order; a SKU's supply status changed (lane F's live hint) → the desk reads again.
+  const urgentNote = urgentReadOf(list.data)
+  useSupplyStatusChanged({ enabled: true, onEvent: list.refresh })
 
   const [code, setCode] = useState('')
   const [note, setNote] = useState<{ words: string; tone: 'bad' | null } | null>(null)
@@ -388,11 +393,12 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
           <Card>
             <div className={s.cardHead}>
               <h2 className={s.cardTitle}>Pick a shipment</h2>
-              <span className={s.muted}>Oldest expected first</span>
+              <span className={s.muted}>{deskOrderWords(rows)}</span>
               <span className={s.grow} />
               <Button asChild size="sm" variant="quiet"><Link href={INBOUND_ROOT}>All arrivals</Link></Button>
             </div>
             <div className={s.cardBody}>
+              {urgentNote && !noAccess && <p className={s.muted}>{urgentReadWords(urgentNote)}</p>}
               {noAccess ? (
                 <EmptyState icon={<Lock size={20} aria-hidden />} title={NO_ACCESS.title} description={NO_ACCESS.hint} />
               ) : list.readFailed ? (

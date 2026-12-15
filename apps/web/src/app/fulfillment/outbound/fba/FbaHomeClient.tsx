@@ -219,7 +219,7 @@ export default function FbaHomeClient() {
   const boardStatus: 'loading' | 'ready' | 'failed' = !list ? 'loading' : list.error && list.plans.length === 0 ? 'failed' : 'ready'
 
   // ── the open plan: read fresh; the board's copy shows while it is read ──
-  const [detail, setDetail] = useState<{ id: string; plan: FbaPlanView | null; error: string | null } | null>(null)
+  const [detail, setDetail] = useState<{ id: string; plan: FbaPlanView | null; error: string | null; readAt?: number } | null>(null)
   const detailSeq = useRef(0)
   const readPlan = useCallback(async (id: string) => {
     const mine = ++detailSeq.current
@@ -228,10 +228,10 @@ export default function FbaHomeClient() {
       try { res = await fetch(`${getBackendUrl()}${FBA_ROUTES.plan(id)}`, { cache: 'no-store' }) } catch { throw new Error('No answer from the server.') }
       const plan = readOnePlanAnswer(res.status, await res.json().catch(() => null))
       if (mine !== detailSeq.current) return
-      setDetail({ id, plan, error: plan ? null : PAGE_COPY.notHere })
+      setDetail({ id, plan, error: plan ? null : PAGE_COPY.notHere, readAt: Date.now() })
     } catch (e) {
       if (mine !== detailSeq.current) return
-      setDetail((prev) => ({ id, plan: prev?.id === id ? prev.plan : null, error: e instanceof Error ? e.message : String(e) }))
+      setDetail((prev) => ({ id, plan: prev?.id === id ? prev.plan : null, error: e instanceof Error ? e.message : String(e), readAt: prev?.id === id ? prev.readAt : undefined }))
     }
   }, [])
   useEffect(() => {
@@ -348,6 +348,17 @@ export default function FbaHomeClient() {
     onNotice: viewNotice,
   })
 
+  // The business level (Off · Watch · Propose · Auto within limits), from the pill's menu (F30).
+  const level = useLevelControl({
+    level: auto?.level ?? today?.nextRun.level.business ?? null,
+    ceiling: auto?.env?.ceiling ?? null,
+    autoSwitch: today?.nextRun.level.autoSwitch ?? false,
+    isOwner: today?.viewer.mayEditLimits ?? false,
+    heldReason: held ?? (today ? null : 'Reading who may change the level…'),
+    runAt: today?.nextRun.runAt ?? auto?.runAt ?? null,
+    onChanged: () => { void readHeader(); refreshToday() },
+    onNotice: viewNotice,
+  })
   // ── the other views ──
   const viewCtx: FbaViewContext = {
     query,
@@ -363,6 +374,7 @@ export default function FbaHomeClient() {
     timeZone: TIME_ZONE,
     onStop: stopVoid.openStop,
     onStartAgain: stopVoid.startAgain,
+    levelSteps: level.steps,
   }
 
   // ── render ──
@@ -377,16 +389,6 @@ export default function FbaHomeClient() {
     count: v === 'today' ? (today ? today.needsYou.count : null) : v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
     href: `${FBA_PATH}${withHomeParams('', { view: v })}`,
   }))
-  // The business level (Off · Watch · Propose · Auto within limits), from the pill's menu (F30).
-  const level = useLevelControl({
-    level: auto?.level ?? today?.nextRun.level.business ?? null,
-    ceiling: auto?.env?.ceiling ?? null,
-    autoSwitch: today?.nextRun.level.autoSwitch ?? false,
-    isOwner: today?.viewer.mayEditLimits ?? false,
-    heldReason: held ?? (today ? null : 'Reading who may change the level…'),
-    onChanged: () => { void readHeader(); refreshToday() },
-    onNotice: viewNotice,
-  })
   const automationItems = [
     { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
     ...level.items,
@@ -516,6 +518,8 @@ export default function FbaHomeClient() {
         loading={!shownPlan && !detail?.error}
         error={!shownPlan ? detail?.error ?? null : null}
         onRetryRead={() => state.plan && void readPlan(state.plan)}
+        readAt={detail?.plan ? detail.readAt ?? null : null}
+        refreshFailed={!!shownPlan && !!detail?.error}
         tab={state.tab}
         nav={nav}
         onClose={close}

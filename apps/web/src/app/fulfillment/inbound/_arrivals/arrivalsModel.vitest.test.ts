@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_ARRIVALS_PARAMS, arrivalsApiQuery, hasLegacyArrivalsKeys, parseArrivalsParams, serializeArrivalsParams } from '../_lib/inboundParams'
 import { inboundStripSegments } from '../_shell/inboundStripModel'
 import {
-  ARRIVALS_CSV_COLUMNS, arrivingSegments, arrivingSelected, closedShort, countWords, emptyWords, etaView, flagsView, hasArrivalsFilters,
+  ARRIVALS_CSV_COLUMNS, ARRIVALS_SORT_OPTIONS, arrivingSegments, clearArrivalsFilters, arrivingSelected, closedShort, countWords, emptyWords, etaView, flagsView, hasArrivalsFilters,
   itemsView, kpisFrom, liveNoteWords, pressArriving, receivedSegments, receivedView, rowAction, shipmentSub, shipmentTitle, statusSub,
   statusWords, trackingView, trashKeptWords, trashSplit, typeTag, type ArrivalLine, type ArrivalRow,
 } from './arrivalsModel'
@@ -204,6 +204,14 @@ describe('page words', () => {
   it('filters beyond the stage', () => {
     expect(hasArrivalsFilters(DEFAULT_ARRIVALS_PARAMS)).toBe(false)
     expect(hasArrivalsFilters({ ...DEFAULT_ARRIVALS_PARAMS, supplier: ['own'] })).toBe(true)
+  })
+
+  it('X07: Urgent is a filter Clear drops; Sort offers "Urgent first, then ETA", the default stays ETA, soonest', () => {
+    const urgent = { ...DEFAULT_ARRIVALS_PARAMS, urgent: true, page: 3 }
+    expect(hasArrivalsFilters(urgent)).toBe(true)
+    expect(clearArrivalsFilters(urgent)).toMatchObject({ urgent: false, page: 1 })
+    expect(ARRIVALS_SORT_OPTIONS.map((o) => o.label)).toEqual(['ETA, soonest', 'Urgent first, then ETA', 'Newest first', 'Last updated'])
+    expect(DEFAULT_ARRIVALS_PARAMS.sort).toBe('eta')
   })
 
   it('CSV has one column per board fact', () => {

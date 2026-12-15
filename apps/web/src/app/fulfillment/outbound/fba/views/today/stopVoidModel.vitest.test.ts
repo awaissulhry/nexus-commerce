@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  MONEY_NOTE, START_ROUTE, STOP_ROUTE, bookDialog, bookHeld, parseBookPick, parseBooking, parseStop, planBookRoute, planVoidRoute,
+  MONEY_NOTE, bookDialog, sendLineOf, bookHeld, parseBookPick, parseBooking, parseStop,
   stopDialog, stopOutcome, voidDialog, voidHeld, voidOutcome, voidRowView, voidSlot, type VoidTarget,
 } from './stopVoidModel'
 
@@ -18,11 +18,8 @@ const FR: VoidTarget = { planId: 'plan-fr', carrier: 'Kuehne+Nagel LTL', mode: '
 const IT: VoidTarget = { planId: 'plan-it', carrier: 'UPS', mode: 'PARCEL', amountCents: 8_640, bookedBy: 'AUTO', voidableUntil: '2026-12-15T01:14:00Z', urgent: false }
 
 describe('routes and keys', () => {
-  it('the FB-17 routes, one key slot per plan for a void', () => {
-    expect(STOP_ROUTE).toBe('/api/fba/inbound/automation/stop')
-    expect(START_ROUTE).toBe('/api/fba/inbound/automation/start')
-    expect(planBookRoute('a/b')).toBe('/api/fba/inbound/plans/a%2Fb/book')
-    expect(planVoidRoute('p1')).toBe('/api/fba/inbound/plans/p1/void')
+  // The routes live in StopVoidDialogs.tsx (the file that sends them); src/lib/command-key.vitest.test.ts pins them.
+  it('one key slot per plan for a void', () => {
     expect(voidSlot('p1')).toBe('fba-plan-void:p1')
   })
 })
@@ -89,9 +86,15 @@ describe('the words (F37)', () => {
   it('the Book dialog names the € and the void deadline; held until the pick has a parcel €', () => {
     const pick = { planId: 'plan-9', found: true, estimateCents: 31_240, carrier: 'UPS', mode: 'PARCEL', shipments: 2, feeCents: 0, voidableUntil: '2026-12-15T07:31:00Z', expiresAt: null, verdict: 'STOP' as const, words: '€312.40 is over the €250 a send limit' }
     expect(bookDialog(pick, NOW, TZ)).toEqual({
-      title: 'Book this send for €312.40?', pick: 'UPS partnered · 2 shipments · parcel', fee: null,
-      void: 'Void free until 15 Dec 08:31.', auto: 'Auto did not book it: €312.40 is over the €250 a send limit', yes: 'Book · €312.40',
+      title: 'Book UPS for €312.40?', lead: 'Money is spent when you tap Book.', send: null, cost: '€312.40', monthAfter: null,
+      pick: 'UPS partnered · 2 shipments · parcel', fee: null,
+      void: 'Void free until 15 Dec 08:31.', auto: 'Auto did not book it: €312.40 is over the €250 a send limit', yes: 'Book €312.40',
     })
+    // F44: the send, the € over the limit for this send only, and the month after it.
+    const f44 = bookDialog(pick, NOW, TZ, { send: sendLineOf({ from: { code: 'IT-MAIN' }, market: 'DE', boxes: 11, units: 216 }), sendLimitCents: 25_000, month: { usedCents: 64_640, limitCents: 150_000 } })
+    expect(f44.send).toBe('IT-MAIN → Amazon DE · 11 boxes')
+    expect(f44.cost).toBe('€312.40 · over €250, this send only')
+    expect(f44.monthAfter).toBe('€958.80 of €1,500')
     expect(bookDialog({ ...pick, feeCents: 1_368 }, NOW, TZ).fee).toBe('Includes Amazon\'s fee of €13.68 (the Owner\'s to accept).')
     expect(bookHeld(pick)).toBeNull()
     expect(bookHeld(null)).toMatch(/^Reading/)

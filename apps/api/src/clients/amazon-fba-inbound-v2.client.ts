@@ -13,7 +13,9 @@
  *   C. The missing calls: generatePackingOptions, listPackingGroupItems, setPackingInformation, generatePlacementOptions,
  *      getShipment, listShipmentItems, listShipmentBoxes, generateTransportationOptions, generate / list / confirm
  *      DeliveryWindowOptions, updateShipmentTrackingDetails, cancelInboundPlan, listInboundPlans.
- *   D. Labels: v2024-03-20 has no labels call; v0 getLabels (still live) with the shipmentConfirmationId (FBA15…).
+ *   D. Labels: v2024-03-20 has no box labels call; v0 getLabels (still live) with the shipmentConfirmationId (FBA15…).
+ *      FB-16: item (FNSKU) labels by v2024 createMarketplaceItemLabels; the bill of lading by v0 getBillOfLading; the
+ *      label files themselves are fetched from Amazon's pre-signed links by `downloadInboundDocument` (a file, not the API).
  *   E. listTransportationOptions is `GET /inboundPlans/{id}/transportationOptions?placementOptionId=&shipmentId=`
  *      (the old path under /shipments/{id} does not exist); shippingMode is GROUND_SMALL_PARCEL, FREIGHT_LTL, ….
  *   Also: Amazon's money is `{ code, amount }` (the old types said currencyCode).
@@ -48,7 +50,17 @@ export interface InboundTransport {
   /** 'fake' = the fake Amazon (nothing leaves the process). */
   readonly kind: 'amazon' | 'fake'
   send(request: InboundRequest): Promise<InboundAnswer>
+  /** FB-16: the bytes behind a pre-signed label / bill-of-lading link Amazon gave (absent = this transport fetches none). */
+  download?(url: string): Promise<InboundDocument>
 }
+/** A file behind one of Amazon's pre-signed links (a label or bill-of-lading PDF). */
+export interface InboundDocument {
+  status: number
+  contentType: string | null
+  bytes: Uint8Array
+}
+/** The biggest label file taken from Amazon's storage. */
+export const INBOUND_DOCUMENT_MAX_BYTES = 25 * 1024 * 1024
 
 /** The channel gateway (hard rule 4): account state, rate bucket, call ledger. */
 export const gatewayInboundTransport: InboundTransport = {
@@ -70,6 +82,12 @@ export const gatewayInboundTransport: InboundTransport = {
       if (error instanceof Error && error.name === 'GatewayNoAnswer') return { status: 0, text: error.message }
       throw error
     }
+  },
+  async download(url) {
+    // gateway-exempt: pre-signed label / bill-of-lading file on Amazon's storage (the link came from getLabels, getBillOfLading or createMarketplaceItemLabels, which go through the gateway), not the API
+    const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(30_000) })
+    const buffer = new Uint8Array(await res.arrayBuffer())
+    return { status: res.status, contentType: res.headers.get('content-type'), bytes: buffer }
   },
 }
 
@@ -512,10 +530,12 @@ export type LabelPageType = 'PackageLabel_A4_2' | 'PackageLabel_A4_4' | 'Package
 export interface ShipmentLabelsInput {
   /** FBA15… — getShipment's shipmentConfirmationId, NOT the v2024 sh… id. */
   shipmentConfirmationId: string
-  /** The boxes to print (listShipmentBoxes box ids); required with UNIQUE labels. */
+  /** The boxes to print (listShipmentBoxes box ids); required with UNIQUE / BARCODE_2D labels, [] for PALLET. */
   packageLabelsToPrint: string[]
   pageType?: LabelPageType
   labelType?: 'UNIQUE' | 'BARCODE_2D' | 'PALLET'
+  /** PALLET labels: how many pallets (Amazon prints 4 a pallet, one for each side). */
+  numberOfPallets?: number
 }
 /** The account the fake answers for when a caller names none (it never reaches the gateway: see `shipmentLabelsFromFake`). */
 const FAKE_LABELS_ACCOUNT = 'fake-amazon-account'
@@ -539,6 +559,7 @@ export async function getShipmentLabels(accountId: string, input: ShipmentLabels
     PageType: input.pageType ?? 'PackageLabel_A4_4',
     LabelType: input.labelType ?? 'UNIQUE',
     PackageLabelsToPrint: input.packageLabelsToPrint.join(','),
+    NumberOfPallets: input.labelType === 'PALLET' ? input.numberOfPallets : undefined,
   })
   const json = await call<any>(accountId, 'GET', path, 'getLabels', 200)
   const downloadUrl = json?.payload?.DownloadURL
@@ -546,6 +567,92 @@ export async function getShipmentLabels(accountId: string, input: ShipmentLabels
     throw new AmazonInboundError('getLabels', 200, [{ code: 'NoDownloadURL', message: 'Amazon gave no label link', details: null }], JSON.stringify(json ?? null).slice(0, 300))
   }
   return { downloadUrl }
+}
+
+/* ── item labels, bill of lading, label files (FBA v3 FB-16) ─────────────────────────────────── */
+
+/** Amazon's ItemLabelPageType (A4 sheets; Letter_30 is US). */
+export type ItemLabelPageType = 'A4_21' | 'A4_24' | 'A4_24_64x33' | 'A4_24_66x35' | 'A4_24_70x36' | 'A4_24_70x37' | 'A4_24i' | 'A4_27'
+  | 'A4_40_52x29' | 'A4_44_48x25' | 'Letter_30'
+export interface MarketplaceItemLabelsInput {
+  marketplaceId: string
+  /** 1..100 SKUs a call (Amazon's maxItems); quantity 1..10,000 labels each. */
+  mskuQuantities: Array<{ msku: string; quantity: number }>
+  /** STANDARD_FORMAT = A4 sheets (`pageType`); THERMAL_PRINTING = one label a page (`width` × `height` mm, 25..100). */
+  labelType: 'STANDARD_FORMAT' | 'THERMAL_PRINTING'
+  pageType?: ItemLabelPageType
+  width?: number
+  height?: number
+  /** e.g. 'it_IT'; Amazon's default is en_US. */
+  localeCode?: string
+}
+export interface DocumentDownload { uri: string; downloadType: string; expiration?: string }
+/** Amazon's maxItems of mskuQuantities in one createMarketplaceItemLabels call. */
+export const ITEM_LABELS_MAX_SKUS = 100
+
+/**
+ * POST /inbound/fba/2024-03-20/items/labels → 200 { documentDownloads } — FNSKU item labels made by Amazon (a new SKU has
+ * no local FNSKU label source). A POST, so it is held by the Amazon writes switch like every POST of this client (off →
+ * `InboundWritesOff`, nothing sent). The links expire: never store them.
+ */
+export async function createMarketplaceItemLabels(accountId: string, input: MarketplaceItemLabelsInput): Promise<{ documentDownloads: DocumentDownload[] }> {
+  if (input.mskuQuantities.length === 0) throw new Error('fba-inbound: createMarketplaceItemLabels needs at least one SKU')
+  if (input.mskuQuantities.length > ITEM_LABELS_MAX_SKUS) throw new Error(`fba-inbound: createMarketplaceItemLabels takes at most ${ITEM_LABELS_MAX_SKUS} SKUs a call`)
+  const body = compact({
+    marketplaceId: input.marketplaceId,
+    mskuQuantities: input.mskuQuantities.map(m => ({ msku: m.msku, quantity: m.quantity })),
+    labelType: input.labelType,
+    pageType: input.labelType === 'STANDARD_FORMAT' ? input.pageType : undefined,
+    width: input.labelType === 'THERMAL_PRINTING' ? input.width : undefined,
+    height: input.labelType === 'THERMAL_PRINTING' ? input.height : undefined,
+    localeCode: input.localeCode,
+  })
+  const json = await call<any>(accountId, 'POST', `${INBOUND_V2_BASE}/items/labels`, 'createMarketplaceItemLabels', 200, body)
+  const documentDownloads: DocumentDownload[] = (Array.isArray(json?.documentDownloads) ? json.documentDownloads : [])
+    .filter((d: any) => typeof d?.uri === 'string' && d.uri)
+    .map((d: any) => ({ uri: d.uri, downloadType: typeof d.downloadType === 'string' ? d.downloadType : 'URL', expiration: typeof d.expiration === 'string' ? d.expiration : undefined }))
+  if (documentDownloads.length === 0) {
+    throw new AmazonInboundError('createMarketplaceItemLabels', 200, [{ code: 'NoDocument', message: 'Amazon gave no item label link', details: null }], JSON.stringify(json ?? null).slice(0, 300))
+  }
+  return { documentDownloads }
+}
+
+/** GET /fba/inbound/v0/shipments/{shipmentConfirmationId}/billOfLading → a fresh DownloadURL (an Amazon-partnered LTL
+ *  shipment, once its carrier is booked). A read. The link expires: never store it. */
+export async function getBillOfLading(accountId: string, shipmentConfirmationId: string): Promise<{ downloadUrl: string }> {
+  if (!shipmentConfirmationId) throw new Error('fba-inbound: getBillOfLading needs the shipmentConfirmationId (FBA15…)')
+  const json = await call<any>(accountId, 'GET', `${V0_BASE}/shipments/${encodeURIComponent(shipmentConfirmationId)}/billOfLading`, 'getBillOfLading', 200)
+  const downloadUrl = json?.payload?.DownloadURL
+  if (typeof downloadUrl !== 'string' || !downloadUrl) {
+    throw new AmazonInboundError('getBillOfLading', 200, [{ code: 'NoDownloadURL', message: 'Amazon gave no bill of lading link', details: null }], JSON.stringify(json ?? null).slice(0, 300))
+  }
+  return { downloadUrl }
+}
+
+/**
+ * The file behind a pre-signed link Amazon gave (label or bill-of-lading PDF), through this process's transport: the fake
+ * answers its own links; the gateway transport fetches Amazon's storage (not the API). https only; over
+ * `INBOUND_DOCUMENT_MAX_BYTES` or not a 200 → `AmazonInboundError` (operation 'downloadDocument').
+ */
+export async function downloadInboundDocument(url: string): Promise<Uint8Array> {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new AmazonInboundError('downloadDocument', 0, [{ code: 'BadLink', message: 'Amazon\'s file link is not a link', details: null }], url.slice(0, 200))
+  }
+  if (parsed.protocol !== 'https:') throw new AmazonInboundError('downloadDocument', 0, [{ code: 'BadLink', message: 'Amazon\'s file link is not https', details: null }], url.slice(0, 200))
+  const transport = await inboundTransport()
+  if (!transport.download) throw new Error('fba-inbound: this transport fetches no files')
+  const file = await transport.download(url)
+  if (file.status !== 200) {
+    throw new AmazonInboundError('downloadDocument', file.status, [{ code: 'NoFile', message: `Amazon's file link answered ${file.status} (it may have expired)`, details: null }], '')
+  }
+  if (file.bytes.byteLength === 0) throw new AmazonInboundError('downloadDocument', 200, [{ code: 'EmptyFile', message: 'Amazon\'s file is empty', details: null }], '')
+  if (file.bytes.byteLength > INBOUND_DOCUMENT_MAX_BYTES) {
+    throw new AmazonInboundError('downloadDocument', 200, [{ code: 'TooLarge', message: `Amazon's file is larger than ${INBOUND_DOCUMENT_MAX_BYTES / 1024 / 1024} MB`, details: null }], '')
+  }
+  return file.bytes
 }
 
 /* ── receiving (v0 getShipmentItemsByShipmentId — visual pass B3b) ───────────────────────────── */

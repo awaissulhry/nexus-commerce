@@ -498,7 +498,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
           linePart.lines(data, onTab)
         ) : (
           <LinesTab shipment={data} receivable={receivable} receiveHeld={receiveHeld} qcHref={qcHref} onLot={setLot}
-            receiveHref={receiveHref} editHeld={editHeld} onEditExpected={editExpected} onPrint={print} />
+            receiveHref={receiveHref} editHeld={editHeld} onEditExpected={editExpected} onPrint={print} supplyStamp={current?.at ?? null} />
         )}
       </div>
     )

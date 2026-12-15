@@ -51,7 +51,8 @@ export interface TemplateConfig {
   rows: TemplateRow[]
 }
 
-const DEFAULT_CONFIG: TemplateConfig = {
+/** The template a new one starts from; also what FBA labels (FB-16) print with when no template is the default. */
+export const DEFAULT_CONFIG: TemplateConfig = {
   labelSize: { widthMm: 101.6, heightMm: 76.2, preset: '4x3in' },
   columnSplitPct: 38,
   paddingMm: 2,

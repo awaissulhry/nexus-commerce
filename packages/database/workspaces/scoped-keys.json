@@ -4172,6 +4172,15 @@
     },
     "relations": []
   },
+  "FbaInboundClaim": {
+    "scalar": {},
+    "compound": {
+      "workspace_shipment": [
+        "shipmentId"
+      ]
+    },
+    "relations": []
+  },
   "FbaProofFile": {
     "scalar": {},
     "compound": {},

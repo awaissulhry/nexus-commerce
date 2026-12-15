@@ -512,7 +512,8 @@ function optionsExpired(choice: FbaChoiceRequest, options: FbaPlanOptions | null
   return placement?.status === 'EXPIRED' || dates.some((d) => Date.parse(d) <= now.getTime())
 }
 
-/** The Owner's pick → CONFIRMING (contract.ts). The one door to Amazon's final confirms: a person's click only. */
+/** The Owner's pick → CONFIRMING (contract.ts). A door to Amazon's final confirms: a person's click (Auto's door is
+ *  `autoConfirmChoice`, FB-17, only after a PASS decision). */
 export async function confirmChoice(planId: string, choice: FbaChoiceRequest, who: FbaPerson): Promise<FbaPlanView> {
   if (!who || typeof who.userId !== 'string' || who.userId.trim() === '') {
     throw new FbaSendError('NEEDS_PERSON', 'Confirming with Amazon is final: a person confirms it in Nexus.')
@@ -536,6 +537,43 @@ export async function confirmChoice(planId: string, choice: FbaChoiceRequest, wh
       data: {
         status: 'CONFIRMING', currentStep: 'CONFIRM', choice: stored as unknown as Prisma.InputJsonValue,
         confirmedBy: who.userId, confirmedAt: now, nextCheckAt: null, lastError: null, lastErrorAt: null,
+      },
+    })
+    if (moved.count !== 1) throw new FbaSendError('WRONG_STATE', 'The plan changed meanwhile: read it again.')
+    await publishPlanChanged(tx, planId, 'CONFIRMING', 'CONFIRM', plan.lines.map((line) => line.productId))
+    return planViewIn(tx, planId)
+  }, TX_OPTIONS)
+  await dispatchSoon(planId)
+  return view!
+}
+
+/**
+ * FB-17 — Auto's pick → CONFIRMING: the one other door to Amazon's final confirms. Only with an FbaSendDecision of this
+ * plan that is a PASS at level AUTO, written before (`decisionId`); `confirmedBy` = 'auto:<decisionId>' so the runner
+ * asks the Auto gate again before it confirms anything, and an emergency stop takes the plan back to a person.
+ */
+export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest, decisionId: string, at: Date = new Date()): Promise<FbaPlanView> {
+  const view = await prisma.$transaction(async (tx) => {
+    const decision = await tx.fbaSendDecision.findFirst({ where: { id: decisionId, planRowId: planId }, select: { verdict: true, level: true } })
+    if (!decision || decision.verdict !== 'PASS' || decision.level !== 'AUTO') {
+      throw new FbaSendError('NEEDS_PERSON', 'Auto books only after a PASS decision at Auto within limits: a person confirms it.')
+    }
+    const plan = await lockPlan(tx, planId)
+    if (plan.status !== 'WAITING_FOR_CHOICE') throw new FbaSendError('WRONG_STATE', `The plan is "${words(plan.status)}": there is nothing to choose now.`)
+    const options = (plan.options && typeof plan.options === 'object' ? plan.options : null) as unknown as FbaPlanOptions | null
+    const problem = choiceProblem(choice, options)
+    if (problem) throw new FbaSendError('OPTION_UNKNOWN', problem)
+    const now = at
+    if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
+    const stored: FbaChoiceRequest = {
+      placementOptionId: choice.placementOptionId,
+      shipments: choice.shipments.map((s) => ({ shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, deliveryWindowOptionId: s.deliveryWindowOptionId ?? null })),
+    }
+    const moved = await tx.fbaInboundPlanV2.updateMany({
+      where: { id: planId, status: 'WAITING_FOR_CHOICE' },
+      data: {
+        status: 'CONFIRMING', currentStep: 'CONFIRM', choice: stored as unknown as Prisma.InputJsonValue,
+        confirmedBy: `auto:${decisionId}`, confirmedAt: now, nextCheckAt: null, lastError: null, lastErrorAt: null,
       },
     })
     if (moved.count !== 1) throw new FbaSendError('WRONG_STATE', 'The plan changed meanwhile: read it again.')

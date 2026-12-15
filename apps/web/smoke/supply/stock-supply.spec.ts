@@ -1,7 +1,7 @@
 /**
  * FBA v3 FW-6 — Stock › Overview with the supply status (board X05 on S01): the Status column is the SupplyCell, the
  * "Supply status" ladder bar sits above the grid (a part = the Status filter, kept in the address as `supply=`), the
- * Status chip lists the ladder words + Where, and "Supply desk N" is in Needs a look, held "Coming later" (ruling L6).
+ * Status chip lists the ladder words + Where, and "Supply desk N" in Needs a look opens Replenishment › Supply desk (X19).
  * Real clicks on the local stack; nothing here writes (every supply read is a GET), and never an Amazon FBA quantity.
  *
  *   ISR2_BASE_URL=http://localhost:3214 zsh scripts/isr2/stack.sh e2e --tree <worktree> --page stock \
@@ -43,9 +43,8 @@ test.describe('Stock › Overview, supply status @supply', () => {
     await expect(ladder(page)).toContainText('own + Amazon')
     // The old stock status bar is gone: the ladder is the one status bar.
     await expect(page.getByRole('group', { name: 'Stock status' })).toHaveCount(0)
-    const desk = page.getByRole('button', { name: /Supply desk/ })
-    await expect(desk).toHaveAttribute('aria-disabled', 'true')
-    await expect(desk).toHaveAttribute('aria-description', /Coming later/)
+    const desk = page.getByRole('link', { name: /Supply desk/ })
+    await expect(desk).toHaveAttribute('href', /\/fulfillment\/replenishment\/supply-desk$/)
     // The cells have answered: none is still reading.
     await expect(page.locator('.nds-supply-s[aria-busy="true"]')).toHaveCount(0)
     await expect(page.locator('.nds-supply-s').first()).toBeVisible()
@@ -101,7 +100,7 @@ test.describe('Stock › Overview, supply status @supply', () => {
       const looks = page.getByRole('button', { name: /^Needs a look/ })
       if (await looks.count()) {
         await looks.click()
-        await expect(page.getByRole('menuitem', { name: /Supply desk/ })).toHaveAttribute('aria-disabled', 'true')
+        await expect(page.getByRole('menuitem', { name: /Supply desk/ })).not.toHaveAttribute('aria-disabled', 'true')
       }
     })
   })

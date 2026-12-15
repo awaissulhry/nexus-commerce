@@ -44,6 +44,8 @@ import {
 } from '@nexus/shared/fba-send'
 import { FBA_LEASE_MS, FBA_POLL_SECONDS, FBA_POST_SPACING_MS, FBA_RECHECK_MS, type FbaRunOutcome } from './contract.js'
 import { lineCaseCounts } from './read.service.js'
+import { markRealBoxesSent, readyRealPacking } from './packing.service.js'
+import { fbaAutoGate } from '../fba-automation/auto-gate.js'
 import { caseSizesOf } from '../stock/stock-cases.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 
@@ -589,6 +591,16 @@ async function boxesStep(ctx: Ctx): Promise<StepResult> {
       seen.set(item.msku, group.packingGroupId)
     }
   }
+  // FB-17: the real boxes of the packing station, when every box is closed, nothing is left to fix and no exception waits
+  // for a person; else the planned boxes below (the station sends the real ones later).
+  const real = await readyRealPacking(ctx.id).catch(() => null)
+  if (real) {
+    await ensureOperation(ctx, { step: 'BOXES', call: 'setPackingInformation', target: 'real boxes' }, () => amazon.setPackingInformation(accountId, planId, real.payload))
+    await markRealBoxesSent(ctx.id)
+    await mutate(ctx, row => ({ packing: json({ ...(row.packing as unknown as FbaPackingSnapshot), sentAt: (row.packing as unknown as FbaPackingSnapshot)?.sentAt ?? iso(ctx) }) }))
+    await move(ctx, 'PLACING', 'PLACE', ['BOXES'])
+    return 'continue'
+  }
   const skus = await boxSkusOf(ctx)
   const result = planBoxes(
     ctx.lines.map(l => ({ productId: l.productId, cases: l.caseCounts, looseUnits: l.looseUnits })),
@@ -641,11 +653,22 @@ async function listPlacements(ctx: Ctx): Promise<amazon.PlacementOption[]> {
   })
 }
 
+/**
+ * FB-17: a send of the packing station (packing.service `sendPacking`) wrote its operation id in the step log; poll it
+ * (getInboundOperationStatus) before placement is read or confirmed — never sent again. FAILED → the plan fails with
+ * Amazon's problems.
+ */
+async function settleStationPacking(ctx: Ctx): Promise<void> {
+  const open = stepsOf(ctx.row).filter(e => e.call === 'setPackingInformation' && e.operationId && (e.result === null || e.result === 'IN_PROGRESS'))
+  for (const entry of open) await settleOperation(ctx, { step: 'BOXES', call: 'setPackingInformation' }, entry.operationId!, true)
+}
+
 async function placeStep(ctx: Ctx): Promise<StepResult> {
   ctx.expect = ['PLACING']
   ctx.step = 'PLACE'
   const accountId = accountOf(ctx)
   const planId = amazonPlanIdOf(ctx)
+  await settleStationPacking(ctx)
   await ensureOperation(ctx, { step: 'PLACE', call: 'generatePlacementOptions' }, () => amazon.generatePlacementOptions(accountId, planId))
   const list = await listPlacements(ctx)
   const offered = list.filter(o => o.status === 'OFFERED')
@@ -722,8 +745,21 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
     await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', nextCheckAt: null, lastError: 'Confirming with Amazon needs a person\'s click', lastErrorAt: ctx.now() }), ['CONFIRMING'])
     return 'stop'
   }
+  // FB-17: Auto's pick (confirmedBy 'auto:<decision id>') asks the Auto gate again before Amazon's first confirm: an
+  // emergency stop, the server switch off or a level lowered meanwhile takes the plan back to a person, nothing sent.
+  if (ctx.row.confirmedBy.startsWith('auto:') && !roundOf(stepsOf(ctx.row), 'CONFIRM').some(e => e.call === 'confirmPlacementOption')) {
+    const decision = await prisma.fbaSendDecision.findFirst({ where: { id: ctx.row.confirmedBy.slice(5) }, select: { ruleId: true, verdict: true, level: true } })
+    const gate = decision && decision.verdict === 'PASS' && decision.level === 'AUTO'
+      ? await fbaAutoGate(decision.ruleId)
+      : { ok: false, words: 'no PASS decision at Auto within limits' }
+    if (!gate.ok) {
+      await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: `Auto did not book: ${gate.words}. A person decides.`, lastErrorAt: ctx.now() }), ['CONFIRMING'])
+      return 'stop'
+    }
+  }
   const accountId = accountOf(ctx)
   const planId = amazonPlanIdOf(ctx)
+  await settleStationPacking(ctx)
   const options = ctx.row.options as unknown as FbaPlanOptions | null
   const placement = options?.placements?.find(p => p.placementOptionId === choice.placementOptionId)
   if (!placement) {

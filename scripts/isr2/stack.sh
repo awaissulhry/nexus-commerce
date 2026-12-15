@@ -7,9 +7,10 @@
 #
 #   stack.sh up                              start (or create) the Postgres and Redis containers
 #   stack.sh db                              create + bootstrap both databases, smoke owner, base seed + the 3 page seeds
-#   stack.sh reseed <inbound|stock|replenishment>   that page's seed again (deletes + re-inserts only that page's rows)
+#   stack.sh reseed <inbound|stock|replenishment|fba>   that page's seed again (deletes + re-inserts only that page's rows);
+#                                            `reseed replenishment` runs the fba seed after it (R's purge recreates BrandSettings + PO-2662)
 #   stack.sh reseed base                     LEAD ONLY: base + all 3 page seeds again (takes the base lock exclusively)
-#   stack.sh e2e --tree <worktree> --page <inbound|stock|replenishment|outbound> <playwright args…>
+#   stack.sh e2e --tree <worktree> --page <inbound|stock|replenishment|fba|outbound> <playwright args…>
 #                                            `npx playwright test <args>` from <worktree>/apps/web, holding that page's lock
 #   stack.sh api-start | api-stop            the API on :8096 from $ISR2_API_TREE (default: the integration worktree)
 #   stack.sh web-start <port> <tree>         `next dev` of a worktree on <port> (3210–3216; at most 3 next dev on the Mac, 3200–3216)
@@ -38,7 +39,7 @@ PG=nexus-isr2-pg; REDIS=nexus-isr2-redis
 PG_PORT=55460; REDIS_PORT=6460; API_PORT=8096
 ADMIN=postgresql://postgres@127.0.0.1:$PG_PORT/nexus_isr2_test
 UNIT=postgresql://postgres@127.0.0.1:$PG_PORT/nexus_isr2_unit_test
-PAGES=(inbound stock replenishment)
+PAGES=(inbound stock replenishment fba)   # fba LAST: it reads the other pages' rows
 CLEAN_ENV=(env -i HOME=$HOME PATH=$PATH TERM=${TERM:-dumb} TZ=UTC)
 
 die() { print -u2 "✗ $*"; exit 1; }
@@ -61,7 +62,7 @@ cmd_up() {
   print "✓ up: Postgres 127.0.0.1:$PG_PORT, Redis 127.0.0.1:$REDIS_PORT"
 }
 
-# seed_one <base|inbound|stock|replenishment> [extra args]: one seed file; it writes its own part of isr2-seed.json.
+# seed_one <base|inbound|stock|replenishment|fba> [extra args]: one seed file; it writes its own part of isr2-seed.json.
 seed_one() {
   local what=$1; shift
   ( cd $SEED_TREE && $CLEAN_ENV npx tsx scripts/isr2/seed-$what.mts --url $ADMIN --enc-key-file $S/enc.key --out $S/isr2-seed.json "$@" )
@@ -111,12 +112,14 @@ cmd_reseed() {
   if [[ "$what" == base ]]; then
     with_base_exclusive seed_all "$@"
   elif is_page "$what"; then
-    if inside_holder; then seed_one $what "$@"; return; fi
+    if inside_holder; then seed_one $what "$@"; [[ "$what" == replenishment ]] && seed_one fba; return; fi
     take_lock $S/base.lock shared BASE_FD
     take_lock $S/e2e-$what.lock shared PAGE_FD
     seed_one $what "$@"
+    # F NEED 02:32: R's purge recreates BrandSettings + PO-2662, which the fba rows point at → fba again, under the same base lock.
+    [[ "$what" == replenishment ]] && seed_one fba
   else
-    die "reseed <inbound|stock|replenishment|base>"
+    die "reseed <inbound|stock|replenishment|fba|base>"
   fi
 }
 
@@ -126,7 +129,7 @@ cmd_e2e() {
     if [[ "$1" == --tree ]]; then tree=${2:-}; else page=${2:-}; fi; shift 2
   done
   [[ -d "$tree/apps/web" ]] || die "e2e --tree <worktree> --page <page> <playwright args…>: no apps/web in '$tree'"
-  [[ "$page" == (inbound|stock|replenishment|outbound) ]] || die "e2e --page must be inbound, stock, replenishment or outbound"
+  [[ "$page" == (inbound|stock|replenishment|fba|outbound) ]] || die "e2e --page must be inbound, stock, replenishment, fba or outbound"
   inside_holder && die "already inside a stack.sh e2e run (ISR2_E2E_LOCK_HELD=$ISR2_E2E_LOCK_HELD)"
   local lock=$S/e2e-$page.lock
   take_lock $S/base.lock shared BASE_FD
@@ -225,7 +228,7 @@ cmd_status() {
   docker ps --filter name=nexus-isr2 --format '{{.Names}} {{.Status}} {{.Ports}}'
   print "API :$API_PORT pid ${$(api_pid):-none}"
   local p; for p in {3200..3216}; do [[ -n "$(listening $p)" ]] && print "web :$p pid $(listening $p | head -1)"; done
-  [[ -s $S/isr2-seed.json ]] && node -e "const s=require('$S/isr2-seed.json'); for (const k of ['base','inbound','stock','replenishment']) if (s[k]) console.log('seed '+k+' '+s[k].seededAt+' '+JSON.stringify(s[k].counts))"
+  [[ -s $S/isr2-seed.json ]] && node -e "const s=require('$S/isr2-seed.json'); for (const k of ['base','inbound','stock','replenishment','fba']) if (s[k]) console.log('seed '+k+' '+s[k].seededAt+' '+JSON.stringify(s[k].counts))"
   true
 }
 

@@ -1,3 +1,9 @@
+## ISR v2 FW-4 — supply page badges on the rail — 2026-12-15
+
+- **`AppRail` `RailNavItem.badgeTone`** (board X14 "Page badges"): `'warning'` draws the count amber (the yellow tone's
+  ground and text), `'danger'` or none keeps the rail's red, byte for byte. The rail's Inbound / Replenishment counts
+  use it: red when an Out SKU is inside, amber otherwise.
+
 ## FBA v3 FW-2 — Supply story timeline — 2026-12-15
 
 - **`Timeline` step `when` / `tag`**: `when` says the time in the host's own words in place of the "2 min ago" words

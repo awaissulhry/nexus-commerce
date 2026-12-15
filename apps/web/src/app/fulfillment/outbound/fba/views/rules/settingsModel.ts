@@ -7,7 +7,7 @@
 import {
   FBA_PACK_MODES, FBA_ROUNDINGS, FBA_SEND_DEFAULTS, isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding,
 } from '@nexus/shared/fba-send-qty'
-import { FBA_LEVEL_WORDS, serverSwitchWords } from '../fbaLevel'
+import { FBA_LEVEL_WORDS } from '../fbaLevel'
 
 export const PACK_WORDS: Record<FbaPackMode, string> = { CASE_AND_LOOSE: 'Case + loose', CASE_ONLY: 'Case only', LOOSE_ONLY: 'Loose only' }
 export const FBA_PACK_OPTIONS: readonly FbaPackMode[] = FBA_PACK_MODES
@@ -170,45 +170,23 @@ export function settingsBody(saved: FbaSettings, form: SettingsForm): Record<str
 
 /* ── the business level (F02 top card, F07 right) ───────────────────────────────────────────── */
 
-export const LEVELS = ['OFF', 'OBSERVE', 'PROPOSE'] as const
-export type Level = (typeof LEVELS)[number]
-export const isLevel = (v: unknown): v is Level => typeof v === 'string' && (LEVELS as readonly string[]).includes(v)
+/** The four levels, lowest first (FB-11: Auto within limits is the fourth; FW-21 rule window and the F32 ladder). */
+export const ALL_LEVELS = ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'] as const
+export type Level = (typeof ALL_LEVELS)[number]
+/** The three the old FBA settings control draws (Auto is the F32 ladder's step 4, asked once by `useLevelControl`). */
+export const LEVELS: readonly Level[] = ['OFF', 'OBSERVE', 'PROPOSE']
+export const isLevel = (v: unknown): v is Level => typeof v === 'string' && (ALL_LEVELS as readonly string[]).includes(v)
 /** A level as the API answers it (FB-11: a stored OBSERVE comes back as WATCH); null when it is none of these. */
 export const asLevel = (v: unknown): Level | null => (v === 'WATCH' ? 'OBSERVE' : isLevel(v) ? v : null)
 /** The level words: the FBA views' one map (`../fbaLevel.ts`). */
 export const LEVEL_WORDS: Record<Level, string> = FBA_LEVEL_WORDS
-export const rankOf = (l: Level) => LEVELS.indexOf(l)
+export const rankOf = (l: Level) => ALL_LEVELS.indexOf(l)
 
 
 /** The locked fourth level: drawn, never built (spec §0, §B1). */
 export const SEND_BY_ITSELF = {
   label: 'Send by itself',
   held: "Not built. Needs the Owner's switch, 14 days of Propose with 10 or more decided cards, and Amazon writes on",
-} as const
-
-export const LEVEL_MEANING: Record<Level, string> = {
-  OFF: 'No run, no proposals',
-  OBSERVE: 'Runs and logs "would propose N"; nothing to approve',
-  PROPOSE: 'Runs and makes proposal cards you approve',
-}
-
-/** Turning the level up asks the person first (`confirm: true`); down goes straight. */
-export const needsConfirm = (from: Level, to: Level) => rankOf(to) > rankOf(from)
-
-/** Why the server would refuse this level now: it is above the server switch (env). Null when it may go there. */
-export function aboveCeiling(to: Level, ceiling: string | null | undefined, _reason?: string | null): string | null {
-  const top = asLevel(ceiling)
-  if (!top || rankOf(to) <= rankOf(top)) return null
-  // R-V4: never the env variable the API's reason names (`_reason`); the server switch in plain words.
-  return `${serverSwitchWords(ceiling) ?? `This server lets the FBA automation go no higher than ${LEVEL_WORDS[top]}`}. It is the Owner's server setting and is not changed here.`
-}
-
-export const LEVEL_CONFIRM = {
-  title: (to: Level) => `Turn the FBA automation up to ${LEVEL_WORDS[to]}?`,
-  text: (to: Level) => to === 'PROPOSE'
-    ? 'Each rule switched on may then make proposal cards from the next run. Approve still only makes a DRAFT; Send to Amazon stays a person’s click.'
-    : 'Each rule switched on may then run and log what it would propose. Nothing is proposed or sent.',
-  yes: (to: Level) => `Turn up to ${LEVEL_WORDS[to]}`,
 } as const
 
 export const SETTINGS_COPY = {

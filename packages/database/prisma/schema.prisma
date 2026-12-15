@@ -13836,6 +13836,68 @@ model FbaPackedBox {
   @@index([workspaceId, planId, state])
 }
 
+/// FBA v3 FB-19 (20261214o) — the claim draft of one FBA shipment Amazon received short (boards F57 "Claim draft", F59;
+/// Inbound I20). Amazon has no claim API: Nexus drafts the claim (missing units per SKU, the kept proof, the text for
+/// Amazon) and a person files it in Seller Central and types the case id back. Nothing here calls Amazon or writes an
+/// FBA quantity. One claim per shipment. status: DRAFT (proof or receiving still missing) → READY (Amazon closed
+/// receiving and the proof is complete) → FILED (a person typed the Seller Central case id) → RESOLVED | REJECTED (a
+/// person, from Amazon's answer; REJECTED may be filed again). The proof it needs is held (FbaProofFile.heldBy =
+/// 'claim:<id>') so neither a person nor the retention cron deletes it. version guards every change (409).
+model FbaInboundClaim {
+  // Business ownership comes from verified database context.
+  workspaceId            String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                     String    @id @default(cuid())
+  /// The plan (FbaInboundPlanV2.id) and the shipment (FBAShipment.id). Scalars, no FK (like FbaProofFile.planId).
+  planId                 String
+  shipmentId             String
+  /// Amazon's shipment id as Seller Central shows it (FBA15…) and the fulfilment centre (MXP5).
+  shipmentConfirmationId String
+  destinationFc          String?
+  /// DRAFT | READY | FILED | RESOLVED | REJECTED (CHECK in the migration).
+  status                 String    @default("DRAFT")
+  /// MISSING_UNITS | DAMAGED | WRONG_ITEM | OTHER (CHECK in the migration).
+  reason                 String    @default("MISSING_UNITS")
+  /// The short SKUs as last reconciled: [{ productId, sku, msku, fnsku, sent, received, missing, unitValueCents, boxes }]
+  /// (`FbaClaimLine[]`, services/fba-inbound/claims.service.ts). Frozen once FILED.
+  lines                  Json      @default("[]")
+  /// Σ missing units of `lines`.
+  unitsMissing           Int       @default(0)
+  /// The reimbursement expected, in cents of `currency`; null = no value known (no cost, none typed).
+  expectedCents          Int?
+  currency               String    @default("EUR")
+  /// COST (Σ missing × the product's cost) | TYPED (a person's number); null = no value.
+  valueBasis             String?
+  /// The FbaProofFile ids this claim names (the ones it holds and those another claim held first).
+  proofIds               String[]  @default([])
+  /// The text for Amazon as a person edited it; null = Nexus's own text (built on every read).
+  amazonText             String?
+  /// A person's words (why, what Amazon said on the phone, …).
+  note                   String?
+  /// The last day to file, as a person typed it from Seller Central; null = not known (Nexus never guesses it).
+  deadlineAt             DateTime?
+  /// The Seller Central case id a person typed when they filed it.
+  caseId                 String?
+  filedBy                String?
+  filedAt                DateTime?
+  resolvedBy             String?
+  resolvedAt             DateTime?
+  /// What Amazon paid back, in cents of `currency` (a person types it at RESOLVED).
+  reimbursedCents        Int?
+  /// A person's words at RESOLVED / REJECTED.
+  resolution             String?
+  createdBy              String
+  updatedBy              String?
+  /// Bumped by every change; a change names the version it read (409 otherwise).
+  version                Int       @default(1)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@unique([workspaceId, shipmentId], name: "workspace_shipment", map: "FbaInboundClaim_workspace_shipment_key")
+  @@index([workspaceId])
+  @@index([workspaceId, planId])
+  @@index([workspaceId, status])
+}
+
 /// FBA v3 FB-10 (20261214g) — what Nexus cannot read from Amazon, per business + Amazon market, typed by a person in
 /// FBA Settings (board F41): the partnered-carrier terms tick, the pallet path switch, the box content mode and the
 /// monthly capacity limits. No row = defaults (terms not ticked, pallets not confirmed, box content by API, no capacity).

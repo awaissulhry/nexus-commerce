@@ -14,6 +14,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 
 import { BookDialog } from '../today/StopVoidDialogs'
+import { sendLineOf } from '../today/stopVoidModel'
 import { decideBody, decideOutcome, decideSlot, type FixView, type TodayCard } from '../today/todayModel'
 
 /** A person's fix of one exception (FB-13; keyed, 409 when the card changed meanwhile). */
@@ -35,9 +36,11 @@ export interface ExceptionDecide {
   dialog: ReactNode
 }
 
-export function useExceptionDecide({ heldReason, timeZone, onSettled }: {
+export function useExceptionDecide({ heldReason, timeZone, month, onSettled }: {
   heldReason: string | null
   timeZone: string
+  /** F44: this month's € so far and its limit (Today's last night), named in the Book dialog when known. */
+  month?: { usedCents: number; limitCents: number } | null
   /** After every answer (good or not): re-read what shows the card. */
   onSettled: () => void
 }): ExceptionDecide {
@@ -85,6 +88,7 @@ export function useExceptionDecide({ heldReason, timeZone, onSettled }: {
       heldReason={heldReason}
       busy={!!book && busy === `${book.card.proposalId}:${book.fixId}`}
       error={book?.error ?? null}
+      context={book ? { send: sendLineOf(book.card), sendLimitCents: book.card.failing.find((c) => c.code === 'EUR_PER_SEND')?.limit ?? null, month: month ?? null } : undefined}
       onClose={() => setBook(null)}
       onBook={(cents) => { if (book) void decide(book.card, book.fixId, cents) }}
     />

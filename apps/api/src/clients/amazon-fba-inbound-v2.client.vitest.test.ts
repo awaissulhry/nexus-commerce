@@ -68,6 +68,8 @@ const callers: Record<string, (ex: Example) => Promise<unknown>> = {
   listDeliveryWindowOptions: ex => client.listDeliveryWindowOptions(ACCOUNT, ex.request.path.inboundPlanId, ex.request.path.shipmentId, ex.request.query.paginationToken as string),
   confirmDeliveryWindowOptions: ex => client.confirmDeliveryWindowOptions(ACCOUNT, ex.request.path.inboundPlanId, ex.request.path.shipmentId, ex.request.path.deliveryWindowOptionId),
   updateShipmentTrackingDetails: ex => client.updateShipmentTrackingDetails(ACCOUNT, ex.request.path.inboundPlanId, ex.request.path.shipmentId, ex.request.body.trackingDetails.spdTrackingDetail.spdTrackingItems),
+  // FB-16 — item labels made by Amazon for new SKUs.
+  createMarketplaceItemLabels: ex => client.createMarketplaceItemLabels(ACCOUNT, ex.request.body),
 }
 
 const expectedPath = (op: string, ex: Example) =>
@@ -115,7 +117,7 @@ describe('every call against Amazon\'s example request', () => {
   }
 
   it('the bodies the client copies are Amazon\'s example bodies exactly', async () => {
-    for (const op of ['createInboundPlan', 'setPackingInformation', 'confirmTransportationOptions']) {
+    for (const op of ['createInboundPlan', 'setPackingInformation', 'confirmTransportationOptions', 'createMarketplaceItemLabels']) {
       sent = []
       await callers[op](ok(op))
       expect(sent[0].body, op).toEqual(ok(op).request.body)

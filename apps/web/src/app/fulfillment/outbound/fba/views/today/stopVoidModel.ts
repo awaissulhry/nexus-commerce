@@ -1,18 +1,9 @@
 /**
  * FBA v3 FW-20b — the emergency stop, Start again, "Book now" and "Void now" (board F37 FbaVoidAndStop; F30 / F31 / F44;
  * the F54 note "booking a partnered carrier spends money; every booking shows its void deadline until it ends"). The pure
- * part: routes, key slots, the reads' shapes and every word the dialogs say. Framework-free: the tests import it in Node.
+ * part: key slots, the reads' shapes and every word the dialogs say. Framework-free: the tests import it in Node.
  *
- * Server (FB-17, `apps/api/src/routes/fba-automation.routes.ts`), all under "Manage FBA inbound":
- *   GET  /api/fba/inbound/automation/stop        state, who / when, the bookings still void-free (and their €)
- *   POST /api/fba/inbound/automation/stop        { voidOpen? } anyone with the FBA role stops every FBA automation (keyed)
- *   POST /api/fba/inbound/automation/start       Start again: the Owner only (403 for anyone else; keyed)
- *   GET  /api/fba/inbound/plans/:id/book         Auto's pick and its € (no Amazon call)
- *   POST /api/fba/inbound/plans/:id/book         { expectCents } a person books it; another € → 409 (keyed). A card's
- *                                                BOOK fix goes through its decide (FB-13: the same bookPlan, and the
- *                                                card records who decided), with the € this GET named.
- *   GET  /api/fba/inbound/plans/:id/void         the booking: €, carrier, Amazon's voidableUntil
- *   POST /api/fba/inbound/plans/:id/void         while now < voidableUntil, else 409 VOID_WINDOW_CLOSED with words (keyed)
+ * Server (FB-17): the stop / start / book / void routes live in StopVoidDialogs.tsx, the file that sends them (keyed).
  *
  * Each money step asks ONCE, naming the €. Nothing here changes an Amazon FBA quantity.
  */
@@ -20,10 +11,6 @@ import { euros } from '@nexus/shared/fba-limits'
 
 import { atWords } from './todayModel'
 
-export const STOP_ROUTE = '/api/fba/inbound/automation/stop'
-export const START_ROUTE = '/api/fba/inbound/automation/start'
-export const planBookRoute = (planId: string) => `/api/fba/inbound/plans/${encodeURIComponent(planId)}/book`
-export const planVoidRoute = (planId: string) => `/api/fba/inbound/plans/${encodeURIComponent(planId)}/void`
 
 /** One key slot per intent (`sendCommand`): a retry of the same press reuses its key; a new press after an answer is new. */
 export const STOP_SLOT = 'fba-emergency-stop'
@@ -186,16 +173,34 @@ export function voidDialog(t: VoidTarget, now: number, timeZone?: string) {
   }
 }
 
+/** What the Book dialog knows beyond Amazon's pick (F44): the send's route and the month's € so far (null = not known). */
+export interface BookContext {
+  /** "IT-MAIN → Amazon DE · 11 boxes". */
+  send?: string | null
+  /** The € Auto keeps per send, and this month's used / limit (Today's last-night block, FB-11). */
+  sendLimitCents?: number | null
+  month?: { usedCents: number; limitCents: number } | null
+}
+
+/** "IT-MAIN → Amazon DE · 11 boxes" from a card (F44 "Send"). */
+export const sendLineOf = (c: { from: { code: string | null }; market: string; boxes: number | null; units: number }): string =>
+  `${c.from.code ?? 'From'} → Amazon ${c.market} · ${c.boxes !== null ? `${c.boxes} ${c.boxes === 1 ? 'box' : 'boxes'}` : `${c.units} u`}`
+
 /** The Book dialog (F44, F54 note): asks once, names the € the POST then sends back as `expectCents`. */
-export function bookDialog(p: BookPickRead, now: number, timeZone?: string) {
+export function bookDialog(p: BookPickRead, now: number, timeZone?: string, ctx: BookContext = {}) {
   const amount = money(p.estimateCents)
+  const over = p.estimateCents !== null && ctx.sendLimitCents != null && p.estimateCents > ctx.sendLimitCents ? ` · over ${euros(ctx.sendLimitCents)}, this send only` : ''
   return {
-    title: amount ? `Book this send for ${amount}?` : 'Book this send?',
+    title: amount ? `Book ${p.carrier ?? 'this send'} for ${amount}?` : 'Book this send?',
+    lead: 'Money is spent when you tap Book.',
+    send: ctx.send ?? null,
+    cost: amount ? `${amount}${over}` : null,
+    monthAfter: ctx.month && p.estimateCents !== null ? `${euros(ctx.month.usedCents + p.estimateCents)} of ${euros(ctx.month.limitCents)}` : null,
     pick: [p.carrier ? `${p.carrier} partnered` : null, p.shipments > 1 ? `${p.shipments} shipments` : null, modeWords(p.mode)].filter(Boolean).join(' · ') || p.words,
     fee: p.feeCents && p.feeCents > 0 ? `Includes Amazon's fee of ${euros(p.feeCents)} (the Owner's to accept).` : null,
     void: p.voidableUntil ? `Void free until ${deadlineWords(p.voidableUntil, now, timeZone)}.` : 'Amazon named no void deadline for this pick.',
     auto: p.verdict && p.verdict !== 'PASS' ? `Auto did not book it: ${p.words}` : null,
-    yes: amount ? `Book · ${amount}` : 'Book',
+    yes: amount ? `Book ${amount}` : 'Book',
   }
 }
 
