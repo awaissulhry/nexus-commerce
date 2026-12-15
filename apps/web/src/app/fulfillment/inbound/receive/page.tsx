@@ -6,7 +6,7 @@ export const revalidate = 0
 
 /**
  * Inbound › Receive (ISR v2 IN-7, boards I20 desk, I21 line, I22 over-receipt, I23 409, I43 done). The old phone page
- * `/fulfillment/inbound/<id>/receive` stays until the switch-over (IN-15) moves its links here (`?shipment=<id>`).
+ * `/fulfillment/inbound/<id>/receive` moves here as `?shipment=<id>` (IN-15, `fulfillment/_area/moves.cjs`).
  */
 export default function ReceivePage() {
   return (

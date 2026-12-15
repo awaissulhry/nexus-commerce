@@ -41,7 +41,7 @@ describe('Replenishment route table', () => {
     expect(rows.map(r => r.label)).toEqual(REPL_ROUTES.filter(r => r.live).map(r => r.label))
     // R00: the outside groups come after the area's own, never current.
     const elsewhere = groups.find(g => g.label === 'Elsewhere in Nexus')
-    expect(elsewhere?.items.map(i => i.label)).toEqual(['Purchase orders', 'Suppliers', 'Stock › Stockouts'])
+    expect(elsewhere?.items.map(i => i.label)).toEqual(['Purchase orders', 'Suppliers', 'Stock › Insights'])
     expect(elsewhere?.items.some(i => i.active)).toBe(false)
     expect(rows.find(r => r.label === 'Suggestions')).toMatchObject({ active: true, badge: 47, badgeTone: 'red' })
   })

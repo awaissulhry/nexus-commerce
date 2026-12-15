@@ -79,7 +79,8 @@ describe('IB-1a — a shipment with receipts never leaves', () => {
     expect(res.statusCode, res.body).toBe(200)
     const body = res.json()
     expect(body.changed).toBe(1)
-    expect(body.refused).toEqual([{ id: 'ig-bin-recv', reference: 'TEST-bin-recv', code: 'HAS_RECEIPTS' }])
+    // IB-8 adds receivedByName / receivedAt (the newest receipt) to each refused row.
+    expect(body.refused).toEqual([expect.objectContaining({ id: 'ig-bin-recv', reference: 'TEST-bin-recv', code: 'HAS_RECEIPTS' })])
     expect((await read('bin-recv'))?.deletedAt).toBeNull()
     expect((await read('bin-none'))?.deletedAt).not.toBeNull()
     const rows = await history('bin-none', 'soft-delete')

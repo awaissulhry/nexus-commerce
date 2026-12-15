@@ -61,5 +61,5 @@ export function restockAges(body: unknown, now: number = Date.now()): RestockAge
 /** The links out of the card (Outbound owns FBA; Stock › Amazon FBA is read only). */
 export const FBA_LINKS = {
   outbound: '/fulfillment/outbound/fba?view=skus',
-  panEu: '/fulfillment/stock/fba-pan-eu',
+  panEu: '/fulfillment/stock/amazon-fba?view=centres',
 } as const

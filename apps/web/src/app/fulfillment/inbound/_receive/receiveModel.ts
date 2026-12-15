@@ -56,6 +56,8 @@ export interface ReceiveLine {
   photoUrls?: string[] | null
   receipts?: ReceiveReceipt[] | null
   product?: ReceiveProduct | null
+  /** IB-8: units per case of the product (carton mode "+1 case"); null when none is saved. */
+  unitsPerCase?: number | null
 }
 
 export interface ReceiveShipment {
@@ -657,6 +659,9 @@ export interface ScanCandidate {
   quantityExpected: number
   quantityReceived: number
   shipment: { id: string; reference?: string | null; status: string; expectedAt?: string | null }
+  /** IB-8: which code found the line — the SKU, or the product's EAN / UPC. */
+  matchedBy?: 'sku' | 'ean' | 'upc' | null
+  unitsPerCase?: number | null
 }
 
 /** GET …/receive-candidates → the open lines for a SKU (the server sorts them oldest ETA first). */

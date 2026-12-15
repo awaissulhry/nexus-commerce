@@ -33,7 +33,7 @@ import { clockWords } from '../../_lib/whenWords'
 import { needsPermission } from '../../_lib/heldWords'
 import { windowHref } from '../../_area/window/windowParam'
 import { SKU_WINDOW } from '../../replenishment/_lib/replParams'
-import { stockLink } from '../_overview/overviewLinks'
+import { stockHref } from '../_lib/stockRoutes'
 import { savedWords, staleWords } from '../_overview/countModel'
 import { PRODUCT_WINDOW } from '../_lib/stockParams'
 import { listRow, useProductList } from './productList'
@@ -223,7 +223,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const replenishHref = windowHref(SKU_WINDOW, '/fulfillment/replenishment', sku)
   const syncHref = masterId ? `/fulfillment/stock/sync-control/product/${encodeURIComponent(masterId)}` : '/fulfillment/stock/sync-control'
   const matrixHref = masterId ? `/products/${encodeURIComponent(masterId)}/matrix` : '/products'
-  const recallHref = (id: string) => stockLink('lots', { view: 'recalls', recall: id }) ?? `/fulfillment/stock/recalls/${encodeURIComponent(id)}`
+  const recallHref = (id: string) => stockHref('lots', { view: 'recalls', recall: id })
   const sizeHref = (child: string) => windowHref(PRODUCT_WINDOW, STOCK_ROOT, child)
   const selfHref = windowHref(PRODUCT_WINDOW, STOCK_ROOT, sku, undefined, active)
 
@@ -263,7 +263,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   if (read.state === 'reading') lead = <NextStepHero loading labels={{ reading: 'Reading the product…' }} />
   else if (bundle) {
     const h = heroOf(bundle, now)
-    const fbaHref = stockLink('amazonFba') ?? '/fulfillment/stock/fba-pan-eu'
+    const fbaHref = stockHref('amazonFba')
     const act = h.action
     const button: ReactNode = !act ? undefined
       : act.kind === 'channels' ? <Button variant="primary" touch={narrow} onClick={() => onTab('channels')}>{h.actionLabel}</Button>
@@ -318,7 +318,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
         {active === 'channels' && <ChannelsTab bundle={bundle} syncHref={syncHref} matrixHref={matrixHref} />}
         {active === 'movements' && <MovementsTab bundle={bundle} />}
         {active === 'lots' && <LotsTab bundle={bundle} now={now} recallHref={recallHref} />}
-        {active === 'cost' && <CostTab bundle={bundle} valuationHref={stockLink('valuation') ?? '/fulfillment/stock/analytics'} recomputeHeld={permissionHeld}
+        {active === 'cost' && <CostTab bundle={bundle} valuationHref={stockHref('valuation')} recomputeHeld={permissionHeld}
           onRecompute={() => void recomputeCost(bundle.product.id).then((a) => onWritten(a, 'Cost recomputed from the layers'))} />}
         {active === 'sizes' && <SizesTab bundle={bundle} sizeHref={sizeHref} />}
       </div>

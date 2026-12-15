@@ -286,6 +286,7 @@
     "FbaAutomationProposal",
     "FbaSendDecision",
     "FbaProofFile",
+    "FbaPackedBox",
     "SupplyAlertSetting",
     "SupplyAlertSnooze",
     "SupplyAlertDelivery",

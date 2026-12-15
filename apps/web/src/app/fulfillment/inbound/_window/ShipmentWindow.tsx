@@ -207,14 +207,15 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
   const costs = useCostsDraft(data)
   const [costsError, setCostsError] = useState<string | null>(null)
 
-  // The sender: the list row knows it; a deep link reads the supplier once.
+  // The sender: the list row knows it; else the detail names it (IB-7 supplierName); an older API: read the supplier once.
   const supplierId = data?.purchaseOrder?.supplierId ?? null
+  const detailSupplier = (data as { supplierName?: string | null } | null)?.supplierName ?? data?.purchaseOrder?.supplier?.name ?? null
   useEffect(() => {
     let live = true
-    setSender(row?.sender ?? null)
-    if (!row?.sender && supplierId) void supplierName(supplierId).then((n) => { if (live && n) setSender(n) })
+    setSender(row?.sender ?? detailSupplier ?? null)
+    if (!row?.sender && !detailSupplier && supplierId) void supplierName(supplierId).then((n) => { if (live && n) setSender(n) })
     return () => { live = false }
-  }, [row?.sender, supplierId])
+  }, [row?.sender, detailSupplier, supplierId])
 
   const qcHref = qcPage({ shipment: shipmentId })
   const decidedHref = qcPage({ tab: 'decided' })

@@ -95,7 +95,7 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
     if (sending.current || units === 0 || reasonMissing) return
     sending.current = true
     setBusy(true)
-    const extra = kind === 'scrap' ? `${reason.trim()}:${report}` : ''
+    const extra = kind === 'scrap' ? `${reason.trim()}:${report}` : reason.trim()
     keys.current = tapKeys(keys.current, plan, () => newTapKey(), extra)
     const failed: Record<string, string> = {}
     const left: PlanLine[] = []
@@ -104,7 +104,7 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
       if (l.take === 0) continue
       const key = keyOf(keys.current, l, extra)
       const path = `/fulfillment/inbound/${enc(l.row.shipmentId)}/items/${enc(l.row.id)}/${kind === 'pass' ? 'release-hold' : 'scrap'}`
-      const body = kind === 'pass' ? passBody(l, bucket, key) : scrapBody(l, bucket, key, reason, report)
+      const body = kind === 'pass' ? passBody(l, bucket, key, reason) : scrapBody(l, bucket, key, reason, report)
       try {
         const res = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         const answer = await res.json().catch(() => null)
@@ -243,6 +243,11 @@ export function QcDecideDialog({ kind, bucket: start, rows, held, onClose, onDon
               <p className={s.para}><b>No stock moves</b>: {bucket === 'HELD' ? 'held' : 'failed'} units were never in stock. Units that already passed are scrapped from the line in the shipment window (that writes stock off).</p>
             </div>
           </>
+        )}
+        {kind === 'pass' && (
+          <Field label="Note (optional)" hint="Saved with every line, in the Decided list.">
+            <Textarea rows={2} honourRows value={reason} maxLength={400} onChange={(e) => setReason(e.target.value)} placeholder="Why they pass, e.g. checked by hand" />
+          </Field>
         )}
         {kind === 'pass' && (
           <p className={s.keyNote}>Each line is saved on its own and sends the count you see and its own key, so a double click or a retry never moves units twice. If someone changed a line meanwhile, that line stops and says so; the others go through.</p>

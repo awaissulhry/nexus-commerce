@@ -25,6 +25,15 @@ const FULFILLMENT_MOVES = [
   { source: '/fulfillment/stock/mcf', destination: `${OUTBOUND_ROOT}/mcf`, unit: 'U10', live: true },
   // ISR v2 Stock (P2 §3b): the old Reservations tab is Stock › Reserved (ST-5). Flips live with the old folder's removal.
   { source: '/fulfillment/stock/reservations', destination: '/fulfillment/stock/reserved', unit: 'ST-5', live: false },
+  // ST-18a: the other rebuilt Stock pages. Each flips live in ST-18b, the one branch that deletes the old folders.
+  { source: '/fulfillment/stock/cycle-count', destination: '/fulfillment/stock/counts', unit: 'ST-8', live: false },
+  { source: '/fulfillment/stock/cycle-count/:id', destination: '/fulfillment/stock/counts/:id', unit: 'ST-8', live: false },
+  { source: '/fulfillment/stock/recalls', destination: '/fulfillment/stock/lots?view=recalls', unit: 'ST-9', live: false },
+  { source: '/fulfillment/stock/recalls/:id', destination: '/fulfillment/stock/lots?view=recalls&recall=:id', unit: 'ST-9', live: false },
+  { source: '/fulfillment/stock/fba-pan-eu', destination: '/fulfillment/stock/amazon-fba?view=centres', unit: 'ST-10', live: false },
+  { source: '/fulfillment/stock/analytics', destination: '/fulfillment/stock/valuation', unit: 'ST-11', live: false },
+  { source: '/fulfillment/stock/stockouts', destination: '/fulfillment/stock/insights', unit: 'ST-12', live: false },
+  { source: '/fulfillment/stock/shopify-locations', destination: '/fulfillment/stock/locations?view=shopify', unit: 'ST-17', live: false },
   // ISR v2 Inbound (IN-15): the old QC queue, per-shipment receive and v2 pages. Live in the SAME merge as their deletes.
   { source: '/fulfillment/inbound/qc-queue', destination: '/fulfillment/inbound/qc', unit: 'IN-15', live: true },
   { source: '/fulfillment/inbound/:id/receive', destination: '/fulfillment/inbound/receive?shipment=:id', unit: 'IN-15', live: true },

@@ -72,6 +72,10 @@ describe('Trash (I06)', () => {
     const names = new Map([['a', 'PO-2026-0402']])
     expect(refusedSentence([], 2, names)).toBeNull()
     expect(refusedSentence([{ id: 'a', reference: null }], 1, names)).toBe('PO-2026-0402 received stock meanwhile, so it was not moved to trash. The other 1 moved to trash.')
+    // IB-8: the server names who received the newest units and when.
+    const kept = binAnswerOf({ changed: 0, refused: [{ id: 'a', reference: 'PO-2026-0402', code: 'HAS_RECEIPTS', receivedByName: 'Giulia R.', receivedAt: '2026-12-14T09:40:00Z' }] }).refused
+    expect(kept).toEqual([{ id: 'a', reference: 'PO-2026-0402', receivedByName: 'Giulia R.', receivedAt: '2026-12-14T09:40:00Z' }])
+    expect(refusedSentence(kept, 0, new Map(), NOW)).toMatch(/^PO-2026-0402 received stock meanwhile \(by Giulia R\. today \d\d:\d\d\), so it was not moved to trash\.$/)
     expect(purgeKeptWords(2, { changed: 2, skipped: 0, refused: [] })).toBeNull()
     expect(purgeKeptWords(3, { changed: 1, skipped: 2, refused: [] })).toBe('2 shipments kept: they received stock or left the trash meanwhile.')
     expect(PURGE_WORD).toBe('DELETE')

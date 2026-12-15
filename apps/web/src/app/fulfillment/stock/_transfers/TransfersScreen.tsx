@@ -13,7 +13,8 @@
  *   New      `?new=1` (S06a)
  *   Phone    cards with the next step, Select → Export ticked (S06P)
  *
- * The transfers are the W2-3 transfer orders (the GET in transfersApi.ts, newest 200). Every step sends the
+ * The transfers are the W2-3 transfer orders (the GET in transfersApi.ts, newest 200; a search also asks the server,
+ * so an older transfer is found, and `?transfer=TR-…` reads an older number by itself). Every step sends the
  * version it read and one Idempotency-Key per press; a refusal keeps its words (S06s) with its one fix.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -59,7 +60,7 @@ import {
   type TransfersAnswer, type WriteResult,
 } from './transferModel'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, TRANSFER_COLUMNS, TRANSFER_DEFAULT_COLDEF, type TransfersGridContext } from './transferColumns'
-import { CUTOVER_READ_URL, TRANSFERS_READ_URL, create, findProducts, readTransfer, step, type StepVerb } from './transfersApi'
+import { CUTOVER_READ_URL, TRANSFERS_READ_URL, create, findProducts, readTransfer, readTransferByNumber, step, transfersSearchUrl, type StepVerb } from './transfersApi'
 import { newRun } from '../_overview/bulkApi'
 import { CutoverDialog } from './CutoverDialog'
 import { CloseShortDialog, ReceiveDialog } from './ReceiveDialogs'
@@ -127,6 +128,9 @@ export function TransfersScreen() {
 
   // ── Reads ──
   const live = useAreaLive<TransfersAnswer>({ url: canView ? TRANSFERS_READ_URL : null, stream: 'none', invalidationTypes: INVALIDATE })
+  // SK-4a — the search on the server too: older transfers than the newest 200 that match join the rows.
+  const searchUrl = canView ? transfersSearchUrl(state.q) : null
+  const searched = useAreaLive<TransfersAnswer>({ url: searchUrl, stream: 'none', invalidationTypes: INVALIDATE })
   const locations = usePolledList<LocationsAnswer>({ url: canView ? '/api/stock/locations' : null, intervalMs: 120_000 })
   const warehouses: Warehouse[] = useMemo(
     () => (locations.data?.locations ?? []).filter((l) => l.type === 'WAREHOUSE' && l.isActive !== false).map((l) => ({ id: l.id, code: l.code, name: l.name })),
@@ -135,7 +139,7 @@ export function TransfersScreen() {
   const insights = usePolledList<InsightsAnswer>({ url: canView ? '/api/stock/insights' : null, intervalMs: 60_000, invalidationTypes: INVALIDATE })
   const inboundLeft = usePolledList<CutoverAnswer>({ url: canView ? CUTOVER_READ_URL : null, intervalMs: 120_000, invalidationTypes: INVALIDATE })
   const reading = live.loading
-  const refreshAll = useCallback(() => { live.refresh(); locations.refetch(); insights.refetch(); inboundLeft.refetch() }, [live, locations, insights, inboundLeft])
+  const refreshAll = useCallback(() => { live.refresh(); searched.refresh(); locations.refetch(); insights.refetch(); inboundLeft.refetch() }, [live, searched, locations, insights, inboundLeft])
   const warehouseIds = useMemo(() => new Set(warehouses.map((w) => w.id)), [warehouses])
   const suggestions = useMemo(
     () => (insights.data && locations.data ? suggestionsOf(insights.data.allocationGaps ?? [], warehouseIds) : null),
@@ -147,7 +151,13 @@ export function TransfersScreen() {
   const now = useMemo(() => Date.now(), [live.updatedAt])
   const allRows = useMemo(() => (live.data?.items ?? []).map((t) => transferRow(t, now)), [live.data, now])
   const strip = useMemo(() => stripOf(allRows, now), [allRows, now])
-  const rows = useMemo(() => filterRows(allRows, state, now), [allRows, state, now])
+  const searchRows = useMemo(() => {
+    if (!searchUrl || !searched.data) return allRows
+    const seen = new Set(allRows.map((r) => r.id))
+    return [...allRows, ...searched.data.items.filter((t) => !seen.has(t.id)).map((t) => transferRow(t, now))]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }, [allRows, searchUrl, searched.data, now])
+  const rows = useMemo(() => filterRows(searchRows, state, now), [searchRows, state, now])
   const shown = useMemo(() => pageOf(rows, state.page, state.pageSize), [rows, state.page, state.pageSize])
   const more = !!live.data?.nextCursor
 
@@ -158,20 +168,20 @@ export function TransfersScreen() {
   const openWindow = useCallback((number: string) => go(withWindow(TRANSFER_WINDOW, queryRef.current, number), true), [go])
   const closeWindow = useCallback(() => go(withWindow(TRANSFER_WINDOW, queryRef.current, null)), [go])
   const [extra, setExtra] = useState<{ key: string; state: 'reading' | 'notFound' | 'failed' | 'ok'; transfer: ApiTransfer | null; error?: string } | null>(null)
-  const listed = openNumber ? allRows.find((r) => r.number === openNumber || r.id === openNumber)?.transfer ?? null : null
+  const listed = openNumber ? searchRows.find((r) => r.number === openNumber || r.id === openNumber)?.transfer ?? null : null
   useEffect(() => {
     if (!openNumber || listed || !live.data) return
-    // Not on the rows read: an id is read on its own (and the address takes its number); a number older than the newest
-    // 200 cannot be found (the API reads by id only).
-    if (/^TR-/i.test(openNumber)) { setExtra({ key: openNumber, state: 'notFound', transfer: null }); return }
+    // Not on the rows read: a number older than the newest 200 is read by its number (SK-4a); an id is read on its own
+    // (and the address takes its number).
+    const byNumber = /^TR-/i.test(openNumber)
     const ctrl = new AbortController()
     setExtra({ key: openNumber, state: 'reading', transfer: null })
-    readTransfer(openNumber, ctrl.signal)
+    ;(byNumber ? readTransferByNumber(openNumber, ctrl.signal) : readTransfer(openNumber, ctrl.signal))
       .then((t) => {
         if (ctrl.signal.aborted) return
         if (!t) { setExtra({ key: openNumber, state: 'notFound', transfer: null }); return }
         setExtra({ key: t.number, state: 'ok', transfer: t })
-        go(withWindow(TRANSFER_WINDOW, queryRef.current, t.number, undefined, win.tab))
+        if (t.number !== openNumber) go(withWindow(TRANSFER_WINDOW, queryRef.current, t.number, undefined, win.tab))
       })
       .catch((e: unknown) => { if (!ctrl.signal.aborted) setExtra({ key: openNumber, state: 'failed', transfer: null, error: e instanceof Error ? e.message : String(e) }) })
     return () => ctrl.abort()
@@ -183,7 +193,7 @@ export function TransfersScreen() {
   const [refused, setRefused] = useState<Refused | null>(null)
   const [cancelling, setCancelling] = useState<ApiTransfer | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const afterWrite = useCallback(() => { emitInvalidation({ type: 'stock.transferred' }); live.refresh(); insights.refetch(); inboundLeft.refetch() }, [live, insights, inboundLeft])
+  const afterWrite = useCallback(() => { emitInvalidation({ type: 'stock.transferred' }); live.refresh(); searched.refresh(); insights.refetch(); inboundLeft.refetch() }, [live, searched, insights, inboundLeft])
   const runStep = useCallback(async (verb: StepVerb, t: ApiTransfer, body: Record<string, unknown>) => {
     if (busy) return null
     setBusy(t.id)
@@ -457,7 +467,7 @@ export function TransfersScreen() {
       </div>
     </>
   )
-  const footNote = `newest first · instant moves show as Received${more ? ` · the newest ${READ_LIMIT} are read` : ''}${live.updatedAt ? ` · read ${clockWords(live.updatedAt)}` : ''}`
+  const footNote = `newest first · instant moves show as Received${more ? (searchUrl ? ' · the search reads every transfer' : ` · the newest ${READ_LIMIT} are read; search finds older ones`) : ''}${live.updatedAt ? ` · read ${clockWords(live.updatedAt)}` : ''}`
   const footer = (
     <AreaGridFooter
       offset={(state.page - 1) * state.pageSize}

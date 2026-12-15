@@ -234,6 +234,10 @@
       "types": "./dist/fba-exceptions.d.ts",
       "default": "./dist/fba-exceptions.js"
     },
+    "./fba-packing": {
+      "types": "./dist/fba-packing.d.ts",
+      "default": "./dist/fba-packing.js"
+    },
     "./fba-limits-replay": {
       "types": "./dist/fba-limits-replay.d.ts",
       "default": "./dist/fba-limits-replay.js"

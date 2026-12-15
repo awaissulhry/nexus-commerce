@@ -58,12 +58,29 @@ export interface ApiLine {
   reconciledByUserId?: string | null
   notes: string | null
   lots?: ApiLot[]
+  /** SK-4a: on hand NOW at the count's location (the line's stock level; 0 with none). Absent from an older API. */
+  onHandNow?: number
+  /** SK-4a: what the applied line booked (its movement); null = nothing booked. Absent from an older API. */
+  booked?: { change: number; at: string; movementId: string } | null
+  thumbnailUrl?: string | null
 }
 
-export interface ApiCount extends Omit<ApiCountSummary, 'totalItems' | 'itemTotals'> { items: ApiLine[] }
+export interface ApiCount extends Omit<ApiCountSummary, 'totalItems' | 'itemTotals'> {
+  items: ApiLine[]
+  /** SK-4a: net units the applied lines booked. Absent from an older API (then the page reads the ledger). */
+  bookedNet?: number
+}
+
+/** SK-4a — the count read carries on hand now and what each line booked: no other read is needed. */
+export const countCarriesLive = (c: Pick<ApiCount, 'bookedNet'> | null | undefined): boolean => typeof c?.bookedNet === 'number'
 export interface CountAnswer { count: ApiCount | null }
 
-export interface ApiDue { productId: string; variationId: string | null; sku: string; quantity: number; abcClass: AbcClass | null; lastCountedAt: string | null }
+export interface ApiDue {
+  productId: string; variationId: string | null; sku: string; quantity: number; abcClass: AbcClass | null; lastCountedAt: string | null
+  /** SK-4a: the product's name and photo. Absent from an older API. */
+  name?: string | null
+  thumbnailUrl?: string | null
+}
 export interface DueAnswer { locationCode: string; cadenceDays: Record<AbcClass, number>; due: ApiDue[]; count: number }
 
 /** One INVENTORY_COUNT movement of the ledger (GET /api/stock/movements). */
@@ -349,6 +366,9 @@ export interface DueRow {
   /** 0..1 of the bar: overdue against its cadence (never counted = full). */
   overdueShare: number
   onHand: number
+  /** SK-4a: the name and photo the due read carries (null with an older API: the page reads them). */
+  name: string | null
+  thumbnailUrl: string | null
 }
 
 export function dueRows(a: DueAnswer, now: number): DueRow[] {
@@ -366,6 +386,8 @@ export function dueRows(a: DueAnswer, now: number): DueRow[] {
       overdueDays: overdue,
       overdueShare: overdue == null ? 1 : Math.min(1, overdue / Math.max(1, every)),
       onHand: d.quantity,
+      name: d.name ?? null,
+      thumbnailUrl: d.thumbnailUrl ?? null,
     }
   })
 }
@@ -417,7 +439,10 @@ export interface LiveLevel { quantity: number; name?: string | null; thumbnailUr
 
 export function lineRow(l: ApiLine, countStatusNow: string, live: ReadonlyMap<string, LiveLevel> | null, booked: ReadonlyMap<string, LineBooking> | null): LineRow {
   const st = lineStatus(l.status)
-  const lvl = live ? live.get(l.productId) ?? { quantity: 0 } : null
+  // SK-4a: the count read's own on hand now (per line) when it carries it; else the page's live read (per product).
+  const lvl: LiveLevel | null = l.onHandNow !== undefined
+    ? { quantity: l.onHandNow, name: l.productName, thumbnailUrl: l.thumbnailUrl ?? null }
+    : live ? live.get(l.productId) ?? { quantity: 0 } : null
   const nowQty = lvl ? lvl.quantity : null
   const running = countStatusNow === 'IN_PROGRESS'
   return {
@@ -434,7 +459,7 @@ export function lineRow(l: ApiLine, countStatusNow: string, live: ReadonlyMap<st
     drift: nowQty == null ? null : nowQty - l.expectedQuantity,
     counted: l.countedQuantity,
     books: l.countedQuantity == null || nowQty == null ? null : l.countedQuantity - nowQty,
-    booked: l.status === 'RECONCILED' ? booked?.get(l.productId) ?? null : null,
+    booked: l.status !== 'RECONCILED' ? null : l.booked !== undefined ? l.booked : booked?.get(l.productId) ?? null,
     recalledLots: (l.lots ?? []).filter((x) => x.recalled).map((x) => x.lotNumber),
     ignoredWhy: l.status === 'IGNORED' ? l.notes : null,
     editable: running && (l.status === 'PENDING' || l.status === 'COUNTED'),

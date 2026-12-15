@@ -5,11 +5,14 @@
  *
  * Reads
  *   countsListPath()                 GET /api/fulfillment/cycle-counts?limit=200 (newest first)
- *   countPath(id)                    GET /api/fulfillment/cycle-counts/:id (lines + lots)
- *   duePath(code)                    GET /api/fulfillment/cycle-counts/due?locationCode= (the ABC due list)
+ *   countPath(id)                    GET /api/fulfillment/cycle-counts/:id (lines + lots; SK-4a: each line's on hand
+ *                                    now and what it booked, the count's net booked)
+ *   duePath(code)                    GET /api/fulfillment/cycle-counts/due?locationCode= (the ABC due list; SK-4a: names, photos)
  *   LOCATIONS_PATH                   GET /api/stock/locations
  *   readLiveLevels(locationId)       GET /api/stock/by-product?locationId= (every page): on hand NOW per product, name, photo
- *   readCountMovements(q)            GET /api/stock/movements?reason=INVENTORY_COUNT (cursor pages, capped)
+ *                                    — only when the count / due read is from an API older than SK-4a
+ *   readCountMovements(q)            GET /api/stock/movements?reason=INVENTORY_COUNT (cursor pages, capped): the list's
+ *                                    Booked and net 30 d; a session's bookings only with an older API
  * Writes
  *   createCount, autoSchedule, startCount, recordCount (PATCH), applyLine (reconcile), ignoreLine, completeCount, cancelCount
  */

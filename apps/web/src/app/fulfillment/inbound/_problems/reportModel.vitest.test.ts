@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { arrivedProblems, emptyWords, parseProblemsParams, tabTotalOf } from './problemsModel'
-import { pdfFailedWords, reportOf, reportPick, scorecardRow, scorecardSuppliers, scoreWindowOf, type ReportShipment } from './reportModel'
+import { pdfFailedWords, reportOf, reportPick, scorecardRow, scorecardSuppliers, scorecardsOf, scoreWindowOf, type ReportShipment } from './reportModel'
 
 const NOW = Date.parse('2026-12-14T10:00:00Z')
 
@@ -65,6 +65,15 @@ describe('the supplier scorecard (I49)', () => {
     expect(r).toMatchObject({ shipments: '14', lead: '18.2 d', leadSub: 'stated 21 d', onTime: '71 %', defect: '2.9 %', spend: '€24,180.00', spendSub: null, open: 4 })
     const usd = scorecardRow({ supplierId: 'x', supplierName: 'X', windowDays: 90, spend: { totalCents: 100, currencyCode: 'USD' } }, 0)
     expect(usd).toMatchObject({ lead: '—', onTime: '—', defect: '—', spend: '$1.00', spendSub: '(no rate to EUR)' })
+    expect(r.fill).toBeNull()
+    // IB-7: the server's fill rate and € spend, when it sends them.
+    const ib7 = scorecardRow({
+      supplierId: 's', supplierName: 'S', windowDays: 90, fillRate: { percent: (28 / 30) * 100, unitsExpected: 30, unitsReceived: 28 },
+      spend: { totalCents: 15000, currencyCode: 'USD', eurCents: 9000, unconverted: [{ currencyCode: 'USD', cents: 5000 }] },
+    }, 0)
+    expect(ib7).toMatchObject({ fill: '93 %', fillSub: '28 of 30 units', spend: '€90.00', spendSub: '(+ $50.00 with no rate to EUR)' })
+    expect(scorecardRow({ supplierId: 's', supplierName: 'S', windowDays: 90, fillRate: { percent: null }, spend: { eurCents: 0, unconverted: [{ currencyCode: 'USD', cents: 5000 }] } }, 0))
+      .toMatchObject({ fill: '—', spend: '$50.00', spendSub: '(no rate to EUR)' })
     expect(scoreWindowOf('365')).toBe('365')
     expect(scoreWindowOf('7')).toBe('90')
   })
@@ -86,5 +95,14 @@ describe('the states (I39)', () => {
     const rows = [{ id: 'a', status: 'REPORTED' }, { id: 'b', status: 'REPORTED' }] as never[]
     expect(arrivedProblems(null, rows)).toEqual([])
     expect(arrivedProblems(new Set(['a']), rows)).toEqual([rows[1]])
+  })
+})
+
+describe('IB-8 the scorecard list read', () => {
+  it('one read gives every supplier\'s answer; a broken body gives none', () => {
+    const a = { supplierId: 's1', supplierName: 'Test Alpha', windowDays: 90 }
+    expect(scorecardsOf({ windowDays: 90, items: [a, { supplierName: 'no id' }, null] })).toEqual([a])
+    expect(scorecardsOf({ items: 'x' })).toEqual([])
+    expect(scorecardsOf(null)).toEqual([])
   })
 })

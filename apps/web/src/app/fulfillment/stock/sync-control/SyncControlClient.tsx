@@ -29,11 +29,12 @@ import '@/design-system/styles/components.css'
 import '@/design-system/styles/patterns.css'
 import styles from './styles.module.css'
 import SyncProductsGrid from './SyncProductsGrid'
+import { SyncRulesCards } from '../_sync/SyncRulesCards'
 import {
   ebayZeroRefusal,
   listingTarget, BULK_ACTIONS, INACTIVE_NOTE, INACTIVE_ROW, actionLabel, actionCounts,
   DENSITY_OPTIONS, MODE_TONE, MODE_LABEL, MODE_HELP, COLUMN_HELP, ACTION_HELP, CONTROL_HELP, PAGE_SIZES,
-  QUANTITY_CHANNELS, policyMarketOptions, policyMarketFor, marketFilterOptions,
+  QUANTITY_CHANNELS, marketFilterOptions,
   type Mode, type Row, type Density, DENSITY_SIZE,
 } from './sync-control-shared'
 
@@ -98,9 +99,6 @@ function CappedRows<T>({ rows, cap = 5, render }: { rows: T[]; cap?: number; ren
   )
 }
 
-const inputCls =
-  'h-8 rounded-md border border-zinc-300 bg-white px-2 text-sm text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200'
-
 export default function SyncControlClient() {
   // SCD.5 — mount the SSE→invalidation bridge so server-side product/listing
   // creation reaches the products grid live (it wasn't mounted on this page).
@@ -122,10 +120,6 @@ export default function SyncControlClient() {
   const [notice, setNotice] = useState<string | null>(null)
   // A pin to 0 on eBay the API refused (the account's out-of-stock option is off): shown as a refusal, not a failure.
   const [refusal, setRefusal] = useState<string | null>(null)
-  const [editingLoc, setEditingLoc] = useState<string | null>(null)
-  const [locDraft, setLocDraft] = useState('')
-  const [polChannel, setPolChannel] = useState('AMAZON')
-  const [polMarket, setPolMarket] = useState('*')
   const confirm = useConfirm()
   // Shared stock step 3 — Pin, Zero & Pin, Hold stock sync and Exclude can end by themselves.
   const { dialog: actionDialog, ask: askAction } = useSyncActionDialog()
@@ -300,92 +294,9 @@ export default function SyncControlClient() {
     }
   }
 
-  const saveLocRoutes = async (code: string) => {
-    const tokens = locDraft.split(',').map((t) => t.trim()).filter(Boolean)
-    const ok = await confirm({
-      title: `Route ${code}`,
-      description: tokens.length
-        ? `${code} will sync ONLY to: ${tokens.join(', ')} — every product stocked here recascades now.`
-        : `${code} returns to the default (routes everywhere) — every product stocked here recascades now.`,
-      confirmLabel: 'Save routing',
-    })
-    if (!ok) return
-    setBusy(true)
-    try {
-      const res = await fetch(`${API}/api/stock/sync-control/location-routes`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, syncRoutes: tokens }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data?.problems ? data.problems.map((p: { token: string; problem: string }) => `${p.token}: ${p.problem}`).join('; ') : data?.error ?? `HTTP ${res.status}`)
-      setNotice(`Routing saved for ${code} — recascading ${data.recascadeQueued} product(s).`)
-      setEditingLoc(null)
-      await Promise.all([loadOverview(), loadRows()])
-    } catch (e) {
-      setNotice(`Routing save failed: ${e instanceof Error ? e.message : String(e)}`)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  // SC.5 — kill-switch + new-listing default. The server deletes an
-  // all-default rule, so "resume + FOLLOW" naturally clears the row.
-  const savePolicy = async (
-    channel: string,
-    marketplace: string,
-    patch: { pushesPaused?: boolean; newListingDefaultMode?: 'FOLLOW' | 'PAUSED' },
-  ) => {
-    const scope = `${channel}:${marketplace === '*' ? 'all markets' : marketplace}`
-    const desc =
-      patch.pushesPaused === true
-        ? `KILL-SWITCH: the stock sync of ${scope} is held — nothing pushes there until you release it. Current marketplace quantities freeze as they are.`
-        : patch.pushesPaused === false
-          ? `The stock sync of ${scope} is released — every product in scope recascades to pool truth now.`
-          : patch.newListingDefaultMode === 'PAUSED'
-            ? `New listings on ${scope} created from now on start with their stock sync held (dark) instead of following the pool. Existing listings are untouched.`
-            : `New listings on ${scope} follow the pool from birth again.`
-    const ok = await confirm({
-      title: `Policy — ${scope}`,
-      description: desc,
-      confirmLabel: 'Apply policy',
-    })
-    if (!ok) return
-    setBusy(true)
-    try {
-      const res = await fetch(`${API}/api/stock/sync-control/policies`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel, marketplace, ...patch }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`)
-      setNotice(`Policy saved for ${scope}${data.recascadeQueued ? ` — recascading ${data.recascadeQueued} product(s)` : ''}.`)
-      await Promise.all([loadOverview(), loadRows()])
-    } catch (e) {
-      setNotice(`Policy save failed: ${e instanceof Error ? e.message : String(e)}`)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const s = overview?.summary
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const pausedPolicies = (overview?.policies ?? []).filter((p) => p.pushesPaused)
-  /* Step 2 "Sells from": the markets that sell from a warehouse list of their own (chosen in the Matrix, From) — the
-     routes below do not decide them. `Amazon BE DE ES FR IT · eBay IT`. */
-  const ownListMarkets = (() => {
-    const by = new Map<string, Set<string>>()
-    for (const p of overview?.policies ?? []) {
-      if (p.channelConnectionId || !(p.sourceLocationCodes?.length)) continue
-      by.set(p.channel, (by.get(p.channel) ?? new Set<string>()).add(p.marketplace))
-    }
-    const word: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce' }
-    return [...by].map(([channel, markets]) => `${word[channel] ?? channel} ${[...markets].sort().join(' ')}`).join(' · ')
-  })()
-
   // ── SCG.1 — DataGrid plumbing ─────────────────────────────────────────
   // Selection source of truth stays the Map<string, Row> (runAction needs the
   // Row objects); the grid speaks Set<string>. Keys picked on other pages
@@ -664,188 +575,10 @@ export default function SyncControlClient() {
       </div>
       )}
 
-      {/* Locations routing + policies + history */}
+      {/* ISR v2 ST-13 — Location routing, Channel policies and "Your upload vs pool" moved to _sync/SyncRulesCards (DS). */}
+      <SyncRulesCards overview={overview} notify={setNotice} onChanged={() => { void loadOverview(); void loadRows() }} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-zinc-200 dark:border-zinc-800">
-          <div className="border-b border-zinc-200 px-3 py-2 text-sm font-semibold dark:border-zinc-800">Location routing</div>
-          {ownListMarkets && (
-            <Banner tone="info" title="Some markets choose their own warehouses">
-              {ownListMarkets}: set in the Matrix (From). These routes apply to the other markets.
-            </Banner>
-          )}
-          <table className="w-full text-sm">
-            <thead className="bg-zinc-50 text-left text-[11px] uppercase tracking-wide text-zinc-500 dark:bg-zinc-900">
-              <tr>
-                <th className="px-3 py-2">Location</th>
-                <th className="px-3 py-2">Type</th>
-                <th className="px-3 py-2 text-right">Units</th>
-                <th className="px-3 py-2">Sync routes</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-              {(overview?.locations ?? []).map((l) => (
-                <tr key={l.code}>
-                  <td className="px-3 py-1.5 font-mono text-xs">{l.code}</td>
-                  <td className="px-3 py-1.5 text-xs">{l.type}</td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{l.stockUnits}</td>
-                  <td className="px-3 py-1.5 text-xs">
-                    {l.type !== 'WAREHOUSE' ? (
-                      <span className="text-tertiary">not a sync source</span>
-                    ) : editingLoc === l.code ? (
-                      <span className="flex items-center gap-1">
-                        <Tooltip content={CONTROL_HELP.routeInput}>
-                          <input
-                            className={`${inputCls} w-64 font-mono text-[11px]`}
-                            value={locDraft}
-                            onChange={(e) => setLocDraft(e.target.value)}
-                            placeholder="e.g. AMAZON:IT, EBAY — empty = everywhere"
-                          />
-                        </Tooltip>
-                        <Tooltip content={CONTROL_HELP.routeSave}>
-                          <button disabled={busy} className="h-7 rounded border border-emerald-400 px-1.5 text-[11px] text-emerald-700 dark:text-emerald-400" onClick={() => void saveLocRoutes(l.code)}>Save</button>
-                        </Tooltip>
-                        <Tooltip content={CONTROL_HELP.routeCancel}>
-                          <button className="h-7 rounded border border-zinc-300 px-1.5 text-[11px] dark:border-zinc-700" onClick={() => setEditingLoc(null)}>Cancel</button>
-                        </Tooltip>
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1">
-                        {l.syncRoutes.length
-                          ? l.syncRoutes.map((t) => (
-                              <span key={t} className="inline-block rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[11px] text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300">{t}</span>
-                            ))
-                          : <span className="text-emerald-700 dark:text-emerald-400">routes everywhere (default)</span>}
-                        <Tooltip content={CONTROL_HELP.routeEdit}>
-                          <button
-                            className="ml-1 h-6 rounded border border-zinc-300 px-1.5 text-[11px] text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                            onClick={() => { setEditingLoc(l.code); setLocDraft(l.syncRoutes.join(', ')) }}
-                          >
-                            Edit
-                          </button>
-                        </Tooltip>
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
         <div className="space-y-4">
-          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800">
-            <div className="border-b border-zinc-200 px-3 py-2 text-sm font-semibold dark:border-zinc-800">Channel policies</div>
-            {(overview?.policies?.length ?? 0) === 0 ? (
-              <div className="px-3 py-3 text-sm text-zinc-500">No policies — every channel-market pushes normally, new listings are born Following.</div>
-            ) : (
-              <table className="w-full text-sm">
-                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                  {overview!.policies.map((p) => (
-                    <tr key={`${p.channel}-${p.marketplace}`}>
-                      <td className="px-3 py-1.5 font-medium">{p.channel}:{p.marketplace === '*' ? 'ALL' : p.marketplace}</td>
-                      <td className="px-3 py-1.5">
-                        {p.pushesPaused ? <span className="font-semibold text-amber-600">Sync held</span> : <span className="text-emerald-600">active</span>}
-                      </td>
-                      <td className="px-3 py-1.5 text-xs text-zinc-500">new: {p.newListingDefaultMode === 'PAUSED' ? 'sync held' : 'follow'}</td>
-                      <td className="px-3 py-1.5 text-right">
-                        <div className="inline-flex gap-1">
-                          <Tooltip content={p.pushesPaused ? CONTROL_HELP.policyResume : CONTROL_HELP.policyPause}>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void savePolicy(p.channel, p.marketplace, { pushesPaused: !p.pushesPaused })}
-                              className="rounded border border-zinc-300 px-1.5 py-0.5 text-xs hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                            >
-                              {p.pushesPaused ? 'Release stock sync' : 'Hold stock sync'}
-                            </button>
-                          </Tooltip>
-                          <Tooltip content={CONTROL_HELP.policyNewDefault}>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void savePolicy(p.channel, p.marketplace, { newListingDefaultMode: p.newListingDefaultMode === 'PAUSED' ? 'FOLLOW' : 'PAUSED' })}
-                              className="rounded border border-zinc-300 px-1.5 py-0.5 text-xs hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                            >
-                              {p.newListingDefaultMode === 'PAUSED' ? 'New: follow' : 'New: sync held'}
-                            </button>
-                          </Tooltip>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <div className="flex flex-wrap items-center gap-2 border-t border-zinc-200 px-3 py-2 dark:border-zinc-800">
-              <Tip help={CONTROL_HELP.policyChannelSelect} width={120}>
-                <Listbox
-                  ariaLabel="Policy channel"
-                  value={polChannel}
-                  onChange={(channel) => { setPolChannel(channel); setPolMarket((market) => policyMarketFor(channel, market)) }}
-                  options={[...QUANTITY_CHANNELS]}
-                />
-              </Tip>
-              <Tip help={CONTROL_HELP.policyMarketSelect} width={120}>
-                <Listbox
-                  ariaLabel="Policy market"
-                  value={polMarket}
-                  onChange={setPolMarket}
-                  options={policyMarketOptions(polChannel)}
-                />
-              </Tip>
-              <Tooltip content={CONTROL_HELP.policyAddPause}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void savePolicy(polChannel, polMarket, { pushesPaused: true })}
-                  className="rounded border border-amber-300 px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-700 dark:text-amber-400 dark:hover:bg-amber-950"
-                >
-                  Hold stock sync
-                </button>
-              </Tooltip>
-              <Tooltip content={CONTROL_HELP.policyAddBornPaused}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void savePolicy(polChannel, polMarket, { newListingDefaultMode: 'PAUSED' })}
-                  className="rounded border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                >
-                  New listings start held
-                </button>
-              </Tooltip>
-            </div>
-            <div className="border-t border-zinc-200 px-3 py-2 text-[11px] text-zinc-500 dark:border-zinc-800">
-              Hold stock sync = channel-market kill-switch: quantities freeze on the marketplace until Release stock sync (which recascades pool truth). It never stops selling. FBA stays Amazon-managed regardless.
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800">
-            <div className="border-b border-zinc-200 px-3 py-2 text-sm font-semibold dark:border-zinc-800">Your upload vs pool (last 24h)</div>
-            {(overview?.uploadVsPool?.length ?? 0) === 0 ? (
-              <div className="px-3 py-4 text-sm text-zinc-500">No divergence detected — marketplace quantities match the pool everywhere the read-backs looked.</div>
-            ) : (
-              <CappedRows
-                rows={overview!.uploadVsPool!}
-                render={(visible) => (
-                  <table className="w-full text-sm">
-                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                      {visible.map((u) => (
-                        <tr key={u.id}>
-                          <td className="px-3 py-1.5 text-xs text-zinc-500">{new Date(u.createdAt).toLocaleTimeString()}</td>
-                          <td className="px-3 py-1.5 text-xs">{u.channel}</td>
-                          <td className="px-3 py-1.5 text-xs">{u.errorMessage}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              />
-            )}
-            <div className="border-t border-zinc-200 px-3 py-2 text-[11px] text-zinc-500 dark:border-zinc-800">
-              Your own marketplace uploads never overwrite the pool — the sync restores pool truth and logs the difference here.
-            </div>
-          </div>
-
           <div className="rounded-lg border border-zinc-200 dark:border-zinc-800">
             <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
               <span className="text-sm font-semibold">History</span>
