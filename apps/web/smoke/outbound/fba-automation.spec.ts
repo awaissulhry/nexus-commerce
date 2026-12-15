@@ -134,11 +134,11 @@ test.describe('FBA automation views @outbound', () => {
     expect(seen).toEqual([])
   })
 
-  test('Run log: the 30 days and a run opens its lines; nothing writes', async ({ page }) => {
+  test('Run log: the 30 nights and the runs; nothing writes (more in fba-runlog.spec.ts)', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=runs')
-    await expect(page.getByText('Last 30 days')).toBeVisible()
-    await expect(page.getByText(/Runs · kept 90 days/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Last 30 nights' })).toBeVisible()
+    await expect(page.getByText('Runs · nightly, on low stock, by hand')).toBeVisible()
     expect(seen).toEqual([])
   })
 

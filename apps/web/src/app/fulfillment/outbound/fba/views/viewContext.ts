@@ -4,6 +4,7 @@
  * `run`, …). Windows on top of a view are addressed the same way and Esc closes them.
  */
 import type { AutomationHomeAnswer } from '../fbaHome'
+import type { TodayAnswer } from './today/todayModel'
 
 export interface FbaViewContext {
   /** The current query string (without "?"). */
@@ -21,6 +22,8 @@ export interface FbaViewContext {
   reloadHeader: () => void
   /** Goes up by one on every 'fba.automation_changed' (a run finished, a proposal changed): re-read on change. */
   automationTick: number
+  /** The home's live Today read (FB-12/FB-17: bookings and their void windows); null while it loads or failed. */
+  today?: TodayAnswer | null
   /** A banner under the tabs. */
   onNotice: (notice: { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; description?: string } | null) => void
   timeZone: string
