@@ -48,7 +48,7 @@ beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
     // A: 0.01 m³ a unit (cm). B: 0.006 m³ (typed in mm). NOSIZE: no size.
-    ids.a = (await db().product.create({ data: { sku: 'CAP-A', name: 'Cap A', basePrice: '10.00', weightValue: '1', weightUnit: 'kg', dimLength: '50', dimWidth: '20', dimHeight: '10', dimUnit: 'cm' } as never })).id
+    ids.a = (await db().product.create({ data: { sku: 'CAP-A', name: 'Cap A', basePrice: '10.00', weightValue: '1', weightUnit: 'kg', dimLength: '40', dimWidth: '25', dimHeight: '10', dimUnit: 'cm' } as never })).id
     ids.b = (await db().product.create({ data: { sku: 'CAP-B', name: 'Cap B', basePrice: '10.00', weightValue: '500', weightUnit: 'g', dimLength: '300', dimWidth: '200', dimHeight: '100', dimUnit: 'mm' } as never })).id
     ids.nosize = (await db().product.create({ data: { sku: 'CAP-NOSIZE', name: 'Cap no size', basePrice: '10.00' } as never })).id
     ids.pool = (await db().stockLocation.create({ data: { type: 'AMAZON_FBA', code: 'AMAZON-EU-FBA', name: 'Amazon EU FBA', servesMarketplaces: ['IT', 'DE'] } as never })).id

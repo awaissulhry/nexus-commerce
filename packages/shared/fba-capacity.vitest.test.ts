@@ -101,11 +101,15 @@ describe('fbaCapacityFits', () => {
 })
 
 describe('storage type and words', () => {
-  it('standard limits are the encoded box limits; weight matters', () => {
-    expect(FBA_CAPACITY_STANDARD).toEqual({ maxSideCm: 63.5, maxKg: 23 })
+  it('standard = Amazon EU standard size (45 × 34 × 26 cm, 12 kg, longest to longest); weight matters', () => {
+    expect(FBA_CAPACITY_STANDARD).toEqual({ sidesCm: [45, 34, 26], maxKg: 12 })
     const typed = new Set(['STANDARD'] as const)
     expect(storageTypesOf(helmet, typed).types).toEqual(['STANDARD'])
-    expect(storageTypesOf({ ...helmet, unitKg: 24 }, typed).types).not.toContain('STANDARD')
+    expect(storageTypesOf({ ...helmet, unitKg: 13 }, typed).types).not.toContain('STANDARD')
+    // Sides are sorted before the compare: 26 × 45 × 34 fits; 50 cm long or 30 cm on the short side does not.
+    expect(storageTypesOf({ ...helmet, unitKg: 1, unitCm: { lengthCm: 26, widthCm: 45, heightCm: 34 } }, typed).types).toEqual(['STANDARD'])
+    expect(storageTypesOf({ ...helmet, unitKg: 1, unitCm: { lengthCm: 50, widthCm: 20, heightCm: 10 } }, typed).types).not.toContain('STANDARD')
+    expect(storageTypesOf({ ...helmet, unitKg: 1, unitCm: { lengthCm: 40, widthCm: 30, heightCm: 30 } }, typed)).toMatchObject({ why: expect.stringContaining('45 × 34 × 26 cm, 12 kg') })
     expect(storageTypesOf({ ...helmet, unitKg: null }, typed)).toMatchObject({ why: 'HELMET has no unit weight' })
   })
   it('m³ with 2 decimals', () => {

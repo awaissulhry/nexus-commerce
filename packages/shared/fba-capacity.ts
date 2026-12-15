@@ -9,7 +9,7 @@
  *   fits      = for every type the send uses, the send's m³ (same order: boxes, cartons, units) ≤ left
  *
  * A product's storage type: the one it carries, if any (`storageType`); else STANDARD only when the month has STANDARD
- * typed and the unit is inside the standard limits (FBA_CAPACITY_STANDARD, the box limits Nexus already encodes) and
+ * typed and the unit is inside the standard limits (FBA_CAPACITY_STANDARD: Amazon EU standard size, 45 × 34 × 26 cm, 12 kg) and
  * the month has no APPAREL / FOOTWEAR typed (Nexus cannot tell a jacket from a helmet). Anything else is NOT known.
  *
  * Unknown is never a pass: no month typed, a stale month, a type the send needs that is not typed, a SKU with no size or
@@ -23,8 +23,18 @@ export const FBA_CAPACITY_TYPES = ['STANDARD', 'OVERSIZE', 'APPAREL', 'FOOTWEAR'
 export type FbaCapacityType = (typeof FBA_CAPACITY_TYPES)[number]
 export const isFbaCapacityType = (v: unknown): v is FbaCapacityType => typeof v === 'string' && (FBA_CAPACITY_TYPES as readonly string[]).includes(v)
 
-/** The unit limits for STANDARD: the Amazon EU box limits Nexus encodes (fba-cartons FBA_BOX_RULES). */
-export const FBA_CAPACITY_STANDARD = { maxSideCm: FBA_BOX_RULES.maxSideCm, maxKg: FBA_BOX_RULES.maxKg } as const
+/**
+ * The unit limits for STANDARD: Amazon EU's largest standard-size unit (45 × 34 × 26 cm, 12 kg; sides compared longest
+ * to longest). Kept tight on purpose: Auto spends money on what fits, so a unit beyond it is never called STANDARD
+ * (its type is not known → a person). Lane F 12-15: stricter than the 63.5 cm / 23 kg box limits the first build used.
+ */
+export const FBA_CAPACITY_STANDARD = { sidesCm: [45, 34, 26] as const, maxKg: 12 } as const
+const STANDARD_WORDS = `${FBA_CAPACITY_STANDARD.sidesCm.join(' × ')} cm, ${FBA_CAPACITY_STANDARD.maxKg} kg`
+/** The unit's sides, longest first, fit inside the standard sides (longest to longest). */
+const withinStandardSides = (d: { lengthCm: number; widthCm: number; heightCm: number }) => {
+  const sides = [d.lengthCm, d.widthCm, d.heightCm].sort((a, b) => b - a)
+  return sides.every((side, i) => side <= FBA_CAPACITY_STANDARD.sidesCm[i] + EPS)
+}
 
 const EPS = 1e-9
 const CM3_PER_M3 = 1_000_000
@@ -117,10 +127,10 @@ export function storageTypesOf(p: FbaCapacityProduct | undefined, typed: Readonl
   const all = [...FBA_CAPACITY_TYPES]
   const d = p?.unitCm
   if (!p || !d || unitCm3(p) === null) return { types: all, why: `${sku} has no unit size` }
-  const overSide = Math.max(d.lengthCm, d.widthCm, d.heightCm) > FBA_CAPACITY_STANDARD.maxSideCm + EPS
+  const overSide = !withinStandardSides(d)
   if (!overSide && !positive(p.unitKg)) return { types: all, why: `${sku} has no unit weight` }
   if (overSide || (p.unitKg as number) > FBA_CAPACITY_STANDARD.maxKg + EPS) {
-    return { types: all.filter((t) => t !== 'STANDARD'), why: `${sku} is over the standard-size limits (${FBA_CAPACITY_STANDARD.maxSideCm} cm a side, ${FBA_CAPACITY_STANDARD.maxKg} kg) and carries no storage type` }
+    return { types: all.filter((t) => t !== 'STANDARD'), why: `${sku} is over the standard-size limits (${STANDARD_WORDS}) and carries no storage type` }
   }
   if (typed.has('APPAREL') || typed.has('FOOTWEAR')) {
     return { types: ['STANDARD', 'APPAREL', 'FOOTWEAR'], why: `${sku} carries no storage type and the month has APPAREL/FOOTWEAR typed: Nexus cannot tell STANDARD from APPAREL/FOOTWEAR` }
