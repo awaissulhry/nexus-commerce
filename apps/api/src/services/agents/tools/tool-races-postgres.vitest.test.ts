@@ -5,6 +5,8 @@
  *                    shipment keeps the carrier the label is bought with. One rule with the page (shipment.service.ts).
  *   transfer-stock   an order reserves units while a move waits for its yes: a reserved unit never moves.
  *
+ *   POST /api/stock/transfer  the product window's Move dialog: the same rule as the tool, the server's words in the answer.
+ *
  * Each race runs twice: the other side commits BEFORE the approved run starts, and while the run is between its own check
  * and its write. The second is forced, not hoped for: the other side keeps its row lock until PostgreSQL shows the tool
  * waiting for it. Only the condition inside the write can refuse then.
@@ -13,6 +15,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
+import Fastify, { type FastifyInstance } from 'fastify'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { CONCURRENT_PG_ENV, concurrentDatabase, concurrentDatabaseUrl } from '../../../test-support/concurrent-database.js'
 import { withWorkspace } from '../../../lib/workspace-context.js'
@@ -309,6 +312,53 @@ describe.skipIf(!serverUrl)(`update-shipment and transfer-stock race the page (n
       expect(done.data.failed).toEqual([expect.stringMatching(new RegExp(`${sku}.*only 4 free`, 'i'))])
       expect((await undoOf('transfer-stock', done.change!)).args.items).toEqual([move(4, 'IT-RICCIONE', 'IT-MAIN', other.productId)])
       expect(await levels()).toEqual({ 'IT-MAIN': [5, 1, 4] })
+    })
+
+    describe('the page: POST /api/stock/transfer (the Move dialog)', () => {
+      let app: FastifyInstance
+      beforeAll(async () => {
+        app = Fastify()
+        app.addHook('preHandler', (_request, _reply, done) => { withWorkspace(business, done) })
+        await app.register((await import('../../../routes/stock.routes.js')).default, { prefix: '/api' })
+        await app.ready()
+      }, 120_000)
+      afterAll(async () => { await app?.close() })
+      const press = async (quantity: number, from = 'IT-MAIN', to = 'IT-RICCIONE') => {
+        const r = await app.inject({ method: 'POST', url: '/api/stock/transfer', payload: { productId, fromLocationId: from, toLocationId: to, quantity } })
+        return { status: r.statusCode, ...JSON.parse(r.body) } as any
+      }
+
+      it('CONTROL — nobody reserves: all 5 move', async () => {
+        expect(await press(5)).toMatchObject({ status: 200, ok: true })
+        expect(await levels()).toEqual({ 'IT-MAIN': [0, 0, 0], 'IT-RICCIONE': [5, 0, 5] })
+      })
+
+      it('the order reserved after the dialog opened → nothing moves; the answer says how many are free', async () => {
+        for (const [sql, params] of reserves(2)) await q(sql, params)
+        const answer = await press(5)
+        expect(answer.status).toBe(400)
+        expect(answer.error).toMatch(/^Only 3 free at the source now .*5 asked\. Nothing moved/)
+        expect(await levels()).toEqual({ 'IT-MAIN': [5, 2, 3] })
+        expect(await traces()).toEqual({ movements: 0, transfers: 0 })
+      })
+
+      it('the order reserves under the press → nothing moves; the free ones still move on the next press', async () => {
+        const answer = await commitsUnder(reserves(2), () => press(5)) as any
+        expect(answer.status).toBe(400)
+        expect(answer.error).toMatch(/^Only 3 free at the source now/)
+        expect(await levels()).toEqual({ 'IT-MAIN': [5, 2, 3] })
+        expect(await traces()).toEqual({ movements: 0, transfers: 0 })
+        expect(await press(3)).toMatchObject({ status: 200, ok: true })
+        expect(await levels()).toEqual({ 'IT-MAIN': [2, 2, 0], 'IT-RICCIONE': [3, 0, 3] })
+      })
+
+      it('moving them back is the same press: units reserved at the other warehouse stay there', async () => {
+        expect((await press(5)).status).toBe(200)
+        const answer = await commitsUnder(reserves(1, 'IT-RICCIONE'), () => press(5, 'IT-RICCIONE', 'IT-MAIN')) as any
+        expect(answer.status).toBe(400)
+        expect(answer.error).toMatch(/^Only 4 free at the source now/)
+        expect(await levels()).toEqual({ 'IT-MAIN': [0, 0, 0], 'IT-RICCIONE': [5, 1, 4] })
+      })
     })
   })
 })
