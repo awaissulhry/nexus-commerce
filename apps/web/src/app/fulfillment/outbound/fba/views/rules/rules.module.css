@@ -12,14 +12,6 @@
 .lockLine svg { display: inline-block; vertical-align: -2px; }
 .text { margin: 0; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text); line-height: 1.5; }
 
-/* The level: the DS segmented track, and the locked "Send by itself" sitting in the same track. */
-.levelTrack {
-  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%;
-  background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg);
-}
-.levelTrack > :global(.nds-seg) { border: 0; background: transparent; }
-.locked { color: var(--nds-text-2); }
-
 /* Business defaults | Safety: two cards side by side, one column under 1100 px. */
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: var(--nds-space-12); align-items: stretch; }
 .split > * { min-width: 0; }

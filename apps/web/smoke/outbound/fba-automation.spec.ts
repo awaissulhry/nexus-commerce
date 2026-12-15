@@ -156,6 +156,25 @@ test.describe('FBA automation views @outbound', () => {
     expect(seen.filter((w) => !w.endsWith('/limits/replay'))).toEqual([])
   })
 
+  test('FW-26 (F41): FBA settings v3 — capacity, terms, run and data, notifications; Cancel writes nothing', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(`${HOME}?view=rules&rule=settings`)
+    const window = page.getByRole('dialog').first()
+    await expect(window.getByRole('heading', { name: 'Capacity limits · m³ per month and storage type' })).toBeVisible()
+    await expect(window.getByRole('heading', { name: /^Partnered-carrier terms/ })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Run and data' })).toBeVisible()
+    await expect(window.getByText(/^Supply levels from the same days/)).toBeVisible()
+    await expect(window.getByRole('table', { name: 'Notifications' })).toBeVisible()
+    for (const name of ['Exception card (stopped by a limit) in-app', 'Supply Out or Critical e-mail', 'Supply back to OK webhook']) {
+      await expect(window.getByRole('switch', { name })).toBeVisible()
+    }
+    // The level is the header pill's now: no level control in this window.
+    await expect(window.getByRole('radiogroup')).toHaveCount(0)
+    await window.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect.poll(() => param(page, 'rule')).toBeNull()
+    expect(seen).toEqual([])
+  })
+
   test('Run log: the 30 nights and the runs; nothing writes (more in fba-runlog.spec.ts)', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=runs')

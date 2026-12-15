@@ -493,7 +493,7 @@ export function coverViews(t: TodayAnswer): CoverView[] {
 
 /* ── capacity this month ──────────────────────────────────────────────────────────────────────────── */
 
-const STORAGE_WORDS: Readonly<Record<string, string>> = { STANDARD: 'Standard-size', OVERSIZE: 'Oversize', APPAREL: 'Apparel', FOOTWEAR: 'Footwear', EXTRA_LARGE: 'Extra-large' }
+export const STORAGE_WORDS: Readonly<Record<string, string>> = { STANDARD: 'Standard-size', OVERSIZE: 'Oversize', APPAREL: 'Apparel', FOOTWEAR: 'Footwear', EXTRA_LARGE: 'Extra-large' }
 const m3 = (v: number) => `${Math.round(v * 10) / 10} m³`
 
 export interface CapacityRow {

@@ -1,13 +1,20 @@
 /**
- * FBA home › Rules › FBA settings (`?view=rules&rule=settings`, board F07FbaSettings; spec P2 §B4, §B6) — the pure part.
+ * FBA home › Rules › FBA settings (`?view=rules&rule=settings`; board F41FbaSettingsV3, FW-26) — the pure part.
  * The business's FBA numbers (`GET /api/fba/inbound/settings`: BrandSettings.fba* + fbaAuto*), the form the window edits,
- * the body `PUT /api/fba/inbound/settings` gets (only what changed), the day ruler and the bands drawn from the days, and
- * the business level's words (Off · Watch · Propose · Send by itself, drawn locked). Framework-free (Node tests).
+ * the body `PUT /api/fba/inbound/settings` gets (only what changed), the day ruler and the supply levels drawn from the
+ * days, the per-market partnered-carrier terms and capacity (FB-10 market settings, `limitsModel.ts`), and the
+ * notification rows (the supply rows are Settings › Notifications' own supply alerts). Framework-free (Node tests).
  */
 import {
   FBA_PACK_MODES, FBA_ROUNDINGS, FBA_SEND_DEFAULTS, isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding,
 } from '@nexus/shared/fba-send-qty'
+import { SUPPLY_LEVEL_WORDS, SUPPLY_OVER_DAYS } from '@nexus/shared/supply-status'
+
+import { dayMonth } from '../today/todayModel'
+import type { AlertLevel, SupplyAlertForm, SupplyAlertSettingsView } from '../../../../../settings/notifications/_supplyAlerts/supplyAlertsModel'
+import { isSettingsView } from '../../../../../settings/notifications/_supplyAlerts/supplyAlertsModel'
 import { FBA_LEVEL_WORDS } from '../fbaLevel'
+import type { MarketSetting } from './limitsModel'
 
 export const PACK_WORDS: Record<FbaPackMode, string> = { CASE_AND_LOOSE: 'Case + loose', CASE_ONLY: 'Case only', LOOSE_ONLY: 'Loose only' }
 export const FBA_PACK_OPTIONS: readonly FbaPackMode[] = FBA_PACK_MODES
@@ -102,9 +109,7 @@ export interface SettingsForm {
   packMode: FbaPackMode
   rounding: FbaRounding
   runAt: string
-  maxUnitsPerRun: string
   ignoreStuckDays: string
-  staleHours: string
   feedLocationIds: string[]
 }
 
@@ -114,8 +119,7 @@ export function settingsForm(x: FbaSettings): SettingsForm {
   return {
     daysToAmazon: s(x.fbaDaysToAmazon), safetyDays: s(x.fbaSafetyDays), targetCoverDays: s(x.fbaTargetCoverDays),
     keepBackDays: s(x.fbaKeepBackDays), packMode: x.fbaPackMode, rounding: x.fbaRounding, runAt: x.fbaAutoRunAt,
-    maxUnitsPerRun: s(x.fbaAutoMaxUnitsPerRun), ignoreStuckDays: s(x.fbaAutoIgnoreStuckDays), staleHours: s(x.fbaAutoStaleHours),
-    feedLocationIds: [...x.fbaAutoFeedLocationIds],
+    ignoreStuckDays: s(x.fbaAutoIgnoreStuckDays), feedLocationIds: [...x.fbaAutoFeedLocationIds],
   }
 }
 
@@ -143,22 +147,21 @@ export const savedDays = (x: FbaSettings): Days => ({ daysToAmazon: x.fbaDaysToA
 
 /**
  * The PUT body: only the fields that changed. A typed value that is not a whole number is sent as typed (a string), so
- * the server's sentence says what is wrong — the web never guesses a range. Empty "Max units a day" = no cap (null).
+ * the server's sentence says what is wrong — the web never guesses a range. The max units a run and the stale-data
+ * hours are the Limits window's now (F33 sendUnits, dataMaxHours): this body never sends them.
  */
 export function settingsBody(saved: FbaSettings, form: SettingsForm): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  const whole = (key: keyof FbaSettings, text: string, nullable = false) => {
+  const whole = (key: keyof FbaSettings, text: string) => {
     const n = wholeOf(text)
-    const value = n === null ? (nullable ? null : text) : Number.isNaN(n) ? text : n
+    const value = n === null ? text : Number.isNaN(n) ? text : n
     if (value !== saved[key]) out[key] = value
   }
   whole('fbaDaysToAmazon', form.daysToAmazon)
   whole('fbaSafetyDays', form.safetyDays)
   whole('fbaTargetCoverDays', form.targetCoverDays)
   whole('fbaKeepBackDays', form.keepBackDays)
-  whole('fbaAutoMaxUnitsPerRun', form.maxUnitsPerRun, true)
   whole('fbaAutoIgnoreStuckDays', form.ignoreStuckDays)
-  whole('fbaAutoStaleHours', form.staleHours)
   if (form.packMode !== saved.fbaPackMode) out.fbaPackMode = form.packMode
   if (form.rounding !== saved.fbaRounding) out.fbaRounding = form.rounding
   if (form.runAt.trim() !== saved.fbaAutoRunAt) out.fbaAutoRunAt = form.runAt.trim()
@@ -173,8 +176,6 @@ export function settingsBody(saved: FbaSettings, form: SettingsForm): Record<str
 /** The four levels, lowest first (FB-11: Auto within limits is the fourth; FW-21 rule window and the F32 ladder). */
 export const ALL_LEVELS = ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'] as const
 export type Level = (typeof ALL_LEVELS)[number]
-/** The three the old FBA settings control draws (Auto is the F32 ladder's step 4, asked once by `useLevelControl`). */
-export const LEVELS: readonly Level[] = ['OFF', 'OBSERVE', 'PROPOSE']
 export const isLevel = (v: unknown): v is Level => typeof v === 'string' && (ALL_LEVELS as readonly string[]).includes(v)
 /** A level as the API answers it (FB-11: a stored OBSERVE comes back as WATCH); null when it is none of these. */
 export const asLevel = (v: unknown): Level | null => (v === 'WATCH' ? 'OBSERVE' : isLevel(v) ? v : null)
@@ -183,26 +184,127 @@ export const LEVEL_WORDS: Record<Level, string> = FBA_LEVEL_WORDS
 export const rankOf = (l: Level) => ALL_LEVELS.indexOf(l)
 
 
-/** The locked fourth level: drawn, never built (spec §0, §B1). */
-export const SEND_BY_ITSELF = {
-  label: 'Send by itself',
-  held: "Not built. Needs the Owner's switch, 14 days of Propose with 10 or more decided cards, and Amazon writes on",
-} as const
-
 export const SETTINGS_COPY = {
   title: 'FBA settings',
   subtitle: 'One save for the page. Changes count from the next run; past runs keep their stored numbers.',
-  compute: 'How we compute (business defaults)',
-  automation: 'Automation',
-  levelLabel: 'Level for this business',
-  levelHint: 'Off: no run. Watch: logs only. Propose: cards you approve into a draft. Send by itself is not built.',
-  fixed: 'Fixed in this version: speed = Amazon sales of the last 30 days · Amazon’s inbound older than 48 h skips that SKU.',
+  capacityTitle: 'Capacity limits · m³ per month and storage type',
+  capacityNote: 'Amazon has no API for these: copy them from Seller Central › Capacity on the 1st. A send that does not fit stops for you.',
+  termsTitle: 'Partnered-carrier terms · accepted once, by hand, in Seller Central',
+  termsNote: 'Nexus cannot check this. Until a market is ticked, Auto never books a partnered carrier there.',
+  runTitle: 'Run and data',
+  defaultsTitle: 'Business defaults: days, pack and rounding',
+  notifyTitle: 'Notifications',
+  quietNote: (digestAt: string) => `During quiet hours only "Void window ends" and "Emergency stop" ring; the rest waits for the ${digestAt} digest (the same digest as Alerts).`,
+  webhookHint: 'signed; event names fba.exception, fba.booked, fba.void_ending, supply.status_changed',
+  notifyMore: 'Change quiet hours, the digest, who gets e-mails and the webhook in Settings › Notifications.',
+  ownerOnly: 'Owner only for capacity and terms; notifications per person.',
   feedHint: 'Rules pick their From warehouse from this list.',
   feedNone: 'None chosen: every active warehouse may feed Amazon.',
-  serverRun: 'Read only · set on the server; Off stops every business',
   saved: 'Saved for this business',
   defaults: 'Defaults: nothing saved for this business yet',
   cancel: 'Cancel',
   save: 'Save settings',
-  noChanges: 'No changes to save.',
 } as const
+
+/* ── v3 (F41): supply levels, terms, capacity months, notifications ─────────────────────────────── */
+
+const oneDecimal = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
+
+/** "Out 0 sellable · Critical ≤ 4.5 d · Low ≤ 16 d · OK · Over above 120 d": the one ladder, from the same days. */
+export function supplyLevelsLine(d: Pick<Days, 'daysToAmazon' | 'safetyDays'>): Array<{ word: string; rest: string }> {
+  const b = bandLimits(d)
+  return [
+    { word: SUPPLY_LEVEL_WORDS.OUT, rest: '0 sellable' },
+    { word: SUPPLY_LEVEL_WORDS.CRITICAL, rest: `≤ ${oneDecimal(b.critical)} d` },
+    { word: SUPPLY_LEVEL_WORDS.LOW, rest: `≤ ${oneDecimal(b.low)} d` },
+    { word: SUPPLY_LEVEL_WORDS.OK, rest: '' },
+    { word: SUPPLY_LEVEL_WORDS.OVER, rest: `above ${SUPPLY_OVER_DAYS} d` },
+  ]
+}
+
+/** The month after "YYYY-MM". */
+export function nextMonth(month: string): string {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+}
+
+/** Under each market's tick: who ticked it and when (only the Owner may), or that it is not ticked. */
+export function termsWords(m: Pick<MarketSetting, 'termsAccepted' | 'termsAt'>, timeZone = 'Europe/Rome'): string {
+  if (!m.termsAccepted) return 'not ticked · Auto never books a partnered carrier here'
+  const at = m.termsAt ? Date.parse(m.termsAt) : Number.NaN
+  return Number.isFinite(at) ? `ticked ${dayMonth(at, timeZone)} by the Owner` : 'ticked by the Owner'
+}
+
+/** market → terms ticked, as on the page. */
+export type TermsForm = Record<string, boolean>
+export const termsForm = (markets: readonly MarketSetting[]): TermsForm =>
+  Object.fromEntries(markets.filter((m) => m.active).map((m) => [m.marketplace, m.termsAccepted]))
+
+type CapacityBody = { market: string; body: { capacity: Array<{ month: string; m3ByType: Record<string, number | string> }> } }
+/**
+ * One PUT body per market for the page's market parts: the terms that changed, and every month's capacity that changed
+ * (`capacityBodies` of `limitsModel.ts`, once per month), joined so each market is written once.
+ */
+export function marketBodies(markets: readonly MarketSetting[], terms: TermsForm, capacity: readonly CapacityBody[][]): Array<{ market: string; body: { termsAccepted?: boolean; capacity?: CapacityBody['body']['capacity'] } }> {
+  const out = new Map<string, { termsAccepted?: boolean; capacity?: CapacityBody['body']['capacity'] }>()
+  for (const m of markets) if (m.marketplace in terms && terms[m.marketplace] !== m.termsAccepted) out.set(m.marketplace, { termsAccepted: terms[m.marketplace] })
+  for (const list of capacity) {
+    for (const c of list) {
+      const body = out.get(c.market) ?? {}
+      body.capacity = [...(body.capacity ?? []), ...c.body.capacity]
+      out.set(c.market, body)
+    }
+  }
+  return [...out.entries()].map(([market, body]) => ({ market, body }))
+}
+
+/** The supply alerts view (`GET /api/settings/notifications/supply-alerts`, Settings › Notifications), or an error. */
+export function readSupplyAlerts(status: number, body: unknown): SupplyAlertSettingsView {
+  if (status < 200 || status >= 300 || !isSettingsView(body)) throw new Error(errorOf(status, body))
+  return body
+}
+
+export const NOTIFY_CHANNELS = ['inApp', 'email', 'webhook'] as const
+export type NotifyChannel = (typeof NOTIFY_CHANNELS)[number]
+export const NOTIFY_CHANNEL_WORDS: Record<NotifyChannel, string> = { inApp: 'in-app', email: 'e-mail', webhook: 'webhook' }
+
+/** A row of F41's matrix: an FBA event (no stored choice yet: held) or one or two supply alert levels. */
+export type NotifyRow = { id: string; label: string; kind: 'fba' } | { id: string; label: string; kind: 'supply'; levels: readonly AlertLevel[] }
+export const NOTIFY_ROWS: readonly NotifyRow[] = [
+  { id: 'exception', label: 'Exception card (stopped by a limit)', kind: 'fba' },
+  { id: 'void', label: 'Void window ends in 30 min', kind: 'fba' },
+  { id: 'booked', label: 'Booked by Auto', kind: 'fba' },
+  { id: 'run', label: 'Run skipped or failed', kind: 'fba' },
+  { id: 'out', label: 'Supply Out or Critical', kind: 'supply', levels: ['OUT', 'CRITICAL'] },
+  { id: 'low', label: 'Supply Low', kind: 'supply', levels: ['LOW'] },
+  { id: 'ok', label: 'Supply back to OK', kind: 'supply', levels: ['BACK_TO_OK'] },
+]
+/** NEED FW-26-a: the server keeps no choice for the FBA event notifications (fba.exception, fba.booked, …) yet. */
+export const FBA_EVENTS_HELD = 'Not stored yet: the server keeps no choice for the FBA event notifications (fba.exception, fba.booked, fba.void_ending, run skipped). Until then the home and the exception cards show them.'
+
+/** A supply row is on for a channel when every level it joins is on. */
+export const notifyOn = (form: SupplyAlertForm, levels: readonly AlertLevel[], channel: NotifyChannel) => levels.every((l) => form.levels[l][channel])
+/** The form with that row's channel set for each level it joins. */
+export function setNotify(form: SupplyAlertForm, levels: readonly AlertLevel[], channel: NotifyChannel, on: boolean): SupplyAlertForm {
+  const next = { ...form.levels }
+  for (const l of levels) next[l] = { ...next[l], [channel]: on }
+  return { ...form, levels: next }
+}
+
+/** Quiet hours, digest and e-mail as the board draws them (read here; changed in Settings › Notifications). */
+export function notifyFacts(v: Pick<SupplyAlertSettingsView, 'settings'>): { quiet: string; digest: string; email: string; digestAt: string } {
+  const x = v.settings
+  return {
+    quiet: x.quietHoursOn ? `${x.quietFrom} – ${x.quietTo}` : 'Off',
+    digest: x.digestOn ? x.digestAt : 'Off',
+    email: x.digestEmails.length ? x.digestEmails.join(', ') : 'the people of each level',
+    digestAt: x.digestOn ? x.digestAt : 'next',
+  }
+}
+
+/** "Used + booked" of one storage type this month (Today's capacity read): at Amazon + booked last night, or not known. */
+export function usedBookedWords(row: { atAmazon: number | null; booked: number | null } | undefined): string {
+  if (!row || row.atAmazon === null) return 'not known yet'
+  return `${Math.round((row.atAmazon + (row.booked ?? 0)) * 10) / 10} m³`
+}

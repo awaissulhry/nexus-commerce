@@ -47,7 +47,7 @@ import {
 import { AUTOMATION_ROUTE, RULES_COPY, cappedWords, changedLine, readAutomation, ruleWindowOf } from './rules/rulesModel'
 import { LIMITS_ROUTE, limitRows, readLimitsView } from './rules/limitsModel'
 import { DayRuler } from './rules/SettingsParts'
-import { LEVEL_WORDS, SETTINGS_ROUTE, errorOf, readSettings, savedDays, type Level } from './rules/settingsModel'
+import { LEVEL_WORDS, SETTINGS_ROUTE, errorOf, readSettings, savedDays } from './rules/settingsModel'
 import s from './rules/rules.module.css'
 
 const UNKNOWN = 'The server did not answer in time. It may have done it: look again before you press again.'
@@ -89,16 +89,6 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
   }, [a, ctx])
 
   const [busy, setBusy] = useState<string | null>(null)
-
-  // FBA settings' level control goes through the same steps as the ladder and the header pill (one hook, asks once).
-  const pressLevel = useCallback((to: Level) => {
-    const out = to === 'OBSERVE' ? 'WATCH' : to
-    const step = ctx.levelSteps?.find((x) => x.level === out)
-    if (!step || step.current) return
-    const why = heldReason ?? step.heldReason
-    if (why) onNotice({ tone: 'warning', title: `The level stays as it is`, description: why })
-    else step.pick()
-  }, [ctx.levelSteps, heldReason, onNotice])
 
   // ── Run now — watch only (one rule; logs and a Watch card, never a pending one) ──
   const runNow = useCallback(async (rule: Rule) => {
@@ -330,9 +320,9 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
           settings={set ?? null}
           settingsError={settings.error}
           onRetry={settings.reload}
-          automation={a ?? null}
+          today={today}
+          isOwner={isOwner}
           heldReason={heldReason}
-          onLevel={pressLevel}
           onClose={close}
           onSaved={(notice) => { onNotice(notice); reloadAll() }}
         />

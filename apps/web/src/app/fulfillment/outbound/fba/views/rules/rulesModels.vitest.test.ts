@@ -10,8 +10,11 @@ import {
 } from './ruleEditorModel'
 import { cappedWords, changedLine, readAutomation, ruleWindowOf, serverRunOn } from './rulesModel'
 import {
-  bandLimits, formDays, readSettings, rulerText, settingsBody, settingsForm, targetDays, wholeOf,
+  bandLimits, formDays, marketBodies, nextMonth, notifyFacts, notifyOn, readSettings, readSupplyAlerts, rulerText, setNotify, settingsBody,
+  settingsForm, supplyLevelsLine, targetDays, termsForm, termsWords, usedBookedWords, wholeOf,
 } from './settingsModel'
+import { formFromSettings, isDirty, putBody } from '../../../../../settings/notifications/_supplyAlerts/supplyAlertsModel'
+import type { MarketSetting } from './limitsModel'
 
 const RULE = {
   id: 'r1', name: 'GALE jackets → Amazon DE', level: 'PROPOSE', scope: 'BRAND', market: 'DE', fromLocationIds: ['w1'],
@@ -120,12 +123,65 @@ describe('FBA settings', () => {
     expect(rulerText(d)).toBe('9 days to Amazon, 7 safety days, 35 days of cover: target 51 days')
     expect(formDays({ daysToAmazon: '', safetyDays: '7', targetCoverDays: '4x' }, { daysToAmazon: 10, safetyDays: 1, targetCoverDays: 30 })).toEqual({ daysToAmazon: 10, safetyDays: 7, targetCoverDays: 30 })
   })
-  it('sends only what changed; an emptied cap is no cap', () => {
+  it('sends only what changed; the max units a run and stale hours are the Limits window’s now (never sent here)', () => {
     const f = settingsForm(x)
     expect(settingsBody(x, f)).toEqual({})
-    expect(settingsBody(x, { ...f, daysToAmazon: '10', maxUnitsPerRun: '', feedLocationIds: [] })).toEqual({ fbaDaysToAmazon: 10, fbaAutoMaxUnitsPerRun: null, fbaAutoFeedLocationIds: [] })
+    expect(Object.keys(f)).not.toContain('maxUnitsPerRun')
+    expect(Object.keys(f)).not.toContain('staleHours')
+    expect(settingsBody(x, { ...f, daysToAmazon: '10', keepBackDays: '21', runAt: ' 02:00 ', feedLocationIds: [] })).toEqual({ fbaDaysToAmazon: 10, fbaKeepBackDays: 21, fbaAutoRunAt: '02:00', fbaAutoFeedLocationIds: [] })
     expect(settingsBody(x, { ...f, safetyDays: '' })).toEqual({ fbaSafetyDays: '' })
     expect(wholeOf(' 12 ')).toBe(12)
     expect(Number.isNaN(wholeOf('1.5'))).toBe(true)
+  })
+})
+
+describe('FBA settings v3 (F41)', () => {
+  const market = (over: Partial<MarketSetting>): MarketSetting => ({
+    marketplace: 'IT', active: true, termsAccepted: false, termsAt: null, palletConfirmed: false, palletAt: null, capacity: {}, ...over,
+  })
+  it('the supply levels from the same days: Out · Critical ≤ L/2 · Low ≤ L + safety · OK · Over above 120 d', () => {
+    expect(supplyLevelsLine({ daysToAmazon: 9, safetyDays: 7 }).map((l) => `${l.word} ${l.rest}`.trim()).join(' · '))
+      .toBe('Out 0 sellable · Critical ≤ 4.5 d · Low ≤ 16 d · OK · Over above 120 d')
+  })
+  it('next month, and who ticked the terms', () => {
+    expect([nextMonth('2026-12'), nextMonth('2026-01')]).toEqual(['2027-01', '2026-02'])
+    expect(termsWords(market({ termsAccepted: true, termsAt: '2026-12-03T10:00:00Z' }))).toBe('ticked 3 Dec by the Owner')
+    expect(termsWords(market({}))).toBe('not ticked · Auto never books a partnered carrier here')
+  })
+  it('one PUT per market: the terms that changed and both months of capacity, joined', () => {
+    const ms = [market({ marketplace: 'IT', termsAccepted: true }), market({ marketplace: 'ES' }), market({ marketplace: 'PL', active: false })]
+    const t = termsForm(ms)
+    expect(t).toEqual({ IT: true, ES: false })
+    expect(marketBodies(ms, t, [[], []])).toEqual([])
+    const cap = (month: string) => ({ market: 'IT', body: { capacity: [{ month, m3ByType: { STANDARD: 25 } }] } })
+    expect(marketBodies(ms, { ...t, ES: true }, [[cap('2026-12')], [cap('2027-01')]])).toEqual([
+      { market: 'ES', body: { termsAccepted: true } },
+      { market: 'IT', body: { capacity: [{ month: '2026-12', m3ByType: { STANDARD: 25 } }, { month: '2027-01', m3ByType: { STANDARD: 25 } }] } },
+    ])
+  })
+  it('used + booked this month, or not known yet', () => {
+    expect(usedBookedWords({ atAmazon: 15.2, booked: 3.2 })).toBe('18.4 m³')
+    expect(usedBookedWords({ atAmazon: null, booked: null })).toBe('not known yet')
+    expect(usedBookedWords(undefined)).toBe('not known yet')
+  })
+  it('the supply rows are Settings › Notifications’ supply alerts: Out or Critical joins two levels; only what changed is sent', () => {
+    const rule = (on: boolean) => ({ inApp: on, email: on, webhook: false, where: 'EITHER', roles: ['OWNER'], userIds: [] })
+    const view = readSupplyAlerts(200, {
+      settings: {
+        levels: { OUT: rule(true), CRITICAL: rule(false), LOW: rule(true), BACK_TO_OK: rule(false), OVER: rule(false) }, soldWithinDays: 60, brands: [],
+        quietHoursOn: true, quietFrom: '20:00', quietTo: '07:30', outIgnoresQuiet: true, timeZone: 'Europe/Rome', digestOn: true, digestAt: '07:30',
+        digestDays: ['MON'], digestRoles: [], digestUserIds: [], digestEmails: ['ops@business'], webhookId: null,
+      },
+      source: 'BUSINESS', seededAt: null, updatedAt: null, updatedBy: null, webhook: null, phonePush: false,
+    })
+    const f = formFromSettings(view.settings)
+    expect(notifyOn(f, ['OUT', 'CRITICAL'], 'inApp')).toBe(false)
+    const g = setNotify(f, ['OUT', 'CRITICAL'], 'inApp', true)
+    expect(notifyOn(g, ['OUT', 'CRITICAL'], 'inApp')).toBe(true)
+    expect(isDirty(view.settings, g)).toBe(true)
+    expect(Object.keys(putBody(view.settings, g))).toEqual(['levels'])
+    expect(Object.keys((putBody(view.settings, g).levels as object))).toEqual(['CRITICAL'])
+    expect(notifyFacts(view)).toEqual({ quiet: '20:00 – 07:30', digest: '07:30', email: 'ops@business', digestAt: '07:30' })
+    expect(() => readSupplyAlerts(403, { error: 'No.' })).toThrow('No.')
   })
 })
