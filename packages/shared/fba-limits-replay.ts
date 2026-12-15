@@ -12,7 +12,7 @@
  * Pure: nothing here reads, writes, books or sends. The API loads the rows; the web may show the same words.
  */
 import {
-  FBA_LIMIT_CHECK_CODES, checkFbaLimits, effectiveFbaLimits, euros,
+  FBA_LIMIT_CHECK_CODES, checkFbaLimits, effectiveFbaLimits, euros, fbaChecksOf,
   type FbaAutoLimits, type FbaLimitCheck, type FbaLimitCheckCode, type FbaLimitFacts, type FbaLimitSend, type FbaSendVerdict,
 } from './fba-limits.js'
 
@@ -75,7 +75,7 @@ const isCode = (code: string): code is FbaLimitCheckCode => (FBA_LIMIT_CHECK_COD
  * A check the decision did not hold is a fact not known. Exception codes (FB-13) come back as exceptions.
  */
 export function fbaReplaySendOf(stored: { checks: unknown; money: unknown }): { send: FbaLimitSend; facts: FbaLimitFacts } {
-  const checks = (Array.isArray(stored.checks) ? stored.checks : []) as Array<Partial<FbaLimitCheck>>
+  const checks: Array<Partial<FbaLimitCheck>> = fbaChecksOf(stored.checks)
   const money = (stored.money && typeof stored.money === 'object' && !Array.isArray(stored.money) ? stored.money : {}) as Record<string, unknown>
   const of = (code: FbaLimitCheckCode) => checks.find((c) => c && c.code === code)
 

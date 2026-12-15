@@ -82,6 +82,14 @@ describe('fbaReplaySendOf', () => {
     }
   })
 
+  it('a decision stored with two capacity lines (held, then not known) replays as not known, never PASS', () => {
+    const live = checkFbaLimits(sendOf(8_000), L, 0, FACTS)
+    const checks = [...live.checks, { code: 'CAPACITY', limit: null, value: null, pass: null, words: 'typed 40 d ago', override: 'ROLE' }]
+    const again = fbaReplaySendOf({ checks, money: { estimateCents: 8_000, feeCents: 0 } })
+    expect(live.verdict).toBe('PASS')
+    expect(checkFbaLimits(again.send, L, 0, again.facts).verdict).toBe('NEEDS_PERSON')
+  })
+
   it('a decision with no checks is all unknown: NEEDS_PERSON, never PASS', () => {
     const again = fbaReplaySendOf({ checks: null, money: null })
     expect(checkFbaLimits(again.send, L, 0, again.facts).verdict).toBe('NEEDS_PERSON')

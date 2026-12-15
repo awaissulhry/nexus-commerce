@@ -3,8 +3,9 @@
  * the Amazon fee above €0 always stops, a missing fact is NEEDS_PERSON (never PASS), pallets always go to a person.
  */
 import { describe, expect, it } from 'vitest'
+import { FBA_EXCEPTION_CODES } from './fba-exceptions.js'
 import {
-  FBA_AUTO_LIMIT_DEFAULTS, checkFbaLimits, effectiveFbaLimits, euros, fbaLimitsOf, fbaRuleLimitsOf, ruleLimitsAboveBusiness,
+  FBA_AUTO_LIMIT_DEFAULTS, checkFbaLimits, effectiveFbaLimits, euros, fbaChecksOf, fbaLimitsOf, fbaRuleLimitsOf, ruleLimitsAboveBusiness,
   type FbaLimitFacts, type FbaLimitSend,
 } from './fba-limits.js'
 
@@ -109,6 +110,31 @@ describe('checkFbaLimits', () => {
     const r = check({}, { exceptions: [{ code: 'PREP_REQUIRED', words: 'Amazon prep on 36 helmets' }] })
     expect(r.verdict).toBe('NEEDS_PERSON')
     expect(r.checks.at(-1)).toEqual({ code: 'PREP_REQUIRED', limit: null, value: null, pass: null, override: 'ROLE', words: 'Amazon prep on 36 helmets' })
+  })
+
+  it('an exception on a limit that held takes that limit\'s line: one line per code, not known, and the count is right', () => {
+    const r = check({}, { exceptions: [{ code: 'CAPACITY', words: 'Capacity typed 40 d ago' }, { code: 'HAZMAT', words: 'UN1950' }] })
+    expect(r.checks.filter((c) => c.code === 'CAPACITY')).toEqual([{ code: 'CAPACITY', limit: null, value: null, pass: null, override: 'ROLE', words: 'Capacity typed 40 d ago' }])
+    expect(r).toMatchObject({ verdict: 'NEEDS_PERSON', held: 9, total: 11 })
+    // A limit that stopped stays stopped, with its own words.
+    const over = check({}, { capacity: { fits: false, words: '1.4 m³ needed' }, exceptions: [{ code: 'CAPACITY', words: 'Capacity typed 40 d ago' }] })
+    expect(over).toMatchObject({ verdict: 'STOP', held: 9, total: 10 })
+    expect(line(over, 'CAPACITY')).toMatchObject({ pass: false, words: '1.4 m³ needed' })
+  })
+
+  it('no exception code can make a second line', () => {
+    const exceptions = [...FBA_EXCEPTION_CODES, ...FBA_EXCEPTION_CODES].map((code) => ({ code, words: code }))
+    const codes = check({}, { exceptions }).checks.map((c) => c.code)
+    expect(codes).toEqual([...new Set(codes)])
+  })
+
+  it('a decision stored with two lines for one limit reads as one: stopped, then not known, then held', () => {
+    const row = (pass: boolean | null, words: string, value: number | null = null) => ({ code: 'CAPACITY', limit: null, value, pass, words, override: 'ROLE' as const })
+    const other = { ...row(true, 'fee'), code: 'AMAZON_FEE' }
+    expect(fbaChecksOf([row(true, 'fits', 3), other, row(null, 'old')])).toEqual([row(null, 'old', 3), other])
+    expect(fbaChecksOf([row(null, 'old'), row(false, 'too big')])).toEqual([row(false, 'too big')])
+    expect(fbaChecksOf([row(false, 'too big'), row(true, 'fits')])).toEqual([row(false, 'too big')])
+    expect([fbaChecksOf(null), fbaChecksOf({}), fbaChecksOf([null, 3, { words: 'no code' }])]).toEqual([[], [], []])
   })
 
   it('a rule\'s narrower limit is what the check keeps', () => {

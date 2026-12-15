@@ -198,7 +198,9 @@ describe('today', () => {
 
     const yesterday = await run(it1.id, '2026-12-13', 'PROPOSE', { dataAges: { fbaStockAt: '2026-12-12T23:40:00.000Z', fbaStockHours: 1, salesDay: '2026-12-12' } })
     const old = await card(it1.id, yesterday.id, '2026-12-13')
-    await decision(it1.id, yesterday.id, old.id, '2026-12-13T01:10:00Z', checks({ estimate: 31_240 }))
+    // Stored before 2026-12-15: capacity twice, held and not known. Every read answers it once.
+    const capacityAgain = { code: 'CAPACITY', limit: null, value: null, pass: null, words: 'typed 40 d ago', override: 'ROLE' }
+    await decision(it1.id, yesterday.id, old.id, '2026-12-13T01:10:00Z', [...checks({ estimate: 31_240 }), capacityAgain] as never)
     const n1 = await run(it1.id, '2026-12-14', 'PROPOSE', { dataAges: { fbaStockAt: '2026-12-14T00:40:00.000Z', fbaStockHours: 1, salesDay: '2026-12-13' } })
     const n2 = await run(gale.id, '2026-12-14', 'AUTO')
     const n3 = await run(es.id, '2026-12-14', 'OBSERVE')
@@ -240,6 +242,15 @@ describe('today', () => {
     expect(t.needsYou.cards[0].exception.exceptions.map((e) => e.code)[0]).toBe('AMAZON_FEE_NONZERO')
     // A card the run found no exception on answers code null.
     expect(t.needsYou.cards[1].exception).toMatchObject({ code: null, fixes: [], exceptions: [] })
+
+    expect(t.needsYou.cards[1]).toMatchObject({ held: 8, total: 10 })
+    expect(t.needsYou.cards[1].failing.map((c) => [c.code, c.pass])).toEqual([['EUR_PER_SEND', false], ['CAPACITY', null]])
+    await inside(() => db().fbaAutomationProposal.update({ where: { id: old.id }, data: { exceptionCode: 'EUR_PER_SEND' } }))
+    const { readException } = await import('./exceptions.service.js')
+    const opened = await inside(() => readException(old.id, {}, NOW))
+    await inside(() => db().fbaAutomationProposal.update({ where: { id: old.id }, data: { exceptionCode: null } }))
+    expect(opened.limits).toMatchObject({ held: 8, total: 10 })
+    expect(opened.limits.checks.filter((c) => c.code === 'CAPACITY').map((c) => c.pass)).toEqual([null])
 
     // Last night: the 14th's three runs; nothing booked (FB-17 counts the bookings), no void window open.
     expect(t.lastNight).toMatchObject({

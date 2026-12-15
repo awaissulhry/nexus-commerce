@@ -16,7 +16,7 @@
  * switch NEXUS_DISABLE_SUPPLY_STATUS leaves the cover section empty with its words.
  */
 import { Prisma } from '@prisma/client'
-import type { FbaLimitCheck } from '@nexus/shared/fba-limits'
+import { fbaChecksOf, type FbaLimitCheck } from '@nexus/shared/fba-limits'
 import type { FbaShipmentTransport } from '@nexus/shared/fba-send'
 import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
@@ -201,7 +201,6 @@ const median = (values: number[]): number | null => {
   const m = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
   return Math.round(m * 10) / 10
 }
-const checksOf = (value: unknown) => (Array.isArray(value) ? (value as FbaTodayCheck[]) : [])
 const IN_TRANSIT = ['SHIPPED', 'IN_TRANSIT', 'RECEIVING'] as const
 /** A read only when there is something to read (no query for an empty list). */
 const when = async <T>(yes: boolean, read: () => PromiseLike<T[]>): Promise<T[]> => (yes ? read() : [])
@@ -261,7 +260,7 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
   const cards: FbaTodayNeedsYouCard[] = pending.flatMap((p): FbaTodayNeedsYouCard[] => {
     const d = latestDecision.get(p.id)
     if (!d || (d.verdict !== 'STOP' && d.verdict !== 'NEEDS_PERSON')) return []
-    const checks = checksOf(d.checks)
+    const checks = fbaChecksOf(d.checks)
     const stop = checks.find((c) => c.pass === false)
     const open = checks.find((c) => c.pass === null)
     const money = (d.money ?? {}) as Record<string, unknown>

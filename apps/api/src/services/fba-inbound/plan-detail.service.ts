@@ -36,7 +36,7 @@ import type {
   FbaBarcodeKind, FbaComingLater, FbaPackingSnapshot, FbaPlacementLoad, FbaPlanBoxRow, FbaPlanDecision, FbaPlanLineView, FbaPlanServiceCosts,
   FbaPlanTransportFacts, FbaPlanView,
 } from '@nexus/shared/fba-send'
-import type { FbaLimitCheck } from '@nexus/shared/fba-limits'
+import { fbaChecksOf } from '@nexus/shared/fba-limits'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { businessLimits } from '../fba-automation/auto-limits.service.js'
@@ -186,7 +186,7 @@ const DECISION_SELECT = { id: true, level: true, verdict: true, checks: true, de
 
 function decisionOf(row: DecisionRow | null, names: ReadonlyMap<string, string>): FbaPlanDecision | null {
   if (!row) return null
-  const checks = (Array.isArray(row.checks) ? row.checks : []) as unknown as FbaLimitCheck[]
+  const checks = fbaChecksOf(row.checks)
   const auto = row.decidedBy === AUTO_ACTOR
   return {
     id: row.id, level: fbaLevelOut(row.level), verdict: row.verdict,

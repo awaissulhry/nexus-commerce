@@ -177,13 +177,37 @@ export interface FbaLimitResult {
 
 const known = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 
+/** How bad a check is: held, then not known, then stopped. */
+const rank = (c: Pick<FbaLimitCheck, 'pass'>): number => (c.pass === true ? 0 : c.pass === false ? 2 : 1)
+
+/** One line per code, at its first place: the worst state wins with its words; a figure it does not have stays the other's. */
+function onePerCode(checks: readonly FbaLimitCheck[]): FbaLimitCheck[] {
+  const out = new Map<string, FbaLimitCheck>()
+  for (const c of checks) {
+    const had = out.get(c.code)
+    if (!had) { out.set(c.code, c); continue }
+    const [worst, other] = rank(c) > rank(had) ? [c, had] : [had, c]
+    out.set(c.code, { ...worst, limit: worst.limit ?? other.limit, value: worst.value ?? other.value })
+  }
+  return [...out.values()]
+}
+
+/**
+ * The checks of a stored decision (FbaSendDecision.checks), one line per code. Decisions stored before 2026-12-15 may hold
+ * CAPACITY twice (the limit that held, and the exception on it), so every reader of stored checks reads them here.
+ */
+export function fbaChecksOf(stored: unknown): FbaLimitCheck[] {
+  if (!Array.isArray(stored)) return []
+  return onePerCode((stored as FbaLimitCheck[]).filter((c) => c && typeof c === 'object' && typeof c.code === 'string'))
+}
+
 /**
  * The one check: does this send stay inside every limit? `monthToDateCents` = what Auto has already been allowed this
  * Rome month. A value over a limit even by €0.01 stops.
  */
 export function checkFbaLimits(send: FbaLimitSend, limits: FbaAutoLimits, monthToDateCents: number, facts: FbaLimitFacts = {}): FbaLimitResult {
-  const checks: FbaLimitCheck[] = []
-  const add = (c: FbaLimitCheck) => checks.push(c)
+  const lines: FbaLimitCheck[] = []
+  const add = (c: FbaLimitCheck) => lines.push(c)
 
   // € per send.
   if (known(send.estimateCents)) {
@@ -285,9 +309,10 @@ export function checkFbaLimits(send: FbaLimitSend, limits: FbaAutoLimits, monthT
     add({ code: 'DATA_FRESH', limit: limits.dataMaxHours, value: null, pass: null, override: 'ROLE', words: 'Age of the FBA stock read not known' })
   }
 
-  // Exceptions (FB-13): each one is a person's.
+  // Exceptions (FB-13): each one is a person's. One on a limit above (capacity typed too long ago) takes that limit's line.
   for (const e of facts.exceptions ?? []) add({ code: e.code, limit: null, value: null, pass: null, override: 'ROLE', words: e.words })
 
+  const checks = onePerCode(lines)
   const stop = checks.find((c) => c.pass === false)
   const open = checks.find((c) => c.pass === null)
   const verdict: FbaSendVerdict = stop ? 'STOP' : open ? 'NEEDS_PERSON' : 'PASS'

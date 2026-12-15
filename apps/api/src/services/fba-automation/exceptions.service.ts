@@ -27,7 +27,7 @@ import {
   FBA_EXCEPTION_CODES, FBA_EXCEPTION_NOT_PLANNED, fbaExceptionsOf, isFbaExceptionCode, primaryException,
   type FbaException, type FbaExceptionCode, type FbaExceptionFix,
 } from '@nexus/shared/fba-exceptions'
-import type { FbaLimitCheck, FbaLimitOverride } from '@nexus/shared/fba-limits'
+import { fbaChecksOf, type FbaLimitCheck, type FbaLimitOverride } from '@nexus/shared/fba-limits'
 import prisma from '../../db.js'
 import { auditLogService } from '../audit-log.service.js'
 import { setCasePacks } from '../stock/stock-cases.service.js'
@@ -190,7 +190,7 @@ export async function readException(proposalId: string, who: Pick<FbaAutoActor, 
     prisma.fbaSendDecision.findFirst({ where: { proposalId }, orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }], select: { id: true, verdict: true, checks: true } }),
     prisma.fbaAutomationProposal.findMany({ where: { status: 'PENDING', exceptionCode: { not: null } }, orderBy: [{ exceptionAt: 'desc' }, { id: 'desc' }], select: { id: true }, take: 500 }),
   ])
-  const checks = (Array.isArray(decision?.checks) ? decision!.checks : []) as unknown as FbaLimitCheck[]
+  const checks = fbaChecksOf(decision?.checks)
   const at = open.findIndex((o) => o.id === proposalId)
   const { why, ...booking } = await bookingFactsOf(row.planId, now)
   return {

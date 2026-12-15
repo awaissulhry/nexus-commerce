@@ -17,7 +17,7 @@
 import { Prisma } from '@prisma/client'
 import {
   FBA_AUTO_FEE_STOP_CENTS, FBA_AUTO_LIMIT_DEFAULTS, FBA_AUTO_LIMIT_KEYS, FBA_AUTO_LIMIT_RANGE, FBA_AUTO_LIMIT_WORDS,
-  FBA_AUTO_MONEY_KEYS, FBA_SEND_VERDICTS, checkFbaLimits, effectiveFbaLimits, euros, fbaLimitsOf, fbaRuleLimitsOf, isFbaAutoLimitKey,
+  FBA_AUTO_MONEY_KEYS, FBA_SEND_VERDICTS, checkFbaLimits, effectiveFbaLimits, euros, fbaChecksOf, fbaLimitsOf, fbaRuleLimitsOf, isFbaAutoLimitKey,
   limitWords, ruleLimitsAboveBusiness,
   type FbaAutoLimitKey, type FbaAutoLimits, type FbaLimitCheck, type FbaLimitFacts, type FbaLimitResult, type FbaLimitSend,
 } from '@nexus/shared/fba-limits'
@@ -341,7 +341,7 @@ export async function listDecisions(q: {
   const bookings = await bookingWindowsFor(page.map((r) => r.planRowId).filter((id): id is string => !!id))
   return {
     decisions: page.map((row) => {
-      const checks = (Array.isArray(row.checks) ? row.checks : []) as unknown as FbaLimitCheck[]
+      const checks = fbaChecksOf(row.checks)
       const stop = checks.find((c) => c.pass === false)
       const open = checks.find((c) => c.pass === null)
       return {
