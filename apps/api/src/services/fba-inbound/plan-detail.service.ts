@@ -15,31 +15,50 @@
  *             market since the plan was made; a line counts when an id column names the plan's FBA15…, sh… or wf… id
  *             (@nexus/shared/fba-settlement). Expected = what Nexus booked or quoted (`expectedOf`); re-rated up = settled
  *             above it by more than FBA_SETTLED_TOLERANCE_CENTS. Read only: no Amazon call, no exception raised here.
+ * FB-21 (the send window):
+ *   transport.bookedByName  the display name of the person who booked (person-names.ts); Auto or no name → null.
+ *   decision        the latest FbaSendDecision of the plan (planRowId), its checks as they were; none → null.
+ *   placementLoads  boxes and kg per shipment of each placement option. Amazon's options do not carry them; only the
+ *                   placement Amazon confirmed has boxes (FBAShipment.boxes, the same sh… id): the rest null.
+ *   capacity, skuUnitsLimit  a DRAFT only: the send against this month's capacity (capacity.service) and the business
+ *                   limit per SKU (auto-limits `businessLimits`).
  * A field with no stored source is null and named in `comingLater`; a number is never made up.
  */
 import type { Prisma } from '@prisma/client'
-import { plannedBoxesOf, type FbaPlannedBox } from '@nexus/shared/fba-packing'
+import { plannedBoxesOf, unopenedPlanBoxes, type FbaPlannedBox } from '@nexus/shared/fba-packing'
 import {
   fbaPlanSettled, fbaSettlementLinesFor, type FbaSettledExpected, type FbaSettledKind, type FbaSettlementLine,
 } from '@nexus/shared/fba-settlement'
 import type {
-  FbaBarcodeKind, FbaComingLater, FbaPackingSnapshot, FbaPlanBoxRow, FbaPlanLineView, FbaPlanServiceCosts, FbaPlanTransportFacts, FbaPlanView,
+  FbaBarcodeKind, FbaComingLater, FbaPackingSnapshot, FbaPlacementLoad, FbaPlanBoxRow, FbaPlanDecision, FbaPlanLineView, FbaPlanServiceCosts,
+  FbaPlanTransportFacts, FbaPlanView,
 } from '@nexus/shared/fba-send'
+import type { FbaLimitCheck } from '@nexus/shared/fba-limits'
 import prisma from '../../db.js'
+import { logger } from '../../utils/logger.js'
+import { businessLimits } from '../fba-automation/auto-limits.service.js'
+import { capacityViewOfPlan } from '../fba-automation/capacity.service.js'
+import { fbaLevelOut } from '../fba-automation/common.js'
 import { isHazmatProduct } from '../fba-automation/exception-facts.js'
 import { bookingOf } from './booking.service.js'
+import { personNames } from './person-names.js'
 import { PLAN_VIEW_SELECT, planViews, type PlanViewRow } from './read.service.js'
 
 type Db = Prisma.TransactionClient | typeof prisma
 
 /** The fields answered null for want of a stored source, in plain words. */
-export const FBA_PLAN_COMING_LATER: Readonly<Record<'prepCategory' | 'serviceCosts' | 'lastCheckedAt', FbaComingLater>> = Object.freeze({
+export const FBA_PLAN_COMING_LATER: Readonly<Record<'prepCategory' | 'serviceCosts' | 'lastCheckedAt' | 'placementLoads' | 'capacity', FbaComingLater>> = Object.freeze({
   prepCategory: { field: 'lines[].prepCategory', words: "Amazon's prep category of each SKU is not read into Nexus yet." },
   serviceCosts: {
     field: 'serviceCosts', words: "Amazon's prep, box-content and item-label charges are not in its quotes (only placement fees are); they come with the settlement read.",
   },
   lastCheckedAt: { field: 'lastCheckedAt', words: 'Nexus does not keep the time of its last look at a running Amazon step yet; nextCheckAt says when it looks next.' },
+  placementLoads: { field: 'placementLoads', words: "Amazon's placement options do not say how many boxes or kg go to each centre; Nexus reads them once the placement is confirmed." },
+  capacity: { field: 'capacity', words: 'The capacity of this month could not be read for this draft (its market is not known, or the read failed).' },
 })
+
+/** FbaSendDecision.decidedBy of what Auto decided (the night run and the chain); anything else is the person. */
+const AUTO_ACTOR = 'auto'
 
 const UNKNOWN_COSTS: FbaPlanServiceCosts = Object.freeze({ prepCents: null, boxContentCents: null, itemLabelCents: null })
 
@@ -81,15 +100,7 @@ export function planBoxRows(packed: readonly PackedRow[], planned: readonly FbaP
       lengthCm: num(b.lengthCm), widthCm: num(b.widthCm), heightCm: num(b.heightCm), state: b.state,
     }
   })
-  const opened = new Set(packed.map((b) => b.boxNumber))
-  for (const b of planned) {
-    if (opened.has(b.boxNumber)) continue
-    const contents = b.items.map((i) => ({ productId: i.productId, sku: skuOf.get(i.productId) ?? null, msku: i.msku, units: i.quantity }))
-    rows.push({
-      boxNumber: b.boxNumber, packingGroupId: b.packingGroupId, contents, units: contents.reduce((s, c) => s + c.units, 0),
-      planKg: b.weightKg, weighedKg: null, weightVerified: false, lengthCm: b.lengthCm, widthCm: b.widthCm, heightCm: b.heightCm, state: null,
-    })
-  }
+  rows.push(...unopenedPlanBoxes(planned, new Set(packed.map((b) => b.boxNumber)), skuOf))
   return rows.sort((a, b) => a.boxNumber - b.boxNumber)
 }
 
@@ -151,16 +162,58 @@ export async function settlementLinesOf(db: Db, ids: ReadonlySet<string>, market
   return { lines, reportsRead: reports.length }
 }
 
-/** The plan view with the window's extra facts (see the header). Four reads: products, packed boxes, shipment FNSKUs, settlements. */
+/** Boxes and kg per shipment of each placement option (see the header); kg null when a box has no weight. Pure. */
+export function placementLoadsOf(view: Pick<FbaPlanView, 'options' | 'shipments'>): FbaPlacementLoad[] {
+  const boxesOf = new Map(view.shipments.filter((s) => s.amazonShipmentId && s.boxes.length > 0).map((s) => [s.amazonShipmentId!, s.boxes]))
+  return (view.options?.placements ?? []).map((p) => ({
+    placementOptionId: p.placementOptionId,
+    shipments: p.shipments.map(({ shipmentId }) => {
+      const boxes = boxesOf.get(shipmentId)
+      const kg = boxes?.map((b) => b.weightKg)
+      return {
+        shipmentId, boxes: boxes?.length ?? null,
+        weightKg: kg?.every((v): v is number => typeof v === 'number') ? Math.round(kg.reduce((s, v) => s + v, 0) * 100) / 100 : null,
+      }
+    }),
+  }))
+}
+
+type DecisionRow = Prisma.FbaSendDecisionGetPayload<{ select: typeof DECISION_SELECT }>
+const DECISION_SELECT = { id: true, level: true, verdict: true, checks: true, decidedAt: true, decidedBy: true } satisfies Prisma.FbaSendDecisionSelect
+
+function decisionOf(row: DecisionRow | null, names: ReadonlyMap<string, string>): FbaPlanDecision | null {
+  if (!row) return null
+  const checks = (Array.isArray(row.checks) ? row.checks : []) as unknown as FbaLimitCheck[]
+  const auto = row.decidedBy === AUTO_ACTOR
+  return {
+    id: row.id, level: fbaLevelOut(row.level), verdict: row.verdict,
+    checks: checks.map((c) => ({ code: c.code, words: c.words, value: c.value ?? null, limit: c.limit ?? null, pass: c.pass ?? null })),
+    decidedAt: row.decidedAt.toISOString(), decidedBy: auto ? 'AUTO' : 'PERSON', decidedByName: auto ? null : names.get(row.decidedBy) ?? null,
+  }
+}
+
+/** A draft against this month's capacity; a failed read never takes the plan window down: null, named in comingLater. */
+async function draftCapacity(planRowId: string, market: string | null, now: Date): Promise<FbaPlanView['capacity']> {
+  if (!market) return null
+  try {
+    return await capacityViewOfPlan({ market, planRowId }, now)
+  } catch (error) {
+    logger.warn('[fba-plan-detail] capacity not read', { planRowId, error: error instanceof Error ? error.message : String(error) })
+    return null
+  }
+}
+
+/** The plan view with the window's extra facts (see the header): products, packed boxes, shipment FNSKUs, the decision, names, settlements. */
 export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, now: Date = new Date()): Promise<FbaPlanView> {
   const productIds = [...new Set(row.lines.map((l) => l.productId))]
-  const [products, packed, shipments] = await Promise.all([
+  const [products, packed, shipments, decided] = await Promise.all([
     productIds.length === 0 ? Promise.resolve([]) : db.product.findMany({ where: { id: { in: productIds } }, select: { id: true, hazmatUnNumber: true, hazmatClass: true } }),
     db.fbaPackedBox.findMany({
       where: { planId: row.id }, orderBy: { boxNumber: 'asc' },
       select: { boxNumber: true, packingGroupId: true, contents: true, lengthCm: true, widthCm: true, heightCm: true, weightKg: true, weightVerified: true, state: true },
     }),
     db.fBAShipment.findMany({ where: { planRowId: row.id }, select: { items: { select: { productId: true, fnsku: true } } } }),
+    db.fbaSendDecision.findFirst({ where: { planRowId: row.id }, orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }], select: DECISION_SELECT }),
   ])
   const hazmatOf = new Map(products.map((p) => [p.id, isHazmatProduct(p)]))
   const shipmentFnsku = new Set(shipments.flatMap((s) => s.items).filter((i) => i.fnsku?.trim()).map((i) => i.productId))
@@ -176,14 +229,21 @@ export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, 
   const boxes = planBoxRows(packed, plannedBoxesOf(row.packing as unknown as Pick<FbaPackingSnapshot, 'groups'> | null), skuOf)
 
   const booking = bookingOf(row, view.shipments.filter((s) => s.shippedAt !== null).length, now)
+  const bookedPerson = booking.bookedBy === 'PERSON' ? booking.confirmedBy : null
+  const names = await personNames(db, [bookedPerson, decided?.decidedBy === AUTO_ACTOR ? null : decided?.decidedBy])
   const transport: FbaPlanTransportFacts = {
     booked: booking.booked, bookedAt: booking.bookedAt, bookedBy: booking.bookedBy, bookedByActor: booking.booked ? booking.confirmedBy : null,
+    bookedByName: bookedPerson ? names.get(bookedPerson) ?? null : null,
     voidableUntil: booking.void.voidableUntil, carrier: booking.carrier, amountCents: booking.amountCents, currency: booking.currency,
   }
 
   const ids = settlementIdsOf(view)
   const found = await settlementLinesOf(db, ids, row.marketplaceId, row.createdAt)
   const settled = fbaPlanSettled({ lines: found.lines, expected: expectedOf(view, transport), reportsRead: found.reportsRead, idsKnown: ids.size > 0 })
+
+  const placementLoads = placementLoadsOf(view)
+  const draft = row.status === 'DRAFT'
+  const capacity = draft ? await draftCapacity(row.id, view.market, now) : null
 
   return {
     ...view,
@@ -192,8 +252,16 @@ export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, 
     serviceCosts: { atPlacement: { ...UNKNOWN_COSTS }, booked: booking.booked ? { ...UNKNOWN_COSTS } : null },
     transport,
     lastCheckedAt: null,
-    comingLater: [FBA_PLAN_COMING_LATER.prepCategory, FBA_PLAN_COMING_LATER.serviceCosts, FBA_PLAN_COMING_LATER.lastCheckedAt],
+    comingLater: [
+      FBA_PLAN_COMING_LATER.prepCategory, FBA_PLAN_COMING_LATER.serviceCosts, FBA_PLAN_COMING_LATER.lastCheckedAt,
+      ...(placementLoads.some((p) => p.shipments.some((s) => s.boxes === null)) ? [FBA_PLAN_COMING_LATER.placementLoads] : []),
+      ...(draft && !capacity ? [FBA_PLAN_COMING_LATER.capacity] : []),
+    ],
     settled,
+    decision: decisionOf(decided, names),
+    placementLoads,
+    capacity,
+    skuUnitsLimit: draft ? (await businessLimits()).skuUnits : null,
   }
 }
 

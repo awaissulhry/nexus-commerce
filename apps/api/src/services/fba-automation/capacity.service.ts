@@ -16,8 +16,8 @@
  *
  * Nothing is written, nothing is sent; Amazon is never called.
  */
-import { fbaCapacityFits, fbaCapacityLeft, type FbaCapacityBox, type FbaCapacityFit, type FbaCapacityInput, type FbaCapacityLeft, type FbaCapacityLoad, type FbaCapacityProduct, type FbaCapacityUnits } from '@nexus/shared/fba-capacity'
-import { lengthCm, unitWeightKg, type FbaPackingSnapshot } from '@nexus/shared/fba-send'
+import { fbaCapacityFits, fbaCapacityLeft, fbaCapacityRows, type FbaCapacityBox, type FbaCapacityFit, type FbaCapacityInput, type FbaCapacityLeft, type FbaCapacityLoad, type FbaCapacityProduct, type FbaCapacityUnits } from '@nexus/shared/fba-capacity'
+import { lengthCm, unitWeightKg, type FbaPackingSnapshot, type FbaPlanCapacity } from '@nexus/shared/fba-send'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { amazonMarketplaceId } from '../categories/marketplace-ids.js'
@@ -126,13 +126,29 @@ export async function readCapacityState(market: string, now: Date, opts: { alsoP
   return { left: fbaCapacityLeft(input), products, input }
 }
 
+/** A plan as the send asked about, and its market's capacity with the plan itself not counted as booked; null = gone. */
+async function planAgainst(card: { market: string; planRowId: string }, now: Date): Promise<{ send: FbaCapacityLoad; state: FbaCapacityState } | null> {
+  const plan = await prisma.fbaInboundPlanV2.findFirst({ where: { id: card.planRowId }, select: { id: true, status: true, packing: true, lines: { select: { productId: true, quantity: true } } } })
+  if (!plan) return null
+  const [load] = await loadsOf([{ ...plan, status: plan.status === 'AT_AMAZON' ? 'SHIPPED' : plan.status }])
+  const state = await readCapacityState(card.market, now, { alsoProducts: plan.lines.map((l) => l.productId), notPlanRowId: plan.id })
+  return { send: { ...load, label: 'the send' }, state }
+}
+
 /** Does this plan (the send) fit what is left in its market? The plan itself is not counted as booked. */
 export async function capacityForPlan(card: { market: string; planRowId: string }, now: Date = new Date()): Promise<FbaCapacityFit> {
-  const plan = await prisma.fbaInboundPlanV2.findFirst({ where: { id: card.planRowId }, select: { id: true, status: true, packing: true, lines: { select: { productId: true, quantity: true } } } })
-  if (!plan) return { fits: null, words: 'The plan is gone: capacity not known', needM3ByType: {} }
-  const [send] = await loadsOf([{ ...plan, status: plan.status === 'AT_AMAZON' ? 'SHIPPED' : plan.status }])
-  const state = await readCapacityState(card.market, now, { alsoProducts: plan.lines.map((l) => l.productId), notPlanRowId: plan.id })
-  return fbaCapacityFits(state.left, { ...send, label: 'the send' }, state.products)
+  const found = await planAgainst(card, now)
+  if (!found) return { fits: null, words: 'The plan is gone: capacity not known', needM3ByType: {} }
+  return fbaCapacityFits(found.state.left, found.send, found.state.products)
+}
+
+/** FB-21 — the same answer with the m³ per storage type (the send window's bars, F50); null = the plan is gone. */
+export async function capacityViewOfPlan(card: { market: string; planRowId: string }, now: Date = new Date()): Promise<FbaPlanCapacity | null> {
+  const found = await planAgainst(card, now)
+  if (!found) return null
+  const { left, products } = found.state
+  const { fits, words } = fbaCapacityFits(left, found.send, products)
+  return { market: left.market, month: left.month, stale: left.stale, staleDays: left.staleDays, fits, words, types: fbaCapacityRows(left, found.send, products) }
 }
 
 /** A card's send (no plan yet) as a load: its line units. */
