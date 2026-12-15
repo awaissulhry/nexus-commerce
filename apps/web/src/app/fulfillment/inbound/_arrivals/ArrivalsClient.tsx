@@ -24,6 +24,11 @@
  * `?shipment=` opens THE shipment window (IN-5), mounted once in InboundShell; this page publishes its rows for the window's
  * ▲▼ (`_window/shipmentList`). `?new=1` opens New inbound (IN-4, `_create/NewInboundDialog`); made, its window opens.
  * Until the receive desk (IN-7) takes it, Receive opens the old scan receive.
+ *
+ * X07 (FBA v3, Lane S): the urgent tag beside the type tag (`_lib/UrgentTag`), the "Urgent n" chip FIRST in the filter row
+ * (`?urgent=1`; n = one more list read with urgent=1, pageSize=1), "Urgent first, then ETA" in Sort (default stays ETA), and
+ * a read on `supply.status_changed` (lane F's useSupplyStatusChanged). Supply status off / failed (`urgentRead`): its
+ * words in a banner, the chip without a number (never a made-up 0).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -44,6 +49,7 @@ import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
+import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
@@ -58,6 +64,7 @@ import {
   serializeArrivalsParams, type ArrivalsParams, type ArrivalsSort, type EtaPart, type InboundTypeFilter, type StatusPick,
 } from '../_lib/inboundParams'
 import { INBOUND_ROOT } from '../_lib/inboundRoutes'
+import { urgentChipLabel, urgentReadOf, urgentReadWords } from '../_lib/urgentModel'
 import { InboundFrame } from '../_shell/InboundShell'
 import { qcHref as qcPage } from '../_qc/qcModel'
 import { ArrivalsBars } from './ArrivalsBars'
@@ -97,8 +104,11 @@ const SELECTION = gridSelection<ArrivalRow>({ selectAll: 'currentPage' }) as Nex
 const LOADING_PARAMS = { rows: 6 }
 const REF_COLUMNS = ['shipment', 'flags', 'action']
 
-/** What a saved view keeps: the filters, never the page, an open shipment or the trash (board I07b). */
-type ViewState = Pick<ArrivalsParams, 'stage' | 'statuses' | 'sort' | 'late' | 'q' | 'warehouse' | 'supplier' | 'eta' | 'type' | 'pageSize'>
+/**
+ * What a saved view keeps: the filters, never the page, an open shipment or the trash (board I07b). X07 `urgent` is optional:
+ * views saved before it (and the old page's, `oldViews`) have none, and they open with the Urgent chip off.
+ */
+type ViewState = Pick<ArrivalsParams, 'stage' | 'statuses' | 'sort' | 'late' | 'q' | 'warehouse' | 'supplier' | 'eta' | 'type' | 'pageSize'> & { urgent?: boolean }
 
 /** Receive (and the phone's scan icon) opens the Receive desk: a scan there finds its open line on any shipment (I20). */
 const RECEIVE_DESK = receiveHref()
@@ -181,6 +191,12 @@ function Arrivals() {
   const kpis = useMemo(() => (kpisLive.data ? kpisFrom(kpisLive.data) : null), [kpisLive.data])
   const trashLive = useAreaLive<{ total?: number }>({ url: `${LIST_PATH}?deleted=true&page=1&pageSize=1`, stream: 'none', invalidationTypes: EVENTS, intervalMs: 0 })
   const trashCount = typeof trashLive.data?.total === 'number' ? trashLive.data.total : null
+  // X07 — the Urgent chip's number: the same list with urgent=1 (every page; the server counts), one row asked for. The
+  // supply status off or failed → the server ignored urgent=1 (urgentRead says why): no number, never its total.
+  const urgentUrl = `${LIST_PATH}?${arrivalsApiQuery({ ...state, urgent: true, sort: 'eta', page: 1, pageSize: 1 })}`
+  const urgentLive = useAreaLive<{ total?: number; urgentRead?: unknown }>({ url: urgentUrl, stream: 'none', invalidationTypes: EVENTS, intervalMs: 60_000 })
+  const urgentNote = urgentReadOf(answer) ?? urgentReadOf(urgentLive.data)
+  const urgentCount = !urgentNote && urgentLive.data && !urgentReadOf(urgentLive.data) && typeof urgentLive.data.total === 'number' ? urgentLive.data.total : null
 
   const [warehouses, setWarehouses] = useState<Array<{ id: string; code: string; name: string }> | null>(null)
   const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }> | null>(null)
@@ -194,9 +210,11 @@ function Arrivals() {
   }, [])
 
   const refreshList = poll.refetch
-  const refreshAll = useCallback(() => { refreshList(); kpisLive.refresh(); trashLive.refresh() }, [refreshList, kpisLive, trashLive])
+  const refreshAll = useCallback(() => { refreshList(); kpisLive.refresh(); trashLive.refresh(); urgentLive.refresh() }, [refreshList, kpisLive, trashLive, urgentLive])
   const refreshRef = useRef(refreshAll)
   refreshRef.current = refreshAll
+  // X07 — a SKU's supply status changed (lane F's live hint): the tags, the Urgent number and the urgent order read again.
+  useSupplyStatusChanged({ enabled: !noAccess, onEvent: () => { refreshList(); urgentLive.refresh() } })
 
   // ── Search (debounced into the address) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
@@ -252,15 +270,15 @@ function Arrivals() {
     surface: 'inbound-arrivals',
     baseUrl: getBackendUrl(),
     getPageState: () => {
-      const { stage, statuses, sort, late, q, warehouse, supplier, eta, type, pageSize } = stateRef.current
-      return { stage, statuses, sort, late, q, warehouse, supplier, eta, type, pageSize }
+      const { stage, statuses, sort, late, urgent, q, warehouse, supplier, eta, type, pageSize } = stateRef.current
+      return { stage, statuses, sort, late, urgent, q, warehouse, supplier, eta, type, pageSize }
     },
     // A view's filters go back through the address parser (a bad value cannot get in). The default view and the
     // remembered state apply once, on a clean address only: a deep link always wins (kept from the old page).
     applyPageState: (view) => {
       if (restoring.current === 'again') return
       if (restoring.current === 'first' && !cleanLanding(landing.current)) return
-      setState((q) => parseArrivalsParams(serializeArrivalsParams({ ...q, ...view, trash: false, page: 1, newInbound: false })))
+      setState((q) => parseArrivalsParams(serializeArrivalsParams({ ...q, ...view, urgent: view.urgent ?? false, trash: false, page: 1, newInbound: false })))
     },
   })
   // The old Inbound page's saved views become Arrivals views on the first visit (IN-15, lead ruling 507).
@@ -391,6 +409,11 @@ function Arrivals() {
   const statusCounts = kpis?.statusCounts
   const dimensions = useMemo<FilterDimension[]>(() => {
     const dims: FilterDimension[] = [
+      // X07: Urgent first in the row (a toggle chip: pressed = ?urgent=1).
+      {
+        key: 'urgent', label: urgentChipLabel(urgentCount), kind: 'toggle', value: state.urgent,
+        onChange: (next) => setState((q) => ({ ...q, urgent: next, page: 1 })),
+      },
       {
         key: 'type', label: 'Type', kind: 'listbox', placeholder: 'All types',
         options: [{ value: '', label: 'All types' }, ...(['SUPPLIER', 'MANUFACTURING', 'TRANSFER', 'FBA'] as const).map((t) => ({ value: t, label: TYPE_WORDS[t], count: typeCounts?.[t] }))],
@@ -429,12 +452,12 @@ function Arrivals() {
       })
     }
     return dims
-  }, [state, setState, warehouses, suppliers, typeCounts, statusCounts, kpis])
+  }, [state, setState, warehouses, suppliers, typeCounts, statusCounts, kpis, urgentCount])
   const sortChip = useMemo(() => ({
     options: ARRIVALS_SORT_OPTIONS, value: state.sort, onChange: (next: string) => setState((q) => ({ ...q, sort: next as ArrivalsSort, page: 1 })),
   }), [state.sort, setState])
   const filtered = hasArrivalsFilters(state)
-  const activeCount = (state.q ? 1 : 0) + (state.type.length ? 1 : 0) + state.warehouse.length + state.supplier.length + state.eta.length + state.statuses.length
+  const activeCount = (state.q ? 1 : 0) + (state.urgent ? 1 : 0) + (state.type.length ? 1 : 0) + state.warehouse.length + state.supplier.length + state.eta.length + state.statuses.length
   const clearAll = useCallback(() => { setSearchDraft(''); setState(clearArrivalsFilters) }, [setState])
 
   // ── Scan box: one match opens the shipment, else the words search All stages ──
@@ -636,6 +659,11 @@ function Arrivals() {
         <div className={s.above}>
           <RefreshFailedBanner thing="the arrivals" error={list.refreshFailed && answer ? errorWords : null} at={list.updatedAt} onRetry={refreshAll} reading={list.loading} />
           <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refreshAll() }} reading={list.loading} />
+          {urgentNote && !noAccess && (
+            <Banner tone={urgentNote.state === 'FAILED' ? 'warning' : 'info'} title={urgentNote.state === 'FAILED' ? 'Urgent SKUs not read' : 'Urgent SKUs are off'}>
+              {urgentReadWords(urgentNote)}
+            </Banner>
+          )}
           {/* The Arriving and Today bars: Expected, In transit and the Late filter (boards I01, I03, I07; not on I02, I04, I05). */}
           {!state.trash && !noAccess && (state.late || state.stage === 'expected' || state.stage === 'in-transit') && (
             <ArrivalsBars

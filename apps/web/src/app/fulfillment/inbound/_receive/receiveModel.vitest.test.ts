@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseReceiveParams, receiveHref } from '../_lib/inboundParams'
 import {
-  NO_ANSWER, NO_SPLIT, afterSaveWords, applyOverChoice, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked, lastReceiptValues,
+  NO_ANSWER, NO_SPLIT, afterSaveWords, applyOverChoice, deskOrderWords, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked, lastReceiptValues,
   lineForCode, lineTags, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overChoices, overReceipt, overShipmentBody, partKeys,
   qcLeader, receiveAnswer, receiveBody, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, shipmentTotals, splitChanged, splitForCount, splitSum,
   totalsWords, unitCostWords,
@@ -226,6 +226,28 @@ describe('the desk (I20)', () => {
     expect(rows.here[0].sub).toBe('Receiving · 5 d late · DDT-1 · 1 line · 2 on hold · 1 failed')
     expect(rows.here[1].sub).toMatch(/^Arrived today \d\d:\d\d · not started · DDT-1 · 1 line$/)
     expect(qcLeader(rows)).toEqual({ name: 'PO-2026-0412', units: 3 })
+  })
+})
+
+describe('the desk, urgent first (X07)', () => {
+  const now = Date.parse('2026-12-14T10:42:00Z')
+  const out = { out: 1, critical: 0, skus: [{ productId: 'p1', sku: 'GALE-JKT-BLK-L', level: 'OUT' as const }] }
+  const crit = { out: 0, critical: 2, skus: [] }
+  const list: ReceiveShipment[] = [
+    ship({ id: 'A', status: 'RECEIVING', expectedAt: '2026-12-09T00:00:00Z', items: [line({ quantityExpected: 60, quantityReceived: 56 })] }),
+    ship({ id: 'B', status: 'ARRIVED', expectedAt: '2026-12-14T00:00:00Z', urgentSkus: crit, items: [line({ quantityExpected: 150, quantityReceived: 0 })] }),
+    ship({ id: 'D', status: 'ARRIVED', expectedAt: '2026-12-15T00:00:00Z', urgentSkus: out, items: [line({ quantityExpected: 10, quantityReceived: 0 })] }),
+    ship({ id: 'C', status: 'IN_TRANSIT', expectedAt: '2026-12-17T00:00:00Z', items: [line({ quantityExpected: 240, quantityReceived: 0 })] }),
+    ship({ id: 'E', status: 'IN_TRANSIT', expectedAt: '2026-12-20T00:00:00Z', urgentSkus: crit, items: [line({ quantityExpected: 5, quantityReceived: 0 })] }),
+  ]
+
+  it('each group sorts Out, then Critical, then oldest ETA; the order words say so', () => {
+    const rows = deskRows(list, now)
+    expect(rows.here.map((r) => r.shipment.id)).toEqual(['D', 'B', 'A'])
+    expect(rows.onTheWay.map((r) => r.shipment.id)).toEqual(['E', 'C'])
+    expect(rows.here[0].urgent).toEqual(out)
+    expect(deskOrderWords(rows)).toBe('Urgent first, then oldest expected')
+    expect(deskOrderWords(deskRows(list.map((s) => ({ ...s, urgentSkus: null })), now))).toBe('Oldest expected first')
   })
 })
 

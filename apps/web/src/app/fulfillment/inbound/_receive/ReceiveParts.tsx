@@ -15,6 +15,7 @@ import {
   inQc, lineTags, lineTitle, lineTone, overChoices,
   type DeskRow, type DoneSummary, type LineTagTone, type OverChoice, type OverReceipt, type ReceiveLine, type SessionRow,
 } from './receiveModel'
+import { UrgentTag } from '../_lib/UrgentTag'
 import s from './receive.module.css'
 
 const TAG_TONE: Record<LineTagTone, 'success' | 'warning' | 'danger' | 'info'> = { good: 'success', warn: 'warning', bad: 'danger', info: 'info' }
@@ -103,6 +104,7 @@ export function ShipmentTile({ row, href, picked, onOpen }: { row: DeskRow; href
       <span className={s.tileIcon} aria-hidden>{row.here ? <Box size={18} /> : <Truck size={18} />}</span>
       <span className={s.tileMain}>
         <span className={s.tileTitle}>{title}</span>
+        {row.urgent && row.urgent.out + row.urgent.critical > 0 && <span className={s.tileTags}><UrgentTag urgent={row.urgent} /></span>}
         <span className={s.tileSub}>{row.sub}</span>
       </span>
       <span className={s.tileUnits}>
