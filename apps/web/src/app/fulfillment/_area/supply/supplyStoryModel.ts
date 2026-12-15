@@ -172,7 +172,8 @@ export function whoWords(who: string | null | undefined): string | null {
   if (low === 'system') return 'Nexus'
   if (low === 'rule') return 'Rule'
   if (low === 'amazon') return 'Amazon'
-  if (LOOKS_LIKE_ID.test(w)) return 'A person'
+  // A person with no name in Nexus: never their id or their login.
+  if (LOOKS_LIKE_ID.test(w.replace(/^user:/, '')) || w.includes('@')) return 'A person'
   return w
 }
 
