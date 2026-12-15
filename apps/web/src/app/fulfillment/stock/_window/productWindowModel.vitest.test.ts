@@ -313,6 +313,13 @@ describe('X06 supply hero', () => {
     expect(windowHero(fbaOnly, NOW, ok).id).toBe('fbaOnly')
     expect(windowHero(fbaOnly, NOW, X06).id).toBe('supply')
   })
+  it('two places, two levels: each keeps its own word, the judged market and the other markets are named (audit 4, 5)', () => {
+    const both = supplySample({ sku: 'AIREON-PNT-GRY-34', own: { level: 'LOW', units: 1, coverDays: 16, leadTimeDays: 21 }, fba: { level: 'OUT', units: 0, coverDays: 0, leadTimeDays: 16 } })
+    expect(supplyHero(both).title).toMatch(/^Out at Amazon · Low here/)
+    const judged = { ...both, where: { ...both.where, fba: { ...both.where.fba!, pool: { code: 'AMAZON-IT-FBA', market: 'IT' }, otherPools: [{ code: 'AMAZON-DE-FBA', market: 'DE', units: 100 }] } } }
+    expect(supplyHero(judged).title).toMatch(/^Out at Amazon IT · Low here/)
+    expect(supplyHero(judged).desc).toContain('16 days of own stock (lead 21 d). Amazon IT nothing to sell (lead 16 d; +100 at Amazon DE).')
+  })
   it('out here is red; a step on the Stock page itself has no button', () => {
     const out = supplySample({ sku: 'S', own: { level: 'OUT', units: 0, coverDays: 0 }, reorderQuantity: 48 })
     expect(supplyHero(out)).toMatchObject({ tone: 'danger', title: 'Out here', supplyAction: { label: 'Open in Replenishment' } })

@@ -17,7 +17,7 @@
  *
  * Read only: nothing here writes, and never an Amazon FBA quantity.
  */
-import { isAtRisk, supplyPoolName, type SupplyLaneStatus, type SupplyLevel, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
+import { isAtRisk, supplyOtherPoolsWords, supplyPoolName, worstLevel, type SupplyLaneStatus, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { coverDaysText, speedText } from '@/design-system/viz/supply/supplyModel'
 import { heroOf, type Hero, type HeroTone, type LocationRow, type ProductBundle } from './productWindowModel'
@@ -32,7 +32,6 @@ export interface WindowHero extends Omit<Hero, 'id'> {
 }
 
 const LEVEL_TITLE: Record<SupplyLevel, string> = { OUT: 'Out', CRITICAL: 'Critical', LOW: 'Low', OK: 'Enough stock', OVER: 'Too much' }
-const WHERE_TITLE: Record<SupplyWhich, string> = { OWN: 'here', FBA: 'at Amazon', BOTH: 'here and at Amazon' }
 const LEVEL_TONE: Record<SupplyLevel, HeroTone> = { OUT: 'danger', CRITICAL: 'danger', LOW: 'warning', OK: 'neutral', OVER: 'info' }
 
 const n = (v: number) => Math.max(0, v).toLocaleString('en-GB')
@@ -49,7 +48,21 @@ export function laneSentence(lane: SupplyLaneStatus): string {
   if (lane.lane === 'OWN') {
     return lane.level === 'OUT' ? `No own stock to sell (lead ${lane.leadTimeDays} d).` : `${days(lane)} of own stock (lead ${lane.leadTimeDays} d).`.replace(/^./, (c) => c.toUpperCase())
   }
-  return `${lane.pool ? supplyPoolName(lane.pool) : 'Amazon'} ${days(lane)} (lead ${lane.leadTimeDays} d).`
+  // The other Amazon pools' units are facts, never judged here; without them "nothing to sell" reads as all of Amazon.
+  const others = supplyOtherPoolsWords(lane.otherPools)
+  return `${lane.pool ? supplyPoolName(lane.pool) : 'Amazon'} ${days(lane)} (lead ${lane.leadTimeDays} d${others ? `; ${others}` : ''}).`
+}
+
+const placeOf = (lane: SupplyLaneStatus) => (lane.lane === 'OWN' ? 'here' : `at ${lane.pool ? supplyPoolName(lane.pool) : 'Amazon'}`)
+
+/** "Low here and at Amazon IT"; each place keeps its own word when they differ, the worst first: "Out at Amazon IT · Low here". */
+export function heroTitle(lanes: readonly SupplyLaneStatus[]): string {
+  const [a, b] = lanes
+  if (!a) return ''
+  if (!b) return `${LEVEL_TITLE[a.level]} ${placeOf(a)}`
+  if (a.level === b.level) return `${LEVEL_TITLE[a.level]} ${placeOf(a)} and ${placeOf(b)}`
+  const first = worstLevel([a.level, b.level]) === a.level ? [a, b] : [b, a]
+  return first.map((l) => `${LEVEL_TITLE[l.level]} ${placeOf(l)}`).join(' · ')
 }
 
 /** The hero from the supply status alone. */
@@ -66,7 +79,7 @@ export function supplyHero(status: SupplyStatus): WindowHero {
   return {
     id: 'supply',
     tone: next.late && LEVEL_TONE[level] === 'warning' ? 'warning' : LEVEL_TONE[level],
-    title: `${LEVEL_TITLE[level]} ${WHERE_TITLE[where.which]}${tail}`,
+    title: `${heroTitle(lanes)}${tail}`,
     desc: [...lanes.map((l) => laneSentence(l)), step].join(' '),
     action: null,
     actionLabel: acts ? SUPPLY_LABELS.openIn(SUPPLY_LABELS.pages[next.page!]) : null,
