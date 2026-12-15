@@ -146,7 +146,7 @@ export function CostsTab({ shipment, state, held }: CostsTabProps) {
                     aria-invalid={errorOf(`line:${l.id}`) ? true : undefined} title={errorOf(`line:${l.id}`)} disabled={readOnly}
                     value={d.lines[l.id] ?? ''} onChange={(e) => set({ ...d, lines: { ...d.lines, [l.id]: e.target.value } })} />
                 </span>
-                {!narrow && <span role="cell" className={`${s.right} ${s.muted}`} title="Coming later: the PO line price is not in the shipment read (backend S)">—</span>}
+                {!narrow && <span role="cell" className={`${s.right} ${s.muted}`} title="Coming later: the PO line price is not sent to this page yet">—</span>}
               </div>
             ))}
           </div>

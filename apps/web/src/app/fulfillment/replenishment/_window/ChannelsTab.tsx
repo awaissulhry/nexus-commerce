@@ -15,7 +15,7 @@ import { useWindowRead } from './useWindowRead'
 import type { DetailBody, RestockRow } from './windowTypes'
 import styles from './skuWindow.module.css'
 
-/** One Amazon market's restock row (404: Amazon has none for this SKU there). */
+/** One Amazon market's restock row (null: Amazon has none for this SKU there). */
 function useRestock(sku: string, market: string | null): RestockRow | null {
   const r = useWindowRead<RestockRow>(market ? `/api/fulfillment/replenishment/fba-restock/by-sku/${encodeURIComponent(sku)}?marketplaceCode=${market}` : null)
   return r.data

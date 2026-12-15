@@ -11581,7 +11581,8 @@ Return ONLY valid JSON, no prose:
       const code = (q.marketplaceCode ?? 'IT').toUpperCase()
       const marketplaceId = amazonMarketplaceId(code)
       const row = await getLatestRowForSku({ sku, marketplaceId })
-      if (!row) return reply.code(404).send({ error: 'no fresh restock row for this sku/marketplace' })
+      // Amazon has no row for most SKUs: a normal answer (null), not an error the browser logs.
+      if (!row) return reply.type('application/json').send('null')
       return {
         sku: row.sku,
         marketplace: row.marketplace,

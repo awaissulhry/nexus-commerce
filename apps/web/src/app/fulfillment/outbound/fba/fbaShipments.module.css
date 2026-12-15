@@ -225,6 +225,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-xs-plus);
 }
 .nowTitle {
   margin: 0;

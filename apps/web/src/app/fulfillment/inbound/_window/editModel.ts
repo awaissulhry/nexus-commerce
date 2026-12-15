@@ -69,7 +69,7 @@ export const CANCEL_REASONS = [
 ] as const
 
 /** NEED (backend S): the transition takes no reason yet, so the reason cannot reach the history. */
-export const CANCEL_REASON_HELD = 'Coming later: the reason is not kept yet (the cancel route takes no reason, backend S).'
+export const CANCEL_REASON_HELD = 'Coming later: the reason is not kept yet.'
 /** Close short… in the window footer (I12, IN-9): it opens THE Close short dialog (`_closeShort`), which says any refusal. */
 export function closeShortShown(s: Pick<WindowShipment, 'status' | 'deletedAt' | 'items' | 'type'>): boolean {
   return !s.deletedAt && s.type !== 'FBA' && ['ARRIVED', 'RECEIVING', 'PARTIALLY_RECEIVED', 'RECEIVED', 'RECONCILED'].includes(s.status) && received(s) > 0
@@ -228,4 +228,4 @@ export function partWords(done: number, total: number): string {
 }
 
 /** The PO's ordered quantity per line is not in the shipment read yet. */
-export const PO_QTY_HELD = 'Coming later: the PO line quantity is not in the shipment read (backend S).'
+export const PO_QTY_HELD = 'Coming later: the PO line quantity is not sent to this page yet.'

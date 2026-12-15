@@ -11,8 +11,9 @@
  *   q               SKU or product name contains (case ignored)
  *   cursor          the `nextCursor` of the previous page
  *
- * Each row also carries `product` ({ id, sku, name }) and `location` ({ id, code, name, type }) so a list can show
+ * Each row also carries `product` ({ id, sku, name, thumbnailUrl }) and `location` ({ id, code, name, type }) so a list can show
  * them without another call; `nextCursor` is null on the last page. Reads only.
+ * Each row also carries `referenceLabel` and `actorName` (movement-names.ts): what a screen shows instead of an id.
  * Each row also carries `lot` ({ id, lotNumber, expiresAt }: the movement's own lot, or for a receive the lot it
  * created) and `bin` ({ id, code }), each null when there is none.
  * The first page (no cursor) also carries `total`: every row the filters match. `count` stays the page length.
@@ -22,6 +23,8 @@ import { StockMovementReason, type Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { spreadsheetSafe } from '../pim/listing-readiness-export.service.js'
 import { buildCsv } from '../stock-import-export.js'
+import { withMovementNames } from './movement-names.js'
+import { PRODUCT_PHOTO, photoUrl } from './product-photo.js'
 import { dayBounds, pageSize, StockQueryError } from './stock-as-of.service.js'
 
 const REASONS = new Set<string>(Object.values(StockMovementReason))
@@ -106,7 +109,7 @@ export async function listStockMovementsPage(query: Record<string, unknown>) {
     cursor ? Promise.resolve(undefined) : prisma.stockMovement.count({ where: whereOf(filters) }),
   ])
   const more = rows.length > limit
-  const movements = rows.slice(0, limit)
+  const movements = await withMovementNames(rows.slice(0, limit))
   const last = movements[movements.length - 1]
   return {
     movements,
@@ -132,9 +135,9 @@ async function readMovementRows(where: Prisma.StockMovementWhereInput, take: num
   })
   const ids = [...new Set(rows.map((m: { productId: string }) => m.productId))]
   const products = ids.length
-    ? await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, sku: true, name: true } })
+    ? await prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, sku: true, name: true, ...PRODUCT_PHOTO } })
     : []
-  const productById = new Map(products.map((p: { id: string; sku: string; name: string }) => [p.id, p]))
+  const productById = new Map(products.map((p) => [p.id, { id: p.id, sku: p.sku, name: p.name, thumbnailUrl: photoUrl(p) }]))
   return rows.map(({ lotsOriginated, ...m }: any) => ({
     ...m,
     lot: m.lot ?? lotsOriginated?.[0] ?? null,
