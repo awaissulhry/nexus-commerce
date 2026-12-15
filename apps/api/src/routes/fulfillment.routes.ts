@@ -42,7 +42,8 @@ import { InboundEditError, updateExpectedQuantity, updateInboundDetails, type In
 import { createInboundShipment, InboundCreateError, type InboundCreateInput } from '../services/supply/inbound-create.js'
 import { arrivingBar } from '../services/supply/inbound-arriving-bar.js'
 import { inboundStrip } from '../services/supply/inbound-strip.js'
-import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, setInboundCompliance, type InboundCostsInput, type InboundComplianceInput } from '../services/supply/inbound-shipment.service.js'
+import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, etaBucketWhere, setInboundCosts, setInboundCompliance, type InboundCostsInput, type InboundComplianceInput } from '../services/supply/inbound-shipment.service.js'
+import { lateUrgentCount } from '../services/supply/inbound-urgent.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../services/supply/supplier.service.js'
 import { createPurchaseOrder, generatePoNumber, type CreatePurchaseOrderInput } from '../services/supply/purchase-order.service.js'
@@ -3215,7 +3216,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       ])
       // IB-3 (N11) — the Arriving and Today bars (each part = the list's eta filter).
       // IN-1 — the flow strip and the menu badges (one block, same numbers).
-      const [bars, strip] = await Promise.all([arrivingBar(new Date(now)), inboundStrip(second, new Date(now))])
+      // FB-3c (X07) — late shipments that carry an Out / Critical SKU ("2 late · 1 urgent"); null: supply status off/failed.
+      const [bars, strip, lateUrgent] = await Promise.all([
+        arrivingBar(new Date(now)), inboundStrip(second, new Date(now)),
+        lateUrgentCount(etaBucketWhere('late', new Date(now)), { now: new Date(now) }).catch(() => null),
+      ])
 
       const statusCounts: Record<string, number> = {}
       for (const r of byStatus) statusCounts[r.status] = r._count.status
@@ -3235,6 +3240,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         statusCounts,
         typeCounts,
         second,
+        lateUrgent,
         arriving: bars.arriving,
         today: bars.today,
         strip,
