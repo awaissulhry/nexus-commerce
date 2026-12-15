@@ -1,0 +1,24 @@
+/* Outbound › FBA — the send window's Receiving step (FW-35, board F57). Tokens only. */
+.now { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+.note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.note svg { flex: none; margin-top: 2px; }
+.rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
+.diff[data-tone='short'] { color: var(--nds-danger-text); font-weight: 600; }
+.diff[data-tone='over'] { color: var(--nds-warning-text); font-weight: 600; }
+.claim { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); }
+.claim[data-open] { border-color: var(--nds-warning-text); }
+.top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--nds-space-8); }
+.title { display: flex; gap: 6px; align-items: flex-start; margin: 0; min-width: 0; font-size: var(--nds-font-size-sm); font-weight: 700; color: var(--nds-text); }
+.title svg { flex: none; margin-top: 2px; }
+.sub { margin: 0; font-size: var(--nds-font-size-xs-plus); font-weight: 700; color: var(--nds-text); }
+.proof { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text); }
+.proof li { display: flex; gap: var(--nds-space-8); align-items: flex-start; }
+.proof svg { flex: none; margin-top: 2px; color: var(--nds-warning-text); }
+.proof li[data-ok] svg { color: var(--nds-success-text); }
+.text { margin: 0; padding: var(--nds-space-10); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text); }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--nds-space-8); }
+.case { margin: 0; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
+.file { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--nds-space-8); }
+@media (max-width: 760px) { .touch { min-height: 44px; } .actions > * { flex: 1 1 100%; } }
