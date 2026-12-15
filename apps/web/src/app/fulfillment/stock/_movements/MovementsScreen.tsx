@@ -60,8 +60,8 @@ const SUBTITLE = 'Every change to stock, newest first'
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'stock.transferred', 'inventory.stock_changed', 'inbound.received']
 const ROW_ID: NonNullable<NexusGridProps<MovementRow>['getRowId']> = (p) => p.data.id
 const READ_WORDS = 'The movements read did not answer. Check the connection, then try again.'
-const CHART_LATER = comingLater('the 14-day in and out chart needs a daily in/out read from the server (BE-st-5); the list below is complete')
-const BY_LATER = comingLater('the ledger read cannot filter by person yet (BE-st-5)')
+const CHART_LATER = comingLater('the 14-day in and out chart needs the daily totals, which the server does not send yet; the list below is complete')
+const BY_LATER = comingLater('the list cannot filter by person yet')
 const PRODUCT_HELD = 'Open Movements from a product (its window or the Overview row menu), or search by SKU.'
 
 export interface StockLocationLite { id: string; code: string; name: string; type: string; isActive?: boolean }

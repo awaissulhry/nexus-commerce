@@ -87,10 +87,10 @@ describe('rows', () => {
     expect([r.fba, r.reason, r.by, r.where]).toEqual([true, 'FBA read', 'Amazon', 'Amazon FBA · DE'])
   })
 
-  it('says a system job is the System and shortens long references', () => {
+  it('says a system job is the System and names the reference in full', () => {
     expect(movementRow({ ...base, actor: 'reservation-sweep', notes: null }).by).toBe('System')
-    expect(referenceWords({ orderId: '402-8812345-1102231', referenceId: 'x' })).toBe('402-8812345-11…')
-    expect(referenceWords({ referenceType: 'TRANSFER', referenceId: 'TR-0042' })).toBe('transfer TR-0042')
+    expect(referenceWords({ orderId: '402-8812345-1102231', referenceId: 'x' })).toBe('402-8812345-1102231')
+    expect(referenceWords({ referenceType: 'TRANSFER', referenceId: 'TR-0042' })).toBe('TR-0042')
     expect(referenceWords({})).toBe('—')
   })
 })

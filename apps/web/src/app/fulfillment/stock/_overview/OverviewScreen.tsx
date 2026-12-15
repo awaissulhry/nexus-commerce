@@ -76,7 +76,7 @@ const SUBTITLE = 'What we have on our own shelves, what is reserved, and what th
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'stock.transferred', 'inventory.stock_changed', 'inbound.received']
 const ROW_ID: NonNullable<NexusGridProps<OverviewRow>['getRowId']> = (p) => p.data.id
 const SELECTION = gridSelection<OverviewRow>({ selectAll: 'all' }) as NexusGridProps<OverviewRow>['rowSelection']
-const WINDOW_LATER = comingLater('the product window is built next (ST-4)')
+const IN_WINDOW = 'Open the product: this button is at the bottom of its window.'
 const READ_WORDS = 'The stock read did not answer. Check the connection, then try again.'
 const LAYOUTS: Array<{ id: OverviewLayout; label: string }> = [{ id: 'table', label: 'Table' }, { id: 'matrix', label: 'Matrix' }, { id: 'cards', label: 'Cards' }]
 
@@ -289,9 +289,9 @@ export function OverviewScreen() {
     abcHref: (sku) => `/fulfillment/replenishment?search=${encodeURIComponent(sku)}`,
     menu: (row) => [
       { id: 'open', label: 'Open the product', href: productHref(row.sku) },
-      { id: 'adjust', label: 'Adjust stock…', disabled: true, description: WINDOW_LATER },
-      { id: 'transfer', label: 'Transfer…', disabled: true, description: comingLater('transfers from the row are built with the product window (ST-4)') },
-      { id: 'reserve', label: 'Reserve…', disabled: true, description: WINDOW_LATER },
+      { id: 'adjust', label: 'Adjust stock…', disabled: true, description: IN_WINDOW },
+      { id: 'transfer', label: 'Transfer…', disabled: true, description: 'Open the product, then press Move. Or make a transfer in Stock › Transfers.' },
+      { id: 'reserve', label: 'Reserve…', disabled: true, description: IN_WINDOW },
       stockLink('movements')
         ? { id: 'moves', label: 'See movements', href: stockLink('movements', { q: row.sku }) ?? undefined }
         : { id: 'moves', label: 'See movements', disabled: true, description: comingLater('the Movements page is built next') },

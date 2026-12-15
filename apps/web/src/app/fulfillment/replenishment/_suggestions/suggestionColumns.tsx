@@ -83,7 +83,7 @@ function ProductCell({ data, verbs }: Cell) {
         <Button size="xs" variant="quiet" className="icon" aria-label={`${data.expanded ? 'Fold' : 'Unfold'} ${f.name}`} aria-expanded={data.expanded} onClick={(e) => { own(e); v.toggleFamily(f.id) }}>
           {data.expanded ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
         </Button>
-        <IdentityCell image={f.thumbnailUrl} title={f.name} sub={`${f.needing} of ${f.variations} variations need stock`} />
+        <IdentityCell image={f.thumbnailUrl} title={f.name} sub={`${f.needing} of ${f.variations} sizes need stock`} />
       </div>
     )
   }

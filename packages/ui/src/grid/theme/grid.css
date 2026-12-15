@@ -1383,6 +1383,8 @@
 .nds-grid-card > .nds-toolbar.wrap { flex-wrap: wrap; row-gap: var(--nds-space-8); }
 @container (max-width: 640px) {
   .nds-grid-card > .nds-toolbar { flex-wrap: wrap; row-gap: var(--nds-space-8); }
+  /* A count longer than the phone's card takes a second line; on one line the card cut its end (audit 14, 2026-12-15). */
+  .nds-grid-card > .nds-toolbar > .cnt { min-width: 0; white-space: normal; }
   .nds-grid-card > .nds-toolbar > .nds-grid-selbar { flex: 1 0 100%; order: 3; flex-wrap: wrap; row-gap: var(--nds-space-6); }
 }
 /* A phone's card (Bid page design audit S5, 2026-10-11): the search takes its whole line. Wrapped beside the toolbar's
