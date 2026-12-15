@@ -7,6 +7,7 @@
  *             types the case id back. Nothing here files anything, and no FBA number is ever changed.
  *   close     the plan closes by itself when Amazon closes receiving; a close by hand has no server step (NEED F).
  */
+import type { FbaClaimView, FbaShipmentReconcile } from '@nexus/shared/fba-claims'
 import type { FbaPlanView, FbaShipmentView } from '@nexus/shared/fba-send'
 
 import { moneyWords } from '../../../_lib/money'
@@ -18,38 +19,8 @@ const DAY = 86_400_000
 const num = (n: number) => n.toLocaleString('en-GB')
 const plural = (n: number, one: string, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`
 
-/* ── the server's shapes (apps/api/src/services/fba-inbound/claims.service.ts; not in @nexus/shared) ─── */
-
-export type ClaimStatus = 'DRAFT' | 'READY' | 'FILED' | 'RESOLVED' | 'REJECTED'
-export interface Reconcile {
-  shipment: { id: string; shipmentConfirmationId: string; destinationFc: string; checkedInAt: string | null }
-  left: boolean
-  receivingClosed: boolean
-  sent: number
-  received: number
-  missing: number
-  extra: number
-  lines: Array<{ productId: string; sku: string; sent: number; received: number; diff: number }>
-  claim: { id: string; status: ClaimStatus; unitsMissing: number; caseId: string | null; version: number } | null
-}
-export interface Claim {
-  id: string
-  shipmentId: string
-  shipmentConfirmationId: string
-  status: ClaimStatus
-  statusWords: string
-  unitsMissing: number
-  expectedCents: number | null
-  currency: string
-  evidence: Array<{ key: string; ok: boolean; required: boolean; words: string }>
-  missingEvidence: string[]
-  proof: Array<{ id: string; kind: string; boxRef: string | null; url: string | null; filename: string | null }>
-  text: string
-  caseId: string | null
-  filedAt: string | null
-  version: number
-  actions: { refresh: boolean; file: boolean }
-}
+export type Reconcile = FbaShipmentReconcile
+export type Claim = FbaClaimView
 
 export const RECEIVING_COPY = {
   note: 'We never change FBA numbers here; Amazon\'s count is the truth until a claim says otherwise.',

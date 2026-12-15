@@ -5,7 +5,7 @@ import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import { sendNowTitle, sendPill, sendRail, sendStep } from './sendFrameModel'
 import {
-  atLabelsStep, boxPreview, boxRange, isBuildAnswer, itemPreview, labelBoxes, labelRunRows, labelsNote, labelsSlot, printAllWords, printHeld, printedAt,
+  atLabelsStep, boxPreview, boxRange, isBuildAnswer, itemPreview, labelBoxes, labelRunRows, labelsNote, labelsSlot, partialWords, pickedRun, printAllWords, printHeld, printedAt,
   printedBanner, readLabelsView,
 } from './sendLabelsModel'
 
@@ -46,6 +46,13 @@ describe('which step a plan ready to ship is on', () => {
     expect(atLabelsStep(plan(), view({}, kept), 'labels')).toBe(true)
     expect(atLabelsStep(plan(), view(), 'ship')).toBe(false)
   })
+  it('a print of some rows or one box is not the full run: the step stays as it was', () => {
+    const some = { ...kept, partial: true, labels: 15, byName: 'Anna' }
+    expect(atLabelsStep(plan(), { printed: some, printedFull: null }, null)).toBe(true)
+    expect(atLabelsStep(plan(), { printed: some, printedFull: kept }, null)).toBe(false)
+    expect(partialWords({ printed: some, printedFull: null }, NOW)).toBe('Printed 10:58 by Anna · 15 labels. The rest is not printed yet.')
+    expect(partialWords({ printed: some, printedFull: kept }, NOW)).toBeNull()
+  })
   it('never back to Labels once something shipped, Amazon is ahead, or in another status', () => {
     const half = plan()
     half.shipments[0].shippedAt = '2026-12-15T08:00:00Z'
@@ -84,6 +91,13 @@ describe('the run (F55)', () => {
     expect(printAllWords(view(), false)).toBe('Print all · 140 labels')
     expect(printAllWords(view(), true)).toBe('Print all · 140')
   })
+  it('unticked rows stay out of the run', () => {
+    const v = view()
+    expect(pickedRun(v, new Set())).toEqual({ kinds: null, labels: 140 })
+    expect(pickedRun(v, new Set(['ITEM', 'HEAVY']))).toEqual({ kinds: ['BOX'], labels: 15 })
+    expect(printAllWords(v, false, new Set(['ITEM', 'HEAVY']))).toBe('Print 15 labels')
+    expect(printHeld(v, new Set(['ITEM', 'BOX', 'HEAVY']))).toBe('Tick a row to print first')
+  })
   it('printed: every row that prints says when; content stays Sent', () => {
     expect(labelRunRows(view(), plan(), kept, NOW).map((r) => r.state?.words ?? '—')).toEqual(['Printed 10:58', 'Printed 10:58', 'Sent', 'Printed 10:58', '—'])
   })
@@ -118,6 +132,7 @@ describe('printed', () => {
     expect(b.title).toBe('Printed 10:58 · 140 labels')
     expect(b.text).toBe('Stick one box label on each box; Heavy on top and side of boxes 5 and 6. Box content went by API.')
     expect(JSON.stringify(b)).not.toContain('anna@')
+    expect(printedBanner(view({}, kept), { ...kept, byName: 'Anna' }, NOW).title).toBe('Printed 10:58 by Anna · 140 labels')
     expect(printedAt('2026-12-14T09:58:00Z', NOW)).toBe('Printed 14 Dec 10:58')
   })
   it('the boxes to reprint count 1…n over the plan and name the heavy ones', () => {
@@ -143,6 +158,7 @@ describe('previews and answers', () => {
     expect(() => readLabelsView(404, { ok: false, code: 'NOT_FOUND', error: 'No FBA plan p9' })).toThrow('No FBA plan p9')
     expect(isBuildAnswer(view())).toBe(false)
     expect(isBuildAnswer({ ...view(), built: { pages: {}, totalPages: 4, duplicate: false } })).toBe(true)
-    expect(labelsSlot('p1', null)).not.toBe(labelsSlot('p1', 'b1'))
+    expect(new Set([labelsSlot('p1', null), labelsSlot('p1', 'b1'), labelsSlot('p1', null, ['BOX']), labelsSlot('p1', null, ['ITEM'])]).size).toBe(4)
+    expect(labelsSlot('p1', null, ['ITEM', 'BOX'])).toBe(labelsSlot('p1', null, ['BOX', 'ITEM']))
   })
 })

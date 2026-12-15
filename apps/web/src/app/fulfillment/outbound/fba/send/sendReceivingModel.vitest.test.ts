@@ -22,10 +22,11 @@ const plan = (shipments: unknown[], over: Record<string, unknown> = {}) => ({
   can: {}, shipments, ...over,
 }) as unknown as FbaPlanView
 const read = (fc: string, lines: Array<[string, number, number]>, over: Partial<Reconcile> = {}): Reconcile => {
-  const rows = lines.map(([sku, sent, received]) => ({ productId: sku, sku, sent, received, diff: received - sent }))
+  const rows = lines.map(([sku, sent, received]) => ({ productId: sku, sku, msku: sku, fnsku: null, sent, received, diff: received - sent, amazonShipped: null, boxes: [] }))
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + f(r), 0)
   return {
-    shipment: { id: `fs-${fc}`, shipmentConfirmationId: `FBA-${fc}`, destinationFc: fc, checkedInAt: null }, left: true, receivingClosed: false,
+    shipment: { id: `fs-${fc}`, shipmentConfirmationId: `FBA-${fc}`, destinationFc: fc, status: 'RECEIVING', amazonStatus: 'RECEIVING', planId: 'p1', planName: null, checkedInAt: null, receivedSyncedAt: null },
+    left: true, receivingClosed: false, receivingWords: '', noGap: false,
     sent: sum((r) => r.sent), received: sum((r) => r.received), missing: sum((r) => Math.max(0, -r.diff)), extra: sum((r) => Math.max(0, r.diff)), lines: rows, claim: null, ...over,
   }
 }
@@ -69,9 +70,11 @@ describe('the numbers', () => {
 })
 
 const claim = (over: Partial<Claim> = {}): Claim => ({
-  id: 'c1', shipmentId: 'fs-MXP5', shipmentConfirmationId: 'FBA-MXP5', status: 'DRAFT', statusWords: 'Draft', unitsMissing: 4, expectedCents: 28760, currency: 'EUR',
+  id: 'c1', planId: 'p1', destinationFc: 'MXP5', reason: 'MISSING_UNITS', lines: [], valueBasis: 'COST', textEdited: false, note: null, deadlineAt: null, deadlineWords: null,
+  filedBy: null, resolvedBy: null, resolvedAt: null, reimbursedCents: null, resolution: null, createdBy: 'x', updatedBy: null, createdAt: '', updatedAt: '',
+  shipmentId: 'fs-MXP5', shipmentConfirmationId: 'FBA-MXP5', status: 'DRAFT', statusWords: 'Draft', unitsMissing: 4, expectedCents: 28760, currency: 'EUR',
   evidence: [{ key: 'RECEIVING_CLOSED', ok: false, required: true, words: 'Amazon receiving closed? not yet · Amazon may still find them (up to 25 days after check-in)' }],
-  missingEvidence: ['x'], proof: [], text: 'Shipment …', caseId: null, filedAt: null, version: 1, actions: { refresh: true, file: true }, ...over,
+  missingEvidence: ['x'], proof: [], text: 'Shipment …', caseId: null, filedAt: null, version: 1, actions: { refresh: true, change: true, file: true, resolve: false, reject: false }, ...over,
 })
 
 describe('the claim', () => {
@@ -96,7 +99,7 @@ describe('the claim', () => {
     expect(claimStale(claim(), 4)).toBe(false)
     expect(claimStale(claim(), 2)).toBe(true)
     expect(claimStale(claim({ missingEvidence: [] }), 4)).toBe(true)
-    expect(claimStale(claim({ status: 'FILED', actions: { refresh: false, file: false } }), 2)).toBe(false)
+    expect(claimStale(claim({ status: 'FILED', actions: { refresh: false, change: false, file: false, resolve: true, reject: true } }), 2)).toBe(false)
   })
   it('the case id follows the server\'s rule', () => {
     expect(caseIdHeld(' 1234567890 ')).toBeNull()
@@ -104,7 +107,7 @@ describe('the claim', () => {
     expect(caseWords(claim({ caseId: '1234', filedAt: '2026-12-20T08:00:00Z' }), NOW)).toBe('Case 1234 · filed 20 Dec')
   })
   it('one name a file in the ZIP; a file without an address is left out', () => {
-    const f = (kind: string, boxRef: string | null, url: string | null, filename: string | null = null) => ({ id: kind, kind, boxRef, url, filename })
+    const f = (kind: string, boxRef: string | null, url: string | null, filename: string | null = null) => ({ id: kind, kind, boxRef, url, filename, productId: null, weightGrams: null, takenAt: null, createdAt: '', uploadedBy: 'x', heldHere: true })
     const files = [f('BOX_PHOTO', '5', 'https://x/a.jpg?s=1'), f('BOX_PHOTO', '5', 'https://x/b.jpg'), f('CARRIER_PROOF', null, 'https://x/c', 'POD 18.pdf'), f('BOX_CONTENT', null, null)]
     expect(zipNames(files).map((x) => x.name)).toEqual(['box-photo-box-5.jpg', 'box-photo-box-5-2.jpg', 'POD-18.pdf'])
   })

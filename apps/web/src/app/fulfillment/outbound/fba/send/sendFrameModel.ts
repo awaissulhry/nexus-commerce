@@ -153,6 +153,8 @@ export function sendRail(plan: FbaPlanView, opts: {
   transport?: { placement: string | null; note: string | null } | null
   /** FW-33: the plan is on Labels (see sendStep), and the printed run's words once it is past it ("155 labels"). */
   labels?: { at: boolean; note: string | null } | null
+  /** FW-37: what the run did with a send it left to a person ("stopped 02:12 by the run"). */
+  stopped?: string | null
   /** FW-35: the plan is on Receiving, and its age there ("2 d"). */
   receiving?: { note: string | null } | null
 }): MilestoneStep[] {
@@ -183,7 +185,7 @@ export function sendRail(plan: FbaPlanView, opts: {
     const packingNote = i === 2 ? opts.packingNote ?? null : null
     // F53: Placement, the person's pick — since when Amazon's options are in ("options in since 10:42").
     const readAt = plan.options?.readAt ?? null
-    const optionsNote = i === 3 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? `options in since ${time(readAt, timeZone)}` : null
+    const optionsNote = i === 3 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? opts.stopped ?? `options in since ${time(readAt, timeZone)}` : null
     const transportNote = i === 4 ? opts.transport?.note ?? null : null
     // F56: "MXP5 shipped" while another shipment still waits here.
     const gone = i === 6 && plan.status === 'READY_TO_SHIP' ? plan.shipments.filter((s) => s.shippedAt && !isAmazonCancelled(s)).map((s) => s.destinationFc || s.shipmentConfirmationId) : []

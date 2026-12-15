@@ -278,10 +278,9 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
       const boxes = s?.boxes.length ?? 0
       items.push({ label: `Shipment ${fc}`, value: [s?.shipmentConfirmationId ?? null, boxes ? plural(boxes, 'box', 'boxes') : null, moneyWords(c.transport!.quote!.cost.amount, c.transport!.quote!.cost.currency)].filter(Boolean).join(' · ') })
     }
-    // Never a login or an id (FW-30's rule): Auto by name; a person's display name is not in the plan read (NEED F), so
-    // the time alone.
+    // Never a login or an id (FW-30's rule): Auto by name, a person by the display name; no name in Nexus = the time alone.
     const at = plan.confirmedAt ? `${dayMonth(plan.confirmedAt, tz)} ${time(plan.confirmedAt, tz)}` : null
-    const by = plan.confirmedBy?.startsWith('auto:') ? 'Auto within limits' : null
+    const by = plan.confirmedBy?.startsWith('auto:') ? 'Auto within limits' : plan.transport?.bookedByName ?? null
     const value = [by, at].filter(Boolean).join(' · ')
     if (value) items.push({ label: 'Booked by', value })
     items.push({ label: 'Charged as', value: TRANSPORT_COPY.chargedAs })

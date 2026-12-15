@@ -8,17 +8,20 @@
  *            the plan on Labels after a print until "Next: ship & track"; a plan Amazon or a person already shipped is past it.
  *   rows     FNSKU item labels · Box labels · Box content · Heavy labels · Pallet labels + bill of lading (one row while the
  *            plan has no pallet; two rows on a pallet plan).
- *   printed  the last run the server kept (time, labels). Who = a login in the read, so it is not shown (NEED F: a name).
+ *   printed  the last FULL run the server kept (time, who by display name, labels). A run of some rows or boxes leaves the
+ *            step as it was.
+ *   pick     every ready row is printed unless its box is unticked (POST { kinds }, FB-21).
  *
  * Honest words: Nexus has no station printers yet (NEED F), so the Printer column names the paper, and Print opens the PDF.
  */
-import type { FbaLabelKind, FbaLabelRow, FbaLabelsBuildAnswer, FbaLabelsView } from '@nexus/shared/fba-labels'
+import type { FbaLabelKind, FbaLabelRow, FbaLabelsBuildAnswer, FbaLabelsPrinted, FbaLabelsView } from '@nexus/shared/fba-labels'
 import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import type { LabelLayout } from '@/design-system/components/LabelPreview'
 import { refusalText } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 
 const TIME_ZONE = 'Europe/Rome'
+const NONE_LEFT: ReadonlySet<FbaLabelKind> = new Set()
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 const dayKey = (at: number, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(at)
 
@@ -35,12 +38,12 @@ export const LABELS_COPY = {
   failedTitle: 'The labels were not printed',
   blocked: 'The browser blocked the new tab. The labels are ready:',
   openPdf: 'Open the PDF',
-  // The server prints the whole run or single boxes (NEED F: a run of some kinds only).
-  pickLater: 'Coming later: printing only some of the labels',
+  pickNone: 'Tick a row to print first',
 } as const
 
 /** One key slot per plan and per what is printed, so a retry of one print never replays another. */
-export const labelsSlot = (planId: string, boxId: string | null): string => `fba-labels:${planId}:${boxId ?? 'all'}`
+export const labelsSlot = (planId: string, boxId: string | null, kinds: readonly FbaLabelKind[] | null = null): string =>
+  `fba-labels:${planId}:${boxId ?? (kinds ? `only-${[...kinds].sort().join('-')}` : 'all')}`
 
 /* ── the step ─────────────────────────────────────────────────────────────────────────────────── */
 
@@ -50,14 +53,18 @@ export const labelsSlot = (planId: string, boxId: string | null): string => `fba
  */
 export function atLabelsStep(
   plan: Pick<FbaPlanView, 'status' | 'shipments' | 'amazonAhead'>,
-  view: Pick<FbaLabelsView, 'printed'> | null,
+  view: Pick<FbaLabelsView, 'printed' | 'printedFull'> | null,
   held: 'labels' | 'ship' | null,
 ): boolean {
   if (plan.status !== 'READY_TO_SHIP') return false
   if (plan.amazonAhead || plan.shipments.some((s) => s.shippedAt)) return false
   if (held) return held === 'labels'
-  return !view?.printed
+  return !fullRun(view)
 }
+
+/** The last run that printed everything; a reprint of one box or a print of some rows is not it. */
+export const fullRun = (view: Pick<FbaLabelsView, 'printed' | 'printedFull'> | null): FbaLabelsPrinted | null =>
+  view?.printedFull !== undefined ? view.printedFull : view?.printed && !view.printed.partial ? view.printed : null
 
 /* ── the server's answers ─────────────────────────────────────────────────────────────────────── */
 
@@ -157,15 +164,26 @@ export function labelRunRows(view: Pick<FbaLabelsView, 'rows'>, plan: Pick<FbaPl
   })
 }
 
-/** "Print all · 140 labels" / on a phone "Print all · 140". */
-export function printAllWords(view: Pick<FbaLabelsView, 'totals'>, narrow: boolean): string {
+/** What the press prints: every ready row but the ones left out. `kinds` null = all of them (the full run). */
+export function pickedRun(view: Pick<FbaLabelsView, 'rows' | 'totals'>, left: ReadonlySet<FbaLabelKind>): { kinds: FbaLabelKind[] | null; labels: number } {
+  const ready = view.rows.filter((r) => r.state === 'READY' && r.count > 0)
+  const picked = ready.filter((r) => !left.has(r.kind))
+  if (picked.length === ready.length) return { kinds: null, labels: view.totals.labels }
+  return { kinds: picked.map((r) => r.kind), labels: picked.reduce((n, r) => n + r.count, 0) }
+}
+
+/** "Print all · 140 labels" / on a phone "Print all · 140"; some rows only: "Print 15 labels". */
+export function printAllWords(view: Pick<FbaLabelsView, 'rows' | 'totals'>, narrow: boolean, left: ReadonlySet<FbaLabelKind> = NONE_LEFT): string {
+  const run = pickedRun(view, left)
+  if (run.kinds) return `Print ${plural(run.labels, 'label')}`
   const n = view.totals.labels
   return narrow ? `Print all · ${n.toLocaleString('en-GB')}` : `Print all · ${plural(n, 'label')}`
 }
 
 /** Why Print all waits, or null. */
-export function printHeld(view: FbaLabelsView | null): string | null {
+export function printHeld(view: FbaLabelsView | null, left: ReadonlySet<FbaLabelKind> = NONE_LEFT): string | null {
   if (!view) return LABELS_COPY.reading
+  if (view.totals.canPrint && pickedRun(view, left).kinds?.length === 0) return LABELS_COPY.pickNone
   return view.totals.canPrint ? null : view.words
 }
 
@@ -201,11 +219,20 @@ function heavyWords(view: Pick<FbaLabelsView, 'heavyBoxes'>): string | null {
   return `Heavy on top and side of ${names.length === 1 ? 'box' : 'boxes'} ${joined}`
 }
 
-/** The printed banner: "Printed 10:58 · 140 labels" + what to stick where. */
-export function printedBanner(view: FbaLabelsView, printed: { at: string; labels: number }, now: number, timeZone = TIME_ZONE): { title: string; text: string } {
+/** "Printed 10:58 by Anna · 140 labels"; no display name in Nexus = the time alone. */
+export const printedTitle = (printed: { at: string; labels: number; byName?: string | null }, now: number, timeZone = TIME_ZONE): string =>
+  `${printedAt(printed.at, now, timeZone)}${printed.byName ? ` by ${printed.byName}` : ''} · ${plural(printed.labels, 'label')}`
+
+/** A run of some rows or boxes, while the full run is still to print: what was printed last. null = none, or all is printed. */
+export function partialWords(view: Pick<FbaLabelsView, 'printed' | 'printedFull'>, now: number, timeZone = TIME_ZONE): string | null {
+  return view.printed?.partial && !fullRun(view) ? `${printedTitle(view.printed, now, timeZone)}. The rest is not printed yet.` : null
+}
+
+/** The printed banner: "Printed 10:58 by Anna · 140 labels" + what to stick where. */
+export function printedBanner(view: FbaLabelsView, printed: { at: string; labels: number; byName?: string | null }, now: number, timeZone = TIME_ZONE): { title: string; text: string } {
   const content = view.rows.find((r) => r.kind === 'BOX_CONTENT')
   return {
-    title: `${printedAt(printed.at, now, timeZone)} · ${plural(printed.labels, 'label')}`,
+    title: printedTitle(printed, now, timeZone),
     text: [
       ['Stick one box label on each box', heavyWords(view)].filter(Boolean).join('; ') + '.',
       content?.state === 'READY' && !/^2D/.test(content.words) ? 'Box content went by API.' : null,

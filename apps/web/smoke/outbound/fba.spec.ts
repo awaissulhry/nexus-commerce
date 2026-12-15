@@ -122,6 +122,23 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(name).toBeFocused()
   })
 
+  test('FW-37: the server sends what the send window reads (FB-21): the plan, its boxes, its labels', async ({ page }) => {
+    await open(page)
+    const name = card(page, READY).locator('[data-fba-open]')
+    const id = await name.getAttribute('data-fba-open')
+    const planRead = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/plans/${id}`))
+    await name.click()
+    const read = await planRead
+    const plan = await read.json()
+    for (const field of ['decision', 'placementLoads', 'capacity', 'skuUnitsLimit']) expect(plan, field).toHaveProperty(field)
+    expect(plan.capacity, 'a capacity is for a draft only').toBeNull()
+    const get = (path: string) => page.evaluate(async (url) => (await fetch(url, { credentials: 'include' })).json(), `${read.url().split('?')[0]}${path}`)
+    expect(Array.isArray((await get('/boxes')).unopenedBoxes)).toBe(true)
+    const labels = await get('/labels')
+    expect(labels).toHaveProperty('printed')
+    expect(labels).toHaveProperty('printedFull')
+  })
+
   test('the card\'s one action: Pack & mark shipped opens the plan on Now (boxes, hold, Mark shipped), and writes nothing', async ({ page }) => {
     const seen = writes(page)
     await open(page)

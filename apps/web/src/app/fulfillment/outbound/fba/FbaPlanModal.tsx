@@ -54,7 +54,8 @@ import { packingSince, stationShown } from './send/sendPackWeighModel'
 import { CARTONS_COPY, blockingWords, cartonsNote, footerWords } from './send/sendCartonsModel'
 import { SendQuantities } from './send/SendQuantities'
 import { QTY_COPY } from './send/sendQuantitiesModel'
-import { PLACEMENT_COPY, askAgainHeld, autoPicked } from './send/sendPlacementModel'
+import { SendAutoLimits } from './send/SendAutoLimits'
+import { PLACEMENT_COPY, askAgainHeld, autoDecision, autoPicked, autoStopped, stoppedNote } from './send/sendPlacementModel'
 import { SendTransportAuto, SendTransportBooked, SendTransportPick } from './send/SendTransport'
 import {
   TRANSPORT_COPY, autoBooking, bookWords, carrierCards, pickedKind, transportBooked, transportLine, voidPillWords, type TransportBooked,
@@ -516,13 +517,13 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       if (!narrow) left.push(<Button key="reprint" className={s.touch} heldReason={writeHeld ?? printing ?? printHeld(labelRun.view)} onClick={() => { if (planId) setReprint({ planId, boxFirst: false }) }}><Printer size={13} aria-hidden /> {LABELS_COPY.reprint}</Button>)
       right.push(<Button key="ship" className={s.touch} variant="primary" onClick={toShip}><ChevronRight size={14} aria-hidden /> {LABELS_COPY.next}</Button>)
     } else {
-      const held = writeHeld ?? printing ?? printHeld(labelRun.view)
+      const held = writeHeld ?? printing ?? printHeld(labelRun.view, labelRun.left)
       if (!narrow) left.push(<Button key="pdf" className={s.touch} heldReason={held} onClick={() => void labelRun.print({ as: 'file', what: LABELS_COPY.download })}><Download size={13} aria-hidden /> {LABELS_COPY.download}</Button>)
       // Labels printed another way (or no file store on the server) must not stop the send: the step can be passed.
       right.push(<Button key="ship" className={s.touch} onClick={toShip}>{LABELS_COPY.next}</Button>)
       right.push(
         <Button key="print" className={s.touch} variant="primary" heldReason={held} onClick={() => void labelRun.print()}>
-          <Printer size={13} aria-hidden /> {labelRun.view ? printAllWords(labelRun.view, narrow) : 'Print all'}
+          <Printer size={13} aria-hidden /> {labelRun.view ? printAllWords(labelRun.view, narrow, labelRun.left) : 'Print all'}
         </Button>,
       )
     }
@@ -828,7 +829,7 @@ function SendRail({ plan, now, draftStep, cartons, packing, packingNote, transpo
 }) {
   // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
   const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport, labels, receiving })} label="Where it is" />
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport, labels, receiving, stopped: stoppedNote(plan) })} label="Where it is" />
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
@@ -876,6 +877,9 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   const ended = optionsEnded(plan, now)
   // F53: Auto within limits picked the placement (never a fee, every limit held): what and why, while Amazon confirms.
   const picked = autoPicked(plan)
+  // FB-21: the run's decision on this send: what stopped it (a person picks), or every limit it held.
+  const limits = autoDecision(plan)
+  const stopped = ended ? null : autoStopped(plan)
   const retryHeld = heldReason ?? (retrying ? DRAWER_COPY.retrying : null)
   const noticeAction = error?.kind === 'conflict'
     ? <Button size="sm" onClick={onReload}><RotateCcw size={13} aria-hidden /> {STATE_COPY.conflictAction}</Button>
@@ -907,6 +911,8 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
       {viewer && <Banner tone="info" title={STATE_COPY.viewerTitle}>{viewer}</Banner>}
       {notice}
       {picked && <Banner tone="success" title={picked.title}>{picked.text}</Banner>}
+      {stopped && !transport && <Banner tone="warning" title={stopped.title}>{stopped.text}</Banner>}
+      {limits && !transport && !ended && <SendAutoLimits decision={limits} />}
       {wait && (
         <Card header={<span className={s.waitTitle}>{wait.title}</span>} headerAction={<Tag tone="neutral">Waiting for Amazon</Tag>}>
           <p className={s.waitParts}>

@@ -15,16 +15,18 @@
  * person only chooses what we send.
  */
 import { fbaCapReason } from '@nexus/shared/fba-cap-reason'
-import { lineUnits, type FbaSendLine, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
+import { lineUnits, type FbaPlanCapacity, type FbaPlanView, type FbaSendLine, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
 import { fbaNeed, fbaPack, fbaWarehouseFree, fbaTargetDays, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import type { SupplyLevel, SupplyStatus } from '@nexus/shared/supply-status'
 
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
 
 import type { FbaSkuRow } from '../views/skus/skusModel'
+import { STORAGE_WORDS, monthWords } from '../views/today/todayModel'
 
 export const QTY_COPY = {
-  coming: 'Coming later',
+  capacityUnread: 'The capacity of this month could not be read for this draft.',
+  capacitySaving: 'Counted again when the draft is saved.',
   columns: ['SKU', 'Supply', 'Need (forecast)', 'Amazon says', 'Send', 'Cartons', ''] as const,
   why: 'Why',
   caps: 'Caps',
@@ -228,8 +230,71 @@ export function boxesM3(summary: Pick<FbaSendSummary, 'plan'>): number {
 
 const LEVEL_WORDS: Record<SupplyLevel, string> = { OUT: 'Out', CRITICAL: 'Critical', LOW: 'Low', OK: 'OK', OVER: 'Over' }
 
+/* ── the month's capacity (the server's m³ of the SAVED draft, FB-21) ─────────────────────────── */
+
+/** The units typed now are the ones the server counted the m³ of (else the m³ is of the draft before the last change). */
+export const capacityFresh = (saved: FbaPlanView['lines'], units: ReadonlyMap<string, number>): boolean => {
+  const before = new Map(saved.filter((l) => l.quantity > 0).map((l) => [l.productId, l.quantity]))
+  const now = [...units].filter(([, n]) => n > 0)
+  return now.length === before.size && now.every(([id, n]) => before.get(id) === n)
+}
+
+/** Volume's hint: "fits December capacity" · "over December capacity" · "capacity not known". */
+export function capacityHint(capacity: FbaPlanCapacity | null | undefined, fresh: boolean): string {
+  if (!capacity || capacity.fits === null || !capacity.month) return 'capacity not known'
+  if (!fresh) return 'capacity: saving the draft'
+  return `${capacity.fits ? 'fits' : 'over'} ${monthWords(capacity.month)} capacity`
+}
+
+const m3 = (n: number) => (Math.round(n * 10) / 10).toFixed(1)
+/** A send's own m³: two decimals under 0.1, so a small send never reads "0.0". */
+const m3Send = (n: number) => (n > 0 && n < 0.1 ? n.toFixed(2) : m3(n))
+
+export interface CapacityBar {
+  id: string
+  /** "Capacity · Apparel (December)". */
+  title: string
+  max: number
+  parts: { atAmazon: number; booked: number; send: number }
+  before: string
+  /** "0.6 this send" (bold). */
+  send: string
+  after: string
+  over: boolean
+}
+
+/**
+ * F50's bars, one per storage type the send needs: "9.1 at Amazon · 1.3 booked · 0.6 this send · 3.0 m³ left of 14.0".
+ * Left = after this send. A type with a number missing has no bar: its reason is in `capacityNotes`.
+ */
+export function capacityBars(capacity: FbaPlanCapacity | null | undefined): CapacityBar[] {
+  if (!capacity?.month) return []
+  const month = monthWords(capacity.month)
+  return capacity.types.flatMap((t): CapacityBar[] => {
+    if (!t.needM3 || t.limitM3 === null || t.atAmazonM3 === null || t.bookedM3 === null || t.leftM3 === null) return []
+    const left = Math.round((t.leftM3 - t.needM3) * 100) / 100
+    return [{
+      id: t.type, title: `Capacity · ${STORAGE_WORDS[t.type] ?? t.type} (${month})`,
+      max: Math.max(t.limitM3, t.atAmazonM3 + t.bookedM3 + t.needM3, 0.01),
+      parts: { atAmazon: t.atAmazonM3, booked: t.bookedM3, send: t.needM3 },
+      before: [`${m3(t.atAmazonM3)} at Amazon`, t.bookedM3 > 0 ? `${m3(t.bookedM3)} booked` : null].filter(Boolean).join(' · ') + ' · ',
+      send: `${m3Send(t.needM3)} this send`,
+      after: left < 0 ? ` · ${m3Send(-left)} m³ over ${m3(t.limitM3)}` : ` · ${m3(left)} m³ left of ${m3(t.limitM3)}`,
+      over: left < 0,
+    }]
+  })
+}
+
+/** Why a bar is missing, in the server's words: nothing typed or too old, or one storage type Nexus cannot count. */
+export function capacityNotes(capacity: FbaPlanCapacity | null | undefined): string[] {
+  if (!capacity) return [QTY_COPY.capacityUnread]
+  const types = capacity.types.filter((t) => t.needM3 === null || (t.needM3 > 0 && t.leftM3 === null))
+  if (!capacity.month || (capacity.fits === null && !types.length)) return [`${capacity.words.replace(/\.$/, '')}.`]
+  return types.map((t) => `${STORAGE_WORDS[t.type] ?? t.type}: ${(t.unknown ?? 'no limit typed for this month').replace(/\.$/, '')}.`)
+}
+
 /** Units · Cartons · Weight · Volume · Supply (board F50's strip). */
-export function qtyMetrics(summary: FbaSendSummary | null, rows: readonly QtyRow[]): QtyMetric[] {
+export function qtyMetrics(summary: FbaSendSummary | null, rows: readonly QtyRow[], capacity?: { read: FbaPlanCapacity | null | undefined; fresh: boolean }): QtyMetric[] {
   const capped = rows.filter((r) => r.cap).length
   const count = (level: SupplyLevel) => rows.filter((r) => r.supply?.level === level).length
   const risk = (['OUT', 'CRITICAL'] as const).filter((l) => count(l) > 0).map((l) => `${count(l)} ${LEVEL_WORDS[l]}`)
@@ -243,8 +308,7 @@ export function qtyMetrics(summary: FbaSendSummary | null, rows: readonly QtyRow
       hint: s ? [s.caseBoxes ? `${s.caseBoxes} whole case${s.caseBoxes === 1 ? '' : 's'}` : null, s.mixedBoxes ? `${s.mixedBoxes} mixed` : null].filter(Boolean).join(' + ') : '',
     },
     { id: 'weight', label: 'Weight', value: s ? `${n1(s.weightKg)} kg` : '—', hint: 'est. from case templates' },
-    // Whether it fits the month's capacity needs the send's m³ per storage type from the server (NEED F).
-    { id: 'volume', label: 'Volume', value: s ? `${(Math.round(boxesM3(s) * 100) / 100).toFixed(2)} m³` : '—', hint: `capacity: ${QTY_COPY.coming}` },
+    { id: 'volume', label: 'Volume', value: s ? `${(Math.round(boxesM3(s) * 100) / 100).toFixed(2)} m³` : '—', hint: capacityHint(capacity?.read, capacity?.fresh ?? true), alert: !!capacity?.fresh && capacity.read?.fits === false },
     {
       id: 'supply', label: 'Supply', value: judged === 0 ? '—' : risk.length ? risk.join(' · ') : low ? `${low} Low` : 'All OK',
       hint: risk.length && low ? `${low} Low` : '', alert: risk.length > 0,
@@ -299,18 +363,34 @@ export function whySteps(row: FbaSkuRow, n: SkuNeed, settings: FbaSendSettings, 
 
 export interface CapLine { id: string; title: string; text: string; capping: boolean | null }
 
-/** The Caps list: the own stock floor (the server's numbers); capacity and the per-SKU limit wait for their reads. */
-export function capLines(row: FbaSkuRow, n: SkuNeed, settings: FbaSendSettings, from: string, units: number): CapLine[] {
+/** The Capacity cap: the send's m³ per storage type of what was left before it. */
+function capacityCap(capacity: FbaPlanCapacity | null | undefined, fresh: boolean): CapLine {
+  const line = (text: string, capping: boolean | null): CapLine => ({ id: 'capacity', title: 'Capacity', text, capping })
+  if (!capacity || capacity.fits === null) return line(capacityNotes(capacity).join(' ') || `${capacity?.words ?? ''}`, null)
+  if (!fresh) return line(QTY_COPY.capacitySaving, null)
+  const parts = capacity.types.filter((t) => !!t.needM3 && t.leftM3 !== null).map((t) => `${STORAGE_WORDS[t.type] ?? t.type} ${m3Send(t.needM3!)} m³ of the ${m3(t.leftM3!)} m³ left this month`)
+  return line([...(parts.length ? parts : [capacity.words]), capacity.fits ? 'not capping' : 'does not fit'].join(' · '), !capacity.fits)
+}
+
+/** "96 of 120 · not capping": the business limit of Auto. A person may send more; Auto then leaves it to a person. */
+function skuCap(limit: number | null | undefined, units: number): CapLine {
+  const line = (text: string, capping: boolean | null): CapLine => ({ id: 'sku', title: 'Max a SKU', text, capping })
+  if (limit === null || limit === undefined) return line('The limit could not be read.', null)
+  return line(`${n0(units)} of ${n0(limit)} · ${units > limit ? 'over: Auto leaves it to a person' : 'not capping'}`, units > limit)
+}
+
+export interface SendCaps { capacity: FbaPlanCapacity | null | undefined; fresh: boolean; skuUnitsLimit: number | null | undefined }
+
+/** The Caps list: the own stock floor, this month's capacity and the limit a SKU (the server's numbers). */
+export function capLines(row: FbaSkuRow, n: SkuNeed, settings: FbaSendSettings, from: string, units: number, caps: SendCaps): CapLine[] {
   const capping = units >= n.free && n.need > n.free
   return [
     {
       id: 'floor', title: 'Own stock floor', capping,
       text: `${from} has ${n0(n.has)}, keeps ${n0(row.keepBack)} (${settings.keepBackDays} d of own sales) → ${n0(n.free)} free · ${capping ? 'capping' : 'not capping'}`,
     },
-    // NEED F: the send's m³ per storage type against this month's capacity, for a draft.
-    { id: 'capacity', title: 'Capacity', text: QTY_COPY.coming, capping: null },
-    // The per-SKU limit (FB-11 limits): its read is a keyed write's route; shown when the window reads it.
-    { id: 'sku', title: 'Max a SKU', text: QTY_COPY.coming, capping: null },
+    capacityCap(caps.capacity, caps.fresh),
+    skuCap(caps.skuUnitsLimit, units),
   ]
 }
 
@@ -335,9 +415,10 @@ export const forecastWords = (row: Pick<FbaSkuRow, 'basis'>): string | null => (
 export interface QtyChange { productId: string; sku: string; from: number; to: number; prev: FbaSendLine }
 
 /** "You changed GALE-JKT-BLK-L from 52 to 72" · "Rounded to whole cases (3 × 24). Caps checked again: still inside." */
-export function changeWords(c: QtyChange, line: FbaSendLine | undefined, row: QtyRow | undefined): { title: string; text: string } {
+export function changeWords(c: QtyChange, line: FbaSendLine | undefined, row: QtyRow | undefined, skuUnitsLimit?: number | null): { title: string; text: string } {
   const pack = cartonsWords(line)
-  const caps = row?.cap ? `Caps checked again: ${row.cap.toLowerCase()}.` : 'Caps checked again: still inside.'
+  const over = typeof skuUnitsLimit === 'number' && c.to > skuUnitsLimit ? `over ${n0(skuUnitsLimit)} a SKU (Auto leaves it to a person)` : null
+  const caps = over ? `Caps checked again: ${over}.` : row?.cap ? `Caps checked again: ${row.cap.toLowerCase()}.` : 'Caps checked again: still inside.'
   return {
     title: `You changed ${c.sku} from ${n0(c.from)} to ${n0(c.to)}`,
     text: `${pack === '—' ? 'Nothing of it goes.' : `Rounded to whole cases (${pack}).`} ${caps}`,
