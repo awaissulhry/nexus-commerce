@@ -12,6 +12,9 @@
  *
  * The pencil on Expected edits the line's expected quantity in place (PATCH …/items/:itemId, version-checked). The own
  * tracking link field comes with Edit details (IN-6); it is left out here, not drawn dead.
+ *
+ * FBA v3 X08 (`lineSupply.tsx`): the Urgent line above the Units bar (a line's SKU Out or Critical) and a supply pill
+ * under each line's title that opens the SKU's supply card. Read only.
  */
 import { useState, type ReactNode } from 'react'
 import { CheckCircle2, ExternalLink, Pencil, Printer } from 'lucide-react'
@@ -22,6 +25,7 @@ import { Button, Input, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { dayWords } from '../../_lib/whenWords'
 import { trackingView } from '../_arrivals/arrivalsModel'
+import { LineSupplyPill, UrgentLine, useLineSupply } from './lineSupply'
 import {
   costOf, expectedEditCloses, lineNext, lineTitle, lineUnits, lotOf, unitsOf,
   type ExpectedEditOutcome, type UnitsView, type WindowLine, type WindowShipment,
@@ -44,6 +48,8 @@ export interface LinesTabProps {
   qcHref: string
   /** Opens the lot's recall lookup. */
   onLot: (lot: string) => void
+  /** X08: the window's own read time; the lines' supply statuses are read again with it. */
+  supplyStamp?: number | null
 }
 
 const ON_THE_WAY = new Set(['DRAFT', 'SUBMITTED', 'IN_TRANSIT'])
@@ -82,11 +88,14 @@ function UnitsBar({ units }: { units: UnitsView }) {
   )
 }
 
-function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHeld, onEditExpected, onPrint, qcHref, onLot }: LinesTabProps & { units: UnitsView }) {
+function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHeld, onEditExpected, onPrint, qcHref, onLot, supplyStamp = null }: LinesTabProps & { units: UnitsView }) {
   const narrow = useNarrow()
   const fillHeld = receiveHeld ?? (units.notHere > 0 ? null : 'Every line has all its units.')
+  const supplyOf = useLineSupply(shipment, true, supplyStamp)
+  const pill = (l: WindowLine) => <LineSupplyPill line={l} status={supplyOf(l)} receivable={receivable} phone={narrow} />
   return (
     <div className={s.stack}>
+      <UrgentLine lines={shipment.items} supplyOf={supplyOf} receivable={receivable} />
       <div className={s.unitsRow}>
         <div className={s.grow}><UnitsBar units={units} /></div>
         {!narrow && (
@@ -99,7 +108,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHe
       {narrow ? (
         <div className={s.cards}>
           {shipment.items.map((l) => (
-            <LineCard key={l.id} line={l} shipment={shipment} next={<NextCell line={l} receivable={receivable} receiveHeld={receiveHeld} receiveHref={receiveHref} qcHref={qcHref} touch />} />
+            <LineCard key={l.id} line={l} shipment={shipment} supply={pill(l)} next={<NextCell line={l} receivable={receivable} receiveHeld={receiveHeld} receiveHref={receiveHref} qcHref={qcHref} touch />} />
           ))}
         </div>
       ) : (
@@ -124,7 +133,7 @@ function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHe
                 const cost = costOf(l, shipment)
                 return (
                   <div key={l.id} role="row" className={`${s.tr} ${s.lineRow}`}>
-                    <span role="cell"><Product line={l} /></span>
+                    <span role="cell"><Product line={l} supply={pill(l)} /></span>
                     <span role="cell" className={s.right}><ExpectedCell line={l} held={editHeld} onSave={onEditExpected} /></span>
                     <span role="cell"><LineMeter line={l} /></span>
                     <span role="cell" className={s.right}>{u.good}</span>
@@ -157,12 +166,14 @@ function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHe
   )
 }
 
-export function Product({ line }: { line: WindowLine }) {
+/** A line's product: thumbnail, title, (X08: the supply pill), SKU · variant. */
+export function Product({ line, supply }: { line: WindowLine; supply?: ReactNode }) {
   return (
     <span className="nds-cell-identity">
       <Thumbnail src={line.product?.thumbnailUrl ?? null} alt={lineTitle(line)} />
       <span className="nds-cell-identity-meta">
         <span className="nds-cell-title-row">{lineTitle(line)}</span>
+        {supply}
         <span className="nds-cell-sub"><span className="nds-cell-sku" title={line.sku}>{line.sku}</span>{line.product?.variant && <span>{line.product.variant}</span>}</span>
       </span>
     </span>
@@ -259,13 +270,13 @@ function ExpectedCell({ line, held, onSave }: { line: WindowLine; held: string |
   )
 }
 
-function LineCard({ line, shipment, next }: { line: WindowLine; shipment: WindowShipment; next: ReactNode }) {
+function LineCard({ line, shipment, supply, next }: { line: WindowLine; shipment: WindowShipment; supply?: ReactNode; next: ReactNode }) {
   const u = lineUnits(line)
   const lot = lotOf(line)
   const cost = costOf(line, shipment)
   return (
     <div className={s.lineCard}>
-      <Product line={line} />
+      <Product line={line} supply={supply} />
       <LineMeter line={line} />
       <KeyValue dense labelCase="sentence" items={[
         { label: 'Good · held · failed', value: `${u.good} · ${u.held} · ${u.failed}` },
