@@ -18,12 +18,12 @@
 import { createContext, useContext, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Info, Package, Plus } from 'lucide-react'
 import { DetailPopover } from '@/design-system/components'
-import { actionsColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { Button, Input, NumberStepper, Pill, Tag, Toggle } from '@/design-system/primitives'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { Button, Input, Pill, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
-import { stepOf, stepQty } from '../_suggestions/bulkModel'
+import { PackStepper } from '../_lib/PackStepper'
 import { URGENCY_TONE, URGENCY_WORDS, eurUnitCents, foreignWords, rowValueCents, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import {
   euros, fillPercent, fillShort, fillSkippedWords, leadTimeWords, moqWords, orderByWords, poFootWords, sendingLines, supplierMeta,
@@ -253,8 +253,8 @@ export function LineQty({ l, small }: { l: SupplierLine; small?: boolean }) {
   const v = useSupplierVerbs()
   const r = l.row
   return (
-    <NumberStepper size={small ? 'sm' : undefined} value={l.qty} min={0} step={stepOf(r)} muted={!!l.leftOut} disabled={!!v.heldReason} title={v.heldReason ?? undefined}
-      onChange={n => v.setQty(r.productId, n <= 0 ? 0 : stepQty(r, n))}
+    <PackStepper size={small ? 'sm' : undefined} row={r} value={l.qty} zero muted={!!l.leftOut} disabled={!!v.heldReason} title={v.heldReason ?? undefined}
+      onChange={n => v.setQty(r.productId, n)}
       aria-label={`Quantity of ${r.sku}`} decrementLabel={`Fewer ${r.sku}`} incrementLabel={`More ${r.sku}`} />
   )
 }
@@ -471,12 +471,12 @@ export const REF_COLUMNS = ['action']
 
 export function supplierColumns(verbs: RefObject<SupplierVerbs>): ColDef<SupplierDisplayRow>[] {
   return [
-    { colId: 'supplier', headerName: 'Supplier', minWidth: 270, flex: 1.6, pinned: 'left', lockPinned: true, cellRenderer: SupplierCell, suppressKeyboardEvent: rendererOwnsKeyboard, sortable: false },
+    { colId: 'supplier', headerName: 'Supplier', minWidth: 305, flex: 1.6, pinned: 'left', lockPinned: true, cellRenderer: SupplierCell, sortable: false },
     { colId: 'worst', headerName: 'Worst · SKUs', width: 140, cellRenderer: WorstCell, sortable: false },
-    { colId: 'units', headerName: 'To order', width: 135, cellRenderer: ToOrderCell, suppressKeyboardEvent: rendererOwnsKeyboard, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'units', headerName: 'To order', width: 135, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'value', headerName: 'Value', width: 100, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'moq', headerName: 'MOQ', width: 115, cellRenderer: MoqGridCell, sortable: false },
-    { colId: 'lead', headerName: 'Lead time · on time', minWidth: 185, flex: 1, // takes the free room: the two edges are fixed
+    { colId: 'lead', headerName: 'Lead time · on time', minWidth: 180, flex: 1, // takes the free room: the two edges are fixed
       cellRenderer: LeadCell, sortable: false },
     { colId: 'fill', headerName: 'Container fill', width: 120, cellRenderer: FillCell, sortable: false },
     { colId: 'orderBy', headerName: 'Order by', width: 95, cellRenderer: OrderByCell, sortable: false },

@@ -191,3 +191,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The phone list's search takes the room the buttons beside it leave. */
+.phoneSearch, .phoneSearch > input {
+  width: 100%;
+  min-width: 0;
+}

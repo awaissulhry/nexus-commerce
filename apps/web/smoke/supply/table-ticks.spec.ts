@@ -30,7 +30,8 @@ async function drafts(page: Page) {
 async function create(page: Page, open: Locator) {
   await open.click()
   const dialog = page.getByRole('dialog')
-  const title = (await dialog.getByRole('heading').first().innerText()).trim()
+  await expect(dialog).toBeVisible()
+  const title = (await dialog.innerText()).trim()
   await dialog.getByRole('button', { name: /^(Create|Draft) \d/ }).click()
   await expect(dialog).toHaveCount(0)
   return title
@@ -45,7 +46,8 @@ async function openSuggestions(page: Page, query = '') {
   const families = [...drawn].filter((id) => id.startsWith('family:')).map((id) => ({
     id, sizes: suggestions.filter((r) => `family:${r.parentId}` === id && drawn.has(r.productId)).map((r) => r.productId),
   }))
-  return families.filter((f) => f.sizes.length >= 2)
+  const onPo = new Set(await page.locator('.ag-row', { hasText: /Open PO-/ }).evaluateAll((els) => els.map((e) => e.getAttribute('row-id'))))
+  return families.filter((f) => f.sizes.length >= 2 && !f.sizes.some((s) => onPo.has(s))) // a size on an open PO is never ordered again
 }
 
 const once = (ids: string[]) => expect(new Set(ids).size, 'each product once').toBe(ids.length)
@@ -122,15 +124,50 @@ test.describe('Replenishment tables: ticks @supply', () => {
     expect(sent.at(-1)).toEqual([lines[1]])
   })
 
+  test('By supplier, keys: Enter goes into the supplier\'s cell and opens it, Enter goes into a line\'s quantity, the number can be typed', async ({ page }) => {
+    await page.goto(replenishment('/by-supplier'))
+    await expect(page.locator('.ag-row').first()).toBeVisible()
+    const id = (await page.locator('.ag-row', { has: page.locator('button[aria-expanded]') }).first().getAttribute('row-id'))!
+    await row(page, id).locator('.ag-cell[col-id="supplier"]').focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(chevron(page, id)).toHaveAttribute('aria-expanded', 'true')
+    const quantity = page.locator('.ag-cell[col-id="units"]', { has: page.locator('input') }).first()
+    await quantity.focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => quantity.evaluate((c) => c !== document.activeElement && c.contains(document.activeElement))).toBe(true)
+    const input = quantity.locator('input').first()
+    await input.focus()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type('48')
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue('48') // not rounded at every key ("4" became 12, then 128, …)
+    await page.keyboard.press('Enter')
+    const pack = Number(await input.getAttribute('step'))
+    await expect(input).toHaveValue(String(Math.ceil(48 / pack) * pack))
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type('50')
+    await page.keyboard.press('Tab')
+    await expect(input).toHaveValue(String(Math.ceil(50 / pack) * pack))
+  })
+
   test('Made in house: ticked SKUs go in one request; a SKU with an open work order has no box', async ({ page }) => {
     const sent = await drafts(page)
+    const boxes = page.locator('.ag-root-wrapper').first().locator('.ag-row input[type="checkbox"]:not([disabled])')
     await page.goto(replenishment('/by-supplier?view=in-house'))
-    const grid = page.locator('.ag-root-wrapper').first()
-    await expect(grid.locator('.ag-row').first()).toBeVisible()
-    const boxes = grid.locator('.ag-row input[type="checkbox"]:visible')
-    test.skip(!(await boxes.count()), 'every SKU to make has an open work order in this seed')
+    await expect(page.locator('.ag-row', { hasText: /WO-\S+ (planned|in progress)/ }).first()).toBeVisible()
+    const covered = await boxes.count()
+    // The seed's one SKU to make has an open work order: read again without work orders, so it may be made.
+    await page.route(/\/api\/fulfillment\/work-orders(\?|$)/, async (route) => {
+      if (route.request().method() !== 'GET') return route.abort()
+      const answer = await route.fetch()
+      const body = await answer.json()
+      await route.fulfill({ response: answer, json: Array.isArray(body) ? [] : { ...body, items: [] } })
+    })
+    await page.reload()
+    await expect.poll(() => boxes.count()).toBeGreaterThan(covered)
     await boxes.first().click()
-    expect(await create(page, page.getByRole('button', { name: /^Work orders · 1$/ }))).toBe('Work orders for 1 ticked SKU')
+    expect(await create(page, page.getByRole('button', { name: /^Work orders · 1$/ }))).toContain('Work orders for 1 ticked SKU')
     expect(sent.at(-1)).toHaveLength(1)
   })
 

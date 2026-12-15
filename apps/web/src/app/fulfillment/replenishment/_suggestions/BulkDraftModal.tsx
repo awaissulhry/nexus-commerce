@@ -17,14 +17,15 @@ import { useMemo, useState } from 'react'
 import { Copy, ExternalLink, FileText, Mail, ShoppingCart } from 'lucide-react'
 import { Banner, Modal, ProgressBar, SummaryTable, useToast } from '@/design-system/components'
 import { IdentityCell, SkuTag } from '@/design-system/grid'
-import { Button, Checkbox, NumberStepper, Pill, Textarea } from '@/design-system/primitives'
+import { Button, Checkbox, Pill, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import {
   createLabel, draftAnswerFrom, draftGroups, draftRequest, draftTotals, fillWords, groupValueCents, mailtoHref, moqRaise, moqRaiseWords,
-  resultRows, skippedWords, stepOf, stepQty, supplierMail, totalsWords, type DraftAnswer, type DraftGroup,
+  resultRows, skippedWords, supplierMail, totalsWords, type DraftAnswer, type DraftGroup,
 } from './bulkModel'
+import { PackStepper } from '../_lib/PackStepper'
 import { euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
 import s from './suggestions.module.css'
 
@@ -235,8 +236,8 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
                   </span>
                 )}
               </div>,
-              <NumberStepper key="qty" size="sm" value={l.qty} min={stepOf(l.row)} step={stepOf(l.row)} muted={off}
-                onChange={n => setLine(gi, li, { qty: stepQty(l.row, n) })}
+              <PackStepper key="qty" size="sm" row={l.row} value={l.qty} muted={off}
+                onChange={qty => setLine(gi, li, { qty })}
                 decrementLabel={`Fewer ${l.row.sku}`} incrementLabel={`More ${l.row.sku}`} />,
               <span key="moq" className={cls}>{l.row.moq ? `MOQ ${l.row.moq}${l.qty >= l.row.moq ? ' ✓' : ' · below'}` : '—'}</span>,
               <span key="case" className={cls}>{l.row.casePack && l.row.casePack > 1 ? `case ${l.row.casePack}` : '—'}</span>,

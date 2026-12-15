@@ -273,7 +273,7 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
         const r = d.row
         return (
           <span className={s.row}>
-            <Toggle size="sm" checked={r.autoPo} aria-label={`Auto-PO for ${r.sku}`} disabled={!!ctx.heldReason || busy.has(r.productId)} title={ctx.heldReason ?? (busy.has(r.productId) ? 'Saving…' : undefined)} onChange={v => void toggleAutoPo(r, v)} />
+            <Toggle size={ctx.narrow ? 'md' : 'sm'} checked={r.autoPo} aria-label={`Auto-PO for ${r.sku}`} disabled={!!ctx.heldReason || busy.has(r.productId)} title={ctx.heldReason ?? (busy.has(r.productId) ? 'Saving…' : undefined)} onChange={v => void toggleAutoPo(r, v)} />
             {!r.isActive && <Tag tone="neutral">Not replenished</Tag>}
           </span>
         )
@@ -410,7 +410,7 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
             columns={CARD_COLUMNS}
             fields={cardFields}
             count={rows ? `${shown.length.toLocaleString('en-GB')} ${shown.length === 1 ? 'SKU' : 'SKUs'}` : undefined}
-            search={<Input type="search" touch aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={filters.q} onChange={e => setF({ q: e.target.value })} />}
+            search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={filters.q} onChange={e => setF({ q: e.target.value })} />}
             tools={<FilterBar layout="chips" dimensions={dimensions} onClear={filtered ? () => setF(NO_REORDER_FILTERS) : undefined} activeCount={activeCount} />}
             state={rows && shown.length === 0 ? body : undefined}
             selection={{ selected: [...boxes], count: ticked.size, onChange: ids => setTicked(t => applyTicks(t, nodes, ids)), actions: bulkButtons }}

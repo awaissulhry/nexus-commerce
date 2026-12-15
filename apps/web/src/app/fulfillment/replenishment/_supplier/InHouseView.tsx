@@ -207,7 +207,7 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
 
   if (narrow) {
     return (
-      <>
+      <div className={s.phone}>
         {conflictBanner}
         <GridCardList<MakeRow>
           touch
@@ -219,7 +219,7 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
           photo={m => ({ src: makePhoto(m) })}
           cardMeta={m => <Pill tone={URGENCY_TONE[m.row.urgency]} dot>{URGENCY_WORDS[m.row.urgency]}</Pill>}
           count={`${make.length} ${make.length === 1 ? 'SKU' : 'SKUs'} to make`}
-          search={<Input type="search" touch aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={q} onChange={e => setQ(e.target.value)} />}
+          search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={q} onChange={e => setQ(e.target.value)} />}
           tools={<FilterBar layout="chips" dimensions={urgencyDim} activeCount={urgency.length} onClear={urgency.length ? () => setUrgency([]) : undefined} />}
           state={nothingToMake}
           selection={{
@@ -240,14 +240,14 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
           photo={r => ({ src: r.thumbnailUrl })}
           cardMeta={r => <Pill tone={r.status.tone} dot>{r.status.words}</Pill>}
           count={woRows ? `${woRows.length} work ${woRows.length === 1 ? 'order' : 'orders'}` : undefined}
-          search={<Input type="search" touch aria-label="Search a work order or SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={woQ} onChange={e => searchWo(e.target.value)} />}
+          search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a work order or SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={woQ} onChange={e => searchWo(e.target.value)} />}
           tools={<FilterBar layout="chips" dimensions={statusDim} activeCount={woStatus === 'recent' ? 0 : 1} />}
           state={noOrders}
           linkAs={Link}
         />
         {woRows && woRows.length > woPage.size && woFooter}
         {bulkModal}
-      </>
+      </div>
     )
   }
 

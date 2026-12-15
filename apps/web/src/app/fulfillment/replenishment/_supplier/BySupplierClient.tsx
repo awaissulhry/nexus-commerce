@@ -25,7 +25,7 @@ import { BarList } from '@/design-system/charts/bar-list'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { EmptyState, SummaryTable, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
-  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, NexusGrid, SelectionLabel,
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, NexusGrid, SelectionLabel, rendererOwnsKeyboard,
   csvFileName, downloadCsv, useGridState,
   type GridApi, type GridReadyEvent, type NexusGridProps,
 } from '@/design-system/grid'
@@ -85,6 +85,8 @@ const underOf = (d: SupplierDisplayRow) => (d.kind === 'supplier' ? d.under : nu
 const SELECTION = childRowSelection<SupplierDisplayRow>({ selectAll: 'currentPage', canTick: d => d.tickable }) as NexusGridProps<SupplierDisplayRow>['rowSelection']
 // The foot under a supplier's lines is the one full-width row (its lines are in the read, so no "Reading…" row comes here).
 const IS_FULL: NonNullable<NexusGridProps<SupplierDisplayRow>['isFullWidthRow']> = p => p.rowNode.data?.kind === 'foot'
+// Keys pressed inside a cell's own control are that control's (Cmd+A, arrows in a quantity); on the cell, Enter goes in.
+const COL_DEFAULTS: NonNullable<NexusGridProps<SupplierDisplayRow>['defaultColDef']> = { suppressKeyboardEvent: rendererOwnsKeyboard }
 const ROW_HEIGHT: NonNullable<NexusGridProps<SupplierDisplayRow>['getRowHeight']> = p => rowHeightOf(p.data)
 
 /** What Draft & send opened for: these suppliers, whole or only some of their products; `make` adds the work orders due. */
@@ -648,6 +650,7 @@ function BySupplierPage() {
                   suppressCellFocus={false}
                   onGridReady={onGridReady}
                   {...ticks.gridProps}
+                  defaultColDef={COL_DEFAULTS}
                   onRowClicked={onRowClicked}
                 />
               </GridDensityProvider>
