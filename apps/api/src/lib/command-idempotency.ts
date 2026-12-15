@@ -120,6 +120,11 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/plans/:id/void': 'fba-plan-void',
   // FBA v3 FB-9 — one "weighed a real case" per press: a resend replays it, never stamps the weight twice.
   '/api/fba/case-packs/:productId/weighed': 'fba-case-weighed',
+  // ISR v2 F (FB-19) — one claim draft (or refresh) per press, one "Filed" with its case id and one Resolved / Rejected per
+  // press: a resend replays the answer, never a second audit row or a 409 for its own first write.
+  '/api/fba/inbound/shipments/:id/claim': 'fba-claim-draft',
+  '/api/fba/inbound/claims/:id/file': 'fba-claim-file',
+  '/api/fba/inbound/claims/:id/resolve': 'fba-claim-resolve',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
@@ -318,6 +323,8 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   // ISR v2 F (FB-15) — one box change per press (a scan, size, weight, photo, close): a resend replays the answer, never
   // scans the same item twice or keeps a scale reading twice.
   'PATCH /api/fba/inbound/plans/:planId/boxes/:boxId': 'fba-packing-box-change',
+  // ISR v2 F (FB-19) — one claim change per press (reason, note, text, amount, deadline): a resend replays the answer.
+  'PATCH /api/fba/inbound/claims/:id': 'fba-claim-change',
   // ISR v2 SK-1a — one Adjust (a signed change on one stock level) per press: a resend replays, never moves stock twice.
   'PATCH /api/stock/:id': 'stock-level-change',
   // ISR v2 RP-4 — one event Save / Delete and one scenario Save per press: a resend replays the answer (never a

@@ -246,6 +246,10 @@
       "types": "./dist/fba-working-day.d.ts",
       "default": "./dist/fba-working-day.js"
     },
+    "./fba-capacity": {
+      "types": "./dist/fba-capacity.d.ts",
+      "default": "./dist/fba-capacity.js"
+    },
     "./fba-booking": {
       "types": "./dist/fba-booking.d.ts",
       "default": "./dist/fba-booking.js"

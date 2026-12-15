@@ -299,6 +299,9 @@ describe('the API’s command receipts', () => {
       // ISR v2 F (FB-17) — Emergency stop (anyone) and Start again (Owner); "Book now" and "Void now" on a plan (below).
       '/api/fba/inbound/automation/start',
       '/api/fba/inbound/automation/stop',
+      // ISR v2 F (FB-19) — a claim marked filed (the Seller Central case id) and its outcome (resolved / rejected).
+      '/api/fba/inbound/claims/:id/file',
+      '/api/fba/inbound/claims/:id/resolve',
       // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
       // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
       '/api/fba/inbound/drafts',
@@ -315,6 +318,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:planId/packing/send',
       // ISR v2 F (FB-14) — a proof file kept for a plan (box photo, scale weight, label / BOL PDF, carrier or receipt proof).
       '/api/fba/inbound/plans/:planId/proof',
+      // ISR v2 F (FB-19) — a shipment's claim drafted or refreshed.
+      '/api/fba/inbound/shipments/:id/claim',
       '/api/fba/inbound/shipments/:id/shipped',
       // Outbound v2 Carriers — "Refresh carrier numbers" (fulfillment/outbound/carriers/_carriers/CarriersClient.tsx, through
       // sendCommand).
@@ -485,6 +490,8 @@ describe('the API’s command receipts', () => {
       // ISR v2 F (FB-6) — a supply alert snooze lifted.
       'DELETE /api/notifications/supply/snoozes/:productId',
       'DELETE /api/orders/:id/notes/:noteId',
+      // ISR v2 F (FB-19) — a claim changed (reason, note, text for Amazon, amount, deadline).
+      'PATCH /api/fba/inbound/claims/:id',
       // ISR v2 F (FB-15) — a box changed at the packing station (scan, size, weight, photo, close, reopen).
       'PATCH /api/fba/inbound/plans/:planId/boxes/:boxId',
       // ISR v2 R (RP-4a) — a custom event changed.

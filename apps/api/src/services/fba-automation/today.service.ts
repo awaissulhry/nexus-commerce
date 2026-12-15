@@ -36,16 +36,21 @@ import { romeInstant } from '@nexus/shared/fba-working-day'
 import { openBookings } from '../fba-inbound/booking.service.js'
 import { FBA_AUTO_ACTOR } from './auto-chain.service.js'
 import { stopRecordOf } from './emergency-stop.service.js'
+import { readCapacityState } from './capacity.service.js'
+import type { FbaCapacityLeft } from '@nexus/shared/fba-capacity'
 
 /** The reads Today reuses from other services; a test hands in fakes. */
 export interface TodayDeps {
   readSupply: (now: Date) => Promise<SupplyStatusRead>
   readiness: (market: string, now: Date) => Promise<FbaMarketReadiness>
   businessLevel: () => Promise<FbaAutoLevel>
+  /** FB-17b: m³ at Amazon, booked and left per typed storage type (capacity.service). Absent → null + comingLater. */
+  capacityLeft?: (market: string, readiness: FbaMarketReadiness, now: Date) => Promise<FbaCapacityLeft>
 }
 export const DEFAULT_TODAY_DEPS: TodayDeps = {
   readSupply: (now) => readSupplyStatuses({ now }),
   readiness: (market, now) => marketReadiness(workspaceIdForQuery(), market, now),
+  capacityLeft: async (market, readiness, now) => (await readCapacityState(market, now, { readiness })).left,
   async businessLevel() {
     const { DEFAULT_RUN_DEPS } = await import('./run.service.js')
     return DEFAULT_RUN_DEPS.businessLevel()
@@ -109,7 +114,9 @@ export interface FbaTodayCapacityMarket {
   enteredAt: string | null
   staleDays: number | null
   stale: boolean
-  types: Array<{ type: string; limitM3: number; atAmazonM3: number | null; bookedLastNightM3: number | null; leftM3: number | null }>
+  /** atAmazonM3 / bookedLastNightM3 (every send booked and not received yet) / leftM3: m³, 2 decimals; null = not known
+   *  (`unknown` names what is missing). */
+  types: Array<{ type: string; limitM3: number; atAmazonM3: number | null; bookedLastNightM3: number | null; leftM3: number | null; unknown: string | null }>
 }
 
 export interface FbaToday {
@@ -306,16 +313,24 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
   }
 
   /* capacity this Rome month (market readiness) ──────────────────────────────────────────────── */
+  // FB-17b: at Amazon, booked and left per type from capacity.service; a market it could not read says why per type.
   const capacity: FbaToday['capacity'] = {
     markets: [],
-    comingLater: { atAmazonM3: LATER.atAmazonM3, bookedLastNightM3: LATER.bookedM3, leftM3: LATER.leftM3 },
+    comingLater: deps.capacityLeft ? {} : { atAmazonM3: LATER.atAmazonM3, bookedLastNightM3: LATER.bookedM3, leftM3: LATER.leftM3 },
   }
   for (const r of await Promise.all(activeMarkets.map((m) => deps.readiness(m, now)))) {
     const c = r.capacity
+    const left = c && deps.capacityLeft
+      ? await deps.capacityLeft(r.marketplace, r, now).catch((error) => `Capacity could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      : null
     capacity.markets.push({
       market: r.marketplace, month: c?.month ?? romeDay(now).slice(0, 7), typed: c !== null, enteredAt: c?.enteredAt ?? null,
       staleDays: c?.staleDays ?? null, stale: c?.stale ?? false,
-      types: Object.entries(c?.m3ByType ?? {}).map(([type, m3]) => ({ type, limitM3: m3 as number, atAmazonM3: null, bookedLastNightM3: null, leftM3: null })),
+      types: Object.entries(c?.m3ByType ?? {}).map(([type, m3]) => {
+        const row = left && typeof left === 'object' ? left.types.find((t) => t.type === type) : undefined
+        const unknown = typeof left === 'string' ? left : row ? (row.unknown ?? (row.leftM3 === null ? left?.words ?? null : null)) : null
+        return { type, limitM3: m3 as number, atAmazonM3: row?.atAmazonM3 ?? null, bookedLastNightM3: row?.bookedM3 ?? null, leftM3: row?.leftM3 ?? null, unknown }
+      }),
     })
   }
 

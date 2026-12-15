@@ -5134,6 +5134,10 @@
       "fields": []
     },
     {
+      "name": "FbaInboundClaim",
+      "fields": []
+    },
+    {
       "name": "FbaMarketSetting",
       "fields": []
     },
