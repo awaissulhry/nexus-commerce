@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { applyTicks, tickedRows } from '../_lib/treeTicks'
 import {
   apiQuery, buildPage, eventBanner, eurUnitCents, euros, familyOf, filterRows, focusTarget, groupSorted, hasFilters,
-  readFailedWords, readState, rowValueCents, sortRows, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickWithFamilies,
+  readFailedWords, readState, rowValueCents, sortRows, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickNode,
   tiles, viewUnderAddress, whyLines, whyNotHere, type SuggestionRow,
 } from './suggestionsModel'
 
@@ -85,20 +86,23 @@ describe('the page', () => {
   it('counts SKUs in the footer and draws the family header over its variations', () => {
     const v = buildPage(rows, ['urgency.asc'], 1, 25, rows)
     expect(v.total).toBe(4)
-    expect(v.rows.map(r => r.kind)).toEqual(['family', 'sku', 'sku', 'sku', 'sku'])
+    expect(v.rows.map(r => r.kind)).toEqual(['family', 'sku'])
+    expect(v.rows[0].kind === 'family' && v.rows[0].sizes.map(r => r.id)).toEqual(['p-GALE-JKT-BLK-L', 'p-GALE-JKT-BLK-M', 'p-GALE-JKT-BLK-XL'])
     expect([v.families, v.plain]).toEqual([1, 1])
-  })
-  it('a collapsed family draws its header only', () => {
-    const v = buildPage(rows, ['urgency.asc'], 1, 25, rows, new Set(['family:gale']))
-    expect(v.rows.map(r => r.id)).toEqual(['family:gale', 'p-SOLO'])
   })
   it('a page cut keeps the family header on both pages', () => {
     const p2 = buildPage(rows, ['urgency.asc'], 2, 2, rows)
-    expect(p2.rows[0].kind).toBe('family')
+    const head = p2.rows[0]
+    expect(head.kind === 'family' && [head.sizes.length, head.family.childIds.length]).toEqual([1, 3])
   })
-  it('ticking a family ticks its variations', () => {
+  it('a family box stands for all its sizes on the list; one size unticked under it is really out', () => {
     const v = buildPage(rows, ['urgency.asc'], 1, 25, rows)
-    expect(tickWithFamilies(['family:gale'], v.rows).sort()).toEqual(['p-GALE-JKT-BLK-L', 'p-GALE-JKT-BLK-M', 'p-GALE-JKT-BLK-XL'])
+    const nodes = v.rows.flatMap(r => (r.kind === 'family' ? [r, ...r.sizes] : [r])).map(tickNode)
+    const all = applyTicks(new Set(), nodes, ['family:gale'])
+    expect([...all].sort()).toEqual(['p-GALE-JKT-BLK-L', 'p-GALE-JKT-BLK-M', 'p-GALE-JKT-BLK-XL'])
+    const boxes = tickedRows(all, nodes)
+    expect(boxes).toContain('family:gale')
+    expect([...applyTicks(all, nodes, boxes.filter(id => id !== 'p-GALE-JKT-BLK-M'))].sort()).toEqual(['p-GALE-JKT-BLK-L', 'p-GALE-JKT-BLK-XL'])
   })
 })
 
@@ -106,7 +110,8 @@ describe('the keys act on the row you SEE', () => {
   it('the focused index is the drawn row, family headers included', () => {
     const rows = [jacket('M', { urgency: 'CRITICAL' }), jacket('L', { urgency: 'CRITICAL' }), row({ sku: 'SOLO', urgency: 'LOW' })]
     const v = buildPage(rows, ['urgency.asc'], 1, 25, rows)
-    const at2 = focusTarget(v.rows, 2)
+    const shown = v.rows.flatMap(r => (r.kind === 'family' ? [r, ...r.sizes] : [r]))
+    const at2 = focusTarget(shown, 2)
     expect(at2?.kind === 'sku' && at2.row.sku).toBe('GALE-JKT-BLK-M') // L before M (the SKU breaks the tie)
     expect(focusTarget(v.rows, 0)?.kind).toBe('family')
     expect(focusTarget(v.rows, 9)).toBeNull()

@@ -102,7 +102,7 @@ describe('box', () => {
   })
 
   it('Box presets is held as Coming later', () => {
-    expect(BOX_PRESETS_HELD).toBe('Coming later: Nexus does not store box sizes yet.')
+    expect(BOX_PRESETS_HELD).toBe('Coming later: your saved box sizes are only used for sends to Amazon (Outbound › FBA). Type the size of this box here.')
   })
 })
 

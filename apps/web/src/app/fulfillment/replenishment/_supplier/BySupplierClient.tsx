@@ -25,8 +25,8 @@ import { BarList } from '@/design-system/charts/bar-list'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
 import { EmptyState, SummaryTable, Tabs, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
-  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, NexusGrid, SelectionLabel,
-  csvFileName, downloadCsv, gridSelection, useGridState,
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, NexusGrid, SelectionLabel, rendererOwnsKeyboard,
+  csvFileName, downloadCsv, useGridState,
   type GridApi, type GridReadyEvent, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
@@ -46,8 +46,11 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
+import { childRowSelection, useChildRows } from '../../_ui/table/useChildRows'
 import { SKU_WINDOW, URGENCIES } from '../_lib/replParams'
 import { REPL_ROOT } from '../_lib/replRoutes'
+import { useScopedHref } from '../_lib/useScopedHref'
+import { useTreeTicks } from '../_lib/useTreeTicks'
 import { ReplFrame } from '../_shell/ReplShell'
 import { URGENCY_WORDS, readFailedWords, type SuggestionsAnswer } from '../_suggestions/suggestionsModel'
 import { DraftSendModal } from './DraftSendModal'
@@ -56,12 +59,12 @@ import { InHouseView, NewWorkOrderModal } from './InHouseView'
 import { toMake, workOrdersFrom } from './inHouseModel'
 import { SupplierCards } from './SupplierCards'
 import {
-  COLUMN_SPECS, DEFAULT_VISIBLE, SUPPLIER_ROW_HEIGHT, SupplierContext, SupplierDetail, detailHeight, supplierColumns,
-  type SupplierDisplayRow, type SupplierVerbs,
+  COLUMN_SPECS, DEFAULT_VISIBLE, REF_COLUMNS, SupplierContext, SupplierFoot, footHeight, rowHeightOf, supplierColumns,
+  type SupplierDisplayRow, type SupplierHeadRow, type SupplierVerbs,
 } from './supplierColumns'
 import {
-  NO_SUPPLIER, SHIPS, SHIP_WORDS, bySupplierAddress, bySupplierQuery, clearFilters, draftAllLabel, euros, fillAnswerFrom, fillRequest, filterGroups,
-  filterWords, hasFilters, leadTimeWords, roundUpToMoq, sendingLines, supplierGroups, suppliersCsv, suppliersFrom, valueShare,
+  SHIPS, SHIP_WORDS, bySupplierAddress, bySupplierQuery, clearFilters, draftAllLabel, euros, fillAnswerFrom, fillRequest, filterGroups,
+  filterWords, hasFilters, leadTimeWords, lineTickable, onlyProducts, roundUpToMoq, sendingLines, supplierGroups, suppliersCsv, suppliersFrom, tickableIds, tickedLines, tickedWords, valueShare,
   valueShareWords, type BySupplierState, type FillAnswer, type Scorecard, type SupplierGroup, type SupplierInfo,
 } from './supplierModel'
 import s from './supplier.module.css'
@@ -76,13 +79,18 @@ const INVALIDATES: InvalidationType[] = [
   'po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received',
 ]
 const SHARE_TONES = ['cat-1', 'cat-2', 'cat-3', 'cat-4', 'cat-5', 'neutral'] as const
-const ROW_ID: NonNullable<NexusGridProps<SupplierDisplayRow>['getRowId']> = p => p.data.id
-const SELECTION = gridSelection<SupplierDisplayRow>({
-  selectAll: 'currentPage',
-  isRowSelectable: n => n.data?.kind === 'supplier' && n.data.key !== NO_SUPPLIER,
-}) as NexusGridProps<SupplierDisplayRow>['rowSelection']
-const IS_FULL: NonNullable<NexusGridProps<SupplierDisplayRow>['isFullWidthRow']> = p => p.rowNode.data?.kind === 'detail'
-const ROW_HEIGHT: NonNullable<NexusGridProps<SupplierDisplayRow>['getRowHeight']> = p => (p.data?.kind === 'detail' ? p.data.height : SUPPLIER_ROW_HEIGHT)
+const rowIdOf = (d: SupplierDisplayRow) => d.id
+const isSupplier = (d: SupplierDisplayRow) => d.kind === 'supplier'
+const underOf = (d: SupplierDisplayRow) => (d.kind === 'supplier' ? d.under : null)
+const SELECTION = childRowSelection<SupplierDisplayRow>({ selectAll: 'currentPage', canTick: d => d.tickable }) as NexusGridProps<SupplierDisplayRow>['rowSelection']
+// The foot under a supplier's lines is the one full-width row (its lines are in the read, so no "Reading…" row comes here).
+const IS_FULL: NonNullable<NexusGridProps<SupplierDisplayRow>['isFullWidthRow']> = p => p.rowNode.data?.kind === 'foot'
+// Keys pressed inside a cell's own control are that control's (Cmd+A, arrows in a quantity); on the cell, Enter goes in.
+const COL_DEFAULTS: NonNullable<NexusGridProps<SupplierDisplayRow>['defaultColDef']> = { suppressKeyboardEvent: rendererOwnsKeyboard }
+const ROW_HEIGHT: NonNullable<NexusGridProps<SupplierDisplayRow>['getRowHeight']> = p => rowHeightOf(p.data)
+
+/** What Draft & send opened for: these suppliers, whole or only some of their products; `make` adds the work orders due. */
+interface DraftAsk { keys: readonly string[]; only: ReadonlySet<string> | null; make: boolean }
 
 interface SpendAnswer {
   suppliers: Array<{ supplierId: string; supplierName: string; spend90dCents: number; openCommitmentCents: number; openPoCount: number; currencies: string[] }>
@@ -170,7 +178,7 @@ function BySupplierPage() {
   const [filling, setFilling] = useState<ReadonlySet<string>>(() => new Set())
   const [savingAutoPo, setSavingAutoPo] = useState<ReadonlySet<string>>(() => new Set())
   const [conflict, setConflict] = useState<string | null>(null)
-  const [draftKeys, setDraftKeys] = useState<string[] | null>(null)
+  const [draftAsk, setDraftAsk] = useState<DraftAsk | null>(null)
   const [newWo, setNewWo] = useState(false)
   const [recomputing, setRecomputing] = useState(false)
 
@@ -198,7 +206,7 @@ function BySupplierPage() {
   const setQty = useCallback((productId: string, n: number) => setQtyMap(m => ({ ...m, [productId]: Math.max(0, Math.round(n)) })), [])
   const setQtys = useCallback((next: Record<string, number>) => setQtyMap(m => ({ ...m, ...next })), [])
   const setNote = useCallback((key: string, words: string) => setNotes(n => ({ ...n, [key]: words })), [])
-  const draft = useCallback((keys: readonly string[]) => setDraftKeys([...keys]), [])
+  const draft = useCallback((keys: readonly string[]) => setDraftAsk({ keys, only: null, make: false }), [])
 
   const fill = useCallback(async (g: SupplierGroup) => {
     const body = fillRequest(g)
@@ -251,29 +259,45 @@ function BySupplierPage() {
     }
   }, [recomputing, canRun, toast, leadStatus, supplierRead])
 
-  const verbs: SupplierVerbs = useMemo(() => ({
-    groups: groupMap, open, toggle, setQty, setQtys, notes, setNote, draft, fill: g => void fill(g), fills, filling, scorecards,
-    autoPo, savingAutoPo, windowHref: hrefFor, supplierHref, heldReason,
-  }), [groupMap, open, toggle, setQty, setQtys, notes, setNote, draft, fill, fills, filling, scorecards, autoPo, savingAutoPo, hrefFor, supplierHref, heldReason])
-
-  // ── The grid rows: each supplier, and its lines under the open one ──
-  const displayRows = useMemo<SupplierDisplayRow[]>(() => pageGroups.flatMap(g => {
-    const row: SupplierDisplayRow = { kind: 'supplier', id: g.key, key: g.key }
-    if (open !== g.key) return [row]
+  // ── The rows: each supplier, and under the open one its lines and its foot ──
+  const heads = useMemo<SupplierHeadRow[]>(() => pageGroups.map(g => {
     const read = fills[g.key]
-    const shownFill = read ? { ...read, supplierId: g.supplierId ?? '', supplierName: g.name } : g.fill
-    const height = detailHeight(g, !!shownFill, !!read?.skipped.length)
-    return [row, { kind: 'detail', id: `${g.key}:lines`, key: g.key, height }]
-  }), [pageGroups, open, fills])
+    const under: SupplierDisplayRow[] = g.lines.map(l => ({ kind: 'line', id: l.row.productId, key: g.key, tickable: lineTickable(g, l) }))
+    if (g.supplierId && !narrow) under.push({ kind: 'foot', id: `${g.key}:foot`, key: g.key, tickable: false, height: footHeight(!!(read ?? g.fill), !!read?.skipped.length) })
+    return { kind: 'supplier', id: g.key, key: g.key, tickable: tickableIds(g).length > 0, under }
+  }), [pageGroups, fills, narrow])
+  const tree = useChildRows<SupplierDisplayRow>({
+    rows: heads,
+    rowId: rowIdOf,
+    hasChildren: isSupplier,
+    childrenOf: underOf,
+    open: useMemo(() => new Set(open ? [open] : []), [open]),
+    onToggle: useCallback((d: SupplierDisplayRow) => toggle(d.key), [toggle]),
+    linesWords: d => { const n = groupMap.get(d.key)?.lines.length ?? 0; return `${n} ${n === 1 ? 'line' : 'lines'}` },
+    nameOf: d => groupMap.get(d.key)?.name ?? 'this supplier',
+  })
+  const scoped = useScopedHref()
+  const verbs: SupplierVerbs = useMemo(() => ({
+    groups: groupMap, tree: tree.control, toggle, setQty, setQtys, notes, setNote, draft, fill: g => void fill(g), fills, filling, scorecards,
+    autoPo, savingAutoPo, windowHref: hrefFor, scoped, supplierHref, heldReason,
+  }), [groupMap, tree.control, toggle, setQty, setQtys, notes, setNote, draft, fill, fills, filling, scorecards, autoPo, savingAutoPo, hrefFor, scoped, supplierHref, heldReason])
+  const verbsRef = useRef<SupplierVerbs>(verbs)
+  verbsRef.current = verbs
   const apiRef = useRef<GridApi<SupplierDisplayRow> | null>(null)
-  useEffect(() => { apiRef.current?.resetRowHeights() }, [displayRows])
+  useEffect(() => { apiRef.current?.resetRowHeights() }, [tree.list])
+  useEffect(() => { apiRef.current?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [verbs])
 
-  // ── Ticks ──
-  const [ticked, setTicked] = useState<string[]>([])
-  const tickedGroups = useMemo(() => ticked.map(k => groupMap.get(k)).filter((g): g is SupplierGroup => !!g && !!g.supplierId), [ticked, groupMap])
-  const clearTicks = useCallback(() => { setTicked([]); apiRef.current?.deselectAll() }, [])
+  // ── Ticks: products. A supplier's box stands for its lines that can still go on a PO ──
+  const nodes = useMemo(() => tree.data.map(d => {
+    const g = d.kind === 'supplier' ? groupMap.get(d.key) : null
+    return { id: d.id, leaves: g ? tickableIds(g) : d.kind === 'line' && d.tickable ? [d.id] : [] }
+  }), [tree.data, groupMap])
+  const ticks = useTreeTicks<SupplierDisplayRow>(nodes, useMemo(() => new Set(shown.flatMap(tickableIds)), [shown]))
+  const tickedGroups = useMemo(() => tickedLines(groups, ticks.ticked), [groups, ticks.ticked])
+  const clearTicks = ticks.clear
   const listKey = query.replace(/(^|&)(sku|tab|supplier)=[^&]*/g, '')
   useEffect(() => { clearTicks() }, [listKey, narrow, clearTicks])
+  const draftTicked = useCallback(() => setDraftAsk({ keys: tickedGroups.map(g => g.key), only: new Set(ticks.ticked), make: false }), [tickedGroups, ticks.ticked])
 
   // ── Saved views, columns, density ──
   const gridState = useGridState<Record<string, never>>({
@@ -287,19 +311,18 @@ function BySupplierPage() {
   bindState.current = gridState.bind
   const [visible, setVisible] = useState<string[]>(DEFAULT_VISIBLE)
   const [density, setDensity] = useState<GridDensityName>('compact')
-  const columnDefs = useMemo(() => supplierColumns(), [])
+  const columnDefs = useMemo(() => supplierColumns(verbsRef), [])
+  const bindTicks = ticks.bind
   const onGridReady = useCallback((e: GridReadyEvent<SupplierDisplayRow>) => {
     apiRef.current = e.api
     bindState.current(e.api)
     setVisible((e.api.getAllGridColumns() ?? []).filter(c => c.isVisible()).map(c => c.getColId()))
-  }, [])
+    bindTicks(e.api)
+  }, [bindTicks])
   const onColumns = useCallback((next: string[]) => {
     setVisible(next)
     const ids = COLUMN_SPECS.map(c => c.key as string)
     apiRef.current?.applyColumnState({ state: [...next, ...ids.filter(id => !next.includes(id))].map(colId => ({ colId, hide: !next.includes(colId) })), applyOrder: true })
-  }, [])
-  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<SupplierDisplayRow>['onSelectionChanged']>>(e => {
-    setTicked(e.api.getSelectedRows().filter(r => r.kind === 'supplier').map(r => r.key))
   }, [])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<SupplierDisplayRow>['onRowClicked']>>(e => {
     const target = (e.event?.target ?? null) as HTMLElement | null
@@ -375,12 +398,12 @@ function BySupplierPage() {
 
   const liveNote = <LiveNote updatedAt={list.lastFetchedAt} live={po.connected || inbound.connected} failed={!!list.error} reading={list.loading} onRefresh={narrow ? undefined : refresh} pollSeconds={30} />
   const draftAll = (
-    <Button size="sm" touch={narrow} variant="primary" heldReason={heldReason ?? (draftableKeys.length ? null : 'No supplier has a line to order')} onClick={() => draft(draftableKeys)}>
+    <Button size="sm" touch={narrow} variant="primary" heldReason={heldReason ?? (draftableKeys.length ? null : 'No supplier has a line to order')} onClick={() => setDraftAsk({ keys: draftableKeys, only: null, make: draftableKeys.length > 1 })}>
       <ShoppingCart size={13} aria-hidden /> {draftAllLabel(draftableKeys.length)}
     </Button>
   )
   const draftAllPhone = (
-    <Button touch block variant="primary" heldReason={heldReason ?? (draftableKeys.length ? null : 'No supplier has a line to order')} onClick={() => draft(draftableKeys)}>
+    <Button touch block variant="primary" heldReason={heldReason ?? (draftableKeys.length ? null : 'No supplier has a line to order')} onClick={() => setDraftAsk({ keys: draftableKeys, only: null, make: draftableKeys.length > 1 })}>
       <ShoppingCart size={15} aria-hidden /> {draftAllLabel(draftableKeys.length)}
     </Button>
   )
@@ -400,20 +423,22 @@ function BySupplierPage() {
     </span>
   )
 
-  const draftGroups = draftKeys ? draftKeys.map(k => groupMap.get(k)).filter((g): g is SupplierGroup => !!g && !!g.supplierId) : []
+  const askedGroups = draftAsk ? draftAsk.keys.map(k => groupMap.get(k)).filter((g): g is SupplierGroup => !!g && !!g.supplierId) : []
+  const draftGroups = draftAsk?.only ? onlyProducts(askedGroups, draftAsk.only) : askedGroups
+  const bulkHeld = heldReason ?? (tickedGroups.some(g => sendingLines(g).length) ? null : 'No ticked line to order: every quantity is 0')
   const dialogs = (
     <>
-      {draftKeys && (
+      {draftAsk && (
         <DraftSendModal
           groups={draftGroups}
-          make={draftKeys.length > 1 ? make.filter(m => !m.open).map(m => m.row) : []}
+          make={draftAsk.make ? make.filter(m => !m.open).map(m => m.row) : []}
           notes={notes}
           suppliers={supplierById}
           heldReason={heldReason}
           onQtys={setQtys}
-          onClose={() => setDraftKeys(null)}
+          onClose={() => setDraftAsk(null)}
           onDone={() => { clearTicks(); setQtyMap({}); setNotes({}); refresh() }}
-          onConflict={sentence => { setDraftKeys(null); setConflict(sentence) }}
+          onConflict={sentence => { setDraftAsk(null); setConflict(sentence) }}
         />
       )}
       {newWo && <NewWorkOrderModal rows={rows} heldReason={heldReason} onClose={() => setNewWo(false)} onChanged={() => { woRead.refetch(); list.refetch() }} />}
@@ -503,7 +528,7 @@ function BySupplierPage() {
   if (narrow) {
     const phoneBulk = (
       <>
-        <Button variant="primary" touch heldReason={heldReason ?? (tickedGroups.length ? null : 'Tick a supplier')} onClick={() => draft(tickedGroups.map(g => g.key))}>
+        <Button variant="primary" touch heldReason={bulkHeld} onClick={draftTicked}>
           <ShoppingCart size={15} aria-hidden /> Draft POs · {tickedGroups.length}
         </Button>
         <Button touch heldReason={heldReason} onClick={roundUpTicked}>Round up to MOQ</Button>
@@ -518,21 +543,23 @@ function BySupplierPage() {
             {banners}
             {answer && <span className={s.phoneNote}>{valueShareWords(share)}</span>}
             <SupplierCards
-              groups={failed ? [] : answer ? pageGroups : null}
+              rows={failed ? [] : answer ? tree.list : null}
+              tree={tree.cardTree}
               count={answer ? `${shown.length} ${shown.length === 1 ? 'supplier' : 'suppliers'}` : undefined}
               meta={liveNote}
               search={<Input type="search" touch fieldClassName={s.phoneSearch} aria-label="Search a supplier or SKU" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />}
               tools={<FilterBar layout="chips" dimensions={dimensions} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
               state={failed ? readFailed : emptyState}
-              selected={ticked}
-              onSelect={keys => setTicked(keys)}
+              selected={ticks.rowIds}
+              selectedCount={tickedGroups.length}
+              onSelect={ticks.setRows}
               actions={phoneBulk}
             />
             {answer && shown.length > state.pageSize && (
               <AreaGridFooter offset={offset} pageSize={state.pageSize} total={shown.length} onPage={o => setState(q => ({ ...q, page: Math.floor(o / q.pageSize) + 1 }))} onPageSize={n => setState(q => ({ ...q, pageSize: n, page: 1 }))} />
             )}
             <FbaSendCard enabled={reading} />
-            {ticked.length === 0 && answer && <div className={s.phoneBottom}>{draftAllPhone}</div>}
+            {tickedGroups.length === 0 && answer && <div className={s.phoneBottom}>{draftAllPhone}</div>}
           </div>
           {dialogs}
         </SupplierContext.Provider>
@@ -542,11 +569,11 @@ function BySupplierPage() {
 
   // ── Desktop (R07) ──
   const count = tickedGroups.length
-    ? `${tickedGroups.length} ${tickedGroups.length === 1 ? 'supplier' : 'suppliers'} ticked`
+    ? tickedWords(tickedGroups)
     : failed ? 'Not read' : answer ? `${shown.length} ${shown.length === 1 ? 'supplier' : 'suppliers'} with something to order` : 'Reading…'
   const bulkActions = tickedGroups.length === 0 ? null : (
     <GridSelectionActions>
-      <Button size="sm" variant="primary" heldReason={heldReason} onClick={() => draft(tickedGroups.map(g => g.key))}>
+      <Button size="sm" variant="primary" heldReason={bulkHeld} onClick={draftTicked}>
         <ShoppingCart size={13} aria-hidden /> <SelectionLabel>Draft POs ({tickedGroups.length})</SelectionLabel>
       </Button>
       <Button size="sm" heldReason={heldReason} onClick={roundUpTicked}><SelectionLabel>Round up to MOQ</SelectionLabel></Button>
@@ -610,20 +637,20 @@ function BySupplierPage() {
               <GridDensityProvider value={density}>
                 <NexusGrid<SupplierDisplayRow>
                   domLayout="autoHeight"
-                  rowData={displayRows}
-                  getRowId={ROW_ID}
+                  {...tree.gridProps}
                   columnDefs={columnDefs}
                   rowSelection={SELECTION}
                   initialState={gridState.initialState}
                   getRowHeight={ROW_HEIGHT}
                   isFullWidthRow={IS_FULL}
-                  fullWidthCellRenderer={SupplierDetail}
+                  fullWidthCellRenderer={SupplierFoot}
                   loading={!answer}
                   loadingOverlayComponent={GridLoadingOverlay}
                   noRowsOverlayComponent={GridNoRowsOverlay}
                   suppressCellFocus={false}
                   onGridReady={onGridReady}
-                  onSelectionChanged={onSelectionChanged}
+                  {...ticks.gridProps}
+                  defaultColDef={COL_DEFAULTS}
                   onRowClicked={onRowClicked}
                 />
               </GridDensityProvider>

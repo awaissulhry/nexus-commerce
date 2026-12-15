@@ -17,6 +17,7 @@ import prisma from '../db.js'
 import { computeAvailableToPublish } from './available-to-publish.service.js'
 import { MARKETPLACE_ID_TO_CODE } from '../utils/marketplace-code.js'
 import { getPendingMcfReservedByProduct } from './amazon-mcf.service.js'
+import { readProductFaces } from './stock/product-faces.service.js'
 
 const MERCHANT_CHANNELS = new Set(['EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY'])
 const ACTIVE_STATUSES = ['ACTIVE', 'BUYABLE']
@@ -26,6 +27,9 @@ export type PoolDriftRow = {
   productId: string
   sku: string
   name: string | null
+  /** The product's photo (its family's when a size has none) and its variant words. */
+  imageUrl: string | null
+  variant: string | null
   channel: string
   marketplace: string
   fulfillmentMethod: 'FBA' | 'FBM'
@@ -97,7 +101,7 @@ export async function computePoolDrift(
     fbaBySkuMarket.set(key, (fbaBySkuMarket.get(key) ?? 0) + r.quantity)
   }
 
-  const rows: PoolDriftRow[] = []
+  const rows: Array<Omit<PoolDriftRow, 'imageUrl' | 'variant'>> = []
   for (const l of scan) {
     const productMethod = (l.product?.fulfillmentMethod as 'FBA' | 'FBM' | null) ?? null
     let method = l.fulfillmentMethod as 'FBA' | 'FBM' | null
@@ -131,9 +135,10 @@ export async function computePoolDrift(
     })
   }
   rows.sort((a, b) => b.drift - a.drift)
+  const faces = await readProductFaces(rows.map((r) => r.productId))
 
   return {
-    rows,
+    rows: rows.map((r) => ({ ...r, imageUrl: faces.get(r.productId)?.imageUrl ?? null, variant: faces.get(r.productId)?.variant ?? null })),
     scanned: scan.length,
     oversold: rows.filter((r) => r.drift > 0).length,
     truncated,

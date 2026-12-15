@@ -113,7 +113,7 @@ export function GridLabClient({ initialTab }: { initialTab?: string }) {
     return (
       <main style={{ padding: 24, display: 'grid', gap: 20, background: 'var(--nds-bg)', minHeight: '100vh', alignContent: 'start' }}>
         <header style={{ display: 'grid', gap: 6 }}>
-          <h1 className="text-3xl font-heading" style={{ margin: 0, color: 'var(--nds-text)' }}>Publish review — one row per change</h1>
+          <h1 className="nds-type-xl font-heading" style={{ margin: 0, color: 'var(--nds-text)' }}>Publish review — one row per change</h1>
           <p className="text-md" style={{ margin: 0, maxWidth: 900, color: 'var(--nds-text-2)' }}>
             The Publish window&rsquo;s table on a GALE family across three Amazon markets: problems first, each product with its
             fields (Channel now → Nexus sends), what a Full update removes, a Delete, a market that could not be read.

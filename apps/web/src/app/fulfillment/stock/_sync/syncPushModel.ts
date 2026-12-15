@@ -28,6 +28,11 @@ export interface TowerRow {
   isParent?: boolean
   parentId?: string | null
   parentSku?: string | null
+  name?: string | null
+  imageUrl?: string | null
+  variant?: string | null
+  parentName?: string | null
+  parentImageUrl?: string | null
   channels: TowerCell[]
   worstStatus: PushStatus
 }
@@ -111,42 +116,88 @@ export const whereWords = (channel: string, marketplace: string | null): string 
   return m && m !== 'GLOBAL' ? `${channelWord(channel)} ${m}` : channelWord(channel)
 }
 
-// ── Grouping (parent / variant, as the old page) ──
+// ── One row per product, its variants under it ──
 
-export type TowerItem =
-  | { kind: 'group'; key: string; label: string; members: TowerRow[]; rollup: Array<{ channel: string; status: PushStatus }> }
-  | { kind: 'row'; key: string; row: TowerRow; child: boolean }
-
-/**
- * The page's rows as the grid draws them: variants under their parent (a group row with the worst status per channel),
- * standalone rows as they are (a group with one row on the page is that row). `expanded` holds the open groups' keys.
- */
-export function towerItems(rows: readonly TowerRow[], expanded: ReadonlySet<string>, channels: readonly string[]): TowerItem[] {
-  const groups = new Map<string, { label: string; members: TowerRow[] }>()
-  const order: Array<{ group: string } | { row: TowerRow }> = []
-  for (const r of rows) {
-    const key = r.isParent ? r.productId : r.parentId ?? null
-    if (!key) { order.push({ row: r }); continue }
-    let g = groups.get(key)
-    if (!g) { g = { label: r.isParent ? r.sku : r.parentSku ?? r.sku, members: [] }; groups.set(key, g); order.push({ group: key }) }
-    if (r.isParent) { g.label = r.sku; g.members.unshift(r) } else g.members.push(r)
-  }
-  const out: TowerItem[] = []
-  for (const o of order) {
-    if ('row' in o) { out.push({ kind: 'row', key: o.row.productId, row: o.row, child: false }); continue }
-    const g = groups.get(o.group)!
-    // One member on this page (a filter left one variant): drawn as its own row, its parent named under it.
-    if (g.members.length === 1) { out.push({ kind: 'row', key: g.members[0]!.productId, row: g.members[0]!, child: false }); continue }
-    const byChannel = new Map<string, PushStatus[]>()
-    for (const m of g.members) for (const c of shownCells(m, channels)) byChannel.set(c.channel, [...(byChannel.get(c.channel) ?? []), c.status])
-    out.push({ kind: 'group', key: o.group, label: g.label, members: g.members, rollup: [...byChannel].map(([channel, st]) => ({ channel, status: worstOf(st) })) })
-    if (expanded.has(o.group)) for (const m of g.members) out.push({ kind: 'row', key: m.productId, row: m, child: true })
-  }
-  return out
+export interface TowerItem {
+  key: string
+  productId: string
+  sku: string
+  name: string
+  imageUrl: string | null
+  /** The listed SKU this row is; null = a family (its variants are in `kids`). */
+  row: TowerRow | null
+  /** A variant shown alone (the filters left one): the family it belongs to. */
+  of: string | null
+  kids: TowerItem[]
+  rollup: Array<{ channel: string; status: PushStatus }>
 }
 
-/** The open groups' keys when every group on the page is open. */
-export const groupKeys = (items: readonly TowerItem[]): string[] => items.filter((i) => i.kind === 'group').map((i) => i.key)
+/** A variant's words ("Black · L"), else its name, else its SKU. */
+const towerName = (r: TowerRow) => r.variant || r.name || r.sku
+
+/**
+ * The rows as the grid draws them: a family with its listed variants under it (the worst status per channel), a standalone
+ * SKU as it is. A family with one row left is that row. Made over ALL rows, then paged: a page never cuts a family.
+ */
+export function towerItems(rows: readonly TowerRow[], channels: readonly string[]): TowerItem[] {
+  const groups = new Map<string, TowerRow[]>()
+  for (const r of rows) {
+    const key = r.isParent ? r.productId : r.parentId ?? r.productId
+    const g = groups.get(key)
+    if (!g) groups.set(key, [r])
+    else if (r.isParent) g.unshift(r)
+    else g.push(r)
+  }
+  const line = (r: TowerRow, key: string, name: string, of: string | null): TowerItem => ({
+    key, productId: r.productId, sku: r.sku, name, imageUrl: r.imageUrl ?? r.parentImageUrl ?? null, row: r, of, kids: [], rollup: [],
+  })
+  return [...groups].map(([id, members]) => {
+    const first = members[0]!
+    if (members.length === 1) {
+      const name = [first.parentName && first.variant ? first.parentName : first.name || first.sku, first.variant].filter(Boolean).join(' · ')
+      return line(first, `p:${first.productId}`, name, first.isParent ? null : first.parentSku ?? null)
+    }
+    const byChannel = new Map<string, PushStatus[]>()
+    for (const m of members) for (const c of shownCells(m, channels)) byChannel.set(c.channel, [...(byChannel.get(c.channel) ?? []), c.status])
+    return {
+      key: `f:${id}`, productId: id, row: null, of: null,
+      sku: first.isParent ? first.sku : first.parentSku ?? first.sku,
+      name: (first.isParent ? first.name : first.parentName) || first.parentSku || first.sku,
+      imageUrl: (first.isParent ? first.imageUrl : first.parentImageUrl) ?? members.find((m) => m.imageUrl)?.imageUrl ?? null,
+      kids: members.map((m) => line(m, `k:${m.productId}`, m.isParent ? 'The product’s own listings' : towerName(m), null)),
+      rollup: [...byChannel].map(([channel, st]) => ({ channel, status: worstOf(st) })),
+    }
+  })
+}
+
+/** The listings a push may name on this row: the cells shown, never an Amazon-managed (FBA) one. A family: its variants'. */
+export function pushable(item: TowerItem, channels: readonly string[], fba: ReadonlySet<string>): TowerCell[] {
+  if (!item.row) return item.kids.flatMap((k) => pushable(k, channels, fba))
+  const { productId } = item.row
+  return shownCells(item.row, channels).filter((c) => !fba.has(cellKey(productId, c.channel, c.marketplace)))
+}
+
+/** What the ticked rows push: each listing once, also when a family and its variant are both ticked. */
+export function tickedPush(items: readonly TowerItem[], ticked: ReadonlySet<string>, channels: readonly string[], fba: ReadonlySet<string>): { rows: number; listingIds: string[] } {
+  const ids = new Set<string>()
+  let rows = 0
+  const take = (i: TowerItem) => { rows += 1; for (const c of pushable(i, channels, fba)) ids.add(c.channelListingId) }
+  for (const i of items) {
+    if (ticked.has(i.key)) { take(i); continue }
+    for (const k of i.kids) if (ticked.has(k.key)) take(k)
+  }
+  return { rows, listingIds: [...ids] }
+}
+
+/** The most listings one push takes (POST /listings/bulk-action). */
+export const PUSH_MAX = 1000
+const listingsWords = (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'listing' : 'listings'}`
+export const pushTickWords = (t: { rows: number; listingIds: readonly string[] }): string =>
+  `${t.rows} ${t.rows === 1 ? 'row' : 'rows'} ticked · ${listingsWords(t.listingIds.length)}`
+export const resyncManyWords = (n: number) => ({
+  title: `Push now · ${listingsWords(n)}?`,
+  description: `This marks ${listingsWords(n)} as PENDING and re-queues them for channel sync. The published quantities will be recalculated on the next sync run. Amazon-managed (FBA) listings are left out.`,
+})
 
 // ── Push problems by channel (the rows the filters leave, now) ──
 

@@ -72,8 +72,8 @@ async function send(method: 'POST' | 'PATCH', path: string, body?: unknown): Pro
   return { status: res.status, body: (await res.json().catch(() => null)) as Record<string, unknown> | null }
 }
 
-/** Push now = the control tower's Resync: the listing goes PENDING and is queued again (POST /listings/bulk-action). */
-export const postResync = (channelListingId: string) => send('POST', '/api/listings/bulk-action', { action: 'resync', listingIds: [channelListingId] })
+/** Push now = the control tower's Resync: the listings go PENDING and are queued again (POST /listings/bulk-action, 1 000 at most). */
+export const postResync = (listingIds: readonly string[]) => send('POST', '/api/listings/bulk-action', { action: 'resync', listingIds })
 
 /** Suppress / Activate: the offer off or on for one market (not a stock number). */
 export const patchOfferActive = (productId: string, channel: string, marketplace: string | null, offerActive: boolean) =>

@@ -12,7 +12,8 @@
  *   Toolbar       search · Type · Warehouse · Supplier · ETA (· Status on All) · Sort · Clear · Trash · n | Views · Columns ·
  *                 Export CSV; ticks → bulk bar: Receive n (held, IN-7) · Move to trash… · Mark in transit / Cancel (held,
  *                 no bulk status route) · Clear; in Trash: Restore n
- *   Grid          `arrivalsColumns`; a row (or Enter) opens the shipment (`?shipment=<id>`)
+ *   Grid          `arrivalsColumns`; a row (or Enter) opens the shipment (`?shipment=<id>`); its chevron opens its product lines
+ *                 as rows in the same columns (look/TABLE-RULES.md)
  *   Footer        the ONE area footer "1–25 of 63" · pager · 25/50/100/200 · "?" keys
  *   States        loading (grid overlay) · empty per stage · "No shipments match" + Clear filters · read failed (ReadError,
  *                 Try again) · refresh failed (RefreshFailedBanner)
@@ -31,12 +32,12 @@
  * words in a banner, the chip without a number (never a made-up 0).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { ArchiveRestore, Ban, Inbox, Lock, Plus, RefreshCw, ScanLine, Search, Trash2, Truck } from 'lucide-react'
 import { Banner, EmptyState, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, SelectionLabel,
-  csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
+  csvFileName, downloadCsv, toCsv, useGridShortcuts, useGridState,
   type GridApi, type GridDensityName, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
@@ -48,6 +49,7 @@ import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { workspaceFromPath, workspaceHref } from '@/lib/workspaces/paths'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
@@ -57,6 +59,7 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
+import { childRowSelection, useChildRows } from '../../_ui/table/useChildRows'
 import { NewInboundDialog } from '../_create/NewInboundDialog'
 import { usePublishShipmentList, type ShipmentList } from '../_window/shipmentList'
 import {
@@ -72,8 +75,8 @@ import { ArrivalsCards } from './ArrivalsCards'
 import { ARRIVALS_COLUMN_SPECS, ARRIVALS_DEFAULT_COLUMNS, arrivalsColumns, type ArrivalVerbs } from './arrivalsColumns'
 import {
   ARRIVALS_CSV_COLUMNS, ARRIVALS_SORT_OPTIONS, ETA_PART_WORDS, STATUS_WORDS, TYPE_WORDS, arrivalsKeyHints, arrivingSelected,
-  clearArrivalsFilters, countWords, emptyWords, hasArrivalsFilters, kpisFrom, liveNoteWords, pressArriving, senderWords, shipmentTitle,
-  trashKeptWords, trashSplit, type ArrivalRow, type ArrivalsAnswer,
+  clearArrivalsFilters, countWords, emptyWords, hasArrivalsFilters, hasLines, isLineRow, kpisFrom, lineRows, linesWords, liveNoteWords,
+  pressArriving, senderWords, shipmentOf, shipmentTitle, trashKeptWords, trashSplit, type ArrivalRow, type ArrivalSheetRow, type ArrivalsAnswer,
 } from './arrivalsModel'
 import {
   NO_ACCESS, PHONE_CARDS, PURGE_WORD, binAnswerOf, filteredWords, isNoAccess, moreCardsWords, purgeBlock, purgeKeptWords, readErrorOf,
@@ -101,10 +104,11 @@ const DENSITY_KEY = 'inbound.arrivals.density'
 const PO_LIST = '/fulfillment/purchase-orders'
 const SUBTITLE = 'Deliveries we expect from suppliers and from our own manufacturing'
 
-const ROW_ID: NonNullable<NexusGridProps<ArrivalRow>['getRowId']> = (p) => p.data.id
-const SELECTION = gridSelection<ArrivalRow>({ selectAll: 'currentPage' }) as NexusGridProps<ArrivalRow>['rowSelection']
+const rowIdOf = (r: ArrivalSheetRow) => r.id
+/** Every bulk action takes shipments: a line has no tick box (look/TABLE-RULES.md, rule 6). */
+const SELECTION = childRowSelection<ArrivalSheetRow>({ selectAll: 'currentPage', canTick: (r) => !isLineRow(r) }) as NexusGridProps<ArrivalSheetRow>['rowSelection']
 const LOADING_PARAMS = { rows: 6 }
-const REF_COLUMNS = ['shipment', 'flags', 'action']
+const REF_COLUMNS = ['shipment', 'flags', 'actions']
 
 /**
  * What a saved view keeps: the filters, never the page, an open shipment or the trash (board I07b). X07 `urgent` is optional:
@@ -129,6 +133,7 @@ export default function ArrivalsClient() {
 function Arrivals() {
   const router = useRouter()
   const search = useSearchParams()
+  const business = workspaceFromPath(usePathname() ?? '/')
   const { toast } = useToast()
   const narrow = useNarrow()
   const { status: authStatus, has } = useAuth()
@@ -238,21 +243,29 @@ function Arrivals() {
 
   // ── Grid ──
   const hostRef = useRef<HTMLDivElement>(null)
-  const apiRef = useRef<GridApi<ArrivalRow> | null>(null)
+  const apiRef = useRef<GridApi<ArrivalSheetRow> | null>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
   const restoreRef = useRef<(row: ArrivalRow) => void>(() => {})
   const purgeRef = useRef<(row: ArrivalRow) => void>(() => {})
   const heldRef = useRef<string | null>(null)
   const verbs = useMemo<ArrivalVerbs>(() => ({
-    shipmentHref, open: openShipment, qcHref, trash: state.trash,
+    shipmentHref, open: openShipment, qcHref, scoped: (href) => workspaceHref(business, href), trash: state.trash,
     restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current },
-  }), [shipmentHref, openShipment, qcHref, state.trash])
+  }), [shipmentHref, openShipment, qcHref, business, state.trash])
   const verbsRef = useRef<ArrivalVerbs>(verbs)
   verbsRef.current = verbs
   const done = state.stage === 'done'
   // All and Done show closed rows: Status carries the pill and its "Closed short −n" tag (boards I04, I05).
   const closedRows = done || state.stage === 'all'
-  const columnDefs = useMemo(() => arrivalsColumns(verbsRef, done, closedRows, state.trash), [done, closedRows, state.trash])
+  // A shipment opens to its product lines (they come with the list). A phone draws the first cards only.
+  const [allCards, setAllCards] = useState(false)
+  useEffect(() => { setAllCards(false) }, [listUrl])
+  const cardRows = useMemo(() => (allCards ? rows : rows.slice(0, PHONE_CARDS)), [allCards, rows])
+  const tree = useChildRows<ArrivalSheetRow>({
+    rows: narrow ? cardRows : rows, rowId: rowIdOf, hasChildren: hasLines, childrenOf: lineRows, linesWords, nameOf: (r) => shipmentTitle(shipmentOf(r)),
+  })
+  const { control } = tree
+  const columnDefs = useMemo(() => arrivalsColumns(verbsRef, control, done, closedRows, state.trash), [control, done, closedRows, state.trash])
   useEffect(() => { liveApi()?.refreshCells({ columns: REF_COLUMNS, force: true }) }, [query, state.trash, liveApi])
 
   const [density, setDensity] = useState<GridDensityName>('compact')
@@ -288,10 +301,10 @@ function Arrivals() {
   const bindState = useRef(gridState.bind)
   bindState.current = gridState.bind
   const [shown, setShown] = useState<string[]>([...ARRIVALS_DEFAULT_COLUMNS])
-  const readShown = useCallback((api: GridApi<ArrivalRow>) => {
+  const readShown = useCallback((api: GridApi<ArrivalSheetRow>) => {
     setShown((api.getAllDisplayedColumns() ?? []).map((c) => c.getColId()).filter((id) => ARRIVALS_DEFAULT_COLUMNS.includes(id)))
   }, [])
-  const onGridReady = useCallback((e: GridReadyEvent<ArrivalRow>) => {
+  const onGridReady = useCallback((e: GridReadyEvent<ArrivalSheetRow>) => {
     apiRef.current = e.api
     restoring.current = boundBefore.current ? 'again' : 'first'
     boundBefore.current = true
@@ -307,16 +320,16 @@ function Arrivals() {
   }, [liveApi, readShown])
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<ArrivalRow>['onSelectionChanged']>>((e) => {
+  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<ArrivalSheetRow>['onSelectionChanged']>>((e) => {
     setSelectedIds(e.api.getSelectedRows().map((r) => r.id))
   }, [])
   const clearSelection = useCallback(() => { setSelectedIds([]); liveApi()?.deselectAll() }, [liveApi])
   useEffect(() => { clearSelection() }, [listUrl, clearSelection])
   const selected = useMemo(() => rows.filter((r) => selectedIds.includes(r.id)), [rows, selectedIds])
-  const onRowClicked = useCallback<NonNullable<NexusGridProps<ArrivalRow>['onRowClicked']>>((e) => {
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<ArrivalSheetRow>['onRowClicked']>>((e) => {
     const target = e.event?.target as HTMLElement | null
     if (target?.closest('a, button, input, [role="checkbox"]')) return
-    if (e.data) openShipment(e.data.id)
+    if (e.data) openShipment(shipmentOf(e.data).id)
   }, [openShipment])
 
   // ── Move to trash (I02) / Restore / Delete permanently (I06) ──
@@ -328,6 +341,7 @@ function Arrivals() {
   const [conflict, setConflict] = useState<string | null>(null)
   const held = !canManage ? MANAGE : checking ? CHECKING : running ? WORKING : undefined
   heldRef.current = held ?? null
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, liveApi])
   const flipBin = useCallback(async (verb: 'bulk-soft-delete' | 'bulk-restore' | 'bulk-hard-delete', picked: ArrivalRow[]) => {
     if (picked.length === 0) return
     setRunning(true)
@@ -375,7 +389,7 @@ function Arrivals() {
   }, [selected, rows, state, toast])
 
   // ── Keys (one info icon in the footer) ──
-  const focusedRow = useCallback((): ArrivalRow | null => {
+  const focusedRow = useCallback((): ArrivalSheetRow | null => {
     const api = liveApi()
     const cell = api?.getFocusedCell()
     return cell && api ? api.getDisplayedRowAtIndex(cell.rowIndex)?.data ?? null : null
@@ -395,8 +409,8 @@ function Arrivals() {
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
-    { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
-    { key: 'Enter', label: 'Open the shipment', run: () => { const r = focusedRow(); if (r) openShipment(r.id) } },
+    { key: 'x', label: 'Tick the row', run: () => { const r = focusedRow(); const node = r && !isLineRow(r) ? liveApi()?.getRowNode(r.id) : null; node?.setSelected(!node.isSelected()) } },
+    { key: 'Enter', label: 'Open the shipment', run: () => { const r = focusedRow(); if (r) openShipment(shipmentOf(r).id) } },
     { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !dialogOpen && !narrow, fromPage: true })
@@ -604,9 +618,6 @@ function Arrivals() {
   const purgeKept = purgeAsk ? purgeAsk.filter((r) => !!purgeBlock(r)) : []
 
   // ── A phone (I40 / I40b): the cards ──
-  const [allCards, setAllCards] = useState(false)
-  useEffect(() => { setAllCards(false) }, [listUrl])
-  const cardRows = allCards ? rows : rows.slice(0, PHONE_CARDS)
   const moreCards = answer ? moreCardsWords(rows.length, cardRows.length) : null
   const phoneBulk = (
     <>
@@ -627,7 +638,8 @@ function Arrivals() {
   const cards = narrow ? (
     <ArrivalsCards
       key={state.trash ? 'trash' : 'arrivals'}
-      rows={failed ? [] : answer ? cardRows : null}
+      rows={failed ? [] : answer ? tree.list : null}
+      tree={tree.cardTree}
       verbs={verbs}
       count={failed ? 'Not read' : total !== null ? countWords(total, false) : undefined}
       meta={(
@@ -739,12 +751,11 @@ function Arrivals() {
               <div className={s.stateBox}>{emptyState}</div>
             ) : (
               <GridDensityProvider value={density}>
-                <NexusGrid<ArrivalRow>
+                <NexusGrid<ArrivalSheetRow>
                   key={state.trash ? 'trash' : 'arrivals'}
                   fill
                   rows="media"
-                  rowData={rows}
-                  getRowId={ROW_ID}
+                  {...tree.gridProps}
                   columnDefs={columnDefs}
                   rowSelection={SELECTION}
                   initialState={gridState.initialState}

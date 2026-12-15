@@ -20,8 +20,8 @@
  */
 import {
   combineLanes, familyWorst, isAtRisk, supplyLevel, supplyNext, supplySeverity, SUPPLY_LEVELS, SUPPLY_PAGES,
-  type SupplyFamilySummary, type SupplyLaneStatus, type SupplyLevel, type SupplyOtherPool, type SupplyPage, type SupplyPipeline, type SupplyPoolRef,
-  type SupplyStatus, type SupplyWhich,
+  type SupplyFamilySummary, type SupplyLaneStatus, type SupplyLevel, type SupplyListRow, type SupplyOtherPool, type SupplyPage, type SupplyPipeline, type SupplyPoolRef,
+  type SupplyRowIdentity, type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
@@ -59,6 +59,8 @@ export interface SupplyStatusRead {
   pooled: Set<string>
   /** Each judged SKU's parent product (a family's size), null for a single. */
   parentOf: Map<string, string | null>
+  /** Each judged SKU's photo and family, from the same suggestion (no extra query). */
+  identityOf: Map<string, SupplyRowIdentity>
   /** The latest Amazon FBA stock read; null when the FBA read did not run. */
   fbaRead: FbaSyncStatus | null
   warnings: SupplyWarning[]
@@ -255,7 +257,11 @@ export async function readSupplyStatuses(
   })
 
   const parentOf = new Map(rows.map((s) => [s.productId, (s.parentId as string | null | undefined) ?? null]))
-  return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, fbaRead, warnings, generatedAt: now.toISOString() }
+  const identityOf = new Map(rows.map((s): [string, SupplyRowIdentity] => [s.productId, {
+    thumbnailUrl: s.thumbnailUrl ?? null,
+    parent: s.parentId ? { id: s.parentId, sku: s.parentSku ?? null, name: s.parentName ?? null, thumbnailUrl: s.parentThumbnailUrl ?? null } : null,
+  }]))
+  return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, identityOf, fbaRead, warnings, generatedAt: now.toISOString() }
 }
 
 /* ── the list (GET /fulfillment/supply) ───────────────────────────────────────────────────────── */
@@ -289,7 +295,7 @@ export interface SupplyFamily extends SupplyFamilySummary {
 }
 
 export interface SupplyListAnswer {
-  rows: SupplyStatus[]
+  rows: SupplyListRow[]
   total: number
   page: number
   pageSize: number
@@ -411,7 +417,7 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
   }
   const start = (q.page - 1) * q.pageSize
   return {
-    rows: filtered.slice(start, start + q.pageSize), total: filtered.length, page: q.page, pageSize: q.pageSize, sort: q.sort,
+    rows: filtered.slice(start, start + q.pageSize).map((s) => ({ ...s, ...(read.identityOf.get(s.productId) ?? { thumbnailUrl: null, parent: null }) })), total: filtered.length, page: q.page, pageSize: q.pageSize, sort: q.sort,
     counts, countsByPage, outByPage, countsByWhere, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
   }
 }

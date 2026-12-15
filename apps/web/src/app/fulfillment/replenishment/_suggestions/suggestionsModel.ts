@@ -16,6 +16,7 @@ import { euros } from '../_shell/replFlow'
 import {
   levelsFromUrgency, parseSuggestionParams, serializeSuggestionParams, type SuggestionParams, type Urgency,
 } from '../_lib/replParams'
+import type { TickNode } from '../_lib/treeTicks'
 import { LEVEL_WORDS, levelOf, worstOf } from './supplyModel'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 
@@ -556,8 +557,9 @@ export function familyOf(parentId: string, members: readonly SuggestionRow[], al
 }
 
 export type DisplayRow =
-  | { kind: 'family'; id: string; family: Family; expanded: boolean }
-  | { kind: 'sku'; id: string; row: SuggestionRow; familyId: string | null }
+  | { kind: 'family'; id: string; family: Family; sizes: SkuDisplayRow[] }
+  | SkuDisplayRow
+export interface SkuDisplayRow { kind: 'sku'; id: string; row: SuggestionRow; familyId: string | null }
 
 /**
  * The sorted rows with each family kept together: a family stands where its first variation (by the sort) stands, and
@@ -575,7 +577,7 @@ export function groupSorted(sorted: readonly SuggestionRow[]): SuggestionRow[][]
 }
 
 export interface PageView {
-  /** What the grid draws, in order. */
+  /** The top rows, in order; a family carries its sizes on this page (`useChildRows` puts them under it). */
   rows: DisplayRow[]
   /** SKUs on this page (the footer's "1–25 of 47" counts SKUs). */
   skuIds: string[]
@@ -587,11 +589,11 @@ export interface PageView {
 
 /**
  * One page: the SKUs `offset … offset + size` of the grouped order, each family's header drawn over its variations on
- * the page (a family cut by the page edge draws its header on both pages). A collapsed family draws its header only.
+ * the page (a family cut by the page edge draws its header on both pages).
  */
 export function buildPage(
   filtered: readonly SuggestionRow[], sorts: readonly string[], page: number, size: number,
-  allInRead: readonly SuggestionRow[], collapsed: ReadonlySet<string> = new Set(),
+  allInRead: readonly SuggestionRow[],
 ): PageView {
   const groups = groupSorted(sortRows(filtered, sorts))
   const flat = groups.flat()
@@ -608,10 +610,8 @@ export function buildPage(
     if (!here.length) continue
     if (g.length > 1 && g[0].parentId) {
       const fam = familyOf(g[0].parentId, g, allInRead)
-      const expanded = !collapsed.has(fam.id)
-      rows.push({ kind: 'family', id: fam.id, family: fam, expanded })
+      rows.push({ kind: 'family', id: fam.id, family: fam, sizes: here.map(r => ({ kind: 'sku', id: r.productId, row: r, familyId: fam.id })) })
       families++
-      if (expanded) for (const r of here) rows.push({ kind: 'sku', id: r.productId, row: r, familyId: fam.id })
     } else {
       for (const r of here) rows.push({ kind: 'sku', id: r.productId, row: r, familyId: null })
       plain += here.length
@@ -629,16 +629,8 @@ export function focusTarget(display: readonly DisplayRow[], index: number | null
   return display[index]
 }
 
-/** Ticking a family ticks its variations on the list; the ticks are SKUs only. */
-export function tickWithFamilies(ticked: readonly string[], display: readonly DisplayRow[]): string[] {
-  const out = new Set<string>()
-  for (const id of ticked) {
-    const d = display.find(x => x.id === id)
-    if (d?.kind === 'family') d.family.childIds.forEach(c => out.add(c))
-    else out.add(id)
-  }
-  return [...out]
-}
+/** What a row's tick box stands for: a family for every size of it on the list (also on the next page), a SKU for itself. */
+export const tickNode = (d: DisplayRow): TickNode => ({ id: d.id, leaves: d.kind === 'family' ? d.family.childIds : [d.id] })
 
 // ── The numbers above the grid ───────────────────────────────────────────────────────────────────────────────────────
 

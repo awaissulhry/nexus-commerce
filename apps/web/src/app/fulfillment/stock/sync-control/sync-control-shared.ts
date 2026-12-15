@@ -26,6 +26,10 @@ export interface Row {
   /** A listing row's full address: its account and alias (the API needs all five levels). */
   channelConnectionId?: string | null
   aliasKey?: string
+  /** The product's name, its photo (the family's when it has none) and its variant words. */
+  name?: string | null
+  imageUrl?: string | null
+  variant?: string | null
 }
 
 /** The address an action names for a listing row: product, channel, market, account and alias. */
@@ -58,6 +62,24 @@ export interface SyncFamily {
   driftCount: number
 }
 
+/** One variant of a product: its listings added up, by the same sums as the product. */
+export interface SyncVariant {
+  id: string
+  sku: string
+  name: string
+  imageUrl: string | null
+  variant: string | null
+  /** The listings of the product itself (or of a copy folded into it), not a variant. */
+  own: boolean
+  /** An action can name this line alone. */
+  actionable: boolean
+  pool: number
+  listingCount: number
+  intendedTotal: number
+  liveTotal: number
+  rollup: ProductRollup
+}
+
 export interface ProductMaster {
   masterId: string
   /** SCD.3 — the parent listings ("families") sharing these child SKUs. */
@@ -78,6 +100,10 @@ export interface ProductMaster {
   children: Row[]
   listingCount: number
   childrenOmitted: boolean
+  /** The variants under the product; empty = it has none. Never cut. */
+  variants: SyncVariant[]
+  intendedTotal: number
+  liveTotal: number
 }
 
 /**
@@ -211,7 +237,7 @@ export const CONTROL_HELP: Record<string, string> = {
   density: 'Row height only — Compact fits the most rows on screen, Spacious is easiest to read. It changes nothing about the data.',
   pageSize: 'How many rows to load at once. Large pages mean far fewer clicks when bulk-editing (500 shows nearly every listing on one page, so one Select all covers it); small pages render faster.',
   pagination: 'Move between pages. Your selection is kept when you change page, so you can gather rows across pages and act on them together.',
-  viewToggle: 'Products shows one row per real product family — expand it for its listings and bulk-act per product. With filters active, a bulk action touches only the listings matching them (never a hidden market). Listings shows every listing flat, for the finest per-row control.',
+  viewToggle: 'Products shows one row per real product family — open it for its variants and bulk-act per product or per variant. With filters active, a bulk action touches only the listings matching them (never a hidden market). Listings shows every listing flat, for the finest per-row control.',
   selectAll: 'Select every row on this page. Amazon FBA rows cannot be selected: Amazon owns their quantity and Sync Control never writes it. Inactive rows cannot be selected either: change those in the product sheet\'s Status column.',
   selectRow: 'Select this row for the bulk actions above.',
   // filters
@@ -228,7 +254,7 @@ export const CONTROL_HELP: Record<string, string> = {
   importCancel: 'Discard this upload. Nothing has been written yet.',
   importClose: 'Close the preview without writing anything.',
   // rows / navigation
-  expandRow: 'Show this product’s listings inline. Large families show the first rows here — use the link underneath to open the whole family in a new tab.',
+  expandRow: 'Show this product’s variants, each with its listings added up. Single listings are in the Listings view and on the product’s own page.',
   openProductTab: 'Open this product’s own control page in a new tab: every variant and listing, its own filters, per-family control, and its own Excel export.',
   openFamilyTab: 'Open just this family in a new tab, so an action applies only to this family’s child SKUs instead of every copy of the product.',
   openAllListings: 'Open the full family in a new tab — all of its listings, not just the preview shown here.',

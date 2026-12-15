@@ -333,17 +333,6 @@ export function splitForCount(prev: Split, count: number): Split {
   return { pass: room, hold, fail, scrap }
 }
 
-/**
- * A bucket changed in the split (BucketSplit's onChange). Hold, Failed or Scrap changed: Good takes the rest. Good
- * changed by hand: kept as typed (the split may then not add up; the save waits and says so).
- */
-export function splitChanged(prev: Split, next: Split, count: number): Split {
-  const changedOther = next.hold !== prev.hold || next.fail !== prev.fail || next.scrap !== prev.scrap
-  if (!changedOther) return { ...next }
-  const others = whole(next.hold) + whole(next.fail) + whole(next.scrap)
-  return { pass: Math.max(0, whole(count) - others), hold: whole(next.hold), fail: whole(next.fail), scrap: whole(next.scrap) }
-}
-
 export const splitSum = (s: Split) => s.pass + s.hold + s.fail + s.scrap
 
 /** Why Save waits, in words; null when it can go. */
@@ -609,6 +598,8 @@ export interface SessionRow {
   shipmentId: string
   sku: string
   title: string
+  /** The product's photo; left out on a carton (several products). */
+  photo?: string | null
   /** Good / Hold / Failed / Scrap tags with their units, or the refusal. */
   results: Array<{ tone: LineTagTone; words: string }>
   /** Units into stock (Good); null when none. */
@@ -635,7 +626,7 @@ export function sessionRow(args: {
   if (split.fail) results.push({ tone: 'bad', words: `Failed ${split.fail}` })
   if (split.scrap) results.push({ tone: 'bad', words: `Scrap ${split.scrap}` })
   return {
-    id: args.key, at: args.at, shipmentId: args.shipmentId, sku: args.line.sku, title: lineTitle(args.line), results,
+    id: args.key, at: args.at, shipmentId: args.shipmentId, sku: args.line.sku, title: lineTitle(args.line), photo: args.line.product?.thumbnailUrl ?? null, results,
     stock: split.pass || null, movementId: null, who: args.who, lot: args.lotBin.lot.trim() || null, bin: args.lotBin.bin.trim() || null,
     units: splitSum(split), refused: null,
   }
@@ -644,7 +635,7 @@ export function sessionRow(args: {
 /** A refused save in the log (I23: "Refused · 409 · line moved 10 → 11", 0 units). */
 export function refusedRow(args: { key: string; at: number; shipmentId: string; line: Pick<ReceiveLine, 'sku' | 'product'>; words: string; tag: string }): SessionRow {
   return {
-    id: `${args.key}:refused`, at: args.at, shipmentId: args.shipmentId, sku: args.line.sku, title: lineTitle(args.line),
+    id: `${args.key}:refused`, at: args.at, shipmentId: args.shipmentId, sku: args.line.sku, title: lineTitle(args.line), photo: args.line.product?.thumbnailUrl ?? null,
     results: [{ tone: 'bad', words: args.tag }], stock: null, movementId: null, who: null, lot: null, bin: null, units: 0, refused: args.words,
   }
 }

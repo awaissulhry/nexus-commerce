@@ -301,7 +301,7 @@ function Problems() {
   const tab = tabOf(state)
   const notes = tab !== 'open'
   const columnDefs = useMemo(() => problemColumns(verbsRef, notes), [notes])
-  useEffect(() => { liveApi()?.refreshCells({ columns: ['shipment', 'action'], force: true }) }, [query, held, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['shipment', 'actions'], force: true }) }, [query, held, liveApi])
 
   const [density, setDensity] = useState<GridDensityName>('compact')
   useEffect(() => {

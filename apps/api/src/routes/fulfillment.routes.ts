@@ -3,6 +3,7 @@ import { FBA_SEND_COPY } from '@nexus/shared/fba-send'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
 import { createWorkOrder, draftPurchaseOrders, readDraftPo } from '../services/replenishment/draft-po.service.js'
+import { listWorkOrders } from '../services/replenishment/work-order-list.service.js'
 import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
@@ -3592,14 +3593,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         orderBy: { id: 'asc' },
       })
 
-      const productIds = Array.from(new Set(items.map((i) => i.productId).filter((x): x is string => !!x)))
-      const products = productIds.length > 0
-        ? await prisma.product.findMany({
-            where: { id: { in: productIds } },
-            select: { id: true, name: true, sku: true },
-          })
-        : []
-      const byId = new Map(products.map((p) => [p.id, p]))
+      // I15 — title, variant and photo (the variant's, else its parent's), as on every other Inbound line.
+      const products = await lineProducts(items.map((i) => i.productId))
 
       return {
         lotNumber: lotNumber.trim(),
@@ -3607,7 +3602,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         items: items.map((it) => ({
           itemId: it.id,
           sku: it.sku,
-          productName: it.productId ? (byId.get(it.productId)?.name ?? null) : null,
+          productName: productOf(products, it.productId).title,
+          product: productOf(products, it.productId),
           quantityExpected: it.quantityExpected,
           quantityReceived: it.quantityReceived,
           expiryDate: it.expiryDate,
@@ -8523,15 +8519,7 @@ Return ONLY valid JSON, no prose:
   // ═══════════════════════════════════════════════════════════════════
 
   fastify.get('/fulfillment/work-orders', async (request, reply) => {
-    const q = request.query as any
-    const where: any = {}
-    if (q.status && q.status !== 'ALL') where.status = q.status
-    const items = await prisma.workOrder.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    })
-    return { items, total: items.length }
+    return listWorkOrders((request.query as { status?: string } | undefined)?.status)
   })
 
   fastify.post('/fulfillment/work-orders', async (request, reply) => {

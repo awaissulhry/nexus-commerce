@@ -23,13 +23,15 @@ export interface ChannelEvent {
   status: 'PENDING' | 'AUTO_APPLIED' | 'REVIEW_NEEDED' | 'APPLIED' | 'IGNORED'
   resolution: string | null
   createdAt: string
-  product: { id: string; sku: string; name: string } | null
+  product: { id: string; sku: string; name: string; imageUrl?: string | null; variant?: string | null } | null
 }
 
 export interface PoolDriftRow {
   productId: string
   sku: string
   name: string | null
+  imageUrl?: string | null
+  variant?: string | null
   channel: string
   marketplace: string
   fulfillmentMethod: 'FBA' | 'FBM'

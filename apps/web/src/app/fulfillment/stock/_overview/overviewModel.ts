@@ -345,7 +345,7 @@ export function tilesOf(k: StockKpis | null, warehouses: readonly string[] = [])
       { id: 'reserved', label: 'Reserved', value: v(k?.totalReserved), hint: 'kept for orders and reservations' },
       { id: 'available', label: 'Available', value: v(k?.totalAvailable), hint: 'what the channels may sell' },
       { id: 'inTransit', label: 'In transit', value: v(k?.inTransitUnits), hint: `${n(transfers)} transfer${transfers === 1 ? '' : 's'} between our warehouses` },
-      { id: 'value', label: 'Value at cost', value: v(k?.totalStockValue, euros), hint: 'own stock only · WAC' },
+      { id: 'value', label: 'Value at cost', value: v(k?.totalStockValue, euros), hint: 'own stock only · product cost price' },
     ],
     apart: [
       { id: 'fba', label: 'Amazon FBA', value: v(k?.fbaOnHand), hint: 'Amazon’s number · read only', locked: true },

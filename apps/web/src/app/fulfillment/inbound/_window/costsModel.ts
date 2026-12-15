@@ -147,6 +147,24 @@ export function lineEuroWords(text: string, d: CostsDraft): string {
   return eur == null ? centsWords(c, d.currency) : centsWords(eur, 'EUR')
 }
 
+/**
+ * "vs PO": the typed unit cost against the PO line's price, in the shipment's currency. Two currencies are never compared
+ * (no made-up rate): the PO price then stands alone with its own currency.
+ */
+export function versusPo(text: string, currency: string, line: Pick<WindowLine, 'poLine'>, poCurrency: string | null | undefined): { words: string; title: string; tone: 'same' | 'over' | 'under' | 'none' } {
+  const po = line.poLine?.unitCostCents
+  if (!line.poLine) return { words: '—', title: 'This line is not from a PO line', tone: 'none' }
+  if (po == null) return { words: '—', title: 'The PO line has no price', tone: 'none' }
+  const from = poCurrency || 'EUR'
+  const price = centsWords(po, from)
+  if (from !== currency) return { words: price, title: `PO price ${price}; the costs here are in ${currency}`, tone: 'none' }
+  const own = centsOf(text)
+  if (own == null) return { words: price, title: `PO price ${price}`, tone: 'none' }
+  const gap = own - po
+  if (gap === 0) return { words: 'Same', title: `PO price ${price}`, tone: 'same' }
+  return { words: `${gap > 0 ? '+' : '−'}${centsWords(Math.abs(gap), currency)}`, title: `PO price ${price}`, tone: gap > 0 ? 'over' : 'under' }
+}
+
 export interface LandedStep { id: string; kind: 'start' | 'step' | 'total'; label: string; amount: number; tone?: 'info'; /** The same in the shipment's currency, in cents (exact, not back from euros). */ foreignCents: number }
 
 /** Goods (expected × unit cost) + Shipping + Customs + Duty + Insurance = Landed cost, in euros (whole cents / 100). */

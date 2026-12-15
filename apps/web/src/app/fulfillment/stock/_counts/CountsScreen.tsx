@@ -43,20 +43,23 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
+import { isChildNote } from '../../_ui/table/childRows'
+import { useChildRows } from '../../_ui/table/useChildRows'
+import { useLazyChildren } from '../../_ui/table/useLazyChildren'
 import { StockFrame } from '../_shell/StockShell'
 import { PRODUCT_WINDOW } from '../_lib/stockParams'
 import { stockHref } from '../_lib/stockRoutes'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { usePublishProductList } from '../_window/productList'
-import { autoSchedule, countsListPath, createCount, duePath, LOCATIONS_PATH, readCountMovements, readLiveLevels, startCount } from './countsApi'
+import { autoSchedule, countsListPath, createCount, duePath, LOCATIONS_PATH, readCount, readCountMovements, readLiveLevels, startCount } from './countsApi'
 import {
-  BookedWords, COUNTS_COLUMNS, COUNTS_COLUMN_SPECS, COUNTS_DEFAULT_COLDEF, COUNTS_DEFAULT_VISIBLE, DUE_COLUMNS, DUE_DEFAULT_COLDEF, LinesBar,
+  BookedWords, COUNTS_COLUMNS, COUNTS_COLUMN_SPECS, COUNTS_DEFAULT_COLDEF, COUNTS_DEFAULT_VISIBLE, DUE_COLUMNS, DUE_DEFAULT_COLDEF, LinesBar, countIdOf,
   type CountsGridContext, type DueGridContext, type DueRowView,
 } from './countsColumns'
 import { NewCountDialog, type Warehouse } from './CountsDialogs'
 import {
-  COUNT_TABS, STARTED, STARTED_WORDS, TAB_WORDS, cadenceWords, clearedCounts, countRow, countTiles, countsFiltersOn, dueMix, dueRows,
-  filterCounts, inTab, newCountRefusal, parseCountsParams, refusalWords, serializeCountsParams, signed, tabCounts,
+  COUNT_TABS, STARTED, STARTED_WORDS, TAB_WORDS, cadenceWords, clearedCounts, countLines, countRow, countTiles, countsFiltersOn, dueMix, dueRows,
+  filterCounts, inTab, lineCountWords, newCountRefusal, parseCountsParams, refusalWords, serializeCountsParams, signed, tabCounts,
   type CountMovement, type CountRow, type CountTab, type CountsAnswer, type CountsParams, type DueAnswer, type LiveLevel, type Started,
 } from './countsModel'
 import s from './counts.module.css'
@@ -64,7 +67,10 @@ import s from './counts.module.css'
 const PATH = stockHref('counts')
 const SUBTITLE = 'Count shelves, see the difference, apply it against live stock.'
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'stock.transferred', 'inventory.stock_changed', 'inbound.received']
-const ROW_ID: NonNullable<NexusGridProps<CountRow>['getRowId']> = (p) => p.data.id
+const ROW_ID = (r: CountRow) => r.id
+const HAS_LINES = (r: CountRow) => r.lines > 0
+const LINES_WORDS = (r: CountRow) => `${r.lines} ${r.lines === 1 ? 'line' : 'lines'}`
+const NAME_OF = (r: CountRow) => `${r.name} at ${r.locationCode}`
 const DUE_ROW_ID: NonNullable<NexusGridProps<DueRowView>['getRowId']> = (p) => p.data.productId
 const READ_WORDS = 'The counts read did not answer. Nothing was changed.'
 const DUE_SHOWN = 6
@@ -77,7 +83,7 @@ const CSV: Array<{ header: string; value: (r: CountRow) => string | number }> = 
 ]
 const CARD_COLUMNS: ColDef<CountRow>[] = [
   // The value names the card (its link, its tick box); without one the card falls back to the record id.
-  { colId: 'name', headerName: 'Count', valueGetter: (p) => p.data && `${p.data.name} · ${p.data.locationCode}` }, { colId: 'status', headerName: 'Status' }, { colId: 'lines', headerName: 'Lines' },
+  { colId: 'name', headerName: 'Count', valueGetter: (p) => p.data && (p.data.line ? p.data.name : p.data.more ? 'Open the count' : `${p.data.name} · ${p.data.locationCode}`) }, { colId: 'status', headerName: 'Status' }, { colId: 'lines', headerName: 'Lines' },
   { colId: 'step', headerName: 'Last step' }, { colId: 'act', headerName: 'Action' },
 ]
 
@@ -231,8 +237,22 @@ export function CountsScreen() {
   const densityRef = useRef(density)
   densityRef.current = density
   const columnDefs = useMemo(() => COUNTS_COLUMNS.filter((c) => c.colId === 'name' || c.colId === 'action' || visible.includes(c.colId as string)), [visible])
+  // ── A count's lines: read when it opens, again with the page ──
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+  const { childrenOf: readLines, failed: linesFailed, load: loadLines } = useLazyChildren<CountRow>(async (id) => {
+    const row = rowsRef.current.find((r) => r.id === id)
+    const count = row ? await readCount(id) : null
+    return row && count ? countLines(row, count) : null
+  }, 'The lines did not load.')
+  const tree = useChildRows<CountRow>({
+    rows, rowId: ROW_ID, hasChildren: HAS_LINES,
+    childrenOf: useCallback((r: CountRow) => readLines(r.id), [readLines]),
+    failed: useCallback((r: CountRow) => linesFailed(r.id), [linesFailed]),
+    load: (r) => void loadLines(r.id), refreshKey: list.updatedAt, linesWords: LINES_WORDS, nameOf: NAME_OF,
+  })
   const ctxRef = useRef<CountsGridContext>(null as unknown as CountsGridContext)
-  ctxRef.current = { countHref, held: writeHeld ?? (busy ? 'Another write is running…' : null), onStart: (r) => void runStart(r) }
+  ctxRef.current = { tree: tree.control, productHref, countHref, held: writeHeld ?? (busy ? 'Another write is running…' : null), onStart: (r) => void runStart(r) }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   useEffect(() => { const a = apiRef.current; if (a && !a.isDestroyed()) a.refreshCells({ columns: ['action'], force: true }) }, [writeHeld, busy])
   const dueCtxRef = useRef<DueGridContext>(null as unknown as DueGridContext)
@@ -271,11 +291,17 @@ export function CountsScreen() {
   }, [viewsLoaded, defaultView, applyView])
   const canSaveViews = authStatus !== 'authed' || has('products.edit')
 
+  /** A line opens its product, a count (or "Open the count") the count; a note opens nothing. */
+  const openRow = useCallback((r: CountRow) => {
+    if (isChildNote(r)) return
+    if (r.line) router.push(productHref(r.line.sku), { scroll: false })
+    else router.push(countHref(countIdOf(r)))
+  }, [router, countHref, productHref])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<CountRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, input, select')) return
-    if (e.data) router.push(countHref(e.data.id))
-  }, [router, countHref])
+    if (e.data) openRow(e.data)
+  }, [openRow])
 
   // ── Search ──
   const [draft, setDraft] = useState(state.q)
@@ -291,7 +317,7 @@ export function CountsScreen() {
     const a = apiRef.current
     if (!a || a.isDestroyed() || rows.length === 0) return
     const at = a.getFocusedCell()?.rowIndex ?? -1
-    const next = Math.max(0, Math.min(rows.length - 1, at + step))
+    const next = Math.max(0, Math.min(tree.list.length - 1, at + step))
     a.ensureIndexVisible(next)
     a.setFocusedCell(next, 'name')
   }
@@ -299,7 +325,7 @@ export function CountsScreen() {
     { key: '/', label: 'Search', run: (e) => { e.preventDefault(); searchRef.current?.focus() } },
     { key: 'j', label: 'Next row', run: () => move(1), repeat: true },
     { key: 'k', label: 'Previous row', run: () => move(-1), repeat: true },
-    { key: 'Enter', label: 'Open the count', run: () => { const a = apiRef.current; const i = a?.getFocusedCell()?.rowIndex; if (i != null && rows[i]) router.push(countHref(rows[i].id)) } },
+    { key: 'Enter', label: 'Open the count', run: () => { const a = apiRef.current; const i = a?.getFocusedCell()?.rowIndex; if (i != null && tree.list[i]) openRow(tree.list[i]) } },
     { key: 'r', label: 'Refresh', run: () => refreshAll() },
     { key: 'n', label: 'New count', run: () => { if (!writeHeld) setNewOpen(true) } },
   ]
@@ -399,8 +425,7 @@ export function CountsScreen() {
       rows="two-line"
       density={density}
       domLayout="autoHeight"
-      rowData={rows}
-      getRowId={ROW_ID}
+      {...tree.gridProps}
       columnDefs={columnDefs}
       defaultColDef={COUNTS_DEFAULT_COLDEF}
       context={context}
@@ -457,13 +482,13 @@ export function CountsScreen() {
 
   if (phone) {
     const fields = {
-      name: { role: 'title' as const, draw: (r: CountRow) => <span>{r.name} · {r.locationCode}</span> },
-      status: { role: 'aside' as const, draw: (r: CountRow) => <Tag tone={r.statusTone}>{r.statusWords}</Tag> },
-      lines: { role: 'field' as const, draw: (r: CountRow) => <span className={s.linesCell}><LinesBar row={r} small /></span> },
-      step: { role: 'subtitle' as const, draw: (r: CountRow) => <span className={s.sub}>{r.lastStep}{r.booked ? <> · booked <BookedWords booked={r.booked} /></> : null}</span> },
+      name: { role: 'title' as const, draw: (r: CountRow) => (r.line ? r.name : r.more ? 'Open the count' : <span>{r.name} · {r.locationCode}</span>) },
+      status: { role: 'aside' as const, draw: (r: CountRow) => (r.more ? null : <Tag tone={r.statusTone}>{r.statusWords}</Tag>) },
+      lines: { role: 'field' as const, draw: (r: CountRow) => (r.line ? lineCountWords(r.line) : r.more ? null : <span className={s.linesCell}><LinesBar row={r} small /></span>) },
+      step: { role: 'subtitle' as const, draw: (r: CountRow) => <span className={s.sub}>{r.line ? r.line.sku : r.more ? r.name : r.lastStep}{r.booked ? <> · booked <BookedWords booked={r.booked} /></> : null}</span> },
       act: {
         role: 'actions' as const,
-        draw: (r: CountRow) => (r.status === 'DRAFT'
+        draw: (r: CountRow) => (r.line || r.more ? null : r.status === 'DRAFT'
           ? <Button touch heldReason={writeHeld ?? (busy ? 'Another write is running…' : null)} onClick={() => void runStart(r)}>Start</Button>
           : r.status === 'IN_PROGRESS' ? <Button asChild touch variant="primary"><Link href={countHref(r.id)}>Continue</Link></Button> : null),
       },
@@ -478,11 +503,13 @@ export function CountsScreen() {
             <GridCardList<CountRow>
               touch
               label="Counts"
-              rows={list.readFailed ? [] : tabRows ? rows : null}
-              rowId={(r) => r.id}
+              rows={list.readFailed ? [] : tabRows ? tree.list : null}
+              rowId={ROW_ID}
+              tree={tree.cardTree}
+              photo={(r) => (r.line ? { src: r.line.thumbnailUrl } : null)}
               columns={CARD_COLUMNS}
               fields={fields}
-              hrefOf={(r) => countHref(r.id)}
+              hrefOf={(r) => (r.line ? productHref(r.line.sku) : countHref(countIdOf(r)))}
               linkAs={Link}
               count={<span className={s.phoneMeta}>{total == null ? '—' : `${total} ${total === 1 ? 'count' : 'counts'}`} · <LiveNote updatedAt={list.updatedAt} live={connected} failed={list.refreshFailed} reading={reading} onRefresh={refreshAll} phone /></span>}
               search={<Input type="search" touch aria-label="Search a count or a location" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}

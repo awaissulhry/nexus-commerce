@@ -85,6 +85,64 @@ export function summarizeProductSync(rows: SyncRowLike[]): ProductSyncRollup {
   }
 }
 
+/**
+ * A product's (or a variant's) Intended and Live: the sum over its non-FBA rows, an unknown number counted as 0. The one
+ * calculation for both, so the variants of a product always add up to the product.
+ */
+export function sumQuantities(rows: ReadonlyArray<Pick<SyncRowLike, 'mode' | 'intendedQty' | 'liveQty'>>): { intendedTotal: number; liveTotal: number } {
+  let intendedTotal = 0
+  let liveTotal = 0
+  for (const r of rows) {
+    if (r.mode === 'FBA') continue
+    intendedTotal += r.intendedQty ?? 0
+    liveTotal += r.liveQty ?? 0
+  }
+  return { intendedTotal, liveTotal }
+}
+
+/** What a screen shows of a product beside its numbers: name, photo, variant words. */
+export interface ProductFace { id: string; sku: string; name: string; imageUrl: string | null; variant: string | null }
+
+/** One line under a product: a variant with its own listings added up. */
+export interface SyncVariant extends ProductFace {
+  /** The listings of the product itself, or of a duplicate folded into it: not a variant. */
+  own: boolean
+  /** `masterIds: [id]` reaches exactly this line's listings. False for the family's own listings: its id means the whole family. */
+  actionable: boolean
+  pool: number
+  listingCount: number
+  intendedTotal: number
+  liveTotal: number
+  rollup: ProductSyncRollup
+}
+
+/**
+ * The variants of one product, from the rows shown (the filters' rows when a filter is on), in the rows' order. Each
+ * carries the rollup and the sums the product carries, made by the same functions.
+ */
+export function variantsOf<R extends SyncRowLike & { sku: string; productId: string | null }>(
+  masterId: string,
+  foldedIds: ReadonlySet<string>,
+  rows: readonly R[],
+  faceOf: (id: string) => ProductFace | undefined,
+  poolOf: (id: string) => number,
+): SyncVariant[] {
+  const byProduct = new Map<string, R[]>()
+  for (const r of rows) if (r.productId) byProduct.set(r.productId, [...(byProduct.get(r.productId) ?? []), r])
+  // A product without variants has nothing under it: its listings are the row itself.
+  if (byProduct.size === 0 || (byProduct.size === 1 && byProduct.has(masterId))) return []
+  const lines = [...byProduct].map(([id, mine]): SyncVariant => {
+    const face = faceOf(id)
+    return {
+      id, sku: face?.sku ?? mine[0]!.sku, name: face?.name ?? mine[0]!.sku, imageUrl: face?.imageUrl ?? null, variant: face?.variant ?? null,
+      own: id === masterId || foldedIds.has(id),
+      actionable: id !== masterId,
+      pool: poolOf(id), listingCount: mine.length, ...sumQuantities(mine), rollup: summarizeProductSync(mine),
+    }
+  })
+  return [...lines.filter((l) => !l.own), ...lines.filter((l) => l.own)]
+}
+
 /** A row's market as the Market filter names it: upper case, an eBay token without its prefix (EBAY_IT → IT). */
 function filterMarketOf(rowMarketplace: string): string {
   return rowMarketplace.toUpperCase().replace(/^EBAY_/, '')

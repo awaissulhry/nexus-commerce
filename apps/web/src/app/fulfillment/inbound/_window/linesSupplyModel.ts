@@ -15,14 +15,15 @@ import { isAtRisk, type SupplyLevel, type SupplyStatus, type SupplyWhich } from 
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { supplyCoverText } from '@/design-system/viz/supply/supplyModel'
 import type { SupplyRow } from '../../_area/supply/stockSupplyModel'
+import { stockHref } from '../../stock/_lib/stockRoutes'
 import { lineNext, lineUnits, type WindowLine } from './windowModel'
 
 /** The ladder words that make a line urgent. */
 export const URGENT_LEVELS: readonly SupplyLevel[] = ['OUT', 'CRITICAL']
 export const isUrgent = (level: SupplyLevel): boolean => URGENT_LEVELS.includes(level)
 
-/** "Supply story" (the L tab, lane F's fw-2) is not built yet. */
-export const SUPPLY_STORY_LATER = "a SKU's supply story (its timeline of POs, receipts and sends) comes with the Supply story tab"
+/** A SKU's supply story: the last tab of its Stock product window (X06, `&tab=supply`). */
+export const supplyStoryHref = (sku: string): string => stockHref('overview', { product: sku, tab: 'supply' })
 
 /** The lines as the supply read's rows: one per line with a product (the read takes each product once). */
 export function lineSupplyRows(lines: readonly Pick<WindowLine, 'id' | 'sku' | 'productId'>[]): SupplyRow[] {

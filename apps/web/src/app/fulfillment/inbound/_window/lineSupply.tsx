@@ -10,7 +10,7 @@
  *                   receiving them fixes; "Supply desk" opens Replenishment › Supply desk (FW-3)
  *   LineSupplyPill  under the product title: level + cover. A button that opens the M SupplyCard — a pop-over on a desk
  *                   (Esc closes, the focus goes back to the pill), a bottom sheet on a phone: both lanes, the next step,
- *                   "Supply story" held "Coming later" (lane F's fw-2 is not merged).
+ *                   "Supply story" opens the Stock product window on its Supply story tab (X06).
  *
  * Read only: nothing in the pop-over receives or decides — the line's own Next button does that. Never an FBA quantity.
  */
@@ -21,16 +21,14 @@ import { Banner, DetailPopover, Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { SupplyCard, SupplyLevelPill, SUPPLY_LABELS, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
 import { SUPPLY_DESK_HREF } from '../../_area/supply/StockSupplyParts'
 import { useStockSupply } from '../../_area/supply/useStockSupply'
-import { SUPPLY_STORY_LATER, lineSupplyNext, lineSupplyRows, pillCover, pillName, urgentView } from './linesSupplyModel'
+import { lineSupplyNext, lineSupplyRows, pillCover, pillName, supplyStoryHref, urgentView } from './linesSupplyModel'
 import type { WindowLine, WindowShipment } from './windowModel'
 import s from './window.module.css'
 
 const LINK = Link as unknown as SupplyLinkComponent
 const NO_NAVIGATE = () => {}
-const STORY_HELD = comingLater(SUPPLY_STORY_LATER)
 
 /** A line's supply status (null: not read yet, not judged, or the read failed — the line then shows no pill). */
 export type LineSupplyOf = (line: WindowLine) => SupplyStatus | null
@@ -73,7 +71,7 @@ function SupplyPanel({ line, status, receivable, phone }: { line: WindowLine; st
       <SupplyCard status={status} layout={phone ? 'phone' : 'auto'} className={s.supplyCard} linkAs={LINK} action={{ href: '' }}
         nextWords={next?.words} nextDetail={next?.detail} />
       <div className={s.supplyStory}>
-        <Button size="sm" variant="link" heldReason={STORY_HELD}><History size={13} aria-hidden /> {SUPPLY_LABELS.story}</Button>
+        <Button asChild size="sm" variant="link"><Link href={supplyStoryHref(line.sku)}><History size={13} aria-hidden /> {SUPPLY_LABELS.story}</Link></Button>
       </div>
     </div>
   )

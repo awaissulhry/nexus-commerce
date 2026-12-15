@@ -7,7 +7,7 @@ import { parseReceiveParams, receiveHref } from '../_lib/inboundParams'
 import {
   NO_ANSWER, NO_SPLIT, afterSaveWords, applyOverChoice, deskOrderWords, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked, lastReceiptValues,
   lineForCode, lineTags, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overChoices, overReceipt, overShipmentBody, partKeys,
-  qcLeader, receiveAnswer, receiveBody, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, shipmentTotals, splitChanged, splitForCount, splitSum,
+  qcLeader, receiveAnswer, receiveBody, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, shipmentTotals, splitForCount, splitSum,
   totalsWords, unitCostWords,
   type ReceiveLine, type ReceiveShipment,
 } from './receiveModel'
@@ -103,12 +103,10 @@ describe('the Quality check split sums', () => {
     expect(splitSum(splitForCount({ pass: 9, hold: 3, fail: 0, scrap: 0 }, 5))).toBe(5)
   })
 
-  it('changing Hold moves units out of Good; changing Good by hand is kept and Save says why it waits', () => {
+  it('changing Hold moves units out of Good; a split that does not add up makes Save wait', () => {
     const from = { pass: 2, hold: 0, fail: 0, scrap: 0 }
-    expect(splitChanged(from, { pass: 2, hold: 1, fail: 0, scrap: 0 }, 2)).toEqual({ pass: 1, hold: 1, fail: 0, scrap: 0 })
-    const byHand = splitChanged(from, { pass: 1, hold: 0, fail: 0, scrap: 0 }, 2)
-    expect(byHand).toEqual({ pass: 1, hold: 0, fail: 0, scrap: 0 })
-    expect(saveHeld(2, byHand)).toBe('1 left to place in Quality check')
+    expect(splitForCount({ pass: 2, hold: 1, fail: 0, scrap: 0 }, 2)).toEqual({ pass: 1, hold: 1, fail: 0, scrap: 0 })
+    expect(saveHeld(2, { pass: 1, hold: 0, fail: 0, scrap: 0 })).toBe('1 left to place in Quality check')
     expect(saveHeld(2, { pass: 2, hold: 1, fail: 0, scrap: 0 })).toBe('1 more placed than counted')
     expect(saveHeld(0, NO_SPLIT)).toBe('Count at least one unit first')
     expect(saveHeld(2, from)).toBeNull()

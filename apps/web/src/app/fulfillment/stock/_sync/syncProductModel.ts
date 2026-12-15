@@ -154,7 +154,7 @@ const EU = ['BE', 'DE', 'ES', 'FR', 'IT', 'NL', 'PL', 'SE', 'IE']
 
 export interface MatrixColumn { key: string; label: string; channel: string }
 export interface MatrixCell { row: Row; intended: number | null; live: number | null; mode: Mode }
-export interface MatrixRow { sku: string; cells: Record<string, MatrixCell> }
+export interface MatrixRow { sku: string; name: string; imageUrl: string | null; productId: string | null; cells: Record<string, MatrixCell> }
 
 /** The column a listing row is drawn in. */
 export function matrixColumnOf(r: Pick<Row, 'channel' | 'marketplace' | 'mode' | 'lane'>): MatrixColumn {
@@ -173,7 +173,7 @@ export function variantMatrix(rows: readonly Row[]): { columns: MatrixColumn[]; 
   for (const r of sortChildren(rows)) {
     const col = matrixColumnOf(r)
     columns.set(col.key, col)
-    const row = bySku.get(r.sku) ?? { sku: r.sku, cells: {} }
+    const row = bySku.get(r.sku) ?? { sku: r.sku, name: r.variant || r.name || r.sku, imageUrl: r.imageUrl ?? null, productId: r.productId, cells: {} }
     if (!row.cells[col.key]) row.cells[col.key] = { row: r, intended: r.mode === 'FBA' ? null : r.intendedQty, live: r.liveQty, mode: r.mode }
     bySku.set(r.sku, row)
   }

@@ -114,6 +114,7 @@ describe('GET /api/fulfillment/supply/:productId/story', () => {
   })
 
   it('a partial story: the failing source is named, the rest is answered (200)', async () => {
+    perms = new Set(['replenishment.view', 'financials.costs.view'])
     vi.mocked(getSupplyStory).mockResolvedValueOnce(story(579_600) as never)
     const r = await app.inject({ method: 'GET', url: '/api/fulfillment/supply/p1/story?range=30&cursor=abc' })
     expect(r.statusCode).toBe(200)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { countCarriesLive,
   applyPreview, autoMix, bookedByCount, bookedByLine, booksNote, countName, countRow, countTiles, dueRows, familyOf, filterCounts,
   filterLines, findLine, lineRow, newCountRefusal, parseCounted, parseCountsParams, refusalWords, serializeCountsParams, sizeLabel,
-  tabCounts, type ApiCountSummary, type ApiLine, type CountMovement, type LiveLevel,
+  tabCounts, type ApiCountSummary, type ApiLine, type CountMovement, type LiveLevel, countLines, lineCountWords,
 } from './countsModel'
 
 const NOW = new Date('2026-12-14T10:42:00').getTime()
@@ -125,5 +125,28 @@ describe('count session (S07a, S07P)', () => {
     expect(refusalWords('Apply', { ok: false, status: 0, code: null, error: null })).toMatch(/may or may not have happened/)
     expect(newCountRefusal('IT-RICCIONE', { ok: false, status: 409, code: null, error: 'No stock levels at location IT-RICCIONE; nothing to count.' }))
       .toBe('IT-RICCIONE has no stock levels to count: receive or move stock there first. Nothing was saved.')
+  })
+})
+
+describe('a count opens its lines in the list', () => {
+  const summary = { id: 'c1', status: 'COMPLETED', notes: 'Shelf A', createdAt: '2026-12-14T08:00:00', startedAt: null, completedAt: '2026-12-14T09:00:00', cancelledAt: null, location: { id: 'l1', code: 'IT-MAIN', name: 'Main' } }
+  const item = (i: number, over: Partial<ApiLine> = {}): ApiLine => ({
+    id: `i${i}`, productId: `p${i}`, variationId: null, sku: `SKU-${i}`, productName: `Product ${i}`, expectedQuantity: 5, countedQuantity: 4, status: 'RECONCILED', countedAt: null, reconciledAt: null, notes: null, onHandNow: 4, ...over,
+  })
+  const open = (items: ApiLine[]) => countLines(countRow({ ...summary, totalItems: items.length, itemTotals: {} }, Date.parse('2026-12-14T10:00:00'), null, null), { ...summary, items })
+
+  it('a line keeps its own state and what it booked; each has a row id of its own', () => {
+    const rows = open([item(1, { booked: { change: -1, at: '2026-12-14T09:00:00', movementId: 'm1' } }), item(2, { status: 'PENDING', countedQuantity: null }), item(3, { status: 'IGNORED', notes: 'Damaged box' })])
+    expect(rows.map((r) => [r.id, r.name, r.statusWords, r.booked, r.lastStep])).toEqual([
+      ['c1~i1', 'Product 1', 'Applied', -1, ''], ['c1~i2', 'Product 2', 'Open', 0, ''], ['c1~i3', 'Product 3', 'Ignored', 0, 'Damaged box'],
+    ])
+    expect(rows.map((r) => r.line && lineCountWords(r.line))).toEqual(['At start 5 · counted 4', 'At start 5 · not counted', 'At start 5 · counted 4'])
+  })
+
+  it('shows 50 lines, then one row that names the rest', () => {
+    expect(open(Array.from({ length: 50 }, (_, i) => item(i)))).toHaveLength(50)
+    const rows = open(Array.from({ length: 53 }, (_, i) => item(i)))
+    expect(rows).toHaveLength(51)
+    expect(rows[50]).toMatchObject({ id: 'c1~more', name: '3 more lines', more: 3 })
   })
 })

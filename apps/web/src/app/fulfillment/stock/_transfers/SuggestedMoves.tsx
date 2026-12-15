@@ -14,20 +14,28 @@
  */
 import { useMemo, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Banner, SummaryTable, Thumbnail, useNarrow } from '@/design-system/components'
-import { GridCard, GridLoadingOverlay, GridNoRowsOverlay } from '@/design-system/grid'
-import { Button, Checkbox, Input } from '@/design-system/primitives'
+import { Banner, useNarrow } from '@/design-system/components'
+import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, type ColDef } from '@/design-system/grid'
+import { GridCardList } from '@/design-system/grid/card-list'
+import { DataGrid, type Column } from '@/design-system/grid/datagrid'
+import { Button, Input } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { comingLater } from '../../_lib/heldWords'
 import { clockWords } from '../../_lib/whenWords'
 import { ReadError } from '../../_ui/ReadError'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
 import { afterWords, routesOf, routesWords, type Suggestion } from './transferModel'
 import s from './transfers.module.css'
 
 /** The server's most (ALLOC_LIMIT in stock.routes.ts /stock/insights). */
 export const GAPS_LIMIT = 8
 
-export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, heldReason, busy, onDraft, onDrafts, replenishHref }: {
+const CARD_COLUMNS: ColDef<Suggestion>[] = [
+  { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.title ?? '' }, { colId: 'sku', headerName: 'SKU' }, { colId: 'from', headerName: 'Plenty at' },
+  { colId: 'to', headerName: 'Short at' }, { colId: 'units', headerName: 'Units' }, { colId: 'after', headerName: 'After the move' }, { colId: 'draft', headerName: '' },
+]
+
+export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, heldReason, busy, onDraft, onDrafts, replenishHref, productHref }: {
   rows: Suggestion[] | null
   readFailed: boolean
   updatedAt: number | null
@@ -38,9 +46,10 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
   onDraft: (s: Suggestion, units: number) => void
   onDrafts: (rows: Suggestion[], unitsOf: (s: Suggestion) => number) => void
   replenishHref: string
+  productHref: (sku: string) => string
 }) {
   const narrow = useNarrow()
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [typed, setTyped] = useState<Record<string, string>>({})
   const unitsOf = (x: Suggestion) => {
     const v = Number(typed[x.id] ?? x.units)
@@ -49,22 +58,26 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
   const tickedRows = useMemo(() => (rows ?? []).filter((r) => ticked.has(r.id)), [rows, ticked])
   const routes = routesOf(tickedRows, unitsOf)
 
+  const makeDrafts = (
+    <Button
+      size="sm"
+      touch={narrow}
+      variant="primary"
+      heldReason={heldReason ?? (busy ? 'Making drafts…' : routes.length ? null : 'Tick the rows to move first.')}
+      onClick={() => { onDrafts(tickedRows, unitsOf); setTicked(new Set()) }}
+    >
+      <Plus size={14} aria-hidden /> Make {routes.length || ''} {routes.length === 1 ? 'draft' : 'drafts'}
+    </Button>
+  )
   const toolbar = (
     <div className={s.filterRow} style={{ justifyContent: 'space-between', paddingTop: 'var(--nds-space-10)' }}>
       <span className={s.headerEnd}>
-        {ticked.size > 0 ? <b>{ticked.size} ticked</b> : <b>{rows?.length ?? '—'} suggestions</b>}
+        {ticked.size > 0 ? <b>{ticked.size} ticked</b> : <b>{rows?.length ?? '—'} {rows?.length === 1 ? 'suggestion' : 'suggestions'}</b>}
         <span className={s.sub}>{routesWords(routes)}</span>
       </span>
       <span className={s.headerEnd}>
-        {ticked.size > 0 && <Button size="sm" variant="quiet" onClick={() => setTicked(new Set())}>Clear</Button>}
-        <Button
-          size="sm"
-          variant="primary"
-          heldReason={heldReason ?? (busy ? 'Making drafts…' : routes.length ? null : 'Tick the rows to move first.')}
-          onClick={() => { onDrafts(tickedRows, unitsOf); setTicked(new Set()) }}
-        >
-          <Plus size={14} aria-hidden /> Make {routes.length || ''} {routes.length === 1 ? 'draft' : 'drafts'}
-        </Button>
+        {!narrow && ticked.size > 0 && <Button size="sm" variant="quiet" onClick={() => setTicked(new Set())}>Clear</Button>}
+        {!narrow && makeDrafts}
       </span>
     </div>
   )
@@ -74,6 +87,24 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
     </div>
   )
 
+  const unitsBox = (x: Suggestion) => (
+    <Input size="sm" touch={narrow} inputMode="numeric" aria-label={`Units of ${x.sku} to move`} value={typed[x.id] ?? String(x.units)} onChange={(e) => setTyped((t) => ({ ...t, [x.id]: e.target.value }))} style={{ width: 64 }} />
+  )
+  const draftButton = (x: Suggestion) => (
+    <Button size="sm" touch={narrow} heldReason={heldReason ?? (unitsOf(x) > 0 ? null : 'Type the units to move.')} onClick={() => onDraft(x, unitsOf(x))}>Make a draft</Button>
+  )
+  const nameLink = (x: Suggestion) => <Link href={productHref(x.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${x.title}`}>{x.title}</Link>
+  const plenty = (x: Suggestion) => <span><b>{x.from.code}</b> · {x.from.onHand} on hand</span>
+  const short = (x: Suggestion) => <span><b>{x.to.code}</b> · <span className={x.to.onHand === 0 ? s.slow : undefined}>{x.to.onHand} on hand</span></span>
+  const columns: Array<Column<Suggestion>> = [
+    { key: 'product', label: 'Product', width: 300, sticky: true, render: (x) => <RowIdentity row={x} image={x.thumbnailUrl} title={nameLink(x)} sku={x.sku} /> },
+    { key: 'from', label: 'Plenty at', render: plenty },
+    { key: 'to', label: 'Short at', render: short },
+    { key: 'units', label: 'Units', align: 'right', width: 90, render: unitsBox },
+    { key: 'after', label: 'After the move', render: (x) => <span className={s.sub} style={{ whiteSpace: 'normal' }}>{afterWords(x, unitsOf(x))}</span> },
+    { key: 'draft', label: '', align: 'right', width: 130, stickyRight: true, render: draftButton },
+  ]
+
   let body
   if (readFailed && !rows) {
     body = <div className={s.emptyCentre}><ReadError thing="the suggested moves" error="The suggestions read did not answer. Check the connection, then try again." shown={false} onRetry={onRetry} reading={reading} /></div>
@@ -81,33 +112,27 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
     body = <GridLoadingOverlay rows={5} />
   } else if (rows.length === 0) {
     body = <div className={s.emptyCentre}><GridNoRowsOverlay title="Nothing to balance" message="No own warehouse is short while another has plenty. Reorder points live in Replenishment › Rules." /></div>
+  } else if (narrow) {
+    body = (
+      <GridCardList<Suggestion>
+        touch label="Suggested moves" rows={rows} rowId={(x) => x.id} columns={CARD_COLUMNS} photo={(x) => ({ src: x.thumbnailUrl })}
+        hrefOf={(x) => productHref(x.sku)} linkAs={Link}
+        selection={{ selected: [...ticked], onChange: (ids) => setTicked(new Set(ids)), actions: makeDrafts }}
+        fields={{
+          sku: { role: 'subtitle', draw: (x) => x.sku },
+          from: { role: 'field', draw: plenty },
+          to: { role: 'field', draw: short },
+          units: { role: 'field', draw: unitsBox },
+          after: { role: 'field', draw: (x) => afterWords(x, unitsOf(x)) },
+          draft: { role: 'footer', hideWhileSelecting: true, draw: draftButton },
+        }}
+      />
+    )
   } else {
     body = (
-      <SummaryTable
-        label="Suggested moves"
-        density="roomy"
-        stackOnPhone
-        columns={['Tick', 'Product', 'Plenty at', 'Short at', 'Units', 'After the move', 'Make a draft']}
-        align={['left', 'left', 'left', 'left', 'right', 'left', 'right']}
-        widths={['5%', '24%', '14%', '14%', '9%', '22%', '12%']}
-        rows={rows.map((x) => {
-          const q = unitsOf(x)
-          return {
-            id: x.id,
-            cells: [
-              <Checkbox key="c" aria-label={`Tick ${x.sku}`} checked={ticked.has(x.id)} onChange={(e) => setTicked((t) => { const next = new Set(t); if (e.target.checked) next.add(x.id); else next.delete(x.id); return next })} />,
-              <span key="p" className={s.lineProduct}>
-                <Thumbnail src={x.thumbnailUrl} alt={x.sku} />
-                <span className={s.lineText}><span>{x.title}</span><span className={s.sku}>{x.sku}</span></span>
-              </span>,
-              <span key="f"><b>{x.from.code}</b> · {x.from.onHand} on hand</span>,
-              <span key="t"><b>{x.to.code}</b> · <span className={x.to.onHand === 0 ? s.slow : undefined}>{x.to.onHand} on hand</span></span>,
-              <Input key="u" size="sm" touch={narrow} inputMode="numeric" aria-label={`Units of ${x.sku} to move`} value={typed[x.id] ?? String(x.units)} onChange={(e) => setTyped((t) => ({ ...t, [x.id]: e.target.value }))} style={{ width: 64 }} />,
-              <span key="a" className={s.sub} style={{ whiteSpace: 'normal' }}>{afterWords(x, q)}</span>,
-              <Button key="d" size="sm" touch={narrow} heldReason={heldReason ?? (q > 0 ? null : 'Type the units to move.')} onClick={() => onDraft(x, q)}>Make a draft</Button>,
-            ],
-          }
-        })}
+      <DataGrid<Suggestion> headerMenus={false}
+        columns={columns} rows={rows} rowKey={(x) => x.id}
+        selectable selected={ticked} onSelectedChange={setTicked}
       />
     )
   }

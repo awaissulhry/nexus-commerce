@@ -61,14 +61,15 @@ test.describe('Stock › Overview, supply status @supply', () => {
     await expect(links.first()).toHaveAttribute('href', /\/fulfillment\/(replenishment|inbound|outbound\/fba|stock)\?(sku|shipment|product)=/)
   })
 
-  test('a ladder part is the Status filter: in the address, the note says it narrows this page, Esc clears', async ({ page }) => {
+  test('a ladder part is the Status filter: in the address, the list reads the matching products of the whole catalogue, Esc clears', async ({ page }) => {
     await open(page)
     const out = part(page, 'Out')
     test.skip((await out.getAttribute('aria-disabled')) === 'true', 'no SKU is Out in the seed')
+    const list = page.waitForResponse((r) => /\/api\/stock\/(products|by-product)$/.test(new URL(r.url()).pathname) && !!new URL(r.url()).searchParams.get('ids'))
     await out.click()
     await expect.poll(() => param(page, 'supply')).toBe('OUT')
+    expect((await list).ok(), 'the list reads the matching ids, not only this page (SK-4b)').toBe(true)
     await expect(out).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByRole('note').filter({ hasText: 'Supply status filters the rows of this page' })).toBeVisible()
     await out.press('Escape')
     await expect.poll(() => param(page, 'supply')).toBeNull()
   })

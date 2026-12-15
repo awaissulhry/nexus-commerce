@@ -194,7 +194,7 @@ export function startWeight(s: Pick<PackShipment, 'status' | 'weightGrams' | 'su
   return BEFORE_PACK.has(s.status) ? products || stored : stored || products
 }
 
-export const BOX_PRESETS_HELD = comingLater('Nexus does not store box sizes yet')
+export const BOX_PRESETS_HELD = comingLater('your saved box sizes are only used for sends to Amazon (Outbound › FBA). Type the size of this box here')
 
 export interface PackForm { weight: string; length: string; width: string; height: string }
 
