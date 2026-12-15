@@ -305,6 +305,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/send',
       // ISR v2 F (FB-15) — the packing station: a box opened, and "Send the boxes to Amazon" (setPackingInformation).
       '/api/fba/inbound/plans/:planId/boxes',
+      // ISR v2 F (FB-16) — "Print all": one merged label PDF a press (item labels, box labels, Heavy).
+      '/api/fba/inbound/plans/:planId/labels',
       '/api/fba/inbound/plans/:planId/packing/send',
       // ISR v2 F (FB-14) — a proof file kept for a plan (box photo, scale weight, label / BOL PDF, carrier or receipt proof).
       '/api/fba/inbound/plans/:planId/proof',
