@@ -229,6 +229,17 @@ export interface SupplyStatus {
   ads: { loweredForStock: boolean; since: string | null } | null
 }
 
+/** A list row's picture and family, so a table can draw the size under its product. */
+export interface SupplyRowIdentity {
+  /** The SKU's own first photo; null when it has none (then the table shows `parent.thumbnailUrl`). */
+  thumbnailUrl: string | null
+  /** The product this SKU is a size of; null for a single. */
+  parent: { id: string; sku: string | null; name: string | null; thumbnailUrl: string | null } | null
+}
+
+/** One row of GET /fulfillment/supply. */
+export type SupplyListRow = SupplyStatus & SupplyRowIdentity
+
 /** The SKU's level and which lane(s) set it. Own wins a tie (the FBA send waits for own stock). */
 export function combineLanes(own: SupplyLaneStatus, fba: SupplyLaneStatus | null): { level: SupplyLevel; which: SupplyWhich; rule: string } {
   const lanes = fba ? [own, fba] : [own]
