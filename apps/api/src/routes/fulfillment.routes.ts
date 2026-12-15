@@ -204,6 +204,7 @@ import {
   scrapQc as inboundScrapQc,
   InboundQcError,
   recordDiscrepancy as inboundRecordDiscrepancy,
+  DiscrepancyKeyError,
   updateDiscrepancyStatus as inboundUpdateDiscrepancyStatus,
   bulkUpdateDiscrepancyStatus as inboundBulkUpdateDiscrepancyStatus,
   DiscrepancyStatusChangedError,
@@ -213,6 +214,7 @@ import {
   transitionShipmentStatus as inboundTransitionStatus,
   closeShipment as closeInboundShipment,
   InboundCloseError,
+  InboundTransitionVersionError,
   InvalidTransitionError,
   NotFoundError,
   ReceiveConflictError,
@@ -266,7 +268,10 @@ import { outboundOrderWindow } from '../services/fulfillment/outbound-order-wind
 import { buildPickList } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
-import { isOnTimeArrival } from '../services/supply/supplier-on-time.js'
+import { readSupplierScorecard } from '../services/supply/supplier-scorecard.js'
+import { readSupplierScorecards } from '../services/supply/supplier-scorecards.js'
+import { barcodeProducts, caseSizes } from '../services/supply/inbound-scan-facts.js'
+import { lookupInboundSkus } from '../services/supply/inbound-sku-lookup.js'
 import { listQcDecided, QC_DECIDED_ACTIONS, QC_DECIDED_DAYS, QC_DECIDED_FROM } from '../services/supply/inbound-qc-decided.js'
 import { listProblems, problemKpis, PROBLEM_SORTS, PROBLEM_TABS, ProblemQueryError } from '../services/supply/inbound-problems.js'
 import { channelSkuCreateRefusal } from '../services/listings/channel-sku-rename.js'
@@ -3407,6 +3412,17 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // IB-7 — the New inbound product search from the database: exact SKU, then SKU prefix, sellable only, ≤ 20, with productId.
+  fastify.get('/fulfillment/inbound/sku-lookup', async (request, reply) => {
+    try {
+      const q = request.query as { q?: string; limit?: string }
+      return await lookupInboundSkus(q.q, q.limit)
+    } catch (err: any) {
+      fastify.log.error({ err }, '[inbound/sku-lookup] failed')
+      return reply.code(500).send({ error: err?.message ?? String(err) })
+    }
+  })
+
   fastify.get('/fulfillment/inbound/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     const shipment = await readInboundShipment(id)
@@ -3657,16 +3673,20 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // quantityExpected. Sorted by (expectedAt asc, createdAt asc) so
   // the oldest open shipment ranks first — that's almost always
   // what the operator wants when there's ambiguity.
+  // IB-8 — a barcode finds its line too: a code that is a product's EAN or UPC (exact) matches that product's open lines;
+  // each row says which code matched (`matchedBy`: sku | ean | upc) and carries the product's units per case (`unitsPerCase`,
+  // null when none is saved).
   fastify.get('/fulfillment/inbound/receive-candidates', async (request, reply) => {
     const q = request.query as { sku?: string }
     const sku = (q.sku ?? '').trim()
     if (!sku) return reply.code(400).send({ error: 'sku query param required' })
 
     const TERMINAL = ['RECEIVED', 'RECONCILED', 'CLOSED', 'CANCELLED']
+    const byBarcode = await barcodeProducts(sku)
 
     const candidates = await prisma.inboundShipmentItem.findMany({
       where: {
-        sku,
+        ...(byBarcode.size ? { OR: [{ sku }, { productId: { in: [...byBarcode.keys()] } }] } : { sku }),
         // Only shipments that can still be received: not finished, not in the bin, not an old FBA send.
         inboundShipment: { status: { notIn: TERMINAL as any }, deletedAt: null, type: { not: 'FBA' } },
       },
@@ -3691,8 +3711,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
     const open = candidates.filter((c) => c.quantityReceived < c.quantityExpected)
 
-    // Title, variant and photo for every row in at most two queries.
-    const products = await lineProducts(open.map((c) => c.productId))
+    // Title, variant and photo for every row in at most two queries; units per case in one more.
+    const [products, perCase] = await Promise.all([lineProducts(open.map((c) => c.productId)), caseSizes(open.map((c) => c.productId))])
+    const matchOf = (c: (typeof open)[number]) => (c.sku === sku ? 'sku' : (c.productId && byBarcode.get(c.productId)) || 'sku')
 
     return {
       sku,
@@ -3700,6 +3721,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       candidates: open.map((c) => ({
         itemId: c.id,
         sku: c.sku,
+        matchedBy: matchOf(c),
+        unitsPerCase: (c.productId && perCase.get(c.productId)) || null,
         productName: productOf(products, c.productId).title,
         product: productOf(products, c.productId),
         productId: c.productId,
@@ -3808,12 +3831,17 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/inbound/:id/transition', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as { status?: string; actor?: string }
+      const body = (request.body ?? {}) as { status?: string; actor?: string; expectedVersion?: unknown; reason?: unknown }
       if (!body.status) return reply.code(400).send({ error: 'status required' })
+      // IB-7 — optional expectedVersion (another version → 409 VERSION_MOVED) and reason (a cancel's, on the history row).
+      const expectedVersion = body.expectedVersion === undefined || body.expectedVersion === null ? undefined : Number(body.expectedVersion)
+      if (expectedVersion !== undefined && !Number.isInteger(expectedVersion)) return reply.code(400).send({ error: 'expectedVersion must be a whole number' })
       const updated = await inboundTransitionStatus({
         shipmentId: id,
         newStatus: body.status as any,
         actor: sessionActor(request),
+        expectedVersion,
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
       })
       // A4 — a close publishes from closeShipment itself; every other move publishes here.
       if (body.status === 'CANCELLED') publishInboundEvent({ type: 'inbound.cancelled', shipmentId: id, ts: Date.now() })
@@ -3822,6 +3850,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       if (error instanceof InvalidTransitionError) return reply.code(409).send({ error: error.message })
+      if (error instanceof InboundTransitionVersionError) return reply.code(409).send({ error: error.message, code: error.code, version: error.version })
       if (error instanceof InboundCloseError) return reply.code(409).send({ error: error.message, code: error.code, ...(error.detail ?? {}) })
       fastify.log.error({ err: error }, '[inbound/:id/transition] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -3866,7 +3895,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/inbound/:id/items/:itemId/release-hold', async (request, reply) => {
     try {
       const { id, itemId } = request.params as { id: string; itemId: string }
-      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string; lotNumber?: unknown; expiresAt?: unknown; supplierLotRef?: unknown; binCode?: unknown }
+      const body = (request.body ?? {}) as { quantity?: number; actor?: string; from?: 'HELD' | 'FAILED'; expectedQuantity?: number; idempotencyKey?: string; lotNumber?: unknown; expiresAt?: unknown; supplierLotRef?: unknown; binCode?: unknown; note?: unknown }
       const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : undefined)
       const result = await inboundReleaseQc({
         shipmentId: id,
@@ -3878,6 +3907,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         actor: sessionActor(request),
         // Inbound A4 — omitted: the lot and bin typed when the units arrived.
         lotNumber: text(body.lotNumber), expiresAt: text(body.expiresAt), supplierLotRef: text(body.supplierLotRef), binCode: text(body.binCode),
+        // IB-8 — the Pass dialog's "Note (optional)", kept on the RELEASE action (InboundQcAction.reason).
+        reason: typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 500) : undefined,
       })
       return { ok: true, ...result }
     } catch (error: any) {
@@ -3993,10 +4024,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         description: body.description,
         photoUrls: body.photoUrls,
         reportedBy: sessionActor(request), // IB-1c — the signed-in user, never the body
+        // IB-9 — the report tap's key: a retry returns the first problem (200, same id).
+        idempotencyKey: body.idempotencyKey,
       })
       publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: id, ts: Date.now() })
       return d
     } catch (error: any) {
+      if (error instanceof DiscrepancyKeyError) return reply.code(400).send({ error: error.message, code: error.code })
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       fastify.log.error({ err: error }, '[inbound/:id/discrepancies] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
@@ -4398,98 +4432,25 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   //   - openPOs — non-terminal POs.
   //   - spend — sum of PurchaseOrder.totalCents (all-time, since
   //     totals don't change after submit).
+  // IB-8 — every active supplier's scorecard in one read (services/supply/supplier-scorecards.ts), same numbers per row.
+  fastify.get('/fulfillment/suppliers/scorecards', async (request, reply) => {
+    try {
+      const q = request.query as { period?: string; windowDays?: string }
+      return await readSupplierScorecards(q.period, q.windowDays)
+    } catch (err: any) {
+      fastify.log.error({ err }, '[suppliers/scorecards] failed')
+      return reply.code(500).send({ error: err?.message ?? String(err) })
+    }
+  })
+
   fastify.get('/fulfillment/suppliers/:id/scorecard', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
       const q = request.query as { windowDays?: string }
-      const windowDays = Math.max(1, Math.min(3650, Number(q.windowDays) || 365))
-      const since = new Date(Date.now() - windowDays * 86400_000)
-
-      const supplier = await prisma.supplier.findUnique({ where: { id }, select: { id: true, name: true, leadTimeDays: true, defaultCurrency: true } })
-      if (!supplier) return reply.code(404).send({ error: 'Supplier not found' })
-
-      // POs in window with their inbound shipments + items.
-      const pos = await prisma.purchaseOrder.findMany({
-        where: { supplierId: id, createdAt: { gte: since } },
-        include: {
-          inboundShipments: {
-            include: {
-              items: { select: { qcStatus: true, quantityReceived: true, quantityExpected: true } },
-            },
-          },
-        },
-      })
-
-      // Lead time: createdAt → earliest arrived inbound shipment.
-      const leadDaysList: number[] = []
-      let onTimeArrived = 0
-      let totalArrived = 0
-      let failHoldUnits = 0
-      let receivedUnits = 0
-
-      for (const po of pos) {
-        const arrived = po.inboundShipments.filter((s) => s.arrivedAt != null)
-        if (arrived.length > 0) {
-          const earliest = arrived.reduce((acc, s) => acc.arrivedAt! < s.arrivedAt! ? acc : s)
-          const leadMs = earliest.arrivedAt!.getTime() - po.createdAt.getTime()
-          if (leadMs > 0) leadDaysList.push(leadMs / 86400_000)
-        }
-        for (const ship of arrived) {
-          totalArrived++
-          if (isOnTimeArrival(ship)) onTimeArrived++
-          for (const it of ship.items) {
-            receivedUnits += it.quantityReceived
-            if (it.qcStatus === 'FAIL' || it.qcStatus === 'HOLD') {
-              failHoldUnits += it.quantityReceived
-            }
-          }
-        }
-      }
-
-      const sortedLead = [...leadDaysList].sort((a, b) => a - b)
-      const median = sortedLead.length === 0 ? null
-        : sortedLead.length % 2 === 0
-          ? (sortedLead[sortedLead.length / 2 - 1] + sortedLead[sortedLead.length / 2]) / 2
-          : sortedLead[(sortedLead.length - 1) / 2]
-      const avg = sortedLead.length === 0 ? null : sortedLead.reduce((s, x) => s + x, 0) / sortedLead.length
-      const max = sortedLead.length === 0 ? null : sortedLead[sortedLead.length - 1]
-
-      const openPOs = await prisma.purchaseOrder.count({
-        // ISR v2 RE-4: 'CLOSED' is no PO status (PurchaseOrderStatus ends RECEIVED / CANCELLED); Prisma refused the old
-        // list, so every scorecard answered 500. Open = not received, not cancelled, not deleted.
-        where: { supplierId: id, deletedAt: null, status: { notIn: ['RECEIVED', 'CANCELLED'] } },
-      })
-      const spendCents = pos.reduce((sum, p) => sum + (p.totalCents ?? 0), 0)
-
-      return {
-        supplierId: id,
-        supplierName: supplier.name,
-        windowDays,
-        since: since.toISOString(),
-        leadTime: {
-          stated: supplier.leadTimeDays,
-          observedAvgDays: avg,
-          observedMedianDays: median,
-          observedMaxDays: max,
-          sampleCount: leadDaysList.length,
-        },
-        onTime: {
-          arrivedCount: totalArrived,
-          onTimeCount: onTimeArrived,
-          percent: totalArrived === 0 ? null : (onTimeArrived / totalArrived) * 100,
-        },
-        defectRate: {
-          totalUnitsReceived: receivedUnits,
-          failHoldUnits,
-          percent: receivedUnits === 0 ? null : (failHoldUnits / receivedUnits) * 100,
-        },
-        openPOs,
-        spend: {
-          totalCents: spendCents,
-          currencyCode: supplier.defaultCurrency ?? 'EUR',
-          poCount: pos.length,
-        },
-      }
+      // IB-7 — the work lives in services/supply/supplier-scorecard.ts (+ fill rate, spend in euro).
+      const card = await readSupplierScorecard(id, q.windowDays)
+      if (!card) return reply.code(404).send({ error: 'Supplier not found' })
+      return card
     } catch (err: any) {
       fastify.log.error({ err }, '[suppliers/:id/scorecard] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })
@@ -13078,7 +13039,31 @@ Return ONLY valid JSON, no prose:
         target ? r.deletedAt === null && r.items.length === 0 : r.deletedAt !== null,
       )
       // Only when there are some: the answer keeps its old shape otherwise.
-      const refusedOut = refused.length ? { refused: refused.map((r) => ({ id: r.id, reference: r.reference, code: 'HAS_RECEIPTS' as const })) } : {}
+      // IB-8 — each refused shipment names its newest receipt (who, when) so the banner can say it (IN-3 L6).
+      const lastReceipt = new Map<string, { receivedBy: string | null; receivedAt: Date }>()
+      for (const r of refused) {
+        const last = await tx.inboundReceipt.findFirst({
+          where: { inboundShipmentItem: { inboundShipmentId: r.id } }, orderBy: { receivedAt: 'desc' }, select: { receivedBy: true, receivedAt: true },
+        })
+        if (last) lastReceipt.set(r.id, last)
+      }
+      // Read on the transaction (one connection): display name, else e-mail; an unknown id → null (as userNames).
+      const receivers = [...new Set([...lastReceipt.values()].map((l) => l.receivedBy).filter((x): x is string => !!x))]
+      const receiverName = new Map<string, string>()
+      if (receivers.length) {
+        for (const u of await tx.userProfile.findMany({ where: { id: { in: receivers } }, select: { id: true, displayName: true, email: true } })) {
+          const name = u.displayName?.trim() || u.email?.trim()
+          if (name) receiverName.set(u.id, name)
+        }
+      }
+      const refusedOut = refused.length ? { refused: refused.map((r) => {
+        const last = lastReceipt.get(r.id)
+        return {
+          id: r.id, reference: r.reference, code: 'HAS_RECEIPTS' as const,
+          receivedByName: last?.receivedBy ? receiverName.get(last.receivedBy) ?? null : null,
+          receivedAt: last?.receivedAt.toISOString() ?? null,
+        }
+      }) } : {}
       if (eligible.length === 0) {
         return { changed: 0, skipped: rows.length, ...refusedOut, shipmentIds: [] as string[] }
       }

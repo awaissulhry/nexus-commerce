@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  clearedFba, fbaFiltersOn, fbaMarkets, fbaRows, fbaTiles, filterFbaRows, marketOf, onTheWayByProduct, ownWarehouses,
+  NO_BRAND, clearedFba, fbaBrandOptions, fbaFiltersOn, fbaMarkets, fbaRows, fbaTiles, filterFbaRows, marketOf, onTheWayByProduct, ownWarehouses,
   panEuConnected, parseFbaParams, phoneLine, readLead, readLineWords, readState, serializeFbaParams,
   type ApiLocation, type ApiProduct, type ApiShipment,
 } from './fbaModel'
@@ -18,7 +18,7 @@ const LOCS: ApiLocation[] = [
   loc({ id: 'old', code: 'IT-OLD', isActive: false, totalAvailable: 9 }),
 ]
 const lvl = (locationId: string, available: number, reserved = 0, at: string | null = null) => ({ id: `${locationId}-l`, locationId, quantity: available + reserved, reserved, available, lastUpdatedAt: at })
-const P1: ApiProduct = { id: 'p1', sku: 'GALE-JKT-BLK-L', name: 'GALE Touring Jacket', amazonAsin: 'B0GALE', thumbnailUrl: null, stockLevels: [lvl('fde', 12, 2, '2026-12-14T09:00:00Z'), lvl('main', 6)] }
+const P1: ApiProduct = { id: 'p1', sku: 'GALE-JKT-BLK-L', name: 'GALE Touring Jacket', amazonAsin: 'B0GALE', thumbnailUrl: null, brand: 'Gale', variantWords: 'Black · L', stockLevels: [lvl('fde', 12, 2, '2026-12-14T09:00:00Z'), lvl('main', 6)] }
 const P2: ApiProduct = { id: 'p2', sku: 'AIREON-VEST-YEL-L', name: 'AIREON Hi-Vis Vest', amazonAsin: null, thumbnailUrl: null, stockLevels: [lvl('fit', 120, 0, '2026-12-14T10:30:00Z'), lvl('main', 10), lvl('ric', 5)] }
 const P3: ApiProduct = { id: 'p3', sku: 'OWN-ONLY', name: 'Own only', amazonAsin: null, thumbnailUrl: null, stockLevels: [lvl('main', 3)] }
 const SHIPS: ApiShipment[] = [
@@ -31,7 +31,7 @@ const SHIPS: ApiShipment[] = [
 describe('amazon fba address', () => {
   it('reads view, search, market and on the way; writes back only what differs and keeps the window keys', () => {
     const s = parseFbaParams('view=aged&q=gale&market=de,it&onTheWay=1&page=2&pageSize=100&product=X')
-    expect(s).toEqual({ view: 'aged', q: 'gale', market: ['DE', 'IT'], onTheWay: true, page: 2, pageSize: 100 })
+    expect(s).toEqual({ view: 'aged', q: 'gale', market: ['DE', 'IT'], brand: [], onTheWay: true, page: 2, pageSize: 100 })
     expect(serializeFbaParams(s, 'product=X')).toBe('product=X&view=aged&q=gale&market=DE%2CIT&onTheWay=1&page=2&pageSize=100')
     expect(serializeFbaParams(parseFbaParams('view=nope&pageSize=7'))).toBe('')
     expect(fbaFiltersOn(s)).toBe(3)
@@ -70,6 +70,18 @@ describe('markets and rows', () => {
     expect(filterFbaRows(rows, { q: 'b0gale', market: [], onTheWay: false }).map((r) => r.id)).toEqual(['p1'])
     expect(filterFbaRows(rows, { q: '', market: ['IT'], onTheWay: false }).map((r) => r.id)).toEqual(['p2'])
     expect(filterFbaRows(rows, { q: '', market: ['ES'], onTheWay: false })).toEqual([])
+  })
+
+  it('SK-4a: brand and variant words from the read (absent on an older API = none); the Brand chip filters', () => {
+    expect(rows[1]).toMatchObject({ brand: 'Gale', variantWords: 'Black · L' })
+    expect(rows[0]).toMatchObject({ brand: null, variantWords: null })
+    expect(fbaBrandOptions(rows)).toEqual([{ value: 'Gale', label: 'Gale' }, { value: NO_BRAND, label: 'No brand' }])
+    expect(filterFbaRows(rows, { q: '', market: [], onTheWay: false, brand: ['Gale'] }).map((r) => r.id)).toEqual(['p1'])
+    expect(filterFbaRows(rows, { q: '', market: [], onTheWay: false, brand: [NO_BRAND] }).map((r) => r.id)).toEqual(['p2'])
+    const s = { ...parseFbaParams(''), brand: ['Gale', NO_BRAND] }
+    expect(parseFbaParams(serializeFbaParams(s))).toEqual(s)
+    expect(fbaFiltersOn(s)).toBe(1)
+    expect(clearedFba(s).brand).toEqual([])
   })
 
   it('tiles keep FBA and own stock apart', () => {

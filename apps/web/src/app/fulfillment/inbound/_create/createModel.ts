@@ -109,7 +109,11 @@ export interface ProductChoice { productId: string; sku: string; title: string; 
 export const productSearchPath = (q: string, limit = 12): string =>
   `/products/search?search=${encodeURIComponent(q.trim())}&includeChildren=true&limit=${limit}`
 
-/** GET /products/search → choices; a parent (it has sizes or colours) cannot be expected, so it is left out. */
+/** IB-7 — the database SKU lookup (exact SKU, then prefix; ≤ 20; a product made a minute ago is found). */
+export const skuLookupPath = (q: string, limit = 12): string =>
+  `/fulfillment/inbound/sku-lookup?q=${encodeURIComponent(q.trim())}&limit=${limit}`
+
+/** GET /products/search (and the SKU lookup, same shape) → choices; a parent (it has sizes or colours) cannot be expected, so it is left out. */
 export function productChoices(body: unknown): ProductChoice[] {
   const items = body && typeof body === 'object' ? (body as { items?: unknown }).items : null
   if (!Array.isArray(items)) return []
@@ -265,8 +269,9 @@ export interface CreateAttempt { key: string; sig: string }
 /**
  * The key for a Create tap (POST /fulfillment/inbound takes `idempotencyKey`; a retry with the same key returns the first
  * shipment). Made at the tap; the same body again ("Try again" after a lost answer) keeps it; a changed form gets a new one.
+ * IB-9: the problem reports (window Add a problem, desk wrong item) use it the same way for POST …/discrepancies.
  */
-export function createAttempt(prev: CreateAttempt | null, body: CreateBody, mint: () => string): CreateAttempt {
+export function createAttempt(prev: CreateAttempt | null, body: CreateBody | object, mint: () => string): CreateAttempt {
   const sig = JSON.stringify(body)
   return prev && prev.sig === sig ? prev : { key: mint(), sig }
 }

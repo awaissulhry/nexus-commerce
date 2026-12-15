@@ -687,25 +687,44 @@ export async function maybeAutoTransition(shipmentId: string) {
 
 // ─── Manual transitions ─────────────────────────────────────────────
 
+/**
+ * IB-7 — a manual move with the version the screen showed: another version → VERSION_MOVED (409). Absent = as before.
+ */
+export class InboundTransitionVersionError extends Error {
+  readonly code = 'VERSION_MOVED'
+  constructor(public version: number) {
+    super('This shipment changed since you opened it. Reload it and try again.')
+    this.name = 'InboundTransitionVersionError'
+  }
+}
+
 export async function transitionShipmentStatus(args: {
   shipmentId: string
   newStatus: InboundStatus
   actor?: string
+  /** IB-7 — the version the screen showed; another version refuses (VERSION_MOVED). Absent: no check (as before). */
+  expectedVersion?: number
+  /** IB-7 — why (a cancel's reason), kept on the history row. */
+  reason?: string
 }) {
   const ship = await prisma.inboundShipment.findUnique({
     where: { id: args.shipmentId },
-    select: { id: true, status: true, arrivedAt: true },
+    select: { id: true, status: true, arrivedAt: true, version: true },
   })
   if (!ship) throw new NotFoundError('InboundShipment', args.shipmentId)
+  const reason = args.reason?.trim().slice(0, 500) || undefined
   // Every close goes through closeShipment: its locks, its refusals (undecided QC units) and close short.
-  if (args.newStatus === 'CLOSED') return (await closeShipment({ shipmentId: args.shipmentId, actor: args.actor })).shipment
+  if (args.newStatus === 'CLOSED') {
+    return (await closeShipment({ shipmentId: args.shipmentId, actor: args.actor, expectedVersion: args.expectedVersion })).shipment
+  }
 
   const allowed = ALLOWED_MANUAL_TRANSITIONS[ship.status] ?? []
   if (!allowed.includes(args.newStatus)) {
     throw new InvalidTransitionError(ship.status, args.newStatus)
   }
+  if (args.expectedVersion !== undefined && args.expectedVersion !== ship.version) throw new InboundTransitionVersionError(ship.version)
 
-  const data: Prisma.InboundShipmentUpdateInput = {
+  const data: Prisma.InboundShipmentUpdateManyMutationInput = {
     status: args.newStatus,
     version: { increment: 1 },
     // IB-2b — Mark arrived stamps the arrival (supplier on-time reads it); a date already set is kept.
@@ -713,9 +732,21 @@ export async function transitionShipmentStatus(args: {
   }
 
   return prisma.$transaction(async (tx) => {
-    const updated = await tx.inboundShipment.update({ where: { id: args.shipmentId }, data })
-    await recordStatusChanges(tx, [{ shipmentId: args.shipmentId, from: ship.status, to: args.newStatus }], { userId: args.actor, source: 'transition' })
-    return updated
+    // The status (and, when sent, the version) re-checked under the write: a move in between refuses instead of landing twice.
+    const moved = await tx.inboundShipment.updateMany({
+      where: { id: args.shipmentId, status: ship.status, ...(args.expectedVersion !== undefined ? { version: args.expectedVersion } : {}) },
+      data,
+    })
+    if (moved.count !== 1) {
+      const now = await tx.inboundShipment.findUnique({ where: { id: args.shipmentId }, select: { status: true, version: true } })
+      if (!now) throw new NotFoundError('InboundShipment', args.shipmentId)
+      if (args.expectedVersion !== undefined) throw new InboundTransitionVersionError(now.version)
+      throw new InvalidTransitionError(now.status, args.newStatus)
+    }
+    await recordStatusChanges(tx, [{ shipmentId: args.shipmentId, from: ship.status, to: args.newStatus }], {
+      userId: args.actor, source: 'transition', reason: args.newStatus === 'CANCELLED' ? reason : undefined,
+    })
+    return tx.inboundShipment.findUniqueOrThrow({ where: { id: args.shipmentId } })
   })
 }
 
@@ -1028,8 +1059,9 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
   return { itemId: item.id, action, taken: done.taken, counts: done.counts, discrepancyId: done.discrepancyId, repeated: done.repeated }
 }
 
-/** Release held (then failed) units of a line into stock. See applyQcAction. */
-export function releaseQc(args: QcActionArgs): Promise<QcActionResult> {
+/** Release held (then failed) units of a line into stock. See applyQcAction. `reason` (IB-8): the Pass note, kept on the
+ *  RELEASE action and in the line's QC log. */
+export function releaseQc(args: QcActionArgs & { reason?: string }): Promise<QcActionResult> {
   return applyQcAction('RELEASE', args)
 }
 
@@ -1054,7 +1086,15 @@ export async function recordDiscrepancy(args: {
   description?: string
   photoUrls?: string[]
   reportedBy?: string
+  /** IB-9 — the key of the report tap. A retry with the same key returns the problem the first try made. */
+  idempotencyKey?: string
 }) {
+  // IB-9 — a retried report (its first answer lost) gets the problem it already made; nothing is recorded twice.
+  const key = discrepancyKeyOf(args.idempotencyKey)
+  if (key) {
+    const made = await discrepancyByKey(key)
+    if (made) return made
+  }
   const ship = await prisma.inboundShipment.findUnique({
     where: { id: args.shipmentId },
     select: { id: true },
@@ -1071,20 +1111,49 @@ export async function recordDiscrepancy(args: {
     }
   }
 
-  return prisma.inboundDiscrepancy.create({
-    data: {
-      inboundShipmentId: args.shipmentId,
-      inboundShipmentItemId: args.itemId ?? null,
-      reasonCode: args.reasonCode,
-      expectedValue: args.expectedValue ?? null,
-      actualValue: args.actualValue ?? null,
-      quantityImpact: args.quantityImpact ?? null,
-      costImpactCents: args.costImpactCents ?? null,
-      description: args.description ?? null,
-      photoUrls: args.photoUrls ?? [],
-      reportedBy: args.reportedBy ?? null,
-    },
-  })
+  try {
+    return await prisma.inboundDiscrepancy.create({
+      data: {
+        inboundShipmentId: args.shipmentId,
+        inboundShipmentItemId: args.itemId ?? null,
+        reasonCode: args.reasonCode,
+        expectedValue: args.expectedValue ?? null,
+        actualValue: args.actualValue ?? null,
+        quantityImpact: args.quantityImpact ?? null,
+        costImpactCents: args.costImpactCents ?? null,
+        description: args.description ?? null,
+        photoUrls: args.photoUrls ?? [],
+        reportedBy: args.reportedBy ?? null,
+        idempotencyKey: key,
+      },
+    })
+  } catch (error: any) {
+    // Two reports with one key at the same moment: the partial unique index lets one in; the other returns that one.
+    if (key && error?.code === 'P2002') {
+      const made = await discrepancyByKey(key)
+      if (made) return made
+    }
+    throw error
+  }
+}
+
+/** A report key refused before anything is written (400). */
+export class DiscrepancyKeyError extends Error {
+  readonly code = 'BAD_INPUT'
+}
+
+/** IB-9 — the trimmed key of a report tap; empty = none (today's behaviour). At most 200 characters. */
+function discrepancyKeyOf(raw: unknown): string | null {
+  if (raw == null) return null
+  const key = String(raw).trim()
+  if (!key) return null
+  if (key.length > 200) throw new DiscrepancyKeyError('idempotencyKey must be at most 200 characters')
+  return key
+}
+
+/** The problem a report tap with this key already made, in this business (row security scopes the read). */
+function discrepancyByKey(key: string) {
+  return prisma.inboundDiscrepancy.findFirst({ where: { idempotencyKey: key } })
 }
 
 export type DiscrepancyStatus = 'REPORTED' | 'ACKNOWLEDGED' | 'RESOLVED' | 'DISPUTED' | 'WAIVED'

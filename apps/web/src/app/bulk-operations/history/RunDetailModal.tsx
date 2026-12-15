@@ -140,7 +140,7 @@ export function RunDetailModal({ run, nav, onClose, onChanged, onCancel }: RunDe
           <Banner
             tone="warning"
             title={`Roll back is held: ${STOCK_ROLLBACK_HELD.toLowerCase()}.`}
-            action={<Button asChild size="sm"><Link href="/fulfillment/stock/cycle-count">Start a stock count</Link></Button>}
+            action={<Button asChild size="sm"><Link href="/fulfillment/stock/counts">Start a stock count</Link></Button>}
           >
             Sales, returns and deliveries since this run changed these counts. Putting the old numbers back would wipe them out, and the shop could sell stock it does not have.
           </Banner>

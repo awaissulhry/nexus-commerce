@@ -4,7 +4,8 @@
  * ISR v2 ST-7 — Suggested moves (board S06d), `?view=suggested`: balance stock between our own warehouses. The list is
  * the Overview's "Allocation gaps" (`GET /api/stock/insights` → allocationGaps): a product shows when one own warehouse
  * has 5 or fewer and another holds more than four times its low-stock alert; the suggestion fills the short side without
- * emptying the other. Amazon FBA and Shopify never appear (filtered here too: the server does not check the kind).
+ * emptying the other. Amazon FBA and Shopify never appear: the server keeps own warehouses only, before its cap (SK-4a);
+ * the page filters again.
  *
  *   Make a draft     opens New transfer with the route and the line filled in (S06a)
  *   Make N drafts    the ticked rows, ONE draft per route (from → to), one keyed POST per draft. A draft reserves nothing.

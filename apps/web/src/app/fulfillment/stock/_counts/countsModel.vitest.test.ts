@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
+import { countCarriesLive,
   applyPreview, autoMix, bookedByCount, bookedByLine, booksNote, countName, countRow, countTiles, dueRows, familyOf, filterCounts,
   filterLines, findLine, lineRow, newCountRefusal, parseCounted, parseCountsParams, refusalWords, serializeCountsParams, sizeLabel,
   tabCounts, type ApiCountSummary, type ApiLine, type CountMovement, type LiveLevel,
@@ -87,6 +87,21 @@ describe('count session (S07a, S07P)', () => {
     expect(lineRow(line({}), 'DRAFT', live, null)).toMatchObject({ editable: false, canApply: false })
     const booked = bookedByLine([{ id: 'm1', productId: 'p1', change: -1, createdAt: '2026-12-14T09:31:00', referenceType: 'CycleCount', referenceId: 'c1' }], 'c1')
     expect(lineRow(line({ status: 'RECONCILED' }), 'IN_PROGRESS', live, booked).booked).toEqual({ change: -1, at: '2026-12-14T09:31:00', movementId: 'm1' })
+  })
+
+  it('SK-4a: the count read\'s own on hand now and booking win over the side reads; names ride on the due read', () => {
+    const own = lineRow(line({ onHandNow: 6, thumbnailUrl: 'x.jpg', productName: 'Gale' }), 'IN_PROGRESS', live, null)
+    expect([own.now, own.drift, own.books, own.title, own.thumbnailUrl]).toEqual([6, -3, 2, 'Gale', 'x.jpg'])
+    expect(lineRow(line({ onHandNow: 6 }), 'IN_PROGRESS', null, null).now).toBe(6)
+    const at = { change: -2, at: '2026-12-14T09:31:00', movementId: 'm9' }
+    expect(lineRow(line({ status: 'RECONCILED', onHandNow: 6, booked: at }), 'IN_PROGRESS', null, null).booked).toEqual(at)
+    expect(lineRow(line({ status: 'RECONCILED', onHandNow: 6, booked: null }), 'IN_PROGRESS', null, null).booked).toBeNull()
+    expect(countCarriesLive({ bookedNet: 0 })).toBe(true)
+    expect(countCarriesLive({})).toBe(false)
+    const due = dueRows({ locationCode: 'IT-MAIN', cadenceDays: { A: 7, B: 30, C: 90, D: 180 }, count: 1, due: [
+      { productId: 'p1', variationId: null, sku: 'A1', quantity: 1, abcClass: 'A', lastCountedAt: null, name: 'Gale', thumbnailUrl: 'g.jpg' },
+    ] }, NOW)
+    expect(due[0]).toMatchObject({ name: 'Gale', thumbnailUrl: 'g.jpg' })
   })
 
   it('filters lines, jumps on an exact SKU only, and reads a typed count', () => {

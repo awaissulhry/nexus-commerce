@@ -9,8 +9,8 @@
  *   Tabs     Value now · Turnover (the S10 page) · As of a date · Cost layers · Year-end (the S10b "History" page);
  *            `?view=` picks the tab and scrolls to its section; on a phone a View select (S10P).
  *   Value    tiles (value at cost own warehouses, turnover 365 d, days on hand, COGS 365 d, Amazon FBA apart — never
- *            added), the sheet (search, Warehouse, Brand: Coming later; Views · Columns · Export CSV; the one grid footer;
- *            biggest value first), By warehouse; "N products have no cost yet" (they are listed, never silently €0)
+ *            added), the sheet (search, Warehouse, Brand; Views · Columns · Export CSV; the one grid footer;
+ *            biggest value first), By warehouse, By brand (of the picked warehouse; a bar picks the brand); "N products have no cost yet" (they are listed, never silently €0)
  *   Turnover period 7–365 d (`?days=`), per product (fastest first, sort by any column), sales by channel
  *   History  HistorySections.tsx (as of a date, cost layers + Recompute WAC, year-end + Save a snapshot now)
  *
@@ -26,7 +26,7 @@ import {
   type ColDef, type GridApi, type GridDensityName, type GridShortcut,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, SegmentedControl, Select, Tag } from '@/design-system/primitives'
+import { Button, Input, SegmentedControl, Select } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
@@ -35,7 +35,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { windowHref } from '../../_area/window/windowParam'
-import { comingLater, needsPermission } from '../../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { centsWords, moneyWords } from '../../_lib/money'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
@@ -54,7 +54,7 @@ import {
 } from './valuationColumns'
 import {
   PAGE_SIZES, TURNOVER_DAYS, VALUATION_VIEWS, VIEW_WORDS, byWarehouse, channelTotals, dohWords, parseValuationParams, ratioWords,
-  serializeValuationParams, turnoverRows, unitsWords, valueMatches, valueRows, valueTotals, viewGroup, warehouseCodes, yearEnd,
+  serializeValuationParams, turnoverRows, brandMatches, brandOptions, byBrand, unitsWords, valueMatches, valueRows, valueTotals, viewGroup, warehouseCodes, yearEnd,
   type ApiStockLevel, type StockLevelsAnswer, type TurnoverAnswer, type ValuationParams, type ValuationView, type ValueRow,
 } from './valuationModel'
 import s from './valuation.module.css'
@@ -62,9 +62,8 @@ import s from './valuation.module.css'
 const PATH = stockHref('valuation')
 const SUBTITLE = 'What our own stock is worth at cost, and how fast it turns.'
 const INVALIDATE: InvalidationType[] = ['inbound.received', 'stock.adjusted', 'stock.transferred']
-const BRAND_LATER = comingLater('the stock read carries no brand yet (a small backend change)')
 const VALUE_CSV: Array<{ header: string; value: (r: ValueRow) => string | number }> = [
-  { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'On hand (own)', value: (r) => r.onHand },
+  { header: 'SKU', value: (r) => r.sku }, { header: 'Product', value: (r) => r.title }, { header: 'Brand', value: (r) => r.brand ?? '' }, { header: 'On hand (own)', value: (r) => r.onHand },
   { header: 'Unit cost (EUR)', value: (r) => (r.cost == null ? '' : r.cost) }, { header: 'Value (EUR)', value: (r) => (r.value == null ? '' : r.value) },
   { header: 'Share %', value: (r) => (r.share == null ? '' : r.share) },
 ]
@@ -138,7 +137,9 @@ export function ValuationScreen() {
   const allRows = useMemo(() => (levels ? valueRows(levels) : null), [levels])
   const totals = useMemo(() => (allRows ? valueTotals(allRows) : null), [allRows])
   const whRows = useMemo(() => (levels ? valueRows(levels, state.wh) : null), [levels, state.wh])
-  const shown = useMemo(() => whRows?.filter((r) => valueMatches(r, state.q) && (!state.noCost || r.value == null)) ?? null, [whRows, state.q, state.noCost])
+  const shown = useMemo(() => whRows?.filter((r) => valueMatches(r, state.q) && brandMatches(r, state.brand) && (!state.noCost || r.value == null)) ?? null, [whRows, state.q, state.brand, state.noCost])
+  const brands = useMemo(() => (whRows ? byBrand(whRows) : []), [whRows])
+  const brandChoices = useMemo(() => (allRows ? brandOptions(allRows) : []), [allRows])
   const warehouses = useMemo(() => (levels ? byWarehouse(levels) : []), [levels])
   const codes = useMemo(() => (levels ? warehouseCodes(levels) : []), [levels])
   const asked = (state.page - 1) * state.pageSize
@@ -223,10 +224,13 @@ export function ValuationScreen() {
   // ── Toolbar ──
   const dims: FilterDimension[] = [
     { key: 'wh', label: 'Warehouse', kind: 'listbox', options: codes.map((c) => ({ value: c, label: c })), value: state.wh, onChange: (v) => setState((q) => ({ ...q, wh: v, page: 1 })) },
-    { key: 'brand', label: 'Brand', kind: 'multiselect', options: [], value: [], onChange: () => undefined, heldReason: BRAND_LATER },
+    {
+      key: 'brand', label: 'Brand', kind: 'multiselect', options: brandChoices, value: state.brand,
+      onChange: (brand) => setState((q) => ({ ...q, brand, page: 1 })), heldReason: levels ? null : 'Reading the stock…',
+    },
   ]
-  const filtersOn = [state.wh, state.q, state.noCost].filter(Boolean).length
-  const clearAll = () => { setDraft(''); setState((q) => ({ ...q, wh: '', q: '', noCost: false, page: 1 })) }
+  const filtersOn = [state.wh, state.q, state.noCost, state.brand.length > 0].filter(Boolean).length
+  const clearAll = () => { setDraft(''); setState((q) => ({ ...q, wh: '', q: '', brand: [], noCost: false, page: 1 })) }
   const exportRows = () => { if (shown?.length) downloadCsv(csvFileName('stock-valuation', { filtered: filtersOn > 0 }), toCsv(shown, VALUE_CSV)) }
   const countWords = shown ? <><b>{shown.length.toLocaleString('en-GB')}</b> SKUs{filtersOn ? ' match' : ''}{state.wh ? ` at ${state.wh}` : ''} · biggest value first</> : undefined
   const toolbar = (
@@ -282,8 +286,14 @@ export function ValuationScreen() {
   )
   const brandPanel = (
     <section className={s.card} aria-labelledby="valuation-by-brand">
-      <h2 id="valuation-by-brand" className={s.cardTitle}>By brand{state.wh ? ` · ${state.wh}` : ''} <Tag tone="neutral">Coming later</Tag></h2>
-      <p className={s.note}>{BRAND_LATER}</p>
+      <h2 id="valuation-by-brand" className={s.cardTitle}>By brand{state.wh ? ` · ${state.wh}` : ''}</h2>
+      {levels
+        ? brands.length
+          ? <BarList label="Value by brand" format={(v) => moneyWords(v)} onPick={(key) => setState((q) => ({ ...q, view: 'now', brand: q.brand.length === 1 && q.brand[0] === key ? [] : [key], page: 1 }))} active={state.brand.length === 1 ? state.brand[0] : null}
+              items={brands.map((b, i) => ({ id: b.key, tone: catTone(i), label: b.label, value: b.value, valueText: moneyWords(b.value), sub: `${unitsWords(b.units)} · ${b.products} SKUs${b.noCost ? ` · ${unitsWords(b.noCost)} without a cost` : ''}` }))} />
+          : <p className={s.muted}>No own stock{state.wh ? ` at ${state.wh}` : ''}.</p>
+        : <p className={s.muted}>{own.readFailed ? 'Not read.' : 'Reading…'}</p>}
+      <p className={s.note}>A product with no brand of its own takes its parent’s; “No brand” when neither has one. Pick a bar to filter the sheet.</p>
     </section>
   )
 
