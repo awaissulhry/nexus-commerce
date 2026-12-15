@@ -187,7 +187,7 @@ export function SyncRulesCards({ overview, notify, onChanged, heldReason }: Sync
             {ownListMarkets}: set in the Matrix (From). These routes apply to the other markets.
           </Banner>
         )}
-        <DataGrid<SyncLocation> size="sm" columns={locColumns} rows={overview?.locations ?? []} rowKey={LOCATION_KEY}
+        <DataGrid<SyncLocation> size="sm" headerMenus={false} columns={locColumns} rows={overview?.locations ?? []} rowKey={LOCATION_KEY}
           emptyState={<span className={s.muted}>{overview ? 'No locations.' : 'Reading…'}</span>} />
       </section>
 
@@ -196,7 +196,7 @@ export function SyncRulesCards({ overview, notify, onChanged, heldReason }: Sync
           <h2 className={s.cardTitle}>Channel policies</h2>
           {policies.length === 0
             ? <p className={s.muted}>No policies — every channel-market pushes normally, new listings are born Following.</p>
-            : <DataGrid<SyncPolicy> size="sm" columns={policyColumns} rows={policies} rowKey={POLICY_KEY} />}
+            : <DataGrid<SyncPolicy> size="sm" headerMenus={false} columns={policyColumns} rows={policies} rowKey={POLICY_KEY} />}
           <div className={s.policyAdd}>
             <Tip help={CONTROL_HELP.policyChannelSelect} width={130}>
               <Listbox ariaLabel="Policy channel" value={polChannel}
@@ -222,7 +222,7 @@ export function SyncRulesCards({ overview, notify, onChanged, heldReason }: Sync
           <h2 className={s.cardTitle}>Your upload vs pool (last 24h)</h2>
           {uploads.length === 0
             ? <p className={s.muted}>No divergence detected — marketplace quantities match the pool everywhere the read-backs looked.</p>
-            : <DataGrid<Upload> size="sm" columns={uploadColumns} rows={shownUploads} rowKey={UPLOAD_KEY} />}
+            : <DataGrid<Upload> size="sm" headerMenus={false} columns={uploadColumns} rows={shownUploads} rowKey={UPLOAD_KEY} />}
           {uploads.length > 5 && (
             <Tip help={showAllUploads ? CONTROL_HELP.showFewerRows : CONTROL_HELP.showAllRows}>
               <Button size="xs" variant="link" onClick={() => setShowAllUploads((v) => !v)}>{showAllUploads ? 'Show fewer' : `Show all ${uploads.length}`}</Button>

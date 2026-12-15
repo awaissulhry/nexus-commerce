@@ -86,7 +86,7 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
       ),
     },
     {
-      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 280,
+      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 300,
       render: (c) => (
         <span className={s.chanState}>
           <TipText help={PUBLISH_LATER}><Tag tone="neutral">Publish: coming later</Tag></TipText>
@@ -97,10 +97,10 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
         </span>
       ),
     },
-    { key: 'modes', label: 'Rows by mode', width: 260, render: (c) => <ModeBar byMode={c.byMode} /> },
-    { key: 'push', label: 'Last push · failures 24 h', width: 170, render: () => <TipText help={LAST_PUSH_LATER}><span className={s.later}>Coming later</span></TipText> },
+    { key: 'modes', label: 'Rows by mode', width: 220, render: (c) => <ModeBar byMode={c.byMode} /> },
+    { key: 'push', label: 'Last push · failures 24 h', width: 180, render: () => <TipText help={LAST_PUSH_LATER}><span className={s.later}>Coming later</span></TipText> },
     {
-      key: 'markets', label: 'Markets · new listings', width: 230,
+      key: 'markets', label: 'Markets · new listings', width: 200,
       render: (c) => (
         <span className={s.twoLine}>
           <span className={s.markets}>
@@ -114,7 +114,7 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
   ], [pushHref, policiesHref, onHold, onRelease, heldReason])
   return (
     <div className={s.channels}>
-      <DataGrid<ChannelCard> size="sm" columns={columns} rows={[...cards]} rowKey={CARD_KEY}
+      <DataGrid<ChannelCard> size="sm" headerMenus={false} columns={columns} rows={[...cards]} rowKey={CARD_KEY}
         rowClassName={(c) => (c.held ? s.heldRow : undefined)}
         emptyState={<span className={s.muted}>{reading ? 'Reading…' : 'No channel has a listing yet.'}</span>} />
     </div>
