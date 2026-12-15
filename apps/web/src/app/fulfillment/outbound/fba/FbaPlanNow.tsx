@@ -4,7 +4,7 @@
  * Outbound › FBA — the plan window's "Now" part (board F09FbaPlanWindow): the wide rail, then what this step asks for.
  * The words and every rule live in `fbaPlanNowModel.ts` (pure, tested); writes stay in FbaPlanModal (one ask, one key).
  */
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { AlertTriangle, ExternalLink, Info, Plus, Printer, Truck } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
@@ -13,26 +13,25 @@ import { CountMeter } from '@/design-system/charts/count-meter'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, Countdown, SummaryTable, useNarrow } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
-import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { Button, Pill, RadioCard } from '@/design-system/primitives'
 
 import { whenWords } from '../../_lib/whenWords'
 import {
   RECEIVING_NOTE, boxTiles, cancelledShipmentWords, checkedInAt, nowShipments, nowTitle, optionCards, optionsMax, pickNote, receivedRows, receivedSummary,
-  shipmentWords, showReconcile, wayWords, windowRail, type OptionCard,
+  shipmentWords, showReconcile, wayWords, type OptionCard,
 } from './fbaPlanNowModel'
 import { RECONCILE_HREF, boardCard, shortDay } from './fbaBoardModel'
 import s from './planNow.module.css'
 
 const TIME_ZONE = 'Europe/Rome'
 
-export function PlanNowRail({ plan, now }: { plan: FbaPlanView; now: number }) {
-  // A phone keeps the rail to one line ("Your pick · Step 3 of 7 · 20 h", P2 §A2 390), so the Now part is on screen.
-  const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} steps={windowRail(plan, { now, timeZone: TIME_ZONE })} label="Where it is" />
-}
+/** FW-27 (F59): inside the send window, the window draws the Now title row (title + live note); a part then keeps only
+ *  its own words at the end (the options' countdown, a shipment's line). */
+export const NowInWindow = createContext(false)
 
 function NowHead({ plan, right }: { plan: FbaPlanView; right?: ReactNode }) {
+  const inWindow = useContext(NowInWindow)
+  if (inWindow) return right ? <div className={s.head}><span /><span className={s.right}>{right}</span></div> : null
   return (
     <div className={s.head}>
       <h3 className={s.title}>{nowTitle(plan)}</h3>

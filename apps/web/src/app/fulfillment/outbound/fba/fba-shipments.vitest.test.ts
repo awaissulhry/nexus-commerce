@@ -9,8 +9,8 @@ import { OUTBOUND_AREA } from '../_lib/outboundRoutes'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
   NOTICES, R4, WRITES_OFF_WORDS, activityItems, withoutCodeNames, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
-  linesWithAdded, overviewItems, planActions, planHead, planSections, productChoices, productSearchUrl, sectionFor, sendAsk, shipAsk, shipmentCards,
-  skuRows, SKU_COLUMNS, statusPill, statusWord,
+  linesWithAdded, overviewItems, planActions, planHead, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards,
+  statusPill, statusWord,
 } from './fbaShipments'
 
 /**
@@ -110,25 +110,8 @@ describe('the plan window', () => {
     expect(failedWords(plan())).toBeNull()
   })
 
-  it('the head, and ONE scroll: Now, then "Lines · n SKUs, m units", Boxes (counting boxes), Activity (R-V9)', () => {
+  it('the head: name, route with FCs and warehouse, status', () => {
     expect(planHead(plan())).toMatchObject({ title: 'DE restock GALE 12-09', subtitle: 'Amazon DE · LEJ1 · from IT-MAIN', status: 'Ready to ship' })
-    expect(planSections(plan())).toEqual([
-      { id: 'skus', summary: 'Lines · 2 SKUs, 7 units' },
-      { id: 'shipments', summary: 'Boxes · 1 box in 1 shipment' },
-      { id: 'timeline', summary: 'Activity' },
-    ])
-    // Boxes counts BOXES (audit V: "Boxes 1" on a plan with 2 boxes).
-    const two = plan({ shipments: [shipment(), shipment({ id: 's2', boxes: [...shipment().boxes, { ...shipment().boxes[0], boxId: 'b2' }, { ...shipment().boxes[0], boxId: 'b3' }] })] })
-    expect(planSections(two)[1].summary).toBe('Boxes · 4 boxes in 2 shipments')
-    // A draft has no shipments: no Boxes section.
-    expect(planSections(draftPlan()).map((x) => x.id)).toEqual(['skus', 'timeline'])
-  })
-
-  it('an old ?tab= address lands on its section; one the plan lacks falls back to Now', () => {
-    expect(sectionFor(plan(), 'shipments')).toBe('shipments')
-    expect(sectionFor(plan(), 'timeline')).toBe('timeline')
-    expect(sectionFor(draftPlan(), 'shipments')).toBe('overview')
-    expect(sectionFor(draftPlan(), 'skus')).toBe('skus')
   })
 
   it('Overview: the plan card in three columns, only what the server sent', () => {
@@ -136,16 +119,6 @@ describe('the plan window', () => {
     expect(items).toMatchObject({ To: 'Amazon DE · LEJ1', From: 'IT-MAIN', 'Ready to ship asked for': 'Thu 10 Dec', SKUs: '2', Units: '7', Boxes: '1', Shipment: 'FBA19X7K2M' })
     const draft = Object.fromEntries(overviewItems(draftPlan(), UTC).map((i) => [i.label, i.value]))
     expect(draft).toMatchObject({ 'Ready to ship asked for': '—', 'Confirmed with Amazon': '—', Shipment: 'Not sent yet', Boxes: '—' })
-  })
-
-  it('SKUs (board O25): Product (the title with the SKU under it), Amazon SKU, packing, owners, units', () => {
-    expect(SKU_COLUMNS).toEqual(['Product', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units'])
-    // Titles read from Nexus: the product's title first, the SKU under it.
-    expect(skuRows(plan(), { p1: 'GALE Touring Jacket · Black · L' })).toEqual([
-      { id: 'p1', product: { title: 'GALE Touring Jacket · Black · L', sku: 'GALE-JKT-BLK-L' }, cells: ['GALE-JKT-BLK-L', '3 loose', 'Seller', 'Seller', '3'] },
-      // No title known (not read yet, or the read failed): the SKU stands alone, never twice.
-      { id: 'p2', product: { title: null, sku: 'XAVIA-HLM-WHT-L' }, cells: ['—', '4 loose', '—', 'Amazon', '4'] },
-    ])
   })
 
   it('Shipments: one card per shipment; tracking typed at Mark shipped', () => {
