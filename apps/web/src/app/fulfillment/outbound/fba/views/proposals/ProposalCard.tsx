@@ -75,7 +75,7 @@ export function AmazonMeter({ line, value }: { line: ProposalLine; value: number
       max={max}
       segments={[{ id: 'ours', label: value !== line.proposedUnits ? 'You' : 'Ours', value, tone: 'cat-1' }]}
       markers={w.says != null ? [{ at: w.says, label: 'Amazon says' }] : []}
-      words={<span className={w.stale ? s.muted : undefined}>{w.text}</span>}
+      words={<span className={w.stale ? s.muted : undefined} title={w.text}>{w.short}</span>}
       wordsText={w.text}
     />
   )

@@ -46,7 +46,8 @@ function Panel({ node, api, heights }: ICellRendererParams & { heights: Map<stri
   return <div ref={ref}>{draw(id)}</div>
 }
 
-export function usePanelRows<T>(base: Base<T>, isPanel: (row: T) => boolean): Base<T> & Pick<NexusGridProps<T>, 'getRowHeight'> {
+/** `heightOf` (stable): the height of a row that needs more than two lines; undefined = the table's own row. */
+export function usePanelRows<T>(base: Base<T>, isPanel: (row: T) => boolean, heightOf?: (row: T) => number | undefined): Base<T> & Pick<NexusGridProps<T>, 'getRowHeight'> {
   const heights = useRef(new Map<string, number>()).current
   const latest = useRef(base)
   latest.current = base
@@ -60,7 +61,7 @@ export function usePanelRows<T>(base: Base<T>, isPanel: (row: T) => boolean): Ba
       (p.rowNode.data != null && isPanel(p.rowNode.data)) || !!latest.current.isFullWidthRow?.(p),
     fullWidthCellRenderer: renderer,
     getRowHeight: (p: { data?: T; node: { id?: string } }) =>
-      (p.data != null && isPanel(p.data) ? heights.get(p.node.id ?? '') : undefined) ?? rowHeightFor('two-line', 'compact'),
-  }), [isPanel, renderer, heights])
+      (p.data == null ? undefined : isPanel(p.data) ? heights.get(p.node.id ?? '') : heightOf?.(p.data)) ?? rowHeightFor('two-line', 'compact'),
+  }), [isPanel, heightOf, renderer, heights])
   return useMemo(() => ({ ...base, ...fixed }), [base, fixed])
 }

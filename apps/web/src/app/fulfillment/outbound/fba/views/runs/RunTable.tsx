@@ -55,6 +55,8 @@ const Ctx = createContext<Shared | null>(null)
 
 const rowIdOf = (r: RunTableRow) => r.id
 const hasLines = (r: RunTableRow) => r.kind === 'run' && batchHasLines(r.batch)
+/** A send says why on one line and its limits on up to two more. */
+const heightOf = (r: RunTableRow) => (r.kind === 'send' && (r.v.chips.length > 0 || r.v.heldWords) ? 78 : undefined)
 const photoOf = (r: RunTableRow) => (r.kind === 'sku' ? { src: r.imageUrl } : null)
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const restWords = (n: number) => `${plural(n, 'SKU')} held back`
@@ -113,20 +115,20 @@ const runCell = (draw: (r: RunLine) => ReactNode) => cell((r) => (r.kind === 'ru
 
 const COLUMNS: ColDef<RunTableRow>[] = [
   { colId: 'run', headerName: 'Run', minWidth: 250, flex: 2, cellRenderer: NameCell },
-  { colId: 'status', headerName: 'Status', width: 168, cellRenderer: cell((r) => <StatusOf row={r} />) },
+  { colId: 'status', headerName: 'Status', width: 140, cellRenderer: cell((r) => <StatusOf row={r} />) },
   { colId: 'why', headerName: 'Why · limits', minWidth: 240, flex: 3, cellRenderer: cell((r) => <WhyWords row={r} />) },
-  { ...numericColumn, colId: 'units', headerName: 'Units', width: 80, cellRenderer: cell((r) => (r.kind === 'run' || r.kind === 'sku' ? r.units ?? '—' : r.kind === 'send' ? r.v.units.toLocaleString('en-GB') : null)) },
-  { ...numericColumn, colId: 'looked', headerName: 'SKUs looked', width: 108, cellRenderer: runCell((r) => r.v.looked) },
-  { ...numericColumn, colId: 'booked', headerName: 'Booked', width: 112, cellRenderer: cell((r) => (r.kind === 'run' ? <Held cell={r.v.booked} /> : r.kind === 'send' ? <Held cell={{ words: r.v.money, held: r.v.moneyHeld }} /> : null)) },
-  { ...numericColumn, colId: 'stopped', headerName: 'Stopped for you', width: 128, cellRenderer: runCell((r) => r.v.stopped) },
-  { ...numericColumn, colId: 'watched', headerName: 'Watched', width: 92, cellRenderer: runCell((r) => r.v.watched) },
-  { colId: 'voided', headerName: 'Voided', width: 140, cellRenderer: cell((r) => (r.kind === 'run' ? <Held cell={r.v.voided} /> : r.kind === 'send' ? <VoidWords v={r.v} /> : null)) },
+  { ...numericColumn, colId: 'units', headerName: 'Units', width: 68, cellRenderer: cell((r) => (r.kind === 'run' || r.kind === 'sku' ? r.units ?? '—' : r.kind === 'send' ? r.v.units.toLocaleString('en-GB') : null)) },
+  { ...numericColumn, colId: 'looked', headerName: 'SKUs looked', width: 100, cellRenderer: runCell((r) => r.v.looked) },
+  { ...numericColumn, colId: 'booked', headerName: 'Booked', width: 88, cellRenderer: cell((r) => (r.kind === 'run' ? <Held cell={r.v.booked} /> : r.kind === 'send' ? <Held cell={{ words: r.v.money, held: r.v.moneyHeld }} /> : null)) },
+  { ...numericColumn, colId: 'stopped', headerName: 'Stopped for you', width: 120, cellRenderer: runCell((r) => r.v.stopped) },
+  { ...numericColumn, colId: 'watched', headerName: 'Watched', width: 80, cellRenderer: runCell((r) => r.v.watched) },
+  { colId: 'voided', headerName: 'Voided', width: 108, cellRenderer: cell((r) => (r.kind === 'run' ? <Held cell={r.v.voided} /> : r.kind === 'send' ? <VoidWords v={r.v} /> : null)) },
   {
-    colId: 'actions', headerName: '', width: 116, pinned: 'right', lockPinned: true, resizable: false, suppressHeaderMenuButton: true,
+    colId: 'actions', headerName: '', width: 112, pinned: 'right', lockPinned: true, resizable: false,
     cellRenderer: cell((r, c) => (r.kind === 'send' ? <span className={s.rowActions}><NeedsYou v={r.v} onException={c.onException} phone={false} /></span> : null)),
   },
 ]
-const DEFAULT_COL: ColDef<RunTableRow> = { sortable: false, suppressMovable: true, valueGetter: (p) => p.data?.id }
+const DEFAULT_COL: ColDef<RunTableRow> = { sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, valueGetter: (p) => p.data?.id }
 
 const nameOf = (r: RunTableRow | undefined): string =>
   !r ? '' : r.kind === 'run' ? r.v.when : r.kind === 'send' ? r.v.title : r.kind === 'rest' ? restWords(r.skus) : r.kind === 'sku' ? r.name ?? r.sku : ''
@@ -157,7 +159,7 @@ export const RunTable = forwardRef<RunTableHandle, RunTableProps>(function RunTa
     nameOf: (r) => `the run of ${nameOf(r)}`,
     noneWords: 'No send, and no SKU held back',
   })
-  const gridProps = usePanelRows(tree.gridProps, isPanel)
+  const gridProps = usePanelRows(tree.gridProps, isPanel, heightOf)
   const byId = useMemo(() => new Map(tree.list.map((r) => [r.id, r])), [tree.list])
 
   const toggleWhy = (r: SkuRow) => {

@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyState } from '@/design-system/components'
-import { GridSheetFooter } from '@/design-system/grid'
+import { GridCard, GridSheetFooter } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -187,7 +187,7 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
     <div className={`${s.page}${ctx.phone ? ` ${s.phone}` : ''}`} data-fba-runs>
       <NightsCard days={days} summary={summary} span={span} active={activeDay} onPick={pickDay} note={note} />
 
-      <div className={s.gridCard}>
+      <GridCard>
         <RunsToolbar
           rules={rules}
           runNowHeld={held}
@@ -239,7 +239,7 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
             }}
           />
         )}
-      </div>
+      </GridCard>
 
       <RunsFoot />
     </div>

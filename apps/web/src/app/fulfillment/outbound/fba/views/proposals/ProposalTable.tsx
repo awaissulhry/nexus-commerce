@@ -135,7 +135,8 @@ function StatusPills({ card }: { card: Proposal }) {
   return (
     <span className={s.pills}>
       {card.worstBand && card.status === 'PENDING' && <BandPill band={card.worstBand} />}
-      <Pill tone={STATUS_TONE[card.status]}>{STATUS_WORDS[card.status]}</Pill>
+      {/* Pending needs no pill: its row has Skip and Approve. */}
+      {!pending(card) && <Pill tone={STATUS_TONE[card.status]}>{STATUS_WORDS[card.status]}</Pill>}
     </span>
   )
 }
@@ -220,15 +221,15 @@ function ActionCell(p: ICellRendererParams<ProposalRow>) {
 }
 
 const COLUMNS: ColDef<ProposalRow>[] = [
-  { colId: 'product', headerName: 'Proposal', minWidth: 250, flex: 3, cellRenderer: ProductCell },
-  { colId: 'band', headerName: 'Band', width: 116, cellRenderer: BandCell },
+  { colId: 'product', headerName: 'Proposal', minWidth: 270, flex: 3, cellRenderer: ProductCell },
+  { colId: 'band', headerName: 'Band', width: 104, cellRenderer: BandCell },
   { colId: 'cover', headerName: 'Cover now → after', width: 128, cellRenderer: Cover },
-  { colId: 'runway', headerName: 'Runway (days from today)', minWidth: 170, flex: 2, cellRenderer: Runway },
+  { colId: 'runway', headerName: 'Runway (days from today)', minWidth: 168, flex: 1, cellRenderer: Runway },
   { colId: 'ours', headerName: 'Ours', width: 150, cellRenderer: Ours, suppressKeyboardEvent: rendererOwnsKeyboard },
   { colId: 'amazon', headerName: 'Amazon says vs ours', minWidth: 160, flex: 2, cellRenderer: Amazon },
-  { colId: 'actions', headerName: '', width: 268, pinned: 'right', lockPinned: true, resizable: false, suppressHeaderMenuButton: true, cellRenderer: ActionCell },
+  { colId: 'actions', headerName: '', width: 286, pinned: 'right', lockPinned: true, resizable: false, cellRenderer: ActionCell },
 ]
-const DEFAULT_COL: ColDef<ProposalRow> = { sortable: false, suppressMovable: true, valueGetter: (p) => p.data?.id }
+const DEFAULT_COL: ColDef<ProposalRow> = { sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, valueGetter: (p) => p.data?.id }
 
 const CARD_COLUMNS: ColDef<ProposalRow>[] = [
   { colId: 'title', headerName: 'Proposal', valueGetter: (p) => (p.data?.kind === 'line' ? p.data.line.name ?? p.data.line.sku : p.data ? cardTitle(p.data.card) : '') },

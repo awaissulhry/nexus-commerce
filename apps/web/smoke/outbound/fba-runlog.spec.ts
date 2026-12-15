@@ -20,7 +20,7 @@ const PAGE = outbound('/fba')
 const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key)
 const runs = (page: Page) => page.locator('[data-fba-runs]')
 /** The chevrons of the run rows (a run without a send or a held-back SKU has none). */
-const toggles = (page: Page) => runs(page).getByRole('button', { name: /the run of / })
+const toggles = (page: Page) => runs(page).getByRole('button', { name: /the run of |^(\d+ sends?|held-back SKUs), / })
 
 /** Every FBA write this page makes while a test runs (none is expected). */
 function writes(page: Page) {
