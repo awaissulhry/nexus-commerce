@@ -20,6 +20,7 @@ import {
   expectedUpdatedAtOf, withoutExpect, type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
 import { checkedRuleLimits, checkedRuleSkuCap } from './auto-limits.service.js'
+import { bookingWindowsFor, sendBookingView } from '../fba-inbound/booking.service.js'
 import { overridesOf, triggerOf } from './rule-shape.js'
 
 /* ── rules ────────────────────────────────────────────────────────────────────────────────────── */
@@ -253,18 +254,48 @@ export async function listRuns(q: { ruleId?: string | null; cursor?: string | nu
   }
   const rows = await prisma.fbaAutomationRun.findMany({
     where, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-    include: { rule: { select: { name: true, market: true } }, proposals: { select: { id: true, status: true, units: true, fromLocationId: true } } },
+    include: { rule: { select: { name: true, market: true } }, proposals: { select: { id: true, status: true, units: true, fromLocationId: true, planId: true } } },
   })
   const page = rows.slice(0, limit)
+  const [bookings, triggers] = await Promise.all([bookingsOfRuns(page), triggerSkus(page)])
   return {
     runs: page.map((run) => ({
       id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: fbaLevelOut(run.level),
       runDay: run.runDay.toISOString().slice(0, 10), status: run.status, skipReason: run.skipReason, counts: run.counts, dataAges: run.dataAges,
       startedBy: run.startedBy, startedAt: run.startedAt.toISOString(), finishedAt: run.finishedAt?.toISOString() ?? null,
-      durationMs: run.finishedAt ? run.finishedAt.getTime() - run.startedAt.getTime() : null, error: run.error, proposals: run.proposals,
+      durationMs: run.finishedAt ? run.finishedAt.getTime() - run.startedAt.getTime() : null, error: run.error,
+      proposals: run.proposals.map((p) => ({ ...p, booking: p.planId ? sendBookingView(p.planId, bookings.get(p.planId)) : null })),
+      triggerSku: triggers.get(run.id) ?? null,
     })),
     next: rows.length > limit ? page[page.length - 1].id : null,
   }
+}
+
+/** FB-17d: the bookings of the runs' cards (FB-17's reader; open and closed void windows), by plan id. */
+async function bookingsOfRuns(runs: ReadonlyArray<{ proposals: ReadonlyArray<{ planId: string | null }> }>) {
+  return bookingWindowsFor(runs.flatMap((r) => r.proposals.map((p) => p.planId)).filter((id): id is string => !!id))
+}
+
+/**
+ * FB-17d: the SKU that set an on-low-stock run off — settings.lowStock.sku, else the product in its dedupeKey
+ * (`low:<rule>:<product>:<day>`) read once; null for other runs or when the product is gone.
+ */
+async function triggerSkus(runs: ReadonlyArray<{ id: string; kind: string; dedupeKey: string; settings: unknown }>): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const missing = new Map<string, string>()
+  for (const run of runs) {
+    if (run.kind !== 'LOW_STOCK') continue
+    const low = (run.settings as { lowStock?: { sku?: unknown; productId?: unknown } } | null)?.lowStock
+    if (typeof low?.sku === 'string' && low.sku) { out.set(run.id, low.sku); continue }
+    const productId = typeof low?.productId === 'string' ? low.productId : run.dedupeKey.startsWith('low:') ? run.dedupeKey.split(':')[2] : null
+    if (productId) missing.set(run.id, productId)
+  }
+  if (missing.size) {
+    const products = await prisma.product.findMany({ where: { id: { in: [...new Set(missing.values())] } }, select: { id: true, sku: true } })
+    const skuOf = new Map(products.map((p) => [p.id, p.sku]))
+    for (const [runId, productId] of missing) { const sku = skuOf.get(productId); if (sku) out.set(runId, sku) }
+  }
+  return out
 }
 
 /** One run with a page of its SKU lines (worst band first) — "why 48 units on 14 Dec", as it was that day. */
@@ -278,12 +309,15 @@ export async function readRun(id: string, q: { cursor?: string | null; limit?: n
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
   })
   const page = snapshots.slice(0, limit)
+  const runBookings = await bookingsOfRuns([run])
   return {
     run: {
       id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: fbaLevelOut(run.level),
       runDay: run.runDay.toISOString().slice(0, 10), status: run.status, skipReason: run.skipReason, settings: run.settings, counts: run.counts,
       dataAges: run.dataAges, fbaSyncAt: run.fbaSyncAt?.toISOString() ?? null, startedBy: run.startedBy, startedAt: run.startedAt.toISOString(),
-      finishedAt: run.finishedAt?.toISOString() ?? null, error: run.error, proposals: run.proposals,
+      finishedAt: run.finishedAt?.toISOString() ?? null, error: run.error,
+      proposals: run.proposals.map((p) => ({ ...p, booking: p.planId ? sendBookingView(p.planId, runBookings.get(p.planId)) : null })),
+      triggerSku: (await triggerSkus([run])).get(run.id) ?? null,
     },
     skus: page.map((s) => ({
       id: s.id, productId: s.productId, sku: s.sku, fromLocationId: s.fromLocationId, band: s.band, cover: s.cover, need: s.need, ours: s.ours,

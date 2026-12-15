@@ -10,6 +10,7 @@
  *   PUT /api/fba/inbound/settings/markets/:marketplace   (Idempotency-Key) only the fields sent:
  *       { termsAccepted?: boolean, palletPcpConfirmed?: boolean, boxContentMode?: 'API' | 'BARCODE_2D',
  *         capacity?: [{ month: 'YYYY-MM', m3ByType: { STANDARD?: m³, OVERSIZE?, APPAREL?, FOOTWEAR?, EXTRA_LARGE? } | null }] }
+ *       FB-17d: { expectUpdatedAt?: ISO | null } — the updatedAt read (null = never saved); another → 409 CHANGED { words }.
  *       → the market as stored (the GET's row shape). 400 REFUSED · 403 FORBIDDEN (Owner-only part) · 401/403 from RBAC.
  *
  * Permission: under `/api/fba/inbound` → `inbound.manage` read and write (permissions-manifest.ts), like the FBA

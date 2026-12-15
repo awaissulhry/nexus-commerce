@@ -8,10 +8,11 @@
  *   GET    /fba/inbound/automation/rules                             → rules
  *   POST   /fba/inbound/automation/rules             (Idempotency-Key) → 201 rule (starts OFF)
  *   PATCH  /fba/inbound/automation/rules/:id                         → rule (level OFF | WATCH | PROPOSE | AUTO; AUTO = server switch + Owner)
+ *                                                                      FB-17d: { expectUpdatedAt? } another updatedAt → 409 CHANGED { words }
  *   DELETE /fba/inbound/automation/rules/:id                         → { id, deleted } (soft)
  *   POST   /fba/inbound/automation/rules/:id/test                    → the run's answer, nothing saved
  *   POST   /fba/inbound/automation/rules/:id/run     (Idempotency-Key) → Run now (watch only)
- *   GET    /fba/inbound/automation/runs?ruleId=&cursor=&limit=&days= → run log
+ *   GET    /fba/inbound/automation/runs?ruleId=&cursor=&limit=&days= → run log (FB-17d: triggerSku; per card planId + booking)
  *   GET    /fba/inbound/automation/runs/:id?cursor=&limit=&decision= → one run + its SKU lines
  *   GET    /fba/inbound/automation/skus/:productId/history?days=60   → a SKU's decisions per day
  *   GET    /fba/inbound/automation/proposals?status=&ruleId=&cursor=&limit= → cards + counts per status
@@ -23,10 +24,14 @@
  *   PUT    /fba/inbound/automation/level                             → { mode, reason?, confirm? } the business switch
  *                                                                      (WATCH = OBSERVE; AUTO = server switch + Owner)
  *   GET    /fba/inbound/automation/limits                            → FB-11 limits Auto keeps (defaults, month used, who)
- *   PUT    /fba/inbound/automation/limits          (Idempotency-Key) → save them (raising a € limit: Owner only)
+ *                                                                      (FB-17d: updatedAt, updatedBy, sendsThisMonth)
+ *   PUT    /fba/inbound/automation/limits          (Idempotency-Key) → save them (raising a € limit: Owner only;
+ *                                                                      FB-17d { expectUpdatedAt? } → 409 CHANGED)
  *   POST   /fba/inbound/automation/limits/replay                     → FB-12 proposed limits over the last 30 nights (READ ONLY: no key)
- *   GET    /fba/inbound/automation/today                             → FB-12 the Today tab in one read (F30 F31 F42)
+ *   GET    /fba/inbound/automation/today                             → FB-12 the Today tab in one read (F30 F31 F42; FB-17d:
+ *                                                                      turnOnAuto, bookedWindows, viewer.businessName)
  *   GET    /fba/inbound/automation/decisions?runId=&proposalId=&ruleId=&verdict=&cursor=&limit=&days= → one per send (F38)
+ *                                                                      (FB-17d: boxes, pallets, booking: who, mode, €, void window, voided + refund)
  *   GET    /fba/inbound/automation/exceptions?code=&market=&ruleId=&status=&cursor=&limit= → FB-13 cards with an exception,
  *                                                                      newest first (status PENDING by default, or ALL)
  *   GET    /fba/inbound/automation/exceptions/:id                    → FB-13 the exception window (F36): card, proposal, limits, "1 of 2"

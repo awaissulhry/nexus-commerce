@@ -241,3 +241,67 @@ describe('Today — FB-17d', () => {
     expect(typeof t.viewer.businessName).toBe('string')
   })
 })
+
+describe('run log — FB-17d (FW-24)', () => {
+  async function ruleRow() {
+    return inside(() => db().fbaAutomationRule.create({ data: { name: 'IT run log', market: 'IT', level: 'PROPOSE', fromLocationIds: [ids.main], trigger: {}, createdBy: 't' } as never }))
+  }
+  const runRow = (ruleId: string, kind: string, dedupeKey: string, settings: object = {}) => inside(() => db().fbaAutomationRun.create({
+    data: { ruleId, kind, level: 'PROPOSE', runDay: new Date('2026-12-14T00:00:00Z'), dedupeKey, status: 'DONE', settings, counts: {}, startedAt: ago(HOUR) } as never,
+  }))
+  const cardRow = (ruleId: string, runId: string, planId: string | null) => inside(() => db().fbaAutomationProposal.create({
+    data: { ruleId, runId, market: 'IT', fromLocationId: ids.main, runDay: new Date('2026-12-14T00:00:00Z'), status: planId ? 'APPROVED' : 'PENDING', units: 10, skus: 1, expiresAt: NOW, planId } as never,
+  }))
+  const sendChecks = [
+    { code: 'BOXES_PER_SEND', limit: 20, value: 5, pass: true, words: 'boxes', override: 'ROLE' },
+    { code: 'PALLETS_PER_SEND', limit: 2, value: 0, pass: true, words: 'No pallet', override: 'ROLE' },
+  ]
+
+  it('decisions: boxes, pallets and the booking — who, mode, €, void window open or closed, voided + refund', async () => {
+    const rule = await ruleRow()
+    const voided = await bookedPlan({ confirmedAt: ago(3 * DAY), by: 'auto:d2', voidableUntil: ago(2 * DAY).toISOString(), status: 'CANCELLED' })
+    await voidedAudit(voided.id, ago(3 * DAY - HOUR))
+    const final = await bookedPlan({ confirmedAt: ago(2 * DAY), by: 'u-owner', voidableUntil: ago(DAY).toISOString(), amount: 31 })
+    for (const [planRowId, at] of [[voided.id, ago(3 * DAY)], [final.id, ago(2 * DAY)], [null, ago(DAY)]] as const) {
+      await inside(() => db().fbaSendDecision.create({
+        data: { ruleId: rule.id, runId: null, proposalId: null, planRowId, level: 'AUTO', verdict: 'PASS', checks: sendChecks as never, money: {} as never, decidedAt: at, decidedBy: 'auto' },
+      }))
+    }
+    const { decisions } = await inside(() => limits.listDecisions({}))
+    expect(decisions.map((d) => [d.boxes, d.pallets])).toEqual([[5, 0], [5, 0], [5, 0]])
+    expect(decisions[0].booking).toBeNull()
+    expect(decisions[1].booking).toMatchObject({
+      planId: final.id, booked: true, bookedBy: 'PERSON', person: 'u-owner', mode: 'PARCEL', amountCents: 3_100, voidableUntil: ago(DAY).toISOString(),
+      state: 'FINAL', voided: false, refundCents: null,
+    })
+    expect(decisions[2].booking).toMatchObject({
+      planId: voided.id, bookedBy: 'AUTO', person: null, amountCents: 2_450, state: 'VOIDED', voided: true, refundCents: 2_450,
+      comingLater: { refundCents: expect.any(String) },
+    })
+  })
+
+  it('runs: triggerSku of an on-low-stock run (settings, else the dedupeKey product); planId and booking per card', async () => {
+    const rule = await ruleRow()
+    const product = await inside(() => db().product.create({ data: { sku: 'T-LOW-1', name: 'low', basePrice: '10.00' } as never }))
+    const fromSettings = await runRow(rule.id, 'LOW_STOCK', `low:${rule.id}:${product.id}:2026-12-14`, { lowStock: { productId: product.id, sku: 'T-LOW-1', day: '2026-12-14' } })
+    const fromKey = await runRow(rule.id, 'LOW_STOCK', `low:${rule.id}:${product.id}:2026-12-13`)
+    const scheduled = await runRow(rule.id, 'SCHEDULED', `sched:${rule.id}:2026-12-14`)
+    const plan = await bookedPlan({ confirmedAt: ago(HOUR), by: 'auto:d1', voidableUntil: new Date(NOW.getTime() + 20 * HOUR).toISOString() })
+    await cardRow(rule.id, scheduled.id, plan.id)
+    await cardRow(rule.id, scheduled.id, null)
+
+    const { runs } = await inside(() => rules.listRuns({}))
+    const byId = new Map(runs.map((r) => [r.id, r]))
+    expect(byId.get(fromSettings.id)!.triggerSku).toBe('T-LOW-1')
+    expect(byId.get(fromKey.id)!.triggerSku).toBe('T-LOW-1')
+    expect(byId.get(scheduled.id)!.triggerSku).toBeNull()
+    const cards = byId.get(scheduled.id)!.proposals
+    expect(cards.map((c) => c.planId).sort()).toEqual([null, plan.id].sort())
+    expect(cards.find((c) => c.planId === plan.id)!.booking).toMatchObject({ bookedBy: 'AUTO', mode: 'PARCEL', amountCents: 2_450, state: 'OPEN', voided: false })
+    expect(cards.find((c) => c.planId === null)!.booking).toBeNull()
+
+    const one = await inside(() => rules.readRun(scheduled.id, {}))
+    expect(one.run.proposals.find((c) => c.planId === plan.id)!.booking).toMatchObject({ state: 'OPEN' })
+    expect((await inside(() => rules.readRun(fromKey.id, {}))).run.triggerSku).toBe('T-LOW-1')
+  })
+})

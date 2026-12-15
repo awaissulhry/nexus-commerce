@@ -29,7 +29,7 @@ import {
   fbaLevelOut, romeDay, romeTime, withoutExpect,
   type FbaAutoActor, type FbaAutoLevel, type FbaProposalLine,
 } from './common.js'
-import { bookingsSince } from '../fba-inbound/booking.service.js'
+import { bookingWindowsFor, bookingsSince, sendBookingView, type FbaSendBookingView } from '../fba-inbound/booking.service.js'
 
 const refused = (message: string) => new FbaAutoError('REFUSED', message)
 
@@ -305,6 +305,17 @@ export interface DecisionView {
   id: string; runId: string | null; proposalId: string | null; planRowId: string | null; ruleId: string; ruleName: string | null
   level: string; verdict: string; checks: FbaLimitCheck[]; held: number; total: number; words: string
   money: unknown; decidedAt: string; decidedBy: string; notes: string | null
+  /** FB-17d: the send's boxes and pallets as the check counted them (BOXES_PER_SEND / PALLETS_PER_SEND); null = not counted. */
+  boxes: number | null
+  pallets: number | null
+  /** FB-17d: the booking of the send's plan (planRowId) — who, mode, €, void window (open or closed), voided + refund;
+   *  null when the decision has no plan yet. */
+  booking: FbaSendBookingView | null
+}
+
+const countOf = (checks: readonly FbaLimitCheck[], code: string): number | null => {
+  const v = checks.find((c) => c.code === code)?.value
+  return typeof v === 'number' && Number.isFinite(v) ? v : null
 }
 
 export async function listDecisions(q: {
@@ -327,6 +338,7 @@ export async function listDecisions(q: {
     ? await prisma.fbaAutomationRule.findMany({ where: { id: { in: [...new Set(page.map((r) => r.ruleId))] } }, select: { id: true, name: true } })
     : []
   const names = new Map(rules.map((r) => [r.id, r.name]))
+  const bookings = await bookingWindowsFor(page.map((r) => r.planRowId).filter((id): id is string => !!id))
   return {
     decisions: page.map((row) => {
       const checks = (Array.isArray(row.checks) ? row.checks : []) as unknown as FbaLimitCheck[]
@@ -336,6 +348,8 @@ export async function listDecisions(q: {
         id: row.id, runId: row.runId, proposalId: row.proposalId, planRowId: row.planRowId, ruleId: row.ruleId, ruleName: names.get(row.ruleId) ?? null,
         level: fbaLevelOut(row.level), verdict: row.verdict, checks, held: checks.filter((c) => c.pass === true).length, total: checks.length,
         words: stop?.words ?? open?.words ?? 'Inside every limit', money: row.money, decidedAt: row.decidedAt.toISOString(), decidedBy: row.decidedBy, notes: row.notes,
+        boxes: countOf(checks, 'BOXES_PER_SEND'), pallets: countOf(checks, 'PALLETS_PER_SEND'),
+        booking: row.planRowId ? sendBookingView(row.planRowId, bookings.get(row.planRowId)) : null,
       }
     }),
     next: rows.length > limit ? page[page.length - 1].id : null,

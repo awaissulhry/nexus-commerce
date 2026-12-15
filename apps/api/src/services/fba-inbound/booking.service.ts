@@ -169,6 +169,26 @@ export async function bookingsSince(since: Date, now: Date = new Date()): Promis
     orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
     take: 500,
   })
+  return (await windowsOf(plans, now)).filter((b) => b.booked)
+}
+
+/**
+ * FB-17d — the bookings of these plans (the run log's sends), any state, booked or not, by plan id. Same reader as
+ * Today: one read per table, no Amazon call.
+ */
+export async function bookingWindowsFor(planIds: readonly string[], now: Date = new Date()): Promise<Map<string, FbaBookingWindow>> {
+  const ids = [...new Set(planIds.filter((id) => !!id))]
+  if (!ids.length) return new Map()
+  const plans = await prisma.fbaInboundPlanV2.findMany({
+    where: { id: { in: ids }, source: { not: null } },
+    select: { ...SELECT, marketplaceId: true, lines: { select: { quantity: true } } },
+  })
+  return new Map((await windowsOf(plans, now)).map((b) => [b.planId, b]))
+}
+
+type WindowPlan = PlanFacts & { marketplaceId: string | null; lines: Array<{ quantity: number }> }
+
+async function windowsOf(plans: readonly WindowPlan[], now: Date): Promise<FbaBookingWindow[]> {
   if (!plans.length) return []
   const ids = plans.map((p) => p.id)
   const [shippedRows, voids] = await Promise.all([
@@ -177,11 +197,49 @@ export async function bookingsSince(since: Date, now: Date = new Date()): Promis
   ])
   const voidedAt = new Map<string, Date>()
   for (const v of voids) if (!voidedAt.has(v.entityId)) voidedAt.set(v.entityId, v.createdAt)
-  return plans.flatMap((p) => {
+  return plans.map((p) => {
     const b = bookingOf(p, shippedRows.filter((s) => s.planRowId === p.id).length, now)
-    if (!b.booked) return []
-    return [{ ...b, marketplaceId: p.marketplaceId, units: p.lines.reduce((n, l) => n + l.quantity, 0), ...bookingWindowOf(b, voidedAt.get(p.id) ?? null) }]
+    return { ...b, marketplaceId: p.marketplaceId, units: p.lines.reduce((n, l) => n + l.quantity, 0), ...bookingWindowOf(b, voidedAt.get(p.id) ?? null) }
   })
+}
+
+/**
+ * FB-17d — a send's booking as the run log shows it. bookedBy 'AUTO' | 'PERSON' (person = who confirmed it);
+ * voided + refundCents: Void now pressed inside the window refunds the booked quote in full (Amazon's rule), so
+ * refundCents = the booked €; what Amazon actually paid back is not read (comingLater). Closed windows included.
+ */
+export interface FbaSendBookingView {
+  planId: string
+  booked: boolean
+  bookedBy: 'AUTO' | 'PERSON' | null
+  person: string | null
+  bookedAt: string | null
+  mode: 'PARCEL' | 'PALLET' | null
+  carrier: string | null
+  amountCents: number | null
+  voidableUntil: string | null
+  state: FbaBookingWindowState | null
+  voided: boolean
+  refundCents: number | null
+  words: string
+  comingLater: Record<string, string>
+}
+
+export function sendBookingView(planId: string, b: FbaBookingWindow | undefined): FbaSendBookingView {
+  if (!b) {
+    return {
+      planId, booked: false, bookedBy: null, person: null, bookedAt: null, mode: null, carrier: null, amountCents: null, voidableUntil: null,
+      state: null, voided: false, refundCents: null, words: 'The plan is not readable here', comingLater: {},
+    }
+  }
+  const voided = b.window === 'VOIDED'
+  return {
+    planId, booked: b.booked, bookedBy: b.bookedBy, person: b.bookedBy === 'PERSON' ? b.confirmedBy : null, bookedAt: b.bookedAt,
+    mode: b.mode, carrier: b.carrier, amountCents: b.amountCents, voidableUntil: b.void.voidableUntil,
+    state: b.booked ? b.window : null, voided, refundCents: voided ? b.amountCents : null,
+    words: b.booked ? b.windowWords : b.words,
+    comingLater: voided ? { refundCents: 'The € Amazon actually refunded is not read yet: this is the booked quote a void refunds in full' } : {},
+  }
 }
 
 export interface FbaVoidAnswer { plan: FbaPlanView; booking: FbaBooking; held: boolean; words: string }
