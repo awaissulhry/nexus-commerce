@@ -38,7 +38,7 @@ const FULFILLMENT_MOVES = [
   // (R cut-over, Owner yes). /sync-control/history keeps its own page.tsx, which already redirects to ?tab=history.
   { source: '/fulfillment/stock/control-tower', destination: '/fulfillment/stock/sync-control?tab=push', unit: 'ST-15', live: true },
   { source: '/fulfillment/stock/channel-drift', destination: '/fulfillment/stock/sync-control?tab=drift', unit: 'ST-15', live: true },
-  { source: '/fulfillment/stock/pool-drift', destination: '/fulfillment/stock/sync-control?tab=drift', unit: 'ST-15', live: true },
+  { source: '/fulfillment/stock/pool-drift', destination: '/fulfillment/stock/sync-control?tab=drift&part=pool', unit: 'ST-15', live: true },
   // ISR v2 Inbound (IN-15): the old QC queue, per-shipment receive and v2 pages. Live in the SAME merge as their deletes.
   { source: '/fulfillment/inbound/qc-queue', destination: '/fulfillment/inbound/qc', unit: 'IN-15', live: true },
   { source: '/fulfillment/inbound/:id/receive', destination: '/fulfillment/inbound/receive?shipment=:id', unit: 'IN-15', live: true },

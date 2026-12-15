@@ -131,11 +131,20 @@ describe('SCT.1 — action help', () => {
 
   it('renders every bulk-action button inside a <Tip>', () => {
     // The buttons are drawn once, in SyncActions (BulkBar → bulkButtons), each inside its Tip; the pages draw BulkBar
-    // (pinned above). GAP (ST-19, reported): the phone bar of SyncScreen (Set Follow, Hold…, the More menu) has no
-    // ACTION_HELP — a phone has no hover; the old pages drew the same Tips at every width.
+    // (pinned above).
     const src = read(ACTIONS_FILE)
     expect(src, `${ACTIONS_FILE}: bulk actions not wrapped`).toMatch(/<Tip[^>]*help=\{[^}]*ACTION_HELP/)
     expect(src).toMatch(/BULK_ACTIONS\.map\(\(\[a, label\]\) => \(\s*<Tip key=\{a\} help=\{help \? help\(a\) : ACTION_HELP\[a\]\}>/)
+    // The phone bar of SyncScreen carries the same words: Set Follow and Hold… in their Tip, every More-menu action
+    // with its ACTION_HELP; no phone action button outside a Tip.
+    const screen = read('../_sync/SyncScreen.tsx')
+    expect(screen).toMatch(/<Tip help=\{ACTION_HELP\.FOLLOW\}><Button touch heldReason=\{actionHeld\} onClick=\{\(\) => void run\('FOLLOW'\)\}>Set Follow<\/Button><\/Tip>/)
+    expect(screen).toMatch(/<Tip help=\{ACTION_HELP\.PAUSE\}><Button touch heldReason=\{actionHeld\} onClick=\{\(\) => void run\('PAUSE'\)\}>Hold…<\/Button><\/Tip>/)
+    expect(screen).toMatch(/const moreItems = BULK_ACTIONS\.filter\(\(\[a\]\) => a !== 'FOLLOW' && a !== 'PAUSE'\)\.map\(\(\[a, label\]\) => \(\{\n[^\n]*onSelect: \(\) => void run\(a\), title: ACTION_HELP\[a\],\n/)
+    for (const m of screen.matchAll(/<Button[^>]*onClick=\{\(\) => void run\('([A-Z_]+)'\)\}/g)) {
+      const before = screen.slice(Math.max(0, m.index! - 60), m.index)
+      expect(before, `phone ${m[1]} button outside a Tip`).toMatch(new RegExp(`<Tip help=\\{ACTION_HELP\\.${m[1]}\\}>$`))
+    }
     for (const f of SURFACES) {
       // a Button rendered by the bulk-action map must be inside the Tip
       const bare = /\{BULK_ACTIONS\.map\(\(\[a, label\]\) => <Button/.test(read(f))
@@ -215,13 +224,17 @@ describe('SCT.2 — page sizes', () => {
     }
   })
 
-  it('beats the DS card rule on specificity, not on stylesheet order', () => {
-    // .sc-card-pop alone TIES .nds-gridcard, and the prod bundle loads
-    // patterns.css last — the un-compounded selector shipped as a no-op.
-    const css = readFileSync(join(DIR, 'styles.module.css'), 'utf8')
-    expect(css).toMatch(/:global\(\.nds-gridcard\.sc-card-pop\)/)
-    expect(css, 'un-compounded .sc-card-pop loses to the DS rule in prod')
-      .not.toMatch(/:global\(\.sc-card-pop\)/)
+  it('offers the page size in the DS footer, not in a toolbar dropdown the grid card clips', () => {
+    // The old pages put a "500 / page" Listbox in the toolbar inside .nds-gridcard (overflow:hidden), which clipped its
+    // last option until `.nds-gridcard.sc-card-pop` lifted the clip. ST-19: the pages use the DS GridSheetFooter pager,
+    // so that fix (and its class) is gone; no surface may bring back its own "/ page" picker.
+    for (const f of PAGES) {
+      const src = read(f)
+      expect(src, f).toMatch(/<GridSheetFooter[\s\S]*?pager=\{\{[\s\S]*?pageSizes: SYNC_PAGE_SIZES/)
+      expect(src, f).not.toMatch(/ \/ page`/)
+      expect(src, f).not.toMatch(/sc-card-pop/)
+    }
+    expect(readFileSync(join(DIR, 'styles.module.css'), 'utf8')).not.toMatch(/sc-card-pop/)
   })
 
   it('lets a full 500-row page be acted on in one call', () => {

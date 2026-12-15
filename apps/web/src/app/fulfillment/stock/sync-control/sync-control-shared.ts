@@ -28,15 +28,6 @@ export interface Row {
   aliasKey?: string
 }
 
-/**
- * The API's refusal of a pin to 0 on eBay while the account's out-of-stock option is OFF or unreadable (eBay would END
- * the listing): 409 with code EBAY_ZERO_REFUSED. Its sentence, or null for any other answer (the Amazon EU 409 too).
- */
-export function ebayZeroRefusal(status: number, body: unknown): string | null {
-  const b = body && typeof body === 'object' ? (body as { code?: unknown; error?: unknown }) : null
-  return status === 409 && b?.code === 'EBAY_ZERO_REFUSED' && typeof b.error === 'string' ? b.error : null
-}
-
 /** The address an action names for a listing row: product, channel, market, account and alias. */
 export function listingTarget(r: Pick<Row, 'productId' | 'channel' | 'marketplace' | 'channelConnectionId' | 'aliasKey'>) {
   return { productId: r.productId, channel: r.channel, marketplace: r.marketplace, channelConnectionId: r.channelConnectionId ?? null, aliasKey: r.aliasKey ?? '' }
@@ -318,10 +309,6 @@ export function marketFilterOptions(markets: readonly string[], selected: readon
 export function policyMarketFor(channel: string, market: string): string {
   return policyMarketOptions(channel).some((option) => option.value === market) ? market : '*'
 }
-
-/** SCT.2 — page sizes. 500 exists so a bulk edit needs one Select all instead
- *  of ten pages of clicking; the API clamp allows it on every surface. */
-export const PAGE_SIZES = [25, 50, 100, 200, 500] as const
 
 export const DENSITY_OPTIONS: SegmentedOption[] = [
   { value: 'compact', label: 'Compact' },

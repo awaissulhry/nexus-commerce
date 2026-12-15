@@ -301,6 +301,16 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
     pool: pool.data ? pool.data.oversold : undefined,
     upload: overview ? uploads.length : undefined,
   }
+  // `&part=pool|upload` on load (the old /pool-drift address lands with part=pool): a desktop scrolls to that section
+  // once, after its first read; a phone shows only that section anyway.
+  const scrolledOnLoad = useRef(false)
+  const partReady = state.part === 'pool' ? !!pool.data || !!pool.error : state.part === 'upload' ? !!overview : true
+  useEffect(() => {
+    if (scrolledOnLoad.current || !partReady) return
+    scrolledOnLoad.current = true
+    if (phone || state.part === 'channel') return
+    document.getElementById(`drift-${state.part}`)?.scrollIntoView({ block: 'start' })
+  }, [partReady, phone, state.part])
   const pickPart = (id: string) => {
     setState((q) => ({ ...q, part: id as DriftPart }))
     if (!phone) document.getElementById(`drift-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })

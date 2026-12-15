@@ -46,7 +46,7 @@ import { stockHref } from '../_lib/stockRoutes'
 import { Tip } from '../sync-control/SyncTip'
 import { END_TIME_ACTIONS } from '../sync-control/SyncActionDialog'
 import {
-  BULK_ACTIONS, CONTROL_HELP, DENSITY_SIZE, MODE_LABEL, QUANTITY_CHANNELS, actionLabel, marketFilterOptions,
+  ACTION_HELP, BULK_ACTIONS, CONTROL_HELP, DENSITY_SIZE, MODE_LABEL, QUANTITY_CHANNELS, actionLabel, marketFilterOptions,
   type Mode,
 } from '../sync-control/sync-control-shared'
 import { BufferField, BulkBar, ProblemBanner, useSyncRun, type PreparedAction } from './SyncActions'
@@ -552,13 +552,13 @@ export function SyncScreen() {
     const cardCols: ColDef<ProductMaster>[] = [{ colId: 'name', headerName: 'Product' }, { colId: 'drift', headerName: 'Drift' }, { colId: 'sku', headerName: 'SKU' }, { colId: 'modes', headerName: 'Modes' }, { colId: 'qty', headerName: 'Intended → live' }, { colId: 'open', headerName: '' }]
     const listingCardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'SKU' }, { colId: 'mode', headerName: 'Mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
     const moreItems = BULK_ACTIONS.filter(([a]) => a !== 'FOLLOW' && a !== 'PAUSE').map(([a, label]) => ({
-      id: a, label: END_TIME_ACTIONS.has(a) ? `${label}…` : label, onSelect: () => void run(a),
+      id: a, label: END_TIME_ACTIONS.has(a) ? `${label}…` : label, onSelect: () => void run(a), title: ACTION_HELP[a],
       ...(actionHeld ? { disabled: true, description: actionHeld } : {}),
     }))
     const phoneActions = (
       <span className={s.phoneTools}>
-        <Button touch heldReason={actionHeld} onClick={() => void run('FOLLOW')}>Set Follow</Button>
-        <Button touch heldReason={actionHeld} onClick={() => void run('PAUSE')}>Hold…</Button>
+        <Tip help={ACTION_HELP.FOLLOW}><Button touch heldReason={actionHeld} onClick={() => void run('FOLLOW')}>Set Follow</Button></Tip>
+        <Tip help={ACTION_HELP.PAUSE}><Button touch heldReason={actionHeld} onClick={() => void run('PAUSE')}>Hold…</Button></Tip>
         <Menu touch label={`More (${moreItems.length})`} items={moreItems} align="right" />
         {bufferField}
       </span>

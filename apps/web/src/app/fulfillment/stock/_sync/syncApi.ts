@@ -38,9 +38,6 @@ export function productsUrl(filters: URLSearchParams, page: number, pageSize: nu
   return `/api/stock/sync-control/products?${p.toString()}`
 }
 
-/** The Excel export's query, without `?`. */
-export const exportQueryOf = (filters: URLSearchParams): string => filters.toString()
-
 /** Pages the sync tabs link to (the product sync page, Shopify locations, Sharing, the Matrix, the product editor). The
  * history is a tab of the sync page (`?tab=history`, SyncScreen's tabHref), not a page of its own. */
 export const OLD_PAGES = {
