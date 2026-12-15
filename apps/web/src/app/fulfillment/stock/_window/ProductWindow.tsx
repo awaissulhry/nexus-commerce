@@ -48,7 +48,7 @@ import {
 import { SupplyStory } from '../../_area/supply/SupplyStory'
 import { useSupplyStatus } from '../../_area/supply/useSupplyStatus'
 import { StockSupplyCard, useStoryCount } from './windowSupply'
-import { fbaMarkets, windowHero } from './windowSupplyModel'
+import { windowHero } from './windowSupplyModel'
 import { ChannelsTab, CostTab, LotsTab, MovementsTab, ReservedTab, SizesTab, StockTab } from './WindowTabs'
 import { AdjustDialog, MoveDialog, ReleaseDialog, ReserveDialog, type AdjustResult } from './WindowDialogs'
 import s from './productWindow.module.css'
@@ -278,7 +278,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   let lead: ReactNode = null
   if (read.state === 'reading') lead = <NextStepHero loading labels={{ reading: 'Reading the product…' }} />
   else if (bundle) {
-    const h = windowHero(bundle, now, supply.status, { fbaName: fbaMarkets(view?.apart ?? []) })
+    const h = windowHero(bundle, now, supply.status)
     const fbaHref = stockHref('amazonFba')
     const act = h.action
     const button: ReactNode = h.supplyAction
