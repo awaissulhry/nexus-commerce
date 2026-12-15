@@ -62,7 +62,7 @@ export function LimitsCard({ limits, rows, error, loading, now, onEdit, editHeld
   return (
     <Card
       header="Limits Auto keeps · all must hold"
-      headerAction={<Button size="sm" variant="link" inline heldReason={editHeld} onClick={onEdit}>Edit limits</Button>}
+      headerAction={<Button size="sm" variant="link" heldReason={editHeld} onClick={onEdit}>Edit limits</Button>}
     >
       <div className={s.stack} data-fba-limits-card>
         {error && <p className={s.warn}>Could not read the limits: {error} <Button size="sm" variant="link" inline onClick={onRetry}>Try again</Button></p>}

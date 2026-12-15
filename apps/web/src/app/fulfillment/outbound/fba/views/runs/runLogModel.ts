@@ -35,7 +35,17 @@ const ZERO: RunCounts = { looked: 0, due: 0, proposed: 0, skipped: 0, capped: 0,
 
 export type ProposalStatus = 'PENDING' | 'OBSERVED' | 'APPROVED' | 'SKIPPED' | 'EXPIRED' | string
 
-export interface RunProposal { id: string; status: ProposalStatus; units: number; skus: number | null; fromLocationId: string | null; planId: string | null }
+/** A send's booking as the run read carries it (FB-17d `sendBookingView`): open and closed void windows, voids included. */
+export interface RunBooking {
+  planId: string; booked: boolean; bookedBy: 'AUTO' | 'PERSON' | null; person: string | null
+  mode: string | null; amountCents: number | null; voidableUntil: string | null
+  voided: boolean; refundCents: number | null
+}
+export interface RunProposal {
+  id: string; status: ProposalStatus; units: number; skus: number | null; fromLocationId: string | null; planId: string | null
+  /** null = no plan, so nothing booked; undefined = this read does not carry bookings (an older server). */
+  booking?: RunBooking | null
+}
 
 export interface DataAges {
   fbaStockHours: number | null; staleHours: number | null; fbaStockFailed: boolean
@@ -83,11 +93,21 @@ function readAges(raw: unknown): DataAges | null {
   }
 }
 
+function readBooking(raw: unknown): RunBooking | null {
+  if (!isRecord(raw) || !str(raw.planId)) return null
+  return {
+    planId: String(raw.planId), booked: raw.booked === true, bookedBy: raw.bookedBy === 'AUTO' || raw.bookedBy === 'PERSON' ? raw.bookedBy : null,
+    person: str(raw.person), mode: str(raw.mode), amountCents: num(raw.amountCents), voidableUntil: str(raw.voidableUntil),
+    voided: raw.voided === true, refundCents: num(raw.refundCents),
+  }
+}
+
 function readProposal(raw: unknown): RunProposal | null {
   if (!isRecord(raw) || !str(raw.id)) return null
   return {
     id: String(raw.id), status: str(raw.status) ?? 'PENDING', units: num(raw.units) ?? 0, skus: num(raw.skus),
     fromLocationId: str(raw.fromLocationId), planId: str(raw.planId),
+    ...('booking' in raw ? { booking: readBooking(raw.booking) } : {}),
   }
 }
 

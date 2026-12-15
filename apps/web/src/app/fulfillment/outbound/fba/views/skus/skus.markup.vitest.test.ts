@@ -95,8 +95,13 @@ describe('FW-14 (board X13): the M card first, and the Supply story tab', async 
   const draw = (read: { status: typeof SUPPLY_SAMPLES.outBoth | null; loading: boolean; notJudged: boolean; error: string | null }) =>
     decode(renderToStaticMarkup(createElement(SupplyStatusBlock, { read, lanes: view.supplyLanes, storyHref: href })))
 
-  it('the card: Supply status, its lanes named for this window, the Supply story link, one button to the page that acts', () => {
-    const out = draw({ status: SUPPLY_SAMPLES.outBoth, loading: false, notJudged: false, error: null })
+  it('the card: Supply status, the Amazon lane named after the pool the status judged, the Supply story link, one button to the page that acts', () => {
+    const both = SUPPLY_SAMPLES.outBoth
+    const pooled = (market: string) => ({ ...both, where: { ...both.where, fba: { ...both.where.fba!, pool: { code: `AMAZON-${market}-FBA`, market } } } })
+    // A window of another market never lends its name to Italy's number.
+    expect(draw({ status: pooled('DE'), loading: false, notJudged: false, error: null })).toContain('Amazon · DE')
+    expect(draw({ status: pooled('DE'), loading: false, notJudged: false, error: null })).not.toContain('Amazon · IT')
+    const out = draw({ status: pooled('IT'), loading: false, notJudged: false, error: null })
     for (const words of ['Supply status', 'Own · IT-MAIN', 'Amazon · IT', 'Supply story', 'Out']) expect(out).toContain(words)
     expect(out).toContain(`href="${href}"`)
     expect(out).toContain(`href="${SUPPLY_SAMPLES.outBoth.next.href}"`)

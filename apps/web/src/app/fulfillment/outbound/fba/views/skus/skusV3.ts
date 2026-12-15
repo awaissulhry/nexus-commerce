@@ -49,7 +49,8 @@ export function supplyCounts(rows: readonly { supplyLevel: SupplyLevel | null }[
 export function supplySummary(rows: readonly { supplyLevel: SupplyLevel | null }[]): { count: string; atRisk: string | null } {
   const c = supplyCounts(rows)
   const risk = c.OUT + c.CRITICAL
-  return { count: plural(rows.length, 'SKU'), atRisk: risk > 0 ? `${n0(risk)} out or critical` : null }
+  const none = rows.filter((r) => !r.supplyLevel).length
+  return { count: `${plural(rows.length, 'SKU')}${none ? ` · ${n0(none)} with no Amazon sales` : ''}`, atRisk: risk > 0 ? `${n0(risk)} out or critical` : null }
 }
 
 /* ── the send line (F39 "Send line · forecast") ─────────────────────────────────────────────── */

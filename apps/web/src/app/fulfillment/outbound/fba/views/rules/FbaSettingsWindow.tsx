@@ -190,7 +190,7 @@ export default function FbaSettingsWindow({ settings, settingsError, onRetry, to
                 {capNow && capNext && Object.keys(capNow).map((market) => {
                   const view = capViews.find((v) => v.market === market)
                   const box = (which: 'now' | 'next', t: string, m: string) => (
-                    <Input
+                    <span className={s.capBox}><Input
                       size="sm"
                       inputMode="decimal"
                       suffix="m³"
@@ -200,10 +200,10 @@ export default function FbaSettingsWindow({ settings, settingsError, onRetry, to
                       readOnly={!!marketHeld}
                       title={marketHeld ?? undefined}
                       onChange={(e) => setCap(which, market, t, e.target.value)}
-                    />
+                    /></span>
                   )
                   return (
-                    <div key={market} className={s.group} data-fba-capacity={market}>
+                    <div key={market} className={s.capGroup} data-fba-capacity={market}>
                       {Object.keys(capNow).length > 1 && <span className="nds-field-lbl">Amazon {market}</span>}
                       <SummaryTable
                         label={`Amazon ${market} capacity`}

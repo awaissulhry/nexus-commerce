@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { TodayAnswer, TodayVoidWindow } from '../today/todayModel'
 import {
-  BOOKING_LATER_DEFAULT, bookingsOf, decisionsByCard, leftWords, nightBars, nightLabel, nightsOf, nightsSummary, perSkuWords,
+  BOOKING_LATER_DEFAULT, bookingsOf, decisionsByCard, leftWords, nightBars, nightLabel, nightsNote, nightsOf, nightsSummary, perSkuWords,
   readDecisions, ruleOutcomes, runRowView, sendKind, sendRows, sendsHeading, sendsOf, skuPicks, tally, watchOnly,
   type Bookings,
 } from './runBoard'
@@ -142,8 +142,7 @@ describe('a run time\'s row', () => {
   it('Booked n · €, stopped for you, watched (F38 14 Dec)', () => {
     const v = runRowView(batch, sendsOf(batch, byCard), booked, TZ)
     expect(v).toMatchObject({ when: '14 Dec 02:00', kind: 'Nightly', statusWords: 'Done', tone: 'success', looked: '42', booked: { words: '2 · €234.40', held: null }, stopped: '2', watched: '1' })
-    expect(v.voided.words).toBe('—')
-    expect(v.voided.held).toMatch(/^Coming later/)
+    expect(v.voided).toEqual({ words: '0', held: null })
   })
   it('a booking no read carries yet is "—" with why, never 0', () => {
     const v = runRowView(batch, sendsOf(batch, byCard), bookingsOf(today([])), TZ)
@@ -161,6 +160,30 @@ describe('a run time\'s row', () => {
   it('a skipped run', () => {
     const [b] = batchRuns(rows(run({ status: 'SKIPPED', counts: {}, skipReason: 'data not fresh' })))
     expect(runRowView(b, [], booked, TZ)).toMatchObject({ statusWords: 'Skipped', tone: 'warning', looked: '0', booked: { words: '0' }, stopped: '0', watched: '0' })
+  })
+})
+
+describe('the booking each send carries (FB-17d)', () => {
+  const booking = (o: Record<string, unknown>) => ({ planId: 'plan-1', booked: true, bookedBy: 'AUTO', person: null, mode: 'PARCEL', amountCents: 8640, voidableUntil: '2026-12-13T08:00:00.000Z', voided: false, refundCents: null, ...o })
+  const list = rows(run({
+    proposals: [
+      { id: 'p1', status: 'APPROVED', units: 120, planId: 'plan-1', booking: booking({}) },
+      { id: 'p2', status: 'APPROVED', units: 40, planId: 'plan-2', booking: booking({ planId: 'plan-2', voided: true, refundCents: 5000, amountCents: 5000 }) },
+      { id: 'p6', status: 'APPROVED', units: 10, planId: null, booking: null },
+    ],
+  }))
+  const b = bookingsOf(today([]), list)
+  const nights = nightsOf(list, byCard, '2026-12-14', 30)
+  it('a closed window and a void are drawn; a send with no plan is simply not booked', () => {
+    const [bt] = batchRuns(list)
+    expect(runRowView(bt, sendsOf(bt, byCard), b, TZ)).toMatchObject({ booked: { words: '2 · €86.40', held: null }, voided: { words: '1 · €50', held: null } })
+    const v = sendRows(sendsOf(bt, byCard), { codeOf, bookings: b, now: NOW })
+    expect(v.map((x) => x.void)).toEqual([{ kind: 'text', words: 'void closed' }, { kind: 'text', words: 'voided · €50 back' }, { kind: 'text', words: '—' }])
+  })
+  it('the nights: spent without the voided €, its own bar part, no "coming later" line', () => {
+    expect(nightBars(nights, b)[29].parts).toMatchObject({ parcels: 86.4, pallets: 0, voided: 50 })
+    expect(nightsSummary(nights, b)).toMatchObject({ spent: '€86.40', voided: '€50' })
+    expect(nightsNote(nights, b)).toMatch(/^Voided = /)
   })
 })
 
@@ -182,7 +205,7 @@ describe('the 30 nights', () => {
     expect(nightLabel(nights[0], booked)).toMatch(/: no run$/)
   })
   it('the summary', () => {
-    expect(nightsSummary(nights, booked)).toEqual({ ran: 1, skipped: 1, failed: 0, autoSends: 1, spent: '€234.40', voided: '—', stopped: 2, decided: 1 })
+    expect(nightsSummary(nights, booked)).toEqual({ ran: 1, skipped: 1, failed: 0, autoSends: 1, spent: '€234.40', voided: '€0', stopped: 2, decided: 1 })
     expect(nightsSummary(nights, bookingsOf(today([]))).spent).toBe('€ —')
     expect(tally(nights[29].sends, booked)).toMatchObject({ booked: 2, bookedCents: 23440, unknown: 0, stopped: 2, watched: 1 })
   })

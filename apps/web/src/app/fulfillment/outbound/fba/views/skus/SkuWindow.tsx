@@ -84,11 +84,14 @@ export function SupplyStatusBlock({ read, lanes, storyHref }: {
   else if (read.error && !read.status) body = <p className={s.muted}>Supply status could not be read ({read.error}). The rest of this window is today’s FBA numbers.</p>
   else {
     named = false
+    // The status judges ONE Amazon pool; the lane carries that pool's name, never this window's market.
+    const pool = read.status?.where.fba?.pool
+    const judged = pool ? `Amazon · ${pool.market ?? pool.code}` : lanes.fba
     body = (
       <SupplyCard
         status={read.status}
         loading={read.loading || !read.status}
-        lanes={{ OWN: { name: lanes.own }, FBA: { name: lanes.fba } }}
+        lanes={{ OWN: { name: lanes.own }, FBA: { name: judged } }}
         storyHref={storyHref}
         linkAs={LINK}
       />

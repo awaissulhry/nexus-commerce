@@ -25,7 +25,7 @@ import { ReadError } from '../../../_ui/ReadError'
 import { rangeWords } from '../../../_ui/AreaGridFooter'
 
 import {
-  BOARD_COPY, bookingsOf, decisionsByCard, nightBars, nightsOf, nightsSummary, perSkuWords, ruleOutcomes, runRowView,
+  BOARD_COPY, bookingsOf, decisionsByCard, nightBars, nightsNote, nightsOf, nightsSummary, perSkuWords, ruleOutcomes, runRowView,
   sendRows, sendsHeading, sendsOf, skuPicks, watchOnly,
 } from './runs/runBoard'
 import {
@@ -80,7 +80,7 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
   const detail = useRunDetails(open ? open.runIds : null, ctx.automationTick)
 
   const byCard = useMemo(() => decisionsByCard(decisions.decisions ?? []), [decisions.decisions])
-  const bookings = useMemo(() => bookingsOf(ctx.today), [ctx.today])
+  const bookings = useMemo(() => bookingsOf(ctx.today, list.runs ?? []), [ctx.today, list.runs])
   const codes = useMemo(() => codesOf(ctx.auto?.rules ?? []), [ctx.auto])
   const decisionsUnread = decisions.decisions == null && decisions.error ? `${BOARD_COPY.decisionsUnread} ${decisions.error}` : null
 
@@ -92,7 +92,7 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
   // R-V1: an unread count is "—", never 0.
   const summary = list.runs && decisions.decisions ? nightsSummary(nights, bookings) : null
   const activeDay = dayParam ?? open?.runDay ?? null
-  const nightsNote = `€ booked and voided: coming later — ${bookings.later}.`
+  const note = useMemo(() => (list.runs ? nightsNote(nights, bookings) : null), [list.runs, nights, bookings])
 
   // ── the runs, paged ──
   const [pageSize, setPageSize] = useState<number>(25)
@@ -207,7 +207,7 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
 
   return (
     <div className={`${s.page}${ctx.phone ? ` ${s.phone}` : ''}`} data-fba-runs>
-      <NightsCard days={days} summary={summary} span={span} active={activeDay} onPick={pickDay} note={nightsNote} />
+      <NightsCard days={days} summary={summary} span={span} active={activeDay} onPick={pickDay} note={note} />
 
       <div className={s.gridCard}>
         <RunsToolbar
