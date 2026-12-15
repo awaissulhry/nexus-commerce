@@ -54,7 +54,7 @@ const SUBTITLE = 'ABC classes, order sizes (EOQ) and demand signals'
 
 const ABC_HELD = 'You can look, not change: a recompute needs the "Adjust inventory" permission.'
 const SUGGEST_HELD = 'Recomputing suggestions now needs the Admin role ("Manage sync"); they pick the new classes up at 04:30.'
-const USE_QTY_HELD = 'Coming later: saving a reorder quantity lands with Rules › Reorder settings (R17).'
+const USE_QTY_HELD = 'Coming later: this size is for one SKU in one place, and Rules › Reorder settings keeps one reorder quantity per SKU. Until then, type the quantity there.'
 const SIGNALS_HELD = 'Coming later: the demand spike / sales drop / supplier late detector events have no read yet.'
 const SLOW_HELD = 'You can look, not change: this needs the "Run replenishment" permission.'
 const XYZ_HELD = 'Coming later: ABC × XYZ (how steady each SKU sells) needs its own measure.'

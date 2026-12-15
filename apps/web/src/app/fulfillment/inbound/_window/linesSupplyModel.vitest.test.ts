@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
 import { supplySample } from '@/design-system/viz/supply/supplySamples'
-import { andList, isUrgent, lineSupplyNext, lineSupplyRows, pillCover, pillName, urgentLines, urgentView } from './linesSupplyModel'
+import { andList, isUrgent, lineSupplyNext, lineSupplyRows, pillCover, pillName, urgentLines, supplyStoryHref, urgentView } from './linesSupplyModel'
 import type { WindowLine } from './windowModel'
 
 const line = (sku: string, q: Partial<WindowLine> = {}): WindowLine => ({
@@ -102,5 +102,11 @@ describe('the pill', () => {
   it('level + cover, and a name that says what it opens', () => {
     expect(pillCover(OUT_BOTH)).toMatch(/^own 0/)
     expect(pillName('GALE-JKT-BLK-M', OUT_BOTH)).toBe(`Supply status of GALE-JKT-BLK-M: Out, ${pillCover(OUT_BOTH)}. Opens its supply card.`)
+  })
+})
+
+describe('the supply story link', () => {
+  it('opens the product window of the SKU on its Supply story tab', () => {
+    expect(supplyStoryHref('GALE-JKT-BLK-M')).toBe('/fulfillment/stock?product=GALE-JKT-BLK-M&tab=supply')
   })
 })
