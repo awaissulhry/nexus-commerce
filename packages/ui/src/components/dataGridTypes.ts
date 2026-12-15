@@ -115,7 +115,7 @@ export interface DataGridProps<T> {
    */
   renderExpanded?: (row: T) => ReactNode
   /** Keys of the currently expanded rows. Controlled — the grid keeps no expansion state. */
-  expanded?: Set<string>
+  expanded?: ReadonlySet<string>
   /**
    * Extra props for each `<tr>` — drag handlers, data-*, title.
    *
