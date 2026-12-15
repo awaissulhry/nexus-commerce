@@ -28,6 +28,16 @@ describe('the address', () => {
     expect(withHomeParams('exception=p1', { view: 'runs' })).toBe('?view=runs')
   })
 
+  it('the exception window (FW-22) opens over any view and keeps it; All exceptions is Today\'s; another view drops both', () => {
+    expect(parseHomeParams('exception=p1')).toMatchObject({ view: 'today', exception: 'p1', allExceptions: false })
+    expect(parseHomeParams('view=skus&exception=p1')).toMatchObject({ view: 'skus', exception: 'p1' })
+    expect(parseHomeParams('exceptions=all&code=EUR_PER_SEND')).toMatchObject({ view: 'today', exception: null, allExceptions: true })
+    expect(withHomeParams('view=skus&exception=p1', { exception: null })).toBe('?view=skus')
+    expect(withHomeParams('exceptions=all', { exception: 'p2' })).toBe('?exceptions=all&exception=p2')
+    expect(withHomeParams('exceptions=all&code=HAZMAT&exception=p2', { view: 'rules' })).toBe('?view=rules')
+    expect(withHomeParams('exceptions=all&code=HAZMAT', { allExceptions: false })).toBe('')
+  })
+
   it('another view drops the views\' own keys', () => {
     expect(withHomeParams('view=proposals&proposal=p1&order=x', { view: 'skus' })).toBe('?view=skus&order=x')
   })

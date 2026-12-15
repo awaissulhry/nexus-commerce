@@ -5,7 +5,7 @@
  *
  *   GET  /api/fba/inbound/plans/:planId/labels          → 200 FbaLabelsView (the rows in print order, the last run kept;
  *        no Amazon call) · 404
- *   POST /api/fba/inbound/plans/:planId/labels   (Idempotency-Key) { boxIds? } → 200 FbaLabelsBuildAnswer (one merged PDF
+ *   POST /api/fba/inbound/plans/:planId/labels   (Idempotency-Key) { boxIds?, kinds? } → 200 FbaLabelsBuildAnswer (one merged PDF
  *        kept as proof: item labels — known FNSKU here, new SKUs by Amazon's createMarketplaceItemLabels (held while
  *        Amazon writes are off) — box labels, Heavy labels; pallet labels + bill of lading Coming later)
  *        · 400 REFUSED · 404 · 409 WRONG_STATE / NOTHING_TO_PRINT · 502 AMAZON_REFUSED · 503 STORAGE_OFF

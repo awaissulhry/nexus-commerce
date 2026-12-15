@@ -5,7 +5,7 @@
  *   shapes      read / build 200; pdf → 302 to the kept file; a thrown FbaLabelsError answers its status (400 / 404 /
  *               409 / 502 / 503) with { ok: false, code, error, ...details }.
  *   double      POST build is keyed: one Idempotency-Key runs once, a resend replays the answer (never a second ask of
- *               Amazon for item labels).
+ *               Amazon for item labels); the same key with other `kinds` → 422, never the other print's answer.
  *   who         the session user, never a body field.
  *
  * Real SQL (PGlite: the command receipts), the real route plugin and hooks; the service is a spy.
@@ -115,6 +115,18 @@ describe('fba labels routes', () => {
     const first = await call('POST', `${BASE}/labels`, {}, { 'idempotency-key': 'labels-1' })
     expect(first.status).toBe(200)
     expect(await call('POST', `${BASE}/labels`, {}, { 'idempotency-key': 'labels-1' })).toEqual(first)
+    expect(buildLabels).toHaveBeenCalledTimes(1)
+  })
+
+  it('kinds reach the service; the same key with other kinds (or none) → 422, the first answer is never replayed for it', async () => {
+    vi.mocked(buildLabels).mockResolvedValue({ planId: 'p-1', built: { totalPages: 5 } } as never)
+    const key = { 'idempotency-key': 'labels-kinds-1' }
+    const first = await call('POST', `${BASE}/labels`, { kinds: ['BOX'] }, key)
+    expect(first.status).toBe(200)
+    expect(buildLabels).toHaveBeenCalledWith('p-1', { kinds: ['BOX'] }, WHO)
+    expect((await call('POST', `${BASE}/labels`, { kinds: ['ITEM'] }, key)).status).toBe(422)
+    expect((await call('POST', `${BASE}/labels`, {}, key)).status).toBe(422)
+    expect(await call('POST', `${BASE}/labels`, { kinds: ['BOX'] }, key)).toEqual(first)
     expect(buildLabels).toHaveBeenCalledTimes(1)
   })
 

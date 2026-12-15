@@ -72,24 +72,46 @@ test.describe('FBA automation views @outbound', () => {
   test('SKUs: the list, and a row opens the SKU window (Esc closes it); reading writes nothing', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=skus')
-    await expect(page.getByText(/^Cover at Amazon/)).toBeVisible()
+    await expect(page.getByText(/^Supply status at Amazon/)).toBeVisible()
     await page.goto(`${HOME}?view=skus&sku=AIREON-VEST-YEL-L`)
     const window = page.getByRole('dialog').first()
     await expect(window).toBeVisible()
-    await expect(window.getByText(/^Why \d+ units/)).toBeVisible()
+    await expect(window.getByText(/^Why (\d+ units|nothing to send)/)).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(window).toBeHidden()
     await expect.poll(() => param(page, 'sku')).toBeNull()
     expect(seen).toEqual([])
   })
 
-  test('FW-12 (X11): the SKU list ends with "Supply · own + FBA", the S cell first; reading writes nothing', async ({ page }) => {
+  test('FW-12 / FW-25 (X11, F39): the SKU list v3 — the supply ladder, the v3 columns, the S cell; reading writes nothing', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=skus')
-    await expect(page.getByRole('columnheader', { name: 'Supply · own + FBA' })).toBeVisible()
+    await expect(page.getByText('Supply status at Amazon, every SKU in a rule')).toBeVisible()
+    for (const name of ['Supply', 'Send line · forecast', 'Case pack · u, cm, kg', 'Min – max', 'Ours', 'Amazon restock advice', 'Last night']) {
+      await expect(page.getByRole('columnheader', { name, exact: true })).toBeVisible()
+    }
     await expect(page.getByRole('columnheader', { name: 'Flag', exact: true })).toHaveCount(0)
+    await expect(page.getByText(/ SKUs? in a rule$/).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Views: / })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Columns', exact: true })).toBeVisible()
     // The cell's pipeline dots are an image with words; a judged SKU has them once its status is read.
     await expect(page.locator('.nds-supply-s').first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('FW-25 (F40): the SKU window v3 — five tabs, the forecast send line, the case pack, its tab in the address; nothing writes', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(`${HOME}?view=skus&sku=AIREON-VEST-YEL-L`)
+    const window = page.getByRole('dialog').first()
+    for (const name of ['Overview', 'Forecast', 'Case pack', 'Supply story', /^Runs/]) await expect(window.getByRole('tab', { name })).toBeVisible()
+    await expect(window.getByText(/ · forecast send line$/)).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Case pack' })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Edit on the product' })).toBeVisible()
+    await window.getByRole('tab', { name: 'Runs' }).click()
+    await expect.poll(() => param(page, 'tab')).toBe('runs')
+    await expect(window.getByText('Last runs (stored numbers)')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => param(page, 'sku')).toBeNull()
     expect(seen).toEqual([])
   })
 
@@ -118,13 +140,13 @@ test.describe('FBA automation views @outbound', () => {
     expect(seen).toEqual([])
   })
 
-  test('Rules: the level with Send by itself held, the defaults and safety; the rule window and FBA settings open; nothing writes', async ({ page }) => {
+  test('Rules: the ladder of four steps, the limits and the do / never list; the rule window, limits and FBA settings open; nothing writes', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=rules')
-    await expect(page.getByText('Automation level · this business')).toBeVisible()
-    const byItself = page.getByRole('button', { name: /Send by itself/ })
-    await expect(byItself).toHaveAttribute('aria-disabled', 'true')
-    await expect(byItself).toHaveAttribute('aria-description', /.+/)
+    await expect(page.getByText('Autonomy · this business')).toBeVisible()
+    await expect(page.getByRole('radiogroup', { name: 'Automation level' }).getByRole('radio')).toHaveCount(4)
+    await expect(page.getByText('Limits Auto keeps · all must hold')).toBeVisible()
+    await expect(page.getByText('What Auto will do · never do')).toBeVisible()
     await expect(page.getByText('Business defaults')).toBeVisible()
     await page.goto(`${HOME}?view=rules&rule=new`)
     await expect(page.getByRole('dialog').first()).toBeVisible()
@@ -132,14 +154,33 @@ test.describe('FBA automation views @outbound', () => {
     await expect.poll(() => param(page, 'rule')).toBeNull()
     await page.goto(`${HOME}?view=rules&rule=settings`)
     await expect(page.getByRole('dialog').first()).toBeVisible()
+    expect(seen.filter((w) => !w.endsWith('/limits/replay'))).toEqual([])
+  })
+
+  test('FW-26 (F41): FBA settings v3 — capacity, terms, run and data, notifications; Cancel writes nothing', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(`${HOME}?view=rules&rule=settings`)
+    const window = page.getByRole('dialog').first()
+    await expect(window.getByRole('heading', { name: 'Capacity limits · m³ per month and storage type' })).toBeVisible()
+    await expect(window.getByRole('heading', { name: /^Partnered-carrier terms/ })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Run and data' })).toBeVisible()
+    await expect(window.getByText(/^Supply levels from the same days/)).toBeVisible()
+    await expect(window.getByRole('table', { name: 'Notifications' })).toBeVisible()
+    for (const name of ['Exception card (stopped by a limit) in-app', 'Supply Out or Critical e-mail', 'Supply back to OK webhook']) {
+      await expect(window.getByRole('switch', { name })).toBeVisible()
+    }
+    // The level is the header pill's now: no level control in this window.
+    await expect(window.getByRole('radiogroup')).toHaveCount(0)
+    await window.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect.poll(() => param(page, 'rule')).toBeNull()
     expect(seen).toEqual([])
   })
 
-  test('Run log: the 30 days and a run opens its lines; nothing writes', async ({ page }) => {
+  test('Run log: the 30 nights and the runs; nothing writes (more in fba-runlog.spec.ts)', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=runs')
-    await expect(page.getByText('Last 30 days')).toBeVisible()
-    await expect(page.getByText(/Runs · kept 90 days/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Last 30 nights' })).toBeVisible()
+    await expect(page.getByText('Runs · nightly, on low stock, by hand')).toBeVisible()
     expect(seen).toEqual([])
   })
 

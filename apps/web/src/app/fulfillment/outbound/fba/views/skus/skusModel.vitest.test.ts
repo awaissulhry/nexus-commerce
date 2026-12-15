@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { FBA_SEND_DEFAULTS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type FbaSendQtyInput, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
 
 import {
-  bandSegments, decisionWords, filterRows, flagPills, footText, lastRuns, marketsToRead, parseSkusParams, pendingFor, readHistory, readPending, readRules,
-  readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, supplyStoryHref, stripRows, stripSummary, windowRow, windowView,
+  countText, decisionWords, filterRows, flagPills, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules,
+  readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, supplyStoryHref, stripRows, windowRow, windowView,
   type AutoRead, type AutoRule, type FbaSkuAnswer, type FbaSkuRow, type RunLine,
 } from './skusModel'
 
@@ -45,9 +45,13 @@ const line = (productId: string, ruleId: string, runDay: string, over: Partial<R
 
 describe('the address', () => {
   it('reads q, band, market, srule, decision and sku; the old ?calc= opens the window too', () => {
-    expect(parseSkusParams('')).toEqual({ q: '', band: null, market: null, rule: null, decision: null, sku: null, tab: null })
+    expect(parseSkusParams('')).toEqual({ q: '', band: null, supply: null, market: null, rule: null, decision: null, sku: null, tab: null })
     expect(parseSkusParams('view=skus&q=%20vest%20&band=Low&market=de&srule=r1&decision=proposed&sku=A-1'))
-      .toEqual({ q: 'vest', band: 'low', market: 'DE', rule: 'r1', decision: 'proposed', sku: 'A-1', tab: null })
+      .toEqual({ q: 'vest', band: 'low', supply: 'LOW', market: 'DE', rule: 'r1', decision: 'proposed', sku: 'A-1', tab: null })
+    // v3: the Supply filter; the old band filter (Proposals' strip) is read as the same level.
+    expect(parseSkusParams('supply=over').supply).toBe('OVER')
+    expect(parseSkusParams('supply=OUT&band=ok').supply).toBe('OUT')
+    expect(parseSkusParams('supply=nope').supply).toBeNull()
     // An address saved before the one ladder: High and Reorder open Low.
     expect(parseSkusParams('band=High').band).toBe('low')
     expect(parseSkusParams('band=reorder').band).toBe('low')
@@ -57,6 +61,8 @@ describe('the address', () => {
 
   it('a change becomes address keys; opening or closing the window drops calc', () => {
     expect(skusChange({ band: 'critical' })).toEqual({ band: 'critical' })
+    expect(skusChange({ supply: 'CRITICAL' })).toEqual({ supply: 'critical', band: null })
+    expect(skusChange({ supply: null })).toEqual({ supply: null, band: null })
     expect(skusChange({ rule: 'r1', decision: null })).toEqual({ srule: 'r1', decision: null })
     expect(skusChange({ sku: 'A-1' })).toEqual({ sku: 'A-1', calc: null, tab: null })
     expect(skusChange({ sku: null, q: '  ' })).toEqual({ sku: null, calc: null, tab: null, q: null })
@@ -66,6 +72,8 @@ describe('the address', () => {
     expect(parseSkusParams('sku=A-1&tab=supply').tab).toBe('supply')
     expect(parseSkusParams('sku=A-1&tab=SUPPLY').tab).toBe('supply')
     expect(parseSkusParams('sku=A-1&tab=overview').tab).toBeNull()
+    // v3 (F40): Forecast, Case pack and Runs are tabs too.
+    expect(['forecast', 'case', 'runs', 'nope'].map((t) => parseSkusParams(`sku=A-1&tab=${t}`).tab)).toEqual(['forecast', 'case', 'runs', null])
     // The plan window's own tab (`?plan=…&tab=skus`) is not the SKU window's.
     expect(parseSkusParams('plan=p1&tab=supply').tab).toBeNull()
     expect(skusChange({ tab: 'supply' })).toEqual({ tab: 'supply' })
@@ -102,8 +110,6 @@ describe('the reads', () => {
 
     const pending = readPending(200, { proposals: [{ id: 'pr1', runId: 'y', lines: [{ productId: 'p1' }, { productId: 'p2', skipped: true }] }] })
     expect(pending).toEqual([{ id: 'pr1', runId: 'y', productIds: ['p1'] }])
-    expect(pendingFor('p1', pending)?.id).toBe('pr1')
-    expect(pendingFor('p2', pending)).toBeNull()
   })
 })
 
@@ -188,33 +194,43 @@ describe('the rows', () => {
     expect(skuRows(a, null)[0]).toMatchObject({ ruleText: '—', decisionText: '—' })
   })
 
-  it('filters: search, band, rule (or none), decision', () => {
-    expect(filterRows(rows, { q: 'gale', band: null, rule: null, decision: null }).map((r) => r.sku)).toEqual(['GALE-JKT-BLK-M'])
-    expect(filterRows(rows, { q: '', band: 'critical', rule: null, decision: null }).every((r) => r.bandKey === 'critical')).toBe(true)
-    expect(filterRows(rows, { q: '', band: null, rule: 'all-it', decision: 'proposed' }).map((r) => r.sku)).toEqual(['GALE-JKT-BLK-M'])
-    expect(filterRows(skuRows(a, { rules: [], lines: [] }), { q: '', band: null, rule: 'none', decision: null })).toHaveLength(5)
+  it('filters: search, supply level, rule (or none), decision; v3 lists the SKUs in a rule', () => {
+    expect(filterRows(rows, { q: 'gale', supply: null, rule: null, decision: null }).map((r) => r.sku)).toEqual(['GALE-JKT-BLK-M'])
+    expect(filterRows(rows, { q: '', supply: 'CRITICAL', rule: null, decision: null }).map((r) => r.sku)).toEqual(['GALE-JKT-BLK-M', 'XAVIA-GLV-BLK-S'])
+    expect(filterRows(rows, { q: '', supply: null, rule: 'all-it', decision: 'proposed' }).map((r) => r.sku)).toEqual(['GALE-JKT-BLK-M'])
+    const none = skuRows(a, { rules: [], lines: [] })
+    expect(filterRows(none, { q: '', supply: null, rule: 'none', decision: null })).toHaveLength(5)
+    expect(filterRows(none, { q: '', supply: null, rule: null, decision: null }, true)).toHaveLength(0)
+    expect(filterRows(none, { q: '', supply: null, rule: null, decision: null }, false)).toHaveLength(5)
   })
 
-  it('the band strip and its words; the footer', () => {
-    const seg = bandSegments(rows)
-    // The one ladder: Critical · Low · OK (red, amber, green).
-    expect(seg.map((g) => [g.id, g.label, g.tone])).toEqual([['critical', 'Critical', 'bad'], ['low', 'Low', 'warn'], ['ok', 'OK', 'good']])
-    expect(seg.reduce((n, g) => n + g.value, 0)).toBe(rows.filter((r) => r.bandKey).length)
-    const sum = stripSummary(rows)
-    expect(sum.count).toBe('5 SKUs')
-    expect(sum.below).toMatch(/^\d+ low or critical$/)
-    expect(sum.noBand).toBe('1 with no band (no sales)')
-    // The strip counts the SKUs in a rule that runs (the run's bands count the same set); an Off rule's SKUs are listed only.
+  it('the strip counts the SKUs in a rule that runs; the count says "in a rule"', () => {
+    // An Off rule's SKUs are listed, never counted (the run's bands count the same set).
     const off = skuRows(a, { rules: [rule('all-it', { level: 'OFF' })], lines: [] })
     expect(stripRows(off)).toHaveLength(0)
     expect(stripRows(rows)).toHaveLength(5)
-    expect(footText(2, 5)).toBe('2 of 5 SKUs · sorted by rule, then band')
+    expect(rows.map((r) => r.supplyLevel)).toEqual(['CRITICAL', 'CRITICAL', 'LOW', 'OK', null])
+    expect(countText(42)).toBe('42 SKUs in a rule')
+    expect(countText(1, false)).toBe('1 FBA SKU · live numbers')
+  })
+
+  it('v3 cells: send line, case pack, min – max, Amazon advice, last night', () => {
+    const g = by('GALE-JKT-BLK-M')
+    expect(g.sendLine).toMatchObject({ atAmazon: 38, send: 96, target: 133, lead: 'need 95 →', bold: '96', tail: null })
+    expect(g.casePack).toEqual({ kind: 'units', units: 24, text: '24' })
+    expect(g.minMax).toBe('—')
+    expect(g.advice).toMatchObject({ kind: 'meter', ours: 96, amazon: 80, oursText: '96', amazonText: '80' })
+    expect([g.lastNightText, g.lastNightTone]).toEqual(['Proposed 96', 'info'])
+    expect(by('MOSS-KEY-BLK').advice).toEqual({ kind: 'none', text: 'no advice (IT)' })
+    expect(by('AIREON-VEST-YEL-M').lastNightText).toBe('OK · not due')
+    const limited = skuRows(a, { ...auto, unitLimits: { min: 12, max: 120 } })
+    expect(limited.find((r) => r.sku === 'GALE-JKT-BLK-M')!.minMax).toBe('12 – 120')
   })
 
   it('the CSV: a head, one line per row, numbers bare, a formula defused', () => {
     const csv = skusCsv([{ ...by('GALE-JKT-BLK-M'), name: '=cmd' }]).split('\n')
-    expect(csv[0]).toBe('SKU,Name,Market,Band,Cover,Need,Ours,Pack,Amazon says,Rule,Last run,Flag')
-    expect(csv[1]).toBe('GALE-JKT-BLK-M,\'=cmd,IT,Critical,3,95,96,4 × 24,80,all-it,Proposed 96,')
+    expect(csv[0]).toBe('SKU,Name,Market,Supply,Cover,Need,Ours,Pack,Case pack,Min – max,Amazon says,Rule,Last night,Flag')
+    expect(csv[1]).toBe('GALE-JKT-BLK-M,\'=cmd,IT,Critical,3,95,96,4 × 24,24,—,80,all-it,Proposed 96,')
   })
 })
 
@@ -232,15 +248,14 @@ describe('the SKU window', () => {
   const auto: AutoRead = { rules: [rule('all-it', { maxUnitsPerSku: 240 })], lines: [] }
   const v = windowView(r, answer([r]), auto, 'UTC')
 
-  it('the header: title · SKU, the pool, From and rule; band and cover', () => {
+  it('the header: title · SKU, the market, From, rule and its level', () => {
     expect(v.title).toBe('GALE-JKT-BLK-M name · GALE-JKT-BLK-M')
-    expect(v.subtitle).toBe('Amazon IT pool · from IT-MAIN · rule all-it')
-    expect([v.bandText, v.cover]).toEqual(['Critical', 'Cover 3 d'])
-    expect(v.links.product).toContain('p-GALE-JKT-BLK-M')
+    expect(v.subtitle).toBe('Amazon IT · from IT-MAIN · rule all-it · Propose')
+    expect(v.casePack.productHref).toContain('p-GALE-JKT-BLK-M')
   })
 
   it('the waterfall adds up: speed × days − at Amazon − on the way − in plans = need → packed = Ours', () => {
-    expect(v.whyTitle).toBe('Why 96 units · GALE-JKT-BLK-M')
+    expect(v.whyTitle).toBe('Why 96 units · forecast send line')
     expect(v.waterfall!.map((s) => [s.label, s.amount])).toEqual([
       ['Speed 2.6 a day × 51 d', 133], ['− At Amazon now', -8], ['− On the way to Amazon', 0], ['− In open plans and drafts', -30],
       ['= Need', 95], ['Packed 4 × 24, round up', 1], ['= Ours · 4 × 24', 96],

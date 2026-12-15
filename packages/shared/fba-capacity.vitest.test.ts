@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FBA_CAPACITY_STANDARD, fbaCapacityFits, fbaCapacityLeft, m3Words, storageTypesOf, type FbaCapacityInput, type FbaCapacityLoad, type FbaCapacityProduct } from './fba-capacity.js'
+import { FBA_CAPACITY_STANDARD, fbaCapacityFits, fbaCapacityLeft, fbaCapacityRows, m3Words, storageTypesOf, type FbaCapacityInput, type FbaCapacityLoad, type FbaCapacityProduct } from './fba-capacity.js'
 import { checkFbaLimits } from './fba-limits.js'
 
 // A helmet box: 40 × 30 × 25 cm = 0.03 m³ a unit, 1.6 kg.
@@ -122,5 +122,18 @@ describe('storage type and words', () => {
     expect(run({ fits: null, words: 'NOSIZE has no unit size' })).toMatchObject({ pass: null, words: 'NOSIZE has no unit size' })
     expect(run({ fits: false, words: 'no' })).toMatchObject({ pass: false, words: 'no' })
     expect(run(null)).toMatchObject({ pass: null, words: 'Capacity left this month not known yet' })
+  })
+})
+
+describe('fbaCapacityRows (FB-21)', () => {
+  const rows = (units: FbaCapacityLoad['units'], over: Partial<FbaCapacityInput> = {}) => fbaCapacityRows(fbaCapacityLeft(input(over)), { label: 'the send', units }, [helmet, rack, noSize])
+  it('the send\'s m³ beside what is left', () => {
+    expect(rows([{ productId: 'h', units: 20 }])).toEqual([{ type: 'STANDARD', needM3: 0.6, limitM3: 10, atAmazonM3: 3, bookedM3: 1.5, leftM3: 5.5, unknown: null }])
+  })
+  it('a SKU of the send with no size: the need is null with the reason, never a part of it', () => {
+    expect(rows([{ productId: 'h', units: 20 }, { productId: 'n', units: 1 }])[0]).toMatchObject({ needM3: null, leftM3: 5.5, unknown: expect.stringMatching(/^the send: NOSIZE has no unit size/) })
+  })
+  it('no capacity typed: the type the send needs, with no limit', () => {
+    expect(rows([{ productId: 'h', units: 20 }], { month: null })).toEqual([{ type: 'STANDARD', needM3: 0.6, limitM3: null, atAmazonM3: null, bookedM3: null, leftM3: null, unknown: null }])
   })
 })

@@ -16,7 +16,7 @@
  *   preview      after placement: what changes per box between the real boxes and the boxes Amazon placed (a read).
  */
 import { FBA_BOX_RULES } from './fba-cartons.js'
-import type { FbaBoxPlan, FbaPackingSnapshot } from './fba-send.js'
+import type { FbaBoxPlan, FbaPackingSnapshot, FbaPlanBoxRow } from './fba-send.js'
 
 /* ── words ────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -188,6 +188,17 @@ export function plannedBoxesOf(packing: Pick<FbaPackingSnapshot, 'groups'> | nul
     }
   }
   return out
+}
+
+/** The planned boxes nobody opened yet, as box rows: the plan's contents, size and kg; nothing weighed, `state` null. */
+export function unopenedPlanBoxes(planned: readonly FbaPlannedBox[], opened: ReadonlySet<number>, skuOf: ReadonlyMap<string, string>): FbaPlanBoxRow[] {
+  return planned.filter((b) => !opened.has(b.boxNumber)).map((b) => {
+    const contents = b.items.map((i) => ({ productId: i.productId, sku: skuOf.get(i.productId) ?? null, msku: i.msku, units: i.quantity }))
+    return {
+      boxNumber: b.boxNumber, packingGroupId: b.packingGroupId, contents, units: contents.reduce((s, c) => s + c.units, 0),
+      planKg: b.weightKg, weighedKg: null, weightVerified: false, lengthCm: b.lengthCm, widthCm: b.widthCm, heightCm: b.heightCm, state: null,
+    }
+  })
 }
 
 /**

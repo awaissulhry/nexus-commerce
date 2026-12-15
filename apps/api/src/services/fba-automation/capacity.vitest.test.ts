@@ -24,7 +24,7 @@ vi.mock('../../lib/queue.js', () => {
   return { addJobSafely: vi.fn(async () => undefined), outboundSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, channelSyncQueue: queue, bulkJobQueue: queue, fbaInboundQueue: queue, redis: { connection: null } }
 })
 
-import { capacityForPlan, readCapacityState } from './capacity.service.js'
+import { capacityForPlan, capacityViewOfPlan, readCapacityState } from './capacity.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -100,6 +100,27 @@ describe('capacityForPlan', () => {
     await typeCapacity(null)
     expect(await inside(() => capacityForPlan({ market: 'IT', planRowId: send }, NOW))).toMatchObject({ fits: null, words: 'No capacity typed for this month in IT: type it in FBA settings' })
     await typeCapacity({ STANDARD: 10 })
+  })
+})
+
+describe('capacityViewOfPlan (FB-21, a draft in the send window)', () => {
+  it('the draft\'s m³ per type next to this month; no size → need null; no month → no limit; a plan that is gone → null', async () => {
+    const draft = await plan('DRAFT', [[ids.b, 100]])
+    expect(await inside(() => capacityViewOfPlan({ market: 'IT', planRowId: draft }, NOW))).toEqual({
+      market: 'IT', month: '2026-12', stale: false, staleDays: 5, fits: true,
+      words: 'Fits the capacity left in IT 2026-12: STANDARD: the send needs 0.60 m³, 9.00 m³ left of 10.00 m³',
+      types: [{ type: 'STANDARD', needM3: 0.6, limitM3: 10, atAmazonM3: 1, bookedM3: 0, leftM3: 9, unknown: null }],
+    })
+    const vague = await plan('DRAFT', [[ids.b, 100], [ids.nosize, 1]])
+    expect(await inside(() => capacityViewOfPlan({ market: 'IT', planRowId: vague }, NOW))).toMatchObject({
+      fits: null, types: [{ type: 'STANDARD', needM3: null, leftM3: 9, unknown: 'the send: CAP-NOSIZE has no unit size' }],
+    })
+    await typeCapacity(null)
+    expect(await inside(() => capacityViewOfPlan({ market: 'IT', planRowId: draft }, NOW))).toMatchObject({
+      month: null, fits: null, types: [{ type: 'STANDARD', needM3: 0.6, limitM3: null, leftM3: null }],
+    })
+    await typeCapacity({ STANDARD: 10 })
+    expect(await inside(() => capacityViewOfPlan({ market: 'IT', planRowId: 'gone' }, NOW))).toBeNull()
   })
 })
 
