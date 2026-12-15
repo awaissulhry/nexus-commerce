@@ -205,7 +205,8 @@ cmd_web_look() {
   refuse_env_files $tree web
   [[ -z "$(listening $port)" ]] || die ":$port already listens"
   local running=0 p; for p in {3200..3216}; do [[ -n "$(listening $p)" ]] && running=$((running + 1)); done
-  (( running < 3 )) || die "3 web servers already run on this Mac (3200–3216; memory): stop one first"
+  # LEAD 2026-12-15 18:04: 5 for production builds (small once started; builds queue in heavy.sh). next dev stays at 3.
+  (( running < 5 )) || die "5 web servers already run on this Mac (3200–3216; memory): stop one first"
   [[ -s $S/smoke.json ]] || die "no $S/smoke.json: run stack.sh db first"
   local app_db; app_db=$(node -p "require('$S/smoke.json').appDatabaseUrl")
   local heavy=$HOME/nexus-factory-v2/build/tools/lead/heavy.sh
