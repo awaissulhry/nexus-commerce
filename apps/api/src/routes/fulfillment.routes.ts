@@ -204,6 +204,7 @@ import {
   scrapQc as inboundScrapQc,
   InboundQcError,
   recordDiscrepancy as inboundRecordDiscrepancy,
+  DiscrepancyKeyError,
   updateDiscrepancyStatus as inboundUpdateDiscrepancyStatus,
   bulkUpdateDiscrepancyStatus as inboundBulkUpdateDiscrepancyStatus,
   DiscrepancyStatusChangedError,
@@ -4023,10 +4024,13 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         description: body.description,
         photoUrls: body.photoUrls,
         reportedBy: sessionActor(request), // IB-1c — the signed-in user, never the body
+        // IB-9 — the report tap's key: a retry returns the first problem (200, same id).
+        idempotencyKey: body.idempotencyKey,
       })
       publishInboundEvent({ type: 'inbound.discrepancy', shipmentId: id, ts: Date.now() })
       return d
     } catch (error: any) {
+      if (error instanceof DiscrepancyKeyError) return reply.code(400).send({ error: error.message, code: error.code })
       if (error instanceof NotFoundError) return reply.code(404).send({ error: error.message })
       fastify.log.error({ err: error }, '[inbound/:id/discrepancies] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

@@ -8,7 +8,7 @@
  * Discrepancy report (PDF) is live; E-mail supplier is held (backend M); All problems opens the Problems page once it is
  * built (another helper's board I34).
  */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlertTriangle, ArrowRight, Download, Mail, Plus } from 'lucide-react'
 import { Card, EmptyState, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Input, Pill, SegmentedControl, Select, Textarea } from '@/design-system/primitives'
@@ -20,6 +20,8 @@ import {
   sideOf, sideWords, statusBody, storedAsWords, suggestedCost,
   type AddProblemDraft, type ProblemMove, type ProblemReason, type ProblemView, type WindowProblem,
 } from './problemsModel'
+import { createAttempt, type CreateAttempt } from '../_create/createModel'
+import { newTapKey } from '../_receive/receiveModel'
 import type { WindowSend } from './windowWrite'
 import type { WindowShipment } from './windowModel'
 import s from './window.module.css'
@@ -166,6 +168,8 @@ function AddProblemDialog({ shipment, held, send, onClose }: { shipment: WindowS
   const [d, setD] = useState<AddProblemDraft>(() => emptyDraft(shipment))
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
+  // IB-9 — one key per Add attempt: kept for Try again (same form), a new one after an edit; the server records it once.
+  const attempt = useRef<CreateAttempt | null>(null)
   const suggested = suggestedCost(d, shipment)
   const cost = d.costTyped ? d.cost : suggested?.amount ?? ''
   const draft = { ...d, cost }
@@ -180,8 +184,9 @@ function AddProblemDialog({ shipment, held, send, onClose }: { shipment: WindowS
     setTried(true)
     if (!out.ok || busy) return
     setBusy(true)
+    attempt.current = createAttempt(attempt.current, out.body, () => newTapKey())
     const result = await send({
-      method: 'POST', path: `/fulfillment/inbound/${encodeURIComponent(shipment.id)}/discrepancies`, body: out.body,
+      method: 'POST', path: `/fulfillment/inbound/${encodeURIComponent(shipment.id)}/discrepancies`, body: { ...out.body, idempotencyKey: attempt.current.key },
       done: () => ({ tone: 'success', title: 'Problem added', desc: 'It counts for the supplier claim and the PDF.' }),
       failTitle: 'The problem was not added',
     })

@@ -615,7 +615,8 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         if (res.status == null || res.status >= 300) afterWords.push(`The ${p.split.scrap} to scrap are in Quality check as failed: the scrap was not booked (${receiveAnswer(res.status, res.body).kind === 'unknown' ? 'no answer' : (res.body as { error?: string } | null)?.error ?? `Nexus answered ${res.status}`}). Scrap them there.`)
       }
       if (p.report) {
-        const res = await postProblem(shipmentId, overShipmentBody(line, p.report))
+        // IB-9 — the report's key comes from the save tap's key (kept for Try again): a retried save records it once.
+        const res = await postProblem(shipmentId, { ...overShipmentBody(line, p.report), idempotencyKey: `${p.key}:over` })
         if (res.status == null || res.status >= 300) afterWords.push(`The over-shipment problem was not recorded (${res.status == null ? 'no answer' : (res.body as { error?: string } | null)?.error ?? `Nexus answered ${res.status}`}). Report it from the shipment.`)
       }
       emitInvalidation({ type: 'inbound.received', id: shipmentId })
@@ -794,7 +795,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         addRow(cartonRow({ key, at, shipmentId, carton: { ...c, lines: saved }, lines: fresh?.items ?? lines, lotBin: cartonLotBin, who }))
         for (const r of report) {
           if (!saved[r.line.id]) continue
-          const pr = await postProblem(shipmentId, overShipmentBody(r.line, r.over))
+          const pr = await postProblem(shipmentId, { ...overShipmentBody(r.line, r.over), idempotencyKey: `${cartonLineKey(key, r.line.id)}:over` })
           if (pr.status == null || pr.status >= 300) toast(`The over-shipment of ${r.line.sku} was not recorded: report it from the shipment.`, 'danger')
         }
         emitInvalidation({ type: 'inbound.received', id: shipmentId })
