@@ -469,8 +469,13 @@ const contentText = (items: ReadonlyArray<{ msku: string; quantity: number }>): 
   return items.length > 3 ? `${shown.join(' · ')} · +${items.length - 3}` : shown.join(' · ')
 }
 
-/** One row per box, in Amazon's order. */
-export function trackingRows(s: Pick<FbaShipmentView, 'boxes'>, typed: TrackingDraft): TrackingRow[] {
+/** The transport decides who gives the numbers: Amazon's partnered carrier does (FB-1), so nobody types or sends any. */
+type TrackedShipment = Pick<FbaShipmentView, 'boxes'> & Partial<Pick<FbaShipmentView, 'transport'>>
+export const trackingFromAmazon = (s: Partial<Pick<FbaShipmentView, 'transport'>>): boolean => !!s.transport && isPartnered(s.transport)
+
+/** One row per box, in Amazon's order; none for a partnered shipment. */
+export function trackingRows(s: TrackedShipment, typed: TrackingDraft): TrackingRow[] {
+  if (trackingFromAmazon(s)) return []
   return s.boxes.map((box, i) => ({ boxId: box.boxId, label: DRAWER_COPY.box(i + 1, s.boxes.length), content: contentText(box.items), value: typed[box.boxId] ?? '' }))
 }
 
@@ -488,13 +493,15 @@ export function fillDown(boxIds: readonly string[], fromBoxId: string, pasted: s
 }
 
 /** Why "Mark shipped" is held; null = every box has a number. */
-export function trackingHeld(s: Pick<FbaShipmentView, 'boxes'>, typed: TrackingDraft): string | null {
+export function trackingHeld(s: TrackedShipment, typed: TrackingDraft): string | null {
+  if (trackingFromAmazon(s)) return null
   const missing = s.boxes.filter(b => !(typed[b.boxId] ?? '').trim()).length
   return missing > 0 ? DRAWER_COPY.trackingMissing(missing, s.boxes.length) : null
 }
 
 /** POST /api/fba/inbound/shipments/:id/shipped. */
-export function shippedPayload(s: Pick<FbaShipmentView, 'boxes'>, typed: TrackingDraft): FbaShippedRequest {
+export function shippedPayload(s: TrackedShipment, typed: TrackingDraft): FbaShippedRequest {
+  if (trackingFromAmazon(s)) return {}
   return { tracking: s.boxes.map(b => ({ boxId: b.boxId, trackingId: (typed[b.boxId] ?? '').trim() })) }
 }
 
@@ -503,10 +510,10 @@ export const shippedConfirmText = (plan: Pick<FbaPlanView, 'from'>, s: Pick<FbaS
   FBA_SEND_COPY.shippedConfirm(s.units, plan.from?.code || plan.from?.name || 'the warehouse')
 
 /** After Shipped: `Shipped 10:42 · tracking sent · Amazon: in transit` (tracking "sent" only when Amazon took it). */
-export function shippedText(s: Pick<FbaShipmentView, 'shippedAt' | 'tracking' | 'status'>, opts: TimeOptions = {}): string | null {
+export function shippedText(s: Pick<FbaShipmentView, 'shippedAt' | 'tracking' | 'status'> & Partial<Pick<FbaShipmentView, 'transport'>>, opts: TimeOptions = {}): string | null {
   if (!s.shippedAt) return null
   const time = clockText(s.shippedAt, opts)
-  const head = s.tracking?.sentAt ? FBA_SEND_COPY.shippedLine(time) : DRAWER_COPY.trackingWaiting(time)
+  const head = s.tracking?.sentAt ? FBA_SEND_COPY.shippedLine(time) : trackingFromAmazon(s) ? `Shipped ${time} · Amazon gives the tracking` : DRAWER_COPY.trackingWaiting(time)
   return s.status ? `${head} · ${DRAWER_COPY.amazonSays(amazonWord(s.status))}` : head
 }
 
