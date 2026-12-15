@@ -60,7 +60,7 @@ test.describe('Pre-walk audit, smaller faults @supply', () => {
 
   test('16: a family line is whole', async ({ page }) => {
     await page.goto(replenishment(''))
-    const line = page.locator('main').getByText(/\d+ of \d+ sizes need stock/).first()
+    const line = page.locator('main').getByText(/\d+ of \d+ need stock/).first()
     await expect(line).toBeVisible()
     expect(await line.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
   })

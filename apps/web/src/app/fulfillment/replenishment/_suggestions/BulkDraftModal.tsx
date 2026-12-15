@@ -138,6 +138,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
     )
   }
 
+  const onlyMade = groups.every(g => g.kind === 'make')
   const held = heldReason ?? (creating ? 'Creating…' : totals.skus === 0 ? 'Tick at least one line' : null)
   return (
     <Modal
@@ -145,8 +146,8 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
       size="xl"
       onClose={onClose}
       closeHeld={creating ? 'The drafts are being created' : null}
-      title={`Draft POs for ${rows.length} ticked ${rows.length === 1 ? 'SKU' : 'SKUs'}`}
-      subtitle="Grouped by supplier. Drafts only: nothing is sent to a supplier here."
+      title={`${onlyMade ? 'Work orders' : 'Draft POs'} for ${rows.length} ticked ${rows.length === 1 ? 'SKU' : 'SKUs'}`}
+      subtitle={onlyMade ? 'One work order per SKU.' : 'Grouped by supplier. Drafts only: nothing is sent to a supplier here.'}
       footer={(
         <div className={s.footRow}>
           <span className={s.groupMeta}>{totalsWords(totals)}</span>

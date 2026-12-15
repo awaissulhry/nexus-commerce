@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { SupplyLaneStatus, SupplyStatus } from '@nexus/shared/supply-status'
 import {
   DEFAULT_DESK, DESK_COUNT_URL, actsInWords, addressHasDeskKeys, amazonCoverWords, atRiskCount, atRiskSummary, deskAddress, deskCsv,
-  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf, worstSize,
+  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf, shownSize, worstSize, worstWords,
 } from './deskModel'
 
 const lane = (over: Partial<SupplyLaneStatus> = {}): SupplyLaneStatus => ({
@@ -146,5 +146,16 @@ describe('sizes under their product (table rules R5)', () => {
     expect(worstSize([low]).sku).toBe('LOW')
     const noCover = { own: null, fba: null }
     expect(worstSize([status({ sku: 'A', coverDays: noCover }), status({ sku: 'B', coverDays: noCover })]).sku).toBe('A')
+  })
+})
+
+describe('a product\'s row (table rules R5) reads its worst size and says which one', () => {
+  it('the out size speaks for the product; one SKU speaks for itself', () => {
+    const size = (sku: string, level: SupplyStatus['level']) => ({ ...status({ productId: sku, sku, level }), thumbnailUrl: null, parent: null })
+    const members = [size('GALE-JKT-BLK-M', 'LOW'), size('GALE-JKT-BLK-L', 'OUT')]
+    const family = { kind: 'family' as const, id: 'family:G', head: { id: 'G', sku: 'GALE-JKT-BLK', name: 'GALE jacket', thumbnailUrl: null }, members }
+    expect(shownSize(family).sku).toBe('GALE-JKT-BLK-L')
+    expect(worstWords(family)).toBe('worst size L')
+    expect(shownSize({ kind: 'sku', id: 'x', row: members[0]!, parentPhoto: null, child: true }).sku).toBe('GALE-JKT-BLK-M')
   })
 })
