@@ -242,6 +242,13 @@ a.nds-supply-next:focus-visible {
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-2);
 }
+/* FB-3e — the other Amazon pools, under the Amazon lane, across both columns */
+.nds-supply-lane-others {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+}
 .nds-supply-nodes {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -1,0 +1,22 @@
+/* Outbound › FBA — the send window's Transport step (FW-32, board F54). Tokens only. */
+.now { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; align-items: stretch; }
+.card { align-items: flex-start; }
+.card > :global(.rc-body) { flex: 1; min-width: 0; }
+.off { background: var(--nds-surface-sunken); cursor: not-allowed; }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; }
+.name { display: inline-flex; align-items: flex-start; gap: 6px; font-weight: 700; color: var(--nds-text); }
+.name svg { flex: none; margin-top: 2px; color: var(--nds-text-2); }
+.price { font-size: var(--nds-font-size-lg); font-weight: 700; color: var(--nds-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.body { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pill { align-self: stretch; }
+.lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text); }
+.lines li { display: flex; gap: 6px; align-items: flex-start; }
+.lines svg { flex: none; margin-top: 2px; color: var(--nds-text-2); }
+.picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.note svg { flex: none; margin-top: 2px; }
+.meter { display: flex; flex-direction: column; gap: 4px; }
+.meterLabel { margin: 0; font-size: var(--nds-font-size-xs-plus); font-weight: 600; color: var(--nds-text); }
+.until { font-weight: 700; color: var(--nds-text); }
+.danger { color: var(--nds-danger-text); }

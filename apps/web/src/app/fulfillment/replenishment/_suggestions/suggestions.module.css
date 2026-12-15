@@ -27,7 +27,7 @@
   gap: var(--nds-space-8);
 }
 
-/* Urgency bar (left) beside the presets, Basis chip and shared-stock line (right), as on R01. */
+/* Supply status bar (left) beside the presets, Basis chip and shared-stock line (right), as on R01. */
 .tierRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -348,9 +348,25 @@
   background: var(--nds-text-3);
 }
 
-.tierDot[data-tier='CRITICAL'] { background: var(--nds-danger); }
-.tierDot[data-tier='HIGH'] { background: var(--nds-warning, var(--nds-text-2)); }
-.tierDot[data-tier='MEDIUM'] { background: var(--nds-info); }
+.tierDot[data-level='OUT'],
+.tierDot[data-level='CRITICAL'] { background: var(--nds-danger); }
+.tierDot[data-level='LOW'] { background: var(--nds-warning, var(--nds-text-2)); }
+.tierDot[data-level='OK'] { background: var(--nds-success, var(--nds-text-2)); }
+.tierDot[data-level='OVER'] { background: var(--nds-info); }
+
+/* A row whose supply status is not read: the level its suggestion gives, beside its cover. */
+.supplyLine {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.supplyCover {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .phoneCount {
   display: flex;

@@ -21,22 +21,6 @@
   color: var(--text-tertiary, #71717a);
 }
 
-/* SCT.2 — the grid card clips its children with overflow:hidden (purely to
-   round its corners). Whenever the card was SHORTER than an open toolbar
-   dropdown, the last option was rendered but invisible and unclickable —
-   measured on an empty grid: card bottom 503px, "500 / page" bottom 548px.
-   The card's children carry no background of their own, so the corners stay
-   rounded without the clip, and the grid's own scroll container is
-   .nds-grid-wrap, which keeps its own overflow. */
-/* BOTH classes in one compound selector on purpose: `.sc-card-pop` alone ties
-   `.nds-gridcard` on specificity, and in the PRODUCTION bundle patterns.css
-   loads AFTER this module, so overflow:hidden won and the fix silently did
-   nothing on prod while working in dev. Verified on prod: computed overflow was
-   still 'hidden' with the class applied and the rule present. */
-:global(.nds-gridcard.sc-card-pop) {
-  overflow: visible;
-}
-
 /* Shared stock step 3 — the end-time dialog and the "until …" beside a row's mode. Layout only. */
 .actionDialog { display: grid; gap: var(--nds-space-12); }
 .endsAt { margin-left: var(--nds-space-6); color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); white-space: nowrap; }

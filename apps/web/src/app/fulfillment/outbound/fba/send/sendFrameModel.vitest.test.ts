@@ -69,6 +69,9 @@ describe('the 8-step rail (F50–F59)', () => {
   it('F59 your pick: "Your turn"; options ended: the step is late with "ended 07:56"', () => {
     const pick = plan({ status: 'WAITING_FOR_CHOICE', can: { ...plan().can, choose: true } })
     expect(sendRail(pick, OPTS)[3]).toMatchObject({ yourTurn: true, current: true })
+    // F53: since when Amazon's options are in.
+    const inSince = plan({ status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW), expiresAt: iso(NOW + 3_600_000), placements: [] }, can: { ...plan().can, choose: true } })
+    expect(sendRail(inSince, OPTS)[3].note).toBe('options in since 10:42')
     const ended = plan({
       status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW - 3_600_000), expiresAt: '2026-12-14T06:56:00Z', placements: [] },
       can: { ...plan().can, newOptions: true },
@@ -82,6 +85,38 @@ describe('the 8-step rail (F50–F59)', () => {
   it('F50 a draft of the nightly run: "Your turn", its units, and who made it', () => {
     const draft = plan({ status: 'DRAFT', step: null, steps: [], createdAt: '2026-12-14T01:00:00Z' })
     expect(sendRail(draft, OPTS)[0]).toMatchObject({ yourTurn: true, note: '217 units · 5 SKUs · made by the 02:00 run' })
+  })
+
+  it('F51 a draft on Cartons: Quantities done with its result, Cartons "Your turn" with the carton plan', () => {
+    const draft = plan({ status: 'DRAFT', step: null, steps: [], source: 'manual' as FbaPlanView['source'], shipments: [] })
+    expect(sendStep(draft, 1)).toEqual({ index: 1, who: 'you' })
+    const rail = sendRail(draft, { ...OPTS, draftStep: 1, cartons: '15 boxes · 177 kg' })
+    expect(rail[0]).toMatchObject({ state: 'done', note: '217 units · 5 SKUs' })
+    expect(rail[1]).toMatchObject({ state: 'current', yourTurn: true, note: '15 boxes · 177 kg' })
+    expect(rail[2]!.state).toBe('todo')
+    expect(sendNowTitle(draft, 1)).toBe('Now · cartons')
+    // A sent plan ignores the window's draft step.
+    expect(sendStep(plan(), 1)).toEqual({ index: 3, who: 'amazon' })
+  })
+
+  it('F52 Pack & weigh: a draft on step 3, and a plan at BOXES the packing station holds', () => {
+    const draft = plan({ status: 'DRAFT', step: null, steps: [], source: 'manual' as FbaPlanView['source'], shipments: [] })
+    expect(sendStep(draft, 2)).toEqual({ index: 2, who: 'you' })
+    const rail = sendRail(draft, { ...OPTS, draftStep: 2, cartons: '15 boxes · 177 kg', packingNote: 'since 09:58 · marco' })
+    expect(rail[1]).toMatchObject({ state: 'done', note: '15 boxes · 177 kg' })
+    expect(rail[2]).toMatchObject({ state: 'current', yourTurn: true, note: 'since 09:58 · marco' })
+    const boxes = plan({ status: 'BOXES', step: 'BOXES', steps: [] })
+    expect(sendStep(boxes)).toEqual({ index: 3, who: 'amazon' })
+    expect(sendStep(boxes, 0, true)).toEqual({ index: 2, who: 'you' })
+    expect(sendStep(plan(), 0, true)).toEqual({ index: 3, who: 'amazon' })
+    expect(sendRail(boxes, { ...OPTS, packing: true })[2]).toMatchObject({ state: 'current', yourTurn: true })
+    expect(sendPill(boxes, { now: NOW, packing: true })).toEqual({ words: 'Packing', tone: 'info' })
+    expect(sendPill(boxes, { now: NOW })).toEqual({ words: 'Waiting for Amazon', tone: 'neutral' })
+    expect(sendNowTitle(boxes, 0, 'pack')).toBe('Now · pack and weigh')
+    expect(sendNowTitle(boxes, 0, 'review')).toBe('Now · check the differences')
+    // Boxes n: Amazon's boxes once named, else the station's real boxes.
+    expect(sendTabs({ ...boxes, shipments: [] }, { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(5)
+    expect(sendTabs(plan(), { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(2)
   })
 
   it('a closed plan: every step done', () => {

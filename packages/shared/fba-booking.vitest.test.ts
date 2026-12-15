@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autoMayStart, durationWords, fbaBookingPick, fbaVoidState } from './fba-booking.js'
+import { autoMayStart, durationWords, FBA_NO_PALLET_OPTION_WORDS, fbaBookingPick, fbaPalletCount, fbaVoidState, parseFbaPalletInput } from './fba-booking.js'
 import type { FbaPackingSnapshot, FbaPlanOptions, FbaTransportOption } from './fba-send.js'
 
 const NOW = '2026-12-14T01:00:00.000Z'
@@ -78,5 +78,32 @@ describe('autoMayStart', () => {
     expect(autoMayStart([]).ok).toBe(true)
     expect(autoMayStart([{ code: 'EUR_PER_SEND', pass: false }])).toEqual({ ok: false, blocking: ['EUR_PER_SEND'] })
     expect(autoMayStart([{ code: 'NO_FNSKU', pass: null }])).toEqual({ ok: false, blocking: ['NO_FNSKU'] })
+  })
+})
+
+describe('FB-18 pallets', () => {
+  it('the pallet pick takes partnered freight only, even next to a cheaper partnered parcel', () => {
+    const opts = options([{ id: 'pl1', shipments: [{ id: 's1', transport: [partnered('s1', 'parcel', 20), partnered('s1', 'ltl', 164, 'FREIGHT_LTL', '2026-12-14T02:00:00.000Z')] }] }])
+    expect(fbaBookingPick(opts, packing, NOW)).toMatchObject({ mode: 'PARCEL', carrierCents: 2_000 })
+    const pallet = fbaBookingPick(opts, packing, NOW, 'PALLET')
+    expect(pallet).toMatchObject({ found: true, mode: 'PALLET', carrierCents: 16_400, pallets: 1, voidableUntil: '2026-12-14T02:00:00.000Z' })
+    expect(pallet.choice?.shipments[0].transportationOptionId).toBe('ltl')
+    expect(fbaBookingPick(options([{ id: 'pl1', shipments: [{ id: 's1', transport: [partnered('s1', 'parcel', 20)] }] }]), packing, NOW, 'PALLET'))
+      .toMatchObject({ found: false, words: FBA_NO_PALLET_OPTION_WORDS })
+  })
+
+  it('a person\'s pallets are checked: sizes, kg, freight class, the ready day', () => {
+    const good = { pallets: [{ lengthCm: 120, widthCm: 80, heightCm: 150, weightKg: 110, quantity: 2, stackable: true }], freightClass: 'FC_100', declaredValueCents: 250_000, readyToShipOn: '2026-12-15' }
+    const ok = parseFbaPalletInput(good, '2026-12-14', 'anna', NOW)
+    expect(ok).toMatchObject({ ok: true, input: { freightClass: 'FC_100', declaredValueCents: 250_000, readyToShipOn: '2026-12-15', savedBy: 'anna', savedAt: NOW } })
+    expect(fbaPalletCount((ok as { input: never }).input)).toBe(2)
+    const bad = (over: Record<string, unknown>) => (parseFbaPalletInput({ ...good, ...over }, '2026-12-14', 'anna', NOW) as { words?: string }).words
+    expect(bad({ pallets: [] })).toContain('Send { pallets')
+    expect(bad({ pallets: [{ ...good.pallets[0], heightCm: 181 }] })).toContain('over 180 cm')
+    expect(bad({ pallets: [{ ...good.pallets[0], weightKg: 501 }] })).toContain('over 500 kg')
+    expect(bad({ pallets: [{ ...good.pallets[0], quantity: 27 }] })).toContain('at most 26')
+    expect(bad({ freightClass: 'FC_999' })).toContain('freightClass is one of')
+    expect(bad({ readyToShipOn: '2026-12-13' })).toContain('before today')
+    expect(bad({ declaredValueCents: 1.5 })).toContain('whole euro cents')
   })
 })

@@ -10,6 +10,7 @@
  *                    Auto-applied, Applied, Ignored, All — `&dstatus=`), Channel, search SKU or product, Clear, Columns;
  *                    Product, Channel, Local, Reported, Drift ("over 5"), Status (+ resolution), Observed; Apply HELD
  *                    (Owner ruling O8) with the server's refusal on Amazon and eBay rows; Ignore… asks for a reason.
+ *                    `&productId=` (ST-19, from the product page's drift chip) shows one product's reports, a removable chip.
  *   Pool drift       listings that publish more than their pool can back: filter by product, show healthy rows
  *                    (`&healthy=1`), "first N scanned" when the API stopped early, Fix in Matrix / on the eBay tab.
  *   Upload vs pool   the old card's read-backs (last 24 h), its footer words kept.
@@ -20,7 +21,7 @@ import { Banner, EmptyState, Modal, Tabs } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { GridDensityToggle, GridSheetFooter, type GridDensityName, type KeyHint } from '@/design-system/grid'
 import { FilterBar, GridToolbar, PREFERENCES_DEFAULTS, PreferencesModal, type FilterDimension } from '@/design-system/patterns'
-import { Button, Input, Pill, Textarea, Toggle } from '@/design-system/primitives'
+import { Button, Input, Pill, Textarea, Toggle, TokenChip } from '@/design-system/primitives'
 import type { InvalidationType } from '@/lib/sync/invalidation-channel'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
@@ -34,7 +35,7 @@ import { OLD_PAGES } from './syncApi'
 import { channelEventsUrl, poolDriftUrl, postIgnoreReport, productEbayTab } from './syncPushApi'
 import {
   APPLY_HELD, DRIFT_STATUS_WORDS, EVENT_TONE, PART_WORDS, bigDrift, filterEvents, filterPool, fixWords, ignoreSubtitle, isOpenEvent,
-  poolWhere, poolWords, refusalWords, signed, sortEvents, truncatedWords, type ChannelEvent, type PoolDriftAnswer, type PoolDriftRow,
+  poolWhere, poolWords, productChipWords, refusalWords, signed, sortEvents, truncatedWords, type ChannelEvent, type PoolDriftAnswer, type PoolDriftRow,
 } from './syncDriftModel'
 import { channelWord, type SyncOverview } from './syncModel'
 import { AREA_PAGE_SIZES, DEFAULT_SYNC_PARAMS, DRIFT_PARTS, DRIFT_STATUSES, type DriftPart, type DriftStatus, type SyncParams } from './syncParams'
@@ -89,7 +90,7 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
   // ── Channel reports ──
   const allEvents = useMemo(() => sortEvents(events.data?.items ?? []), [events.data])
   const eventChannels = useMemo(() => [...new Set(allEvents.map((e) => e.channel))].sort(), [allEvents])
-  const shown = useMemo(() => filterEvents(allEvents, { channels: state.channels, q: state.q }), [allEvents, state.channels, state.q])
+  const shown = useMemo(() => filterEvents(allEvents, { channels: state.channels, q: state.q, productId: state.productId }), [allEvents, state.channels, state.q, state.productId])
   const pageEvents = useMemo(() => shown.slice((state.page - 1) * state.pageSize, state.page * state.pageSize), [shown, state.page, state.pageSize])
   const review = shown.filter((e) => e.status === 'REVIEW_NEEDED').length
 
@@ -182,8 +183,14 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
     options: [...new Set([...eventChannels, ...state.channels])].map((c) => ({ value: c, label: channelWord(c) })),
     value: state.channels, onChange: (v) => set({ channels: v }),
   }
-  const filtersOn = (state.driftStatus !== 'OPEN' ? 1 : 0) + state.channels.length + (state.q ? 1 : 0)
-  const clear = () => setState((q) => ({ ...q, q: '', channels: [], driftStatus: DEFAULT_SYNC_PARAMS.driftStatus, page: 1 }))
+  const filtersOn = (state.driftStatus !== 'OPEN' ? 1 : 0) + state.channels.length + (state.q ? 1 : 0) + (state.productId ? 1 : 0)
+  const clear = () => setState((q) => ({ ...q, q: '', channels: [], driftStatus: DEFAULT_SYNC_PARAMS.driftStatus, productId: '', page: 1 }))
+  // `?productId=` (the product page's drift chip): one product's reports, removable.
+  const productChip = state.productId && (
+    <TokenChip onRemove={() => set({ productId: '' })} removeLabel="Show the reports of every product">
+      {productChipWords(allEvents, state.productId)}
+    </TokenChip>
+  )
 
   const eventsRead = <ReadError thing="the channel reports" error={events.error} shown={!!events.data} at={events.lastFetchedAt} onRetry={events.refetch} reading={events.loading} />
   const eventsEmpty = events.error && !events.data ? eventsRead
@@ -205,6 +212,7 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
           <span className={s.toolRow}>
             {searchBox}
             <FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={filtersOn} />
+            {productChip}
           </span>
         </GridToolbar>
         <DataGrid<ChannelEvent> size={DENSITY_SIZE[density]} headerMenus={false} columns={shownColumns} rows={events.error && !events.data ? [] : pageEvents}
@@ -293,6 +301,16 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
     pool: pool.data ? pool.data.oversold : undefined,
     upload: overview ? uploads.length : undefined,
   }
+  // `&part=pool|upload` on load (the old /pool-drift address lands with part=pool): a desktop scrolls to that section
+  // once, after its first read; a phone shows only that section anyway.
+  const scrolledOnLoad = useRef(false)
+  const partReady = state.part === 'pool' ? !!pool.data || !!pool.error : state.part === 'upload' ? !!overview : true
+  useEffect(() => {
+    if (scrolledOnLoad.current || !partReady) return
+    scrolledOnLoad.current = true
+    if (phone || state.part === 'channel') return
+    document.getElementById(`drift-${state.part}`)?.scrollIntoView({ block: 'start' })
+  }, [partReady, phone, state.part])
   const pickPart = (id: string) => {
     setState((q) => ({ ...q, part: id as DriftPart }))
     if (!phone) document.getElementById(`drift-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -344,6 +362,7 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
         {state.part === 'channel' ? <>
           {searchBox}
           <FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={filtersOn} />
+          {productChip}
           <div className={s.phoneCards}>
             {events.error && !events.data ? eventsRead : !events.data ? <span className={s.muted}>Reading…</span> : pageEvents.length === 0 ? eventsEmpty : pageEvents.map((e) => (
               <div key={e.id} className={s.phoneCard}>

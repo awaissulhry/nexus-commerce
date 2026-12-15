@@ -1,7 +1,6 @@
 /**
  * ISR v2 ST-16 — Stock › Import / Export, the pure part (boards S11, S11b, S11P). Framework-free: the tests import it
- * in Node, and the old wizard (`stock/import/ImportClient.tsx`, deleted at ST-18) imports its helpers from here, so
- * each rule has one copy.
+ * in Node. Each rule has one copy here (the old wizard that shared it was removed at ST-19).
  *
  *   Map       autoMapHeaders (English, Italian, Amazon and eBay headers; a SKU-like header beats a name), headerOrigin
  *             ("Amazon header"), parseQuantityCell (Italian and English separators, whole numbers only), buildRows

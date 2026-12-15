@@ -62,7 +62,7 @@ describe('fbaExceptionsFor', () => {
       ['APPROVE_ONCE', 'BOOK', 'OWNER'], ['SEND_LESS', 'LATER', 'ROLE'], ['RAISE_LIMIT', 'RAISE_LIMIT', 'OWNER'],
     ])
     expect(e.fixes[0]).toMatchObject({ picked: true, words: 'Approve once · book €312.40', comesWith: null })
-    expect(e.fixes[1]).toMatchObject({ comesWith: 'a later build' })
+    expect(e.fixes[1]).toMatchObject({ comesWith: 'Comes in a later build' })
     expect(e.fixes[2]).toMatchObject({ limitKey: 'sendEurCents', to: 35_000, words: 'Raise the limit to €350 a send' })
   })
 
@@ -109,6 +109,20 @@ describe('fbaExceptionsFor', () => {
     expect(one(list, 'PALLET')).toMatchObject({ pass: false })
     const confirmed = fbaExceptionsFor(clean({ checks: within, market: { ...clean().market!, palletConfirmed: true } }))
     expect(one(confirmed, 'PALLET')).toMatchObject({ pass: null, state: 'NEEDS_PERSON' })
+  })
+
+  it('FB-18: "Book the pallet" is a BOOK fix (the role) only with the pallet path confirmed AND the server switch on', () => {
+    const within = checkFbaLimits({ ...cleanSend, pallets: 1 }, limits, 0, { dataAgeHours: 1, amazonFeeCents: 0, capacity: { fits: true } }).checks
+    const boxes = checkFbaLimits({ ...cleanSend, boxes: 23 }, limits, 0, { dataAgeHours: 1, amazonFeeCents: 0, capacity: { fits: true } }).checks
+    const kind = (palletConfirmed: boolean, palletQuotes: boolean | undefined, checks = within, code: 'PALLET' | 'BOXES_PER_SEND' = 'PALLET') =>
+      one(fbaExceptionsFor(clean({ checks, market: { ...clean().market!, palletConfirmed, palletQuotes } })), code).fixes.find((f) => f.id === 'BOOK_PALLET')
+    expect(kind(true, true)).toMatchObject({ kind: 'BOOK', who: 'ROLE', comesWith: null })
+    expect(kind(true, true, boxes, 'BOXES_PER_SEND')).toMatchObject({ kind: 'BOOK', who: 'ROLE' })
+    expect(kind(true, false)).toMatchObject({ kind: 'LATER', comesWith: 'Pallets are off for this market: pallet quotes are switched off on this server' })
+    expect(kind(true, undefined)).toMatchObject({ kind: 'LATER', comesWith: 'Pallets are off for this market: pallet quotes are switched off on this server' })
+    expect(kind(false, true)).toMatchObject({ kind: 'LATER', comesWith: 'Pallets are off for this market: partnered pallet carrier not confirmed' })
+    expect(kind(false, false)!.effect).toContain('Pallets are off for this market: partnered pallet carrier not confirmed; pallet quotes are switched off on this server')
+    expect(kind(false, false)!.effect).not.toContain('FB-18')
   })
 
   it('the Amazon fee is fixed: NEVER, and prep by us is offered for the SKUs Amazon preps', () => {
@@ -212,7 +226,8 @@ describe('fbaExceptionsFor', () => {
       expect(e.fixes.length).toBeLessThanOrEqual(3)
       expect(e.fixes.filter((f) => f.picked).map((f) => f.id)).toEqual([e.fixes[0].id])
       for (const f of e.fixes) {
-        if (f.kind === 'LATER') expect(['FB-18', 'a later build']).toContain(f.comesWith)
+        if (f.kind === 'LATER' && f.id === 'BOOK_PALLET') expect(f.comesWith).toMatch(/^Pallets are off for this market: /)
+        else if (f.kind === 'LATER') expect(['Comes after go-live', 'Comes in a later build']).toContain(f.comesWith)
         else expect(f.comesWith).toBeNull()
         if (f.kind === 'RAISE_LIMIT') expect(f.who).toBe('OWNER')
       }

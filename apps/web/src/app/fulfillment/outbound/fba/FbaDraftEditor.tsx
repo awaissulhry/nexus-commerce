@@ -27,6 +27,7 @@ import {
   type SendForm,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { NEW_DRAFT, NOTICES, addedSkus, productChoices, productSearchUrl, writeOutcome, type Notice } from './fbaShipments'
+import type { SendQuantitiesParts } from './send/SendQuantities'
 
 const PICK_NOUN = { one: 'SKU', other: 'SKUs' }
 import styles from './fbaShipments.module.css'
@@ -63,6 +64,8 @@ export interface FbaDraftEditorParts {
   saveWord: string
   /** The shared `sendSummary` of what is typed now (units, boxes, weight, the box plan); null while reading. */
   summary: FbaSendSummary | null
+  /** FW-28 (F50): the draft's form for the Quantities step in Now; null until the draft is read. Edits save as above. */
+  quantities: SendQuantitiesParts | null
 }
 
 type Save = { state: 'idle' | 'saving' | 'saved' } | { state: 'error'; message: string; code: string | null }
@@ -305,9 +308,9 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved, onUnknown 
     from: draft?.from?.code ?? null, market: draft?.market ?? null,
     settled: (!!summary && !reading) || !!readError,
   }
-  if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord, summary }
-
   const busy = sending || deleting
+  const quantities: SendQuantitiesParts | null = plan && draft && form ? { draft, form, summary, reading, disabled: busy, onForm } : null
+  if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord, summary, quantities }
 
   const body = !draft || !form ? (
     readError
@@ -352,5 +355,5 @@ export function useFbaDraftEditor({ plan, onSent, onDeleted, onSaved, onUnknown 
     </div>
   )
 
-  return { body, send, sendNow, deleteNow, busy: busyWord, saveWord, summary }
+  return { body, send, sendNow, deleteNow, busy: busyWord, saveWord, summary, quantities }
 }

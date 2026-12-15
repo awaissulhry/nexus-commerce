@@ -4,6 +4,9 @@
 .title { margin: 0; font-size: var(--nds-font-size-sm); font-weight: 700; color: var(--nds-text); }
 .right { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .countdown { display: inline-flex; align-items: baseline; gap: 6px; }
+.clock { flex: none; align-self: center; }
+/* Board F53: the fee pill runs the card's width, under the shipments line. */
+.fee { align-self: stretch; }
 .muted { color: var(--nds-text-2); font-weight: 400; }
 .note { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .note svg { flex: none; margin-top: 2px; }

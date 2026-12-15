@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanCosts, FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
-  boxTiles, cancelledShipmentWords, cancelledWords, checkedInAt, cheapestPicks, nowKind, nowShipments, nowTitle, optionCards, optionsMax, pickButtonLabel,
+  boxTiles, cancelledShipmentWords, cancelledWords, checkedInAt, cheapestPicks, nowKind, nowShipments, nowTitle, optionCards, optionsMax, pickButtonLabel, pickNote,
   receivedRows, receivedSummary, showReconcile, signedMoney, wayWords, windowLine,
 } from './fbaPlanNowModel'
 
@@ -70,8 +70,26 @@ describe('pick: the option cards (board F09)', () => {
     const [a, b] = optionCards(pick())
     expect(a).toMatchObject({ name: 'Option A', badge: { words: 'Cheapest', tone: 'success' }, total: '€184.20', perUnit: '€0.86 a unit', where: '2 shipments · MXP5 + FCO1', pickLabel: 'Pick option A · €184.20' })
     expect(a.fees).toBe('Placement €0.00 · carrier €172.20 · packing €12.00')
-    expect(a.rows).toEqual([{ fc: 'MXP5', words: 'UPS', amount: '€98.10' }, { fc: 'FCO1', words: 'UPS', amount: '€74.10' }])
+    expect(a.rows).toEqual([{ fc: 'MXP5', words: 'UPS est.', amount: '€98.10' }, { fc: 'FCO1', words: 'UPS est.', amount: '€74.10' }])
+    // Board F53: the fee pill — none, or any fee above €0 goes to a person.
+    expect(a.fee).toEqual({ words: 'No fee', tone: 'success' })
+    expect(b.fee).toEqual({ words: 'Fee €38.40 → a person decides', tone: 'warning' })
     expect(b).toMatchObject({ badge: { words: 'Fewest shipments', tone: 'info' }, where: '1 shipment · MXP5' })
+  })
+
+  it('a fee not known shows no pill', () => {
+    const p = pick()
+    const [a] = optionCards({ ...p, costs: { ...costs, options: [{ ...costs.options[0]!, placementFees: null }] } })
+    expect(a!.fee).toBeNull()
+  })
+
+  it('the note under the cards (F53): fees read when, for which boxes; the pick cannot be undone and starts the 45-day hold', () => {
+    const when = () => '14 Dec 10:42'
+    expect(pickNote(pick(), iso(NOW), when)).toBe(
+      "Amazon's fees in EUR, read 14 Dec 10:42. Picking one takes it to Transport; booking the carrier there confirms it at Amazon (it cannot be undone) and starts the 45-day hold on 214 units at IT-MAIN. The other options lapse.",
+    )
+    const boxed = { ...pick(), shipments: [shipment()] }
+    expect(pickNote(boxed, iso(NOW), () => 'Today 10:42')).toMatch(/^Amazon's fees in EUR, read today 10:42 for the 4 weighed boxes\. /)
   })
 
   it('one scale: the dearest option fills its bar', () => {

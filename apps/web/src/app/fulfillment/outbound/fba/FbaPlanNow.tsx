@@ -5,7 +5,7 @@
  * The words and every rule live in `fbaPlanNowModel.ts` (pure, tested); writes stay in FbaPlanModal (one ask, one key).
  */
 import { createContext, useContext, type ReactNode } from 'react'
-import { AlertTriangle, ExternalLink, Info, Plus, Printer, Truck } from 'lucide-react'
+import { AlertTriangle, Clock, ExternalLink, Info, Plus, Printer, Truck } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
@@ -42,6 +42,20 @@ function NowHead({ plan, right }: { plan: FbaPlanView; right?: ReactNode }) {
 
 /* ── pick ─────────────────────────────────────────────────────────────────────────────────────── */
 
+/** "Options end in 21 h 14 m · 15 Dec 07:56" (F09, F53): the countdown to Amazon's expiry. In the send window it sits in
+ *  the Now title row, next to the live note. */
+export function OptionsCountdown({ plan }: { plan: FbaPlanView }) {
+  const ends = plan.options?.expiresAt ?? null
+  if (!ends) return null
+  return (
+    <span className={s.countdown}>
+      <Clock size={13} aria-hidden className={s.clock} />
+      <Countdown to={ends} label={(left) => `Options end in ${left}`} doneLabel="Options ended" />
+      <span className={s.muted}>· {whenWords(ends, { timeZone: TIME_ZONE })}</span>
+    </span>
+  )
+}
+
 export function PlanNowPick({ plan, chosenId, onChoose, below }: {
   plan: FbaPlanView
   chosenId: string | null
@@ -51,18 +65,11 @@ export function PlanNowPick({ plan, chosenId, onChoose, below }: {
 }) {
   const cards = optionCards(plan)
   const max = optionsMax(cards)
-  const ends = plan.options?.expiresAt ?? null
+  // FW-31 (F53): inside the send window the countdown is in the window's Now title row.
+  const inWindow = useContext(NowInWindow)
   return (
     <section className={s.now} aria-label={nowTitle(plan)}>
-      <NowHead
-        plan={plan}
-        right={ends ? (
-          <span className={s.countdown}>
-            <Countdown to={ends} label={(left) => `Options end in ${left}`} doneLabel="Options ended" />
-            <span className={s.muted}>· {whenWords(ends, { timeZone: TIME_ZONE })}</span>
-          </span>
-        ) : undefined}
-      />
+      {!inWindow && <NowHead plan={plan} right={plan.options?.expiresAt ? <OptionsCountdown plan={plan} /> : undefined} />}
       <div className={s.options} role="radiogroup" aria-label="Placement options">
         {cards.map((card) => (
           <OptionCardView key={card.id} plan={plan} card={card} max={max} on={card.id === chosenId} onChoose={onChoose} />
@@ -92,6 +99,7 @@ function OptionCardView({ plan, card, max, on, onChoose }: { plan: FbaPlanView; 
       description={(
         <span className={s.optionBody}>
           <span>{card.where}</span>
+          {card.fee && <Pill tone={card.fee.tone} className={s.fee}>{card.fee.words}</Pill>}
           <StageBar
             variant="meter"
             size="sm"

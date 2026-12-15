@@ -220,6 +220,12 @@
   gap: var(--nds-space-8);
   flex-wrap: wrap;
 }
+.nowRight {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
 .nowTitle {
   margin: 0;
   font-size: var(--nds-font-size-sm);

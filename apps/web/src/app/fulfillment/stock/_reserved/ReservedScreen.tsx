@@ -340,7 +340,7 @@ export function ReservedScreen() {
   ]
   const tabCount = (t: ReservedTab): number | null => (t === 'active' ? (openComplete ? activeCount : null) : t === 'expired' ? (openComplete ? expiredCount : null)
     : (t === 'consumed' ? consumedTotal : t === 'released' ? releasedTotal : allTotal).data?.total ?? null)
-  const tabs = <Tabs ariaLabel="Reservations by state" size="lg" touch={phone} tabs={RESERVED_TABS.map((t) => ({ id: t, label: TAB_WORDS[t], count: tabCount(t) }))} active={state.kind} onChange={(id) => setState((q) => ({ ...q, kind: id as ReservedTab, page: 1 }))} />
+  const tabs = <Tabs ariaLabel="Reservations by state" size="lg" overflow="scroll" touch={phone} tabs={RESERVED_TABS.map((t) => ({ id: t, label: TAB_WORDS[t], count: tabCount(t) }))} active={state.kind} onChange={(id) => setState((q) => ({ ...q, kind: id as ReservedTab, page: 1 }))} />
 
   // ── Toolbar ──
   const skus = useMemo(() => [...new Set((openAll ?? []).filter((r) => r.state !== 'consumed' && r.sku !== '—').map((r) => r.sku))].sort(), [openAll])

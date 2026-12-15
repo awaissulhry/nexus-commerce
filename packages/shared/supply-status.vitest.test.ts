@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fbaBand } from './fba-send-qty.js'
 import {
   FBA_BAND_TO_SUPPLY_LEVEL, SUPPLY_OVER_DAYS, URGENCY_TO_SUPPLY_LEVEL, combineLanes, isAtRisk, levelOfFbaBand, levelOfUrgency,
-  familyWorst, supplyHref, supplyLevel, supplyNext, worstLevel,
+  familyWorst, supplyHref, supplyLevel, supplyNext, supplyOtherPoolsWords, supplyPoolName, worstLevel,
   type SupplyLaneStatus, type SupplyStatus, type SupplyLevel, type SupplyNextFacts, type SupplyPipeline,
 } from './supply-status.js'
 
@@ -177,5 +177,26 @@ describe('familyWorst — a family shows its worst size', () => {
     expect(f.sizes).toBe(5)
     expect(familyWorst([size('A-L', 'CRITICAL', 6), size('A-M', 'CRITICAL', 9, 3)]).worst?.sku).toBe('A-M')
     expect(familyWorst([size('A-L', 'LOW', null), size('A-M', 'LOW', 12)]).worst?.sku).toBe('A-M')
+  })
+})
+
+describe('FB-3e — other Amazon pools as facts', () => {
+  const de = { code: 'AMAZON-DE-FBA', market: 'DE', units: 40 }
+  const fr = { code: 'AMAZON-FR-FBA', market: 'FR', units: 12 }
+  const es = { code: 'AMAZON-ES-FBA', market: 'ES', units: 5 }
+  const eu = { code: 'AMAZON-EU-FBA', market: null, units: 3 }
+  it('names a one-market pool by its market, a wider pool by its code', () => {
+    expect(supplyPoolName(de)).toBe('Amazon DE')
+    expect(supplyPoolName(eu)).toBe('AMAZON-EU-FBA')
+  })
+  it('one pool, several pools, more than three', () => {
+    expect(supplyOtherPoolsWords([de])).toBe('+40 at Amazon DE')
+    expect(supplyOtherPoolsWords([de, fr])).toBe('+40 at Amazon DE · +12 at Amazon FR')
+    expect(supplyOtherPoolsWords([de, fr, es, eu])).toBe('+40 at Amazon DE · +12 at Amazon FR · +5 at Amazon ES · +1 more')
+  })
+  it('null when no other pool holds stock', () => {
+    expect(supplyOtherPoolsWords(undefined)).toBeNull()
+    expect(supplyOtherPoolsWords([])).toBeNull()
+    expect(supplyOtherPoolsWords([{ ...de, units: 0 }])).toBeNull()
   })
 })

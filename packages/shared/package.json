@@ -250,6 +250,10 @@
       "types": "./dist/fba-capacity.d.ts",
       "default": "./dist/fba-capacity.js"
     },
+    "./fba-settlement": {
+      "types": "./dist/fba-settlement.d.ts",
+      "default": "./dist/fba-settlement.js"
+    },
     "./fba-booking": {
       "types": "./dist/fba-booking.d.ts",
       "default": "./dist/fba-booking.js"

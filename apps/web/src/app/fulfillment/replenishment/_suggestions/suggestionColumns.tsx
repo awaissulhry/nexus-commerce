@@ -1,13 +1,13 @@
 'use client'
 
 /**
- * Replenishment › Suggestions — the grid's columns (board R01): Product · Urgency · Order by · Cover · sales ·
+ * Replenishment › Suggestions — the grid's columns (board R01): Product · Supply status · Order by · Cover · sales ·
  * Stock · coming · Suggested · value · Supplier · Action (+ Safety stock · EOQ · lead time and ASIN, off by default).
  * Built once; the cells read the page's verbs through a ref, with the row's own data, so they always act on the row they
  * sit in. The page sorts (the Sort chip, multi-sort in `?sorts=`): no column sorts on the client, so a family never
  * breaks apart.
  *
- *   family row   the parent: worst urgency, worst order-by, SUM of speed, stock, sales, order qty and value,
+ *   family row   the parent: the size that sets its supply level (X09), worst order-by, SUM of speed, stock, sales, order qty and value,
  *                "Draft PO · n" (the family's SKUs that need an order, in the bulk dialog)
  *   SKU row      Draft PO (one press, one draft) · Work order (made in-house) · Set supplier (opens the window on its
  *                Supplier tab) · Open PO-2655 (already on a draft: the decision sticks, the row is dimmed) + "…"
@@ -15,14 +15,15 @@
 import { Fragment, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, Clock, MoreHorizontal, ShoppingCart, Wrench } from 'lucide-react'
 import { DetailPopover, Menu } from '@/design-system/components'
-import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { IdentityCell, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import {
-  URGENCY_TONE, URGENCY_WORDS, coverWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords,
+  coverWords, euros, foreignWords, moneyOrDash, noSupplier, openDraftOf, orderByDay, orderByWords,
   qtyReason, round1, rowValueCents, speedWords, supplierWords, whyEventNote, whyLines,
   type DisplayRow, type Family, type SuggestionRow,
 } from './suggestionsModel'
+import { SuggestionSupplyCell } from './supplyParts'
 import s from './suggestions.module.css'
 
 export interface RowVerbs {
@@ -104,15 +105,9 @@ function ProductCell({ data, verbs }: Cell) {
   )
 }
 
-function UrgencyCell({ data }: ICellRendererParams<DisplayRow>) {
-  if (!data) return null
-  if (data.kind === 'family') {
-    return <Stack main={<Pill tone={URGENCY_TONE[data.family.worst]} dot>{URGENCY_WORDS[data.family.worst]}</Pill>} sub="worst size" />
-  }
-  const r = data.row
-  const draft = openDraftOf(r)
-  const sub = draft ? `In ${draft.poNumber}` : r.currentStock <= 0 ? 'Out of stock' : r.prepEvent ? r.prepEvent.name : r.daysOfStockLeft == null ? 'No sales' : `${r.daysOfStockLeft} d cover`
-  return <Stack main={<Pill tone={URGENCY_TONE[r.urgency]} dot>{URGENCY_WORDS[r.urgency]}</Pill>} sub={sub} />
+/** X09: level + cover, then what the other pages do about the SKU (the cell's one link). */
+function SupplyStatusCell({ data }: ICellRendererParams<DisplayRow>) {
+  return <SuggestionSupplyCell data={data} />
 }
 
 function OrderByMark({ days, words }: { days: number | null | undefined; words: string }) {
@@ -295,7 +290,7 @@ function ActionCell({ data, verbs }: Cell) {
 /** Every column the Columns dialog lists, in order; `locked` ones cannot be hidden. */
 export const COLUMN_SPECS = [
   { key: 'product', label: 'Product', locked: true },
-  { key: 'urgency', label: 'Urgency' },
+  { key: 'urgency', label: 'Supply status' },
   { key: 'orderBy', label: 'Order by' },
   { key: 'cover', label: 'Cover · sales' },
   { key: 'stock', label: 'On hand · on the way' },
@@ -316,15 +311,16 @@ export function suggestionColumns(verbs: RefObject<RowVerbs>): ColDef<DisplayRow
   const p = { verbs }
   const cols: ColDef<DisplayRow>[] = [
     { colId: 'product', headerName: 'Product', minWidth: 225, flex: 1.8, pinned: 'left', lockPinned: true, cellRenderer: ProductCell, cellRendererParams: p, sortable: false },
-    { colId: 'urgency', headerName: 'Urgency', width: 105, cellRenderer: UrgencyCell, sortable: false },
-    { colId: 'orderBy', headerName: 'Order by', width: 125, cellRenderer: OrderByCell, sortable: false },
+    // The column keeps its id, so saved views and Columns still work.
+    { colId: 'urgency', headerName: 'Supply status', width: 188, minWidth: 176, cellRenderer: SupplyStatusCell, suppressKeyboardEvent: rendererOwnsKeyboard, sortable: false },
+    { colId: 'orderBy', headerName: 'Order by', width: 118, cellRenderer: OrderByCell, sortable: false },
     { colId: 'cover', headerName: 'Cover · sales', width: 135, cellRenderer: CoverCell, cellRendererParams: p, sortable: false },
-    { colId: 'stock', headerName: 'Stock · coming', width: 165, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'suggested', headerName: 'Suggested · value', width: 165, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'supplier', headerName: 'Supplier', minWidth: 170, flex: 1, cellRenderer: SupplierCell, sortable: false },
+    { colId: 'stock', headerName: 'Stock · coming', width: 145, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'suggested', headerName: 'Suggested · value', width: 150, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'supplier', headerName: 'Supplier', minWidth: 140, flex: 1, cellRenderer: SupplierCell, sortable: false },
     { colId: 'math', headerName: 'Safety stock · EOQ', width: 180, cellRenderer: MathCell, sortable: false, hide: true },
     { colId: 'asin', headerName: 'ASIN', width: 130, cellRenderer: AsinCell, sortable: false, hide: true },
-    { colId: 'action', headerName: 'Action', width: 184, pinned: 'right', lockPinned: true, cellRenderer: ActionCell, cellRendererParams: p, sortable: false },
+    { colId: 'action', headerName: 'Action', width: 172, pinned: 'right', lockPinned: true, cellRenderer: ActionCell, cellRendererParams: p, sortable: false },
   ]
   return cols.map(c => ({ ...c, cellClass: cellTone }))
 }

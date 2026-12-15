@@ -6,7 +6,7 @@
  * Sits next to StockDriftPanel on /dashboard/health. Surfaces the
  * OPEN (PENDING + REVIEW_NEEDED) ChannelStockEvent count + top 5
  * worst drifts so the operator sees pending channel drift without
- * navigating to /fulfillment/stock/channel-drift.
+ * navigating to the Drift tab of Stock sync (/fulfillment/stock/sync-control?tab=drift).
  *
  * Distinct from StockDriftPanel: that one watches OUTBOUND drift
  * (master vs what we pushed to channels). This one watches INBOUND
@@ -129,7 +129,7 @@ export default function ChannelStockEventPanel() {
             loading={loading}
           />
           <Link
-            href="/fulfillment/stock/channel-drift"
+            href="/fulfillment/stock/sync-control?tab=drift"
             className="text-sm text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 inline-flex items-center gap-0.5"
           >
             {t('channelDrift.dashboard.openTriage')} <ArrowRight size={11} aria-hidden="true" />
@@ -204,7 +204,7 @@ export default function ChannelStockEventPanel() {
           {totalOpen > topRows.length && (
             <div className="px-5 py-2 border-t border-subtle dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 text-center bg-slate-50 dark:bg-slate-800/50">
               {t('channelDrift.dashboard.topOfTotal', { shown: topRows.length, total: totalOpen })} ·{' '}
-              <Link href="/fulfillment/stock/channel-drift" className="text-blue-600 dark:text-blue-400 hover:underline">
+              <Link href="/fulfillment/stock/sync-control?tab=drift" className="text-blue-600 dark:text-blue-400 hover:underline">
                 {t('channelDrift.dashboard.seeAll')}
               </Link>
             </div>

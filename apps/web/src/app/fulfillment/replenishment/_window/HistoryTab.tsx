@@ -5,7 +5,6 @@
  * (GET …/:productId/history?limit=50). The dismiss reason needs `dismissedReason` in the history read (S4): Coming later;
  * until then the line says "Dismissed".
  */
-import { Info } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { SummaryTable } from '@/design-system/components'
 import { Pill } from '@/design-system/primitives'
@@ -36,7 +35,7 @@ export function HistoryTab({ history }: { history: WindowRead<HistoryBody> }) {
             ] }))} />
         )}
       <p className={styles.small}>
-        <Info size={12} aria-hidden /> The dismiss reason in the list needs dismissedReason in the history read (S4) — <b>Coming later</b>; until then the line says &quot;Dismissed&quot;.
+        <b>Coming later</b>: why a suggestion was dismissed. Until then the line says &quot;Dismissed&quot;.
       </p>
     </section>
   )

@@ -3,7 +3,7 @@
 /**
  * Replenishment › Suggestions on a phone (≤ 760 px, board R16): the DS card list instead of the grid. One card per row:
  *
- *   ● Critical  ⚠ 32 d late ▬▬                       (urgency + order-by)
+ *   ● Critical  ⚠ 32 d late ▬▬                       (supply level + order-by)
  *   [thumb] Black · M / GALE-JKT-BLK-M               (opens the ?sku= window)
  *   Cover     3 d · 3.8 a day
  *   Stock     12 · none on the way
@@ -18,16 +18,17 @@ import type { ReactNode } from 'react'
 import { AlertTriangle, Clock } from 'lucide-react'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { IdentityCell, type ColDef } from '@/design-system/grid'
-import { Button, Pill } from '@/design-system/primitives'
+import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { RowAction, RowMenu, type RowVerbs } from './suggestionColumns'
 import {
-  URGENCY_TONE, URGENCY_WORDS, coverWords, euros, openDraftOf, orderByWords, qtyReason, round1, supplierWords, type DisplayRow,
+  coverWords, euros, openDraftOf, orderByWords, qtyReason, round1, supplierWords, type DisplayRow,
 } from './suggestionsModel'
+import { SuggestionLevelPill } from './supplyParts'
 import s from './suggestions.module.css'
 
 const CARD_COLUMNS: ColDef<DisplayRow>[] = [
-  { colId: 'head', headerName: 'Urgency', valueGetter: p => (p.data?.kind === 'family' ? p.data.family.name : p.data?.row.sku ?? '') },
+  { colId: 'head', headerName: 'Supply status', valueGetter: p => (p.data?.kind === 'family' ? p.data.family.name : p.data?.row.sku ?? '') },
   { colId: 'product', headerName: 'Product' },
   { colId: 'cover', headerName: 'Cover' },
   { colId: 'stock', headerName: 'Stock' },
@@ -48,8 +49,8 @@ function cardFields(v: RowVerbs) {
     head: {
       role: 'title' as const,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? <span className={s.cardHead}><Pill tone={URGENCY_TONE[d.family.worst]} dot>{URGENCY_WORDS[d.family.worst]}</Pill><b>{d.family.name}</b></span>
-        : <span className={s.cardHead}><Pill tone={URGENCY_TONE[d.row.urgency]} dot>{URGENCY_WORDS[d.row.urgency]}</Pill><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
+        ? <span className={s.cardHead}><SuggestionLevelPill data={d} /><b>{d.family.name}</b></span>
+        : <span className={s.cardHead}><SuggestionLevelPill data={d} /><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
     },
     product: {
       role: 'subtitle' as const,
