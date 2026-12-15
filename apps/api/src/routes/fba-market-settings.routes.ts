@@ -10,6 +10,7 @@
  *   PUT /api/fba/inbound/settings/markets/:marketplace   (Idempotency-Key) only the fields sent:
  *       { termsAccepted?: boolean, palletPcpConfirmed?: boolean, boxContentMode?: 'API' | 'BARCODE_2D',
  *         capacity?: [{ month: 'YYYY-MM', m3ByType: { STANDARD?: m³, OVERSIZE?, APPAREL?, FOOTWEAR?, EXTRA_LARGE? } | null }] }
+ *       FB-17d: { expectUpdatedAt?: ISO | null } — the updatedAt read (null = never saved); another → 409 CHANGED { words }.
  *       → the market as stored (the GET's row shape). 400 REFUSED · 403 FORBIDDEN (Owner-only part) · 401/403 from RBAC.
  *
  * Permission: under `/api/fba/inbound` → `inbound.manage` read and write (permissions-manifest.ts), like the FBA
@@ -31,7 +32,7 @@ async function answer<T>(reply: FastifyReply, work: () => Promise<T>) {
   try {
     return reply.send(await work())
   } catch (error) {
-    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
+    if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message, ...(error.code === 'CHANGED' ? { words: error.message } : {}) })
     // Never log a request body: only the route and the message.
     reply.request.log.error({ route: reply.request.routeOptions.url, message: error instanceof Error ? error.message : String(error) }, '[fba-market-settings] failed')
     return reply.code(500).send({ ok: false, code: 'FAILED', error: error instanceof Error ? error.message.slice(0, 400) : String(error) })

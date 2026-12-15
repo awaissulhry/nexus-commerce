@@ -641,6 +641,10 @@ describe('FB-13 — the exceptions of a card, the list, the window and a person\
     expect(window.limits.total).toBeGreaterThanOrEqual(10)
     expect(window.limits.checks.map((c) => c.code)).toEqual(expect.arrayContaining(['EUR_PER_SEND', 'HAZMAT']))
     expect(window.proposal).toMatchObject({ id: card.id, exceptionCode: 'HAZMAT', exceptionDecision: null })
+    // FB-17c: no plan yet → the booking facts are null with the words; a viewer who is not the Owner decides no Owner fix.
+    expect(window).toMatchObject({ planId: null, quotedCents: null, currency: null, carrier: null, voidableUntil: null, viewer: { mayDecideOwner: false, mayStart: false } })
+    expect(window.comingLater.quotedCents).toMatch(/No plan yet/)
+    expect((await inside(() => ex.readException(card.id, { isOwner: true }))).viewer).toEqual({ mayDecideOwner: true, mayStart: true })
     expect(await caught(() => inside(() => ex.readException('nope')))).toMatchObject({ code: 'NOT_FOUND' })
 
     const read = await inside(() => proposals.readProposal(card.id))

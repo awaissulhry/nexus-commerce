@@ -14,8 +14,9 @@
  *            box labels — v0 getLabels per shipment once its boxes have Amazon's ids (UNIQUE, or BARCODE_2D when the
  *              market sends box content as 2D). A read.
  *            Heavy — a "Heavy package" label on the top and on one side of every box over 15 kg (drawn here).
- *            pallet labels + bill of lading — Coming later: pallet shipments come with FB-18 (palletPcpConfirmed +
- *              NEXUS_ENABLE_FBA_PALLET_QUOTES); the client calls exist (getShipmentLabels PALLET, getBillOfLading).
+ *            pallet labels + bill of lading — FB-18, only with the pallet path on (palletPcpConfirmed +
+ *              NEXUS_ENABLE_FBA_PALLET_QUOTES): per pallet shipment, v0 getLabels PALLET (4 a pallet, the pallets the
+ *              person entered) and v0 getBillOfLading — reads. Off → the rows say Coming later, nothing is asked.
  *          `boxIds` reprints those boxes only (their box label and Heavy labels; no item labels).
  *   pdf    the link of the last run kept.
  *
@@ -26,10 +27,11 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_HEAVY_LABELS_PER_BOX, FBA_HEAVY_OVER_KG, FBA_HEAVY_WORDS, fbaItemLabelPlan, fbaLabelRows, fbaLabelTotals,
+  FBA_HEAVY_LABELS_PER_BOX, FBA_HEAVY_OVER_KG, FBA_HEAVY_WORDS, FBA_PALLET_LABELS_PER_PALLET, fbaItemLabelPlan, fbaLabelRows, fbaLabelTotals, isFbaPalletMode,
   type FbaHeavyBox, type FbaLabelContentMode, type FbaLabelFacts, type FbaLabelItemFacts, type FbaLabelKind, type FbaLabelShipmentFacts,
   type FbaLabelsBuildAnswer, type FbaLabelsPrinted, type FbaLabelsView,
 } from '@nexus/shared/fba-labels'
+import { fbaPalletCount } from '@nexus/shared/fba-booking'
 import { isHeavyBox, plannedBoxesOf } from '@nexus/shared/fba-packing'
 import type { FbaPackingSnapshot, FbaShipmentBox, FbaShipmentTransport } from '@nexus/shared/fba-send'
 import prisma from '../../db.js'
@@ -42,6 +44,7 @@ import type { FbaAutoActor } from '../fba-automation/common.js'
 import { barcodeProblem, renderFnskuLabelPdf } from '../fnsku-label-pdf.service.js'
 import { DEFAULT_CONFIG as DEFAULT_FNSKU_TEMPLATE, type TemplateConfig } from '../fnsku-template.service.js'
 import { FBA_WRITES_ENV } from './contract.js'
+import { palletGate } from './pallet-gate.js'
 
 /* ── errors ───────────────────────────────────────────────────────────────────────────────────── */
 
@@ -98,6 +101,13 @@ async function contentModeOf(marketCode: string | null): Promise<FbaLabelContent
   return row?.boxContentMode === 'BARCODE_2D' ? 'BARCODE_2D' : 'API'
 }
 
+/** FB-18: the pallet gate as label facts (only read for a plan with a pallet shipment). */
+async function palletFacts(marketplaceId: string | null, pallets: boolean): Promise<Pick<FbaLabelFacts, 'palletPath' | 'palletSwitches'>> {
+  if (!pallets) return { palletPath: false }
+  const gate = await palletGate(marketplaceId)
+  return { palletPath: gate.ok, palletSwitches: { confirmed: gate.confirmed, quotesOn: gate.env } }
+}
+
 async function gather(planId: unknown): Promise<Gathered> {
   const plan = await planOf(planId)
   const marketCode = plan.marketplaceId ? MARKETPLACE_ID_TO_CODE[plan.marketplaceId] ?? null : null
@@ -116,10 +126,15 @@ async function gather(planId: unknown): Promise<Gathered> {
     fnsku: l.product.fnsku?.trim() || shipmentFnsku.get(l.productId) || null,
   }))
 
+  // FB-18: the pallets a person entered belong to the plan's one pallet shipment (pallet quotes are asked for
+  // one-shipment placements only); more pallet shipments → not known (the row says so).
+  const palletShipments = shipments.filter((s) => isFbaPalletMode((s.transport as unknown as FbaShipmentTransport | null)?.shippingMode))
+  const entered = fbaPalletCount((plan.packing as unknown as FbaPackingSnapshot | null)?.pallet)
   const shipmentFacts: FbaLabelShipmentFacts[] = shipments.map((s) => ({
     shipmentId: s.shipmentId,
     boxIds: list<FbaShipmentBox>(s.boxes).map((b) => b?.boxId).filter((id): id is string => typeof id === 'string' && id.length > 0),
     shippingMode: (s.transport as unknown as FbaShipmentTransport | null)?.shippingMode ?? null,
+    pallets: palletShipments.length === 1 && palletShipments[0] === s && entered > 0 ? entered : null,
   }))
 
   // Heavy: Amazon's boxes (their weights are the ones sent), numbered across the plan; else the packed boxes; else the plan.
@@ -146,6 +161,7 @@ async function gather(planId: unknown): Promise<Gathered> {
     heavyBoxes,
     contentMode: await contentModeOf(marketCode),
     contentSent: packed.some((b) => b.state === 'SENT'),
+    ...(await palletFacts(plan.marketplaceId, palletShipments.length > 0)),
   }
   return { plan, facts, names: new Map(plan.lines.map((l) => [l.productId, l.product.name])), marketCode }
 }
@@ -253,7 +269,7 @@ async function merge(parts: ReadonlyArray<{ kind: FbaLabelKind; bytes: Uint8Arra
     try {
       doc = await PDFDocument.load(part.bytes, { ignoreEncryption: true })
     } catch {
-      throw new FbaLabelsError('AMAZON_REFUSED', `A ${part.kind === 'ITEM' ? 'item' : 'box'} label file is not a PDF`)
+      throw new FbaLabelsError('AMAZON_REFUSED', `A ${part.kind === 'ITEM' ? 'item label' : part.kind === 'PALLET' ? 'pallet label' : part.kind === 'BOL' ? 'bill of lading' : 'box label'} file is not a PDF`)
     }
     const copied = await out.copyPages(doc, doc.getPageIndices())
     for (const page of copied) out.addPage(page)
@@ -352,7 +368,32 @@ export async function buildLabels(
     parts.push({ kind: 'HEAVY', bytes: await heavyPdf(heavy, g.marketCode) })
     labels += heavy.length * FBA_HEAVY_LABELS_PER_BOX
   }
-  // 4. Pallet labels + bill of lading: Coming later (FB-18) — the rows say so; nothing is asked of Amazon here.
+  // 4. FB-18: pallet labels (v0 getLabels PALLET, 4 a pallet) and the bill of lading (v0 getBillOfLading), per pallet
+  //    shipment — reads, only with the pallet path on (gate off → the rows say COMING_LATER, nothing asked). Not on a
+  //    reprint of boxes.
+  if (!reprint && facts.palletPath && facts.atAmazon) {
+    for (const shipment of facts.shipments.filter((s) => isFbaPalletMode(s.shippingMode))) {
+      if (!account) throw new FbaLabelsError('WRONG_STATE', 'The plan names no Amazon account')
+      if (shipment.pallets && shipment.pallets > 0) {
+        let link: { downloadUrl: string }
+        try {
+          link = await amazon.getShipmentLabels(account, { shipmentConfirmationId: shipment.shipmentId, packageLabelsToPrint: [], pageType: BOX_PAGE, labelType: 'PALLET', numberOfPallets: shipment.pallets })
+        } catch (error) {
+          amazonRefused(error, `pallet labels for ${shipment.shipmentId}`)
+        }
+        parts.push({ kind: 'PALLET', bytes: await amazonFile(link.downloadUrl, 'pallet label') })
+        labels += shipment.pallets * FBA_PALLET_LABELS_PER_PALLET
+      }
+      let bol: { downloadUrl: string }
+      try {
+        bol = await amazon.getBillOfLading(account, shipment.shipmentId)
+      } catch (error) {
+        amazonRefused(error, `bill of lading for ${shipment.shipmentId}`)
+      }
+      parts.push({ kind: 'BOL', bytes: await amazonFile(bol.downloadUrl, 'bill of lading') })
+      labels += 1
+    }
+  }
 
   if (!parts.length) {
     const why = rows.find((r) => r.kind === 'ITEM' && (r.state === 'HELD' || r.state === 'WAITING'))?.words
