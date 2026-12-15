@@ -11980,6 +11980,9 @@ model InboundDiscrepancy {
   acknowledgedAt  DateTime?
   resolvedAt      DateTime?
   resolutionNotes String?
+  // ISR v2 IB-9 — the key of the report tap: a retried report (lost answer) returns the first problem. Partial unique
+  // (workspaceId, idempotencyKey) WHERE idempotencyKey IS NOT NULL lives in migration 20261214n_inbound_discrepancy_key.
+  idempotencyKey  String?
 
   inboundShipment     InboundShipment      @relation(fields: [inboundShipmentId], references: [id], onDelete: Cascade)
   inboundShipmentItem InboundShipmentItem? @relation(fields: [inboundShipmentItemId], references: [id], onDelete: SetNull)

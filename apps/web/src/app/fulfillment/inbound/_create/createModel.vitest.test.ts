@@ -137,6 +137,14 @@ describe('New inbound — one idempotency key per Create attempt (IB-5)', () => 
     expect(edited.key).toBe('k2')
     expect(createAttempt(edited, body('25'), mint).key).toBe('k2')
   })
+  it('IB-9: a problem report keeps its key for Try again and gets a new one after an edit', () => {
+    let n = 0
+    const mint = () => `p${++n}`
+    const report = (qty: number) => ({ itemId: 'line_1', reasonCode: 'OVER_SHIP', quantityImpact: -qty })
+    const first = createAttempt(null, report(2), mint)
+    expect(createAttempt(first, report(2), mint).key).toBe('p1')
+    expect(createAttempt(first, report(3), mint).key).toBe('p2')
+  })
   it('a lost answer says Try again, plainly', () => {
     expect(CREATE_LOST).toBe('Nexus did not answer. Try again: the same tap is sent again, so it is made once.')
   })
