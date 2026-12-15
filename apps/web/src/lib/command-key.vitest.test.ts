@@ -313,6 +313,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/pallets/book',
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
+      // ISR v2 F (FB-22, FW-32) — "Stop the run for this plan": a person takes one plan back from Auto.
+      '/api/fba/inbound/plans/:id/stop-run',
       '/api/fba/inbound/plans/:id/void',
       // ISR v2 F (FB-15) — the packing station: a box opened, and "Send the boxes to Amazon" (setPackingInformation).
       '/api/fba/inbound/plans/:planId/boxes',

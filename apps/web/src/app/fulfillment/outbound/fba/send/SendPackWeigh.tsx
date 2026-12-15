@@ -32,7 +32,7 @@ import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/comman
 import { NOTICES, writeOutcome } from '../fbaShipments'
 import { STATE_COPY } from './sendFrameModel'
 import {
-  PACK_COPY, allClosed, boxRows, boxTitle, boxesOf, closeCheck, closeForm, closeHeld, currentBox, differencesBanner, isConflict, isLocked,
+  PACK_COPY, REWEIGH_STATUSES, allClosed, boxRows, boxTitle, boxesOf, closeCheck, closeForm, closeHeld, currentBox, differencesBanner, isConflict, isLocked,
   kgOfLimit, nextBoxNumber, packStrip, readPacking, reviewFooter, reviewMetrics, reviewRows, scanProgress, sendHeld, serverSentence, wrongScan,
   type BoxRow, type CloseCheck, type CloseForm, type PackedBox, type PackingView, type ReviewRow, type ScanProgress, type Tone,
 } from './sendPackWeighModel'
@@ -86,7 +86,8 @@ export function usePackStation({ planId, enabled, expected = 0, heldReason, onSe
   enabled: boolean
   expected?: number
   heldReason: string | null
-  onSent?: () => void
+  /** `sent` false = Amazon writes are off: nothing went. */
+  onSent?: (sent: boolean, words: string) => void
 }): PackStation {
   const [view, setView] = useState<PackingView | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -215,7 +216,7 @@ export function usePackStation({ planId, enabled, expected = 0, heldReason, onSe
     if (!answer || typeof answer !== 'object') return false
     const a = answer as { status?: string; words?: string }
     setNotice({ tone: a.status === 'SENT' ? 'success' : 'info', title: a.status === 'SENT' ? 'Amazon has the boxes' : 'Nothing was sent', text: a.words ?? '' })
-    onSent?.()
+    onSent?.(a.status === 'SENT', a.words ?? '')
     return true
   }, [planId, write, onSent])
 
@@ -532,6 +533,7 @@ function SendAsk({ station: st, view }: { station: PackStation; view: PackingVie
           <ul className="nds-grid-confirm-list">{view.exceptions.map((e) => <li key={e.code}>{e.words}</li>)}</ul>
         </>
       )}
+      {REWEIGH_STATUSES.includes(view.planStatus) && view.canSend && <Banner tone="warning">{view.words}.</Banner>}
       {!view.writesOn && <Banner tone="info">Amazon writes are off on this server: nothing is sent, and the boxes wait here.</Banner>}
       <div className="nds-grid-confirm-aside">{PACK_COPY.sendNote} {view.contentWords}.</div>
     </Modal>

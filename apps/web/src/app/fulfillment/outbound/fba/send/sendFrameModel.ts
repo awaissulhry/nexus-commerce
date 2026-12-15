@@ -14,7 +14,7 @@
  *
  * Nothing here adds money up: the Costs rows read the server's `plan.costs` and the booked quotes.
  */
-import type { FbaAmazonProblem, FbaPlanStep, FbaPlanStepEntry, FbaPlanView } from '@nexus/shared/fba-send'
+import { fbaAutoStopped, type FbaAmazonProblem, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 
@@ -70,7 +70,7 @@ export function sendStep(
   /** FW-35: one shipment reached Amazon while another is still in transit (the plan is SHIPPED): Receiving. */
   receiving = false,
 ): { index: SendStepIndex | null; who: SendWho } {
-  if (packing && plan.status === 'BOXES') return { index: 2, who: 'you' }
+  if (packing && plan.status !== 'DRAFT') return { index: 2, who: 'you' }
   if (transport) return { index: 4, who: 'you' }
   if (labels && plan.status === 'READY_TO_SHIP') return { index: 5, who: 'you' }
   const atRunner = (fallback: SendStepIndex): SendStepIndex => {
@@ -121,7 +121,7 @@ function stepResults(plan: FbaPlanView, now: number, timeZone: string): Array<st
   const weighed = finished(plan.steps, 'BOXES')
   const fcs = fcsOf(plan)
   const option = optionName(plan)
-  const carrier = plan.shipments.map((s) => s.transport?.carrierName).find(Boolean) ?? null
+  const carrier = plan.shipments.map((s) => s.transport?.own?.carrierName ?? s.transport?.carrierName).find(Boolean) ?? null
   const shipped = plan.shipments.map((s) => s.shippedAt).filter((x): x is string => !!x).sort()[0] ?? null
   const received = plan.shipments.map((s) => s.receivingSince ?? null).filter((x): x is string => !!x).sort()[0] ?? null
   return [
@@ -252,6 +252,8 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
   // F57: Receiving, or Received once every unit is counted.
   if (opts.receiving) return { words: opts.receiving, tone: 'info' }
   if (JOB.has(plan.status)) return { words: 'Waiting for Amazon', tone: 'neutral' }
+  // FW-32: a person stopped the run for this plan; nothing was refused.
+  if (fbaAutoStopped(plan)) return { words: 'Run stopped', tone: 'warning' }
   if (plan.status === 'FAILED') return { words: 'Failed', tone: 'danger' }
   if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Options ended', tone: 'warning' } : { words: 'Your pick', tone: 'warning' }
   // F56: some shipments left while others wait (the plan is still READY_TO_SHIP): "In transit · 1 of 2".
@@ -282,6 +284,7 @@ export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0, packin
   const { index, who } = sendStep(plan, draftStep)
   if (who === 'amazon' && JOB.has(plan.status)) return 'Now · Amazon is working'
   if (plan.status === 'HELD') return 'Now · on hold'
+  if (fbaAutoStopped(plan)) return 'Now · book the carrier or cancel'
   switch (index) {
     case 0: return 'Now · how many to send'
     case 1: return 'Now · cartons'
@@ -344,7 +347,7 @@ const REFUSED: Readonly<Partial<Record<FbaPlanStep, string>>> = {
  * Nothing was confirmed.` Never rewritten; the operation id is cut to its first 4 characters as on the board.
  */
 export function sendRefusal(plan: FbaPlanView, opts: { timeZone?: string } = {}): { title: string; text: string } | null {
-  if (plan.status !== 'FAILED') return null
+  if (plan.status !== 'FAILED' || fbaAutoStopped(plan)) return null
   const failed = [...plan.steps].reverse().find((e) => e.result === 'FAILED') ?? null
   const problems: FbaAmazonProblem[] = plan.problems.length ? plan.problems : failed?.problems ?? []
   const shipment = failed?.shipmentId ? plan.shipments.find((s) => s.id === failed.shipmentId)?.shipmentConfirmationId ?? null : null

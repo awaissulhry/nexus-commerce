@@ -177,5 +177,8 @@ describe('answers and the frame', () => {
     expect(stationShown('BOXES', view(), false)).toBe(true)
     expect(stationShown('BOXES', view({ boxes: [box(1, { state: 'SENT' })] }), false)).toBe(false)
     expect(stationShown('PLACING', view(), false)).toBe(false)
+    // FW-30: the person opened it before the pick.
+    for (const status of ['PLACING', 'QUOTING', 'WAITING_FOR_CHOICE']) expect(stationShown(status, null, false, true)).toBe(true)
+    expect(stationShown('READY_TO_SHIP', view(), false, true)).toBe(false)
   })
 })

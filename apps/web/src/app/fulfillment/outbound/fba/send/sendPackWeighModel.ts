@@ -444,9 +444,14 @@ export function packingSince(view: PackingView | null, timeZone = 'Europe/Rome')
   return [`since ${at}`, first.packedByName].filter(Boolean).join(' · ')
 }
 
-/** The station is the plan's Now: a draft on step 3, or a plan at BOXES whose real boxes are not all with Amazon yet. */
-export function stationShown(status: string, view: PackingView | null, draftOnPack: boolean): boolean {
+/** FW-30: Amazon is making, or made, the placement options: the real boxes can still go, and new options follow. */
+export const REWEIGH_STATUSES: readonly string[] = ['PLACING', 'QUOTING', 'WAITING_FOR_CHOICE']
+
+/** The station is the plan's Now: a draft on step 3, a plan at BOXES whose real boxes are not all with Amazon yet, or a
+ *  plan before its pick when the person opened it ("Pack & weigh"). */
+export function stationShown(status: string, view: PackingView | null, draftOnPack: boolean, asked = false): boolean {
   if (status === 'DRAFT') return draftOnPack
+  if (REWEIGH_STATUSES.includes(status)) return asked
   if (status !== 'BOXES' || !view) return false
   return view.boxes.some((b) => b.state !== 'SENT')
 }

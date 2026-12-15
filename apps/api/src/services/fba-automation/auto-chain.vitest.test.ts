@@ -243,7 +243,7 @@ describe('FW-32: stop the run for one plan', () => {
     } })
     return seen
   }
-  it('the placement is at Amazon: no carrier is booked; Try again books it as that person\'s', async () => {
+  it('the placement is at Amazon: no carrier is booked; Book books it as that person\'s', async () => {
     const planId = await autoPlan()
     await tick()
     const seen = stopDuring(planId, 'confirmPlacementOption')
@@ -254,7 +254,8 @@ describe('FW-32: stop the run for one plan', () => {
     expect(await planOf(planId)).toMatchObject({ status: 'FAILED', currentStep: 'CONFIRM' })
     expect(fake.calls('confirmTransportationOptions')).toEqual([])
     expect(await inside(() => retryPlan(planId, { actor: 'cron', userId: null })).catch((e) => e.code)).toBe('NEEDS_PERSON')
-    expect(await inside(() => retryPlan(planId, PERSON))).toMatchObject({ status: 'CONFIRMING', confirmedBy: 'u-anna' })
+    expect(await inside(() => retryPlan(planId, PERSON)).catch((e) => e)).toMatchObject({ code: 'WRONG_STATE', message: expect.stringContaining('book the carrier there') })
+    expect(await inside(() => retryPlan(planId, PERSON, { book: true }))).toMatchObject({ status: 'CONFIRMING', confirmedBy: 'u-anna' })
     expect((await run(planId)).status).toBe('READY_TO_SHIP')
     expect(fake.calls('confirmPlacementOption')).toHaveLength(1)
     expect(fake.calls('confirmTransportationOptions')).toHaveLength(1)

@@ -656,7 +656,7 @@ export async function cancelPlan(planId: string, who: FbaActor): Promise<FbaPlan
 
 /** "Try again" / "Get new options" (contract.ts). FW-31: new options may be asked while the current ones stand; they are
  *  replaced, and nothing is confirmed. */
-export async function retryPlan(planId: string, who: FbaActor): Promise<FbaPlanView> {
+export async function retryPlan(planId: string, who: FbaActor, opts: { book?: boolean } = {}): Promise<FbaPlanView> {
   const view = await prisma.$transaction(async (tx) => {
     const plan = await lockPlan(tx, planId)
     const now = new Date()
@@ -675,6 +675,8 @@ export async function retryPlan(planId: string, who: FbaActor): Promise<FbaPlanV
         if (failed === 'CONFIRM' && plan.confirmedBy?.startsWith('auto:') && fbaAutoStopped({ status: plan.status, message: plan.lastError })) {
           // FW-32: a person stopped Auto here; going on books the carrier, so it is that person's booking.
           if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Going on books the carrier: a signed-in person does it.')
+          // It spends money: only the window's own ask, which names the €, says `book` (never a card's plain Try again).
+          if (opts.book !== true) throw new FbaSendError('WRONG_STATE', 'The run was stopped for this plan: open the plan and book the carrier there, or cancel it.')
           takeOver = { confirmedBy: who.userId, confirmedAt: now }
         }
       } else {
@@ -704,7 +706,7 @@ export async function retryPlan(planId: string, who: FbaActor): Promise<FbaPlanV
 /**
  * FW-32 — "Stop the run for this plan" (F54): a person takes one plan back from Auto while it is booking; every other plan
  * goes on (the emergency stop stops them all). Nothing at Amazon yet → back to WAITING_FOR_CHOICE. The placement already at
- * Amazon (final there) → FAILED at CONFIRM with the words; "Try again" then books the carrier as THAT person's booking, or
+ * Amazon (final there) → FAILED at CONFIRM with the words; "Book" in the window (retry with `book`) then books the carrier as THAT person's booking, or
  * the plan is cancelled. The carrier on its way → 409: Void now is the way. The plan's card leaves Auto for good.
  */
 export async function stopAutoPlan(planId: string, who: FbaActor): Promise<FbaPlanView> {
@@ -722,7 +724,7 @@ export async function stopAutoPlan(planId: string, who: FbaActor): Promise<FbaPl
         status, currentStep: 'CONFIRM', nextCheckAt: null,
         ...(stop.stage === 'PICK'
           ? { confirmedBy: null, confirmedAt: null, choice: Prisma.DbNull, lastError: null, lastErrorAt: null }
-          : { lastError: `${FBA_AUTO_STOPPED}: Amazon has the placement, but no carrier is booked. Try again books the carrier the run picked; Cancel plan cancels it at Amazon`, lastErrorAt: now }),
+          : { lastError: `${FBA_AUTO_STOPPED}: Amazon has the placement, but no carrier is booked. Book the carrier the run picked, or cancel the plan`, lastErrorAt: now }),
       },
     })
     await tx.fbaAutomationProposal.updateMany({ where: { planId, decidedBy: 'auto' }, data: { decidedBy: who.actor } })

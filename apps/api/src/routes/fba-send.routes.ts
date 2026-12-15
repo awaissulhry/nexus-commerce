@@ -137,7 +137,7 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
 
   app.post('/fba/inbound/plans/:id/retry', async (request, reply) => {
     const { id } = request.params as { id: string }
-    return answer(reply, () => retryPlan(id, actorOf(request)))
+    return answer(reply, () => retryPlan(id, actorOf(request), { book: (request.body as { book?: unknown } | null)?.book === true }))
   })
 
   app.post('/fba/inbound/plans/:id/stop-run', async (request, reply) => {
