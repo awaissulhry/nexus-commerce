@@ -34,6 +34,10 @@ const FULFILLMENT_MOVES = [
   { source: '/fulfillment/stock/analytics', destination: '/fulfillment/stock/valuation', unit: 'ST-11', live: true },
   { source: '/fulfillment/stock/stockouts', destination: '/fulfillment/stock/insights', unit: 'ST-12', live: true },
   { source: '/fulfillment/stock/shopify-locations', destination: '/fulfillment/stock/locations?view=shopify', unit: 'ST-17', live: true },
+  // ISR v2 Inbound (IN-15): the old QC queue, per-shipment receive and v2 pages. Live in the SAME merge as their deletes.
+  { source: '/fulfillment/inbound/qc-queue', destination: '/fulfillment/inbound/qc', unit: 'IN-15', live: true },
+  { source: '/fulfillment/inbound/:id/receive', destination: '/fulfillment/inbound/receive?shipment=:id', unit: 'IN-15', live: true },
+  { source: '/fulfillment/inbound/v2', destination: '/fulfillment/outbound/fba', unit: 'IN-15', live: true },
 ]
 
 /** The redirects of the live moves, for `next.config.js`. */

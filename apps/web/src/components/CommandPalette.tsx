@@ -45,6 +45,7 @@ import styles from './CommandPalette.module.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
 import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
+import { inboundCommands } from '@/app/fulfillment/inbound/_lib/inboundRoutes'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
 import { navPagePermission } from '@/lib/auth/nav-permissions'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -126,7 +127,7 @@ export const COMMANDS: Command[] = [
   // Outbound v2 — one command per live Outbound page, from the area's route table (keeps g f, g k). Carriers, Warehouse
   // routing and FNSKU labels live there; their old addresses redirect (fulfillment/_area/moves.cjs).
   ...outboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
-  { id: 'goto-qc-queue', label: 'Go to QC Queue (inbound supervisor review)', icon: ClipboardList, href: '/fulfillment/inbound/qc-queue', group: 'Navigation', chord: 'g q' },
+  ...inboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-cycle-count', label: 'Go to Stock Counts (physical inventory)', icon: ClipboardList, href: '/fulfillment/stock/counts', group: 'Navigation' },
   { id: 'goto-recalls', label: 'Go to Lots & recalls (GPSR compliance)', icon: ShieldAlert, href: '/fulfillment/stock/lots?view=recalls', group: 'Navigation', keywords: 'recall richiamo gpsr lot batch defect compliance safety helmet agv' },
   { id: 'goto-stock-transfers', label: 'Go to Stock Transfers (inter-location)', icon: ArrowRightLeft, href: '/fulfillment/stock/transfers', group: 'Navigation', keywords: 'transfer trasferimenti location move' },

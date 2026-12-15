@@ -5,9 +5,9 @@
 import { describe, expect, it } from 'vitest'
 import { familyWorst, type SupplyLevel, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
 import {
-  NEUTRAL, deskCount, familiesUrl, familyIds, filterFromValues, filterSupplyRows, filterValues, idChunks, ladderSummary,
-  neededIds, parseSupplyFilter, rowSupplyView, sizeName, supplyCountsUrl, supplyDimensionOptions, supplyFiltersOn,
-  supplyIdsUrl, toggleLevel, withSupplyFilter, withoutSupplyFilter,
+  NEUTRAL, STOCK_IDS_MAX, deskCount, familiesUrl, familyIds, filterFromValues, filterValues, idChunks, ladderSummary,
+  matchNote, neededIds, parseSupplyFilter, rowSupplyView, sizeName, stockIdsParam, supplyCountsUrl, supplyCsvWords,
+  supplyDimensionOptions, supplyFiltersOn, supplyIdsUrl, supplyMatchUrl, toggleLevel, withSupplyFilter, withoutSupplyFilter,
   type SupplyFamily, type SupplyReadState, type SupplyRow,
 } from './stockSupplyModel'
 
@@ -132,20 +132,28 @@ describe('a row’s cell', () => {
   })
 })
 
-describe('the filter on the page', () => {
-  const sizes = [size('M', 'LOW'), size('S', 'OUT', { which: 'BOTH' })]
-  const rows = [fam(), row('j-M', 'child'), row('solo'), row('none')]
-  const state = read([...sizes, status('solo', 'OK')], { fam: family('fam', sizes) })
-  it('keeps every row when off', () => {
-    expect(filterSupplyRows(rows, { levels: [], where: null }, state)).toBe(rows)
+describe('the filter over every product (SK-4b)', () => {
+  it('asks supply for the matching ids only when the filter is on, levels in ladder order, Where as given', () => {
+    expect(supplyMatchUrl({ levels: [], where: null })).toBeNull()
+    expect(supplyMatchUrl({ levels: ['LOW', 'OUT'], where: null })).toBe('/api/fulfillment/supply?idsOnly=1&level=OUT%2CLOW')
+    expect(supplyMatchUrl({ levels: [], where: 'FBA' })).toBe('/api/fulfillment/supply?idsOnly=1&where=FBA')
   })
-  it('keeps a family when one of its sizes is at a picked level, a size or product by its own status; no status never matches', () => {
-    expect(filterSupplyRows(rows, { levels: ['LOW'], where: null }, state).map((r) => r.productId)).toEqual(['fam', 'j-M'])
-    expect(filterSupplyRows(rows, { levels: ['OK'], where: null }, state).map((r) => r.productId)).toEqual(['solo'])
+  it('hands the Stock read the first 200 ids, worst first, and says so when more matched', () => {
+    const ids = Array.from({ length: 250 }, (_, i) => `p${i}`)
+    expect(stockIdsParam({ ids, total: 250, capped: false }).split(',')).toHaveLength(STOCK_IDS_MAX)
+    expect(stockIdsParam({ ids: ['a', 'b'], total: 2, capped: false })).toBe('a,b')
+    expect(matchNote({ ids: ['a'], total: 1, capped: false })).toBeNull()
+    expect(matchNote({ ids, total: 6200, capped: true })).toBe('Supply status shows the first 200 of 6,200 matching SKUs, worst first: narrow the filter to see the rest.')
   })
-  it('judges Where on a family’s worst size', () => {
-    expect(filterSupplyRows(rows, { levels: [], where: 'BOTH' }, state).map((r) => r.productId)).toEqual(['fam'])
-    expect(filterSupplyRows(rows, { levels: [], where: 'OWN' }, state).map((r) => r.productId)).toEqual(['j-M', 'solo'])
+})
+
+describe('the Export CSV words', () => {
+  it('the level (with a family’s cover), the neutral word, nothing while read', () => {
+    expect(supplyCsvWords(rowSupplyView(row('solo'), read([status('solo', 'LOW')])))).toBe('Low')
+    expect(supplyCsvWords(rowSupplyView(row('none'), read([])))).toBe(NEUTRAL.notJudged.word)
+    expect(supplyCsvWords({ kind: 'loading' })).toBe('')
+    const sizes = [size('M', 'OUT'), size('S', 'OUT'), size('L', 'OK')]
+    expect(supplyCsvWords(rowSupplyView(fam(), read(sizes, { fam: family('fam', sizes) })))).toMatch(/^Out · 2 of 5 sizes out$/)
   })
 })
 
