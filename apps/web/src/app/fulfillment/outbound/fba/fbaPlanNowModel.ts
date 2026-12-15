@@ -5,15 +5,13 @@
  *   pick       WAITING_FOR_CHOICE: one card per placement option. Cards carry the total, € a unit, a badge (Cheapest /
  *              Fewest shipments) and one cost bar. The bars share one scale: the dearest option fills it. Under the bar
  *              come the fees in words and one row per fulfilment centre. The countdown runs to Amazon's expiry.
- *   ready      READY_TO_SHIP: Amazon-ahead flag, the hold bar, boxes tracked, one tile per box (kg of 23, tracking,
- *              longest side of 63.5 cm).
+ *   ready      READY_TO_SHIP: Labels, then Ship & track (send/sendLabelsModel.ts, send/sendShipModel.ts).
  *   way        SHIPPED: on the way — nothing is "short" yet and no check-in is dated (audit V MUST).
- *   receiving  AT_AMAZON / CLOSED with Amazon's receiving: received vs sent per SKU.
+ *   receiving  AT_AMAZON / CLOSED with Amazon's receiving (send/sendReceivingModel.ts).
  *   other      every other step: the plan card (banners for Held / Failed stay).
  *
  * Costs come from the server (`plan.costs`, one maths for web, list and Claude); nothing here adds money up.
  */
-import { AMAZON_EU_BOX } from '@nexus/shared/stock-cases'
 import { FBA_SEND_HOLD, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 import { FBA_AUTO_FEE_STOP_CENTS } from '@nexus/shared/fba-limits'
 
@@ -179,99 +177,8 @@ export function pickNote(plan: FbaPlanView, readAt: string | null, when: (iso: s
   return `${read}Picking one takes it to Transport; booking the carrier there confirms it at Amazon (it cannot be undone) and starts the ${FBA_SEND_HOLD.days}-day hold on ${plural(plan.units, 'unit')} at ${plan.from?.code || plan.from?.name || 'the warehouse'}. The other options lapse.`
 }
 
-/* ── ready: the boxes ─────────────────────────────────────────────────────────────────────────── */
-
-export interface BoxTile {
-  id: string
-  name: string
-  tracked: boolean
-  trackingId: string | null
-  kg: number | null
-  /** "21.4 of 23 kg". */
-  kgWords: string
-  kgTone: 'good' | 'warn' | 'bad'
-  /** "1Z 8A4… · longest side 58 cm (limit 63.5)". */
-  line: string
-  tooLong: boolean
-}
-
-const KG_WARN = 21
-
-export function boxTiles(shipment: FbaShipmentView): BoxTile[] {
-  const tracking = new Map((shipment.tracking?.boxes ?? []).map((b) => [b.boxId, b.trackingId]))
-  return shipment.boxes.map((box, i) => {
-    const kg = box.weightKg ?? null
-    const longest = Math.max(box.lengthCm ?? 0, box.widthCm ?? 0, box.heightCm ?? 0) || null
-    const trackingId = tracking.get(box.boxId) ?? null
-    return {
-      id: box.boxId,
-      name: `Box ${i + 1}`,
-      tracked: !!trackingId,
-      trackingId,
-      kg,
-      kgWords: kg === null ? `Weight not set (limit ${AMAZON_EU_BOX.maxKg} kg)` : `${kg.toLocaleString('en-GB', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} of ${AMAZON_EU_BOX.maxKg} kg`,
-      kgTone: kg === null ? 'warn' : kg > AMAZON_EU_BOX.maxKg ? 'bad' : kg > KG_WARN ? 'warn' : 'good',
-      line: [trackingId ?? 'add tracking', longest ? `longest side ${longest} cm (limit ${AMAZON_EU_BOX.maxSideCm})` : null].filter(Boolean).join(' · '),
-      tooLong: longest !== null && longest > AMAZON_EU_BOX.maxSideCm,
-    }
-  })
-}
-
-/** The shipments the Now part shows: the ones not shipped yet, Amazon-ahead's first (all of them when every one left). */
-export function nowShipments(plan: FbaPlanView): FbaShipmentView[] {
-  const ahead = plan.amazonAhead?.shipmentId
-  const open = plan.shipments.filter((s) => !s.shippedAt && s.status !== 'CANCELLED')
-  const list = open.length ? open : plan.shipments
-  return [...list].sort((a, b) => (a.id === ahead ? -1 : b.id === ahead ? 1 : 0))
-}
-
-/** "Shipment FBA15K2XQ7RM · UPS pick-up 16–19 Dec" (right of the Now title). */
-export function shipmentWords(s: FbaShipmentView, day: (iso: string) => string): string {
-  const carrier = s.transport?.carrierName ?? s.transport?.carrierCode ?? null
-  const window = s.transport?.deliveryWindow ? `${day(s.transport.deliveryWindow.start)}–${day(s.transport.deliveryWindow.end)}` : null
-  return [s.shipmentConfirmationId ? `Shipment ${s.shipmentConfirmationId}` : null, carrier ? `${carrier}${window ? ` pick-up ${window}` : ''}` : null].filter(Boolean).join(' · ')
-}
-
-/* ── receiving: received vs sent ──────────────────────────────────────────────────────────────── */
-
-export interface ReceivedRow { id: string; sku: string; sent: number; received: number; diff: string; tone: 'good' | 'short' | 'over' }
-
-export function receivedRows(plan: FbaPlanView): ReceivedRow[] {
-  return (plan.receiving?.lines ?? []).map((l) => ({
-    id: l.productId,
-    sku: l.sku,
-    sent: l.sent,
-    received: l.received,
-    diff: l.diff === 0 ? '0' : l.diff > 0 ? `+ ${l.diff}` : `− ${-l.diff}`,
-    tone: l.diff === 0 ? 'good' : l.diff > 0 ? 'over' : 'short',
-  }))
-}
-
-/** "290 of 320 received · 2 SKUs short (− 32) · 1 SKU over (+ 2)". */
-export function receivedSummary(plan: FbaPlanView): { bold: string; after: string } | null {
-  const r = plan.receiving
-  if (!r) return null
-  const short = r.lines.filter((l) => l.diff < 0)
-  const over = r.lines.filter((l) => l.diff > 0)
-  const parts = [`of ${r.sent.toLocaleString('en-GB')} received`]
-  if (short.length) parts.push(`${plural(short.length, 'SKU')} short (− ${r.missing})`)
-  if (over.length) parts.push(`${plural(over.length, 'SKU')} over (+ ${r.extra})`)
-  return { bold: r.received.toLocaleString('en-GB'), after: ` ${parts.join(' · ')}` }
-}
-
-export const RECEIVING_NOTE = 'Amazon counts for up to 25 days after check-in. Short units can be claimed in Amazon’s Reconcile page once receiving closes; we never change FBA numbers here.'
-
-/** Reconcile is offered once Amazon's numbers are final, or while units are missing. */
-export const showReconcile = (plan: FbaPlanView): boolean => !!plan.receiving && (plan.receiving.closedShort || plan.receiving.missing > 0)
-
 /** The rail's step index the Now part belongs to (for the window's full rail). */
 export const nowPhase = (plan: FbaPlanView): number => phaseOf(plan)
-
-/** When Amazon first counted a unit of the plan (`receivingSince`, the earliest line receipt) — never `amazonStatusAt`,
- *  which the status poll rewrites on every read. Null when nothing was received. */
-export function checkedInAt(plan: FbaPlanView): string | null {
-  return plan.shipments.map((s) => s.receivingSince ?? null).filter((x): x is string => !!x).sort()[0] ?? null
-}
 
 /** Shipments of a still-open or closed plan that Amazon cancelled (honest states, board F08: a Closed plan with one is not
  *  "all closed"). */
@@ -287,20 +194,6 @@ export function cancelledShipmentWords(plan: FbaPlanView): string | null {
   const names = gone.map((s) => s.destinationFc || s.shipmentConfirmationId || 'one').join(', ')
   const units = gone.reduce((n, s) => n + s.units, 0)
   return `Amazon cancelled the ${names} ${gone.length === 1 ? 'shipment' : 'shipments'} (${plural(units, 'unit')}). ${gone.length === 1 ? 'It is' : 'They are'} not in the received numbers.`
-}
-
-/* ── way: SHIPPED, nothing at Amazon yet ──────────────────────────────────────────────────────── */
-
-/** "Shipped 12 Dec · UPS · 2 boxes. Amazon has not checked anything in yet." */
-export function wayWords(plan: FbaPlanView, day: (iso: string) => string): string {
-  const shipped = plan.shipments.map((s) => s.shippedAt).filter((x): x is string => !!x).sort()[0] ?? null
-  const carrier = plan.shipments.map((s) => s.transport?.carrierName ?? s.transport?.carrierCode).find(Boolean) ?? null
-  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
-  const head = [shipped ? `Shipped ${day(shipped)}` : 'Shipped', carrier, boxes ? plural(boxes, 'box', 'boxes') : null].filter(Boolean).join(' · ')
-  const got = plan.receiving?.received ?? 0
-  return got > 0
-    ? `${head}. Amazon has counted ${plural(got, 'unit')} of ${plan.receiving!.sent.toLocaleString('en-GB')} so far.`
-    : `${head}. Amazon has not checked anything in yet.`
 }
 
 /* ── cancelled (board F08 "Cancelled at Amazon"): who cancelled it, and what it did not do ─────────── */

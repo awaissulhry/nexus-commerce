@@ -55,7 +55,8 @@ const UNKNOWN = 'The server did not answer in time. It may have done it: look ag
 
 /** The phone cards' fields (L4): name, level, where and which SKUs, when it proposes, target, the last run. */
 const RULE_CARD_COLUMNS: ColDef<Rule>[] = [
-  { colId: 'name', headerName: 'Rule' },
+  // `field`: a card with `hrefOf` writes its link from the column's value, not from `draw` (without it: the record id).
+  { colId: 'name', field: 'name', headerName: 'Rule' },
   { colId: 'level', headerName: 'Level' },
   { colId: 'sub', headerName: 'Which SKUs' },
   { colId: 'when', headerName: 'Proposes when' },
