@@ -20,6 +20,8 @@
  *   picked quote, from the WALL clock at seeding), labels printed (FB-16 LABEL_PDF proof), shipped (tracking from Amazon),
  *   receiving with a difference, closed, failed, cancelled. FBAShipment rows only for plans past placement. No FBA
  *   quantity, no StockReservation (holds are Stock's), no Amazon call: the runner only runs when a person dispatches.
+ * - Case packs (F50/F51): an FBA case-pack template for the SKUs of the two drafts and the pack & weigh plan (weights not
+ *   verified by a scale), and 2 sealed cases of 6 at IT-MAIN for AIREON-VEST-YEL-L (the one SKU there with units on hand).
  * - Supply alerts (FB-6/7): settings (quiet hours, digest, webhook), a loopback webhook (nothing listens), deliveries:
  *   SENT in-app/e-mail/webhook, a FAILED webhook, WAITING (quiet hours), SKIPPED (snoozed), a digest; 3 snoozes
  *   (until, level change, mute). Never BOUNCED (no source).
@@ -88,6 +90,26 @@ for (const ws of [WORKSPACE, B]) {
   await purge('FbaMarketSetting', `"workspaceId" = $1 AND marketplace = ANY($2)`, [ws, ['IT', 'DE', 'ES']])
   await purge('SupplyAlertSetting', `"workspaceId" = $1`, [ws])
   await purge('AutomationSwitch', `"workspaceId" = $1 AND key = 'fba-send'`, [ws])
+}
+
+/* ── case packs (FB-9): replaced by SKU, because a save in the UI makes the same rows; counts go with them (cascade) ── */
+const CASE_PACKS: Array<{ sku: string; units: number; cm: [number, number, number]; kg: number; sealed?: number }> = [
+  { sku: 'GALE-JKT-BLK-S', units: 6, cm: [60, 40, 40], kg: 9.6 },
+  { sku: 'GALE-JKT-BLK-XL', units: 6, cm: [60, 40, 45], kg: 11.4 },
+  { sku: 'AIREON-VEST-YEL-L', units: 6, cm: [40, 30, 25], kg: 2.4, sealed: 2 },
+  { sku: 'XAVIA-HLM-WHT-S', units: 4, cm: [60, 60, 35], kg: 7.2 },
+  { sku: 'XAVIA-GLV-RED-M', units: 10, cm: [40, 30, 30], kg: 3.1 },
+]
+await purge('ProductCaseSize', `"workspaceId" = $1 AND "productId" = ANY($2)`, [WORKSPACE, CASE_PACKS.map((c) => pid(c.sku))])
+for (const c of CASE_PACKS) {
+  const sizeId = id.of('casesize', c.sku.toLowerCase().replace(/-/g, '_'))
+  await insert('ProductCaseSize', { id: sizeId, productId: pid(c.sku), unitsPerCase: c.units, caseLengthCm: c.cm[0], caseWidthCm: c.cm[1], caseHeightCm: c.cm[2],
+    caseWeightKg: c.kg, fbaTemplate: true, templateSavedAt: rome(10, 11, 0), updatedBy: `user:${OWNER.id}`, createdAt: rome(10, 11, 0), updatedAt: rome(10, 11, 0) })
+  if (!c.sealed) continue
+  // Sealed cases never hold more than the units on hand (the rule of stock-cases.service.ts).
+  const level = (await q(`SELECT id, quantity FROM "StockLevel" WHERE "workspaceId" = $1 AND "productId" = $2 AND "locationId" = $3 AND "variationId" IS NULL`, [WORKSPACE, pid(c.sku), LOC.main])).rows[0]
+  const cases = level ? Math.min(c.sealed, Math.floor(Number(level.quantity) / c.units)) : 0
+  if (cases > 0) await insert('StockCaseCount', { id: id.of('casecount', c.sku.toLowerCase().replace(/-/g, '_')), stockLevelId: level.id, caseSizeId: sizeId, cases, updatedBy: `user:${OWNER.id}`, updatedAt: rome(10, 11, 0) })
 }
 
 /* ── business B rows are counted apart ─────────────────────────────────────────────────────────── */
@@ -291,7 +313,7 @@ const CARDS: Card[] = [
   { code: 'PALLET', rule: 'de_all', from: LOC.main, f: { estimateCents: 18_900, boxes: 18, pallets: 1 }, lines: [
     { sku: 'MOSS-BOOT-BRN-42', units: 48 }, { sku: 'AIREON-PNT-GRY-34', units: 60 }, { sku: 'GALE-JKT-BLK-L', units: 40 }, { sku: 'XAVIA-HLM-WHT-L', units: 24 }] },
   { code: 'CAPACITY', rule: 'de_all', from: LOC.ric, lines: [{ sku: 'GALE-JKT-BLK-S', units: 6 }, { sku: 'AIREON-VEST-YEL-M', units: 12 }],
-    f: { estimateCents: 4_100, boxes: 2, capacity: { fits: false, words: 'Needs 1.4 m³ APPAREL; 0.6 m³ left this month' } } },
+    f: { estimateCents: 4_100, boxes: 2, capacity: { fits: false, words: 'Needs 1.4 m³ of apparel; 0.6 m³ left this month' } } },
   { code: 'AMAZON_FEE_NONZERO', rule: 'de_moss_boot', from: LOC.main, f: { estimateCents: 8_800, boxes: 5, feeCents: 180 }, lines: [{ sku: 'MOSS-BOOT-BRN-44', units: 30 }] },
   { code: 'DATA_STALE', rule: 'de_gale_jkt', from: LOC.main, f: { estimateCents: 7_900, boxes: 3, dataAgeHours: 31.5 }, lines: [{ sku: 'GALE-JKT-BLK-XL', units: 24 }] },
   { code: 'NO_FNSKU', rule: 'de_aireon_pnt36', from: LOC.main, f: { estimateCents: 3_700, boxes: 2, facts: { noFnsku: ['AIREON-PNT-GRY-36'] } }, lines: [{ sku: 'AIREON-PNT-GRY-36', units: 18 }] },
@@ -724,7 +746,7 @@ await finish('fba', {
   nights: 30, runs: tally.runs, runsByStatus: tally.runsByStatus, snapshots: tally.snapshots, proposals: tally.proposals, decisions: tally.decisions,
   needsYou: exceptionCards.length, exceptionCodes: exceptionCards.map((c) => c.code).sort((a, b) => FBA_EXCEPTION_CODES.indexOf(a as never) - FBA_EXCEPTION_CODES.indexOf(b as never)),
   monthToDateCents: month, plans: PLANS.length, planStatuses: tally2.plans, packedBoxes: tally2.packedBoxes, proofFiles: tally2.proofs, shipments: tally2.shipments,
-  marketSettings: Object.keys(MARKETS).length, supplyDeliveries: tally3.deliveries, snoozes: tally3.snoozes, bell,
+  marketSettings: Object.keys(MARKETS).length, casePacks: CASE_PACKS.length, supplyDeliveries: tally3.deliveries, snoozes: tally3.snoozes, bell,
   businessB: Object.fromEntries(bRows),
 }, {
   ruleIds: Object.fromEntries(RULES.map((r) => [r.key, r.id])), planIds, voidableUntil: voidUntil,
