@@ -57,6 +57,9 @@ const queue = async (args: Record<string, unknown> = {}) => {
   return out.data!
 }
 const numbers = (orders: Array<{ channelOrderId: string }>) => orders.map((o) => o.channelOrderId)
+// Only the clock of Date stands still, at 10:00 today: "due in 5 h" is then today at whatever hour the suite runs.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date().setHours(10, 0, 0, 0) })
+afterAll(() => { vi.useRealTimers() })
 const hours = (h: number) => new Date(Date.now() + h * 3_600_000)
 const ids: Record<string, string> = {}
 const SECRETS = ['Rossi', 'Via Segreta 7', '00123', '+39 333 0000000', 'mario.rossi@example.test']
