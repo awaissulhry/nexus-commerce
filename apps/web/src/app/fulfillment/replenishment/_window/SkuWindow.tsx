@@ -24,6 +24,8 @@ import { AlertCircle, Copy, ExternalLink, Factory, Minus, MoreHorizontal, Plus, 
 import Link from '@/lib/workspaces/Link'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
+import { getBackendUrl } from '@/lib/backend-url'
+import { commandConflictMessage, commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
 import { Banner, EmptyState, Menu, Modal, Thumbnail, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { DetailModal, LiveNote } from '@/design-system/patterns'
 import { Button, Input, Select, Skeleton, Tag } from '@/design-system/primitives'
@@ -163,6 +165,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     setBusy(false)
     setAskDismiss(false)
     if (r.status != null && r.status >= 200 && r.status < 300) {
+      forgetCommandKeys(`repl-restore:${recId}`) // a kept key would replay the old "brought back"
       setFlash({ tone: 'success', title: 'Suggestion dismissed', desc: `It leaves To decide. ${DISMISS_RULE}` })
       emitInvalidation({ type: 'replenishment.suggestion_changed', id: productId ?? undefined, meta: { subtype: 'dismissed' } })
       reload()
@@ -175,15 +178,21 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   const bringBack = useCallback(async () => {
     if (!recId) return
     setBusy(true)
-    const r = await sendJson('POST', `${R}/recommendations/restore`, { recommendationIds: [recId] }, { 'Idempotency-Key': crypto.randomUUID() })
+    // One key per press, the same slot as the Suggestions page: a press again after no answer never runs it twice.
+    const r = await sendCommand<RestoreAnswer>(commandKeyFor(`repl-restore:${recId}`), `${getBackendUrl()}/api/fulfillment/replenishment/recommendations/restore`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recommendationIds: [recId] }),
+    }).catch(() => null)
     setBusy(false)
-    const b = (r.body ?? {}) as RestoreAnswer
-    if (r.status != null && r.status >= 200 && r.status < 300 && !b.failed?.length) {
+    const b: RestoreAnswer = r?.body ?? {}
+    if (r?.conflict) {
+      setFlash({ tone: 'warning', title: 'Not brought back yet', desc: commandConflictMessage(r.conflict, 'bring back') })
+    } else if (r?.response.ok && !b.failed?.length) {
+      forgetCommandKeys(`repl-dismiss:${recId}`)
       setFlash({ tone: 'success', title: 'Suggestion brought back', desc: 'It is in To decide again.' })
       emitInvalidation({ type: 'replenishment.suggestion_changed', id: productId ?? undefined, meta: { subtype: 'restored' } })
       reload()
     } else {
-      setFlash({ tone: 'danger', title: 'Not brought back', desc: `${b.error ?? (r.status == null ? 'Nexus did not answer.' : 'This suggestion changed first.')} Load the new numbers, then look again.` })
+      setFlash({ tone: 'danger', title: 'Not brought back', desc: `${b.error ?? (r == null ? 'Nexus did not answer.' : 'This suggestion changed first.')} Load the new numbers, then look again.` })
       reload()
     }
   }, [recId, reload, productId])

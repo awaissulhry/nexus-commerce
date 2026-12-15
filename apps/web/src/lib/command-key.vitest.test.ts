@@ -365,6 +365,8 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/replenishment/bulk-draft-po',
       // ISR v2 R (RP-4a) — a custom event created.
       '/api/fulfillment/replenishment/events',
+      // ISR v2 R — Undo and Bring back of a dismissed suggestion (the Suggestions page and the SKU window).
+      '/api/fulfillment/replenishment/recommendations/restore',
       // ISR v2 R (RE-8) — the slow-movers actions on Replenishment › Insights (_insights/SlowMoversSection.tsx).
       '/api/fulfillment/replenishment/slow-movers/:id/flag-write-off',
       '/api/fulfillment/replenishment/slow-movers/:id/suggest-markdown',
