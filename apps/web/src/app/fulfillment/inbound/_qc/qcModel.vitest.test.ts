@@ -126,7 +126,7 @@ describe('Quality check — IB-6 rows that carry their own facts', () => {
     expect(queueComplete(item('x', 'X', 1, 0))).toBe(false)
     expect(qcRowOf(it6, null)).toMatchObject({
       heldSince: Date.parse('2026-12-09T10:03:00Z'), unitEurCents: 2500, lot: 'L26-1107', bin: 'A-02-3', warehouse: 'IT-MAIN',
-      po: 'PO-2026-0412', shipmentTitle: 'Expected from PO-2026-0412',
+      po: 'PO-2026-0412', poId: 'po', shipmentTitle: 'Expected from PO-2026-0412',
     })
   })
 

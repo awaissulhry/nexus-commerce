@@ -390,7 +390,7 @@ export type HeroAction =
   | { kind: 'replenish'; sku: string }
   | null
 
-export interface Hero { id: 'recall' | 'push' | 'fbaOnly' | 'pool' | 'reorder' | 'none'; tone: HeroTone; title: string; desc: string; action: HeroAction; actionLabel: string | null }
+export interface Hero { id: 'recall' | 'push' | 'fbaOnly' | 'pool' | 'reorder' | 'sizes' | 'none'; tone: HeroTone; title: string; desc: string; action: HeroAction; actionLabel: string | null }
 
 const DAY = 24 * 3600_000
 
@@ -403,6 +403,32 @@ export function shortDate(at: string | number | Date | null | undefined): string
 }
 
 const n = (v: number) => v.toLocaleString('en-GB')
+
+/** "62", "62, 56", "S, M, L and 2 more". */
+const sizeNames = (rows: readonly SizeRow[]): string => {
+  const names = rows.map((r) => r.label.replace(/^Size /, ''))
+  return names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ')
+}
+
+/**
+ * A parent's hero from the sizes table under it, so it never says "in order" above an Out: the sizes that are out,
+ * critical or low on our own shelves. A size that sells from a shared pool, or that is only at Amazon, is not one
+ * (a size's own window says so too). None → null.
+ */
+function sizesHero(b: ProductBundle): Hero | null {
+  const pooled = new Set((b.family?.children ?? []).filter((c) => c.poolSource).map((c) => c.id))
+  const rows = sizeRows(b).filter((r) => !pooled.has(r.id) && !(r.fba > 0 && Object.values(r.byLocation).every((l) => l.onHand === 0)))
+  const at = (status: SizeStatus) => rows.filter((r) => r.status === status)
+  const groups = ([['out', 'out of stock'], ['critical', 'critical'], ['low', 'low']] as const)
+    .map(([status, words]) => ({ status, words, rows: at(status) })).filter((g) => g.rows.length > 0)
+  if (groups.length === 0) return null
+  const [first, ...rest] = groups
+  return {
+    id: 'sizes', tone: first!.status === 'out' ? 'danger' : 'warning', action: null, actionLabel: null,
+    title: [`${first!.rows.length} ${first!.rows.length === 1 ? 'size' : 'sizes'} ${first!.words}`, ...rest.map((g) => `${g.rows.length} ${g.words}`)].join(' · '),
+    desc: `Own warehouses: ${groups.map((g) => `${sizeNames(g.rows)} ${g.words}`).join('; ')}. Open a size for its next step.`,
+  }
+}
 
 export function heroOf(b: ProductBundle, now: number): Hero {
   const recalled = b.lots.find((l) => l.recalls.length > 0 && l.unitsRemaining > 0)
@@ -455,6 +481,8 @@ export function heroOf(b: ProductBundle, now: number): Hero {
     }
   }
   void now
+  const sizes = b.product.isParent ? sizesHero(b) : null
+  if (sizes) return sizes
   return { id: 'none', tone: 'neutral', action: null, actionLabel: null, title: 'Nothing to do', desc: 'Stock, channels and lots are in order.' }
 }
 
