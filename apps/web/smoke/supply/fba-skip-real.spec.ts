@@ -1,7 +1,7 @@
 /**
  * FBA home › Proposals — Skip with the ticks, for real: first one SKU of a proposal, then a whole proposal. Only what was
- * ticked is skipped, the reason is stored, and what is left of the first proposal is still approved into a draft (a draft
- * stays in Nexus: nothing is sent to Amazon, and nothing here presses Send). Gate stack only: ../_area/books.ts.
+ * ticked is skipped, the reason is stored, and what is left of the first proposal can still be approved. Nothing is sent to
+ * Amazon. Gate stack only: ../_area/books.ts.
  *
  *   zsh $GATE_STACK e2e --tree <worktree> --page stock -c smoke/supply/supply.config.ts fba-skip-real
  */
@@ -15,7 +15,7 @@ const CARD_REASON = 'Product is ending'
 
 const home = (proposal: string) => `/w/${WORKSPACE}/fulfillment/outbound/fba?view=proposals&proposal=${proposal}`
 const cardsNow = async () => new Map((await gateRows(
-  `SELECT id, status, units, skus, lines, "skipReason", "planId", "decidedBy" FROM "FbaAutomationProposal" WHERE "workspaceId" = $1`, [WORKSPACE],
+  `SELECT id, market, status, units, skus, lines, "skipReason", "planId", "decidedBy" FROM "FbaAutomationProposal" WHERE "workspaceId" = $1`, [WORKSPACE],
 )).map((r) => [r.id as string, r]))
 const active = (card: Json): Json[] => (card.lines as Json[]).filter((l) => !l.skipped && l.units > 0)
 /** Every part of a table row (a pinned column is a part of its own). */
@@ -25,7 +25,7 @@ test.describe('@supply FBA Proposals: Skip with the ticks, for real', () => {
   test.beforeEach(() => freshGateSeed('fba'))
   test.afterAll(() => freshGateSeed('fba'))
 
-  test('@supply one ticked SKU, then one ticked proposal: only those are skipped, with the reason; the rest is approved', async ({ page }) => {
+  test('@supply one ticked SKU, then one ticked proposal: only those are skipped, with the reason; the rest can still be approved', async ({ page, fences }) => {
     await expectNoWorker()
     const before = await cardsNow()
     const pending = [...before.values()].filter((c) => c.status === 'PENDING')
@@ -65,16 +65,17 @@ test.describe('@supply FBA Proposals: Skip with the ticks, for real', () => {
     expect(two.decidedBy).toBeTruthy()
     await restUntouched([first.id, second.id])
 
-    // What is left of the first proposal is approved: its draft holds the other SKUs, not the skipped one.
+    // What is left of the first proposal can still be approved: the button counts it and the server is asked. This stack has
+    // no Amazon sign-in on purpose, so the server refuses here, the page says why, and nothing changes. What an approve puts
+    // in the draft after a skipped SKU (the others only) is tested on the server: proposals.vitest.test.ts, "skip some lines".
+    fences.allowConsoleError(/status of 400/)
     await page.goto(home(first.id))
-    const answer = await books(page, 'POST', new RegExp(`/automation/proposals/${first.id}/approve$`), () => row(page, first.id).getByRole('button', { name: /^Approve → draft/ }).click())
-    expect([...answer.added].sort()).toEqual(stay.map((l) => l.productId).sort())
-    expect(answer.refused).toEqual([])
-    expect((await cardsNow()).get(first.id)).toMatchObject({ status: 'APPROVED', planId: answer.planId })
-    const draft = await gateRows(`SELECT p.status, l."productId", l.quantity FROM "FbaInboundPlanV2" p JOIN "FbaInboundPlanLine" l ON l."planRowId" = p.id WHERE p.id = $1`, [answer.planId])
-    expect([...new Set(draft.map((l) => l.status))], 'a draft in Nexus, not sent').toEqual(['DRAFT'])
-    expect(draft.some((l) => l.productId === gone.productId), 'the skipped SKU is not in the draft').toBe(false)
-    for (const line of stay) expect(draft.find((l) => l.productId === line.productId)?.quantity, line.sku).toBe(line.units)
+    const approve = row(page, first.id).getByRole('button', { name: `Approve → draft · ${one.units}`, exact: true })
+    const [answer] = await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/automation/proposals/${first.id}/approve`)), approve.click()])
+    const refusal = `No Amazon account sells in ${first.market}`
+    expect([answer.status(), (await answer.json()).error]).toEqual([400, refusal])
+    await expect(page.getByText(refusal).first()).toBeVisible()
+    expect((await cardsNow()).get(first.id)).toEqual(one)
     await restUntouched([first.id, second.id])
   })
 })

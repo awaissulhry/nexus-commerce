@@ -69,14 +69,6 @@ export async function freshGateSeed(page: IsrPage | 'fba') {
       await client.query(`DELETE FROM "PurchaseOrder" WHERE id IN (${made})`)
     })
   }
-  // The same for a draft that Approve made: its SKUs would be "already in a draft" in the next run.
-  if (page === 'fba') {
-    await inGate(async (client) => {
-      const made = `SELECT id FROM "FbaInboundPlanV2" WHERE status = 'DRAFT' AND source = 'automation' AND id NOT LIKE 'isr2\\_%'`
-      await client.query(`DELETE FROM "FbaInboundPlanLine" WHERE "planRowId" IN (${made})`)
-      await client.query(`DELETE FROM "FbaInboundPlanV2" WHERE id IN (${made})`)
-    })
-  }
   const run = spawnSync('zsh', [process.env.ISR2_STACK!, 'reseed', page], { encoding: 'utf8', timeout: 120_000 })
   if (run.status !== 0) throw new Error(`reseed ${page} failed: ${run.stderr} ${run.stdout}`)
 }
