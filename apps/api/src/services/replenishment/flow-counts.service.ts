@@ -3,7 +3,8 @@
  * Feeds the strip under every Replenishment page header (board R00) and the menu badges, so the two never disagree.
  * Read only.
  *
- *   toDecide     products with an ACTIVE suggestion that needs a reorder (+ how many are CRITICAL, + distinct preferred suppliers)
+ *   toDecide     products with an ACTIVE suggestion that needs a reorder (+ how many are Out or Critical in the supply
+ *                status, the number the Suggestions bar shows, + distinct preferred suppliers)
  *   drafts       live standard POs not sent yet (DRAFT, REVIEW, APPROVED) — count + € value
  *   sent         sent POs (SUBMITTED, ACKNOWLEDGED, CONFIRMED) with no inbound shipment on the way — count, late, € value
  *   onTheWay     POs with an inbound shipment IN_TRANSIT — count + the next expected arrival
@@ -15,6 +16,7 @@
  * screen never shows a mixed sum as €.
  */
 import prisma from '../../db.js'
+import { readSupplyStatuses, supplyStatusDisabled } from '../supply/supply-status.service.js'
 
 const DRAFT = ['DRAFT', 'REVIEW', 'APPROVED'] as const
 const SENT = ['SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED'] as const
@@ -53,16 +55,37 @@ function money(rows: PoRow[]): FlowMoney {
  * How many PRODUCTS have a suggestion matching `where`. A product can hold more than one suggestion row (one per channel
  * or market), so a row count would disagree with the Suggestions page (41 SKUs vs 92 rows in the seed).
  */
-async function products(where: Record<string, unknown>): Promise<number> {
+async function products(where: Record<string, unknown>): Promise<string[]> {
   const rows = await prisma.replenishmentRecommendation.findMany({ where, select: { productId: true }, distinct: ['productId'] })
-  return rows.length
+  return rows.map(r => r.productId)
+}
+
+/**
+ * Board X09: how many of the products to decide are Out or Critical in the supply status. A product with no status (not
+ * judged, the read is off or failed) keeps its suggestion's own CRITICAL, as the Suggestions page does.
+ */
+async function outOrCritical(decide: string[], urgent: string[], now: Date): Promise<number> {
+  if (decide.length === 0) return 0
+  const levels = new Map<string, string>()
+  if (!supplyStatusDisabled()) {
+    try {
+      for (const s of (await readSupplyStatuses({ productIds: decide, now })).statuses) levels.set(s.productId, s.level)
+    } catch (err) {
+      console.warn('[replenishment-flow] supply status not read, counting the suggestions\' urgency:', err instanceof Error ? err.message : err)
+    }
+  }
+  const urgentIds = new Set(urgent)
+  return decide.filter(id => {
+    const level = levels.get(id)
+    return level ? level === 'OUT' || level === 'CRITICAL' : urgentIds.has(id)
+  }).length
 }
 
 export async function readReplenishmentFlow(now: Date = new Date()): Promise<ReplenishmentFlow> {
   const days = (n: number) => new Date(now.getTime() - n * 86_400_000)
   const livePo = { deletedAt: null, poKind: 'STANDARD' }
 
-  const [decide, critical, supplierRows, draftRows, sentRows, inTransit, received, workOrders, dismissed] = await Promise.all([
+  const [decide, urgent, supplierRows, draftRows, sentRows, inTransit, received, workOrders, dismissed] = await Promise.all([
     products({ status: 'ACTIVE', needsReorder: true }),
     products({ status: 'ACTIVE', needsReorder: true, urgency: 'CRITICAL' }),
     prisma.replenishmentRecommendation.findMany({
@@ -91,6 +114,7 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
     products({ status: 'DISMISSED', dismissedAt: { gte: days(14) } }),
   ])
 
+  const critical = await outOrCritical(decide, urgent, now)
   const onTheWayPos = new Set(inTransit.map(r => r.purchaseOrderId))
   const upcoming = inTransit
     .map(r => r.expectedAt)
@@ -98,7 +122,7 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
     .sort((a, b) => a.getTime() - b.getTime())
 
   return {
-    toDecide: { count: decide, critical, suppliers: supplierRows.length },
+    toDecide: { count: decide.length, critical, suppliers: supplierRows.length },
     drafts: money(draftRows),
     sent: {
       ...money(sentRows),
@@ -107,7 +131,7 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
     onTheWay: { count: onTheWayPos.size, nextExpectedAt: upcoming[0]?.toISOString() ?? null },
     received7d: { count: received.length },
     workOrders: { count: workOrders },
-    dismissed14d: { count: dismissed },
+    dismissed14d: { count: dismissed.length },
     readAt: now.toISOString(),
   }
 }

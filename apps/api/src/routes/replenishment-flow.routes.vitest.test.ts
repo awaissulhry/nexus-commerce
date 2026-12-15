@@ -16,6 +16,19 @@ const s = vi.hoisted(() => ({
   inTransit: [] as unknown[],
   received: [] as unknown[],
   fail: false,
+  levels: {} as Record<string, string>,
+  supplyOff: false,
+  supplyFail: false,
+  supplyAsked: [] as unknown[],
+}))
+
+vi.mock('../services/supply/supply-status.service.js', () => ({
+  supplyStatusDisabled: () => s.supplyOff,
+  readSupplyStatuses: vi.fn(async (opts: { productIds: string[] }) => {
+    s.supplyAsked.push(opts.productIds)
+    if (s.supplyFail) throw new Error('supply down')
+    return { statuses: Object.entries(s.levels).map(([productId, level]) => ({ productId, level })) }
+  }),
 }))
 
 vi.mock('../db.js', () => ({
@@ -59,7 +72,7 @@ const po = (currencyCode: string, totalCents: number, expected: Date | null = nu
   ({ status: 'X', currencyCode, totalCents, expectedDeliveryDate: expected })
 
 beforeEach(() => {
-  Object.assign(s, { counts: [], poWhere: [], drafts: [], sent: [], inTransit: [], received: [], fail: false })
+  Object.assign(s, { counts: [], poWhere: [], drafts: [], sent: [], inTransit: [], received: [], fail: false, levels: {}, supplyOff: false, supplyFail: false, supplyAsked: [] })
 })
 
 describe('GET /api/fulfillment/replenishment/flow', () => {
@@ -84,6 +97,22 @@ describe('GET /api/fulfillment/replenishment/flow', () => {
     expect(body.received7d).toEqual({ count: 3 })
     expect(body.workOrders).toEqual({ count: 2 })
     expect(body.dismissed14d).toEqual({ count: 11 })
+  })
+
+  it('critical = Out + Critical from the supply status (X09), over the products to decide only', async () => {
+    // p0–p11 are CRITICAL by urgency; p0–p9 get a lower level, p20 and p21 are at risk by the supply status alone.
+    s.levels = { ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, 'LOW'])), p10: 'OUT', p20: 'OUT', p21: 'CRITICAL', other: 'OUT' }
+    // p10, p20, p21, and p11 (no status: keeps its own CRITICAL).
+    expect((await get()).json().toDecide).toEqual({ count: 47, critical: 4, suppliers: 2 })
+    expect(s.supplyAsked[0]).toHaveLength(47)
+  })
+
+  it('the supply status off or failed: the suggestions\' own CRITICAL, never an error', async () => {
+    s.supplyFail = true
+    expect((await get()).json().toDecide.critical).toBe(12)
+    Object.assign(s, { supplyFail: false, supplyOff: true, supplyAsked: [], levels: { p0: 'LOW' } })
+    expect((await get()).json().toDecide.critical).toBe(12)
+    expect(s.supplyAsked).toEqual([])
   })
 
   it('counts products, never suggestion rows (one product may hold a row per channel)', async () => {
