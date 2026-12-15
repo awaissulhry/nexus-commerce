@@ -20,8 +20,8 @@ test.describe('Pre-walk audit faults @supply', () => {
   test('2: a family with a size out never says "Nothing to do"', async ({ page }) => {
     await page.goto(stock('?product=AIREON-HLM-BLK'))
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByText('Out of stock', { exact: true }).first()).toBeVisible()
-    await expect(dialog.getByText(/^1 size out of stock/)).toBeVisible()
+    await expect(dialog.getByText('Out', { exact: true }).first()).toBeVisible()
+    await expect(dialog.getByText(/^1 size out/)).toBeVisible()
     await expect(dialog.getByText('Nothing to do')).toHaveCount(0)
   })
 
