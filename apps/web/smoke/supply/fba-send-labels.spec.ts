@@ -49,7 +49,9 @@ async function answerPrint(page: Page, status = 200) {
     // The server's own GET view, with the page's headers (its workspace and sign-in).
     const { 'content-type': _type, 'content-length': _length, ...headers } = request.headers()
     const view = await (await route.fetch({ method: 'GET', headers, postData: '' })).json()
-    return route.fulfill({ json: { ...view, printed: { proofId: 'e2e', url: PDF, at: new Date().toISOString(), by: 'e2e', labels: view.totals.labels }, built: { pages: {}, totalPages: 1, duplicate: false } } })
+    const partial = !!request.postDataJSON().boxIds
+    const run = { proofId: 'e2e', url: PDF, at: new Date().toISOString(), by: 'e2e', labels: view.totals.labels, partial }
+    return route.fulfill({ json: { ...view, printed: run, printedFull: partial ? view.printedFull ?? view.printed : run, built: { pages: {}, totalPages: 1, duplicate: false } } })
   })
   return sent
 }

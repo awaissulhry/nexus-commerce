@@ -27,7 +27,7 @@ import { refusalText } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDr
 import { NOTICES, writeOutcome } from '../fbaShipments'
 import { useGet } from '../views/useGet'
 import {
-  LABELS_COPY, boxPreview, isBuildAnswer, itemPreview, labelBoxes, labelRunRows, labelsNote, labelsSlot, printedBanner, readLabelsView,
+  LABELS_COPY, boxPreview, fullRun, isBuildAnswer, itemPreview, labelBoxes, labelRunRows, labelsNote, labelsSlot, partialWords, pickedRun, printedBanner, readLabelsView,
   type LabelRunRow,
 } from './sendLabelsModel'
 import s from './sendLabels.module.css'
@@ -39,12 +39,16 @@ export interface LabelRun {
   view: FbaLabelsView | null
   error: string | null
   reload: () => void
-  /** The run shown as printed: this window's last full run, else the last one the server kept. */
-  printed: { at: string; labels: number } | null
+  /** The run shown as printed: the last one that printed everything, as the server kept it. */
+  printed: { at: string; labels: number; byName?: string | null } | null
+  /** The rows left out of the next print (unticked). */
+  left: ReadonlySet<FbaLabelKind>
+  toggle: (kind: FbaLabelKind) => void
   busy: boolean
   notice: LabelNotice | null
-  /** Build the run (or one box's labels) and open it, or save it as a file. True when the server built it. */
-  print: (opts?: { boxId?: string | null; as?: 'tab' | 'file'; what?: string }) => Promise<boolean>
+  /** Build the run (the ticked rows; `all` = every row; or one box's labels) and open it, or save it as a file. True when
+   *  the server built it. */
+  print: (opts?: { boxId?: string | null; all?: boolean; as?: 'tab' | 'file'; what?: string }) => Promise<boolean>
   /** The last PDF again, no new run. */
   openLast: () => void
 }
@@ -80,19 +84,19 @@ export function useLabelRun({ planId, name, enabled, onPrinted }: {
   onPrinted: () => void
 }): LabelRun {
   const read = useGet<FbaLabelsView>(enabled && planId ? labelsUrl(planId) : null, readLabelsView)
-  const [built, setBuilt] = useState<{ planId: string; view: FbaLabelsView; full: { at: string; labels: number } | null } | null>(null)
+  const [built, setBuilt] = useState<{ planId: string; view: FbaLabelsView } | null>(null)
+  const [left, setLeft] = useState<ReadonlySet<FbaLabelKind>>(() => new Set())
+  const toggle = useCallback((kind: FbaLabelKind) => setLeft((was) => { const next = new Set(was); if (!next.delete(kind)) next.add(kind); return next }), [])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<LabelNotice | null>(null)
   const current = useRef(planId)
   current.current = planId
-  useEffect(() => { setNotice(null); setBusy(false); setBuilt(null) }, [planId])
+  useEffect(() => { setNotice(null); setBusy(false); setBuilt(null); setLeft(new Set()) }, [planId])
 
   const mine = built && built.planId === planId ? built : null
   const view = mine?.view ?? read.data
-  const last = view?.printed ?? null
-  // A reprint of one box is the server's last run; the plan stays printed as its full run was.
-  const before = read.data?.printed ?? null
-  const printed = mine?.full ?? (before ? { at: before.at, labels: before.labels } : last ? { at: last.at, labels: last.labels } : null)
+  // A reprint of one box, or a print of some rows, leaves the plan printed (or not) as its last full run says.
+  const printed = fullRun(view)
 
   const show = useCallback(async (url: string, win: Window | null, as: 'tab' | 'file') => {
     if (as === 'file') {
@@ -104,15 +108,17 @@ export function useLabelRun({ planId, name, enabled, onPrinted }: {
     else setNotice({ tone: 'info', text: LABELS_COPY.blocked, url: href })
   }, [name])
 
-  const print = useCallback<LabelRun['print']>(async ({ boxId = null, as = 'tab', what = 'Print all' } = {}) => {
+  const print = useCallback<LabelRun['print']>(async ({ boxId = null, all = false, as = 'tab', what = 'Print' } = {}) => {
     if (!planId || busy) return false
+    const kinds = boxId || all || !view ? null : pickedRun(view, left).kinds
+    if (kinds?.length === 0) return false
     const here = () => current.current === planId
     setBusy(true); setNotice(null)
     const win = as === 'tab' ? newTab() : null
     const unknown = () => { win?.close(); if (here()) { const n = NOTICES.unknown(what); setNotice({ tone: 'warning', title: n.title, text: n.description }) } }
     try {
-      const { response, body, conflict } = await sendCommand(commandKeyFor(labelsSlot(planId, boxId)), `${getBackendUrl()}${labelsUrl(planId)}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(boxId ? { boxIds: [boxId] } : {}),
+      const { response, body, conflict } = await sendCommand(commandKeyFor(labelsSlot(planId, boxId, kinds)), `${getBackendUrl()}${labelsUrl(planId)}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(boxId ? { boxIds: [boxId] } : kinds ? { kinds } : {}),
       })
       // STORAGE_OFF (503, no file store) is an answer from the server, not a lost one.
       const said = !!body && typeof body === 'object' && 'code' in body
@@ -124,7 +130,8 @@ export function useLabelRun({ planId, name, enabled, onPrinted }: {
       }
       const run = body.printed
       if (here()) {
-        setBuilt((prev) => ({ planId, view: body, full: !boxId && run ? { at: run.at, labels: run.labels } : prev?.planId === planId ? prev.full : null }))
+        setBuilt({ planId, view: body })
+        if (!boxId) setLeft(new Set())
         onPrinted()
         if (boxId) setNotice({ tone: 'success', text: `${what}: done.` })
       }
@@ -137,15 +144,15 @@ export function useLabelRun({ planId, name, enabled, onPrinted }: {
     } finally {
       if (here()) setBusy(false)
     }
-  }, [planId, busy, onPrinted, show])
+  }, [planId, busy, view, left, onPrinted, show])
 
   const openLast = useCallback(() => {
-    const url = view?.printed?.url
+    const url = fullRun(view)?.url ?? view?.printed?.url
     if (!url) { setNotice({ tone: 'warning', text: 'The server gave no file to open. Use Reprint… to make it again.' }); return }
     void show(url, newTab(), 'tab')
   }, [view, show])
 
-  return { view, error: view ? null : read.error, reload: read.reload, printed, busy, notice, print, openLast }
+  return { view, error: view ? null : read.error, reload: read.reload, printed, left, toggle, busy, notice, print, openLast }
 }
 
 const KIND_ICON: Readonly<Record<FbaLabelKind, ReactNode>> = {
@@ -181,9 +188,11 @@ export function SendLabels({ run, plan, titles, narrow, now, heldReason, onRepri
   const rows = labelRunRows(view, plan, printed, now)
   const banner = printed ? printedBanner(view, printed, now) : null
   const held = heldReason ?? (run.busy ? LABELS_COPY.building : null)
+  const some = partialWords(view, now)
   return (
     <div className={s.now}>
       {notice}
+      {some && <p className={s.note}><Info size={13} aria-hidden /> {some}</p>}
       {banner && (
         <Banner tone="success" icon={<CircleCheck size={16} aria-hidden />} title={banner.title}
           action={narrow ? undefined : <Button size="sm" heldReason={held} onClick={() => onReprint(true)}><Printer size={13} aria-hidden /> {LABELS_COPY.reprintOne}</Button>}>
@@ -196,13 +205,14 @@ export function SendLabels({ run, plan, titles, narrow, now, heldReason, onRepri
           <Button className={s.touch} onClick={run.openLast}><Download size={14} aria-hidden /> {LABELS_COPY.pdf}</Button>
         </div>
       )}
-      {narrow ? <RunCards rows={rows} printed={!!banner} /> : <RunTable rows={rows} />}
+      {narrow ? <RunCards rows={rows} printed={!!banner} /> : <RunTable rows={rows} left={run.left} onToggle={banner || run.busy ? null : run.toggle} />}
       {!banner && !narrow && <Previews view={view} plan={plan} titles={titles} />}
     </div>
   )
 }
 
-function RunTable({ rows }: { rows: readonly LabelRunRow[] }) {
+/** `onToggle` null = printed or printing: the boxes say what the run prints, and cannot be changed. */
+function RunTable({ rows, left, onToggle }: { rows: readonly LabelRunRow[]; left: ReadonlySet<FbaLabelKind>; onToggle: ((kind: FbaLabelKind) => void) | null }) {
   return (
     <SummaryTable
       label="Labels to print"
@@ -213,8 +223,9 @@ function RunTable({ rows }: { rows: readonly LabelRunRow[] }) {
       rows={rows.map((r) => ({
         id: r.id,
         cells: [
-          // The server prints the whole run: which rows print is its answer, not a choice yet (NEED F).
-          <Checkbox key="p" checked={r.prints} readOnly aria-disabled aria-label={`Print ${r.title}`} title={LABELS_COPY.pickLater} onChange={() => {}} />,
+          r.prints && onToggle
+            ? <Checkbox key="p" checked={!left.has(r.kind)} aria-label={`Print ${r.title}`} onChange={() => onToggle(r.kind)} />
+            : <Checkbox key="p" checked={r.prints} readOnly aria-disabled aria-label={`Print ${r.title}`} onChange={() => {}} />,
           <span key="t" className={s.name}>{KIND_ICON[r.kind]}{r.title}</span>,
           <b key="n" className={s.count}>{r.count}</b>,
           <span key="f" className={s.for}>{r.forWords}{r.why && <span className="nds-summary-sub">{r.why}</span>}</span>,
@@ -274,7 +285,7 @@ export function ReprintAsk({ run, plan, boxFirst, heldReason, onClose }: { run: 
         <>
           <Button className={s.touch} data-autofocus heldReason={working} onClick={onClose}>Cancel</Button>
           <Button className={s.touch} variant="primary" heldReason={working ?? heldReason}
-            onClick={() => void run.print({ boxId: box?.boxId ?? null, what: label }).then((ok) => { if (ok) onClose() })}>
+            onClick={() => void run.print({ boxId: box?.boxId ?? null, all: true, what: label }).then((ok) => { if (ok) onClose() })}>
             <Printer size={14} aria-hidden /> {label}
           </Button>
         </>

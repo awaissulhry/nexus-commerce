@@ -28,7 +28,7 @@ function view(over: Partial<PackingView> = {}): PackingView {
     planId: 'plan1', planStatus: 'BOXES', amazonPlanId: 'wf1', contentMode: 'API', contentWords: 'Box content by API',
     boxes: [box(1), box(2, { state: 'OPEN', stateWords: 'Packing now', packedAt: null, units: 5, weightKg: null, photos: 1, version: 2,
       contents: [{ productId: 'p-XAVIA-HLM-WHT-M', sku: 'XAVIA-HLM-WHT-M', msku: 'XAVIA-HLM-WHT-M', fnsku: null, units: 5 }] })],
-    plannedBoxes: 4,
+    plannedBoxes: 4, unopenedBoxes: [],
     totals: { boxes: 2, closed: 1, units: 11, plannedUnits: 24, weightKg: 9.8, plannedWeightKg: 39.6 },
     differences: [], mustFix: [{ code: 'OPEN', boxNumber: 2, words: 'Box 2 is still open: close it first' }], exceptions: [],
     canSend: false, writesOn: false, words: 'Nothing goes to Amazon until all 4 are closed', ...over,
@@ -106,6 +106,16 @@ describe('the strip and the list', () => {
     expect(rows.map((r) => r.state.words)).toEqual(['Weighed', 'Packing now', 'To pack', 'To pack'])
     expect(rows[1]).toMatchObject({ current: true, weighed: '—', planKg: '9.9', contents: 'XAVIA-HLM-WHT-M × 5', size: '62 × 42 × 42' })
   })
+  it('a box nobody opened shows the plan: contents, kg, size; a number the plan does not have shows —', () => {
+    const todo = { boxNumber: 3, packingGroupId: 'pg1', units: 7, planKg: 8.3, weighedKg: null, weightVerified: false, lengthCm: 55, widthCm: 40, heightCm: 40, state: null,
+      contents: [{ productId: 'a', sku: 'GALE-JKT-BLK-L', msku: null, units: 4 }, { productId: 'b', sku: null, msku: 'XAVIA-HLM-WHT-L', units: 3 }] }
+    const rows = boxRows(view({ unopenedBoxes: [todo] }), { current: 2 })
+    expect(rows[2]).toMatchObject({ contents: 'Mixed · GALE-JKT-BLK-L × 4 + XAVIA-HLM-WHT-L × 3', planKg: '8.3', weighed: '—', size: '55 × 40 × 40', state: { words: 'To pack' } })
+    expect(rows[3]).toMatchObject({ contents: '—', planKg: '—', size: '—' })
+    const { unopenedBoxes: _gone, ...older } = view()
+    const read = readPacking(200, older)
+    expect(read.ok && read.view.unopenedBoxes).toEqual([])
+  })
   it('a weight off the plan shows its difference', () => {
     const v = view({ boxes: [box(1, { weightKg: 11.4 })], differences: [{ boxNumber: 1, kind: 'WEIGHT', words: 'Box 1 weighed 11.4 kg (plan 9.9 kg, +1.5 kg)' }] })
     expect(boxRows(v, { current: null })[0].state).toEqual({ words: '+1.5 kg', tone: 'warning' })
@@ -157,6 +167,8 @@ describe('answers and the frame', () => {
   })
   it('the rail note: since the first box, never a login', () => {
     expect(packingSince(view())).toBe('since 09:51')
+    expect(packingSince(view({ boxes: [box(1, { packedByName: 'Marco' })] }))).toBe('since 09:51 · Marco')
+    expect(packingSince(view({ boxes: [box(1, { packedByName: null })] }))).toBe('since 09:51')
     expect(packingSince(view({ boxes: [] }))).toBeNull()
   })
   it('the station is Now for a draft on step 3, or a plan at BOXES with boxes not sent', () => {

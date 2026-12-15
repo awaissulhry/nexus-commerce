@@ -13,6 +13,7 @@
  * SendPackWeigh.tsx, which sends them through sendCommand).
  */
 import { FBA_BOX_RULES } from '@nexus/shared/fba-cartons'
+import type { FbaPlanBoxRow } from '@nexus/shared/fba-send'
 import {
   boxLimitProblems, type FbaPackedBoxItem, type FbaPackedBoxState, type FbaPackingContentMode, type FbaPackingProblem,
   type FbaPlanDifference, type FbaPlannedBox, type FbaWeightSource,
@@ -36,7 +37,9 @@ export interface PackedBox {
   photos: number
   state: FbaPackedBoxState
   stateWords: string
+  /** The session's login: never shown. `packedByName` is the person's display name (FB-21), null = none in Nexus. */
   packedBy: string
+  packedByName?: string | null
   packedAt: string | null
   version: number
   planned: FbaPlannedBox | null
@@ -54,6 +57,8 @@ export interface PackingView {
   contentWords: string
   boxes: PackedBox[]
   plannedBoxes: number
+  /** FB-21: the plan's boxes nobody opened yet (contents, plan kg, size). */
+  unopenedBoxes: FbaPlanBoxRow[]
   totals: { boxes: number; closed: number; units: number; plannedUnits: number; weightKg: number; plannedWeightKg: number }
   differences: FbaPlanDifference[]
   mustFix: FbaPackingProblem[]
@@ -79,6 +84,7 @@ export function readPacking(status: number, body: unknown): { ok: true; view: Pa
       view: {
         ...v,
         boxes: [...v.boxes].sort((a, b) => a.boxNumber - b.boxNumber),
+        unopenedBoxes: Array.isArray(v.unopenedBoxes) ? v.unopenedBoxes : [],
         differences: Array.isArray(v.differences) ? v.differences : [],
         mustFix: Array.isArray(v.mustFix) ? v.mustFix : [],
         exceptions: Array.isArray(v.exceptions) ? v.exceptions : [],
@@ -304,12 +310,18 @@ function contentsWords(items: ReadonlyArray<{ sku: string; units: number }>): st
 export function boxRows(view: PackingView, opts: { current: number | null; expected?: number }): BoxRow[] {
   const of = boxesOf(view, opts.expected ?? 0)
   const byNo = new Map(view.boxes.map((b) => [b.boxNumber, b]))
+  const toPack = new Map(view.unopenedBoxes.map((b) => [b.boxNumber, b]))
   const weightDiff = new Map(view.differences.filter((d) => d.kind === 'WEIGHT').map((d) => [d.boxNumber, d]))
   const rows: BoxRow[] = []
   for (let n = 1; n <= of; n++) {
     const b = byNo.get(n)
     if (!b) {
-      rows.push({ id: `todo-${n}`, n, contents: '—', planKg: '—', weighed: '—', size: '—', photos: '—', state: { words: 'To pack', tone: 'neutral' }, current: false })
+      const p = toPack.get(n)
+      rows.push({
+        id: `todo-${n}`, n, contents: contentsWords((p?.contents ?? []).map((c) => ({ sku: c.sku ?? c.msku ?? '—', units: c.units }))),
+        planKg: p && p.planKg !== null ? n1(p.planKg) : '—', weighed: '—', size: sizeWords(p?.lengthCm, p?.widthCm, p?.heightCm), photos: '—',
+        state: { words: 'To pack', tone: 'neutral' }, current: false,
+      })
       continue
     }
     const items = b.contents.length ? b.contents.map((c) => ({ sku: c.sku, units: c.units })) : (b.planned?.items ?? []).map((i) => ({ sku: i.msku, units: i.quantity }))
@@ -422,14 +434,14 @@ export const isLocked = (body: unknown): boolean => isObj(body) && body.code ===
 export const isConflict = (body: unknown): boolean => isObj(body) && body.code === 'CONFLICT'
 
 /**
- * The rail's note under Pack & weigh: "since 09:58" (the first box opened). The board adds the packer's name ("· Marco");
- * the read gives only a login (`packedBy`), never shown — NEED F: the packer's display name in GET …/boxes.
+ * The rail's note under Pack & weigh: "since 09:58 · Marco" (the first box opened, and who opened it). No display name in
+ * Nexus = the time alone, never the login (`packedBy`).
  */
 export function packingSince(view: PackingView | null, timeZone = 'Europe/Rome'): string | null {
   if (!view || !view.boxes.length) return null
   const first = [...view.boxes].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]
   const at = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(Date.parse(first.createdAt))
-  return `since ${at}`
+  return [`since ${at}`, first.packedByName].filter(Boolean).join(' · ')
 }
 
 /** The station is the plan's Now: a draft on step 3, or a plan at BOXES whose real boxes are not all with Amazon yet. */
