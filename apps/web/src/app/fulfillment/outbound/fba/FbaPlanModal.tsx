@@ -15,7 +15,7 @@
  * again cannot run it twice. The window shows the plan the server answered with, never a state it did not send.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
-import { Barcode, Check, ChevronRight, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
+import { Barcode, Check, ChevronLeft, ChevronRight, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
@@ -46,8 +46,10 @@ import {
 } from './fbaShipments'
 import {
   SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, endedBanner, optionsEnded, sendBoxRows, sendCostRows, sendNowTitle,
-  sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type SendTab,
+  sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type DraftStep, type SendTab,
 } from './send/sendFrameModel'
+import { SendCartons, useCartonPlan, type CartonView } from './send/SendCartons'
+import { CARTONS_COPY, blockingWords, cartonsNote, footerWords } from './send/sendCartonsModel'
 import { SendQuantities } from './send/SendQuantities'
 import { QTY_COPY } from './send/sendQuantitiesModel'
 import s from './fbaShipments.module.css'
@@ -114,6 +116,14 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     onDeleted: () => { onNotice(NOTICES.deleted()); onGone() },
     onSaved: onChanged,
   })
+
+  /* ── a draft's step (FW-29): Quantities, or Cartons after "Next: cartons" (the window holds it, see DraftStep) ── */
+
+  const [cartonsFor, setCartonsFor] = useState<string | null>(null)
+  const [cartonView, setCartonView] = useState<CartonView>('boxes')
+  const atCartons = isDraft && !!planId && cartonsFor === planId && !!draft.quantities
+  const draftStep: DraftStep = atCartons ? 1 : 0
+  const cartons = useCartonPlan(atCartons ? draft.quantities : null)
 
   /* ── the sections (one scroll, FW-27 F58): the tab row jumps; scrolling moves the tab ──────────── */
 
@@ -323,12 +333,26 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const left: ReactNode[] = []
   const right: ReactNode[] = []
   if (plan && acts?.draft) {
-    left.push(<Button key="del" className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>)
-    if (draft.send.settled) left.push(<span key="units" className={s.saved}>{`${draft.send.units.toLocaleString('en-GB')} units`}</span>)
+    if (atCartons) {
+      // F51: Back to Quantities · "15 boxes · 177.2 kg · whole cases first" · Next: pack & weigh.
+      left.push(<Button key="back" className={s.touch} onClick={() => { setCartonsFor(null); showSection('overview') }}><ChevronLeft size={14} aria-hidden /> {CARTONS_COPY.back}</Button>)
+      left.push(<span key="boxes" className={s.saved}>{footerWords(cartons.plan, cartonView)}</span>)
+    } else {
+      left.push(<Button key="del" className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>)
+      if (draft.send.settled) left.push(<span key="units" className={s.saved}>{`${draft.send.units.toLocaleString('en-GB')} units`}</span>)
+    }
     right.push(<span key="saved" className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>)
-    // Today's send (Amazon's plan made now) stays until the Cartons step (FW-29) is built; F50's primary is "Next: cartons".
+    // Today's send (Amazon's plan made now) stays until Pack & weigh … Labels are built (FW-30+).
     right.push(<Button key="send" className={s.touch} heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>)
-    right.push(<Button key="next" className={s.touch} variant="primary" heldReason={QTY_COPY.coming}><ChevronRight size={14} aria-hidden /> {QTY_COPY.next}</Button>)
+    if (atCartons) {
+      // A box over 63.5 cm or 23 kg holds Next with its reason first (F51 note); Pack & weigh itself is FW-30.
+      const nextHeld = blockingWords(cartons.plan) ?? (cartons.plan ? CARTONS_COPY.coming : cartons.error ? CARTONS_COPY.readFailed : 'Working out the cartons…')
+      right.push(<Button key="next" className={s.touch} variant="primary" heldReason={nextHeld}><ChevronRight size={14} aria-hidden /> {CARTONS_COPY.next}</Button>)
+    } else {
+      const nextHeld = writeHeld ?? (!draft.quantities ? 'Reading the draft…' : draft.send.units === 0 ? 'Add units to send first' : null)
+      right.push(<Button key="next" className={s.touch} variant="primary" heldReason={nextHeld}
+        onClick={() => { if (planId) { setCartonsFor(planId); showSection('overview') } }}><ChevronRight size={14} aria-hidden /> {QTY_COPY.next}</Button>)
+    }
   }
   if (plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen && picking) {
     right.push(
@@ -349,7 +373,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const unknownHere = unknown && unknown.planId === planId ? unknown : null
   const body: ReactNode = !plan ? null : (
     <div className={s.scroll} ref={scrollRef}>
-      <SendRail plan={plan} now={now} />
+      <SendRail plan={plan} now={now} draftStep={draftStep} cartons={atCartons ? cartonsNote(cartons.plan) : null} />
       <div className={s.sendTabs} data-send-tabs>
         <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
       </div>
@@ -364,8 +388,11 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           unknown={unknownHere}
           error={planError}
           why={why ?? (isDraft ? draft.send.held : null)}
+          draftStep={draftStep}
           quantities={!isDraft ? null : draft.quantities
-            ? <SendQuantities plan={plan} parts={draft.quantities} now={now} />
+            ? atCartons
+              ? <SendCartons plan={plan} parts={draft.quantities} cartons={cartons} view={cartonView} onView={setCartonView} now={now} />
+              : <SendQuantities plan={plan} parts={draft.quantities} now={now} />
             : <p className={s.note} role="status">{draft.send.settled ? 'The draft could not be read: SKUs below says why.' : 'Reading the draft…'}</p>}
           heldReason={writeHeld}
           onRetry={retry}
@@ -561,16 +588,18 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
 }
 
 /** The 8-step rail (FW-27): on top of Now only, so the other sections start high (F58). */
-function SendRail({ plan, now }: { plan: FbaPlanView; now: number }) {
+function SendRail({ plan, now, draftStep, cartons }: { plan: FbaPlanView; now: number; draftStep: DraftStep; cartons: string | null }) {
   // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
   const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome' })} label="Where it is" />
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons })} label="Where it is" />
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
-function PlanNow({ plan, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
+function PlanNow({ plan, draftStep = 0, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
   plan: FbaPlanView
-  /** A draft's Quantities step (FW-28, F50) in place of the plan card; null for any other plan. */
+  /** A draft's step: Quantities (F50) or Cartons (F51). */
+  draftStep?: DraftStep
+  /** A draft's Quantities or Cartons step (FW-28 F50, FW-29 F51) in place of the plan card; null for any other plan. */
   quantities: ReactNode
   now: number
   readAt: number | null
@@ -614,7 +643,7 @@ function PlanNow({ plan, now, readAt, refreshFailed, onRefresh, viewer, unknown,
     <NowInWindow.Provider value>
     <div className={s.body}>
       <div className={s.nowHead}>
-        <h3 className={s.nowTitle}>{sendNowTitle(plan)}</h3>
+        <h3 className={s.nowTitle}>{sendNowTitle(plan, draftStep)}</h3>
         <LiveNote updatedAt={readAt} live={!refreshFailed} failed={refreshFailed} reading={readAt === null} />
       </div>
       {refreshFailed && readAt !== null && (

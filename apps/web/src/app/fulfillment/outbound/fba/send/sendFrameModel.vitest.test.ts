@@ -84,6 +84,18 @@ describe('the 8-step rail (F50–F59)', () => {
     expect(sendRail(draft, OPTS)[0]).toMatchObject({ yourTurn: true, note: '217 units · 5 SKUs · made by the 02:00 run' })
   })
 
+  it('F51 a draft on Cartons: Quantities done with its result, Cartons "Your turn" with the carton plan', () => {
+    const draft = plan({ status: 'DRAFT', step: null, steps: [], source: 'manual' as FbaPlanView['source'], shipments: [] })
+    expect(sendStep(draft, 1)).toEqual({ index: 1, who: 'you' })
+    const rail = sendRail(draft, { ...OPTS, draftStep: 1, cartons: '15 boxes · 177 kg' })
+    expect(rail[0]).toMatchObject({ state: 'done', note: '217 units · 5 SKUs' })
+    expect(rail[1]).toMatchObject({ state: 'current', yourTurn: true, note: '15 boxes · 177 kg' })
+    expect(rail[2]!.state).toBe('todo')
+    expect(sendNowTitle(draft, 1)).toBe('Now · cartons')
+    // A sent plan ignores the window's draft step.
+    expect(sendStep(plan(), 1)).toEqual({ index: 3, who: 'amazon' })
+  })
+
   it('a closed plan: every step done', () => {
     expect(sendRail(plan({ status: 'CLOSED' }), OPTS).every((s) => s.state === 'done')).toBe(true)
   })

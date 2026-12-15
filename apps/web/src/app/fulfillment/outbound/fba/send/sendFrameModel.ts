@@ -47,14 +47,20 @@ export const WAIT_PARTS: Partial<Record<SendStepIndex, ReadonlyArray<{ step: Fba
   5: [{ step: 'LABELS', words: 'Labels' }],
 }
 
+/**
+ * A draft's step in the window (FW-29): Quantities, or Cartons after "Next: cartons". Both are the person's edits on
+ * the same DRAFT (the server has no step for them), so the window holds it; every other state comes from the plan.
+ */
+export type DraftStep = 0 | 1
+
 /** Where the plan is on the rail, and who acts there. CLOSED = every step done (current null). */
-export function sendStep(plan: Pick<FbaPlanView, 'status' | 'step' | 'steps'>): { index: SendStepIndex | null; who: SendWho } {
+export function sendStep(plan: Pick<FbaPlanView, 'status' | 'step' | 'steps'>, draftStep: DraftStep = 0): { index: SendStepIndex | null; who: SendWho } {
   const atRunner = (fallback: SendStepIndex): SendStepIndex => {
     const step = plan.step ?? [...plan.steps].reverse().find((e) => e.step !== 'CANCEL')?.step ?? null
     return step && step !== 'CANCEL' ? STEP_OF_RUNNER[step] : fallback
   }
   switch (plan.status) {
-    case 'DRAFT': return { index: 0, who: 'you' }
+    case 'DRAFT': return { index: draftStep, who: 'you' }
     case 'QUEUED': case 'CREATING': return { index: 2, who: 'nexus' }
     case 'PACKING': return { index: 2, who: 'amazon' }
     case 'BOXES': case 'PLACING': case 'QUOTING': return { index: 3, who: 'amazon' }
@@ -112,10 +118,18 @@ function stepResults(plan: FbaPlanView, now: number, timeZone: string): Array<st
 }
 
 /** The 8-step rail as the DS MilestoneTracker draws it. */
-export function sendRail(plan: FbaPlanView, opts: { now: number; timeZone?: string }): MilestoneStep[] {
+export function sendRail(plan: FbaPlanView, opts: {
+  now: number
+  timeZone?: string
+  /** A draft on Cartons (FW-29). */
+  draftStep?: DraftStep
+  /** A draft's carton plan in words ("15 boxes · 177 kg"): Cartons' note, as Amazon's boxes are after the send. */
+  cartons?: string | null
+}): MilestoneStep[] {
   const timeZone = opts.timeZone ?? TIME_ZONE
-  const { index, who } = sendStep(plan)
+  const { index, who } = sendStep(plan, opts.draftStep ?? 0)
   const results = stepResults(plan, opts.now, timeZone)
+  if (plan.status === 'DRAFT' && opts.cartons) results[1] = opts.cartons
   const closed = plan.status === 'CLOSED'
   const ended = optionsEnded(plan, opts.now)
   const since = currentSince(plan, index)
@@ -200,8 +214,8 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
 /* ── Now: the states ──────────────────────────────────────────────────────────────────────────── */
 
 /** "Now · Amazon is working" · "Now · pick where it goes" · "Now · pick the carrier" · "Now · how many to send" · "Now · booked". */
-export function sendNowTitle(plan: FbaPlanView): string {
-  const { index, who } = sendStep(plan)
+export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0): string {
+  const { index, who } = sendStep(plan, draftStep)
   if (who === 'amazon' && JOB.has(plan.status)) return 'Now · Amazon is working'
   if (plan.status === 'HELD') return 'Now · on hold'
   switch (index) {
