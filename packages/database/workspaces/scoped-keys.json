@@ -4172,6 +4172,15 @@
     },
     "relations": []
   },
+  "BoxSize": {
+    "scalar": {},
+    "compound": {
+      "workspace_name": [
+        "name"
+      ]
+    },
+    "relations": []
+  },
   "FbaInboundClaim": {
     "scalar": {},
     "compound": {

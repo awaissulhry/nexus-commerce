@@ -74,6 +74,11 @@
   font-size: var(--nds-font-size-sm);
 }
 
+.note svg {
+  display: inline;
+  vertical-align: -2px;
+}
+
 .warnLine {
   margin: 0;
   color: var(--nds-warning-text);

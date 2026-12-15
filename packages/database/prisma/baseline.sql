@@ -6271,8 +6271,27 @@ CREATE TABLE "FbaPackedBox" (
     "version" INTEGER NOT NULL DEFAULT 1,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
+    "acceptedDifferences" JSONB NOT NULL DEFAULT '[]',
 
     CONSTRAINT "FbaPackedBox_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BoxSize" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "lengthCm" DECIMAL(6,1) NOT NULL,
+    "widthCm" DECIMAL(6,1) NOT NULL,
+    "heightCm" DECIMAL(6,1) NOT NULL,
+    "emptyKg" DECIMAL(6,2) NOT NULL,
+    "maxKg" DECIMAL(6,2) NOT NULL,
+    "updatedBy" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BoxSize_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -15622,6 +15641,12 @@ CREATE INDEX "FbaPackedBox_workspaceId_planId_state_idx" ON "FbaPackedBox"("work
 
 -- CreateIndex
 CREATE UNIQUE INDEX "FbaPackedBox_workspace_plan_box_key" ON "FbaPackedBox"("workspaceId", "planId", "boxNumber");
+
+-- CreateIndex
+CREATE INDEX "BoxSize_workspaceId_idx" ON "BoxSize"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BoxSize_workspace_name_key" ON "BoxSize"("workspaceId", "name");
 
 -- CreateIndex
 CREATE INDEX "FbaInboundClaim_workspaceId_idx" ON "FbaInboundClaim"("workspaceId");

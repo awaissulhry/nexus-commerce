@@ -96,6 +96,13 @@ describe('pick: the option cards (board F09)', () => {
   })
 })
 
+describe('boxes and kg per centre (FB-21 placementLoads)', () => {
+  it('said once the server has them; an open option without them keeps its words', () => {
+    const loads = [{ placementOptionId: 'a', shipments: [{ shipmentId: 'MXP5', boxes: 8, weightKg: 108.2 }, { shipmentId: 'FCO1', boxes: null, weightKg: null }] }]
+    expect(optionCards({ ...pick(), placementLoads: loads })[0].rows.map((r) => r.words)).toEqual(['8 boxes · 108 kg · UPS est.', 'UPS est.'])
+  })
+})
+
 describe('receiving: received vs sent', () => {
   const recv = () => plan({
     status: 'AT_AMAZON', name: 'DE restock 11-25',

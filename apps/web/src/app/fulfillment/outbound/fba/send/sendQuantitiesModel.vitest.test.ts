@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import type { FbaSendSku, FbaSendSummary } from '@nexus/shared/fba-send'
+import type { FbaPlanCapacity, FbaSendSku, FbaSendSummary } from '@nexus/shared/fba-send'
 import { FBA_SEND_DEFAULTS } from '@nexus/shared/fba-send-qty'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
 
 import type { FbaSkuRow } from '../views/skus/skusModel'
 import {
-  adviceWords, boxesM3, capLines, capTag, cartonsWords, changeWords, factsUrl, fullWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, stepOf,
+  adviceWords, boxesM3, capLines, capTag, capacityBars, capacityFresh, capacityHint, capacityNotes, cartonsWords, changeWords, factsUrl, fullWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, stepOf,
   steppedLine, supplyWords, typedLine, whySteps, whyTitle,
 } from './sendQuantitiesModel'
 
@@ -14,6 +14,15 @@ import {
 
 const NOW = Date.parse('2026-12-14T09:42:00Z')
 const S = FBA_SEND_DEFAULTS // L 9 · SD 7 · C 35 = 51 d · keep-back 14 d
+
+const CAPACITY: FbaPlanCapacity = {
+  market: 'IT', month: '2026-12', stale: false, staleDays: 13, fits: true, words: 'Fits the capacity left in IT 2026-12: APPAREL',
+  types: [
+    { type: 'APPAREL', needM3: 0.6, limitM3: 14, atAmazonM3: 9.1, bookedM3: 1.3, leftM3: 3.6, unknown: null },
+    { type: 'STANDARD', needM3: 0.8, limitM3: 4.5, atAmazonM3: 3.2, bookedM3: 0, leftM3: 1.3, unknown: null },
+    { type: 'FOOTWEAR', needM3: 0, limitM3: 2, atAmazonM3: 0, bookedM3: 0, leftM3: 2, unknown: null },
+  ],
+}
 
 const basis = {
   method: 'SEASON_AVG' as const, forecastState: 'STALE' as const, forecastAt: '2026-12-14T01:00:00Z', windowDays: 30, oosDaysCorrected: 6,
@@ -111,10 +120,47 @@ describe('caps', () => {
     expect(capTag(n, vest, S, 'IT-MAIN', 0)).toBeNull()
     expect(capTag(skuNeed(fact(), S, 96), fact(), S, 'IT-MAIN', 96)).toBeNull()
   })
-  it('lists the own stock floor; capacity and the per-SKU limit are coming later', () => {
-    const lines = capLines(fact(), skuNeed(fact(), S, 96), S, 'IT-MAIN', 96)
+  it('lists the own stock floor, this month’s capacity and the limit a SKU', () => {
+    const lines = capLines(fact(), skuNeed(fact(), S, 96), S, 'IT-MAIN', 96, { capacity: CAPACITY, fresh: true, skuUnitsLimit: 120 })
     expect(lines[0]).toEqual({ id: 'floor', title: 'Own stock floor', capping: false, text: 'IT-MAIN has 260, keeps 43 (14 d of own sales) → 217 free · not capping' })
-    expect(lines.slice(1).map((l) => [l.title, l.text, l.capping])).toEqual([['Capacity', 'Coming later', null], ['Max a SKU', 'Coming later', null]])
+    // Other drafts send 24 of the 15 there: said, never "has 0".
+    const held = fact({ fromAvailable: 15, inOpenDraftsFromHere: 24, keepBack: 37 })
+    expect(capLines(held, skuNeed(held, S, 0), S, 'IT-MAIN', 0, { capacity: CAPACITY, fresh: true, skuUnitsLimit: 120 })[0].text).toBe('IT-MAIN has 15, 24 in other drafts, keeps 37 (14 d of own sales) → 0 free · not capping')
+    expect(lines.slice(1).map((l) => [l.title, l.text, l.capping])).toEqual([
+      ['Capacity', 'Apparel 0.6 m³ of the 3.6 m³ left this month · Standard-size 0.8 m³ of the 1.3 m³ left this month · not capping', false],
+      ['Max a SKU', '96 of 120 · not capping', false],
+    ])
+    const of = (caps: Parameters<typeof capLines>[5], units = 96) => capLines(fact(), skuNeed(fact(), S, 96), S, 'IT-MAIN', units, caps).slice(1).map((l) => [l.text, l.capping])
+    expect(of({ capacity: { ...CAPACITY, fits: false }, fresh: true, skuUnitsLimit: 120 }, 144)).toEqual([[expect.stringContaining('does not fit'), true], ['144 of 120 · over: Auto leaves it to a person', true]])
+    expect(of({ capacity: CAPACITY, fresh: false, skuUnitsLimit: 120 })[0]).toEqual(['Counted again when the draft is saved.', null])
+    expect(of({ capacity: null, fresh: true, skuUnitsLimit: null })).toEqual([['The capacity of this month could not be read for this draft.', null], ['The limit could not be read.', null]])
+  })
+  it('draws one bar per storage type the send needs: left = after this send', () => {
+    const bars = capacityBars(CAPACITY)
+    expect(bars.map((b) => [b.title, `${b.before}${b.send}${b.after}`])).toEqual([
+      ['Capacity · Apparel (December)', '9.1 at Amazon · 1.3 booked · 0.6 this send · 3.0 m³ left of 14.0'],
+      ['Capacity · Standard-size (December)', '3.2 at Amazon · 0.8 this send · 0.5 m³ left of 4.5'],
+    ])
+    const over = capacityBars({ ...CAPACITY, fits: false, types: [{ ...CAPACITY.types[1], needM3: 1.5 }] })[0]
+    expect([over.over, over.after, over.max]).toEqual([true, ' · 0.2 m³ over 4.5', 4.7])
+    expect(capacityBars({ ...CAPACITY, types: [{ ...CAPACITY.types[0], needM3: 0.04 }] })[0].send).toBe('0.04 this send')
+  })
+  it('a number Nexus does not have is said, never drawn', () => {
+    const none = { ...CAPACITY, month: null, fits: null, types: [], words: 'No capacity typed for IT this month' }
+    expect([capacityBars(none), capacityNotes(none), capacityHint(none, true)]).toEqual([[], ['No capacity typed for IT this month.'], 'capacity not known'])
+    // Not known for every type (the real server's answer for a SKU without a size): its sentence once, not once per type.
+    const unknown = 'the send: GALE-JKT-GRY-M has no unit size'
+    const part = { ...CAPACITY, fits: null, words: 'Capacity left in IT 2026-12 not known: GALE-JKT-GRY-M has no unit size', types: CAPACITY.types.map((t) => ({ ...t, needM3: null, unknown })) }
+    expect([capacityBars(part), capacityNotes(part)]).toEqual([[], ['Capacity left in IT 2026-12 not known: GALE-JKT-GRY-M has no unit size.']])
+    expect(capacityNotes({ ...part, fits: false })).toEqual(['Apparel, Standard-size, Footwear: the send: GALE-JKT-GRY-M has no unit size.'])
+    expect(capacityNotes(CAPACITY)).toEqual([])
+    expect([capacityHint(CAPACITY, true), capacityHint({ ...CAPACITY, fits: false }, true), capacityHint(CAPACITY, false)]).toEqual(['fits December capacity', 'over December capacity', 'capacity: not counted for this change yet'])
+  })
+  it('knows when the units typed are not the ones the server counted', () => {
+    const saved = [{ productId: 'a', quantity: 96 }, { productId: 'b', quantity: 0 }] as unknown as Parameters<typeof capacityFresh>[0]
+    expect(capacityFresh(saved, new Map([['a', 96]]))).toBe(true)
+    expect(capacityFresh(saved, new Map([['a', 72]]))).toBe(false)
+    expect(capacityFresh(saved, new Map([['a', 96], ['b', 6]]))).toBe(false)
   })
   it('gives Amazon’s advice beside ours', () => {
     expect(adviceWords(fact(), NOW)).toBe('80 units (Restock report IT, read 2 h ago). Shown beside ours; it never sets the number.')
@@ -156,11 +202,11 @@ describe('rows and the strip', () => {
       { supply: { level: 'OUT' }, cap: null }, { supply: { level: 'CRITICAL' }, cap: null }, { supply: { level: 'LOW' }, cap: 'Capped · own floor' },
       { supply: { level: 'LOW' }, cap: null }, { supply: { level: 'LOW' }, cap: null },
     ] as unknown as Parameters<typeof qtyMetrics>[1]
-    expect(qtyMetrics(summary, rows).map((m) => [m.label, m.value, m.hint])).toEqual([
+    expect(qtyMetrics(summary, rows, { read: CAPACITY, fresh: true }).map((m) => [m.label, m.value, m.hint])).toEqual([
       ['Units', '217', '5 SKUs · 1 capped by own floor'],
       ['Cartons', '15', '14 whole cases + 1 mixed'],
       ['Weight', '177.2 kg', 'est. from case templates'],
-      ['Volume', '0.30 m³', 'capacity: Coming later'],
+      ['Volume', '0.30 m³', 'fits December capacity'],
       ['Supply', '1 Out · 1 Critical', '3 Low'],
     ])
   })

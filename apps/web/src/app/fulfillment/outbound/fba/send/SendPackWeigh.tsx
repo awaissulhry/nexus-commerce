@@ -9,11 +9,11 @@
  *             beside the strip (8 of 15 boxes packed · 135 of 217 units scanned), the differences from the plan and the
  *             box list. A phone shows the card and a short Boxes card (one box at a time, at a bench).
  *   review    every box closed: Boxes packed · Units · Weighed total · Photos · Must fix, and the rows (Box · Real · What
- *             happens · State); footer Reopen a box · "216 units · 15 boxes · 180.1 kg" · Send the boxes to Amazon.
+ *             happens · State: Accept, or who accepted it; Send waits for each); footer Reopen a box · "216 units · 15 boxes · 180.1 kg" · Send the boxes to Amazon.
  *
  * The server is FB-15's packing station (apps/api routes/fba-packing.routes.ts). Reads: GET …/boxes (again every 20 s).
  * Writes, each keyed through sendCommand: POST …/boxes (open a box), PATCH …/boxes/:boxId (a scan, size + typed weight +
- * close, reopen, take over), POST …/proof (a box photo, FB-14), POST …/packing/send (setPackingInformation — Amazon writes
+ * close, reopen, take over), POST …/boxes/:boxId/accept (one difference), POST …/proof (a box photo, FB-14), POST …/packing/send (setPackingInformation — Amazon writes
  * off answer HELD: nothing sent). A lost answer says "Outcome unknown"; a refusal shows the server's sentence. Nothing
  * here moves stock or writes an FBA quantity.
  */
@@ -31,10 +31,11 @@ import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/comman
 
 import { NOTICES, writeOutcome } from '../fbaShipments'
 import { STATE_COPY } from './sendFrameModel'
+import { SendRows } from './SendRows'
 import {
-  PACK_COPY, allClosed, boxRows, boxTitle, boxesOf, closeCheck, closeForm, closeHeld, currentBox, differencesBanner, isConflict, isLocked,
+  PACK_COPY, REWEIGH_STATUSES, allClosed, boxRows, boxTitle, boxesOf, closeCheck, closeForm, closeHeld, currentBox, differencesBanner, isConflict, isLocked,
   kgOfLimit, nextBoxNumber, packStrip, readPacking, reviewFooter, reviewMetrics, reviewRows, scanProgress, sendHeld, serverSentence, wrongScan,
-  type BoxRow, type CloseCheck, type CloseForm, type PackedBox, type PackingView, type ReviewRow, type ScanProgress, type Tone,
+  type BoxRow, type CloseCheck, type CloseForm, type PackedBox, type PackingDifference, type PackingView, type ReviewRow, type ScanProgress, type Tone,
 } from './sendPackWeighModel'
 import s from './sendPackWeigh.module.css'
 
@@ -67,6 +68,7 @@ export interface PackStation {
   reopen: (boxId: string) => Promise<boolean>
   takeOver: () => Promise<void>
   photo: (slot: string, file: File) => Promise<boolean>
+  accept: (difference: PackingDifference) => Promise<void>
   send: (accept: string[]) => Promise<boolean>
   askSend: boolean
   setAskSend: (v: boolean) => void
@@ -86,7 +88,8 @@ export function usePackStation({ planId, enabled, expected = 0, heldReason, onSe
   enabled: boolean
   expected?: number
   heldReason: string | null
-  onSent?: () => void
+  /** `sent` false = Amazon writes are off: nothing went. */
+  onSent?: (sent: boolean, words: string) => void
 }): PackStation {
   const [view, setView] = useState<PackingView | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -209,20 +212,26 @@ export function usePackStation({ planId, enabled, expected = 0, heldReason, onSe
     return !!(await write(`Photo · ${slot}`, `fba-pack:${planId}:photo:${box.id}:${slot}`, `${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(planId)}/proof`, { method: 'POST', body: fd }))
   }, [planId, box, write])
 
+  const accept = useCallback(async (d: PackingDifference) => {
+    const target = view?.boxes.find((b) => b.id === d.boxId)
+    if (!planId || !target) return
+    await write(PACK_COPY.accept, `fba-pack:${planId}:accept:${d.boxId}:${d.kind}`, `${base}/boxes/${encodeURIComponent(d.boxId)}/accept`, json('POST', { version: target.version, kind: d.kind, words: d.words }))
+  }, [planId, view, write, base])
+
   const send = useCallback(async (accept: string[]) => {
     if (!planId) return false
     const answer = await write(PACK_COPY.send, `fba-pack:${planId}:send`, `${getBackendUrl()}/api/fba/inbound/plans/${encodeURIComponent(planId)}/packing/send`, json('POST', { accept }))
     if (!answer || typeof answer !== 'object') return false
     const a = answer as { status?: string; words?: string }
     setNotice({ tone: a.status === 'SENT' ? 'success' : 'info', title: a.status === 'SENT' ? 'Amazon has the boxes' : 'Nothing was sent', text: a.words ?? '' })
-    onSent?.()
+    onSent?.(a.status === 'SENT', a.words ?? '')
     return true
   }, [planId, write, onSent])
 
   return {
     view, error, reload, busy, held: heldReason ?? (busy ? 'Working…' : null), notice, dismissNotice: () => setNotice(null), wrong,
     dismissWrong: () => setWrong(null), expected, box, choose: setChosen, form: shownForm, setForm, check, progress, lastScan, review,
-    open, scan, close, reopen, takeOver, photo, send, askSend, setAskSend, askReopen, setAskReopen,
+    open, scan, close, reopen, takeOver, photo, accept, send, askSend, setAskSend, askReopen, setAskReopen,
   }
 }
 
@@ -498,13 +507,22 @@ function Review({ station: st, view }: { station: PackStation; view: PackingView
     { key: 'box', label: PACK_COPY.reviewColumns[0], width: 90, render: (r) => <strong>{r.box}</strong> },
     { key: 'real', label: PACK_COPY.reviewColumns[1], width: 300, render: (r) => r.real },
     { key: 'what', label: PACK_COPY.reviewColumns[2], width: 360, render: (r) => r.what },
-    { key: 'state', label: PACK_COPY.reviewColumns[3], width: 110, render: (r) => <Tag tone={r.state.tone}>{r.state.words}</Tag> },
+    {
+      key: 'state', label: PACK_COPY.reviewColumns[3], width: 210,
+      render: (r) => (
+        <span className={s.line}>
+          <Tag tone={r.state.tone}>{r.state.words}</Tag>
+          {r.who && <span className={s.note}>{r.who}</span>}
+          {r.accept && <Button size="sm" heldReason={st.held} aria-label={PACK_COPY.acceptOne(r.accept.boxNumber)} onClick={() => void st.accept(r.accept!)}><Check size={13} aria-hidden /> {PACK_COPY.accept}</Button>}
+        </span>
+      ),
+    },
   ]
   return (
     <div className={s.wrap}>
       <MetricStrip metrics={metrics} size="sm" />
       {rows.length > 0
-        ? <DataGrid ariaLabel="Differences from the plan" size="sm" headerMenus={false} columns={columns} rows={rows} rowKey={(r) => r.id} />
+        ? <SendRows label="Differences from the plan" columns={columns} rows={rows} footer={['state']} emptyState={null} />
         : <p className={s.note}>Every box is as the plan has it.</p>}
       <p className={s.note}><Info size={13} aria-hidden /> {PACK_COPY.sendNote} {view.contentWords}.</p>
     </div>
@@ -532,6 +550,7 @@ function SendAsk({ station: st, view }: { station: PackStation; view: PackingVie
           <ul className="nds-grid-confirm-list">{view.exceptions.map((e) => <li key={e.code}>{e.words}</li>)}</ul>
         </>
       )}
+      {REWEIGH_STATUSES.includes(view.planStatus) && view.canSend && <Banner tone="warning">{view.words}.</Banner>}
       {!view.writesOn && <Banner tone="info">Amazon writes are off on this server: nothing is sent, and the boxes wait here.</Banner>}
       <div className="nds-grid-confirm-aside">{PACK_COPY.sendNote} {view.contentWords}.</div>
     </Modal>

@@ -316,6 +316,8 @@ export const ENTRIES: Entry[] = [
   // The carton plan writes nothing: a POST only because it carries the lines.
   P(F.inventoryView, (m, p) => m === 'POST' && p === '/api/fba/case-packs/plan'),
   RW(F.inventoryView, F.inventoryAdjust, pfx('/api/fba/case-packs')),
+  // FBA v3 FW-29 — the business's own box sizes, as the case packs.
+  RW(F.inventoryView, F.inventoryAdjust, pfx('/api/fba/box-sizes')),
   // ── S2 coverage: FBA inbound v2 (actual path /api/fba/inbound) ──
   // FBA v3 FB-10 — per-market FBA settings, guarded like the FBA automation settings; the Owner-only parts (terms tick,
   // capacity, pallets on) are checked in services/fba-automation/market-settings.service.ts from the session's roles.

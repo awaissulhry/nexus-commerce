@@ -93,6 +93,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/plans/:id/choice': 'fba-plan-choice',
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
   '/api/fba/inbound/plans/:id/retry': 'fba-plan-retry',
+  '/api/fba/inbound/plans/:id/stop-run': 'fba-plan-stop-run',
   '/api/fba/inbound/shipments/:id/shipped': 'fba-shipment-shipped',
   // Visual pass B5c — FBA automation: one new rule per Save, one Run now, one Approve (one change of the draft), one Skip
   // and one Undo per press, even when the answer is lost. The Test (…/test) saves nothing and carries no key.
@@ -109,6 +110,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   // and one "Send the boxes to Amazon" per press (a resend replays the answer, never a second setPackingInformation).
   '/api/fba/inbound/plans/:planId/boxes': 'fba-packing-box-open',
   '/api/fba/inbound/plans/:planId/packing/send': 'fba-packing-send',
+  // ISR v2 S (FW-30) — one difference from the plan accepted per press: a resend replays it, never a 409 for its own accept.
+  '/api/fba/inbound/plans/:planId/boxes/:boxId/accept': 'fba-packing-accept',
+  // ISR v2 S (FW-29) — one of the business's own box sizes added per press.
+  '/api/fba/box-sizes': 'fba-box-size-create',
   // ISR v2 F (FB-16) — one "Print all" per press: a resend replays the answer (the same kept PDF), never asks Amazon for
   // the new SKUs' item labels twice.
   '/api/fba/inbound/plans/:planId/labels': 'fba-labels-build',
@@ -322,6 +327,9 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   'PUT /api/fba/inbound/automation/limits': 'fba-auto-limits-save',
   // FBA v3 FB-9 — one case-pack template Save per press (a resend replays its answer).
   'PUT /api/fba/case-packs/:productId': 'fba-case-template',
+  // ISR v2 S (FW-29) — a box size changed or deleted once per press (a resend replays the answer, never a 409 or 404).
+  'PUT /api/fba/box-sizes/:id': 'fba-box-size-save',
+  'DELETE /api/fba/box-sizes/:id': 'fba-box-size-delete',
   // FBA v3 FB-14 — one proof Delete per press (a resend replays the answer, never a 409 DELETED for its own delete).
   'DELETE /api/fba/inbound/proof/:id': 'fba-proof-delete',
   // ISR v2 F (FB-15) — one box change per press (a scan, size, weight, photo, close): a resend replays the answer, never

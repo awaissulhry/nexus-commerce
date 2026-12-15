@@ -130,6 +130,7 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   'export-wizard': { part: '09', feature: 69 },
   families: { part: '09', feature: 61 },
   'fba-automation': { part: '08', feature: 36, also: 'the FBA rules, the nightly proposals, Today and exceptions, limits, and booking, pallets and void of a plan: no Claude tool yet; FBA Auto is never switched on by Claude' },
+  'fba-box-sizes': { part: '08', feature: 36, also: 'the box sizes of the warehouse for FBA sends: no Claude tool yet' },
   'fba-case-packs': { part: '08', feature: 36, also: 'case size, weight and the carton / pallet plan per SKU: no Claude tool yet (plan-fba-shipment uses the saved case sizes, it does not change them)' },
   'fba-claims': { part: '08', feature: 36, also: 'sent against received per SKU, and the claim draft: no Claude tool yet; Amazon has no claim API, so a person files the claim in Seller Central' },
   'fba-inbound-v2': { part: '08', feature: 36 },

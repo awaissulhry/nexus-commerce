@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Boxes, Info, Layers, Pencil, Plus, RotateCcw } from 'lucide-react'
 
 import { FBA_BOX_RULES, FBA_PALLET, type CartonPlan } from '@nexus/shared/fba-cartons'
-import type { FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
+import type { FbaMixedBox, FbaPlanView, FbaSendSku } from '@nexus/shared/fba-send'
 
 import { Banner, Field, MetricStrip, Modal, ProgressBar, type Metric } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
@@ -32,10 +32,11 @@ import { errorSentence } from '@/app/products/[id]/edit/_studio/matrix/fba/sendT
 import { NOTICES, writeOutcome } from '../fbaShipments'
 import type { SendQuantitiesParts } from './SendQuantities'
 import {
-  CARTONS_COPY, CARTON_PLAN_PATH, boxKgWords, boxMetrics, boxWords, cartonRows, casePacksUrl, copySource, fillWords, mixedBoxes, mixedTitle,
+  CARTONS_COPY, CARTON_PLAN_PATH, boxKgWords, boxMetrics, cartonRows, casePacksUrl, copySource, fillWords, mixedBoxes, mixedTitle,
   palletHeightWords, palletKgWords, palletLayersWords, palletMetrics, palletTitle, palletViews, planRequest, readCartonPlan, readCasePacks,
   sideWords, templateCheck, templateForm, templateWarning, type CartonMetric, type CartonRow, type CasePack, type MixedBoxView, type TemplateForm,
 } from './sendCartonsModel'
+import { BoxSizePicker } from './BoxSizePicker'
 import { SendRows } from './SendRows'
 import s from './sendCartons.module.css'
 
@@ -133,7 +134,7 @@ export function SendCartons({ plan: sendPlan, parts, cartons, view, onView, now 
   onView: (view: CartonView) => void
   now: number
 }) {
-  const { draft, form, disabled } = parts
+  const { draft, form, disabled, onForm } = parts
   const { plan, packs } = cartons
   const images = useMemo(() => new Map(sendPlan.lines.map((l) => [l.productId, l.imageUrl ?? null])), [sendPlan.lines])
   const rows = useMemo(() => cartonRows({ skus: draft.skus, lines: form.lines, packs, plan, images, now }), [draft.skus, form.lines, packs, plan, images, now])
@@ -210,7 +211,7 @@ export function SendCartons({ plan: sendPlan, parts, cartons, view, onView, now 
         <>
           <SendRows label="Cartons per SKU" columns={columns} rows={rows} footer={['edit']}
             emptyState={<p className={s.note}>{CARTONS_COPY.noUnits}</p>} />
-          {mixed.length > 0 && <MixedBuilder boxes={mixed} title={mixedTitle(plan)} box={boxWords(form.mixedBox)} />}
+          {mixed.length > 0 && <MixedBuilder boxes={mixed} title={mixedTitle(plan)} box={form.mixedBox} disabled={disabled} onBox={(mixedBox) => onForm((f) => ({ ...f, mixedBox }))} />}
         </>
       ) : (
         <>
@@ -263,14 +264,20 @@ function Bar({ label, words, value }: { label: string; words: string; value: num
   )
 }
 
-function MixedBuilder({ boxes, title, box }: { boxes: MixedBoxView[]; title: string; box: string }) {
+function MixedBuilder({ boxes, title, box, disabled, onBox }: {
+  boxes: MixedBoxView[]
+  title: string
+  box: FbaMixedBox
+  disabled: boolean
+  onBox: (box: FbaMixedBox) => void
+}) {
   return (
     <section className={s.card} aria-label={title}>
       <div className={s.cardHead}>
         <h4 className={s.h4}><Boxes size={14} aria-hidden /> {title}</h4>
         <span className={s.line}>
-          <span className={s.sub}>{`${CARTONS_COPY.box} · ${box}`}</span>
-          <Button size="sm" heldReason={CARTONS_COPY.boxPicker}>{CARTONS_COPY.box}…</Button>
+          <span className={s.sub}>{CARTONS_COPY.box}</span>
+          <BoxSizePicker box={box} disabled={disabled} onBox={onBox} />
           <Button size="sm" heldReason={CARTONS_COPY.coming}><Plus size={13} aria-hidden /> {CARTONS_COPY.addMixed}</Button>
         </span>
       </div>

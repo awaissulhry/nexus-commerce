@@ -13,10 +13,13 @@
  * SendPackWeigh.tsx, which sends them through sendCommand).
  */
 import { FBA_BOX_RULES } from '@nexus/shared/fba-cartons'
+import type { FbaPlanBoxRow, FbaPlanStepEntry } from '@nexus/shared/fba-send'
 import {
   boxLimitProblems, type FbaPackedBoxItem, type FbaPackedBoxState, type FbaPackingContentMode, type FbaPackingProblem,
   type FbaPlanDifference, type FbaPlannedBox, type FbaWeightSource,
 } from '@nexus/shared/fba-packing'
+
+import { timeOrDay } from './sendFrameModel'
 
 /* ── the read (GET …/boxes, FbaPackingView) ───────────────────────────────────────────────────── */
 
@@ -36,12 +39,21 @@ export interface PackedBox {
   photos: number
   state: FbaPackedBoxState
   stateWords: string
+  /** The session's login: never shown. `packedByName` is the person's display name (FB-21), null = none in Nexus. */
   packedBy: string
+  packedByName?: string | null
   packedAt: string | null
   version: number
   planned: FbaPlannedBox | null
   createdAt: string
   updatedAt: string
+}
+
+/** A difference from the plan and whether a person accepted it (FW-30). `open` = Send waits for a person. */
+export interface PackingDifference extends FbaPlanDifference {
+  boxId: string
+  accepted: { at: string; byName: string | null } | null
+  open: boolean
 }
 
 export interface PackingException { code: string; title?: string; words: string }
@@ -54,8 +66,10 @@ export interface PackingView {
   contentWords: string
   boxes: PackedBox[]
   plannedBoxes: number
+  /** FB-21: the plan's boxes nobody opened yet (contents, plan kg, size). */
+  unopenedBoxes: FbaPlanBoxRow[]
   totals: { boxes: number; closed: number; units: number; plannedUnits: number; weightKg: number; plannedWeightKg: number }
-  differences: FbaPlanDifference[]
+  differences: PackingDifference[]
   mustFix: FbaPackingProblem[]
   exceptions: PackingException[]
   canSend: boolean
@@ -79,6 +93,7 @@ export function readPacking(status: number, body: unknown): { ok: true; view: Pa
       view: {
         ...v,
         boxes: [...v.boxes].sort((a, b) => a.boxNumber - b.boxNumber),
+        unopenedBoxes: Array.isArray(v.unopenedBoxes) ? v.unopenedBoxes : [],
         differences: Array.isArray(v.differences) ? v.differences : [],
         mustFix: Array.isArray(v.mustFix) ? v.mustFix : [],
         exceptions: Array.isArray(v.exceptions) ? v.exceptions : [],
@@ -122,6 +137,8 @@ export const PACK_COPY = {
   packTitle: 'Now · pack and weigh',
   reviewColumns: ['Box', 'Real', 'What happens', 'State'] as const,
   boxColumns: ['Box', 'Contents', 'Plan kg', 'Weighed', 'Size cm', 'Photos', 'State'] as const,
+  accept: 'Accept',
+  acceptOne: (n: number) => `Accept the difference of box ${n}`,
   sendAskTitle: 'Send the boxes to Amazon?',
   sendAccept: 'A person accepts these for this send:',
 } as const
@@ -304,12 +321,18 @@ function contentsWords(items: ReadonlyArray<{ sku: string; units: number }>): st
 export function boxRows(view: PackingView, opts: { current: number | null; expected?: number }): BoxRow[] {
   const of = boxesOf(view, opts.expected ?? 0)
   const byNo = new Map(view.boxes.map((b) => [b.boxNumber, b]))
+  const toPack = new Map(view.unopenedBoxes.map((b) => [b.boxNumber, b]))
   const weightDiff = new Map(view.differences.filter((d) => d.kind === 'WEIGHT').map((d) => [d.boxNumber, d]))
   const rows: BoxRow[] = []
   for (let n = 1; n <= of; n++) {
     const b = byNo.get(n)
     if (!b) {
-      rows.push({ id: `todo-${n}`, n, contents: '—', planKg: '—', weighed: '—', size: '—', photos: '—', state: { words: 'To pack', tone: 'neutral' }, current: false })
+      const p = toPack.get(n)
+      rows.push({
+        id: `todo-${n}`, n, contents: contentsWords((p?.contents ?? []).map((c) => ({ sku: c.sku ?? c.msku ?? '—', units: c.units }))),
+        planKg: p && p.planKg !== null ? n1(p.planKg) : '—', weighed: '—', size: sizeWords(p?.lengthCm, p?.widthCm, p?.heightCm), photos: '—',
+        state: { words: 'To pack', tone: 'neutral' }, current: false,
+      })
       continue
     }
     const items = b.contents.length ? b.contents.map((c) => ({ sku: c.sku, units: c.units })) : (b.planned?.items ?? []).map((i) => ({ sku: i.msku, units: i.quantity }))
@@ -368,7 +391,24 @@ export function reviewMetrics(view: PackingView, expected = 0): ReviewMetric[] {
   ]
 }
 
-export interface ReviewRow { id: string; box: string; real: string; what: string; state: { words: string; tone: Tone } }
+export interface ReviewRow {
+  id: string
+  box: string
+  real: string
+  what: string
+  state: { words: string; tone: Tone }
+  /** "Marco Bianchi · 15 Dec 10:42" under Accepted; '' = nobody to name. */
+  who: string
+  /** The difference an Accept button takes; null = nothing to accept. */
+  accept: PackingDifference | null
+}
+
+const acceptedAt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Rome' })
+/** A difference's state: accepted by a person, waiting for one, or with Amazon as it is. */
+function differenceState(d: PackingDifference): Pick<ReviewRow, 'state' | 'who' | 'accept'> {
+  if (d.accepted) return { state: { words: 'Accepted', tone: 'success' }, who: [d.accepted.byName, acceptedAt.format(new Date(d.accepted.at)).replace(',', '')].filter(Boolean).join(' · '), accept: null }
+  return d.open ? { state: { words: 'To accept', tone: 'warning' }, who: '', accept: d } : { state: { words: 'Sent', tone: 'neutral' }, who: '', accept: null }
+}
 
 const WHAT: Readonly<Record<FbaPlanDifference['kind'], string>> = {
   WEIGHT: 'Amazon gets the weighed box, not the plan',
@@ -376,16 +416,16 @@ const WHAT: Readonly<Record<FbaPlanDifference['kind'], string>> = {
   UNITS: 'Amazon gets the units in the box, not the plan',
 }
 
-/** One row per difference (it goes as packed) and per must-fix (it blocks Send), in box order. */
+/** One row per difference (a person accepts it, or reopens the box) and per must-fix (it blocks Send), in box order. */
 export function reviewRows(view: PackingView): ReviewRow[] {
   const strip = (words: string, n: number | null) => (n === null ? words : words.replace(new RegExp(`^Box ${n}:? `), ''))
   const rows: Array<ReviewRow & { n: number }> = [
     ...view.differences.map((d, i) => ({
-      id: `d${i}`, n: d.boxNumber, box: `Box ${d.boxNumber}`, real: strip(d.words, d.boxNumber), what: WHAT[d.kind], state: { words: 'Accepted', tone: 'success' as Tone },
+      id: `d${i}`, n: d.boxNumber, box: `Box ${d.boxNumber}`, real: strip(d.words, d.boxNumber), what: WHAT[d.kind], ...differenceState(d),
     })),
     ...view.mustFix.map((p, i) => ({
       id: `m${i}`, n: p.boxNumber ?? Number.MAX_SAFE_INTEGER, box: p.boxNumber === null ? 'All' : `Box ${p.boxNumber}`, real: strip(p.words, p.boxNumber),
-      what: 'Fix it before Send', state: { words: 'Must fix', tone: 'danger' as Tone },
+      what: 'Fix it before Send', state: { words: 'Must fix', tone: 'danger' as Tone }, who: '', accept: null,
     })),
   ]
   return rows.sort((a, b) => a.n - b.n).map(({ n: _n, ...r }) => r)
@@ -396,7 +436,7 @@ export function reviewFooter(view: PackingView): string {
   return `${plural(view.totals.units, 'unit')} · ${plural(view.boxes.length, 'box', 'boxes')} · ${n1(view.totals.weightKg)} kg`
 }
 
-/** Why "Send the boxes to Amazon" waits, in the server's words (the plan not at Amazon yet, a must-fix, an open box). */
+/** Why "Send the boxes to Amazon" waits, in the server's words (the plan not at Amazon yet, a must-fix, a difference to accept). */
 export function sendHeld(view: PackingView | null): string | null {
   if (!view) return 'Reading the boxes…'
   if (view.canSend) return null
@@ -422,19 +462,28 @@ export const isLocked = (body: unknown): boolean => isObj(body) && body.code ===
 export const isConflict = (body: unknown): boolean => isObj(body) && body.code === 'CONFLICT'
 
 /**
- * The rail's note under Pack & weigh: "since 09:58" (the first box opened). The board adds the packer's name ("· Marco");
- * the read gives only a login (`packedBy`), never shown — NEED F: the packer's display name in GET …/boxes.
+ * The rail's note under Pack & weigh: "since 09:58 · Marco" (the first box opened, and who opened it). No display name in
+ * Nexus = the time alone, never the login (`packedBy`).
  */
-export function packingSince(view: PackingView | null, timeZone = 'Europe/Rome'): string | null {
+export function packingSince(view: PackingView | null, now: number, timeZone = 'Europe/Rome'): string | null {
   if (!view || !view.boxes.length) return null
   const first = [...view.boxes].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]
-  const at = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(Date.parse(first.createdAt))
-  return `since ${at}`
+  return [`since ${timeOrDay(first.createdAt, now, timeZone)}`, first.packedByName].filter(Boolean).join(' · ')
 }
 
-/** The station is the plan's Now: a draft on step 3, or a plan at BOXES whose real boxes are not all with Amazon yet. */
-export function stationShown(status: string, view: PackingView | null, draftOnPack: boolean): boolean {
+/** FW-30: Amazon is making, or made, the placement options: the real boxes can still go, and new options follow. */
+export const REWEIGH_STATUSES: readonly string[] = ['PLACING', 'QUOTING', 'WAITING_FOR_CHOICE']
+
+/**
+ * The station is the plan's Now: a draft on step 3, a plan before its pick when the person opened it ("Pack & weigh"), or a
+ * plan at BOXES whose real boxes are not all with Amazon yet. Until the
+ * boxes are read (or when the read failed) the plan's own steps tell: the runner writes a BOXES step when it sends them, so
+ * without one nothing is with Amazon and the window never says it waits for it.
+ */
+export function stationShown(status: string, view: PackingView | null, draftOnPack: boolean, asked = false, steps: ReadonlyArray<Pick<FbaPlanStepEntry, 'step' | 'result'>> = []): boolean {
   if (status === 'DRAFT') return draftOnPack
-  if (status !== 'BOXES' || !view) return false
+  if (REWEIGH_STATUSES.includes(status)) return asked
+  if (status !== 'BOXES') return false
+  if (!view) return !steps.some((e) => e.step === 'BOXES' && e.result !== 'FAILED')
   return view.boxes.some((b) => b.state !== 'SENT')
 }

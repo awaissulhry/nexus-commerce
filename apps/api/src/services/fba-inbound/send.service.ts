@@ -17,10 +17,10 @@
  * holds are at the From WAREHOUSE; the units leave it only at "Mark shipped" (ship.service.ts).
  * Every move of a plan publishes `fba.plan_changed` in its own transaction.
  */
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import {
   FBA_SEND_COPY, FBA_SEND_HOLD, FBA_SEND_MAX_SKUS, FBA_STEP_STATUS, FBA_EVENT_MAX_PRODUCTS,
-  MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaPlanCan, isFbaPlanSource, isFbaPlanStep, lengthCm, lineCases, lineUnits, nextWorkingDay,
+  MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaAutoStop, fbaAutoStopped, FBA_AUTO_STOPPED, fbaIsPartnered, fbaOwnCarrier, fbaPlacementCurrency, fbaPlanCan, isFbaPlanSource, isFbaPlanStep, lengthCm, lineCases, lineUnits, nextWorkingDay,
   sendProblems, unitWeightKg,
   type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
   type FbaPlanStatus, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView, type FbaSendDraft, type FbaSendLine,
@@ -96,7 +96,7 @@ export async function lockPlan(tx: Tx, planId: string) {
     where: { id: planId },
     select: {
       id: true, name: true, status: true, currentStep: true, source: true, planId: true, steps: true, options: true,
-      nextCheckAt: true, sourceLocationId: true, marketplaceId: true,
+      nextCheckAt: true, sourceLocationId: true, marketplaceId: true, confirmedBy: true, lastError: true,
       lines: { select: { id: true, productId: true, msku: true, quantity: true, caseCounts: true, shippedQuantity: true, reservationId: true } },
     },
   })
@@ -507,6 +507,22 @@ function choiceProblem(choice: FbaChoiceRequest, options: FbaPlanOptions | null)
   return null
 }
 
+/** FW-32: the typed own-carrier facts of one shipment's pick; only for a carrier that is not Amazon's. */
+function ownOf(choice: FbaChoiceRequest, pick: FbaChoiceRequest['shipments'][number], options: FbaPlanOptions | null, now: Date) {
+  const placement = options?.placements?.find((p) => p.placementOptionId === choice.placementOptionId)
+  const transport = placement?.shipments.find((s) => s.shipmentId === pick.shipmentId)?.transport.find((t) => t.transportationOptionId === pick.transportationOptionId)
+  if (fbaIsPartnered(transport)) return { own: null, problem: pick.own ? 'A price and a carrier name are typed for your own carrier only' : null }
+  return fbaOwnCarrier(pick.own, fbaPlacementCurrency(placement), romeToday(now))
+}
+
+/** FW-30: the packing station holds the plan while its boxes go to Amazon (packing.service `sendPacking`): nothing is
+ *  picked and no new options are asked meanwhile. */
+function assertFree(plan: { nextCheckAt: Date | null }, now: Date): void {
+  if (plan.nextCheckAt && plan.nextCheckAt.getTime() > now.getTime()) {
+    throw new FbaSendError('WRONG_STATE', 'The weighed boxes are going to Amazon now: wait a moment and read the plan again.')
+  }
+}
+
 function optionsExpired(choice: FbaChoiceRequest, options: FbaPlanOptions | null, now: Date): boolean {
   const placement = options?.placements?.find((p) => p.placementOptionId === choice.placementOptionId)
   const dates = [options?.expiresAt ?? null, placement?.expiresAt ?? null].filter((d): d is string => typeof d === 'string')
@@ -528,10 +544,18 @@ export async function confirmChoice(planId: string, choice: FbaChoiceRequest, wh
     const problem = choiceProblem(choice, options)
     if (problem) throw new FbaSendError('OPTION_UNKNOWN', problem)
     const now = new Date()
+    assertFree(plan, now)
+    for (const pick of choice.shipments) {
+      const typed = ownOf(choice, pick, options, now).problem
+      if (typed) throw new FbaSendError('REFUSED', typed)
+    }
     if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
     const stored: FbaChoiceRequest = {
       placementOptionId: choice.placementOptionId,
-      shipments: choice.shipments.map((s) => ({ shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, deliveryWindowOptionId: s.deliveryWindowOptionId ?? null })),
+      shipments: choice.shipments.map((s) => {
+        const own = ownOf(choice, s, options, now).own
+        return { shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, deliveryWindowOptionId: s.deliveryWindowOptionId ?? null, ...(own ? { own } : {}) }
+      }),
     }
     const moved = await tx.fbaInboundPlanV2.updateMany({
       where: { id: planId, status: 'WAITING_FOR_CHOICE' },
@@ -569,6 +593,7 @@ export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest
     const freight = choice.shipments.some((pick) => isFbaFreightMode(placement?.shipments.find((sh) => sh.shipmentId === pick.shipmentId)?.transport.find((t) => t.transportationOptionId === pick.transportationOptionId)?.shippingMode))
     if (freight) throw new FbaSendError('NEEDS_PERSON', 'A pallet always goes to a person: Auto never books a pallet.')
     const now = at
+    assertFree(plan, now)
     if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
     const stored: FbaChoiceRequest = {
       placementOptionId: choice.placementOptionId,
@@ -629,13 +654,15 @@ export async function cancelPlan(planId: string, who: FbaActor): Promise<FbaPlan
 
 /* ── retryPlan ────────────────────────────────────────────────────────────────────────────────── */
 
-/** "Try again" / "Get new options" (contract.ts). */
-export async function retryPlan(planId: string, _who: FbaActor): Promise<FbaPlanView> {
+/** "Try again" / "Get new options" (contract.ts). FW-31: new options may be asked while the current ones stand; they are
+ *  replaced, and nothing is confirmed. */
+export async function retryPlan(planId: string, who: FbaActor, opts: { book?: boolean } = {}): Promise<FbaPlanView> {
   const view = await prisma.$transaction(async (tx) => {
     const plan = await lockPlan(tx, planId)
     const now = new Date()
     let status: FbaPlanStatus
     let step: FbaPlanStep
+    let takeOver: { confirmedBy: string; confirmedAt: Date } | null = null
     if (plan.status === 'FAILED') {
       const failed = plan.currentStep
       if (failed === 'TRACKING') {
@@ -645,14 +672,18 @@ export async function retryPlan(planId: string, _who: FbaActor): Promise<FbaPlan
       } else if (isFbaPlanStep(failed)) {
         status = FBA_STEP_STATUS[failed]
         step = failed
+        if (failed === 'CONFIRM' && plan.confirmedBy?.startsWith('auto:') && fbaAutoStopped({ status: plan.status, message: plan.lastError })) {
+          // FW-32: a person stopped Auto here; going on books the carrier, so it is that person's booking.
+          if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Going on books the carrier: a signed-in person does it.')
+          // It spends money: only the window's own ask, which names the €, says `book` (never a card's plain Try again).
+          if (opts.book !== true) throw new FbaSendError('WRONG_STATE', 'The run was stopped for this plan: open the plan and book the carrier there, or cancel it.')
+          takeOver = { confirmedBy: who.userId, confirmedAt: now }
+        }
       } else {
         throw new FbaSendError('WRONG_STATE', 'The failed step is not known: cancel the plan and make a new one.')
       }
     } else if (plan.status === 'WAITING_FOR_CHOICE') {
-      const options = (plan.options && typeof plan.options === 'object' ? plan.options : null) as unknown as FbaPlanOptions | null
-      if (!fbaPlanCan({ status: plan.status, shippedShipments: 0, optionsExpireAt: options?.expiresAt ?? null, now: now.toISOString() }).newOptions) {
-        throw new FbaSendError('WRONG_STATE', 'Amazon\'s options are still valid: choose one.')
-      }
+      assertFree(plan, now)
       status = 'PLACING'
       step = 'PLACE'
     } else {
@@ -660,7 +691,7 @@ export async function retryPlan(planId: string, _who: FbaActor): Promise<FbaPlan
     }
     const moved = await tx.fbaInboundPlanV2.updateMany({
       where: { id: planId, status: plan.status },
-      data: { status, currentStep: step, lastError: null, lastErrorAt: null, nextCheckAt: null },
+      data: { status, currentStep: step, lastError: null, lastErrorAt: null, nextCheckAt: null, ...(takeOver ?? {}) },
     })
     if (moved.count !== 1) throw new FbaSendError('WRONG_STATE', 'The plan changed meanwhile: read it again.')
     await publishPlanChanged(tx, planId, status, step, plan.lines.map((line) => line.productId))
@@ -668,4 +699,41 @@ export async function retryPlan(planId: string, _who: FbaActor): Promise<FbaPlan
   }, TX_OPTIONS)
   await dispatchSoon(planId)
   return view!
+}
+
+/* ── stopAutoPlan ─────────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * FW-32 — "Stop the run for this plan" (F54): a person takes one plan back from Auto while it is booking; every other plan
+ * goes on (the emergency stop stops them all). Nothing at Amazon yet → back to WAITING_FOR_CHOICE. The placement already at
+ * Amazon (final there) → FAILED at CONFIRM with the words; "Book" in the window (retry with `book`) then books the carrier as THAT person's booking, or
+ * the plan is cancelled. The carrier on its way → 409: Void now is the way. The plan's card leaves Auto for good.
+ */
+export async function stopAutoPlan(planId: string, who: FbaActor): Promise<FbaPlanView> {
+  if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'A signed-in person stops the run for a plan.')
+  const outcome = await prisma.$transaction(async (tx) => {
+    const plan = await lockPlan(tx, planId)
+    const steps = Array.isArray(plan.steps) ? (plan.steps as unknown as FbaPlanStepEntry[]) : []
+    const stop = fbaAutoStop({ status: plan.status, step: plan.currentStep, confirmedBy: plan.confirmedBy, steps })
+    if (stop.stage === null) throw new FbaSendError('WRONG_STATE', `${stop.held}.`)
+    const status: FbaPlanStatus = stop.stage === 'PICK' ? 'WAITING_FOR_CHOICE' : 'FAILED'
+    const now = new Date()
+    await tx.fbaInboundPlanV2.update({
+      where: { id: planId },
+      data: {
+        status, currentStep: 'CONFIRM', nextCheckAt: null,
+        ...(stop.stage === 'PICK'
+          ? { confirmedBy: null, confirmedAt: null, choice: Prisma.DbNull, lastError: null, lastErrorAt: null }
+          : { lastError: `${FBA_AUTO_STOPPED}: Amazon has the placement, but no carrier is booked. Book the carrier the run picked, or cancel the plan`, lastErrorAt: now }),
+      },
+    })
+    await tx.fbaAutomationProposal.updateMany({ where: { planId, decidedBy: 'auto' }, data: { decidedBy: who.actor } })
+    await publishPlanChanged(tx, planId, status, 'CONFIRM', plan.lines.map((line) => line.productId))
+    return { view: await planViewIn(tx, planId), stage: stop.stage, was: plan.confirmedBy }
+  }, TX_OPTIONS)
+  await auditLogService.write({
+    userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: planId, action: 'fba_auto_stopped_for_plan',
+    after: { stage: outcome.stage, was: outcome.was }, metadata: { actor: who.actor },
+  }).catch(() => undefined)
+  return outcome.view!
 }

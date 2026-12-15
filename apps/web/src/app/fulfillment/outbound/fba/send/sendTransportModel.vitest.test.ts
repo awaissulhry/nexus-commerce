@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import type { FbaPlacementOption, FbaPlanView, FbaTransportOption } from '@nexus/shared/fba-send'
 
+import { withOwn } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { sendNowTitle, sendPill, sendRail, sendStep } from './sendFrameModel'
 import {
-  autoBooking, bookWords, carrierCards, dayRangeWords, pickedKind, startPicks, transportBooked, transportLine, transportNote, voidPillWords, voidUsed,
+  autoBooking, bookWords, carrierCards, dayRangeWords, pickedKind, startPicks, stoppedBooking, transportBooked, transportLine, transportNote, voidPillWords, voidUsed,
 } from './sendTransportModel'
 
 /** FBA v3 FW-32 — the send window's Transport step, with the numbers of board F54 (IT restock 12-15). */
@@ -65,6 +66,7 @@ describe('the carrier cards (F54 first state)', () => {
     ])
     expect(cards[0].lines.map((l) => l.words)).toEqual([
       'MXP5 €121.60 · FCO1 €109.80 (Amazon\'s quote, 10:44)',
+      'Amazon gives no pick-up time',
       'Tracking comes from Amazon: nobody types it',
       'Lost or damaged: Amazon pays the replacement value',
       'Void within 24 h of booking, then final',
@@ -103,6 +105,34 @@ describe('the carrier cards (F54 first state)', () => {
     expect(transportNote(parcel)).toBe('Booking spends money: UPS charges Amazon\'s quote; you can void it for 24 h.')
   })
 
+  it('FW-32: the typed own carrier on its card; the pick-up Amazon named per FC, else from when the boxes are ready', () => {
+    const p = plan()
+    const opt = p.options!.placements[0]
+    let picks = carrierCards(p, opt, startPicks(opt)).find((c) => c.kind === 'own')!.picks!
+    picks = withOwn(picks, 'sh1', { carrierName: 'BRT', price: '18,50', pickupOn: '2099-12-16' })
+    expect(carrierCards(p, opt, picks)[2]).toMatchObject({ title: 'Own carrier · BRT', price: '—', cents: null })
+    picks = withOwn(picks, 'sh2', { price: '1.5' })
+    const card = carrierCards(p, opt, picks, { timeZone: TZ })[2]
+    expect(card).toMatchObject({ price: '€20.00', cents: null })
+    expect(card.lines.map((l) => l.words).slice(0, 2)).toEqual(['The price you typed; your carrier bills you', 'Pick-up 16 Dec'])
+    expect(bookWords(card).label).toBe('Book BRT')
+    // Amazon's carriers looked at in between: the typed fields stay.
+    expect(carrierCards(p, opt, carrierCards(p, opt, picks)[0].picks!)[2].price).toBe('€20.00')
+    const at = { start: '2026-12-16T07:00:00Z', end: '2026-12-16T11:00:00Z' }
+    const named = option((sh) => [{ ...ups(sh, 1), pickup: sh === 'sh1' ? at : null }])
+    const words = (q: FbaPlanView, o: FbaPlacementOption) => carrierCards(q, o, startPicks(o), { timeZone: TZ })[0].lines[1].words
+    expect(words(p, named)).toBe('Amazon\'s carrier picks up MXP5 16 Dec 08:00–12:00')
+    expect(words(plan({ readyToShipOn: '2026-12-16' }), opt)).toBe('Amazon gives no pick-up time; the boxes are ready from 16 Dec')
+  })
+
+  it('FW-32: the stopped run names what the Book ask buys', () => {
+    const choice = { placementOptionId: 'a', shipments: ['sh1', 'sh2'].map((shipmentId) => ({ shipmentId, transportationOptionId: `ups-${shipmentId}`, deliveryWindowOptionId: null })) }
+    expect(stoppedBooking(plan({ choice }))).toBeNull()
+    expect(stoppedBooking(plan({ choice, status: 'FAILED', message: 'The run was stopped for this plan: Amazon has the placement' }))).toEqual({
+      title: 'The run was stopped for this plan', text: 'Amazon has the placement.', book: { label: 'Book UPS · €231.40', title: 'Book UPS for €231.40?' },
+    })
+  })
+
   it('the title row line: shipments, boxes and Amazon\'s weighed kg', () => {
     const p = plan()
     expect(transportLine(p, p.options!.placements[0])).toBe('2 shipments · 15 boxes · 180.1 kg')
@@ -139,17 +169,22 @@ describe('booked: the void window (F54 second and third states)', () => {
       { label: 'Shipment FCO1', value: 'FBA15K2XQ8TN · 7 boxes · €109.80' },
       { label: 'Booked by', value: '14 Dec 10:12' },
       { label: 'Charged as', value: 'Inbound Transportation Fee (settlement)' },
+      { label: 'Pick-up', value: 'Amazon gives no pick-up time' },
+      { label: 'Amazon quote ids', value: 'ups-sh1 · ups-sh2' },
     ])
+    const named = { ...bookedPlan(), confirmedAt: '2026-12-14T09:00:00Z', transport: { bookedByName: 'Anna' } } as unknown as FbaPlanView
+    expect(transportBooked(named, NOW, { timeZone: TZ })!.items[2]).toEqual({ label: 'Booked by', value: 'Anna · 14 Dec 10:12' })
     expect(b.used).toBeCloseTo(30 / (24 * 60), 3)
     expect(voidPillWords(voidUntil, NOW)).toBe('Void 23 h 30 m')
   })
 
-  it('a pallet: one hour, red under an hour, no shipment rows', () => {
+  it('a pallet: one hour, red under an hour, the pick-up and the quote ids, no shipment rows', () => {
     const until = '2026-12-14T10:12:00Z'
     const opt = option((sh) => [kn(sh, 82, until)])
     const p = bookedPlan({ options: { readAt: bookedAt, expiresAt: null, placements: [opt] }, choice: { placementOptionId: 'a', shipments: [{ shipmentId: 'sh1', transportationOptionId: 'kn-sh1', deliveryWindowOptionId: null }, { shipmentId: 'sh2', transportationOptionId: 'kn-sh2', deliveryWindowOptionId: null }] } })
     const b = transportBooked(p, Date.parse('2026-12-14T09:30:00Z'), { timeZone: TZ })!
-    expect(b).toMatchObject({ mode: 'PALLET', title: 'Pallet booked · €164.00', urgent: true, until: '11:12', meter: 'Void window · pallet (1 h)', items: [] })
+    expect(b).toMatchObject({ mode: 'PALLET', title: 'Pallet booked · €164.00', urgent: true, until: '11:12', meter: 'Void window · pallet (1 h)' })
+    expect(b.items.map((i) => i.label)).toEqual(['Pick-up', 'Amazon quote ids'])
     expect(b.text).toBe('A pallet can be voided for only 1 hour. The run never books a pallet by itself.')
     expect(voidPillWords(until, Date.parse('2026-12-14T09:30:00Z'))).toBe('Void 42 m')
   })

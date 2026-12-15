@@ -8,7 +8,7 @@
  *   "You changed X from 52 to 72" · Undo                                         (after an edit)
  *   SKU · Supply · Need (forecast) · Amazon says · Send − n u + · Cartons · Why  (DS DataGrid)
  *   Why 96 · SKU: the waterfall │ Caps · Amazon's restock advice · the forecast  (DS Waterfall)
- *   Capacity: the stored monthly limits (the send's m³ per type: Coming later)
+ *   Capacity · Apparel (December): at Amazon, booked, this send, left            (DS StageBar; the server's m³ of the saved draft)
  *
  * The quantities are the draft's own form (`useFbaDraftEditor`): an edit goes through its `onForm`, which saves the
  * draft as before (PATCH, 600 ms after the last change). Reads only here: GET /api/fulfillment/replenishment/fba (the
@@ -22,6 +22,7 @@ import { lineUnits, type FbaPlanView, type FbaSendDraft, type FbaSendLine, type 
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
 
+import { StageBar } from '@/design-system/charts/stage-bar'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, MetricStrip, type Metric } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
@@ -40,8 +41,8 @@ import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { NEED_WATERFALL_GOOD } from '../views/fbaWaterfall'
 import { readSkuAnswer, type FbaSkuRow } from '../views/skus/skusModel'
 import {
-  QTY_COPY, adviceWords, capLines, changeWords, factsUrl, forecastWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, steppedLine,
-  typedLine, whySteps, whyTitle, type QtyChange, type QtyRow,
+  QTY_COPY, adviceWords, capLines, capacityBars, capacityFresh, capacityNotes, changeWords, factsUrl, forecastWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, steppedLine,
+  typedLine, whySteps, whyTitle, type QtyChange, type QtyRow, type SendCaps,
 } from './sendQuantitiesModel'
 import { SendRows } from './SendRows'
 import s from './sendQuantities.module.css'
@@ -212,11 +213,17 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
     },
   ]
 
-  const metrics: Metric[] = qtyMetrics(summary, rows).map((m) => ({
+  /* ── this month's capacity and the limit a SKU: the server's, for the draft as it was saved ───── */
+
+  const fresh = useMemo(() => capacityFresh(plan.lines, new Map(Object.values(form.lines).map((l) => [l.productId, lineUnits(l)]))), [plan.lines, form.lines])
+  const caps: SendCaps = { capacity: plan.capacity, fresh, skuUnitsLimit: plan.skuUnitsLimit }
+  const bars = capacityBars(plan.capacity)
+
+  const metrics: Metric[] = qtyMetrics(summary, rows, { read: plan.capacity, fresh }).map((m) => ({
     label: m.label, value: m.value, hint: m.hint || undefined, accent: m.alert ? 'var(--nds-danger)' : undefined,
   }))
   const ages = facts ? readAgesWords([...facts.rows.values()].filter((r) => skuOf.has(r.productId)), facts.fbaStockAt) : ''
-  const changed = change ? changeWords(change, form.lines[change.productId], rows.find((r) => r.id === change.productId)) : null
+  const changed = change ? changeWords(change, form.lines[change.productId], rows.find((r) => r.id === change.productId), plan.skuUnitsLimit) : null
 
   return (
     <div className={s.wrap}>
@@ -235,16 +242,33 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
       )}
       <SendRows label="How many to send" columns={columns} rows={rows} footer={['send', 'why']}
         emptyState={<p className={s.note}>No SKU in this draft yet: SKUs below adds them.</p>} />
-      {openId && <WhyPanel row={rows.find((r) => r.id === openId) ?? null} facts={facts} line={form.lines[openId]} from={from ?? ''} now={now} />}
+      {openId && <WhyPanel row={rows.find((r) => r.id === openId) ?? null} facts={facts} line={form.lines[openId]} from={from ?? ''} now={now} caps={caps} />}
+      {bars.length > 0 && (
+        <div className={s.bars}>
+          {bars.map((b) => (
+            <div key={b.id} className={s.bar}>
+              <p className={s.barTitle}>{b.title}</p>
+              <StageBar variant="meter" size="sm" label={b.title} max={b.max}
+                segments={[
+                  { id: 'amazon', label: 'at Amazon', value: b.parts.atAmazon, tone: 'cat-1' },
+                  { id: 'booked', label: 'booked', value: b.parts.booked, tone: 'good' },
+                  { id: 'send', label: 'this send', value: b.parts.send, tone: b.over ? 'bad' : 'warn' },
+                ]}
+                words={<>{b.before}<b>{b.send}</b>{b.after}</>} wordsText={`${b.before}${b.send}${b.after}`} />
+            </div>
+          ))}
+        </div>
+      )}
+      {bars.length > 0 && !fresh && <p className={s.note}>{QTY_COPY.capacitySaving}</p>}
       <p className={s.note}>
-        <Info size={13} aria-hidden /> {`Capacity per storage type: ${QTY_COPY.coming}. ${QTY_COPY.capacityNote}`}{' '}
+        <Info size={13} aria-hidden /> {[...capacityNotes(plan.capacity), QTY_COPY.capacityNote].join(' ')}{' '}
         <Link href={`${FBA_HOME}?view=rules&rule=settings`}>{QTY_COPY.change}</Link>
       </p>
     </div>
   )
 }
 
-function WhyPanel({ row, facts, line, from, now }: { row: QtyRow | null; facts: Facts | null; line: FbaSendLine | undefined; from: string; now: number }) {
+function WhyPanel({ row, facts, line, from, now, caps: sendCaps }: { row: QtyRow | null; facts: Facts | null; line: FbaSendLine | undefined; from: string; now: number; caps: SendCaps }) {
   if (!row) return null
   const fact = facts?.rows.get(row.id) ?? null
   if (!facts || !fact) {
@@ -256,7 +280,7 @@ function WhyPanel({ row, facts, line, from, now }: { row: QtyRow | null; facts: 
   }
   const n = skuNeed(fact, facts.settings, facts.saved.get(row.id) ?? 0)
   const steps = whySteps(fact, n, facts.settings, line, now)
-  const caps = capLines(fact, n, facts.settings, from, row.units)
+  const caps = capLines(fact, n, facts.settings, from, row.units, sendCaps)
   const forecast = forecastWords(fact)
   return (
     <section id="fba-send-why" className={s.why} aria-label={whyTitle(row)}>

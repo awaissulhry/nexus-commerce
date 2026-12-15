@@ -174,7 +174,7 @@ describe('/api/fba/inbound — Send to FBA', () => {
     expect(cancelPlan).toHaveBeenCalledWith('plan-1', WHO)
     vi.mocked(retryPlan).mockRejectedValueOnce(new FbaSendError('WRONG_STATE', 'nothing to try again'))
     expect(await call('POST', '/api/fba/inbound/plans/plan-1/retry', {})).toEqual({ status: 409, body: { ok: false, code: 'WRONG_STATE', error: 'nothing to try again', problems: [] } })
-    expect(retryPlan).toHaveBeenCalledWith('plan-1', WHO)
+    expect(retryPlan).toHaveBeenCalledWith('plan-1', WHO, { book: false })
   })
 
   it('shipments: labels answer a fresh link (409 when unavailable); shipped passes the tracking and the person', async () => {

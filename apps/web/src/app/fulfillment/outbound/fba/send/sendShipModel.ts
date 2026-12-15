@@ -12,6 +12,7 @@
  */
 import { fbaIsPartnered, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
+import { dayText, pickupText } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { shortDay } from '../fbaBoardModel'
 import { isAmazonCancelled } from '../fbaShipments'
 import { dayRangeWords } from './sendTransportModel'
@@ -92,7 +93,7 @@ export function shipCards(plan: FbaPlanView, typed: Readonly<Record<string, Read
     n += s.boxes.length
     if (isAmazonCancelled(s)) return null
     const partnered = fbaIsPartnered(s.transport)
-    const carrier = s.transport?.carrierName ?? s.transport?.carrierCode ?? null
+    const carrier = s.transport?.own?.carrierName ?? s.transport?.carrierName ?? s.transport?.carrierCode ?? null
     const open = !s.shippedAt
     const ahead = plan.amazonAhead?.shipmentId === s.id
     const known = new Map((s.tracking?.boxes ?? []).map((b) => [b.boxId, b.trackingId]))
@@ -118,7 +119,10 @@ export function shipCards(plan: FbaPlanView, typed: Readonly<Record<string, Read
       state: left ?? { words: 'Ready to ship', tone: ahead || missing.length ? 'warning' : 'info' },
       tracked, total,
       trackedWords: `${tracked} of ${total} boxes have tracking${tracked && s.tracking?.source === 'AMAZON' ? ' · nobody typed it' : partnered && !tracked ? ' · Amazon gives it' : ''}`,
-      note: window ? `Amazon's delivery window ${dayRangeWords(window.start, window.end, timeZone)}.` : null,
+      note: [
+        s.transport?.own?.pickupOn ? `Your carrier picks up ${dayText(s.transport.own.pickupOn)}.` : s.transport?.pickup ? `Pick-up ${pickupText(s.transport.pickup, timeZone)}.` : null,
+        window ? `Amazon's delivery window ${dayRangeWords(window.start, window.end, timeZone)}.` : null,
+      ].filter(Boolean).join(' ') || null,
       missing: missing.length ? boxNumbers(missing) : null,
       held: total === 0 ? SHIP_COPY.noBoxes : missing.length ? boxNumbers(missing) : null,
       hold: days === null ? null : days === 0

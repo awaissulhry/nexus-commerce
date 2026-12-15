@@ -14,12 +14,12 @@
  *
  * Nothing here adds money up: the Costs rows read the server's `plan.costs` and the booked quotes.
  */
-import type { FbaAmazonProblem, FbaPlanStep, FbaPlanStepEntry, FbaPlanView } from '@nexus/shared/fba-send'
+import { fbaAutoStopped, type FbaAmazonProblem, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 
 import { moneyWords } from '../../../_lib/money'
-import { shortDay } from '../fbaBoardModel'
+import { leftWords, shortDay } from '../fbaBoardModel'
 import { isAmazonCancelled, statusPill } from '../fbaShipments'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
@@ -70,7 +70,7 @@ export function sendStep(
   /** FW-35: one shipment reached Amazon while another is still in transit (the plan is SHIPPED): Receiving. */
   receiving = false,
 ): { index: SendStepIndex | null; who: SendWho } {
-  if (packing && plan.status === 'BOXES') return { index: 2, who: 'you' }
+  if (packing && plan.status !== 'DRAFT') return { index: 2, who: 'you' }
   if (transport) return { index: 4, who: 'you' }
   if (labels && plan.status === 'READY_TO_SHIP') return { index: 5, who: 'you' }
   const atRunner = (fallback: SendStepIndex): SendStepIndex => {
@@ -113,6 +113,13 @@ const boxCount = (plan: Pick<FbaPlanView, 'shipments'>) => plan.shipments.reduce
 const time = (iso: string, timeZone = TIME_ZONE) =>
   new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(Date.parse(iso))
 
+/** "16:12" today, "14 Dec 16:12" on another day: a time alone would read as today's. */
+export function timeOrDay(iso: string, now: number, timeZone = TIME_ZONE): string {
+  const day = (at: number) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(at)
+  const at = Date.parse(iso)
+  return day(at) === day(now) ? time(iso, timeZone) : `${shortDay(at, now, timeZone)} ${time(iso, timeZone)}`
+}
+
 /** Each step's one-line result (board F59: "217 units · 5 SKUs", "15 boxes · 177 kg", "Weighed 14 Dec", "Option A · 2 FCs"). */
 function stepResults(plan: FbaPlanView, now: number, timeZone: string): Array<string | null> {
   const day = (iso: string | null | undefined) => (iso ? shortDay(Date.parse(iso), now, timeZone) : null)
@@ -121,7 +128,7 @@ function stepResults(plan: FbaPlanView, now: number, timeZone: string): Array<st
   const weighed = finished(plan.steps, 'BOXES')
   const fcs = fcsOf(plan)
   const option = optionName(plan)
-  const carrier = plan.shipments.map((s) => s.transport?.carrierName).find(Boolean) ?? null
+  const carrier = plan.shipments.map((s) => s.transport?.own?.carrierName ?? s.transport?.carrierName).find(Boolean) ?? null
   const shipped = plan.shipments.map((s) => s.shippedAt).filter((x): x is string => !!x).sort()[0] ?? null
   const received = plan.shipments.map((s) => s.receivingSince ?? null).filter((x): x is string => !!x).sort()[0] ?? null
   return [
@@ -153,6 +160,8 @@ export function sendRail(plan: FbaPlanView, opts: {
   transport?: { placement: string | null; note: string | null } | null
   /** FW-33: the plan is on Labels (see sendStep), and the printed run's words once it is past it ("155 labels"). */
   labels?: { at: boolean; note: string | null } | null
+  /** FW-37: what the run did with a send it left to a person ("stopped 02:12 by the run"). */
+  stopped?: string | null
   /** FW-35: the plan is on Receiving, and its age there ("2 d"). */
   receiving?: { note: string | null } | null
 }): MilestoneStep[] {
@@ -177,13 +186,13 @@ export function sendRail(plan: FbaPlanView, opts: {
     // DS NEED S: a "who" tag for Amazon / Nexus; until then the word leads the note line.
     // F54: "Nexus is on it · 02:16" while Auto books (the time Auto confirmed).
     const nexusAt = who === 'nexus' && i === 4 && plan.confirmedAt ? plan.confirmedAt : null
-    const whoNote = who === 'you' ? null : `${WHO_WORDS[who]}${since && who === 'amazon' ? ` ${time(since, timeZone)}` : nexusAt ? ` · ${time(nexusAt, timeZone)}` : ''}`
+    const whoNote = who === 'you' ? null : `${WHO_WORDS[who]}${since && who === 'amazon' ? ` ${timeOrDay(since, opts.now, timeZone)}` : nexusAt ? ` · ${timeOrDay(nexusAt, opts.now, timeZone)}` : ''}`
     // F50: a draft the nightly run made says so ("made by the 02:00 run").
     const madeBy = i === 0 && plan.source === 'automation' ? `made by the ${time(plan.createdAt, timeZone)} run` : null
     const packingNote = i === 2 ? opts.packingNote ?? null : null
     // F53: Placement, the person's pick — since when Amazon's options are in ("options in since 10:42").
     const readAt = plan.options?.readAt ?? null
-    const optionsNote = i === 3 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? `options in since ${time(readAt, timeZone)}` : null
+    const optionsNote = i === 3 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? opts.stopped ?? `options in since ${timeOrDay(readAt, opts.now, timeZone)}` : null
     const transportNote = i === 4 ? opts.transport?.note ?? null : null
     // F56: "MXP5 shipped" while another shipment still waits here.
     const gone = i === 6 && plan.status === 'READY_TO_SHIP' ? plan.shipments.filter((s) => s.shippedAt && !isAmazonCancelled(s)).map((s) => s.destinationFc || s.shipmentConfirmationId) : []
@@ -219,11 +228,15 @@ export const SEND_TAB_LABELS: Readonly<Record<SendTab, string>> = { overview: 'N
 export const sendSectionId = (tab: SendTab): string => `fba-send-${tab}`
 
 /** The tab row (F58): Now · SKUs 5 · Boxes 15 · Costs · Activity. */
-export function sendTabs(plan: Pick<FbaPlanView, 'lines' | 'skus' | 'shipments'>, opts: { packedBoxes?: number | null } = {}): Array<{ id: SendTab; label: string; count?: number }> {
+export function sendTabs(plan: Pick<FbaPlanView, 'lines' | 'skus' | 'shipments' | 'status' | 'boxes'>, opts: { packedBoxes?: number | null } = {}): Array<{ id: SendTab; label: string; count?: number }> {
   return SEND_TABS.map((id) => {
     if (id === 'skus') return { id, label: SEND_TAB_LABELS[id], count: Math.max(plan.lines.length, plan.skus) }
-    // FW-30: before Amazon names the shipments, the packing station's real boxes are the count.
-    if (id === 'shipments') return { id, label: SEND_TAB_LABELS[id], count: boxCount(plan) || (opts.packedBoxes ?? 0) }
+    // FW-30: before Amazon names the shipments, the plan's boxes are the count (packed or not opened yet, FB-17c), else the
+    // packing station's. Not read yet = no number, never 0.
+    if (id === 'shipments') {
+      const count = boxCount(plan) || Math.max(plan.boxes?.length ?? 0, opts.packedBoxes ?? 0)
+      return { id, label: SEND_TAB_LABELS[id], ...(count || plan.boxes || plan.status === 'DRAFT' ? { count } : {}) }
+    }
     return { id, label: SEND_TAB_LABELS[id] }
   })
 }
@@ -250,6 +263,8 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
   // F57: Receiving, or Received once every unit is counted.
   if (opts.receiving) return { words: opts.receiving, tone: 'info' }
   if (JOB.has(plan.status)) return { words: 'Waiting for Amazon', tone: 'neutral' }
+  // FW-32: a person stopped the run for this plan; nothing was refused.
+  if (fbaAutoStopped(plan)) return { words: 'Run stopped', tone: 'warning' }
   if (plan.status === 'FAILED') return { words: 'Failed', tone: 'danger' }
   if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Options ended', tone: 'warning' } : { words: 'Your pick', tone: 'warning' }
   // F56: some shipments left while others wait (the plan is still READY_TO_SHIP): "In transit · 1 of 2".
@@ -280,6 +295,7 @@ export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0, packin
   const { index, who } = sendStep(plan, draftStep)
   if (who === 'amazon' && JOB.has(plan.status)) return 'Now · Amazon is working'
   if (plan.status === 'HELD') return 'Now · on hold'
+  if (fbaAutoStopped(plan)) return 'Now · book the carrier or cancel'
   switch (index) {
     case 0: return 'Now · how many to send'
     case 1: return 'Now · cartons'
@@ -322,7 +338,7 @@ export function sendWait(plan: FbaPlanView, now: number): SendWait | null {
   const parts: WaitPart[] = group.map((p, i) => ({ words: p.words, state: at < 0 ? 'todo' : i < at ? 'done' : i === at ? 'current' : 'todo' }))
   const next = plan.nextCheckAt ? Math.max(0, Math.round((Date.parse(plan.nextCheckAt) - now) / 1000)) : null
   // A check time already passed (the runner is checking now) says nothing rather than "in 0 s".
-  const nextWords = next === null || next <= 0 ? null : next < 60 ? `next check in ${next} s` : `next check in ${Math.round(next / 60)} min`
+  const nextWords = next === null || next <= 0 ? null : next < 60 ? `next check in ${next} s` : next < 3600 ? `next check in ${Math.round(next / 60)} min` : `next check in ${leftWords(next * 1000)}`
   const head = [at >= 0 && group.length > 1 ? `Step ${at + 1} of ${group.length}` : null, nextWords].filter(Boolean).join(' · ')
   return {
     title: (runner && WAIT_TITLE[runner]) || 'Amazon is working',
@@ -342,7 +358,7 @@ const REFUSED: Readonly<Partial<Record<FbaPlanStep, string>>> = {
  * Nothing was confirmed.` Never rewritten; the operation id is cut to its first 4 characters as on the board.
  */
 export function sendRefusal(plan: FbaPlanView, opts: { timeZone?: string } = {}): { title: string; text: string } | null {
-  if (plan.status !== 'FAILED') return null
+  if (plan.status !== 'FAILED' || fbaAutoStopped(plan)) return null
   const failed = [...plan.steps].reverse().find((e) => e.result === 'FAILED') ?? null
   const problems: FbaAmazonProblem[] = plan.problems.length ? plan.problems : failed?.problems ?? []
   const shipment = failed?.shipmentId ? plan.shipments.find((s) => s.id === failed.shipmentId)?.shipmentConfirmationId ?? null : null

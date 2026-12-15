@@ -72,6 +72,8 @@ describe('the 8-step rail (F50–F59)', () => {
     // F53: since when Amazon's options are in.
     const inSince = plan({ status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW), expiresAt: iso(NOW + 3_600_000), placements: [] }, can: { ...plan().can, choose: true } })
     expect(sendRail(inSince, OPTS)[3].note).toBe('options in since 10:42')
+    expect(sendRail({ ...inSince, options: { ...inSince.options!, readAt: '2026-12-13T09:42:00Z' } }, OPTS)[3].note).toBe('options in since 13 Dec 10:42')
+    expect(sendWait(plan({ status: 'CONFIRMING', step: 'CONFIRM', nextCheckAt: new Date(NOW + 86_340_000).toISOString() }), NOW)?.line).toContain('next check in 24 h.')
     const ended = plan({
       status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW - 3_600_000), expiresAt: '2026-12-14T06:56:00Z', placements: [] },
       can: { ...plan().can, newOptions: true },
@@ -108,7 +110,13 @@ describe('the 8-step rail (F50–F59)', () => {
     const boxes = plan({ status: 'BOXES', step: 'BOXES', steps: [] })
     expect(sendStep(boxes)).toEqual({ index: 3, who: 'amazon' })
     expect(sendStep(boxes, 0, true)).toEqual({ index: 2, who: 'you' })
-    expect(sendStep(plan(), 0, true)).toEqual({ index: 3, who: 'amazon' })
+    // FW-30: the station opened again while Amazon makes the options: Pack & weigh, your turn.
+    expect(sendStep(plan(), 0, true)).toEqual({ index: 2, who: 'you' })
+    // FW-32: a person stopped the run: no refusal by Amazon.
+    const halted = plan({ status: 'FAILED', step: 'CONFIRM', message: 'The run was stopped for this plan: Amazon has the placement, but no carrier is booked' })
+    expect(sendRefusal(halted)).toBeNull()
+    expect(sendPill(halted, { now: NOW })).toEqual({ words: 'Run stopped', tone: 'warning' })
+    expect(sendNowTitle(halted)).toBe('Now · book the carrier or cancel')
     expect(sendRail(boxes, { ...OPTS, packing: true })[2]).toMatchObject({ state: 'current', yourTurn: true })
     expect(sendPill(boxes, { now: NOW, packing: true })).toEqual({ words: 'Packing', tone: 'info' })
     expect(sendPill(boxes, { now: NOW })).toEqual({ words: 'Waiting for Amazon', tone: 'neutral' })
@@ -116,6 +124,11 @@ describe('the 8-step rail (F50–F59)', () => {
     expect(sendNowTitle(boxes, 0, 'review')).toBe('Now · check the differences')
     // Boxes n: Amazon's boxes once named, else the station's real boxes.
     expect(sendTabs({ ...boxes, shipments: [] }, { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(5)
+    // The plan's own boxes count the ones nobody opened; not read = no number, never 0; read and empty = 0, as a draft.
+    expect(sendTabs({ ...boxes, shipments: [], boxes: Array(5).fill({}) }, { packedBoxes: 3 }).find((t) => t.id === 'shipments')?.count).toBe(5)
+    expect(sendTabs({ ...boxes, shipments: [] }).find((t) => t.id === 'shipments')).not.toHaveProperty('count')
+    expect(sendTabs({ ...boxes, shipments: [], boxes: [] }).find((t) => t.id === 'shipments')?.count).toBe(0)
+    expect(sendTabs({ ...boxes, shipments: [], status: 'DRAFT' }).find((t) => t.id === 'shipments')?.count).toBe(0)
     expect(sendTabs(plan(), { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(2)
   })
 

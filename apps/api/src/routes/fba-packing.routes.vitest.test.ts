@@ -36,13 +36,13 @@ vi.mock('../lib/queue.js', () => {
 vi.mock('../lib/auth/audit.js', () => ({ writeAuthAudit: vi.fn(async () => undefined) }))
 vi.mock('../services/fba-inbound/packing.service.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../services/fba-inbound/packing.service.js')>()
-  return { FbaPackingError: real.FbaPackingError, listBoxes: vi.fn(), openBox: vi.fn(), changeBox: vi.fn(), sendPacking: vi.fn(), packingPreview: vi.fn() }
+  return { FbaPackingError: real.FbaPackingError, listBoxes: vi.fn(), openBox: vi.fn(), changeBox: vi.fn(), sendPacking: vi.fn(), packingPreview: vi.fn(), acceptDifference: vi.fn() }
 })
 
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
 import { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES, registerCommandIdempotency } from '../lib/command-idempotency.js'
-import { FbaPackingError, changeBox, listBoxes, openBox, packingPreview, sendPacking } from '../services/fba-inbound/packing.service.js'
+import { FbaPackingError, acceptDifference, changeBox, listBoxes, openBox, packingPreview, sendPacking } from '../services/fba-inbound/packing.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const MANAGER = [F.inboundManage].join(',')
@@ -83,7 +83,7 @@ const BASE = '/api/fba/inbound/plans/p-1'
 
 describe('fba packing routes', () => {
   it('every route is inbound.manage; an inventory viewer is refused and the service never runs; the writes are keyed', async () => {
-    for (const [method, url] of [['GET', '/boxes'], ['POST', '/boxes'], ['PATCH', '/boxes/:boxId'], ['POST', '/packing/send'], ['GET', '/packing/preview']] as const) {
+    for (const [method, url] of [['GET', '/boxes'], ['POST', '/boxes'], ['PATCH', '/boxes/:boxId'], ['POST', '/boxes/:boxId/accept'], ['POST', '/packing/send'], ['GET', '/packing/preview']] as const) {
       expect(permissionForRoute(method, `/api/fba/inbound/plans/:planId${url}`)).toBe(F.inboundManage)
     }
     const viewer = { 'x-test-permissions': VIEWER }
@@ -92,7 +92,8 @@ describe('fba packing routes', () => {
     expect((await call('PATCH', `${BASE}/boxes/b-1`, { version: 1 }, viewer)).status).toBe(403)
     expect((await call('POST', `${BASE}/packing/send`, {}, viewer)).status).toBe(403)
     expect((await call('GET', `${BASE}/packing/preview`, undefined, viewer)).status).toBe(403)
-    for (const fn of [listBoxes, openBox, changeBox, sendPacking, packingPreview]) expect(fn).not.toHaveBeenCalled()
+    expect((await call('POST', `${BASE}/boxes/b-1/accept`, {}, viewer)).status).toBe(403)
+    for (const fn of [acceptDifference, listBoxes, openBox, changeBox, sendPacking, packingPreview]) expect(fn).not.toHaveBeenCalled()
     expect(COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['/api/fba/inbound/plans/:planId/boxes', '/api/fba/inbound/plans/:planId/packing/send']))
     expect(METHOD_COMMAND_SCOPE_ROUTES).toContain('PATCH /api/fba/inbound/plans/:planId/boxes/:boxId')
   })
@@ -121,6 +122,13 @@ describe('fba packing routes', () => {
     const scan = await call('PATCH', `${BASE}/boxes/b-1`, { version: 2, scan: { code: 'GRY' } }, { 'idempotency-key': 'pack-scan-1' })
     expect(await call('PATCH', `${BASE}/boxes/b-1`, { version: 2, scan: { code: 'GRY' } }, { 'idempotency-key': 'pack-scan-1' })).toEqual(scan)
     expect(changeBox).toHaveBeenCalledTimes(1)
+    vi.mocked(acceptDifference).mockResolvedValue({ boxId: 'b-1', kind: 'WEIGHT', open: false } as never)
+    const body = { version: 2, kind: 'WEIGHT', words: 'Box 1 weighed 11.4 kg' }
+    const accepted = await call('POST', `${BASE}/boxes/b-1/accept`, body, { 'idempotency-key': 'pack-accept-1' })
+    expect(accepted.status).toBe(200)
+    expect(await call('POST', `${BASE}/boxes/b-1/accept`, body, { 'idempotency-key': 'pack-accept-1' })).toEqual(accepted)
+    expect(acceptDifference).toHaveBeenCalledTimes(1)
+    expect(acceptDifference).toHaveBeenCalledWith('p-1', 'b-1', body, WHO)
   })
 
   it('a refusal keeps its status and details: 400, 404, 409 (version, not ready, exception), 502', async () => {

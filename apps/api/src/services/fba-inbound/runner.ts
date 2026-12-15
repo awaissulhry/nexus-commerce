@@ -300,6 +300,9 @@ async function settleOperation(ctx: Ctx, key: OpKey, operationId: string, resume
 async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.OperationResult>, options: {
   alreadyDone?: () => Promise<boolean>
   acceptRefusal?: (error: amazon.AmazonInboundError) => boolean
+  /** FW-32: write the intent (an entry with no operation id) BEFORE sending, only while the plan is still in this step's
+   *  status: a person who stops Auto's booking and this send never both win. */
+  intent?: boolean
 } = {}): Promise<void> {
   const mine = roundOf(stepsOf(ctx.row), key.step).filter(e => matches(e, key))
   const last = mine[mine.length - 1]
@@ -309,19 +312,42 @@ async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.
     return
   }
   if (options.alreadyDone && await options.alreadyDone()) {
+    if (last && !last.operationId && last.result === null) {
+      // The intent of a send whose answer was lost: Amazon has it.
+      await updateEntry(ctx, e => e.step === key.step && matches(e, key) && !e.operationId && e.result === null, { result: 'SUCCESS', finishedAt: iso(ctx), note: `${key.target ? `${key.target} · ` : ''}already done at Amazon` })
+      return
+    }
     await appendEntry(ctx, entryOf(ctx, key, { result: 'SUCCESS', finishedAt: iso(ctx), note: `${key.target ? `${key.target} · ` : ''}already done at Amazon` }))
     return
   }
   amazon.assertInboundWrites(key.call)
   await guard(ctx)
   await spaceWrites(ctx)
+  const isIntent = (e: FbaPlanStepEntry) => e.step === key.step && matches(e, key) && !e.operationId && e.result === null
+  const intended = last !== undefined && isIntent(last)
+  if (options.intent && !intended) {
+    const written = await mutate(ctx, row => ({ steps: json([...stepsOf(row), entryOf(ctx, key, {})]) }), ctx.expect)
+    if (!written) throw new PlanMoved('the plan moved before the confirm was sent')
+  }
+  const logged = options.intent || intended
   let sent: amazon.OperationResult
   try {
     sent = await send()
   } catch (error) {
+    if (logged && notSent(error)) {
+      // Nothing reached Amazon: no intent stays behind.
+      await mutate(ctx, row => ({ steps: json(stepsOf(row).filter((e, i, all) => !(isIntent(e) && i === all.length - 1))) }))
+    }
+    if (logged && refusedByAmazon(error) && !options.acceptRefusal?.(error)) {
+      const problems = problemsOfError(error)
+      await updateEntry(ctx, isIntent, { result: 'FAILED', finishedAt: iso(ctx), problems })
+      throw new StepFailed(problems[0]?.message || error.message, problems, key.call, true, null, key.shipmentId ?? null)
+    }
     if (refusedByAmazon(error)) {
       if (options.acceptRefusal?.(error)) {
-        await appendEntry(ctx, entryOf(ctx, key, { result: 'SUCCESS', finishedAt: iso(ctx), problems: problemsOfError(error), note: `${key.target ? `${key.target} · ` : ''}Amazon: ${error.errors[0]?.message ?? error.message}` }))
+        const done = { result: 'SUCCESS' as const, finishedAt: iso(ctx), problems: problemsOfError(error), note: `${key.target ? `${key.target} · ` : ''}Amazon: ${error.errors[0]?.message ?? error.message}` }
+        if (logged) await updateEntry(ctx, isIntent, done)
+        else await appendEntry(ctx, entryOf(ctx, key, done))
         return
       }
       const problems = problemsOfError(error)
@@ -330,7 +356,8 @@ async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.
     }
     throw error
   }
-  await appendEntry(ctx, entryOf(ctx, key, { operationId: sent.operationId, result: 'IN_PROGRESS' }))
+  if (logged) await updateEntry(ctx, isIntent, { operationId: sent.operationId, result: 'IN_PROGRESS' })
+  else await appendEntry(ctx, entryOf(ctx, key, { operationId: sent.operationId, result: 'IN_PROGRESS' }))
   await settleOperation(ctx, key, sent.operationId, false)
 }
 
@@ -415,6 +442,7 @@ const transportOf = (o: amazon.TransportationOption): FbaTransportOption => ({
   shippingMode: o.shippingMode, shippingSolution: o.shippingSolution,
   quote: o.quote?.cost ? { cost: { amount: o.quote.cost.amount, currency: o.quote.cost.code }, expiresAt: o.quote.expiration ?? null, voidableUntil: o.quote.voidableUntil ?? null } : null,
   preconditions: Array.isArray(o.preconditions) ? o.preconditions : [],
+  pickup: o.carrierAppointment?.startTime ? { start: o.carrierAppointment.startTime, end: o.carrierAppointment.endTime ?? o.carrierAppointment.startTime } : null,
 })
 const windowOf = (w: amazon.DeliveryWindowOption): FbaDeliveryWindowOption => ({
   deliveryWindowOptionId: w.deliveryWindowOptionId, start: w.startDate, end: w.endDate, availabilityType: w.availabilityType ?? null, validUntil: w.validUntil ?? null,
@@ -772,7 +800,8 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
   }
   // FB-17: Auto's pick (confirmedBy 'auto:<decision id>') asks the Auto gate again before Amazon's first confirm: an
   // emergency stop, the server switch off or a level lowered meanwhile takes the plan back to a person, nothing sent.
-  if (ctx.row.confirmedBy.startsWith('auto:') && !roundOf(stepsOf(ctx.row), 'CONFIRM').some(e => e.call === 'confirmPlacementOption')) {
+  const auto = ctx.row.confirmedBy.startsWith('auto:')
+  if (auto && !roundOf(stepsOf(ctx.row), 'CONFIRM').some(e => e.call === 'confirmPlacementOption' && (e.operationId || e.result === 'SUCCESS'))) {
     const decision = await prisma.fbaSendDecision.findFirst({ where: { id: ctx.row.confirmedBy.slice(5) }, select: { ruleId: true, verdict: true, level: true } })
     const gate = decision && decision.verdict === 'PASS' && decision.level === 'AUTO'
       ? await fbaAutoGate(decision.ruleId)
@@ -797,7 +826,7 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
   // 1. The placement — FINAL at Amazon. Amazon's own state is read first: never confirmed twice.
   await ensureOperation(ctx, { step: 'CONFIRM', call: 'confirmPlacementOption', target: `placement ${placement.placementOptionId}` },
     () => amazon.confirmPlacementOption(accountId, planId, placement.placementOptionId),
-    { alreadyDone: async () => (await listPlacements(ctx)).some(o => o.placementOptionId === placement.placementOptionId && o.status === 'ACCEPTED') })
+    { intent: auto, alreadyDone: async () => (await listPlacements(ctx)).some(o => o.placementOptionId === placement.placementOptionId && o.status === 'ACCEPTED') })
 
   // 2. One FBAShipment per Amazon shipment, by its FBA15… id (the status poll reads them).
   for (const chosen of choice.shipments) {
@@ -818,6 +847,7 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
   await ensureOperation(ctx, { step: 'CONFIRM', call: 'confirmTransportationOptions' },
     () => amazon.confirmTransportationOptions(accountId, planId, choice.shipments.map(s => ({ shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, ...(contact ? { contactInformation: contact } : {}) }))),
     {
+      intent: auto,
       alreadyDone: async () => {
         for (const chosen of choice.shipments) {
           if ((await shipmentOf(chosen.shipmentId)).selectedTransportationOptionId !== chosen.transportationOptionId) return false
@@ -850,6 +880,7 @@ async function ensureShipmentRow(ctx: Ctx, placement: FbaPlacementOption, chosen
     shippingMode: option?.shippingMode ?? '', shippingSolution: option?.shippingSolution ?? '',
     deliveryWindow: window ? { deliveryWindowOptionId: window.deliveryWindowOptionId, start: window.start, end: window.end } : null,
     quote: option?.quote?.cost ?? null,
+    own: chosen.own ?? null, pickup: option?.pickup ?? null,
   }
   const units = new Map<string, number>()
   for (const item of items) {
@@ -1037,7 +1068,8 @@ async function resumeHeld(ctx: Ctx): Promise<StepResult> {
   if (step === 'TRACKING') status = 'READY_TO_SHIP'
   else if (step === 'CONFIRM' && !ctx.row.confirmedBy) status = 'WAITING_FOR_CHOICE'
   else status = FBA_STEP_STATUS[step]
-  await mutate(ctx, () => ({ status, currentStep: step, lastError: null, lastErrorAt: null }), ['HELD'])
+  // A person's turn: no lease stays (a choice and a boxes send ask for a free plan).
+  await mutate(ctx, () => ({ status, currentStep: step, lastError: null, lastErrorAt: null, ...(status === 'WAITING_FOR_CHOICE' ? { nextCheckAt: null } : {}) }), ['HELD'])
   return status === 'WAITING_FOR_CHOICE' ? 'stop' : 'continue'
 }
 

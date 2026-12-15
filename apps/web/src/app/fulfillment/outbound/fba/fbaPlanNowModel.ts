@@ -98,6 +98,7 @@ export function optionCards(plan: FbaPlanView): OptionCard[] {
   return offered.map((option, i) => {
     const c = costs?.options.find((o) => o.placementOptionId === option.placementOptionId) ?? null
     const letter = LETTERS[i] ?? String(i + 1)
+    const loads = plan.placementLoads?.find((p) => p.placementOptionId === option.placementOptionId)
     const fcs = option.shipments.map((s) => s.destinationFc ?? '—')
     const placement = c && c.placementFees !== null ? c.placementFees - (c.placementDiscounts ?? 0) : null
     const packing = costs?.packing ?? null
@@ -106,7 +107,10 @@ export function optionCards(plan: FbaPlanView): OptionCard[] {
       const best = quoted[0] ?? s.transport[0] ?? null
       const carrier = best ? best.carrierName ?? best.carrierCode ?? (best.shippingSolution === 'USE_YOUR_OWN_CARRIER' ? 'Own carrier' : 'Carrier') : 'No carrier yet'
       // Board F53 "UPS est.": a quote is Amazon's estimate until the carrier is booked.
-      return { fc: s.destinationFc ?? '—', words: best?.quote ? `${carrier} est.` : carrier, amount: best?.quote ? moneyWords(best.quote.cost.amount, best.quote.cost.currency || cur) : '—' }
+      // FB-21: boxes and kg per centre, once Amazon's answer carries them (the open options do not: then nothing is said).
+      const load = loads?.shipments.find((x) => x.shipmentId === s.shipmentId)
+      const how = [load?.boxes ? plural(load.boxes, 'box', 'boxes') : null, typeof load?.weightKg === 'number' ? `${Math.round(load.weightKg).toLocaleString('en-GB')} kg` : null]
+      return { fc: s.destinationFc ?? '—', words: [...how, best?.quote ? `${carrier} est.` : carrier].filter(Boolean).join(' · '), amount: best?.quote ? moneyWords(best.quote.cost.amount, best.quote.cost.currency || cur) : '—' }
     })
     const total = c?.total ?? null
     return {
