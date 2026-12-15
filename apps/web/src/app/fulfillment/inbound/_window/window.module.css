@@ -166,3 +166,11 @@
   .editGrid { grid-template-columns: minmax(0, 1fr); }
   .editNotes { max-width: none; }
 }
+
+/* FBA v3 X08 — the supply pill under a line's title and its M card (pop-over on a desk, bottom sheet on a phone). */
+.supplyPill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 2px 0; }
+.supplyCover { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.supplyPop.supplyPop { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.supplyPanel { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.supplyCard.supplyCard { border: 0; padding: 0; background: transparent; }
+.supplyStory { display: flex; justify-content: flex-end; }

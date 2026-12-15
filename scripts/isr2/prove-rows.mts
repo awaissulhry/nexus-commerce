@@ -14,9 +14,9 @@ const value = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i
 const seed = JSON.parse(readFileSync(value('--seed') ?? '', 'utf8'))
 const client = new pg.Client(sheetFixtureDatabaseConfig(value('--url') ?? ''))
 await client.connect()
-const PREFIX: Record<string, string> = { base: 'isr2\\_b\\_%', inbound: 'isr2\\_in\\_%', stock: 'isr2\\_st\\_%', replenishment: 'isr2\\_re\\_%' }
+const PREFIX: Record<string, string> = { base: 'isr2\\_b\\_%', inbound: 'isr2\\_in\\_%', stock: 'isr2\\_st\\_%', replenishment: 'isr2\\_re\\_%', fba: 'isr2\\_fba\\_%' }
 let bad = 0
-for (const part of ['base', 'inbound', 'stock', 'replenishment']) {
+for (const part of ['base', 'inbound', 'stock', 'replenishment', 'fba']) {
   const s = seed[part]
   if (!s) { console.log(`   ✗ ${part}: not seeded`); bad++; continue }
   const diffs: string[] = []

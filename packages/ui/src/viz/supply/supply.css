@@ -407,3 +407,91 @@ a.nds-supply-next:focus-visible {
     justify-content: center;
   }
 }
+
+/* ── the Supply story timeline (boards X02–X04 `.xs-tl`): one DS Timeline a day group, the line runs on through the
+   groups; ahead (pending) steps on a dashed line; the day heading, today's on the info tint; the page tag ── */
+.nds-supply-tl {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.nds-supply-tl-day {
+  margin: 4px 0 8px 24px;
+  font-size: var(--nds-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nds-text-2);
+}
+.nds-supply-tl-day.is-today span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-info-soft);
+  color: var(--nds-info-text);
+}
+.nds-supply-tl .nds-supply-tl-list {
+  gap: 0;
+}
+.nds-supply-tl .nds-supply-tl-list .nds-timeline-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 10px;
+  padding: 0 0 12px;
+}
+.nds-supply-tl .nds-supply-tl-list .nds-timeline-step::before {
+  display: none;
+}
+.nds-supply-tl .nds-supply-tl-list .nds-timeline-step::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 20px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--nds-border-subtle);
+}
+.nds-supply-tl .nds-supply-tl-list .nds-timeline-step.is-pending::after {
+  background: repeating-linear-gradient(var(--nds-border-subtle) 0 4px, transparent 4px 8px);
+}
+.nds-supply-tl .nds-supply-tl-list .nds-as-of {
+  font-size: var(--nds-font-size-xs);
+  color: var(--nds-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.nds-supply-tl .nds-supply-tl-list .nds-timeline-step.is-pending .nds-timeline-label {
+  font-weight: 600;
+  color: var(--nds-text-2);
+}
+.nds-supply-tl-pg {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface-sunken);
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  color: var(--nds-text-2);
+}
+.nds-supply-tl-new {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 4px;
+  background: var(--nds-info-text);
+  color: var(--nds-surface);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+/* the story's chips on a phone (board X04): one row that scrolls sideways, 36 px chips */
+.nds-supply-story-chips .nds-fchip {
+  min-height: 36px;
+}

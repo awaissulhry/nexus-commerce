@@ -16,6 +16,7 @@ import { INBOUND_AREA } from '../_lib/inboundRoutes'
 import { InboundStrip } from './InboundStrip'
 import { showsInboundStrip, type InboundStripBody } from './inboundStripModel'
 import { useInboundPipeline } from './useInboundPipeline'
+import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { ShipmentWindowHost } from '../_window/ShipmentWindowHost'
 
 /** A page's header and room, handed to the Inbound frame (the shared `AreaPage`). */
@@ -30,6 +31,8 @@ export function useInboundStripReading(): InboundStripBody | null {
 export function InboundShell({ children }: { children?: ReactNode }) {
   const { status } = useAuth()
   const pipeline = useInboundPipeline(status === 'authed')
+  // X07: the Late tile's "· 1 urgent" follows a SKU's supply status (lane F's live hint) — the strip reads again.
+  useSupplyStatusChanged({ enabled: status === 'authed', onEvent: pipeline.retry })
   return (
     <StripContext.Provider value={pipeline.strip}>
       <AreaShell

@@ -8,17 +8,22 @@
  * result, steps), GET /api/fba/inbound/plans?view=drafts (the open draft a card adds to).
  * Writes: PATCH …/proposals/:id (Edit quantities, not keyed), POST …/:id/approve|skip|undo (Idempotency-Key, sendCommand).
  * Every number on a card is the run's stored number (the snapshot), never today's: the card says so.
+ * FW-13 (board X12): a line carries the run's cap reason (FB-13a `lines[].cap`); a line own stock left at 0 is on the card
+ * as "waits for own stock" — shown with its reason and refill, never counted in the totals, never edited or approved.
  */
 import type { RunwayBand } from '@/design-system/charts/runway'
 import type { StageSegment } from '@/design-system/charts/stage-bar'
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
 import type { Tone } from '@/design-system/primitives'
+import { fbaCapDay, type FbaCapCode } from '@nexus/shared/fba-cap-reason'
 
+import { FBA_BAND_LEVELS, FBA_BAND_LEVEL_STAGE, FBA_BAND_LEVEL_WORDS, fbaBandLevelCounts, fbaBandRank, fbaBandTone, fbaBandWords, fbaRunwayZones, lowOrCriticalWords, type FbaBand } from '../fbaBand'
 import { needWaterfall } from '../fbaWaterfall'
 
 /* ── shapes (the server's, only the fields read) ──────────────────────────────────────────────── */
 
-export type Band = 'CRITICAL' | 'HIGH' | 'REORDER' | 'OK'
+/** A band as the server answers it; on screen the one ladder (`fbaBand.ts`: HIGH and REORDER say Low). */
+export type Band = FbaBand
 export const BANDS: readonly Band[] = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
 export type ProposalStatus = 'PENDING' | 'OBSERVED' | 'APPROVED' | 'SKIPPED' | 'EXPIRED'
 
@@ -43,6 +48,14 @@ export interface LineSnapshot {
   amazonSays: AmazonSays | null
   steps: string[]
 }
+/** Why the run sent less than the need (FB-13a, stored with the line at the run). */
+export interface LineCap {
+  cappedTo: number
+  need: number
+  reasons: Array<{ code: FbaCapCode | string; units: number; words: string }>
+  /** The open PO / inbound that refills the own warehouse; null when none does. */
+  refill: { poId: string | null; poNumber: string | null; inboundId: string | null; eta: string | null; units: number; words: string } | null
+}
 export interface ProposalLine {
   productId: string
   sku: string
@@ -59,6 +72,7 @@ export interface ProposalLine {
   inDraft: boolean
   refused: string | null
   snapshot: LineSnapshot | null
+  cap: LineCap | null
 }
 export interface Proposal {
   id: string
@@ -138,6 +152,18 @@ function readSnapshot(raw: unknown): LineSnapshot | null {
   }
 }
 
+function readCap(raw: unknown): LineCap | null {
+  if (!isRecord(raw) || num(raw.cappedTo) == null || num(raw.need) == null) return null
+  const reasons = Array.isArray(raw.reasons)
+    ? raw.reasons.filter(isRecord).flatMap((r) => (str(r.code) && str(r.words) ? [{ code: r.code as string, units: num(r.units) ?? 0, words: r.words as string }] : []))
+    : []
+  const f = isRecord(raw.refill) ? raw.refill : null
+  return {
+    cappedTo: raw.cappedTo as number, need: raw.need as number, reasons,
+    refill: f ? { poId: str(f.poId), poNumber: str(f.poNumber), inboundId: str(f.inboundId), eta: str(f.eta), units: num(f.units) ?? 0, words: str(f.words) ?? '' } : null,
+  }
+}
+
 function readLine(raw: unknown): ProposalLine | null {
   if (!isRecord(raw) || typeof raw.productId !== 'string' || typeof raw.sku !== 'string') return null
   const cases = Array.isArray(raw.cases)
@@ -148,7 +174,7 @@ function readLine(raw: unknown): ProposalLine | null {
     productId: raw.productId, sku: raw.sku, name: str(raw.name), imageUrl: str(raw.imageUrl), cases,
     looseUnits: num(raw.looseUnits) ?? 0, units, proposedUnits: num(raw.proposedUnits) ?? units,
     skipped: raw.skipped === true, skipReason: str(raw.skipReason), editReason: str(raw.editReason), editedBy: str(raw.editedBy),
-    inDraft: raw.inDraft === true, refused: str(raw.refused), snapshot: readSnapshot(raw.snapshot),
+    inDraft: raw.inDraft === true, refused: str(raw.refused), snapshot: readSnapshot(raw.snapshot), cap: readCap(raw.cap),
   }
 }
 
@@ -240,9 +266,7 @@ export const proposalSlot = (verb: 'approve' | 'skip' | 'undo', id: string): str
 const n = (v: number) => Math.round(v).toLocaleString('en-GB')
 const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`
 
-export const BAND_WORDS: Record<Band, string> = { CRITICAL: 'Critical', HIGH: 'High', REORDER: 'Reorder', OK: 'OK' }
-export const BAND_TONE: Record<Band, Tone> = { CRITICAL: 'danger', HIGH: 'warning', REORDER: 'info', OK: 'neutral' }
-export const STATUS_WORDS: Record<ProposalStatus, string> = { PENDING: 'Pending', OBSERVED: 'Observe only', APPROVED: 'Approved', SKIPPED: 'Skipped', EXPIRED: 'Expired' }
+export const STATUS_WORDS: Record<ProposalStatus, string> = { PENDING: 'Pending', OBSERVED: 'Watch only', APPROVED: 'Approved', SKIPPED: 'Skipped', EXPIRED: 'Expired' }
 export const STATUS_TONE: Record<ProposalStatus, Tone> = { PENDING: 'info', OBSERVED: 'neutral', APPROVED: 'success', SKIPPED: 'neutral', EXPIRED: 'neutral' }
 
 export const COPY = {
@@ -257,7 +281,7 @@ export const COPY = {
   approveShort: (units: number) => `Approve → draft · ${n(units)}`,
   approvePhone: (units: number) => `Approve · ${n(units)}`,
   approveObserved: 'Approve',
-  observedHeld: 'This rule is on Observe: it only shows what it would propose. Switch the rule to Propose in Rules to approve.',
+  observedHeld: 'This rule is on Watch: it only shows what it would propose. Switch the rule to Propose in Rules to approve.',
   skip: 'Skip',
   edit: 'Edit quantities',
   cancelEdits: 'Cancel edits',
@@ -303,6 +327,12 @@ export const COPY = {
   ],
   amazonNotRead: 'Amazon says: not read',
   capped: 'Capped',
+  cappedOwn: 'Capped · own stock 0',
+  waitsOwn: (k: number) => `${plural(k, 'SKU')} ${k === 1 ? 'waits' : 'wait'} for own stock`,
+  waitTitle: (name: string) => `${name} waits for own stock.`,
+  waitTail: 'The run re-checks this SKU when it is received and adds it to this card; you approve as usual. Nothing is sent before that.',
+  waitTailNoRefill: 'No open PO or inbound refills it yet: the run proposes it again once own stock is free.',
+  supplyStory: 'Supply story',
 } as const
 
 /** "14 Dec 06:30" in the business's time zone. */
@@ -320,6 +350,46 @@ export const cardTitle = (p: Pick<Proposal, 'fromCode' | 'market'>): string => `
 
 export const activeLines = (p: Pick<Proposal, 'lines'>): ProposalLine[] => p.lines.filter((l) => !l.skipped && l.units > 0)
 
+const OWN_CODES = new Set(['OWN_STOCK', 'OWN_FLOOR'])
+/** A 0-unit line own stock (or the own floor) holds back (X12): shown with its reason, never in totals, edits or approve. */
+export const isWaiting = (l: Pick<ProposalLine, 'skipped' | 'units' | 'cap'>): boolean =>
+  !l.skipped && l.units <= 0 && !!l.cap && l.cap.reasons.some((r) => OWN_CODES.has(r.code))
+export const waitingLines = (p: Pick<Proposal, 'lines'>): ProposalLine[] => p.lines.filter(isWaiting)
+
+/** The card's table: the lines that send and the ones that wait, worst band first (the server's order within a band). */
+export function tableLines(p: Pick<Proposal, 'lines'>): ProposalLine[] {
+  const shown = p.lines.filter((l) => (!l.skipped && l.units > 0) || isWaiting(l))
+  const rank = (l: ProposalLine) => fbaBandRank(l.snapshot?.band ?? 'OK')
+  return shown.map((l, i) => ({ l, i })).sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map((x) => x.l)
+}
+
+/** "1 SKU waits for own stock" over the card (amber); null when none waits. */
+export function waitsWords(p: Pick<Proposal, 'lines'>): string | null {
+  const k = waitingLines(p).length
+  return k ? COPY.waitsOwn(k) : null
+}
+
+/** The amber line above the table: whose send waits, why (the run's stored words, with the refill) and what happens next. */
+export function waitNotice(line: ProposalLine): { title: string; words: string } {
+  const own = line.cap?.reasons.filter((r) => OWN_CODES.has(r.code)) ?? []
+  const why = own.map((r) => r.words).join(' ')
+  return { title: COPY.waitTitle(line.name ?? line.sku), words: `${why}${why ? ' ' : ''}${line.cap?.refill ? COPY.waitTail : COPY.waitTailNoRefill}` }
+}
+
+/** The waiting line's Ours words: "0 now · re-check 18 Dec" (the refill's date), else "0 now". */
+export function waitOursWords(line: Pick<ProposalLine, 'cap'>): string {
+  const eta = line.cap?.refill?.eta
+  return eta ? `0 now · re-check ${fbaCapDay(eta)}` : '0 now'
+}
+
+/** The Ours cell's pill: a waiting line "Capped · own stock 0", a cut line "Capped" (the reasons as its title). */
+export function capPill(line: ProposalLine): { label: string; title: string | undefined } | null {
+  const title = line.cap?.reasons.map((r) => r.words).join(' ') || undefined
+  if (isWaiting(line)) return { label: COPY.cappedOwn, title }
+  if (line.units > 0 && (line.cap || line.snapshot?.limitedBy === 'WAREHOUSE')) return { label: COPY.capped, title }
+  return null
+}
+
 /** "4 × 24" / "3 loose" / "1 × 24 + 2 loose". */
 export function packText(line: Pick<ProposalLine, 'cases' | 'looseUnits'>): string {
   const parts = line.cases.map((c) => `${n(c.cases)} × ${n(c.unitsPerCase)}`)
@@ -334,16 +404,16 @@ export function cardSubline(p: Proposal, timeZone: string, phone = false): strin
   const parts = [
     ...(phone || !p.ruleName ? [] : [`Rule "${p.ruleName}"`]),
     plural(p.skus, 'SKU'),
-    `${n(p.units)} units`,
+    `${n(p.units)} units${waitingLines(p).length ? ' now' : ''}`,
     ...(cases > 0 ? [plural(cases, 'case')] : []),
     ...(phone ? [] : [`run ${whenText(p.createdAt, timeZone)}`]),
   ]
   return parts.join(' · ')
 }
 
-/** The Observe card's line: `Rule "…" is on Observe · 1 SKU · would propose 22 units`. */
+/** The Watch card's line: `Rule "…" is on Watch · 1 SKU · would propose 22 units`. */
 export function observedSubline(p: Proposal): string {
-  return `${p.ruleName ? `Rule "${p.ruleName}" is on Observe · ` : ''}${plural(p.skus, 'SKU')} · would propose ${n(p.units)} units`
+  return `${p.ruleName ? `Rule "${p.ruleName}" is on Watch · ` : ''}${plural(p.skus, 'SKU')} · would propose ${n(p.units)} units`
 }
 
 /** The open draft this card's Approve adds to (one per From → To, the server's rule). */
@@ -362,7 +432,7 @@ export function approveLine(p: Proposal, draft: OpenDraft | null): { lead: strin
 
 export interface RunLine { when: string; parts: string[] }
 
-/** The newest run day's runs, summed: "Run 14 Dec 06:30 · 3 rules · 42 SKUs checked · 2 proposals · 1 observe only · …". */
+/** The newest run day's runs, summed: "Run 14 Dec 06:30 · 3 rules · 42 SKUs checked · 2 proposals · 1 watch only · …". */
 export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLine | null {
   if (!runs || runs.length === 0) return null
   const day = runs.reduce((d, r) => (r.runDay > d ? r.runDay : d), '')
@@ -379,7 +449,7 @@ export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLi
     plural(rules, 'rule'),
     `${n(sum((r) => r.counts.looked))} SKUs checked`,
     plural(proposals, 'proposal'),
-    ...(observed ? [`${n(observed)} observe only`] : []),
+    ...(observed ? [`${n(observed)} watch only`] : []),
     ...(skipped ? [`${n(skipped)} skipped`] : []),
     ...(inDraft ? [`${n(inDraft)} already in a draft`] : []),
     ...(runsSkipped ? [`${plural(runsSkipped, 'run')} did not run`] : []),
@@ -389,15 +459,20 @@ export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLi
 
 /* ── the band strip ───────────────────────────────────────────────────────────────────────────── */
 
-const STAGE_TONE: Record<Band, StageSegment['tone']> = { CRITICAL: 'bad', HIGH: 'warn', REORDER: 'cat-1', OK: 'neutral' }
-
+/** The strip Critical · Low · OK (the one ladder; a part's id is the SKUs view's `&band=`). */
 export function bandSegments(bands: Record<Band, number>): StageSegment[] {
-  return BANDS.map((b) => ({ id: b.toLowerCase(), label: BAND_WORDS[b], value: bands[b], tone: STAGE_TONE[b], heldReason: `No SKU in ${BAND_WORDS[b]}` }))
+  const counts = fbaBandLevelCounts(bands)
+  return FBA_BAND_LEVELS.map((l) => ({ id: l.toLowerCase(), label: FBA_BAND_LEVEL_WORDS[l], value: counts[l], tone: FBA_BAND_LEVEL_STAGE[l], heldReason: `No SKU in ${FBA_BAND_LEVEL_WORDS[l]}` }))
 }
 
-export function bandSummary(bands: Record<Band, number>): { total: number; below: number } {
-  return { total: BANDS.reduce((a, b) => a + bands[b], 0), below: bands.CRITICAL + bands.HIGH + bands.REORDER }
+/** The SKUs counted and "18 low or critical" (null when none is). */
+export function bandSummary(bands: Record<Band, number>): { total: number; below: number; belowWords: string | null } {
+  const below = bands.CRITICAL + bands.HIGH + bands.REORDER
+  return { total: BANDS.reduce((a, b) => a + bands[b], 0), below, belowWords: lowOrCriticalWords(below) }
 }
+
+/** A band's pill (the one ladder). */
+export const bandPill = (band: Band): { words: string; tone: Tone } => ({ words: fbaBandWords(band), tone: fbaBandTone(band) })
 
 /* ── one line's maths ─────────────────────────────────────────────────────────────────────────── */
 
@@ -417,17 +492,9 @@ export function coverText(snap: LineSnapshot | null, units: number): { now: stri
   return { now, after: after != null ? `${n(after)} d` : null }
 }
 
-/** The runway's zones from the run's settings: Critical to L/2, High to L, Reorder to L + SD, Covered from the target. */
+/** The runway's zones from the run's settings: the one ladder (`fbaRunwayZones`: Critical · Low · OK). */
 export function runwayBands(s: SnapshotSettings): RunwayBand[] {
-  const L = s.daysToAmazon
-  const target = targetDays(s)
-  return [
-    { until: L / 2, tone: 'bad', label: 'Critical' },
-    { until: L, tone: 'warn', label: 'High' },
-    { until: L + s.safetyDays, tone: 'neutral', label: 'Reorder' },
-    { until: target, tone: 'neutral', label: '' },
-    { until: target + 365, tone: 'good', label: 'Covered' },
-  ]
+  return fbaRunwayZones(s)
 }
 
 export interface RunwayProps {
@@ -448,16 +515,24 @@ export function runwayProps(line: ProposalLine, units: number, fromCode: string)
   const s = line.snapshot
   if (!s || !s.settings || s.speed == null || s.fbaAvailable == null) return null
   const onHand = s.fbaAvailable + (s.fbaInTransit ?? 0)
-  const capped = s.limitedBy === 'WAREHOUSE' && s.need > units
+  const capped = (s.limitedBy === 'WAREHOUSE' || isWaiting(line)) && s.need > units
   const shown = capped ? units + Math.min(s.need - units, Math.max(units, onHand, 10)) : units
   return {
     speed: s.speed,
     onHand,
     send: { units: shown, arriveDay: s.settings.daysToAmazon },
     targetDays: targetDays(s.settings),
-    cap: capped ? { units, reason: capWords(s, fromCode) } : null,
+    cap: capped ? { units, reason: waitRunwayWords(line) ?? capWords(s, fromCode) } : null,
     bands: runwayBands(s.settings),
   }
+}
+
+/** A waiting line's hatched cap: "Waits for own stock · PO-2662 18 Dec"; null when the line sends. */
+export function waitRunwayWords(line: ProposalLine): string | null {
+  if (!isWaiting(line)) return null
+  const r = line.cap?.refill
+  const what = r ? [r.poNumber ?? (r.inboundId ? 'an inbound' : null), r.eta ? fbaCapDay(r.eta) : null].filter(Boolean).join(' ') : ''
+  return `Waits for own stock${what ? ` · ${what}` : ''}`
 }
 
 /** "IT-MAIN free 24" (+ the keep-back when there is one). */
@@ -477,7 +552,17 @@ export function waterfallSteps(line: ProposalLine, edited: number | null, fromCo
   return needWaterfall({
     speed: s.speed, targetDays: targetDays(s.settings), available: s.fbaAvailable, inTransit: s.fbaInTransit ?? 0, plans: s.inOpenPlansOrDrafts ?? 0,
     need: s.need, ours: line.proposedUnits, pack: packText(line), rounding: s.settings.rounding ?? 'UP', limitedBy: s.limitedBy, fromCode, edited,
+    capLabel: isWaiting(line) ? waitCapLabel(line, fromCode) : null,
   })
+}
+
+/** The waterfall's cap row of a waiting line: "Capped by own stock · IT-MAIN 0 free". */
+function waitCapLabel(line: ProposalLine, fromCode: string | null): string {
+  const codes = (line.cap?.reasons ?? []).map((r) => r.code)
+  const at = fromCode ? ` · ${fromCode}` : ''
+  if (codes.includes('OWN_FLOOR')) return `Capped by the own floor${at}`
+  // Own stock alone took the line to 0: nothing was free at all.
+  return codes.length === 1 && codes[0] === 'OWN_STOCK' ? `Capped by own stock${at}${fromCode ? ' 0 free' : ''}` : `Capped by own stock${at}`
 }
 
 /** "Ours 96 · Amazon says 80" / "You 24 · ours 48 · Amazon says 60"; Amazon's number is advice, grey "stale" past 7 days. */
@@ -564,10 +649,9 @@ export function decidedThisWeek(lists: Partial<Record<ProposalStatus, Proposal[]
 
 /* ── the inbox order and the keys ─────────────────────────────────────────────────────────────── */
 
-const RANK: Record<Band, number> = { CRITICAL: 0, HIGH: 1, REORDER: 2, OK: 3 }
 /** Worst band first, then the most units (the server sorts the same; kept so merged lists stay in order). */
 export function inboxOrder<T extends Pick<Proposal, 'worstBand' | 'units' | 'id'>>(cards: readonly T[]): T[] {
-  return [...cards].sort((a, b) => (RANK[a.worstBand ?? 'OK'] - RANK[b.worstBand ?? 'OK']) || b.units - a.units || (a.id < b.id ? -1 : 1))
+  return [...cards].sort((a, b) => (fbaBandRank(a.worstBand ?? 'OK') - fbaBandRank(b.worstBand ?? 'OK')) || b.units - a.units || (a.id < b.id ? -1 : 1))
 }
 
 /** The open card: the address's (when it is a card here), else the first pending one. */

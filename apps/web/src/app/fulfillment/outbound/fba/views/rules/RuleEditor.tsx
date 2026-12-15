@@ -106,7 +106,7 @@ export default function RuleEditor({ ruleId, rule, rulesRead, settings, runAt, h
             onClose(); return
           }
         }
-        onChanged({ tone: 'success', title: `Rule "${form.name.trim()}" saved`, description: form.level === 'OFF' ? 'It starts Off: switch it to Observe or Propose when it is ready.' : `Level ${LEVEL_WORDS[form.level]}: it counts from the next run.` })
+        onChanged({ tone: 'success', title: `Rule "${form.name.trim()}" saved`, description: form.level === 'OFF' ? 'It starts Off: switch it to Watch or Propose when it is ready.' : `Level ${LEVEL_WORDS[form.level]}: it counts from the next run.` })
         onClose()
         return
       }
@@ -240,7 +240,7 @@ export default function RuleEditor({ ruleId, rule, rulesRead, settings, runAt, h
             </div>
             <fieldset className={s.group}>
               <legend className="nds-field-lbl">Proposes when</legend>
-              <Radio name="rule-trigger" checked={form.trigger === 'reorder'} onChange={() => patch({ trigger: 'reorder' })} label="At the reorder point (Reorder, High or Critical)" />
+              <Radio name="rule-trigger" checked={form.trigger === 'reorder'} onChange={() => patch({ trigger: 'reorder' })} label="At the reorder point (Low or Critical)" />
               <span className={s.inlineField}>
                 <Radio name="rule-trigger" checked={form.trigger === 'cover'} onChange={() => patch({ trigger: 'cover' })} label="Cover at or below" />
                 <Input size="sm" className={s.tiny} fieldClassName={s.tinyField} inputMode="numeric" aria-label="Cover days" suffix="d" value={form.coverDays} onFocus={() => patch({ trigger: 'cover' })} onChange={(e) => patch({ coverDays: e.target.value, trigger: 'cover' })} />

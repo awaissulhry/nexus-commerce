@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  amazonWords, approveLine, approvedWords, bandSegments, bandSummary, cardSubline, changedLines, coverAfter, decidedThisWeek, draftFor,
+  amazonWords, approveLine, approvedWords, bandPill, bandSegments, bandSummary, cardSubline, changedLines, coverAfter, decidedThisWeek, draftFor,
   editBody, editStep, editedTotal, inboxOrder, keyAction, openCard, readApprove, readOpenDrafts, readProposal, readProposalList, readRuns,
   runLine, runwayProps, stepCard, waterfallSteps, type Edits, type Proposal,
 } from './proposalsModel'
@@ -70,13 +70,17 @@ describe('words', () => {
       { id: '2', ruleId: 'b', level: 'OBSERVE', runDay: '2026-12-13', status: 'DONE', startedAt: '2026-12-13T05:30:00.000Z', counts: { looked: 12, proposals: 1 } },
       { id: '3', ruleId: 'a', level: 'PROPOSE', runDay: '2026-12-12', status: 'DONE', counts: { looked: 99, proposals: 9 } },
     ] })
-    expect(runLine(runs, 'Europe/Rome')).toEqual({ when: '13 Dec 06:30', parts: ['2 rules', '42 SKUs checked', '2 proposals', '1 observe only', '2 skipped', '1 already in a draft'] })
+    expect(runLine(runs, 'Europe/Rome')).toEqual({ when: '13 Dec 06:30', parts: ['2 rules', '42 SKUs checked', '2 proposals', '1 watch only', '2 skipped', '1 already in a draft'] })
     expect(runLine([], 'Europe/Rome')).toBeNull()
   })
-  it('band strip: segments and the "below the reorder point" count', () => {
+  it('band strip: the one ladder Critical · Low · OK (Low = High + Reorder) and "18 low or critical"', () => {
     const bands = { CRITICAL: 4, HIGH: 6, REORDER: 8, OK: 24 }
-    expect(bandSegments(bands).map((s) => [s.id, s.value])).toEqual([['critical', 4], ['high', 6], ['reorder', 8], ['ok', 24]])
-    expect(bandSummary(bands)).toEqual({ total: 42, below: 18 })
+    expect(bandSegments(bands).map((s) => [s.id, s.label, s.value, s.tone])).toEqual([['critical', 'Critical', 4, 'bad'], ['low', 'Low', 14, 'warn'], ['ok', 'OK', 24, 'good']])
+    expect(bandSummary(bands)).toEqual({ total: 42, below: 18, belowWords: '18 low or critical' })
+    expect(bandSummary({ CRITICAL: 0, HIGH: 0, REORDER: 0, OK: 3 }).belowWords).toBeNull()
+    expect(bandPill('HIGH')).toEqual({ words: 'Low', tone: 'warning' })
+    expect(bandPill('REORDER')).toEqual({ words: 'Low', tone: 'warning' })
+    expect(bandPill('OK')).toEqual({ words: 'OK', tone: 'success' })
   })
   it('Amazon says is advice: not read, or stale after 7 days', () => {
     expect(amazonWords(p.lines[0], 6, new Date()).text).toBe('Ours 6 · Amazon says: not read')

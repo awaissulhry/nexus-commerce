@@ -5,6 +5,8 @@ import {
   type BundleLevel, type ProductBundle,
 } from './productWindowModel'
 import { listRow, productListOf } from './productList'
+import { supplySample } from '@/design-system/viz/supply/supplySamples'
+import { fbaMissing, supplyHero, supplyLanes, windowHero } from './windowSupplyModel'
 
 const NOW = Date.parse('2026-12-14T10:42:00Z')
 const MAIN = { id: 'loc-main', code: 'IT-MAIN', name: 'Milano', type: 'WAREHOUSE' }
@@ -39,7 +41,11 @@ function bundle(over: Partial<ProductBundle> = {}): ProductBundle {
 describe('tabs', () => {
   it('a product has six tabs with counts; a parent has Sizes, Movements, Channels', () => {
     const b = bundle({ reservations: [{ id: 'r', quantity: 1, orderId: null, reason: 'MANUAL_HOLD', expiresAt: null, createdAt: '', location: { id: 'loc-main', code: 'IT-MAIN' }, usedBy: null, source: null }] })
-    expect(windowTabs(b).map((t) => `${t.id}:${t.count ?? '-'}`)).toEqual(['stock:-', 'reserved:1', 'channels:0', 'movements:-', 'lots:0', 'cost:-'])
+    expect(windowTabs(b).map((t) => `${t.id}:${t.count ?? '-'}`)).toEqual(['stock:-', 'reserved:1', 'channels:0', 'movements:-', 'lots:0', 'cost:-', 'supply:-'])
+    // X06: "Supply story 24" = the story's events in 90 days; a parent has no story tab.
+    expect(windowTabs(b, false, 24).at(-1)).toEqual({ id: 'supply', label: 'Supply story', count: 24 })
+    expect(startTab('supply', false)).toBe('supply')
+    expect(startTab('supply', true)).toBe('sizes')
     expect(windowTabs(bundle({ product: { ...b.product, isParent: true } })).map((t) => t.id)).toEqual(['sizes', 'movements', 'channels'])
   })
   it('the address tab wins when the product has it; unknown or missing → the first tab', () => {
@@ -243,5 +249,66 @@ describe('window title', () => {
   it('the sub-line carries the ASIN when the product has one', () => {
     const b = bundle()
     expect(subtitleOf({ ...b, product: { ...b.product, amazonAsin: 'B0CX4GALEL' } }, 'A-03-2')).toBe('GALE-JKT-BLK-L · ASIN B0CX4GALEL · bin A-03-2')
+  })
+})
+
+// ── X06: the supply add-on ──
+
+/** Board X06: low here and at Amazon, PO-2026-118 lands 22 Dec (Inbound), 10 on the way to Amazon DE. */
+const X06 = supplySample({
+  sku: 'GALE-JKT-BLK-L',
+  own: { level: 'LOW', units: 10, coverDays: 19, speed: 0.53, leadTimeDays: 21 },
+  fba: { level: 'LOW', units: 14, coverDays: 12, speed: 1.1, leadTimeDays: 16 },
+  pipeline: {
+    po: { onOrderUnits: 10, first: { poId: 'po-118', poNumber: 'PO-2026-118', status: 'SENT', eta: '2026-12-22T00:00:00Z', etaSource: 'SUPPLIER_CONFIRMED', draft: false } },
+    inbound: { units: 10, first: { shipmentId: 'ib-118', reference: 'PO-2026-118', eta: '2026-12-22T00:00:00Z', late: false, lateDays: 0 } },
+    fba: { inTransit: 10 },
+  },
+})
+
+describe('X06 supply hero', () => {
+  it('reads its words and button from the status: the arrival → Inbound, not Replenishment', () => {
+    const h = supplyHero(X06)
+    expect(h.title).toBe('Low here and at Amazon · arrivals cover it')
+    expect(h.desc).toBe('19 days of own stock (lead 21 d). Amazon 12 days (lead 16 d). Wait: PO-2026-118 lands 22 Dec. Nothing to decide today.')
+    expect(h.tone).toBe('warning')
+    expect(h.supplyAction).toEqual({ href: '/fulfillment/inbound?shipment=ib-118', label: 'Open in Inbound' })
+  })
+  it("replaces S03's own Reorder soon, so hero and M card never disagree", () => {
+    const b = bundle({ salesVelocity: { last30Units: 16, avgDailyUnits: 0.53, daysOfStock: 19, totalAvailable: 10, dailyHistory: [] } })
+    expect(heroOf(b, NOW).id).toBe('reorder')
+    expect(windowHero(b, NOW, X06)).toMatchObject({ id: 'supply', actionLabel: 'Open in Inbound' })
+    // No status (not read, not judged, failed): the hero as S03 drew it.
+    expect(windowHero(b, NOW, null)).toMatchObject({ id: 'reorder', supplyAction: null })
+    // OK: no reorder against it.
+    const ok = supplySample({ sku: 'GALE-JKT-BLK-L', own: { level: 'OK', units: 40, coverDays: 40 } })
+    expect(windowHero(b, NOW, ok)).toMatchObject({ id: 'supply', title: 'Nothing to do', supplyAction: null })
+  })
+  it('a recall and a failed push stay first; all at Amazon stays when the status is OK', () => {
+    const recalled = bundle({ lots: [{ id: 'l', lotNumber: 'L-1', receivedAt: null, expiresAt: null, unitsReceived: 5, unitsRemaining: 2, supplierLotRef: null, recalls: [{ id: 'RC-1', reason: null, openedAt: null }] }] })
+    expect(windowHero(recalled, NOW, X06).id).toBe('recall')
+    const fbaOnly = bundle({ stockLevels: [level(FBA, 40)] })
+    const ok = supplySample({ sku: 'GALE-JKT-BLK-L', own: { level: 'OK', units: 0, coverDays: 30 } })
+    expect(windowHero(fbaOnly, NOW, ok).id).toBe('fbaOnly')
+    expect(windowHero(fbaOnly, NOW, X06).id).toBe('supply')
+  })
+  it('out here is red; a step on the Stock page itself has no button', () => {
+    const out = supplySample({ sku: 'S', own: { level: 'OUT', units: 0, coverDays: 0 }, reorderQuantity: 48 })
+    expect(supplyHero(out)).toMatchObject({ tone: 'danger', title: 'Out here', supplyAction: { label: 'Open in Replenishment' } })
+    expect(supplyHero(out).desc).toBe('No own stock to sell (lead 14 d). Draft PO · 48.')
+    const slow = supplySample({ sku: 'S', own: { level: 'OVER', units: 57, coverDays: 190 } })
+    expect(supplyHero(slow)).toMatchObject({ tone: 'info', title: 'Too much here', supplyAction: null })
+  })
+})
+
+describe('X06 M card lanes', () => {
+  it('names the own lane from the window\'s locations; never names the Amazon market (the status judges one market and does not say which)', () => {
+    const view = locationRows(bundle())
+    expect(supplyLanes(view, X06)).toEqual({
+      OWN: { name: 'Own · IT-MAIN + IT-RICCIONE', sub: '0.5 a day · lead 21 d' },
+      FBA: { sub: '1.1 a day · lead 16 d' },
+    })
+    expect(fbaMissing(view.apart)).toBe('not-read')
+    expect(fbaMissing([])).toBe('not-sold')
   })
 })

@@ -7,6 +7,7 @@
  *   StockTab      Stock by location (own warehouses: bins, on hand ✎, reserved, available, in transit, reorder at; the own
  *                 total; Amazon FBA and mirrors kept apart with a lock) · Available to sell (the "why") · Sales 30 d ·
  *                 Replenishment · pool and lent notes. Phone: one card per location, 44 px Set count / Move.
+ *                 X06: the M card "Supply status" (the `supply` slot) between Stock by location and the three cards.
  *   ChannelsTab   Listings (shows / should show / mode / last push / state + error) · How "Should show" is worked out ·
  *                 the link to the ONE edit path (Sync control › product)
  *   ReservedTab   Reserved here (why, for, where, units, ends, Release for manual holds; held-for-another-business note)
@@ -68,6 +69,8 @@ export interface StockTabProps {
   onAdjust: (row: LocationRow) => void
   onMove: (row: LocationRow) => void
   replenishHref: string
+  /** X06: the M card "Supply status" (between Stock by location and the three cards); none for a parent. */
+  supply?: ReactNode
 }
 
 function useBins(bundle: ProductBundle, own: LocationRow[]): Record<string, BinUnits[] | null> {
@@ -91,7 +94,7 @@ function binWords(list: BinUnits[] | null | undefined): string {
   return list.map((b) => `${b.code} × ${b.units}`).join(' · ')
 }
 
-export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove, replenishHref }: StockTabProps) {
+export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove, replenishHref, supply }: StockTabProps) {
   const view = locationRows(bundle)
   const bins = useBins(bundle, view.own)
   const eq = toSellEquation(bundle)
@@ -198,6 +201,8 @@ export function StockTab({ bundle, phone, adjustHeld, moveHeld, onAdjust, onMove
           </div>
         </Card>
       )}
+
+      {supply}
 
       {phone ? <EquationLine eq={eq} /> : (
         <div className={s.cols3}>

@@ -72,9 +72,11 @@ export const OUTBOUND_ROUTES: readonly OutboundRoute[] = [
   {
     id: 'fbaShipments', label: 'FBA', path: `${R}/fba`, group: 'amazon', icon: Warehouse, frame: 'sheet',
     permission: 'inbound.manage', live: true,
-    palette: { label: 'Go to FBA shipments', keywords: 'fba shipments draft send to amazon inbound plan shipment spedizione amazon bozza' },
+    // The home lands on Today (FW-20, Owner pick FA 1): the plain FBA row says so; Shipments is a view of its own below.
+    palette: { label: 'Go to FBA today', keywords: 'fba today what needs me now exceptions cards send to amazon oggi' },
     // The FBA automation lives in the home's views now (P2 §A1): no menu row of its own, its Cmd+K word kept.
     morePalette: [
+      { id: 'fbaShipmentList', label: 'Go to FBA shipments', query: { view: 'shipments' }, keywords: 'fba shipments draft send to amazon inbound plan shipment spedizione amazon bozza' },
       { id: 'fbaProposals', label: 'Go to FBA automation (proposals)', query: { view: 'proposals' }, keywords: 'fba automation proposals rules drafts restock automazione' },
       { id: 'fbaRules', label: 'Go to FBA rules and settings', query: { view: 'rules' }, keywords: 'fba automation rules settings level kill switch regole' },
       { id: 'fbaSkus', label: 'Go to FBA SKUs (cover, need, the SKU window)', query: { view: 'skus' }, keywords: 'fba skus sku cover need calculator band runway copertura' },

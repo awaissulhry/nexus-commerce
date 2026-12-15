@@ -87,8 +87,17 @@ describe('Inbound strip', () => {
     expect(countsFromStrip(null)).toEqual({})
   })
 
+  it('X07: the Late tile names the late shipments that carry an urgent SKU ("oldest 5 d · 1 urgent"); null says nothing', () => {
+    const read = inboundStripFrom({ strip: BOARD, lateUrgent: 1 })
+    expect(read?.lateUrgent).toBe(1)
+    expect(inboundStripSegments(read).find(s => s.id === 'late')?.sub).toBe('oldest 5 d · 1 urgent')
+    const off = inboundStripFrom({ strip: BOARD, lateUrgent: null })
+    expect(off?.lateUrgent).toBeNull()
+    expect(inboundStripSegments(off).find(s => s.id === 'late')?.sub).toBe('oldest 5 d')
+  })
+
   it('a broken answer is a failed read, never zeros', () => {
-    expect(inboundStripFrom({ strip: BOARD })).toEqual(BOARD)
+    expect(inboundStripFrom({ strip: BOARD })).toEqual({ ...BOARD, lateUrgent: null })
     expect(inboundStripFrom({})).toBeNull()
     expect(inboundStripFrom(null)).toBeNull()
     expect(inboundStripFrom({ strip: { ...BOARD, qc: { units: -1, over7d: 0 } } })).toBeNull()

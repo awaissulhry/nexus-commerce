@@ -16,6 +16,10 @@
  *
  * Live: read again every 30 s while visible, on focus, and on the stock/product invalidation events; a refresh that
  * fails keeps the numbers on screen under one warning banner.
+ *
+ * X06 (FBA v3): the M card "Supply status" on Stock & bins, the last tab "Supply story" (lane F's), and the hero reads
+ * its words and button from the supply status's next step (`windowSupplyModel.windowHero`), so hero, M card and the
+ * grid's Status cell never disagree. Live on `supply.status_changed` for this SKU.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, Box, Hand, MoreHorizontal, PackageX, RotateCw, SlidersHorizontal } from 'lucide-react'
@@ -39,8 +43,12 @@ import { PRODUCT_WINDOW } from '../_lib/stockParams'
 import { listRow, useProductList } from './productList'
 import { readBins, readBundle, readIdentity, recomputeCost, resolveProduct, type Answer, type ProductIdentity } from './productWindowApi'
 import {
-  heroOf, locationRows, startTab, subtitleOf, tagsOf, titleOf, variantWords, windowTabs, writesHeld, type LocationRow, type ProductBundle, type WindowTabId,
+  locationRows, startTab, subtitleOf, tagsOf, titleOf, variantWords, windowTabs, writesHeld, type LocationRow, type ProductBundle, type WindowTabId,
 } from './productWindowModel'
+import { SupplyStory } from '../../_area/supply/SupplyStory'
+import { useSupplyStatus } from '../../_area/supply/useSupplyStatus'
+import { StockSupplyCard, useStoryCount } from './windowSupply'
+import { windowHero } from './windowSupplyModel'
 import { ChannelsTab, CostTab, LotsTab, MovementsTab, ReservedTab, SizesTab, StockTab } from './WindowTabs'
 import { AdjustDialog, MoveDialog, ReleaseDialog, ReserveDialog, type AdjustResult } from './WindowDialogs'
 import s from './productWindow.module.css'
@@ -177,6 +185,12 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const active = startTab(tab, isParent)
   const view = useMemo(() => (bundle ? locationRows(bundle) : null), [bundle])
 
+  // X06: the supply status of this SKU (a parent has none) and the story's count for its tab.
+  const supplyOn = !!productId && !isParent
+  const supply = useSupplyStatus(productId, { enabled: supplyOn })
+  const storyCount = useStoryCount(productId, supplyOn)
+  const refreshSupply = supply.refresh
+
   // The main bin for the header ("bin A-03-2"): the biggest bin of the first own warehouse.
   const firstOwn = view?.own[0] ?? null
   useEffect(() => {
@@ -196,7 +210,8 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
     toast(words, 'success')
     emitInvalidation({ type: 'stock.adjusted', meta: { sku } })
     void load(true)
-  }, [toast, load, sku])
+    refreshSupply()
+  }, [toast, load, sku, refreshSupply])
 
   const onAdjusted = (r: AdjustResult) => {
     setDialog(null)
@@ -226,6 +241,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const recallHref = (id: string) => stockHref('lots', { view: 'recalls', recall: id })
   const sizeHref = (child: string) => windowHref(PRODUCT_WINDOW, STOCK_ROOT, child)
   const selfHref = windowHref(PRODUCT_WINDOW, STOCK_ROOT, sku, undefined, active)
+  const storyHref = windowHref(PRODUCT_WINDOW, STOCK_ROOT, sku, undefined, 'supply')
 
   // ── Header ──
   const variant = bundle && !bundle.product.isParent
@@ -262,19 +278,21 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   let lead: ReactNode = null
   if (read.state === 'reading') lead = <NextStepHero loading labels={{ reading: 'Reading the product…' }} />
   else if (bundle) {
-    const h = heroOf(bundle, now)
+    const h = windowHero(bundle, now, supply.status)
     const fbaHref = stockHref('amazonFba')
     const act = h.action
-    const button: ReactNode = !act ? undefined
+    const button: ReactNode = h.supplyAction
+      ? <Button variant="secondary" touch={narrow} asChild><Link href={h.supplyAction.href}>{h.supplyAction.label}</Link></Button>
+      : !act ? undefined
       : act.kind === 'channels' ? <Button variant="primary" touch={narrow} onClick={() => onTab('channels')}>{h.actionLabel}</Button>
       : <Button variant={act.kind === 'recall' ? 'primary' : 'secondary'} touch={narrow} asChild>
           <Link href={act.kind === 'recall' ? recallHref(act.recallId) : act.kind === 'fba' ? fbaHref : replenishHref}>{h.actionLabel}</Link>
         </Button>
-    lead = <NextStepHero tone={h.tone} icon={h.tone === 'danger' || h.tone === 'warning' ? 'alert' : h.id === 'none' ? 'ok' : 'go'} title={h.title} description={h.desc} action={button} />
+    lead = <NextStepHero tone={h.tone} icon={h.tone === 'danger' || h.tone === 'warning' ? 'alert' : h.id === 'none' || (h.id === 'supply' && h.tone === 'neutral') ? 'ok' : 'go'} title={h.title} description={h.desc} action={button} />
   }
 
   // ── Tabs ──
-  const tabs = windowTabs(bundle, isParent).map((t) => ({ id: t.id, label: t.label, count: t.count }))
+  const tabs = windowTabs(bundle, isParent, storyCount).map((t) => ({ id: t.id, label: t.label, count: t.count }))
 
   // ── Body ──
   let body: ReactNode
@@ -312,7 +330,8 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
           </div>
         )}
         {active === 'stock' && <StockTab bundle={bundle} phone={narrow} adjustHeld={held.adjust} moveHeld={held.move}
-          onAdjust={(r) => setDialog({ kind: 'adjust', row: r })} onMove={(r) => setDialog({ kind: 'move', row: r })} replenishHref={replenishHref} />}
+          onAdjust={(r) => setDialog({ kind: 'adjust', row: r })} onMove={(r) => setDialog({ kind: 'move', row: r })} replenishHref={replenishHref}
+          supply={supplyOn && view ? <StockSupplyCard supply={supply} view={view} storyHref={storyHref} phone={narrow} /> : undefined} />}
         {active === 'reserved' && <ReservedTab bundle={bundle} now={now} phone={narrow} reserveHeld={held.reserve}
           onNew={() => setDialog({ kind: 'reserve', row: null })} onRelease={(id, units) => setDialog({ kind: 'release', id, units })} />}
         {active === 'channels' && <ChannelsTab bundle={bundle} syncHref={syncHref} matrixHref={matrixHref} />}
@@ -320,6 +339,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
         {active === 'lots' && <LotsTab bundle={bundle} now={now} recallHref={recallHref} />}
         {active === 'cost' && <CostTab bundle={bundle} valuationHref={stockHref('valuation')} recomputeHeld={permissionHeld}
           onRecompute={() => void recomputeCost(bundle.product.id).then((a) => onWritten(a, 'Cost recomputed from the layers'))} />}
+        {active === 'supply' && <SupplyStory productId={bundle.product.id} sku={bundle.product.sku} here="stock" layout={narrow ? 'phone' : 'auto'} />}
         {active === 'sizes' && <SizesTab bundle={bundle} sizeHref={sizeHref} />}
       </div>
     )

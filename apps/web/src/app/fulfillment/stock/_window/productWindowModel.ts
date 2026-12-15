@@ -3,7 +3,8 @@
  * import it in Node. The window reads ONE bundle, `GET /api/stock/product/:id?family=true` (the old drawer's read), and
  * this file turns it into what each part draws:
  *
- *   windowTabs(bundle)            the tabs: a product Stock & bins · Reserved · Channels · Movements · Lots & serials · Cost;
+ *   windowTabs(bundle)            the tabs: a product Stock & bins · Reserved · Channels · Movements · Lots & serials · Cost ·
+ *                                 Supply story (X06);
  *                                 a parent (family) Sizes · Movements · Channels (S03c "Parent product")
  *   startTab(tab, isParent)       the tab on show: the address's when the product has it, else the first one
  *   locationRows(bundle)          Stock & bins: own warehouses (editable), the own total, then the kept-apart rows
@@ -215,15 +216,16 @@ export interface ProductBundle {
 
 // ── Tabs ──
 
-export type WindowTabId = 'stock' | 'reserved' | 'channels' | 'movements' | 'lots' | 'cost' | 'sizes'
+export type WindowTabId = 'stock' | 'reserved' | 'channels' | 'movements' | 'lots' | 'cost' | 'supply' | 'sizes'
 
 export interface WindowTab { id: WindowTabId; label: string; count: number | null }
 
-const PRODUCT_TABS: readonly WindowTabId[] = ['stock', 'reserved', 'channels', 'movements', 'lots', 'cost']
+// X06: "Supply story" last (lane F's tab, `&tab=supply`); a parent has none (the story is one SKU's).
+const PRODUCT_TABS: readonly WindowTabId[] = ['stock', 'reserved', 'channels', 'movements', 'lots', 'cost', 'supply']
 const PARENT_TABS: readonly WindowTabId[] = ['sizes', 'movements', 'channels']
 
 const TAB_LABEL: Record<WindowTabId, string> = {
-  stock: 'Stock & bins', reserved: 'Reserved', channels: 'Channels', movements: 'Movements', lots: 'Lots & serials', cost: 'Cost', sizes: 'Sizes',
+  stock: 'Stock & bins', reserved: 'Reserved', channels: 'Channels', movements: 'Movements', lots: 'Lots & serials', cost: 'Cost', supply: 'Supply story', sizes: 'Sizes',
 }
 
 /** The tab ids a product (or a parent) has, in board order. */
@@ -231,8 +233,11 @@ export function tabIdsOf(isParent: boolean): readonly WindowTabId[] {
   return isParent ? PARENT_TABS : PRODUCT_TABS
 }
 
-/** The window's tabs with their counts (S03: "Reserved 3 · Channels 5 · Lots & serials 2"). */
-export function windowTabs(b: ProductBundle | null, isParent = !!b?.product.isParent): WindowTab[] {
+/**
+ * The window's tabs with their counts (S03: "Reserved 3 · Channels 5 · Lots & serials 2"; X06: "Supply story 24" = the
+ * story's events in 90 days, null while not read).
+ */
+export function windowTabs(b: ProductBundle | null, isParent = !!b?.product.isParent, storyCount: number | null = null): WindowTab[] {
   const count = (id: WindowTabId): number | null => {
     if (!b) return null
     switch (id) {
@@ -240,6 +245,7 @@ export function windowTabs(b: ProductBundle | null, isParent = !!b?.product.isPa
       case 'channels': return isParent ? parentListingCount(b) : b.channelListings.length
       case 'lots': return b.lots.length + b.serials.length
       case 'sizes': return b.family?.children.length ?? 0
+      case 'supply': return storyCount
       default: return null
     }
   }

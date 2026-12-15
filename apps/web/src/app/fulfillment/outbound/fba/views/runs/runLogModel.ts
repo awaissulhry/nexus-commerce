@@ -13,6 +13,7 @@ import type { DayBarsDay, DayBarsKey } from '@/design-system/charts/day-bars'
 import type { RunwayBand } from '@/design-system/charts/runway'
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
 import type { Tone } from '@/design-system/primitives'
+import { fbaBandTone, fbaBandWords, fbaRunwayZones, isFbaBand } from '../fbaBand'
 import { fbaLevelTone, fbaLevelWords } from '../fbaLevel'
 
 /* ── reads ───────────────────────────────────────────────────────────────────────────────────── */
@@ -66,7 +67,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null)
-const BANDS: readonly FbaBand[] = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
 
 function readCounts(raw: unknown): RunCounts | null {
   if (!isRecord(raw) || Object.keys(raw).length === 0) return null
@@ -125,7 +125,7 @@ function readSkuLine(raw: unknown, runId: string): SkuLine | null {
   const band = str(raw.band)
   return {
     id: String(raw.id), runId, productId: str(raw.productId) ?? '', sku: String(raw.sku), fromLocationId: str(raw.fromLocationId),
-    band: band && (BANDS as readonly string[]).includes(band) ? (band as FbaBand) : null,
+    band: band && isFbaBand(band) ? (band as FbaBand) : null,
     cover: num(raw.cover), need: num(raw.need), ours: num(raw.ours), decision: str(raw.decision) ?? 'OK', reason: str(raw.reason),
     inputs: isRecord(raw.inputs) ? raw.inputs : null, result: isRecord(raw.result) ? raw.result : null,
     steps: Array.isArray(raw.steps) ? raw.steps.filter((s): s is string => typeof s === 'string') : [],
@@ -253,7 +253,7 @@ export function kindWords(b: Pick<RunBatch, 'kind' | 'startedBy'>, me: string | 
 
 const unique = (xs: readonly (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))]
 
-/** The Result column: "204 + 72 u · 2 cards + 1 observe" · the skip reason · the failure. */
+/** The Result column: "204 + 72 u · 2 cards + 1 watch" · the skip reason · the failure. */
 export function resultWords(b: Pick<RunBatch, 'runs' | 'status'>): string {
   if (b.status === 'SKIPPED') return unique(b.runs.map((r) => r.skipReason)).join(' · ') || 'Skipped'
   if (b.status === 'FAILED') return unique(b.runs.filter((r) => r.status === 'FAILED').map((r) => r.error)).join(' · ') || 'Failed'
@@ -263,7 +263,7 @@ export function resultWords(b: Pick<RunBatch, 'runs' | 'status'>): string {
   const observed = proposals.filter((p) => p.status === 'OBSERVED')
   const parts: string[] = []
   if (cards.length) parts.push(`${cards.map((p) => p.units).join(' + ')} u · ${plural(cards.length, 'card')}`)
-  if (observed.length) parts.push(`${observed.length} observe`)
+  if (observed.length) parts.push(`${observed.length} watch`)
   const skipped = b.runs.filter((r) => r.status === 'SKIPPED').length
   const head = parts.length ? parts.join(' + ') : 'Nothing to send'
   return skipped ? `${head} · ${plural(skipped, 'rule')} skipped` : head
@@ -327,8 +327,8 @@ export function dataWords(run: Pick<RunRow, 'durationMs' | 'dataAges'>): string 
 
 /* ── SKU lines ───────────────────────────────────────────────────────────────────────────────── */
 
-export const BAND_WORDS: Record<FbaBand, string> = { CRITICAL: 'Critical', HIGH: 'High', REORDER: 'Reorder', OK: 'OK' }
-export const BAND_TONE: Record<FbaBand, Tone> = { CRITICAL: 'danger', HIGH: 'warning', REORDER: 'info', OK: 'success' }
+/** A band's words and tone: the one ladder (`fbaBand.ts`: Critical · Low · OK). */
+export const bandView = (band: FbaBand): { words: string; tone: Tone } => ({ words: fbaBandWords(band), tone: fbaBandTone(band) })
 
 export const DECISION_WORDS: Record<string, string> = {
   PROPOSE: 'Proposed', OBSERVE: 'Would propose', OK: 'Not due', SKIP: 'Skipped', IN_DRAFT: 'In a draft', CAPPED: 'Capped', BELOW_MIN: 'Below the minimum',
@@ -353,7 +353,7 @@ export interface SkuLineView {
 export function skuLineView(line: SkuLine): SkuLineView {
   return {
     id: line.id, sku: line.sku,
-    band: line.band ? BAND_WORDS[line.band] : '—', bandTone: line.band ? BAND_TONE[line.band] : null,
+    band: line.band ? fbaBandWords(line.band) : '—', bandTone: line.band ? fbaBandTone(line.band) : null,
     cover: line.cover == null ? '—' : `${line.cover} d`,
     ours: line.ours == null ? '—' : String(line.ours),
     decided: decisionWords(line.decision), decidedTone: DECISION_TONE[line.decision] ?? 'neutral',
@@ -443,13 +443,7 @@ export function whyView(line: SkuLine, run: RunRow, runSettings: FbaSendSettings
   }
 
   const title = ours != null ? `Why ${ours} units on ${day} · ${line.sku}` : `Why no send on ${day} · ${line.sku}`
-  const bands: RunwayBand[] = [
-    { until: L / 2, tone: 'bad', label: 'Critical' },
-    { until: L, tone: 'warn', label: 'High' },
-    { until: L + settings.safetyDays, tone: 'neutral', label: 'Reorder' },
-    { until: days, tone: 'neutral', label: '' },
-    { until: days + 3650, tone: 'good', label: 'Covered' },
-  ]
+  const bands: RunwayBand[] = fbaRunwayZones(settings)
   return {
     title,
     sub: `The numbers the ${time} run used (stored), not today's. Decision: ${decided}.`,
@@ -474,7 +468,7 @@ export const DAY_KEYS: readonly DayBarsKey[] = [
   { id: 'approved', label: 'Approved', tone: 'good' },
   { id: 'waiting', label: 'Waiting for you', tone: 'cat-1' },
   { id: 'skipped', label: 'Skipped or expired', tone: 'neutral' },
-  { id: 'observed', label: 'Observe only', tone: 'seq-3', hatch: true },
+  { id: 'observed', label: 'Watch only', tone: 'seq-3', hatch: true },
   { id: 'runSkipped', label: 'Run skipped', tone: 'bad', hatch: false },
 ]
 
@@ -501,7 +495,7 @@ function dayLabel(day: string, t: DayTotals): string {
     t.approved ? `${t.approved} u approved` : null,
     t.waiting ? `${t.waiting} u waiting for you` : null,
     t.skipped ? `${t.skipped} u skipped or expired` : null,
-    t.observed ? `${t.observed} u observed` : null,
+    t.observed ? `${t.observed} u watched` : null,
   ].filter(Boolean)
   const skipped = unique(t.runSkipped)
   if (skipped.length) parts.push(`run skipped (${skipped.join('; ')})`)
@@ -531,7 +525,7 @@ export function dayBars(runs: readonly RunRow[], today: string, span: number): D
   })
 }
 
-/** "31 runs · 1 skipped · 1 failed · 58 u approved · 17 u skipped or expired · 9 u observed" over the days shown. */
+/** "31 runs · 1 skipped · 1 failed · 58 u approved · 17 u skipped or expired · 9 u watched" over the days shown. */
 export function daysSummary(runs: readonly RunRow[], from: string): string {
   const shown = runs.filter((r) => r.runDay >= from)
   const batches = batchRuns(shown)
@@ -543,7 +537,7 @@ export function daysSummary(runs: readonly RunRow[], from: string): string {
     `${t.approved} u approved`,
     t.waiting ? `${t.waiting} u waiting` : null,
     `${t.skipped} u skipped or expired`,
-    `${t.observed} u observed`,
+    `${t.observed} u watched`,
   ].filter(Boolean).join(' · ')
 }
 
@@ -586,7 +580,7 @@ export function rulesOf(raw: readonly unknown[]): RuleRef[] {
 export function runNowHeld(i: { heldReason: string | null; kill: boolean; rules: readonly RuleRef[] }): string | null {
   if (i.heldReason) return i.heldReason
   if (i.kill) return 'The kill switch is on: nothing runs until it is switched off.'
-  if (!i.rules.some((r) => r.level !== 'OFF')) return 'No rule is on: switch a rule to Observe or Propose in Rules.'
+  if (!i.rules.some((r) => r.level !== 'OFF')) return 'No rule is on: switch a rule to Watch or Propose in Rules.'
   return null
 }
 
@@ -627,7 +621,7 @@ export const RUNS_COPY = {
   noLines: 'The run stored no SKU lines.',
   older: 'Show older runs',
   emptyTitle: 'No runs in the last 90 days',
-  emptyText: 'A rule runs once a day at the set time when it is on (Observe or Propose). Run now runs one rule, watch only.',
+  emptyText: 'A rule runs once a day at the set time when it is on (Watch or Propose). Run now runs one rule, watch only.',
   loading: 'Reading the run log…',
   readThing: 'the run log',
   unreadHeld: 'The run log could not be read: read it again first.',

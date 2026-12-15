@@ -4,7 +4,7 @@
  * FBA home › Rules — the parts the Rules view, the rule window and FBA settings share (boards F02, F07):
  *   DayRuler      the day ruler (days to Amazon + safety + cover = target) and the bands from the same days, two DS
  *                 StageBar meters, redrawn while a person types.
- *   LevelControl  Off · Observe · Propose (DS SegmentedControl) and "Send by itself" drawn LOCKED: a held Button with
+ *   LevelControl  Off · Watch · Propose (DS SegmentedControl) and "Send by itself" drawn LOCKED: a held Button with
  *                 its reason, never built (spec §0).
  *   LevelConfirm  Turning the level up asks the person first; the PUT then carries `confirm: true` (the route asks it).
  */
@@ -17,6 +17,7 @@ import { Button, SegmentedControl } from '@/design-system/primitives'
 import {
   LEVELS, LEVEL_CONFIRM, LEVEL_WORDS, SEND_BY_ITSELF, bandLimits, bandWord, reorderPoint, rulerText, targetDays, type Days, type Level,
 } from './settingsModel'
+import { FBA_BAND_LEVEL_STAGE, FBA_BAND_LEVEL_WORDS } from '../fbaBand'
 import s from './rules.module.css'
 
 export function DayRuler({ days }: { days: Days }) {
@@ -49,18 +50,17 @@ export function DayRuler({ days }: { days: Days }) {
         max={scale}
         markers={[{ at: rp, label: `Reorder point ${bandWord(rp)}` }]}
         segments={[
-          { id: 'critical', label: 'Critical', value: bands.critical, tone: 'bad' },
-          { id: 'high', label: 'High', value: bands.high - bands.critical, tone: 'warn' },
-          { id: 'reorder', label: 'Reorder', value: bands.reorder - bands.high, tone: 'seq-3' },
+          { id: 'critical', label: FBA_BAND_LEVEL_WORDS.CRITICAL, value: bands.critical, tone: FBA_BAND_LEVEL_STAGE.CRITICAL },
+          { id: 'low', label: FBA_BAND_LEVEL_WORDS.LOW, value: bands.low - bands.critical, tone: FBA_BAND_LEVEL_STAGE.LOW },
         ]}
-        wordsText={`Bands: Critical up to ${bandWord(bands.critical)}, High up to ${bandWord(bands.high)}, Reorder up to ${bandWord(bands.reorder)}, OK above`}
-        words={<>Bands from the same numbers: <b>Critical</b> ≤ {bandWord(bands.critical)} · <b>High</b> ≤ {bandWord(bands.high)} · <b>Reorder</b> ≤ {bandWord(bands.reorder)} · OK above</>}
+        wordsText={`Bands: Critical up to ${bandWord(bands.critical)}, Low up to ${bandWord(bands.low)}, OK above`}
+        words={<>Bands from the same numbers: <b>Critical</b> ≤ {bandWord(bands.critical)} · <b>Low</b> ≤ {bandWord(bands.low)} · OK above</>}
       />
     </div>
   )
 }
 
-/** Off · Observe · Propose, and the locked "Send by itself" (held with its reason). With `heldReason` every segment keeps
+/** Off · Watch · Propose, and the locked "Send by itself" (held with its reason). With `heldReason` every segment keeps
  *  its focus and says why in its title; the host answers a press with the reason instead of a change. */
 export function LevelControl({ value, onChange, heldReason, label, levels = LEVELS }: {
   value: Level
