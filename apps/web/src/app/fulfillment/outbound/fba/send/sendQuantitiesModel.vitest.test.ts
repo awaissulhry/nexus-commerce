@@ -145,8 +145,11 @@ describe('caps', () => {
   it('a number Nexus does not have is said, never drawn', () => {
     const none = { ...CAPACITY, month: null, fits: null, types: [], words: 'No capacity typed for IT this month' }
     expect([capacityBars(none), capacityNotes(none), capacityHint(none, true)]).toEqual([[], ['No capacity typed for IT this month.'], 'capacity not known'])
-    const part = { ...CAPACITY, fits: null, types: [{ ...CAPACITY.types[0], needM3: null, unknown: 'the send: size not known for GALE-JKT-GRY-M' }] }
-    expect([capacityBars(part), capacityNotes(part)]).toEqual([[], ['Apparel: the send: size not known for GALE-JKT-GRY-M.']])
+    // Not known for every type (the real server's answer for a SKU without a size): its sentence once, not once per type.
+    const unknown = 'the send: GALE-JKT-GRY-M has no unit size'
+    const part = { ...CAPACITY, fits: null, words: 'Capacity left in IT 2026-12 not known: GALE-JKT-GRY-M has no unit size', types: CAPACITY.types.map((t) => ({ ...t, needM3: null, unknown })) }
+    expect([capacityBars(part), capacityNotes(part)]).toEqual([[], ['Capacity left in IT 2026-12 not known: GALE-JKT-GRY-M has no unit size.']])
+    expect(capacityNotes({ ...part, fits: false })).toEqual(['Apparel, Standard-size, Footwear: the send: GALE-JKT-GRY-M has no unit size.'])
     expect(capacityNotes(CAPACITY)).toEqual([])
     expect([capacityHint(CAPACITY, true), capacityHint({ ...CAPACITY, fits: false }, true), capacityHint(CAPACITY, false)]).toEqual(['fits December capacity', 'over December capacity', 'capacity: not counted for this change yet'])
   })

@@ -279,10 +279,10 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
       items.push({ label: `Shipment ${fc}`, value: [s?.shipmentConfirmationId ?? null, boxes ? plural(boxes, 'box', 'boxes') : null, moneyWords(c.transport!.quote!.cost.amount, c.transport!.quote!.cost.currency)].filter(Boolean).join(' · ') })
     }
     // Never a login or an id (FW-30's rule): Auto by name, a person by the display name; no name in Nexus = the time alone.
-    const at = plan.confirmedAt ? `${dayMonth(plan.confirmedAt, tz)} ${time(plan.confirmedAt, tz)}` : null
+    // The same moment as the meter's "Booked 10:12": when Amazon confirmed it, not when the press was made.
+    const at = `${dayMonth(bookedAt, tz)} ${time(bookedAt, tz)}`
     const by = plan.confirmedBy?.startsWith('auto:') ? 'Auto within limits' : plan.transport?.bookedByName ?? null
-    const value = [by, at].filter(Boolean).join(' · ')
-    if (value) items.push({ label: 'Booked by', value })
+    items.push({ label: 'Booked by', value: [by, at].filter(Boolean).join(' · ') })
     items.push({ label: 'Charged as', value: TRANSPORT_COPY.chargedAs })
   }
   return {
