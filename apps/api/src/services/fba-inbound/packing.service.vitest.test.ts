@@ -90,6 +90,14 @@ async function pack(planId: string, code: string, units: number, weight: { kg: n
   return inside(() => svc.changeBox(planId, box.id, { version: box.version, close: true }, marco))
 }
 
+/** A person accepts every difference from the plan (FW-30), one by one. */
+async function acceptAll(planId: string) {
+  for (const d of (await inside(() => svc.listBoxes(planId))).differences) {
+    const { version } = await inside(() => db().fbaPackedBox.findFirstOrThrow({ where: { id: d.boxId } }))
+    await inside(() => svc.acceptDifference(planId, d.boxId, { version, kind: d.kind, words: d.words }, marco))
+  }
+}
+
 beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
@@ -255,6 +263,7 @@ describe('list and send', () => {
     const view = await inside(() => svc.listBoxes(ids.plan))
     expect(view.mustFix).toEqual([])
     expect(view.exceptions.map((e) => [e.code, e.state])).toEqual([['WEIGHT_UNVERIFIED', 'STOP']])
+    await acceptAll(ids.plan)
     const stop = await caught(() => inside(() => svc.sendPacking(ids.plan, {}, marco)))
     expect(stop).toMatchObject({ code: 'EXCEPTION', httpStatus: 409 })
     expect(stop!.details.exceptions.map((e: { code: string }) => e.code)).toEqual(['WEIGHT_UNVERIFIED'])
@@ -271,6 +280,7 @@ describe('list and send', () => {
     await pack(ids.plan, 'GRY', 24, { kg: 16.9, source: 'SCALE' })
     await pack(ids.plan, 'GRY', 24, { kg: 14.6, source: 'SCALE' })
     const three = await pack(ids.plan, 'HLM', 6, { kg: 9.8, source: 'SCALE' })
+    await acceptAll(ids.plan)
     vi.stubEnv(WRITES, '1')
     const done = await inside(() => svc.sendPacking(ids.plan, {}, marco))
     expect(done).toMatchObject({ status: 'SENT', sent: true, operationId: 'op-1', boxes: 3, units: 54, contentMode: 'API', accepted: [] })
@@ -323,6 +333,80 @@ describe('list and send', () => {
     const draft = await newPlan({ status: 'DRAFT', planId: null })
     expect(await caught(() => inside(() => svc.sendPacking(draft, {}, marco)))).toMatchObject({ code: 'WRONG_STATE' })
     expect(sent).toEqual([])
+  })
+})
+
+describe('accept one difference (FW-30)', () => {
+  const accept = (box: { id: string }, body: object, who = marco) => inside(() => svc.acceptDifference(ids.plan, box.id, body, who))
+  const list = () => inside(() => svc.listBoxes(ids.plan))
+
+  it('Send and the runner wait for every difference; each accept is kept with who and when; a change of the box ends it', async () => {
+    await inside(() => db().userProfile.create({ data: { id: 'u-marco', email: 'marco@example.test', displayName: 'Marco Bianchi' } as never }))
+    try {
+      const one = await pack(ids.plan, 'GRY', 24, { kg: 16.9, source: 'SCALE' })
+      await pack(ids.plan, 'GRY', 24, { kg: 14.6, source: 'SCALE' })
+      await pack(ids.plan, 'HLM', 6, { kg: 9.8, source: 'SCALE' })
+      let view = await list()
+      expect(view.differences.map((d) => [d.boxNumber, d.kind, d.accepted, d.open])).toEqual([[1, 'WEIGHT', null, true], [1, 'HEAVY', null, true]])
+      expect(view.canSend).toBe(false)
+      expect(view.words).toBe('2 differences from the plan to accept first, or reopen the box')
+      vi.stubEnv(WRITES, '1')
+      const stop = await caught(() => inside(() => svc.sendPacking(ids.plan, {}, marco)))
+      expect(stop).toMatchObject({ code: 'NOT_ACCEPTED', httpStatus: 409 })
+      expect(stop!.details.differences).toHaveLength(2)
+      expect(await inside(() => svc.readyRealPacking(ids.plan))).toBeNull()
+
+      const [weight, heavy] = view.differences
+      expect(await accept(one, { version: one.version, kind: weight.kind, words: weight.words })).toMatchObject({ kind: 'WEIGHT', open: false, accepted: { byName: 'Marco Bianchi' } })
+      expect(audit.write).toHaveBeenCalledWith(expect.objectContaining({ action: 'fba_difference_accepted', entityId: one.id, userId: 'u-marco' }))
+      view = await list()
+      expect(view.canSend).toBe(false)
+      // The version read before the first accept is stale now.
+      expect(await caught(() => accept(one, { version: one.version, kind: heavy.kind, words: heavy.words }))).toMatchObject({ code: 'CONFLICT', httpStatus: 409 })
+      await accept(one, { version: view.boxes[0].version, kind: heavy.kind, words: heavy.words })
+      view = await list()
+      expect(view).toMatchObject({ canSend: true, differences: [{ open: false }, { open: false }] })
+      expect(JSON.stringify(view.differences)).not.toContain('@')
+      expect(await inside(() => svc.readyRealPacking(ids.plan))).not.toBeNull()
+
+      // Another weight is another box: both accepts end, and the old words cannot be accepted again.
+      const changed = await inside(() => svc.changeBox(ids.plan, one.id, { version: view.boxes[0].version, weight: { kg: 17.4, source: 'SCALE' } }, marco))
+      view = await list()
+      expect(view.differences.map((d) => d.open)).toEqual([true, true])
+      expect(await caught(() => accept(one, { version: changed.version, kind: weight.kind, words: weight.words }))).toMatchObject({ code: 'CONFLICT' })
+      expect(sent).toEqual([])
+    } finally {
+      await inside(() => db().userProfile.deleteMany({ where: { id: 'u-marco' } }))
+    }
+  })
+
+  it('an accept ends when the plan\'s own numbers change; a sent box waits for nobody', async () => {
+    const one = await pack(ids.plan, 'GRY', 24, { kg: 13.1, source: 'SCALE' })
+    const before = (await list()).differences[0]
+    await accept(one, { version: one.version, kind: before.kind, words: before.words })
+    expect((await list()).differences[0].open).toBe(false)
+    const row = await inside(() => db().fbaInboundPlanV2.findFirstOrThrow({ where: { id: ids.plan } }))
+    const packing = structuredClone(row.packing) as any
+    for (const g of packing.groups) for (const b of g.boxes) if (b.items.some((i: { msku: string }) => i.msku === 'GRY')) b.weightKg = 11.5
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: ids.plan }, data: { packing } }))
+    expect((await list()).differences[0]).toMatchObject({ accepted: null, open: true })
+    await inside(() => db().fbaPackedBox.update({ where: { id: one.id }, data: { state: 'SENT' } }))
+    expect((await list()).differences[0]).toMatchObject({ accepted: null, open: false })
+  })
+
+  it('refuses: nobody signed in, an open box, a difference that is not there, a placed plan, another plan\'s box', async () => {
+    const one = await pack(ids.plan, 'GRY', 24, { kg: 13.1, source: 'SCALE' })
+    const d = (await list()).differences[0]
+    const body = { version: one.version, kind: d.kind, words: d.words }
+    expect(await caught(() => accept(one, body, { actor: 'fba-packing', userId: null as never }))).toMatchObject({ code: 'FORBIDDEN' })
+    expect(await caught(() => accept(one, { ...body, words: 'something else' }))).toMatchObject({ code: 'CONFLICT' })
+    expect(await caught(() => accept(one, { kind: d.kind, words: d.words }))).toMatchObject({ code: 'REFUSED' })
+    expect(await caught(() => accept({ id: 'nope' }, body))).toMatchObject({ code: 'NOT_FOUND' })
+    const open = await inside(() => svc.changeBox(ids.plan, one.id, { version: one.version, reopen: true }, marco))
+    expect((await list()).differences[0].open).toBe(false)
+    expect(await caught(() => accept(one, { ...body, version: open.version }))).toMatchObject({ code: 'WRONG_STATE' })
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: ids.plan }, data: { status: 'READY_TO_SHIP' } }))
+    expect(await caught(() => accept(one, { ...body, version: open.version }))).toMatchObject({ code: 'WRONG_STATE' })
   })
 })
 

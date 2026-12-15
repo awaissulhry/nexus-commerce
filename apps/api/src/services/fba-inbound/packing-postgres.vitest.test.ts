@@ -35,7 +35,10 @@ const inBusiness = <T>(workspaceId: string, work: () => Promise<T>) =>
   withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const marco = { actor: 'marco@example.test', userId: 'u-marco' }
 const anna = { actor: 'anna@example.test', userId: 'u-anna' }
-const MIGRATION = readFileSync(new URL('../../../../../packages/database/prisma/migrations/20261214m_fba_packed_boxes/migration.sql', import.meta.url), 'utf8')
+const sqlOf = (folder: string) => readFileSync(new URL(`../../../../../packages/database/prisma/migrations/${folder}/migration.sql`, import.meta.url), 'utf8')
+const MIGRATION = sqlOf('20261214m_fba_packed_boxes')
+/** FW-29 / FW-30: the accepts column and the box sizes. */
+const MIGRATION_Q = sqlOf('20261214q_box_sizes_and_difference_accepts')
 
 describe.skipIf(!serverUrl)(`FBA packed boxes on real PostgreSQL (needs ${CONCURRENT_PG_ENV})`, () => {
   let svc: typeof import('./packing.service.js')
@@ -57,7 +60,7 @@ describe.skipIf(!serverUrl)(`FBA packed boxes on real PostgreSQL (needs ${CONCUR
     database = await concurrentDatabase({ maxConnections: 6 })
     svc = await import('./packing.service.js')
     // The test database is built from schema.prisma, which has no CHECKs: add the migration's own.
-    for (const line of MIGRATION.split('\n').filter((l) => /^ALTER TABLE "FbaPackedBox" ADD CONSTRAINT "\w+_check" CHECK/.test(l))) await q(line)
+    for (const line of `${MIGRATION}\n${MIGRATION_Q}`.split('\n').filter((l) => /^ALTER TABLE "(FbaPackedBox|BoxSize)" ADD CONSTRAINT "\w+_check" CHECK/.test(l))) await q(line)
     await q('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Other business fixture\',\'test\',$1,now())', [OTHER_WS])
   }, 180_000)
 
@@ -69,7 +72,8 @@ describe.skipIf(!serverUrl)(`FBA packed boxes on real PostgreSQL (needs ${CONCUR
 
   it('the migration creates exactly the schema\'s columns; its CHECKs refuse words and numbers the code never writes', async () => {
     const created = MIGRATION.slice(MIGRATION.indexOf('CREATE TABLE "FbaPackedBox"'), MIGRATION.indexOf('CONSTRAINT "FbaPackedBox_pkey"'))
-    const migrated = [...created.matchAll(/^\s+"(\w+)"/gm)].map((m) => m[1]).sort()
+    const added = [...MIGRATION_Q.matchAll(/^ALTER TABLE "FbaPackedBox" ADD COLUMN "(\w+)"/gm)].map((m) => m[1])
+    const migrated = [...[...created.matchAll(/^\s+"(\w+)"/gm)].map((m) => m[1]), ...added].sort()
     const live = (await q(`SELECT column_name FROM information_schema.columns WHERE table_name = 'FbaPackedBox'`)).map((r) => r.column_name).sort()
     expect(migrated).toEqual(live)
     const planId = randomUUID()
@@ -81,8 +85,33 @@ describe.skipIf(!serverUrl)(`FBA packed boxes on real PostgreSQL (needs ${CONCUR
     await expect(insert(1, ', "weightKg"', [0])).rejects.toThrow(/FbaPackedBox_numbers_check/)
     await expect(insert(1, ', "weightVerified", "weightSource"', [true, 'TYPED'])).rejects.toThrow(/FbaPackedBox_verified_check/)
     await expect(insert(1, ', contents', ['{}'])).rejects.toThrow(/FbaPackedBox_contents_check/)
+    await expect(insert(1, ', "acceptedDifferences"', ['{}'])).rejects.toThrow(/FbaPackedBox_accepted_check/)
     await expect(insert(1, ', "weightKg", "weightSource"', [14.8, 'TYPED'])).resolves.toBeDefined()
     await expect(insert(1, '', [])).rejects.toThrow(/FbaPackedBox_workspace_plan_box_key/)
+  })
+
+  it('box sizes (20261214q): the schema\'s columns, its CHECKs, one name a business, and another business never sees them', async () => {
+    const created = MIGRATION_Q.slice(MIGRATION_Q.indexOf('CREATE TABLE "BoxSize"'), MIGRATION_Q.indexOf('CONSTRAINT "BoxSize_pkey"'))
+    const live = (await q(`SELECT column_name FROM information_schema.columns WHERE table_name = 'BoxSize'`)).map((r) => r.column_name).sort()
+    expect([...created.matchAll(/^\s+"(\w+)"/gm)].map((m) => m[1]).sort()).toEqual(live)
+    const insert = (name: string, l: number, empty: number, max: number) =>
+      q(`INSERT INTO "BoxSize" (id, "workspaceId", name, "lengthCm", "widthCm", "heightCm", "emptyKg", "maxKg", "updatedAt") VALUES ($1, $2, $3, $4, 40, 40, $5, $6, now())`, [randomUUID(), WS, name, l, empty, max])
+    await expect(insert('A', 0, 1, 23)).rejects.toThrow(/BoxSize_numbers_check/)
+    await expect(insert('A', 55, 5, 5)).rejects.toThrow(/BoxSize_numbers_check/)
+    await expect(insert('  ', 55, 1, 23)).rejects.toThrow(/BoxSize_name_check/)
+
+    const sizes = await import('./box-sizes.service.js')
+    const M = { name: 'Our box M', lengthCm: 55, widthCm: 40, heightCm: 40, emptyKg: 0.9, maxKg: 23 }
+    const mine = await inBusiness(WS, () => sizes.createBoxSize(M, marco))
+    expect(await inBusiness(OTHER_WS, () => sizes.listBoxSizes())).toEqual({ sizes: [] })
+    await expect(inBusiness(OTHER_WS, () => sizes.updateBoxSize(mine.id, { ...M, version: 1 }, anna))).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    await expect(inBusiness(OTHER_WS, () => sizes.deleteBoxSize(mine.id, anna))).rejects.toMatchObject({ code: 'NOT_FOUND' })
+    // The same name in another business is its own box; twice in one business at once: one wins.
+    expect(await inBusiness(OTHER_WS, () => sizes.createBoxSize(M, anna))).toMatchObject({ name: 'Our box M' })
+    const twice = await Promise.allSettled([1, 2].map(() => inBusiness(WS, () => sizes.createBoxSize({ ...M, name: 'Our box S' }, marco))))
+    expect(twice.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect((twice.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ code: 'NAME_TAKEN' })
+    expect((await inBusiness(WS, () => sizes.listBoxSizes())).sizes.map((x) => x.name)).toEqual(['Our box M', 'Our box S'])
   })
 
   it('another business never lists, opens into or changes a business\'s boxes', async () => {

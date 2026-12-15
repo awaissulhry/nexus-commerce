@@ -117,7 +117,7 @@ describe('the strip and the list', () => {
     expect(read.ok && read.view.unopenedBoxes).toEqual([])
   })
   it('a weight off the plan shows its difference', () => {
-    const v = view({ boxes: [box(1, { weightKg: 11.4 })], differences: [{ boxNumber: 1, kind: 'WEIGHT', words: 'Box 1 weighed 11.4 kg (plan 9.9 kg, +1.5 kg)' }] })
+    const v = view({ boxes: [box(1, { weightKg: 11.4 })], differences: [{ boxNumber: 1, kind: 'WEIGHT', words: 'Box 1 weighed 11.4 kg (plan 9.9 kg, +1.5 kg)', boxId: 'b1', accepted: null, open: true }] })
     expect(boxRows(v, { current: null })[0].state).toEqual({ words: '+1.5 kg', tone: 'warning' })
     expect(differencesBanner(v)).toEqual({ title: '1 difference from the plan', text: 'Box 1 weighed 11.4 kg (plan 9.9 kg, +1.5 kg). Amazon gets the weighed boxes, not the plan.' })
   })
@@ -127,7 +127,7 @@ describe('every box closed', () => {
   const closed = view({
     plannedBoxes: 2, boxes: [box(1), box(2, { units: 5, weightKg: 9.1 })],
     totals: { boxes: 2, closed: 2, units: 11, plannedUnits: 12, weightKg: 18.9, plannedWeightKg: 19.8 },
-    differences: [{ boxNumber: 2, kind: 'UNITS', words: 'Box 2: 5 of 6 XAVIA-HLM-WHT-M' }],
+    differences: [{ boxNumber: 2, kind: 'UNITS', words: 'Box 2: 5 of 6 XAVIA-HLM-WHT-M', boxId: 'b2', accepted: null, open: true }],
     mustFix: [{ code: 'OVERSIZE', boxNumber: 1, words: 'Box 1: size 64 × 42 × 42 cm is over 63.5 cm a side: repack it into a smaller box' }],
   })
   it('is the review', () => {
@@ -144,11 +144,18 @@ describe('every box closed', () => {
       ['Must fix', '1', 'Box 1: size 64 × 42 × 42 cm is over 63.5 cm a side: repack it into a smaller box'],
     ])
   })
-  it('rows: a difference is accepted, a must-fix blocks, box order', () => {
+  it('rows: a difference waits for a person, a must-fix blocks, box order', () => {
     expect(reviewRows(closed)).toEqual([
-      { id: 'm0', box: 'Box 1', real: 'size 64 × 42 × 42 cm is over 63.5 cm a side: repack it into a smaller box', what: 'Fix it before Send', state: { words: 'Must fix', tone: 'danger' } },
-      { id: 'd0', box: 'Box 2', real: '5 of 6 XAVIA-HLM-WHT-M', what: 'Amazon gets the units in the box, not the plan', state: { words: 'Accepted', tone: 'success' } },
+      { id: 'm0', box: 'Box 1', real: 'size 64 × 42 × 42 cm is over 63.5 cm a side: repack it into a smaller box', what: 'Fix it before Send', state: { words: 'Must fix', tone: 'danger' }, who: '', accept: null },
+      { id: 'd0', box: 'Box 2', real: '5 of 6 XAVIA-HLM-WHT-M', what: 'Amazon gets the units in the box, not the plan', state: { words: 'To accept', tone: 'warning' }, who: '', accept: closed.differences[0] },
     ])
+  })
+  it('an accepted difference names who and when, never an unknown login; one Amazon has waits for nobody', () => {
+    const state = (over: object) => reviewRows({ ...closed, mustFix: [], differences: [{ ...closed.differences[0], ...over }] })[0]
+    const at = '2026-12-15T09:42:00.000Z'
+    expect(state({ open: false, accepted: { at, byName: 'Marco Bianchi' } })).toMatchObject({ state: { words: 'Accepted', tone: 'success' }, who: 'Marco Bianchi · 15 Dec 10:42', accept: null })
+    expect(state({ open: false, accepted: { at, byName: null } })).toMatchObject({ who: '15 Dec 10:42' })
+    expect(state({ open: false })).toMatchObject({ state: { words: 'Sent', tone: 'neutral' }, who: '', accept: null })
   })
   it('Send waits with the server’s first must-fix', () => {
     expect(sendHeld(closed)).toMatch(/^Box 1: size/)
