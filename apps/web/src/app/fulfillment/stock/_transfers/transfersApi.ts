@@ -8,17 +8,29 @@
  *   create(run, body)          POST /api/stock/transfer-orders (a draft)
  *   cutover(inbound, source)   POST /api/stock/transfer-orders/inbound-cutover/:inboundId
  *   readTransfer(id)           GET /api/stock/transfer-orders/:id (a transfer not on the rows read)
+ *   readTransferByNumber(nr)   GET /api/stock/transfer-orders/by-number/:number (an older TR number: SK-4a)
+ *   transfersSearchUrl(q)      GET /api/stock/transfer-orders?q= (the search on the server: number, reference, SKU)
  *   findProducts(q)            GET /api/stock/by-product?search= (sizes, with their stock per location)
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
-import { READ_LIMIT, resultOf, type ApiTransfer, type PickProduct, type RefusalContext, type Verb, type WriteResult } from './transferModel'
+import { READ_LIMIT, resultOf, searchWord, type ApiTransfer, type PickProduct, type RefusalContext, type Verb, type WriteResult } from './transferModel'
 
 const BASE = '/api/stock/transfer-orders'
 
 /** The reads the screen polls, kept here beside the sender so every transfer-orders address lives in one file. */
 export const TRANSFERS_READ_URL = `${BASE}?limit=${READ_LIMIT}`
 export const CUTOVER_READ_URL = `${BASE}/inbound-cutover`
+
+/**
+ * SK-4a — the search on the server, beside the newest-200 read, so an older transfer is found. The server matches ONE
+ * word (number, reference or a line SKU contains it): the longest typed word is sent, and the page's own filter then
+ * keeps the rows that match every word. null when nothing is typed.
+ */
+export function transfersSearchUrl(q: string): string | null {
+  const word = searchWord(q)
+  return word ? `${BASE}?limit=${READ_LIMIT}&q=${encodeURIComponent(word)}` : null
+}
 
 async function send(slot: string, method: 'POST' | 'PATCH', path: string, body: unknown, ctx: RefusalContext): Promise<WriteResult> {
   try {
@@ -57,6 +69,15 @@ export async function cutover(inboundId: string, sourceLocationId: string, versi
 
 export async function readTransfer(id: string, signal?: AbortSignal): Promise<ApiTransfer | null> {
   const res = await fetch(`${getBackendUrl()}${BASE}/${encodeURIComponent(id)}`, { cache: 'no-store', signal })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`The transfer read answered ${res.status}.`)
+  const body = (await res.json()) as { transfer?: ApiTransfer }
+  return body.transfer ?? null
+}
+
+/** One transfer by its number (TR-000123), however old. null = no such transfer. */
+export async function readTransferByNumber(number: string, signal?: AbortSignal): Promise<ApiTransfer | null> {
+  const res = await fetch(`${getBackendUrl()}${BASE}/by-number/${encodeURIComponent(number)}`, { cache: 'no-store', signal })
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`The transfer read answered ${res.status}.`)
   const body = (await res.json()) as { transfer?: ApiTransfer }

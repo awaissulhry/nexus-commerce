@@ -52,7 +52,7 @@ import { CountPhone } from './CountPhone'
 import { applyLine, cancelCount, completeCount, ignoreLine, readCount, readCountMovements, readLiveLevels, recordCount, startCount } from './countsApi'
 import { ApplyDialog, ReasonDialog } from './CountsDialogs'
 import {
-  LINE_FILTERS, LINE_STATUS, applyPreview, autoMix, bookedByLine, clock, countName, countStatus, filterLines, findLine, lineRow, mixOfLines,
+  LINE_FILTERS, LINE_STATUS, applyPreview, autoMix, bookedByLine, clock, countCarriesLive, countName, countStatus, filterLines, findLine, lineRow, mixOfLines,
   parseCounted, refusalWords, signed, when,
   type ApiCount, type LineBooking, type LineFilter, type LiveLevel, type WriteResult,
 } from './countsModel'
@@ -123,18 +123,20 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   }
   const save = saveRef.current.save
 
-  // On hand NOW at the count's location, and what applied lines booked (the ledger).
+  // On hand NOW at the count's location, and what applied lines booked. SK-4a: the count read carries both (per line);
+  // only an older API needs the two side reads (live levels, the ledger).
+  const serverSide = countCarriesLive(data)
   const [live, setLive] = useState<Map<string, LiveLevel> | null>(null)
   const [liveFailed, setLiveFailed] = useState(false)
   const [booked, setBooked] = useState<Map<string, LineBooking> | null>(null)
   const locationId = data?.location?.id ?? null
   const createdAt = data?.createdAt ?? null
   const readSide = useCallback(async () => {
-    if (!locationId || !createdAt) return
+    if (!locationId || !createdAt || serverSide) return
     const [l, m] = await Promise.all([readLiveLevels(locationId), readCountMovements({ from: isoDay(createdAt), locationId })])
     if (l) { setLive(l); setLiveFailed(false) } else setLiveFailed(true)
     if (m && !m.cut) setBooked(bookedByLine(m.moves, countId))
-  }, [locationId, createdAt, countId])
+  }, [locationId, createdAt, countId, serverSide])
   const refresh = useCallback(() => { setReading(true); void save.refresh(); void readSide() }, [save, readSide])
   useEffect(() => { if (canView) refresh() }, [canView]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void readSide() }, [readSide, updatedAt])
@@ -231,8 +233,8 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     setTicked([])
     if (refused.length) setRefusal(refused.length === 1 ? refused[0] : `${list.length - refused.length} of ${list.length} applied · ${refused.join(' · ')}`)
     else { setRefusal(null); toast(list.length === 1 ? `${list[0].sku} applied: the shelf is ${list[0].counted}` : `${list.length} lines applied · net about ${signed(net)} (the server booked against live stock)`, 'success') }
-    void readSide()
-  }, [save, countId, toast, readSide]) // eslint-disable-line react-hooks/exhaustive-deps
+    void (serverSide ? save.refresh() : readSide())
+  }, [save, countId, toast, readSide, serverSide]) // eslint-disable-line react-hooks/exhaustive-deps
   const runIgnore = useCallback(async (list: SessionRow[], why: string | null) => {
     const refused: string[] = []
     for (const row of list) {
@@ -280,7 +282,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     snapshotAt,
     productHref,
     movementHref: (sku) => stockLink('movements', { q: sku, reason: 'count' }) ?? '/fulfillment/stock/movements',
-    ledgerRead: booked != null,
+    ledgerRead: serverSide || booked != null,
     held: writeHeld,
     onRecord: (row, raw) => void record(row, raw),
     onApply: (row) => setPending({ kind: 'apply', rows: [row] }),
@@ -385,7 +387,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
               subtitle={`${mix.applied} ${mix.applied === 1 ? 'line' : 'lines'} already applied stay applied. Counted lines not applied change nothing.`}
               label="Reason" confirm="Cancel count" cancel="Keep counting" busyWords="Cancelling…"
               onConfirm={(why) => runTop('cancel', why)} onClose={() => setPending(null)} />
-          : <ConfirmDialog title="Complete this count?" subtitle={`Every line is applied or ignored. Its products count as checked from now, for the ABC due list. Net booked by this count: ${booked ? signed([...booked.values()].reduce((t, b) => t + b.change, 0)) : '—'}.`}
+          : <ConfirmDialog title="Complete this count?" subtitle={`Every line is applied or ignored. Its products count as checked from now, for the ABC due list. Net booked by this count: ${serverSide ? signed(data?.bookedNet ?? 0) : booked ? signed([...booked.values()].reduce((t, b) => t + b.change, 0)) : '—'}.`}
               confirm="Complete" cancel="Keep it open" busyWords="Completing…" onConfirm={() => runTop('complete')} onClose={() => setPending(null)} />
   )
 
@@ -430,7 +432,7 @@ export function CountSessionScreen({ countId }: { countId: string }) {
     <>
       {refusal && <ConflictBanner sentence={refusal} onReload={() => { setRefusal(null); refresh() }} reading={reading} />}
       {readError && <RefreshFailedBanner thing="the count" error={READ_WORDS} at={updatedAt} onRetry={refresh} reading={reading} />}
-      {liveFailed && <Banner tone="warning" title="On hand now was not read">Apply waits until it is: refresh to try again. The counts you type still save.</Banner>}
+      {liveFailed && !serverSide && <Banner tone="warning" title="On hand now was not read">Apply waits until it is: refresh to try again. The counts you type still save.</Banner>}
       {writeHeld && authStatus === 'authed' && <Banner tone="info" title="View only">You can see this count and its results. Counting, applying and starting need the Stock: count permission.</Banner>}
     </>
   )

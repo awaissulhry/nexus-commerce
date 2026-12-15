@@ -49,6 +49,7 @@ import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
 import { isStockStatus, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
 import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
+import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../services/stock/variant-words.js'
 import { listLayers, recomputeWac } from '../services/cost-layers.service.js'
 import {
   computeYearEndValuation,
@@ -81,6 +82,7 @@ import {
   deactivateBin,
   listBinsForLocation,
   listBinUnitsForProduct,
+  listUnbinnedAtLocation,
   moveStockBetweenBins,
 } from '../services/bin.service.js'
 import { updateWarehouse } from '../services/warehouse.service.js'
@@ -557,8 +559,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   //
   //   stockoutRisk    — products at zero, plus products with
   //                     daysOfStock < leadTime + 7 (when sales data exists)
-  //   allocationGaps  — one location has a healthy surplus while another
-  //                     is at zero or critical (transfer candidate)
+  //   allocationGaps  — one own warehouse has a healthy surplus while another
+  //                     is at zero or critical (transfer candidate; WAREHOUSE only)
   //   syncConflicts   — recent SYNC_RECONCILIATION movements (last 24h)
   //                     where the FBA cron found a delta vs Nexus
   fastify.get('/stock/insights', async (_request, reply) => {
@@ -601,8 +603,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Find products with ≥2 locations where one is at ≤ 5 units and
       // another has > 4× the threshold. Strong signal that a transfer
       // would rebalance without touching reorder cadence.
+      // ISR v2 K (SK-4a) — own warehouses only, BEFORE the cap: a transfer runs WAREHOUSE → WAREHOUSE, never from or
+      // to Amazon FBA, a Shopify location or a channel mirror. Filtering after the cap left 0 suggestions when the
+      // first 8 gaps all touched FBA / Shopify.
+      const ownWarehouse = { type: 'WAREHOUSE', isActive: true }
       const productsWithMultipleLocations = await prisma.stockLevel.groupBy({
         by: ['productId'],
+        where: { location: ownWarehouse },
         having: { productId: { _count: { gt: 1 } } },
         _count: { productId: true },
       })
@@ -622,9 +629,11 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             id: true, sku: true, name: true, lowStockThreshold: true,
             images: { select: { url: true }, take: 1 },
             stockLevels: {
+              where: { location: ownWarehouse },
               include: { location: { select: { id: true, code: true } } },
             },
           },
+          orderBy: { sku: 'asc' },
           take: 200,
         })
 
@@ -755,6 +764,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             id: true, sku: true, name: true, amazonAsin: true,
             totalStock: true, lowStockThreshold: true,
             costPrice: true, basePrice: true,
+            ...VARIANT_WORDS_SELECT,
+            parent: { select: PARENT_WORDS_SELECT },
             images: { select: { url: true }, take: 1 },
             stockLevels: {
               select: {
@@ -784,6 +795,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           sku: p.sku,
           name: p.name,
           amazonAsin: p.amazonAsin,
+          // ISR v2 K (SK-4a) — brand (own, else the parent's) and the variant words ("Black · L"); null when none.
+          brand: brandOf(p, p.parent),
+          variantWords: variantWords(p, p.parent),
           totalStock: p.totalStock,
           poolSource: poolSources.get(p.id) ?? null,
           lowStockThreshold: p.lowStockThreshold,
@@ -1871,7 +1885,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // ── BN.3 — Bins ─────────────────────────────────────────────────
   // A refusal (unknown bin or location 404, bad input 400, duplicate code / switched-off bin / not enough units /
   // units still in the bin 409) is a LocationWriteError from bin.service: its status, code and sentence.
-  fastify.get<{ Querystring: { locationId?: string; activeOnly?: string } }>(
+  // ISR v2 K (SK-4a) — `allProducts=1`: each bin lists every product it holds (else the top 3).
+  fastify.get<{ Querystring: { locationId?: string; activeOnly?: string; allProducts?: string } }>(
     '/stock/bins',
     async (request, reply) => {
       try {
@@ -1879,11 +1894,27 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         if (!q.locationId) return reply.code(400).send({ error: 'locationId required', code: 'MISSING_FIELDS' })
         const items = await listBinsForLocation(q.locationId, {
           activeOnly: q.activeOnly !== '0' && q.activeOnly !== 'false',
+          allProducts: q.allProducts === '1' || q.allProducts === 'true',
         })
         return { items }
       } catch (error: any) {
         if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[stock/bins] failed')
+        return reply.code(500).send({ error: error?.message ?? String(error) })
+      }
+    },
+  )
+
+  // ISR v2 K (SK-4a) — the SKUs at a location with units in no bin: { items: [{ productId, variationId, sku, name,
+  // onHand, inBins, loose }], loose } (most loose first). Read only.
+  fastify.get<{ Querystring: { locationId?: string } }>(
+    '/stock/bins/unbinned',
+    async (request, reply) => {
+      try {
+        return await listUnbinnedAtLocation(request.query.locationId)
+      } catch (error: any) {
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
+        fastify.log.error({ err: error }, '[stock/bins/unbinned] failed')
         return reply.code(500).send({ error: error?.message ?? String(error) })
       }
     },

@@ -12,7 +12,8 @@
  *   Shopify    Discover (safe to run again; its errors are said, never "complete" on a failure), the mirror switch per
  *              location (Off asks first), SKUs, units. Read only: Shopify's number, never added.
  *   Bins       per own warehouse (`?at=`): New bin, Edit, switch on/off (refused while units remain), Move units… (one
- *              product, bin to bin; stock totals do not change), and how many units are in a bin.
+ *              product, bin to bin, any product of the bin; stock totals do not change), how many units are in a bin,
+ *              and the SKUs with units in no bin (GET /stock/bins/unbinned, each opens the product window).
  *   Phone      tabs, the bar, search + Filters, cards (Edit · Bins), New location at the bottom (S12P).
  *
  * Every read and write address is in locationsApi.ts. Writes: one press, one keyed command; Adjust stock to write,
@@ -43,16 +44,18 @@ import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
 import { StockFrame } from '../_shell/StockShell'
 import { stockHref } from '../_lib/stockRoutes'
+import { PRODUCT_WINDOW } from '../_lib/stockParams'
+import { windowHref } from '../../_area/window/windowParam'
 import { LiveNote } from '../_overview/OverviewHeader'
 import { newRun } from '../_overview/bulkApi'
-import { LOCATIONS_URL, SHOPIFY_URL, WAREHOUSES_URL, discoverShopify, patchBin, readBins, switchOffBin, switchShopify } from './locationsApi'
+import { LOCATIONS_URL, SHOPIFY_URL, WAREHOUSES_URL, discoverShopify, patchBin, readBins, readUnbinned, switchOffBin, switchShopify } from './locationsApi'
 import { BIN_COLUMNS, LOCATIONS_DEFAULT_COLDEF, LOCATION_COLUMNS, SHOPIFY_COLUMNS, columnSpecs, type LocationsGridContext } from './locationsColumns'
 import { BinDialog, LocationDialog, MoveUnitsDialog, ShopifyOffDialog } from './LocationsDialogs'
 import {
   ACTIVE_CHOICES, ACTIVE_WORDS, LIST_TYPES, LOCATIONS_VIEWS, TYPE_WORDS, VIEW_WORDS, binCover, binRows, binWarehouses, clearedLocations,
   discoverWords, filterBins, filterLocations, locationFiltersOn, locationRows, parseLocationsParams, serializeLocationsParams, shopifyRows,
-  whereSplit,
-  type ActiveChoice, type ApiBin, type ApiDiscover, type ApiLocation, type ApiShopifyLocation, type ApiWarehouse, type BinRow, type ListType,
+  unbinnedWords, whereSplit,
+  type ActiveChoice, type ApiBin, type ApiDiscover, type ApiLocation, type ApiShopifyLocation, type ApiUnbinned, type ApiWarehouse, type BinRow, type ListType,
   type LocationRow, type LocationsParams, type LocationsView, type ShopifyRow,
 } from './locationsModel'
 import s from './locations.module.css'
@@ -117,6 +120,20 @@ function useBins(ids: readonly string[], stamp: number | null) {
   return { ...state, refresh }
 }
 
+/** SK-4a — the SKUs at one warehouse with units in no bin, read again with the bins (`stamp`). null = not read. */
+function useUnbinned(locationId: string | null, stamp: unknown) {
+  const [data, setData] = useState<{ at: string; read: ApiUnbinned } | null>(null)
+  useEffect(() => {
+    if (!locationId || stamp == null) return
+    const ctl = new AbortController()
+    readUnbinned(locationId, ctl.signal)
+      .then((read) => { if (!ctl.signal.aborted) setData({ at: locationId, read }) })
+      .catch(() => { if (!ctl.signal.aborted) setData(null) })
+    return () => ctl.abort()
+  }, [locationId, stamp])
+  return data && data.at === locationId ? data.read : null
+}
+
 type Pending =
   | { kind: 'location'; row: LocationRow | null; active?: boolean }
   | { kind: 'shopifyOff'; row: ShopifyRow }
@@ -169,6 +186,7 @@ export function LocationsScreen() {
   const binHomes = useMemo(() => (allRows ? binWarehouses(allRows) : []), [allRows])
   const binHome = binHomes.find((r) => r.code === state.at) ?? binHomes.find((r) => r.isActive) ?? binHomes[0] ?? null
   const homeBins = useMemo(() => (binHome && bins.data ? binRows(bins.data.get(binHome.id) ?? []) : null), [binHome, bins.data])
+  const unbinned = useUnbinned(binHome?.id ?? null, bins.data)
   const binList = useMemo(() => (homeBins ? filterBins(homeBins, state.bq) : null), [homeBins, state.bq])
   const activeBins = bins.data ? [...bins.data.values()].reduce((t, list) => t + list.filter((b) => b.isActive).length, 0) : null
 
@@ -414,6 +432,23 @@ export function LocationsScreen() {
               words={<span><b>{cover.inBins.toLocaleString('en-GB')}</b> of {cover.onHand.toLocaleString('en-GB')} units are in a bin{cover.loose ? <> · <b>{cover.loose.toLocaleString('en-GB')}</b> {cover.loose === 1 ? 'has' : 'have'} no bin</> : ''}</span>}
               wordsText={`${cover.inBins} of ${cover.onHand} units are in a bin, ${cover.loose} have no bin`} />
           )}
+          {unbinned && unbinned.items.length > 0 && (() => {
+            const { shown, more } = unbinnedWords(unbinned.items)
+            const back = `${PATH}?${search.toString()}`
+            return (
+              <p className={s.pageNote}>
+                No bin:{' '}
+                {shown.map((u, i) => (
+                  <span key={`${u.productId}:${u.variationId ?? ''}`}>
+                    {i > 0 && ' · '}
+                    {u.sku ? <Link href={windowHref(PRODUCT_WINDOW, back, u.sku)} scroll={false} title={u.name ?? u.sku}>{u.sku}</Link> : (u.name ?? '—')}{' '}
+                    <b>{u.loose.toLocaleString('en-GB')}</b>
+                  </span>
+                ))}
+                {more > 0 && ` · and ${more} more`}
+              </p>
+            )
+          })()}
         </>}
     </section>
   )
