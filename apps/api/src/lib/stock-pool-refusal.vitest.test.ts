@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
+import rateLimit from '@fastify/rate-limit'
 import { installStockPoolRefusalReplies, stockPoolConnectedRefusal } from './stock-pool-refusal.js'
 
 // What Prisma 7 throws when the database guard refuses (a P2010-style message with the SQLSTATE and the sentence).
@@ -74,6 +75,63 @@ describe('a product that shares stock: the refusal reaches the person in words',
       const ours = await app(true, error).inject({ method: 'GET', url: '/x' })
       const plain = await app(false, error).inject({ method: 'GET', url: '/x' })
       expect([ours.statusCode, ours.json()]).toEqual([plain.statusCode, plain.json()])
+    }
+  })
+})
+
+describe('a thrown non-Error never answers 200', () => {
+  let apps: FastifyInstance[] = []
+  afterEach(async () => { await Promise.all(apps.map((a) => a.close())); apps = [] })
+
+  // The limiter as index.ts registers it: errorResponseBuilder gives a plain object, not an Error.
+  it.each(['GET', 'POST'] as const)('the rate limit on a %s: 429 with its body, and the route does not run', async (method) => {
+    const instance = Fastify({ logger: false })
+    apps.push(instance)
+    installStockPoolRefusalReplies(instance)
+    await instance.register(rateLimit, {
+      global: true, max: 1, timeWindow: '1 minute',
+      errorResponseBuilder: (_req, ctx) => ({
+        statusCode: 429, error: 'Too Many Requests', code: 'rate_limited',
+        message: `Rate limit exceeded — try again in ${Math.ceil(ctx.ttl / 1000)}s`, retryAfter: Math.ceil(ctx.ttl / 1000),
+      }),
+    })
+    let ran = 0
+    instance.route({ method, url: '/x', handler: async () => ({ ran: ++ran }) })
+    expect((await instance.inject({ method, url: '/x' })).statusCode).toBe(200)
+    const limited = await instance.inject({ method, url: '/x' })
+    expect(limited.statusCode).toBe(429)
+    expect(limited.json()).toMatchObject({ statusCode: 429, code: 'rate_limited', retryAfter: expect.any(Number) })
+    expect(limited.headers['retry-after']).toBeDefined()
+    expect(ran).toBe(1)
+  })
+
+  it.each([
+    ['an object without a status', { note: 'x' }], ['a status that is no error', { statusCode: 200 }], ['a text', 'x'], ['null', null],
+  ])('%s: 500', async (_name, thrown) => {
+    const instance = Fastify({ logger: false })
+    apps.push(instance)
+    installStockPoolRefusalReplies(instance)
+    instance.get('/x', async () => { throw thrown })
+    expect((await instance.inject({ method: 'GET', url: '/x' })).statusCode).toBe(500)
+  })
+
+  it('the error status a route set before it threw stays', async () => {
+    const instance = Fastify({ logger: false })
+    apps.push(instance)
+    installStockPoolRefusalReplies(instance)
+    instance.get('/x', async (_request, reply) => { reply.code(404); throw { note: 'x' } })
+    const res = await instance.inject({ method: 'GET', url: '/x' })
+    expect([res.statusCode, res.json()]).toEqual([404, { note: 'x' }])
+  })
+
+  it('a real Error answers as without the installer: same status, same body', async () => {
+    for (const error of [new Error('broke'), Object.assign(new Error('gone'), { statusCode: 404, code: 'NOT_FOUND' })]) {
+      const [bare, installed] = [Fastify({ logger: false }), Fastify({ logger: false })]
+      apps.push(bare, installed)
+      installStockPoolRefusalReplies(installed)
+      for (const i of [bare, installed]) i.get('/x', async () => { throw error })
+      const [a, b] = [await bare.inject('/x'), await installed.inject('/x')]
+      expect([b.statusCode, b.json()]).toEqual([a.statusCode, a.json()])
     }
   })
 })
