@@ -31,12 +31,14 @@ export interface FbaParams {
   view: FbaView
   q: string
   market: string[]
+  /** Brands picked (NO_BRAND = products with none); [] = every brand. */
+  brand: string[]
   onTheWay: boolean
   page: number
   pageSize: number
 }
 
-export const DEFAULT_FBA_PARAMS: FbaParams = { view: 'sku', q: '', market: [], onTheWay: false, page: 1, pageSize: DEFAULT_FBA_PAGE_SIZE }
+export const DEFAULT_FBA_PARAMS: FbaParams = { view: 'sku', q: '', market: [], brand: [], onTheWay: false, page: 1, pageSize: DEFAULT_FBA_PAGE_SIZE }
 
 type SearchInput = string | URLSearchParams
 const toParams = (s: SearchInput) => (typeof s === 'string' ? new URLSearchParams(s.replace(/^\?/, '')) : new URLSearchParams(s))
@@ -54,13 +56,14 @@ export function parseFbaParams(search: SearchInput): FbaParams {
     view: (FBA_VIEWS as readonly string[]).includes(view) ? (view as FbaView) : 'sku',
     q: (p.get('q') ?? '').trim(),
     market: [...new Set(list(p.get('market')).map((m) => m.toUpperCase()))],
+    brand: [...new Set(list(p.get('brand')))],
     onTheWay: p.get('onTheWay') === '1',
     page: positive(p.get('page'), 1),
     pageSize: (FBA_PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : DEFAULT_FBA_PAGE_SIZE,
   }
 }
 
-const OWN_KEYS = ['view', 'q', 'market', 'onTheWay', 'page', 'pageSize'] as const
+const OWN_KEYS = ['view', 'q', 'market', 'brand', 'onTheWay', 'page', 'pageSize'] as const
 
 export function serializeFbaParams(s: FbaParams, keep: SearchInput = ''): string {
   const p = toParams(keep)
@@ -68,6 +71,7 @@ export function serializeFbaParams(s: FbaParams, keep: SearchInput = ''): string
   if (s.view !== 'sku') p.set('view', s.view)
   if (s.q) p.set('q', s.q)
   if (s.market.length) p.set('market', s.market.join(','))
+  if (s.brand.length) p.set('brand', s.brand.join(','))
   if (s.onTheWay) p.set('onTheWay', '1')
   if (s.page > 1) p.set('page', String(s.page))
   if (s.pageSize !== DEFAULT_FBA_PAGE_SIZE) p.set('pageSize', String(s.pageSize))
@@ -75,11 +79,11 @@ export function serializeFbaParams(s: FbaParams, keep: SearchInput = ''): string
 }
 
 export function fbaFiltersOn(s: FbaParams): number {
-  return [s.q, s.market.length, s.onTheWay].filter(Boolean).length
+  return [s.q, s.market.length, s.brand.length, s.onTheWay].filter(Boolean).length
 }
 
 export function clearedFba(s: FbaParams): FbaParams {
-  return { ...s, q: '', market: [], onTheWay: false, page: 1 }
+  return { ...s, q: '', market: [], brand: [], onTheWay: false, page: 1 }
 }
 
 /* ── The reads ───────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -104,6 +108,9 @@ export interface ApiProduct {
   name: string
   amazonAsin: string | null
   thumbnailUrl: string | null
+  /** SK-4a: the brand (own, else the parent's) and the variant words ("Black · L"); absent from an older API. */
+  brand?: string | null
+  variantWords?: string | null
   stockLevels: ApiLevel[]
 }
 export interface ByProductAnswer {
@@ -219,6 +226,10 @@ export interface FbaRow {
   title: string
   asin: string | null
   thumbnailUrl: string | null
+  /** The brand; null = none. */
+  brand: string | null
+  /** "Black · L" after the SKU; null = none. */
+  variantWords: string | null
   /** Per market code: Amazon's available + reserved at that market's FBA location; absent = no level there. */
   cells: Record<string, FbaCell>
   /** Sum of available over every FBA market. */
@@ -267,18 +278,31 @@ export function fbaRows(
     if (!atAmazon) continue
     seen.set(p.id, {
       id: p.id, sku: p.sku, title: p.name, asin: p.amazonAsin, thumbnailUrl: p.thumbnailUrl,
+      brand: p.brand?.trim() || null, variantWords: p.variantWords?.trim() || null,
       cells, allFba, onTheWay: onTheWay.get(p.id) ?? 0, ours, lastChangedAt: last,
     })
   }
   return [...seen.values()].sort((a, b) => a.sku.localeCompare(b.sku))
 }
 
-/** The rows the search and chips keep. Market: a level at one of the markets. On the way: something on the way. */
-export function filterFbaRows(rows: readonly FbaRow[], s: Pick<FbaParams, 'q' | 'market' | 'onTheWay'>): FbaRow[] {
+/** The Brand chip's value for a product with no brand. */
+export const NO_BRAND = '(none)'
+const brandKey = (r: Pick<FbaRow, 'brand'>) => r.brand ?? NO_BRAND
+
+/** The Brand chip's options: every brand of the rows, A → Z, "No brand" last. */
+export function fbaBrandOptions(rows: readonly FbaRow[]): Array<{ value: string; label: string }> {
+  return [...new Set(rows.map(brandKey))]
+    .sort((a, b) => Number(a === NO_BRAND) - Number(b === NO_BRAND) || a.localeCompare(b))
+    .map((k) => ({ value: k, label: k === NO_BRAND ? 'No brand' : k }))
+}
+
+/** The rows the search and chips keep. Market: a level at one of the markets. Brand: one of the picked. On the way: something on the way. */
+export function filterFbaRows(rows: readonly FbaRow[], s: Pick<FbaParams, 'q' | 'market' | 'onTheWay'> & { brand?: readonly string[] }): FbaRow[] {
   const q = s.q.toLowerCase()
   return rows.filter((r) => {
     if (q && !r.sku.toLowerCase().includes(q) && !(r.asin ?? '').toLowerCase().includes(q) && !r.title.toLowerCase().includes(q)) return false
     if (s.market.length && !s.market.some((m) => r.cells[m])) return false
+    if (s.brand?.length && !s.brand.includes(brandKey(r))) return false
     if (s.onTheWay && r.onTheWay <= 0) return false
     return true
   })
@@ -425,6 +449,8 @@ export function fbaCsvColumns(markets: readonly FbaMarket[]): Array<{ header: st
   return [
     { header: 'SKU', value: (r) => r.sku },
     { header: 'Product', value: (r) => r.title },
+    { header: 'Variant', value: (r) => r.variantWords ?? '' },
+    { header: 'Brand', value: (r) => r.brand ?? '' },
     { header: 'ASIN', value: (r) => r.asin ?? '' },
     ...markets.flatMap((m) => [
       { header: `${m.label} available`, value: (r: FbaRow) => (r.cells[m.code] ? r.cells[m.code].available : '') },

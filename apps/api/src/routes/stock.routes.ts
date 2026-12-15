@@ -49,6 +49,7 @@ import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
 import { isStockStatus, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
 import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
+import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../services/stock/variant-words.js'
 import { listLayers, recomputeWac } from '../services/cost-layers.service.js'
 import {
   computeYearEndValuation,
@@ -762,6 +763,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             id: true, sku: true, name: true, amazonAsin: true,
             totalStock: true, lowStockThreshold: true,
             costPrice: true, basePrice: true,
+            ...VARIANT_WORDS_SELECT,
+            parent: { select: PARENT_WORDS_SELECT },
             images: { select: { url: true }, take: 1 },
             stockLevels: {
               select: {
@@ -791,6 +794,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           sku: p.sku,
           name: p.name,
           amazonAsin: p.amazonAsin,
+          // ISR v2 K (SK-4a) — brand (own, else the parent's) and the variant words ("Black · L"); null when none.
+          brand: brandOf(p, p.parent),
+          variantWords: variantWords(p, p.parent),
           totalStock: p.totalStock,
           poolSource: poolSources.get(p.id) ?? null,
           lowStockThreshold: p.lowStockThreshold,

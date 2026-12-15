@@ -2,6 +2,7 @@
  * ISR v2 K (SK-4a) — five small Stock reads (no schema change):
  *
  *   2  GET /stock/insights allocationGaps: own WAREHOUSE → WAREHOUSE only, filtered BEFORE the cap of 8.
+ *   3  brand + variant words on GET /stock rows and GET /stock/by-product (variant-words.ts).
  *
  * Real SQL (PGlite with the production schema); the real route plugins in a Fastify app.
  */
@@ -9,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { brandOf, variantWords } from './variant-words.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -96,5 +98,37 @@ describe('2 — Suggested moves: own warehouses only, before the cap', () => {
     const mine = body.allocationGaps.find((g: Json) => g.productId === own)
     expect(mine).toMatchObject({ surplusLocation: { code: 'TEST-SK4A-MAIN', quantity: 100 }, deficitLocation: { code: 'TEST-SK4A-SECOND', quantity: 1 } })
     expect(mine.suggestedTransfer).toBeGreaterThan(0)
+  })
+})
+
+describe('3 — brand and variant words on the stock reads', () => {
+  it('variantWords: the child\'s values in the parent\'s axis order (synonyms matched); legacy store when the new one is empty', () => {
+    expect(variantWords({ categoryAttributes: { variations: { Size: 'L', Colour: 'Black' } } }, { variationAxes: ['Color', 'Size'] })).toBe('Black · L')
+    expect(variantWords({ categoryAttributes: {}, variantAttributes: { Size: 'M' } }, null)).toBe('M')
+    expect(variantWords({ categoryAttributes: null, variantAttributes: null }, null)).toBeNull()
+    expect(brandOf({ brand: ' ' }, { brand: 'Xavia' })).toBe('Xavia')
+    expect(brandOf({ brand: 'Gale' }, { brand: 'Xavia' })).toBe('Gale')
+    expect(brandOf({ brand: null }, null)).toBeNull()
+  })
+
+  it('GET /stock and /stock/by-product carry brand (own, else the parent\'s) and variantWords; the raw attribute bags stay out', async () => {
+    const child = await inside(async () => {
+      const parent = await db().product.create({ data: { sku: 'TEST-SK4A-PARENT', name: 'Gale jacket', basePrice: '10.00', isParent: true, brand: 'Gale', variationAxes: ['Color', 'Size'] } as never })
+      const c = await db().product.create({ data: { sku: 'TEST-SK4A-GALE-BLK-L', name: 'Gale jacket', basePrice: '10.00', parentId: parent.id, totalStock: 4, categoryAttributes: { variations: { Size: 'L', Color: 'Black' } } } as never })
+      await db().stockLevel.create({ data: { productId: c.id, locationId: loc.main, quantity: 4, reserved: 0, available: 4 } })
+      return c.id
+    })
+    const plain = await aProduct([[loc.main, 2]], 'TEST-SK4A-PLAIN')
+    const rows = await get('/api/stock?search=TEST-SK4A-GALE&pageSize=200')
+    expect(rows.status).toBe(200)
+    const row = rows.body.items.find((i: Json) => i.product.id === child)
+    expect(row.product).toMatchObject({ brand: 'Gale', variantWords: 'Black · L', sku: 'TEST-SK4A-GALE-BLK-L' })
+    expect(row.product).not.toHaveProperty('categoryAttributes')
+    expect(row.product).not.toHaveProperty('variantAttributes')
+    const byProduct = await get('/api/stock/by-product?search=TEST-SK4A-&pageSize=200')
+    expect(byProduct.status).toBe(200)
+    expect(byProduct.body.products.find((p: Json) => p.id === child)).toMatchObject({ brand: 'Gale', variantWords: 'Black · L' })
+    expect(byProduct.body.products.find((p: Json) => p.id === plain)).toMatchObject({ brand: null, variantWords: null })
+    expect(byProduct.body.products[0]).not.toHaveProperty('categoryAttributes')
   })
 })

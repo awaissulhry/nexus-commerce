@@ -11,6 +11,7 @@
  *   listCycleCounts        GET /api/fulfillment/cycle-counts  counts with item totals
  *   readCycleCount         GET /api/fulfillment/cycle-counts/:id  one count with its items (null: not found)
  */
+import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from './variant-words.js'
 import type { Prisma } from '@prisma/client'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
@@ -101,9 +102,11 @@ export async function listStockRows(q: Record<string, any>) {
             abcClass: true,
             isParent: true,
             parentId: true,
+            ...VARIANT_WORDS_SELECT,
             parent: {
               select: {
                 id: true, sku: true, name: true,
+                ...PARENT_WORDS_SELECT,
                 // Expose the direct parent's own parentId so the UI
                 // can detect 3-level hierarchies (grandparent exists).
                 parentId: true,
@@ -124,7 +127,7 @@ export async function listStockRows(q: Record<string, any>) {
   ])
 
   return {
-    items: rows.map((r) => ({
+    items: rows.map(({ product: { categoryAttributes: _ca, variantAttributes: _va, ...product }, ...r }) => ({
       id: r.id,
       quantity: r.quantity,
       reserved: r.reserved,
@@ -139,19 +142,22 @@ export async function listStockRows(q: Record<string, any>) {
       lastSyncedAt: r.lastSyncedAt,
       location: r.location,
       product: {
-        ...r.product,
-        costPrice: r.product.costPrice == null ? null : Number(r.product.costPrice),
-        basePrice: r.product.basePrice == null ? null : Number(r.product.basePrice),
-        thumbnailUrl: r.product.images?.[0]?.url ?? null,
-        parentId: r.product.parentId ?? null,
-        parentProduct: r.product.parent ? {
-          id: r.product.parent.id,
-          sku: r.product.parent.sku,
-          name: r.product.parent.name,
-          thumbnailUrl: r.product.parent.images?.[0]?.url ?? null,
+        ...product,
+        costPrice: product.costPrice == null ? null : Number(product.costPrice),
+        basePrice: product.basePrice == null ? null : Number(product.basePrice),
+        thumbnailUrl: product.images?.[0]?.url ?? null,
+        parentId: product.parentId ?? null,
+        // ISR v2 K (SK-4a) — the brand (own, else the parent's) and the variant words ("Black · L").
+        brand: brandOf(product, product.parent),
+        variantWords: variantWords({ categoryAttributes: _ca, variantAttributes: _va }, product.parent),
+        parentProduct: product.parent ? {
+          id: product.parent.id,
+          sku: product.parent.sku,
+          name: product.parent.name,
+          thumbnailUrl: product.parent.images?.[0]?.url ?? null,
           // grandparentId lets the UI know this parent is itself a child
           // in a 3-level hierarchy (grandparent → FBA/FBM parent → variant).
-          grandparentId: r.product.parent.parentId ?? null,
+          grandparentId: product.parent.parentId ?? null,
         } : null,
       },
       variation: r.variation,
