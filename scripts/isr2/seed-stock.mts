@@ -539,7 +539,7 @@ LIST.push({ sku: 'MOSS-JKT-OLV-M', ch: 'AMAZON', m: 'GB', conn: CONN.amazon })
 LIST.push({ sku: 'AIREON-HLM-WHT-58', ch: 'AMAZON', m: 'IT', conn: CONN.amazon, failed: 'Amazon 429 throttled' })
 for (const sku of ['XAVIA-GLV-RED-S', 'XAVIA-GLV-RED-M', 'XAVIA-GLV-RED-L', 'XAVIA-GLV-RED-XL', 'AIREON-VEST-YEL-M', 'AIREON-VEST-YEL-L', 'AIREON-VEST-YEL-XL',
   'AIREON-HLM-BLK-56', 'AIREON-HLM-BLK-58', 'AIREON-HLM-BLK-60', 'AIREON-HLM-BLK-62', 'MOSS-BOOT-BRN-42', 'MOSS-BOOT-BRN-43', 'MOSS-BOOT-BRN-44',
-  'MOSS-BAG-GRN-12', 'GALE-GLV-BLK-M', 'GALE-GLV-BLK-L', 'AIREON-HLM-WHT-58']) {
+  'MOSS-BAG-GRN-12', 'GALE-GLV-BLK-M', 'GALE-GLV-BLK-L', 'AIREON-HLM-WHT-58', 'MOSS-VEST-GRN-M']) {   // MOSS-VEST-GRN-M also has a free unit in IT-RICCIONE, which eBay IT does not sell from
   const l: L = { sku, ch: 'EBAY', m: 'IT', conn: CONN.ebay }
   if (sku === 'XAVIA-GLV-RED-M') l.pin = 8
   if (sku === 'XAVIA-GLV-RED-S') l.paused = true
