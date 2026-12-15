@@ -218,6 +218,8 @@ export interface SupplyListAnswer {
   counts: Record<SupplyLevel, number>
   /** At-risk rows per page that acts (the desk's cards), same filters as `counts`. */
   countsByPage: Record<SupplyPage, number>
+  /** FB-3c (X17) — of `countsByPage`, the Out rows per page (a rail badge turns red when > 0). */
+  outByPage: Record<SupplyPage, number>
   fbaRead: FbaSyncStatus | null
   warnings: SupplyWarning[]
   generatedAt: string
@@ -306,9 +308,13 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
     (!q.where || s.where.which === q.where) && (!q.text || s.sku.toLowerCase().includes(q.text) || (s.name ?? '').toLowerCase().includes(q.text)))
   const counts = Object.fromEntries(SUPPLY_LEVELS.map((l) => [l, 0])) as Record<SupplyLevel, number>
   const countsByPage = Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
+  const outByPage = Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
   for (const s of base) {
     counts[s.level] += 1
-    if (isAtRisk(s.level) && s.next.page) countsByPage[s.next.page] += 1
+    if (isAtRisk(s.level) && s.next.page) {
+      countsByPage[s.next.page] += 1
+      if (s.level === 'OUT') outByPage[s.next.page] += 1
+    }
   }
   const filtered = q.levels.length ? base.filter((s) => q.levels.includes(s.level)) : base
   filtered.sort(SORTERS[q.sort])
@@ -321,7 +327,7 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
   const start = (q.page - 1) * q.pageSize
   return {
     rows: filtered.slice(start, start + q.pageSize), total: filtered.length, page: q.page, pageSize: q.pageSize, sort: q.sort,
-    counts, countsByPage, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
+    counts, countsByPage, outByPage, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
   }
 }
 
