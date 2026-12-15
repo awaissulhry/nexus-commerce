@@ -50,7 +50,6 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { useSupplyStatusChanged } from '@/app/fulfillment/_area/supply/useSupplyLive'
-import { comingLater } from '@/app/fulfillment/_lib/heldWords'
 import { orderNotifications } from './notifications-order'
 import { SupplyBellEntry } from './notifications/SupplyBellEntry'
 import {
@@ -79,8 +78,8 @@ const TONE_ICON: Record<Tone, typeof Info> = { info: Info, success: CheckCircle2
 const TONE_WORD: Record<Tone, string> = { info: 'Information', success: 'Done', warn: 'Warning', danger: 'Alert' }
 const toneOf = (severity: string): Tone => (severity in TONE_ICON ? (severity as Tone) : 'info')
 
-/** X14's "Open the Supply desk": the desk (X19) is not built yet. */
-const DESK_HELD = comingLater('the Supply desk (Replenishment › Supply desk, board X19) is built next')
+/** X14's "Open the Supply desk" (X19). Written here: the bell is on every page and must not load the Stock parts. */
+const SUPPLY_DESK_HREF = '/fulfillment/replenishment/supply-desk'
 
 function fmtRelative(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime()
@@ -384,7 +383,9 @@ function BellPanel() {
 
       <div className={entryStyles.foot}>
         <span>One entry per level change · repeats go in the digest</span>
-        <Button size="xs" variant="link" heldReason={DESK_HELD}>Open the Supply desk</Button>
+        <Button asChild size="xs" variant="link">
+          <Link href={SUPPLY_DESK_HREF} onClick={() => close(false)}>Open the Supply desk</Link>
+        </Button>
       </div>
       <div className={styles.footer}>
         <Button asChild size="xs" variant="link">

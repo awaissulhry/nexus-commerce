@@ -25,7 +25,7 @@ import type { SupplyStatus } from '@nexus/shared/supply-status'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, MetricStrip, type Metric } from '@/design-system/components'
 import { IdentityCell } from '@/design-system/grid'
-import { DataGrid, type Column } from '@/design-system/grid/datagrid'
+import type { Column } from '@/design-system/grid/datagrid'
 import { Button, NumberStepper, Tag } from '@/design-system/primitives'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -43,6 +43,7 @@ import {
   QTY_COPY, adviceWords, capLines, changeWords, factsUrl, forecastWords, noMoreLabel, qtyMetrics, qtyRows, readAgesWords, skuNeed, steppedLine,
   typedLine, whySteps, whyTitle, type QtyChange, type QtyRow,
 } from './sendQuantitiesModel'
+import { SendRows } from './SendRows'
 import s from './sendQuantities.module.css'
 
 export interface SendQuantitiesParts {
@@ -232,7 +233,7 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
           {changed.text}
         </Banner>
       )}
-      <DataGrid ariaLabel="How many to send" size="sm" headerMenus={false} columns={columns} rows={rows} rowKey={(r) => r.id}
+      <SendRows label="How many to send" columns={columns} rows={rows} footer={['send', 'why']}
         emptyState={<p className={s.note}>No SKU in this draft yet: SKUs below adds them.</p>} />
       {openId && <WhyPanel row={rows.find((r) => r.id === openId) ?? null} facts={facts} line={form.lines[openId]} from={from ?? ''} now={now} />}
       <p className={s.note}>
