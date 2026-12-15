@@ -32,7 +32,7 @@
  * - Business B (`smoke_business_b`, the brand wall): its own location, rule, run, PENDING card + decision, plans, market
  *   setting, alert setting and delivery. Its rows are counted apart (extra.businessB), never in `rows`.
  * Rows other seeds own are never changed (stock levels, POs, reservations), but for one: the unit size (dimLength/Width/Height/
- * Unit) of the four SKUs in UNIT_SIZES, which seed-base leaves empty. Unique keys this seed owns by KEY,
+ * Unit) of the three SKUs in UNIT_SIZES, which seed-base leaves empty. Unique keys this seed owns by KEY,
  * not by prefix (a UI save makes them too): FbaMarketSetting IT/DE/ES/FR, SupplyAlertSetting, AutomationSwitch 'fba-send',
  * FbaAutomationRule by the seed's names — those rows are replaced in both businesses.
  * BrandSettings: only fbaAutoLimits / fbaAutoRunAt / fbaAutoKill of the row seed-replenishment made.
@@ -120,7 +120,7 @@ for (const c of CASE_PACKS) {
 /* ── unit sizes (cm): what Amazon FR holds and what the FR draft sends, so FR's capacity can be counted ──────────── */
 const UNIT_SIZES: Array<{ sku: string; cm: [number, number, number] }> = [
   { sku: 'GALE-JKT-BLK-S', cm: [40, 30, 10] }, { sku: 'AIREON-VEST-YEL-L', cm: [30, 25, 4] },
-  { sku: 'MOSS-BAG-GRN-12', cm: [40, 30, 20] }, { sku: 'GALE-GLV-BLK-L', cm: [28, 18, 8] },
+  { sku: 'MOSS-BAG-GRN-12', cm: [40, 30, 20] },
 ]
 for (const u of UNIT_SIZES) {
   await q(`UPDATE "Product" SET "dimLength" = $3, "dimWidth" = $4, "dimHeight" = $5, "dimUnit" = 'cm' WHERE id = $1 AND "workspaceId" = $2`, [pid(u.sku), WORKSPACE, ...u.cm])
@@ -463,7 +463,7 @@ const PLANS: PlanSpec[] = [
     lines: [{ sku: 'XAVIA-HLM-WHT-L', qty: 8, perCase: 4 }] },
   { key: 'cancelled', status: 'CANCELLED', step: 'CANCEL', market: 'IT', created: rome(9, 9, 0), lines: [{ sku: 'GALE-JKT-RED-S', qty: 6 }] },
   // FW-37's three cases. Last, so the plans above keep their tags (ISR201…13).
-  { key: 'draft-capacity', status: 'DRAFT', step: 'CREATE', market: 'FR', created: rome(14, 9, 5), lines: [{ sku: 'MOSS-BAG-GRN-12', qty: 3 }, { sku: 'GALE-GLV-BLK-L', qty: 4 }] },
+  { key: 'draft-capacity', status: 'DRAFT', step: 'CREATE', market: 'FR', created: rome(14, 9, 5), lines: [{ sku: 'AIREON-VEST-YEL-L', qty: 6 }, { sku: 'MOSS-BAG-GRN-12', qty: 3 }] },
   { key: 'auto-stopped', status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', market: 'IT', created: rome(12, 10, 0), boxes: 'sent', source: 'automation', fees: [9.6, 38.4], auto: { rule: 'it_gale_jkt', verdict: 'STOP' },
     lines: [{ sku: 'GALE-JKT-BLK-L', qty: 12, perCase: 6 }, { sku: 'GALE-JKT-GRY-M', qty: 6 }] },
   { key: 'pack-unopened', status: 'BOXES', step: 'BOXES', market: 'IT', created: rome(13, 9, 30), boxes: 'pack', opened: 3,
