@@ -22,11 +22,12 @@
  *
  *   Write-offs  (GET /stock/movements?reason=WRITE_OFF&from=…)
  *     writeOffByReason(moves)       units per fiscal reason, read from the movement note's "[PICK]"
- *     WRITE_OFF_HELD                the held "Write off…": one write-off path at a time (lead ruling 2026-12-15),
- *                                   the live one is Adjust on Stock › Overview; nothing is sent here
+ *     writeOffWhy(row)              why a slow mover has no "Write off…" (Amazon FBA only, no own shelf), or null
+ *     writeOffTargets(rows)         the own shelves the write-off can take from (Adjust's targets, StockBulk)
+ *     binWords / writeOffFacts      "bin A-03-2 (9)" and the unit cost, beside each shelf in the dialog
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
-import { comingLater } from '../../_lib/heldWords'
+import type { BulkTarget, WriteOffFacts } from '../_overview/bulkModel'
 
 export const INSIGHTS_VIEWS = ['stockouts', 'slow-movers', 'write-offs'] as const
 export type InsightsView = (typeof INSIGHTS_VIEWS)[number]
@@ -324,7 +325,12 @@ export interface ApiSlowMover {
   lastMovementAt: string | null
   daysSinceLastMovement: number | null
   bucket: 'DORMANT' | 'SLOW' | 'OK'
+  /** The own warehouse shelves that hold some. */
+  shelves?: Shelf[]
+  /** What Amazon holds: read only. */
+  fbaUnits?: number
 }
+export interface Shelf { levelId: string; locationId: string; code: string; onHand: number; reserved: number; bins: Array<{ code: string; units: number }> }
 export interface SlowAnswer { totals?: unknown; rows: ApiSlowMover[] }
 export interface KpisAnswer { totalStockValue?: number | null }
 
@@ -341,6 +347,8 @@ export interface SlowRow {
   /** Days since the last stock movement; null = never moved. */
   days: number | null
   group: SlowGroup
+  shelves: Shelf[]
+  fba: number
 }
 
 export const GROUP_WORDS: Record<SlowGroup, string> = { dormant: 'Dormant', slow: 'Slow', idle: 'Idle' }
@@ -356,6 +364,8 @@ export function slowRows(items: readonly ApiSlowMover[]): SlowRow[] {
     capital: r.unitCostCents == null ? null : r.capitalTiedUpCents,
     days: r.daysSinceLastMovement,
     group: r.bucket === 'DORMANT' ? 'dormant' : r.bucket === 'SLOW' ? 'slow' : 'idle',
+    shelves: r.shelves ?? [],
+    fba: r.fbaUnits ?? 0,
   }))
 }
 
@@ -447,5 +457,32 @@ export function writeOffByReason(moves: readonly ApiMovement[]): { units: number
 /** The first day of a window of `days` ending today: `from=YYYY-MM-DD` (both ends inclusive). */
 export const windowFrom = (days: number, now: number) => isoDay(now - (days - 1) * DAY)
 
-/** Why "Write off…" is held on this page: the write-off that books units is Adjust on Stock › Overview. */
-export const WRITE_OFF_HELD = comingLater('until then, write off in Stock › Overview: tick the product, then press Adjust')
+/** Why a slow mover has no "Write off…": only units on an own warehouse shelf can be written off here. */
+export function writeOffWhy(r: Pick<SlowRow, 'shelves' | 'fba'>): { short: string; long: string } | null {
+  if (r.shelves.length) return null
+  return r.fba > 0
+    ? { short: 'Amazon FBA only', long: 'Amazon holds these units: an Amazon FBA quantity is never changed here.' }
+    : { short: 'Not on an own shelf', long: 'No own warehouse shelf holds this product: there is nothing to write off.' }
+}
+
+/** Adjust's targets: every own shelf of the rows (the dialog has the person pick one where there are more). */
+export function writeOffTargets(rows: readonly SlowRow[]): BulkTarget[] {
+  return rows.flatMap((r) => r.shelves.map((h) => ({
+    id: `${r.id}:${h.locationId}`, productId: r.id, sku: r.sku, locationId: h.locationId, locationCode: h.code, levelId: h.levelId,
+    onHand: h.onHand, reserved: h.reserved, free: Math.max(0, h.onHand - h.reserved), levelReorderAt: null, reorderAt: null,
+  })))
+}
+
+/** "bin A-03-2 (9)" / "bins A-03-2 (6), B-01 (3)"; none → "no bin". */
+export function binWords(bins: Shelf['bins']): string {
+  if (!bins.length) return 'no bin'
+  return `${bins.length === 1 ? 'bin' : 'bins'} ${bins.map((b) => `${b.code} (${b.units})`).join(', ')}`
+}
+
+export function writeOffFacts(rows: readonly SlowRow[]): (t: BulkTarget) => WriteOffFacts {
+  const by = new Map(rows.map((r) => [r.id, r]))
+  return (t) => {
+    const row = by.get(t.productId)
+    return { bins: binWords(row?.shelves.find((h) => h.locationId === t.locationId)?.bins ?? []), unitCostCents: row?.unitCost ?? null }
+  }
+}

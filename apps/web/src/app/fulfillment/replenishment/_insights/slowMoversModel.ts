@@ -1,12 +1,12 @@
 /**
- * ISR v2 RE-8 (lead ruling, option a) — the slow movers kept on Replenishment › Insights until they move (the list to
- * Stock › Analytics, markdowns to Pricing). The pure part; framework-free (no React): the tests import it in Node.
+ * ISR v2 RE-8 (lead ruling, option a) — the slow movers on Replenishment › Insights. The pure part; framework-free
+ * (no React): the tests import it in Node.
  *
  *   GET  /api/fulfillment/replenishment/slow-movers?bucket=DORMANT|SLOW|OK|ALL&limit=50   (as the old SlowMoversCard read it)
  *   POST /api/fulfillment/replenishment/slow-movers/:id/suggest-markdown  { discountPercent: 10 }  → a notification to Pricing
- *   POST /api/fulfillment/replenishment/slow-movers/:id/flag-write-off    {}                       → a notification for review
- * Neither action changes a price or a stock count.
+ * The suggestion changes no price. The write-off (D3 A) is made on Stock › Insights › Slow movers: `writeOffHref`.
  */
+import { stockHref } from '../../stock/_lib/stockRoutes'
 
 export type SlowBucket = 'DORMANT' | 'SLOW' | 'OK' | 'ALL'
 export const SLOW_BUCKETS: readonly SlowBucket[] = ['DORMANT', 'SLOW', 'OK', 'ALL']
@@ -76,33 +76,29 @@ export function slowRowWords(r: SlowMoverRow): { stock: string; capital: string;
   }
 }
 
-export type SlowAction = 'markdown' | 'write-off'
-
-/** The request of one action: its path, body and command-key name (one Idempotency-Key per press). */
-export function slowActionRequest(action: SlowAction, id: string): { path: string; body: Record<string, unknown>; keyName: string } {
-  const at = `${SLOW_MOVERS_API}/${encodeURIComponent(id)}`
-  return action === 'markdown'
-    ? { path: `${at}/suggest-markdown`, body: { discountPercent: MARKDOWN_PERCENT }, keyName: `replenishment-slow-movers-markdown:${id}` }
-    : { path: `${at}/flag-write-off`, body: {}, keyName: `replenishment-slow-movers-write-off:${id}` }
+/** The markdown suggestion's request: its path, body and command-key name (one Idempotency-Key per press). */
+export function markdownRequest(id: string): { path: string; body: Record<string, unknown>; keyName: string } {
+  return { path: `${SLOW_MOVERS_API}/${encodeURIComponent(id)}/suggest-markdown`, body: { discountPercent: MARKDOWN_PERCENT }, keyName: `replenishment-slow-movers-markdown:${id}` }
 }
 
 /** The confirm dialog's words (the old card's, with the page names instead of paths). */
-export function slowActionConfirm(action: SlowAction, sku: string): { title: string; text: string; button: string } {
-  return action === 'markdown'
-    ? {
-      title: `Suggest a ${MARKDOWN_PERCENT} % markdown for ${sku}?`,
-      text: 'Creates a markdown suggestion for Pricing. The price changes only when someone applies it there.',
-      button: 'Suggest markdown',
-    }
-    : {
-      title: `Flag ${sku} for write-off?`,
-      text: 'Records a write-off candidate for review. No stock changes until a write-off is confirmed.',
-      button: 'Flag write-off',
-    }
+export function markdownConfirm(sku: string): { title: string; text: string; button: string } {
+  return {
+    title: `Suggest a ${MARKDOWN_PERCENT} % markdown for ${sku}?`,
+    text: 'Creates a markdown suggestion for Pricing. The price changes only when someone applies it there.',
+    button: 'Suggest markdown',
+  }
 }
 
 /** The toast after the answer: success, or the server's words. */
-export function slowActionToast(action: SlowAction, sku: string, ok: boolean, words?: string): string {
-  if (ok) return action === 'markdown' ? `Markdown suggestion sent to Pricing for ${sku}.` : `${sku} flagged for write-off review.`
-  return `${action === 'markdown' ? 'Markdown suggestion' : 'Write-off flag'} for ${sku} failed: ${words ?? 'Nexus did not answer.'}`
+export function markdownToast(sku: string, ok: boolean, words?: string): string {
+  return ok ? `Markdown suggestion sent to Pricing for ${sku}.` : `Markdown suggestion for ${sku} failed: ${words ?? 'Nexus did not answer.'}`
+}
+
+/** "Write off…" on Stock › Insights › Slow movers, that product found there; a product that moved in the last 30 days is
+ *  not on that list: null. */
+export function writeOffHref(r: Pick<SlowMoverRow, 'sku' | 'daysSinceLastMovement'>): string | null {
+  const days = r.daysSinceLastMovement
+  if (days != null && days < 30) return null
+  return stockHref('insights', { view: 'slow-movers', q: r.sku, ...(days != null && days < 90 ? { idle: days < 60 ? '30' : '60' } : {}) })
 }

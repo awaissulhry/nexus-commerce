@@ -6,7 +6,7 @@
  *   runSweep()                       POST …/stockouts/sweep ("Run the sweep now"; safe to repeat)
  *   suggestMarkdown / markWriteOff   POST …/slow-movers/:id/suggest-markdown | flag-write-off: a note in Nexus, no price
  *                                    or stock changes
- * The write-off itself is not sent from here (held: the live one is on Replenishment › Insights › Slow movers).
+ * The write-off itself is sent by Overview's Adjust (../_overview/StockBulk → bulkApi), not from here.
  * Every write goes through sendCommand with its own slot: one key per press.
  */
 import { getBackendUrl } from '@/lib/backend-url'

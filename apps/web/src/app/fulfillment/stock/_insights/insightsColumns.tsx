@@ -7,8 +7,8 @@
  *                       Lost units · Lost sales · Lost margin ↓ · Found by · Status · Note. An amount the event does not
  *                       know says "—" with its reason (no price / no cost), never 0.
  *   Slow movers (S15b)  Product (title → the product window, SKU, ABC) · Last move · Group · Own units · Capital at
- *                       cost · Actions ("Suggest a markdown…" and ⋯: Write off… (held: WRITE_OFF_HELD, sends
- *                       nothing), Mark for write-off, Open the product)
+ *                       cost · Actions ("Suggest a markdown…", "Write off…" — or why not: an Amazon FBA quantity is
+ *                       never changed — and ⋯: Mark for write-off, Open the product). Ticks: "Write off…" for all of them
  * The renderers read the page's callbacks from `context.ref` (one stable context object; GDS §8.5).
  */
 import { memo, type RefObject } from 'react'
@@ -19,7 +19,7 @@ import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { centsWords, NO_MONEY } from '../../_lib/money'
 import {
-  GROUP_WORDS, WRITE_OFF_HELD, daysWords, foundWords, lastMoveWords, missingWhy, n, outWords, paceWords, type SlowRow, type StockoutRow,
+  GROUP_WORDS, daysWords, foundWords, lastMoveWords, missingWhy, n, outWords, paceWords, writeOffWhy, type SlowRow, type StockoutRow,
 } from './insightsModel'
 import s from './insights.module.css'
 
@@ -29,6 +29,7 @@ export interface InsightsGridContext {
   writeHeld: string | null
   onMarkdown: (row: SlowRow) => void
   onMark: (row: SlowRow) => void
+  onWriteOff: (row: SlowRow) => void
   marked: ReadonlySet<string>
 }
 
@@ -97,15 +98,18 @@ const SlowGroupCell = memo(function SlowGroupCell({ data }: SlowCell) {
 const SlowActions = memo(function SlowActions({ data, context }: SlowCell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
+  const why = writeOffWhy(data)
   return (
     <span className={s.actions} onClick={(e) => e.stopPropagation()}>
       <Button size="sm" heldReason={ctx.writeHeld} onClick={() => ctx.onMarkdown(data)}>Suggest a markdown…</Button>
+      {why
+        ? <span className={s.sub} title={why.long}>{why.short}</span>
+        : <Button size="sm" heldReason={ctx.writeHeld} aria-label={`Write off ${data.sku}`} onClick={() => ctx.onWriteOff(data)}>Write off…</Button>}
       <Menu
         label={<MoreHorizontal size={16} aria-hidden />}
         align="right"
         triggerProps={{ 'aria-label': `More for ${data.sku}` }}
         items={[
-          { id: 'writeoff', label: 'Write off… · Coming later', disabled: true, description: WRITE_OFF_HELD },
           { id: 'mark', label: 'Mark for write-off', disabled: !!ctx.writeHeld, description: ctx.writeHeld ?? undefined, onSelect: () => ctx.onMark(data) },
           { id: 'open', label: 'Open the product', href: ctx.productHref(data.sku) },
         ]}
@@ -120,7 +124,7 @@ export const SLOW_COLUMNS: ColDef<SlowRow>[] = [
   { colId: 'group', headerName: 'Group', cellRenderer: SlowGroupCell, width: 110 },
   { colId: 'units', headerName: 'Own units', valueGetter: (p) => (p.data ? n(p.data.units) : ''), width: 105, ...numericColumn, headerTooltip: 'Own warehouses only; Amazon FBA aged stock is on Amazon FBA' },
   { colId: 'capital', headerName: 'Capital at cost', cellRenderer: (p: SlowCell) => (p.data ? <b>{p.data.capital == null ? money(null, 'no unit cost known') : centsWords(p.data.capital)}</b> : null), width: 135, ...numericColumn },
-  { colId: 'actions', headerName: '', cellRenderer: SlowActions, width: 230, lockVisible: true, sortable: false },
+  { colId: 'actions', headerName: '', cellRenderer: SlowActions, width: 356, lockVisible: true, sortable: false },
 ]
 
 export const INSIGHTS_DEFAULT_COLDEF: ColDef = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

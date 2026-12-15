@@ -5,7 +5,7 @@
  *
  *   MarkdownDialog   "Suggest a markdown": a note in Nexus with the % (default 10); it changes no price.
  *   MarkDialog       "Mark for write-off": a note in Nexus with the reason; it books no stock.
- * The write-off itself is held on this page (insightsModel WRITE_OFF_HELD).
+ * The write-off itself is Overview's Adjust dialog (../_overview/StockBulk, `writeOff`).
  */
 import { useState } from 'react'
 import { Info } from 'lucide-react'

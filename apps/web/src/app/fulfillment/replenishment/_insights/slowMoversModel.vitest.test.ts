@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BUCKET_WORDS, slowActionConfirm, slowActionRequest, slowActionToast, slowMoversFrom, slowMoversUrl, slowRowWords,
-  slowSummaryWords, type SlowMoverRow,
+  BUCKET_WORDS, markdownConfirm, markdownRequest, markdownToast, slowMoversFrom, slowMoversUrl, slowRowWords,
+  slowSummaryWords, writeOffHref, type SlowMoverRow,
 } from './slowMoversModel'
 
 const row: SlowMoverRow = {
@@ -23,17 +23,21 @@ describe('slow movers', () => {
     expect(slowRowWords({ ...row, daysSinceLastMovement: null, abcClass: null })).toMatchObject({ lastMove: 'never', abc: '—' })
     expect(slowSummaryWords({ totals: { rows: 12, totalCapitalTiedUpCents: 432_000, totalUnits: 310 }, rows: [] })).toBe('12 SKUs · €4,320 capital tied up · 310 units')
   })
-  it('the two actions: path, body and one key name per product', () => {
-    expect(slowActionRequest('markdown', 'p1')).toEqual({
+  it('the markdown suggestion: path, body and one key name per product', () => {
+    expect(markdownRequest('p1')).toEqual({
       path: '/api/fulfillment/replenishment/slow-movers/p1/suggest-markdown', body: { discountPercent: 10 }, keyName: 'replenishment-slow-movers-markdown:p1',
-    })
-    expect(slowActionRequest('write-off', 'p1')).toEqual({
-      path: '/api/fulfillment/replenishment/slow-movers/p1/flag-write-off', body: {}, keyName: 'replenishment-slow-movers-write-off:p1',
     })
   })
   it('confirm and toast words; a failure carries the server’s words', () => {
-    expect(slowActionConfirm('markdown', 'X').title).toBe('Suggest a 10 % markdown for X?')
-    expect(slowActionToast('write-off', 'X', true)).toBe('X flagged for write-off review.')
-    expect(slowActionToast('markdown', 'X', false, 'Product not found')).toBe('Markdown suggestion for X failed: Product not found')
+    expect(markdownConfirm('X').title).toBe('Suggest a 10 % markdown for X?')
+    expect(markdownToast('X', false, 'Product not found')).toBe('Markdown suggestion for X failed: Product not found')
+  })
+  it('Write off opens the product on Stock › Insights › Slow movers, with the days that show it there', () => {
+    const at = '/fulfillment/stock/insights?view=slow-movers&q=MOSS-KEY-BLK'
+    expect(writeOffHref(row)).toBe(at)
+    expect(writeOffHref({ ...row, daysSinceLastMovement: null })).toBe(at)
+    expect(writeOffHref({ ...row, daysSinceLastMovement: 75 })).toBe(`${at}&idle=60`)
+    expect(writeOffHref({ ...row, daysSinceLastMovement: 30 })).toBe(`${at}&idle=30`)
+    expect(writeOffHref({ ...row, daysSinceLastMovement: 29 })).toBeNull()
   })
 })

@@ -466,6 +466,8 @@
   align-items: start;
 }
 
+.writeOffWhere { display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; }
+
 .bulkRadios {
   display: flex;
   flex-direction: column;

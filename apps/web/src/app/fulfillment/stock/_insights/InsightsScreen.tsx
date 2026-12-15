@@ -10,13 +10,13 @@
  *               stockouts per week (stacked by warehouse); where the margin went (by warehouse: the read has no brand);
  *               the sheet (search a SKU, Status · Warehouse · Found by in the address, Columns · Export CSV, one footer)
  *   Slow movers 4 tiles (Marked for write-off: Coming later — the marks are notes nobody reads back yet); own units by
- *               days since the last movement; the sheet with "Suggest a markdown…" and ⋯ (Write off… held "Coming
- *               later" — the live write-off is on Replenishment › Insights › Slow movers, lead ruling 2026-12-15 —, Mark
- *               for write-off); then the Write-offs section
+ *               days since the last movement; the sheet with "Suggest a markdown…", "Write off…" (also for the
+ *               ticked rows: Overview's Adjust as a write-off, D3 A) and ⋯ (Mark for write-off); then the Write-offs
+ *               section
  *   Write-offs  window chips; units by fiscal reason from the movements; Value written off: Coming later (needs the cost
  *               per write-off kept on the movement, backend M)
- *   Phone       View + Window selects, two tiles, cards, Run the sweep now; write-offs are made at a desk
- * Writes: the sweep, markdown and mark (notes). No stock write: the write-off is held here.
+ *   Phone       View + Window selects, two tiles, cards, Run the sweep now; Select + Write off… on Slow movers
+ * Writes: the sweep, markdown and mark (notes), and the write-off (POST /stock/adjust-locations, own shelves only).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, Lock, Play, Search } from 'lucide-react'
@@ -26,7 +26,7 @@ import { DayBars } from '@/design-system/charts/day-bars'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, Card, EmptyState, MetricStrip, Tabs, useNarrow, useToast, type Metric } from '@/design-system/components'
 import {
-  GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, csvFileName, downloadCsv, toCsv, useGridShortcuts, useGridState,
+  GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
   type ColDef, type CsvColumn, type GridApi, type GridDensityName, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -49,6 +49,7 @@ import { StockFrame } from '../_shell/StockShell'
 import { PRODUCT_WINDOW } from '../_lib/stockParams'
 import { stockHref } from '../_lib/stockRoutes'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
+import { useStockBulk } from '../_overview/StockBulk'
 import { usePublishProductList } from '../_window/productList'
 import { INSIGHTS_READS, readWriteOffMoves, runSweep } from './insightsApi'
 import { INSIGHTS_DEFAULT_COLDEF, SLOW_COLUMNS, STOCKOUT_COLUMNS, specsOf, type InsightsGridContext } from './insightsColumns'
@@ -57,7 +58,7 @@ import {
   FOUND_BY, GROUP_WORDS, IDLE_DAYS, INSIGHTS_VIEWS, READ_LIMIT, SLOW_GROUPS, VIEW_WORDS, WINDOWS, ageBuckets, cleared, dayWords,
   filterSlow, filterStockouts, filtersOn, foundWords, knownHint, lastMoveWords, marginByWarehouse, n, parseInsightsParams, plural,
   serializeInsightsParams, slowRows, slowTiles, stockoutLine, stockoutRows, stockoutTiles, stockoutWarehouses, stockoutWeeks, windowFrom,
-  writeOffByReason, type ApiMovement, type InsightsParams, type InsightsView, type KpisAnswer, type SlowAnswer, type SlowRow,
+  writeOffByReason, writeOffFacts, writeOffTargets, writeOffWhy, type ApiMovement, type InsightsParams, type InsightsView, type KpisAnswer, type SlowAnswer, type SlowRow,
   type StockoutRow, type StockoutStatus, type StockoutsAnswer,
 } from './insightsModel'
 import s from './insights.module.css'
@@ -70,6 +71,11 @@ const VALUE_HELD = 'Coming later: needs the cost per write-off kept on the movem
 const BRAND_HELD = 'By brand: Coming later — the stockout read carries no brand.'
 const OUT_ID: NonNullable<NexusGridProps<StockoutRow>['getRowId']> = (p) => p.data.id
 const SLOW_ID: NonNullable<NexusGridProps<SlowRow>['getRowId']> = (p) => p.data.id
+// The rule sits in the selection itself: the grid does not read its own `isRowSelectable` beside one.
+const SLOW_SELECTION = gridSelection<SlowRow>({ selectAll: 'filtered', isRowSelectable: (node) => !!node.data && !writeOffWhy(node.data) }) as NexusGridProps<SlowRow>['rowSelection']
+const NO_SIZES = () => undefined
+const READ_NONE = async () => {}
+const NOTHING = () => {}
 const WAREHOUSE_TONES = ['cat-1', 'cat-3', 'cat-2', 'cat-4', 'cat-5', 'cat-6']
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 const whole = (cents: number | null) => (cents == null ? NO_MONEY : centsWords(cents, 'EUR', { decimals: 'whole' }))
@@ -100,7 +106,7 @@ export function InsightsScreen() {
   const { status: authStatus, has, user } = useAuth()
   const canView = authStatus !== 'authed' || has('inventory.view')
   const canAdjust = authStatus !== 'authed' || has('inventory.adjust')
-  const writeHeld = authStatus === 'loading' ? 'Checking your access…' : canAdjust ? null : needsPermission('Stock: adjust', 'suggest a markdown or mark stock')
+  const writeHeld = authStatus === 'loading' ? 'Checking your access…' : canAdjust ? null : needsPermission('Stock: adjust', 'suggest a markdown, mark or write off stock')
 
   // ── The address is the state ──
   const query = search?.toString() ?? ''
@@ -186,6 +192,24 @@ export function InsightsScreen() {
     } else toast(a.error ?? 'The sweep did not run.', 'danger')
   }, [sweeping, toast, outs, sweep])
 
+  // ── Write off (D3 A): Overview's Adjust on the own shelves of one row or of the ticked rows ──
+  const slowApi = useRef<GridApi<SlowRow> | null>(null)
+  const [ticked, setTicked] = useState<string[]>([])
+  const [asked, setAsked] = useState<string[]>([])
+  const onTicked = useCallback<NonNullable<NexusGridProps<SlowRow>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
+  const clearTicks = useCallback(() => { if (slowApi.current && !slowApi.current.isDestroyed()) slowApi.current.deselectAll(); setTicked([]) }, [])
+  const tickedRows = useMemo(() => slowPage.filter((r) => ticked.includes(r.id) && !writeOffWhy(r)), [slowPage, ticked])
+  const writeOff = useMemo(() => {
+    const rows = (slowAll ?? []).filter((r) => asked.includes(r.id))
+    return { targets: writeOffTargets(rows), facts: writeOffFacts(rows) }
+  }, [slowAll, asked])
+  const bulk = useStockBulk({ ticked: [], sizesOf: NO_SIZES, readSizes: READ_NONE, locations: [], held: writeHeld, phone, productHref, onExport: NOTHING, onWritten: refreshAll, onClear: clearTicks, writeOff })
+  const { openAdjust } = bulk
+  const askWriteOff = (rows: readonly SlowRow[]) => { setAsked(rows.map((r) => r.id)); openAdjust() }
+  const writeOffTicked = (
+    <Button size={phone ? undefined : 'sm'} touch={phone} variant="primary" heldReason={writeHeld ?? (tickedRows.length ? null : 'Tick products first.')} onClick={() => askWriteOff(tickedRows)}>Write off…</Button>
+  )
+
   // ── Grids ──
   const hostRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
@@ -194,6 +218,7 @@ export function InsightsScreen() {
     productHref, writeHeld, marked,
     onMarkdown: (row) => setPending({ kind: 'markdown', row }),
     onMark: (row) => setPending({ kind: 'mark', row }),
+    onWriteOff: (row) => askWriteOff([row]),
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   const [hiddenOut, setHiddenOut] = useState<string[]>([])
@@ -229,6 +254,7 @@ export function InsightsScreen() {
     binding.current = true
     try { bindState.current(e.api as GridApi<unknown>) } finally { binding.current = false }
   }, [])
+  const onSlowReady = useCallback((e: { api: GridApi<SlowRow> }) => { slowApi.current = e.api; onGridReady(e) }, [onGridReady])
   const bare = useRef(query === '')
   const landed = useRef(false)
   const { loaded: viewsLoaded, defaultView, apply: applyView } = gridState
@@ -245,7 +271,7 @@ export function InsightsScreen() {
   }, [router, productHref])
   const onSlowClick = useCallback<NonNullable<NexusGridProps<SlowRow>['onRowClicked']>>((e) => {
     const t = (e.event?.target ?? null) as HTMLElement | null
-    if (t?.closest?.('a, button, input, select, [role="menu"]')) return
+    if (t?.closest?.('a, button, input, select, .ag-selection-checkbox, [role="menu"]')) return
     if (e.data) router.push(productHref(e.data.sku), { scroll: false })
   }, [router, productHref])
 
@@ -262,6 +288,7 @@ export function InsightsScreen() {
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: (e) => { e.preventDefault(); searchRef.current?.focus() } },
     { key: 'r', label: 'Refresh', run: () => refreshAll() },
+    { key: 'Escape', label: 'Clear the ticks', run: () => clearTicks() },
   ]
   useGridShortcuts(hostRef, shortcuts, { fromPage: true })
   const keyHints = [{ keyLabel: '/', label: 'Search' }, { keyLabel: '↑ ↓', label: 'Move' }, { keyLabel: 'Enter', label: 'Open the product' }, { keyLabel: 'r', label: 'Refresh' }]
@@ -362,7 +389,11 @@ export function InsightsScreen() {
   }
   const specs = isOut ? outSpecs : slowSpecs
   const hidden = isOut ? hiddenOut : hiddenSlow
-  const toolbar = (
+  const toolbar = !isOut && tickedRows.length > 0 ? (
+    <GridToolbar count={<><b>{n(tickedRows.length)}</b> ticked</>} right={<Button size="sm" variant="quiet" onClick={clearTicks}>Clear</Button>}>
+      <GridSelectionActions>{writeOffTicked}</GridSelectionActions>
+    </GridToolbar>
+  ) : (
     <>
       <GridToolbar
         count={total == null ? undefined : <><b>{n(total)}</b> {isOut ? (total === 1 ? 'stockout' : 'stockouts') : (total === 1 ? 'product' : 'products')}{on ? ' match' : ''}</>}
@@ -398,7 +429,7 @@ export function InsightsScreen() {
   else if (!shown) gridBody = <GridLoadingOverlay rows={5} />
   else if (shown.length === 0) gridBody = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
   else if (isOut) gridBody = <NexusGrid<StockoutRow> key="out" domLayout="autoHeight" rows="two-line" density={density} rowData={outPage} getRowId={OUT_ID} columnDefs={outCols} defaultColDef={INSIGHTS_DEFAULT_COLDEF} context={context} suppressCellFocus={false} onGridReady={onGridReady} onRowClicked={onOutClick} />
-  else gridBody = <NexusGrid<SlowRow> key="slow" domLayout="autoHeight" rows="two-line" density={density} rowData={slowPage} getRowId={SLOW_ID} columnDefs={slowCols} defaultColDef={INSIGHTS_DEFAULT_COLDEF} context={context} suppressCellFocus={false} onGridReady={onGridReady} onRowClicked={onSlowClick} />
+  else gridBody = <NexusGrid<SlowRow> key="slow" domLayout="autoHeight" rows="two-line" density={density} rowData={slowPage} getRowId={SLOW_ID} columnDefs={slowCols} defaultColDef={INSIGHTS_DEFAULT_COLDEF} context={context} rowSelection={SLOW_SELECTION} onSelectionChanged={onTicked} suppressCellFocus={false} onGridReady={onSlowReady} onRowClicked={onSlowClick} />
   const footer = (hints: boolean) => (
     <AreaGridFooter
       offset={offset}
@@ -555,13 +586,16 @@ export function InsightsScreen() {
                     <LiveNote updatedAt={main.updatedAt} live={false} failed={main.refreshFailed} reading={main.loading} onRefresh={refreshAll} phone />
                   </span>
                 )}
+                isRowSelectable={(r) => writeOffWhy(r)?.long ?? null}
+                selection={{ selected: ticked, onChange: setTicked, actions: writeOffTicked }}
                 state={main.readFailed ? gridBody : slowList && slowList.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null}
               />
             )}
           {shown && shown.length > 0 && footer(false)}
           {isOut && sweepButton(true)}
-          <p className={s.footNote}>Write-offs, markdowns and marks are made at a desk.</p>
+          <p className={s.footNote}>Markdowns and marks are made at a desk.</p>
         </div>
+        {bulk.dialogs}
       </StockFrame>
     )
   }
@@ -597,12 +631,13 @@ export function InsightsScreen() {
             {ageCard}
             <GridCard toolbar={toolbar} footer={footer(true)}>{gridBody}</GridCard>
             {writeOffs}
-            <p className={s.footNote}><Check size={13} aria-hidden /> Suggest a markdown sends a note to your Nexus notifications; it changes no price. Mark for write-off sends a note; it books no stock. Write off is Coming later here: until then, write off in <Link href={stockHref('overview')} className={s.textLink}>Stock › Overview</Link>: tick the product, then press Adjust.</p>
+            <p className={s.footNote}><Check size={13} aria-hidden /> Suggest a markdown sends a note to your Nexus notifications; it changes no price. Mark for write-off sends a note; it books no stock. Write off takes the units off an own shelf (Undo is in the result); an Amazon FBA quantity is never changed.</p>
           </>
         )}
         {state.view === 'write-offs' && writeOffs}
       </div>
       {dialogs}
+      {bulk.dialogs}
     </StockFrame>
   )
 }
