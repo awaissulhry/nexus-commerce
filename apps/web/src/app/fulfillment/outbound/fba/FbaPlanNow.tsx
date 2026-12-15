@@ -1,26 +1,21 @@
 'use client'
 
 /**
- * Outbound › FBA — the plan window's "Now" part (board F09FbaPlanWindow): the wide rail, then what this step asks for.
+ * Outbound › FBA — the plan window's "Now" part for a pick (boards F09FbaPlanWindow, F53): the placement options, and the
+ * Amazon-ahead words. Labels, Ship & track and Receiving live in `send/` (FW-33 … FW-35).
  * The words and every rule live in `fbaPlanNowModel.ts` (pure, tested); writes stay in FbaPlanModal (one ask, one key).
  */
 import { createContext, useContext, type ReactNode } from 'react'
-import { AlertTriangle, Clock, ExternalLink, Info, Plus, Printer, Truck } from 'lucide-react'
+import { Clock, Info } from 'lucide-react'
 
-import { FBA_SEND_COPY, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
+import type { FbaPlanView } from '@nexus/shared/fba-send'
 
-import { CountMeter } from '@/design-system/charts/count-meter'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Banner, Countdown, SummaryTable, useNarrow } from '@/design-system/components'
-import { IdentityCell } from '@/design-system/grid'
-import { Button, Pill, RadioCard } from '@/design-system/primitives'
+import { Countdown } from '@/design-system/components'
+import { Pill, RadioCard } from '@/design-system/primitives'
 
 import { whenWords } from '../../_lib/whenWords'
-import {
-  RECEIVING_NOTE, boxTiles, cancelledShipmentWords, checkedInAt, nowShipments, nowTitle, optionCards, optionsMax, pickNote, receivedRows, receivedSummary,
-  shipmentWords, showReconcile, wayWords, type OptionCard,
-} from './fbaPlanNowModel'
-import { RECONCILE_HREF, boardCard, shortDay } from './fbaBoardModel'
+import { nowTitle, optionCards, optionsMax, pickNote, type OptionCard } from './fbaPlanNowModel'
 import s from './planNow.module.css'
 
 const TIME_ZONE = 'Europe/Rome'
@@ -119,182 +114,6 @@ function OptionCardView({ plan, card, max, on, onChoose }: { plan: FbaPlanView; 
         </span>
       )}
     />
-  )
-}
-
-/* ── ready ────────────────────────────────────────────────────────────────────────────────────── */
-
-export function PlanNowReady({ plan, now, heldReason, onShip, onLabels, labelsBusy }: {
-  plan: FbaPlanView
-  now: number
-  heldReason: string | null
-  onShip: (shipment: FbaShipmentView) => void
-  onLabels: (shipment: FbaShipmentView) => void
-  labelsBusy: string | null
-}) {
-  const shipments = nowShipments(plan)
-  const card = boardCard(plan, { now, timeZone: TIME_ZONE })
-  const day = (iso: string) => shortDay(Date.parse(iso), now, TIME_ZONE)
-  const many = shipments.length > 1
-  return (
-    <section className={s.now} aria-label={nowTitle(plan)}>
-      <NowHead plan={plan} right={!many && shipments[0] ? shipmentWords(shipments[0], day) : undefined} />
-      {card.flag && <p className={s.flag} data-tone={card.flag.tone}><AlertTriangle size={14} aria-hidden /><span>{aheadWords(plan) ?? card.flag.text}</span></p>}
-      {card.hold && (
-        <StageBar
-          variant="meter"
-          size="sm"
-          label={card.hold.label}
-          max={card.hold.used + card.hold.rest}
-          segments={[{ id: 'used', label: 'days used', value: card.hold.used, tone: card.hold.tone }]}
-          words={<>{card.hold.words}{card.hold.bold && <b>{card.hold.bold}</b>}{card.hold.after}</>}
-          wordsText={card.hold.label}
-        />
-      )}
-      {card.boxes && (
-        <CountMeter label="Boxes with tracking" value={card.boxes.tracked} max={card.boxes.total} size="sm" tone={card.boxes.tracked >= card.boxes.total ? 'good' : undefined}
-          words={<>{card.boxes.tracked} of {card.boxes.total} boxes have tracking</>} wordsText={`${card.boxes.tracked} of ${card.boxes.total} boxes have tracking`} />
-      )}
-      {shipments.map((shipment) => {
-        const tiles = boxTiles(shipment)
-        return (
-          <div key={shipment.id} className={s.shipment}>
-            {many && <h4 className={s.shipmentHead}>{shipment.destinationFc ?? 'Shipment'} <span className={s.muted}>· {shipmentWords(shipment, day)}</span></h4>}
-            {tiles.length > 0 && (
-              <ul className={s.boxes} aria-label={`Boxes${shipment.destinationFc ? ` for ${shipment.destinationFc}` : ''}`}>
-                {tiles.map((t) => (
-                  <li key={t.id} className={s.box}>
-                    <span className={s.boxTop}><b>{t.name}</b><Pill tone={t.tracked ? 'success' : 'warning'}>{t.tracked ? 'Tracking' : 'No tracking'}</Pill></span>
-                    <StageBar
-                      variant="meter"
-                      size="sm"
-                      label={`${t.name} weight`}
-                      max={23}
-                      segments={[{ id: 'kg', label: 'kg', value: Math.min(t.kg ?? 0, 23), tone: t.kgTone === 'good' ? 'cat-1' : t.kgTone }]}
-                      words={t.kg === null ? t.kgWords : <><b>{t.kgWords.split(' ')[0]}</b> {t.kgWords.split(' ').slice(1).join(' ')}</>}
-                      wordsText={t.kgWords}
-                    />
-                    <span className={s.boxLine} data-tone={t.tooLong ? 'bad' : undefined}>{t.line}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className={s.actions}>
-              <Button size="sm" onClick={() => onLabels(shipment)} heldReason={labelsBusy ? 'Opening the labels…' : null}><Printer size={13} aria-hidden /> Print box labels</Button>
-              {/* Board F09: tracking is typed in the ship step, box by box (one ask, one key). */}
-              {!shipment.shippedAt && tiles.some((x) => !x.tracked) && (
-                <Button size="sm" heldReason={heldReason} onClick={() => onShip(shipment)}><Plus size={13} aria-hidden /> Add tracking</Button>
-              )}
-              {!shipment.shippedAt && (
-                <Button size="sm" variant="primary" heldReason={heldReason} onClick={() => onShip(shipment)}>
-                  <Truck size={13} aria-hidden /> {plan.amazonAhead?.shipmentId === shipment.id ? 'Confirm shipped' : many ? `Mark ${shipment.destinationFc ?? 'it'} shipped` : FBA_SEND_COPY.markShipped}
-                </Button>
-              )}
-            </div>
-          </div>
-        )
-      })}
-    </section>
-  )
-}
-
-/* ── receiving ────────────────────────────────────────────────────────────────────────────────── */
-
-export function PlanNowReceiving({ plan, now, titles }: { plan: FbaPlanView; now: number; titles: Record<string, string> }) {
-  const r = plan.receiving!
-  const sum = receivedSummary(plan)
-  const rows = receivedRows(plan)
-  const card = boardCard(plan, { now, timeZone: TIME_ZONE })
-  const step = card.rail.find((x) => x.current)
-  const narrow = useNarrow()
-  const checkedIn = checkedInAt(plan)
-  const gone = cancelledShipmentWords(plan)
-  const right = [step?.since ? `Receiving for ${step.since}` : step?.late ?? null, checkedIn ? `checked in ${shortDay(Date.parse(checkedIn), now, TIME_ZONE)}` : null].filter(Boolean).join(' · ')
-  return (
-    <section className={s.now} aria-label={nowTitle(plan)}>
-      <NowHead plan={plan} right={plan.status === 'CLOSED' ? undefined : right || undefined} />
-      <StageBar
-        variant="meter"
-        label="Received vs sent"
-        max={Math.max(r.sent, r.received)}
-        segments={[{ id: 'received', label: 'received', value: Math.min(r.received, r.sent), tone: 'good' }]}
-        words={sum ? <><b>{sum.bold}</b>{sum.after}</> : undefined}
-        wordsText={sum ? `${sum.bold}${sum.after}` : 'Received vs sent'}
-      />
-      {gone && <Banner tone="info" title="A shipment was cancelled at Amazon">{gone}</Banner>}
-      {narrow ? (
-        // Board F09 phone: one compact row per SKU (name, bar, "58 of 72 · − 14"), not five stacked label lines.
-        <ul className={s.phoneRows} aria-label="Received vs sent per SKU">
-          {rows.map((row) => (
-            <li key={row.id} className={s.phoneRow}>
-              <span className={s.phoneName} title={titles[row.id] ?? row.sku}>{titles[row.id] ?? row.sku}</span>
-              <StageBar
-                variant="meter"
-                size="sm"
-                label={`${row.sku} received of sent`}
-                max={Math.max(row.sent, row.received, 1)}
-                segments={[
-                  { id: 'in', label: 'received', value: Math.min(row.received, row.sent), tone: row.tone === 'short' ? 'cat-1' : 'good' },
-                  { id: 'over', label: 'over', value: Math.max(0, row.received - row.sent), tone: 'warn' },
-                ]}
-                words={<>{row.received} of {row.sent} · <span className={s.diff} data-tone={row.tone}>{row.diff}</span></>}
-                wordsText={`${row.received} of ${row.sent} · ${row.diff}`}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-      <SummaryTable
-        label="Received vs sent per SKU"
-        columns={['SKU', 'Sent', 'Received', 'Difference', 'Received of sent']}
-        align={[undefined, 'right', 'right', 'right', 'left']}
-        widths={['30%', '10%', '12%', '12%', undefined]}
-        stackOnPhone
-        rows={rows.map((row) => ({
-          id: row.id,
-          cells: [
-            <IdentityCell key="p" noImage title={titles[row.id] ?? <span className="nds-cell-sku">{row.sku}</span>} sub={titles[row.id] ? <span className="nds-cell-sku">{row.sku}</span> : undefined} />,
-            row.sent,
-            row.received,
-            <span key="d" className={s.diff} data-tone={row.tone}>{row.diff}</span>,
-            <StageBar
-              key="b"
-              variant="meter"
-              size="sm"
-              label={`${row.sku} received of sent`}
-              max={Math.max(row.sent, row.received, 1)}
-              segments={[
-                { id: 'in', label: 'received', value: Math.min(row.received, row.sent), tone: row.tone === 'short' ? 'cat-1' : 'good' },
-                { id: 'over', label: 'over', value: Math.max(0, row.received - row.sent), tone: 'warn' },
-              ]}
-              wordsText={`${row.received} of ${row.sent}`}
-            />,
-          ],
-        }))}
-      />
-      )}
-      <p className={s.note}><Info size={13} aria-hidden /> {RECEIVING_NOTE}</p>
-      {showReconcile(plan) && (
-        <div className={s.actions}>
-          <Button size="sm" asChild>
-            <a href={RECONCILE_HREF} target="_blank" rel="noreferrer noopener"><ExternalLink size={13} aria-hidden /> Open Amazon&apos;s Reconcile</a>
-          </Button>
-        </div>
-      )}
-    </section>
-  )
-}
-
-/* ── way: SHIPPED, nothing at Amazon yet ──────────────────────────────────────────────────────── */
-
-/** On the way: when it left, how, and that Amazon has not counted it — never "short" or a check-in date (audit V MUST). */
-export function PlanNowWay({ plan, now }: { plan: FbaPlanView; now: number }) {
-  const day = (iso: string) => shortDay(Date.parse(iso), now, TIME_ZONE)
-  return (
-    <section className={s.now} aria-label={nowTitle(plan)}>
-      <NowHead plan={plan} />
-      <p className={s.wayLine}><Truck size={14} aria-hidden /><span>{wayWords(plan, day)}</span></p>
-    </section>
   )
 }
 

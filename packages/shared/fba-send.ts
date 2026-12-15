@@ -25,6 +25,7 @@ import { AMAZON_EU_BOX, CASE_COPY, isCaseOwner, type CaseCount, type CaseOwner }
 import type { FbaAmazonAhead, FbaPlanReceiving } from './fba-receiving.js'
 import type { FbaPlanCard } from './fba-plan-card.js'
 import type { FbaPlanSettled } from './fba-settlement.js'
+import type { FbaCapacityRow } from './fba-capacity.js'
 
 /* ── states and steps ─────────────────────────────────────────────────────────────────────────── */
 
@@ -657,11 +658,44 @@ export interface FbaPlanTransportFacts {
   bookedBy: 'AUTO' | 'PERSON' | null
   /** confirmedBy as stored: the person, or 'auto:<decision id>'. */
   bookedByActor: string | null
+  /** FB-21 — the display name of the person who booked; null = Auto, not booked, or no name in Nexus (never an e-mail). */
+  bookedByName?: string | null
   /** Amazon's void deadline of the chosen partnered quotes; null = none stored (never assumed). */
   voidableUntil: string | null
   carrier: string | null
   amountCents: number | null
   currency: string | null
+}
+/** FB-21 — the latest decision record of the plan (FbaSendDecision): Auto's check, or a person's booking. */
+export interface FbaPlanDecision {
+  id: string
+  /** WATCH | PROPOSE | AUTO, as decided. */
+  level: string
+  /** PASS | STOP | NEEDS_PERSON. */
+  verdict: string
+  /** Every check; `pass` null = not known, a person decides. A person's booking carries none. */
+  checks: Array<{ code: string; words: string; value: number | null; limit: number | null; pass: boolean | null }>
+  decidedAt: string
+  decidedBy: 'AUTO' | 'PERSON'
+  /** The display name of the person; null = Auto, or no name in Nexus (never an e-mail). */
+  decidedByName: string | null
+}
+/** FB-21 — boxes and kg of one shipment of a placement option; null = not stored (Amazon's options do not carry them). */
+export interface FbaPlacementLoad {
+  placementOptionId: string
+  shipments: Array<{ shipmentId: string; boxes: number | null; weightKg: number | null }>
+}
+/** FB-21 — a draft's m³ per storage type against this Rome month's typed capacity (./fba-capacity). */
+export interface FbaPlanCapacity {
+  market: string
+  /** YYYY-MM; null = no capacity typed for this month. */
+  month: string | null
+  stale: boolean
+  staleDays: number | null
+  /** null = not known; `words` says what is missing. */
+  fits: boolean | null
+  words: string
+  types: FbaCapacityRow[]
 }
 /** A field the answer carries as null because Nexus has no stored source for it yet. */
 export interface FbaComingLater {
@@ -778,6 +812,15 @@ export interface FbaPlanView {
   comingLater?: FbaComingLater[]
   /** FB-20 — what Amazon's settlement reports charged the plan, per kind, next to what Nexus expected (./fba-settlement). */
   settled?: FbaPlanSettled
+  // FB-21 — the send window; only GET /api/fba/inbound/plans/:id sends the four below.
+  /** The latest decision record of the plan; null = none. */
+  decision?: FbaPlanDecision | null
+  /** Boxes and kg per shipment of each placement option, in `options` order; [] = no options. */
+  placementLoads?: FbaPlacementLoad[]
+  /** DRAFT only (null otherwise): the send against this month's capacity. */
+  capacity?: FbaPlanCapacity | null
+  /** DRAFT only (null otherwise): the business limit "Units per SKU" of Auto within limits (skuUnits). */
+  skuUnitsLimit?: number | null
 }
 
 /** What a person may do on a plan. `now` (ISO) decides whether the options expired. */

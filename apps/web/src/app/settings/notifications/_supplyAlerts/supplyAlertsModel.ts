@@ -262,7 +262,7 @@ export function testHeldReason(i: { canEdit: boolean; savedWebhookId: string | n
 
 export const LEVEL_WORDS: Record<AlertLevel, { label: string; means: string; phoneMeans: string }> = {
   OUT: { label: 'Out', means: '0 sellable (own) or 0 at Amazon', phoneMeans: '0 sellable or 0 at Amazon' },
-  CRITICAL: { label: 'Critical', means: 'Cover ≤ half the lead time', phoneMeans: 'Under the lead time' },
+  CRITICAL: { label: 'Critical', means: 'Cover ≤ half the lead time', phoneMeans: 'Half the lead time or less' },
   LOW: { label: 'Low', means: 'Cover ≤ the lead time, or at the reorder point', phoneMeans: 'At the reorder point' },
   BACK_TO_OK: { label: 'Back to OK', means: 'Was Out or Critical, now covered', phoneMeans: 'Covered again' },
   OVER: { label: 'Over', means: 'Cover above 120 d (slow mover)', phoneMeans: 'Slow mover' },

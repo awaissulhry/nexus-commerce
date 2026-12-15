@@ -9,6 +9,8 @@
  *   heavy    two labels a box over 15 kg.
  *   pallets  Coming later (FB-18): rows say so, no bill of lading is asked for.
  *   pdf      ONE merged PDF in print order, kept as proof (LABEL_PDF); its link; reprint of one box.
+ *   kinds    FB-21: only the rows named print, nothing else is asked of Amazon; an unknown kind → 400; `printedFull` = the
+ *            last full run beside a partial one; who printed by display name or null.
  *   refusals cancelled plan, nothing to print, an expired Amazon link (nothing kept), the file store off.
  *
  * Real SQL (PGlite with the production schema and row-level security); Amazon is the fake Amazon (nothing leaves).
@@ -196,6 +198,47 @@ describe('build', () => {
     expect(fake.calls('getLabels').map((c) => c.query.PackageLabelsToPrint)).toEqual([`${S1}U000002`])
     expect(built.built).toMatchObject({ pages: { BOX: 1, HEAVY: 2 }, totalPages: 3 })
     expect(await caught(() => inside(() => svc.buildLabels(ids.plan, { boxIds: ['FBA15NOPEU000001'] }, anna, { storage })))).toMatchObject({ code: 'REFUSED', message: 'Not a box of this plan: FBA15NOPEU000001' })
+  })
+
+  it('kinds: only the rows named print, nothing else is asked of Amazon; the last full run stays beside it', async () => {
+    vi.stubEnv(WRITES, '1')
+    await addShipments(ids.plan)
+    const at = (minute: number) => ({ storage, now: new Date(Date.UTC(2026, 11, 14, 10, minute)) })
+    const box = await inside(() => svc.buildLabels(ids.plan, { kinds: ['HEAVY', 'BOX'] }, anna, at(0)))
+    expect(fake.calls('createMarketplaceItemLabels')).toEqual([])
+    expect(box.built).toMatchObject({ pages: { BOX: 3, HEAVY: 2 }, totalPages: 5 })
+    expect(box).toMatchObject({ printed: { partial: true, labels: 5, byName: null }, printedFull: null })
+    expect((await inside(() => db().fbaProofFile.findFirstOrThrow({ where: { id: box.printed!.proofId } }))).note).toBe('fba-labels: 5 labels · 5 pages · only BOX, HEAVY')
+
+    // every ready row named = a full run
+    const full = await inside(() => svc.buildLabels(ids.plan, { kinds: ['ITEM', 'BOX', 'HEAVY'] }, anna, at(1)))
+    expect(full).toMatchObject({ printed: { partial: false, labels: 17 }, printedFull: { proofId: full.printed!.proofId } })
+
+    await inside(() => db().userProfile.create({ data: { id: 'u-anna', email: 'anna@example.test', displayName: 'Anna Rossi' } as never }))
+    try {
+      fake.requests.length = 0
+      const item = await inside(() => svc.buildLabels(ids.plan, { kinds: ['ITEM'] }, anna, at(2)))
+      expect(fake.calls('getLabels')).toEqual([])
+      expect(item).toMatchObject({ printed: { partial: true, labels: 12, byName: 'Anna Rossi' }, printedFull: { proofId: full.printed!.proofId, labels: 17 } })
+      // a reprint of one box is a partial print too
+      const one = await inside(() => svc.buildLabels(ids.plan, { boxIds: [`${S1}U000002`], kinds: ['BOX'] }, anna, at(3)))
+      expect(one.built).toMatchObject({ pages: { BOX: 1 }, totalPages: 1 })
+      const read = await inside(() => svc.readLabels(ids.plan))
+      expect(read).toMatchObject({ printed: { proofId: one.printed!.proofId, partial: true, labels: 1 }, printedFull: { proofId: full.printed!.proofId, partial: false, labels: 17, byName: 'Anna Rossi' } })
+      expect((await inside(() => svc.labelsPdfLink(ids.plan))).proofId).toBe(one.printed!.proofId)
+    } finally {
+      await inside(() => db().userProfile.deleteMany({ where: { id: 'u-anna' } }))
+    }
+  })
+
+  it('kinds: an unknown kind, an empty list or no list → 400, nothing asked or kept; a row with nothing to print → 409', async () => {
+    vi.stubEnv(WRITES, '1')
+    for (const kinds of [['ITEM', 'POSTER'], [], 'ITEM', null, [1]]) {
+      expect(await caught(() => inside(() => svc.buildLabels(ids.plan, { kinds }, anna, { storage })))).toMatchObject({ code: 'REFUSED', httpStatus: 400 })
+    }
+    expect(await caught(() => inside(() => svc.buildLabels(ids.plan, { kinds: ['BOX'] }, anna, { storage })))).toMatchObject({ code: 'NOTHING_TO_PRINT', httpStatus: 409, message: expect.stringContaining('Box labels come from Amazon after booking') })
+    expect(fake.requests).toEqual([])
+    expect(stored).toEqual([])
   })
 
   it('a pallet plan: pallet labels + bill of lading Coming later, never asked of Amazon', async () => {

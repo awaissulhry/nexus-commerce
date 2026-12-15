@@ -255,6 +255,8 @@ export async function listOrders(q: any) {
         // thumbnail. Include enough product fields to render the
         // Amazon-style product cell without an N+1.
         items: {
+          // A set order: without one a line moves to the end after an edit, so "the first item" changes.
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           select: {
             id: true,
             sku: true,
@@ -416,13 +418,15 @@ export async function orderDetail(id: string) {
     where: { id },
     include: {
       items: {
+        // A set order: without one a line moves to the end after an edit (a VAT change swapped the lines on the page).
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: {
           // ov2 B8 — the order detail shows the ASIN under the SKU (as the old page did).
           product: { select: { id: true, sku: true, name: true, basePrice: true, amazonAsin: true, images: { select: { url: true }, take: 1 } } },
         },
       },
       financialTransactions: { orderBy: { transactionDate: 'desc' } },
-      shipments: { include: { items: true, warehouse: { select: { code: true, name: true } } }, orderBy: { createdAt: 'desc' } },
+      shipments: { include: { items: { orderBy: { id: 'asc' } }, warehouse: { select: { code: true, name: true } } }, orderBy: { createdAt: 'desc' } },
       returns: { include: { items: true }, orderBy: { createdAt: 'desc' } },
       reviewRequests: { include: { rule: { select: { id: true, name: true } } }, orderBy: { createdAt: 'desc' } },
       tags: { include: { tag: true } },

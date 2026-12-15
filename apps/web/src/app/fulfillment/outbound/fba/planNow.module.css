@@ -18,28 +18,6 @@
 .optionBody { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); }
 .optionRow { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; color: var(--nds-text); }
 .amount { font-variant-numeric: tabular-nums; }
-.flag { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-warning-text); }
-.flag[data-tone='bad'] { color: var(--nds-danger-text); }
-.flag svg { flex: none; margin-top: 2px; }
-.boxes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; }
-.box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); }
-.boxTop { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.boxLine { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
-.boxLine[data-tone='bad'] { color: var(--nds-danger-text); }
-.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.diff[data-tone='short'] { color: var(--nds-danger-text); font-weight: 600; }
-.diff[data-tone='over'] { color: var(--nds-warning-text); font-weight: 600; }
-@media (max-width: 640px) {
-  .actions > * { flex: 1 1 100%; min-height: 44px; }
-}
-.shipment { display: flex; flex-direction: column; gap: 8px; }
-.shipmentHead { margin: 0; font-size: var(--nds-font-size-sm); font-weight: 700; color: var(--nds-text); }
 /* Board F09: the option card's price at the right edge; the bar and the FC rows run the card's full width. */
 .optionCard > :global(.rc-body) { flex: 1; min-width: 0; }
 .optionCard { align-items: flex-start; }
-/* Board F09 phone: one compact row per SKU. */
-.phoneRows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.phoneRow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.phoneName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-text); }
-.wayLine { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
-.wayLine svg { flex: none; margin-top: 2px; }

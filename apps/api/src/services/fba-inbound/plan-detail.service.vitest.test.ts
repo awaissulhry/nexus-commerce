@@ -11,6 +11,8 @@
  *   no Amazon the fake client has no Amazon client; the reads are the client's only.
  *   settled   FB-20: the stored settlement flat file lines naming the plan's FBA15… id, next to what Nexus booked; a
  *             carrier charge above the booked quote by more than the tolerance is re-rated up; no line → null with words.
+ *   FB-21     bookedByName = a display name or null (never the e-mail); decision = the latest record or null; boxes and kg
+ *             per placement shipment only where Amazon's boxes are stored; a draft's capacity and the limit per SKU.
  */
 import { describe, expect, it, vi } from 'vitest'
 
@@ -18,7 +20,11 @@ vi.mock('../../db.js', () => ({ default: {} }))
 vi.mock('../../clients/amazon-fba-inbound-v2.client.js', () => ({ inboundWritesEnabled: () => false }))
 vi.mock('../audit-log.service.js', () => ({ auditLogService: { write: vi.fn() } }))
 vi.mock('./send.service.js', () => ({ cancelPlan: vi.fn() }))
+vi.mock('../fba-automation/capacity.service.js', () => ({ capacityViewOfPlan: vi.fn() }))
+vi.mock('../fba-automation/auto-limits.service.js', () => ({ businessLimits: vi.fn() }))
 
+import { businessLimits } from '../fba-automation/auto-limits.service.js'
+import { capacityViewOfPlan } from '../fba-automation/capacity.service.js'
 import { FBA_PLAN_COMING_LATER, barcodeKindOf, planBoxRows, planDetailOf, settlementIdsOf } from './plan-detail.service.js'
 import { planViews, type PlanViewRow } from './read.service.js'
 
@@ -58,10 +64,12 @@ const plan = (over: Record<string, unknown> = {}) => ({
   ...over,
 }) as unknown as PlanViewRow
 
-const fakeDb = (packed: unknown[] = [], shipmentItems: Array<{ productId: string; fnsku: string | null }> = [], extra: { shipments?: unknown[]; settlements?: unknown[] } = {}) => {
+const fakeDb = (packed: unknown[] = [], shipmentItems: Array<{ productId: string; fnsku: string | null }> = [], extra: { shipments?: unknown[]; settlements?: unknown[]; decision?: unknown; users?: Array<{ id: string; email: string; displayName: string }>; markets?: unknown[] } = {}) => {
   const db = {
     stockLocation: { findMany: vi.fn(async () => []) },
-    marketplace: { findMany: vi.fn(async () => []) },
+    marketplace: { findMany: vi.fn(async () => extra.markets ?? []) },
+    fbaSendDecision: { findFirst: vi.fn(async (_args: unknown) => extra.decision ?? null) },
+    userProfile: { findMany: vi.fn(async () => extra.users ?? []) },
     fBAShipment: {
       findMany: vi.fn(async (args: { select: Record<string, unknown> }) => ('planRowId' in args.select ? extra.shipments ?? [] : [{ items: shipmentItems }])),
     },
@@ -103,7 +111,7 @@ describe('FB-17c plan window — lines', () => {
       // no FNSKU on the product, but Amazon's shipment item has one: not new
       ['HELMET', true, null, false, null],
     ])
-    expect(view.comingLater).toEqual([FBA_PLAN_COMING_LATER.prepCategory, FBA_PLAN_COMING_LATER.serviceCosts, FBA_PLAN_COMING_LATER.lastCheckedAt])
+    expect(view.comingLater).toEqual([FBA_PLAN_COMING_LATER.prepCategory, FBA_PLAN_COMING_LATER.serviceCosts, FBA_PLAN_COMING_LATER.lastCheckedAt, FBA_PLAN_COMING_LATER.placementLoads])
     expect(view.lastCheckedAt).toBeNull()
     // the existing fields stay as they were
     expect(view.lines[0]).toMatchObject({ productId: 'p-GRY', msku: 'GRY', quantity: 24, fnsku: 'X00GRY', labelOwner: 'NONE' })
@@ -134,14 +142,14 @@ describe('FB-17c plan window — costs and transport', () => {
   it('not booked: service costs unknown at placement, none booked; transport not booked, the quote void deadline only once picked', async () => {
     const view = await detail(plan())
     expect(view.serviceCosts).toEqual({ atPlacement: { prepCents: null, boxContentCents: null, itemLabelCents: null }, booked: null })
-    expect(view.transport).toEqual({ booked: false, bookedAt: null, bookedBy: null, bookedByActor: null, voidableUntil: null, carrier: null, amountCents: null, currency: null })
+    expect(view.transport).toEqual({ booked: false, bookedAt: null, bookedBy: null, bookedByActor: null, bookedByName: null, voidableUntil: null, carrier: null, amountCents: null, currency: null })
   })
 
   it('booked by a person: bookedAt from the step log, voidableUntil from the stored quote, € in cents', async () => {
     const steps = [{ step: 'CONFIRM', call: 'confirmTransportationOptions', operationId: 'op1', shipmentId: null, startedAt: '2026-12-14T10:50:00Z', finishedAt: '2026-12-14T10:52:00Z', result: 'SUCCESS', problems: [], note: null }]
     const view = await detail(plan({ status: 'LABELS', choice, steps, confirmedAt: NOW, confirmedBy: 'anna@example.test' }))
     expect(view.transport).toEqual({
-      booked: true, bookedAt: '2026-12-14T10:52:00Z', bookedBy: 'PERSON', bookedByActor: 'anna@example.test',
+      booked: true, bookedAt: '2026-12-14T10:52:00Z', bookedBy: 'PERSON', bookedByActor: 'anna@example.test', bookedByName: null,
       voidableUntil: '2026-12-15T10:12:00Z', carrier: 'UPS', amountCents: 23140, currency: 'EUR',
     })
     expect(view.serviceCosts?.booked).toEqual({ prepCents: null, boxContentCents: null, itemLabelCents: null })
@@ -204,5 +212,96 @@ describe('FB-20 plan window — settled by Amazon', () => {
     expect(db.settlementReport.findMany).not.toHaveBeenCalled()
     expect(view.settled).toMatchObject({ totalCents: null, reportsRead: 0, reRatedUp: [] })
     expect(view.settled!.comingLater[0]).toMatchObject({ field: 'settled' })
+  })
+})
+
+describe('FB-21 send window reads', () => {
+  const steps = [{ step: 'CONFIRM', call: 'confirmTransportationOptions', operationId: 'op1', shipmentId: null, startedAt: '2026-12-14T10:50:00Z', finishedAt: '2026-12-14T10:52:00Z', result: 'SUCCESS', problems: [], note: null }]
+  const booked = (confirmedBy: string) => plan({ status: 'LABELS', choice, steps, confirmedAt: NOW, confirmedBy })
+  const anna = { id: 'u-anna', email: 'anna@example.test', displayName: ' Anna Rossi ' }
+
+  it('bookedByName: by user id or by e-mail; Auto, an unknown person, an empty name or a name that is an e-mail → null', async () => {
+    expect((await detail(booked('u-anna'), fakeDb([], [], { users: [anna] }))).transport?.bookedByName).toBe('Anna Rossi')
+    expect((await detail(booked('anna@example.test'), fakeDb([], [], { users: [anna] }))).transport?.bookedByName).toBe('Anna Rossi')
+    for (const displayName of ['', 'anna@example.test']) {
+      expect((await detail(booked('u-anna'), fakeDb([], [], { users: [{ ...anna, displayName }] }))).transport?.bookedByName).toBeNull()
+    }
+    expect((await detail(booked('u-gone'))).transport?.bookedByName).toBeNull()
+    const auto = fakeDb()
+    expect((await detail(booked('auto:d1'), auto)).transport?.bookedByName).toBeNull()
+    expect(auto.userProfile.findMany).not.toHaveBeenCalled()
+  })
+
+  const check = { code: 'EUR_PER_SEND', limit: 25_000, value: 23_140, pass: true, words: '€231.40 within €250.00 a send', override: 'OWNER' }
+  it('decision: the latest record of the plan with its checks; by Auto or a person by name; none → null', async () => {
+    const open = { code: 'CAPACITY', limit: null, value: null, pass: null, words: 'Capacity left this month not known yet', override: 'ROLE' }
+    const db = fakeDb([], [], { decision: { id: 'd1', level: 'AUTO', verdict: 'NEEDS_PERSON', checks: [check, open], decidedAt: NOW, decidedBy: 'auto' } })
+    expect((await detail(plan(), db)).decision).toEqual({
+      id: 'd1', level: 'AUTO', verdict: 'NEEDS_PERSON', decidedAt: NOW.toISOString(), decidedBy: 'AUTO', decidedByName: null,
+      checks: [
+        { code: 'EUR_PER_SEND', words: '€231.40 within €250.00 a send', value: 23_140, limit: 25_000, pass: true },
+        { code: 'CAPACITY', words: 'Capacity left this month not known yet', value: null, limit: null, pass: null },
+      ],
+    })
+    expect(db.fbaSendDecision.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { planRowId: 'plan-1' }, orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }] }))
+
+    const person = { id: 'd2', level: 'PROPOSE', verdict: 'PASS', checks: [], decidedAt: NOW, decidedBy: 'anna@example.test' }
+    expect((await detail(plan(), fakeDb([], [], { decision: person, users: [anna] }))).decision).toMatchObject({ decidedBy: 'PERSON', decidedByName: 'Anna Rossi', checks: [] })
+    const nameless = (await detail(plan(), fakeDb([], [], { decision: person }))).decision
+    expect(nameless).toMatchObject({ decidedBy: 'PERSON', decidedByName: null })
+    expect(JSON.stringify(nameless)).not.toContain('@')
+    expect((await detail(plan())).decision).toBeNull()
+  })
+
+  const shipment = (boxes: unknown[]) => ({
+    id: 's-row-1', planRowId: 'plan-1', shipmentId: 'FBA15ABC', amazonShipmentId: 'sh1', destinationFC: 'MXP5', status: 'WORKING', items: [],
+    boxes, transport: null, tracking: null, shippedAt: null, shippedBy: null, createdAt: NOW,
+    amazonStatus: null, amazonStatusAt: null, receivedSyncedAt: null, amazonShippedSeenAt: null,
+  })
+  it('placementLoads: boxes and kg from the confirmed shipment; an option Amazon did not confirm → null, named in comingLater', async () => {
+    const box = (weightKg: number | null) => ({ boxId: 'b', kind: null, lengthCm: 60, widthCm: 40, heightCm: 35, weightKg, items: [] })
+    const two = options(null)
+    two.placements.push({ ...two.placements[0], placementOptionId: 'pl2', status: 'OFFERED', shipments: [{ ...two.placements[0].shipments[0], shipmentId: 'sh2' }] })
+    const view = await detail(plan({ options: two }), fakeDb([], [], { shipments: [shipment([box(14.8), box(9.65)])] }))
+    expect(view.placementLoads).toEqual([
+      { placementOptionId: 'pl1', shipments: [{ shipmentId: 'sh1', boxes: 2, weightKg: 24.45 }] },
+      { placementOptionId: 'pl2', shipments: [{ shipmentId: 'sh2', boxes: null, weightKg: null }] },
+    ])
+    expect(view.comingLater).toContainEqual(FBA_PLAN_COMING_LATER.placementLoads)
+
+    // a box with no weight: the kg is not known, the count is
+    const noKg = await detail(plan(), fakeDb([], [], { shipments: [shipment([box(14.8), box(null)])] }))
+    expect(noKg.placementLoads).toEqual([{ placementOptionId: 'pl1', shipments: [{ shipmentId: 'sh1', boxes: 2, weightKg: null }] }])
+    expect(noKg.comingLater).not.toContainEqual(FBA_PLAN_COMING_LATER.placementLoads)
+    expect((await detail(plan({ options: null }))).placementLoads).toEqual([])
+  })
+
+  const draft = () => plan({ status: 'DRAFT', planId: null, packing: null, options: null, marketplaceId: 'APJ6JRA9NG5V4' })
+  const markets = [{ code: 'IT', marketplaceId: 'APJ6JRA9NG5V4' }]
+  it('a draft: the capacity answer and the business limit per SKU; a plan past draft: both null and nothing read', async () => {
+    const capacity = { market: 'IT', month: '2026-12', stale: false, staleDays: 5, fits: true, words: 'Fits', types: [] }
+    vi.mocked(capacityViewOfPlan).mockReset().mockResolvedValue(capacity)
+    vi.mocked(businessLimits).mockReset().mockResolvedValue({ skuUnits: 120 } as never)
+    const view = await detail(draft(), fakeDb([], [], { markets }))
+    expect(view).toMatchObject({ capacity, skuUnitsLimit: 120 })
+    expect(view.comingLater).not.toContainEqual(FBA_PLAN_COMING_LATER.capacity)
+    expect(capacityViewOfPlan).toHaveBeenCalledWith({ market: 'IT', planRowId: 'plan-1' }, NOW)
+
+    vi.mocked(capacityViewOfPlan).mockClear()
+    vi.mocked(businessLimits).mockClear()
+    expect(await detail(plan())).toMatchObject({ capacity: null, skuUnitsLimit: null })
+    expect(capacityViewOfPlan).not.toHaveBeenCalled()
+    expect(businessLimits).not.toHaveBeenCalled()
+  })
+
+  it('a draft with no known market, or a failed read: capacity null with words, the window still answers', async () => {
+    vi.mocked(businessLimits).mockReset().mockResolvedValue({ skuUnits: 120 } as never)
+    vi.mocked(capacityViewOfPlan).mockReset().mockRejectedValue(new Error('no such market'))
+    for (const db of [fakeDb([], [], { markets }), fakeDb()]) {
+      const view = await detail(draft(), db)
+      expect(view).toMatchObject({ capacity: null, skuUnitsLimit: 120 })
+      expect(view.comingLater).toContainEqual(FBA_PLAN_COMING_LATER.capacity)
+    }
+    expect(capacityViewOfPlan).toHaveBeenCalledTimes(1)
   })
 })

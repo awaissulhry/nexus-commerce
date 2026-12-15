@@ -1,3 +1,4 @@
+import { FBA_EXCEPTION_CODES } from '@nexus/shared/fba-exceptions'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -100,6 +101,8 @@ function answer(over: Partial<TodayAnswer> = {}): TodayAnswer {
 const OWNER = { heldReason: null, viewer: { mayEditLimits: true, mayDecide: true, mayStop: true } }
 const ROLE = { heldReason: null, viewer: { mayEditLimits: false, mayDecide: true, mayStop: false } }
 
+import { checkLabel as auditLabel } from './todayModel'
+
 describe('the read', () => {
   it('takes Today\'s shape (bare or under data), refuses anything else', () => {
     expect(parseToday(answer())?.needsYou.count).toBe(2)
@@ -171,12 +174,12 @@ describe('Needs you', () => {
     expect(cardView(eurCard(), { ...OWNER, heldReason: 'No permission' }, LATER_NEEDS).fixes[1].action).toEqual({ kind: 'held', reason: 'No permission' })
   })
 
-  it('the Amazon fee card: amber, no meter (fee has no "over"), NEVER fixes held, OPEN fixes link', () => {
+  it('the Amazon fee card: amber, no meter (fee has no "over"), NEVER fixes not offered (FW-22), OPEN fixes link', () => {
     const v = cardView(feeCard(), OWNER, LATER_NEEDS)
     expect(v.tone).toBe('warning')
     expect(v.pill).toBe('Amazon fee')
-    expect(v.fixes.map((f) => f.action.kind)).toEqual(['decide', 'held', 'link'])
-    expect(v.fixes[2].action).toEqual({ kind: 'link', href: '/fulfillment/outbound/fba?view=skus' })
+    expect(v.fixes.map((f) => [f.id, f.action.kind])).toEqual([['SET_PREP_OWNER', 'decide'], ['OPEN_LISTING', 'link']])
+    expect(v.fixes[1].action).toEqual({ kind: 'link', href: '/fulfillment/outbound/fba?view=skus' })
     expect(openFixHref('FBA_SETTINGS', feeCard())).toBe('/fulfillment/outbound/fba?view=rules&rule=settings')
     expect(openFixHref('RULE', feeCard())).toBe('/fulfillment/outbound/fba?view=rules&rule=r-it')
   })
@@ -302,5 +305,12 @@ describe('the states (F31)', () => {
     expect(phoneLine(answer())).toBe('2 need you')
     const a = answer()
     expect(phoneLine({ ...a, needsYou: { ...a.needsYou, count: 1 }, lastNight: { ...a.lastNight!, booked: { count: 2, byAuto: 2, byPerson: 0 } } })).toBe('1 needs you · 2 booked by Auto')
+  })
+})
+
+describe('a check chip is words, never a code (audit 10)', () => {
+  it('every exception code has its words', () => {
+    for (const code of FBA_EXCEPTION_CODES) expect(auditLabel(code), code).not.toMatch(/^[A-Z]+(_[A-Z]+)+$|^[A-Z]{4,}$/)
+    expect(['TERMS_NOT_ACCEPTED', 'PREP_OWNER', 'NO_FNSKU'].map(auditLabel)).toEqual(['Partnered terms', 'Prep', 'Not listed'])
   })
 })

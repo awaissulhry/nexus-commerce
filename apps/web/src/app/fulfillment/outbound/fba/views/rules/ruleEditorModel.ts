@@ -10,7 +10,7 @@ import { isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding } from
 import type { StatusTone } from '../../../../_ui/statusTone'
 import { fbaBandWords } from '../fbaBand'
 import { fbaLevelTone } from '../fbaLevel'
-import { LEVEL_WORDS, PACK_WORDS, ROUNDING_WORDS, asLevel, targetDays, wholeOf, type Days, type Level } from './settingsModel'
+import { LEVEL_WORDS, asLevel, targetDays, wholeOf, type Days, type Level } from './settingsModel'
 
 export interface RuleTrigger { reorderPoint: boolean; unitsAtOrBelow: number | null; coverAtOrBelowDays: number | null }
 export interface RuleOverrides {
@@ -80,7 +80,7 @@ export const readRules = (v: unknown): Rule[] => (Array.isArray(v) ? v.map(readR
 /* ── the table's words (board F02) ──────────────────────────────────────────────────────────── */
 
 /** A level's tone: the Outbound tone map (lead ruling R4: Off = warning), through the FBA views' one level map. */
-export const LEVEL_TONE: Record<Level, StatusTone> = { PROPOSE: fbaLevelTone('PROPOSE'), OBSERVE: fbaLevelTone('OBSERVE'), OFF: fbaLevelTone('OFF') }
+export const LEVEL_TONE: Record<Level, StatusTone> = { AUTO: fbaLevelTone('AUTO'), PROPOSE: fbaLevelTone('PROPOSE'), OBSERVE: fbaLevelTone('OBSERVE'), OFF: fbaLevelTone('OFF') }
 
 const fromCodes = (r: Rule) => r.from.map((f) => f.code ?? '?').join(', ') || '—'
 /** "Amazon DE · from IT-MAIN". */
@@ -122,20 +122,6 @@ export function targetWords(r: Pick<Rule, 'overrides'>, business: Days | null): 
     : { main: `${targetDays(d)} d`, sub: '(default)', own }
 }
 
-/** Pack · caps column: "Case only, round up" (or "… (default)") and "≤ 60 a SKU · line ≥ 2 · card ≥ 10" (or "—"). */
-export function packWords(r: Pick<Rule, 'overrides' | 'maxUnitsPerSku' | 'minLineUnits' | 'minDraftUnits'>, business: { packMode: FbaPackMode; rounding: FbaRounding } | null): { pack: string; caps: string } {
-  const own = r.overrides.packMode !== undefined || r.overrides.rounding !== undefined
-  const pack = r.overrides.packMode ?? business?.packMode
-  const rounding = r.overrides.rounding ?? business?.rounding
-  const words = pack ? `${PACK_WORDS[pack]}${rounding ? `, round ${ROUNDING_WORDS[rounding].toLowerCase()}` : ''}` : '—'
-  const caps = [
-    r.maxUnitsPerSku !== null ? `≤ ${r.maxUnitsPerSku} a SKU` : null,
-    r.minLineUnits !== null ? `line ≥ ${r.minLineUnits}` : null,
-    r.minDraftUnits !== null ? `card ≥ ${r.minDraftUnits}` : null,
-  ].filter(Boolean).join(' · ')
-  return { pack: own ? words : `${words} (default)`, caps: caps || '—' }
-}
-
 /** The last run in words (a Run now or a Watch rule only logs: "would"): "4 SKUs · 14 u" · "would: 1 SKU · 22 u" · "skipped: …" · "No run yet". */
 export function lastRunWords(r: Pick<Rule, 'lastRun' | 'level'>): { text: string; units: number | null; tone: 'neutral' | 'warning' | 'danger' } {
   const run = r.lastRun
@@ -150,20 +136,37 @@ export function lastRunWords(r: Pick<Rule, 'lastRun' | 'level'>): { text: string
   return { text: run.kind === 'MANUAL' || r.level === 'OBSERVE' ? `would: ${words}` : words, units, tone: 'neutral' }
 }
 
-/** The run column's head: "Run 13 Dec" for the latest run day among the rules, else "Last run". */
-export function runColumnHead(rules: readonly Rule[]): string {
-  const days = rules.map((r) => r.lastRun?.runDay).filter((d): d is string => !!d).sort()
-  const last = days[days.length - 1]
-  if (!last) return 'Last run'
-  const at = Date.parse(`${last}T12:00:00Z`)
-  return Number.isFinite(at) ? `Run ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(at)}` : 'Last run'
+/* ── the v3 table's words (board F32: Markets · Send as · Target cover · Min – max a SKU · Carrier · Schedule) ── */
+
+/** "Cartons" (case packs first, then loose units in mixed cartons) or "Units" (every unit loose); the business's when the rule has none. */
+export function sendAsWords(r: Pick<Rule, 'overrides'>, businessPack: FbaPackMode | null): string {
+  const pack = r.overrides.packMode ?? businessPack
+  if (!pack) return '—'
+  return pack === 'LOOSE_ONLY' ? 'Units' : 'Cartons'
 }
 
-/** "3 rules · one market each" — the toolbar count. */
-export function rulesCount(rules: readonly Rule[]): string {
-  if (rules.length === 0) return 'No rules yet'
-  return `${rules.length} ${rules.length === 1 ? 'rule' : 'rules'} · one market each`
+/** "12 – 120": the smallest line the rule sends (0 = no minimum) and the most a SKU (the rule's, else the business limit). */
+export function minMaxWords(r: Pick<Rule, 'minLineUnits' | 'maxUnitsPerSku'>, businessSkuUnits: number | null): string {
+  const max = r.maxUnitsPerSku ?? businessSkuUnits
+  return `${r.minLineUnits ?? 0} – ${max ?? '—'}`
 }
+
+/** The partnered carrier every rule keeps (Owner ruling O11: parcels partnered, a pallet always goes to a person). */
+export const CARRIER_WORDS = 'Parcel; pallet → a person'
+
+/** "Nightly" · "Nightly + low stock" (the business's low-stock run is on and the rule may propose). */
+export function scheduleWords(r: Pick<Rule, 'level'>, lowStockOn: boolean): string {
+  return lowStockOn && (r.level === 'PROPOSE' || r.level === 'AUTO') ? 'Nightly + low stock' : 'Nightly'
+}
+
+/** "3 rules · one per From warehouse and brand set" — the v3 toolbar count. */
+export function rulesCountV3(rules: readonly Rule[]): string {
+  if (rules.length === 0) return 'No rules yet'
+  return `${rules.length} ${rules.length === 1 ? 'rule' : 'rules'} · one per From warehouse and brand set`
+}
+
+/** "IT · every brand" style sub line: "from IT-MAIN". */
+export const fromWords = (r: Rule) => `from ${r.from.map((f) => f.code ?? '?').join(', ') || '—'}`
 
 /* ── the form (rule window) ─────────────────────────────────────────────────────────────────── */
 
@@ -277,6 +280,41 @@ export function formGap(f: RuleForm): string | null {
   if (!f.fromId) return 'Choose the From warehouse.'
   if (f.trigger === 'cover' && !f.coverDays.trim()) return 'Type the cover days that start a proposal.'
   if (f.trigger === 'units' && !f.units.trim()) return 'Type the units at Amazon that start a proposal.'
+  return null
+}
+
+/* ── F34: the target cover as one number ─────────────────────────────────────────────────────── */
+
+/** The rule's target cover (days to Amazon + safety + cover) as typed, from the form's own days or the business's. */
+export function targetCoverText(f: Pick<RuleForm, 'daysToAmazon' | 'safetyDays' | 'targetCoverDays'>, business: Days): string {
+  if (!f.daysToAmazon.trim() && !f.safetyDays.trim() && !f.targetCoverDays.trim()) return ''
+  const pick = (text: string, saved: number) => { const n = wholeOf(text); return n === null || Number.isNaN(n) ? saved : n }
+  return String(pick(f.daysToAmazon, business.daysToAmazon) + pick(f.safetyDays, business.safetyDays) + pick(f.targetCoverDays, business.targetCoverDays))
+}
+
+/**
+ * A typed target cover → the cover days the rule stores (target − days to Amazon − safety); '' = the business default.
+ * A target that is not a whole number, or shorter than the lead days, rides as typed (the server says why).
+ */
+export function coverFromTarget(text: string, f: Pick<RuleForm, 'daysToAmazon' | 'safetyDays'>, business: Days): string {
+  const n = wholeOf(text)
+  if (n === null) return ''
+  if (Number.isNaN(n)) return text.trim()
+  const lead = (wholeOf(f.daysToAmazon) ?? business.daysToAmazon) + (wholeOf(f.safetyDays) ?? business.safetyDays)
+  return Number.isNaN(lead) ? text.trim() : String(n - lead)
+}
+
+/** The markets whose partnered-carrier terms are not ticked: "ES: Seller Central terms not ticked → it runs at Propose until ticked." */
+export function termsNote(markets: ReadonlyArray<{ marketplace: string; active: boolean; termsAccepted: boolean }> | null, chosen: string): string | null {
+  const m = markets?.find((x) => x.marketplace === chosen)
+  if (!m || m.termsAccepted) return null
+  return `${chosen}: Seller Central terms not ticked → it runs at Propose until ticked.`
+}
+
+/** Why Auto within limits may not be picked for a rule here (the server refuses it too), else null. */
+export function ruleAutoHeld(o: { isOwner: boolean; autoSwitch: boolean }): string | null {
+  if (!o.autoSwitch) return 'Auto within limits is switched off on this server: a rule at Auto acts as Propose.'
+  if (!o.isOwner) return 'Only the Owner sets a rule to Auto within limits.'
   return null
 }
 

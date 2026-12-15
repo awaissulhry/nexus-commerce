@@ -261,13 +261,18 @@ export function fbaLabelTotals(rows: readonly FbaLabelRow[]): { labels: number; 
 
 /* ── the API's answers ───────────────────────────────────────────────────────────────────────── */
 
-/** The last run kept (FbaProofFile LABEL_PDF). */
+/** One run kept (FbaProofFile LABEL_PDF). */
 export interface FbaLabelsPrinted {
   proofId: string
   url: string | null
   at: string
   by: string
   labels: number
+  // FB-21 — the API always sends the two below; optional so other builders (web fixtures) need not.
+  /** The display name of who printed it; null = no name in Nexus (never an e-mail or a login). */
+  byName?: string | null
+  /** Only some rows (`kinds`) or some boxes (`boxIds`) were printed, not everything that was ready. */
+  partial?: boolean
 }
 
 /** GET /api/fba/inbound/plans/:planId/labels. */
@@ -280,7 +285,10 @@ export interface FbaLabelsView {
   totals: { labels: number; waiting: number; canPrint: boolean }
   /** NEXUS_ENABLE_FBA_INBOUND_SEND=1 on this server (Amazon's item labels for new SKUs need it). */
   writesOn: boolean
+  /** The last run kept, full or partial. */
   printed: FbaLabelsPrinted | null
+  /** FB-21 — the last FULL run kept (everything that was ready then); null = only partial prints, or none. */
+  printedFull?: FbaLabelsPrinted | null
   words: string
 }
 

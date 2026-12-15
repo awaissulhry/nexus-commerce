@@ -24,7 +24,7 @@
  */
 import { Prisma } from '@prisma/client'
 import {
-  FBA_EXCEPTION_CODES, FBA_EXCEPTION_LATER, FBA_EXCEPTION_NOT_PLANNED, fbaExceptionsOf, isFbaExceptionCode, primaryException,
+  FBA_EXCEPTION_CODES, FBA_EXCEPTION_NOT_PLANNED, fbaExceptionsOf, isFbaExceptionCode, primaryException,
   type FbaException, type FbaExceptionCode, type FbaExceptionFix,
 } from '@nexus/shared/fba-exceptions'
 import type { FbaLimitCheck, FbaLimitOverride } from '@nexus/shared/fba-limits'
@@ -198,8 +198,6 @@ export async function readException(proposalId: string, who: Pick<FbaAutoActor, 
     limits: { decisionId: decision?.id ?? null, verdict: decision?.verdict ?? null, checks, held: checks.filter((c) => c.pass === true).length, total: checks.length },
     position: { index: at === -1 ? null : at + 1, of: open.length, prevId: at > 0 ? open[at - 1].id : null, nextId: at !== -1 && at < open.length - 1 ? open[at + 1].id : null },
     comingLater: {
-      carrierOptions: `Amazon's placement and carrier options come with ${FBA_EXCEPTION_LATER}`,
-      booking: `Approve once, book and void come with ${FBA_EXCEPTION_LATER}`,
       ...(why ? { quotedCents: why } : {}),
     },
     planId: row.planId,

@@ -7,6 +7,7 @@
  * filter (Low = HIGH + REORDER), the runway zones, Proposals, the Run log, Rules / Settings and the SKU window all read
  * from here — no copies. Pure: Node tests import it.
  */
+import { SUPPLY_OVER_DAYS, levelOfFbaBand, type SupplyLevel } from '@nexus/shared/supply-status'
 import type { StageTone } from '@/design-system/charts/stage-bar'
 
 /** A band as the server answers it. */
@@ -56,4 +57,17 @@ export function fbaRunwayZones(s: { daysToAmazon: number; safetyDays: number }, 
     { until: at(L + s.safetyDays), tone: FBA_BAND_LEVEL_STAGE.LOW, label: FBA_BAND_LEVEL_WORDS.LOW },
     { until: 100_000, tone: FBA_BAND_LEVEL_STAGE.OK, label: FBA_BAND_LEVEL_WORDS.OK },
   ]
+}
+
+/**
+ * F39 / F41 (FW-25): the SKU's supply level AT AMAZON — the one ladder of every page (`@nexus/shared/supply-status`) from
+ * the same days: Out = nothing sellable at Amazon or on the way · Critical / Low / OK = the band above · Over = cover above
+ * `SUPPLY_OVER_DAYS`. Null when the SKU has no Amazon sales (no cover, no level). The words are the ladder's own
+ * (`SUPPLY_LEVEL_WORDS`); none are copied here.
+ */
+export function fbaSupplyLevel(r: { band: FbaBand | null; fbaCover: number | null; fbaAvailable: number; fbaInTransit: number; speed: number }): SupplyLevel | null {
+  if (!(r.speed > 0)) return null
+  if (r.fbaAvailable + r.fbaInTransit <= 0) return 'OUT'
+  if (r.fbaCover !== null && r.fbaCover > SUPPLY_OVER_DAYS) return 'OVER'
+  return levelOfFbaBand(r.band)
 }

@@ -37,7 +37,7 @@
 .card[data-tone='danger'] .flag svg { color: var(--nds-danger-text); }
 .meterWords { font-weight: 700; color: var(--nds-text); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips svg { vertical-align: -2px; }
+.chips svg { display: inline-block; vertical-align: -2px; }
 .fixes { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .fix { height: auto; min-height: 44px; justify-content: flex-start; text-align: left; }
 .fixLabel { display: flex; flex-direction: column; gap: 1px; align-items: flex-start; }

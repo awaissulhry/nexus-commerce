@@ -119,7 +119,7 @@ export function deskColumns(verbs: RefObject<DeskVerbs>): ColDef<SupplyStatus>[]
     { colId: 'level', headerName: 'Level', width: 150, cellRenderer: LevelCell, sortable: false },
     { colId: 'ownCover', headerName: 'Own cover', width: 120, cellRenderer: OwnCoverCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'amazonCover', headerName: 'Amazon cover', width: 130, cellRenderer: AmazonCoverCell, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'pipeline', headerName: 'PO · Inbound · Own · Send · Amazon', width: 220, cellRenderer: PipelineCell, sortable: false },
+    { colId: 'pipeline', headerName: 'PO · Inbound · Own · Send · Amazon', width: 264, cellRenderer: PipelineCell, sortable: false },
     { colId: 'next', headerName: 'Next step', minWidth: 260, flex: 2, cellRenderer: NextCell, sortable: false },
     { colId: 'actsIn', headerName: 'Acts in · open', width: 180, cellRenderer: ActsInCell, sortable: false, suppressKeyboardEvent: rendererOwnsKeyboard },
   ]

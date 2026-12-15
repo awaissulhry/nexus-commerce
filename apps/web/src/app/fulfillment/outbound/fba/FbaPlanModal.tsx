@@ -504,6 +504,10 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       </Button>,
     )
   }
+  if (plan && booked && !atBooked && !atShip && !packing) {
+    // The booking can still be voided: the way back to its countdown and Void now.
+    left.push(<Button key="transport" className={s.touch} onClick={() => { setLabelsFor(null); toTop() }}><ChevronLeft size={14} aria-hidden /> Transport</Button>)
+  }
   if (plan && atLabels) {
     const printing = labelRun.busy ? LABELS_COPY.building : null
     const toShip = () => { if (planId) setLabelStep({ planId, at: 'ship' }); toTop() }
