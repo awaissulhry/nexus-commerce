@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  MONEY_NOTE, START_ROUTE, STOP_ROUTE, bookDialog, sendLineOf, bookHeld, parseBookPick, parseBooking, parseStop, planBookRoute, planVoidRoute,
+  MONEY_NOTE, bookDialog, sendLineOf, bookHeld, parseBookPick, parseBooking, parseStop,
   stopDialog, stopOutcome, voidDialog, voidHeld, voidOutcome, voidRowView, voidSlot, type VoidTarget,
 } from './stopVoidModel'
 
@@ -18,11 +18,8 @@ const FR: VoidTarget = { planId: 'plan-fr', carrier: 'Kuehne+Nagel LTL', mode: '
 const IT: VoidTarget = { planId: 'plan-it', carrier: 'UPS', mode: 'PARCEL', amountCents: 8_640, bookedBy: 'AUTO', voidableUntil: '2026-12-15T01:14:00Z', urgent: false }
 
 describe('routes and keys', () => {
-  it('the FB-17 routes, one key slot per plan for a void', () => {
-    expect(STOP_ROUTE).toBe('/api/fba/inbound/automation/stop')
-    expect(START_ROUTE).toBe('/api/fba/inbound/automation/start')
-    expect(planBookRoute('a/b')).toBe('/api/fba/inbound/plans/a%2Fb/book')
-    expect(planVoidRoute('p1')).toBe('/api/fba/inbound/plans/p1/void')
+  // The routes live in StopVoidDialogs.tsx (the file that sends them); src/lib/command-key.vitest.test.ts pins them.
+  it('one key slot per plan for a void', () => {
     expect(voidSlot('p1')).toBe('fba-plan-void:p1')
   })
 })

@@ -93,9 +93,10 @@ export type FbaSendErrorCode =
   | 'LABELS_UNAVAILABLE' // no confirmed shipment / boxes yet, or Amazon gave no label link
   | 'DRAFT_EXISTS'       // the From + To of a draft edit already has another open draft
   | 'NOT_BUILT'          // stage-1 stub
+  | 'VOID_WINDOW_CLOSED' // FB-17: now >= Amazon's voidableUntil — the booking is final
 export const FBA_SEND_ERROR_HTTP: Readonly<Record<FbaSendErrorCode, number>> = {
   NOT_FOUND: 404, REFUSED: 400, WRONG_STATE: 409, OPTION_UNKNOWN: 400, OPTIONS_EXPIRED: 409, NEEDS_PERSON: 403,
-  TRACKING_INVALID: 400, LABELS_UNAVAILABLE: 409, DRAFT_EXISTS: 409, NOT_BUILT: 501,
+  TRACKING_INVALID: 400, LABELS_UNAVAILABLE: 409, DRAFT_EXISTS: 409, NOT_BUILT: 501, VOID_WINDOW_CLOSED: 409,
 }
 export class FbaSendError extends Error {
   constructor(readonly code: FbaSendErrorCode, message: string, readonly problems: FbaSendProblem[] = []) {

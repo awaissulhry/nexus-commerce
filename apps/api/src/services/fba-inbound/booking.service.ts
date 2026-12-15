@@ -1,0 +1,149 @@
+/**
+ * FBA v3 FB-17 — a plan's booking as people see it, and "Void now" (boards F30 booked cards, F37 void windows, F44 phone,
+ * F54 "Book and Void each ask once naming the €"). Spec: docs/fulfillment-redesign/fba-v3/plan-notes/P1-backend.md FB-17.
+ *
+ *   booking  read from the plan alone (no Amazon call): a plan is BOOKED once Amazon accepted its carriers
+ *            (`confirmTransportationOptions` SUCCESS in the step log). The € is Σ the chosen partnered quotes; the void
+ *            deadline is Amazon's `voidableUntil` of those quotes, read from the stored quote — NEVER assumed (none →
+ *            UNKNOWN, no void here). Who booked: `confirmedBy` ('auto:<decision id>' = Auto, else the person).
+ *   void     POST …/plans/:id/void: while now < voidableUntil, a partnered booking with no shipment marked Shipped is
+ *            voided the only way Amazon's 2024-03-20 API voids one: cancelInboundPlan (the runner's CANCELLING step,
+ *            through the client → the channel gateway). Holds are released at the click, as a cancel does. At or after the
+ *            deadline → 409 VOID_WINDOW_CLOSED with the words (the booking is final, Amazon keeps the €). Amazon writes off
+ *            (NEXUS_ENABLE_FBA_INBOUND_SEND ≠ 1) → the cancel is HELD by the runner and the answer says so. One audit row.
+ *            GET …/plans/:id/void is the dialog's read: the €, the carrier, the deadline, the words.
+ *
+ * Nothing here books; it never writes an FBA quantity.
+ */
+import {
+  FBA_VOID_HOURS, fbaVoidState, isFbaFreightMode, FBA_PARTNERED, type FbaVoidState,
+} from '@nexus/shared/fba-booking'
+import { euros } from '@nexus/shared/fba-limits'
+import type { FbaChoiceRequest, FbaPlanOptions, FbaPlanStepEntry, FbaPlanView, FbaTransportOption } from '@nexus/shared/fba-send'
+import prisma from '../../db.js'
+import * as amazon from '../../clients/amazon-fba-inbound-v2.client.js'
+import { auditLogService } from '../audit-log.service.js'
+import { FbaSendError, type FbaActor } from './contract.js'
+import { cancelPlan } from './send.service.js'
+
+/** confirmedBy of a plan Auto booked: 'auto:<FbaSendDecision.id>'. */
+export const FBA_AUTO_CONFIRMED_PREFIX = 'auto:'
+export const bookedByAuto = (confirmedBy: string | null | undefined): boolean => !!confirmedBy && confirmedBy.startsWith(FBA_AUTO_CONFIRMED_PREFIX)
+
+export interface FbaBooking {
+  planId: string
+  status: string
+  /** Amazon accepted the carriers. */
+  booked: boolean
+  bookedAt: string | null
+  /** 'AUTO' | 'PERSON' | null (not booked). */
+  bookedBy: 'AUTO' | 'PERSON' | null
+  confirmedBy: string | null
+  partnered: boolean
+  mode: 'PARCEL' | 'PALLET' | null
+  carrier: string | null
+  amountCents: number | null
+  currency: string | null
+  shipments: number
+  shipped: number
+  void: FbaVoidState
+  /** Void can be pressed now. */
+  voidable: boolean
+  words: string
+}
+
+type PlanFacts = { id: string; status: string; choice: unknown; options: unknown; steps: unknown; confirmedBy: string | null; confirmedAt: Date | null }
+
+/** The transports a choice picked, from the stored options. */
+function chosenTransports(choice: FbaChoiceRequest | null, options: FbaPlanOptions | null): FbaTransportOption[] {
+  if (!choice?.placementOptionId || !Array.isArray(choice.shipments)) return []
+  const placement = options?.placements?.find((p) => p.placementOptionId === choice.placementOptionId)
+  if (!placement) return []
+  return choice.shipments.flatMap((pick) => {
+    const shipment = placement.shipments.find((s) => s.shipmentId === pick.shipmentId)
+    const t = shipment?.transport.find((o) => o.transportationOptionId === pick.transportationOptionId)
+    return t ? [t] : []
+  })
+}
+
+/** The booking of a plan, from its own row (and how many of its shipments are marked Shipped). */
+export function bookingOf(plan: PlanFacts, shipped: number, now: Date): FbaBooking {
+  const steps = (Array.isArray(plan.steps) ? plan.steps : []) as FbaPlanStepEntry[]
+  const done = [...steps].reverse().find((e) => e.call === 'confirmTransportationOptions' && e.result === 'SUCCESS')
+  const booked = !!done
+  const transports = chosenTransports(plan.choice as FbaChoiceRequest | null, plan.options as FbaPlanOptions | null)
+  const partnered = transports.length > 0 && transports.every((t) => t.shippingSolution === FBA_PARTNERED)
+  const quotes = transports.map((t) => t.quote).filter((q): q is NonNullable<FbaTransportOption['quote']> => !!q)
+  const currency = quotes[0]?.cost.currency ?? null
+  const amountCents = partnered && quotes.length === transports.length && quotes.every((q) => q.cost.currency === currency)
+    ? quotes.reduce((s, q) => s + Math.round(q.cost.amount * 100), 0) : null
+  const voids = quotes.map((q) => q.voidableUntil)
+  const voidableUntil = partnered && voids.length === transports.length && voids.every((v) => !!v) ? [...voids as string[]].sort()[0] : null
+  const mode = transports.length ? (transports.some((t) => isFbaFreightMode(t.shippingMode)) ? 'PALLET' : 'PARCEL') : null
+  const carrier = [...new Set(transports.map((t) => t.carrierName).filter((n): n is string => !!n))].join(' + ') || null
+  const ended = ['CANCELLING', 'CANCELLED'].includes(plan.status)
+  const state: FbaVoidState = booked && partnered && !ended
+    ? fbaVoidState(voidableUntil, now.toISOString(), amountCents)
+    : { state: 'UNKNOWN', voidableUntil, msLeft: null, urgent: false, words: !booked ? 'Not booked: nothing to void.' : ended ? 'The plan is cancelled.' : 'Own carrier: there is no Amazon carrier booking to void.' }
+  const voidable = booked && partnered && !ended && shipped === 0 && state.state === 'OPEN'
+  const by = booked ? (plan.confirmedBy && plan.confirmedBy.startsWith(FBA_AUTO_CONFIRMED_PREFIX) ? 'AUTO' : 'PERSON') : null
+  const money = amountCents !== null ? euros(amountCents) : 'the carrier'
+  return {
+    planId: plan.id, status: plan.status, booked, bookedAt: done?.finishedAt ?? null, bookedBy: by, confirmedBy: plan.confirmedBy,
+    partnered, mode, carrier, amountCents, currency, shipments: transports.length, shipped, void: state, voidable,
+    words: !booked ? 'Not booked yet'
+      : shipped > 0 ? `Booked (${money}); a shipment is marked Shipped, so it can no longer be voided.`
+        : `Booked by ${by === 'AUTO' ? 'Auto' : 'a person'} · ${money}${mode ? ` · ${mode === 'PALLET' ? `pallet (${FBA_VOID_HOURS.PALLET} h window)` : `parcel (${FBA_VOID_HOURS.PARCEL} h window)`}` : ''} · ${state.words}`,
+  }
+}
+
+const SELECT = { id: true, status: true, source: true, choice: true, options: true, steps: true, confirmedBy: true, confirmedAt: true } as const
+
+/** The dialog's read (GET …/plans/:id/void): the €, the carrier, Amazon's deadline and the words. No Amazon call. */
+export async function readBooking(planId: string, now: Date = new Date()): Promise<FbaBooking & { writesOn: boolean }> {
+  const plan = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planId }, select: SELECT })
+  if (!plan || plan.source === null) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
+  const shipped = await prisma.fBAShipment.count({ where: { planRowId: planId, shippedAt: { not: null } } })
+  return { ...bookingOf(plan, shipped, now), writesOn: amazon.inboundWritesEnabled() }
+}
+
+/** The bookings whose void window is open now (Today, the emergency stop dialog). One read per table. */
+export async function openBookings(now: Date = new Date()): Promise<Array<FbaBooking & { marketplaceId: string | null; units: number }>> {
+  const plans = await prisma.fbaInboundPlanV2.findMany({
+    where: { source: { not: null }, status: { in: ['CONFIRMING', 'LABELS', 'READY_TO_SHIP', 'FAILED', 'HELD'] }, confirmedAt: { not: null } },
+    select: { ...SELECT, marketplaceId: true, lines: { select: { quantity: true } } },
+    take: 200,
+  })
+  if (!plans.length) return []
+  const shippedRows = await prisma.fBAShipment.findMany({ where: { planRowId: { in: plans.map((p) => p.id) }, shippedAt: { not: null } }, select: { planRowId: true } })
+  const shippedOf = (id: string) => shippedRows.filter((s) => s.planRowId === id).length
+  return plans
+    .map((p) => ({ ...bookingOf(p, shippedOf(p.id), now), marketplaceId: p.marketplaceId, units: p.lines.reduce((n, l) => n + l.quantity, 0) }))
+    .filter((b) => b.voidable)
+    .sort((a, b) => (a.void.voidableUntil ?? '').localeCompare(b.void.voidableUntil ?? ''))
+}
+
+export interface FbaVoidAnswer { plan: FbaPlanView; booking: FbaBooking; held: boolean; words: string }
+
+/** "Void now" (POST …/plans/:id/void). See the header. */
+export async function voidPlan(planId: string, who: FbaActor, now: Date = new Date()): Promise<FbaVoidAnswer> {
+  if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Voiding a booking is a person\'s click: sign in to void it.')
+  const before = await readBooking(planId, now)
+  if (!before.booked) throw new FbaSendError('WRONG_STATE', 'Not booked: there is nothing to void. Cancel the plan instead.')
+  if (!before.partnered) throw new FbaSendError('WRONG_STATE', 'Own carrier: Amazon holds no carrier booking to void. Cancel the plan instead.')
+  if (before.shipped > 0) throw new FbaSendError('WRONG_STATE', 'A shipment of this plan is marked Shipped: the booking can no longer be voided.')
+  if (before.void.state === 'UNKNOWN') throw new FbaSendError('WRONG_STATE', before.void.words)
+  if (before.void.state !== 'OPEN') throw new FbaSendError('VOID_WINDOW_CLOSED', before.void.words)
+  const plan = await cancelPlan(planId, who)
+  const held = !amazon.inboundWritesEnabled()
+  const words = held
+    ? `Void asked at ${now.toISOString().slice(11, 16)} UTC, but Amazon writes are off on this server: the void waits and may miss the window (${before.void.voidableUntil}).`
+    : `Void sent: Amazon cancels the plan and refunds ${before.amountCents !== null ? euros(before.amountCents) : 'the carrier'} while the window is open. The units are free at the warehouse again.`
+  await auditLogService.write({
+    userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: planId, action: 'fba_booking_voided',
+    before: { status: before.status, bookedBy: before.bookedBy, amountCents: before.amountCents, voidableUntil: before.void.voidableUntil },
+    after: { status: plan.status, held },
+    metadata: { actor: who.actor, msLeft: before.void.msLeft },
+  }).catch(() => undefined)
+  return { plan, booking: { ...before, voidable: false }, held, words }
+}

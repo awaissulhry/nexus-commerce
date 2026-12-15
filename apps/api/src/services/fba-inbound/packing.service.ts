@@ -31,7 +31,7 @@ import {
   type FbaContentUpdatePreview, type FbaPackedBoxFacts, type FbaPackedBoxItem, type FbaPackedBoxState, type FbaPackingContentMode,
   type FbaPackingLine, type FbaPackingPayload, type FbaPackingProblem, type FbaPlanDifference, type FbaPlannedBox, type FbaWeightSource,
 } from '@nexus/shared/fba-packing'
-import type { FbaPackingSnapshot, FbaPlanStatus, FbaShipmentBox } from '@nexus/shared/fba-send'
+import type { FbaPackingSnapshot, FbaPlanStatus, FbaPlanStepEntry, FbaShipmentBox } from '@nexus/shared/fba-send'
 import prisma from '../../db.js'
 import * as amazon from '../../clients/amazon-fba-inbound-v2.client.js'
 import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
@@ -570,16 +570,61 @@ export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who
     }
     throw error
   }
-  const sent = await prisma.fbaPackedBox.updateMany({
-    where: { planId: plan.id, packedAt: { not: null }, state: { in: ['PACKED', 'WEIGHED', 'CHANGED', 'SENT'] } },
-    data: { state: 'SENT', version: { increment: 1 } },
-  })
+  const sent = { count: await markRealBoxesSent(plan.id) }
+  await logPackingOperation(plan.id, operationId, built.boxes)
   await auditLogService.write({
     userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: plan.id, action: 'fba_packing_sent',
     after: { operationId, boxes: built.boxes, units: built.units, weightKg: built.weightKg, contentMode: mode, accepted },
     metadata: { amazonPlanId: plan.planId, boxesMarkedSent: sent.count, by: who.actor },
   }).catch(() => undefined)
   return answerOf('SENT', operationId, `Amazon has the ${built.boxes} weighed boxes (${built.units} units, ${built.weightKg} kg). Changing a box later means asking Amazon for placement again.`)
+}
+
+/**
+ * FB-17 — the runner's BOXES step takes the real boxes when they are all closed, nothing is left to fix and they raise no
+ * exception a person must accept (else null: the runner sends the planned boxes, and the packing station sends the real
+ * ones later with a person's accept). Read only.
+ */
+export async function readyRealPacking(planRowId: string): Promise<{ payload: FbaPackingPayload; boxes: number; units: number; weightKg: number; contentMode: FbaPackingContentMode } | null> {
+  const plan = await planOf(prisma, planRowId)
+  const rows = await prisma.fbaPackedBox.findMany({ where: { planId: plan.id }, orderBy: { boxNumber: 'asc' } })
+  if (!rows.length) return null
+  const mode = await contentModeOf(plan)
+  if (mode === 'MANUAL') return null
+  const built = buildPackingPayload({ mode, boxes: rows.map(factsOf), lines: linesOf(plan), groups: packingOf(plan)?.groups ?? [] })
+  if (built.mustFix.length || !built.payload || built.exceptions.length) return null
+  return { payload: built.payload, boxes: built.boxes, units: built.units, weightKg: built.weightKg, contentMode: mode }
+}
+
+/** The packed boxes Amazon now has (after the runner's or the station's send). */
+export async function markRealBoxesSent(planRowId: string): Promise<number> {
+  const sent = await prisma.fbaPackedBox.updateMany({
+    where: { planId: planRowId, packedAt: { not: null }, state: { in: ['PACKED', 'WEIGHED', 'CHANGED', 'SENT'] } },
+    data: { state: 'SENT', version: { increment: 1 } },
+  })
+  return sent.count
+}
+
+/**
+ * FB-17 — the station's send in the plan's step log: the operation id is written so the runner polls it
+ * (getInboundOperationStatus) before Amazon's placement is read or confirmed; never sent again.
+ */
+async function logPackingOperation(planRowId: string, operationId: string, boxes: number): Promise<void> {
+  const now = new Date().toISOString()
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planRowId }, select: { steps: true, updatedAt: true } })
+    if (!row) return
+    const steps = Array.isArray(row.steps) ? (row.steps as unknown as FbaPlanStepEntry[]) : []
+    const entry: FbaPlanStepEntry = {
+      step: 'BOXES', call: 'setPackingInformation', operationId, shipmentId: null, startedAt: now, finishedAt: null,
+      result: 'IN_PROGRESS', problems: [], note: `real boxes from the packing station (${boxes})`,
+    }
+    const moved = await prisma.fbaInboundPlanV2.updateMany({
+      where: { id: planRowId, updatedAt: row.updatedAt },
+      data: { steps: [...steps, entry] as unknown as Prisma.InputJsonValue, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)) },
+    })
+    if (moved.count === 1) return
+  }
 }
 
 /* ── preview (after placement) ────────────────────────────────────────────────────────────────── */

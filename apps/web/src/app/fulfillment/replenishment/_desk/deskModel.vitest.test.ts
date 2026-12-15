@@ -1,0 +1,138 @@
+/**
+ * FBA v3 FW-3 — the Supply desk's pure logic (boards X19, X20): the address, the reads, the At-risk words, the Where
+ * chips, the cards by the page that acts, a row's words and the CSV.
+ */
+import { describe, expect, it } from 'vitest'
+import type { SupplyLaneStatus, SupplyStatus } from '@nexus/shared/supply-status'
+import {
+  DEFAULT_DESK, DESK_COUNT_URL, actsInWords, addressHasDeskKeys, amazonCoverWords, atRiskCount, atRiskSummary, deskAddress, deskCsv,
+  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf,
+} from './deskModel'
+
+const lane = (over: Partial<SupplyLaneStatus> = {}): SupplyLaneStatus => ({
+  lane: 'OWN', level: 'CRITICAL', rule: 'cover 4 d ≤ ½ lead time 9 d', basis: 'COVER', units: 12, coverDays: 4, leadTimeDays: 9, speed: 3, ...over,
+})
+
+const status = (over: Partial<SupplyStatus> = {}): SupplyStatus => ({
+  productId: 'p1', sku: 'GALE-JKT-BLK-M', name: 'GALE jacket black M', level: 'CRITICAL', rule: 'cover 4 d ≤ ½ lead time 9 d',
+  where: { which: 'OWN', own: lane(), fba: null },
+  coverDays: { own: 4, fba: null },
+  next: { words: 'Draft PO · 120', page: 'replenishment', href: '/fulfillment/replenishment?sku=GALE-JKT-BLK-M', waits: false, late: false },
+  pipeline: {
+    po: { onOrderUnits: 0, draftUnits: 0, first: null },
+    inbound: { units: 0, first: null },
+    fba: { inPlans: 0, inDrafts: 0, inTransit: 0, sendQty: null, capReason: null },
+  },
+  ads: null,
+  ...over,
+})
+
+describe('the address', () => {
+  it('reads the defaults from an empty address and writes nothing for them', () => {
+    expect(deskAddress('')).toEqual(DEFAULT_DESK)
+    expect(deskQuery(DEFAULT_DESK)).toBe('')
+  })
+
+  it('keeps only at-risk levels, a known lane, a known sort and a page size it offers', () => {
+    expect(deskAddress('level=low,ok,OUT&where=fba&sort=cover&page=3&pageSize=100&q=gale')).toEqual({
+      levels: ['OUT', 'LOW'], where: 'FBA', q: 'gale', sort: 'cover', page: 3, pageSize: 100,
+    })
+    expect(deskAddress('where=MARS&sort=price&page=-2&pageSize=7')).toEqual(DEFAULT_DESK)
+  })
+
+  it('round-trips', () => {
+    const s = { levels: ['CRITICAL' as const], where: 'BOTH' as const, q: 'xavia', sort: 'sku' as const, page: 2, pageSize: 25 }
+    expect(deskAddress(deskQuery(s))).toEqual(s)
+  })
+
+  it('knows when a link names its own filters (they win over the saved default view)', () => {
+    expect(addressHasDeskKeys('sku=ABC&tab=overview')).toBe(false)
+    expect(addressHasDeskKeys('where=OWN')).toBe(true)
+    expect(hasFilters(DEFAULT_DESK)).toBe(false)
+    expect(hasFilters({ ...DEFAULT_DESK, q: 'x' })).toBe(true)
+  })
+})
+
+describe('the reads', () => {
+  it('lists the three at-risk levels unless some are pressed, with the sort and the page', () => {
+    expect(deskListUrl(DEFAULT_DESK)).toBe('/api/fulfillment/supply?level=OUT%2CCRITICAL%2CLOW&sort=level&page=1&pageSize=50')
+    expect(deskListUrl({ ...DEFAULT_DESK, levels: ['LOW', 'OUT'], where: 'OWN', q: ' gale ', page: 2 }))
+      .toBe('/api/fulfillment/supply?level=OUT%2CLOW&where=OWN&q=gale&sort=level&page=2&pageSize=50')
+  })
+
+  it('the menu count reads one row', () => {
+    expect(DESK_COUNT_URL).toBe('/api/fulfillment/supply?pageSize=1')
+  })
+})
+
+describe('the At-risk bar and the Where chips', () => {
+  const counts = { OUT: 14, CRITICAL: 9, LOW: 21, OK: 130, OVER: 12 }
+
+  it('counts Out + Critical + Low', () => {
+    expect(atRiskCount(counts)).toBe(44)
+    expect(atRiskCount(null)).toBeNull()
+  })
+
+  it('says "44 SKUs · 23 out or critical · own 26 · Amazon 9 · both 9"', () => {
+    const where = { OWN: 26, FBA: 9, BOTH: 9 }
+    expect(atRiskSummary(counts, where)).toEqual({ total: 44, outOrCritical: 23, lanes: 'own 26 · Amazon 9 · both 9' })
+    expect(atRiskSummary(null, { OWN: 26, FBA: null, BOTH: 9 })).toEqual({ total: null, outOrCritical: null, lanes: null })
+  })
+
+  it('All is the sum of the lanes (a SKU has one `which`), and unknown while a lane is not read', () => {
+    const lanes = whereCountsOf({ countsByWhere: { OWN: 26, FBA: 9, BOTH: 9 } })
+    expect(whereCountsOf(null)).toEqual({ OWN: null, FBA: null, BOTH: null })
+    expect(lanes).toEqual({ OWN: 26, FBA: 9, BOTH: 9 })
+    expect(whereChips(lanes).map((c) => [c.label, c.count])).toEqual([['All', 44], ['Own only', 26], ['Amazon only', 9], ['Both', 9]])
+    expect(whereChips({ OWN: 26, FBA: null, BOTH: 9 })[0]!.count).toBeNull()
+  })
+})
+
+describe('the cards by the page that acts', () => {
+  it('one card per page, in board order, with the Out ones and a link that opens that page', () => {
+    const cards = pageCards({
+      countsByPage: { replenishment: 12, inbound: 5, stock: 2, outbound: 6 },
+      outByPage: { replenishment: 4, inbound: 2, stock: 0, outbound: 0 },
+    })
+    expect(cards.map((c) => [c.name, c.count, c.out])).toEqual([
+      ['Replenishment', 12, 4], ['Inbound', 5, 2], ['Stock', 2, 0], ['Outbound › FBA', 6, 0],
+    ])
+    expect(cards.map((c) => c.href)).toEqual([
+      '/fulfillment/replenishment', '/fulfillment/inbound?urgent=1', '/fulfillment/stock?supply=OUT%2CCRITICAL%2CLOW', '/fulfillment/outbound/fba?view=skus',
+    ])
+    expect(pageCardsLine(cards)).toBe('Replenishment 12 · Inbound 5 · Stock 2 · FBA 6')
+  })
+
+  it('shows no number before the read (never a fake 0)', () => {
+    const cards = pageCards(null)
+    expect(cards.every((c) => c.count === null && c.out === null)).toBe(true)
+    expect(pageCardsLine(cards)).toBeNull()
+  })
+})
+
+describe('a row', () => {
+  it('own cover: "0 sellable" when Out, days, or units when nothing sells', () => {
+    expect(ownCoverWords(status({ where: { which: 'OWN', own: lane({ level: 'OUT', units: 0, coverDays: 0 }), fba: null } }))).toBe('0 sellable')
+    expect(ownCoverWords(status())).toBe('4 d')
+    expect(ownCoverWords(status({ where: { which: 'OWN', own: lane({ level: 'LOW', coverDays: null, units: 3 }), fba: null } }))).toBe('3 u')
+  })
+
+  it('Amazon cover: "—" when not sold through FBA, "0" when Out, else days', () => {
+    expect(amazonCoverWords(status())).toBe('—')
+    expect(amazonCoverWords(status({ where: { which: 'BOTH', own: lane(), fba: lane({ lane: 'FBA', level: 'OUT', units: 0 }) } }))).toBe('0')
+    expect(amazonCoverWords(status({ where: { which: 'FBA', own: lane({ level: 'OK' }), fba: lane({ lane: 'FBA', coverDays: 3.4 }) } }))).toBe('3 d')
+  })
+
+  it('acts in the page the server names, or nowhere (the row waits)', () => {
+    expect(actsInWords(status())).toBe('Replenishment')
+    expect(actsInWords(status({ next: { words: 'Send 24 to Amazon', page: 'outbound', href: '/fulfillment/outbound/fba?sku=X', waits: false, late: false } }))).toBe('Outbound › FBA')
+    expect(actsInWords(status({ next: { words: 'Nothing to do', page: null, href: null, waits: false, late: false } }))).toBeNull()
+  })
+
+  it('exports words, quoting what needs it', () => {
+    const csv = deskCsv([status({ name: 'GALE jacket, black M', next: { words: 'Chase PO-2026-0418 · 5 d late', page: 'inbound', href: '/fulfillment/inbound?shipment=s1', waits: true, late: true } })])
+    const [head, row] = csv.split('\r\n')
+    expect(head).toBe('SKU,Product,Level,Where,Own cover,Amazon cover,Next step,Late,Waits,Acts in,Rule')
+    expect(row).toBe('GALE-JKT-BLK-M,"GALE jacket, black M",Critical,Own,4 d,—,Chase PO-2026-0418 · 5 d late,yes,yes,Inbound,cover 4 d ≤ ½ lead time 9 d')
+  })
+})

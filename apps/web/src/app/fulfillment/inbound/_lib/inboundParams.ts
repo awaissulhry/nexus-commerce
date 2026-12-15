@@ -16,6 +16,7 @@
  *                        (with `stage=all` in the same address, `status` is All stages' Status chip, I05 — not an old key)
  *
  * IN-2 adds `sort` (I01 "Sort: ETA, soonest") and All stages' Status chip (`stage=all&status=OPEN,RECONCILED`).
+ * X07 adds `urgent=1` (the Urgent chip: shipments with an Out / Critical line SKU) and `sort=urgent` ("Urgent first, then ETA").
  */
 import { toParams, type SearchInput, type WindowSpec } from '../../_area/window/windowParam'
 
@@ -82,11 +83,13 @@ export type StatusPick = InboundStatusName | typeof OPEN_GROUP
 const STATUS_PICKS: readonly StatusPick[] = [OPEN_GROUP, ...INBOUND_STATUSES]
 
 /** I01 "Sort": the API's sortBy / sortDir. ETA soonest first is the default (shipments with no ETA last). */
-export const ARRIVALS_SORTS = ['eta', 'newest', 'updated'] as const
+export const ARRIVALS_SORTS = ['eta', 'urgent', 'newest', 'updated'] as const
 export type ArrivalsSort = (typeof ARRIVALS_SORTS)[number]
 export const DEFAULT_ARRIVALS_SORT: ArrivalsSort = 'eta'
 const SORT_API: Record<ArrivalsSort, { sortBy: string; sortDir: 'asc' | 'desc' }> = {
   eta: { sortBy: 'expectedAt', sortDir: 'asc' },
+  // X07: Out count, then Critical count, then ETA soonest, then newest (the server ranks every page; supply off → ignored).
+  urgent: { sortBy: 'urgent', sortDir: 'asc' },
   newest: { sortBy: 'createdAt', sortDir: 'desc' },
   updated: { sortBy: 'updatedAt', sortDir: 'desc' },
 }
@@ -98,6 +101,8 @@ export interface ArrivalsParams {
   sort: ArrivalsSort
   /** The strip's Late node (I07): on-the-way shipments with ETA before today (API eta=late). */
   late: boolean
+  /** X07: only shipments with an Out / Critical line SKU (API urgent=1). */
+  urgent: boolean
   /** The bin (I06). */
   trash: boolean
   q: string
@@ -115,7 +120,7 @@ export interface ArrivalsParams {
 }
 
 export const DEFAULT_ARRIVALS_PARAMS: ArrivalsParams = {
-  stage: DEFAULT_ARRIVALS_STAGE, statuses: [], sort: DEFAULT_ARRIVALS_SORT, late: false, trash: false, q: '', view: '', warehouse: [], supplier: [], eta: [], type: [],
+  stage: DEFAULT_ARRIVALS_STAGE, statuses: [], sort: DEFAULT_ARRIVALS_SORT, late: false, urgent: false, trash: false, q: '', view: '', warehouse: [], supplier: [], eta: [], type: [],
   page: 1, pageSize: DEFAULT_ARRIVALS_PAGE_SIZE, newInbound: false,
 }
 
@@ -155,6 +160,7 @@ export function parseArrivalsParams(search: SearchInput): ArrivalsParams {
     statuses: rawStage === 'all' ? pick(p.get('status'), STATUS_PICKS) : [],
     sort: (ARRIVALS_SORTS as readonly string[]).includes(rawSort) ? (rawSort as ArrivalsSort) : DEFAULT_ARRIVALS_SORT,
     late: yes(p.get('late')) || p.get('delayed') === 'true',
+    urgent: yes(p.get('urgent')),
     trash: yes(p.get('trash')) || p.get('deleted') === 'true',
     q: (p.get('q') ?? p.get('search') ?? '').trim(),
     view: (p.get('view') ?? '').trim(),
@@ -170,7 +176,7 @@ export function parseArrivalsParams(search: SearchInput): ArrivalsParams {
 
 /** Keys this file owns (old ones included): written fresh by `serializeArrivalsParams`, every other key kept. */
 const OWN_KEYS = [
-  'stage', 'sort', 'late', 'trash', 'q', 'view', 'warehouse', 'supplier', 'eta', 'type', 'page', 'pageSize', 'new',
+  'stage', 'sort', 'late', 'urgent', 'trash', 'q', 'view', 'warehouse', 'supplier', 'eta', 'type', 'page', 'pageSize', 'new',
   'search', 'deleted', 'delayed', 'status', 'sortBy', 'sortDir',
 ] as const
 
@@ -185,6 +191,7 @@ export function serializeArrivalsParams(state: ArrivalsParams, keep: SearchInput
   if (state.stage === 'all' && state.statuses.length) p.set('status', state.statuses.join(','))
   if (state.sort !== DEFAULT_ARRIVALS_SORT) p.set('sort', state.sort)
   if (state.late) p.set('late', '1')
+  if (state.urgent) p.set('urgent', '1')
   if (state.trash) p.set('trash', '1')
   if (state.q) p.set('q', state.q)
   if (state.view) p.set('view', state.view)
@@ -234,6 +241,7 @@ export function arrivalsApiQuery(state: ArrivalsParams): string {
   if (state.warehouse.length) p.set('warehouseId', state.warehouse.join(','))
   if (state.supplier.length) p.set('supplierId', state.supplier.join(','))
   if (state.type.length === 1) p.set('type', state.type[0])
+  if (state.urgent) p.set('urgent', '1')
   p.set('sortBy', SORT_API[state.sort].sortBy)
   p.set('sortDir', SORT_API[state.sort].sortDir)
   // Board I04: Done = ended in the last 30 days (= the strip's Done · 30 d; API IN-1b doneDays). Older ones: All stages.

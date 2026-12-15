@@ -19,10 +19,20 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 
 import {
-  MONEY_NOTE, START_ROUTE, START_SLOT, STOP_ROUTE, STOP_SLOT, bookDialog, bookHeld, parseBookPick, parseBooking, parseStop,
-  planBookRoute, planVoidRoute, stopDialog, stopOutcome, voidDialog, voidHeld, voidOutcome, voidSlot,
+  MONEY_NOTE, START_SLOT, STOP_SLOT, bookDialog, bookHeld, parseBookPick, parseBooking, parseStop,
+  stopDialog, stopOutcome, voidDialog, voidHeld, voidOutcome, voidSlot,
   type BookContext, type BookPickRead, type StopRead, type VoidTarget,
 } from './stopVoidModel'
+
+/**
+ * FB-17 routes (`apps/api/src/routes/fba-automation.routes.ts`, "Manage FBA inbound"), sent from here only:
+ *   GET/POST automation/stop (anyone with the FBA role; keyed) · POST automation/start (the Owner; keyed)
+ *   GET/POST plans/:id/book ({ expectCents }; another € → 409) · GET/POST plans/:id/void (409 VOID_WINDOW_CLOSED)
+ */
+export const STOP_ROUTE = '/api/fba/inbound/automation/stop'
+export const START_ROUTE = '/api/fba/inbound/automation/start'
+export const planBookRoute = (planId: string) => `/api/fba/inbound/plans/${encodeURIComponent(planId)}/book`
+export const planVoidRoute = (planId: string) => `/api/fba/inbound/plans/${encodeURIComponent(planId)}/void`
 import s from './today.module.css'
 
 type Notice = { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; description?: string } | null

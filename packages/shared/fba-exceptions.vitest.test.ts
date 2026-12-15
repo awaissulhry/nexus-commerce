@@ -59,9 +59,10 @@ describe('fbaExceptionsFor', () => {
     expect(e.words).toContain('€312.40')
     expect(e.words).toContain('€62.40 over')
     expect(e.fixes.map((f) => [f.id, f.kind, f.who])).toEqual([
-      ['APPROVE_ONCE', 'LATER', 'OWNER'], ['SEND_LESS', 'LATER', 'ROLE'], ['RAISE_LIMIT', 'RAISE_LIMIT', 'OWNER'],
+      ['APPROVE_ONCE', 'BOOK', 'OWNER'], ['SEND_LESS', 'LATER', 'ROLE'], ['RAISE_LIMIT', 'RAISE_LIMIT', 'OWNER'],
     ])
-    expect(e.fixes[0]).toMatchObject({ picked: true, words: 'Approve once · book €312.40', comesWith: 'FB-17' })
+    expect(e.fixes[0]).toMatchObject({ picked: true, words: 'Approve once · book €312.40', comesWith: null })
+    expect(e.fixes[1]).toMatchObject({ comesWith: 'a later build' })
     expect(e.fixes[2]).toMatchObject({ limitKey: 'sendEurCents', to: 35_000, words: 'Raise the limit to €350 a send' })
   })
 
@@ -91,7 +92,7 @@ describe('fbaExceptionsFor', () => {
     expect(sku.fixes.find((f) => f.id === 'RAISE_LIMIT')).toMatchObject({ to: 290, who: 'OWNER' })
   })
 
-  it('boxes over the limit offer a pallet (FB-17), approve once, split', () => {
+  it('boxes over the limit offer a pallet (FB-18), approve once, split', () => {
     const checks = checkFbaLimits({ ...cleanSend, boxes: 23 }, limits, 0, { dataAgeHours: 1, amazonFeeCents: 0, capacity: { fits: true } }).checks
     const e = one(fbaExceptionsFor(clean({ checks })), 'BOXES_PER_SEND')
     expect(e).toMatchObject({ pass: false, words: '23 boxes; your limit is 20 boxes.' })
@@ -115,7 +116,7 @@ describe('fbaExceptionsFor', () => {
     const list = fbaExceptionsFor(clean({ checks, prep: { amazon: ['XAVIA-HLM-WHT-M', 'XAVIA-HLM-WHT-L'], unset: [] } }))
     const fee = one(list, 'AMAZON_FEE_NONZERO')
     expect(fee).toMatchObject({ pass: false, override: 'NEVER', value: 1_368 })
-    expect(fee.fixes.map((f) => [f.id, f.kind])).toEqual([['PREP_BY_US', 'SET_PREP_OWNER'], ['ACCEPT_FEE_ONCE', 'LATER'], ['LEAVE_OUT', 'SKIP_LINES']])
+    expect(fee.fixes.map((f) => [f.id, f.kind])).toEqual([['PREP_BY_US', 'SET_PREP_OWNER'], ['ACCEPT_FEE_ONCE', 'BOOK'], ['LEAVE_OUT', 'SKIP_LINES']])
     expect(fee.fixes[1].words).toBe('Accept €13.68 once')
     expect(fee.fixes.some((f) => f.kind === 'RAISE_LIMIT')).toBe(false)
     expect(one(list, 'PREP_OWNER')).toMatchObject({ pass: false, skus: ['XAVIA-HLM-WHT-M', 'XAVIA-HLM-WHT-L'] })
@@ -194,7 +195,7 @@ describe('fbaExceptionsFor', () => {
     expect(list.every((e) => e.pass === null)).toBe(true)
   })
 
-  it('every exception: one code, the first fix picked, 1–3 fixes, LATER fixes name FB-17', () => {
+  it('every exception: one code, the first fix picked, 1–3 fixes, LATER fixes name their PR (FB-18 or later); QUOTE / BOOK are real (FB-17)', () => {
     const facts = fbaExceptionsFor({ now: NOW })
     const stops = fbaExceptionsFor(clean({
       checks: checkFbaLimits({ units: 500, skus: [{ sku: 'A', units: 500, ownDaysAfter: 1 }], estimateCents: 40_000, boxes: 30, pallets: 3 }, limits, 140_000, { dataAgeHours: 9, amazonFeeCents: 100, capacity: { fits: false } }).checks,
@@ -211,7 +212,7 @@ describe('fbaExceptionsFor', () => {
       expect(e.fixes.length).toBeLessThanOrEqual(3)
       expect(e.fixes.filter((f) => f.picked).map((f) => f.id)).toEqual([e.fixes[0].id])
       for (const f of e.fixes) {
-        if (f.kind === 'LATER') expect(f.comesWith).toBe('FB-17')
+        if (f.kind === 'LATER') expect(['FB-18', 'a later build']).toContain(f.comesWith)
         else expect(f.comesWith).toBeNull()
         if (f.kind === 'RAISE_LIMIT') expect(f.who).toBe('OWNER')
       }

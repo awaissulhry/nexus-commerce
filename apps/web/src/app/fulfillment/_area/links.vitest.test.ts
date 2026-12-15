@@ -45,6 +45,7 @@ describe('crossPageLinks: the one map', () => {
     expect(crossLinkHref('stockProduct', 'GALE-JKT M/BLK')).toBe('/fulfillment/stock?search=GALE-JKT%20M%2FBLK')
     expect(crossLinkHref('stockFba')).toBe('/fulfillment/stock/amazon-fba')
     expect(crossLinkHref('replenishFba')).toBe('/fulfillment/replenishment')
+    expect(crossLinkHref('inbound')).toBe('/fulfillment/inbound')
     expect(crossLinkHref('order', 'o1')).toBe('/orders/o1')
     expect(crossLinkHref('product', 'p 1')).toBe('/products/p%201')
     expect(crossLinkHref('returns')).toBe('/fulfillment/returns')

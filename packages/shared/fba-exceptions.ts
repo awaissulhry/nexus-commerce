@@ -26,7 +26,9 @@
  * its € or units where the facts have them), who may pick it (OWNER | ROLE | NEVER) and its kind:
  *   SKIP_CARD · SKIP_LINES · SET_UNITS · RAISE_LIMIT · SET_PREP_OWNER · ACCEPT  — done in Nexus, no Amazon call;
  *   OPEN   — opens a page, nothing is decided on the card;
- *   LATER  — needs booking or an Amazon call: `comesWith` names the PR (FB-17), nothing happens before it.
+ *   QUOTE  — FB-17: ask Amazon for the send's options (the card becomes a plan; nothing is booked);
+ *   BOOK   — FB-17: a person books the send's partnered carrier now (one money step, the € named first);
+ *   LATER  — not built yet: `comesWith` names the PR (pallets FB-18), nothing happens before it.
  */
 import { FBA_AUTO_LIMIT_RANGE, euros, limitWords, type FbaAutoLimitKey, type FbaLimitCheck, type FbaLimitOverride } from './fba-limits.js'
 
@@ -69,12 +71,16 @@ export const FBA_EXCEPTION_OVERRIDE: Readonly<Record<FbaExceptionCode, FbaLimitO
   MANUAL_BOX_COUNT: 'ROLE', PLACEMENT_SPLIT: 'ROLE', QUOTE_EXPIRED: 'ROLE', NOT_WORKING_DAY: 'ROLE',
 })
 
-/** The PR a fix that books or calls Amazon comes with. */
+/** The PR that made booking, quoting and voiding real (FB-17); the fixes still to come name their own PR. */
 export const FBA_EXCEPTION_LATER = 'FB-17'
+/** Pallets and freight (FB-18). */
+export const FBA_EXCEPTION_PALLETS_LATER = 'FB-18'
+/** Not planned in a PR yet. */
+export const FBA_EXCEPTION_NOT_PLANNED = 'a later build'
 
 /* ── the fixes ────────────────────────────────────────────────────────────────────────────────── */
 
-export const FBA_FIX_KINDS = ['SKIP_CARD', 'SKIP_LINES', 'SET_UNITS', 'RAISE_LIMIT', 'SET_PREP_OWNER', 'ACCEPT', 'OPEN', 'LATER'] as const
+export const FBA_FIX_KINDS = ['SKIP_CARD', 'SKIP_LINES', 'SET_UNITS', 'RAISE_LIMIT', 'SET_PREP_OWNER', 'ACCEPT', 'OPEN', 'QUOTE', 'BOOK', 'LATER'] as const
 export type FbaFixKind = (typeof FBA_FIX_KINDS)[number]
 
 /** Where an OPEN fix goes (the web maps it to its page). */
@@ -93,7 +99,7 @@ export interface FbaExceptionFix {
   picked: boolean
   /** The send stays inside every limit after it: true / false / null = not known. */
   insideLimits: boolean | null
-  /** LATER: the PR it comes with. */
+  /** LATER: the PR it comes with (FB-18 pallets, or not planned yet). */
   comesWith: string | null
   /** RAISE_LIMIT: the limit and its new value. */
   limitKey?: FbaAutoLimitKey
@@ -188,10 +194,15 @@ export function fbaRaiseTo(key: FbaAutoLimitKey, value: number): number | null {
 /* ── fix builders ─────────────────────────────────────────────────────────────────────────────── */
 
 const fix = (id: string, kind: FbaFixKind, words: string, effect: string, who: FbaLimitOverride, more: Partial<FbaExceptionFix> = {}): FbaExceptionFix => ({
-  id, kind, words, effect, who, picked: false, insideLimits: null, comesWith: kind === 'LATER' ? FBA_EXCEPTION_LATER : null, ...more,
+  id, kind, words, effect, who, picked: false, insideLimits: null, comesWith: null, ...more,
 })
-const later = (id: string, words: string, effect: string, who: FbaLimitOverride, more: Partial<FbaExceptionFix> = {}) =>
-  fix(id, 'LATER', words, `${effect} · comes with ${FBA_EXCEPTION_LATER}`, who, more)
+/** Not built yet: names the PR it comes with. */
+const later = (id: string, words: string, effect: string, who: FbaLimitOverride, comesWith: string, more: Partial<FbaExceptionFix> = {}) =>
+  fix(id, 'LATER', words, `${effect} · comes with ${comesWith}`, who, { comesWith, ...more })
+/** FB-17: ask Amazon for the send's options (the card becomes a plan; nothing is booked). */
+const quote = (id: string, words: string, effect: string, who: FbaLimitOverride = 'ROLE', more: Partial<FbaExceptionFix> = {}) => fix(id, 'QUOTE', words, effect, who, more)
+/** FB-17: a person books the send now (the € named first). */
+const book = (id: string, words: string, effect: string, who: FbaLimitOverride, more: Partial<FbaExceptionFix> = {}) => fix(id, 'BOOK', words, effect, who, more)
 const open = (id: string, page: FbaFixPage, words: string, effect: string, who: FbaLimitOverride = 'ROLE') => fix(id, 'OPEN', words, effect, who, { page })
 const leaveOut = (skus: ReadonlyArray<string>, effect = 'send the rest now') =>
   fix('LEAVE_OUT', 'SKIP_LINES', `Leave ${skus.length === 1 ? 'it' : 'them'} out`, effect, 'ROLE', { lines: skus.map((sku) => ({ sku })) })
@@ -236,7 +247,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
     put('DATA_STALE', {
       code: 'DATA_STALE', pass: data.pass === false ? false : null, words: data.pass === false ? `${data.words}. Auto never books on old numbers.` : data.words,
       limit: data.limit, value: data.value,
-      fixes: [later('RUN_NOW', 'Run now', 'reads Amazon first, then runs', 'ROLE'), open('OPEN_RUN_LOG', 'RUN_LOG', 'Run log', 'see the failed reads'), skipToday()],
+      fixes: [later('RUN_NOW', 'Run now', 'reads Amazon first, then runs', 'ROLE', FBA_EXCEPTION_NOT_PLANNED), open('OPEN_RUN_LOG', 'RUN_LOG', 'Run log', 'see the failed reads'), skipToday()],
     })
   }
 
@@ -245,11 +256,11 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
     const amazonPrep = facts.prep?.amazon ?? []
     put('AMAZON_FEE_NONZERO', {
       code: 'AMAZON_FEE_NONZERO', pass: fee.pass === false ? false : null,
-      words: fee.pass === false ? `${fee.words}. Any fee above €0 stops Auto; nothing was booked.` : `${fee.words} (${FBA_EXCEPTION_LATER} reads Amazon's fees)`,
+      words: fee.pass === false ? `${fee.words}. Any fee above €0 stops Auto; nothing was booked.` : `${fee.words} (Nexus reads Amazon's fees when it plans the send)`,
       limit: fee.limit, value: fee.value, skus: [...amazonPrep],
       fixes: [
         ...(amazonPrep.length ? [fix('PREP_BY_US', 'SET_PREP_OWNER', 'We prep them · €0', `sets prep owner = us for ${plural(amazonPrep.length, 'SKU')}`, 'ROLE', { lines: amazonPrep.map((sku) => ({ sku })), insideLimits: null })] : []),
-        later('ACCEPT_FEE_ONCE', known(fee.value) ? `Accept ${euros(fee.value)} once` : 'Accept the fee once', 'this send only; the €0 stop stays', 'OWNER'),
+        book('ACCEPT_FEE_ONCE', known(fee.value) ? `Accept ${euros(fee.value)} once` : 'Accept the fee once', 'books this send only; the €0 stop stays', 'OWNER'),
         amazonPrep.length ? leaveOut(amazonPrep, 'send the other SKUs now') : skipToday(),
       ],
     })
@@ -262,7 +273,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
   }
   skuCode('HAZMAT', facts.hazmat, 'Dangerous goods not checked for these SKUs',
     (s) => `${list(s)} ${s.length === 1 ? 'is' : 'are'} dangerous goods: they never go with a partnered carrier in the EU, and Auto does not book other carriers.`,
-    (s) => [later('OWN_CARRIER', 'Book our own carrier', 'a person books', 'ROLE'), leaveOut(s, 'the rest is booked')])
+    (s) => [quote('OWN_CARRIER', 'Book our own carrier', 'Amazon\'s options to the plan window; a person picks the carrier'), leaveOut(s, 'the rest is booked')])
   skuCode('NO_FNSKU', facts.noFnsku, 'FNSKUs not checked for these SKUs',
     (s) => `${list(s)} ${s.length === 1 ? 'has' : 'have'} no FNSKU: Amazon has no listing, so there is no plan line.`,
     (s) => [open('OPEN_LISTING', 'LISTING', 'Create the listing', 'Listings › product studio'), leaveOut(s, 'until it is listed')])
@@ -284,7 +295,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
         : `No prep owner set for ${list(unset)}: a person says who preps.`,
       fixes: [
         fix('PREP_BY_US', 'SET_PREP_OWNER', 'We prep them · €0', `sets prep owner = us for ${plural(skus.length, 'SKU')}`, 'ROLE', { lines: skus.map((sku) => ({ sku })) }),
-        later('ACCEPT_FEE_ONCE', 'Accept the Amazon prep once', 'this send only', 'OWNER'),
+        book('ACCEPT_FEE_ONCE', 'Accept the Amazon prep once', 'books this send only', 'OWNER'),
         leaveOut(skus, 'send the other SKUs now'),
       ],
     })
@@ -297,18 +308,18 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
   } else if (!market.termsAccepted) {
     put('TERMS_NOT_ACCEPTED', {
       code: 'TERMS_NOT_ACCEPTED', pass: false, words: 'The partnered-carrier terms are not ticked for this market: Auto books no partnered carrier.',
-      fixes: [open('OPEN_SETTINGS', 'FBA_SETTINGS', 'Tick the terms', 'Owner · after accepting them in Seller Central', 'OWNER'), later('OWN_CARRIER', 'Book our own carrier', 'a person books', 'ROLE'), skipToday()],
+      fixes: [open('OPEN_SETTINGS', 'FBA_SETTINGS', 'Tick the terms', 'Owner · after accepting them in Seller Central', 'OWNER'), quote('OWN_CARRIER', 'Book our own carrier', 'Amazon\'s options to the plan window; a person picks the carrier'), skipToday()],
     })
   }
   if (!facts.carrier) {
     put('PCP_UNAVAILABLE', {
       code: 'PCP_UNAVAILABLE', pass: null, words: 'No partnered carrier offer read from Amazon yet',
-      fixes: [later('ASK_AMAZON', 'Read the carrier options', 'from Amazon', 'ROLE'), later('OWN_CARRIER', 'Book our own carrier', 'a person books', 'ROLE'), skipToday()],
+      fixes: [quote('ASK_AMAZON', 'Read the carrier options', 'from Amazon; nothing is booked'), quote('OWN_CARRIER', 'Book our own carrier', 'Amazon\'s options to the plan window; a person picks the carrier'), skipToday()],
     })
   } else if (!facts.carrier.partnered) {
     put('PCP_UNAVAILABLE', {
       code: 'PCP_UNAVAILABLE', pass: false, words: 'Amazon offered no partnered carrier for this send.', expiresAt: quoteEnds,
-      fixes: [later('OWN_CARRIER', 'Book our own carrier', 'a person books', 'ROLE'), fix('ASK_AGAIN', 'SKIP_CARD', 'Ask again tomorrow', 'options change daily', 'ROLE')],
+      fixes: [quote('OWN_CARRIER', 'Book our own carrier', 'Amazon\'s options to the plan window; a person picks the carrier'), fix('ASK_AGAIN', 'SKIP_CARD', 'Ask again tomorrow', 'options change daily', 'ROLE')],
     })
   }
   const cap = open1('CAPACITY')
@@ -322,7 +333,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
     put('CAPACITY', {
       code: 'CAPACITY', pass: cap?.pass === false ? false : null, words, limit: cap?.limit ?? null, value: cap?.value ?? null,
       fixes: [
-        ...(cap?.pass === false ? [later('SEND_WHAT_FITS', 'Send what fits', 'the rest on the 1st', 'ROLE')] : []),
+        ...(cap?.pass === false ? [later('SEND_WHAT_FITS', 'Send what fits', 'the rest on the 1st', 'ROLE', FBA_EXCEPTION_NOT_PLANNED)] : []),
         fix('WAIT_MONTH', 'SKIP_CARD', `Send on 1 ${nm.short}`, `${nm.name} limit`, 'ROLE'),
         open('OPEN_SETTINGS', 'FBA_SETTINGS', 'Update the limit', 'if Seller Central changed it', 'OWNER'),
       ],
@@ -362,13 +373,13 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
       code: 'EUR_PER_SEND', pass: false, limit: send.limit, value: send.value, expiresAt: quoteEnds,
       words: `Stopped at the price: Amazon quoted ${euros(send.value!)}; your limit is ${euros(send.limit!)} a send (${euros(send.value! - send.limit!)} over). Nothing was booked.`,
       fixes: [
-        later('APPROVE_ONCE', `Approve once · book ${euros(send.value!)}`, 'this send only; the limit stays · void free 24 h after booking', 'OWNER', { insideLimits: false }),
-        later('SEND_LESS', 'Send fewer cartons', `down to ${euros(send.limit!)} or less`, 'ROLE', { insideLimits: true }),
+        book('APPROVE_ONCE', `Approve once · book ${euros(send.value!)}`, 'this send only; the limit stays · void free until Amazon\'s deadline', 'OWNER', { insideLimits: false }),
+        later('SEND_LESS', 'Send fewer cartons', `down to ${euros(send.limit!)} or less`, 'ROLE', FBA_EXCEPTION_NOT_PLANNED, { insideLimits: true }),
         ...raise('sendEurCents', send.value),
       ],
     } : {
-      code: 'EUR_PER_SEND', pass: null, limit: send.limit, value: null, words: `${send.words} (the quote comes with ${FBA_EXCEPTION_LATER})`,
-      fixes: [later('GET_QUOTE', 'Get the carrier quote', 'from Amazon', 'ROLE'), skipToday()],
+      code: 'EUR_PER_SEND', pass: null, limit: send.limit, value: null, words: `${send.words}: Nexus asks Amazon for the carrier quote when it plans the send`,
+      fixes: [quote('GET_QUOTE', 'Get the carrier quote', 'from Amazon; nothing is booked'), skipToday()],
     })
   }
   const month = open1('EUR_PER_MONTH')
@@ -379,13 +390,13 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
       code: 'EUR_PER_MONTH', pass: false, limit: month.limit, value: month.value, expiresAt: quoteEnds,
       words: `This send would bring the month to ${euros(month.value!)}; your limit is ${euros(month.limit!)} a month.`,
       fixes: [
-        later('APPROVE_ONCE', known(estimate) ? `Approve once · ${euros(estimate)}` : 'Approve once', `the month ends at ${euros(month.value!)}`, 'OWNER', { insideLimits: false }),
+        book('APPROVE_ONCE', known(estimate) ? `Approve once · ${euros(estimate)}` : 'Approve once', `the month ends at ${euros(month.value!)}`, 'OWNER', { insideLimits: false }),
         fix('WAIT_MONTH', 'SKIP_CARD', `Send on 1 ${nm.short}`, 'the new month starts at €0', 'ROLE', { insideLimits: true }),
         ...raise('monthEurCents', month.value),
       ],
     } : {
       code: 'EUR_PER_MONTH', pass: null, limit: month.limit, value: month.value, words: month.words,
-      fixes: [later('GET_QUOTE', 'Get the carrier quote', 'from Amazon', 'ROLE'), skipToday()],
+      fixes: [quote('GET_QUOTE', 'Get the carrier quote', 'from Amazon; nothing is booked'), skipToday()],
     })
   }
 
@@ -417,9 +428,9 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
       code: 'BOXES_PER_SEND', pass: false, limit: boxes.limit, value: boxes.value,
       words: `${plural(boxes.value!, 'box', 'boxes')}; your limit is ${plural(boxes.limit!, 'box', 'boxes')}.`,
       fixes: [
-        later('BOOK_PALLET', 'Book 1 pallet', 'one pallet may carry it all for less', 'ROLE'),
+        later('BOOK_PALLET', 'Book 1 pallet', 'one pallet may carry it all for less', 'ROLE', FBA_EXCEPTION_PALLETS_LATER),
         fix('ACCEPT_ONCE', 'ACCEPT', `Approve ${plural(boxes.value!, 'box', 'boxes')} once`, 'this send only; the limit stays', 'ROLE', { insideLimits: false }),
-        later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE'),
+        later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE', FBA_EXCEPTION_PALLETS_LATER),
       ],
     } : {
       code: 'BOXES_PER_SEND', pass: null, limit: boxes.limit, value: null, words: boxes.words,
@@ -430,9 +441,9 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
   if (pallets && (pallets.pass === false || !known(pallets.value))) {
     put('PALLETS_PER_SEND', {
       code: 'PALLETS_PER_SEND', pass: pallets.pass === false ? false : null, limit: pallets.limit, value: pallets.value,
-      words: pallets.pass === false ? pallets.words : `${pallets.words} (parcel or pallet is decided with ${FBA_EXCEPTION_LATER})`,
+      words: pallets.pass === false ? pallets.words : `${pallets.words} (parcel or pallet is known once Amazon quotes)`,
       fixes: pallets.pass === false
-        ? [later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE'), fix('ACCEPT_ONCE', 'ACCEPT', `Approve ${plural(pallets.value!, 'pallet')} once`, 'this send only', 'ROLE', { insideLimits: false }), ...raise('sendPallets', pallets.value)]
+        ? [later('SPLIT', 'Split in two sends', 'two days apart', 'ROLE', FBA_EXCEPTION_PALLETS_LATER), fix('ACCEPT_ONCE', 'ACCEPT', `Approve ${plural(pallets.value!, 'pallet')} once`, 'this send only', 'ROLE', { insideLimits: false }), ...raise('sendPallets', pallets.value)]
         : [skipToday()],
     })
   } else if (pallets) {
@@ -441,7 +452,7 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
     put('PALLET', {
       code: 'PALLET', pass: unconfirmed ? false : null, limit: pallets.limit, value: pallets.value,
       words: unconfirmed ? `${pallets.words}; the pallet path is not confirmed for this market.` : pallets.words,
-      fixes: [later('BOOK_PALLET', 'Book the pallet', 'a person confirms', 'ROLE'), ...(unconfirmed ? [open('OPEN_SETTINGS', 'FBA_SETTINGS', 'Confirm the pallet path', 'Owner', 'OWNER')] : []), skipToday()],
+      fixes: [later('BOOK_PALLET', 'Book the pallet', 'a person confirms', 'ROLE', FBA_EXCEPTION_PALLETS_LATER), ...(unconfirmed ? [open('OPEN_SETTINGS', 'FBA_SETTINGS', 'Confirm the pallet path', 'Owner', 'OWNER')] : []), skipToday()],
     })
   }
 
@@ -456,15 +467,15 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
   }
   if (!facts.placement) {
     put('PLACEMENT_SPLIT', {
-      code: 'PLACEMENT_SPLIT', pass: null, words: `Amazon's placement options not read yet (${FBA_EXCEPTION_LATER})`,
-      fixes: [later('ASK_AMAZON', 'Read the placement options', 'from Amazon', 'ROLE'), skipToday()],
+      code: 'PLACEMENT_SPLIT', pass: null, words: 'Amazon\'s placement options not read yet: Nexus asks Amazon when it plans the send',
+      fixes: [quote('ASK_AMAZON', 'Read the placement options', 'from Amazon; nothing is booked'), skipToday()],
     })
   } else if (facts.placement.shipments > facts.placement.max) {
     put('PLACEMENT_SPLIT', {
       code: 'PLACEMENT_SPLIT', pass: false, limit: facts.placement.max, value: facts.placement.shipments, expiresAt: quoteEnds,
       words: `Every option Amazon gave splits into ${plural(facts.placement.shipments, 'shipment')}; Auto allows at most ${facts.placement.max}.`,
       fixes: [
-        later('APPROVE_SPLIT', `Approve ${plural(facts.placement.shipments, 'shipment')}`, 'one-time', 'ROLE'),
+        book('APPROVE_SPLIT', `Approve ${plural(facts.placement.shipments, 'shipment')}`, 'books it once', 'ROLE'),
         fix('ASK_AGAIN', 'SKIP_CARD', 'Ask again tomorrow', 'options change daily', 'ROLE'),
         open('OPEN_RULE', 'RULE', `Let it go to ${facts.placement.shipments}`, 'change the rule'),
       ],
@@ -473,18 +484,18 @@ export function fbaExceptionsFor(facts: FbaExceptionFacts): FbaException[] {
   if (facts.carrier?.expiresAt && new Date(facts.carrier.expiresAt).getTime() <= new Date(now).getTime()) {
     put('QUOTE_EXPIRED', {
       code: 'QUOTE_EXPIRED', pass: false, expiresAt: facts.carrier.expiresAt, words: `Amazon's options ended ${facts.carrier.expiresAt.slice(0, 16).replace('T', ' ')} UTC; nothing was booked.`,
-      fixes: [later('REQUOTE', 'Ask Amazon again', 'new options, new prices', 'ROLE'), skipToday()],
+      fixes: [quote('REQUOTE', 'Ask Amazon again', 'new options, new prices; nothing is booked'), skipToday()],
     })
   }
   if (!facts.workingDay) {
     put('NOT_WORKING_DAY', {
-      code: 'NOT_WORKING_DAY', pass: null, words: `The working-day rule comes with ${FBA_EXCEPTION_LATER}: Auto books only when a working day starts inside the 24 h void window.`,
+      code: 'NOT_WORKING_DAY', pass: null, words: 'Not checked yet: Auto books only when a working day starts inside Amazon\'s void window.',
       fixes: [skipToday()],
     })
   } else if (!facts.workingDay.ok) {
     put('NOT_WORKING_DAY', {
       code: 'NOT_WORKING_DAY', pass: false, words: facts.workingDay.words ?? 'No working day starts inside the 24 h void window.',
-      fixes: [later('BOOK_NEXT_WORKING_DAY', 'Book on the next working day', 'the void window covers it', 'ROLE'), skipToday()],
+      fixes: [book('BOOK_NOW', 'Book now', 'a person books it; the void window is Amazon\'s', 'ROLE'), skipToday()],
     })
   }
 

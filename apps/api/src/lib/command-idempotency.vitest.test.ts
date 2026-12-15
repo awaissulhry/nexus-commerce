@@ -434,6 +434,7 @@ describe('durable API command idempotency', () => {
         'DELETE /api/fulfillment/replenishment/events/:id',
         'DELETE /api/notifications/supply/snoozes/:productId',
         'DELETE /api/orders/:id/notes/:noteId',
+        'PATCH /api/fba/inbound/claims/:id',
         'PATCH /api/fba/inbound/plans/:planId/boxes/:boxId',
         'PATCH /api/fulfillment/replenishment/events/:id',
         'PATCH /api/fulfillment/replenishment/scenarios/:id',

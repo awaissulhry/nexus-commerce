@@ -4,7 +4,7 @@ import type { FbaPlanCosts, FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
   boxTiles, cancelledShipmentWords, cancelledWords, checkedInAt, cheapestPicks, nowKind, nowShipments, nowTitle, optionCards, optionsMax, pickButtonLabel,
-  receivedRows, receivedSummary, showReconcile, signedMoney, wayWords, windowLine, windowRail,
+  receivedRows, receivedSummary, showReconcile, signedMoney, wayWords, windowLine,
 } from './fbaPlanNowModel'
 
 /** The plan window's Now part (visual pass P2 §A4; board F09FbaPlanWindow), with the board's own numbers. */
@@ -117,14 +117,7 @@ describe('receiving: received vs sent', () => {
   })
 })
 
-describe('the window rail and the cancelled words', () => {
-  it('done steps say what happened; the current one what it waits for', () => {
-    const rail = windowRail(pick(), OPTS)
-    expect(rail[0].date).toBe('Made 12 Dec')
-    expect(rail[1].date).toBe('Amazon gave 2 options')
-    expect(rail[2]).toMatchObject({ note: 'You pick one', yourTurn: true })
-  })
-
+describe('the cancelled words', () => {
   it('cancelled by Amazon or by you, and what it did not do', () => {
     const byAmazon = plan({ status: 'CANCELLED', confirmedAt: null, units: 84, shipments: [shipment({ status: 'CANCELLED', amazonStatus: 'CANCELLED', amazonStatusAt: '2026-11-22T10:00:00Z' })] })
     expect(cancelledWords(byAmazon, OPTS)).toEqual({ title: 'Amazon cancelled this shipment on 22 Nov', text: 'Nothing was shipped. The hold on 84 units at IT-MAIN was released.' })
@@ -141,7 +134,6 @@ describe('audit V: honest times and states in the window', () => {
       shipment({ id: 's2', amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 60_000), receivingSince: iso(NOW - 7 * D), shippedAt: iso(NOW - 12 * D) }),
     ] })
     expect(checkedInAt(at)).toBe(iso(NOW - 9 * D))
-    expect(windowRail(at, OPTS)[5]).toMatchObject({ note: 'Checked in 5 Dec' })
     // Nothing received: no check-in date at all (not "today").
     expect(checkedInAt(plan({ status: 'SHIPPED', shipments: [shipment({ amazonStatusAt: iso(NOW) })] }))).toBeNull()
   })

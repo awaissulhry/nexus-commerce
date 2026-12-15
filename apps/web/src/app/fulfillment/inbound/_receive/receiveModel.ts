@@ -21,6 +21,7 @@
  */
 import { centsWords } from '../../_lib/money'
 import { dayWords, whenInSentence } from '../../_lib/whenWords'
+import { compareUrgent, urgentSkusOf, type UrgentSkus } from '../_lib/urgentModel'
 
 // ── The API rows ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -78,6 +79,8 @@ export interface ReceiveShipment {
   warehouse?: { code?: string | null; name?: string | null } | null
   purchaseOrder?: { poNumber?: string | null; supplier?: { name?: string | null } | null } | null
   flags?: { openProblems?: number; qcUnits?: number } | null
+  /** X07 (lane F FB-3c, the list read only): the line SKUs that are Out / Critical; null when the supply status is off. */
+  urgentSkus?: UrgentSkus | null
   items: ReceiveLine[]
 }
 
@@ -226,6 +229,8 @@ export interface DeskRow {
   held: number
   failed: number
   late: number | null
+  /** X07: the line SKUs that are Out / Critical (null: none read); urgent shipments sort first in their group. */
+  urgent: UrgentSkus | null
   /** "Receiving · 4 d late · 6 lines · 5 on hold · 1 failed" */
   sub: string
   tone: 'warn' | 'info' | 'neutral'
@@ -258,7 +263,7 @@ function deskSub(s: ReceiveShipment, t: ShipmentTotals, late: number | null, now
   return parts.join(' · ')
 }
 
-/** The desk's two groups (I20): here now, then on the way; old FBA sends, transfers and the bin left out. */
+/** The desk's two groups (I20): here now, then on the way, each urgent first then oldest ETA; old FBA sends, transfers and the bin left out. */
 export function deskRows(list: readonly ReceiveShipment[], now: number): { here: DeskRow[]; onTheWay: DeskRow[] } {
   const rows = list
     .filter((s) => !s.deletedAt && s.type !== 'FBA' && s.type !== 'TRANSFER')
@@ -269,7 +274,7 @@ export function deskRows(list: readonly ReceiveShipment[], now: number): { here:
       const here = (HERE_STATUSES as readonly string[]).includes(s.status)
       return {
         shipment: s, name: shipmentName(s), supplier: supplierName(s), here,
-        received: t.received, expected: t.expected, toGo: t.toGo, held: t.held, failed: t.failed, late,
+        received: t.received, expected: t.expected, toGo: t.toGo, held: t.held, failed: t.failed, late, urgent: urgentSkusOf(s.urgentSkus),
         sub: deskSub(s, t, late, now),
         tone: !here ? 'neutral' : t.received > 0 ? 'warn' : 'info',
       }
@@ -279,8 +284,15 @@ export function deskRows(list: readonly ReceiveShipment[], now: number): { here:
     const ms = Date.parse(r.shipment.expectedAt ?? '')
     return Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER
   }
-  const byEta = (a: DeskRow, b: DeskRow) => eta(a) - eta(b)
+  // X07 (I20, and the same list on a phone): urgent shipments first (more Out, then more Critical), then oldest ETA.
+  const byEta = (a: DeskRow, b: DeskRow) => compareUrgent(a.urgent, b.urgent) || eta(a) - eta(b)
   return { here: rows.filter((r) => r.here).sort(byEta), onTheWay: rows.filter((r) => !r.here).sort(byEta) }
+}
+
+/** The "Pick a shipment" order words: urgent first only when some shipment is urgent. */
+export function deskOrderWords(rows: { here: DeskRow[]; onTheWay: DeskRow[] }): string {
+  const urgent = [...rows.here, ...rows.onTheWay].some((r) => r.urgent && r.urgent.out + r.urgent.critical > 0)
+  return urgent ? 'Urgent first, then oldest expected' : 'Oldest expected first'
 }
 
 /** "Today on the dock": units still to receive here now and on the way. */

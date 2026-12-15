@@ -15,7 +15,7 @@ vi.mock('@/lib/workspaces/Link', () => ({
   default: ({ href, children, ...rest }: { href: string; children?: unknown }) => createElement('a', { href, ...rest }, children as never),
 }))
 
-const { PlanOverview, PlanShipments, PlanSkus, PlanTimeline } = await import('./FbaPlanModal')
+const { PlanOverview, PlanShipments, PlanTimeline } = await import('./FbaPlanModal')
 
 /** The actors as the plan read carries them today: an e-mail and a user id. Neither may reach the screen. */
 const EMAIL = 'sara.m@example-shop.it'
@@ -82,11 +82,6 @@ describe('the plan window', () => {
     }))
     expect(out).toContain('Outcome unknown')
     expect(out).not.toContain('This did not work')
-  })
-
-  it('SKUs: the lines with Amazon SKU, packing and owners', () => {
-    const out = html(createElement(PlanSkus, { plan: plan() }))
-    for (const word of ['Amazon SKU', 'Prep by', 'Labels by', 'GALE-JKT-BLK-L', '3 loose', 'Seller']) expect(out).toContain(word)
   })
 
   it('Shipments: a card per shipment with Amazon\'s status; a draft says it is not sent yet', () => {

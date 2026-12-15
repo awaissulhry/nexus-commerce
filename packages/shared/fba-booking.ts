@@ -1,0 +1,164 @@
+/**
+ * FBA v3 FB-17 — booking a send's partnered carrier: which of Amazon's options Auto (or a person's "Book now") takes, what
+ * it costs, when its void window ends, and the void dialog's facts (boards F30, F31, F36, F37, F44, F54).
+ * Spec: docs/fulfillment-redesign/fba-v3/plan-notes/P1-backend.md FB-17, plan.md "Safety (binding)".
+ *
+ *   pick      `fbaBookingPick(options, packing, now)`: among Amazon's offered placement options that have not expired,
+ *             those where EVERY shipment has an Amazon-partnered carrier quote. A partnered small parcel (SPD) is a
+ *             parcel; an LTL / FTL (freight) shipment is a pallet — pallets always go to a person (`pallets` > 0). The
+ *             cheapest option with an Amazon fee of €0 wins (fee = placement fees − discounts + packing fees); with none
+ *             at €0, the cheapest overall (its fee then stops Auto). Money is euro cents; another currency is not booked.
+ *   void      Amazon's void deadline is the quote's `voidableUntil`, read from the quote, NEVER assumed: a pick whose quote
+ *             names none has `voidableUntil: null` (a person books it). `fbaVoidState` = open / ended for the dialog.
+ *   stages    the exceptions a card carries before Amazon was asked (`FBA_QUOTE_STAGE_CODES`, all NEEDS_PERSON): only
+ *             with nothing else open may Auto start the send (`autoMayStart`).
+ *
+ * Pure: nothing here reads, books or sends.
+ */
+import type { FbaChoiceRequest, FbaFee, FbaPackingSnapshot, FbaPlanOptions } from './fba-send.js'
+import type { FbaException, FbaExceptionCode } from './fba-exceptions.js'
+import { euros } from './fba-limits.js'
+
+/** Amazon's word for its partnered carrier. */
+export const FBA_PARTNERED = 'AMAZON_PARTNERED_CARRIER'
+/** Partnered parcel (SPD). Anything else partnered is freight (a pallet). */
+export const FBA_PARCEL_MODE = 'GROUND_SMALL_PARCEL'
+export const isFbaFreightMode = (mode: string | null | undefined): boolean => !!mode && mode !== FBA_PARCEL_MODE
+
+/** The exceptions a card holds only because Amazon has not been asked yet (the quote, the fee, placement, the void
+ *  window, pallets not counted): all NEEDS_PERSON at the run, answered when the plan has Amazon's options. */
+export const FBA_QUOTE_STAGE_CODES: readonly FbaExceptionCode[] = [
+  'AMAZON_FEE_NONZERO', 'PCP_UNAVAILABLE', 'EUR_PER_SEND', 'EUR_PER_MONTH', 'PALLETS_PER_SEND', 'PLACEMENT_SPLIT', 'NOT_WORKING_DAY', 'CAPACITY',
+]
+
+/** Auto may start a send (ask Amazon for options) only when every exception left is a quote-stage fact not known yet. */
+export function autoMayStart(exceptions: ReadonlyArray<Pick<FbaException, 'code' | 'pass'>>): { ok: boolean; blocking: FbaExceptionCode[] } {
+  const blocking = exceptions.filter((e) => e.pass !== null || !FBA_QUOTE_STAGE_CODES.includes(e.code)).map((e) => e.code)
+  return { ok: blocking.length === 0, blocking }
+}
+
+const cents = (amount: number) => Math.round(amount * 100)
+const signed = (f: FbaFee, sign = 1) => (f.value && Number.isFinite(f.value.amount) ? sign * (f.type === 'DISCOUNT' ? -1 : 1) * cents(f.value.amount) : 0)
+const currencies = (fees: readonly FbaFee[]) => fees.map((f) => f.value?.currency).filter((c): c is string => !!c)
+
+export interface FbaBookingPick {
+  /** An option every shipment of which has a partnered quote, in euro, not expired. */
+  found: boolean
+  /** Why nothing was found (words), or what was found. */
+  words: string
+  choice: FbaChoiceRequest | null
+  placementOptionId: string | null
+  shipments: number
+  /** Σ the partnered quotes (euro cents). */
+  carrierCents: number | null
+  /** Amazon's fees on the plan: placement fees − discounts + packing fees (euro cents). */
+  feeCents: number | null
+  carrier: string | null
+  /** 'PARCEL' | 'PALLET'. */
+  mode: 'PARCEL' | 'PALLET' | null
+  /** Freight (LTL / FTL) shipments of the pick: pallets go to a person. */
+  pallets: number
+  /** The earliest void deadline of the picked quotes; null when a quote names none (never assumed). */
+  voidableUntil: string | null
+  /** The earliest end of the picked options (quote, placement, the plan's options). */
+  expiresAt: string | null
+}
+
+const empty = (words: string): FbaBookingPick => ({
+  found: false, words, choice: null, placementOptionId: null, shipments: 0, carrierCents: null, feeCents: null, carrier: null,
+  mode: null, pallets: 0, voidableUntil: null, expiresAt: null,
+})
+const earliest = (values: ReadonlyArray<string | null | undefined>) => values.filter((v): v is string => !!v).sort()[0] ?? null
+
+/** The option Auto would book (see the header). `now` ISO. */
+export function fbaBookingPick(options: FbaPlanOptions | null | undefined, packing: FbaPackingSnapshot | null | undefined, now: string): FbaBookingPick {
+  if (!options?.placements?.length) return empty('Amazon has given no placement options yet')
+  const at = Date.parse(now)
+  const alive = (iso: string | null | undefined) => !iso || Date.parse(iso) > at
+  if (!alive(options.expiresAt)) return empty(`Amazon's options ended ${options.expiresAt}: ask Amazon again`)
+  const packingFees = packing?.fees ?? []
+  const candidates: FbaBookingPick[] = []
+  let partneredAnywhere = false
+  for (const placement of options.placements) {
+    if (placement.status === 'EXPIRED' || !alive(placement.expiresAt) || placement.shipments.length === 0) continue
+    const picks = placement.shipments.map((s) => {
+      const partnered = s.transport.filter((t) => t.shippingSolution === FBA_PARTNERED && t.quote?.cost && alive(t.quote.expiresAt))
+      if (partnered.length) partneredAnywhere = true
+      // Per shipment the cheapest partnered parcel, else the cheapest partnered freight.
+      const sorted = [...partnered].sort((a, b) => Number(isFbaFreightMode(a.shippingMode)) - Number(isFbaFreightMode(b.shippingMode)) || a.quote!.cost.amount - b.quote!.cost.amount)
+      return { shipment: s, transport: sorted[0] ?? null }
+    })
+    if (picks.some((p) => !p.transport)) continue
+    const quotes = picks.map((p) => p.transport!.quote!)
+    const fees = [...placement.fees, ...placement.discounts.map((d) => ({ ...d, type: 'DISCOUNT' })), ...packingFees]
+    const money = [...quotes.map((q) => q.cost.currency), ...currencies(fees)]
+    if (money.some((c) => c !== 'EUR')) continue
+    const pallets = picks.filter((p) => isFbaFreightMode(p.transport!.shippingMode)).length
+    const carrierNames = [...new Set(picks.map((p) => p.transport!.carrierName).filter((n): n is string => !!n))]
+    const voids = quotes.map((q) => q.voidableUntil)
+    candidates.push({
+      found: true, words: '', placementOptionId: placement.placementOptionId, shipments: picks.length,
+      choice: {
+        placementOptionId: placement.placementOptionId,
+        shipments: picks.map((p) => ({ shipmentId: p.shipment.shipmentId, transportationOptionId: p.transport!.transportationOptionId, deliveryWindowOptionId: null })),
+      },
+      carrierCents: quotes.reduce((s, q) => s + cents(q.cost.amount), 0),
+      feeCents: placement.fees.reduce((s, f) => s + signed(f), 0) - placement.discounts.reduce((s, f) => s + (f.value ? cents(f.value.amount) : 0), 0) + packingFees.reduce((s, f) => s + signed(f), 0),
+      carrier: carrierNames.join(' + ') || null, mode: pallets ? 'PALLET' : 'PARCEL', pallets,
+      voidableUntil: voids.some((v) => !v) ? null : earliest(voids),
+      expiresAt: earliest([options.expiresAt, placement.expiresAt, ...quotes.map((q) => q.expiresAt)]),
+    })
+  }
+  if (!candidates.length) {
+    return empty(partneredAnywhere
+      ? 'No placement option has an Amazon-partnered carrier in euro for every shipment'
+      : 'Amazon offered no partnered carrier for this send')
+  }
+  const total = (p: FbaBookingPick) => (p.carrierCents ?? 0) + Math.max(0, p.feeCents ?? 0)
+  const byPrice = (a: FbaBookingPick, b: FbaBookingPick) => a.pallets - b.pallets || total(a) - total(b) || a.shipments - b.shipments
+  const free = candidates.filter((c) => (c.feeCents ?? 0) <= 0).sort(byPrice)
+  const best = free[0] ?? [...candidates].sort(byPrice)[0]
+  return {
+    ...best,
+    words: `${best.carrier ?? 'Partnered carrier'} ${best.mode === 'PALLET' ? `freight · ${best.pallets} pallet${best.pallets === 1 ? '' : 's'}` : 'parcel'} · ${euros(best.carrierCents ?? 0)}${(best.feeCents ?? 0) > 0 ? ` + Amazon fee ${euros(best.feeCents!)}` : ''} · ${best.shipments} shipment${best.shipments === 1 ? '' : 's'}`,
+  }
+}
+
+/* ── the void window ──────────────────────────────────────────────────────────────────────────── */
+
+/** Void window length Amazon gives (F37 legend): parcel 24 h, pallet 1 h. Shown only; the deadline is the quote's. */
+export const FBA_VOID_HOURS = { PARCEL: 24, PALLET: 1 } as const
+
+export interface FbaVoidState {
+  state: 'OPEN' | 'ENDED' | 'UNKNOWN'
+  voidableUntil: string | null
+  /** Milliseconds left (0 when ended; null when unknown). */
+  msLeft: number | null
+  /** Red under 1 h (F37). */
+  urgent: boolean
+  words: string
+}
+
+/** "17 h 43 min", "34 min". */
+export function durationWords(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000))
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return h ? `${h} h ${m} min` : `${m} min`
+}
+
+/** The void window of a booking now. `voidableUntil` from Amazon's quote; null = Amazon named none (never assumed). */
+export function fbaVoidState(voidableUntil: string | null | undefined, now: string, amountCents: number | null = null): FbaVoidState {
+  if (!voidableUntil) return { state: 'UNKNOWN', voidableUntil: null, msLeft: null, urgent: false, words: 'Amazon named no void deadline for this booking: void it in Seller Central if needed.' }
+  const left = Date.parse(voidableUntil) - Date.parse(now)
+  if (left <= 0) {
+    return {
+      state: 'ENDED', voidableUntil, msLeft: 0, urgent: false,
+      words: `The void window ended at ${voidableUntil.slice(0, 16).replace('T', ' ')} UTC: the booking is final${amountCents !== null ? ` and Amazon keeps the ${euros(amountCents)}` : ''}.`,
+    }
+  }
+  return {
+    state: 'OPEN', voidableUntil, msLeft: left, urgent: left < 3_600_000,
+    words: `Void free for ${durationWords(left)}${amountCents !== null ? `: Amazon refunds the ${euros(amountCents)} in full` : ''}.`,
+  }
+}
