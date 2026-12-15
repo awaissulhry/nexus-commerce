@@ -186,6 +186,21 @@ describe('SupplyCard (M)', () => {
     expect(html).toContain('Ads · bids one step down since 12 Dec')
   })
 
+  it('FB-3e: one muted line under the Amazon lane names the other pools; none without them; S stays as it is', () => {
+    const withPools = (otherPools: Array<{ code: string; market: string | null; units: number }>) => ({
+      ...S.outFba, where: { ...S.outFba.where, fba: { ...S.outFba.where.fba!, pool: { code: 'AMAZON-IT-FBA', market: 'IT' }, otherPools } },
+    })
+    const de = { code: 'AMAZON-DE-FBA', market: 'DE', units: 40 }
+    const one = card({ status: withPools([de]) })
+    expect(one).toContain('<p class="nds-supply-lane-others">+40 at Amazon DE</p>')
+    expect(tags(one, 'p class="nds-supply-lane-others"')).toBe(1)
+    const many = card({ status: withPools([de, { code: 'AMAZON-FR-FBA', market: 'FR', units: 12 }, { code: 'AMAZON-ES-FBA', market: 'ES', units: 5 }, { code: 'AMAZON-EU-FBA', market: null, units: 2 }]) })
+    expect(many).toContain('+40 at Amazon DE · +12 at Amazon FR · +5 at Amazon ES · +1 more</p>')
+    expect(card({ status: withPools([]) })).not.toContain('nds-supply-lane-others')
+    expect(card({ status: S.outFba })).not.toContain('nds-supply-lane-others')
+    expect(render(h(SupplyCell, { status: withPools([de]), linkAs: Link }))).not.toContain('Amazon DE')
+  })
+
   it('each node says its state in words to a screen reader', () => {
     const html = card({ status: S.outBoth })
     expect(html).toContain('<span class="nds-vh">, under way</span>')

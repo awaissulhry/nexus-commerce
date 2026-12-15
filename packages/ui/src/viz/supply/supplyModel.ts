@@ -15,6 +15,7 @@ import {
   isAtRisk,
   supplyDay,
   supplyHref,
+  supplyOtherPoolsWords,
   type SupplyLaneStatus,
   type SupplyLevel,
   type SupplyPage,
@@ -160,6 +161,8 @@ export interface SupplyCardLane {
   coverTone?: 'warning'
   /** Under: "1.2 a day". */
   sub?: string
+  /** FB-3e — Amazon lane only, one muted line under it: "+40 at Amazon DE · +12 at Amazon FR" (facts, not judged). */
+  others?: string
   nodes: SupplyCardNode[]
 }
 
@@ -251,9 +254,11 @@ export function supplyCardLanes(status: SupplyStatus, words: SupplyLabels, opts:
       : draftUnits > 0 ? { label: words.plan, detail: words.inDraft(draftUnits), state: 'now' } : empty(words.plan)
     const transit = pos(send.inTransit)
     const shipped: SupplyCardNode = transit > 0 ? { label: words.shipped, detail: words.onTheWay(transit), state: 'now' } : empty(words.shipped)
+    const others = supplyOtherPoolsWords(fba.otherPools)
     const atAmazon: SupplyCardNode = { label: words.atAmazon, detail: laneStatusWords(fba, words), state: LEVEL_NODE[fba.level] }
     fbaLane = {
       key: 'FBA', name: opts.fbaName ?? words.amazon, level: fba.level, cover: laneStatusWords(fba, words), sub: subOf(fba, words),
+      ...(others ? { others } : {}),
       nodes: [proposal, plan, shipped, atAmazon],
     }
   }
