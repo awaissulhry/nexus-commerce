@@ -107,6 +107,17 @@ describe('as of a date', () => {
     expect(asOfMatches(rows[1], 'zzz')).toBe(false)
   })
 
+  it('one line per own warehouse, on that day or now; the lines add up to the product', () => {
+    const at = (locationId: string, code: string, onHand: number) => ({ locationId, code, name: code, onHand })
+    const [r] = asOfRows(
+      [{ productId: 'a', sku: 'A', name: 'Alpha', onHand: 11, exact: true, locations: [at('m', 'IT-MAIN', 8), at('r', 'IT-RICCIONE', 3)] }],
+      [{ productId: 'a', sku: 'A', name: 'Alpha', onHand: 13, exact: true, locations: [at('m', 'IT-MAIN', 10), at('s', 'IT-SHOP', 3)] }],
+    )
+    expect(r.places.map((p) => [p.sku, p.then, p.now, p.since])).toEqual([['IT-MAIN', 8, 10, 2], ['IT-RICCIONE', 3, 0, -3], ['IT-SHOP', 0, 3, 3]])
+    expect(r.places.reduce((t, p) => t + p.then, 0)).toBe(r.then)
+    expect(r.places.reduce((t, p) => t + (p.now ?? 0), 0)).toBe(r.now)
+  })
+
   it('words for a range and a day count back', () => {
     expect(rangeWords('2026-12-01', '2026-12-14')).toBe('1–14 Dec')
     expect(rangeWords('2026-11-20', '2026-12-14')).toBe('20 Nov – 14 Dec')

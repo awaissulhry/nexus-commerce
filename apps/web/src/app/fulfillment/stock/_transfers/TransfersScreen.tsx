@@ -8,7 +8,7 @@
  *   Bar      "Where transfers are": Draft · Ready · In transit · Partly received · Done · 30 d (a part = the Step filter),
  *            "4 open · 24 units on the road · 1 slow"
  *   Sheet    search, Location (either end), From, To, Created, all in the address; Views · Columns · Export CSV; the
- *            shared footer with pages; a row opens the window, its button does the next step
+ *            shared footer with pages; a row opens the window, its chevron its products, its button does the next step
  *   Window   `?transfer=TR-000128` (S06b), ▲▼ over the rows of the list
  *   New      `?new=1` (S06a)
  *   Phone    cards with the next step, Select → Export ticked (S06P)
@@ -43,6 +43,7 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
+import { useChildRows } from '../../_ui/table/useChildRows'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { stockLink } from '../_overview/overviewLinks'
 import { StockFrame } from '../_shell/StockShell'
@@ -55,7 +56,7 @@ import {
 } from './transferParams'
 import {
   CREATED_WORDS, CSV_COLUMNS, READ_LIMIT, STAGE_TONE, STAGE_WORDS, closeWords, filterRows, loweredLines, pageOf, receivedWords,
-  routesOf, stepBody, stripOf, suggestionsOf, transferRow,
+  routesOf, stepBody, stripOf, suggestionsOf, transferLines, transferRow,
   type ApiCutover, type ApiGap, type ApiTransfer, type CloseMode, type NewLine, type Suggestion, type TransferRow,
   type TransfersAnswer, type WriteResult,
 } from './transferModel'
@@ -73,7 +74,10 @@ import s from './transfers.module.css'
 const PATH = stockHref('transfers')
 const SUBTITLE = 'Stock moving between our own warehouses: plan it, reserve it, ship it, receive it.'
 const INVALIDATE: InvalidationType[] = ['stock.transferred', 'stock.adjusted', 'inventory.stock_changed', 'inbound.received']
-const ROW_ID: NonNullable<NexusGridProps<TransferRow>['getRowId']> = (p) => p.data.id
+const ROW_ID = (r: TransferRow) => r.id
+const HAS_LINES = (r: TransferRow) => r.transfer.lines.length > 0
+const LINES_WORDS = (r: TransferRow) => `${r.transfer.lines.length} ${r.transfer.lines.length === 1 ? 'product' : 'products'}`
+const NUMBER_OF = (r: TransferRow) => r.number
 const READ_WORDS = 'The transfers read did not answer. Check the connection, then try again.'
 const UNDO_LATER = comingLater('the API cannot take a receipt back; close short or move the units back instead')
 const REPLENISH_RULES = '/fulfillment/replenishment/rules'
@@ -160,6 +164,9 @@ export function TransfersScreen() {
   const rows = useMemo(() => filterRows(searchRows, state, now), [searchRows, state, now])
   const shown = useMemo(() => pageOf(rows, state.page, state.pageSize), [rows, state.page, state.pageSize])
   const more = !!live.data?.nextCursor
+  const tree = useChildRows<TransferRow>({
+    rows: shown, rowId: ROW_ID, hasChildren: HAS_LINES, childrenOf: useCallback((r: TransferRow) => transferLines(r, now), [now]), linesWords: LINES_WORDS, nameOf: NUMBER_OF,
+  })
 
   // ── The window (`?transfer=TR-…`) ──
   const win = parseWindowParam(TRANSFER_WINDOW, query)
@@ -318,6 +325,7 @@ export function TransfersScreen() {
   }, [drafting, toast, afterWrite])
 
   // ── The grid ──
+  const productHref = (sku: string) => windowHref(PRODUCT_WINDOW, PATH, sku)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
   const [visible, setVisible] = useState<string[]>(DEFAULT_VISIBLE)
@@ -333,6 +341,8 @@ export function TransfersScreen() {
   }, [visible])
   const ctxRef = useRef<TransfersGridContext>(null as unknown as TransfersGridContext)
   ctxRef.current = {
+    tree: tree.control,
+    productHref,
     open: (row) => openWindow(row.number),
     next: (row) => nextStep(row.transfer),
     heldReason: writeHeld,
@@ -380,8 +390,10 @@ export function TransfersScreen() {
   const onRowClicked = useCallback<NonNullable<NexusGridProps<TransferRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, input, select')) return
-    if (e.data) openWindow(e.data.number)
-  }, [openWindow])
+    if (!e.data) return
+    const sku = e.data.line?.product?.sku
+    if (e.data.line) { if (sku) router.push(windowHref(PRODUCT_WINDOW, PATH, sku), { scroll: false }) } else openWindow(e.data.number)
+  }, [openWindow, router])
 
   // ── Search (typed, then the address after a pause) ──
   const [draft, setDraft] = useState(state.q)
@@ -501,8 +513,7 @@ export function TransfersScreen() {
         fill
         rows="two-line"
         density={density}
-        rowData={shown}
-        getRowId={ROW_ID}
+        {...tree.gridProps}
         columnDefs={columnDefs}
         defaultColDef={TRANSFER_DEFAULT_COLDEF}
         context={context}
@@ -620,6 +631,7 @@ export function TransfersScreen() {
           onDraft={(x, q) => void onDraft(x, q)}
           onDrafts={(picked, unitsOf) => void onDrafts(picked, unitsOf)}
           replenishHref={REPLENISH_RULES}
+          productHref={productHref}
         />
         {state.creating && (
           <NewTransferDialog warehouses={warehouses} start={start} heldReason={writeHeld} onClose={closeNew} onDone={onCreated} />
@@ -629,13 +641,14 @@ export function TransfersScreen() {
   }
 
   const windowRows = shown.map((r) => r.number)
-  const productHref = (sku: string) => windowHref(PRODUCT_WINDOW, PATH, sku)
   const movementsHref = (transferId: string) => stockLink('movements', { document: `StockTransfer:${transferId}` })
 
   const phoneSheet = (
     <TransfersPhone
-      rows={live.readFailed ? [] : live.data ? shown : null}
+      rows={live.readFailed ? [] : live.data ? tree.list : null}
+      tree={tree.cardTree}
       windowHref={windowLink}
+      productHref={productHref}
       count={(
         <span className={s.phoneMeta}>
           <span>{countWords} · newest first</span>

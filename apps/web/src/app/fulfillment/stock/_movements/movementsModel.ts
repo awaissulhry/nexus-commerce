@@ -368,9 +368,13 @@ export interface AsOfItem {
   name: string | null
   thumbnailUrl?: string | null
   onHand: number
+  /** The number per own warehouse (it adds up to `onHand`). */
+  locations?: AsOfPlace[]
   exact: boolean
   fba?: { onHand: number } | null
 }
+
+export interface AsOfPlace { locationId: string; code: string; name: string; onHand: number }
 
 export interface AsOfAnswer {
   date: string
@@ -392,6 +396,8 @@ export interface AsOfRow {
   exact: boolean
   fbaThen: number | null
   fbaNow: number | null
+  /** One line per own warehouse that held it that day or holds it now; a line itself has none. */
+  places: AsOfRow[]
 }
 
 /** On hand at the end of the day beside today's (the same read for today), joined by product. */
@@ -412,6 +418,20 @@ export function asOfRows(then: readonly AsOfItem[], now: readonly AsOfItem[] | n
       exact: i.exact,
       fbaThen: i.fba ? i.fba.onHand : null,
       fbaNow: t?.fba ? t.fba.onHand : null,
+      places: placesOf(i, now ? t?.locations ?? [] : null),
+    }
+  })
+}
+
+function placesOf(i: AsOfItem, now: readonly AsOfPlace[] | null): AsOfRow[] {
+  const day = new Map((i.locations ?? []).map((l) => [l.locationId, l]))
+  const today = new Map((now ?? []).map((l) => [l.locationId, l]))
+  return [...new Map([...day, ...today]).values()].sort((a, b) => a.code.localeCompare(b.code)).map((l) => {
+    const then = day.get(l.locationId)?.onHand ?? 0
+    const nowOnHand = now ? today.get(l.locationId)?.onHand ?? 0 : null
+    return {
+      id: `${i.productId}~${l.locationId}`, productId: i.productId, sku: l.code, title: l.name || l.code, image: i.thumbnailUrl ?? null,
+      then, now: nowOnHand, since: nowOnHand == null ? null : nowOnHand - then, exact: true, fbaThen: null, fbaNow: null, places: [],
     }
   })
 }

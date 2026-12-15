@@ -6,9 +6,9 @@
  *
  *   Header   "Movements", "Every change to stock, newest first"; right: "Updated 10:42 · live" + Refresh
  *   Card     "In and out · 14 days": the chart waits for a daily in/out read (Coming later, with the reason)
- *   Sheet    When · Product (→ the product window) · Where · bin · Change · After · Reason (sub-reason, Italian fiscal
+ *   Sheet    Product (→ the product window; chevron = the other lines of its document, read when opened) · When · Where · bin · Change · After · Reason (sub-reason, Italian fiscal
  *            named) · By · Reference · Lot · Note; an Amazon FBA read grey with a lock. Search, Reason, Location, Product
- *            (`?sku=`), Date and By chips, all in the address; "As of a date…" (S04b) · Views · Columns · Export CSV (the
+ *            (`?sku=`), Document (`?document=`), Date and By chips, all in the address; "As of a date…" (S04b) · Views · Columns · Export CSV (the
  *            server's file of every matching row, up to 50,000); the one grid footer (pages by cursor, total from the read)
  *   Phone    the card list, the same filters in a sheet, the footer pages (no Select: the ledger has no bulk action)
  *
@@ -41,6 +41,9 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
+import { childRowId } from '../../_ui/table/childRows'
+import { useChildRows } from '../../_ui/table/useChildRows'
+import { useLazyChildren } from '../../_ui/table/useLazyChildren'
 import { StockFrame } from '../_shell/StockShell'
 import { PRODUCT_WINDOW } from '../_lib/stockParams'
 import { stockHref } from '../_lib/stockRoutes'
@@ -49,8 +52,8 @@ import { usePublishProductList } from '../_window/productList'
 import { AsOfView } from './AsOfView'
 import { MOVEMENT_COLUMNS, MOVEMENT_COLUMN_SPECS, MOVEMENT_DEFAULT_COLDEF, MOVEMENT_DEFAULT_VISIBLE, type MovementsGridContext } from './movementsColumns'
 import {
-  REASON_GROUPS, clearedMovements, cursorStep, daysBefore, exportQuery, movementFiltersOn, movementRow, movementsQuery,
-  parseMovementsParams, rangeWords, serializeMovementsParams, todayIn,
+  LINES_MAX, REASON_GROUPS, clearedMovements, cursorStep, daysBefore, documentLines, exportQuery, linesQuery, movementFiltersOn,
+  movementRow, movementsQuery, otherLinesWords, parseMovementsParams, rangeWords, serializeMovementsParams, todayIn,
   type MovementRow, type MovementsAnswer, type MovementsParams,
 } from './movementsModel'
 import s from './movements.module.css'
@@ -58,7 +61,11 @@ import s from './movements.module.css'
 const PATH = stockHref('movements')
 const SUBTITLE = 'Every change to stock, newest first'
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'stock.transferred', 'inventory.stock_changed', 'inbound.received']
-const ROW_ID: NonNullable<NexusGridProps<MovementRow>['getRowId']> = (p) => p.data.id
+const ROW_ID = (r: MovementRow) => r.id
+const HAS_LINES = (r: MovementRow) => r.others > 0
+const NEVER = () => false
+const LINES_WORDS = (r: MovementRow) => (r.others < LINES_MAX ? otherLinesWords(r.others) : `first ${LINES_MAX - 1} of ${otherLinesWords(r.others)}`)
+const LINES_OF = (r: MovementRow) => (r.reference && r.reference !== '—' ? r.reference : r.title)
 const READ_WORDS = 'The movements read did not answer. Check the connection, then try again.'
 const CHART_LATER = comingLater('the 14-day in and out chart needs the daily totals, which the server does not send yet; the list below is complete')
 const BY_LATER = comingLater('the list cannot filter by person yet')
@@ -155,6 +162,27 @@ export function MovementsScreen() {
   usePublishProductList('Movements', useMemo(() => rows.filter((r) => r.sku !== '—').map((r) => ({ sku: r.sku, productId: r.productId, parentId: null, title: r.title })), [rows]))
   const productHref = useCallback((sku: string) => windowHref(PRODUCT_WINDOW, query ? `${PATH}?${query}` : PATH, sku), [query])
 
+  // ── The other lines of a row's document: read when it opens, read again with the page ──
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
+  const lines = useLazyChildren<MovementRow>(async (id) => {
+    const parent = rowsRef.current.find((r) => r.id === id)
+    if (!parent?.document) return []
+    const res = await fetch(`${getBackendUrl()}/api/stock/movements?${linesQuery(parent.document)}`, { cache: 'no-store' })
+    if (!res.ok) return null
+    return documentLines(parent, ((await res.json()) as MovementsAnswer).movements, childRowId)
+  }, 'The lines did not load.')
+  const { childrenOf: readLines, failed: linesFailed, load: loadLines } = lines
+  const tree = useChildRows<MovementRow>({
+    rows, rowId: ROW_ID,
+    // With one document shown, its lines are the rows already.
+    hasChildren: state.document ? NEVER : HAS_LINES,
+    childrenOf: useCallback((r: MovementRow) => readLines(r.id), [readLines]),
+    failed: useCallback((r: MovementRow) => linesFailed(r.id), [linesFailed]),
+    load: (r) => void loadLines(r.id), refreshKey: main.updatedAt, linesWords: LINES_WORDS, nameOf: LINES_OF,
+  })
+  const documentHref = useCallback((document: string) => `${PATH}?${serializeMovementsParams({ ...clearedMovements(stateRef.current), document })}`, [])
+
   // ── The grid ──
   const hostRef = useRef<HTMLDivElement | null>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
@@ -165,10 +193,10 @@ export function MovementsScreen() {
   const densityRef = useRef(density)
   densityRef.current = density
   const columnDefs = useMemo(() => MOVEMENT_COLUMNS.filter((c) => c.colId === 'product' || visible.includes(c.colId as string)), [visible])
-  const ctxRef = useRef<MovementsGridContext>({ productHref })
-  ctxRef.current = { productHref }
+  const ctxRef = useRef<MovementsGridContext>(null as unknown as MovementsGridContext)
+  ctxRef.current = { productHref, documentHref: state.document ? null : documentHref, tree: tree.control }
   const context = useMemo(() => ({ ref: ctxRef }), [])
-  const getRowClass = useCallback<NonNullable<NexusGridProps<MovementRow>['getRowClass']>>((p) => (p.data?.fba ? s.fbaRow : undefined), [])
+  const getRowClass = useCallback<NonNullable<NexusGridProps<MovementRow>['getRowClass']>>((p) => [tree.gridProps.getRowClass?.(p) as string | undefined, p.data?.fba ? s.fbaRow : undefined].filter((c): c is string => !!c), [tree.gridProps.getRowClass])
 
   // Views: the filters, the columns and the density (the address stays the state; a default view lands on a bare address).
   const binding = useRef(false)
@@ -280,6 +308,11 @@ export function MovementsScreen() {
       value: state.sku ? [state.sku] : [], onChange: (v) => setState((q) => ({ ...q, sku: v[0] ?? '', page: 1 })),
       heldReason: state.sku ? null : PRODUCT_HELD,
     },
+    ...(state.document ? [{
+      key: 'document', label: 'Document', kind: 'multiselect' as const,
+      options: [{ value: state.document, label: rows[0]?.reference && rows[0].reference !== '—' ? rows[0].reference : 'One document' }],
+      value: [state.document], onChange: (v: string[]) => setState((q) => ({ ...q, document: v[0] ?? '', page: 1 })),
+    }] : []),
     {
       key: 'date', label: 'Date', kind: 'dateRange', from: state.from, to: state.to,
       onChange: (from, to) => setState((q) => ({ ...q, from, to, page: 1 })),
@@ -364,8 +397,7 @@ export function MovementsScreen() {
         fill
         rows="two-line"
         density={density}
-        rowData={rows}
-        getRowId={ROW_ID}
+        {...tree.gridProps}
         columnDefs={columnDefs}
         defaultColDef={MOVEMENT_DEFAULT_COLDEF}
         context={context}
@@ -411,8 +443,10 @@ export function MovementsScreen() {
             <GridCardList<MovementRow>
               touch
               label="Movements"
-              rows={readFailed ? [] : main.data ? rows : null}
-              rowId={(r) => r.id}
+              rows={readFailed ? [] : main.data ? tree.list : null}
+              rowId={ROW_ID}
+              tree={tree.cardTree}
+              photo={(r) => ({ src: r.image })}
               columns={CARD_COLUMNS}
               fields={phoneFields}
               hrefOf={(r) => (r.sku === '—' ? null : productHref(r.sku))}
