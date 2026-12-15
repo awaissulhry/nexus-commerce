@@ -7,7 +7,7 @@
  *   useLineSupply   the lines' statuses through lane F's read (`useStockSupply`: GET /api/fulfillment/supply?ids=…, ≤ 200 a
  *                   read, read again with the window's own read and on `supply.status_changed` from the inbound stream)
  *   UrgentLine      above the Units bar, only when a line's SKU is Out or Critical: one sentence naming the SKUs and what
- *                   receiving them fixes; "Supply desk" held "Coming later" (FW-3 is not built yet)
+ *                   receiving them fixes; "Supply desk" opens Replenishment › Supply desk (FW-3)
  *   LineSupplyPill  under the product title: level + cover. A button that opens the M SupplyCard — a pop-over on a desk
  *                   (Esc closes, the focus goes back to the pill), a bottom sheet on a phone: both lanes, the next step,
  *                   "Supply story" held "Coming later" (lane F's fw-2 is not merged).
@@ -22,14 +22,14 @@ import { Button } from '@/design-system/primitives'
 import { SupplyCard, SupplyLevelPill, SUPPLY_LABELS, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
 import { comingLater } from '../../_lib/heldWords'
+import { SUPPLY_DESK_HREF } from '../../_area/supply/StockSupplyParts'
 import { useStockSupply } from '../../_area/supply/useStockSupply'
-import { SUPPLY_DESK_LATER, SUPPLY_STORY_LATER, lineSupplyNext, lineSupplyRows, pillCover, pillName, urgentView } from './linesSupplyModel'
+import { SUPPLY_STORY_LATER, lineSupplyNext, lineSupplyRows, pillCover, pillName, urgentView } from './linesSupplyModel'
 import type { WindowLine, WindowShipment } from './windowModel'
 import s from './window.module.css'
 
 const LINK = Link as unknown as SupplyLinkComponent
 const NO_NAVIGATE = () => {}
-const DESK_HELD = comingLater(SUPPLY_DESK_LATER)
 const STORY_HELD = comingLater(SUPPLY_STORY_LATER)
 
 /** A line's supply status (null: not read yet, not judged, or the read failed — the line then shows no pill). */
@@ -59,7 +59,7 @@ export function UrgentLine({ lines, supplyOf, receivable }: { lines: readonly Wi
   if (!v) return null
   return (
     <Banner tone="danger" title={v.title}
-      action={<Button size="sm" variant="link" heldReason={DESK_HELD}><Radar size={13} aria-hidden /> Supply desk</Button>}>
+      action={<Button asChild size="sm" variant="link"><Link href={SUPPLY_DESK_HREF}><Radar size={13} aria-hidden /> Supply desk</Link></Button>}>
       {v.sentence}
     </Banner>
   )

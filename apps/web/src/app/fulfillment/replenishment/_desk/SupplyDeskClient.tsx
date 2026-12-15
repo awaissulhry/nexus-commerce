@@ -51,7 +51,7 @@ import { ReplFrame } from '../_shell/ReplShell'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, NextWords, deskColumns, type DeskVerbs } from './deskColumns'
 import {
   AT_RISK_LEVELS, DEFAULT_DESK, SORT_CHOICES, WHERE_LANES, actsInWords, addressHasDeskKeys, atRiskSummary, deskAddress, deskCsv,
-  deskListUrl, deskQuery, hasFilters, pageCards, pageCardsLine, shownWords, whereChips, whereCountUrl, whereCountsOf,
+  deskListUrl, deskQuery, hasFilters, pageCards, pageCardsLine, shownWords, whereChips, whereCountsOf,
   type AtRiskLevel, type DeskSort, type DeskState,
 } from './deskModel'
 import s from './desk.module.css'
@@ -108,20 +108,17 @@ function SupplyDeskPage() {
   const narrow = useNarrow()
   const { toast } = useToast()
 
-  // ── Reads: the list + the three Where counts; live on supply.status_changed ──
+  // ── Reads: the list (its countsByWhere feeds the Where chips); live on supply.status_changed ──
   const inbound = useInboundEvents()
-  const list = usePolledList<SupplyListAnswer & { outByPage?: Record<string, number> }>({ url: on ? deskListUrl(state) : null, intervalMs: 60_000 })
-  const own = usePolledList<SupplyListAnswer>({ url: on ? whereCountUrl('OWN', state.q) : null, intervalMs: 60_000 })
-  const fba = usePolledList<SupplyListAnswer>({ url: on ? whereCountUrl('FBA', state.q) : null, intervalMs: 60_000 })
-  const both = usePolledList<SupplyListAnswer>({ url: on ? whereCountUrl('BOTH', state.q) : null, intervalMs: 60_000 })
-  const refresh = useCallback(() => { list.refetch(); own.refetch(); fba.refetch(); both.refetch() }, [list, own, fba, both])
+  const list = usePolledList<SupplyListAnswer & { outByPage?: Record<string, number>; countsByWhere?: Partial<Record<SupplyWhich, number>> }>({ url: on ? deskListUrl(state) : null, intervalMs: 60_000 })
+  const refresh = useCallback(() => { list.refetch() }, [list])
   const refreshRef = useRef(refresh)
   refreshRef.current = refresh
   useSupplyStatusChanged({ enabled: on, onEvent: () => refreshRef.current() })
 
   const answer = list.data && Array.isArray(list.data.rows) ? list.data : null
   const rows = useMemo(() => answer?.rows ?? [], [answer])
-  const whereCounts = whereCountsOf({ OWN: own.data, FBA: fba.data, BOTH: both.data })
+  const whereCounts = whereCountsOf(answer)
   const summary = atRiskSummary(answer?.counts ?? null, whereCounts)
   const cards = pageCards(answer)
   const filters = hasFilters(state)

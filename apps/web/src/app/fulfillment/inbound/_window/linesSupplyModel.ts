@@ -21,8 +21,6 @@ import { lineNext, lineUnits, type WindowLine } from './windowModel'
 export const URGENT_LEVELS: readonly SupplyLevel[] = ['OUT', 'CRITICAL']
 export const isUrgent = (level: SupplyLevel): boolean => URGENT_LEVELS.includes(level)
 
-/** The Supply desk (FW-3, board X19) is not built yet: its link is held with this reason. */
-export const SUPPLY_DESK_LATER = 'the Supply desk (Replenishment › Supply desk, board X19) is built next'
 /** "Supply story" (the L tab, lane F's fw-2) is not built yet. */
 export const SUPPLY_STORY_LATER = "a SKU's supply story (its timeline of POs, receipts and sends) comes with the Supply story tab"
 
