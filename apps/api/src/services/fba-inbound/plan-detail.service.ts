@@ -11,12 +11,19 @@
  *             "Placement Services" fees, which `costs` already sums): null, named in comingLater.
  *   transport FB-17's `bookingOf` (the same read as GET …/plans/:id/void): bookedAt, bookedBy, voidableUntil.
  *   lastCheckedAt  the runner keeps no time of its last look at a running operation (only `nextCheckAt`): null.
+ *   settled   FB-20 (F58 "Settled (Amazon)"): the stored settlement flat files (SettlementReport.rawBody) of the plan's
+ *             market since the plan was made; a line counts when an id column names the plan's FBA15…, sh… or wf… id
+ *             (@nexus/shared/fba-settlement). Expected = what Nexus booked or quoted (`expectedOf`); re-rated up = settled
+ *             above it by more than FBA_SETTLED_TOLERANCE_CENTS. Read only: no Amazon call, no exception raised here.
  * A field with no stored source is null and named in `comingLater`; a number is never made up.
  */
 import type { Prisma } from '@prisma/client'
 import { plannedBoxesOf, type FbaPlannedBox } from '@nexus/shared/fba-packing'
+import {
+  fbaPlanSettled, fbaSettlementLinesFor, type FbaSettledExpected, type FbaSettledKind, type FbaSettlementLine,
+} from '@nexus/shared/fba-settlement'
 import type {
-  FbaBarcodeKind, FbaComingLater, FbaPackingSnapshot, FbaPlanBoxRow, FbaPlanServiceCosts, FbaPlanTransportFacts, FbaPlanView,
+  FbaBarcodeKind, FbaComingLater, FbaPackingSnapshot, FbaPlanBoxRow, FbaPlanLineView, FbaPlanServiceCosts, FbaPlanTransportFacts, FbaPlanView,
 } from '@nexus/shared/fba-send'
 import prisma from '../../db.js'
 import { isHazmatProduct } from '../fba-automation/exception-facts.js'
@@ -86,7 +93,65 @@ export function planBoxRows(packed: readonly PackedRow[], planned: readonly FbaP
   return rows.sort((a, b) => a.boxNumber - b.boxNumber)
 }
 
-/** The plan view with the window's extra facts (see the header). Three reads: products, packed boxes, shipment FNSKUs. */
+/** The most settlement reports read for one plan (each holds a whole period's flat file). */
+export const FBA_SETTLED_REPORTS_MAX = 24
+
+const centsOfMajor = (v: number) => Math.round(v * 100)
+const allOwnedBy = (lines: readonly Pick<FbaPlanLineView, 'prepOwner' | 'labelOwner'>[], key: 'prepOwner' | 'labelOwner') =>
+  lines.length > 0 && lines.every((l) => l[key] !== null && l[key] !== 'AMAZON')
+
+/**
+ * What Nexus expected Amazon to charge, per kind. Pure.
+ *   placement  the pick's placement fees − discounts (`costs`): BOOKED once Amazon confirmed it, else QUOTED; no pick: null.
+ *   transport  the booked partnered quote (`transport.amountCents`): BOOKED; a picked, unconfirmed quote: QUOTED; own carrier
+ *              or no pick: null (Amazon does not carry it, or Nexus does not know the price).
+ *   prep       €0 when every line's prep owner is known and not AMAZON (no Amazon prep asked for); else null.
+ *   labels     €0 when every line's label owner is known and not AMAZON; else null.
+ *   other      null: Nexus has no number for any other Amazon charge.
+ */
+export function expectedOf(view: Pick<FbaPlanView, 'costs' | 'lines'>, transport: FbaPlanTransportFacts): Record<FbaSettledKind, FbaSettledExpected> {
+  const none: FbaSettledExpected = { cents: null, currency: null, basis: null }
+  const costs = view.costs
+  const usable = !!costs && costs.basis !== 'NONE' && !costs.mixedCurrency
+  const placement: FbaSettledExpected = usable && costs!.placementFees !== null
+    ? { cents: centsOfMajor(costs!.placementFees) - centsOfMajor(costs!.placementDiscounts ?? 0), currency: costs!.currency, basis: costs!.basis === 'CONFIRMED' ? 'BOOKED' : 'QUOTED' }
+    : none
+  const transportExp: FbaSettledExpected = transport.booked && transport.amountCents !== null
+    ? { cents: transport.amountCents, currency: transport.currency, basis: 'BOOKED' }
+    : usable && costs!.basis === 'CHOICE' && !costs!.ownCarrier && costs!.carrier !== null
+      ? { cents: centsOfMajor(costs!.carrier), currency: costs!.currency, basis: 'QUOTED' }
+      : none
+  const zero: FbaSettledExpected = { cents: 0, currency: null, basis: 'NO_AMAZON_SERVICE' }
+  return {
+    placement,
+    transport: transportExp,
+    prep: allOwnedBy(view.lines, 'prepOwner') ? zero : none,
+    labels: allOwnedBy(view.lines, 'labelOwner') ? zero : none,
+    other: none,
+  }
+}
+
+/** The plan's ids a settlement line may name: FBA15… and sh… of its shipments, and Amazon's inbound plan id. */
+export function settlementIdsOf(view: Pick<FbaPlanView, 'amazonPlanId' | 'shipments'>): Set<string> {
+  const ids = [view.amazonPlanId, ...view.shipments.flatMap((s) => [s.shipmentConfirmationId, s.amazonShipmentId])]
+  return new Set(ids.map((v) => v?.trim() ?? '').filter((v) => v !== ''))
+}
+
+/** The settlement lines naming the plan, from the stored reports of its market since it was made. No Amazon call. */
+export async function settlementLinesOf(db: Db, ids: ReadonlySet<string>, marketplaceId: string | null, since: Date): Promise<{ lines: FbaSettlementLine[]; reportsRead: number }> {
+  if (ids.size === 0) return { lines: [], reportsRead: 0 }
+  const reports = await db.settlementReport.findMany({
+    where: { rawBody: { not: null }, endDate: { gte: since }, ...(marketplaceId ? { marketplaceId } : {}) },
+    orderBy: [{ endDate: 'asc' }, { id: 'asc' }], take: FBA_SETTLED_REPORTS_MAX,
+    select: { reportId: true, currencyCode: true, endDate: true, depositDate: true, rawBody: true },
+  })
+  const lines = reports.flatMap((r) => fbaSettlementLinesFor(r.rawBody ?? '', ids, {
+    reportId: r.reportId, currency: r.currencyCode, postedAt: (r.depositDate ?? r.endDate)?.toISOString() ?? null,
+  }))
+  return { lines, reportsRead: reports.length }
+}
+
+/** The plan view with the window's extra facts (see the header). Four reads: products, packed boxes, shipment FNSKUs, settlements. */
 export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, now: Date = new Date()): Promise<FbaPlanView> {
   const productIds = [...new Set(row.lines.map((l) => l.productId))]
   const [products, packed, shipments] = await Promise.all([
@@ -116,6 +181,10 @@ export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, 
     voidableUntil: booking.void.voidableUntil, carrier: booking.carrier, amountCents: booking.amountCents, currency: booking.currency,
   }
 
+  const ids = settlementIdsOf(view)
+  const found = await settlementLinesOf(db, ids, row.marketplaceId, row.createdAt)
+  const settled = fbaPlanSettled({ lines: found.lines, expected: expectedOf(view, transport), reportsRead: found.reportsRead, idsKnown: ids.size > 0 })
+
   return {
     ...view,
     lines,
@@ -124,6 +193,7 @@ export async function planDetailOf(db: Db, row: PlanViewRow, view: FbaPlanView, 
     transport,
     lastCheckedAt: null,
     comingLater: [FBA_PLAN_COMING_LATER.prepCategory, FBA_PLAN_COMING_LATER.serviceCosts, FBA_PLAN_COMING_LATER.lastCheckedAt],
+    settled,
   }
 }
 

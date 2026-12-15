@@ -9,6 +9,8 @@
  *   costs     Amazon's prep / box content / item label charges are null at placement, and booked only once booked.
  *   transport bookedAt / bookedBy / voidableUntil from FB-17's bookingOf (the stored quote), never assumed.
  *   no Amazon the fake client has no Amazon client; the reads are the client's only.
+ *   settled   FB-20: the stored settlement flat file lines naming the plan's FBA15… id, next to what Nexus booked; a
+ *             carrier charge above the booked quote by more than the tolerance is re-rated up; no line → null with words.
  */
 import { describe, expect, it, vi } from 'vitest'
 
@@ -17,7 +19,7 @@ vi.mock('../../clients/amazon-fba-inbound-v2.client.js', () => ({ inboundWritesE
 vi.mock('../audit-log.service.js', () => ({ auditLogService: { write: vi.fn() } }))
 vi.mock('./send.service.js', () => ({ cancelPlan: vi.fn() }))
 
-import { FBA_PLAN_COMING_LATER, barcodeKindOf, planBoxRows, planDetailOf } from './plan-detail.service.js'
+import { FBA_PLAN_COMING_LATER, barcodeKindOf, planBoxRows, planDetailOf, settlementIdsOf } from './plan-detail.service.js'
 import { planViews, type PlanViewRow } from './read.service.js'
 
 const NOW = new Date('2026-12-14T10:00:00Z')
@@ -56,13 +58,14 @@ const plan = (over: Record<string, unknown> = {}) => ({
   ...over,
 }) as unknown as PlanViewRow
 
-const fakeDb = (packed: unknown[] = [], shipmentItems: Array<{ productId: string; fnsku: string | null }> = []) => {
+const fakeDb = (packed: unknown[] = [], shipmentItems: Array<{ productId: string; fnsku: string | null }> = [], extra: { shipments?: unknown[]; settlements?: unknown[] } = {}) => {
   const db = {
     stockLocation: { findMany: vi.fn(async () => []) },
     marketplace: { findMany: vi.fn(async () => []) },
     fBAShipment: {
-      findMany: vi.fn(async (args: { select: Record<string, unknown> }) => ('planRowId' in args.select ? [] : [{ items: shipmentItems }])),
+      findMany: vi.fn(async (args: { select: Record<string, unknown> }) => ('planRowId' in args.select ? extra.shipments ?? [] : [{ items: shipmentItems }])),
     },
+    settlementReport: { findMany: vi.fn(async () => extra.settlements ?? []) },
     stockReservation: { findMany: vi.fn(async () => []) },
     product: {
       findMany: vi.fn(async (args: { select: Record<string, unknown> }) => ('hazmatClass' in args.select
@@ -148,5 +151,58 @@ describe('FB-17c plan window — costs and transport', () => {
     const steps = [{ step: 'CONFIRM', call: 'confirmTransportationOptions', operationId: 'op1', shipmentId: null, startedAt: '2026-12-14T10:50:00Z', finishedAt: '2026-12-14T10:52:00Z', result: 'SUCCESS', problems: [], note: null }]
     const view = await detail(plan({ status: 'LABELS', choice, steps, options: options(null), confirmedAt: NOW, confirmedBy: 'auto:d1' }))
     expect(view.transport).toMatchObject({ booked: true, bookedBy: 'AUTO', bookedByActor: 'auto:d1', voidableUntil: null, amountCents: 23140 })
+  })
+})
+
+describe('FB-20 plan window — settled by Amazon', () => {
+  const steps = [{ step: 'CONFIRM', call: 'confirmTransportationOptions', operationId: 'op1', shipmentId: null, startedAt: '2026-12-14T10:50:00Z', finishedAt: '2026-12-14T10:52:00Z', result: 'SUCCESS', problems: [], note: null }]
+  const shipment = {
+    id: 's-row-1', planRowId: 'plan-1', shipmentId: 'FBA15ABC', amazonShipmentId: 'sh1', destinationFc: 'MXP5', status: 'IN_TRANSIT', items: [],
+    boxes: [], transport: null, tracking: null, shippedAt: null, shippedBy: null, createdAt: NOW,
+    amazonStatus: null, amazonStatusAt: null, receivedSyncedAt: null, amazonShippedSeenAt: null,
+  }
+  const HEADER = ['settlement-id', 'currency', 'transaction-type', 'order-id', 'shipment-id', 'amount-type', 'amount-description', 'amount', 'posted-date'].join('\t')
+  const settlement = (lines: string[][]) => ({
+    reportId: 'R1', currencyCode: 'EUR', endDate: new Date('2026-12-21T00:00:00Z'), depositDate: new Date('2026-12-22T00:00:00Z'),
+    rawBody: [HEADER, ['S1', 'EUR', '', '', '', '', '', '', ''].join('\t'), ...lines.map((l) => l.join('\t'))].join('\n'),
+  })
+  const booked = () => plan({ status: 'LABELS', choice, steps, confirmedAt: NOW, confirmedBy: 'anna@example.test', marketplaceId: 'APJ6JRA9NG5V4' })
+
+  it('the ids a line may name: FBA15…, sh… and the plan id wf…', async () => {
+    const [view] = await planViews(fakeDb([], [], { shipments: [shipment] }) as never, [booked()], NOW)
+    expect([...settlementIdsOf(view)].sort()).toEqual(['FBA15ABC', 'sh1', 'wf1'])
+  })
+
+  it('carrier settled €235.50 vs booked €231.40: +€4.10 re-rated up; prep expected €0 (we prep), no line → null', async () => {
+    const db = fakeDb([], [], {
+      shipments: [shipment],
+      settlements: [settlement([
+        ['', '', 'other-transaction', '', 'FBA15ABC', 'other-transaction', 'Inbound Transportation Charge', '-235.50', '2026-12-20'],
+        ['', '', 'Order', '402-1', 'DxYz', 'ItemPrice', 'Principal', '49.90', '2026-12-20'],
+      ])],
+    })
+    const view = await detail(booked(), db)
+    // read only, from the plan's market, since the plan was made
+    expect(db.settlementReport.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { rawBody: { not: null }, endDate: { gte: NOW }, marketplaceId: 'APJ6JRA9NG5V4' },
+    }))
+    const by = Object.fromEntries(view.settled!.kinds.map((k) => [k.kind, k]))
+    expect(by.transport).toEqual({
+      kind: 'transport', settledCents: 23550, currency: 'EUR', settledAt: '2026-12-20T00:00:00.000Z', lines: 1,
+      expectedCents: 23140, expectedBasis: 'BOOKED', diffCents: 410, reRatedUp: true,
+    })
+    expect(by.placement).toMatchObject({ settledCents: null, expectedCents: 0, expectedBasis: 'BOOKED', diffCents: null })
+    expect(by.prep).toMatchObject({ settledCents: null, expectedCents: 0, expectedBasis: 'NO_AMAZON_SERVICE' })
+    // HELMET has no label owner: labels expected not known
+    expect(by.labels).toMatchObject({ expectedCents: null, expectedBasis: null })
+    expect(view.settled).toMatchObject({ totalCents: 23550, currency: 'EUR', reportsRead: 1, reRatedUp: ['transport'], comingLater: [] })
+  })
+
+  it('no shipment at Amazon yet: no settlement read, null with words', async () => {
+    const db = fakeDb()
+    const view = await detail(plan({ planId: null }), db)
+    expect(db.settlementReport.findMany).not.toHaveBeenCalled()
+    expect(view.settled).toMatchObject({ totalCents: null, reportsRead: 0, reRatedUp: [] })
+    expect(view.settled!.comingLater[0]).toMatchObject({ field: 'settled' })
   })
 })

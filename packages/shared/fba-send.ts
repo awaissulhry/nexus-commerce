@@ -24,6 +24,7 @@
 import { AMAZON_EU_BOX, CASE_COPY, isCaseOwner, type CaseCount, type CaseOwner } from './stock-cases.js'
 import type { FbaAmazonAhead, FbaPlanReceiving } from './fba-receiving.js'
 import type { FbaPlanCard } from './fba-plan-card.js'
+import type { FbaPlanSettled } from './fba-settlement.js'
 
 /* ── states and steps ─────────────────────────────────────────────────────────────────────────── */
 
@@ -756,6 +757,8 @@ export interface FbaPlanView {
   lastCheckedAt?: string | null
   /** The fields above answered null because Nexus does not store them yet, in plain words. */
   comingLater?: FbaComingLater[]
+  /** FB-20 — what Amazon's settlement reports charged the plan, per kind, next to what Nexus expected (./fba-settlement). */
+  settled?: FbaPlanSettled
 }
 
 /** What a person may do on a plan. `now` (ISO) decides whether the options expired. */
