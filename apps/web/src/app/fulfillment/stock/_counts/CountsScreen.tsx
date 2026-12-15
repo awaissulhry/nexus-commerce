@@ -23,6 +23,7 @@ import { Banner, EmptyState, MetricStrip, Tabs, useNarrow, useToast, type Metric
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, csvFileName, downloadCsv, toCsv, useGridShortcuts, useGridState,
   type GridApi, type GridDensityName, type GridShortcut, type NexusGridProps,
+  type ColDef,
 } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
@@ -74,8 +75,9 @@ const CSV: Array<{ header: string; value: (r: CountRow) => string | number }> = 
   { header: 'Open', value: (r) => r.mix.open }, { header: 'Booked', value: (r) => (r.booked == null ? '' : r.booked) }, { header: 'Status', value: (r) => r.statusWords },
   { header: 'Last step', value: (r) => r.lastStep }, { header: 'Made', value: (r) => r.createdAt },
 ]
-const CARD_COLUMNS = [
-  { colId: 'name', headerName: 'Count' }, { colId: 'status', headerName: 'Status' }, { colId: 'lines', headerName: 'Lines' },
+const CARD_COLUMNS: ColDef<CountRow>[] = [
+  // The value names the card (its link, its tick box); without one the card falls back to the record id.
+  { colId: 'name', headerName: 'Count', valueGetter: (p) => p.data && `${p.data.name} · ${p.data.locationCode}` }, { colId: 'status', headerName: 'Status' }, { colId: 'lines', headerName: 'Lines' },
   { colId: 'step', headerName: 'Last step' }, { colId: 'act', headerName: 'Action' },
 ]
 
