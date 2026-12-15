@@ -31,12 +31,24 @@
  *                                                                      newest first (status PENDING by default, or ALL)
  *   GET    /fba/inbound/automation/exceptions/:id                    → FB-13 the exception window (F36): card, proposal, limits, "1 of 2"
  *   POST   /fba/inbound/automation/exceptions/:id/decide (Idempotency-Key) → { code, fixId, version, reason? } a person's
- *                                                                      fix; changed meanwhile → 409; a fix that books or calls
- *                                                                      Amazon → 409 COMES_LATER (FB-17), a page → 400
+ *                                                                      fix; changed meanwhile → 409; QUOTE / BOOK fixes ask Amazon
+ *                                                                      or book (FB-17; BOOK needs { expectCents }); a fix not
+ *                                                                      built yet → 409 COMES_LATER (pallets FB-18), a page → 400
+ *   GET    /fba/inbound/automation/stop                              → FB-17 the emergency stop: state, who/when, open void windows
+ *   POST   /fba/inbound/automation/stop          (Idempotency-Key) → { voidOpen? } anyone with the FBA role stops every FBA
+ *                                                                      automation (Auto's unconfirmed picks back to a person)
+ *   POST   /fba/inbound/automation/start         (Idempotency-Key) → Start again: the Owner only (403)
+ *   GET    /fba/inbound/plans/:id/book                               → FB-17 "Book now": Auto's pick and its € (no Amazon call)
+ *   POST   /fba/inbound/plans/:id/book           (Idempotency-Key) → { expectCents } a person books it; another € → 409
+ *   GET    /fba/inbound/plans/:id/void                               → FB-17 the booking: €, carrier, Amazon's voidableUntil
+ *   POST   /fba/inbound/plans/:id/void           (Idempotency-Key) → Void now while now < voidableUntil (else 409
+ *                                                                      VOID_WINDOW_CLOSED with the words); Amazon's cancel
+ *                                                                      runs in the runner (writes off → HELD)
  *   GET    /fba/inbound/settings                                     → BrandSettings.fba* + fbaAuto*
  *   PUT    /fba/inbound/settings                                     → save them (kill switch: Owner only)
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { sessionActor } from '../lib/auth/request-permission.js'
 import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
 import { listDecisions, readLimits, replayLimits, saveLimits } from '../services/fba-automation/auto-limits.service.js'
 import { FbaAutoError, assertMayTurnOnAuto, fbaLevelIn, fbaLevelOut, type FbaAutoActor } from '../services/fba-automation/common.js'
@@ -50,10 +62,14 @@ import { runNow, testRule } from '../services/fba-automation/run.service.js'
 import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
 import { fbaToday } from '../services/fba-automation/today.service.js'
 import { decideException, listExceptions, readException } from '../services/fba-automation/exceptions.service.js'
+import { bookPlan, readBookPick } from '../services/fba-automation/auto-chain.service.js'
+import { emergencyStop, readStop, startAgain } from '../services/fba-automation/emergency-stop.service.js'
+import { readBooking, voidPlan } from '../services/fba-inbound/booking.service.js'
+import { FbaSendError } from '../services/fba-inbound/contract.js'
 
 function actorOf(request: FastifyRequest): FbaAutoActor {
   const user = request.authUser
-  return { actor: user?.email ?? user?.id ?? 'fba-automation', userId: user?.id ?? null, isOwner: user?.roleKeys?.includes('OWNER') ?? false }
+  return { actor: user?.email ?? user?.id ?? 'fba-automation', userId: sessionActor(request) ?? null, isOwner: user?.roleKeys?.includes('OWNER') ?? false }
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
@@ -67,6 +83,7 @@ async function answer<T>(reply: FastifyReply, work: () => Promise<T>, okStatus =
     return reply.code(okStatus).send(await work())
   } catch (error) {
     if (error instanceof FbaAutoError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
+    if (error instanceof FbaSendError) return reply.code(error.httpStatus).send({ ok: false, code: error.code, error: error.message })
     // Never log a request body: only the route and the message.
     reply.request.log.error({ route: reply.request.routeOptions.url, message: error instanceof Error ? error.message : String(error) }, '[fba-automation] failed')
     return reply.code(500).send({ ok: false, code: 'FAILED', error: error instanceof Error ? error.message : String(error) })
@@ -142,6 +159,15 @@ export default async function fbaAutomationRoutes(app: FastifyInstance) {
   })
   app.get('/fba/inbound/automation/exceptions/:id', async (request, reply) => answer(reply, () => readException(idOf(request))))
   app.post('/fba/inbound/automation/exceptions/:id/decide', async (request, reply) => answer(reply, () => decideException(idOf(request), body(request), actorOf(request))))
+
+  // FB-17 — the emergency stop (anyone with the FBA role; Start again: the Owner), "Book now" and "Void now".
+  app.get('/fba/inbound/automation/stop', async (request, reply) => answer(reply, () => readStop(actorOf(request))))
+  app.post('/fba/inbound/automation/stop', async (request, reply) => answer(reply, () => emergencyStop(body(request), actorOf(request))))
+  app.post('/fba/inbound/automation/start', async (request, reply) => answer(reply, () => startAgain(actorOf(request))))
+  app.get('/fba/inbound/plans/:id/book', async (request, reply) => answer(reply, () => readBookPick(idOf(request))))
+  app.post('/fba/inbound/plans/:id/book', async (request, reply) => answer(reply, () => bookPlan(idOf(request), body(request), actorOf(request))))
+  app.get('/fba/inbound/plans/:id/void', async (request, reply) => answer(reply, () => readBooking(idOf(request))))
+  app.post('/fba/inbound/plans/:id/void', async (request, reply) => answer(reply, () => voidPlan(idOf(request), actorOf(request))))
 
   app.get('/fba/inbound/settings', async (_request, reply) => answer(reply, () => readFbaSettings()))
   app.put('/fba/inbound/settings', async (request, reply) => answer(reply, () => saveFbaSettings(body(request), actorOf(request))))

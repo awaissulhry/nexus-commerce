@@ -112,6 +112,12 @@ const COMMAND_SCOPES: Record<string, string> = {
   // ISR v2 F (FB-16) — one "Print all" per press: a resend replays the answer (the same kept PDF), never asks Amazon for
   // the new SKUs' item labels twice.
   '/api/fba/inbound/plans/:planId/labels': 'fba-labels-build',
+  // ISR v2 F (FB-17) — one Emergency stop and one Start again per press; one "Book now" (one booking at Amazon) and one
+  // "Void now" (one cancel at Amazon) per press, even when the answer is lost: a resend replays the answer.
+  '/api/fba/inbound/automation/stop': 'fba-auto-stop',
+  '/api/fba/inbound/automation/start': 'fba-auto-start',
+  '/api/fba/inbound/plans/:id/book': 'fba-plan-book',
+  '/api/fba/inbound/plans/:id/void': 'fba-plan-void',
   // FBA v3 FB-9 — one "weighed a real case" per press: a resend replays it, never stamps the weight twice.
   '/api/fba/case-packs/:productId/weighed': 'fba-case-weighed',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
