@@ -24,7 +24,7 @@
  */
 import { Prisma } from '@prisma/client'
 import {
-  FBA_EXCEPTION_CODES, FBA_EXCEPTION_LATER, fbaExceptionsOf, isFbaExceptionCode, primaryException,
+  FBA_EXCEPTION_CODES, FBA_EXCEPTION_LATER, FBA_EXCEPTION_NOT_PLANNED, fbaExceptionsOf, isFbaExceptionCode, primaryException,
   type FbaException, type FbaExceptionCode, type FbaExceptionFix,
 } from '@nexus/shared/fba-exceptions'
 import type { FbaLimitCheck, FbaLimitOverride } from '@nexus/shared/fba-limits'
@@ -35,6 +35,9 @@ import { saveLimits } from './auto-limits.service.js'
 import { bookPlan, startSend } from './auto-chain.service.js'
 import { FbaSendError } from '../fba-inbound/contract.js'
 import { retryPlan } from '../fba-inbound/send.service.js'
+import { readBooking } from '../fba-inbound/booking.service.js'
+import { bookPallet } from '../fba-inbound/pallets.service.js'
+import { palletGate } from '../fba-inbound/pallet-gate.js'
 import {
   FBA_PROPOSAL_STATUSES, FbaAutoError, linesOf, publishProposalChanged, romeTime, type FbaAutoActor, type FbaProposalStatus,
 } from './common.js'
@@ -148,10 +151,37 @@ export interface FbaExceptionWindow {
   /** Where the card sits among the open (PENDING) exceptions, newest first: "1 of 2 · Needs you". */
   position: { index: number | null; of: number; prevId: string | null; nextId: string | null }
   comingLater: Record<string, string>
+  // FB-17c — the window's booking facts (F36 / F59), from FB-17's booking read (`readBooking`); null = not known yet.
+  /** The Send-to-FBA plan the proposal made (FbaAutomationProposal.planId); null = not sent yet. */
+  planId: string | null
+  /** Σ the chosen partnered carrier quotes in cents (`readBooking` amountCents); null = no pick or own carrier. */
+  quotedCents: number | null
+  currency: string | null
+  carrier: string | null
+  /** Amazon's void deadline of the booked quotes; null = none stored (never assumed). */
+  voidableUntil: string | null
+  /** What the person reading may do here (the same rule as the Today read's viewer). */
+  viewer: { mayDecideOwner: boolean; mayStart: boolean }
 }
 
-export async function readException(proposalId: string): Promise<FbaExceptionWindow> {
-  const row = await prisma.fbaAutomationProposal.findFirst({ where: { id: proposalId }, select: CARD_SELECT })
+/** The booking facts of the proposal's plan; all null when there is no plan (or it is gone). No Amazon call. */
+export async function bookingFactsOf(planId: string | null, now: Date): Promise<Pick<FbaExceptionWindow, 'quotedCents' | 'currency' | 'carrier' | 'voidableUntil'> & { why: string | null }> {
+  const none = { quotedCents: null, currency: null, carrier: null, voidableUntil: null }
+  if (!planId) return { ...none, why: 'No plan yet: the quoted €, the carrier and the void deadline come once the send is at Amazon.' }
+  const booking = await readBooking(planId, now).catch((error: unknown) => {
+    if (error instanceof FbaSendError && error.code === 'NOT_FOUND') return null
+    throw error
+  })
+  if (!booking) return { ...none, why: 'The plan of this proposal is gone: there is no quote to show.' }
+  return {
+    quotedCents: booking.amountCents, currency: booking.amountCents !== null ? booking.currency : null, carrier: booking.carrier,
+    voidableUntil: booking.void.voidableUntil,
+    why: booking.amountCents === null ? 'No partnered carrier quote is picked for this plan yet (or it goes by own carrier).' : null,
+  }
+}
+
+export async function readException(proposalId: string, who: Pick<FbaAutoActor, 'isOwner'> = {}, now: Date = new Date()): Promise<FbaExceptionWindow> {
+  const row = await prisma.fbaAutomationProposal.findFirst({ where: { id: proposalId }, select: { ...CARD_SELECT, planId: true } })
   if (!row) throw new FbaAutoError('NOT_FOUND', 'Proposal not found')
   if (!row.exceptionCode) throw new FbaAutoError('NOT_FOUND', 'This proposal has no exception')
   const [[card], proposal, decision, open] = await Promise.all([
@@ -162,6 +192,7 @@ export async function readException(proposalId: string): Promise<FbaExceptionWin
   ])
   const checks = (Array.isArray(decision?.checks) ? decision!.checks : []) as unknown as FbaLimitCheck[]
   const at = open.findIndex((o) => o.id === proposalId)
+  const { why, ...booking } = await bookingFactsOf(row.planId, now)
   return {
     card, proposal,
     limits: { decisionId: decision?.id ?? null, verdict: decision?.verdict ?? null, checks, held: checks.filter((c) => c.pass === true).length, total: checks.length },
@@ -169,7 +200,11 @@ export async function readException(proposalId: string): Promise<FbaExceptionWin
     comingLater: {
       carrierOptions: `Amazon's placement and carrier options come with ${FBA_EXCEPTION_LATER}`,
       booking: `Approve once, book and void come with ${FBA_EXCEPTION_LATER}`,
+      ...(why ? { quotedCents: why } : {}),
     },
+    planId: row.planId,
+    ...booking,
+    viewer: { mayDecideOwner: who.isOwner === true, mayStart: who.isOwner === true },
   }
 }
 
@@ -207,7 +242,12 @@ export async function decideException(proposalId: string, body: Record<string, u
   if (fix.who === 'NEVER') throw new FbaAutoError('FORBIDDEN', `Nobody may pick "${fix.words}"`)
   if (fix.who === 'OWNER' && !who.isOwner) throw new FbaAutoError('FORBIDDEN', `Only the Owner picks "${fix.words}"`)
   if (fix.kind === 'OPEN') throw new FbaAutoError('REFUSED', `"${fix.words}" opens a page (${fix.page ?? 'elsewhere'}): nothing is decided here`)
-  if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" comes with ${fix.comesWith ?? FBA_EXCEPTION_LATER}. Nothing was changed.`)
+  if (fix.kind === 'LATER' && fix.id === 'BOOK_PALLET') {
+    // FB-18: the pallet switches as they are now (one shared sentence); both on meanwhile → read the card again.
+    const gate = await palletGate(pre.market)
+    throw new FbaAutoError(gate.ok ? 'CHANGED' : 'COMES_LATER', gate.ok ? 'Pallets are on for this market now: read the card again.' : `${gate.words}. Nothing was changed.`)
+  }
+  if (fix.kind === 'LATER') throw new FbaAutoError('COMES_LATER', `"${fix.words}" is not built yet. ${fix.comesWith ?? FBA_EXCEPTION_NOT_PLANNED}. Nothing was changed.`)
   if (pre.updatedAt.toISOString() !== version) throw new FbaAutoError('CONFLICT', changedWords(pre))
   if (fix.kind === 'QUOTE' || fix.kind === 'BOOK') return decideWithAmazon(pre, exception.title, { id: fix.id, kind: fix.kind, words: fix.words }, code, body, who, reason)
   if (pre.status !== 'PENDING') throw new FbaAutoError('WRONG_STATE', `The proposal is ${pre.status}: only a PENDING one is decided.`)
@@ -273,7 +313,8 @@ export async function decideException(proposalId: string, body: Record<string, u
 /**
  * FB-17 — the fixes that ask Amazon or book (QUOTE, BOOK). QUOTE on a PENDING card starts its send (its own plan; the
  * runner asks Amazon, nothing is booked); "Ask Amazon again" on a card with a plan gets new options. BOOK books the
- * send's partnered parcel by this person (auto-chain.service `bookPlan`): the plan must be waiting for a choice and the
+ * send's partnered parcel by this person (auto-chain.service `bookPlan`; FB-18 BOOK_PALLET: pallets.service `bookPallet`):
+ * the plan must be waiting for a choice and the
  * body must name the € the dialog showed (`expectCents`; a changed price is 409).
  */
 async function decideWithAmazon(
@@ -297,8 +338,15 @@ async function decideWithAmazon(
       throw new FbaAutoError('WRONG_STATE', `The proposal is ${pre.status}: there is no send to ask Amazon about.`)
     }
   } else {
-    if (pre.status !== 'APPROVED' || !pre.planId) throw new FbaAutoError('WRONG_STATE', 'Amazon has not quoted this send yet: pick "Get the carrier quote" first.')
-    const booked = await bookPlan(pre.planId, { expectCents: body.expectCents }, who)
+    if (pre.status !== 'APPROVED' || !pre.planId) {
+      throw new FbaAutoError('WRONG_STATE', fix.id === 'BOOK_PALLET'
+        ? 'Amazon has not quoted this send yet: pick "Get the carrier quote" first, then enter the pallets in the plan window.'
+        : 'Amazon has not quoted this send yet: pick "Get the carrier quote" first.')
+    }
+    // FB-18: "Book the pallet" books the pallet pick (pallets.service: the pallet gate again, a person, the € named).
+    const booked = fix.id === 'BOOK_PALLET'
+      ? await bookPallet(pre.planId, { expectCents: body.expectCents }, who)
+      : await bookPlan(pre.planId, { expectCents: body.expectCents }, who)
     after = { planId: pre.planId, words: booked.words, estimateCents: booked.booking.estimateCents }
   }
   const decision: FbaExceptionDecision = { code, fixId: fix.id, kind: fix.kind, words: fix.words, by: who.actor, at: new Date().toISOString(), reason: reason ?? `${title}: ${fix.words}` }

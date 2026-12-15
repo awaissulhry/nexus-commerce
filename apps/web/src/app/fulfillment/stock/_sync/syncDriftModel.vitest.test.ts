@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  APPLY_HELD, bigDrift, filterEvents, filterPool, fixWords, ignoreSubtitle, isOpenEvent, poolWhere, poolWords, refusalWords, signed, sortEvents,
+  APPLY_HELD, bigDrift, filterEvents, filterPool, fixWords, ignoreSubtitle, isOpenEvent, poolWhere, poolWords, productChipWords, refusalWords, signed, sortEvents,
   type ChannelEvent, type PoolDriftRow,
 } from './syncDriftModel'
 import { parseSyncParams, serializeSyncParams } from './syncParams'
@@ -39,6 +39,20 @@ describe('Drift — channel reports (ST-15, S19b)', () => {
     expect(s).toMatchObject({ driftStatus: 'IGNORED', part: 'pool', healthy: true })
     expect(serializeSyncParams(s)).toBe('tab=drift&dstatus=IGNORED&part=pool&healthy=1')
     expect(parseSyncParams('tab=drift&dstatus=nope&part=x')).toMatchObject({ driftStatus: 'OPEN', part: 'channel', healthy: false })
+  })
+
+  it('?productId= (ST-19, the product page link) keeps one product\'s reports, survives the address, and names the chip', () => {
+    const s = parseSyncParams('tab=drift&productId=%20p2%20')
+    expect(s.productId).toBe('p2')
+    expect(serializeSyncParams(s)).toBe('tab=drift&productId=p2')
+    expect(parseSyncParams('tab=drift').productId).toBe('')
+    const list = [ev('1', 'SHOPIFY'), ev('2', 'EBAY'), ev('3', 'SHOPIFY', { productId: null, product: null }), ev('4', 'SHOPIFY', { productId: 'p2', product: { id: 'p2', sku: 'SKU-2', name: 'Vest 2' } })]
+    expect(filterEvents(list, { channels: [], q: '', productId: 'p2' }).map((e) => e.id)).toEqual(['2', '4'])
+    expect(filterEvents(list, { channels: ['SHOPIFY'], q: '', productId: 'p2' }).map((e) => e.id)).toEqual(['4'])
+    expect(filterEvents(list, { channels: [], q: '', productId: '' })).toHaveLength(4)
+    expect(filterEvents(list, { channels: [], q: '', productId: 'nope' })).toEqual([])
+    expect(productChipWords(list, 'p2')).toBe('Product: Vest 2 · SKU-2')
+    expect(productChipWords(list, 'p9')).toBe('Product: p9')
   })
 })
 

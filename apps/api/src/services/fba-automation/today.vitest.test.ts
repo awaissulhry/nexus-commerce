@@ -185,7 +185,7 @@ describe('today', () => {
       readAges: { fbaStockAt: null, restockAt: null, comingLater: { restockAt: expect.any(String) } },
     })
     expect(t.nextRun.nextRunAt).toBe('2026-12-15T01:00:00.000Z')
-    expect((await inside(() => today.fbaToday(owner, NOW, deps()))).viewer).toEqual({ mayEditLimits: true, mayDecide: true, mayStop: true, mayStart: true })
+    expect((await inside(() => today.fbaToday(owner, NOW, deps()))).viewer).toEqual({ mayEditLimits: true, mayDecide: true, mayStop: true, mayStart: true, businessName: expect.any(String) })
   })
 
   it('needs you, last night, cover, capacity and next run in one read; nothing written', async () => {

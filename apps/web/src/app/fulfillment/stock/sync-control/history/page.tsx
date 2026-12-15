@@ -1,7 +1,7 @@
 /**
  * Stock › Stock sync › History (ISR v2 ST-14, board S18): the full history is the Stock sync page's History tab now.
- * This address keeps working: it opens the tab (a `?scope=` filter comes along). The old HistoryClient stays until
- * ST-18 removes it.
+ * This address keeps working: it opens the tab (a `?scope=` filter comes along). (The old HistoryClient was removed at
+ * ST-19.)
  */
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'

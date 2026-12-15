@@ -24,6 +24,7 @@
 import { AMAZON_EU_BOX, CASE_COPY, isCaseOwner, type CaseCount, type CaseOwner } from './stock-cases.js'
 import type { FbaAmazonAhead, FbaPlanReceiving } from './fba-receiving.js'
 import type { FbaPlanCard } from './fba-plan-card.js'
+import type { FbaPlanSettled } from './fba-settlement.js'
 
 /* ── states and steps ─────────────────────────────────────────────────────────────────────────── */
 
@@ -450,6 +451,25 @@ export interface FbaPackingSnapshot {
   groups: Array<{ packingGroupId: string; items: Array<{ msku: string; quantity: number }>; boxes: FbaBoxPlan[] }>
   /** When setPackingInformation was accepted; null = not yet. */
   sentAt: string | null
+  /** FB-18: the pallets a person entered to ask Amazon for pallet (LTL) quotes; absent = none asked. */
+  pallet?: FbaPalletInput | null
+}
+
+/**
+ * FB-18 — the pallet inputs of a send (F52 / F54): what Amazon's generateTransportationOptions needs for a partnered LTL
+ * quote (`pallets`, `freightInformation`, the ready day). Stored on `plan.packing.pallet` (no new column).
+ */
+export interface FbaPalletInput {
+  /** One row per kind of pallet: its size (cm, incl. the pallet), its weight (kg, one pallet incl. the pallet), how many. */
+  pallets: Array<{ lengthCm: number; widthCm: number; heightCm: number; weightKg: number; quantity: number; stackable: boolean }>
+  /** Amazon's freight class (FC_50 … FC_500, NONE); null = not given. */
+  freightClass: string | null
+  /** The goods' declared value, euro cents; null = not given. */
+  declaredValueCents: number | null
+  /** The day the pallets are ready (YYYY-MM-DD). */
+  readyToShipOn: string
+  savedAt: string
+  savedBy: string
 }
 
 export interface FbaTransportOption {
@@ -592,6 +612,61 @@ export interface FbaPlanLineView {
   fnsku?: string | null
   /** The product's first photo (a variant without one: its parent's); null when none. */
   imageUrl?: string | null
+  // FB-17c — the plan window's SKUs tab (F58); GET /api/fba/inbound/plans/:id sends the four below. null = not known.
+  /** Amazon's prep category of the SKU; Nexus does not store it yet (always null, see FbaPlanView.comingLater). */
+  prepCategory?: string | null
+  /** The product carries a UN number or a hazmat class (Product.hazmatUnNumber / hazmatClass). */
+  dangerousGoods?: boolean | null
+  /** What barcode Amazon scans: FNSKU_LABEL (labelOwner SELLER or AMAZON) or MAKER_EAN (labelOwner NONE); null = not set. */
+  barcodeKind?: FbaBarcodeKind | null
+  /** No FNSKU known on this server (Product.fnsku nor Amazon's shipment item): a new SKU at FBA (FB-16's rule). */
+  newOnFba?: boolean | null
+}
+export type FbaBarcodeKind = 'FNSKU_LABEL' | 'MAKER_EAN'
+
+/** FB-17c — one box of the plan window's Boxes tab (F58): the packed box (FbaPackedBox) and the plan's box of the same
+ *  number (`packing` groups, FB-15's `plannedBoxesOf`). A planned box nobody opened yet has no weighed facts. */
+export interface FbaPlanBoxRow {
+  boxNumber: number
+  packingGroupId: string | null
+  /** The packed contents; a box not opened yet: the plan's contents. */
+  contents: Array<{ productId: string; sku: string | null; msku: string | null; units: number }>
+  units: number
+  /** The plan's box weight (the carton plan); null = the plan has no box of this number. */
+  planKg: number | null
+  /** The weight on the packed box (scale, typed or template); null = not weighed or not opened. */
+  weighedKg: number | null
+  /** A scale reading kept as proof. */
+  weightVerified: boolean
+  lengthCm: number | null
+  widthCm: number | null
+  heightCm: number | null
+  /** FbaPackedBox.state (OPEN | PACKED | WEIGHED | SENT | CHANGED); null = planned, not opened yet. */
+  state: string | null
+}
+/** FB-17c — what Amazon charges for its services on the plan, in cents of the plan's currency; null = not known. */
+export interface FbaPlanServiceCosts {
+  prepCents: number | null
+  boxContentCents: number | null
+  itemLabelCents: number | null
+}
+/** FB-17c — the plan's booking (FB-17 `bookingOf`, the same read as GET …/plans/:id/void). */
+export interface FbaPlanTransportFacts {
+  booked: boolean
+  bookedAt: string | null
+  bookedBy: 'AUTO' | 'PERSON' | null
+  /** confirmedBy as stored: the person, or 'auto:<decision id>'. */
+  bookedByActor: string | null
+  /** Amazon's void deadline of the chosen partnered quotes; null = none stored (never assumed). */
+  voidableUntil: string | null
+  carrier: string | null
+  amountCents: number | null
+  currency: string | null
+}
+/** A field the answer carries as null because Nexus has no stored source for it yet. */
+export interface FbaComingLater {
+  field: string
+  words: string
 }
 export interface FbaShipmentView {
   /** FBAShipment.id — `:id` of the labels and shipped routes. */
@@ -691,6 +766,18 @@ export interface FbaPlanView {
   /** Outbound v2 visual pass — the FBA board card's facts (`fbaPlanCard`, ./fba-plan-card); the plan list and read send it.
    *  Optional so other builders of a view need not. */
   card?: FbaPlanCard
+  // FB-17c — the plan window (F58 / F59); only GET /api/fba/inbound/plans/:id sends the five below.
+  /** Every box: the packed boxes, else the plan's boxes, by number. */
+  boxes?: FbaPlanBoxRow[]
+  /** Amazon's prep, box-content and item-label charges at placement, and once booked (null before booking). */
+  serviceCosts?: { atPlacement: FbaPlanServiceCosts; booked: FbaPlanServiceCosts | null }
+  transport?: FbaPlanTransportFacts
+  /** When Nexus last asked Amazon about the running step's operation; null = not kept (see comingLater). */
+  lastCheckedAt?: string | null
+  /** The fields above answered null because Nexus does not store them yet, in plain words. */
+  comingLater?: FbaComingLater[]
+  /** FB-20 — what Amazon's settlement reports charged the plan, per kind, next to what Nexus expected (./fba-settlement). */
+  settled?: FbaPlanSettled
 }
 
 /** What a person may do on a plan. `now` (ISO) decides whether the options expired. */

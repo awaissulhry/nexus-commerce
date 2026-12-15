@@ -7,9 +7,10 @@
  *   Banners       read failed (ReadError, never "Nothing to reorder") · refresh failed · 409 conflict · event deadline
  *   Tiles         Order-by passed · Stockout in 7 d · Value to order · Working capital · Forecast error · Lost sales;
  *                 a number no read gives is "—"
- *   Urgency bar   the DS StageBar (share): each part exactly its tier, a press filters; presets, Basis chip, shared stock
+ *   Supply bar    the DS SupplyLadderBar (FBA v3 X09): Out · Critical · Low · OK · Over, a press filters; presets, Basis
+ *                 chip, shared stock. The statuses are put on the rows (`useSuggestionsSupply`): one level everywhere
  *   Grid          family rows (SUM), Why?, one-press Draft PO / Work order (ONE Idempotency-Key per press), "…" menu;
- *                 toolbar = count · search · chips (Urgency · Channel·market · Supplier · More · Sort) · Clear |
+ *                 toolbar = count · search · chips (Supply status · Channel·market · Supplier · More · Sort) · Clear |
  *                 Views · Columns · Export CSV; footer = the shared area footer with the keys
  *   Bulk          Draft POs (grouped by supplier NAME, one POST) · Dismiss with a reason
  *   Phone         the DS card list, "Select" → ticks → the bottom bulk bar
@@ -20,7 +21,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Inbox, RefreshCw, Search, ShoppingCart, Truck, Users, XCircle } from 'lucide-react'
-import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
+import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { Banner, DetailPopover, Disclosure, EmptyState, MetricStrip, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, NexusGrid, SelectionLabel,
@@ -56,13 +57,15 @@ import { draftIntent, rowDraftWords, type RowDraftAnswer } from './draftPress'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, REF_COLUMNS, suggestionColumns, type RowVerbs } from './suggestionColumns'
 import { SuggestionCards } from './SuggestionCards'
 import {
-  MORE, PRESETS, SORT_CHOICES, TIERS, URGENCY_WORDS, apiQuery, buildPage, channelMarketOptions, channelMarketValue, clearFilters,
-  eventBanner, filterRows, filterRowsExceptUrgency, focusTarget, groupSorted, sortRows, fromChannelMarket, hasFilters, presetCounts,
-  readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickWithFamilies, tierCounts, tiles,
+  MORE, PRESETS, SORT_CHOICES, apiQuery, buildPage, channelMarketOptions, channelMarketValue, clearFilters,
+  eventBanner, filterRows, filterRowsExceptLevel, focusTarget, groupSorted, sortRows, fromChannelMarket, hasFilters, presetCounts,
+  readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickWithFamilies, tiles,
   viewStateOf, viewUnderAddress, whyNotHere,
   type DisplayRow, type Family, type KpisAnswer, type MoreKey, type Preset, type StockoutSummary, type SuggestionRow,
   type SuggestionsAnswer, type SuggestionsState, type UpcomingEvent, type ViewState,
 } from './suggestionsModel'
+import { LEVEL_WORDS, ladderCounts } from './supplyModel'
+import { SuggestionsLadder, useSuggestionsSupply } from './supplyParts'
 import { usePublishSkuList } from '../_window/skuList'
 import s from './suggestions.module.css'
 
@@ -82,7 +85,6 @@ const PRESET_WORDS: Record<Preset, string> = { 'order-now': 'Order now', 'out-of
 const MORE_WORDS: Record<MoreKey, string> = {
   buy: 'Bought from a supplier', make: 'Made in-house', forecast: 'From the forecast', trailing: 'From past sales (no forecast)', all: 'Also SKUs that need nothing',
 }
-const TIER_TONE = { CRITICAL: 'bad', HIGH: 'warn', MEDIUM: 'cat-1', LOW: 'neutral' } as const
 const ROW_ID: NonNullable<NexusGridProps<DisplayRow>['getRowId']> = p => p.data.id
 const SELECTION = gridSelection<DisplayRow>({ selectAll: 'currentPage' }) as NexusGridProps<DisplayRow>['rowSelection']
 
@@ -138,10 +140,12 @@ function SuggestionsPage() {
   const sales = usePolledList<{ items: Record<string, { units: number }> }>({ url: authed && canView && state.salesDays !== 30 ? `${API}/sales-by-sku?${salesQ}` : null, intervalMs: 300_000 })
 
   const answer = list.data && Array.isArray(list.data.suggestions) ? list.data : null
-  const all = useMemo(() => answer?.suggestions ?? [], [answer])
+  const listed = useMemo(() => answer?.suggestions ?? [], [answer])
+  // X09: the supply status of each row, read again with every list read.
+  const all = useSuggestionsSupply(listed, { everyRow: state.more.includes('all'), enabled: authed && canView, stamp: list.lastFetchedAt })
   const eventList = useMemo(() => events.data?.events ?? [], [events.data])
   const filtered = useMemo(() => filterRows(all, state, eventList), [all, state, eventList])
-  const beforeUrgency = useMemo(() => filterRowsExceptUrgency(all, state, eventList), [all, state, eventList])
+  const beforeLevel = useMemo(() => filterRowsExceptLevel(all, state, eventList), [all, state, eventList])
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const sorts = sortsOf(state)
   // The ?sku= window steps through the whole filtered list in the order shown ("Suggestions · 2 of 41", ▲▼).
@@ -310,10 +314,10 @@ function SuggestionsPage() {
     api.ensureIndexVisible(index)
     api.setFocusedCell(index, cell?.column ?? 'product')
   }, [])
-  const toggleTier = useCallback((tier: string | null) => setState(q => {
-    if (!tier) return { ...q, urgency: [], filter: null, page: 1 }
-    const on = q.urgency.includes(tier as SuggestionRow['urgency'])
-    return { ...q, urgency: TIERS.filter(t => (t === tier ? !on : q.urgency.includes(t))), filter: null, page: 1 }
+  const toggleLevel = useCallback((level: SupplyLevel | null) => setState(q => {
+    if (!level) return { ...q, supply: [], filter: null, page: 1 }
+    const on = q.supply.includes(level)
+    return { ...q, supply: SUPPLY_LEVELS.filter(l => (l === level ? !on : q.supply.includes(l))), filter: null, page: 1 }
   }), [setState])
   const windowOpen = new URLSearchParams(query).has('sku')
   const shortcuts: GridShortcut[] = [
@@ -324,13 +328,13 @@ function SuggestionsPage() {
     { key: 'Enter', label: 'Open the SKU', run: () => { const d = focused(); if (d?.kind === 'sku') open(d.row.sku); else if (d) toggleFamily(d.id) } },
     { key: 'p', label: 'Draft PO for the row', run: () => { const d = focused(); if (d?.kind === 'sku') void draftOne(d.row); else if (d) draftFamily(d.family) }, disabled: heldReason ?? false },
     { key: 'd', label: 'Dismiss…', run: () => { const d = focused(); if (d?.kind === 'sku' && d.row.recommendationId) setDismissRows([d.row]) }, disabled: heldReason ?? false },
-    ...TIERS.map((t, i) => ({ key: String(i + 1), label: `${URGENCY_WORDS[t]} only`, run: () => toggleTier(t) })),
-    { key: '0', label: 'Every urgency', run: () => toggleTier(null) },
+    ...SUPPLY_LEVELS.map((l, i) => ({ key: String(i + 1), label: `${LEVEL_WORDS[l]} only`, run: () => toggleLevel(l) })),
+    { key: '0', label: 'Every supply status', run: () => toggleLevel(null) },
     { key: 'r', label: 'Refresh', run: refresh },
     { key: 'Escape', label: 'Clear the ticks', run: clearTicks },
   ]
   const hints = useGridShortcuts(hostRef, shortcuts, { enabled: !narrow && !windowOpen && !bulkRows && !dismissRows, fromPage: true })
-  const keyHints = useMemo(() => keyHintWords(hints, ['1', '2', '3', '4']), [hints])
+  const keyHints = useMemo(() => keyHintWords(hints, ['1', '2', '3', '4', '5']), [hints])
 
   // ── Above the grid ──
   const tileList = tiles({ rows: answer ? filtered : null, kpis: kpis.data, stockouts: lost.data })
@@ -341,9 +345,8 @@ function SuggestionsPage() {
     if (t.id === 'lost') return { label: t.label, value: t.value, hint: t.hint, href: '/fulfillment/stock/insights' }
     return { label: t.label, value: t.value, hint: t.hint }
   })
-  const tiers = tierCounts(beforeUrgency)
-  const segments: StageSegment[] = TIERS.map(t => ({ id: t, label: URGENCY_WORDS[t], value: answer ? tiers[t] : null, tone: TIER_TONE[t] }))
-  const presets = presetCounts(beforeUrgency)
+  const ladder = ladderCounts(beforeLevel)
+  const presets = presetCounts(beforeLevel)
   const banner = eventBanner(eventList)
   const shared = answer?.sharedStock && answer.sharedStock.products > 0 ? answer.sharedStock : null
 
@@ -355,9 +358,9 @@ function SuggestionsPage() {
   }, [all])
   const dimensions: FilterDimension[] = [
     {
-      key: 'urgency', label: 'Urgency', kind: 'multiselect', allLabel: 'Every urgency', value: state.urgency,
-      options: TIERS.map(t => ({ value: t, label: URGENCY_WORDS[t], count: answer ? tiers[t] : undefined })),
-      onChange: next => setState(q => ({ ...q, urgency: TIERS.filter(t => next.includes(t)), filter: null, page: 1 })),
+      key: 'supply', label: 'Supply status', kind: 'multiselect', allLabel: 'Every supply status', value: state.supply,
+      options: SUPPLY_LEVELS.map(l => ({ value: l, label: LEVEL_WORDS[l], count: answer ? ladder.levels[l] : undefined })),
+      onChange: next => setState(q => ({ ...q, supply: SUPPLY_LEVELS.filter(l => next.includes(l)), filter: null, page: 1 })),
     },
     {
       key: 'channel', label: 'Channel · market', kind: 'select', value: channelMarketValue(state),
@@ -373,7 +376,7 @@ function SuggestionsPage() {
     value: sortValue,
     onChange: (next: string) => setState(q => ({ ...q, sorts: next.split(','), page: 1 })),
   }
-  const activeCount = state.urgency.length + state.supplier.length + state.more.filter(m => m !== 'all').length + (state.channel || state.marketplace ? 1 : 0) + (state.q ? 1 : 0) + (state.preset ? 1 : 0) + (state.filter ? 1 : 0) + (state.event ? 1 : 0)
+  const activeCount = state.supply.length + state.supplier.length + state.more.filter(m => m !== 'all').length + (state.channel || state.marketplace ? 1 : 0) + (state.q ? 1 : 0) + (state.preset ? 1 : 0) + (state.filter ? 1 : 0) + (state.event ? 1 : 0)
   const clearAll = useCallback(() => { setSearchDraft(''); setState(clearFilters) }, [setState])
 
   const exportCsv = useCallback(() => {
@@ -481,17 +484,17 @@ function SuggestionsPage() {
       <ReplFrame kind="sheet" title="Suggestions" actions={headActions}>
         <div ref={hostRef} className={s.phone}>
           {banners}
-          <div className={s.chipsScroll} role="group" aria-label="Urgency">
-            {TIERS.map(t => (
-              <Button key={t} touch size="sm" active={state.urgency.includes(t)} aria-pressed={state.urgency.includes(t)} onClick={() => toggleTier(t)}>
-                <span className={s.tierDot} data-tier={t} aria-hidden /> {URGENCY_WORDS[t]}{answer ? ` ${tiers[t]}` : ''}
+          <div className={s.chipsScroll} role="group" aria-label="Supply status">
+            {SUPPLY_LEVELS.map(l => (
+              <Button key={l} touch size="sm" active={state.supply.includes(l)} aria-pressed={state.supply.includes(l)} onClick={() => toggleLevel(l)}>
+                <span className={s.tierDot} data-level={l} aria-hidden /> {LEVEL_WORDS[l]}{answer ? ` ${ladder.levels[l]}` : ''}
               </Button>
             ))}
           </div>
           <SuggestionCards
             rows={read === 'failed' ? [] : answer ? view.rows : null}
             verbs={verbs}
-            count={answer ? <span className={s.phoneHead}>{numbers}<span>{tiers.CRITICAL} critical · {sortWords}</span></span> : undefined}
+            count={answer ? <span className={s.phoneHead}>{numbers}<span>{ladder.atRisk} out or critical · {sortWords}</span></span> : undefined}
             meta={liveNote}
             search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU, title or supplier" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={e => setSearchDraft(e.target.value)} />}
             tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
@@ -532,16 +535,7 @@ function SuggestionsPage() {
           {banners}
           <MetricStrip metrics={metrics} linkAs={Link} size="sm" />
           <div className={s.tierRow}>
-            <StageBar
-              label="Urgency"
-              variant="share"
-              noun="SKUs"
-              segments={segments}
-              selected={state.urgency}
-              onSelect={toggleTier}
-              status={read === 'failed' && !answer ? 'failed' : answer ? 'ready' : 'loading'}
-              size="sm"
-            />
+            <SuggestionsLadder rows={answer ? beforeLevel : null} selected={state.supply} onSelect={toggleLevel} failed={read === 'failed'} />
             <div className={s.presetSide}>
               <div className={s.presets}>
                 <span className={s.presetsLabel}>Presets</span>
