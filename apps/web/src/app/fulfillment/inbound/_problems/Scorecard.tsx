@@ -6,7 +6,8 @@
  *   ▸ Supplier scorecard · last 90 days      From received shipments   [30 d | 90 d | 12 m]  By supplier in Replenishment · All suppliers
  *     Supplier · Shipments · Lead time · On time · Defect rate · Spend · Open problems · Fill rate
  *
- * One row per supplier the page's problems name, read from GET /fulfillment/suppliers/:id/scorecard?windowDays=.
+ * One row per supplier the page's problems name, from ONE read of GET /fulfillment/suppliers/scorecards?period= (IB-8);
+ * a supplier that list does not hold (not active, or an older API) is read alone from …/suppliers/:id/scorecard.
  * Fill rate is not sent by the server yet (BE-in-6): drawn "Coming later", never a made-up number.
  */
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
@@ -16,7 +17,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { readErrorOf } from '../_arrivals/arrivalsExtras'
 import {
-  FILL_RATE_LATER, SCORE_WINDOWS, scoreWindowOf, scorecardRow,
+  FILL_RATE_LATER, SCORE_WINDOWS, scoreWindowOf, scorecardRow, scorecardsOf,
   type ScoreWindow, type ScorecardAnswer,
 } from './reportModel'
 import s from './problems.module.css'
@@ -51,7 +52,7 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
     try { window.localStorage.setItem(WINDOW_KEY, w) } catch { /* private mode */ }
   }
 
-  // ── Reads: one scorecard per supplier (the server has no list form yet) ──
+  // ── Reads: the list form once; a supplier missing from it is read alone ──
   const ids = useMemo(() => (suppliers ?? []).map((x) => x.id).join(','), [suppliers])
   const [answers, setAnswers] = useState<Map<string, ScorecardAnswer> | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -60,11 +61,18 @@ export function Scorecard({ suppliers, version }: { suppliers: readonly Scorecar
     if (!open || !ids) return
     let live = true
     setFailed(null)
-    void Promise.all(ids.split(',').map(async (id) => {
+    const one = async (id: string) => {
       const res = await fetch(`${getBackendUrl()}/api/fulfillment/suppliers/${encodeURIComponent(id)}/scorecard?windowDays=${win}`, { cache: 'no-store' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       return [id, (await res.json()) as ScorecardAnswer] as const
-    })).then(
+    }
+    void (async () => {
+      const res = await fetch(`${getBackendUrl()}/api/fulfillment/suppliers/scorecards?period=${win}`, { cache: 'no-store' })
+      if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`)
+      const listed = new Map(res.ok ? scorecardsOf(await res.json()).map((a) => [a.supplierId, a] as const) : [])
+      const rest = await Promise.all(ids.split(',').filter((id) => !listed.has(id)).map(one))
+      return [...listed, ...rest] as Array<readonly [string, ScorecardAnswer]>
+    })().then(
       (pairs) => { if (live) setAnswers(new Map(pairs)) },
       (e: unknown) => { if (live) setFailed(readErrorOf(e instanceof Error ? e.message : null)?.words ?? 'Nexus did not answer.') },
     )

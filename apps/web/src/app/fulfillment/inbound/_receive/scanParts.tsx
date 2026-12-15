@@ -2,13 +2,13 @@
 
 /**
  * ISR v2 IN-8 — the scan edges drawn on the Receive desk: I24 "several open shipments → pick one" and I24 "no open line"
- * (with the EAN note drawn Coming later, backend BE-in-7).
+ * (a barcode says no product with it has an open line, IB-8).
  */
 import { useState } from 'react'
 import { AlertCircle, Check } from 'lucide-react'
 import { Modal } from '@/design-system/components'
 import { Button, RadioCard, Tag } from '@/design-system/primitives'
-import { NO_MATCH_HINT, barcodeLaterWords, pickTitle, type PickRow } from './scanEdges'
+import { NO_MATCH_HINT, barcodeNoMatchWords, looksLikeBarcode, pickTitle, type PickRow } from './scanEdges'
 import s from './receive.module.css'
 
 export function ScanPickerModal({ code, rows, onPick, onClose }: { code: string; rows: PickRow[]; onPick: (row: PickRow) => void; onClose: () => void }) {
@@ -54,7 +54,7 @@ export function ScanPickerModal({ code, rows, onPick, onClose }: { code: string;
   )
 }
 
-/** I24 no match: what to do with the item, and the barcode note (Coming later). */
+/** I24 no match: what to do with the item; a barcode says no product with it has an open line (IB-8). */
 export function NoMatchPanel({ code, title, onWrongItem, onAside, wrongHeld }: {
   code: string
   title: string
@@ -75,7 +75,7 @@ export function NoMatchPanel({ code, title, onWrongItem, onAside, wrongHeld }: {
           <Button touch variant="quiet" onClick={onAside}>Put aside</Button>
         </span>
       </div>
-      <p className={s.info}><Tag tone="neutral">Coming later</Tag> {barcodeLaterWords(code)}</p>
+      {looksLikeBarcode(code) ? <p className={s.info}>{barcodeNoMatchWords(code)}</p> : null}
     </div>
   )
 }

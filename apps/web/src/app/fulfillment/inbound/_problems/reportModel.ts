@@ -149,6 +149,14 @@ export interface ScorecardAnswer {
   fillRate?: { percent?: number | null; unitsExpected?: number; unitsReceived?: number; shipmentCount?: number }
 }
 
+/** IB-8: GET /fulfillment/suppliers/scorecards → its rows (each one a one-supplier answer); anything else → none. */
+export function scorecardsOf(body: unknown): ScorecardAnswer[] {
+  const items = (body as { items?: unknown } | null)?.items
+  return Array.isArray(items)
+    ? items.filter((a): a is ScorecardAnswer => !!a && typeof a === 'object' && typeof (a as ScorecardAnswer).supplierId === 'string')
+    : []
+}
+
 export interface ScorecardRow {
   id: string
   supplier: string
