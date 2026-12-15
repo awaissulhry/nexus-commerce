@@ -98,7 +98,7 @@ export const STOCK_ROUTES: readonly StockRoute[] = [
     id: 'syncControl', label: 'Sync control', path: `${R}/sync-control`, group: 'channels', icon: RefreshCw, frame: 'sheet',
     description: 'Modes · channel reports · push status',
     permission: 'inventory.view', live: true, count: 'pushFailures', countTone: 'red',
-    subPages: [{ match: '/product/[masterId]', label: 'Product' }],
+    subPages: [{ match: '/product/[masterId]', label: 'Product', frame: 'page' }, { match: '/history', label: 'History', frame: 'page' }],
     palette: { label: 'Go to Stock sync control', keywords: 'sync control channel stock follow pin buffer push drift sincronizzazione' },
   },
   {
@@ -143,6 +143,7 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'valuation',
   'insights',
   'locations',
+  'syncControl',
 ])
 
 const TABLE = areaTable(STOCK_AREA)
