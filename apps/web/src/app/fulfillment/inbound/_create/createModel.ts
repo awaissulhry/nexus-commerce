@@ -109,7 +109,11 @@ export interface ProductChoice { productId: string; sku: string; title: string; 
 export const productSearchPath = (q: string, limit = 12): string =>
   `/products/search?search=${encodeURIComponent(q.trim())}&includeChildren=true&limit=${limit}`
 
-/** GET /products/search → choices; a parent (it has sizes or colours) cannot be expected, so it is left out. */
+/** IB-7 — the database SKU lookup (exact SKU, then prefix; ≤ 20; a product made a minute ago is found). */
+export const skuLookupPath = (q: string, limit = 12): string =>
+  `/fulfillment/inbound/sku-lookup?q=${encodeURIComponent(q.trim())}&limit=${limit}`
+
+/** GET /products/search (and the SKU lookup, same shape) → choices; a parent (it has sizes or colours) cannot be expected, so it is left out. */
 export function productChoices(body: unknown): ProductChoice[] {
   const items = body && typeof body === 'object' ? (body as { items?: unknown }).items : null
   if (!Array.isArray(items)) return []
