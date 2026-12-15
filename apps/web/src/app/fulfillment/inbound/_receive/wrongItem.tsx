@@ -5,13 +5,14 @@
  * (the discrepancy route; nothing goes into stock). "Add as a line" waits for a route that adds a line to an open
  * shipment (backend S) and is drawn Coming later, as on the board.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Camera } from 'lucide-react'
 import { Banner, Field, Modal, Thumbnail } from '@/design-system/components'
 import { PhotoCapture, type CapturedPhoto } from '@/design-system/components/PhotoCapture'
 import { Button, Input, Select, Tag } from '@/design-system/primitives'
 import { findProduct, postPhoto, postProblem } from './receiveApi'
-import { toGo, type ReceiveLine } from './receiveModel'
+import { createAttempt, type CreateAttempt } from '../_create/createModel'
+import { newTapKey, toGo, type ReceiveLine } from './receiveModel'
 import { catalogueWords, wrongItemBody, wrongItemHeld } from './scanEdges'
 import s from './receive.module.css'
 
@@ -43,6 +44,8 @@ export function WrongItemModal({ sku, shipmentId, shipmentName, lines, openLineI
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [catalogue, setCatalogue] = useState<string | null>(null)
+  // IB-9 — one key per Report attempt: kept for Try again (same report), a new one after an edit; recorded once.
+  const attempt = useRef<CreateAttempt | null>(null)
 
   useEffect(() => {
     let live = true
@@ -69,7 +72,9 @@ export function WrongItemModal({ sku, shipmentId, shipmentName, lines, openLineI
     setBusy(true)
     setProblem(null)
     try {
-      const res = await postProblem(shipmentId, wrongItemBody({ sku, lineId: line.id, units: n, note, photoUrls: photos }, line))
+      const body = wrongItemBody({ sku, lineId: line.id, units: n, note, photoUrls: photos }, line)
+      attempt.current = createAttempt(attempt.current, body, () => newTapKey())
+      const res = await postProblem(shipmentId, { ...body, idempotencyKey: attempt.current.key })
       if (res.status != null && res.status < 300) {
         feedback('good')
         onDone(`Wrong item reported on ${shipmentName}: ${n} × ${sku} instead of ${line.sku}.`)
@@ -77,7 +82,7 @@ export function WrongItemModal({ sku, shipmentId, shipmentName, lines, openLineI
       }
       feedback('bad')
       setProblem(res.status == null
-        ? 'Nexus did not answer: the problem may or may not be recorded. Look at the shipment\'s Problems before you report it again.'
+        ? 'Nexus did not answer. Try again: the same report is sent again, so it is recorded once.'
         : (res.body as { error?: string } | null)?.error ?? `Nexus answered ${res.status}.`)
     } finally {
       setBusy(false)

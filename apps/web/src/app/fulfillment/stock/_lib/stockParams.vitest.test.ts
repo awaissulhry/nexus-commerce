@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseWindowParam, windowHref } from '../../_area/window/windowParam'
 import {
-  DEFAULT_OVERVIEW_PARAMS, PRODUCT_WINDOW, clearedOverview, hasLegacyOverviewKeys, hasOverviewState, overviewFiltersOn,
-  parseOverviewParams, parseProductTab, serializeOverviewParams,
+  DEFAULT_OVERVIEW_PARAMS, PRODUCT_WINDOW, clearedOverview, hasLegacyOverviewKeys, hasOverviewState, legacyStatusLevels,
+  overviewFiltersOn, parseOverviewParams, parseProductTab, serializeOverviewParams,
 } from './stockParams'
 
 describe('Overview address', () => {
@@ -14,23 +14,29 @@ describe('Overview address', () => {
 
   it('round-trips every filter', () => {
     const state = { ...DEFAULT_OVERVIEW_PARAMS, q: 'GALE', layout: 'matrix' as const, view: 'v1', location: ['IT-MAIN', 'IT-RICCIONE'],
-      status: ['CRITICAL' as const, 'LOW' as const], abc: ['A' as const], fulfilment: ['FBM' as const], page: 3, pageSize: 50 }
+      abc: ['A' as const], fulfilment: ['FBM' as const], page: 3, pageSize: 50 }
     expect(parseOverviewParams(serializeOverviewParams(state))).toEqual(state)
   })
 
   it('reads the old keys and never writes them', () => {
     const old = parseOverviewParams('search=jacket&view=cards&abcClass=A,B&fulfillmentMethod=FBA&outOfStock=true')
-    expect(old).toMatchObject({ q: 'jacket', layout: 'cards', view: '', abc: ['A', 'B'], fulfilment: ['FBA'], status: ['OUT_OF_STOCK'] })
-    expect(serializeOverviewParams(old, 'search=jacket&outOfStock=true&product=SKU-1')).toBe('product=SKU-1&q=jacket&layout=cards&status=OUT_OF_STOCK&abc=A%2CB&fulfilment=FBA')
+    expect(old).toMatchObject({ q: 'jacket', layout: 'cards', view: '', abc: ['A', 'B'], fulfilment: ['FBA'] })
+    expect(serializeOverviewParams(old, 'search=jacket&outOfStock=true&status=LOW&product=SKU-1')).toBe('product=SKU-1&q=jacket&layout=cards&abc=A%2CB&fulfilment=FBA')
+    expect(hasLegacyOverviewKeys('status=LOW')).toBe(true)
     expect(hasLegacyOverviewKeys('search=x')).toBe(true)
     expect(hasLegacyOverviewKeys('view=matrix')).toBe(true)
     expect(hasLegacyOverviewKeys('view=my-view&q=x')).toBe(false)
   })
 
   it('drops unknown values and bad numbers', () => {
-    expect(parseOverviewParams('status=low,nope,out-of-stock,LOW&abc=z&page=-2&pageSize=7&layout=grid')).toMatchObject({
-      status: ['LOW', 'OUT_OF_STOCK'], abc: [], page: 1, pageSize: 200, layout: 'table',
-    })
+    expect(parseOverviewParams('abc=z&page=-2&pageSize=7&layout=grid')).toMatchObject({ abc: [], page: 1, pageSize: 200, layout: 'table' })
+  })
+
+  it('an old stock-status filter becomes the supply Status filter levels (SK-4b)', () => {
+    expect(legacyStatusLevels('status=low,nope,out-of-stock,LOW')).toEqual(['LOW', 'OUT'])
+    expect(legacyStatusLevels('outOfStock=true')).toEqual(['OUT'])
+    expect(legacyStatusLevels('status=IN_STOCK,CRITICAL&outOfStock=true')).toEqual(['OK', 'CRITICAL', 'OUT'])
+    expect(legacyStatusLevels('q=x')).toEqual([])
   })
 })
 

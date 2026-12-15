@@ -30,7 +30,9 @@ const ProductCell = memo(function ProductCell({ data, context }: Cell) {
       <Tag tone="neutral">FBA</Tag>
     </span>
   )
-  return <IdentityCell image={data.thumbnailUrl} title={title} sub={<SkuTag>{data.sku}</SkuTag>} />
+  // SK-4a: the variant words after the SKU ("· Black · L"), as the board draws them.
+  const sub = data.variantWords ? <><SkuTag>{data.sku}</SkuTag> <span className={s.variant}>· {data.variantWords}</span></> : <SkuTag>{data.sku}</SkuTag>
+  return <IdentityCell image={data.thumbnailUrl} title={title} sub={sub} />
 })
 
 function MarketCell({ data, code }: { data: FbaRow | undefined; code: string }) {

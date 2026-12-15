@@ -62,9 +62,8 @@ function ProductPicker({ picked, onPick, autoFocus }: { picked: PickProduct | nu
 
 export interface OpenRecallDone { recall: ApiRecall; alreadyOpen: boolean }
 
-export function OpenRecallDialog({ start, actor, onClose, onDone }: {
+export function OpenRecallDialog({ start, onClose, onDone }: {
   start?: { product: PickProduct; lotId: string } | null
-  actor: string | null
   onClose: () => void
   onDone: (done: OpenRecallDone) => void
 }) {
@@ -90,7 +89,7 @@ export function OpenRecallDialog({ start, actor, onClose, onDone }: {
     if (held) return
     setBusy(true)
     setRefusal(null)
-    const a = await openRecall({ lotId, reason: reason.trim(), openedBy: actor })
+    const a = await openRecall({ lotId, reason: reason.trim() })
     setBusy(false)
     if (a.ok && a.body?.recall) onDone({ recall: a.body.recall, alreadyOpen: !!a.body.alreadyOpen })
     else setRefusal(a.error ?? 'The recall was not opened.')

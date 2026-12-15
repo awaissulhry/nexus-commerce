@@ -94,7 +94,7 @@ export const REPL_MENU_LINKS = {
     rows: [
       { label: 'Purchase orders', href: '/fulfillment/purchase-orders' },
       { label: 'Suppliers', href: '/fulfillment/suppliers' },
-      { label: 'Stock › Stockouts', href: '/fulfillment/stock/stockouts' },
+      { label: 'Stock › Insights', href: '/fulfillment/stock/insights' },
     ],
   },
 } as const

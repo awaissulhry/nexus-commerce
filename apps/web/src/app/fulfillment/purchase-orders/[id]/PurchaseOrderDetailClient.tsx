@@ -1405,7 +1405,7 @@ function ShipmentsPane({ shipments }: { shipments: POInboundShipment[] }) {
             <tr key={s.id} className="border-b border-subtle dark:border-slate-800 last:border-0">
               <td className="px-4 py-2">
                 <Link
-                  href={`/fulfillment/inbound?shipmentId=${s.id}`}
+                  href={`/fulfillment/inbound?shipment=${encodeURIComponent(s.id)}`}
                   className="font-mono text-sm text-slate-900 dark:text-slate-100 hover:underline"
                 >
                   {s.reference ?? s.id.slice(0, 10)}

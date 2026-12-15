@@ -347,13 +347,16 @@ export function keyOf(k: TapKeys, l: PlanLine, extra = ''): string {
   return k.keys[`${l.row.id}:${l.seen}:${l.take}:${l.lot}:${l.bin}:${extra}`]
 }
 
-export function passBody(l: PlanLine, b: QcBucket, key: string) {
+/** POST …/release-hold. `note` (IB-8): the Pass dialog's "Note (optional)", kept with the release; empty → left out. */
+export function passBody(l: PlanLine, b: QcBucket, key: string, note = '') {
   const lot = l.lot.trim()
   const bin = l.bin.trim()
+  const n = note.trim()
   return {
     from: b, quantity: l.take, expectedQuantity: l.seen, idempotencyKey: key,
     ...(lot && lot !== (l.row.lot ?? '') ? { lotNumber: lot } : {}),
     ...(bin && bin !== (l.row.bin ?? '') ? { binCode: bin } : {}),
+    ...(n ? { note: n } : {}),
   }
 }
 

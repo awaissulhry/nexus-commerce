@@ -63,7 +63,7 @@ export function StockSubNav({ cycleCountActive = 0, recallsOpen = 0, channelDrif
     { href: '/fulfillment/stock/analytics', labelKey: 'stock.analytics.title', icon: Activity },
     { href: '/fulfillment/stock/stockouts', labelKey: 'stock.stockouts.title', icon: AlertTriangle },
     { href: '/fulfillment/stock/lots', labelKey: 'stock.lots.subnav', icon: Package },
-    { href: '/fulfillment/stock/recalls', labelKey: 'stock.recalls.title', icon: ShieldAlert, badge: recallsOpen, badgeTone: 'rose' as const },
+    { href: '/fulfillment/stock/lots?view=recalls', labelKey: 'stock.recalls.title', icon: ShieldAlert, badge: recallsOpen, badgeTone: 'rose' as const },
     { href: '/fulfillment/stock/control-tower', labelKey: 'controlTower.subnav', icon: LayoutGrid },
     { href: '/fulfillment/stock/sync-control', labelKey: 'syncControl.subnav', icon: SlidersHorizontal },
     { href: '/fulfillment/stock/channel-drift', labelKey: 'channelDrift.subnav', icon: Cable, badge: channelDriftOpen, badgeTone: 'amber' as const },
@@ -72,7 +72,7 @@ export function StockSubNav({ cycleCountActive = 0, recallsOpen = 0, channelDrif
     { href: '/fulfillment/stock/shopify-locations', labelKey: 'stock.shopifyLocations.title', icon: Store },
     // Outbound v2 (U10): MCF orders live under Outbound › Amazon ships; the old Stock address redirects there.
     { href: '/fulfillment/outbound/mcf', labelKey: 'stock.mcf.title', icon: Truck },
-    { href: '/fulfillment/stock/fba-pan-eu', labelKey: 'stock.fbaPanEu.title', icon: Globe },
+    { href: '/fulfillment/stock/amazon-fba?view=centres', labelKey: 'stock.fbaPanEu.title', icon: Globe },
     { href: '/fulfillment/stock/locations', labelKey: 'stock.locations.title', icon: MapPin },
   ] as const
 

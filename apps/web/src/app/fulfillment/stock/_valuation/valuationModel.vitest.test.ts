@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DEFAULT_VALUATION_PARAMS, asOfLocationRows, byWarehouse, channelWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams,
+  DEFAULT_VALUATION_PARAMS, NO_BRAND, asOfLocationRows, brandMatches, brandOptions, byBrand, byWarehouse, channelWords, defaultAsOf, gapLines, layerRows, layerTotals, parseValuationParams,
   serializeValuationParams, turnoverRows, valueRows, valueTotals, viewGroup, yearEnd, yearEndState, type ApiStockLevel, type TurnoverProduct,
 } from './valuationModel'
 
@@ -12,7 +12,7 @@ const level = (sku: string, code: string, quantity: number, costPrice: number | 
 describe('the address', () => {
   it('reads defaults and round-trips every key, keeping the window keys', () => {
     expect(parseValuationParams('')).toEqual(DEFAULT_VALUATION_PARAMS)
-    const s = { ...DEFAULT_VALUATION_PARAMS, view: 'layers' as const, q: 'gale', wh: 'IT-MAIN', noCost: true, page: 2, pageSize: 100, days: 30, asOf: '2026-11-30', awh: 'IT-RICCIONE', fba: true, aq: 'x', apage: 3, sku: 'GALE-1', lpage: 2, year: 2025 }
+    const s = { ...DEFAULT_VALUATION_PARAMS, view: 'layers' as const, q: 'gale', wh: 'IT-MAIN', brand: ['Xavia', NO_BRAND], noCost: true, page: 2, pageSize: 100, days: 30, asOf: '2026-11-30', awh: 'IT-RICCIONE', fba: true, aq: 'x', apage: 3, sku: 'GALE-1', lpage: 2, year: 2025 }
     const q = serializeValuationParams(s, 'product=ABC&tab=cost')
     expect(q).toContain('product=ABC')
     expect(parseValuationParams(q)).toEqual(s)
@@ -117,5 +117,28 @@ describe('as of, layers, year-end', () => {
     expect(yearEndState(live, 2026, 2026)).toBe('live')
     expect(yearEndState({ ...live!, year: 2024 }, 2024, 2026)).toBe('missing')
     expect(yearEnd(null)).toBeNull()
+  })
+})
+
+describe('By brand (SK-4a: GET /api/stock rows carry the brand)', () => {
+  const branded = (sku: string, code: string, quantity: number, cost: number | null, brand: string | null): ApiStockLevel => {
+    const l = level(sku, code, quantity, cost)
+    return { ...l, product: { ...l.product, brand } }
+  }
+  const rows = valueRows([
+    branded('A', 'IT-MAIN', 10, 5, 'Xavia'), branded('B', 'IT-MAIN', 2, null, 'Xavia'),
+    branded('C', 'IT-MAIN', 4, 100, 'Gale'), branded('D', 'IT-MAIN', 3, 1, null), branded('E', 'IT-MAIN', 1, 1, '  '),
+  ])
+  it('sums value per brand, biggest first; no-cost units counted, not valued; blank and missing = No brand', () => {
+    expect(byBrand(rows)).toEqual([
+      { key: 'Gale', label: 'Gale', units: 4, value: 400, noCost: 0, products: 1 },
+      { key: 'Xavia', label: 'Xavia', units: 12, value: 50, noCost: 2, products: 2 },
+      { key: NO_BRAND, label: 'No brand', units: 4, value: 4, noCost: 0, products: 2 },
+    ])
+  })
+  it('offers brands A → Z with No brand last, and filters by the picked ones', () => {
+    expect(brandOptions(rows).map((o) => o.label)).toEqual(['Gale', 'Xavia', 'No brand'])
+    expect(rows.filter((r) => brandMatches(r, [NO_BRAND])).map((r) => r.sku).sort()).toEqual(['D', 'E'])
+    expect(rows.filter((r) => brandMatches(r, [])).length).toBe(5)
   })
 })

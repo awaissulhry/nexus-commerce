@@ -125,11 +125,10 @@ export function LotsScreen() {
   const search = useSearchParams()
   const phone = useNarrow()
   const { toast } = useToast()
-  const { status: authStatus, has, user } = useAuth()
+  const { status: authStatus, has } = useAuth()
   const canView = authStatus !== 'authed' || has('inventory.view')
   const writeHeld = authStatus === 'loading' ? 'Checking your access…'
     : authStatus !== 'authed' || has('lots.manage') ? null : needsPermission('Lots: manage', 'open recalls, make lots or change serials')
-  const actor = user?.displayName || user?.email || null
 
   // ── The address is the state ──
   const query = search?.toString() ?? ''
@@ -198,19 +197,19 @@ export function LotsScreen() {
   const runClose = useCallback(async (row: RecallRow) => {
     if (closing) return
     setClosing(row.id)
-    const a = await closeRecall(row.id, actor)
+    const a = await closeRecall(row.id)
     setClosing(null)
     if (a.ok) { setRefusal(null); toast(a.body?.alreadyClosed ? `${row.ref} was already closed` : `${row.ref} closed · FEFO picks ${row.lotNumber} again`, 'success') }
     else setRefusal(`${row.ref} was not closed: ${a.error ?? 'no answer'}`)
     refreshAll()
-  }, [closing, actor, toast, refreshAll])
+  }, [closing, toast, refreshAll])
   const runRelease = useCallback(async (row: RecallRow) => {
-    const a = await releaseReservations(row.id, actor)
+    const a = await releaseReservations(row.id)
     setPending(null)
     if (a.ok) { setRefusal(null); toast(`${a.body?.released ?? 0} reservations on ${row.sku} released`, 'success') }
     else setRefusal(`The reservations on ${row.sku} were not released: ${a.error ?? 'no answer'}`)
     refreshAll()
-  }, [actor, toast, refreshAll])
+  }, [toast, refreshAll])
   const held = writeHeld ?? (closing ? 'Closing…' : null)
 
   // ── Sheets ──
@@ -396,7 +395,7 @@ export function LotsScreen() {
     : view === 'recalls' ? 'Open and Close are safe to press twice. The opener and closer are the signed-in person.' : 'Serial changes come from orders, returns and receiving.'
   const dialogs = pending && (
     pending.kind === 'recall'
-      ? <OpenRecallDialog actor={actor} onClose={() => setPending(null)} onDone={({ recall: r, alreadyOpen }) => {
+      ? <OpenRecallDialog onClose={() => setPending(null)} onDone={({ recall: r, alreadyOpen }) => {
           setPending(null)
           if (alreadyOpen) setNotice({ title: `${r.lot?.lotNumber ?? 'This lot'} already has an open recall`, line: `${recallRef(r.id)}, opened ${dayWords(r.openedAt, Date.now())}${r.openedBy ? ` by ${r.openedBy}` : ''}. Nothing new was made.`, recallId: r.id })
           else { toast(`${recallRef(r.id)} opened · FEFO no longer picks ${r.lot?.lotNumber ?? 'the lot'}`, 'success'); setState((q) => ({ ...q, view: 'recalls', status: 'open', recall: r.id, page: 1 })) }

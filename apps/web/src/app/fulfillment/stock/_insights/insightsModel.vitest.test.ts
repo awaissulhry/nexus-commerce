@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_INSIGHTS, ageBuckets, cleared, filterSlow, filterStockouts, filtersOn, knownHint, marginByWarehouse, parseInsightsParams,
-  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, writeOffBody, writeOffByReason, writeOffHeld,
-  writeOffPlaces, type ApiLevel, type ApiSlowMover, type ApiStockout,
+  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, writeOffByReason, WRITE_OFF_HELD,
+  type ApiSlowMover, type ApiStockout,
 } from './insightsModel'
 
 const NOW = Date.parse('2026-12-14T10:00:00Z')
@@ -100,15 +100,7 @@ describe('write-offs', () => {
     expect(r.bars[0]).toEqual({ id: 'DAMAGE', label: 'Damage (danneggiamento)', units: 5 })
     expect(r.bars[1]!.label).toBe('No reason given')
   })
-  it('offers own warehouses only (never Amazon FBA), IT-MAIN first, and sends absolute + expected', () => {
-    const lv = (code: string, type: string, quantity: number, reserved = 0): ApiLevel => ({ quantity, reserved, available: quantity - reserved, location: { id: code, code, name: code, type } })
-    const places = writeOffPlaces([lv('AMZ-DE', 'AMAZON_FBA', 40), lv('IT-RICCIONE', 'WAREHOUSE', 9), lv('IT-MAIN', 'WAREHOUSE', 6, 2), lv('EMPTY', 'WAREHOUSE', 0)])
-    expect(places.map((p) => p.code)).toEqual(['IT-MAIN', 'IT-RICCIONE'])
-    expect(writeOffHeld(places[0]!, 5)).toBe('Only 4 free at IT-MAIN (2 reserved).')
-    expect(writeOffHeld(places[0]!, 0)).toMatch(/whole number/)
-    expect(writeOffHeld(places[0]!, 2)).toBeNull()
-    expect(writeOffBody('p1', places[0]!, 2, 'DETERIORATION', ' visor scratched ')).toEqual({
-      productId: 'p1', locationId: 'IT-MAIN', value: 4, expected: 6, reason: 'WRITE_OFF', notes: '[DETERIORATION] visor scratched',
-    })
+  it('holds the write-off here and says where the live one is', () => {
+    expect(WRITE_OFF_HELD).toBe('Coming later: until then, write off on Replenishment › Insights › Slow movers.')
   })
 })

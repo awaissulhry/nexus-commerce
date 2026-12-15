@@ -11,6 +11,7 @@
  *   filteredWords(state, names)   "Nothing in Expected matches "AIRE…" with Type: Manufacturing."
  *   ARRIVALS_CARD_SORTS           the phone cards' sort control (the page's one sort, `?sort=`)
  */
+import { whenInSentence } from '../../_lib/whenWords'
 import type { ArrivalsParams, ArrivalsSort } from '../_lib/inboundParams'
 import { ETA_PART_WORDS, STATUS_WORDS, TYPE_WORDS, romeDayWords, shipmentTitle, type ArrivalRow } from './arrivalsModel'
 
@@ -63,8 +64,9 @@ export interface BinAnswer {
   /** Moved (soft delete / restore) or deleted (hard delete). */
   changed: number
   skipped: number
-  /** The shipments the server kept because they received stock (IB-1a, soft delete only). */
-  refused: Array<{ id: string; reference: string | null }>
+  /** The shipments the server kept because they received stock (IB-1a, soft delete only); IB-8: who received the newest
+   *  units and when (null when the server does not know). */
+  refused: Array<{ id: string; reference: string | null; receivedByName?: string | null; receivedAt?: string | null }>
 }
 
 /** bulk-soft-delete / bulk-restore answer `changed`, bulk-hard-delete `purged`; `refused` only when some were kept. */
@@ -72,9 +74,14 @@ export function binAnswerOf(body: unknown): BinAnswer {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
   const refused = Array.isArray(b.refused)
-    ? b.refused.flatMap((r) => (r && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string'
-      ? [{ id: (r as { id: string }).id, reference: typeof (r as { reference?: unknown }).reference === 'string' ? (r as { reference: string }).reference : null }]
-      : []))
+    ? b.refused.flatMap((r) => {
+      if (!r || typeof r !== 'object' || typeof (r as { id?: unknown }).id !== 'string') return []
+      const o = r as Record<string, unknown>
+      const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+      const by = str(o.receivedByName)
+      const at = str(o.receivedAt)
+      return [{ id: o.id as string, reference: str(o.reference), ...(by ? { receivedByName: by } : {}), ...(at ? { receivedAt: at } : {}) }]
+    })
     : []
   return { changed: n(b.changed ?? b.purged), skipped: n(b.skipped), refused }
 }
@@ -83,11 +90,15 @@ export function binAnswerOf(body: unknown): BinAnswer {
  * The banner when the server kept shipments the page offered to move (they received stock meanwhile, board I08 "409"):
  * "PO-2026-0402 received stock meanwhile, so it was not moved to trash. The other 1 moved to trash." Null: none kept.
  */
-export function refusedSentence(refused: BinAnswer['refused'], moved: number, names: ReadonlyMap<string, string>): string | null {
+export function refusedSentence(refused: BinAnswer['refused'], moved: number, names: ReadonlyMap<string, string>, now?: number): string | null {
   if (refused.length === 0) return null
   const list = refused.map((r) => names.get(r.id) ?? r.reference ?? 'A shipment')
+  // IB-8 (IN-3 L6): one shipment kept → who received its newest units, and when, if the server says.
+  const one = refused[0]
+  const by = one.receivedByName ? ` by ${one.receivedByName}` : ''
+  const at = one.receivedAt ? ` ${whenInSentence(one.receivedAt, now == null ? {} : { now })}` : ''
   const lead = refused.length === 1
-    ? `${list[0]} received stock meanwhile, so it was not moved to trash.`
+    ? `${list[0]} received stock meanwhile${by || at ? ` (${`${by}${at}`.trim()})` : ''}, so it was not moved to trash.`
     : `${list.join(', ')} received stock meanwhile, so they were not moved to trash.`
   const tail = moved > 0 ? ` The other ${moved} moved to trash.` : ''
   return `${lead}${tail}`

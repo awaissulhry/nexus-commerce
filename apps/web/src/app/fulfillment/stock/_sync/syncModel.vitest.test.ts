@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest'
+import {
+  actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, listingConfirmWords, listingTickWords,
+  modeWords, numbersTiles, productConfirmWords, productTickWords, productTickable, readAnswer, rowTickable, sortListingRows,
+  type ProductMaster, type Row, type SyncPolicy,
+} from './syncModel'
+import { parseSyncParams } from './syncParams'
+
+const row = (over: Partial<Row>): Row => ({
+  lane: 'LISTING', sku: 'GALE-L', productId: 'p1', channel: 'AMAZON', marketplace: 'IT', mode: 'FOLLOW',
+  intendedQty: 5, liveQty: 5, buffer: 0, routedLocations: ['IT-MAIN'], channelConnectionId: 'acc1', aliasKey: '', ...over,
+})
+
+const ROWS: Row[] = [
+  row({}),
+  row({ marketplace: 'DE', mode: 'PINNED', intendedQty: 7, liveQty: 9 }),
+  row({ marketplace: 'DE', mode: 'FBA', intendedQty: null, liveQty: 12, sku: 'GALE-M' }),
+  row({ channel: 'EBAY', marketplace: 'EBAY_IT', lane: 'SHARED', itemId: '2563', mode: 'EXCLUDED', productId: null, sku: 'GALE-M' }),
+  row({ channel: 'ETSY', marketplace: 'GLOBAL', mode: 'PAUSED_POLICY', sku: 'MOSS-B', channelConnectionId: 'etsy1' }),
+  row({ channel: 'AMAZON', marketplace: 'ES', mode: 'CLOSED', sku: 'AIR-V' }),
+]
+
+describe('Listings view filter (same as GET /sync-control/listings, plus Lane)', () => {
+  it('filters channel, market (EBAY_ prefix dropped), mode, lane, SKU and drift', () => {
+    const f = (q: string) => filterListingRows(ROWS, parseSyncParams(q)).length
+    expect(f('')).toBe(6)
+    expect(f('channel=EBAY,ETSY')).toBe(2)
+    expect(f('market=IT')).toBe(2)
+    expect(f('mode=FBA')).toBe(1)
+    expect(f('lane=SHARED')).toBe(1)
+    expect(f('q=moss')).toBe(1)
+    expect(f('drift=1')).toBe(1) // PINNED 7→9; FBA has no intended number, so it is never drift
+  })
+  it('sorts by SKU, channel, market', () => {
+    expect(sortListingRows(ROWS).map((r) => `${r.sku}|${r.channel}|${r.marketplace}`)[0]).toBe('AIR-V|AMAZON|ES')
+  })
+  it('FBA and Inactive rows cannot be ticked', () => {
+    expect(ROWS.filter(rowTickable).map((r) => r.mode)).toEqual(['FOLLOW', 'PINNED', 'EXCLUDED', 'PAUSED_POLICY'])
+  })
+  it('counts drift like the grid (FBA never drifts)', () => {
+    expect(driftCount(ROWS)).toBe(1)
+  })
+})
+
+describe('channel cards and held banners', () => {
+  const policies: SyncPolicy[] = [
+    { channel: 'ETSY', marketplace: '*', pushesPaused: true, newListingDefaultMode: 'PAUSED' },
+    { channel: 'EBAY', marketplace: 'DE', pushesPaused: false, newListingDefaultMode: 'PAUSED' },
+  ]
+  it('one card per channel in the Amazon · eBay · Shopify · Etsy order, with rows by mode and markets', () => {
+    const cards = channelCards(ROWS, policies)
+    expect(cards.map((c) => c.channel)).toEqual(['AMAZON', 'EBAY', 'ETSY'])
+    const amazon = cards[0]!
+    expect(amazon.rows).toBe(4)
+    expect(modeWords(amazon.byMode)).toBe('Follow 1 · Pinned 1 · FBA 1 · Inactive 1')
+    expect(amazon.markets.map((m) => m.code)).toEqual(['IT', 'DE', 'ES'])
+    expect(amazon.note).toBe('EU markets share one quantity per SKU.')
+    expect(amazon.held).toBeNull()
+    const ebay = cards[1]!
+    expect(ebay.markets.map((m) => m.code)).toEqual(['IT', 'DE'])
+    expect(ebay.newListings).toBe('follow · DE: held')
+    const etsy = cards[2]!
+    expect(etsy.held?.channel).toBe('ETSY')
+    expect(etsy.newListings).toBe('held')
+    expect(etsy.markets).toEqual([{ code: 'GLOBAL', held: true, newHeld: true }])
+  })
+  it('one banner per held policy, with the rows it holds and who held it', () => {
+    const audit = [{ id: 'a', createdAt: '2026-12-09T16:02:00Z', actor: 'owner@x', scopeType: 'POLICY', scopeName: 'ETSY:*', field: 'pushesPaused', after: { pushesPaused: true } }]
+    const [b, ...rest] = heldBanners(policies, ROWS, audit)
+    expect(rest).toHaveLength(0)
+    expect(b).toMatchObject({ scope: 'Etsy (all markets)', rows: 1, heldBy: { actor: 'owner@x' } })
+  })
+})
+
+describe('numbers (the 8 old tiles, words kept)', () => {
+  it('Sync held = held + held by policy + excluded', () => {
+    const tiles = numbersTiles({ rows: 10, listings: 9, shared: 1, products: 4, byMode: { PAUSED: 1, PAUSED_POLICY: 2, EXCLUDED: 3 }, routedLocations: 2, policies: 1 })
+    expect(tiles.map((t) => t.label)).toEqual(['Listed SKUs', 'Rows', 'Follow', 'Pinned', 'Sync held', 'FBA (excluded)', 'Routed locations', 'Policies'])
+    expect(tiles.find((t) => t.key === 'held')?.value).toBe(6)
+    expect(numbersTiles(null).every((t) => t.value === null)).toBe(true)
+  })
+})
+
+describe('actions', () => {
+  it('a Listings selection: listing actions skip FBA, Inactive and shared rows; Exclude takes only shared rows', () => {
+    const follow = actionTargets(ROWS, 'FOLLOW')
+    expect(follow).toMatchObject({ listingCount: 3, sharedCount: 1, fbaSkipped: 1 })
+    expect(follow.listings[0]).toEqual({ productId: 'p1', channel: 'AMAZON', marketplace: 'IT', channelConnectionId: 'acc1', aliasKey: '' })
+    expect(actionTargets(ROWS, 'EXCLUDE')).toMatchObject({ listingCount: 0, sharedCount: 1 })
+    expect(actionTargets(ROWS, 'PAUSE')).toMatchObject({ listingCount: 3, sharedCount: 0 })
+    expect(listingConfirmWords('ZERO_PIN', actionTargets(ROWS, 'ZERO_PIN')).description).toContain('pushes quantity 0 NOW')
+  })
+  it('a product action says it covers only the rows the filters show', () => {
+    const w = productConfirmWords('PIN', 2, parseSyncParams('market=IT&mode=FOLLOW'))
+    expect(w.title).toBe('Pin — 2 products')
+    expect(w.description).toContain('matching your filters (market IT, mode FOLLOW) — other markets/listings stay untouched.')
+    expect(productConfirmWords('FOLLOW', 1, parseSyncParams('')).description).toContain('(all channels + markets)')
+  })
+  it('a group acts on its folded duplicate copies too', () => {
+    const p = { masterId: 'm1', memberMasterIds: ['m2', 'm3'] } as unknown as ProductMaster
+    expect(expandMasterIds(['m1', 'm9'], [p])).toEqual(['m1', 'm2', 'm3', 'm9'])
+  })
+  it('a product with only FBA listings cannot be ticked', () => {
+    const p = (fba: number, listings: number) => ({ rollup: { listings, modeCounts: { FBA: fba } } }) as unknown as ProductMaster
+    expect(productTickable(p(3, 3))).toBe(false)
+    expect(productTickable(p(2, 3))).toBe(true)
+  })
+})
+
+describe('reading the action answer', () => {
+  it('ok → the old notice words', () => {
+    expect(readAnswer('PIN', 200, { updated: 12, unchanged: 3, skippedFba: 2, skippedInactive: 1, euExpanded: 4, scopedOut: 9, recascadeQueued: 5 })).toEqual({
+      kind: 'ok',
+      notice: "Pin: updated 12, unchanged 3, FBA skipped 2, 1 Inactive left alone (change those in the product sheet's Status column), incl. 4 sibling EU row(s), 9 outside filters untouched, recascading 5 product(s)",
+    })
+  })
+  it('Amazon EU 409 euExpandRequired → the true scope, nothing written', () => {
+    const a = readAnswer('PIN', 409, { euExpandRequired: true, error: 'Amazon keeps ONE quantity…', preview: [{ sku: 'GALE-L', addedMarkets: ['DE', 'FR'] }], addedRowCount: 2 })
+    expect(a).toEqual({ kind: 'euExpand', sentence: 'Amazon keeps ONE quantity…', preview: [{ sku: 'GALE-L', addedMarkets: ['DE', 'FR'] }], addedRows: 2 })
+  })
+  it('eBay zero refused, partial, all inactive, too many, a plain 409 and a failure', () => {
+    expect(readAnswer('ZERO_PIN', 409, { code: 'EBAY_ZERO_REFUSED', error: 'X on eBay IT: … Nothing was changed.' }).kind).toBe('ebayZero')
+    expect(readAnswer('PIN', 200, { updated: 3, error: 'stopped after 1840' })).toEqual({ kind: 'partial', sentence: 'Pin PARTIAL — stopped after 1840' })
+    expect(readAnswer('FOLLOW', 400, { error: 'Every listing chosen is Inactive (selling is paused), so …' }).kind).toBe('allInactive')
+    expect(readAnswer('FOLLOW', 400, { error: 'max 2000 targets per call' }).kind).toBe('tooMany')
+    expect(readAnswer('FOLLOW', 400, { error: 'Close offer and Reopen offer are no longer in Sync Control.' }).kind).toBe('offerMoved')
+    expect(readAnswer('FOLLOW', 409, { error: 'The same request is still running.' })).toEqual({ kind: 'conflict', sentence: 'The same request is still running.' })
+    expect(readAnswer('BUFFER', 500, null)).toEqual({ kind: 'failed', sentence: 'Buffer failed: HTTP 500' })
+  })
+})
+
+describe('the bulk bar line', () => {
+  it('products: "n products ticked · m of their k listings shown by the filters"', () => {
+    expect(productTickWords(2, 14, 40)).toBe('2 products ticked · 14 of their 40 listings shown by the filters')
+    expect(productTickWords(1, 5, 5)).toBe('1 product ticked · 5 listings')
+    expect(productTickWords(2, 14, null)).toBe('2 products ticked · 14 listings shown by the filters')
+  })
+  it('listings: kept across pages', () => {
+    expect(listingTickWords(3)).toBe('3 listings ticked · kept across pages')
+  })
+})

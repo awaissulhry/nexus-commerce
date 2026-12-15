@@ -167,11 +167,6 @@
   align-items: start;
 }
 
-.severe {
-  color: var(--nds-danger-text);
-  font-weight: var(--nds-font-weight-semibold);
-}
-
 .look {
   display: flex;
   flex-wrap: wrap;

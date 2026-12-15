@@ -1,32 +1,14 @@
 /**
- * SCV.2b — dedicated per-product Sync Control page.
- *
- * Opened in a new tab from a big family's "Open ↗" button. Shows ONLY that
- * master's variants → listings, with the full per-listing control surface
- * (and, from SCV.3, its own Excel export/import). Keeps the main list light.
+ * Stock › Stock sync › one product (ISR v2 ST-14, board S17): every listing of this product, one place to pin, hold or
+ * follow them, with the main page's rules and confirms. Opened from a product row of the Stock sync page. The old
+ * ProductDetailClient stays until ST-18 removes it.
  */
-
-import PageHeader from '@/components/layout/PageHeader'
-import ProductDetailClient from './ProductDetailClient'
+import { SyncProduct } from '../../../_sync/SyncProduct'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export default async function SyncControlProductPage({ params }: { params: Promise<{ masterId: string }> }) {
   const { masterId } = await params
-  return (
-    <div>
-      <PageHeader
-        title="Sync Control — Product"
-        subtitle="Every listing for this product — modes, quantities, drift"
-        breadcrumbs={[
-          { label: 'Fulfillment', href: '/fulfillment' },
-          { label: 'Stock', href: '/fulfillment/stock' },
-          { label: 'Sync Control', href: '/fulfillment/stock/sync-control' },
-          { label: 'Product' },
-        ]}
-      />
-      <ProductDetailClient masterId={masterId} />
-    </div>
-  )
+  return <SyncProduct masterId={masterId} />
 }

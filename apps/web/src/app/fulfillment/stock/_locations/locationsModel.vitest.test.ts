@@ -4,7 +4,7 @@
  * bins and the bin move.
  */
 import { describe, expect, it } from 'vitest'
-import {
+import { unbinnedWords,
   DEFAULT_LOCATIONS_PARAMS, binCover, binHeld, binRows, discoverWords, filterBins, filterLocations, locationChanges, locationHeld,
   locationRows, moveHeld, newLocationBody, parseLocationsParams, routesOf, serializeLocationsParams, switchOffHeld, whereSplit,
   type ApiBin, type ApiLocation, type ApiWarehouse, type LocationForm,
@@ -137,5 +137,14 @@ describe('bins', () => {
     expect(moveHeld({ ...m, toBinId: 'a2' }, 9)).toBe('Pick a different bin to move to.')
     expect(moveHeld({ ...m, units: '10' }, 9)).toBe('The bin holds 9 units of this product.')
     expect(moveHeld({ ...m, units: '0' }, 9)).toBe('Type the units, a whole number above 0.')
+  })
+})
+
+describe('SKUs with no bin (SK-4a)', () => {
+  it('shows the first few, most loose first as the server sends them, and how many more', () => {
+    const item = (sku: string, loose: number) => ({ productId: sku, variationId: null, sku, name: null, onHand: loose, inBins: 0, loose })
+    const items = Array.from({ length: 10 }, (_, i) => item(`SKU-${i}`, 10 - i))
+    expect(unbinnedWords(items)).toEqual({ shown: items.slice(0, 8), more: 2 })
+    expect(unbinnedWords(items.slice(0, 2))).toEqual({ shown: items.slice(0, 2), more: 0 })
   })
 })

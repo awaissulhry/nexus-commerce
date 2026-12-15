@@ -165,14 +165,34 @@ export async function getTransfer(id: string) {
   return (await withLineProducts([present(transfer)]))[0]!
 }
 
-/** Newest first, cursor paging on id. `locationId` matches either end. */
-export async function listTransfers(opts: { status?: TransferStatus[]; locationId?: string; sourceLocationId?: string; destinationLocationId?: string; cursor?: string; limit?: number }) {
+/** ISR v2 K (SK-4a) — one transfer by its number ("TR-000123"; case and spaces ignored). 404 NOT_FOUND. */
+export async function getTransferByNumber(raw: string) {
+  const number = raw.trim().toUpperCase()
+  const transfer = number ? await prisma.stockTransfer.findFirst({ where: { number }, include: transferInclude }) : null
+  if (!transfer) throw new TransferRefusal('NOT_FOUND', 404, `No transfer ${number || '(no number)'}.`)
+  return (await withLineProducts([present(transfer)]))[0]!
+}
+
+/**
+ * Newest first, cursor paging on id. `locationId` matches either end. ISR v2 K (SK-4a) — `q`: the number, the
+ * reference, or a line's SKU (the product's or the variation's) contains it, case ignored.
+ */
+export async function listTransfers(opts: { status?: TransferStatus[]; locationId?: string; sourceLocationId?: string; destinationLocationId?: string; q?: string; cursor?: string; limit?: number }) {
   const take = Math.min(200, Math.max(1, opts.limit ?? 50))
+  const q = opts.q?.trim()
+  const has = (value: string) => ({ contains: value, mode: 'insensitive' as const })
   const where: Prisma.StockTransferWhereInput = {
     ...(opts.status?.length ? { status: { in: opts.status } } : {}),
     ...(opts.sourceLocationId ? { sourceLocationId: opts.sourceLocationId } : {}),
     ...(opts.destinationLocationId ? { destinationLocationId: opts.destinationLocationId } : {}),
-    ...(opts.locationId ? { OR: [{ sourceLocationId: opts.locationId }, { destinationLocationId: opts.locationId }] } : {}),
+    AND: [
+      ...(opts.locationId ? [{ OR: [{ sourceLocationId: opts.locationId }, { destinationLocationId: opts.locationId }] }] : []),
+      ...(q ? [{ OR: [
+        { number: has(q) },
+        { reference: has(q) },
+        { lines: { some: { OR: [{ product: { sku: has(q) } }, { variation: { sku: has(q) } }] } } },
+      ] }] : []),
+    ],
   }
   const rows = await prisma.stockTransfer.findMany({
     where,

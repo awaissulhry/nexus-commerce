@@ -142,7 +142,7 @@ export async function deactivateBin(id: string) {
 
 export async function listBinsForLocation(
   locationId: string,
-  args: { activeOnly?: boolean } = {},
+  args: { activeOnly?: boolean; allProducts?: boolean } = {},
 ) {
   await requireLocation(locationId)
   const bins = await prisma.stockBin.findMany({
@@ -176,9 +176,40 @@ export async function listBinsForLocation(
       ...bin,
       units: products.reduce((sum, product) => sum + product.units, 0),
       productCount: products.length,
-      products: products.slice(0, TOP_PRODUCTS_PER_BIN),
+      // ISR v2 K (SK-4a) — `allProducts`: every product in the bin (the Move picker offers each); else the top few.
+      products: args.allProducts ? products : products.slice(0, TOP_PRODUCTS_PER_BIN),
     }
   })
+}
+
+/**
+ * ISR v2 K (SK-4a) — the products at a location whose units are not all in a bin: on hand (its stock levels there)
+ * minus the units its bins there hold (every bin, switched off too — the same basis as the bins list's units). Only
+ * products with loose units, most loose first. Matched per stock level (product, variation).
+ */
+export async function listUnbinnedAtLocation(locationId: string | undefined) {
+  if (!locationId) throw new LocationWriteError(400, 'Choose a location.', 'MISSING_FIELDS')
+  await requireLocation(locationId)
+  const levels = await prisma.stockLevel.findMany({
+    where: { locationId, quantity: { gt: 0 } },
+    select: {
+      id: true, productId: true, variationId: true, quantity: true,
+      product: { select: { sku: true, name: true } },
+      variation: { select: { sku: true } },
+      binQuantities: { where: { quantity: { gt: 0 } }, select: { quantity: true } },
+    },
+  })
+  const items = levels
+    .map((l) => {
+      const inBins = l.binQuantities.reduce((t, b) => t + b.quantity, 0)
+      return {
+        productId: l.productId, variationId: l.variationId, sku: l.variation?.sku ?? l.product?.sku ?? null, name: l.product?.name ?? null,
+        onHand: l.quantity, inBins, loose: Math.max(0, l.quantity - inBins),
+      }
+    })
+    .filter((i) => i.loose > 0)
+    .sort((a, b) => b.loose - a.loose || (a.sku ?? '').localeCompare(b.sku ?? ''))
+  return { items, loose: items.reduce((t, i) => t + i.loose, 0) }
 }
 
 /** A product in a bin, for the bins list (the top few by units) and the Move picker. */
