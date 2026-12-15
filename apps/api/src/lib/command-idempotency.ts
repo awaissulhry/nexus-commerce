@@ -105,6 +105,10 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/automation/exceptions/:id/decide': 'fba-auto-exception-decide',
   // FBA v3 FB-14 — one proof upload per press: a resend after a lost answer replays it, never keeps the file twice.
   '/api/fba/inbound/plans/:planId/proof': 'fba-proof-add',
+  // ISR v2 F (FB-15) — one box opened per press at the packing station (a resend replays it, never opens a second box),
+  // and one "Send the boxes to Amazon" per press (a resend replays the answer, never a second setPackingInformation).
+  '/api/fba/inbound/plans/:planId/boxes': 'fba-packing-box-open',
+  '/api/fba/inbound/plans/:planId/packing/send': 'fba-packing-send',
   // FBA v3 FB-9 — one "weighed a real case" per press: a resend replays it, never stamps the weight twice.
   '/api/fba/case-packs/:productId/weighed': 'fba-case-weighed',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
@@ -302,6 +306,9 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   'PUT /api/fba/case-packs/:productId': 'fba-case-template',
   // FBA v3 FB-14 — one proof Delete per press (a resend replays the answer, never a 409 DELETED for its own delete).
   'DELETE /api/fba/inbound/proof/:id': 'fba-proof-delete',
+  // ISR v2 F (FB-15) — one box change per press (a scan, size, weight, photo, close): a resend replays the answer, never
+  // scans the same item twice or keeps a scale reading twice.
+  'PATCH /api/fba/inbound/plans/:planId/boxes/:boxId': 'fba-packing-box-change',
   // ISR v2 SK-1a — one Adjust (a signed change on one stock level) per press: a resend replays, never moves stock twice.
   'PATCH /api/stock/:id': 'stock-level-change',
   // ISR v2 RP-4 — one event Save / Delete and one scenario Save per press: a resend replays the answer (never a

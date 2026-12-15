@@ -6250,6 +6250,32 @@ CREATE TABLE "FbaProofFile" (
 );
 
 -- CreateTable
+CREATE TABLE "FbaPackedBox" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "boxNumber" INTEGER NOT NULL,
+    "packingGroupId" TEXT,
+    "contents" JSONB NOT NULL DEFAULT '[]',
+    "lengthCm" DECIMAL(6,1),
+    "widthCm" DECIMAL(6,1),
+    "heightCm" DECIMAL(6,1),
+    "weightKg" DECIMAL(6,2),
+    "weightSource" TEXT,
+    "weightVerified" BOOLEAN NOT NULL DEFAULT false,
+    "photoProofId" TEXT,
+    "scaleProofId" TEXT,
+    "state" TEXT NOT NULL DEFAULT 'OPEN',
+    "packedBy" TEXT NOT NULL,
+    "packedAt" TIMESTAMP(3),
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaPackedBox_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "FbaMarketSetting" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -15552,6 +15578,15 @@ CREATE INDEX "FbaProofFile_workspaceId_planId_idx" ON "FbaProofFile"("workspaceI
 
 -- CreateIndex
 CREATE INDEX "FbaProofFile_workspaceId_keepUntil_idx" ON "FbaProofFile"("workspaceId", "keepUntil");
+
+-- CreateIndex
+CREATE INDEX "FbaPackedBox_workspaceId_idx" ON "FbaPackedBox"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaPackedBox_workspaceId_planId_state_idx" ON "FbaPackedBox"("workspaceId", "planId", "state");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaPackedBox_workspace_plan_box_key" ON "FbaPackedBox"("workspaceId", "planId", "boxNumber");
 
 -- CreateIndex
 CREATE INDEX "FbaMarketSetting_workspaceId_idx" ON "FbaMarketSetting"("workspaceId");

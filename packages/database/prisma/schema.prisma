@@ -13792,6 +13792,50 @@ model FbaProofFile {
   @@index([workspaceId, keepUntil])
 }
 
+/// FBA v3 FB-15 (20261214m) — one real box packed at the packing station (boards F52 Pack & weigh, F52 phone, F53, F57):
+/// what was scanned into it, its real size and weight (scale, typed or the template's), the photo and scale proof
+/// (FbaProofFile), and its state. The boxes Amazon gets with setPackingInformation are these, not the plan's.
+/// state: OPEN (being packed; locked to packedBy) → PACKED (closed) → WEIGHED (closed, size + weight) → SENT (Amazon has
+/// it as it is) → CHANGED (changed after it was sent: Amazon needs it again). version guards every change (409).
+model FbaPackedBox {
+  // Business ownership comes from verified database context.
+  workspaceId    String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String    @id @default(cuid())
+  /// The plan (FbaInboundPlanV2.id). Scalar, no FK (like FbaProofFile.planId).
+  planId         String
+  /// The box's number in the plan (1, 2, …): "Box 9 of 15"; FbaProofFile.boxRef holds it as text.
+  boxNumber      Int
+  /// Amazon's packing group the box belongs to; null = the plan has one group (or none read yet).
+  packingGroupId String?
+  /// What is in it: [{ productId, sku, msku, fnsku, units }] (`FbaPackedBoxItem[]`, @nexus/shared/fba-packing).
+  contents       Json      @default("[]")
+  lengthCm       Decimal?  @db.Decimal(6, 1)
+  widthCm        Decimal?  @db.Decimal(6, 1)
+  heightCm       Decimal?  @db.Decimal(6, 1)
+  weightKg       Decimal?  @db.Decimal(6, 2)
+  /// SCALE | TYPED | TEMPLATE — where weightKg came from; null = not weighed.
+  weightSource   String?
+  /// true only for a scale reading kept as proof (SCALE_WEIGHT); typed or template → WEIGHT_UNVERIFIED.
+  weightVerified Boolean   @default(false)
+  /// FbaProofFile.id of the box's latest photo (BOX_PHOTO) and of its scale reading (SCALE_WEIGHT).
+  photoProofId   String?
+  scaleProofId   String?
+  /// OPEN | PACKED | WEIGHED | SENT | CHANGED (CHECK in the migration).
+  state          String    @default("OPEN")
+  /// The person packing it (the box is locked to them while OPEN); from the session, never the body.
+  packedBy       String
+  /// When it was closed; null = open.
+  packedAt       DateTime?
+  /// Bumped by every change; a change names the version it read (409 otherwise).
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([workspaceId, planId, boxNumber], name: "workspace_plan_box", map: "FbaPackedBox_workspace_plan_box_key")
+  @@index([workspaceId])
+  @@index([workspaceId, planId, state])
+}
+
 /// FBA v3 FB-10 (20261214g) — what Nexus cannot read from Amazon, per business + Amazon market, typed by a person in
 /// FBA Settings (board F41): the partnered-carrier terms tick, the pallet path switch, the box content mode and the
 /// monthly capacity limits. No row = defaults (terms not ticked, pallets not confirmed, box content by API, no capacity).
