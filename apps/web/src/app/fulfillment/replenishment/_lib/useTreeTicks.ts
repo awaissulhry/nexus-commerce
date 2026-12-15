@@ -7,13 +7,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GridApi, NexusGridProps } from '@/design-system/grid'
-import { applyTicks, tickedRows, type TickNode } from './treeTicks'
+import { applyTicks, keepTicks, tickedRows, type TickNode } from './treeTicks'
 
 const NONE: ReadonlySet<string> = new Set()
 /** The person's own presses; what the grid or this hook changes is not a press. */
 const PRESSES: ReadonlySet<string> = new Set(['checkboxSelected', 'rowClicked', 'spaceKey', 'keyboardSelectAll', 'uiSelectAll', 'uiSelectAllFiltered', 'uiSelectAllCurrentPage'])
 
-export function useTreeTicks<T>(nodes: readonly TickNode[]) {
+/** `possible`: the child ids a tick can stand for now; a line that was drafted or left the list since loses its tick. */
+export function useTreeTicks<T>(nodes: readonly TickNode[], possible: ReadonlySet<string>) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(NONE)
   const rowIds = useMemo(() => tickedRows(ticked, nodes), [ticked, nodes])
   const nodesRef = useRef(nodes)
@@ -32,6 +33,7 @@ export function useTreeTicks<T>(nodes: readonly TickNode[]) {
     })
   }, [])
   useEffect(sync, [sync, rowIds, nodes])
+  useEffect(() => setTicked(t => keepTicks(t, possible)), [possible])
 
   const setRows = useCallback((next: readonly string[]) => setTicked(t => applyTicks(t, nodesRef.current, next)), [])
   const toggle = useCallback((id: string) => setTicked(t => {
@@ -52,5 +54,5 @@ export function useTreeTicks<T>(nodes: readonly TickNode[]) {
   }), [setRows, sync])
   const bind = useCallback((api: GridApi<T>) => { apiRef.current = api; sync() }, [sync])
 
-  return { ticked, rowIds, setTicked, setRows, toggle, clear, bind, gridProps }
+  return { ticked, rowIds, setRows, toggle, clear, bind, gridProps }
 }

@@ -165,30 +165,9 @@
   background: var(--nds-surface);
 }
 
-.phoneTools {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-8);
-}
-
 .phoneSearch {
   flex: 1 1 auto;
   min-width: 0;
-}
-
-.cards {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.card {
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-md);
-  background: var(--nds-surface);
 }
 
 .cardLine {
@@ -196,11 +175,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nds-space-6);
-}
-
-.cardCover {
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-xs);
 }
 
 .cardSub {
@@ -213,4 +187,12 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
   text-align: center;
+}
+
+.familyName {
+  overflow: hidden;
+  min-width: 0;
+  font-weight: var(--nds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

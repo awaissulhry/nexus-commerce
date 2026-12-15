@@ -6,6 +6,7 @@
  *   Notice    old Stock reorder points (N1) — Coming later: no read lists them yet
  *   List      Product · Supplier · lead · MOQ · Reorder point (auto / by hand) · Reorder qty · Safety (worked out) ·
  *             Auto-PO (switch; "Not replenished" when off) · ✎
+ *             The sizes of one product stand under it (look/TABLE-RULES.md); its ✎ and its tick take all its sizes.
  *             toolbar = count · search · Supplier · Buy or make · Set by hand · Auto-PO · Active · Clear | Views ·
  *             Export CSV; ticks → "Edit N…" · "Apply to every match (N)…" · Clear
  *   Form      ReorderModal: PUT …/replenishment/rules/:productId with the stored updatedAt (409 STALE_RULE → the
@@ -17,7 +18,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Pencil, Search } from 'lucide-react'
 import { Banner, EmptyState, useToast } from '@/design-system/components'
-import { GridCard, GridSelectionActions, IdentityCell, SelectionLabel, csvFileName, downloadCsv } from '@/design-system/grid'
+import { GridCard, GridSelectionActions, SelectionLabel, SkuTag, csvFileName, downloadCsv } from '@/design-system/grid'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
 import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@/design-system/primitives'
@@ -27,13 +28,18 @@ import { usePolledList, type UsePolledListResult } from '@/lib/sync/use-polled-l
 import Link from '@/lib/workspaces/Link'
 import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ReadError } from '../../_ui/ReadError'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import { useChildRows } from '../../_ui/table/useChildRows'
+import { childrenOfFamily, familyRows, inFamilyOrder, sizesWords, type FamilyRow } from '../_lib/families'
+import { applyTicks, tickedRows as boxesOn } from '../_lib/treeTicks'
+import { useOpenFamilies } from '../_lib/useOpenFamilies'
 import { windowHref } from '../../_area/window/windowParam'
 import { PlanFooter } from '../_plan/PlanFooter'
 import { answerError, csvLines, plural, readFailedWords } from '../_plan/planWords'
 import { SKU_WINDOW } from '../_lib/replParams'
 import {
-  NO_REORDER_FILTERS, REORDER_VIEWS, bulkRows, bulkWords, filterReorder, pointCell, qtyCell, reorderCsvRows, reorderFiltered,
-  reorderRows, rulePatch, safetyWords, staleWords, supplierLine, supplierMissing, supplierPatch,
+  NO_REORDER_FILTERS, REORDER_FAMILY, REORDER_VIEWS, bulkRows, bulkWords, familySupplier, filterReorder, pointCell, qtyCell, reorderCsvRows, reorderFiltered,
+  reorderRows, rulePatch, safetyWords, spanWords, staleWords, supplierLine, supplierMissing, supplierPatch,
   type BulkAnswer, type ByHand, type BuyMake, type OnOff, type ReorderFilters, type ReorderForm, type ReorderRow, type ReorderSource,
 } from './reorderModel'
 import { ReorderModal, type CatalogRow } from './ReorderModal'
@@ -42,6 +48,15 @@ import s from './rules.module.css'
 
 const OLD_POINTS_LATER = 'Coming later: Nexus cannot yet list the SKUs whose old Stock reorder point differs from these settings.'
 const ON_OFF = [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]
+
+/** A product with its sizes on this page, or one SKU. */
+type ShownRow = FamilyRow<ReorderRow> & { sizes?: FamilyRow<ReorderRow>[] }
+const rowIdOf = (d: ShownRow) => d.id
+const isFamily = (d: ShownRow) => d.kind === 'family'
+const sizesOf = (d: ShownRow) => d.sizes ?? null
+/** The SKUs a row stands for: every size on the list, or itself. */
+const membersOf = (d: ShownRow): ReorderRow[] => (d.kind === 'family' ? d.members : [d.row])
+const lowest = (d: ShownRow, of: (r: ReorderRow) => number) => Math.min(...membersOf(d).map(of))
 
 export interface ReorderTabProps {
   ctx: RulesContext
@@ -57,7 +72,7 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
   const [filters, setFilters] = useState<ReorderFilters>(NO_REORDER_FILTERS)
   const [offset, setOffset] = useState(0)
   const [pageSize, setPageSize] = useState(25)
-  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [editing, setEditing] = useState<string[] | null>(null)
   const [saving, setSaving] = useState(false)
   const [busy, setBusy] = useState<Set<string>>(new Set())
@@ -69,7 +84,26 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
   const sources = useMemo(() => (Array.isArray(read.data?.suggestions) ? read.data!.suggestions : null), [read.data])
   const rows = useMemo(() => (sources && stored.data ? reorderRows(sources, stored.data) : null), [sources, stored.data])
   const shown = useMemo(() => (rows ? filterReorder(rows, filters) : []), [rows, filters])
-  const page = shown.slice(offset, offset + pageSize)
+  // A page is cut by SKUs; a product cut by the page's edge shows on both pages and stands for all its sizes on the list.
+  const heads = useMemo(() => {
+    const onPage = new Set(inFamilyOrder(shown, REORDER_FAMILY).slice(offset, offset + pageSize).map(r => r.productId))
+    return familyRows(shown, REORDER_FAMILY).flatMap((d): ShownRow[] => {
+      if (d.kind === 'sku') return onPage.has(d.id) ? [d] : []
+      const sizes = childrenOfFamily(d, REORDER_FAMILY).filter(c => onPage.has(c.id))
+      return sizes.length ? [{ ...d, sizes }] : []
+    })
+  }, [shown, offset, pageSize])
+  const tree = useChildRows<ShownRow>({
+    rows: heads,
+    rowId: rowIdOf,
+    hasChildren: isFamily,
+    childrenOf: sizesOf,
+    ...useOpenFamilies(heads),
+    linesWords: d => (d.kind === 'family' ? sizesWords(d.sizes?.length ?? 0) : ''),
+    nameOf: d => (d.kind === 'family' ? d.head.name ?? d.head.sku ?? 'this product' : d.row.name),
+  })
+  const nodes = useMemo(() => tree.data.map(d => ({ id: d.id, leaves: membersOf(d).map(r => r.productId) })), [tree.data])
+  const boxes = useMemo(() => new Set(boxesOn(ticked, nodes)), [ticked, nodes])
   const filtered = reorderFiltered(filters)
   const supplierList = suppliers.data?.items ?? []
   const byId = useMemo(() => new Map((rows ?? []).map(r => [r.productId, r])), [rows])
@@ -174,54 +208,68 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
 
   const open = (ids: string[]) => { setFormError(null); setFormConflict(null); setEditing(ids) }
 
-  const columns: Column<ReorderRow>[] = [
+  /** A number of one SKU with how it was set; a product shows the span of its sizes. */
+  const numberCell = (d: ShownRow, cell: typeof pointCell | typeof qtyCell) => {
+    if (d.kind === 'family') {
+      const cells = d.members.map(cell)
+      const byHand = cells.filter(c => c.by === 'by hand').length
+      return <span className={s.row}><strong className={s.num}>{spanWords(cells.map(c => c.value))}</strong>{byHand > 0 && <span className={s.cellSub}>{byHand} by hand</span>}</span>
+    }
+    const c = cell(d.row)
+    return <span className={s.row}><strong className={s.num}>{c.value.toLocaleString('en-GB')}</strong>{c.by === 'by hand' ? <Pill tone="warning">by hand</Pill> : <span className={s.cellSub}>auto</span>}</span>
+  }
+
+  const columns: Column<ShownRow>[] = [
     {
       // Set widths + wrapping text for the two long cells: every column fits the card at 1440.
-      key: 'product', label: 'Product', width: 300, render: r => (
-        <IdentityCell
-          image={r.thumbnailUrl}
-          title={<Link href={hrefFor(r.sku)} scroll={false} className={`nds-cell-title-link ${s.wrap}`} title="Open the SKU window">{r.name}</Link>}
-          sub={(
-            <span className={s.row}>
-              <span className={s.mono}>{r.sku}</span>
-              {r.isManufactured ? <Tag tone="neutral">Made here</Tag> : r.channels.map(c => <Tag key={c} tone={c === 'FBA' ? 'info' : 'neutral'}>{c}</Tag>)}
-            </span>
-          )}
-        />
-      ),
-    },
-    {
-      key: 'supplier', label: 'Supplier · lead · MOQ', width: 230, render: r => (
-        <span className={`${s.cellStack} ${s.wrap}`}>
-          {supplierMissing(r) ? <span><Pill tone="warning">Not set</Pill></span> : <span>{r.isManufactured ? 'Made in house' : r.supplierName ?? '—'}</span>}
-          <span className={s.cellSub}>{supplierLine(r)}</span>
-        </span>
-      ),
-    },
-    {
-      key: 'point', label: 'Reorder point', numeric: true, sortable: true, sortValue: r => pointCell(r).value, render: r => {
-        const c = pointCell(r)
-        return <span className={s.row}><strong className={s.num}>{c.value.toLocaleString('en-GB')}</strong>{c.by === 'by hand' ? <Pill tone="warning">by hand</Pill> : <span className={s.cellSub}>auto</span>}</span>
+      key: 'product', label: 'Product', width: 330, render: d => {
+        if (d.kind === 'family') {
+          const name = d.head.name ?? d.head.sku ?? 'Product family'
+          return <RowIdentity tree={tree.control} row={d} image={d.head.thumbnailUrl} fallbackImage={d.members[0]?.thumbnailUrl} title={<b className={s.wrap}>{name}</b>} sku={d.head.sku} sub={<span>{sizesWords(d.members.length)}</span>} />
+        }
+        const r = d.row
+        return (
+          <RowIdentity
+            tree={tree.control}
+            row={d}
+            image={r.thumbnailUrl}
+            fallbackImage={d.parentPhoto}
+            title={<Link href={hrefFor(r.sku)} scroll={false} className={`nds-cell-title-link ${s.wrap}`} title={`Open ${r.name}`}>{r.name}</Link>}
+            sub={<><SkuTag>{r.sku}</SkuTag>{r.isManufactured ? <Tag tone="neutral">Made here</Tag> : r.channels.map(c => <Tag key={c} tone={c === 'FBA' ? 'info' : 'neutral'}>{c}</Tag>)}</>}
+          />
+        )
       },
     },
     {
-      key: 'qty', label: 'Reorder qty', numeric: true, sortable: true, sortValue: r => qtyCell(r).value, render: r => {
-        const c = qtyCell(r)
-        return <span className={s.row}><strong className={s.num}>{c.value.toLocaleString('en-GB')}</strong>{c.by === 'by hand' ? <Pill tone="warning">by hand</Pill> : <span className={s.cellSub}>auto</span>}</span>
+      key: 'supplier', label: 'Supplier · lead · MOQ', width: 220, render: d => {
+        if (d.kind === 'family') return <span className={s.wrap}>{familySupplier(d.members)}</span>
+        const r = d.row
+        return (
+          <span className={`${s.cellStack} ${s.wrap}`}>
+            {supplierMissing(r) ? <span><Pill tone="warning">Not set</Pill></span> : <span>{r.isManufactured ? 'Made in house' : r.supplierName ?? '—'}</span>}
+            <span className={s.cellSub}>{supplierLine(r)}</span>
+          </span>
+        )
       },
     },
-    { key: 'safety', label: 'Safety (worked out)', render: r => safetyWords(r) },
+    { key: 'point', label: 'Reorder point', numeric: true, sortable: true, sortValue: d => lowest(d, r => pointCell(r).value), render: d => numberCell(d, pointCell) },
+    { key: 'qty', label: 'Reorder qty', numeric: true, sortable: true, sortValue: d => lowest(d, r => qtyCell(r).value), render: d => numberCell(d, qtyCell) },
+    { key: 'safety', label: 'Safety (worked out)', render: d => (d.kind === 'family' ? null : safetyWords(d.row)) },
     {
-      key: 'autoPo', label: 'Auto-PO', render: r => (
-        <span className={s.row}>
-          <Toggle size="sm" checked={r.autoPo} aria-label={`Auto-PO for ${r.sku}`} disabled={!!ctx.heldReason || busy.has(r.productId)} title={ctx.heldReason ?? (busy.has(r.productId) ? 'Saving…' : undefined)} onChange={v => void toggleAutoPo(r, v)} />
-          {!r.isActive && <Tag tone="neutral">Not replenished</Tag>}
-        </span>
-      ),
+      key: 'autoPo', label: 'Auto-PO', render: d => {
+        if (d.kind === 'family') return <span className={s.cellSub}>{d.members.filter(r => r.autoPo).length} of {d.members.length} on</span>
+        const r = d.row
+        return (
+          <span className={s.row}>
+            <Toggle size="sm" checked={r.autoPo} aria-label={`Auto-PO for ${r.sku}`} disabled={!!ctx.heldReason || busy.has(r.productId)} title={ctx.heldReason ?? (busy.has(r.productId) ? 'Saving…' : undefined)} onChange={v => void toggleAutoPo(r, v)} />
+            {!r.isActive && <Tag tone="neutral">Not replenished</Tag>}
+          </span>
+        )
+      },
     },
     {
-      key: 'edit', label: <span className="sr-only">Edit</span>, render: r => (
-        <Button size="sm" variant="quiet" className="icon" touch={ctx.narrow} aria-label={`Edit ${r.sku}`} heldReason={ctx.heldReason} onClick={() => open([r.productId])}><Pencil size={14} aria-hidden /></Button>
+      key: 'edit', label: <span className="sr-only">Edit</span>, prefsLabel: 'Edit', width: 64, stickyRight: true, render: d => (
+        <Button size="sm" variant="quiet" className="icon" touch={ctx.narrow} aria-label={d.kind === 'family' ? `Edit the ${sizesWords(d.members.length)} of ${d.head.name ?? d.head.sku ?? 'this product'}` : `Edit ${d.row.sku}`} heldReason={ctx.heldReason} onClick={() => open(membersOf(d).map(r => r.productId))}><Pencil size={14} aria-hidden /></Button>
       ),
     },
   ]
@@ -235,15 +283,18 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
           ? <EmptyState title="No SKU matches" description="Clear a filter or the search to see more." action={<Button size="sm" onClick={() => setF(NO_REORDER_FILTERS)}>Clear filters</Button>} />
           : <EmptyState title="No SKU to set yet" description="A SKU shows here once it has stock or sales Nexus can work out a reorder point from." />)
         : (
-          <DataGrid<ReorderRow>
+          <DataGrid<ShownRow>
             ariaLabel="Reorder settings"
             size="md"
             columns={columns}
-            rows={page}
-            rowKey={r => r.productId}
+            rows={heads}
+            rowKey={rowIdOf}
+            expanded={tree.open}
+            getSubRows={d => d.sizes}
+            subRowSelectable
             selectable={!ctx.heldReason}
-            selected={ticked}
-            onSelectedChange={setTicked}
+            selected={boxes}
+            onSelectedChange={next => setTicked(t => applyTicks(t, nodes, [...next]))}
           />
         )
 

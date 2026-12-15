@@ -326,8 +326,16 @@ export const tickableIds = (g: Pick<SupplierGroup, 'supplierId' | 'lines'>): str
  * and Export ticked act on. A supplier with no ticked line is left out. The open draft stays named: new lines join it.
  */
 export function tickedLines(groups: readonly SupplierGroup[], ticked: ReadonlySet<string>): SupplierGroup[] {
+  return onlyLines(groups, (g, l) => lineTickable(g, l) && ticked.has(l.row.productId))
+}
+
+/** The suppliers with only these products, also once they are on a draft (Draft & send keeps saying what it made). */
+export const onlyProducts = (groups: readonly SupplierGroup[], ids: ReadonlySet<string>): SupplierGroup[] =>
+  onlyLines(groups, (_, l) => ids.has(l.row.productId))
+
+function onlyLines(groups: readonly SupplierGroup[], keep: (g: SupplierGroup, l: SupplierLine) => boolean): SupplierGroup[] {
   return groups.flatMap(g => {
-    const lines = g.lines.filter(l => lineTickable(g, l) && ticked.has(l.row.productId))
+    const lines = g.lines.filter(l => keep(g, l))
     if (!lines.length) return []
     return [lines.length === g.lines.length ? g : { ...g, ...lineTotals(g.supplierId, lines) }]
   })

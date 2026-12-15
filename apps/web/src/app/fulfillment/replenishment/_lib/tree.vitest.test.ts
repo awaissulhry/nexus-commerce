@@ -55,7 +55,8 @@ describe('sizes under their product', () => {
     const rows = familyRows(ROWS, READ)
     expect(rows.map(r => r.id)).toEqual(['family:G', 'solo', 'h-1'])
     expect(childrenOfFamily(rows[0]!, READ).map(r => r.id)).toEqual(['g-s', 'g-m'])
-    expect(rows[2]).toMatchObject({ kind: 'sku', parentPhoto: 'H.jpg' })
+    expect(childrenOfFamily(rows[0]!, READ).every(r => r.kind === 'sku' && r.child)).toBe(true)
+    expect(rows[2]).toMatchObject({ kind: 'sku', parentPhoto: 'H.jpg', child: false })
     expect(childrenOfFamily(rows[1]!, READ)).toEqual([])
   })
   it('the flat order keeps a family in one piece', () => {

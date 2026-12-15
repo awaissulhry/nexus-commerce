@@ -14,7 +14,8 @@ export interface FamilyHead {
 
 export type FamilyRow<T> =
   | { kind: 'family'; id: string; head: FamilyHead; members: T[] }
-  | { kind: 'sku'; id: string; row: T; parentPhoto: string | null }
+  /** `child`: it stands under its family here. */
+  | { kind: 'sku'; id: string; row: T; parentPhoto: string | null; child: boolean }
 
 export const familyRowId = (parentId: string): string => `family:${parentId}`
 
@@ -23,8 +24,8 @@ export interface FamilyRead<T> {
   headOf: (row: T) => FamilyHead | null
 }
 
-export function skuRow<T>(row: T, { idOf, headOf }: FamilyRead<T>): FamilyRow<T> {
-  return { kind: 'sku', id: idOf(row), row, parentPhoto: headOf(row)?.thumbnailUrl ?? null }
+export function skuRow<T>(row: T, { idOf, headOf }: FamilyRead<T>, child = false): FamilyRow<T> {
+  return { kind: 'sku', id: idOf(row), row, parentPhoto: headOf(row)?.thumbnailUrl ?? null, child }
 }
 
 /** The top rows: a family per product with two or more sizes in `rows`, else the SKU itself. Order kept. */
@@ -48,7 +49,7 @@ export const inFamilyOrder = <T>(rows: readonly T[], read: FamilyRead<T>): T[] =
 
 /** A family's children as rows; a single has none. */
 export const childrenOfFamily = <T>(row: FamilyRow<T>, read: FamilyRead<T>): FamilyRow<T>[] =>
-  row.kind === 'family' ? row.members.map(m => skuRow(m, read)) : []
+  row.kind === 'family' ? row.members.map(m => skuRow(m, read, true)) : []
 
-/** "GALE Jacket · Black · M" under "GALE Jacket" reads in full, as on /products; a size without a name shows its SKU. */
+/** What is under a family's chevron. */
 export const sizesWords = (n: number): string => `${n} ${n === 1 ? 'size' : 'sizes'}`

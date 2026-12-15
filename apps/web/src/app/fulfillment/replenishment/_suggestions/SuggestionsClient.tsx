@@ -49,6 +49,7 @@ import { ReadError } from '../../_ui/ReadError'
 import { childRowSelection, useChildRows } from '../../_ui/table/useChildRows'
 import { SKU_WINDOW } from '../_lib/replParams'
 import { REPL_ROOT } from '../_lib/replRoutes'
+import { useOpenFamilies } from '../_lib/useOpenFamilies'
 import { useScopedHref } from '../_lib/useScopedHref'
 import { useTreeTicks } from '../_lib/useTreeTicks'
 import { ReplFrame } from '../_shell/ReplShell'
@@ -159,16 +160,13 @@ function SuggestionsPage() {
   )
   usePublishSkuList(skuList)
   const view = useMemo(() => buildPage(filtered, sorts, state.page, state.pageSize, all), [filtered, sorts.join('|'), state.page, state.pageSize, all]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Families start open; the page keeps the ones a person closed.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
-  const openFamilies = useMemo(() => new Set(view.rows.filter(d => isFamily(d) && !closed.has(d.id)).map(rowIdOf)), [view.rows, closed])
+  const families = useOpenFamilies(view.rows)
   const tree = useChildRows<DisplayRow>({
     rows: view.rows,
     rowId: rowIdOf,
     hasChildren: isFamily,
     childrenOf: sizesOf,
-    open: openFamilies,
-    onToggle: useCallback((d: DisplayRow, nextOpen: boolean) => setClosed(c => { const n = new Set(c); if (nextOpen) n.delete(d.id); else n.add(d.id); return n }), []),
+    ...families,
     linesWords: d => (d.kind === 'family' ? `${d.sizes.length} ${d.sizes.length === 1 ? 'size' : 'sizes'}` : ''),
     nameOf: d => (d.kind === 'family' ? d.family.name : d.row.name),
   })
@@ -181,7 +179,7 @@ function SuggestionsPage() {
   const hrefFor = useCallback((sku: string, tab?: string) => areaWindowHref(SKU_WINDOW, `${REPL_ROOT}?${queryRef.current}`, sku, undefined, tab ?? null), [])
   const open = useCallback((sku: string, tab?: string) => router.replace(hrefFor(sku, tab), { scroll: false }), [router, hrefFor])
   // The ticks are SKUs; a family's box stands for its sizes on the list.
-  const ticks = useTreeTicks<DisplayRow>(useMemo(() => shown.map(tickNode), [shown]))
+  const ticks = useTreeTicks<DisplayRow>(useMemo(() => shown.map(tickNode), [shown]), useMemo(() => new Set(filtered.map(r => r.productId)), [filtered]))
   const selected = useMemo(() => all.filter(r => ticks.ticked.has(r.productId)), [all, ticks.ticked])
   const apiRef = useRef<GridApi<DisplayRow> | null>(null)
   const clearTicks = ticks.clear

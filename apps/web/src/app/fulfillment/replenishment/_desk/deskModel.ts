@@ -15,8 +15,8 @@
 import { supplySeverity, type SupplyLevel, type SupplyListRow, type SupplyPage, type SupplyStatus, type SupplyWhich } from '@nexus/shared/supply-status'
 import { SUPPLY_LABELS } from '@/design-system/viz/supply/SupplyLabels'
 import { coverDaysText } from '@/design-system/viz/supply/supplyModel'
-import type { FamilyRead } from '../_lib/families'
-import { SUPPLY_PATH, withSupplyFilter, type SupplyListAnswer } from '../../_area/supply/stockSupplyModel'
+import type { FamilyRead, FamilyRow } from '../_lib/families'
+import { SUPPLY_PATH, sizeName, withSupplyFilter, type SupplyListAnswer } from '../../_area/supply/stockSupplyModel'
 
 /** The levels the desk lists (Out, Critical, Low: something must happen). */
 export const AT_RISK_LEVELS = ['OUT', 'CRITICAL', 'LOW'] as const satisfies readonly SupplyLevel[]
@@ -211,6 +211,12 @@ const coverOf = (s: SupplyStatus) => Math.min(s.coverDays.own ?? Infinity, s.cov
 /** The size that sets the family's row: the worst level, then the shortest cover. */
 export const worstSize = <T extends SupplyStatus>(sizes: readonly T[]): T =>
   sizes.reduce((w, s) => (supplySeverity(s.level) - supplySeverity(w.level) || coverOf(s) - coverOf(w)) < 0 ? s : w)
+
+/** The size a row's cells read: its own, or the worst one of the product. */
+export const shownSize = (d: FamilyRow<SupplyListRow>): SupplyListRow => (d.kind === 'family' ? worstSize(d.members) : d.row)
+
+/** "worst size M": which size the product's row speaks for. */
+export const worstWords = (d: Extract<FamilyRow<SupplyListRow>, { kind: 'family' }>): string => `worst size ${sizeName(worstSize(d.members).sku, d.head.sku)}`
 
 // ── A row ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -3,7 +3,7 @@ import { draftRequest } from '../_suggestions/bulkModel'
 import type { ContainerFill, SuggestionRow } from '../_suggestions/suggestionsModel'
 import {
   bySupplierAddress, bySupplierQuery, clearFilters, draftAllLabel, draftable, fillRequest, fillShort, fillSkippedWords, filterGroups,
-  filterWords, leadTimeWords, moqState, moqWords, orderByWords, roundUpToMoq, supplierDraftIntent, supplierGroups, suppliersCsv, tickableIds, tickedLines, tickedWords,
+  filterWords, leadTimeWords, moqState, moqWords, onlyProducts, orderByWords, roundUpToMoq, supplierDraftIntent, supplierGroups, suppliersCsv, tickableIds, tickedLines, tickedWords,
   toDraftGroups, topUpCap, topUps, topUpWords, valueShare, valueShareWords, valueWords, withTopUp, worstWords,
   type SupplierInfo,
 } from './supplierModel'
@@ -197,6 +197,10 @@ describe('ticked lines (table rules R7): only the ticked products are drafted, e
   it('a line on an open draft is never sent, even when its id is ticked; the rest still joins that draft', () => {
     expect(sent(['p-CASCO-H1'])).toEqual([])
     expect(tickedLines(groups, new Set(['p-CASCO-H1', 'p-CASCO-H2']))[0]).toMatchObject({ openDraft: { poNumber: 'PO-2655' }, units: 88 })
+  })
+  it('Draft & send keeps its lines after they went on a draft, so it can still say what it made', () => {
+    const ids = new Set(['p-CASCO-H1', 'p-CASCO-H2'])
+    expect(onlyProducts(groups, ids).map(g => g.lines.map(l => l.row.productId))).toEqual([['p-CASCO-H1', 'p-CASCO-H2']])
   })
   it('with a filter on: the suppliers shown are picked from, nothing else', () => {
     const shown = filterGroups(groups, { ...bySupplierAddress(''), q: 'casco' })

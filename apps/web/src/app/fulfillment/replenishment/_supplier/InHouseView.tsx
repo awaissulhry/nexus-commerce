@@ -4,7 +4,7 @@
  * Replenishment › By supplier › Made in house (`?view=in-house`, board R09): the made SKUs that need stock (made SKUs
  * never become POs) and the work orders (GET /fulfillment/work-orders, no screen before).
  *
- *   SKUs to make   Product · Urgency · Cover · Suggest · Make at · Action: "Plan work order" (POST /fulfillment/work-orders
+ *   SKUs to make   ticks → "Work orders · n" (the bulk draft dialog: one keyed request) · Product · Urgency · Cover · Suggest · Make at · Action: "Plan work order" (POST /fulfillment/work-orders
  *                  as today, with its recommendation, RP-1e) or the open work order that already covers it
  *   Work orders    ref · Product · Status · Made · Created · Source ("from suggestion · 14 Dec" / "by hand") · Action
  *   New work order the header's button: a made SKU, a quantity, a note
@@ -14,15 +14,19 @@
  * route neither refuses a second Complete nor asks where the units go, so it could book the same units twice.
  */
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Hammer, Search } from 'lucide-react'
 import { EmptyState, Field, Modal, ProgressBar, useNarrow, useToast } from '@/design-system/components'
-import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, IdentityCell, NexusGrid, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSelectionActions, IdentityCell, NexusGrid, SelectionLabel, SkuTag, type ColDef, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
 import { Button, Input, NumberStepper, Pill, Select, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
+import { ConflictBanner } from '../../_ui/AreaStates'
+import { childRowSelection } from '../../_ui/table/useChildRows'
 import { URGENCIES, type Urgency } from '../_lib/replParams'
+import { useTreeTicks } from '../_lib/useTreeTicks'
+import { BulkDraftModal } from '../_suggestions/BulkDraftModal'
 import { URGENCY_TONE, URGENCY_WORDS, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import { planRequest, planWords, recentOrders, toMake, woPressGate, woRef, workOrderRows, isOpen, type MakeRow, type WorkOrder, type WorkOrderRow } from './inHouseModel'
 import s from './supplier.module.css'
@@ -47,13 +51,13 @@ function MadeProduct({ sku, name, image, href }: { sku: string | null; name: str
     <IdentityCell
       image={image}
       title={href && name ? <Link href={href} scroll={false} className="nds-cell-title-link">{name}</Link> : name ?? 'A product no longer in Replenishment'}
-      sub={<span className={s.links}>{sku && <span className={s.mono}>{sku}</span>}<Tag>Made here</Tag></span>}
+      sub={<>{sku && <SkuTag>{sku}</SkuTag>}<Tag>Made here</Tag></>}
     />
   )
 }
 
 const MAKE_COLUMNS: ColDef<MakeRow>[] = [
-  { colId: 'product', headerName: 'Product', minWidth: 260, flex: 2, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <MadeProduct sku={p.data.row.sku} name={p.data.row.name} image={p.data.row.thumbnailUrl} href={p.ctx.windowHref(p.data.row.sku)} /> : null },
+  { colId: 'product', headerName: 'Product', minWidth: 260, flex: 2, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <MadeProduct sku={p.data.row.sku} name={p.data.row.name} image={p.data.row.thumbnailUrl ?? p.data.row.parentThumbnailUrl ?? null} href={p.ctx.windowHref(p.data.row.sku)} /> : null },
   { colId: 'urgency', headerName: 'Urgency', width: 130, sortable: false, cellRenderer: (p: MakeCell) => p.data ? <Pill tone={URGENCY_TONE[p.data.row.urgency]} dot>{URGENCY_WORDS[p.data.row.urgency]}</Pill> : null },
   { colId: 'cover', headerName: 'Cover', width: 90, sortable: false, headerClass: 'ag-right-aligned-header', cellClass: 'ag-right-aligned-cell', valueGetter: p => (p.data?.row.daysOfStockLeft == null ? '—' : `${p.data.row.daysOfStockLeft} d`) },
   { colId: 'suggest', headerName: 'Suggest', width: 100, sortable: false, headerClass: 'ag-right-aligned-header', cellClass: 'ag-right-aligned-cell', valueGetter: p => p.data?.row.reorderQuantity ?? '' },
@@ -71,8 +75,8 @@ const MAKE_COLUMNS: ColDef<MakeRow>[] = [
 ]
 
 const WO_COLUMNS: ColDef<WorkOrderRow>[] = [
-  { colId: 'ref', headerName: 'Work order', width: 120, sortable: false, cellRenderer: (p: WoCell) => (p.data ? <b>{p.data.ref}</b> : null) },
   { colId: 'product', headerName: 'Product', minWidth: 240, flex: 2, sortable: false, cellRenderer: (p: WoCell) => p.data ? <MadeProduct sku={p.data.sku} name={p.data.name} image={p.data.thumbnailUrl} href={p.data.sku ? p.ctx.windowHref(p.data.sku) : null} /> : null },
+  { colId: 'ref', headerName: 'Work order', width: 120, sortable: false, cellRenderer: (p: WoCell) => (p.data ? <b>{p.data.ref}</b> : null) },
   { colId: 'status', headerName: 'Status', width: 130, sortable: false, cellRenderer: (p: WoCell) => (p.data ? <Pill tone={p.data.status.tone} dot>{p.data.status.words}</Pill> : null) },
   {
     colId: 'made', headerName: 'Made', width: 170, sortable: false,
@@ -97,6 +101,9 @@ const WO_COLUMNS: ColDef<WorkOrderRow>[] = [
 ]
 
 const ROW_ID_MAKE = (p: { data: MakeRow }) => p.data.row.productId
+/** A SKU that an open work order covers already has no box: nothing is made twice. */
+const tickable = (m: MakeRow) => !m.open
+const SELECTION = childRowSelection<MakeRow>({ selectAll: 'currentPage', canTick: tickable }) as NexusGridProps<MakeRow>['rowSelection']
 const ROW_ID_WO = (p: { data: WorkOrderRow }) => p.data.wo.id
 
 export function useWorkOrderPlanner(onChanged: () => void) {
@@ -144,10 +151,18 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
     return workOrderRows(shown, rows).filter(r => !needle || r.ref.toLowerCase().includes(needle) || (r.sku ?? '').toLowerCase().includes(needle) || (r.name ?? '').toLowerCase().includes(needle))
   }, [orders, rows, woStatus, woQ])
 
+  const ids = useMemo(() => make.filter(tickable).map(m => m.row.productId), [make])
+  const ticks = useTreeTicks<MakeRow>(useMemo(() => ids.map(id => ({ id, leaves: [id] })), [ids]), useMemo(() => new Set(ids), [ids]))
+  const ticked = make.filter(m => ticks.ticked.has(m.row.productId)).map(m => m.row)
+  const bindTicks = ticks.bind
+  const onReady = useCallback<NonNullable<NexusGridProps<MakeRow>['onGridReady']>>(e => bindTicks(e.api), [bindTicks])
+  const [bulk, setBulk] = useState<SuggestionRow[] | null>(null)
+  const [conflict, setConflict] = useState<string | null>(null)
+
   const makeCtx = useMemo(() => ({ plan: (r: SuggestionRow) => void plan(r), busy, held: heldReason, windowHref: (sku: string) => windowHref(sku) }), [plan, busy, heldReason, windowHref])
-  const makeCols = useMemo(() => MAKE_COLUMNS.map(c => ({ ...c, cellRendererParams: { ctx: makeCtx } })), [makeCtx])
+  const makeCols = useMemo(() => MAKE_COLUMNS.map(c => ({ ...c, ...fixedRight(c, narrow), cellRendererParams: { ctx: makeCtx } })), [makeCtx, narrow])
   const woCtx = useMemo(() => ({ windowHref: (sku: string) => windowHref(sku) }), [windowHref])
-  const woCols = useMemo(() => WO_COLUMNS.map(c => ({ ...c, cellRendererParams: { ctx: woCtx } })), [woCtx])
+  const woCols = useMemo(() => WO_COLUMNS.map(c => ({ ...c, ...fixedRight(c, narrow), cellRendererParams: { ctx: woCtx } })), [woCtx, narrow])
 
   const urgencyDim = [{
     key: 'urgency', label: 'Urgency', kind: 'multiselect' as const, allLabel: 'Every urgency', value: urgency,
@@ -161,7 +176,15 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
 
   return (
     <>
-      <GridCard toolbar={(
+      {conflict && <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); onChanged() }} reading={false} />}
+      <GridCard toolbar={ticked.length ? (
+        <GridToolbar count={`${ticked.length} ${ticked.length === 1 ? 'SKU' : 'SKUs'} ticked`}>
+          <GridSelectionActions>
+            <Button size="sm" touch={narrow} variant="primary" heldReason={heldReason} onClick={() => setBulk(ticked)}><Hammer size={13} aria-hidden /> <SelectionLabel>Work orders · {ticked.length}</SelectionLabel></Button>
+            <Button size="sm" touch={narrow} variant="link" onClick={ticks.clear}>Clear</Button>
+          </GridSelectionActions>
+        </GridToolbar>
+      ) : (
         <GridToolbar count={`${make.length} ${make.length === 1 ? 'SKU' : 'SKUs'} to make`}>
           <span className={s.search}><Input size="sm" type="search" touch={narrow} fieldClassName={s.searchField} aria-label="Search a SKU" placeholder="Search a SKU" leadingIcon={<Search size={13} aria-hidden />} value={q} onChange={e => setQ(e.target.value)} /></span>
           <FilterBar layout="chips" dimensions={urgencyDim} activeCount={urgency.length} onClear={urgency.length ? () => setUrgency([]) : undefined} />
@@ -170,7 +193,7 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
         {make.length === 0 && rows.length > 0 ? (
           <EmptyState title="Nothing to make" description="Every made SKU has enough stock, or an open work order covers it." />
         ) : (
-          <NexusGrid<MakeRow> domLayout="autoHeight" rows="two-line" rowData={make} getRowId={ROW_ID_MAKE} columnDefs={makeCols} loading={!orders && !ordersFailed} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} />
+          <NexusGrid<MakeRow> domLayout="autoHeight" rows="two-line" rowData={make} getRowId={ROW_ID_MAKE} columnDefs={makeCols} rowSelection={SELECTION} suppressCellFocus={false} onGridReady={onReady} {...ticks.gridProps} loading={!orders && !ordersFailed} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} />
         )}
       </GridCard>
       <GridCard
@@ -187,12 +210,26 @@ export function InHouseView({ rows, orders, ordersFailed, windowHref, heldReason
         ) : woRows && woRows.length === 0 ? (
           <EmptyState title="No work order" description="Plan one from a made SKU above, or with New work order." />
         ) : (
-          <NexusGrid<WorkOrderRow> domLayout="autoHeight" rows="two-line" rowData={(woRows ?? []).slice(woPage.offset, woPage.offset + woPage.size)} getRowId={ROW_ID_WO} columnDefs={woCols} loading={!woRows} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} />
+          <NexusGrid<WorkOrderRow> domLayout="autoHeight" rows="two-line" rowData={(woRows ?? []).slice(woPage.offset, woPage.offset + woPage.size)} getRowId={ROW_ID_WO} columnDefs={woCols} suppressCellFocus={false} loading={!woRows} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} />
         )}
       </GridCard>
+      {bulk && (
+        <BulkDraftModal
+          rows={bulk}
+          fills={[]}
+          heldReason={heldReason}
+          windowHref={windowHref}
+          onClose={() => setBulk(null)}
+          onDone={() => { ticks.clear(); onChanged() }}
+          onConflict={sentence => { setBulk(null); setConflict(sentence) }}
+        />
+      )}
     </>
   )
 }
+
+/** Actions last, fixed right; on a phone the columns need the room. */
+const fixedRight = (c: { colId?: string }, narrow: boolean) => (c.colId === 'action' ? { pinned: narrow ? null : 'right' as const, lockPinned: true } : {})
 
 /** The header's "New work order": a made SKU, how many, a note. One press at a time (no Idempotency-Key on the route). */
 export function NewWorkOrderModal({ rows, heldReason, onClose, onChanged }: { rows: readonly SuggestionRow[]; heldReason: string | null; onClose: () => void; onChanged: () => void }) {
