@@ -621,7 +621,9 @@ describe('FB-13 — the exceptions of a card, the list, the window and a person\
     const version = card.updatedAt.toISOString()
     const decide = (body: Record<string, unknown>, who: typeof ROLE = ROLE) => inside(() => ex.decideException(card.id, { version, ...body }, who))
 
-    expect(await caught(() => decide({ code: 'HAZMAT', fixId: 'OWN_CARRIER' }))).toMatchObject({ code: 'COMES_LATER', message: '"Book our own carrier" comes with FB-17: it books or asks Amazon. Nothing was changed.' })
+    // FB-17: "Book our own carrier" asks Amazon (QUOTE): the send is refused here (no Amazon account) and the card is untouched.
+    expect(await caught(() => decide({ code: 'HAZMAT', fixId: 'OWN_CARRIER' }))).toMatchObject({ code: 'REFUSED' })
+    expect((await cardOf(ruleId)).status).toBe('PENDING')
     expect(await caught(() => decide({ code: 'NO_CASE_PACK', fixId: 'OPEN_CASE_PACK' }))).toMatchObject({ code: 'REFUSED' })
     expect(await caught(() => decide({ code: 'HAZMAT', fixId: 'NOPE' }))).toMatchObject({ code: 'REFUSED' })
     expect(await caught(() => decide({ code: 'DATA_STALE', fixId: 'RUN_NOW' }))).toMatchObject({ code: 'REFUSED' })
