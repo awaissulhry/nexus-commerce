@@ -87,6 +87,12 @@ export function printLabelRefusal(shipment: { status: string; labelUrl?: string 
   return null
 }
 
+/**
+ * The one rule for a change that may only happen before a label (carrier, service, cancel): no label, and no label being
+ * bought. Goes in the `where` of the write itself, so a purchase that starts after the caller's read still refuses it.
+ */
+export const BEFORE_LABEL_WHERE = { labelUrl: null, sendcloudParcelId: null, labelAttemptId: null } as const
+
 type ShipmentClient = {
   shipment: {
     updateMany: (args: any) => Promise<{ count: number }>

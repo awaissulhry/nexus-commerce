@@ -177,9 +177,13 @@ const updateInput = z.object({
 type UpdateArgs = z.infer<typeof updateInput>
 type ShipmentState = { shipmentId: string; status: string; heldReason: string | null; carrierCode: string; serviceCode: string | null; serviceName: string | null }
 
-const stateSelect = { id: true, status: true, heldReason: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, sendcloudParcelId: true, order: { select: { channelOrderId: true } } } as const
+const stateSelect = { id: true, status: true, heldReason: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, sendcloudParcelId: true, labelAttemptId: true, order: { select: { channelOrderId: true } } } as const
 const stateOf = (row: { id: string; status: string; heldReason: string | null; carrierCode: string; serviceCode: string | null; serviceName: string | null }): ShipmentState =>
   ({ shipmentId: row.id, status: row.status, heldReason: row.heldReason, carrierCode: row.carrierCode, serviceCode: row.serviceCode, serviceName: row.serviceName })
+
+/** Why a carrier change or a cancel waits, and what to do; the same words before and under the write. */
+const LABEL_RUNNING = 'a label is being bought for it right now, so its carrier and service cannot change and it cannot be cancelled. '
+  + 'Wait until the purchase ends (up to a few minutes), then look again: if it has a label, void the label first'
 
 async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
   const named = a.shipments.map((s) => s.shipmentId)
@@ -202,9 +206,11 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
       to = { ...from, status: 'DRAFT', heldReason: null }
     } else if (item.action === 'cancel') {
       if (labelled) return refuse(`a ${row.status} shipment or one with a label cannot be cancelled; void its label first`)
+      if (row.labelAttemptId) return refuse(LABEL_RUNNING)
       to = { ...from, status: 'CANCELLED' }
     } else {
       if (labelled) return refuse('its service cannot change after the label; void it first')
+      if (row.labelAttemptId) return refuse(LABEL_RUNNING)
       if (!item.carrierCode && item.serviceCode === undefined) return refuse('name a carrierCode or a serviceCode')
       to = {
         ...from,
@@ -252,7 +258,8 @@ const updateShipment: AgentTool = {
   },
   description:
     'Change shipments of this business before their label: hold (with a reason), release from hold, cancel, or set the '
-    + 'carrier and service (from shipping-rates). No carrier is called. Waits for a person: approved in Nexus, or '
+    + 'carrier and service (from shipping-rates). A carrier change and a cancel are refused while a label is being bought. '
+    + 'No carrier is called. Waits for a person: approved in Nexus, or '
     + 'confirmed in Claude where the business allows it. Undo releases, holds or sets the service back; a cancelled '
     + 'shipment is not brought back.',
   handler: (args) => previewUpdate(args as UpdateArgs),
@@ -268,7 +275,7 @@ const updateShipment: AgentTool = {
         : step.action === 'release' ? await releaseShipment(id, toolLog)
           : step.action === 'cancel' ? await cancelUnlabelledShipment(id)
             : await restoreShipmentService(id, { carrierCode: step.to.carrierCode, serviceCode: step.to.serviceCode, serviceName: step.to.serviceName })
-      if (!answer.ok) { failed.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
+      if (!answer.ok) { failed.push({ id, error: answer.body?.code === 'LABEL_IN_PROGRESS' ? LABEL_RUNNING : answer.body?.error ?? String(answer.status) }); continue }
       done.push(step)
     }
     // What ran is recorded (and can be undone); what failed is said.

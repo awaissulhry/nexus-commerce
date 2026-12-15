@@ -19,6 +19,8 @@
  *     the inbound receive route at once add the stock once: each line is locked while it is read and moved.
  *   · `supply/po-transition-concurrency.vitest.test.ts` (MCP full control 08 S9, 2026-10-02) — a PO transition is a
  *     compare-and-set: concurrent sends e-mail the supplier once; a send and a cancel cannot both happen.
+ *   · `agents/tools/tool-races-postgres.vitest.test.ts` (ISR v2, 2026-12-15) — Claude's update-shipment against a label
+ *     purchase and transfer-stock against an order's hold, each forced between the tool's check and its write.
  *   · `copy-run.vitest.test.ts` (AE.3, R-AE-16) — a first copy end to end through the real catalog
  *     transfer engine, whose apply holds a transaction while it checkpoints on a second connection.
  *   · `stock-pool-concurrency.vitest.test.ts` (shared stock, plan 2026-09-19) — two businesses selling the
@@ -313,6 +315,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'replenishment draft once per supplier (ISR v2 RP-1a: five presses at once, one DRAFT, the line once; a later product joins it)', file: 'src/services/replenishment/draft-po-postgres.vitest.test.ts', expect: 2 },
   { name: 'one receive per arrival through the route (08 S10: five identical receives add the stock once; two different ones end at one; two receivers who saw the same total both count)', file: 'src/services/supply/receive-concurrency.vitest.test.ts', expect: 4 },
   { name: 'one paid label per shipment (T11: two and eight simultaneous print-label clicks, one carrier call, one audit row)', file: 'src/services/fulfillment/label-purchase-race-postgres.vitest.test.ts', expect: 2 },
+  { name: 'two Claude tools racing the page (update-shipment: a carrier change, a cancel and the undo refused while a label is bought, the page\'s rule the same; transfer-stock: units an order reserves before or under the write never move, the undo too)', file: 'src/services/agents/tools/tool-races-postgres.vitest.test.ts', expect: 18 },
   { name: 'one PO line count per receipt (inbound A1: five shipments of one PO line received at once add up; a correction racing a receive ends at the sum)', file: 'src/services/supply/po-received-counter-concurrency.vitest.test.ts', expect: 2 },
   { name: 'held units released once (inbound A2: four releases racing over 5 held units book 3; a double click moves once; a receive racing a release adds up)', file: 'src/services/supply/qc-release-concurrency.vitest.test.ts', expect: 3 },
   { name: 'one expected line per unit owed (inbound A3: five Receive clicks on an older PO make one shipment; a send racing two clicks too)', file: 'src/services/supply/po-expected-inbound-concurrency.vitest.test.ts', expect: 2 },

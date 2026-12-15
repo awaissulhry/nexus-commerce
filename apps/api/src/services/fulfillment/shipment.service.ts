@@ -24,7 +24,7 @@ import {
   trackingUrlFor,
 } from '@nexus/shared/tracking-carriers'
 import { AnswerReply, answered, RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
-import { UNLABELLED_STATUSES, moveShipment, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
+import { BEFORE_LABEL_WHERE, UNLABELLED_STATUSES, moveShipment, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
 import { shipShipment, type ShipSource } from './ship-shipment.service.js'
 import { VOID_CHECKED_ACTION, VOID_UNKNOWN_ACTION, isVoidUnconfirmed, labelStamp, voidUnconfirmedRefusal } from './void-unconfirmed.js'
 import {
@@ -946,6 +946,34 @@ export async function holdShipment(id: string, body: { reason?: string }, log: R
   })())
 }
 
+/**
+ * A write before the label changed no row: says why, from the row as it is now. A purchase in flight is 409
+ * LABEL_IN_PROGRESS; a label that landed, or a moved shipment, is 409 SHIPMENT_STATE. Null = neither (the caller's words).
+ */
+async function labelInTheWay(id: string, status: string, to: string) {
+  const now = await prisma.shipment.findUnique({ where: { id }, select: { labelAttemptId: true, labelAttemptAt: true, labelUrl: true, sendcloudParcelId: true } })
+  if (now?.labelAttemptId) return labelInProgress(now.labelAttemptAt)
+  if (now?.labelUrl || now?.sendcloudParcelId) return shipmentStateRefusal(status, to, 'This shipment has a label now. Void the label first.')
+  return null
+}
+
+/** The ONE writer of a shipment's carrier and service (the page's route and Claude's update-shipment). */
+async function writeShipmentService(shipment: { id: string; status: string; labelAttemptId: string | null; labelAttemptAt: Date | null }, data: Record<string, unknown>): Promise<RouteAnswer> {
+  const { id, status } = shipment
+  // Outbound v2 (N1, money) — never change the carrier or service under a label being bought: the purchase runs on
+  // the carrier it claimed with, so a change now would record a label of one carrier under another.
+  if (shipment.labelAttemptId) return new RouteAnswer(409, labelInProgress(shipment.labelAttemptAt))
+  const { count } = await prisma.shipment.updateMany({
+    where: { ...BEFORE_LABEL_WHERE, id, status: status as never },
+    data: { ...data, version: { increment: 1 } } as never,
+  })
+  if (count !== 1) {
+    return new RouteAnswer(409, await labelInTheWay(id, status, status)
+      ?? shipmentStateRefusal(status, status, 'The shipment changed meanwhile; reload and try again.'))
+  }
+  return new RouteAnswer(200, await prisma.shipment.findUnique({ where: { id } }))
+}
+
 /** PATCH /fulfillment/shipments/:id/service — the carrier and service, before a label. */
 export async function setShipmentService(id: string, body: { carrierCode?: string; serviceCode?: string; serviceName?: string }, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
@@ -961,24 +989,12 @@ export async function setShipmentService(id: string, body: { carrierCode?: strin
     if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status)) {
       return reply.code(409).send(shipmentStateRefusal(shipment.status, shipment.status, `Cannot change the service of a ${shipment.status} shipment.`))
     }
-    // Outbound v2 (N1, money) — never change the carrier or service under a label being bought: the purchase runs on
-    // the carrier it claimed with, so a change now would record a label of one carrier under another.
-    if (shipment.labelAttemptId) return reply.code(409).send(labelInProgress(shipment.labelAttemptAt))
-    const { count } = await prisma.shipment.updateMany({
-      where: { id, status: shipment.status, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null },
-      data: {
-        ...(body.carrierCode ? { carrierCode: body.carrierCode as any } : {}),
-        ...(body.serviceCode != null ? { serviceCode: body.serviceCode } : {}),
-        ...(body.serviceName != null ? { serviceName: body.serviceName } : {}),
-        version: { increment: 1 },
-      },
+    const answer = await writeShipmentService(shipment, {
+      ...(body.carrierCode ? { carrierCode: body.carrierCode } : {}),
+      ...(body.serviceCode != null ? { serviceCode: body.serviceCode } : {}),
+      ...(body.serviceName != null ? { serviceName: body.serviceName } : {}),
     })
-    if (count !== 1) {
-      const now = await prisma.shipment.findUnique({ where: { id }, select: { labelAttemptId: true, labelAttemptAt: true } })
-      if (now?.labelAttemptId) return reply.code(409).send(labelInProgress(now.labelAttemptAt))
-      return reply.code(409).send(shipmentStateRefusal(shipment.status, shipment.status, 'The shipment changed (or got a label) meanwhile; reload and try again.'))
-    }
-    return await prisma.shipment.findUnique({ where: { id } })
+    return reply.code(answer.status).send(answer.body)
   })())
 }
 
@@ -1353,7 +1369,8 @@ export { UNLABELLED_STATUSES }
 
 /**
  * 07 O8 — cancel a shipment that has no label yet (status CANCELLED, cancelledAt now): what undoing a created shipment
- * does. Refused once a label exists (void it first) or after it left. The order goes back to the ship queue.
+ * does. Refused once a label exists (void it first), while one is being bought (it would be paid for a cancelled
+ * shipment), or after it left. The order goes back to the ship queue.
  */
 export async function cancelUnlabelledShipment(id: string): Promise<RouteAnswer> {
   const shipment = await prisma.shipment.findFirst({ where: { id, deletedAt: null } })
@@ -1361,14 +1378,15 @@ export async function cancelUnlabelledShipment(id: string): Promise<RouteAnswer>
   if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status) || shipment.labelUrl || shipment.sendcloudParcelId) {
     return new RouteAnswer(400, { error: `Cannot cancel a shipment in status ${shipment.status} or with a label. Void the label first.` })
   }
+  if (shipment.labelAttemptId) return new RouteAnswer(409, labelInProgress(shipment.labelAttemptAt))
   const moved = await moveShipment({
     id,
     from: shipment.status,
     to: 'CANCELLED',
-    where: { deletedAt: null, labelUrl: null, sendcloudParcelId: null },
+    where: { ...BEFORE_LABEL_WHERE, deletedAt: null },
     data: { cancelledAt: new Date(), version: { increment: 1 } },
   })
-  if (!moved.ok) return new RouteAnswer(409, moved.refusal)
+  if (!moved.ok) return new RouteAnswer(409, await labelInTheWay(id, shipment.status, 'CANCELLED') ?? moved.refusal)
   const updated = moved.row
   const { publishOutboundEvent } = await import('../outbound-events.service.js')
   publishOutboundEvent({ type: 'shipment.updated', shipmentId: id, status: 'CANCELLED', ts: Date.now() })
@@ -1377,7 +1395,7 @@ export async function cancelUnlabelledShipment(id: string): Promise<RouteAnswer>
 
 /**
  * 07 O8 — set a shipment's carrier and service exactly (null included), before a label. The route's PATCH cannot set a
- * service back to none; undoing a service change must.
+ * service back to none; undoing a service change must. The same writer, so the same rule while a label is bought.
  */
 export async function restoreShipmentService(id: string, service: { carrierCode: string; serviceCode: string | null; serviceName: string | null }): Promise<RouteAnswer> {
   const shipment = await prisma.shipment.findFirst({ where: { id, deletedAt: null } })
@@ -1385,11 +1403,7 @@ export async function restoreShipmentService(id: string, service: { carrierCode:
   if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status)) {
     return new RouteAnswer(400, { error: 'Cannot change service after label printed. Void the label first.' })
   }
-  const updated = await prisma.shipment.update({
-    where: { id },
-    data: { carrierCode: service.carrierCode as any, serviceCode: service.serviceCode, serviceName: service.serviceName, version: { increment: 1 } },
-  })
-  return new RouteAnswer(200, updated)
+  return writeShipmentService(shipment, { carrierCode: service.carrierCode, serviceCode: service.serviceCode, serviceName: service.serviceName })
 }
 
 /**
