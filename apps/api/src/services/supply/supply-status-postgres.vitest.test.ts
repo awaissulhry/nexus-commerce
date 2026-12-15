@@ -198,10 +198,19 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     await size('famS', 'SUP-FAM-S', 0)
     await size('famM', 'SUP-FAM-M', 5)
     await size('famL', 'SUP-FAM-L', 0)
+    for (const [productId, url] of [[parent, 'https://img.test/fam.jpg'], [ids.famM, 'https://img.test/m.jpg']]) {
+      await q(`INSERT INTO "ProductImage" (id, "workspaceId", "productId", url, type, "updatedAt") VALUES ($1,$2,$3,$4,'MAIN',now())`, [randomUUID(), WS, productId, url])
+    }
     const otherParent = await product('otherParent', 'SUP-OTHER-FAM', { ws: OTHER_WS })
 
     const answer = await inBusiness(() => status.listSupplyStatuses({ parentIds: `${parent},${empty},${otherParent}`, sort: 'sku' }))
     expect(answer.rows.map((r) => r.sku)).toEqual(['SUP-FAM-L', 'SUP-FAM-M', 'SUP-FAM-S'])
+    // Table rules R5: a row carries its own photo and its family (the table falls back to the family's photo itself).
+    expect(answer.rows.find((r) => r.sku === 'SUP-FAM-M')).toMatchObject({
+      thumbnailUrl: 'https://img.test/m.jpg', parent: { id: parent, sku: 'SUP-FAM', name: 'Product SUP-FAM', thumbnailUrl: 'https://img.test/fam.jpg' },
+    })
+    expect(answer.rows.find((r) => r.sku === 'SUP-FAM-S')).toMatchObject({ thumbnailUrl: null, parent: { id: parent, thumbnailUrl: 'https://img.test/fam.jpg' } })
+    expect((await inBusiness(() => status.listSupplyStatuses({ ids: ids.over! }))).rows[0]).toMatchObject({ thumbnailUrl: null, parent: null })
     expect(answer.counts).toEqual({ OUT: 2, CRITICAL: 1, LOW: 0, OK: 0, OVER: 0 })
     expect(answer.families).toEqual([
       {

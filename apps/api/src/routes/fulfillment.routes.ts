@@ -3,6 +3,7 @@ import { FBA_SEND_COPY } from '@nexus/shared/fba-send'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
 import { createWorkOrder, draftPurchaseOrders, readDraftPo } from '../services/replenishment/draft-po.service.js'
+import { listWorkOrders } from '../services/replenishment/work-order-list.service.js'
 import prisma from '../db.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
@@ -8518,15 +8519,7 @@ Return ONLY valid JSON, no prose:
   // ═══════════════════════════════════════════════════════════════════
 
   fastify.get('/fulfillment/work-orders', async (request, reply) => {
-    const q = request.query as any
-    const where: any = {}
-    if (q.status && q.status !== 'ALL') where.status = q.status
-    const items = await prisma.workOrder.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    })
-    return { items, total: items.length }
+    return listWorkOrders((request.query as { status?: string } | undefined)?.status)
   })
 
   fastify.post('/fulfillment/work-orders', async (request, reply) => {

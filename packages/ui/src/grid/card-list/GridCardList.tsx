@@ -65,6 +65,8 @@ export interface GridCardListTree<T> {
 
 export interface GridCardListSelection {
   selected: readonly string[]
+  /** How many the header says are selected, when that is not `selected.length` (a parent's box stands for its children). */
+  count?: number
   onChange: (ids: string[]) => void
   /** The list's bulk actions (they say their reach), shown while rows are selected. */
   actions: ReactNode
@@ -224,7 +226,7 @@ export function GridCardList<T>({
                 if (box) box.indeterminate = sel.some
               }}
               aria-label={words.selectAll}
-              label={words.selected(sel.count)}
+              label={words.selected(selection?.count ?? sel.count)}
               onChange={() => change(cardToggleAll(sel, selection.selected))}
             />
             <Button
