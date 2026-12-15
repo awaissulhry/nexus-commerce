@@ -14,7 +14,8 @@
  *            Shopify mirror, shared pool (SyncRoutes)
  *   History  ST-14 (board S18): the audit, server paged (SyncHistory)
  *   Excel    ST-14 (board S18b): `?excel=1`, the round trip on the preview id (SyncExcel)
- *   Push health · Drift   open their current pages until ST-15 rebuilds them (Drift holds "Your upload vs pool")
+ *   Push health ST-15 (board S19): the control tower's push status per SKU and channel, alerts, Retry failed (SyncPush)
+ *   Drift    ST-15 (board S19b): channel reports (Apply held, O8), pool drift, your upload vs pool (SyncDrift)
  *
  * Every rule of the old page holds (ST-1 §2.1–2.4): Amazon EU 409 → one confirm, resent with expandEuAligned; eBay zero
  * refused in a banner; FBA and Inactive rows cannot be ticked; ticks survive paging; switching view clears them; a
@@ -52,7 +53,9 @@ import { BufferField, BulkBar, ProblemBanner, useSyncRun, type PreparedAction } 
 import { ChannelTable, HeldBanners, NumbersFold } from './SyncChannels'
 import { SyncExcel } from './SyncExcel'
 import { SyncHistory } from './SyncHistory'
-import { SyncRoutes, UploadVsPool } from './SyncRoutes'
+import { SyncRoutes } from './SyncRoutes'
+import { SyncPush } from './SyncPush'
+import { SyncDrift } from './SyncDrift'
 import { usePolicyDialog } from './SyncRulesDialogs'
 import { listingsInScope, type PolicyAsk } from './syncRulesModel'
 import type { AuditPage } from './syncHistoryModel'
@@ -194,7 +197,8 @@ export function SyncScreen() {
     invalidationTypes: INVALIDATE,
   })
   const reading = overview.loading || all.loading || products.loading || audit.loading
-  const refreshAll = useCallback(() => { overview.refetch(); nav.refetch(); void all.refresh(); products.refetch(); audit.refetch() }, [overview, nav, all, products, audit])
+  const [refreshTick, setRefreshTick] = useState(0)
+  const refreshAll = useCallback(() => { overview.refetch(); nav.refetch(); void all.refresh(); products.refetch(); audit.refetch(); setRefreshTick((n) => n + 1) }, [overview, nav, all, products, audit])
   const updatedAt = Math.max(overview.lastFetchedAt ?? 0, all.updatedAt ?? 0) || null
   const refreshFailed = (!!overview.error && !!overview.data) || (!!all.error && !!all.rows) || (!!products.error && !!products.data)
 
@@ -308,7 +312,7 @@ export function SyncScreen() {
       const t = e.target as HTMLElement | null
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[role="dialog"]')) return
-      if (e.key === '/' && !typing) { e.preventDefault(); searchRef.current?.focus() }
+      if (e.key === '/' && !typing && stateRef.current.tab === 'overview') { e.preventDefault(); searchRef.current?.focus() }
       else if (e.key === 'r' && !typing) { e.preventDefault(); refreshAll() }
       else if (e.key === 'Escape' && !typing && tickCount > 0) clearTicks()
     }
@@ -510,23 +514,10 @@ export function SyncScreen() {
     <SyncRoutes overview={overview.data} rows={all.rows} notify={setNotice} onChanged={refreshAll} heldReason={switchHeld} savePolicy={savePolicy}
       policyHistoryHref={historyHref('POLICY')} />
   ) : state.tab === 'push' ? (
-    <section className={s.linkCard} aria-label="Push health">
-      <h2>Push health</h2>
-      <p>Failed and stuck stock pushes, the dead-letter queue and Retry failed are on the control tower for now. This tab gets them next (ST-15).</p>
-      <p className={s.muted}>{tabCounts.push != null ? `${tabCounts.push} stock ${tabCounts.push === 1 ? 'push' : 'pushes'} failed.` : ''}</p>
-      <span><Button asChild size="sm" variant="primary"><Link href={OLD_PAGES.pushHealth}>Open the control tower</Link></Button></span>
-    </section>
+    <SyncPush state={state} setState={setState} rows={all.rows} heldReason={writeHeld} refreshTick={refreshTick} phone={phone} />
   ) : state.tab === 'drift' ? (
-    <section className={s.linkCard} aria-label="Drift">
-      <h2>Drift</h2>
-      <p>{drift != null ? `${drift} ${drift === 1 ? 'row shows' : 'rows show'} a live number that differs from the intended one.` : 'Reading…'} Channel drift and pool drift are on their pages for now. This tab gets them next (ST-15).</p>
-      <span className={s.headerEnd}>
-        <Button asChild size="sm" variant="primary"><Link href={OLD_PAGES.channelDrift}>Open channel drift</Link></Button>
-        <Button asChild size="sm"><Link href={OLD_PAGES.poolDrift}>Open pool drift</Link></Button>
-        <Button size="sm" variant="link" onClick={() => setState((q) => ({ ...q, tab: 'overview', drift: true, page: 1 }), true)}>Show drift only in the grid</Button>
-      </span>
-      <UploadVsPool overview={overview.data} />
-    </section>
+    <SyncDrift state={state} setState={setState} overview={overview.data} listingDrift={drift} heldReason={writeHeld} refreshTick={refreshTick} phone={phone}
+      showDriftRows={() => setState((q) => ({ ...q, tab: 'overview', drift: true, page: 1, pageSize: DEFAULT_SYNC_PAGE_SIZE }), true)} />
   ) : state.tab === 'history' ? (
     <SyncHistory read={audit} state={state} phone={phone}
       set={(patch) => setState((q) => ({ ...q, ...patch, page: 1 }))}
@@ -689,7 +680,7 @@ export function SyncScreen() {
           </div>
         )}
         <div className={s.below}>
-          {state.tab === 'overview' && <p className={s.muted}>“Your upload vs pool” is on <Link href={tabHref('routes')} className="nds-cell-title-link">Routes &amp; policies</Link> until Drift is rebuilt; “Latest changes” is on <Link href={tabHref('history')} className="nds-cell-title-link">History</Link>.</p>}
+          {state.tab === 'overview' && <p className={s.muted}>“Your upload vs pool” is on <Link href={tabHref('drift')} className="nds-cell-title-link">Drift</Link>; “Latest changes” is on <Link href={tabHref('history')} className="nds-cell-title-link">History</Link>.</p>}
         </div>
         {colsDialog}
         {actionDialogs}
