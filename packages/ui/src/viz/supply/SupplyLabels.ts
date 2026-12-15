@@ -78,6 +78,8 @@ export interface SupplyLabels {
   ladderOut: (n: number, pct: number) => string
   ladderAtRisk: (n: number) => string
   loading: string
+  /** The story timeline: the tag on an event that arrived by the live refresh. */
+  storyNew: string
 }
 
 export const SUPPLY_LABELS: SupplyLabels = {
@@ -137,4 +139,5 @@ export const SUPPLY_LABELS: SupplyLabels = {
   ladderOut: (n, pct) => `${n} out (${pct} %)`,
   ladderAtRisk: (n) => `${n} critical or out`,
   loading: 'Reading the supply status…',
+  storyNew: 'New',
 }

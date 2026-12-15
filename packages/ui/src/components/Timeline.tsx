@@ -20,6 +20,13 @@ export interface TimelineStep {
   detail?: ReactNode
   /** A control at the end of the step's head line (2026-10-26): an Undo button. Name it for its step ("Undo Added"). */
   action?: ReactNode
+  /**
+   * The time in the host's own words, in place of the "2 min ago" words (FBA v3 board X02: "16:05", "~30 Dec",
+   * "Fri 18 Dec"). With `at: null` the step is still "not yet" (a hollow ring) and says these words instead of "not yet".
+   */
+  when?: ReactNode
+  /** A small tag after the time (board X02: the page that did it, "Inbound"). */
+  tag?: ReactNode
 }
 
 export interface TimelineProps {
@@ -58,9 +65,12 @@ export function Timeline({ steps, label, now, className, labels }: TimelineProps
                 {TONE_WORD[step.tone] && <span className="nds-vh">{TONE_WORD[step.tone]}</span>}
                 {step.label}
               </span>
-              {step.at === null
-                ? <span className="nds-as-of">{words.notYet}</span>
-                : step.at !== undefined && <AsOf at={step.at} kind="event" now={now} labels={words.asOf} />}
+              {step.when != null
+                ? <span className="nds-as-of">{step.when}</span>
+                : step.at === null
+                  ? <span className="nds-as-of">{words.notYet}</span>
+                  : step.at !== undefined && <AsOf at={step.at} kind="event" now={now} labels={words.asOf} />}
+              {step.tag != null && step.tag}
               {step.action != null && <span className="nds-timeline-action">{step.action}</span>}
             </span>
             {step.detail != null && <span className="nds-timeline-detail">{step.detail}</span>}
