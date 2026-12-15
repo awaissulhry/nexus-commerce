@@ -30,6 +30,7 @@ export {
   ProgramChip,
   SkuTag,
   ExpandButton,
+  fromExpandButton,
   useExpanded,
   ExpandSlot,
   type EmptyValueProps,

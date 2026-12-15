@@ -712,6 +712,12 @@ export function useExpanded(node: IRowNode): boolean {
   return expanded
 }
 
+/** The click came from a row's chevron. The button is asked, not the icon: the icon is swapped during the click. PURE. */
+export function fromExpandButton(event: { target?: unknown } | null | undefined): boolean {
+  const target = event?.target as { closest?: (selector: string) => unknown } | null | undefined
+  return typeof target?.closest === 'function' && target.closest('.nds-cell-expand') != null
+}
+
 export const ExpandButton = memo(function ExpandButton({ expanded, onToggle, labels = ['Expand', 'Collapse'] }: ExpandButtonProps) {
   return (
     <button

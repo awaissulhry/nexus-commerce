@@ -145,6 +145,7 @@ import { FloorCountsExample } from './quantity/FloorCountsExample'
 import { LabelPreviewExample } from './labels/LabelPreviewExample'
 import { SignBlockExample } from './sign/SignBlockExample'
 import { GridRowVerbsExample } from './GridRowVerbsExample'
+import { TableRowsExample } from './TableRowsExample'
 import { FamilyFooterFrameExample } from './FamilyFooterFrameExample'
 import { OutboundGridPartsExample } from './OutboundGridPartsExample'
 import { VizPartsExample } from './VizPartsExample'
@@ -1149,6 +1150,7 @@ export function TokenCatalog() {
         <GridViewsMenuExample />
         <ChangeValueExample />
         <GridRowVerbsExample />
+        <TableRowsExample />
         <FamilyFooterFrameExample />
         <OutboundGridPartsExample />
         <SwitchColumnExample />
