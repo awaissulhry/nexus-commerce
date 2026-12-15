@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Euro, Lock, Search } from 'lucide-react'
-import { Banner, Field, useNarrow } from '@/design-system/components'
+import { Banner, DateField, Field, useNarrow } from '@/design-system/components'
 import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, IdentityCell, NexusGrid, SkuTag, numericColumn, type ColDef, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
@@ -156,7 +156,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
   const form = (
     <section className={s.asOfForm} aria-label="Stock as of a date">
       <Field label="Date" className={s.asOfField}>
-        <Input type="date" size="sm" touch={phone} max={today} value={day} onChange={(e) => { const v = e.target.value; if (v) setState((q) => ({ ...q, asOf: v, page: 1 })) }} aria-label="As of the end of" />
+        <DateField value={day} max={today} clearable={false} ariaLabel="As of the end of" onChange={(v) => { if (v) setState((q) => ({ ...q, asOf: v, page: 1 })) }} />
       </Field>
       <Field label="Location" className={s.asOfField}>
         <Select size="sm" touch={phone} value={state.location} onChange={(e) => setState((q) => ({ ...q, location: e.target.value, page: 1 }))}>

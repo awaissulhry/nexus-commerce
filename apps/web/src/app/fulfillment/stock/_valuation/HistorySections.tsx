@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
 import { Calculator, Euro, RefreshCw, Save, Search } from 'lucide-react'
-import { Banner, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
+import { Banner, DateField, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, type KeyHint } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Select, Tag, Textarea } from '@/design-system/primitives'
@@ -128,7 +128,7 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
   const form = (
     <div className={s.asOfForm}>
       <Field label="End of day (Rome)" className={s.asOfField}>
-        <Input type="date" size="sm" touch={phone} max={today} value={day} aria-label="As of the end of" onChange={(e) => { const v = e.target.value; if (v) setState((q) => ({ ...q, asOf: v, apage: 1 })) }} />
+        <DateField value={day} max={today} clearable={false} ariaLabel="As of the end of" onChange={(v) => { if (v) setState((q) => ({ ...q, asOf: v, apage: 1 })) }} />
       </Field>
       <GridSearchSlot>
         <Input type="search" size="sm" touch={phone} aria-label="Search a SKU or name" placeholder="Search a SKU" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />

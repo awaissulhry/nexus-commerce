@@ -58,7 +58,7 @@
 .steps { margin: 0; padding-left: 24px; list-style: decimal; font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs-plus); line-height: 1.6; color: var(--nds-text); }
 
 .foot { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0; padding: 0 4px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
-.info { display: inline-flex; align-items: center; border-radius: var(--nds-radius-sm); cursor: help; }
+.info { display: inline-flex; align-items: center; border-radius: var(--nds-radius-sm); }
 .info:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 
 /* 390: runs as cards, sends as stacked rows. */
