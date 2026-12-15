@@ -19,7 +19,7 @@ import { moneyWords } from '../../_lib/money'
 import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
 
 import { defaultPicks, withTransport, type ChoicePicks } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import { phaseOf, shortDay } from './fbaBoardModel'
+import { shortDay } from './fbaBoardModel'
 import { isAmazonCancelled } from './fbaShipments'
 
 export type NowKind = 'pick' | 'ready' | 'way' | 'receiving' | 'other'
@@ -176,9 +176,6 @@ export function pickNote(plan: FbaPlanView, readAt: string | null, when: (iso: s
     : ''
   return `${read}Picking one takes it to Transport; booking the carrier there confirms it at Amazon (it cannot be undone) and starts the ${FBA_SEND_HOLD.days}-day hold on ${plural(plan.units, 'unit')} at ${plan.from?.code || plan.from?.name || 'the warehouse'}. The other options lapse.`
 }
-
-/** The rail's step index the Now part belongs to (for the window's full rail). */
-export const nowPhase = (plan: FbaPlanView): number => phaseOf(plan)
 
 /** Shipments of a still-open or closed plan that Amazon cancelled (honest states, board F08: a Closed plan with one is not
  *  "all closed"). */
