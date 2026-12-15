@@ -3,10 +3,11 @@
  * S10sValuationStates). No React: the tests import it in Node.
  *
  *   parseValuationParams / serializeValuationParams   the address is the state:
- *        ?view=now|turnover|as-of|layers|year-end  ?q= ?wh= ?noCost=1 ?page= ?pageSize=  (Value now)
+ *        ?view=now|turnover|as-of|layers|year-end  ?q= ?wh= ?brand=a,b ?noCost=1 ?page= ?pageSize=  (Value now)
  *        ?days=7|30|90|180|365 (Turnover) · ?asOf= ?awh= ?fba=1 ?aq= ?apage= (As of) · ?sku= ?lpage= (Cost layers) · ?year=
  *   valueRows(levels, wh)         own WAREHOUSE levels (GET /api/stock) → one row per product: on hand × unit cost
  *   valueTotals / byWarehouse     the tile, the "no cost yet" warning and the By warehouse panel (same rows, same basis)
+ *   byBrand / brandOptions        the By brand panel and the Brand filter (GET /api/stock rows carry the brand, SK-4a)
  *   turnoverRows / channelItems   GET /api/stock/analytics/turnover: per product (fastest first) and sales by channel
  *   asOfLocationRows / gapLines   GET /api/stock/as-of: product × warehouse on a past day beside today; the gap check
  *   layerRows / layerTotals       GET /api/stock/cost-layers/:id: every layer, newest first
@@ -39,6 +40,8 @@ export interface ValuationParams {
   /** Value now: search SKU or name; a warehouse code ('' = all own); only the products with no cost. */
   q: string
   wh: string
+  /** Brands picked (NO_BRAND = products with none); [] = every brand. */
+  brand: string[]
   noCost: boolean
   page: number
   pageSize: number
@@ -58,7 +61,7 @@ export interface ValuationParams {
 }
 
 export const DEFAULT_VALUATION_PARAMS: ValuationParams = {
-  view: 'now', q: '', wh: '', noCost: false, page: 1, pageSize: DEFAULT_PAGE_SIZE, days: DEFAULT_DAYS,
+  view: 'now', q: '', wh: '', brand: [], noCost: false, page: 1, pageSize: DEFAULT_PAGE_SIZE, days: DEFAULT_DAYS,
   asOf: '', awh: '', fba: false, aq: '', apage: 1, sku: '', lpage: 1, year: 0,
 }
 
@@ -86,6 +89,7 @@ export function parseValuationParams(search: SearchInput): ValuationParams {
     view,
     q: (p.get('q') ?? '').trim(),
     wh: (p.get('wh') ?? '').trim(),
+    brand: [...new Set((p.get('brand') ?? '').split(',').map((b) => b.trim()).filter(Boolean))],
     noCost: flag('noCost'),
     page: positive(p.get('page'), 1),
     pageSize: (PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : DEFAULT_PAGE_SIZE,
@@ -101,7 +105,7 @@ export function parseValuationParams(search: SearchInput): ValuationParams {
   }
 }
 
-const OWN_KEYS = ['view', 'q', 'wh', 'noCost', 'page', 'pageSize', 'days', 'asOf', 'awh', 'fba', 'aq', 'apage', 'sku', 'lpage', 'year'] as const
+const OWN_KEYS = ['view', 'q', 'wh', 'brand', 'noCost', 'page', 'pageSize', 'days', 'asOf', 'awh', 'fba', 'aq', 'apage', 'sku', 'lpage', 'year'] as const
 
 /** The query for `state` on top of `keep` (the product window's keys stay). Defaults left out; '' when empty. */
 export function serializeValuationParams(state: ValuationParams, keep: SearchInput = ''): string {
@@ -111,6 +115,7 @@ export function serializeValuationParams(state: ValuationParams, keep: SearchInp
   if (state.view !== d.view) p.set('view', state.view)
   if (state.q) p.set('q', state.q)
   if (state.wh) p.set('wh', state.wh)
+  if (state.brand.length) p.set('brand', state.brand.join(','))
   if (state.noCost) p.set('noCost', '1')
   if (state.page > 1) p.set('page', String(state.page))
   if (state.pageSize !== d.pageSize) p.set('pageSize', String(state.pageSize))
@@ -147,7 +152,7 @@ export interface ApiStockLevel {
   id: string
   quantity: number
   location: ApiLocation
-  product: { id: string; sku: string; name: string; costPrice: number | string | null; thumbnailUrl?: string | null; images?: Array<{ url: string }> }
+  product: { id: string; sku: string; name: string; costPrice: number | string | null; thumbnailUrl?: string | null; images?: Array<{ url: string }>; brand?: string | null }
 }
 export interface StockLevelsAnswer { items: ApiStockLevel[]; total: number; page: number; pageSize: number; totalPages: number }
 
@@ -157,6 +162,8 @@ export interface ValueRow {
   sku: string
   title: string
   thumbnailUrl: string | null
+  /** The product's brand (its parent's when it has none); null = no brand. */
+  brand: string | null
   /** Own on hand in the picked warehouse (or every own warehouse). */
   onHand: number
   /** The product's unit cost in €; null = no cost yet. */
@@ -182,7 +189,7 @@ export function valueRows(levels: readonly ApiStockLevel[], wh = ''): ValueRow[]
     const p = l.product
     const row = by.get(p.id) ?? {
       id: p.id, productId: p.id, sku: p.sku, title: p.name, thumbnailUrl: p.thumbnailUrl ?? p.images?.[0]?.url ?? null,
-      onHand: 0, cost: costOf(p.costPrice), value: null, share: null,
+      brand: p.brand?.trim() || null, onHand: 0, cost: costOf(p.costPrice), value: null, share: null,
     }
     row.onHand += l.quantity
     by.set(p.id, row)
@@ -197,6 +204,37 @@ export function valueRows(levels: readonly ApiStockLevel[], wh = ''): ValueRow[]
 export function valueMatches(r: ValueRow, q: string): boolean {
   const t = q.trim().toLowerCase()
   return !t || r.sku.toLowerCase().includes(t) || r.title.toLowerCase().includes(t)
+}
+
+/** The Brand filter's value for a product with no brand. */
+export const NO_BRAND = '(none)'
+export const brandKey = (r: Pick<ValueRow, 'brand'>) => r.brand ?? NO_BRAND
+export const brandLabel = (key: string) => (key === NO_BRAND ? 'No brand' : key)
+export const brandMatches = (r: ValueRow, picked: readonly string[]) => picked.length === 0 || picked.includes(brandKey(r))
+
+export interface BrandValue { key: string; label: string; units: number; value: number; noCost: number; products: number }
+
+/** The By brand panel: value at cost per brand of the rows given (the picked warehouse's), biggest first; no-cost units
+ * are counted, not valued. "No brand" sorts last among equals. */
+export function byBrand(rows: readonly ValueRow[]): BrandValue[] {
+  const by = new Map<string, BrandValue>()
+  for (const r of rows) {
+    const key = brandKey(r)
+    const b = by.get(key) ?? { key, label: brandLabel(key), units: 0, value: 0, noCost: 0, products: 0 }
+    b.units += r.onHand
+    b.products += 1
+    if (r.value == null) b.noCost += r.onHand
+    else b.value += r.value
+    by.set(key, b)
+  }
+  return [...by.values()].map((b) => ({ ...b, value: money2(b.value) }))
+    .sort((a, b) => b.value - a.value || Number(a.key === NO_BRAND) - Number(b.key === NO_BRAND) || a.label.localeCompare(b.label))
+}
+
+/** The Brand filter's options: every brand of the rows, A → Z, "No brand" last. */
+export function brandOptions(rows: readonly ValueRow[]): Array<{ value: string; label: string }> {
+  const keys = [...new Set(rows.map(brandKey))]
+  return keys.sort((a, b) => Number(a === NO_BRAND) - Number(b === NO_BRAND) || a.localeCompare(b)).map((k) => ({ value: k, label: brandLabel(k) }))
 }
 
 export interface ValueTotals { units: number; value: number; products: number; noCost: number; noCostUnits: number }

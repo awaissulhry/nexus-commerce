@@ -206,7 +206,7 @@ export function TransferWindow(p: TransferWindowProps) {
       tabsLabel="Transfer sections"
       nav={nav}
       loading={p.state === 'reading' && !t}
-      error={p.state === 'notFound' ? `There is no transfer ${p.number}. It may be older than the newest 200, or it was never made.` : p.state === 'failed' ? (p.error ?? 'The transfer read did not answer.') : undefined}
+      error={p.state === 'notFound' ? `There is no transfer ${p.number}. It was never made, or it was made in another business.` : p.state === 'failed' ? (p.error ?? 'The transfer read did not answer.') : undefined}
       onRetry={p.state === 'failed' ? p.onRetry : undefined}
       footer={footer}
       fixedHeight

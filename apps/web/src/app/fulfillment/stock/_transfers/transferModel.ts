@@ -303,6 +303,11 @@ export function filterRows(rows: readonly TransferRow[], state: TransfersParams,
   })
 }
 
+/** SK-4a — the one word sent to the server's search: the longest typed word (the page's filter checks every word). */
+export function searchWord(q: string): string | null {
+  return q.trim().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length)[0] ?? null
+}
+
 /** The rows of the page shown. */
 export function pageOf<T>(rows: readonly T[], page: number, pageSize: number): T[] {
   const start = (page - 1) * pageSize

@@ -1,9 +1,9 @@
-/** ISR v2 ST-2 — the Overview's rows, status words, status bar, tiles, chips, Matrix/Cards and queries. */
+/** ISR v2 ST-2 — the Overview's rows, tiles, chips, Matrix/Cards, queries and the CSV (SK-4b: the status is the supply status). */
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERVIEW_PARAMS } from '../_lib/stockParams'
 import {
-  CSV_COLUMNS, FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, SEVERE_WORDS, STATUS_TONE, STATUS_WORDS, byProductQuery, cardChips, familyStatus,
-  lookChips, matrixCellWords, matrixIgnores, matrixOf, overviewRows, productRows, productsQuery, sizeTitle, statusBar, statusOf,
+  FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, byProductQuery, cardChips, csvColumns,
+  lookChips, matrixCellWords, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeTitle,
   tagsOf, tilesOf, type ApiLevel, type ApiProduct, type ByProductAnswer, type StockKpis,
 } from './overviewModel'
 
@@ -21,28 +21,6 @@ const product = (over: Partial<ApiProduct>): ApiProduct => ({
   abcClass: 'C', fulfillmentMethod: 'FBM', lowStockThreshold: 4, costPrice: 31.5, thumbnailUrl: null, childCount: 0,
   totalStock: 6, totalReserved: 3, totalAvailable: 3, inTransit: 0, fba: { onHand: 0, reserved: 0, available: 0 },
   poolSource: null, lastUpdatedAt: '2026-12-14T10:05:00Z', stockLevels: [level(MAIN, 6, 3)], ...over,
-})
-
-describe('status words and tones (Addendum 1 colours)', () => {
-  it('uses the server bands: 0 out, ≤ 5 critical, ≤ threshold low', () => {
-    expect(statusOf(0, 10)).toBe('OUT_OF_STOCK')
-    expect(statusOf(-1, 10)).toBe('OUT_OF_STOCK')
-    expect(statusOf(5, 10)).toBe('CRITICAL')
-    expect(statusOf(6, 10)).toBe('LOW')
-    expect(statusOf(11, 10)).toBe('IN_STOCK')
-  })
-
-  it('says every state in words with one tone; red only for Critical and Out', () => {
-    expect(STATUS_WORDS).toMatchObject({ IN_STOCK: 'In stock', LOW: 'Low', CRITICAL: 'Critical', OUT_OF_STOCK: 'Out of stock', SOME_OUT: 'Some sizes out' })
-    expect(STATUS_TONE).toEqual({ IN_STOCK: 'success', LOW: 'warning', CRITICAL: 'danger', OUT_OF_STOCK: 'danger', SOME_OUT: 'warning' })
-  })
-
-  it('a family: all out → Out, some out → Some sizes out, else the worst size', () => {
-    expect(familyStatus(['OUT_OF_STOCK', 'OUT_OF_STOCK'])).toBe('OUT_OF_STOCK')
-    expect(familyStatus(['OUT_OF_STOCK', 'IN_STOCK'])).toBe('SOME_OUT')
-    expect(familyStatus(['LOW', 'CRITICAL', 'IN_STOCK'])).toBe('CRITICAL')
-    expect(familyStatus([])).toBeNull()
-  })
 })
 
 describe('rows: product × own warehouse', () => {
@@ -69,17 +47,17 @@ describe('rows: product × own warehouse', () => {
 
   it('a product on no own shelf is one row with no pencil and says why', () => {
     const [row] = productRows(product({ stockLevels: [level(FBA, 3)], fba: { onHand: 3, reserved: 0, available: 3 } }), { locations: [] })
-    expect(row).toMatchObject({ locationId: null, onHand: 0, fba: 3, countable: false, status: 'OUT_OF_STOCK' })
+    expect(row).toMatchObject({ locationId: null, onHand: 0, fba: 3, countable: false })
     expect(row.notCountable).toMatch(/Not on an own warehouse shelf/)
   })
 
-  it('a family is one row with no pencil; its status comes from its sizes once read', () => {
+  it('a family is one row with no pencil', () => {
     const fam = product({
       id: 'fam', sku: 'GALE-JKT-BLK', name: 'GALE Touring Jacket · Black', isParent: true, childCount: 5, totalStock: 16,
       totalReserved: 5, totalAvailable: 11, costPrice: null, stockLevels: [level(MAIN, 0), level(FBA, 0)],
     })
-    const [row] = productRows(fam, { locations: [], sizeStates: ['LOW', 'OUT_OF_STOCK'] })
-    expect(row).toMatchObject({ kind: 'parent', sizes: 5, onHand: 16, countable: false, notCountable: FAMILY_NOT_COUNTABLE, status: 'SOME_OUT', value: null, reorderAt: null })
+    const [row] = productRows(fam, { locations: [] })
+    expect(row).toMatchObject({ kind: 'parent', sizes: 5, onHand: 16, countable: false, notCountable: FAMILY_NOT_COUNTABLE, value: null, reorderAt: null })
     expect(row.locationCodes).toEqual(['IT-MAIN'])
   })
 
@@ -105,16 +83,23 @@ describe('rows: product × own warehouse', () => {
     expect(tagsOf({ fulfillmentMethod: null, poolSource: { lenderName: 'X', available: 1 } })).toEqual(['Shared pool'])
   })
 
-  it('the CSV labels own numbers as own and FBA as read only', () => {
-    expect(CSV_COLUMNS.map((c) => c.header)).toContain('On hand (own)')
-    expect(CSV_COLUMNS.map((c) => c.header)).toContain('Amazon FBA (read only)')
+  it('the CSV labels own numbers as own and FBA as read only; its status is the supply status words (SK-4b)', () => {
+    const cols = csvColumns((r) => `supply of ${r.sku}`)
+    expect(cols.map((c) => c.header)).toContain('On hand (own)')
+    expect(cols.map((c) => c.header)).toContain('Amazon FBA (read only)')
+    expect(cols.map((c) => c.header)).not.toContain('Status')
+    const [row] = productRows(product({}), { locations: [] })
+    expect(cols.find((c) => c.header === 'Supply status')!.value(row)).toBe('supply of MOSS-BAG-GRN-12')
   })
 })
 
 describe('queries follow the address', () => {
-  it('table: page, size, search, one status, one location, ABC, fulfilment', () => {
-    const state = { ...DEFAULT_OVERVIEW_PARAMS, q: 'gale', status: ['LOW' as const], location: ['IT-MAIN'], abc: ['A' as const, 'B' as const], fulfilment: ['FBA' as const], page: 2, pageSize: 50 }
-    expect(productsQuery(state)).toBe('page=2&pageSize=50&search=gale&status=LOW&locationCode=IT-MAIN&abcClass=A%2CB&fulfillmentMethod=FBA')
+  it('table: page, size, search, one location, ABC, fulfilment; the supply filter as ids= (SK-4b)', () => {
+    const state = { ...DEFAULT_OVERVIEW_PARAMS, q: 'gale', location: ['IT-MAIN'], abc: ['A' as const, 'B' as const], fulfilment: ['FBA' as const], page: 2, pageSize: 50 }
+    expect(productsQuery(state)).toBe('page=2&pageSize=50&search=gale&locationCode=IT-MAIN&abcClass=A%2CB&fulfillmentMethod=FBA')
+    expect(productsQuery(state, undefined, 'p1,p2')).toBe('page=2&pageSize=50&search=gale&ids=p1%2Cp2&locationCode=IT-MAIN&abcClass=A%2CB&fulfillmentMethod=FBA')
+    expect(productsQuery(DEFAULT_OVERVIEW_PARAMS, 'fam', 'p1')).toBe('parentId=fam&pageSize=200&ids=p1')
+    expect(productsQuery(DEFAULT_OVERVIEW_PARAMS, undefined, '')).toContain('ids=')
   })
 
   it('two locations read unfiltered (the rows keep only those); a family’s sizes ignore the search', () => {
@@ -124,28 +109,10 @@ describe('queries follow the address', () => {
   })
 
   it('Matrix/Cards page like the table and say which filters they cannot apply', () => {
-    expect(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, page: 3, pageSize: 100, status: ['OUT_OF_STOCK'] })).toBe('page=3&pageSize=100&status=OUT_OF_STOCK')
+    expect(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, page: 3, pageSize: 100 })).toBe('page=3&pageSize=100')
+    expect(byProductQuery({ ...DEFAULT_OVERVIEW_PARAMS, page: 3, pageSize: 100 }, 'p1')).toBe('page=3&pageSize=100&ids=p1')
     expect(matrixIgnores({ ...DEFAULT_OVERVIEW_PARAMS, abc: ['A'], fulfilment: ['FBM'] })).toBe('ABC and Fulfilment filters apply in Table only for now.')
     expect(matrixIgnores(DEFAULT_OVERVIEW_PARAMS)).toBeNull()
-  })
-})
-
-describe('status bar and severe stockouts', () => {
-  it('parts, words and percentages', () => {
-    const v = statusBar({ healthy: 142, low: 21, critical: 9, stockouts: 14, totalSkus: 186 })
-    expect(v.parts.map((p) => [p.label, p.value, p.pct, p.tone])).toEqual([
-      ['In stock', 142, 76, 'good'], ['Low', 21, 11, 'warn'], ['Critical', 9, 5, 'bad'], ['Out of stock', 14, 8, 'bad'],
-    ])
-    expect(v.severe).toBe(false)
-    expect(v.summary).toBe('186 SKUs on own shelves · 14 out (8 %)')
-  })
-
-  it('≥ 25 % out says so in words', () => {
-    const v = statusBar({ healthy: 88, low: 26, critical: 22, stockouts: 50, totalSkus: 186 })
-    expect(v.severe).toBe(true)
-    expect(v.summary).toBe(`186 SKUs on own shelves · 50 out (27 %) · ${SEVERE_WORDS}`)
-    expect(statusBar({ healthy: 3, low: 0, critical: 0, stockouts: 1, totalSkus: 4 }).severe).toBe(true)
-    expect(statusBar({ healthy: 0, low: 0, critical: 0, stockouts: 0, totalSkus: 0 }).severe).toBe(false)
   })
 })
 
@@ -203,6 +170,12 @@ describe('Matrix and Cards honour the Location chip (§6.2 #8)', () => {
     expect(matrixCellWords(m.rows[0].cells['IT-MAIN'])).toEqual({ main: '6', sub: 'of 9 · 3 res.' })
     expect(matrixCellWords(null)).toEqual({ main: '—', sub: 'not stocked here' })
     expect(cardChips(m.rows[0]).map((c) => c.label)).toEqual(['IT-MAIN 6 of 9', 'IT-RICCIONE 4 of 4', 'FBA 14'])
+  })
+  it('a Matrix / Cards row reads its supply status as one product, the same object each time (SK-4b)', () => {
+    const m = matrixOf(answer, [])
+    const row = matrixSupplyRow(m.rows[0])
+    expect(row).toEqual({ id: 'p', kind: 'single', productId: 'p', sku: 'GALE-JKT-BLK-L', sizes: 0, shared: null, tags: [] })
+    expect(matrixSupplyRow(m.rows[0])).toBe(row)
   })
 })
 

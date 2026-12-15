@@ -13,7 +13,7 @@
  *   Tiles    Available at Amazon · Reserved by Amazon · On the way to Amazon · Ours, own warehouses (apart, never added)
  *   Markets  one bar per FBA location (market), and the card "Amazon FBA in three places" (links out)
  *   Sheet    Product · one column per market · All FBA · Ours (apart) · What to send; search SKU / ASIN, Market and "Has
- *            stock on the way" in the address, Brand held (the read has no brand); Views · Columns · Export CSV; the
+ *            stock on the way" and Brand in the address (SK-4a: the read carries the brand); Views · Columns · Export CSV; the
  *            one grid footer
  *   Pan-EU   per centre, aged, unfulfillable read GET /stock/fba-pan-eu; the reader is a stub today, so they say "Not
  *            connected yet" and show nothing rather than a wrong number (no sample numbers). FBA vs Nexus: Coming later.
@@ -55,7 +55,7 @@ import { FBA_PRODUCT_PAGES, FBA_READS, readFbaProducts } from './fbaApi'
 import { FBA_DEFAULT_COLDEF, fbaColumnSpecs, fbaColumns, type FbaGridContext } from './fbaColumns'
 import {
   FBA_VIEWS, VIEW_WORDS, availableHint, centreWords, clearedFba, fbaCsvColumns, fbaFiltersOn, fbaMarkets, fbaRows, fbaTiles,
-  filterFbaRows, lastChange, marketCode, marketShare, marketWords, n, newer, onTheWayByProduct, oursHint, ownWarehouses,
+  fbaBrandOptions, filterFbaRows, lastChange, marketCode, marketShare, marketWords, n, newer, onTheWayByProduct, oursHint, ownWarehouses,
   panEuConnected, parseFbaParams, phoneLine, plural, readLead, readLineWords, readState, serializeFbaParams,
   type ApiProduct, type FbaParams, type FbaRow, type FbaSyncStatus, type FbaView, type LocationsAnswer, type PanEuAnswer,
   type PanEuRow, type ShipmentsAnswer,
@@ -68,7 +68,6 @@ const INVALIDATE: InvalidationType[] = ['inventory.stock_changed', 'stock.adjust
 const ROW_ID: NonNullable<NexusGridProps<FbaRow>['getRowId']> = (p) => p.data.id
 const READ_WORDS = 'The FBA numbers did not answer. Nothing was changed. Check the connection, then try again.'
 const READ_AGAIN_HELD = comingLater('asking Amazon for a fresh read is a write, and this page sends nothing; the 15-min read runs by itself')
-const BRAND_HELD = comingLater('the FBA read carries no brand yet (BE-st-6)')
 const NOT_WIRED = 'The reader is a stub today, so the nightly 03:00 job skips and this list stays empty. Nexus shows nothing rather than a wrong number. When it is wired, this view fills by itself.'
 const RECON_WORDS = 'Which SKUs Amazon counts differently from what we sent and received. Needs a reconciliation read of Amazon’s ledger (backend M, Owner list).'
 const FOOT_WORDS = 'Only the FBA read writes these numbers, and it never zeroes a SKU that Amazon’s answer leaves out.'
@@ -138,6 +137,7 @@ export function AmazonFbaScreen() {
   const way = useMemo(() => onTheWayByProduct(shipments.data?.items ?? []), [shipments.data])
   const allRows = useMemo(() => (products ? fbaRows(products.list, markets, ownIds, way) : null), [products, markets, ownIds, way])
   const filtered = useMemo(() => (allRows ? filterFbaRows(allRows, state) : null), [allRows, state])
+  const brandOptions = useMemo(() => (allRows ? fbaBrandOptions(allRows) : []), [allRows])
   const offset = filtered && (state.page - 1) * state.pageSize < filtered.length ? (state.page - 1) * state.pageSize : 0
   const rows = useMemo(() => (filtered ? filtered.slice(offset, offset + state.pageSize) : []), [filtered, offset, state.pageSize])
   const total = filtered ? filtered.length : null
@@ -297,7 +297,7 @@ export function AmazonFbaScreen() {
   const marketOptions = markets.map((m) => ({ value: m.code, label: m.label }))
   const dimensions: FilterDimension[] = [
     { key: 'market', label: 'Market', kind: 'multiselect', options: marketOptions, value: state.market, onChange: (v) => setState((q) => ({ ...q, market: v.map(marketCode), page: 1 })), heldReason: markets.length ? null : 'Reading the markets…' },
-    { key: 'brand', label: 'Brand', kind: 'multiselect', options: [], value: [], onChange: () => undefined, heldReason: BRAND_HELD },
+    { key: 'brand', label: 'Brand', kind: 'multiselect', options: brandOptions, value: state.brand, onChange: (brand) => setState((q) => ({ ...q, brand, page: 1 })), heldReason: allRows ? null : 'Reading the products…' },
     { key: 'onTheWay', label: 'Has stock on the way', kind: 'toggle', value: state.onTheWay, onChange: (v) => setState((q) => ({ ...q, onTheWay: v, page: 1 })) },
   ]
   const exportRows = () => downloadCsv(csvFileName('stock-amazon-fba', { filtered: filtersOn > 0 }), toCsv(filtered ?? [], fbaCsvColumns(markets)))

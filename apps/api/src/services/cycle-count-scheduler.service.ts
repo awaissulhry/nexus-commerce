@@ -75,6 +75,9 @@ export async function findDueForCount(args: {
   productId: string
   variationId: string | null
   sku: string
+  /** ISR v2 K (SK-4a) — the product's name and first photo, for the due list (it read SKUs only). */
+  name: string | null
+  thumbnailUrl: string | null
   quantity: number
   abcClass: 'A' | 'B' | 'C' | 'D' | null
   lastCountedAt: Date | null
@@ -88,7 +91,7 @@ export async function findDueForCount(args: {
       productId: true,
       variationId: true,
       quantity: true,
-      product: { select: { sku: true, abcClass: true } },
+      product: { select: { sku: true, name: true, abcClass: true, images: { select: { url: true }, take: 1 } } },
     },
   })
   if (stockLevels.length === 0) return []
@@ -127,6 +130,8 @@ export async function findDueForCount(args: {
         productId: sl.productId,
         variationId: sl.variationId,
         sku: sl.product.sku,
+        name: sl.product.name ?? null,
+        thumbnailUrl: sl.product.images?.[0]?.url ?? null,
         quantity: sl.quantity,
         abcClass: cls,
         lastCountedAt: last,

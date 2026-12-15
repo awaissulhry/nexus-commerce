@@ -148,14 +148,16 @@ export function CountsScreen() {
   }, [ledger])
   const net30 = useMemo(() => (ledger ? ledger.moves.filter((x) => now - new Date(x.createdAt).getTime() <= 30 * DAY).reduce((t, x) => t + x.change, 0) : null), [ledger, now])
 
-  // Names and photos of the due products (the due read carries SKUs only).
+  // Names and photos of the due products: the due read carries them (SK-4a); an older API sends SKUs only, then they
+  // are read from the location's stock.
+  const dueCarriesNames = !!due.data && (due.data.due.length === 0 || due.data.due[0].name !== undefined)
   const [dueNames, setDueNames] = useState<Map<string, LiveLevel> | null>(null)
   useEffect(() => {
-    if (!dueLoc) return
+    if (!dueLoc || !due.data || dueCarriesNames) return
     const ctl = new AbortController()
     void readLiveLevels(dueLoc.id, ctl.signal).then((m) => { if (!ctl.signal.aborted) setDueNames(m) })
     return () => ctl.abort()
-  }, [dueLoc?.id, due.updatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dueLoc?.id, due.updatedAt, dueCarriesNames]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshAll = useCallback(() => { list.refresh(); due.refresh(); locations.refetch() }, [list, due, locations])
 
@@ -166,7 +168,7 @@ export function CountsScreen() {
   const offset = tabRows && (state.page - 1) * state.pageSize < tabRows.length ? (state.page - 1) * state.pageSize : 0
   const rows = useMemo(() => (tabRows ? tabRows.slice(offset, offset + state.pageSize) : []), [tabRows, offset, state.pageSize])
   const totals = filtered ? tabCounts(filtered) : null
-  const dueList: DueRowView[] = useMemo(() => (due.data ? dueRows(due.data, now).map((d) => ({ ...d, title: dueNames?.get(d.productId)?.name ?? d.sku, thumbnailUrl: dueNames?.get(d.productId)?.thumbnailUrl ?? null })) : []), [due.data, now, dueNames])
+  const dueList: DueRowView[] = useMemo(() => (due.data ? dueRows(due.data, now).map((d) => ({ ...d, title: d.name ?? dueNames?.get(d.productId)?.name ?? d.sku, thumbnailUrl: d.thumbnailUrl ?? dueNames?.get(d.productId)?.thumbnailUrl ?? null })) : []), [due.data, now, dueNames])
   const [dueAll, setDueAll] = useState(false)
   const dueShown = dueAll ? dueList : dueList.slice(0, DUE_SHOWN)
   const productHref = useCallback((sku: string) => windowHref(PRODUCT_WINDOW, query ? `${PATH}?${query}` : PATH, sku), [query])
