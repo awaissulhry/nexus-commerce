@@ -120,6 +120,9 @@ export class FbaAutoError extends Error {
   get httpStatus(): number { return HTTP[this.code] }
 }
 
+/** FB-17: the emergency stop's record in BrandSettings.fbaAutoLimits (who pressed it, when) — never a limit key. */
+export const FBA_STOP_KEY = 'emergencyStop'
+
 /** Who acts: a person's e-mail (or id), or the cron. */
 export interface FbaAutoActor { actor: string; userId: string | null; isOwner?: boolean }
 
