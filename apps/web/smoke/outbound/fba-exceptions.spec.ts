@@ -120,7 +120,7 @@ test.describe('FBA exceptions @outbound', () => {
         await expect(b).toHaveAttribute('aria-description', /Get the carrier quote|Owner|Decided/)
       } else {
         await b.click()
-        const dialog = page.getByRole('dialog', { name: /^Book this send/ })
+        const dialog = page.getByRole('dialog', { name: /^Book .*\?$/ })
         await expect(dialog).toBeVisible()
         await dialog.getByRole('button', { name: 'Cancel' }).click()
         await expect(dialog).toBeHidden()

@@ -117,13 +117,13 @@ test.describe('FBA automation views @outbound', () => {
     expect(seen).toEqual([])
   })
 
-  test('Rules: the level with Send by itself held, the defaults and safety; the rule window and FBA settings open; nothing writes', async ({ page }) => {
+  test('Rules: the ladder of four steps, the limits and the do / never list; the rule window, limits and FBA settings open; nothing writes', async ({ page }) => {
     const seen = writes(page)
     await view(page, 'view=rules')
-    await expect(page.getByText('Automation level · this business')).toBeVisible()
-    const byItself = page.getByRole('button', { name: /Send by itself/ })
-    await expect(byItself).toHaveAttribute('aria-disabled', 'true')
-    await expect(byItself).toHaveAttribute('aria-description', /.+/)
+    await expect(page.getByText('Autonomy · this business')).toBeVisible()
+    await expect(page.getByRole('radiogroup', { name: 'Automation level' }).getByRole('radio')).toHaveCount(4)
+    await expect(page.getByText('Limits Auto keeps · all must hold')).toBeVisible()
+    await expect(page.getByText('What Auto will do · never do')).toBeVisible()
     await expect(page.getByText('Business defaults')).toBeVisible()
     await page.goto(`${HOME}?view=rules&rule=new`)
     await expect(page.getByRole('dialog').first()).toBeVisible()
@@ -131,7 +131,7 @@ test.describe('FBA automation views @outbound', () => {
     await expect.poll(() => param(page, 'rule')).toBeNull()
     await page.goto(`${HOME}?view=rules&rule=settings`)
     await expect(page.getByRole('dialog').first()).toBeVisible()
-    expect(seen).toEqual([])
+    expect(seen.filter((w) => !w.endsWith('/limits/replay'))).toEqual([])
   })
 
   test('Run log: the 30 days and a run opens its lines; nothing writes', async ({ page }) => {

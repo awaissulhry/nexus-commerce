@@ -4,6 +4,8 @@
  * `run`, …). Windows on top of a view are addressed the same way and Esc closes them.
  */
 import type { AutomationHomeAnswer } from '../fbaHome'
+import type { TodayAnswer } from './today/todayModel'
+import type { LevelStep } from './today/useLevelControl'
 
 export interface FbaViewContext {
   /** The current query string (without "?"). */
@@ -28,6 +30,10 @@ export interface FbaViewContext {
   onStop?: () => void
   /** Start again after an emergency stop (POST …/automation/start; the server answers 403 for anyone but the Owner). */
   onStartAgain?: () => void
+  /** The business level's four steps (FW-20 `useLevelControl`, the header pill's own state): the Rules ladder (F32). */
+  levelSteps?: LevelStep[]
+  /** The Today read (FB-12): who may change limits (the Owner), capacity this month, open bookings, read ages. */
+  today?: TodayAnswer | null
 }
 
 /** The query after a view's own change: `null` drops a key. */

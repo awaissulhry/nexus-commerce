@@ -348,6 +348,17 @@ export default function FbaHomeClient() {
     onNotice: viewNotice,
   })
 
+  // The business level (Off · Watch · Propose · Auto within limits), from the pill's menu (F30).
+  const level = useLevelControl({
+    level: auto?.level ?? today?.nextRun.level.business ?? null,
+    ceiling: auto?.env?.ceiling ?? null,
+    autoSwitch: today?.nextRun.level.autoSwitch ?? false,
+    isOwner: today?.viewer.mayEditLimits ?? false,
+    heldReason: held ?? (today ? null : 'Reading who may change the level…'),
+    runAt: today?.nextRun.runAt ?? auto?.runAt ?? null,
+    onChanged: () => { void readHeader(); refreshToday() },
+    onNotice: viewNotice,
+  })
   // ── the other views ──
   const viewCtx: FbaViewContext = {
     query,
@@ -362,6 +373,8 @@ export default function FbaHomeClient() {
     timeZone: TIME_ZONE,
     onStop: stopVoid.openStop,
     onStartAgain: stopVoid.startAgain,
+    levelSteps: level.steps,
+    today,
   }
 
   // ── render ──
@@ -376,16 +389,6 @@ export default function FbaHomeClient() {
     count: v === 'today' ? (today ? today.needsYou.count : null) : v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
     href: `${FBA_PATH}${withHomeParams('', { view: v })}`,
   }))
-  // The business level (Off · Watch · Propose · Auto within limits), from the pill's menu (F30).
-  const level = useLevelControl({
-    level: auto?.level ?? today?.nextRun.level.business ?? null,
-    ceiling: auto?.env?.ceiling ?? null,
-    autoSwitch: today?.nextRun.level.autoSwitch ?? false,
-    isOwner: today?.viewer.mayEditLimits ?? false,
-    heldReason: held ?? (today ? null : 'Reading who may change the level…'),
-    onChanged: () => { void readHeader(); refreshToday() },
-    onNotice: viewNotice,
-  })
   const automationItems = [
     { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
     ...level.items,

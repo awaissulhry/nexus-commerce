@@ -186,16 +186,34 @@ export function voidDialog(t: VoidTarget, now: number, timeZone?: string) {
   }
 }
 
+/** What the Book dialog knows beyond Amazon's pick (F44): the send's route and the month's € so far (null = not known). */
+export interface BookContext {
+  /** "IT-MAIN → Amazon DE · 11 boxes". */
+  send?: string | null
+  /** The € Auto keeps per send, and this month's used / limit (Today's last-night block, FB-11). */
+  sendLimitCents?: number | null
+  month?: { usedCents: number; limitCents: number } | null
+}
+
+/** "IT-MAIN → Amazon DE · 11 boxes" from a card (F44 "Send"). */
+export const sendLineOf = (c: { from: { code: string | null }; market: string; boxes: number | null; units: number }): string =>
+  `${c.from.code ?? 'From'} → Amazon ${c.market} · ${c.boxes !== null ? `${c.boxes} ${c.boxes === 1 ? 'box' : 'boxes'}` : `${c.units} u`}`
+
 /** The Book dialog (F44, F54 note): asks once, names the € the POST then sends back as `expectCents`. */
-export function bookDialog(p: BookPickRead, now: number, timeZone?: string) {
+export function bookDialog(p: BookPickRead, now: number, timeZone?: string, ctx: BookContext = {}) {
   const amount = money(p.estimateCents)
+  const over = p.estimateCents !== null && ctx.sendLimitCents != null && p.estimateCents > ctx.sendLimitCents ? ` · over ${euros(ctx.sendLimitCents)}, this send only` : ''
   return {
-    title: amount ? `Book this send for ${amount}?` : 'Book this send?',
+    title: amount ? `Book ${p.carrier ?? 'this send'} for ${amount}?` : 'Book this send?',
+    lead: 'Money is spent when you tap Book.',
+    send: ctx.send ?? null,
+    cost: amount ? `${amount}${over}` : null,
+    monthAfter: ctx.month && p.estimateCents !== null ? `${euros(ctx.month.usedCents + p.estimateCents)} of ${euros(ctx.month.limitCents)}` : null,
     pick: [p.carrier ? `${p.carrier} partnered` : null, p.shipments > 1 ? `${p.shipments} shipments` : null, modeWords(p.mode)].filter(Boolean).join(' · ') || p.words,
     fee: p.feeCents && p.feeCents > 0 ? `Includes Amazon's fee of ${euros(p.feeCents)} (the Owner's to accept).` : null,
     void: p.voidableUntil ? `Void free until ${deadlineWords(p.voidableUntil, now, timeZone)}.` : 'Amazon named no void deadline for this pick.',
     auto: p.verdict && p.verdict !== 'PASS' ? `Auto did not book it: ${p.words}` : null,
-    yes: amount ? `Book · ${amount}` : 'Book',
+    yes: amount ? `Book ${amount}` : 'Book',
   }
 }
 

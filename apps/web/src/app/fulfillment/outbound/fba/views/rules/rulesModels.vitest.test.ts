@@ -5,12 +5,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  extraConditions, formGap, lastRunWords, matchWords, newRuleForm, packWords, proposesWhen, readRule, readTest, ruleBody, ruleForm,
-  runColumnHead, rulesCount, scopeOf, targetWords, testWords, whichSkus,
+  extraConditions, formGap, lastRunWords, matchWords, newRuleForm, proposesWhen, readRule, readTest, ruleBody, ruleForm,
+  scopeOf, targetWords, testWords, whichSkus,
 } from './ruleEditorModel'
-import { cappedWords, changedLine, readAutomation, ruleWindowOf, runLine, safetyItems, serverRunOn } from './rulesModel'
+import { cappedWords, changedLine, readAutomation, ruleWindowOf, serverRunOn } from './rulesModel'
 import {
-  aboveCeiling, bandLimits, formDays, needsConfirm, readSettings, rulerText, settingsBody, settingsForm, targetDays, wholeOf,
+  bandLimits, formDays, readSettings, rulerText, settingsBody, settingsForm, targetDays, wholeOf,
 } from './settingsModel'
 
 const RULE = {
@@ -41,12 +41,9 @@ describe('the automation read', () => {
     expect(cappedWords(a)).toContain('Automatic runs are off on this server')
     expect(cappedWords(a)).not.toMatch(/NEXUS_|ENABLE|CRON/)
     expect(changedLine(a, 'Europe/Rome')).toBe('8 Dec 03:36 · set to Propose · Seeded')
-    expect(runLine(a, 'Europe/Rome').text).toBe('No daily run: the level in force is Off')
-    expect(runLine({ ...a, level: 'PROPOSE' }, 'Europe/Rome').last).toEqual({ at: '13 Dec 07:00', status: 'done' })
   })
   it('says the kill switch first', () => {
     const a = readAutomation(200, { ...HOME, kill: true })
-    expect(runLine(a, 'UTC').text).toBe('Stopped by the kill switch')
     expect(cappedWords(a)).toMatch(/kill switch is on/)
   })
   it('throws the server sentence on a refusal', () => {
@@ -67,12 +64,9 @@ describe('the rules table', () => {
     expect(proposesWhen(r.trigger)).toBe('At the reorder point or Units ≤ 25')
     expect(targetWords(r, { daysToAmazon: 9, safetyDays: 7, targetCoverDays: 35 })).toEqual({ main: '51 d', sub: '(default)', own: false })
     expect(targetWords({ overrides: { targetCoverDays: 44 } }, { daysToAmazon: 9, safetyDays: 7, targetCoverDays: 35 })).toEqual({ main: '60 d', sub: '(9 + 7 + 44)', own: true })
-    expect(packWords(r, { packMode: 'CASE_AND_LOOSE', rounding: 'UP' })).toEqual({ pack: 'Case + loose, round up (default)', caps: '≤ 60 a SKU · line ≥ 2' })
     expect(lastRunWords(r)).toEqual({ text: '4 SKUs · ', units: 14, tone: 'neutral' })
     expect(lastRunWords({ ...r, level: 'OBSERVE' }).text).toBe('would: 4 SKUs · ')
     expect(lastRunWords({ ...r, lastRun: null }).text).toBe('No run yet')
-    expect(runColumnHead([r])).toBe('Run 13 Dec')
-    expect(rulesCount([r, r, r])).toBe('3 rules · one market each')
   })
   it('a business rule covers every brand; an unknown thing is not a rule', () => {
     expect(whichSkus({ ...r, scope: 'BUSINESS', brands: [] })).toBe('Every brand')
@@ -133,17 +127,5 @@ describe('FBA settings', () => {
     expect(settingsBody(x, { ...f, safetyDays: '' })).toEqual({ fbaSafetyDays: '' })
     expect(wholeOf(' 12 ')).toBe(12)
     expect(Number.isNaN(wholeOf('1.5'))).toBe(true)
-  })
-  it('the Safety card says the server’s numbers', () => {
-    expect(safetyItems(x)[0].value).toBe('400 across every proposal of a day')
-    expect(safetyItems(x)[1].value).toBe('FBA stock read older than 26 h, or it failed')
-    expect(safetyItems(null)[0].value).toBe('—')
-  })
-  it('a raise asks first; above the server switch it is refused before asking', () => {
-    expect(needsConfirm('OFF', 'PROPOSE')).toBe(true)
-    expect(needsConfirm('PROPOSE', 'OBSERVE')).toBe(false)
-    expect(aboveCeiling('PROPOSE', 'OFF', 'NEXUS_ENABLE_FBA_AUTOMATION_CRON is not 1')).toBe("Automatic runs are off on this server. It is the Owner's server setting and is not changed here.")
-    expect(aboveCeiling('PROPOSE', 'OBSERVE', 'x')).toMatch(/^This server lets it go no higher than Watch\./)
-    expect(aboveCeiling('OBSERVE', 'PROPOSE', null)).toBeNull()
   })
 })

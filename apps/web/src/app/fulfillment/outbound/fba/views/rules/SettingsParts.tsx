@@ -6,16 +6,14 @@
  *                 StageBar meters, redrawn while a person types.
  *   LevelControl  Off · Watch · Propose (DS SegmentedControl) and "Send by itself" drawn LOCKED: a held Button with
  *                 its reason, never built (spec §0).
- *   LevelConfirm  Turning the level up asks the person first; the PUT then carries `confirm: true` (the route asks it).
  */
 import { Lock } from 'lucide-react'
 
-import { Modal } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button, SegmentedControl } from '@/design-system/primitives'
 
 import {
-  LEVELS, LEVEL_CONFIRM, LEVEL_WORDS, SEND_BY_ITSELF, bandLimits, bandWord, reorderPoint, rulerText, targetDays, type Days, type Level,
+  LEVELS, LEVEL_WORDS, SEND_BY_ITSELF, bandLimits, bandWord, reorderPoint, rulerText, targetDays, type Days, type Level,
 } from './settingsModel'
 import { FBA_BAND_LEVEL_STAGE, FBA_BAND_LEVEL_WORDS } from '../fbaBand'
 import s from './rules.module.css'
@@ -82,26 +80,5 @@ export function LevelControl({ value, onChange, heldReason, label, levels = LEVE
         <Lock size={13} aria-hidden /> {SEND_BY_ITSELF.label}
       </Button>
     </span>
-  )
-}
-
-/** The person's yes before the level goes up (the route refuses an unconfirmed raise). */
-export function LevelConfirm({ to, busy, onCancel, onConfirm }: { to: Level | null; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
-  return (
-    <Modal
-      open={to !== null}
-      onClose={onCancel}
-      size="sm"
-      title={to ? LEVEL_CONFIRM.title(to) : ''}
-      footer={(
-        <>
-          <span className="grow" />
-          <Button onClick={onCancel}>Cancel</Button>
-          <Button variant="primary" onClick={onConfirm} aria-busy={busy || undefined}>{to ? LEVEL_CONFIRM.yes(to) : ''}</Button>
-        </>
-      )}
-    >
-      <p className={s.text}>{to ? LEVEL_CONFIRM.text(to) : ''}</p>
-    </Modal>
   )
 }

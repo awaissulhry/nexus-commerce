@@ -72,7 +72,10 @@ const planHref = (planId: string) => `${FBA_HOME}?view=shipments&plan=${encodeUR
 export default function TodayView({ today, live, phone, heldReason, timeZone, liveNote, onStartAgain, startAgainBusy, onVoid }: TodayViewProps) {
   const { refresh } = live
   // A fix: the same call as All exceptions and the exception window (FW-22, `useExceptionDecide`).
-  const decide = useExceptionDecide({ heldReason, timeZone, onSettled: refresh })
+  const decide = useExceptionDecide({
+    heldReason, timeZone, onSettled: refresh,
+    month: today?.lastNight ? { usedCents: today.lastNight.monthUsedCents, limitCents: today.lastNight.monthLimitCents } : null,
+  })
   const { conflict } = decide
 
   // ── the read's states ──
@@ -296,7 +299,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
               <h2 id="fba-today-capacity" className={s.h2}>Capacity used{capacity[0] ? ` · ${capacity[0].month}` : ''}</h2>
               {!phone && <span className={s.muted}>m³ per storage type</span>}
               <span className={s.grow} />
-              {!phone && <Link className={s.link} href={`${FBA_HOME}?view=rules&rule=settings`}>Edit limits</Link>}
+              {!phone && <Link className={s.link} href={`${FBA_HOME}?view=rules&rule=limits`}>Edit limits</Link>}
             </div>
             {capacity.length === 0 ? <p className={s.muted}>No rule is on: no market to show.</p> : capacity.map((m) => (
               <div key={m.market} className={s.stack}>
