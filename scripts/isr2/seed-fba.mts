@@ -498,7 +498,7 @@ for (const [pi, p] of PLANS.entries()) {
     shipmentIds: booked ? [shipmentId] : [], labels: null, createdBy: OWNER.email, createdAt: p.created, updatedAt: t(booked ? 41 : 2),
     lastError: p.error ?? null, lastErrorAt: p.error ? t(24) : null, channelConnectionId: CONN, marketplaceId: MARKET_ID[p.market], sourceLocationId: LOC.main,
     sourceAddress: ADDRESS, readyToShipOn: dayDate(t(48)), mixedBox: MIXED_BOX_DEFAULT, packing, options, choice, steps,
-    nextCheckAt: p.status === 'PLACING' ? new Date(WALL_NOW + 5 * 60_000) : null, confirmedBy: booked ? OWNER.email : null, confirmedAt: booked ? t(40) : null,
+    nextCheckAt: p.status === 'PLACING' ? new Date(WALL_NOW + 5 * 60_000) : null, confirmedBy: booked ? OWNER.email : null, confirmedAt: booked ? new Date(WALL_NOW + p.voidMs! - DAY_MS) : null, // a parcel: the void window is 24 h from the booking
     cancelledAt: p.status === 'CANCELLED' ? t(3) : null, source: p.source ?? 'matrix' })
   bump(tally2.plans, p.status)
   const shippedAll = ['SHIPPED', 'AT_AMAZON', 'CLOSED'].includes(p.status)
