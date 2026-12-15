@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest'
 import type { TodayAnswer, TodayVoidWindow } from '../today/todayModel'
 import {
   BOOKING_LATER_DEFAULT, bookingsOf, decisionsByCard, leftWords, nightBars, nightLabel, nightsNote, nightsOf, nightsSummary, perSkuWords,
-  readDecisions, ruleOutcomes, runRowView, sendKind, sendRows, sendsHeading, sendsOf, skuPicks, tally, watchOnly,
+  readDecisions, ruleOutcomes, runRowView, sendKind, sendRows, sendsOf, tally, watchOnly,
   type Bookings,
 } from './runBoard'
-import { batchRuns, readRunList, type RunRow, type SkuLine } from './runLogModel'
+import { batchRuns, readRunList, type RunRow } from './runLogModel'
 
 const TZ = 'Europe/Rome'
 const NOW = Date.parse('2026-12-14T07:31:00Z')
@@ -124,17 +124,11 @@ describe('an open run: one line per send (F38)', () => {
     expect(sendRows([s], { codeOf, bookings: booked, now: NOW })[0].why).toBe('Would send 22 u of 1 SKU · rule on Watch')
   })
   it('words around the sends', () => {
-    expect(sendsHeading(5)).toBe('5 sends decided · stored numbers kept 90 days')
-    expect(sendsHeading(0)).toBe('No send decided · stored numbers kept 90 days')
     expect(perSkuWords(batch.counts, false)).toBe('Per SKU: 42 looked · 16 due · 11 sent · 2 capped by max a SKU · 1 under min · 2 in a draft.')
     expect(perSkuWords({ ...batch.counts, capped: 0, belowMin: 0, inDraft: 0 }, true)).toBe('Per SKU: 42 looked · 16 due · 11 would send.')
     expect(perSkuWords(null, false)).toBe('Per SKU: nothing looked at.')
     expect([leftWords(30_000), leftWords(34 * 60_000), leftWords((17 * 60 + 43) * 60_000)]).toEqual(['under a minute', '34 min', '17 h 43 min'])
     expect(ruleOutcomes(rows(run({ status: 'SKIPPED', skipReason: 'data not fresh', ruleName: 'DE' })))).toEqual(['DE: skipped — data not fresh'])
-  })
-  it('the SKUs named for their stored waterfall: sent, watched or capped, up to 3', () => {
-    const line = (id: string, decision: string) => ({ id, sku: id, decision } as SkuLine)
-    expect(skuPicks([line('a', 'OK'), line('b', 'PROPOSE'), line('c', 'CAPPED'), line('d', 'OBSERVE'), line('e', 'PROPOSE')]).map((l) => l.id)).toEqual(['b', 'c', 'd'])
   })
 })
 

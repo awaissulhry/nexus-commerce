@@ -2,9 +2,9 @@
 
 /**
  * FBA home › Run log (`?view=runs`, FBA v3 FW-24, board F38 FbaRunLogV3). The last 30 nights in € (a bar picks its night:
- * `&day=`), the runs (a row per run time: SKUs looked, booked, stopped for you, watched, voided; `&run=<id>` opens one:
- * a line per send — decision, why, limits, €, void — and the per-SKU line whose SKUs open their stored waterfall,
- * `&why=<snapshot id>`). A send's name opens its plan window (`?plan=`), "Needs you" its exception window
+ * `&day=`), then the runs as one table (`runs/RunTable.tsx`): a row per run time, and open (`&run=<id>`, the last one
+ * opened) its sends with their SKUs, then the SKUs it held back. A SKU opens its stored waterfall right under it
+ * (`&why=<snapshot id>`). A send's name opens its plan window (`?plan=`), "Needs you" its exception window
  * (`?exception=<id>`, FW-22). Paged under the runs (25 · 50 · 100 · 200). Keys: J / K next and previous run, Enter
  * opens, R Run now (watch only).
  *
@@ -13,9 +13,9 @@
  * `ctx.automationTick` (fba.automation_changed). Run now (watch only) and Export CSV in the runs' toolbar. Nothing here
  * changes an Amazon FBA quantity.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyState } from '@/design-system/components'
-import { GridSheetFooter } from '@/design-system/grid'
+import { GridCard, GridSheetFooter } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -24,16 +24,15 @@ import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { ReadError } from '../../../_ui/ReadError'
 import { rangeWords } from '../../../_ui/AreaGridFooter'
 
+import { BOARD_COPY, bookingsOf, decisionsByCard, nightBars, nightsNote, nightsOf, nightsSummary, runRowView, sendRows, sendsOf } from './runs/runBoard'
 import {
-  BOARD_COPY, bookingsOf, decisionsByCard, nightBars, nightsNote, nightsOf, nightsSummary, perSkuWords, ruleOutcomes, runRowView,
-  sendRows, sendsHeading, sendsOf, skuPicks, watchOnly,
-} from './runs/runBoard'
-import {
-  RUNS_COPY, batchOf, batchOfDay, batchRuns, dayWords, runNowHeld, runNowNotice, rulesOf, runsCsv, todayIn, whyView,
-  type RuleRef, type SkuLine,
+  RUNS_COPY, batchOf, batchOfDay, batchRuns, runNowHeld, runNowNotice, rulesOf, runsCsv, todayIn,
+  type RuleRef, type RunBatch, type RunDetail,
 } from './runs/runLogModel'
-import { NightsCard, RunCards, RunDetailBody, RunsFoot, RunsTable, RunsToolbar, WhyPanel } from './runs/RunLogParts'
-import { useDecisions, useRunDetails, useRunList } from './runs/useRunLog'
+import { NightsCard, RunsFoot, RunsToolbar } from './runs/RunLogParts'
+import { runUnits, runWhy, underRun, type RunLine } from './runs/runRows'
+import { RunTable, type RunTableHandle } from './runs/RunTable'
+import { useDecisions, useRunList } from './runs/useRunLog'
 import type { FbaViewContext } from './viewContext'
 import s from './runs/runLog.module.css'
 
@@ -77,7 +76,6 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
   const decisions = useDecisions(ctx.automationTick)
   const batches = useMemo(() => batchRuns(list.runs ?? []), [list.runs])
   const open = batchOf(batches, runParam)
-  const detail = useRunDetails(open ? open.runIds : null, ctx.automationTick)
 
   const byCard = useMemo(() => decisionsByCard(decisions.decisions ?? []), [decisions.decisions])
   const bookings = useMemo(() => bookingsOf(ctx.today, list.runs ?? []), [ctx.today, list.runs])
@@ -106,7 +104,9 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
     const i = batches.indexOf(open)
     if (i >= 0) setOffset(Math.floor(i / pageSize) * pageSize)
   }, [open, batches, pageSize])
-  const rows = shown.map((b) => runRowView(b, sendsOf(b, byCard), bookings, ctx.timeZone, decisionsUnread))
+  const rows: RunLine[] = shown.map((b) => ({
+    kind: 'run', id: b.id, batch: b, why: runWhy(b), units: runUnits(b), v: runRowView(b, sendsOf(b, byCard), bookings, ctx.timeZone, decisionsUnread),
+  }))
 
   // ── Run now (watch only) ──
   const rules = useMemo(() => rulesOf(ctx.auto?.rules ?? []), [ctx.auto])
@@ -136,12 +136,23 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
     const b = batchOfDay(batches, day)
     ctx.setParams({ day, run: b ? b.id : null, why: null })
   }
-  const toggle = (id: string) => ctx.setParams(open?.id === id ? { run: null, why: null, day: null } : { run: id, why: null, day: null })
+  /** Runs opened beside the one the address names. */
+  const [alsoOpen, setAlsoOpen] = useState<ReadonlySet<string>>(new Set())
+  const openIds = useMemo<ReadonlySet<string>>(() => new Set(open ? [...alsoOpen, open.id] : alsoOpen), [alsoOpen, open])
+  const toggle = (b: RunBatch, next: boolean) => {
+    setAlsoOpen((was) => { const now = new Set(was); if (next) { now.add(b.id); if (open) now.add(open.id) } else now.delete(b.id); return now })
+    if (next) ctx.setParams({ run: b.id, why: null, day: null })
+    else if (open?.id === b.id) ctx.setParams({ run: null, why: null, day: null })
+  }
   const openCard = (proposalId: string) => ctx.setParams({ view: 'proposals', proposal: proposalId, run: null, day: null, why: null })
-  const onPick = (line: SkuLine) => ctx.setParams({ why: whyParam === line.id ? null : line.id })
+  const onWhy = (b: RunBatch, lineId: string | null) => {
+    if (open && open.id !== b.id) setAlsoOpen((was) => new Set([...was, open.id]))
+    ctx.setParams({ run: b.id, why: lineId })
+  }
 
-  // ── keys: J / K walk the runs, Enter opens (the focused toggle), R Run now ──
+  // ── keys: J / K walk the runs, Enter opens the focused one, R Run now ──
   const windowOpen = params.has('plan') || params.has('exception')
+  const table = useRef<RunTableHandle>(null)
   useEffect(() => {
     if (windowOpen) return
     const onKey = (e: KeyboardEvent) => {
@@ -158,58 +169,25 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
         return
       }
       if (k !== 'j' && k !== 'k') return
-      const toggles = [...document.querySelectorAll<HTMLButtonElement>('[data-run-toggle]')]
-      if (!toggles.length) return
-      e.preventDefault()
-      const at = toggles.findIndex((b) => b === document.activeElement)
-      const next = at < 0 ? 0 : Math.min(toggles.length - 1, Math.max(0, at + (k === 'j' ? 1 : -1)))
-      toggles[next].focus()
+      if (table.current?.step(k === 'j' ? 1 : -1)) e.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [windowOpen])
 
-  // ── the open run ──
-  const now = Date.now()
-  const detailRuns = detail.details ? detail.details.map((d) => d.run) : null
-  const body = open ? (() => {
-    const sends = sendsOf(open, byCard, detailRuns)
-    const lines = detail.details ? detail.details.flatMap((d) => d.skus) : []
-    const sendViews = sendRows(sends, { codeOf: (id) => (id ? codes.get(id) ?? null : null), bookings, now, me })
-    return (
-      <RunDetailBody
-        heading={sendsHeading(sends.length)}
-        sends={decisionsUnread ? [] : sendViews}
-        sendsError={decisionsUnread ?? detail.error}
-        outcomes={ruleOutcomes(open.runs)}
-        perSku={perSkuWords(open.runs.some((r) => r.counts) ? open.counts : null, watchOnly(open))}
-        picks={skuPicks(lines)}
-        picksLoading={detail.details == null && !detail.error}
-        whyId={whyParam}
-        onPick={onPick}
-        onPlan={(planId) => ctx.setParams({ plan: planId })}
-        onException={(proposalId) => ctx.setParams({ exception: proposalId })}
-        phone={ctx.phone}
-      />
-    )
-  })() : null
-
-  // Why: the line from the open run's stored SKU lines.
-  const why = useMemo(() => {
-    if (!whyParam || !detail.details) return null
-    for (const d of detail.details) {
-      const line = d.skus.find((l) => l.id === whyParam)
-      if (line) return { line, run: d.run, view: whyView(line, d.run, d.settings, ctx.timeZone) }
-    }
-    return null
-  }, [whyParam, detail.details, ctx.timeZone])
-  const whyCard = why ? why.run.proposals.find((p) => p.fromLocationId === why.line.fromLocationId)?.id ?? null : null
+  // ── what stands under an open run ── (a void window's "17 h left" moves on by the minute)
+  const minute = Math.floor(Date.now() / 60_000)
+  const under = useCallback((b: RunBatch, details: readonly RunDetail[]) => underRun(b, details, {
+    sends: sendRows(sendsOf(b, byCard, details.map((d) => d.run)), { codeOf: (id) => (id ? codes.get(id) ?? null : null), bookings, now: minute * 60_000, me }),
+    whyId: whyParam,
+    unread: decisionsUnread,
+  }), [byCard, codes, bookings, minute, me, whyParam, decisionsUnread])
 
   return (
     <div className={`${s.page}${ctx.phone ? ` ${s.phone}` : ''}`} data-fba-runs>
       <NightsCard days={days} summary={summary} span={span} active={activeDay} onPick={pickDay} note={note} />
 
-      <div className={s.gridCard}>
+      <GridCard>
         <RunsToolbar
           rules={rules}
           runNowHeld={held}
@@ -223,9 +201,24 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
         <ReadError thing={RUNS_COPY.readThing} error={list.error} shown={list.runs != null} onRetry={list.reload} />
         {list.runs == null && !list.error && <p className={s.pad} role="status">{RUNS_COPY.loading}</p>}
         {list.runs != null && batches.length === 0 && !list.error && <EmptyState title={RUNS_COPY.emptyTitle} description={RUNS_COPY.emptyText} />}
-        {batches.length > 0 && (ctx.phone
-          ? <RunCards rows={rows} openId={open?.id ?? null} onToggle={toggle} detail={body} />
-          : <RunsTable rows={rows} openId={open?.id ?? null} onToggle={toggle} detail={body} />)}
+        {batches.length > 0 && (
+          <RunTable
+            ref={table}
+            rows={rows}
+            open={openIds}
+            onToggle={toggle}
+            under={under}
+            refreshKey={ctx.automationTick}
+            whyId={whyParam}
+            onWhy={onWhy}
+            onPlan={(planId) => ctx.setParams({ plan: planId })}
+            onException={(proposalId) => ctx.setParams({ exception: proposalId })}
+            onSkuWindow={(sku) => ctx.setParams({ view: 'skus', sku, run: null, day: null, why: null })}
+            onOpenCard={openCard}
+            timeZone={ctx.timeZone}
+            phone={ctx.phone}
+          />
+        )}
         {list.next && (
           <div className={s.pad}>
             <Button size="sm" touch={ctx.phone} heldReason={list.loadingOlder ? 'Reading…' : null} onClick={list.loadOlder}>{RUNS_COPY.older}</Button>
@@ -246,21 +239,7 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
             }}
           />
         )}
-      </div>
-
-      {why && (
-        <WhyPanel
-          view={why.view}
-          ours={why.line.ours}
-          sku={why.line.sku}
-          day={dayWords(why.run.runDay)}
-          onSkuWindow={() => ctx.setParams({ view: 'skus', sku: why.line.sku, run: null, day: null, why: null })}
-          cardId={whyCard}
-          onOpenCard={openCard}
-          onClose={() => ctx.setParams({ why: null })}
-          phone={ctx.phone}
-        />
-      )}
+      </GridCard>
 
       <RunsFoot />
     </div>

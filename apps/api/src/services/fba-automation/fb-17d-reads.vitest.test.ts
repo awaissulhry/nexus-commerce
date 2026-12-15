@@ -304,4 +304,35 @@ describe('run log — FB-17d (FW-24)', () => {
     expect(one.run.proposals.find((c) => c.planId === plan.id)!.booking).toMatchObject({ state: 'OPEN' })
     expect((await inside(() => rules.readRun(fromKey.id, {}))).run.triggerSku).toBe('T-LOW-1')
   })
+
+  it('a run\'s SKUs and the lines of each send carry the name and a photo (the parent\'s when the variant has none); a send is whole beyond the page', async () => {
+    const made = await inside(async () => {
+      const parent = await db().product.create({ data: { sku: 'T-PAR', name: 'Parent', basePrice: '10.00' } as never })
+      const photo = (productId: string, url: string) => db().productImage.create({ data: { productId, url, type: 'MAIN' } as never })
+      await photo(parent.id, 'https://img.test/parent.jpg')
+      const child = (sku: string) => db().product.create({ data: { sku, name: `Name ${sku}`, basePrice: '10.00', parentId: parent.id } as never })
+      const [own, bare] = [await child('T-OWN'), await child('T-BARE')]
+      await photo(own.id, 'https://img.test/own.jpg')
+      return { own, bare }
+    })
+    const rule = await ruleRow()
+    const run = await runRow(rule.id, 'SCHEDULED', `sched:${rule.id}:lines`)
+    const snap = (p: { id: string; sku: string }, cover: number) => inside(() => db().fbaAutomationSkuSnapshot.create({
+      data: { runId: run.id, ruleId: run.ruleId, productId: p.id, sku: p.sku, market: 'IT', fromLocationId: 'loc', runDay: run.runDay, inputs: { a: 1 }, result: {}, steps: ['s'], cover, need: 9, ours: 9, decision: 'PROPOSE' } as never,
+    }))
+    const [first, second] = [await snap(made.own, 1), await snap(made.bare, 2)]
+    const lineOf = (p: { id: string; sku: string }, snapshotId: string | null, skipped = false) => ({ productId: p.id, sku: p.sku, cases: [], looseUnits: 9, units: 9, snapshotId, skipped, proposedUnits: 9 })
+    await inside(() => db().fbaAutomationProposal.create({
+      data: { runId: run.id, ruleId: run.ruleId, market: 'IT', fromLocationId: 'loc', runDay: run.runDay, status: 'PENDING', units: 9, skus: 1, expiresAt: new Date(), lines: [lineOf(made.own, first.id), lineOf(made.bare, second.id, true), lineOf({ id: 'gone', sku: 'T-GONE' }, null)] } as never,
+    }))
+    const read = await inside(() => rules.readRun(run.id, { limit: 1 }))
+    expect(read.skus.map((l) => [l.sku, l.name, l.imageUrl])).toEqual([['T-OWN', 'Name T-OWN', 'https://img.test/own.jpg']])
+    expect(read.next).toBe(first.id)
+    expect(read.run.proposals[0].lines.map((l) => [l.sku, l.name, l.imageUrl, l.units, l.skipped, l.snapshot?.id ?? null])).toEqual([
+      ['T-OWN', 'Name T-OWN', 'https://img.test/own.jpg', 9, false, first.id],
+      ['T-BARE', 'Name T-BARE', 'https://img.test/parent.jpg', 9, true, second.id],
+      ['T-GONE', null, null, 9, false, null],
+    ])
+    expect(read.run.proposals[0].lines[1].snapshot).toMatchObject({ cover: 2, need: 9, ours: 9, steps: ['s'] })
+  })
 })
