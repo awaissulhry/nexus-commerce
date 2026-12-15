@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { FbaPlanCosts, FbaPlanDecision, FbaPlanView } from '@nexus/shared/fba-send'
 
-import { askAgainAsk, askAgainHeld, autoDecision, autoPicked, autoStopped, limitLines, stoppedNote } from './sendPlacementModel'
+import { askAgainAsk, askAgainHeld, autoDecision, autoPicked, autoStopped, limitLines, runStoppedPick, runStoppedTitle, stoppedNote } from './sendPlacementModel'
 
 /** FBA v3 FW-31 — the send window's Placement step, with the numbers of board F53 (IT restock 12-15). */
 
@@ -75,6 +75,14 @@ describe('what the run decided (F53 second state, FB-21 plan.decision)', () => {
     expect(autoStopped(plan(decision(), [0, 38.4]))!.title).toBe('Stopped for a person: Amazon fee €9.60 above €0 stops (fixed)')
     const open = decision({ verdict: 'NEEDS_PERSON', checks: [check('CAPACITY', null, null, null, 'Capacity left this month not known yet')] })
     expect(autoStopped(plan(open))).toEqual({ title: 'Stopped for a person: Capacity left this month not known yet', text: 'Pick an option to send it yourself.' })
+  })
+  it('FB-23: a person stopped the run: who and when; no name = "A person"', () => {
+    const runStopped = { at: '2026-12-14T10:12:00Z', byName: 'Anna Rossi' }
+    expect(runStoppedPick({ status: 'WAITING_FOR_CHOICE', runStopped }, NOW)).toEqual({
+      title: 'Anna Rossi stopped the run for this plan · 11:12', text: 'Nothing is booked, and the run does not take this plan again. Pick an option to send it yourself.',
+    })
+    expect(runStoppedTitle({ runStopped: { ...runStopped, byName: null } }, NOW + 86_400_000)).toBe('A person stopped the run for this plan · 14 Dec 11:12')
+    expect([runStoppedPick({ status: 'FAILED', runStopped }, NOW), runStoppedPick({ status: 'WAITING_FOR_CHOICE' }, NOW)]).toEqual([null, null])
   })
   it('says nothing for a person\'s booking, another level, older options, a later step or no decision', () => {
     for (const d of [null, decision({ decidedBy: 'PERSON' }), decision({ level: 'PROPOSE' }), decision({ checks: [] }), decision({ decidedAt: '2026-12-14T01:12:00Z' })]) {

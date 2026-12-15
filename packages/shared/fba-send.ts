@@ -722,6 +722,12 @@ export interface FbaPlanDecision {
   /** The display name of the person; null = Auto, or no name in Nexus (never an e-mail). */
   decidedByName: string | null
 }
+/** FB-23 — a person took the plan back from Auto ("Stop the run for this plan"): when, and who. */
+export interface FbaPlanRunStop {
+  at: string
+  /** The display name; null = no name in Nexus (never an e-mail). */
+  byName: string | null
+}
 /** FB-21 — boxes and kg of one shipment of a placement option; null = not stored (Amazon's options do not carry them). */
 export interface FbaPlacementLoad {
   placementOptionId: string
@@ -859,6 +865,8 @@ export interface FbaPlanView {
   // FB-21 — the send window; only GET /api/fba/inbound/plans/:id sends the four below.
   /** The latest decision record of the plan; null = none. */
   decision?: FbaPlanDecision | null
+  /** FB-23 — the last time a person stopped the run for this plan, while the plan waits for a person; else null. */
+  runStopped?: FbaPlanRunStop | null
   /** Boxes and kg per shipment of each placement option, in `options` order; [] = no options. */
   placementLoads?: FbaPlacementLoad[]
   /** DRAFT only (null otherwise): the send against this month's capacity. */

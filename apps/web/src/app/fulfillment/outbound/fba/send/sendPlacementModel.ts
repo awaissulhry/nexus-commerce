@@ -75,6 +75,18 @@ export function autoDecision(plan: Pick<FbaPlanView, 'status' | 'decision' | 'op
   return readAt && Date.parse(d.decidedAt) < Date.parse(readAt) ? null : d
 }
 
+/** "Anna Rossi stopped the run for this plan · 14:12"; null = nobody did, or the server did not say. */
+export function runStoppedTitle(plan: Pick<FbaPlanView, 'runStopped'>, now: number, timeZone = TIME_ZONE): string | null {
+  const stop = plan.runStopped
+  return stop ? `${stop.byName ?? 'A person'} stopped the run for this plan · ${timeOrDay(stop.at, now, timeZone)}` : null
+}
+
+/** A person stopped the run before anything went to Amazon: the plan waits for a pick. */
+export function runStoppedPick(plan: Pick<FbaPlanView, 'runStopped' | 'status'>, now: number): { title: string; text: string } | null {
+  const title = plan.status === 'WAITING_FOR_CHOICE' ? runStoppedTitle(plan, now) : null
+  return title ? { title, text: 'Nothing is booked, and the run does not take this plan again. Pick an option to send it yourself.' } : null
+}
+
 /** "Stopped for a person: every option Amazon gave has a fee" (F53), or the limit that stopped it in the server's words. */
 export function autoStopped(plan: FbaPlanView): { title: string; text: string } | null {
   const d = plan.status === 'WAITING_FOR_CHOICE' ? autoDecision(plan) : null
