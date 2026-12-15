@@ -129,7 +129,9 @@ export function sendRail(plan: FbaPlanView, opts: { now: number; timeZone?: stri
     if (who === 'you') step.yourTurn = true
     // DS NEED S: a "who" tag for Amazon / Nexus; until then the word leads the note line.
     const whoNote = who === 'you' ? null : `${WHO_WORDS[who]}${since && who === 'amazon' ? ` ${time(since, timeZone)}` : ''}`
-    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null].filter(Boolean).join(' · ') || null
+    // F50: a draft the nightly run made says so ("made by the 02:00 run").
+    const madeBy = i === 0 && plan.source === 'automation' ? `made by the ${time(plan.createdAt, timeZone)} run` : null
+    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy].filter(Boolean).join(' · ') || null
     if (ended) step.late = `ended ${time(ended, timeZone)}`
     return step
   })

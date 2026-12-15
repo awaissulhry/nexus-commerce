@@ -79,6 +79,11 @@ describe('the 8-step rail (F50–F59)', () => {
     expect(endedBanner('2026-12-14T06:56:00Z', OPTS).title).toBe('The placement options ended at 07:56')
   })
 
+  it('F50 a draft of the nightly run: "Your turn", its units, and who made it', () => {
+    const draft = plan({ status: 'DRAFT', step: null, steps: [], createdAt: '2026-12-14T01:00:00Z' })
+    expect(sendRail(draft, OPTS)[0]).toMatchObject({ yourTurn: true, note: '217 units · 5 SKUs · made by the 02:00 run' })
+  })
+
   it('a closed plan: every step done', () => {
     expect(sendRail(plan({ status: 'CLOSED' }), OPTS).every((s) => s.state === 'done')).toBe(true)
   })
