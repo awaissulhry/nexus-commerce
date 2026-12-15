@@ -104,7 +104,7 @@ function LotButton({ lot, onLot }: { lot: string; onLot: (lot: string) => void }
 function Movement({ row }: { row: ReceiptRow }) {
   if (row.movement.kind === 'words') return <span className="nds-cell-muted">{row.movement.words}</span>
   // No page shows one stock movement yet: the link opens this SKU's movements; the whole id is in its title.
-  return <Link href={`${STOCK_MOVEMENTS_HREF}?q=${encodeURIComponent(row.sku)}`} className={`nds-cell-sku ${s.lotLink}`} title={`Open the stock movements of ${row.sku}. This one: ${row.movement.id}`}>{row.movement.id.slice(-8)}</Link>
+  return <Link href={`${STOCK_MOVEMENTS_HREF}?q=${encodeURIComponent(row.sku)}`} className={`nds-cell-sku ${s.link}`} title={`Open the stock movements of ${row.sku}. This one: ${row.movement.id}`}>{row.movement.id.slice(-8)}</Link>
 }
 
 function ReceiptCard({ row, last, onLot }: { row: ReceiptRow; last: boolean; onLot: (lot: string) => void }) {
@@ -195,6 +195,7 @@ export function LotDialog({ lot, onClose, nameOf }: { lot: string; onClose: () =
       ) : !answer ? (
         <div className={s.stack} aria-busy="true"><Skeleton width="80%" height={14} /><Skeleton width="60%" height={14} /></div>
       ) : (
+        <GridDensityProvider value="compact">
         <div role="table" aria-label={`Lines with lot ${lot}`} className={s.table}>
           <div role="row" className={`${s.tr} ${s.lotRow} ${s.th}`}>
             <span role="columnheader">Product</span>
@@ -212,11 +213,12 @@ export function LotDialog({ lot, onClose, nameOf }: { lot: string; onClose: () =
                   </span>
                 </span>
               </span>
-              <span role="cell"><Link href={shipmentLink(it.shipment.id)} className={s.lotLink} onClick={onClose} title="Open the shipment">{nameOf(it.shipment.id, it.shipment.reference)}</Link>{it.shipment.status === 'CLOSED' ? ' · closed' : ''}</span>
+              <span role="cell"><Link href={shipmentLink(it.shipment.id)} className={s.link} onClick={onClose} title="Open the shipment">{nameOf(it.shipment.id, it.shipment.reference)}</Link>{it.shipment.status === 'CLOSED' ? ' · closed' : ''}</span>
               <span role="cell" className={s.right}>{it.quantityReceived}</span>
             </div>
           ))}
         </div>
+        </GridDensityProvider>
       )}
     </Modal>
   )

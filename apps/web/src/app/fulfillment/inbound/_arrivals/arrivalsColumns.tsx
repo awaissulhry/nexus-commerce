@@ -113,7 +113,8 @@ export const ItemsCell = memo(function ItemsCell({ data }: ICellRendererParams<A
       <IdentityCell
         image={it.photo}
         title={<span className={s.cut}>{it.title}{it.more > 0 && <span className="nds-cell-muted"> +{it.more} more</span>}</span>}
-        sub={<span className={s.cut}>{it.sku && <span className={s.sku}>{it.sku}</span>} {it.words}</span>}
+        // The counts first: when the column is narrow, the SKU is cut (it stands in full on the line under the chevron).
+        sub={<span className={s.cut}>{it.words}{it.sku && <> · <span className={s.sku}>{it.sku}</span></>}</span>}
       />
     </div>
   )
@@ -341,12 +342,12 @@ export function arrivalsColumns(verbs: RefObject<ArrivalVerbs>, tree: ChildRowsC
   // Widths at 1440 (board I01, ~1326 px of grid with the 43 px tick): Shipment and Items flex, the rest is fixed; the
   // actions column fits its own buttons. Shipment holds the chevron's slot (29 px) too.
   const cols: ColDef<ArrivalSheetRow>[] = [
-    { colId: 'shipment', headerName: 'Shipment', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).title : shipmentTitle(p.data)) : ''), cellRenderer: cell(Shipment, Line, 'ArrivalShipmentOrLine'), minWidth: 240, width: 280, flex: 1.2, lockPosition: 'left' },
+    { colId: 'shipment', headerName: 'Shipment', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).title : shipmentTitle(p.data)) : ''), cellRenderer: cell(Shipment, Line, 'ArrivalShipmentOrLine'), minWidth: trash ? 225 : 240, width: 280, flex: 1.2, lockPosition: 'left' },
     { colId: 'status', headerName: 'Status', valueGetter: (p) => (p.data && !isLineRow(p.data) ? statusWords(p.data.status).label : ''), cellRenderer: cell(StatusCell, null, 'ArrivalStatus'), minWidth: closedRows ? 200 : 124, width: closedRows ? 200 : 124 },
-    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).expected : itemsView(p.data).title) : ''), cellRenderer: cell(ItemsCell, LineExpected, 'ArrivalItems'), minWidth: 200, width: 240, flex: 1 },
+    { colId: 'items', headerName: 'Items', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? lineView(p.data).expected : itemsView(p.data).title) : ''), cellRenderer: cell(ItemsCell, LineExpected, 'ArrivalItems'), minWidth: trash ? 180 : 200, width: 240, flex: 1 },
     { colId: 'received', headerName: 'Received', valueGetter: (p) => (p.data ? (isLineRow(p.data) ? p.data.line.quantityReceived : receivedView(p.data).received) : 0), cellRenderer: cell(ReceivedCell, LineReceived, 'ArrivalReceived'), minWidth: 130, width: 130 },
     trash
-      ? { colId: 'eta', headerName: 'When', valueGetter: (p) => (p.data ? shipmentOf(p.data).deletedAt ?? '' : ''), cellRenderer: cell(TrashedCell, null, 'ArrivalTrashed'), minWidth: 140, width: 140 }
+      ? { colId: 'eta', headerName: 'When', valueGetter: (p) => (p.data ? shipmentOf(p.data).deletedAt ?? '' : ''), cellRenderer: cell(TrashedCell, null, 'ArrivalTrashed'), minWidth: 124, width: 124 }
       : { colId: 'eta', headerName: done ? 'When' : 'ETA', valueGetter: (p) => (p.data ? shipmentOf(p.data).expectedAt ?? '' : ''), cellRenderer: cell(EtaCell, null, 'ArrivalEta'), minWidth: 170, width: 180 },
     { colId: 'tracking', headerName: 'Carrier · tracking', valueGetter: (p) => (p.data && !isLineRow(p.data) ? p.data.trackingNumber ?? '' : ''), cellRenderer: cell(TrackingCell, null, 'ArrivalTracking'), minWidth: 130, width: 130 },
     { colId: 'flags', headerName: 'Flags · updated', valueGetter: (p) => (p.data && !isLineRow(p.data) ? p.data.updatedAt : ''), cellRenderer: cell(live(FlagsCell, verbs, 'ArrivalFlagsCell'), LineQc, 'ArrivalFlags'), minWidth: 110, width: 110 },

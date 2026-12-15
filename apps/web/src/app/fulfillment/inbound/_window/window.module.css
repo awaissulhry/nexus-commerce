@@ -52,6 +52,8 @@
 .noteCell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); }
 .cost { display: block; }
 .done { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-text-2); }
+.link { color: var(--nds-text-link); font-weight: 600; }
+.link:hover { text-decoration: underline; }
 .over { color: var(--nds-warning-text); }
 .lotLink { font-family: var(--nds-font-mono); }
 .extLink { display: inline-flex; align-items: center; gap: 3px; font-family: var(--nds-font-mono); color: var(--nds-text-link); font-weight: 600; }

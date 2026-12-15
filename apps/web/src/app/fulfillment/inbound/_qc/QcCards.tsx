@@ -63,7 +63,7 @@ export function QcCards({ rows, verbs, count, tools, state, selected, onSelect, 
       role: 'field' as const,
       draw: (r: QcRow) => (
         <span>
-          {r.photos.length > 0 ? <Button size="sm" variant="link" inline onClick={() => verbs.photos(r)}>{r.photos.length} {r.photos.length === 1 ? 'photo' : 'photos'}</Button> : 'No photos'}
+          {r.photos.length > 0 ? <Button size="sm" variant="link" inline touch={false} className={s.photoLink} onClick={() => verbs.photos(r)}>{r.photos.length} {r.photos.length === 1 ? 'photo' : 'photos'}</Button> : 'No photos'}
           {r.note ? ` · ${r.note}` : ''}
         </span>
       ),

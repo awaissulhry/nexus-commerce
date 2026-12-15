@@ -75,7 +75,10 @@
 .keyNote { margin: 0; padding-left: var(--nds-space-10); border-left: 3px solid var(--nds-warning-text); font-size: var(--nds-font-size-sm-plus); }
 
 /* A phone (I29OnHoldPhone): the DS card list */
-.cardList { padding-block-end: var(--nds-space-8); }
+.cardList { padding: 0 var(--nds-space-12) var(--nds-space-8); }
+/* The photos link in a field: the height of its line, a 44 px hit area. */
+.photoLink { position: relative; min-height: 0; height: auto; }
+.photoLink::before { content: ''; position: absolute; inset: calc(50% - 22px) 0; }
 /* While cards are ticked the bulk bar stays in view at the bottom of the screen, as on Arrivals and Problems. */
 .cardList :global(.nds-cardlist-bulk) { position: sticky; inset-block-end: 0; z-index: 2; order: 10; background: var(--nds-surface); border-block-start: 1px solid var(--nds-border-subtle); }
 .cardLink { position: relative; color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); }

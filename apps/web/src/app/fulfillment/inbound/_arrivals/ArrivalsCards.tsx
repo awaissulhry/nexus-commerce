@@ -7,7 +7,7 @@
  *   ⚠ 5 d late ▬▬            [● Expected]        (the ETA, as the grid's DueCell; Trash: "Trashed 10 Dec")
  *   PO-2026-0418  [Supplier]                      (the shipment, a link that opens it)
  *   Pakistan Leatherworks · IT-MAIN
- *   [photo] XAVIA Summer Gloves +2 more / SKU · 3 lines · 60 units
+ *   [photo] XAVIA Summer Gloves +2 more / 3 lines · 60 units · SKU
  *   ▬▬▬▬▬▬▬▬ 0 of 60                              (the Received meter)
  *   Tracking   GLS 6280 1923 44 ↗                 (only when there is one)
  *   Flags      ⚠ 1 · 6 in QC · 📄 3 / No flags
