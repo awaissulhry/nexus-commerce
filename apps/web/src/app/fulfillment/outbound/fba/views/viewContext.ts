@@ -24,6 +24,10 @@ export interface FbaViewContext {
   /** A banner under the tabs. */
   onNotice: (notice: { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; description?: string } | null) => void
   timeZone: string
+  /** Open the emergency stop's dialog (FB-17: anyone with the FBA role; it asks once). */
+  onStop?: () => void
+  /** Start again after an emergency stop (POST …/automation/start; the server answers 403 for anyone but the Owner). */
+  onStartAgain?: () => void
 }
 
 /** The query after a view's own change: `null` drops a key. */

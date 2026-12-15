@@ -1,0 +1,618 @@
+/**
+ * Outbound › FBA › Today (FBA v3 FW-20; boards F30 FbaToday, F31 FbaTodayStates, F42 FbaTodayPhone) — the pure part: the
+ * one read (GET /api/fba/inbound/automation/today, FB-12), its words and what each control may do. Framework-free: the
+ * tests import it in Node.
+ *
+ * Order on the page (F30 note): exceptions first ("Needs you"), then what ran by itself last night, then the FBA cover per
+ * market, the capacity used this month and the next run.
+ *
+ * Honest about what is not built (RULING L6): a field the server names in a section's `comingLater` (booking, € since the
+ * run, void windows, the carrier, Amazon's option expiry, m³ at Amazon) is drawn where the board draws it, held, with the
+ * server's own reason — FB-17 fills booking, € since the run, the void windows, the carrier and the option expiry, so they
+ * leave `comingLater` by themselves. The emergency stop, Start again, Book and Void now are FB-17's routes
+ * (`stopVoidModel.ts`). Nothing here changes an Amazon FBA quantity.
+ */
+import { euros } from '@nexus/shared/fba-limits'
+import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
+
+import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
+import type { StatusTone } from '../../../../_ui/statusTone'
+import { FBA_RUN_AT_DEFAULT, fbaLevelOut, fbaLevelTone, fbaLevelWords } from '../fbaLevel'
+
+export const TODAY_ROUTE = '/api/fba/inbound/automation/today'
+/** One key slot per card and fix (`sendCommand`, TodayView: POST …/exceptions/:id/decide): a retry of the same pick reuses its key. */
+export const decideSlot = (proposalId: string, fixId: string) => `fba-exception-decide:${proposalId}:${fixId}`
+
+/* ── the answer (apps/api/src/services/fba-automation/today.service.ts `FbaToday`) ─────────────────────────────── */
+
+export type TodayOverride = 'OWNER' | 'ROLE' | 'NEVER'
+export interface TodayCheck { code: string; limit: number | null; value: number | null; pass: boolean | null; words: string; override: TodayOverride }
+export interface TodayFix {
+  id: string
+  kind: 'SKIP_CARD' | 'SKIP_LINES' | 'SET_UNITS' | 'RAISE_LIMIT' | 'SET_PREP_OWNER' | 'ACCEPT' | 'OPEN' | 'LATER' | string
+  words: string
+  effect: string
+  who: TodayOverride
+  picked: boolean
+  insideLimits: boolean | null
+  comesWith: string | null
+  page?: string
+}
+export interface TodayException {
+  code: string | null
+  title: string | null
+  state: 'STOP' | 'NEEDS_PERSON' | null
+  override: TodayOverride | null
+  words: string | null
+  fixes: TodayFix[]
+  exceptions: Array<{ code: string; title: string; state: string; words: string }>
+  version: string
+  decision: { code: string; fixId: string; words: string; by: string; at: string } | null
+  exceptionAt: string | null
+}
+export interface TodayCard {
+  proposalId: string
+  decisionId: string
+  ruleId: string
+  ruleName: string | null
+  market: string
+  from: { id: string; code: string | null }
+  runDay: string
+  skus: number
+  units: number
+  boxes: number | null
+  carrier: string | null
+  verdict: 'STOP' | 'NEEDS_PERSON'
+  level: string
+  failing: TodayCheck[]
+  held: number
+  total: number
+  words: string
+  estimateCents: number | null
+  optionExpiresAt: string | null
+  /** FB-17: the plan Auto started for this card (Amazon quoted it; Auto did not book it); null = not asked yet. */
+  planId?: string | null
+  /** FB-17: Amazon's void deadline of the pick; null = not quoted (never assumed). */
+  voidableUntil?: string | null
+  decidedAt: string
+  exception: TodayException
+}
+export interface TodayCoverMarket {
+  market: string
+  skus: number
+  levels: Record<SupplyLevel, number>
+  medianCoverDays: number | null
+  nextLanding: { units: number; fc: string; date: string | null } | null
+}
+export interface TodayCapacityMarket {
+  market: string
+  month: string
+  typed: boolean
+  enteredAt: string | null
+  staleDays: number | null
+  stale: boolean
+  types: Array<{ type: string; limitM3: number; atAmazonM3: number | null; bookedLastNightM3: number | null; leftM3: number | null }>
+}
+export type Later = Record<string, string>
+export interface TodayVoidWindow {
+  planId: string
+  carrier: string | null
+  mode: string | null
+  amountCents: number | null
+  bookedBy: 'AUTO' | 'PERSON' | null
+  voidableUntil: string | null
+  msLeft: number | null
+  urgent: boolean
+}
+export interface TodayLastNight {
+  night: string
+  runs: { count: number; done: number; skipped: number; failed: number; skipReasons: string[] }
+  looked: number
+  cards: { pending: number; observed: number }
+  verdicts: { PASS: number; STOP: number; NEEDS_PERSON: number }
+  booked: { count: number | null; byAuto: number | null; byPerson: number | null }
+  spentSinceRunCents: number | null
+  monthUsedCents: number
+  monthLimitCents: number
+  voidWindowsOpen: number | null
+  watchedOnly: { rules: number; sends: Array<{ ruleId: string; ruleName: string | null; market: string; units: number; skus: number }> }
+  comingLater: Later
+}
+export interface TodayAnswer {
+  generatedAt: string
+  needsYou: { count: number; cards: TodayCard[]; comingLater: Later }
+  lastNight: TodayLastNight | null
+  coverByMarket: { markets: TodayCoverMarket[]; warnings: string[]; disabled: string | null }
+  capacity: { markets: TodayCapacityMarket[]; comingLater: Later }
+  nextRun: {
+    runAt: string
+    nextRunAt: string | null
+    kill: boolean
+    onLowStock: { on: boolean; why: string | null }
+    level: { business: string; autoSwitch: boolean; rules: Record<'OFF' | 'WATCH' | 'PROPOSE' | 'AUTO', number> }
+    parcels: string
+    pallets: string
+    comingLater: Later
+  }
+  viewer: { mayEditLimits: boolean; mayDecide: boolean; mayStop: boolean; mayStart?: boolean }
+  /** FB-17: the emergency stop (F37): who pressed it and when. */
+  stop?: { stopped: boolean; at: string | null; by: string | null; words: string }
+  /** FB-17: bookings whose void window is open now, soonest end first. */
+  voidWindows?: TodayVoidWindow[]
+  readAges: { fbaStockAt: string | null; fbaStockHours: number | null; restockAt: string | null; salesDay: string | null; runAt: string | null; comingLater: Later }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** The answer when it has Today's shape (the parts the page reads), else null (drawn as "Could not read FBA today"). */
+export function parseToday(body: unknown): TodayAnswer | null {
+  const b = isRecord(body) && isRecord(body.data) ? body.data : body
+  if (!isRecord(b) || typeof b.generatedAt !== 'string') return null
+  if (!isRecord(b.needsYou) || !Array.isArray(b.needsYou.cards) || !isRecord(b.nextRun) || !isRecord(b.viewer)) return null
+  if (!isRecord(b.coverByMarket) || !isRecord(b.capacity) || !isRecord(b.readAges)) return null
+  return b as unknown as TodayAnswer
+}
+
+/* ── words that come later (RULING L6) ──────────────────────────────────────────────────────────── */
+
+export const COMING_LATER = 'Coming later'
+/** The reason a field waits, from the section's `comingLater` (the server's own words), or null when it is filled. */
+export const laterOf = (later: Later | null | undefined, key: string): string | null => (later && typeof later[key] === 'string' ? later[key] : null)
+export const laterWords = (reason: string) => `${COMING_LATER}: ${reason}`
+
+/* ── time words (Europe/Rome) ───────────────────────────────────────────────────────────────────── */
+
+const dayKey = (at: number, timeZone?: string) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(at)
+export const clock = (at: number, timeZone?: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(at)
+export const dayMonth = (at: number, timeZone?: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone }).format(at)
+const DAY_MS = 86_400_000
+/** "14 Dec" from a YYYY-MM-DD day. */
+export const dayWords = (day: string): string => {
+  const at = Date.parse(`${day}T12:00:00Z`)
+  return Number.isFinite(at) ? dayMonth(at, 'UTC') : day
+}
+
+/** "08:31" today, else "14 Dec 08:31". */
+export function atWords(iso: string | null, now: number, timeZone?: string): string | null {
+  const at = iso ? Date.parse(iso) : NaN
+  if (!Number.isFinite(at)) return null
+  return dayKey(at, timeZone) === dayKey(now, timeZone) ? clock(at, timeZone) : `${dayMonth(at, timeZone)} ${clock(at, timeZone)}`
+}
+
+/** "Tonight 02:00" (early tomorrow), "Today 18:00", "Tomorrow 09:00", else "17 Dec 02:00". */
+export function nextRunWhen(iso: string, now: number, timeZone?: string): string {
+  const at = Date.parse(iso)
+  if (!Number.isFinite(at)) return '—'
+  const t = clock(at, timeZone)
+  const today = dayKey(now, timeZone)
+  const day = dayKey(at, timeZone)
+  if (day === today) return `Today ${t}`
+  if (day === dayKey(now + DAY_MS, timeZone)) return Number(t.slice(0, 2)) < 6 ? `Tonight ${t}` : `Tomorrow ${t}`
+  return `${dayMonth(at, timeZone)} ${t}`
+}
+
+/** The header's read ages: "FBA stock read 01:40 · Restock report 04:00 · sales to 14 Dec"; null when none is known. */
+export function readAgesWords(a: TodayAnswer['readAges'] | null | undefined, now: number, timeZone?: string): string | null {
+  if (!a) return null
+  const parts = [
+    a.fbaStockAt ? `FBA stock read ${atWords(a.fbaStockAt, now, timeZone)}` : null,
+    a.restockAt ? `Restock report ${atWords(a.restockAt, now, timeZone)}` : null,
+    a.salesDay ? `sales to ${dayWords(a.salesDay)}` : null,
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+
+/* ── the header: the level pill and its menu ─────────────────────────────────────────────────────── */
+
+/** "Automation: Auto within limits" in the level's one tone; the emergency stop is "Automation: stopped" (danger). */
+export function levelPill(level: string | null | undefined, kill: boolean): { words: string; tone: StatusTone } {
+  if (kill) return { words: 'Automation: stopped', tone: 'danger' }
+  return { words: `Automation: ${fbaLevelWords(level ?? null)}`, tone: fbaLevelTone(level ?? null) }
+}
+
+const RANK = { OFF: 0, WATCH: 1, PROPOSE: 2, AUTO: 3 } as const
+export type BusinessLevel = keyof typeof RANK
+export const BUSINESS_LEVELS: readonly BusinessLevel[] = ['OFF', 'WATCH', 'PROPOSE', 'AUTO']
+
+export interface LevelChoice { level: BusinessLevel; words: string; current: boolean; heldReason: string | null; needsConfirm: boolean }
+
+/**
+ * The level menu (Off · Watch · Propose · Auto within limits). Held, with why: the level now; above the server switch;
+ * Auto when the server's Auto switch is off; anything for a viewer who is not the Owner (F31 "the level and the limits
+ * are Owner only"); no FBA permission. Up asks first (the route wants `confirm: true`); down goes straight.
+ */
+export function levelChoices(o: { level: string | null; ceiling: string | null | undefined; autoSwitch: boolean; isOwner: boolean; heldReason: string | null }): LevelChoice[] {
+  const now = fbaLevelOut(o.level)
+  const top = fbaLevelOut(o.ceiling ?? null)
+  return BUSINESS_LEVELS.map((level) => {
+    const words = fbaLevelWords(level)
+    const current = level === now
+    let heldReason: string | null = null
+    if (current) heldReason = 'The level now'
+    else if (o.heldReason) heldReason = o.heldReason
+    else if (!o.isOwner) heldReason = 'The level is the Owner’s'
+    else if (top && RANK[level] > RANK[top]) heldReason = `This server lets it go no higher than ${fbaLevelWords(top)}`
+    else if (level === 'AUTO' && !o.autoSwitch) heldReason = 'Auto within limits is switched off on this server'
+    return { level, words, current, heldReason, needsConfirm: now !== null && RANK[level] > RANK[now] }
+  })
+}
+
+export const LEVEL_UP = {
+  title: (to: BusinessLevel) => `Turn the FBA automation up to ${fbaLevelWords(to)}?`,
+  text: (to: BusinessLevel) => to === 'AUTO'
+    ? 'From the next run Auto may book a parcel send that stays inside every limit, only when a working day starts inside its 24 h void window. Pallets always go to a person. Anything over a limit stops for you.'
+    : to === 'PROPOSE'
+      ? 'Each rule switched on may then make proposal cards from the next run. Approve still only makes a draft; nothing is booked by itself.'
+      : 'Each rule switched on may then run and log what it would send. Nothing is proposed, booked or sent.',
+  yes: (to: BusinessLevel) => `Turn up to ${fbaLevelWords(to)}`,
+} as const
+
+/* ── Needs you ───────────────────────────────────────────────────────────────────────────────────── */
+
+/** The limit checks a card lists, in the boards' words (F30 chips). */
+export const CHECK_LABEL: Readonly<Record<string, string>> = {
+  EUR_PER_SEND: '€ per send', EUR_PER_MONTH: '€ this month', UNITS_PER_SEND: 'Units', UNITS_PER_SKU: 'Units a SKU',
+  BOXES_PER_SEND: 'Boxes', PALLETS_PER_SEND: 'Pallets', AMAZON_FEE: 'Fee €0', CAPACITY: 'Capacity', OWN_FLOOR: 'Own floor',
+  DATA_FRESH: 'Data fresh',
+}
+/** Codes that are a limit Auto keeps (the card is drawn in the danger tone, as F30's "€ per send"). */
+const LIMIT_CODES = new Set(['EUR_PER_SEND', 'EUR_PER_MONTH', 'UNITS_PER_SEND', 'UNITS_PER_SKU', 'BOXES_PER_SEND', 'PALLETS_PER_SEND'])
+const LIMIT_SUFFIX: Readonly<Record<string, string>> = {
+  EUR_PER_SEND: 'a send', EUR_PER_MONTH: 'a month', UNITS_PER_SEND: 'a send', UNITS_PER_SKU: 'a SKU', BOXES_PER_SEND: 'a send', PALLETS_PER_SEND: 'a send',
+}
+
+/** A check's number in its unit: €312.40 · 216 u · 11 boxes · 2 pallets. */
+export function checkValue(code: string, v: number): string {
+  if (code === 'EUR_PER_SEND' || code === 'EUR_PER_MONTH' || code === 'AMAZON_FEE') return euros(v)
+  if (code === 'UNITS_PER_SEND' || code === 'UNITS_PER_SKU') return `${v.toLocaleString('en-GB')} u`
+  if (code === 'BOXES_PER_SEND') return `${v} ${v === 1 ? 'box' : 'boxes'}`
+  if (code === 'PALLETS_PER_SEND') return `${v} ${v === 1 ? 'pallet' : 'pallets'}`
+  return v.toLocaleString('en-GB')
+}
+
+export interface CardMeter { code: string; value: number; limit: number; max: number; limitLabel: string; words: string; over: string }
+export interface CardChip { code: string; label: string; state: 'fail' | 'open' }
+export type FixAction =
+  | { kind: 'decide' }
+  /** A BOOK fix: asks once in a dialog naming the € (GET …/plans/:planId/book), then decides with `expectCents`. */
+  | { kind: 'book'; planId: string }
+  | { kind: 'link'; href: string }
+  | { kind: 'held'; reason: string }
+export interface FixView { id: string; words: string; effect: string; primary: boolean; action: FixAction }
+export interface CardView {
+  id: string
+  /** The exception window (FW-22): `?exception=<proposalId>`. */
+  href: string
+  title: string
+  sub: string
+  tone: 'danger' | 'warning'
+  pill: string
+  flag: string
+  meter: CardMeter | null
+  chips: CardChip[]
+  /** "7 of 8 checks held" (the checks that passed are counted, not listed, by the read). */
+  heldWords: string | null
+  fixes: FixView[]
+  /** When Amazon's options end; else why it is not known yet (Coming later). */
+  expiry: { at: string | null; later: string | null }
+  decided: string | null
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+
+/** Where an OPEN fix goes (`FbaFixPage`): the FBA view or the page that acts. */
+export function openFixHref(page: string | undefined, card: Pick<TodayCard, 'proposalId' | 'ruleId'>): string {
+  switch (page) {
+    case 'FBA_SETTINGS': return `${FBA_HOME}?view=rules&rule=settings`
+    case 'RULE': return `${FBA_HOME}?view=rules&rule=${encodeURIComponent(card.ruleId)}`
+    case 'RUN_LOG': return `${FBA_HOME}?view=runs`
+    case 'REPLENISHMENT': return '/fulfillment/replenishment'
+    case 'INBOUND': return '/fulfillment/inbound'
+    // A SKU's listing, case pack or weight: the FBA SKUs view (each SKU's window holds them).
+    default: return `${FBA_HOME}?view=skus`
+  }
+}
+
+export interface DecideContext {
+  /** Why this person may change nothing on the page (no "Manage FBA inbound"), else null. */
+  heldReason: string | null
+  viewer: TodayAnswer['viewer']
+}
+
+/** What a fix button does: decide on the card, open a page, or held with why. */
+export function fixAction(fix: TodayFix, card: TodayCard, ctx: DecideContext): FixAction {
+  if (fix.kind === 'LATER') return { kind: 'held', reason: `${COMING_LATER}${fix.comesWith ? ` (${fix.comesWith})` : ''}: "${fix.words}" is not built yet. Nothing is booked from here.` }
+  if (fix.kind === 'OPEN') return { kind: 'link', href: openFixHref(fix.page, card) }
+  if (fix.who === 'NEVER') return { kind: 'held', reason: 'Nobody may let this through: it is fixed for every send.' }
+  if (ctx.heldReason) return { kind: 'held', reason: ctx.heldReason }
+  if (!ctx.viewer.mayDecide) return { kind: 'held', reason: 'You may see this exception, not decide it.' }
+  // The route's Owner check is the Owner role; the read says it as mayEditLimits (the Owner's).
+  if (fix.who === 'OWNER' && !ctx.viewer.mayEditLimits) return { kind: 'held', reason: 'Only the Owner picks this (a € limit).' }
+  if (!card.exception.code) return { kind: 'held', reason: 'This card has no exception to decide.' }
+  if (card.exception.decision) return { kind: 'held', reason: `Decided: ${card.exception.decision.words}` }
+  if (fix.kind === 'BOOK') return card.planId ? { kind: 'book', planId: card.planId } : { kind: 'held', reason: 'Amazon has not quoted this send yet: pick "Get the carrier quote" first.' }
+  return { kind: 'decide' }
+}
+
+export function cardView(card: TodayCard, ctx: DecideContext, later: Later): CardView {
+  const ex = card.exception
+  const code = ex.code ?? card.failing[0]?.code ?? ''
+  const stop = card.failing.find((c) => c.pass === false && typeof c.value === 'number' && typeof c.limit === 'number' && c.value > c.limit)
+  let meter: CardMeter | null = null
+  if (stop && stop.value !== null && stop.limit !== null) {
+    const suffix = LIMIT_SUFFIX[stop.code] ? ` ${LIMIT_SUFFIX[stop.code]}` : ''
+    meter = {
+      code: stop.code, value: stop.value, limit: stop.limit, max: Math.max(stop.value, stop.limit) * 1.15,
+      limitLabel: `Limit ${checkValue(stop.code, stop.limit)}`,
+      words: `${checkValue(stop.code, stop.value)} · limit ${checkValue(stop.code, stop.limit)}${suffix}`,
+      over: `${checkValue(stop.code, stop.value - stop.limit)} over`,
+    }
+  }
+  const sub = [
+    card.ruleName ? `Rule "${card.ruleName}"` : null, plural(card.skus, 'SKU'), `${card.units.toLocaleString('en-GB')} u`,
+    card.boxes !== null ? plural(card.boxes, 'box', 'boxes') : null, card.carrier,
+  ].filter(Boolean).join(' · ')
+  const chips: CardChip[] = card.failing.map((c) => ({ code: c.code, label: CHECK_LABEL[c.code] ?? c.code, state: c.pass === false ? 'fail' : 'open' }))
+  const decision = ex.decision
+  return {
+    id: card.proposalId,
+    href: `${FBA_HOME}?exception=${encodeURIComponent(card.proposalId)}`,
+    title: `${card.from.code ?? 'Own stock'} → Amazon ${card.market}`,
+    sub,
+    tone: LIMIT_CODES.has(code) ? 'danger' : 'warning',
+    pill: ex.title ?? CHECK_LABEL[code] ?? 'Needs you',
+    flag: ex.words ?? card.words,
+    meter,
+    chips,
+    heldWords: card.total > 0 ? `${card.held} of ${plural(card.total, 'check')} held` : null,
+    fixes: ex.fixes.map((f) => ({ id: f.id, words: f.words, effect: f.effect, primary: f.picked, action: fixAction(f, card, ctx) })),
+    expiry: { at: card.optionExpiresAt, later: card.optionExpiresAt ? null : laterOf(later, 'optionExpiresAt') },
+    decided: decision ? `Decided by ${decision.by}: ${decision.words}` : null,
+  }
+}
+
+/** "stopped by a limit last night · nothing was booked for these" (and the mix when some wait for a fact). */
+export function needsYouWords(cards: readonly TodayCard[]): string {
+  const stopped = cards.filter((c) => c.verdict === 'STOP').length
+  const open = cards.length - stopped
+  const why = open === 0 ? 'stopped by a limit last night' : stopped === 0 ? 'wait for a person' : `${stopped} stopped by a limit · ${open} wait for a person`
+  return `${why} · nothing was booked for these`
+}
+
+/** The body of a decide (POST …/exceptions/:id/decide): the code, the fix and the version as read; a BOOK fix adds the €
+ *  its dialog named (`expectCents`: another € on the server → 409, nothing booked). */
+export const decideBody = (card: TodayCard, fixId: string, expectCents?: number) => ({
+  code: card.exception.code, fixId, version: card.exception.version, ...(expectCents !== undefined ? { expectCents } : {}),
+})
+
+/* ── last night ───────────────────────────────────────────────────────────────────────────────────── */
+
+export interface Tile { id: string; label: string; value: string; hint: string; later: string | null }
+export interface LastNightView {
+  summary: string
+  link: { href: string; label: string }
+  tiles: Tile[]
+  /** Booked sends whose void window is open (F37 rows: €, who booked, the deadline, Void now), soonest end first. */
+  voidRows: TodayVoidWindow[]
+  /** Booked sends and their void windows when the server still lists them as coming later (its reason), else null. */
+  bookedLater: string | null
+  skipped: { title: string; words: string } | null
+}
+
+export function lastNightView(t: TodayAnswer): LastNightView | null {
+  const n = t.lastNight
+  if (!n) return null
+  const runAt = t.nextRun.runAt || FBA_RUN_AT_DEFAULT
+  const stopped = n.verdicts.STOP + n.verdicts.NEEDS_PERSON
+  const summary = [
+    stopped === 0 ? 'every limit held' : `${plural(stopped, 'send')} stopped for you`,
+    `${plural(n.looked, 'SKU')} looked at`,
+    n.runs.failed > 0 ? `${plural(n.runs.failed, 'run')} failed` : null,
+  ].filter(Boolean).join(' · ')
+  const later = n.comingLater
+  const bookedLater = laterOf(later, 'booked')
+  const spentLater = laterOf(later, 'spentSinceRunCents')
+  const voidLater = laterOf(later, 'voidWindowsOpen')
+  const month = `month ${euros(n.monthUsedCents)} of ${euros(n.monthLimitCents)}`
+  const first = n.watchedOnly.sends[0]
+  const tiles: Tile[] = [
+    {
+      id: 'booked', label: 'Sends booked', value: n.booked.count === null ? '—' : String(n.booked.count), later: bookedLater,
+      hint: n.booked.count === null ? COMING_LATER : `${n.booked.byAuto ?? 0} by Auto · ${n.booked.byPerson ?? 0} by a person`,
+    },
+    {
+      id: 'spent', label: `Spent since ${runAt}`, value: n.spentSinceRunCents === null ? '—' : euros(n.spentSinceRunCents), later: spentLater,
+      hint: n.spentSinceRunCents === null ? `${COMING_LATER} · ${month}` : month,
+    },
+    {
+      id: 'void', label: 'Void windows open', value: n.voidWindowsOpen === null ? '—' : String(n.voidWindowsOpen), later: voidLater,
+      hint: n.voidWindowsOpen === null ? COMING_LATER : n.voidWindowsOpen === 0 ? 'none open' : 'Void now on each send below',
+    },
+    {
+      id: 'watched', label: 'Watched only', value: String(n.watchedOnly.sends.length), later: null,
+      hint: first
+        ? `${first.ruleName ? `${first.ruleName} rule` : `${first.market} rule`} would send ${first.units.toLocaleString('en-GB')} u${n.watchedOnly.sends.length > 1 ? ` · +${n.watchedOnly.sends.length - 1} more` : ''}`
+        : n.watchedOnly.rules > 0 ? 'a Watch rule ran; nothing to send' : 'no rule is on Watch',
+    },
+  ]
+  const skipped = n.runs.skipped > 0
+    ? {
+      title: `Run ${dayWords(n.night)} ${runAt}`,
+      words: `${plural(n.runs.skipped, 'rule')} skipped · nothing booked${n.runs.skipReasons.length ? `. ${n.runs.skipReasons.join(' ')}` : ''}`,
+    }
+    : null
+  return {
+    summary,
+    link: { href: `${FBA_HOME}?view=runs&day=${encodeURIComponent(n.night)}`, label: `Night of ${dayWords(n.night)} in the run log` },
+    tiles,
+    voidRows: t.voidWindows ?? [],
+    bookedLater: n.booked.count === null ? (bookedLater ?? voidLater) : null,
+    skipped,
+  }
+}
+
+/* ── FBA cover per market ─────────────────────────────────────────────────────────────────────────── */
+
+export interface CoverView {
+  market: string
+  title: string
+  counts: Record<SupplyLevel, number>
+  skus: number
+  median: string | null
+  atRisk: string | null
+  lands: string | null
+  waits: string | null
+}
+
+export function coverViews(t: TodayAnswer): CoverView[] {
+  return t.coverByMarket.markets.map((m) => {
+    const counts = Object.fromEntries(SUPPLY_LEVELS.map((l) => [l, m.levels?.[l] ?? 0])) as Record<SupplyLevel, number>
+    const atRisk = counts.OUT + counts.CRITICAL
+    const waiting = t.needsYou.cards.filter((c) => c.market === m.market)
+    const cents = waiting.reduce((s, c) => s + (c.estimateCents ?? 0), 0)
+    return {
+      market: m.market,
+      title: `Amazon ${m.market}`,
+      counts,
+      skus: m.skus,
+      median: m.medianCoverDays === null ? null : `median ${Math.round(m.medianCoverDays)} d`,
+      atRisk: atRisk > 0 ? `${atRisk} out or critical` : null,
+      lands: m.nextLanding ? `lands: ${m.nextLanding.units.toLocaleString('en-GB')} u ${m.nextLanding.fc}${m.nextLanding.date ? ` ${dayWords(m.nextLanding.date)}` : ''}` : null,
+      waits: waiting.length === 0 ? null : cents > 0 ? `waits for you: ${euros(cents)} send` : `waits for you: ${plural(waiting.length, 'send')}`,
+    }
+  })
+}
+
+/* ── capacity this month ──────────────────────────────────────────────────────────────────────────── */
+
+const STORAGE_WORDS: Readonly<Record<string, string>> = { STANDARD: 'Standard-size', OVERSIZE: 'Oversize', APPAREL: 'Apparel', FOOTWEAR: 'Footwear', EXTRA_LARGE: 'Extra-large' }
+const m3 = (v: number) => `${Math.round(v * 10) / 10} m³`
+
+export interface CapacityRow {
+  type: string
+  label: string
+  limit: number
+  limitLabel: string
+  /** At Amazon and booked last night; null = not known (Coming later). */
+  atAmazon: number | null
+  booked: number | null
+  words: string
+  later: string | null
+}
+export interface CapacityView { market: string; title: string; month: string; rows: CapacityRow[]; note: string; stale: string | null }
+
+export function monthWords(month: string): string {
+  const at = Date.parse(`${month}-15T12:00:00Z`)
+  return Number.isFinite(at) ? new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(at) : month
+}
+
+export function capacityViews(t: TodayAnswer): CapacityView[] {
+  const later = t.capacity.comingLater
+  return t.capacity.markets.map((m) => {
+    const rows = m.types.map((ty): CapacityRow => {
+      const known = ty.atAmazonM3 !== null && ty.leftM3 !== null
+      const reason = known ? null : laterOf(later, 'atAmazonM3') ?? laterOf(later, 'leftM3')
+      const words = known
+        ? `${m3(ty.atAmazonM3!)} at Amazon + ${m3(ty.bookedLastNightM3 ?? 0)} booked last night · ${m3(ty.leftM3!)} left`
+        : `limit ${m3(ty.limitM3)} · at Amazon and left: ${COMING_LATER}`
+      return {
+        type: ty.type, label: STORAGE_WORDS[ty.type] ?? ty.type, limit: ty.limitM3, limitLabel: `Limit ${m3(ty.limitM3)}`,
+        atAmazon: ty.atAmazonM3, booked: ty.bookedLastNightM3, words, later: reason,
+      }
+    })
+    const entered = m.enteredAt ? Date.parse(m.enteredAt) : NaN
+    const note = m.typed
+      ? `Limits typed from Seller Central${Number.isFinite(entered) ? ` on ${dayMonth(entered, 'Europe/Rome')}` : ''} (Amazon has no API for them). A send that does not fit stops for you.`
+      : `No limits typed for ${monthWords(m.month)}: every send stops for you until they are typed from Seller Central.`
+    return {
+      market: m.market, title: `Amazon ${m.market}`, month: monthWords(m.month), rows, note,
+      stale: m.stale ? `Typed ${m.staleDays ?? 'over 35'} days ago: check them in Seller Central.` : null,
+    }
+  })
+}
+
+/* ── the next run ─────────────────────────────────────────────────────────────────────────────────── */
+
+export function rulesLevelWords(rules: Record<string, number>): string {
+  const parts = (['AUTO', 'PROPOSE', 'WATCH'] as const).filter((l) => (rules[l] ?? 0) > 0)
+    .map((l) => `${plural(rules[l], 'rule')} ${l === 'AUTO' ? 'Auto' : fbaLevelWords(l)}`)
+  return parts.length ? parts.join(', ') : 'no rule on'
+}
+
+const without = (prefix: string, words: string) => (words.startsWith(prefix) ? words.slice(prefix.length) : words).replace(/\.$/, '')
+
+export function nextRunItems(t: TodayAnswer, now: number, timeZone?: string): Array<{ id: string; label: string; value: string }> {
+  const r = t.nextRun
+  const when = r.kill ? 'No run: the emergency stop is on'
+    : r.nextRunAt ? `${nextRunWhen(r.nextRunAt, now, timeZone)} · nightly`
+      : `No run: the level is ${fbaLevelWords(r.level.business)}`
+  return [
+    { id: 'next', label: 'Next run', value: when },
+    { id: 'low', label: 'On low stock', value: r.onLowStock.on ? 'On · a SKU that turns Low or Critical runs within 15 min' : `Off · ${r.onLowStock.why ?? 'not on'}` },
+    { id: 'level', label: 'Level', value: `${fbaLevelWords(r.level.business)} · ${rulesLevelWords(r.level.rules)}` },
+    { id: 'parcels', label: 'Parcels', value: without('Parcels: ', r.parcels) },
+    { id: 'pallets', label: 'Pallets', value: without('Pallets: ', r.pallets) },
+  ]
+}
+
+/* ── the states (F31) ─────────────────────────────────────────────────────────────────────────────── */
+
+export interface TodayStates {
+  calm: { title: string; words: string } | null
+  watch: { title: string; words: string } | null
+  stop: { title: string; words: string } | null
+  noPermission: { title: string; words: string } | null
+}
+
+export function todayStates(t: TodayAnswer, now: number, timeZone?: string): TodayStates {
+  const n = t.lastNight
+  const r = t.nextRun
+  const level = fbaLevelOut(r.level.business)
+  const rules = r.level.rules
+  const next = r.kill ? 'No run while the emergency stop is on.' : r.nextRunAt ? `Next run ${nextRunWhen(r.nextRunAt, now, timeZone).replace(/^T/, 't')}.` : `No run: the level is ${fbaLevelWords(r.level.business)}.`
+  const calm = t.needsYou.count === 0
+    ? {
+      title: 'Nothing needs you',
+      words: n ? `Last night checked ${plural(n.looked, 'SKU')}: ${plural(n.verdicts.PASS, 'send')} inside every limit. ${next}` : `No run yet. ${next}`,
+    }
+    : null
+  const watchOnly = level === 'WATCH' || ((rules.WATCH ?? 0) > 0 && (rules.PROPOSE ?? 0) === 0 && (rules.AUTO ?? 0) === 0)
+  const sends = n?.watchedOnly.sends ?? []
+  const units = sends.reduce((s, x) => s + x.units, 0)
+  const watch = watchOnly && !r.kill
+    ? {
+      title: 'Watch only: nothing was booked or proposed',
+      words: `${sends.length ? `Last night the run would have sent ${plural(sends.length, 'send')} (${units.toLocaleString('en-GB')} u). ` : ''}Switch a rule to Propose or Auto in Rules to act.`,
+    }
+    : null
+  const open = t.voidWindows?.length ?? 0
+  const pressed = t.stop?.stopped && t.stop.by ? ` · pressed by ${t.stop.by}${t.stop.at ? ` at ${atWords(t.stop.at, now, timeZone)}` : ''}` : ''
+  const stop = r.kill
+    ? {
+      title: `Emergency stop is on${pressed}`,
+      words: `No new plan, no booking, no proposal. ${open === 0 ? 'Sends booked before the stop keep their void windows.' : `The ${open === 1 ? 'send' : `${open} sends`} booked before the stop stay void-free until their deadlines.`} ${t.viewer.mayStart ? 'You can start it again.' : 'Only the Owner can start again.'}`,
+    }
+    : null
+  const noPermission = t.viewer.mayEditLimits
+    ? null
+    : { title: 'You can see and decide exceptions; the level and the limits are Owner only', words: 'Anyone may press Emergency stop. Start again, Auto, limits and capacity need the Owner.' }
+  return { calm, watch, stop, noPermission }
+}
+
+/** The phone's line under the tabs: "2 need you" (· "2 booked by Auto" once booking is built). */
+export function phoneLine(t: TodayAnswer): string {
+  const parts = [`${t.needsYou.count} need${t.needsYou.count === 1 ? 's' : ''} you`]
+  const byAuto = t.lastNight?.booked.byAuto
+  if (typeof byAuto === 'number') parts.push(`${byAuto} booked by Auto`)
+  return parts.join(' · ')
+}
+
+/** The decide answer in words: a 409 sentence (someone else decided / it changed), a refusal, or done. */
+export function decideOutcome(status: number | null, body: unknown): { kind: 'ok' | 'conflict' | 'refused' | 'unknown'; words: string } {
+  const said = isRecord(body) && typeof body.error === 'string' && body.error.trim() ? body.error.trim() : null
+  if (status === null || status >= 500) return { kind: 'unknown', words: 'No clear answer from the server: the outcome is unknown. Load the new numbers before you press again — a retry cannot run it twice.' }
+  if (status >= 200 && status < 300) return { kind: 'ok', words: 'Decided. The card leaves Today once the server has it.' }
+  const code = isRecord(body) && typeof body.code === 'string' ? body.code : null
+  if (status === 409 && code !== 'COMES_LATER') return { kind: 'conflict', words: `${said ?? 'Someone decided this exception meanwhile.'} Your fix was not applied. Nothing else changed.` }
+  return { kind: 'refused', words: `${said ?? `The server answered ${status}.`} Nothing was changed.` }
+}

@@ -14,6 +14,7 @@
  */
 import { memo, useSyncExternalStore } from 'react'
 import { Radar } from 'lucide-react'
+import type { SupplyStatus } from '@nexus/shared/supply-status'
 import { rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import { SupplyCell, SupplyLadderBar, SupplyLevelPill, type SupplyLinkComponent } from '@/design-system/viz/supply'
@@ -29,12 +30,15 @@ function useStoreView(store: SupplyStore, row: SupplyRow) {
   return store.view(row)
 }
 
-/** The cell itself (the grid's and any list's). */
-export function SupplyStatusCell({ store, row }: { store: SupplyStore; row: SupplyRow }) {
+/**
+ * The cell itself (the grid's and any list's). `coverOf` gives line 1's words when the page says less than the whole
+ * cover (Outbound › FBA SKUs, X11: own cover only, Amazon's is in its Cover column).
+ */
+export function SupplyStatusCell({ store, row, coverOf }: { store: SupplyStore; row: SupplyRow; coverOf?: (status: SupplyStatus) => string }) {
   const view = useStoreView(store, row)
   if (view.kind === 'loading') return <SupplyCell compact loading />
   if (view.kind === 'neutral') return <SupplyCell compact neutral={view} />
-  return <SupplyCell compact status={view.status} cover={view.cover} nextWords={view.nextWords} linkAs={LINK} />
+  return <SupplyCell compact status={view.status} cover={view.cover ?? coverOf?.(view.status)} nextWords={view.nextWords} linkAs={LINK} />
 }
 
 type CellParams<R extends SupplyRow> = ICellRendererParams<R> & { store: SupplyStore }

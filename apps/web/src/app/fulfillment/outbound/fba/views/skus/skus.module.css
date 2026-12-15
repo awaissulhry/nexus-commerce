@@ -180,3 +180,12 @@
     justify-content: center;
   }
 }
+
+/* ── X11: Supply · own + FBA (the S cell, then the flag) ── */
+.supply {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 0;
+}

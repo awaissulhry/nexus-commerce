@@ -4,9 +4,11 @@
  * FBA home › SKUs view — the SKU list (board F03FbaSkuSettings, spec P2 §B3): one row per FBA SKU, the live maths.
  *
  *   1440   GridCard: "N FBA SKUs · live numbers" · Search a SKU · the Market / Rule / Decision chips · Export CSV
- *          SKU · Market · Band · Cover · Runway (the row runway) · Need · Ours · Amazon says · Rule · Last run · Flag
+ *          SKU · Market · Band · Cover · Runway (the row runway) · Need · Ours · Amazon says · Rule · Last run ·
+ *          Supply · own + FBA (X11: the S cell — the SKU's ladder word, OWN cover, the pipeline dots and its one link —
+ *          then the row's flag)
  *          footer "n of N SKUs · sorted by rule, then band" + the key hint
- *   390    cards: the SKU, its band pill, cover and Ours (the runway only in the window)
+ *   390    cards: the SKU, its band pill, cover and Ours, its supply word (the runway only in the window)
  *
  * A row (or Enter on it) opens the SKU window. Nothing here writes.
  */
@@ -15,14 +17,17 @@ import { memo, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { RunwayChart } from '@/design-system/charts/runway'
 import { GridCardList } from '@/design-system/grid/card-list'
 import {
-  GridCard, GridLoadingOverlay, GridSheetFooter, IdentityCell, NexusGrid, useGridShortcuts,
+  GridCard, GridLoadingOverlay, GridSheetFooter, IdentityCell, NexusGrid, rendererOwnsKeyboard, rowHeightFor, useGridShortcuts,
   type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Pill } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
+import { SupplyPhonePill, SupplyStatusCell } from '../../../../_area/supply/StockSupplyParts'
+import type { SupplyStore } from '../../../../_area/supply/useStockSupply'
 import { KEY_HINTS, type SkuRowView } from './skusModel'
+import { SUPPLY_COPY, ownCoverText, supplyFlag, supplyRowOf } from './skusSupply'
 import s from './skus.module.css'
 
 type Cell = ICellRendererParams<SkuRowView>
@@ -81,14 +86,24 @@ const LastRunCell = memo(function LastRunCell({ data }: Cell) {
   return <Pill tone={data.decisionTone} size="sm" title={data.decisionWhy ?? undefined}>{data.decisionText}</Pill>
 })
 
-const FlagCell = memo(function FlagCell({ data }: Cell) {
-  if (!data || !data.flags.length) return null
-  const [first, ...rest] = data.flags
-  const words = data.flags.map((f) => f.words).join(' · ')
+function Flag({ row }: { row: SkuRowView }) {
+  const f = supplyFlag(row.flags)
+  if (!f) return null
   return (
-    <span className={s.flags} title={words}>
-      <Pill tone={first.tone} dot size="sm" aria-label={`${first.label}: ${first.words}`}>{first.label}</Pill>
-      {rest.length > 0 && <span className={s.muted}>+{rest.length}</span>}
+    <span className={s.flags} title={f.title}>
+      <Pill tone={f.first.tone} dot size="sm" aria-label={`${f.first.label}: ${f.first.words}`}>{f.first.label}</Pill>
+      {f.more > 0 && <span className={s.muted}>+{f.more}</span>}
+    </span>
+  )
+}
+
+/** X11: the S cell (own cover only), then the row's flag. One Tab stop: the cell's link. */
+const SupplyFlagCell = memo(function SupplyFlagCell({ data, store }: Cell & { store: SupplyStore | null }) {
+  if (!data) return null
+  return (
+    <span className={s.supply}>
+      {store && <SupplyStatusCell store={store} row={supplyRowOf(data)} coverOf={ownCoverText} />}
+      <Flag row={data} />
     </span>
   )
 })
@@ -106,13 +121,24 @@ const COLUMNS: ColDef<SkuRowView>[] = [
   { colId: 'amazonSays', headerName: 'Amazon says', ...fixed, type: 'rightAligned', cellRenderer: AmazonCell, minWidth: 96, width: 104 },
   { colId: 'rule', headerName: 'Rule', ...fixed, valueGetter: (p) => p.data?.ruleText ?? '', minWidth: 120, width: 128 },
   { colId: 'lastRun', headerName: 'Last run', ...fixed, cellRenderer: LastRunCell, minWidth: 128, width: 132 },
-  { colId: 'flag', headerName: 'Flag', ...fixed, cellRenderer: FlagCell, minWidth: 128, width: 150, resizable: false },
 ]
+
+/** X11: the Flag column becomes "Supply · own + FBA" (the S cell, then the flag); it keeps its id. */
+const supplyColumn = (store: SupplyStore | null): ColDef<SkuRowView> => ({
+  colId: 'flag', headerName: SUPPLY_COPY.header, headerTooltip: SUPPLY_COPY.headerTip, ...fixed, cellRenderer: SupplyFlagCell,
+  cellRendererParams: { store }, minWidth: 184, width: 196, resizable: false, suppressKeyboardEvent: rendererOwnsKeyboard,
+})
+
+/** A row with a flag under its S cell is three lines tall; the others keep the media row. */
+const MEDIA_ROW = rowHeightFor('media', 'compact')
+const FLAGGED_ROW = MEDIA_ROW + 20
+const ROW_HEIGHT: NonNullable<NexusGridProps<SkuRowView>['getRowHeight']> = (p) => (p.data?.flags.length ? FLAGGED_ROW : MEDIA_ROW)
 
 const CARD_COLUMNS: ColDef<SkuRowView>[] = [
   { colId: 'sku', headerName: 'SKU', valueGetter: (p) => p.data?.sku ?? '' },
   { colId: 'band', headerName: 'Band' },
   { colId: 'numbers', headerName: 'Cover and Ours' },
+  { colId: 'supply', headerName: SUPPLY_COPY.phone },
 ]
 
 /* ── the list ─────────────────────────────────────────────────────────────────────────────────── */
@@ -135,9 +161,11 @@ export interface SkusGridProps {
   focusSearch: () => void
   /** The window is open: the list's keys rest. */
   windowOpen: boolean
+  /** The rows' supply statuses (X11); null while the hook is not mounted. */
+  supply: SupplyStore | null
 }
 
-export function SkusGrid({ phone, rows, state, count, foot, search, filters, tools, hrefOf, onOpen, focusSearch, windowOpen }: SkusGridProps) {
+export function SkusGrid({ phone, rows, state, count, foot, search, filters, tools, hrefOf, onOpen, focusSearch, windowOpen, supply }: SkusGridProps) {
   const apiRef = useRef<GridApi<SkuRowView> | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
@@ -166,6 +194,7 @@ export function SkusGrid({ phone, rows, state, count, foot, search, filters, too
   const onGridReady = useCallback((e: GridReadyEvent<SkuRowView>) => { apiRef.current = e.api }, [])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<SkuRowView>['onRowClicked']>>((e) => { if (e.data) onOpen(e.data.sku) }, [onOpen])
   const rowData = useMemo(() => (rows ? [...rows] : []), [rows])
+  const columns = useMemo(() => [...COLUMNS, supplyColumn(supply)], [supply])
 
   if (phone) {
     return (
@@ -180,6 +209,7 @@ export function SkusGrid({ phone, rows, state, count, foot, search, filters, too
         fields={{
           band: { role: 'aside', draw: (r) => (r.band ? <Pill tone={r.bandTone} dot size="sm">{r.bandText}</Pill> : <span className={s.muted}>{r.bandText}</span>) },
           numbers: { role: 'subtitle', draw: (r) => `Cover ${r.cover} · Ours ${r.ours}${r.pack ? ` (${r.pack})` : ''}` },
+          supply: { role: 'field', draw: (r) => (supply ? <SupplyPhonePill store={supply} row={supplyRowOf(r)} /> : null) },
         }}
         count={rows ? count : undefined}
         state={state}
@@ -210,7 +240,8 @@ export function SkusGrid({ phone, rows, state, count, foot, search, filters, too
             density="compact"
             rowData={rowData}
             getRowId={ROW_ID}
-            columnDefs={COLUMNS}
+            columnDefs={columns}
+            getRowHeight={ROW_HEIGHT}
             suppressCellFocus={false}
             onGridReady={onGridReady}
             onRowClicked={onRowClicked}

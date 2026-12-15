@@ -44,7 +44,7 @@ describe('the SKU window body', () => {
   const out = decode(renderToStaticMarkup(createElement(WindowBody, { view, runs, runsError: null, today: new Date('2026-12-14T00:00:00Z') })))
 
   it('the runway (90 days, bands, target, the send) and its words', () => {
-    for (const words of ['Runway · days of stock at Amazon IT', '90 days', 'Critical', 'High', 'Reorder', 'Covered', 'Target 51 d', 'Send 96']) expect(out).toContain(words)
+    for (const words of ['Runway · days of stock at Amazon IT', '90 days', 'Critical', 'Low', 'OK', 'Target 51 d', 'Send 96']) expect(out).toContain(words)
   })
 
   it('why N units: the waterfall, the steps behind "Show the maths", Amazon says vs ours', () => {
@@ -83,5 +83,34 @@ describe('source checks', () => {
     for (const file of files) expect(readFileSync(file, 'utf8'), file).not.toMatch(/\sdisabled(=|\s|>)/)
     const all = files.map((f) => readFileSync(f, 'utf8')).join('\n')
     for (const part of ['<StageBar', '<RunwayChart', 'size="row"', '<Waterfall', 'variant="meter"', '<DetailModal', '<NexusGrid<SkuRowView>', '<GridCardList<SkuRowView>']) expect(all).toContain(part)
+  })
+})
+
+describe('FW-14 (board X13): the M card first, and the Supply story tab', async () => {
+  const { SupplyStatusBlock, WINDOW_TABS } = await import('./SkuWindow')
+  const { SUPPLY_SAMPLES } = await import('@/design-system/viz/supply/supplySamples')
+  const href = '/fulfillment/outbound/fba?view=skus&sku=GALE-JKT-BLK-M&tab=supply'
+  const draw = (read: { status: typeof SUPPLY_SAMPLES.outBoth | null; loading: boolean; notJudged: boolean; error: string | null }) =>
+    decode(renderToStaticMarkup(createElement(SupplyStatusBlock, { read, lanes: view.supplyLanes, storyHref: href })))
+
+  it('the card: Supply status, its lanes named for this window, the Supply story link, one button to the page that acts', () => {
+    const out = draw({ status: SUPPLY_SAMPLES.outBoth, loading: false, notJudged: false, error: null })
+    for (const words of ['Supply status', 'Own · IT-MAIN', 'Amazon · IT', 'Supply story', 'Out']) expect(out).toContain(words)
+    expect(out).toContain(`href="${href}"`)
+    expect(out).toContain(`href="${SUPPLY_SAMPLES.outBoth.next.href}"`)
+  })
+
+  it('reading, not judged, not read: a skeleton, then plain words — never an empty box', () => {
+    expect(draw({ status: null, loading: true, notJudged: false, error: null })).toContain('aria-busy')
+    expect(draw({ status: null, loading: false, notJudged: true, error: null })).toContain('not judged yet')
+    expect(draw({ status: null, loading: false, notJudged: false, error: 'HTTP 503' })).toContain('could not be read (HTTP 503)')
+  })
+
+  it('the tabs: Overview, then Supply story last; the window mounts the shared SupplyStory on the Outbound stream', () => {
+    expect(WINDOW_TABS.map((t) => t.label)).toEqual(['Overview', 'Supply story'])
+    expect(WINDOW_TABS[1].id).toBe('supply')
+    const src = readFileSync(path.join(__dirname, 'SkuWindow.tsx'), 'utf8')
+    expect(src).toContain('<SupplyStory productId={view.productId} sku={view.sku} here="outbound" stream="outbound"')
+    expect(src).toMatch(/useSupplyStatus\([^)]*stream: 'outbound'/)
   })
 })
