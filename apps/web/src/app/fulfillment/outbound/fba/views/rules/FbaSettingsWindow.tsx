@@ -6,7 +6,7 @@
  *
  *   left   How we compute (business defaults): days to Amazon · safety · cover, the day ruler and bands that follow
  *          them, keep back, pack, rounding, and what is fixed in this version
- *   right  Automation: the level for this business (Off · Observe · Propose, "Send by itself" LOCKED), run at (Rome),
+ *   right  Automation: the level for this business (Off · Watch · Propose, "Send by itself" LOCKED), run at (Rome),
  *          max units a day, the warehouses that may feed Amazon, ignore inbound stuck over, skip the run when the FBA
  *          stock read is older than, and the server's daily-run switch (read only)
  *   foot   saved for this business / defaults · Cancel · Save settings

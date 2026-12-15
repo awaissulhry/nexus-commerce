@@ -34,7 +34,8 @@ import Link from '@/lib/workspaces/Link'
 import { SupplyStory } from '../../../../_area/supply/SupplyStory'
 import { useSupplyStatus } from '../../../../_area/supply/useSupplyStatus'
 import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
-import { BAND_PILL, BAND_WORDS, COPY, NEW_RULE_HREF, SUPPLY_TAB, ruleHref, type LastRunRow, type WindowView } from './skusModel'
+import { fbaBandTone, fbaBandWords } from '../fbaBand'
+import { COPY, NEW_RULE_HREF, SUPPLY_TAB, ruleHref, type LastRunRow, type WindowView } from './skusModel'
 import s from './skus.module.css'
 
 export interface SkuWindowProps {
@@ -230,7 +231,7 @@ export function WindowBody({ view, runs, runsError, today }: { view: WindowView;
                         id: l.id,
                         cells: [
                           l.run,
-                          l.band ? <Pill tone={BAND_PILL[l.band]} dot size="sm">{BAND_WORDS[l.band]}</Pill> : '—',
+                          l.band ? <Pill tone={fbaBandTone(l.band)} dot size="sm">{fbaBandWords(l.band)}</Pill> : '—',
                           l.cover,
                           l.need,
                           l.ours,

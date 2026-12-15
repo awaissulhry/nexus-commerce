@@ -3,7 +3,7 @@
 /**
  * FBA home › Rules (`?view=rules`, board F02FbaRuleEditor top half; spec P2 §B4, §B6). Below the tabs:
  *
- *   Automation level · this business   Off · Observe · Propose · Send by itself (LOCKED, held with its reason) ·
+ *   Automation level · this business   Off · Watch · Propose · Send by itself (LOCKED, held with its reason) ·
  *                                      Stop automation (the home's emergency stop: anyone, asks once) / Start again
  *                                      (the Owner; the server says so) ·
  *                                      the run line · what each level does · the server switch · Changed
@@ -114,7 +114,7 @@ export default function RulesView({ ctx }: { ctx: FbaViewContext }) {
     else ctx.onStop?.()
   }, [a, ctx])
 
-  // ── Run now — watch only (one rule; logs and an Observe card, never a pending one) ──
+  // ── Run now — watch only (one rule; logs and a Watch card, never a pending one) ──
   const runNow = useCallback(async (rule: Rule) => {
     setBusy(`run:${rule.id}`)
     try {

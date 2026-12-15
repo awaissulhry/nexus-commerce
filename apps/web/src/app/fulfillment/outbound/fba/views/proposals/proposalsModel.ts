@@ -17,11 +17,13 @@ import type { WaterfallStep } from '@/design-system/charts/waterfall'
 import type { Tone } from '@/design-system/primitives'
 import { fbaCapDay, type FbaCapCode } from '@nexus/shared/fba-cap-reason'
 
+import { FBA_BAND_LEVELS, FBA_BAND_LEVEL_STAGE, FBA_BAND_LEVEL_WORDS, fbaBandLevelCounts, fbaBandRank, fbaBandTone, fbaBandWords, fbaRunwayZones, lowOrCriticalWords, type FbaBand } from '../fbaBand'
 import { needWaterfall } from '../fbaWaterfall'
 
 /* ── shapes (the server's, only the fields read) ──────────────────────────────────────────────── */
 
-export type Band = 'CRITICAL' | 'HIGH' | 'REORDER' | 'OK'
+/** A band as the server answers it; on screen the one ladder (`fbaBand.ts`: HIGH and REORDER say Low). */
+export type Band = FbaBand
 export const BANDS: readonly Band[] = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
 export type ProposalStatus = 'PENDING' | 'OBSERVED' | 'APPROVED' | 'SKIPPED' | 'EXPIRED'
 
@@ -264,9 +266,7 @@ export const proposalSlot = (verb: 'approve' | 'skip' | 'undo', id: string): str
 const n = (v: number) => Math.round(v).toLocaleString('en-GB')
 const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`
 
-export const BAND_WORDS: Record<Band, string> = { CRITICAL: 'Critical', HIGH: 'High', REORDER: 'Reorder', OK: 'OK' }
-export const BAND_TONE: Record<Band, Tone> = { CRITICAL: 'danger', HIGH: 'warning', REORDER: 'info', OK: 'neutral' }
-export const STATUS_WORDS: Record<ProposalStatus, string> = { PENDING: 'Pending', OBSERVED: 'Observe only', APPROVED: 'Approved', SKIPPED: 'Skipped', EXPIRED: 'Expired' }
+export const STATUS_WORDS: Record<ProposalStatus, string> = { PENDING: 'Pending', OBSERVED: 'Watch only', APPROVED: 'Approved', SKIPPED: 'Skipped', EXPIRED: 'Expired' }
 export const STATUS_TONE: Record<ProposalStatus, Tone> = { PENDING: 'info', OBSERVED: 'neutral', APPROVED: 'success', SKIPPED: 'neutral', EXPIRED: 'neutral' }
 
 export const COPY = {
@@ -281,7 +281,7 @@ export const COPY = {
   approveShort: (units: number) => `Approve → draft · ${n(units)}`,
   approvePhone: (units: number) => `Approve · ${n(units)}`,
   approveObserved: 'Approve',
-  observedHeld: 'This rule is on Observe: it only shows what it would propose. Switch the rule to Propose in Rules to approve.',
+  observedHeld: 'This rule is on Watch: it only shows what it would propose. Switch the rule to Propose in Rules to approve.',
   skip: 'Skip',
   edit: 'Edit quantities',
   cancelEdits: 'Cancel edits',
@@ -356,11 +356,10 @@ export const isWaiting = (l: Pick<ProposalLine, 'skipped' | 'units' | 'cap'>): b
   !l.skipped && l.units <= 0 && !!l.cap && l.cap.reasons.some((r) => OWN_CODES.has(r.code))
 export const waitingLines = (p: Pick<Proposal, 'lines'>): ProposalLine[] => p.lines.filter(isWaiting)
 
-const LINE_RANK: Record<Band, number> = { CRITICAL: 0, HIGH: 1, REORDER: 2, OK: 3 }
 /** The card's table: the lines that send and the ones that wait, worst band first (the server's order within a band). */
 export function tableLines(p: Pick<Proposal, 'lines'>): ProposalLine[] {
   const shown = p.lines.filter((l) => (!l.skipped && l.units > 0) || isWaiting(l))
-  const rank = (l: ProposalLine) => LINE_RANK[l.snapshot?.band ?? 'OK']
+  const rank = (l: ProposalLine) => fbaBandRank(l.snapshot?.band ?? 'OK')
   return shown.map((l, i) => ({ l, i })).sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map((x) => x.l)
 }
 
@@ -412,9 +411,9 @@ export function cardSubline(p: Proposal, timeZone: string, phone = false): strin
   return parts.join(' · ')
 }
 
-/** The Observe card's line: `Rule "…" is on Observe · 1 SKU · would propose 22 units`. */
+/** The Watch card's line: `Rule "…" is on Watch · 1 SKU · would propose 22 units`. */
 export function observedSubline(p: Proposal): string {
-  return `${p.ruleName ? `Rule "${p.ruleName}" is on Observe · ` : ''}${plural(p.skus, 'SKU')} · would propose ${n(p.units)} units`
+  return `${p.ruleName ? `Rule "${p.ruleName}" is on Watch · ` : ''}${plural(p.skus, 'SKU')} · would propose ${n(p.units)} units`
 }
 
 /** The open draft this card's Approve adds to (one per From → To, the server's rule). */
@@ -433,7 +432,7 @@ export function approveLine(p: Proposal, draft: OpenDraft | null): { lead: strin
 
 export interface RunLine { when: string; parts: string[] }
 
-/** The newest run day's runs, summed: "Run 14 Dec 06:30 · 3 rules · 42 SKUs checked · 2 proposals · 1 observe only · …". */
+/** The newest run day's runs, summed: "Run 14 Dec 06:30 · 3 rules · 42 SKUs checked · 2 proposals · 1 watch only · …". */
 export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLine | null {
   if (!runs || runs.length === 0) return null
   const day = runs.reduce((d, r) => (r.runDay > d ? r.runDay : d), '')
@@ -450,7 +449,7 @@ export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLi
     plural(rules, 'rule'),
     `${n(sum((r) => r.counts.looked))} SKUs checked`,
     plural(proposals, 'proposal'),
-    ...(observed ? [`${n(observed)} observe only`] : []),
+    ...(observed ? [`${n(observed)} watch only`] : []),
     ...(skipped ? [`${n(skipped)} skipped`] : []),
     ...(inDraft ? [`${n(inDraft)} already in a draft`] : []),
     ...(runsSkipped ? [`${plural(runsSkipped, 'run')} did not run`] : []),
@@ -460,15 +459,20 @@ export function runLine(runs: readonly RunRow[] | null, timeZone: string): RunLi
 
 /* ── the band strip ───────────────────────────────────────────────────────────────────────────── */
 
-const STAGE_TONE: Record<Band, StageSegment['tone']> = { CRITICAL: 'bad', HIGH: 'warn', REORDER: 'cat-1', OK: 'neutral' }
-
+/** The strip Critical · Low · OK (the one ladder; a part's id is the SKUs view's `&band=`). */
 export function bandSegments(bands: Record<Band, number>): StageSegment[] {
-  return BANDS.map((b) => ({ id: b.toLowerCase(), label: BAND_WORDS[b], value: bands[b], tone: STAGE_TONE[b], heldReason: `No SKU in ${BAND_WORDS[b]}` }))
+  const counts = fbaBandLevelCounts(bands)
+  return FBA_BAND_LEVELS.map((l) => ({ id: l.toLowerCase(), label: FBA_BAND_LEVEL_WORDS[l], value: counts[l], tone: FBA_BAND_LEVEL_STAGE[l], heldReason: `No SKU in ${FBA_BAND_LEVEL_WORDS[l]}` }))
 }
 
-export function bandSummary(bands: Record<Band, number>): { total: number; below: number } {
-  return { total: BANDS.reduce((a, b) => a + bands[b], 0), below: bands.CRITICAL + bands.HIGH + bands.REORDER }
+/** The SKUs counted and "18 low or critical" (null when none is). */
+export function bandSummary(bands: Record<Band, number>): { total: number; below: number; belowWords: string | null } {
+  const below = bands.CRITICAL + bands.HIGH + bands.REORDER
+  return { total: BANDS.reduce((a, b) => a + bands[b], 0), below, belowWords: lowOrCriticalWords(below) }
 }
+
+/** A band's pill (the one ladder). */
+export const bandPill = (band: Band): { words: string; tone: Tone } => ({ words: fbaBandWords(band), tone: fbaBandTone(band) })
 
 /* ── one line's maths ─────────────────────────────────────────────────────────────────────────── */
 
@@ -488,17 +492,9 @@ export function coverText(snap: LineSnapshot | null, units: number): { now: stri
   return { now, after: after != null ? `${n(after)} d` : null }
 }
 
-/** The runway's zones from the run's settings: Critical to L/2, High to L, Reorder to L + SD, Covered from the target. */
+/** The runway's zones from the run's settings: the one ladder (`fbaRunwayZones`: Critical · Low · OK). */
 export function runwayBands(s: SnapshotSettings): RunwayBand[] {
-  const L = s.daysToAmazon
-  const target = targetDays(s)
-  return [
-    { until: L / 2, tone: 'bad', label: 'Critical' },
-    { until: L, tone: 'warn', label: 'High' },
-    { until: L + s.safetyDays, tone: 'neutral', label: 'Reorder' },
-    { until: target, tone: 'neutral', label: '' },
-    { until: target + 365, tone: 'good', label: 'Covered' },
-  ]
+  return fbaRunwayZones(s)
 }
 
 export interface RunwayProps {
@@ -653,10 +649,9 @@ export function decidedThisWeek(lists: Partial<Record<ProposalStatus, Proposal[]
 
 /* ── the inbox order and the keys ─────────────────────────────────────────────────────────────── */
 
-const RANK: Record<Band, number> = { CRITICAL: 0, HIGH: 1, REORDER: 2, OK: 3 }
 /** Worst band first, then the most units (the server sorts the same; kept so merged lists stay in order). */
 export function inboxOrder<T extends Pick<Proposal, 'worstBand' | 'units' | 'id'>>(cards: readonly T[]): T[] {
-  return [...cards].sort((a, b) => (RANK[a.worstBand ?? 'OK'] - RANK[b.worstBand ?? 'OK']) || b.units - a.units || (a.id < b.id ? -1 : 1))
+  return [...cards].sort((a, b) => (fbaBandRank(a.worstBand ?? 'OK') - fbaBandRank(b.worstBand ?? 'OK')) || b.units - a.units || (a.id < b.id ? -1 : 1))
 }
 
 /** The open card: the address's (when it is a card here), else the first pending one. */

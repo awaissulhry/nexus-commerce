@@ -44,7 +44,7 @@ describe('the SKU window body', () => {
   const out = decode(renderToStaticMarkup(createElement(WindowBody, { view, runs, runsError: null, today: new Date('2026-12-14T00:00:00Z') })))
 
   it('the runway (90 days, bands, target, the send) and its words', () => {
-    for (const words of ['Runway · days of stock at Amazon IT', '90 days', 'Critical', 'High', 'Reorder', 'Covered', 'Target 51 d', 'Send 96']) expect(out).toContain(words)
+    for (const words of ['Runway · days of stock at Amazon IT', '90 days', 'Critical', 'Low', 'OK', 'Target 51 d', 'Send 96']) expect(out).toContain(words)
   })
 
   it('why N units: the waterfall, the steps behind "Show the maths", Amazon says vs ours', () => {

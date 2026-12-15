@@ -112,7 +112,7 @@ describe('the rule window', () => {
       { sku: 'GALE-GLV-BLK-L', band: 'REORDER', cover: 13, ours: 24, decision: 'PROPOSE' },
       { sku: 'X', band: 'OK', cover: 40, ours: 0, decision: 'OK' },
     ] })!
-    expect(testWords(a, 'DE')).toEqual({ head: '2 SKUs · 72 units', text: 'to Amazon DE: GALE-JKT-RED-M 48 (High, 8 d), GALE-GLV-BLK-L 24 (Reorder, 13 d). 10 other SKUs: nothing.' })
+    expect(testWords(a, 'DE')).toEqual({ head: '2 SKUs · 72 units', text: 'to Amazon DE: GALE-JKT-RED-M 48 (Low, 8 d), GALE-GLV-BLK-L 24 (Low, 13 d). 10 other SKUs: nothing.' })
     expect(testWords({ ...a, status: 'SKIPPED', skipReason: 'FBA stock read 31 h old' }, 'DE').text).toMatch(/would be skipped: FBA stock read 31 h old/)
   })
 })
@@ -122,7 +122,7 @@ describe('FBA settings', () => {
   it('draws the ruler and the bands from the same days', () => {
     const d = { daysToAmazon: 9, safetyDays: 7, targetCoverDays: 35 }
     expect(targetDays(d)).toBe(51)
-    expect(bandLimits(d)).toEqual({ critical: 4.5, high: 9, reorder: 16 })
+    expect(bandLimits(d)).toEqual({ critical: 4.5, low: 16 })
     expect(rulerText(d)).toBe('9 days to Amazon, 7 safety days, 35 days of cover: target 51 days')
     expect(formDays({ daysToAmazon: '', safetyDays: '7', targetCoverDays: '4x' }, { daysToAmazon: 10, safetyDays: 1, targetCoverDays: 30 })).toEqual({ daysToAmazon: 10, safetyDays: 7, targetCoverDays: 30 })
   })

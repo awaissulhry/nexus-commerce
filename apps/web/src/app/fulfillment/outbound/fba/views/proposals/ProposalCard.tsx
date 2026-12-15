@@ -3,7 +3,7 @@
 /**
  * One proposal card (boards F01FbaAutoHome, F05FbaDraftReview and their phone boards; spec P2 §B2): open (SKU table with
  * band, cover now → after, the runway, Ours, Amazon says vs ours; "Why N units" waterfall, the runway at full size, Show
- * the maths; Skip / Edit quantities / Approve → draft), collapsed, Observe only, and approved (folded to its draft).
+ * the maths; Skip / Edit quantities / Approve → draft), collapsed, Watch only, and approved (folded to its draft).
  * The view owns the reads, the writes and the edit state; this file draws.
  */
 import { useState, type ReactNode } from 'react'
@@ -21,7 +21,7 @@ import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
 import { supplyStoryHref } from '../skus/skusModel'
 
 import {
-  BAND_TONE, BAND_WORDS, COPY, STATUS_TONE, STATUS_WORDS, activeLines, amazonWords, approveLine, approvedWords, capPill, cardSubline,
+  COPY, bandPill, STATUS_TONE, STATUS_WORDS, activeLines, amazonWords, approveLine, approvedWords, capPill, cardSubline,
   cardTitle, changedLines, coverText, editStep, editedTotal, isWaiting, observedSubline, packText, runwayProps, tableLines, waitNotice,
   waitOursWords, waitingLines, waitsWords, waterfallSteps, whenText,
   type ApproveOutcome, type Edits, type LineEdit, type OpenDraft, type Proposal, type ProposalLine,
@@ -66,7 +66,8 @@ export interface ProposalCardProps {
 
 function BandPill({ band }: { band: Proposal['worstBand'] }) {
   if (!band) return null
-  return <Pill tone={BAND_TONE[band]} dot>{BAND_WORDS[band]}</Pill>
+  const pill = bandPill(band)
+  return <Pill tone={pill.tone} dot>{pill.words}</Pill>
 }
 
 function SkuCell({ line }: { line: ProposalLine }) {

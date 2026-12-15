@@ -15,7 +15,7 @@ import { Disclosure, Menu, SummaryTable } from '@/design-system/components'
 import { Button, Pill, Tag } from '@/design-system/primitives'
 
 import {
-  DAY_KEYS, RUNS_COPY, dataWords, dayWords, levelOf, ruleLineWords, skuLineView,
+  DAY_KEYS, RUNS_COPY, bandView, dataWords, dayWords, levelOf, ruleLineWords, skuLineView,
   type RuleRef, type RunBatch, type RunDetail, type RunRow, type RunRowView, type SkuLine, type WhyView,
 } from './runLogModel'
 import s from './runLog.module.css'
@@ -253,7 +253,7 @@ export function WhyPanel({ view, ours, sku, day, onSkuWindow, cardId, onOpenCard
   view: WhyView; ours: number | null; sku: string; day: string; onSkuWindow: () => void
   cardId: string | null; onOpenCard: (id: string) => void; onClose: () => void; phone: boolean
 }) {
-  const band = view.band ? levelBand(view.band) : null
+  const band = view.band ? bandView(view.band) : null
   return (
     <section className={s.card} aria-label={view.title}>
       <div className={s.cardHead}>
@@ -297,7 +297,6 @@ export function WhyPanel({ view, ours, sku, day, onSkuWindow, cardId, onOpenCard
   )
 }
 
-const levelBand = (band: NonNullable<WhyView['band']>) => ({ CRITICAL: { words: 'Critical', tone: 'danger' as const }, HIGH: { words: 'High', tone: 'warning' as const }, REORDER: { words: 'Reorder', tone: 'info' as const }, OK: { words: 'OK', tone: 'success' as const } })[band]
 
 export function RunsFoot() {
   return <p className={s.foot}><Info size={13} aria-hidden /> {RUNS_COPY.foot}</p>

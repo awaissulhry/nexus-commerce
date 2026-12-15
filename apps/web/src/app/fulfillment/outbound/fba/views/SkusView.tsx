@@ -3,7 +3,8 @@
 /**
  * FBA home › SKUs view (`?view=skus`; visual pass spec P2 §B3, boards F03FbaSkuSettings + F04FbaCalculator).
  *
- *   strip    Cover at Amazon, every SKU in a rule · N SKUs · n below the reorder point — the band strip (a chip = `&band=`);
+ *   strip    Cover at Amazon, every SKU in a rule · N SKUs · n low or critical — the band strip Critical · Low · OK, the
+ *            one ladder (`fbaBand.ts`; a chip = `&band=`);
  *            it counts the SKUs in a rule that runs, as the run's bands on Proposals do (fix batch V)
  *   note     where the numbers come from
  *   list     the SKU grid (1440) / SKU cards (390) — `views/skus/SkusGrid.tsx`; its last column is the supply status

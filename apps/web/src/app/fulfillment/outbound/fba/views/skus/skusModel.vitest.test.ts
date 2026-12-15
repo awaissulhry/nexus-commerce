@@ -46,8 +46,11 @@ const line = (productId: string, ruleId: string, runDay: string, over: Partial<R
 describe('the address', () => {
   it('reads q, band, market, srule, decision and sku; the old ?calc= opens the window too', () => {
     expect(parseSkusParams('')).toEqual({ q: '', band: null, market: null, rule: null, decision: null, sku: null, tab: null })
-    expect(parseSkusParams('view=skus&q=%20vest%20&band=High&market=de&srule=r1&decision=proposed&sku=A-1'))
-      .toEqual({ q: 'vest', band: 'high', market: 'DE', rule: 'r1', decision: 'proposed', sku: 'A-1', tab: null })
+    expect(parseSkusParams('view=skus&q=%20vest%20&band=Low&market=de&srule=r1&decision=proposed&sku=A-1'))
+      .toEqual({ q: 'vest', band: 'low', market: 'DE', rule: 'r1', decision: 'proposed', sku: 'A-1', tab: null })
+    // An address saved before the one ladder: High and Reorder open Low.
+    expect(parseSkusParams('band=High').band).toBe('low')
+    expect(parseSkusParams('band=reorder').band).toBe('low')
     expect(parseSkusParams('calc=GALE-JKT-BLK-M&band=nope&market=Germany').sku).toBe('GALE-JKT-BLK-M')
     expect(parseSkusParams('band=nope&decision=maybe')).toMatchObject({ band: null, decision: null })
   })
@@ -130,7 +133,7 @@ describe('decisions in words', () => {
     const l = line('p', 'r', '2026-12-14')
     expect(decisionWords(l)).toEqual({ key: 'proposed', text: 'Proposed 96', tone: 'info' })
     expect(decisionWords(l, { long: true, pending: true }).text).toBe('Proposed 96 · pending')
-    expect(decisionWords({ ...l, decision: 'OBSERVE', ours: 22 }).text).toBe('Observed 22')
+    expect(decisionWords({ ...l, decision: 'OBSERVE', ours: 22 }).text).toBe('Watched 22')
     expect(decisionWords({ ...l, decision: 'IN_DRAFT' }, { inDrafts: 24 }).text).toBe('In a draft (24)')
     expect(decisionWords({ ...l, decision: 'SKIP', reason: 'Rule off' }, { long: true }).text).toBe('Skipped: Rule off')
     expect(decisionWords({ ...l, decision: 'OK', reason: 'cover 30 d above 16 d' }).text).toBe('OK · not due')
@@ -158,7 +161,7 @@ describe('the rows', () => {
       market: 'IT', bandText: 'Critical', bandTone: 'danger', cover: '3 d', need: '95', ours: '96', pack: '4 × 24', amazonSays: '80',
       ruleText: 'all-it', decisionText: 'Proposed 96', decisionKey: 'proposed', inRun: true,
     })
-    expect(by('AIREON-VEST-YEL-M')).toMatchObject({ bandText: 'OK', bandTone: 'neutral', ours: '—', decisionText: 'OK · not due' })
+    expect(by('AIREON-VEST-YEL-M')).toMatchObject({ bandText: 'OK', bandTone: 'success', ours: '—', decisionText: 'OK · not due' })
     expect(by('MOSS-KEY-BLK')).toMatchObject({ bandText: 'No band', cover: '—', amazonSays: 'no advice', runway: null, decisionKey: 'none', decisionText: 'No run yet' })
   })
 
@@ -194,11 +197,12 @@ describe('the rows', () => {
 
   it('the band strip and its words; the footer', () => {
     const seg = bandSegments(rows)
-    expect(seg.map((g) => g.id)).toEqual(['critical', 'high', 'reorder', 'ok'])
+    // The one ladder: Critical · Low · OK (red, amber, green).
+    expect(seg.map((g) => [g.id, g.label, g.tone])).toEqual([['critical', 'Critical', 'bad'], ['low', 'Low', 'warn'], ['ok', 'OK', 'good']])
     expect(seg.reduce((n, g) => n + g.value, 0)).toBe(rows.filter((r) => r.bandKey).length)
     const sum = stripSummary(rows)
     expect(sum.count).toBe('5 SKUs')
-    expect(sum.below).toMatch(/below the reorder point$/)
+    expect(sum.below).toMatch(/^\d+ low or critical$/)
     expect(sum.noBand).toBe('1 with no band (no sales)')
     // The strip counts the SKUs in a rule that runs (the run's bands count the same set); an Off rule's SKUs are listed only.
     const off = skuRows(a, { rules: [rule('all-it', { level: 'OFF' })], lines: [] })
@@ -218,7 +222,7 @@ describe('the runway', () => {
   it('on hand = FBA available + in transit; plans and drafts land with the send on day L; target L + SD + C; host bands', () => {
     const r = runwaySpec(row('A'), settings, 'IT-MAIN')!
     expect(r).toMatchObject({ speed: 2.6, onHand: 8, inbound: [{ day: 9, units: 30 }], send: { units: 96, arriveDay: 9 }, cap: null, targetDays: 51 })
-    expect(r.bands.map((b) => [b.label, b.until])).toEqual([['Critical', 5], ['High', 9], ['Reorder', 16], ['Covered', 100000]])
+    expect(r.bands.map((b) => [b.label, b.until, b.tone])).toEqual([['Critical', 5, 'bad'], ['Low', 16, 'warn'], ['OK', 100000, 'good']])
     expect(runwaySpec(row('B', { speed: 0 }), settings, 'IT-MAIN')).toBeNull()
   })
 })

@@ -7,7 +7,7 @@
  *   run line    "Run 14 Dec 06:30 · 3 rules · 42 SKUs checked · …" · Why? Run log (→ ?view=runs) · Test on today's data
  *   band strip  cover at Amazon, every SKU in a rule (StageBar; a chip opens SKUs on that band)
  *   cards       one per proposal, worst band first; the open one full size (views/proposals/ProposalCard.tsx), the others
- *               collapsed; Observe-only cards held; a card decided here folds to its draft (Undo · Open the draft)
+ *               collapsed; Watch-only cards held; a card decided here folds to its draft (Undo · Open the draft)
  *   foot        Decided this week
  * Keys (no field or dialog focused): J / K card, A approve, E edit quantities, X skip. Re-read on `ctx.automationTick`.
  * Approve only makes or adds to a DRAFT; Send to Amazon stays a person's click in the plan window.
@@ -92,7 +92,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
 
   useEffect(() => { void load() }, [load, ctx.automationTick])
 
-  // The cards: pending (and the ones decided here), worst band first; then Observe only.
+  // The cards: pending (and the ones decided here), worst band first; then Watch only.
   const cards = useMemo(() => {
     if (!reads) return []
     const pick = (p: Proposal) => details[p.id] ?? p
@@ -324,7 +324,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           <StageBar
             label={COPY.bandsTitle}
             title={COPY.bandsTitle}
-            summary={<><b>{sum.total}</b> SKUs{sum.below > 0 && <> · <span className={s.below}>{sum.below} below the reorder point</span></>}</>}
+            summary={<><b>{sum.total}</b> SKUs{sum.belowWords && <> · <span className={s.below}>{sum.belowWords}</span></>}</>}
             noun="SKUs"
             segments={bandSegments(bands)}
             selected={null}
