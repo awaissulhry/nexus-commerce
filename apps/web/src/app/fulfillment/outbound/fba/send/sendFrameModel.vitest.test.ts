@@ -96,6 +96,26 @@ describe('the 8-step rail (F50–F59)', () => {
     expect(sendStep(plan(), 1)).toEqual({ index: 3, who: 'amazon' })
   })
 
+  it('F52 Pack & weigh: a draft on step 3, and a plan at BOXES the packing station holds', () => {
+    const draft = plan({ status: 'DRAFT', step: null, steps: [], source: 'manual' as FbaPlanView['source'], shipments: [] })
+    expect(sendStep(draft, 2)).toEqual({ index: 2, who: 'you' })
+    const rail = sendRail(draft, { ...OPTS, draftStep: 2, cartons: '15 boxes · 177 kg', packingNote: 'since 09:58 · marco' })
+    expect(rail[1]).toMatchObject({ state: 'done', note: '15 boxes · 177 kg' })
+    expect(rail[2]).toMatchObject({ state: 'current', yourTurn: true, note: 'since 09:58 · marco' })
+    const boxes = plan({ status: 'BOXES', step: 'BOXES', steps: [] })
+    expect(sendStep(boxes)).toEqual({ index: 3, who: 'amazon' })
+    expect(sendStep(boxes, 0, true)).toEqual({ index: 2, who: 'you' })
+    expect(sendStep(plan(), 0, true)).toEqual({ index: 3, who: 'amazon' })
+    expect(sendRail(boxes, { ...OPTS, packing: true })[2]).toMatchObject({ state: 'current', yourTurn: true })
+    expect(sendPill(boxes, { now: NOW, packing: true })).toEqual({ words: 'Packing', tone: 'info' })
+    expect(sendPill(boxes, { now: NOW })).toEqual({ words: 'Waiting for Amazon', tone: 'neutral' })
+    expect(sendNowTitle(boxes, 0, 'pack')).toBe('Now · pack and weigh')
+    expect(sendNowTitle(boxes, 0, 'review')).toBe('Now · check the differences')
+    // Boxes n: Amazon's boxes once named, else the station's real boxes.
+    expect(sendTabs({ ...boxes, shipments: [] }, { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(5)
+    expect(sendTabs(plan(), { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(2)
+  })
+
   it('a closed plan: every step done', () => {
     expect(sendRail(plan({ status: 'CLOSED' }), OPTS).every((s) => s.state === 'done')).toBe(true)
   })

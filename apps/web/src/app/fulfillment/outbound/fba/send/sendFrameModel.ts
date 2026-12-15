@@ -48,13 +48,18 @@ export const WAIT_PARTS: Partial<Record<SendStepIndex, ReadonlyArray<{ step: Fba
 }
 
 /**
- * A draft's step in the window (FW-29): Quantities, or Cartons after "Next: cartons". Both are the person's edits on
- * the same DRAFT (the server has no step for them), so the window holds it; every other state comes from the plan.
+ * A draft's step in the window (FW-29, FW-30): Quantities, Cartons after "Next: cartons", Pack & weigh after "Next: pack &
+ * weigh". They are the person's work on the same DRAFT (the server has no step for them), so the window holds it; every
+ * other state comes from the plan.
  */
-export type DraftStep = 0 | 1
+export type DraftStep = 0 | 1 | 2
 
-/** Where the plan is on the rail, and who acts there. CLOSED = every step done (current null). */
-export function sendStep(plan: Pick<FbaPlanView, 'status' | 'step' | 'steps'>, draftStep: DraftStep = 0): { index: SendStepIndex | null; who: SendWho } {
+/**
+ * Where the plan is on the rail, and who acts there. CLOSED = every step done (current null). `packing` (FW-30): a plan at
+ * BOXES whose real boxes the packing station still holds is on Pack & weigh, the person's turn.
+ */
+export function sendStep(plan: Pick<FbaPlanView, 'status' | 'step' | 'steps'>, draftStep: DraftStep = 0, packing = false): { index: SendStepIndex | null; who: SendWho } {
+  if (packing && plan.status === 'BOXES') return { index: 2, who: 'you' }
   const atRunner = (fallback: SendStepIndex): SendStepIndex => {
     const step = plan.step ?? [...plan.steps].reverse().find((e) => e.step !== 'CANCEL')?.step ?? null
     return step && step !== 'CANCEL' ? STEP_OF_RUNNER[step] : fallback
@@ -125,9 +130,13 @@ export function sendRail(plan: FbaPlanView, opts: {
   draftStep?: DraftStep
   /** A draft's carton plan in words ("15 boxes · 177 kg"): Cartons' note, as Amazon's boxes are after the send. */
   cartons?: string | null
+  /** FW-30: the packing station holds the plan's boxes (a plan at BOXES), see sendStep. */
+  packing?: boolean
+  /** FW-30: Pack & weigh's note while it is the current step ("since 09:58 · marco"). */
+  packingNote?: string | null
 }): MilestoneStep[] {
   const timeZone = opts.timeZone ?? TIME_ZONE
-  const { index, who } = sendStep(plan, opts.draftStep ?? 0)
+  const { index, who } = sendStep(plan, opts.draftStep ?? 0, opts.packing ?? false)
   const results = stepResults(plan, opts.now, timeZone)
   if (plan.status === 'DRAFT' && opts.cartons) results[1] = opts.cartons
   const closed = plan.status === 'CLOSED'
@@ -146,7 +155,8 @@ export function sendRail(plan: FbaPlanView, opts: {
     const whoNote = who === 'you' ? null : `${WHO_WORDS[who]}${since && who === 'amazon' ? ` ${time(since, timeZone)}` : ''}`
     // F50: a draft the nightly run made says so ("made by the 02:00 run").
     const madeBy = i === 0 && plan.source === 'automation' ? `made by the ${time(plan.createdAt, timeZone)} run` : null
-    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy].filter(Boolean).join(' · ') || null
+    const packingNote = i === 2 ? opts.packingNote ?? null : null
+    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy, packingNote].filter(Boolean).join(' · ') || null
     if (ended) step.late = `ended ${time(ended, timeZone)}`
     return step
   })
@@ -177,10 +187,11 @@ export const SEND_TAB_LABELS: Readonly<Record<SendTab, string>> = { overview: 'N
 export const sendSectionId = (tab: SendTab): string => `fba-send-${tab}`
 
 /** The tab row (F58): Now · SKUs 5 · Boxes 15 · Costs · Activity. */
-export function sendTabs(plan: Pick<FbaPlanView, 'lines' | 'skus' | 'shipments'>): Array<{ id: SendTab; label: string; count?: number }> {
+export function sendTabs(plan: Pick<FbaPlanView, 'lines' | 'skus' | 'shipments'>, opts: { packedBoxes?: number | null } = {}): Array<{ id: SendTab; label: string; count?: number }> {
   return SEND_TABS.map((id) => {
     if (id === 'skus') return { id, label: SEND_TAB_LABELS[id], count: Math.max(plan.lines.length, plan.skus) }
-    if (id === 'shipments') return { id, label: SEND_TAB_LABELS[id], count: boxCount(plan) }
+    // FW-30: before Amazon names the shipments, the packing station's real boxes are the count.
+    if (id === 'shipments') return { id, label: SEND_TAB_LABELS[id], count: boxCount(plan) || (opts.packedBoxes ?? 0) }
     return { id, label: SEND_TAB_LABELS[id] }
   })
 }
@@ -194,8 +205,10 @@ export type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 const JOB = new Set(['QUEUED', 'CREATING', 'PACKING', 'BOXES', 'PLACING', 'QUOTING', 'CONFIRMING', 'LABELS'])
 
 /** The window's state pill (F58/F59). `unknown` = a write whose answer never came (the key is kept). */
-export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boolean }): { words: string; tone: PillTone } {
+export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boolean; packing?: boolean }): { words: string; tone: PillTone } {
   if (opts.unknown) return { words: 'Outcome unknown', tone: 'warning' }
+  // F52: the packing station holds the boxes (a draft on Pack & weigh, or a plan at BOXES): "Packing".
+  if (opts.packing) return { words: 'Packing', tone: 'info' }
   if (plan.amazonAhead) return { words: 'Amazon is ahead', tone: 'warning' }
   if (JOB.has(plan.status)) return { words: 'Waiting for Amazon', tone: 'neutral' }
   if (plan.status === 'FAILED') return { words: 'Failed', tone: 'danger' }
@@ -214,7 +227,9 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
 /* ── Now: the states ──────────────────────────────────────────────────────────────────────────── */
 
 /** "Now · Amazon is working" · "Now · pick where it goes" · "Now · pick the carrier" · "Now · how many to send" · "Now · booked". */
-export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0): string {
+export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0, packing: 'pack' | 'review' | null = null): string {
+  // F52: the station's two states — packing the boxes, then every box closed.
+  if (packing) return packing === 'review' ? 'Now · check the differences' : 'Now · pack and weigh'
   const { index, who } = sendStep(plan, draftStep)
   if (who === 'amazon' && JOB.has(plan.status)) return 'Now · Amazon is working'
   if (plan.status === 'HELD') return 'Now · on hold'
