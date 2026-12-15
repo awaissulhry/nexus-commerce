@@ -6,12 +6,20 @@
  *
  *   OUTBOUND_BASE_URL=http://localhost:3200 zsh scripts/ov2/stack.sh e2e -c smoke/outbound.config.ts queue-bars.spec.ts
  */
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { DESKTOP, PHONE, expect, expectTheme, outbound, test, theme } from './_fixtures/test'
 
+const STACK = join(__dirname, '../../../../scripts/ov2/stack.sh')
+/**
+ * The base seed, fresh: its first two Ready orders are 21 h and 3 h late whatever the hour. The pick specs before this
+ * file leave the picking seed, which puts the four most urgent orders in a pick list; the first Ready order is then due
+ * in 5 h, which after 19:00 is tomorrow: no bar to look at.
+ */
+const reseed = () => { execFileSync('zsh', [STACK, 'reseed'], { stdio: 'pipe', timeout: 180_000 }) }
 const SHOTS = join(homedir(), 'nexus-archive', 'outbound-v2', 'v-w3-queue')
 
 async function readOnly(page: Page): Promise<string[]> {
@@ -35,7 +43,7 @@ const dueBar = (page: Page) => page.getByRole('group', { name: 'Due', exact: tru
 
 test.describe('Ship queue · Due and Today bars @outbound', () => {
   test.use({ viewport: DESKTOP })
-  test.beforeAll(() => { mkdirSync(SHOTS, { recursive: true }) })
+  test.beforeAll(() => { mkdirSync(SHOTS, { recursive: true }); reseed() })
 
   test('the Due bar replaces the tiles: six chips with counts and %, a press filters, a second press clears; keys ← → and Space', async ({ page }) => {
     const writes = await readOnly(page)
@@ -104,7 +112,7 @@ test.describe('Ship queue · Due and Today bars @outbound', () => {
     await readOnly(page)
     await page.goto(outbound('?tab=ready'))
     await expect(dataRows(page).first()).toBeVisible()
-    const first = dataRows(page).first()
+    const first = dataRows(page).first()   // sorted by Ship by: the most overdue one
     await expect(first.locator('[col-id="shipBy"] [data-variant="bar"]')).toBeVisible()
     await expect(first.locator('[col-id="stock"]').getByRole('img', { name: 'Stock covers every line' })).toBeVisible()
     await expect(first.locator('[col-id="rate"]')).toHaveText('—')
