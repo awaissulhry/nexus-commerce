@@ -77,7 +77,7 @@ describe('the words (F37)', () => {
       booking: 'Kuehne+Nagel LTL partnered · pallet · booked by a person',
       refund: 'Amazon refunds the €148 in full; the pallet label stops working.',
       back: 'The plan is cancelled and its units are free at the warehouse again.',
-      auto: 'Auto will not book this plan again by itself: it becomes a card in Needs you.',
+      auto: 'Auto will not book this plan again. The next run looks at these SKUs again.',
       keep: 'Keep the booking',
       yes: 'Void now · get €148 back',
     })

@@ -167,7 +167,7 @@ export function voidDialog(t: VoidTarget, now: number, timeZone?: string) {
     booking: [t.carrier ? `${t.carrier} partnered` : 'Partnered carrier', modeWords(t.mode), bookedByWords(t.bookedBy)].join(' · '),
     refund: amount ? `Amazon refunds the ${amount} in full; the ${modeWords(t.mode)} label stops working.` : 'Amazon refunds the booking in full; its label stops working.',
     back: 'The plan is cancelled and its units are free at the warehouse again.',
-    auto: 'Auto will not book this plan again by itself: it becomes a card in Needs you.',
+    auto: 'Auto will not book this plan again. The next run looks at these SKUs again.',
     keep: 'Keep the booking',
     yes: amount ? `Void now · get ${amount} back` : 'Void now',
   }
