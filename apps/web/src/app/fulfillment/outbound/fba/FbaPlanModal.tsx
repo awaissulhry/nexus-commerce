@@ -15,7 +15,7 @@
  * again cannot run it twice. The window shows the plan the server answered with, never a state it did not send.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from 'react'
-import { Barcode, Check, ChevronLeft, ChevronRight, CircleStop, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
+import { Barcode, Check, ChevronLeft, ChevronRight, CircleStop, Download, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
@@ -59,6 +59,8 @@ import { SendTransportAuto, SendTransportBooked, SendTransportPick } from './sen
 import {
   TRANSPORT_COPY, autoBooking, bookWords, carrierCards, pickedKind, transportBooked, transportLine, voidPillWords, type TransportBooked,
 } from './send/sendTransportModel'
+import { ReprintAsk, SendLabels, useLabelRun } from './send/SendLabels'
+import { LABELS_COPY, atLabelsStep, printAllWords, printHeld } from './send/sendLabelsModel'
 import { MONEY_NOTE, type VoidTarget } from './views/today/stopVoidModel'
 import { whenWords } from '../../_lib/whenWords'
 import s from './fbaShipments.module.css'
@@ -323,6 +325,21 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const atTransport = !!plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && transportFor === planId && !!chosen && !!picking
   const booked: TransportBooked | null = useMemo(() => (plan ? transportBooked(plan, now) : null), [plan, now])
   const atBooked = !!booked && labelsFor !== planId
+
+  /* ── Labels (FW-33, F55): a plan ready to ship is on Labels until its run is printed, then on Ship & track. After a
+     print here the window stays on Labels ("Printed 10:58") until "Next: ship & track". ── */
+
+  const [labelStep, setLabelStep] = useState<{ planId: string; at: 'labels' | 'ship' } | null>(null)
+  const labelRun = useLabelRun({
+    planId, name: plan?.name ?? null, enabled: plan?.status === 'READY_TO_SHIP',
+    onPrinted: useCallback(() => { if (planId) setLabelStep({ planId, at: 'labels' }) }, [planId]),
+  })
+  const [reprint, setReprint] = useState<{ planId: string; boxFirst: boolean } | null>(null)
+  const atLabels = !!plan && !atBooked && !packing && atLabelsStep(plan, labelRun.view, labelStep?.planId === planId ? labelStep!.at : null)
+  const labelsView = atLabels ? (labelRun.printed ? 'printed' as const : 'print' as const) : null
+  const railLabels = plan?.status === 'READY_TO_SHIP'
+    ? { at: atLabels, note: !atLabels && labelRun.printed ? `${labelRun.printed.labels.toLocaleString('en-GB')} labels` : null }
+    : null
   const transportView = atTransport ? 'pick' as const : atBooked ? (booked!.mode === 'PALLET' ? 'pallet' as const : 'parcel' as const) : null
   const carrierCard = atTransport && plan && chosen && picking
     ? carrierCards(plan, chosen, picking.picks).find((c) => c.kind === pickedKind(chosen, picking.picks)) ?? null
@@ -472,6 +489,27 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       </Button>,
     )
   }
+  if (plan && atLabels) {
+    const printing = labelRun.busy ? LABELS_COPY.building : null
+    const toShip = () => { if (planId) setLabelStep({ planId, at: 'ship' }); toTop() }
+    if (labelRun.printed) {
+      // F55 printed: the same labels again on the left, Ship & track is the next step. A phone has both above the bar.
+      if (!narrow) left.push(<Button key="reprint" className={s.touch} heldReason={writeHeld ?? printing ?? printHeld(labelRun.view)} onClick={() => { if (planId) setReprint({ planId, boxFirst: false }) }}><Printer size={13} aria-hidden /> {LABELS_COPY.reprint}</Button>)
+      right.push(<Button key="ship" className={s.touch} variant="primary" onClick={toShip}><ChevronRight size={14} aria-hidden /> {LABELS_COPY.next}</Button>)
+    } else {
+      const held = writeHeld ?? printing ?? printHeld(labelRun.view)
+      if (!narrow) left.push(<Button key="pdf" className={s.touch} heldReason={held} onClick={() => void labelRun.print({ as: 'file', what: LABELS_COPY.download })}><Download size={13} aria-hidden /> {LABELS_COPY.download}</Button>)
+      // Labels printed another way (or no file store on the server) must not stop the send: the step can be passed.
+      right.push(<Button key="ship" className={s.touch} onClick={toShip}>{LABELS_COPY.next}</Button>)
+      right.push(
+        <Button key="print" className={s.touch} variant="primary" heldReason={held} onClick={() => void labelRun.print()}>
+          <Printer size={13} aria-hidden /> {labelRun.view ? printAllWords(labelRun.view, narrow) : 'Print all'}
+        </Button>,
+      )
+    }
+  } else if (plan && plan.status === 'READY_TO_SHIP' && !atBooked && !packing) {
+    left.push(<Button key="labels" className={s.touch} onClick={() => { if (planId) setLabelStep({ planId, at: 'labels' }); toTop() }}><ChevronLeft size={14} aria-hidden /> {LABELS_COPY.back}</Button>)
+  }
   if (plan && autoBooking(plan)) {
     // F54: Auto within limits is booking. Stopping one plan's run has no server step yet (NEED F).
     right.push(
@@ -492,7 +530,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const body: ReactNode = !plan ? null : (
     <div className={s.scroll} ref={scrollRef}>
       <SendRail plan={plan} now={now} draftStep={draftStep} cartons={atCartons || atPack ? cartonsNote(cartons.plan) : null}
-        packing={packing && plan.status === 'BOXES'} packingNote={packing ? packingSince(station.view) : null} transport={railTransport} />
+        packing={packing && plan.status === 'BOXES'} packingNote={packing ? packingSince(station.view) : null} transport={railTransport} labels={railLabels} />
       <div className={s.sendTabs} data-send-tabs>
         <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
       </div>
@@ -521,6 +559,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           chosenId={picking?.optionId ?? null}
           onChoose={(id) => { const o = offered.find((x) => x.placementOptionId === id); if (o) setChoice({ key: choiceKey, optionId: id, picks: cheapestPicks(o) }) }}
           transportView={transportView}
+          labelsView={labelsView}
+          labels={atLabels ? <LabelsNow run={labelRun} plan={plan} narrow={narrow} now={now} heldReason={writeHeld} onReprint={(boxFirst) => { if (planId) setReprint({ planId, boxFirst }) }} /> : null}
           transportRight={atTransport && chosen ? transportLine(plan, chosen) : null}
           transport={atTransport && chosen && picking ? (
             <SendTransportPick plan={plan} option={chosen} picks={picking.picks} onPicks={(picks) => setChoice({ ...picking, picks })} />
@@ -560,7 +600,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       </section>
     </div>
   )
-  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, booked: atBooked }) : null
+  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, booked: atBooked, labels: labelsView }) : null
 
   return (
     <>
@@ -585,6 +625,9 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       >
         {body}
       </DetailModal>
+      {plan && reprint && reprint.planId === planId && (
+        <ReprintAsk run={labelRun} plan={plan} boxFirst={reprint.boxFirst} heldReason={writeHeld} onClose={() => setReprint(null)} />
+      )}
       {plan && ask && (
         <AskModal
           ask={ask}
@@ -721,17 +764,18 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
 }
 
 /** The 8-step rail (FW-27): on top of Now only, so the other sections start high (F58). */
-function SendRail({ plan, now, draftStep, cartons, packing, packingNote, transport }: {
+function SendRail({ plan, now, draftStep, cartons, packing, packingNote, transport, labels }: {
   plan: FbaPlanView; now: number; draftStep: DraftStep; cartons: string | null; packing: boolean; packingNote: string | null
   transport: { placement: string | null; note: string | null } | null
+  labels: { at: boolean; note: string | null } | null
 }) {
   // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
   const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport })} label="Where it is" />
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport, labels })} label="Where it is" />
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
-function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, transport, transportView, transportRight, onShip, onLabels, labelsBusy }: {
+function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, transport, transportView, transportRight, labels, labelsView, onShip, onLabels, labelsBusy }: {
   plan: FbaPlanView
   /** A draft's step: Quantities (F50), Cartons (F51) or Pack & weigh (F52). */
   draftStep?: DraftStep
@@ -760,6 +804,9 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   transportView: 'pick' | 'parcel' | 'pallet' | null
   /** "2 shipments · 15 boxes · 180.1 kg" right of the title while picking the carrier. */
   transportRight: string | null
+  /** FW-33 (F55): the Labels step — the run to print, or printed. */
+  labels: ReactNode
+  labelsView: 'print' | 'printed' | null
   onShip: (shipment: FbaShipmentView) => void
   onLabels: (shipment: FbaShipmentView) => void
   labelsBusy: string | null
@@ -788,7 +835,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
     <NowInWindow.Provider value>
     <div className={s.body}>
       <div className={s.nowHead}>
-        <h3 className={s.nowTitle}>{sendNowTitle(plan, draftStep, packing, transportView)}</h3>
+        <h3 className={s.nowTitle}>{sendNowTitle(plan, draftStep, packing, transportView, labelsView)}</h3>
         <span className={s.nowRight}>
           {transportRight}
           {kind === 'pick' && !ended && !transport && <OptionsCountdown plan={plan} />}
@@ -828,7 +875,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
       {cancelled && <Banner tone="info" title={cancelled.title}>{cancelled.text}</Banner>}
       {why && <Banner tone="warning" title="Cannot send yet">{why}</Banner>}
       {autoBooking(plan) && <SendTransportAuto />}
-      {transport ? transport : kind === 'other' ? (
+      {transport ? transport : labels ? labels : kind === 'other' ? (
         quantities ?? (!wait && <PlanOverview plan={plan} error={null} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} refusalShown={!!refusal} />)
       ) : (
         <>
@@ -902,6 +949,11 @@ function SendCosts({ plan }: { plan: FbaPlanView }) {
       : [r.label, r.placement, r.booked, r.settled],
   }))
   return <SummaryTable label="Costs" columns={SEND_COST_COLUMNS} rows={rows} align={[undefined, 'right', 'right', 'right']} stackOnPhone />
+}
+
+/** Labels (F55): the previews carry the products' names. */
+function LabelsNow(props: Omit<Parameters<typeof SendLabels>[0], 'titles'>) {
+  return <SendLabels {...props} titles={useLineTitles(props.plan)} />
 }
 
 function ReceivingNow({ plan, now }: { plan: FbaPlanView; now: number }) {
