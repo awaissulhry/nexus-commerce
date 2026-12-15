@@ -56,7 +56,7 @@ function cardFields(v: RowVerbs) {
     product: {
       role: 'subtitle' as const,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty} · ${euros(d.family.valueCents)}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
+        ? d.family.dismissed ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.dismissed} of ${d.family.variations} sizes dismissed` : `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty} · ${euros(d.family.valueCents)}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
         : <span className={s.cellStack}><SkuTag>{d.row.sku}</SkuTag><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
     },
     cover: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => `${coverWords(r)} · ${round1(r.velocity)} a day`) },
@@ -74,7 +74,9 @@ function cardFields(v: RowVerbs) {
       role: 'footer' as const,
       hideWhileSelecting: true,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Draft PO · {d.family.needing} sizes</Button>
+        ? d.family.dismissed
+          ? <Button touch heldReason={v.heldReason} onClick={() => v.bringBackFamily(d.family)}>Bring back · {d.family.dismissed} sizes</Button>
+          : <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Draft PO · {d.family.needing} sizes</Button>
         : <span className={s.cardActions}><RowAction r={d.row} v={v} /><RowMenu r={d.row} v={v} /></span>,
     },
   }

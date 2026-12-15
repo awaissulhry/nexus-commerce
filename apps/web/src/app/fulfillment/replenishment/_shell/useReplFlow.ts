@@ -21,6 +21,7 @@ async function readReplFlow(): Promise<ReplFlowBody | null> {
 
 const EVENTS = [
   'po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received', 'inbound.updated', 'inbound.received', 'stock.adjusted',
+  'replenishment.suggestion_changed',
 ] as const
 
 export function useReplFlow(enabled: boolean): AreaPipelineState<ReplFlowBody> {

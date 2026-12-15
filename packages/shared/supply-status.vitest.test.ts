@@ -100,6 +100,13 @@ describe('supplyNext — one sentence and the page that acts', () => {
     const c = combineLanes(own, fba)
     return { productId: 'p1', sku: 'GALE-M', level: c.level, where: { which: c.which, own, fba }, pipeline: over.pipeline ?? emptyPipeline(), reorderQuantity: over.reorderQuantity ?? 48 }
   }
+  it('a dismissed suggestion: the level stands, nothing waits for a decision; a PO that exists still comes first', () => {
+    const until = '2026-12-29T10:00:00.000Z'
+    expect(supplyNext({ ...facts({ own: 'OUT' }), dismissedUntil: until })).toEqual({
+      words: 'Order dismissed until 29 Dec', page: 'replenishment', href: '/fulfillment/replenishment?sku=GALE-M', waits: true, late: false, dismissedUntil: until,
+    })
+    expect(supplyNext({ ...facts({ own: 'OUT' }), dismissedUntil: null }).words).toBe('Draft PO · 48')
+  })
   it('OK: nothing to do, no page', () => {
     expect(supplyNext(facts({ own: 'OK' }))).toEqual({ words: 'Nothing to do', page: null, href: null, waits: false, late: false })
   })

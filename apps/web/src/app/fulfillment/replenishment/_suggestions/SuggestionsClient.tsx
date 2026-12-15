@@ -20,7 +20,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Inbox, RefreshCw, Search, ShoppingCart, Truck, Users, XCircle } from 'lucide-react'
+import { Inbox, RefreshCw, Search, ShoppingCart, Truck, Undo2, Users, XCircle } from 'lucide-react'
 import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { Banner, DetailPopover, Disclosure, EmptyState, MetricStrip, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
@@ -33,11 +33,11 @@ import { Button, Input } from '@/design-system/primitives'
 import type { GridDensityName } from '@/design-system/tokens/grid'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
-import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
+import { commandConflictMessage, commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePoEvents } from '@/lib/sync/use-po-events'
-import type { InvalidationType } from '@/lib/sync/invalidation-channel'
+import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
@@ -47,6 +47,7 @@ import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
 import { childRowSelection, useChildRows } from '../../_ui/table/useChildRows'
+import { restoredWords, waitsForOrder, type RestoreAnswer } from '../_lib/dismissed'
 import { SKU_WINDOW } from '../_lib/replParams'
 import { REPL_ROOT } from '../_lib/replRoutes'
 import { useOpenFamilies } from '../_lib/useOpenFamilies'
@@ -78,18 +79,18 @@ const RUN_HELD = 'You need the "Run replenishment" permission to draft or dismis
 const COMING_LATER = {
   overCover: 'Coming later: Nexus does not yet say which SKUs hold too much stock.',
   newSkus: 'Coming later: Nexus does not yet keep the day a SKU first sold.',
-  undo: 'Coming later: Nexus has no way yet to bring a dismissed suggestion back.',
 }
 const INVALIDATES: InvalidationType[] = [
   'stock.adjusted', 'stock.transferred', 'product.updated', 'product.created', 'pim.changed',
   'inbound.created', 'inbound.updated', 'inbound.received', 'inbound.cancelled',
-  'po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received',
+  'po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received', 'replenishment.suggestion_changed',
 ]
 const PRESET_WORDS: Record<Preset, string> = { 'order-now': 'Order now', 'out-of-stock': 'Out of stock', 'no-supplier': 'No supplier' }
 const MORE_WORDS: Record<MoreKey, string> = {
   buy: 'Bought from a supplier', make: 'Made in-house', forecast: 'From the forecast', trailing: 'From past sales (no forecast)', all: 'Also SKUs that need nothing',
 }
 const rowIdOf = (d: DisplayRow) => d.id
+const dismissedIds = (rows: readonly SuggestionRow[]) => rows.filter(r => r.dismissed).map(r => r.recommendationId).filter((x): x is string => !!x)
 const isFamily = (d: DisplayRow) => d.kind === 'family'
 const sizesOf = (d: DisplayRow) => (d.kind === 'family' ? d.sizes : null)
 const SELECTION = childRowSelection<DisplayRow>({ selectAll: 'currentPage' }) as NexusGridProps<DisplayRow>['rowSelection']
@@ -216,6 +217,28 @@ function SuggestionsPage() {
     else toast(out.text, 'danger')
   }, [canRun, toast, list])
 
+  // Undo, and Bring back in the Dismissed list: one request, one key.
+  const bringBack = useCallback(async (ids: string[]) => {
+    if (!ids.length) return
+    try {
+      const res = await sendCommand<RestoreAnswer>(
+        commandKeyFor(`repl-restore:${ids.join(',')}`),
+        `${getBackendUrl()}${API}/recommendations/restore`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recommendationIds: ids }) },
+      )
+      if (res.conflict) { setConflict(commandConflictMessage(res.conflict, 'bring back')); return }
+      if (!res.response.ok) { toast(res.body?.error ?? `Nexus answered ${res.response.status}. Nothing was brought back.`, 'danger'); return }
+      const b = res.body ?? {}
+      if (b.restored || b.alreadyOpen) forgetCommandKeys(`repl-dismiss:${ids.join(',')}`)
+      toast(restoredWords(b), b.failed?.length ? 'danger' : 'success')
+      clearTicks()
+      emitInvalidation({ type: 'replenishment.suggestion_changed', meta: { subtype: 'restored' } })
+      list.refetch()
+    } catch {
+      toast('Not sure if they are back: Nexus did not answer. Press again: the same request never runs twice.', 'danger')
+    }
+  }, [toast, list, clearTicks])
+
   const doDismiss = useCallback(async (rows: SuggestionRow[], choice: string, words: string) => {
     const ids = rows.map(r => r.recommendationId).filter((x): x is string => !!x)
     const reason = dismissReason(choice, words)
@@ -223,7 +246,7 @@ function SuggestionsPage() {
     if (!ids.length) return
     try {
       const single = ids.length === 1
-      const res = await sendCommand<{ succeeded?: number; alreadyTerminal?: number; failed?: unknown[]; error?: string }>(
+      const res = await sendCommand<{ status?: string; succeeded?: number; alreadyTerminal?: number; failed?: unknown[]; error?: string }>(
         commandKeyFor(`repl-dismiss:${ids.join(',')}`),
         `${getBackendUrl()}${API}/recommendations/${single ? `${encodeURIComponent(ids[0])}/dismiss` : 'bulk-dismiss'}`,
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(single ? { reason: reason ?? undefined } : { recommendationIds: ids, reason: reason ?? undefined }) },
@@ -232,19 +255,23 @@ function SuggestionsPage() {
       if (res.response.status === 409) { setConflict(res.body?.error ?? 'Someone changed these suggestions first. Nothing was dismissed.'); return }
       if (!res.response.ok) { toast(res.body?.error ?? `Nexus answered ${res.response.status}. Nothing was dismissed.`, 'danger'); return }
       const b = res.body ?? {}
+      if (single && b.status !== 'DISMISSED') { setConflict('This suggestion changed first. Nothing was dismissed.'); return }
       const done = single ? 1 : b.succeeded ?? 0
       toast(
-        <span className={s.mutedLine}>{dismissedWords(done, b.alreadyTerminal ?? 0, b.failed?.length ?? 0, choice)} <Button size="xs" variant="link" heldReason={COMING_LATER.undo}>Undo</Button></span>,
+        <span className={s.mutedLine}>{dismissedWords(done, b.alreadyTerminal ?? 0, b.failed?.length ?? 0, choice)} <Button size="xs" variant="link" onClick={() => void bringBack(ids)}>Undo</Button></span>,
         'success', { duration: 8000 },
       )
+      forgetCommandKeys(`repl-restore:${ids.join(',')}`)
       clearTicks()
+      emitInvalidation({ type: 'replenishment.suggestion_changed', meta: { subtype: 'dismissed' } })
       list.refetch()
     } catch {
       toast('Not sure if they were dismissed: Nexus did not answer. Press again: the same request never runs twice.', 'danger')
     }
   }, [toast, list, clearTicks])
 
-  const draftFamily = useCallback((f: Family) => setBulkRows(all.filter(r => f.childIds.includes(r.productId) && r.needsReorder)), [all])
+  const draftFamily = useCallback((f: Family) => setBulkRows(all.filter(r => f.childIds.includes(r.productId) && waitsForOrder(r))), [all])
+  const bringBackFamily = useCallback((f: Family) => void bringBack(dismissedIds(all.filter(r => f.childIds.includes(r.productId)))), [all, bringBack])
   const salesMap = useMemo(() => {
     if (state.salesDays === 30 || !sales.data?.items) return null
     return Object.fromEntries(Object.entries(sales.data.items).map(([k, v]) => [k, v.units]))
@@ -252,9 +279,9 @@ function SuggestionsPage() {
 
   const scoped = useScopedHref()
   const verbs: RowVerbs = useMemo(() => ({
-    draft: r => void draftOne(r), draftFamily, dismiss: r => setDismissRows([r]), tree: tree.control, windowHref: hrefFor, scoped, open, busy, heldReason,
+    draft: r => void draftOne(r), draftFamily, dismiss: r => setDismissRows([r]), bringBack: rows => void bringBack(dismissedIds(rows)), bringBackFamily, tree: tree.control, windowHref: hrefFor, scoped, open, busy, heldReason,
     salesDays: state.salesDays, sales: salesMap,
-  }), [draftOne, draftFamily, tree.control, hrefFor, scoped, open, busy, heldReason, state.salesDays, salesMap])
+  }), [draftOne, draftFamily, bringBack, bringBackFamily, tree.control, hrefFor, scoped, open, busy, heldReason, state.salesDays, salesMap])
   const verbsRef = useRef<RowVerbs>(verbs)
   verbsRef.current = verbs
   const columnDefs = useMemo(() => suggestionColumns(verbsRef), [])
@@ -332,14 +359,15 @@ function SuggestionsPage() {
     return { ...q, supply: SUPPLY_LEVELS.filter(l => (l === level ? !on : q.supply.includes(l))), filter: null, page: 1 }
   }), [setState])
   const windowOpen = new URLSearchParams(query).has('sku')
+  const dismissedList = state.filter === 'DISMISSED'
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
     { key: 'x', label: 'Tick the row', run: () => { const d = focused(); if (d) ticks.toggle(d.id) } },
     { key: 'Enter', label: 'Open the SKU', run: () => { const d = focused(); if (d?.kind === 'sku') open(d.row.sku); else if (d) toggleRow(d) } },
-    { key: 'p', label: 'Draft PO for the row', run: () => { const d = focused(); if (d?.kind === 'sku') void draftOne(d.row); else if (d) draftFamily(d.family) }, disabled: heldReason ?? false },
-    { key: 'd', label: 'Dismiss…', run: () => { const d = focused(); if (d?.kind === 'sku' && d.row.recommendationId) setDismissRows([d.row]) }, disabled: heldReason ?? false },
+    { key: 'p', label: 'Draft PO for the row', run: () => { const d = focused(); if (d?.kind === 'sku') void draftOne(d.row); else if (d) draftFamily(d.family) }, disabled: dismissedList ? 'Bring the suggestion back first' : heldReason ?? false },
+    { key: 'd', label: 'Dismiss…', run: () => { const d = focused(); if (d?.kind === 'sku' && d.row.recommendationId) setDismissRows([d.row]) }, disabled: dismissedList ? 'Already dismissed' : heldReason ?? false },
     ...SUPPLY_LEVELS.map((l, i) => ({ key: String(i + 1), label: `${LEVEL_WORDS[l]} only`, run: () => toggleLevel(l) })),
     { key: '0', label: 'Every supply status', run: () => toggleLevel(null) },
     { key: 'r', label: 'Refresh', run: refresh },
@@ -402,6 +430,8 @@ function SuggestionsPage() {
   const readFailed = <ReadError thing="the suggestions" error={readFailedWords(list.error)} shown={false} onRetry={refresh} reading={list.loading} />
   const emptyState = read === 'empty' ? (
     <EmptyState icon={<Inbox size={20} aria-hidden />} title="Nothing to reorder" description="Every SKU has enough stock and stock on the way for its lead time. Nexus checks again with every sale and every delivery." />
+  ) : read === 'filtered-empty' && dismissedList ? (
+    <EmptyState title="Nothing is dismissed" description="A suggestion that somebody dismisses stays here for 14 days, or until it turns more urgent." action={<Button size="sm" onClick={clearAll}>Show what to decide</Button>} />
   ) : read === 'filtered-empty' ? (
     <EmptyState title="No suggestion matches" description="Clear a filter or the search to see more." action={<Button size="sm" onClick={clearAll}>Clear filters</Button>} />
   ) : null
@@ -410,6 +440,11 @@ function SuggestionsPage() {
   const banners = (
     <>
       {answer && list.error && <RefreshFailedBanner thing="the suggestions" error={readFailedWords(list.error)} at={list.lastFetchedAt} onRetry={refresh} reading={list.loading} />}
+      {dismissedList && (
+        <Banner tone="info" title="Dismissed suggestions" action={<Button size="sm" onClick={clearAll}>Show what to decide</Button>}>
+          Each one comes back by itself after 14 days, or sooner if it turns more urgent. Bring back puts it in To decide now.
+        </Banner>
+      )}
       {conflict && <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refresh() }} reading={list.loading} />}
       {banner && (
         <Banner
@@ -478,8 +513,12 @@ function SuggestionsPage() {
   if (narrow) {
     const phoneBulk = (
       <>
-        <Button variant="primary" touch heldReason={bulkHeld} onClick={() => setBulkRows(selected)}><ShoppingCart size={15} aria-hidden /> Draft POs · {selected.length}</Button>
-        <Button touch heldReason={bulkHeld ?? (tickedDismissable.length ? null : 'No ticked suggestion is stored yet')} onClick={() => setDismissRows(tickedDismissable)}>Dismiss</Button>
+        {dismissedList
+          ? <Button variant="primary" touch heldReason={bulkHeld} onClick={() => void bringBack(dismissedIds(selected))}><Undo2 size={15} aria-hidden /> Bring back · {selected.length}</Button>
+          : <>
+            <Button variant="primary" touch heldReason={bulkHeld} onClick={() => setBulkRows(selected)}><ShoppingCart size={15} aria-hidden /> Draft POs · {selected.length}</Button>
+            <Button touch heldReason={bulkHeld ?? (tickedDismissable.length ? null : 'No ticked suggestion is stored yet')} onClick={() => setDismissRows(tickedDismissable)}>Dismiss</Button>
+          </>}
         <Button variant="link" onClick={clearTicks}>Clear</Button>
       </>
     )
@@ -529,15 +568,23 @@ function SuggestionsPage() {
   // ── Desktop (board R01) ──
   const count = selected.length
     ? `${selected.length} ${selected.length === 1 ? 'SKU' : 'SKUs'} ticked`
-    : read === 'failed' ? 'Not read' : answer ? `${view.total} to decide` : 'Reading…'
+    : read === 'failed' ? 'Not read' : answer ? `${view.total} ${dismissedList ? 'dismissed' : 'to decide'}` : 'Reading…'
   const bulkActions = selected.length === 0 ? null : (
     <GridSelectionActions>
-      <Button size="sm" variant="primary" heldReason={bulkHeld} onClick={() => setBulkRows(selected)}>
-        <ShoppingCart size={13} aria-hidden /> <SelectionLabel>Draft POs · {selected.length}</SelectionLabel>
-      </Button>
-      <Button size="sm" heldReason={bulkHeld ?? (tickedDismissable.length ? null : 'No ticked suggestion is stored yet')} onClick={() => setDismissRows(tickedDismissable)}>
-        <XCircle size={13} aria-hidden /> <SelectionLabel>Dismiss</SelectionLabel>
-      </Button>
+      {dismissedList ? (
+        <Button size="sm" variant="primary" heldReason={bulkHeld} onClick={() => void bringBack(dismissedIds(selected))}>
+          <Undo2 size={13} aria-hidden /> <SelectionLabel>Bring back · {selected.length}</SelectionLabel>
+        </Button>
+      ) : (
+        <>
+          <Button size="sm" variant="primary" heldReason={bulkHeld} onClick={() => setBulkRows(selected)}>
+            <ShoppingCart size={13} aria-hidden /> <SelectionLabel>Draft POs · {selected.length}</SelectionLabel>
+          </Button>
+          <Button size="sm" heldReason={bulkHeld ?? (tickedDismissable.length ? null : 'No ticked suggestion is stored yet')} onClick={() => setDismissRows(tickedDismissable)}>
+            <XCircle size={13} aria-hidden /> <SelectionLabel>Dismiss</SelectionLabel>
+          </Button>
+        </>
+      )}
       <Button size="sm" variant="link" onClick={clearTicks}>Clear</Button>
     </GridSelectionActions>
   )

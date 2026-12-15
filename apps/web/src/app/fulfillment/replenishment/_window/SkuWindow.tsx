@@ -20,7 +20,7 @@
  * forecast detail (live: PO, stock and inbound events + 30 s); supplier comparison; recommendation history.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, Copy, ExternalLink, Factory, Minus, MoreHorizontal, Plus, RotateCw, ShoppingCart, X } from 'lucide-react'
+import { AlertCircle, Copy, ExternalLink, Factory, Minus, MoreHorizontal, Plus, RotateCw, ShoppingCart, Undo2, X } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
@@ -36,6 +36,7 @@ import { windowHref } from '../../_area/window/windowParam'
 import { useStoryCount } from '../../stock/_window/windowSupply'
 import { crossLinkHref } from '../../_area/links'
 import { SKU_WINDOW, SKU_WINDOW_TABS, parseSkuTab, type SkuWindowTab } from '../_lib/replParams'
+import { DISMISS_RULE, type RestoreAnswer } from '../_lib/dismissed'
 import { createDraftPress, pressWhat } from './draftPress'
 import { skuListRow, useSkuList } from './skuList'
 import {
@@ -162,13 +163,30 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     setBusy(false)
     setAskDismiss(false)
     if (r.status != null && r.status >= 200 && r.status < 300) {
-      setFlash({ tone: 'success', title: 'Suggestion dismissed', desc: 'It leaves To decide. It comes back when the next nightly run raises it again.' })
-      history.reload()
+      setFlash({ tone: 'success', title: 'Suggestion dismissed', desc: `It leaves To decide. ${DISMISS_RULE}` })
+      emitInvalidation({ type: 'replenishment.suggestion_changed', id: productId ?? undefined, meta: { subtype: 'dismissed' } })
+      reload()
     } else {
       const words = (r.body as { error?: string } | null)?.error
       setFlash({ tone: 'danger', title: 'Not dismissed', desc: `${words ?? (r.status == null ? 'Nexus did not answer.' : `Nexus answered ${r.status}.`)} Nothing was changed.` })
     }
-  }, [recId, reason, history])
+  }, [recId, reason, reload, productId])
+
+  const bringBack = useCallback(async () => {
+    if (!recId) return
+    setBusy(true)
+    const r = await sendJson('POST', `${R}/recommendations/restore`, { recommendationIds: [recId] }, { 'Idempotency-Key': crypto.randomUUID() })
+    setBusy(false)
+    const b = (r.body ?? {}) as RestoreAnswer
+    if (r.status != null && r.status >= 200 && r.status < 300 && !b.failed?.length) {
+      setFlash({ tone: 'success', title: 'Suggestion brought back', desc: 'It is in To decide again.' })
+      emitInvalidation({ type: 'replenishment.suggestion_changed', id: productId ?? undefined, meta: { subtype: 'restored' } })
+      reload()
+    } else {
+      setFlash({ tone: 'danger', title: 'Not brought back', desc: `${b.error ?? (r.status == null ? 'Nexus did not answer.' : 'This suggestion changed first.')} Load the new numbers, then look again.` })
+      reload()
+    }
+  }, [recId, reload, productId])
 
   // ── states ──
   const rowReading = !row && !pageRow && own.reading
@@ -300,7 +318,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     )
   } else if (narrow) {
     const more: MenuItemDef[] = [
-      { id: 'dismiss', label: 'Dismiss…', disabled: !!dismissHeld, description: dismissHeld ?? undefined, onSelect: () => setAskDismiss(true) },
+      row?.dismissed ? { id: 'bringBack', label: 'Bring back', disabled: !!dismissHeld, onSelect: () => void bringBack() } : { id: 'dismiss', label: 'Dismiss…', disabled: !!dismissHeld, description: dismissHeld ?? undefined, onSelect: () => setAskDismiss(true) },
       make
         ? { id: 'po', label: 'Draft PO', disabled: true, description: otherHeld }
         : { id: 'wo', label: 'Work order', disabled: true, description: otherHeld },
@@ -324,7 +342,9 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     footer = (
       <div className={styles.foot}>
         {liveNote}
-        <Button heldReason={dismissHeld} onClick={() => setAskDismiss(true)}><X size={14} aria-hidden /> Dismiss…</Button>
+        {row?.dismissed
+          ? <Button heldReason={dismissHeld} onClick={() => void bringBack()}><Undo2 size={14} aria-hidden /> Bring back</Button>
+          : <Button heldReason={dismissHeld} onClick={() => setAskDismiss(true)}><X size={14} aria-hidden /> Dismiss…</Button>}
         <Button heldReason={otherHeld}>{make ? <><ShoppingCart size={14} aria-hidden /> Draft PO</> : <><Factory size={14} aria-hidden /> Work order</>}</Button>
         <span className={styles.grow} />
         {qtyBox}
@@ -408,7 +428,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
         {body}
       </DetailModal>
       <Modal open={askDismiss} onClose={() => setAskDismiss(false)} size="md" title={`Dismiss the suggestion for ${sku}?`}
-        subtitle="It leaves To decide. Nothing is ordered or changed in stock."
+        subtitle={`It leaves To decide. ${DISMISS_RULE} Nothing is ordered or changed in stock.`}
         footer={<>
           <Button data-autofocus onClick={() => setAskDismiss(false)}>Keep it</Button>
           <Button variant="primary" heldReason={busy ? 'Working…' : null} onClick={() => void dismiss()}>Dismiss</Button>

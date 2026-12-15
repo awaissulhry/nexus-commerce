@@ -85,6 +85,7 @@ import stockTransfersRoutes from "./routes/stock-transfers.routes.js";
 import stockNavRoutes from "./routes/stock-nav.routes.js";
 import replenishmentHealthRoutes from "./routes/replenishment-health.routes.js";
 import replenishmentFlowRoutes from "./routes/replenishment-flow.routes.js";
+import replenishmentRestoreRoutes from "./routes/replenishment-restore.routes.js";
 import pickBatchesRoutes from "./routes/pick-batches.routes.js";
 import supplierAutoPoRoutes from "./routes/supplier-auto-po.routes.js";
 import brandSettingsRoutes from "./routes/brand-settings.routes.js";
@@ -698,6 +699,7 @@ app.register(stockNavRoutes, { prefix: '/api' }); // ISR v2 SK-2b — GET /api/s
 app.register(stockTransfersRoutes, { prefix: '/api' }); // Stock W2-3 — /api/stock/transfer-orders (draft → ready → in transit → received / closed, cancelled)
 app.register(replenishmentHealthRoutes, { prefix: '/api' }); // ISR v2 RP-5a — GET /api/fulfillment/replenishment/health (the 11 jobs)
 app.register(replenishmentFlowRoutes, { prefix: '/api' }); // ISR v2 RE-1 — GET /api/fulfillment/replenishment/flow (the buying-flow strip + menu counts)
+app.register(replenishmentRestoreRoutes, { prefix: '/api' }); // ISR v2 R — POST …/recommendations/restore (bring a dismissed suggestion back)
 app.register(pickBatchesRoutes, { prefix: '/api' }); // Outbound B1 — /api/fulfillment/pick-batches (create, assign, picked, take out, cancel)
 app.register(supplierAutoPoRoutes, { prefix: '/api' }); // ISR v2 RP-3a — PATCH /api/fulfillment/suppliers/:id/auto-po (opt-in + ceilings; the switch stays env-only)
 app.register(brandSettingsRoutes, { prefix: '/api' });

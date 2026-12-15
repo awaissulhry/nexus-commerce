@@ -10,12 +10,14 @@
  *   onTheWay     POs with an inbound shipment IN_TRANSIT — count + the next expected arrival
  *   received7d   POs with an inbound shipment that arrived in the last 7 days
  *   workOrders   open work orders (PLANNED, IN_PROGRESS)
- *   dismissed14d products with a suggestion dismissed in the last 14 days (a dismissal holds 14 days)
+ *   dismissed14d products whose suggestion is dismissed and still held (14 days, or until it turns more urgent): the
+ *                ones the Suggestions page lists under Dismissed, never one that waits for a decision again
  *
  * Money: only EUR POs are summed (cents); `foreignCount` says how many POs in another currency were left out, so the
  * screen never shows a mixed sum as €.
  */
 import prisma from '../../db.js'
+import { DISMISS_SNOOZE_DAYS, heldDismissals } from '../replenishment-recommendation.service.js'
 import { readSupplyStatuses, supplyStatusDisabled } from '../supply/supply-status.service.js'
 
 const DRAFT = ['DRAFT', 'REVIEW', 'APPROVED'] as const
@@ -111,10 +113,14 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
       distinct: ['purchaseOrderId'],
     }),
     prisma.workOrder.count({ where: { status: { in: ['PLANNED', 'IN_PROGRESS'] } } }),
-    products({ status: 'DISMISSED', dismissedAt: { gte: days(14) } }),
+    products({ status: 'DISMISSED', dismissedAt: { gt: days(DISMISS_SNOOZE_DAYS) } }),
   ])
 
-  const critical = await outOrCritical(decide, urgent, now)
+  // Products whose dismissal still holds: one that came back (an ACTIVE suggestion) or was ordered since is not one.
+  const [critical, held] = await Promise.all([
+    outOrCritical(decide, urgent, now),
+    heldDismissals(dismissed.map(productId => ({ productId, urgency: 'LOW' })), now),
+  ])
   const onTheWayPos = new Set(inTransit.map(r => r.purchaseOrderId))
   const upcoming = inTransit
     .map(r => r.expectedAt)
@@ -131,7 +137,7 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
     onTheWay: { count: onTheWayPos.size, nextExpectedAt: upcoming[0]?.toISOString() ?? null },
     received7d: { count: received.length },
     workOrders: { count: workOrders },
-    dismissed14d: { count: dismissed.length },
+    dismissed14d: { count: held.size },
     readAt: now.toISOString(),
   }
 }

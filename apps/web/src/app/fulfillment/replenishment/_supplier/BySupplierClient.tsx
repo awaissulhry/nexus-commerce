@@ -74,6 +74,7 @@ const PAGE = `${REPL_ROOT}/by-supplier`
 const RUN_HELD = 'You need the "Run replenishment" permission to draft POs or change a supplier.'
 const BUDGET_HELD = 'Coming later: Nexus does not keep a buying budget yet.'
 const INVALIDATES: InvalidationType[] = [
+  'replenishment.suggestion_changed',
   'stock.adjusted', 'stock.transferred', 'product.updated', 'product.created', 'pim.changed',
   'inbound.created', 'inbound.updated', 'inbound.received', 'inbound.cancelled',
   'po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received',

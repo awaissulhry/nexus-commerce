@@ -31,6 +31,12 @@ vi.mock('../services/supply/supply-status.service.js', () => ({
   }),
 }))
 
+vi.mock('../services/replenishment-recommendation.service.js', () => ({
+  DISMISS_SNOOZE_DAYS: 14,
+  // The last three came back (more urgent, or ordered since): not held any more.
+  heldDismissals: vi.fn(async (inputs: Array<{ productId: string }>) => new Map(inputs.slice(0, -3).map((i) => [i.productId, {}]))),
+}))
+
 vi.mock('../db.js', () => ({
   default: {
     replenishmentRecommendation: {
@@ -96,7 +102,8 @@ describe('GET /api/fulfillment/replenishment/flow', () => {
     expect(body.onTheWay.nextExpectedAt).toBe(day(2).toISOString())
     expect(body.received7d).toEqual({ count: 3 })
     expect(body.workOrders).toEqual({ count: 2 })
-    expect(body.dismissed14d).toEqual({ count: 11 })
+    // 11 dismissed in the last 14 days, 8 still held.
+    expect(body.dismissed14d).toEqual({ count: 8 })
   })
 
   it('critical = Out + Critical from the supply status (X09), over the products to decide only', async () => {
