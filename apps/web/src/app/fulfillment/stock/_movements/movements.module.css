@@ -82,8 +82,8 @@
 .sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); }
 
-/* An Amazon FBA read: grey (Amazon's number; Nexus did not change it). */
-.fbaRow { background: var(--nds-surface-sunken); }
+/* An Amazon FBA read: grey words, not a grey row (that is an opened line) (Amazon's number; Nexus did not change it). */
+.fbaRow { color: var(--nds-text-2); }
 
 /* ── As of a date (S04b) ─────────────────────────────────────────────────────────────────────────────────────────── */
 .asOfForm {

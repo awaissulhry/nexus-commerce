@@ -6,7 +6,7 @@
  *
  *   Form       Date · Location (all own warehouses, or one) · "Show Amazon FBA apart (read only)" (`?fba=1`)
  *   Gap check  the products whose number the ledger cannot explain are marked "worked back"; "Show the N" (`?gaps=1`)
- *   Sheet      Product · On hand <day> · Now · Since · Check; every page of the read is read, so the count, the search
+ *   Sheet      Product (chevron = one line per own warehouse) · On hand <day> · Now · Since · Check; every page of the read is read, so the count, the search
  *              and the pages are exact. "Value in €", the as-of export and the whole-business check are Coming later
  *              (a medium backend change, BE-st-5), held with the reason.
  *
@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Euro, Lock, Search } from 'lucide-react'
 import { Banner, DateField, Field, useNarrow } from '@/design-system/components'
-import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, IdentityCell, NexusGrid, SkuTag, numericColumn, type ColDef, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
+import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Select, Tag } from '@/design-system/primitives'
@@ -24,6 +24,8 @@ import Link from '@/lib/workspaces/Link'
 import { comingLater } from '../../_lib/heldWords'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { ReadError } from '../../_ui/ReadError'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import { useChildRows, type ChildRowsControl } from '../../_ui/table/useChildRows'
 import { StockFrame } from '../_shell/StockShell'
 import { LiveNote, RefreshButton } from '../_overview/OverviewHeader'
 import { usePublishProductList } from '../_window/productList'
@@ -33,6 +35,13 @@ import s from './movements.module.css'
 
 // A stable identity: an inline literal makes AG re-run its column model every render (GDS decision 12).
 const ASOF_DEFAULT_COLDEF: ColDef<AsOfRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }
+
+const ROW_ID = (r: AsOfRow) => r.id
+const HAS_PLACES = (r: AsOfRow) => r.places.length > 0
+const NEVER = () => false
+const PLACES_OF = (r: AsOfRow) => r.places
+const PLACES_WORDS = (r: AsOfRow) => `${r.places.length} ${r.places.length === 1 ? 'warehouse' : 'warehouses'}`
+const NAME_OF = (r: AsOfRow) => r.title
 
 const SUBTITLE = 'What we had on a past date, worked from the ledger'
 const BACKEND_LATER = 'the € value, the export and the whole-business check as of a date are not worked out by the server yet'
@@ -63,12 +72,13 @@ async function readAll(params: URLSearchParams, signal: AbortSignal): Promise<Re
   return { items, gaps, cut: !!cursor, at: Date.now() }
 }
 
-type Cell = ICellRendererParams<AsOfRow, unknown, { href: (sku: string) => string }>
+type Cell = ICellRendererParams<AsOfRow, unknown, { href: (sku: string) => string; tree: ChildRowsControl<AsOfRow> }>
 
 function ProductCell({ data, context }: Cell) {
   if (!data) return null
-  const title = data.sku === '—' ? <span>{data.title}</span> : <Link href={context.href(data.sku)} className="nds-cell-title-link" scroll={false}>{data.title}</Link>
-  return <IdentityCell image={data.image} title={title} sub={<SkuTag>{data.sku}</SkuTag>} />
+  // A warehouse line names the warehouse; only a product opens the window.
+  const title = data.sku === '—' || data.id !== data.productId ? <span>{data.title}</span> : <Link href={context.href(data.sku)} className="nds-cell-title-link" scroll={false}>{data.title}</Link>
+  return <RowIdentity tree={context.tree} row={data} image={data.image} title={title} sku={data.sku} />
 }
 
 function SinceCell({ data }: Cell) {
@@ -139,15 +149,16 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
 
   const dayLabel = dayWords(day)
   const columns = useMemo<ColDef<AsOfRow>[]>(() => [
-    { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 260, flex: 1 },
+    { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 280, flex: 1 },
     { colId: 'then', headerName: `On hand ${dayLabel}`, valueGetter: (p) => p.data?.then, width: 132, ...numericColumn },
     { colId: 'now', headerName: 'Now', valueGetter: (p) => p.data?.now ?? null, width: 96, ...numericColumn },
     { colId: 'since', headerName: 'Since', cellRenderer: SinceCell, width: 96, ...numericColumn },
     ...(state.fba ? [{ colId: 'fba', headerName: `Amazon FBA ${dayLabel}`, cellRenderer: FbaCell, width: 150, ...numericColumn } as ColDef<AsOfRow>] : []),
     { colId: 'check', headerName: 'Check', cellRenderer: CheckCell, width: 140 },
   ], [dayLabel, state.fba])
-  const context = useMemo(() => ({ href: productHref }), [productHref])
-  const rowId = useCallback<NonNullable<NexusGridProps<AsOfRow>['getRowId']>>((p) => p.data.id, [])
+  // One warehouse picked: its number is the row already.
+  const tree = useChildRows<AsOfRow>({ rows: pageRows, rowId: ROW_ID, hasChildren: state.location ? NEVER : HAS_PLACES, childrenOf: PLACES_OF, linesWords: PLACES_WORDS, nameOf: NAME_OF })
+  const context = useMemo(() => ({ href: productHref, tree: tree.control }), [productHref, tree.control])
 
   const back = <Button size="sm" onClick={() => setState((q) => ({ ...q, asOf: '', fba: false, gaps: false, page: 1 }))}><ArrowLeft size={13} aria-hidden /> Back to the ledger</Button>
   const live = phone
@@ -201,7 +212,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
   if (error && !then) body = <div className={s.emptyCentre}><ReadError thing="the stock as of this date" error={error} shown={false} onRetry={refresh} reading={reading} /></div>
   else if (!then) body = <GridLoadingOverlay rows={6} />
   else if (shown.length === 0) body = <div className={s.emptyCentre}><GridNoRowsOverlay {...noRows} /></div>
-  else body = <NexusGrid<AsOfRow> fill density="compact" rows="two-line" rowData={pageRows} getRowId={rowId} columnDefs={columns} defaultColDef={ASOF_DEFAULT_COLDEF} context={context} suppressCellFocus={false} />
+  else body = <NexusGrid<AsOfRow> fill density="compact" rows="two-line" {...tree.gridProps} columnDefs={columns} defaultColDef={ASOF_DEFAULT_COLDEF} context={context} suppressCellFocus={false} />
 
   const held = comingLater(BACKEND_LATER)
   return (
@@ -215,8 +226,10 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
             <GridCardList<AsOfRow>
               touch
               label="Stock as of a date"
-              rows={error && !then ? [] : then ? pageRows : null}
-              rowId={(r) => r.id}
+              rows={error && !then ? [] : then ? tree.list : null}
+              rowId={ROW_ID}
+              tree={tree.cardTree}
+              photo={(r) => ({ src: r.image })}
               columns={[
                 { colId: 'product', headerName: 'Product', valueGetter: (p) => p.data?.title ?? '' },
                 { colId: 'numbers', headerName: 'Numbers' },
@@ -234,7 +247,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
                   ),
                 },
               }}
-              hrefOf={(r) => (r.sku === '—' ? null : productHref(r.sku))}
+              hrefOf={(r) => (r.sku === '—' || r.id !== r.productId ? null : productHref(r.sku))}
               linkAs={Link}
               count={countWords}
               search={<Input type="search" touch aria-label="Search SKU or name" placeholder="Search" leadingIcon={<Search size={15} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />}

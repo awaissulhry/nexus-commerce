@@ -165,7 +165,22 @@ export interface TransferRow {
   doneAt: string | null
   haystack: string
   transfer: ApiTransfer
+  /** Set on a product line under its transfer: the same row, worked out for this one product. */
+  line?: ApiTransferLine
 }
+
+/** The transfer's products as rows under it: each is the transfer with that one line, so units and state use one calculation. */
+export function transferLines(row: TransferRow, now: number = Date.now()): TransferRow[] {
+  const t = row.transfer
+  return t.lines.map((l) => {
+    const moving = t.status === 'IN_TRANSIT' || t.status === 'PARTLY_RECEIVED'
+    const status: TransferStatus = !moving ? t.status : l.quantityShipped > 0 && l.quantityReceived + l.quantityLost >= l.quantityShipped ? 'RECEIVED' : l.quantityReceived > 0 ? 'PARTLY_RECEIVED' : 'IN_TRANSIT'
+    return { ...transferRow({ ...t, status, lines: [l], inTransit: l.inTransit ?? 0 }, now), id: `${row.id}~${l.id}`, next: null, transfer: t, line: l }
+  })
+}
+
+/** "GALE Jacket · Black / L"; the SKU when the catalog has no name. */
+export const lineName = (l: ApiTransferLine): string => [l.product?.title ?? l.product?.sku ?? 'Product no longer in the catalog', l.product?.variant].filter(Boolean).join(' · ')
 
 /** "a.rossi@x.it" → "a.rossi"; none → "—". */
 /**
