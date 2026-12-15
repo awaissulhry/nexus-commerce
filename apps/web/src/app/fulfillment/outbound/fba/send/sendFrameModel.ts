@@ -245,7 +245,8 @@ export function sendWait(plan: FbaPlanView, now: number): SendWait | null {
   const at = runner ? group.findIndex((p) => p.step === runner) : -1
   const parts: WaitPart[] = group.map((p, i) => ({ words: p.words, state: at < 0 ? 'todo' : i < at ? 'done' : i === at ? 'current' : 'todo' }))
   const next = plan.nextCheckAt ? Math.max(0, Math.round((Date.parse(plan.nextCheckAt) - now) / 1000)) : null
-  const nextWords = next === null ? null : next < 60 ? `next check in ${next} s` : `next check in ${Math.round(next / 60)} min`
+  // A check time already passed (the runner is checking now) says nothing rather than "in 0 s".
+  const nextWords = next === null || next <= 0 ? null : next < 60 ? `next check in ${next} s` : `next check in ${Math.round(next / 60)} min`
   const head = [at >= 0 && group.length > 1 ? `Step ${at + 1} of ${group.length}` : null, nextWords].filter(Boolean).join(' · ')
   return {
     title: (runner && WAIT_TITLE[runner]) || 'Amazon is working',

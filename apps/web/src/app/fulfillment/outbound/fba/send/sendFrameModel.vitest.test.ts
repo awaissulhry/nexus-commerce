@@ -137,6 +137,7 @@ describe('the state pill and Now (F59)', () => {
       line: 'Step 2 of 3 · next check in 4 s. You can close the window: Nexus keeps checking and tells you when it is ready.',
     })
     expect(sendWait(plan({ status: 'WAITING_FOR_CHOICE' }), NOW)).toBeNull()
+    expect(sendWait(plan({ nextCheckAt: iso(NOW - 1_000) }), NOW)?.line).toBe('Step 2 of 3. You can close the window: Nexus keeps checking and tells you when it is ready.')
   })
 
   it('Amazon refused a step: Amazon\'s words, the operation id, never rewritten', () => {
