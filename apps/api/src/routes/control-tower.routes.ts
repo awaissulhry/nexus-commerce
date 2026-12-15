@@ -12,6 +12,7 @@
 import type { FastifyInstance } from 'fastify'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
+import { readProductFaces } from '../services/stock/product-faces.service.js'
 import {
   buildControlTowerRows,
   type ControlTowerSkuInput,
@@ -179,7 +180,16 @@ export default async function controlTowerRoutes(app: FastifyInstance): Promise<
       // 8. Paginate.
       const total = displayRows.length
       const offset = (page - 1) * pageSize
-      const pagedRows = displayRows.slice(offset, offset + pageSize)
+      const slice = displayRows.slice(offset, offset + pageSize)
+      // ISR v2 K (tables) — name, photo and variant words of each row and of its family (a family need not be listed itself).
+      const faces = await readProductFaces(slice.flatMap((r) => [r.productId, r.parentId]))
+      const pagedRows = slice.map((r) => {
+        const [face, family] = [faces.get(r.productId), r.parentId ? faces.get(r.parentId) : undefined]
+        return {
+          ...r, name: face?.name ?? null, imageUrl: face?.imageUrl ?? null, variant: face?.variant ?? null,
+          parentName: family?.name ?? null, parentImageUrl: family?.imageUrl ?? null,
+        }
+      })
 
       return reply.send({ rows: pagedRows, total, summary, page, pageSize })
     } catch (err: any) {

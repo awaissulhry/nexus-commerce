@@ -48,6 +48,7 @@ import { applyStockMovement, ProtectedLocationError } from './stock-movement.ser
 import { logger } from '../utils/logger.js'
 import { loadSyncLedgers } from './stock-pool/sync-ledgers.js'
 import { productByOwnSku } from './listings/reported-sku.js'
+import { readProductFaces } from './stock/product-faces.service.js'
 
 const DEFAULT_AUTO_APPLY_THRESHOLD = 1
 
@@ -501,10 +502,15 @@ export async function listChannelStockEvents(args: ListChannelStockEventsArgs = 
     where.status = args.status
   }
   if (args.channel) where.channel = args.channel
-  return prisma.channelStockEvent.findMany({
+  const events = await prisma.channelStockEvent.findMany({
     where,
     include: { product: { select: { id: true, sku: true, name: true } } },
     orderBy: { createdAt: 'desc' },
     take: Math.min(500, Math.max(1, args.limit ?? 100)),
+  })
+  const faces = await readProductFaces(events.map((e) => e.productId))
+  return events.map((e) => {
+    const face = e.productId ? faces.get(e.productId) : undefined
+    return { ...e, product: e.product ? { ...e.product, imageUrl: face?.imageUrl ?? null, variant: face?.variant ?? null } : null }
   })
 }
