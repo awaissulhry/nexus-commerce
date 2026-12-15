@@ -41,12 +41,9 @@ export function productsUrl(filters: URLSearchParams, page: number, pageSize: nu
 /** The Excel export's query (the old SyncExcelBar takes it without `?`). */
 export const exportQueryOf = (filters: URLSearchParams): string => filters.toString()
 
-/** The old pages that hold the tabs not rebuilt yet (ST-14, ST-15). */
+/** Pages the sync tabs link to (the old product sync page, Shopify locations, Sharing, the Matrix, the product editor). */
 export const OLD_PAGES = {
   history: '/fulfillment/stock/sync-control/history',
-  pushHealth: '/fulfillment/stock/control-tower',
-  channelDrift: '/fulfillment/stock/channel-drift',
-  poolDrift: '/fulfillment/stock/pool-drift',
   product: (masterId: string) => `/fulfillment/stock/sync-control/product/${encodeURIComponent(masterId)}`,
   syncControl: '/fulfillment/stock/sync-control',
   shopifyLocations: '/fulfillment/stock/shopify-locations',

@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest'
+import {
+  addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower, isNeedsYou, pct, problemWords, problemsByChannel,
+  retryResultWords, retryWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, towerItems, whereWords, worstOf,
+  type PushAlert, type TowerCell, type TowerRow,
+} from './syncPushModel'
+import { NEEDS_YOU, parseSyncParams, serializeSyncParams } from './syncParams'
+import type { Row } from './syncModel'
+
+const cell = (channel: string, status: TowerCell['status'], marketplace: string | null = null, id = `${channel}-${marketplace}`): TowerCell =>
+  ({ channelListingId: id, channel, marketplace, status, lastSyncedAt: null, quantity: 3, offerActive: true })
+const row = (sku: string, channels: TowerCell[], extra: Partial<TowerRow> = {}): TowerRow =>
+  ({ sku, productId: `p-${sku}`, negativeAvailable: false, channels, worstStatus: worstOf(channels.map((c) => c.status)), ...extra })
+
+const ROWS: TowerRow[] = [
+  row('A', [cell('AMAZON', 'IN_SYNC', 'IT'), cell('SHOPIFY', 'FAILED')]),
+  row('B', [cell('EBAY', 'DEAD', 'IT'), cell('SHOPIFY', 'IN_SYNC')]),
+  row('C', [cell('AMAZON', 'CLAMPED', 'IT')]),
+  row('D', [cell('ETSY', 'PENDING')]),
+]
+
+describe('Push health — filters and counts (ST-15, S19)', () => {
+  it('worst wins and an empty row is Unknown', () => {
+    expect(worstOf(['IN_SYNC', 'PENDING', 'FAILED'])).toBe('FAILED')
+    expect(worstOf([])).toBe('UNKNOWN')
+  })
+
+  it('a Channel filter judges a row by that channel only, and the counts follow it', () => {
+    expect(rowStatus(ROWS[0]!, ['AMAZON'])).toBe('IN_SYNC')
+    expect(rowStatus(ROWS[0]!, [])).toBe('FAILED')
+    expect(statusCounts(ROWS, [])).toMatchObject({ DEAD: 1, FAILED: 1, CLAMPED: 1, PENDING: 1, IN_SYNC: 0 })
+    expect(statusCounts(ROWS, ['SHOPIFY'])).toMatchObject({ FAILED: 1, IN_SYNC: 1, DEAD: 0 })
+  })
+
+  it('Status takes several statuses; empty = every status', () => {
+    expect(filterTower(ROWS, { channels: [], statuses: [...NEEDS_YOU] }).map((r) => r.sku)).toEqual(['A', 'B', 'C'])
+    expect(filterTower(ROWS, { channels: ['AMAZON'], statuses: ['IN_SYNC'] }).map((r) => r.sku)).toEqual(['A'])
+    expect(filterTower(ROWS, { channels: [], statuses: [] })).toHaveLength(4)
+    expect(isNeedsYou(['CLAMPED', 'DEAD', 'FAILED'])).toBe(true)
+    expect(statusChipWords(['DEAD', 'FAILED'])).toBe('Dead, Failed')
+    expect(statusChipWords([])).toBe('All')
+    expect(pct(3, 212)).toBe('1 %')
+    expect(pct(0, 0)).toBe('0 %')
+  })
+
+  it('the address keeps the statuses: absent = Needs you, all = every status', () => {
+    expect(parseSyncParams('tab=push').pushStatus).toEqual(NEEDS_YOU)
+    expect(parseSyncParams('tab=push&status=all').pushStatus).toEqual([])
+    expect(parseSyncParams('tab=push&status=pending,nope').pushStatus).toEqual(['PENDING'])
+    expect(serializeSyncParams(parseSyncParams('tab=push&status=all'))).toBe('tab=push&status=all')
+    expect(serializeSyncParams(parseSyncParams('tab=push&status=FAILED,DEAD,CLAMPED'))).toBe('tab=push')
+    expect(parseSyncParams('tab=push&pageSize=500').pageSize).toBe(50)
+  })
+
+  it('channel columns in the board order; a Channel filter keeps only its columns', () => {
+    expect(towerChannels(ROWS, [])).toEqual(['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'])
+    expect(towerChannels(ROWS, ['SHOPIFY'])).toEqual(['SHOPIFY'])
+  })
+
+  it('FBA cells are known from the sync rows (mode FBA), by product, channel and market', () => {
+    const keys = fbaKeys([{ productId: 'p-C', channel: 'AMAZON', marketplace: 'IT', mode: 'FBA' }, { productId: 'p-A', channel: 'AMAZON', marketplace: 'IT', mode: 'FOLLOW' }] as Row[])
+    expect(keys.has(cellKey('p-C', 'AMAZON', 'IT'))).toBe(true)
+    expect(keys.has(cellKey('p-A', 'AMAZON', 'IT'))).toBe(false)
+    expect(whereWords('AMAZON', 'IT')).toBe('Amazon IT')
+    expect(whereWords('SHOPIFY', 'GLOBAL')).toBe('Shopify')
+  })
+
+  it('variants sit under their parent; a closed group shows the worst status per channel', () => {
+    const fam = [
+      row('P', [], { isParent: true, productId: 'P' }),
+      row('P-S', [cell('SHOPIFY', 'FAILED')], { parentId: 'P', parentSku: 'P' }),
+      row('P-M', [cell('SHOPIFY', 'IN_SYNC'), cell('EBAY', 'DEAD')], { parentId: 'P', parentSku: 'P' }),
+      row('X', [cell('EBAY', 'IN_SYNC')]),
+    ]
+    const closed = towerItems(fam, new Set(), [])
+    expect(closed.map((i) => i.kind)).toEqual(['group', 'row'])
+    expect(closed[0]!.kind === 'group' && closed[0]!.rollup).toEqual([{ channel: 'SHOPIFY', status: 'FAILED' }, { channel: 'EBAY', status: 'DEAD' }])
+    expect(towerItems(fam, new Set(['P']), []).map((i) => (i.kind === 'row' ? i.row.sku : `[${i.label}]`))).toEqual(['[P]', 'P', 'P-S', 'P-M', 'X'])
+    // A filter that leaves one variant draws it as its own row.
+    expect(towerItems([fam[1]!], new Set(), []).map((i) => i.kind)).toEqual(['row'])
+  })
+
+  it('problems per channel in words', () => {
+    const p = problemsByChannel(ROWS, ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'])
+    expect(p.map(problemWords)).toEqual(['1 clamped', '1 dead', '1 failed', '0'])
+  })
+})
+
+describe('Push health — the old words (ST-15)', () => {
+  it('Retry failed says it is not limited to the page, and reports the held rows it skipped', () => {
+    const w = retryWords('SHOPIFY', 2)
+    expect(w.title).toBe('Retry failed pushes on Shopify?')
+    expect(w.description).toContain('It is not limited to the SKUs on this page.')
+    expect(w.confirm).toBe('Retry 2')
+    expect(retryWords(null, null).confirm).toBe('Retry failed')
+    expect(retryResultWords('SHOPIFY', { count: 2 })).toBe('Re-enqueued 2 sync jobs · Shopify.')
+    expect(retryResultWords(null, { count: 1, heldSkipped: 1, note: '1 held price change was not retried.' })).toBe('Re-enqueued 1 sync job. 1 held skipped: 1 held price change was not retried.')
+  })
+
+  it('Suppress / Activate keep the control tower confirms', () => {
+    expect(suppressWords('Shopify', false).description).toBe('This suppresses outbound pushes for Shopify. No quantity updates will be sent until re-activated.')
+    expect(suppressWords('Shopify', true).description).toBe('This re-enables outbound pushes for Shopify. The next sync run will push the current quantity.')
+  })
+
+  it('the preview: available − buffer = target, and the clamp sentence', () => {
+    const d = { sku: 'S', channel: 'SHOPIFY', marketplace: null, currentPublishedQty: 5, fbaManaged: false as const, targetQty: 3, wouldClamp: true, warehouseAvailable: 3, stockBuffer: 0 }
+    expect(deltaLines(d, 'Shopify').map((l) => [l.label, l.value])).toEqual([['Available (own warehouses)', 3], ['− Buffer', 0], ['= Target', 3], ['Live on Shopify now', 5]])
+    expect(deltaSentence(d, 'Shopify')).toEqual({ title: 'The push would lower Shopify from 5 to 3 (clamp)', body: 'Shopify shows 2 more than stock can back. Push now sends 3.', tone: 'warning' })
+    expect(deltaSentence({ ...d, wouldClamp: false, targetQty: 5 }, 'Shopify')).toBeNull()
+    expect(deltaSentence({ sku: 'S', channel: 'AMAZON', marketplace: 'IT', currentPublishedQty: 6, fbaManaged: true }, 'Amazon IT')?.title).toBe('Amazon-managed (FBA)')
+  })
+
+  it('live alerts: the six types in words, newest first, at most five', () => {
+    expect(alertWords('sync.oversell.clamped', { sku: 'GALE-M', channel: 'EBAY', requested: 1, clampedTo: 0 })?.title).toBe('Oversell clamped · GALE-M on eBay')
+    expect(alertWords('other', {})).toBeNull()
+    let list: PushAlert[] = []
+    for (let n = 0; n < 7; n++) list = addAlert(list, { id: String(n), type: 't', tone: 'info', title: '', body: '', at: n })
+    expect(list.map((a) => a.id)).toEqual(['6', '5', '4', '3', '2'])
+  })
+})
