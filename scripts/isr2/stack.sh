@@ -126,12 +126,12 @@ cmd_reseed() {
   if [[ "$what" == base ]]; then
     with_base_exclusive seed_all "$@"
   elif is_page "$what"; then
-    if inside_holder; then seed_one $what "$@"; [[ "$what" == replenishment ]] && seed_one fba; return; fi
+    if inside_holder; then seed_one $what "$@"; if [[ "$what" == replenishment ]]; then seed_one fba; fi; return; fi
     take_lock $S/base.lock shared BASE_FD
     take_lock $S/e2e-$what.lock shared PAGE_FD
     seed_one $what "$@"
     # F NEED 02:32: R's purge recreates BrandSettings + PO-2662, which the fba rows point at → fba again, under the same base lock.
-    [[ "$what" == replenishment ]] && seed_one fba
+    if [[ "$what" == replenishment ]]; then seed_one fba; fi
   else
     die "reseed <inbound|stock|replenishment|fba|base>"
   fi
