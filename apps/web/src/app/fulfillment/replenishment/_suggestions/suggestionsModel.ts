@@ -6,15 +6,17 @@
  *   readState                               a failed read is never "Nothing to reorder"
  *   filterRows / sortRows / buildPage       the list: filters, multi-sort (families keep their order inside), paging
  *   familyOf                                a family row = SUM of speed, stock, sales, order qty and value (never the average)
- *   tierCounts / presetCounts / tiles       the numbers above the grid, each said once
+ *   presetCounts / tiles                    the numbers above the grid, each said once (the ladder's: supplyModel)
  *   focusTarget                             the keys act on the row you SEE
  *   euros / eurUnitCents / rowValueCents    money in full euros ("€148,920"), never 10× off
  *   whyLines / whyNotHere                   the "Why?" equation and "Why isn't my SKU here?"
  */
+import { supplySeverity, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
 import { euros } from '../_shell/replFlow'
 import {
-  URGENCIES, parseSuggestionParams, serializeSuggestionParams, type SuggestionParams, type Urgency,
+  levelsFromUrgency, parseSuggestionParams, serializeSuggestionParams, type SuggestionParams, type Urgency,
 } from '../_lib/replParams'
+import { LEVEL_WORDS, levelOf, worstOf } from './supplyModel'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 
 export { euros }
@@ -103,6 +105,10 @@ export interface SuggestionRow {
   freightCostPerUnitCents?: number | null
   prepEvent?: PrepEvent | null
   prepEventId?: string | null
+  /** FBA v3 X09: the SKU's supply status, put on the row by the page (`useSuggestionsSupply`), not by this read. */
+  supply?: SupplyStatus | null
+  /** Why there is no status ("Reading…", "status not read"); null with one. */
+  supplyNote?: string | null
   channelCover?: Array<{ channel: string; marketplace: string; velocityPerDay: number; available: number; daysOfCover: number | null }>
 }
 
@@ -227,36 +233,39 @@ export function apiQuery(s: SuggestionsState): string {
 
 /** A filter or search is on (the empty state then says "nothing matches", not "nothing to reorder"). */
 export function hasFilters(s: SuggestionsState): boolean {
-  return !!(s.q || s.filter || s.urgency.length || s.preset || s.supplier.length || s.event || s.channel || s.marketplace
+  return !!(s.q || s.filter || s.supply.length || s.preset || s.supplier.length || s.event || s.channel || s.marketplace
     || s.more.some(m => m !== 'all'))
 }
 
 /** Every filter off; sort, view, page size, basis kept. */
 export function clearFilters(s: SuggestionsState): SuggestionsState {
-  return { ...s, q: '', filter: null, urgency: [], preset: null, supplier: [], more: s.more.filter(m => m === 'all'), event: '', channel: '', marketplace: '', page: 1 }
+  return { ...s, q: '', filter: null, supply: [], preset: null, supplier: [], more: s.more.filter(m => m === 'all'), event: '', channel: '', marketplace: '', page: 1 }
 }
 
 /** What a saved view keeps: the filters and sort, never the page, the window or the basis (a basis is a view only). */
-export type ViewState = Pick<SuggestionsState, 'q' | 'filter' | 'urgency' | 'preset' | 'supplier' | 'more' | 'channel' | 'marketplace' | 'sorts' | 'pageSize'>
+export type ViewState = Pick<SuggestionsState, 'q' | 'filter' | 'supply' | 'preset' | 'supplier' | 'more' | 'channel' | 'marketplace' | 'sorts' | 'pageSize'>
 
 export function viewStateOf(s: SuggestionsState): ViewState {
-  const { q, filter, urgency, preset, supplier, more, channel, marketplace, sorts, pageSize } = s
-  return { q, filter, urgency, preset, supplier, more, channel, marketplace, sorts, pageSize }
+  const { q, filter, supply, preset, supplier, more, channel, marketplace, sorts, pageSize } = s
+  return { q, filter, supply, preset, supplier, more, channel, marketplace, sorts, pageSize }
 }
 
 /**
  * A saved view applied over the address (the default view on load, R01: "applied on load; live never applied it").
- * The address the visit opened with wins where it says something (a link's `?urgency=` is not overruled by the default
- * view); the view fills the rest. Read back through the address parser, so an old view cannot set a bad value.
+ * The address the visit opened with wins where it says something (a link's `?supply=` is not overruled by the default
+ * view); the view fills the rest. Read back through the address parser, so an old view cannot set a bad value. A view
+ * saved before the ONE ladder kept `urgency` tiers: they become its levels.
  */
-export function viewUnderAddress(view: Partial<ViewState>, landing: SearchInput, current: SuggestionsState): SuggestionsState {
+export function viewUnderAddress(saved: Partial<ViewState> & { urgency?: readonly string[] }, landing: SearchInput, current: SuggestionsState): SuggestionsState {
   const said = toParams(landing)
+  if (said.has('urgency')) said.set('supply', '')
+  const view: Partial<ViewState> = saved.supply === undefined && saved.urgency ? { ...saved, supply: levelsFromUrgency(saved.urgency) } : saved
   const merged: SuggestionsState = { ...current, page: 1 }
   const take = <K extends keyof ViewState>(key: K, param: string) => {
     if (said.has(param) || view[key] === undefined) return
     ;(merged as unknown as Record<string, unknown>)[key] = view[key]
   }
-  take('q', 'q'); take('filter', 'filter'); take('urgency', 'urgency'); take('preset', 'preset'); take('supplier', 'supplier')
+  take('q', 'q'); take('filter', 'filter'); take('supply', 'supply'); take('preset', 'preset'); take('supplier', 'supplier')
   take('more', 'more'); take('channel', 'channel'); take('marketplace', 'marketplace'); take('sorts', 'sorts'); take('pageSize', 'pageSize')
   return suggestionsAddress(suggestionsQuery(merged))
 }
@@ -369,7 +378,6 @@ export function qtyReason(r: SuggestionRow): string {
 
 const coverUnder7 = (r: SuggestionRow) => r.daysOfStockLeft != null && r.daysOfStockLeft < 7
 const orderByPassed = (r: SuggestionRow) => r.orderByStatus === 'OVERDUE' || (r.orderByInDays != null && r.orderByInDays < 0)
-const outOfStock = (r: SuggestionRow) => r.currentStock <= 0
 
 /** The rows the page decides on: those that need an order (More › "also SKUs that need nothing" shows the rest). */
 export function baseRows(rows: readonly SuggestionRow[], s: Pick<SuggestionsState, 'more'>): SuggestionRow[] {
@@ -377,8 +385,9 @@ export function baseRows(rows: readonly SuggestionRow[], s: Pick<SuggestionsStat
 }
 
 export function presetMatch(r: SuggestionRow, p: Preset): boolean {
-  if (p === 'order-now') return r.urgency === 'CRITICAL' || r.urgency === 'HIGH'
-  if (p === 'out-of-stock') return outOfStock(r)
+  // The same status as the bar (X09). Order now also keeps the suggestion's own High: Low on the ladder, but due now.
+  if (p === 'order-now') return levelOf(r) === 'OUT' || levelOf(r) === 'CRITICAL' || r.urgency === 'CRITICAL' || r.urgency === 'HIGH'
+  if (p === 'out-of-stock') return levelOf(r) === 'OUT'
   return noSupplier(r)
 }
 
@@ -387,8 +396,8 @@ const haystack = (r: SuggestionRow) => [r.sku, r.name, r.parentName ?? '', r.par
 
 export interface EventLite { id: string; skus: Array<{ productId: string }> }
 
-/** Every filter but urgency (the urgency bar counts what the other filters leave). */
-export function filterRowsExceptUrgency(rows: readonly SuggestionRow[], s: SuggestionsState, events: readonly EventLite[] = []): SuggestionRow[] {
+/** Every filter but the supply level (the supply bar counts what the other filters leave). */
+export function filterRowsExceptLevel(rows: readonly SuggestionRow[], s: SuggestionsState, events: readonly EventLite[] = []): SuggestionRow[] {
   const q = s.q.trim().toLowerCase()
   const ev = s.event ? events.find(e => e.id === s.event) : null
   const evIds = ev ? new Set(ev.skus.map(x => x.productId)) : null
@@ -411,18 +420,10 @@ export function filterRowsExceptUrgency(rows: readonly SuggestionRow[], s: Sugge
   })
 }
 
-/** Each urgency chip is exactly its tier (the live "High" also showed Critical). */
+/** Each level chip is exactly its level. */
 export function filterRows(rows: readonly SuggestionRow[], s: SuggestionsState, events: readonly EventLite[] = []): SuggestionRow[] {
-  const left = filterRowsExceptUrgency(rows, s, events)
-  return s.urgency.length ? left.filter(r => s.urgency.includes(r.urgency)) : left
-}
-
-export type TierCounts = Record<Urgency, number>
-
-export function tierCounts(rows: readonly SuggestionRow[]): TierCounts {
-  const out: TierCounts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 }
-  for (const r of rows) out[r.urgency]++
-  return out
+  const left = filterRowsExceptLevel(rows, s, events)
+  return s.supply.length ? left.filter(r => s.supply.includes(levelOf(r))) : left
 }
 
 export function presetCounts(rows: readonly SuggestionRow[]): Record<Preset, number> {
@@ -442,7 +443,8 @@ const far = (n: number | null | undefined) => (n == null || !Number.isFinite(n) 
 
 function cmpField(field: string): ((a: SuggestionRow, b: SuggestionRow) => number) | null {
   switch (field) {
-    case 'urgency': return (a, b) => URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency]
+    // `urgency` stays the key (saved views, links); it sorts by the ONE ladder (X09).
+    case 'urgency': return (a, b) => supplySeverity(levelOf(a)) - supplySeverity(levelOf(b))
     case 'orderBy': return (a, b) => far(a.orderByInDays) - far(b.orderByInDays)
     case 'cover': return (a, b) => far(a.daysOfStockLeft) - far(b.daysOfStockLeft)
     case 'value': return (a, b) => (rowValueCents(a) ?? -1) - (rowValueCents(b) ?? -1)
@@ -456,7 +458,7 @@ function cmpField(field: string): ((a: SuggestionRow, b: SuggestionRow) => numbe
   }
 }
 
-/** The sort in force: the address's, else Urgency then Order by (R01 "Sort: Urgency, Order by"). */
+/** The sort in force: the address's, else Supply status then Order by (X09 "Sort: Supply status, Order by"). */
 export function sortsOf(s: Pick<SuggestionsState, 'sorts'>): string[] {
   const valid = s.sorts.filter(x => cmpField(x.split('.')[0]) !== null)
   return valid.length ? valid : [...DEFAULT_SORTS]
@@ -477,12 +479,12 @@ export function sortRows(rows: readonly SuggestionRow[], sorts: readonly string[
 
 /** The Sort chip's choices: each one a multi-sort (kept in `?sorts=`). */
 export const SORT_CHOICES: ReadonlyArray<{ value: string; label: string; short: string }> = [
-  { value: 'urgency.asc,orderBy.asc', label: 'Urgency, then order by', short: 'Urgency, Order by' },
+  { value: 'urgency.asc,orderBy.asc', label: 'Supply status, then order by', short: 'Supply status, Order by' },
   { value: 'orderBy.asc,urgency.asc', label: 'Order by, soonest first', short: 'Order by ↑' },
   { value: 'value.desc,urgency.asc', label: 'Value to order, highest first', short: 'Value ↓' },
   { value: 'cover.asc,urgency.asc', label: 'Cover, lowest first', short: 'Cover ↑' },
   { value: 'qty.desc', label: 'Suggested quantity, highest first', short: 'Qty ↓' },
-  { value: 'supplier.asc,urgency.asc', label: 'Supplier A–Z, then urgency', short: 'Supplier, Urgency' },
+  { value: 'supplier.asc,urgency.asc', label: 'Supplier A–Z, then supply status', short: 'Supplier, Supply status' },
   { value: 'sku.asc', label: 'SKU A–Z', short: 'SKU ↑' },
 ]
 
@@ -501,7 +503,9 @@ export interface Family {
   childIds: string[]
   /** Its variations that need an order. */
   needing: number
-  worst: Urgency
+  /** The worst level of its variations on the list, and the variation that sets it. */
+  level: SupplyLevel
+  worst: SuggestionRow | null
   /** The earliest order-by of its variations, days (negative = late). */
   worstOrderBy: number | null
   velocity: number
@@ -518,7 +522,7 @@ export interface Family {
 export function familyOf(parentId: string, members: readonly SuggestionRow[], allInRead: readonly SuggestionRow[]): Family {
   const first = members[0]
   const needing = members.filter(m => m.needsReorder)
-  const worst = members.reduce<Urgency>((w, m) => (URGENCY_RANK[m.urgency] < URGENCY_RANK[w] ? m.urgency : w), 'LOW')
+  const worst = worstOf(members)
   const orderBys = members.map(m => m.orderByInDays).filter((d): d is number => d != null && Number.isFinite(d))
   const suppliers = new Set(members.map(m => supplierWords(m)))
   let valueCents = 0
@@ -537,6 +541,7 @@ export function familyOf(parentId: string, members: readonly SuggestionRow[], al
     variations: allInRead.filter(r => r.parentId === parentId).length || members.length,
     childIds: members.map(m => m.productId),
     needing: needing.length,
+    level: worst ? levelOf(worst) : 'OK',
     worst,
     worstOrderBy: orderBys.length ? Math.min(...orderBys) : null,
     velocity: members.reduce((s, m) => s + m.velocity, 0),
@@ -815,7 +820,7 @@ export function fromChannelMarket(value: string): { channel: string; marketplace
 export const CSV_COLUMNS: ReadonlyArray<{ header: string; value: (r: SuggestionRow) => string | number }> = [
   { header: 'SKU', value: r => r.sku },
   { header: 'Name', value: r => r.name },
-  { header: 'Urgency', value: r => URGENCY_WORDS[r.urgency] },
+  { header: 'Supply status', value: r => LEVEL_WORDS[levelOf(r)] },
   { header: 'On hand', value: r => r.currentStock },
   { header: 'Inbound (lead time)', value: r => r.inboundWithinLeadTime },
   { header: 'Effective stock', value: r => r.effectiveStock },
@@ -837,6 +842,3 @@ export function suggestionsCsv(rows: readonly SuggestionRow[]): string {
   const cell = (v: string | number) => { const s = String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
   return [CSV_COLUMNS.map(c => cell(c.header)).join(','), ...rows.map(r => CSV_COLUMNS.map(c => cell(c.value(r))).join(','))].join('\n')
 }
-
-/** Every tier, in order (the urgency bar). */
-export const TIERS = URGENCIES
