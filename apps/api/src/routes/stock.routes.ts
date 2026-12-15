@@ -3168,6 +3168,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         quantity,
         notes: body.notes,
         actor: 'manual-transfer',
+        freeOnly: true, // units an order holds never move, also when it took them after the dialog opened
       })
       return { ok: true, ...result }
     } catch (error: any) {
