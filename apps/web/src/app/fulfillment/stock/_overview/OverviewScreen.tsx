@@ -24,7 +24,7 @@ import { useSearchParams } from 'next/navigation'
 import { Banner, EmptyState, useNarrow, useToast } from '@/design-system/components'
 import {
   GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid,
-  csvFileName, downloadCsv, gridSelection, toCsv, useGridShortcuts, useGridState,
+  csvFileName, downloadCsv, toCsv, useGridShortcuts, useGridState,
   type GridApi, type GridDensityName, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
 import { FilterBar, GridToolbar, type FilterDimension } from '@/design-system/patterns'
@@ -48,6 +48,8 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
+import { childRowSelection, useChildRows } from '../../_ui/table/useChildRows'
+import { useLazyChildren } from '../../_ui/table/useLazyChildren'
 import { StockFrame } from '../_shell/StockShell'
 import {
   ABC_CLASSES, FULFILMENT_METHODS, OVERVIEW_SORTS, PRODUCT_WINDOW, clearedOverview, hasLegacyOverviewKeys,
@@ -60,7 +62,7 @@ import { readFamily, sendCount } from './overviewApi'
 import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, type OverviewGridContext } from './overviewColumns'
 import { lookHrefs, stockLink } from './overviewLinks'
 import {
-  SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery,
+  SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
   type ApiLocation, type ApiProduct, type ByProductAnswer, type OverviewRow, type ProductsAnswer, type StockKpis,
 } from './overviewModel'
 import { LiveNote, RefreshButton, SyncChip } from './OverviewHeader'
@@ -74,8 +76,10 @@ import s from './overview.module.css'
 const PATH = stockHref('overview')
 const SUBTITLE = 'What we have on our own shelves, what is reserved, and what the channels may sell'
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'stock.transferred', 'inventory.stock_changed', 'inbound.received']
-const ROW_ID: NonNullable<NexusGridProps<OverviewRow>['getRowId']> = (p) => p.data.id
-const SELECTION = gridSelection<OverviewRow>({ selectAll: 'all' }) as NexusGridProps<OverviewRow>['rowSelection']
+const rowIdOf = (r: OverviewRow) => r.id
+const isFamily = (r: OverviewRow) => r.kind === 'parent'
+const SIZES_FAILED = 'The sizes could not be read.'
+const SELECTION = childRowSelection<OverviewRow>({ selectAll: 'all' }) as NexusGridProps<OverviewRow>['rowSelection']
 const IN_WINDOW = 'Open the product: this button is at the bottom of its window.'
 const READ_WORDS = 'The stock read did not answer. Check the connection, then try again.'
 const LAYOUTS: Array<{ id: OverviewLayout; label: string }> = [{ id: 'table', label: 'Table' }, { id: 'matrix', label: 'Matrix' }, { id: 'cards', label: 'Cards' }]
@@ -175,27 +179,27 @@ export function OverviewScreen() {
   }, lookHrefs()), [recalls.data, sync.data, insights.data, cycles.data])
 
   // ── Families: a family opens to its sizes (read on demand, read again with the page) ──
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const [kids, setKids] = useState<Record<string, ApiProduct[]>>({})
-  const loadKids = useCallback(async (id: string) => {
-    const items = await readFamily(productsQuery(stateRef.current, id, idsRef.current))
-    if (items) setKids((k) => ({ ...k, [id]: items }))
-  }, [])
-  const openRef = useRef(open)
-  openRef.current = open
-  useEffect(() => { for (const id of openRef.current) void loadKids(id) }, [products.updatedAt, loadKids])
-  const toggle = useCallback((row: OverviewRow) => {
-    setOpen((o) => {
-      const next = new Set(o)
-      if (next.has(row.productId)) next.delete(row.productId)
-      else { next.add(row.productId); void loadKids(row.productId) }
-      return next
-    })
-  }, [loadKids])
-  const rows = useMemo(
-    () => (products.data ? overviewRows(products.data.items, kids, open, state) : []),
-    [products.data, kids, open, state],
-  )
+  const readSizesOf = useCallback((id: string) => readFamily(productsQuery(stateRef.current, id, idsRef.current)), [])
+  const sizes = useLazyChildren<ApiProduct>(readSizesOf, SIZES_FAILED)
+  const { byId: kids, failed: sizesFailed, load: loadKids } = sizes
+  const heads = useMemo(() => (products.data ? overviewRows(products.data.items, state) : []), [products.data, state])
+  const childrenOf = useCallback((r: OverviewRow) => {
+    const read = kids[r.productId]
+    return read && sizeRows(r, read, state.location)
+  }, [kids, state.location])
+  const tree = useChildRows<OverviewRow>({
+    rows: heads,
+    rowId: rowIdOf,
+    hasChildren: isFamily,
+    childrenOf,
+    failed: useCallback((r: OverviewRow) => sizesFailed(r.productId), [sizesFailed]),
+    load: (r) => void loadKids(r.productId),
+    refreshKey: products.updatedAt,
+    linesWords: (r) => `${r.sizes} ${r.sizes === 1 ? 'size' : 'sizes'}`,
+    nameOf: (r) => r.title,
+    noneWords: 'No sizes here',
+  })
+  const rows = tree.data
   const matrix = useMemo(() => (byProduct.data ? matrixOf(byProduct.data, state.location) : null), [byProduct.data, state.location])
   const matrixRows = useMemo(() => (matrix ? matrix.rows.map(matrixSupplyRow) : []), [matrix])
   // FBA v3 X05 (lane F): the rows' supply status (Table, Matrix and Cards alike), the ladder bar's counts and the Status
@@ -285,7 +289,7 @@ export function OverviewScreen() {
 
   const ctxRef = useRef<OverviewGridContext>(null as unknown as OverviewGridContext)
   ctxRef.current = {
-    heldReason: countHeld, save, open, toggle, productHref, now,
+    heldReason: countHeld, save, tree: tree.control, productHref, now,
     abcHref: (sku) => `/fulfillment/replenishment?search=${encodeURIComponent(sku)}`,
     menu: (row) => [
       { id: 'open', label: 'Open the product', href: productHref(row.sku) },
@@ -298,7 +302,7 @@ export function OverviewScreen() {
     ],
   }
   const context = useMemo(() => ({ ref: ctxRef }), [])
-  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [open, countHeld, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ force: true }) }, [countHeld, liveApi])
 
   // Views (S01c): a view keeps the filters, the sort, the layout, the columns and the density. The address stays the
   // state: nothing is restored on load; a saved default view lands only on a bare address (a link with filters wins).
@@ -500,8 +504,7 @@ export function OverviewScreen() {
         fill
         rows="two-line"
         density={density}
-        rowData={rows}
-        getRowId={ROW_ID}
+        {...tree.gridProps}
         columnDefs={columnDefs}
         defaultColDef={OVERVIEW_DEFAULT_COLDEF}
         context={context}
@@ -521,7 +524,8 @@ export function OverviewScreen() {
   const phoneState = list.readFailed ? body : products.data && rows.length === 0 ? <GridNoRowsOverlay {...noRows} /> : null
   const phoneSheet = (
     <OverviewPhone
-      rows={list.readFailed ? [] : products.data ? rows : null}
+      rows={list.readFailed ? [] : products.data ? tree.list : null}
+      tree={tree.cardTree}
       statusOf={phoneStatus}
       ctx={ctxRef.current}
       productHref={productHref}

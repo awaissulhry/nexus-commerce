@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERVIEW_PARAMS } from '../_lib/stockParams'
 import {
   FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, byProductQuery, cardChips, csvColumns,
-  lookChips, matrixCellWords, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeTitle,
+  lookChips, matrixCellWords, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, sizeRows, productRows, productsQuery, sizeTitle,
   tagsOf, tilesOf, type ApiLevel, type ApiProduct, type ByProductAnswer, type StockKpis,
 } from './overviewModel'
 
@@ -66,16 +66,16 @@ describe('rows: product × own warehouse', () => {
     expect(sizeTitle({ sku: 'OTHER-1', name: 'Other' }, 'GALE-JKT-BLK')).toBe('Other')
   })
 
-  it('open families show their sizes right under them; sorting moves families as one', () => {
-    const fam = product({ id: 'fam', sku: 'F', isParent: true, childCount: 2, totalStock: 3, stockLevels: [level(MAIN, 0)] })
+  it('sorting moves a product as one; sizes are rows of their own, with the family photo when they have none', () => {
+    const fam = product({ id: 'fam', sku: 'F', isParent: true, childCount: 2, totalStock: 3, thumbnailUrl: 'fam.jpg', stockLevels: [level(MAIN, 0)] })
     const big = product({ id: 'big', sku: 'B', totalStock: 40, stockLevels: [level(MAIN, 40)] })
-    const kids = { fam: [product({ id: 'k1', sku: 'F-S', parentId: 'fam', stockLevels: [level(MAIN, 1)] }), product({ id: 'k2', sku: 'F-M', parentId: 'fam', stockLevels: [level(MAIN, 2)] })] }
-    const rows = overviewRows([fam, big], kids, new Set(['fam']), { location: [], sort: 'product' })
-    expect(rows.map((r) => r.id)).toEqual(['fam:-', 'k1:loc-main', 'k2:loc-main', 'big:loc-main'])
-    expect(rows[1].title).toBe('Size S')
-    const sorted = overviewRows([fam, big], kids, new Set(['fam']), { location: [], sort: 'on-hand' })
-    expect(sorted.map((r) => r.id)).toEqual(['big:loc-main', 'fam:-', 'k1:loc-main', 'k2:loc-main'])
-    expect(overviewRows([fam, big], kids, new Set(), { location: [], sort: 'product' }).map((r) => r.id)).toEqual(['fam:-', 'big:loc-main'])
+    const kids = [product({ id: 'k1', sku: 'F-S', parentId: 'fam', stockLevels: [level(MAIN, 1)] }), product({ id: 'k2', sku: 'F-M', parentId: 'fam', thumbnailUrl: 'm.jpg', stockLevels: [level(MAIN, 2)] })]
+    const heads = overviewRows([fam, big], { location: [], sort: 'product' })
+    expect(heads.map((r) => r.id)).toEqual(['fam:-', 'big:loc-main'])
+    expect(overviewRows([fam, big], { location: [], sort: 'on-hand' }).map((r) => r.id)).toEqual(['big:loc-main', 'fam:-'])
+    const sizes = sizeRows(heads[0], kids, [])
+    expect(sizes.map((r) => [r.id, r.title, r.thumbnailUrl])).toEqual([['k1:loc-main', 'Size S', 'fam.jpg'], ['k2:loc-main', 'Size M', 'm.jpg']])
+    expect(sizeRows(heads[0], kids, ['OTHER'])).toEqual([])
   })
 
   it('tags: FBM, FBA, Shared pool', () => {

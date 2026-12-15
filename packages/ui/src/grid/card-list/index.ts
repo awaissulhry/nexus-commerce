@@ -4,7 +4,7 @@
  * draws plain cards. Import this folder (`@/design-system/grid/card-list` in the web, `@nexus/ui/grid/card-list/index`
  * by package path).
  */
-export { GridCardList, useCardList, type CardListLinkComponent, type GridCardListProps, type GridCardListSelection } from './GridCardList'
+export { GridCardList, useCardList, type CardListLinkComponent, type GridCardListProps, type GridCardListSelection, type GridCardListTree } from './GridCardList'
 export { CARD_LIST_LABELS, type CardListLabels } from './CardListLabels'
 export {
   CARD_LIST_BELOW, cardFieldsOf, cardSelectModeEnds, cardSelection, cardSortChoices, cardSortFrom, cardSortValue, cardToggle, cardToggleAll, columnText, columnValue,
