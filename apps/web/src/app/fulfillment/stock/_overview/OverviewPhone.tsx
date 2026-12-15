@@ -15,10 +15,9 @@ import { useMemo, type ReactNode } from 'react'
 import { Lock } from 'lucide-react'
 import { GridCardList } from '@/design-system/grid/card-list'
 import type { ColDef } from '@/design-system/grid'
-import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { CountCell, type CountCellCtx } from './CountCell'
-import { STATUS_TONE, STATUS_WORDS, rowWhere, type OverviewRow } from './overviewModel'
+import { rowWhere, type OverviewRow } from './overviewModel'
 import s from './overview.module.css'
 
 const CARD_COLUMNS: ColDef<OverviewRow>[] = [
@@ -41,13 +40,13 @@ export interface OverviewPhoneProps {
   selected: readonly string[]
   onSelect: (ids: string[]) => void
   actions: ReactNode
-  /** FBA v3 X05 (lane F): the card's status word (default the stock status). */
-  statusOf?: (row: OverviewRow) => ReactNode
+  /** FBA v3 X05 (lane F): the card's status word (the supply status pill). */
+  statusOf: (row: OverviewRow) => ReactNode
 }
 
 export function OverviewPhone({ rows, ctx, productHref, count, search, tools, state, selected, onSelect, actions, statusOf }: OverviewPhoneProps) {
   const fields = useMemo(() => ({
-    status: { role: 'aside' as const, draw: (r: OverviewRow) => statusOf ? statusOf(r) : <Tag tone={STATUS_TONE[r.status]}>{STATUS_WORDS[r.status]}</Tag> },
+    status: { role: 'aside' as const, draw: (r: OverviewRow) => statusOf(r) },
     where: {
       role: 'subtitle' as const,
       draw: (r: OverviewRow) => <span className="nds-cell-sub">{r.sku} · {rowWhere(r)}{r.kind === 'parent' ? ` · ${r.sizes} sizes` : ''}</span>,

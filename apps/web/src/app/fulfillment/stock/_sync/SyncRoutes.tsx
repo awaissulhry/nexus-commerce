@@ -350,34 +350,3 @@ export function SyncRoutes({ overview, rows, notify, onChanged, heldReason, save
     </div>
   )
 }
-
-type Upload = NonNullable<SyncOverview['uploadVsPool']>[number]
-const UPLOAD_KEY = (u: Upload) => u.id
-
-/** "Your upload vs pool (last 24h)" — the old card, word for word, held on the Drift tab until ST-15 (board S19b). */
-export function UploadVsPool({ overview }: { overview: SyncOverview | null }) {
-  const [showAll, setShowAll] = useState(false)
-  const uploads = overview?.uploadVsPool ?? []
-  const shown = showAll ? uploads : uploads.slice(0, 5)
-  const columns = useMemo<Array<Column<Upload>>>(() => [
-    { key: 'at', label: 'When', width: 110, render: (u) => <span className={s.muted}>{new Date(u.createdAt).toLocaleTimeString()}</span> },
-    { key: 'channel', label: 'Channel', width: 100, render: (u) => u.channel },
-    { key: 'what', label: 'Difference', render: (u) => <span className={s.small}>{u.errorMessage}</span> },
-  ], [])
-  return (
-    <section className={s.card} aria-label="Your upload vs pool (last 24h)">
-      <h2 className={s.cardTitle}>Your upload vs pool (last 24h)</h2>
-      {uploads.length === 0
-        ? <p className={s.muted}>No divergence detected — marketplace quantities match the pool everywhere the read-backs looked.</p>
-        : <DataGrid<Upload> headerMenus={false} size="sm" columns={columns} rows={shown} rowKey={UPLOAD_KEY} />}
-      {uploads.length > 5 && (
-        <Tip help={showAll ? CONTROL_HELP.showFewerRows : CONTROL_HELP.showAllRows}>
-          <Button size="xs" variant="link" onClick={() => setShowAll((v) => !v)}>{showAll ? 'Show fewer' : `Show all ${uploads.length}`}</Button>
-        </Tip>
-      )}
-      <p className={s.cardFoot}>
-        Your own marketplace uploads never overwrite the pool — the sync restores pool truth and logs the difference here.
-      </p>
-    </section>
-  )
-}

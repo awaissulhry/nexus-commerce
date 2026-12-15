@@ -154,3 +154,38 @@
 
 /* Phone: the search box runs the full width (S13P). */
 .phoneSearch { width: 100%; }
+
+/* ── ST-15 Push health (S19) ── */
+.pushTab, .driftTab { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.pushStrip { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
+.pushStrip p b { color: var(--nds-text); }
+.statusBar { display: flex; gap: 2px; height: 8px; width: 100%; border-radius: var(--nds-radius-pill); overflow: hidden; background: var(--nds-border); }
+.statusBar > span { flex-basis: 0; min-width: 4px; }
+.statusChips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+.alerts { display: flex; flex-direction: column; gap: var(--nds-space-6); }
+.pushCells { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; white-space: normal; }
+.pushCell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pushCellHead { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.cellTools { display: inline-flex; gap: 2px; }
+.pushChild { display: flex; flex-direction: column; padding-left: 36px; line-height: 1.3; min-width: 0; }
+.pushBelow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-12); align-items: start; }
+.problemRows { display: grid; gap: var(--nds-space-6); }
+.problemRow { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
+.problemBar { display: block; height: 8px; border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); overflow: hidden; }
+.problemBar > span { display: block; height: 100%; min-width: 2px; }
+.deltaRows { display: grid; gap: var(--nds-space-6); }
+.deltaRow { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 1fr) 40px; align-items: center; gap: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
+.deltaRow > span:last-child { text-align: right; }
+.deltaBar { display: block; height: 10px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken); overflow: hidden; }
+.deltaBar > span { display: block; height: 100%; min-width: 2px; }
+
+/* ── ST-15 Drift (S19b) ── */
+.driftSection { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; scroll-margin-top: var(--nds-space-16); }
+.driftTab > section { scroll-margin-top: var(--nds-space-16); }
+.driftActions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); white-space: normal; }
+.driftActions .sub { max-width: 240px; }
+.reviewRow { background: var(--nds-warning-soft); }
+
+@media (max-width: 1100px) {
+  .pushBelow { grid-template-columns: minmax(0, 1fr); }
+}

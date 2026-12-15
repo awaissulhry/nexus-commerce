@@ -3,21 +3,15 @@
  *
  *   INSIGHTS_READS.*                 the `/api/…` reads the page polls (useAreaLive adds the backend URL)
  *   readWriteOffMoves(from, signal)  every WRITE_OFF movement since `from` (pages of 500, up to WRITE_OFF_PAGES)
- *   readProductLevels(id, signal)    one product's stock levels (the write-off dialog's warehouses)
  *   runSweep()                       POST …/stockouts/sweep ("Run the sweep now"; safe to repeat)
  *   suggestMarkdown / markWriteOff   POST …/slow-movers/:id/suggest-markdown | flag-write-off: a note in Nexus, no price
  *                                    or stock changes
- *   writeOff(body)                   the stock write: POST /api/stock/adjust-location through the Overview's sender
- *                                    (`sendCount`: compare-and-swap, one Idempotency-Key per press). Own warehouses only;
- *                                    the server refuses Amazon FBA and Shopify levels (FBA_READ_ONLY), and the dialog
- *                                    never offers them.
+ * The write-off itself is not sent from here (held: the live one is on Replenishment › Insights › Slow movers).
  * Every write goes through sendCommand with its own slot: one key per press.
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { sendCount } from '../_overview/overviewApi'
-import type { CountAnswer, CountBody } from '../_overview/countModel'
-import { READ_LIMIT, writeOffKey, type ApiLevel, type ApiMovement, type MovementsAnswer, type ProductStockAnswer } from './insightsModel'
+import { READ_LIMIT, type ApiMovement, type MovementsAnswer } from './insightsModel'
 
 export const INSIGHTS_READS = {
   stockouts: (windowDays: number) => `/api/fulfillment/replenishment/stockouts/events?status=all&limit=${READ_LIMIT}&sinceDays=${windowDays}`,
@@ -49,17 +43,6 @@ export async function readWriteOffMoves(from: string, signal?: AbortSignal): Pro
   return { moves, cut: true }
 }
 
-export async function readProductLevels(productId: string, signal?: AbortSignal): Promise<ApiLevel[] | null> {
-  try {
-    const res = await fetch(`${getBackendUrl()}/api/stock/product/${encodeURIComponent(productId)}`, { cache: 'no-store', signal })
-    if (!res.ok) return null
-    const body = (await res.json()) as ProductStockAnswer
-    return Array.isArray(body.stockLevels) ? body.stockLevels : []
-  } catch {
-    return null
-  }
-}
-
 export interface WriteAnswer { ok: boolean; status: number; body: Record<string, unknown> | null; error: string | null }
 
 async function post(slot: string, path: string, body: unknown): Promise<WriteAnswer> {
@@ -83,5 +66,3 @@ export const suggestMarkdown = (productId: string, discountPercent: number, user
 
 export const markWriteOff = (productId: string, reason: string, userId: string | null) =>
   post(`stock-insights-mark:${productId}`, `/api/fulfillment/replenishment/slow-movers/${encodeURIComponent(productId)}/flag-write-off`, { ...(reason.trim() ? { reason: reason.trim() } : {}), ...(userId ? { userId } : {}) })
-
-export const writeOff = (body: CountBody): Promise<CountAnswer> => sendCount(body, writeOffKey(body.productId, body.locationId))

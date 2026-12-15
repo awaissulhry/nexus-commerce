@@ -2,7 +2,7 @@
 
 /**
  * ISR v2 ST-2 — the Overview sheet's columns (board S01): tick · Product (chevron for a family, thumbnail, title, SKU ·
- * sizes, tags FBM/FBA/Shared pool) · Location · Status · On hand (set the count, S01b) · Reserved · Available (+ shared) ·
+ * sizes, tags FBM/FBA/Shared pool) · Location · Supply status · On hand (set the count, S01b) · Reserved · Available (+ shared) ·
  * In transit · Reorder at (kept here, "moves later": RULING O4) · Amazon FBA (lock, read only) · Value · ABC (read-only
  * chip → Replenishment) · Last move · row menu. No column sorts on the client: the Sort chip orders the page and a
  * family's sizes stay under it. The page's state reaches the cells through the grid's `context` (a ref).
@@ -14,7 +14,7 @@ import { Menu } from '@/design-system/components'
 import { Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { CountCell, type CountCellCtx } from './CountCell'
-import { STATUS_TONE, STATUS_WORDS, lastMoveWords, rowWhere, rowWhereShort, type OverviewRow } from './overviewModel'
+import { lastMoveWords, rowWhere, rowWhereShort, type OverviewRow } from './overviewModel'
 import s from './overview.module.css'
 
 export interface OverviewGridContext extends CountCellCtx {
@@ -59,11 +59,6 @@ const LocationCell = memo(function LocationCell({ data }: Cell) {
   if (!data) return null
   const all = rowWhere(data)
   return <span title={data.locationCodes.length > 1 ? `In ${all}` : undefined}>{rowWhereShort(data)}</span>
-})
-
-const StatusCell = memo(function StatusCell({ data }: Cell) {
-  if (!data) return null
-  return <Tag tone={STATUS_TONE[data.status]}>{STATUS_WORDS[data.status]}</Tag>
 })
 
 const OnHandCell = memo(function OnHandCell({ data, context }: Cell) {
@@ -142,7 +137,8 @@ const FbaHead = () => <span className={s.headLock} title="Amazon’s number, rea
 export const OVERVIEW_COLUMNS: ColDef<OverviewRow>[] = [
   { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 240, flex: 1, lockVisible: true, pinned: 'left' },
   { colId: 'location', headerName: 'Location', cellRenderer: LocationCell, width: 96 },
-  { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 124 },
+  // The supply status (lane F): the page draws it with `supplyStatusColumn` (_area/supply), the X05 cell.
+  { colId: 'status', headerName: 'Supply status', width: 184 },
   // The editor (9 → [7] (−2) Recount) is wider than the column: it carries a DS tooltip, so the grid unclips the cell (S01b).
   { colId: 'onHand', headerName: 'On hand', cellRenderer: OnHandCell, width: 84, ...numericColumn, suppressKeyboardEvent: rendererOwnsKeyboard },
   { colId: 'reserved', headerName: 'Reserved', valueGetter: (p) => p.data?.reserved, width: 76, ...numericColumn },

@@ -58,9 +58,6 @@ export function arrivalsHref(stage: ArrivalsStage, late = false): string {
   return qs ? `${INBOUND_ROOT}?${qs}` : INBOUND_ROOT
 }
 
-/** The old QC queue: still on disk until IN-15 redirects it; its address keeps the Quality check node lit. */
-export const OLD_QC_QUEUE = `${INBOUND_ROOT}/qc-queue`
-
 /** Is the strip drawn on this (workspace-free) address? Every Inbound page but Receive (a focus screen, I20). */
 export function showsInboundStrip(address: string): boolean {
   const { path } = split(address)
@@ -71,7 +68,7 @@ export function showsInboundStrip(address: string): boolean {
 /** The node of the page on screen (outlined, aria-current), or null. Late wins over the stage (I07). */
 export function currentInboundNode(address: string): InboundNodeId | null {
   const { path, q } = split(address)
-  if (path === `${INBOUND_ROOT}/qc` || path === OLD_QC_QUEUE) return 'qc'
+  if (path === `${INBOUND_ROOT}/qc`) return 'qc'
   if (path === `${INBOUND_ROOT}/problems`) return 'problems'
   if (path !== INBOUND_ROOT) return null
   const state = parseArrivalsParams(q)

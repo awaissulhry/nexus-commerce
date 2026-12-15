@@ -22,11 +22,11 @@
  *
  *   Write-offs  (GET /stock/movements?reason=WRITE_OFF&from=…)
  *     writeOffByReason(moves)       units per fiscal reason, read from the movement note's "[PICK]"
- *     writeOffBody(…)               the write: POST /stock/adjust-location (absolute + expected), reason WRITE_OFF,
- *                                   the pick and the note in the note; own WAREHOUSE levels only (never Amazon FBA)
+ *     WRITE_OFF_HELD                the held "Write off…": one write-off path at a time (lead ruling 2026-12-15),
+ *                                   the live one stays on Replenishment › Insights › Slow movers; nothing is sent here
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
-import type { CountBody } from '../_overview/countModel'
+import { comingLater } from '../../_lib/heldWords'
 
 export const INSIGHTS_VIEWS = ['stockouts', 'slow-movers', 'write-offs'] as const
 export type InsightsView = (typeof INSIGHTS_VIEWS)[number]
@@ -419,8 +419,6 @@ export const WRITE_OFF_REASONS = [
   { id: 'THEFT', label: 'Theft', fiscal: 'furto' },
   { id: 'DESTRUCTION', label: 'Destruction', fiscal: 'distruzione' },
 ] as const
-export type WriteOffReason = (typeof WRITE_OFF_REASONS)[number]['id']
-export const DEFAULT_WRITE_OFF_REASON: WriteOffReason = 'DETERIORATION'
 export const reasonLabel = (id: string) => {
   const r = WRITE_OFF_REASONS.find((x) => x.id === id)
   return r ? `${r.label} (${r.fiscal})` : 'No reason given'
@@ -449,37 +447,5 @@ export function writeOffByReason(moves: readonly ApiMovement[]): { units: number
 /** The first day of a window of `days` ending today: `from=YYYY-MM-DD` (both ends inclusive). */
 export const windowFrom = (days: number, now: number) => isoDay(now - (days - 1) * DAY)
 
-/* ── The write-off write ───────────────────────────────────────────────────────────────────────────────────────────── */
-
-export interface ApiLevel { quantity: number; reserved: number; available: number; location: { id: string; code: string; name: string; type: string; isActive?: boolean } }
-export interface ProductStockAnswer { stockLevels?: ApiLevel[] }
-
-export interface WriteOffPlace { locationId: string; code: string; onHand: number; reserved: number; free: number }
-
-/**
- * The own warehouses a write-off may take units from: WAREHOUSE levels with units on hand, the default IT-MAIN first,
- * then the most units. Amazon FBA, Shopify and every other channel location are never offered (Owner O8).
- */
-export function writeOffPlaces(levels: readonly ApiLevel[]): WriteOffPlace[] {
-  return levels
-    .filter((l) => l.location.type === 'WAREHOUSE' && l.location.isActive !== false && l.quantity > 0)
-    .map((l) => ({ locationId: l.location.id, code: l.location.code, onHand: l.quantity, reserved: l.reserved, free: Math.max(0, l.quantity - l.reserved) }))
-    .sort((a, b) => Number(b.code === 'IT-MAIN') - Number(a.code === 'IT-MAIN') || b.onHand - a.onHand)
-}
-
-/** Why the Write off button waits, or null when it may go. */
-export function writeOffHeld(place: WriteOffPlace | null, units: number | null): string | null {
-  if (!place) return 'Pick the warehouse.'
-  if (units == null || units < 1) return 'Type the units: a whole number of 1 or more.'
-  if (units > place.free) return place.reserved > 0 ? `Only ${n(place.free)} free at ${place.code} (${n(place.reserved)} reserved).` : `Only ${plural(place.onHand, 'unit')} on hand at ${place.code}.`
-  return null
-}
-
-/** The write: the level set to on hand − units, only while it is still the on hand seen (409 STALE_ON_HAND if not). */
-export function writeOffBody(productId: string, place: WriteOffPlace, units: number, reason: WriteOffReason, note: string): CountBody {
-  const text = note.trim()
-  return { productId, locationId: place.locationId, value: place.onHand - units, expected: place.onHand, reason: 'WRITE_OFF', notes: text ? `[${reason}] ${text}` : `[${reason}]` }
-}
-
-/** The slot of one write-off (lib/command-key): one key per press, a resend after a lost answer reuses it. */
-export const writeOffKey = (productId: string, locationId: string) => `stock-write-off:${productId}:${locationId}`
+/** Why "Write off…" is held on this page: the live write-off is on Replenishment › Insights › Slow movers for now. */
+export const WRITE_OFF_HELD = comingLater('until then, write off on Replenishment › Insights › Slow movers')

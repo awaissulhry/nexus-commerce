@@ -17,10 +17,10 @@ const noop = () => {}
 describe('menu sub-line, group block, footer', () => {
   it('a row with a description draws the line inside its link (heard with the label)', () => {
     const html = renderToStaticMarkup(createElement(SecondaryNavRow, {
-      item: { id: 'fba', label: 'Amazon FBA', href: '/fulfillment/stock/fba-pan-eu', description: 'Read only' },
+      item: { id: 'fba', label: 'Amazon FBA', href: '/fulfillment/stock/amazon-fba', description: 'Read only' },
       listId: 'l', open: false, onToggle: noop, onNavigate: noop,
     }))
-    expect(html).toContain('<a href="/fulfillment/stock/fba-pan-eu" class="nds-secondary-nav-link">')
+    expect(html).toContain('<a href="/fulfillment/stock/amazon-fba" class="nds-secondary-nav-link">')
     expect(html).toContain('<span class="nds-secondary-nav-label">Amazon FBA<span class="nds-secondary-nav-sub">Read only</span></span>')
   })
 
