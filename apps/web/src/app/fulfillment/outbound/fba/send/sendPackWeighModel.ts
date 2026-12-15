@@ -13,11 +13,13 @@
  * SendPackWeigh.tsx, which sends them through sendCommand).
  */
 import { FBA_BOX_RULES } from '@nexus/shared/fba-cartons'
-import type { FbaPlanBoxRow } from '@nexus/shared/fba-send'
+import type { FbaPlanBoxRow, FbaPlanStepEntry } from '@nexus/shared/fba-send'
 import {
   boxLimitProblems, type FbaPackedBoxItem, type FbaPackedBoxState, type FbaPackingContentMode, type FbaPackingProblem,
   type FbaPlanDifference, type FbaPlannedBox, type FbaWeightSource,
 } from '@nexus/shared/fba-packing'
+
+import { timeOrDay } from './sendFrameModel'
 
 /* ── the read (GET …/boxes, FbaPackingView) ───────────────────────────────────────────────────── */
 
@@ -437,16 +439,20 @@ export const isConflict = (body: unknown): boolean => isObj(body) && body.code =
  * The rail's note under Pack & weigh: "since 09:58 · Marco" (the first box opened, and who opened it). No display name in
  * Nexus = the time alone, never the login (`packedBy`).
  */
-export function packingSince(view: PackingView | null, timeZone = 'Europe/Rome'): string | null {
+export function packingSince(view: PackingView | null, now: number, timeZone = 'Europe/Rome'): string | null {
   if (!view || !view.boxes.length) return null
   const first = [...view.boxes].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]
-  const at = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(Date.parse(first.createdAt))
-  return [`since ${at}`, first.packedByName].filter(Boolean).join(' · ')
+  return [`since ${timeOrDay(first.createdAt, now, timeZone)}`, first.packedByName].filter(Boolean).join(' · ')
 }
 
-/** The station is the plan's Now: a draft on step 3, or a plan at BOXES whose real boxes are not all with Amazon yet. */
-export function stationShown(status: string, view: PackingView | null, draftOnPack: boolean): boolean {
+/**
+ * The station is the plan's Now: a draft on step 3, or a plan at BOXES whose real boxes are not all with Amazon yet. Until the
+ * boxes are read (or when the read failed) the plan's own steps tell: the runner writes a BOXES step when it sends them, so
+ * without one nothing is with Amazon and the window never says it waits for it.
+ */
+export function stationShown(status: string, view: PackingView | null, draftOnPack: boolean, steps: ReadonlyArray<Pick<FbaPlanStepEntry, 'step' | 'result'>> = []): boolean {
   if (status === 'DRAFT') return draftOnPack
-  if (status !== 'BOXES' || !view) return false
+  if (status !== 'BOXES') return false
+  if (!view) return !steps.some((e) => e.step === 'BOXES' && e.result !== 'FAILED')
   return view.boxes.some((b) => b.state !== 'SENT')
 }

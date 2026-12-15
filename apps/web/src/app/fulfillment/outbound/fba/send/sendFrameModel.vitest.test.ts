@@ -72,6 +72,8 @@ describe('the 8-step rail (F50–F59)', () => {
     // F53: since when Amazon's options are in.
     const inSince = plan({ status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW), expiresAt: iso(NOW + 3_600_000), placements: [] }, can: { ...plan().can, choose: true } })
     expect(sendRail(inSince, OPTS)[3].note).toBe('options in since 10:42')
+    expect(sendRail({ ...inSince, options: { ...inSince.options!, readAt: '2026-12-13T09:42:00Z' } }, OPTS)[3].note).toBe('options in since 13 Dec 10:42')
+    expect(sendWait(plan({ status: 'CONFIRMING', step: 'CONFIRM', nextCheckAt: new Date(NOW + 86_340_000).toISOString() }), NOW)?.line).toContain('next check in 24 h.')
     const ended = plan({
       status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW - 3_600_000), expiresAt: '2026-12-14T06:56:00Z', placements: [] },
       can: { ...plan().can, newOptions: true },
@@ -116,6 +118,11 @@ describe('the 8-step rail (F50–F59)', () => {
     expect(sendNowTitle(boxes, 0, 'review')).toBe('Now · check the differences')
     // Boxes n: Amazon's boxes once named, else the station's real boxes.
     expect(sendTabs({ ...boxes, shipments: [] }, { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(5)
+    // The plan's own boxes count the ones nobody opened; not read = no number, never 0; read and empty = 0, as a draft.
+    expect(sendTabs({ ...boxes, shipments: [], boxes: Array(5).fill({}) }, { packedBoxes: 3 }).find((t) => t.id === 'shipments')?.count).toBe(5)
+    expect(sendTabs({ ...boxes, shipments: [] }).find((t) => t.id === 'shipments')).not.toHaveProperty('count')
+    expect(sendTabs({ ...boxes, shipments: [], boxes: [] }).find((t) => t.id === 'shipments')?.count).toBe(0)
+    expect(sendTabs({ ...boxes, shipments: [], status: 'DRAFT' }).find((t) => t.id === 'shipments')?.count).toBe(0)
     expect(sendTabs(plan(), { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(2)
   })
 

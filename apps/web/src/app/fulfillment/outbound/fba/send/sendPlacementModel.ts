@@ -12,11 +12,9 @@ import type { FbaPlanDecision, FbaPlanView } from '@nexus/shared/fba-send'
 import { moneyWords } from '../../../_lib/money'
 import { optionCards } from '../fbaPlanNowModel'
 import { checkLabel, checkValue } from '../views/today/todayModel'
-import { optionName } from './sendFrameModel'
+import { optionName, timeOrDay } from './sendFrameModel'
 
 const TIME_ZONE = 'Europe/Rome'
-const time = (iso: string, timeZone = TIME_ZONE) =>
-  new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(Date.parse(iso))
 
 export const PLACEMENT_COPY = {
   askAgain: 'Ask Amazon again',
@@ -38,13 +36,14 @@ export function askAgainHeld(plan: Pick<FbaPlanView, 'status' | 'can' | 'options
  * 'auto:<decision>', written only after a PASS over every limit, fee €0) and Amazon is confirming it now.
  * "Option A picked by Nexus at 02:12 · €231.40, no fee". null for a person's pick or any other step.
  */
-export function autoPicked(plan: Pick<FbaPlanView, 'status' | 'confirmedBy' | 'confirmedAt' | 'options' | 'choice' | 'costs'>, opts: { timeZone?: string } = {}): { title: string; text: string } | null {
+export function autoPicked(plan: Pick<FbaPlanView, 'status' | 'confirmedBy' | 'confirmedAt' | 'options' | 'choice' | 'costs'>, opts: { now: number; timeZone?: string }): { title: string; text: string } | null {
   if (plan.status !== 'CONFIRMING' || !plan.confirmedBy?.startsWith('auto:') || !plan.confirmedAt) return null
+  const at = timeOrDay(plan.confirmedAt, opts.now, opts.timeZone)
   const c = plan.costs
   const cur = c?.currency ?? 'EUR'
   const fee = c && c.placementFees != null ? c.placementFees - (c.placementDiscounts ?? 0) : null
   const parts = [
-    `${optionName(plan) ?? 'The placement'} picked by Nexus at ${time(plan.confirmedAt, opts.timeZone)}`,
+    `${optionName(plan) ?? 'The placement'} picked by Nexus ${at.includes(' ') ? 'on' : 'at'} ${at}`,
     [c?.total != null ? moneyWords(c.total, cur) : null, fee === null ? null : fee > 0 ? `fee ${moneyWords(fee, cur)}` : 'no fee'].filter(Boolean).join(', ') || null,
   ]
   return {
@@ -102,7 +101,7 @@ export function limitLines(d: Pick<FbaPlanDecision, 'checks'>): LimitLine[] {
 }
 
 /** "stopped 02:12 by the run": Placement's note on the rail while a person has to pick. */
-export const stoppedNote = (plan: FbaPlanView, timeZone = TIME_ZONE): string | null => {
+export const stoppedNote = (plan: FbaPlanView, now: number, timeZone = TIME_ZONE): string | null => {
   const d = autoStopped(plan) ? plan.decision : null
-  return d ? `stopped ${time(d.decidedAt, timeZone)} by the run` : null
+  return d ? `stopped ${timeOrDay(d.decidedAt, now, timeZone)} by the run` : null
 }
