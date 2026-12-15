@@ -77,9 +77,12 @@ export function SupplyStatusBlock({ read, lanes, storyHref }: {
   storyHref: string
 }) {
   let body: ReactNode
+  // The M card names itself ("Supply status" region); the block is named only when it holds words instead (one region).
+  let named = true
   if (read.notJudged) body = <p className={s.muted}>Supply status: not judged yet (no sales or supplier yet).</p>
   else if (read.error && !read.status) body = <p className={s.muted}>Supply status could not be read ({read.error}). The rest of this window is today’s FBA numbers.</p>
   else {
+    named = false
     body = (
       <SupplyCard
         status={read.status}
@@ -90,7 +93,7 @@ export function SupplyStatusBlock({ read, lanes, storyHref }: {
       />
     )
   }
-  return <section className={s.block} aria-label="Supply status">{body}</section>
+  return <section className={s.block} aria-label={named ? 'Supply status' : undefined}>{body}</section>
 }
 
 export function SkuWindow({ open, sku, view, loading, error, onRetry, nav, onClose, runs, runsError, proposalHref, returnFocusTo, today, tab, onTab, storyHref, phone }: SkuWindowProps) {
