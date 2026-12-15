@@ -23,6 +23,12 @@ export function stockPoolConnectedRefusal(error: unknown): string | null {
   return null
 }
 
+/** The error status (400–599) a thrown non-Error names itself, or null. */
+function thrownStatus(error: unknown): number | null {
+  const status = (error as { statusCode?: unknown } | null | undefined)?.statusCode
+  return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599 ? status : null
+}
+
 /**
  * Reply 409 with the sentence, both ways a route can end: it throws (the error handler), or it catches and
  * answers 5xx with the error's text itself, as many routes do (the onSend hook rewrites only such a reply, and
@@ -32,6 +38,9 @@ export function installStockPoolRefusalReplies(app: FastifyInstance): void {
   app.setErrorHandler((error, _request, reply) => {
     const refusal = stockPoolConnectedRefusal(error)
     if (refusal) return reply.code(409).send({ error: refusal, code: 'stock_shared' })
+    // A thrown non-Error (the rate limiter throws a plain object) sent on from here keeps status 200: Fastify reads a
+    // status only from an Error. So answer it here, with its own status, else the one the route set, else 500; the body stays.
+    if (!(error instanceof Error)) return reply.code(thrownStatus(error) ?? (reply.statusCode >= 400 ? reply.statusCode : 500)).send(error)
     throw error
   })
   app.addHook('onSend', async (_request, reply, payload) => {
