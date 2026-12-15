@@ -247,3 +247,28 @@
   min-height: 44px;
   justify-content: center;
 }
+/* 2026-12-15 (one table structure): the photo before the title, the fold that opens the children, a child's card set in on
+   the grid's child ground, and the message in place of children ("Reading…"). */
+.nds-cardlist-photo {
+  display: inline-flex;
+  flex: none;
+}
+.nds-cardlist-fold {
+  align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--nds-space-8));
+}
+.nds-cardlist-card.is-child {
+  margin-inline-start: var(--nds-space-16);
+  background: var(--nds-grid-child-bg);
+}
+.nds-cardlist-card.is-child.is-on {
+  background: var(--nds-wash-primary);
+}
+.nds-cardlist-note {
+  margin-inline-start: var(--nds-space-16);
+  padding: var(--nds-space-4) var(--nds-space-12);
+}
+/* A footer that draws nothing for this row takes no room. */
+.nds-cardlist-foot:empty {
+  display: none;
+}
