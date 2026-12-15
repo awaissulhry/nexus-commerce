@@ -8,6 +8,7 @@ import { forwardRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Box, Check, ScanLine, Truck, Undo2, Volume2, VolumeX } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Modal, SummaryTable, Thumbnail } from '@/design-system/components'
+import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { clockWords } from '../../_lib/whenWords'
@@ -186,7 +187,7 @@ export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onU
           <span key="what" className={s.logWhat}>
             {r.carton ? <span className={s.tileSku}>{r.sku}</span> : (
               <span className="nds-cell-identity">
-                <Thumbnail size="sm" src={r.photo ?? null} alt="" hoverPreview={false} />
+                <GridDensityProvider value="compact"><Thumbnail src={r.photo ?? null} alt="" hoverPreview={false} /></GridDensityProvider>
                 <span className="nds-cell-identity-meta">
                   <span className="nds-cell-title-row">{r.title}</span>
                   <span className="nds-cell-sub"><span className="nds-cell-sku">{r.sku}</span></span>
