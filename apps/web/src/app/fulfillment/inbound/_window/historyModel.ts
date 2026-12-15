@@ -177,7 +177,7 @@ export function historyRows(s: WindowShipment, filter: HistoryFilter = 'all', no
 
 export const QC_NOT_HERE = {
   title: 'QC decisions are not in this list yet',
-  body: 'Coming later: GET /fulfillment/inbound/:id does not return QC decisions (backend S). Today they are in',
+  body: 'Coming later: QC decisions in this list. Today they are in',
   link: 'Quality check › Decided',
   after: '. Problem status changes show on the Problems tab.',
 }

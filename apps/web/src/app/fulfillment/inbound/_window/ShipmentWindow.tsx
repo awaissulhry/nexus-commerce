@@ -100,7 +100,7 @@ const api = (path: string) => `${getBackendUrl()}/api${path}`
 const EVENTS: InvalidationType[] = ['inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
 const MANAGE = needsPermission('Manage inbound', 'receive or change inbound shipments')
 const PO_ROOT = '/fulfillment/purchase-orders'
-const PROBLEMS_HELD = 'Coming later: the Problems page (board I34) is not built yet.'
+const PROBLEMS_HELD = 'Coming later: the Problems page.'
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; body: any }> {
   const res = await fetch(api(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) })

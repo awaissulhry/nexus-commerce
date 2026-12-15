@@ -1,0 +1,17 @@
+/* Outbound › FBA — the send window's Ship & track step (FW-34, boards F56 + F56 phone). Tokens only. */
+.now { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--nds-space-16); align-items: start; }
+.cards[data-one] { grid-template-columns: minmax(0, 1fr); }
+.card { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); }
+.card[data-warn] { border-color: var(--nds-warning-text); }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--nds-space-8); }
+.top > :last-child { flex: none; }
+.title { display: flex; gap: 6px; align-items: flex-start; margin: 0; min-width: 0; font-size: var(--nds-font-size-sm); font-weight: 700; color: var(--nds-text); overflow-wrap: anywhere; }
+.title svg { flex: none; margin-top: 2px; color: var(--nds-text-2); }
+.flag { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-warning-text); }
+.flag svg { flex: none; margin-top: 2px; }
+.note { margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
+.scroll { max-height: 420px; overflow: auto; }
+.actions { display: flex; justify-content: flex-end; }
+@media (max-width: 760px) { .touch { min-height: 44px; } }

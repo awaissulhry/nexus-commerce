@@ -32,6 +32,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
+import { PRODUCT_PHOTO } from './stock/product-photo.js'
 
 type Tx = Prisma.TransactionClient
 
@@ -429,7 +430,7 @@ export async function getRecall(recallId: string) {
     include: {
       lot: {
         include: {
-          product: { select: { id: true, sku: true, name: true } },
+          product: { select: { id: true, sku: true, name: true, ...PRODUCT_PHOTO } },
         },
       },
     },
@@ -457,7 +458,7 @@ export async function listRecalls(args: {
     include: {
       lot: {
         include: {
-          product: { select: { id: true, sku: true, name: true } },
+          product: { select: { id: true, sku: true, name: true, ...PRODUCT_PHOTO } },
         },
       },
     },

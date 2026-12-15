@@ -25,7 +25,7 @@ const ProductCell = memo(function ProductCell({ data, context }: Cell) {
   const title = data.sku === '—'
     ? <span>{data.title}</span>
     : <Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${data.title}`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>
-  return <IdentityCell image={null} title={title} sub={<SkuTag>{data.sku}</SkuTag>} />
+  return <IdentityCell image={data.image} title={title} sub={<SkuTag>{data.sku}</SkuTag>} />
 })
 
 const WhereCell = memo(function WhereCell({ data }: Cell) {
@@ -68,7 +68,7 @@ export const MOVEMENT_COLUMNS: ColDef<MovementRow>[] = [
   { colId: 'after', headerName: 'After', valueGetter: (p) => p.data?.after ?? null, width: 64, ...numericColumn },
   { colId: 'reason', headerName: 'Reason', cellRenderer: ReasonCell, width: 184 },
   { colId: 'by', headerName: 'By', valueGetter: (p) => p.data?.by, width: 120 },
-  { colId: 'reference', headerName: 'Reference', valueGetter: (p) => p.data?.reference, cellRenderer: MonoCell, width: 132 },
+  { colId: 'reference', headerName: 'Reference', valueGetter: (p) => p.data?.reference, cellRenderer: MonoCell, width: 176 },
   { colId: 'lot', headerName: 'Lot', valueGetter: (p) => p.data?.lot ?? '', cellRenderer: MonoCell, width: 112 },
   { colId: 'note', headerName: 'Note', cellRenderer: NoteCell, width: 180 },
 ]

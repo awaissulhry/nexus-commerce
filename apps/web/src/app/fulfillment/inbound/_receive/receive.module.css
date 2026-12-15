@@ -573,6 +573,18 @@
     white-space: normal;
   }
 
+  /* A shipment tile: its units go under the words on one line, so the name and the Urgent tag keep the tile's width. */
+  .tile:not(:has(.tileThumb)) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .tile:not(:has(.tileThumb)) .tileUnits {
+    grid-column: 2;
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--nds-space-6);
+  }
+
   .tile:has(.tileThumb) {
     grid-template-columns: minmax(0, 1fr) auto;
   }

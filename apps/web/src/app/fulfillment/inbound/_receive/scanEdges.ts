@@ -241,7 +241,7 @@ export function cartonRow(args: { key: string; at: number; shipmentId: string; c
 
 // ── I46: undo the last receipt of this session ─────────────────────────────────────────────────────────────────────
 
-export const UNDO_SPLIT_LATER = 'Coming later: undo of a receipt that was split into good + on hold + failed needs one correction per result (backend S, split undo).'
+export const UNDO_SPLIT_LATER = 'Coming later: undo of a receipt that was split into good + on hold + failed needs one correction per result.'
 export const UNDO_CARTON_LATER = 'Coming later: a carton books several lines; undo them one by one from the shipment (Receipts › Undo last receipt).'
 
 export interface SessionUndo {

@@ -32,10 +32,10 @@ type Cell<T> = ICellRendererParams<T, unknown, Ctx>
 const STATUS_TONE = { recalled: 'danger', expired: 'danger', active: 'info', used: 'neutral' } as const
 const SERIAL_TONE: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = { AVAILABLE: 'info', RESERVED: 'info', SHIPPED: 'neutral', RETURNED: 'warning', DISPOSED: 'neutral' }
 
-function ProductLink({ sku, title, ctx }: { sku: string; title: string; ctx: LotsGridContext }) {
+function ProductLink({ sku, title, image, ctx }: { sku: string; title: string; image: string | null; ctx: LotsGridContext }) {
   return (
     <IdentityCell
-      image={null}
+      image={image}
       title={<Link href={ctx.productHref(sku)} className="nds-cell-title-link" scroll={false} title={`Open ${title}`} onClick={(e) => e.stopPropagation()}>{title}</Link>}
       sub={<SkuTag>{sku}</SkuTag>}
     />
@@ -86,7 +86,7 @@ const LotCell = memo(function LotCell({ data }: Cell<LotRow>) {
 })
 const LotProductCell = memo(function LotProductCell({ data, context }: Cell<LotRow>) {
   const ctx = context?.ref.current
-  return data && ctx ? <ProductLink sku={data.sku} title={data.title} ctx={ctx} /> : null
+  return data && ctx ? <ProductLink sku={data.sku} title={data.title} image={data.image} ctx={ctx} /> : null
 })
 const LotUnitsCell = memo(function LotUnitsCell({ data }: Cell<LotRow>) { return data ? <UnitsLeft left={data.left} of={data.of} /> : null })
 const LotReceivedCell = memo(function LotReceivedCell({ data, context }: Cell<LotRow>) { return data && context ? <span>{dayWords(data.receivedAt, context.ref.current.now)}</span> : null })
@@ -119,7 +119,7 @@ const RecallRefCell = memo(function RecallRefCell({ data, context }: Cell<Recall
 })
 const RecallProductCell = memo(function RecallProductCell({ data, context }: Cell<RecallRow>) {
   const ctx = context?.ref.current
-  return data && ctx ? <ProductLink sku={data.sku} title={data.title} ctx={ctx} /> : null
+  return data && ctx ? <ProductLink sku={data.sku} title={data.title} image={data.image} ctx={ctx} /> : null
 })
 const RecallOpenedCell = memo(function RecallOpenedCell({ data, context }: Cell<RecallRow>) { return data && context ? <span>{openedWords(data, context.ref.current.now)}</span> : null })
 const RecallStatusCell = memo(function RecallStatusCell({ data }: Cell<RecallRow>) { return data ? <Tag tone={data.open ? 'danger' : 'neutral'}>{data.open ? 'Open' : 'Closed'}</Tag> : null })
@@ -144,7 +144,7 @@ export const RECALL_COLUMNS: ColDef<RecallRow>[] = [
 
 const SerialProductCell = memo(function SerialProductCell({ data, context }: Cell<SerialRow>) {
   const ctx = context?.ref.current
-  return data && ctx ? <ProductLink sku={data.sku} title={data.title} ctx={ctx} /> : null
+  return data && ctx ? <ProductLink sku={data.sku} title={data.title} image={data.image} ctx={ctx} /> : null
 })
 const SerialStateCell = memo(function SerialStateCell({ data }: Cell<SerialRow>) { return data ? <Tag tone={SERIAL_TONE[data.state] ?? 'neutral'}>{data.stateWord}</Tag> : null })
 const SerialTraceCell = memo(function SerialTraceCell({ data, context }: Cell<SerialRow>) {

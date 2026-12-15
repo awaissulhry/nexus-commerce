@@ -7,13 +7,19 @@ import { inTransitTotals } from './stock-transfer.service.js'
  * The KPI strip of the stock page (GET /api/stock/kpis). Product-level counts ("how many SKUs are in trouble"),
  * and the numbers contract of plan §2: units, value, reserved and available are own WAREHOUSE shelves only.
  * Amazon FBA is returned apart (`fbaOnHand`, `fbaAvailable`) and never added in; before, reserved and available
- * summed every StockLevel, FBA and the Shopify mirrors included, while units counted the warehouse alone.
+ * summed every StockLevel, FBA and the Shopify mirrors included, while units counted the warehouse alone. Units and
+ * value are summed from those shelves too, not from the stored `Product.totalStock`: one stale total made On hand differ
+ * from Reserved + Available, Valuation and Locations.
  */
 export async function readStockKpis() {
-  const buyables = await prisma.product.findMany({
-    where: { isParent: false },
-    select: { id: true, totalStock: true, lowStockThreshold: true, costPrice: true },
-  })
+  const [buyables, shelves] = await Promise.all([
+    prisma.product.findMany({
+      where: { isParent: false },
+      select: { id: true, totalStock: true, lowStockThreshold: true, costPrice: true },
+    }),
+    prisma.stockLevel.groupBy({ by: ['productId'], where: { location: { type: 'WAREHOUSE' } }, _sum: { quantity: true } }),
+  ])
+  const onShelf = new Map(shelves.map((l) => [l.productId, l._sum.quantity ?? 0]))
 
   // Shared stock: units and value are this business's own; the state of a product that sells from a
   // pool is judged by the pool's free units (unitsForState), so it is not a stockout while the pool has stock.
@@ -22,9 +28,10 @@ export async function readStockKpis() {
   let totalStockValueCents = 0
   const states = { OUT_OF_STOCK: 0, CRITICAL: 0, LOW: 0, IN_STOCK: 0 }
   for (const p of buyables) {
-    totalStockUnits += p.totalStock
+    const units = onShelf.get(p.id) ?? 0
+    totalStockUnits += units
     if (p.costPrice != null) {
-      totalStockValueCents += p.totalStock * Math.round(Number(p.costPrice) * 100)
+      totalStockValueCents += units * Math.round(Number(p.costPrice) * 100)
     }
     states[stockStateOf(unitsForState(p.id, p.totalStock, pools), p.lowStockThreshold)]++
   }

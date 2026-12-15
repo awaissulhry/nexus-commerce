@@ -428,7 +428,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
                   <span>{strip ? <><b>{strip.problems.open}</b> open problems{atStakeWords(strip.problems) ? ` · ${atStakeWords(strip.problems)}` : ''}</> : 'Reading…'}</span>
                   {problemsLive
                     ? <Button asChild size="sm"><Link href={`${INBOUND_ROOT}/problems`}>Problems</Link></Button>
-                    : <Button size="sm" heldReason="Coming later: the Problems page comes with IN-13. Problems show in each shipment until then.">Problems</Button>}
+                    : <Button size="sm" heldReason="Coming later: the Problems page. Problems show in each shipment until then.">Problems</Button>}
                 </div>
               </div>
             </Card>
@@ -436,7 +436,7 @@ function DeskStart({ session, sound, toggleSound, flash, feedback, go, scanRef, 
               <div className={s.cardBody}>
                 <h2 className={s.cardTitle}>On this desk</h2>
                 <p className={s.muted}>A Bluetooth or USB scanner types into the scan field and presses Enter. The field takes the focus back after every save.</p>
-                <p className={s.muted}>On a phone: the same page; the camera comes with the phone receive. Old links <code>/inbound/&lt;id&gt;/receive</code> keep their own page until the switch-over.</p>
+                <p className={s.muted}>On a phone: the same page; the camera comes with the phone receive.</p>
               </div>
             </Card>
           </div>
