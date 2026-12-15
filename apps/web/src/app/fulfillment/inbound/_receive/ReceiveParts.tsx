@@ -8,13 +8,14 @@ import { forwardRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Box, Check, ScanLine, Truck, Undo2, Volume2, VolumeX } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Modal, SummaryTable, Thumbnail } from '@/design-system/components'
+import { BucketSplit } from '@/design-system/floor/BucketSplit'
 import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { clockWords } from '../../_lib/whenWords'
 import {
-  inQc, lineTags, lineTitle, lineTone, overChoices,
-  type DeskRow, type DoneSummary, type LineTagTone, type OverChoice, type OverReceipt, type ReceiveLine, type SessionRow,
+  inQc, lineTags, lineTitle, lineTone, overChoices, splitForCount,
+  type DeskRow, type DoneSummary, type LineTagTone, type OverChoice, type OverReceipt, type ReceiveLine, type SessionRow, type Split,
 } from './receiveModel'
 import { UrgentTag } from '../_lib/UrgentTag'
 import s from './receive.module.css'
@@ -168,6 +169,22 @@ export function LineTile({ line, open, moved, href, onOpen }: { line: ReceiveLin
 // ── This session (I21) ──
 
 const UNDO_LATER = 'Undo opens on the shipment it was received on.'
+
+/** The open line's split (I21): Hold, Failed and Scrap take their units out of Good, so the parts always add up to the count. */
+export function QualitySplit({ count, split, onChange, heldReason }: { count: number; split: Split; onChange: (next: Split) => void; heldReason: string | null }) {
+  return (
+    <BucketSplit
+      label="Quality check · adds up to Count now"
+      description="Good is the rest: what you do not hold, fail or scrap"
+      total={count}
+      value={split}
+      rest="pass"
+      bigStep={null}
+      onChange={(next) => onChange(splitForCount(next, count))}
+      heldReason={heldReason}
+    />
+  )
+}
 
 export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onUndo?: (row: SessionRow) => void; undoHeld?: string | null }) {
   // Undo is offered on the newest save only (I46), and not on a refusal or a correction.
