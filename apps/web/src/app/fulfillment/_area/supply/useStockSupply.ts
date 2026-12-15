@@ -33,6 +33,7 @@ import {
   type SupplyRow,
 } from './stockSupplyModel'
 import { useSupplyStatusChanged, type SupplyStream } from './useSupplyLive'
+import { fbaUnreadOf } from './useSupplyStatus'
 
 /** The cells' store: they redraw on its version, never the grid. */
 export interface SupplyStore {
@@ -96,6 +97,8 @@ export interface StockSupply {
   countsState: 'loading' | 'ready' | 'failed'
   /** Out + Critical: "Supply desk N". */
   desk: number | null
+  /** Amazon's numbers could not be read for the rows: a status with no FBA lane is "not read", not "not sold on FBA". */
+  fbaUnread: boolean
 }
 
 export const MATCH_FAILED_NOTE = 'The supply status filter could not be read: every product is shown. Refresh to try again.'
@@ -179,6 +182,7 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
   const [statuses, setStatuses] = useState<ReadonlyMap<string, SupplyStatus>>(new Map())
   const [reading, setReading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [fbaUnread, setFbaUnread] = useState(false)
   useEffect(() => {
     if (!enabled) return
     const chunks = idChunks(idsKey ? idsKey.split(',') : [])
@@ -189,6 +193,7 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
       if (ac.signal.aborted) return
       const ok = answers.filter((a): a is SupplyListAnswer => a != null && Array.isArray(a.rows))
       if (ok.length) {
+        setFbaUnread(ok.some(fbaUnreadOf))
         // A new read replaces the statuses of the ids it read; the others stay as they were.
         setStatuses((prev) => {
           const next = new Map(prev)
@@ -229,5 +234,6 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
     counts,
     countsState: counts ? 'ready' : countsRead.error ? 'failed' : 'loading',
     desk: deskCount(counts),
+    fbaUnread,
   }
 }

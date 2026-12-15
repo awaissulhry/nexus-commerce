@@ -153,7 +153,7 @@ export interface SupplyCardLane {
   key: 'OWN' | 'FBA'
   /** "Own · IT-MAIN" (drawn in capitals). */
   name: string
-  /** The lane's level; null when there is none to show (Amazon stock not read). */
+  /** The lane's level; null when there is none to show (not sold on FBA, or Amazon stock not read): no pill. */
   level: SupplyLevel | null
   /** Beside the pill: "0 sellable", "4 d · 11 u", "not sold on FBA". */
   cover: string
@@ -235,7 +235,7 @@ export function supplyCardLanes(status: SupplyStatus, words: SupplyLabels, opts:
   if (!fba) {
     const notRead = opts.fbaMissing === 'not-read'
     fbaLane = {
-      key: 'FBA', name: opts.fbaName ?? words.amazon, level: notRead ? null : 'OK',
+      key: 'FBA', name: opts.fbaName ?? words.amazon, level: null,
       cover: notRead ? words.fbaNotRead : words.notSoldOnFba, coverTone: notRead ? 'warning' : undefined,
       nodes: [empty(words.proposal), empty(words.plan), empty(words.shipped), empty(words.atAmazon)],
     }

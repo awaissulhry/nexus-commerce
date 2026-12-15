@@ -73,7 +73,7 @@ export const WINDOW_TABS = windowTabs(null)
 
 /** X13: "Supply status" first in the Overview — the M card; words instead when the SKU is not judged or not read. */
 export function SupplyStatusBlock({ read, lanes, storyHref }: {
-  read: Pick<ReturnType<typeof useSupplyStatus>, 'status' | 'loading' | 'notJudged' | 'error'>
+  read: Pick<ReturnType<typeof useSupplyStatus>, 'status' | 'loading' | 'notJudged' | 'fbaUnread' | 'error'>
   lanes: WindowView['supplyLanes']
   storyHref: string
 }) {
@@ -92,6 +92,7 @@ export function SupplyStatusBlock({ read, lanes, storyHref }: {
         status={read.status}
         loading={read.loading || !read.status}
         lanes={{ OWN: { name: lanes.own }, FBA: { name: judged } }}
+        fbaMissing={read.fbaUnread ? 'not-read' : 'not-sold'}
         storyHref={storyHref}
         linkAs={LINK}
       />

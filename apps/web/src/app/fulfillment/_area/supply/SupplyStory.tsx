@@ -72,7 +72,7 @@ export interface SupplyStoryViewProps {
   here?: SupplyPage | null
   story: SupplyStoryViewRead
   /** The phone's M card (X04). */
-  status?: Pick<SupplyStatusRead, 'status' | 'loading' | 'notJudged' | 'error'> | null
+  status?: Pick<SupplyStatusRead, 'status' | 'loading' | 'notJudged' | 'fbaUnread' | 'error'> | null
   chip: StoryChip
   onChip: (chip: StoryChip) => void
   onExport?: () => void
@@ -183,7 +183,7 @@ export function SupplyStoryView(props: SupplyStoryViewProps) {
     </div>
   )
   const card = phone && props.status && !props.status.notJudged && !props.status.error && (
-    <SupplyCard layout="phone" status={props.status.status} loading={props.status.loading} linkAs={LINK} />
+    <SupplyCard layout="phone" status={props.status.status} loading={props.status.loading} linkAs={LINK} fbaMissing={props.status.fbaUnread ? 'not-read' : 'not-sold'} />
   )
 
   let body: ReactNode

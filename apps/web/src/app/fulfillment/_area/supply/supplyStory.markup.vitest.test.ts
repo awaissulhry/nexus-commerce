@@ -88,7 +88,7 @@ describe('X02 desktop', () => {
 })
 
 describe('X04 phone', () => {
-  const out = draw({ layout: 'phone', status: { status: null, loading: true, notJudged: false, error: null } })
+  const out = draw({ layout: 'phone', status: { status: null, loading: true, notJudged: false, fbaUnread: false, error: null } })
   const t = text(out)
   it('the M card on top, no header, no range, chips in one scrolling row, links at 44 px', () => {
     expect(out).toContain('nds-supply-m')

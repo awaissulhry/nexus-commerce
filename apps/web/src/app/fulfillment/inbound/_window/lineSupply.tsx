@@ -34,12 +34,12 @@ const NO_NAVIGATE = () => {}
 export type LineSupplyOf = (line: WindowLine) => SupplyStatus | null
 
 /** The lines' statuses: lane F's batched read; `stamp` (the window's own read time) reads them again. */
-export function useLineSupply(shipment: WindowShipment, enabled: boolean, stamp: number | null): LineSupplyOf {
+export function useLineSupply(shipment: WindowShipment, enabled: boolean, stamp: number | null): { supplyOf: LineSupplyOf; fbaUnread: boolean } {
   const rows = useMemo(() => lineSupplyRows(shipment.items), [shipment.items])
   const supply = useStockSupply({ rows, query: '', navigate: NO_NAVIGATE, enabled: enabled && rows.length > 0, stamp })
   const { store } = supply
   const version = useSyncExternalStore(store.subscribe, store.version, store.version)
-  return useMemo(() => {
+  const supplyOf = useMemo<LineSupplyOf>(() => {
     const byLine = new Map(rows.map((r) => [r.id, r]))
     return (line: WindowLine) => {
       const row = byLine.get(line.id)
@@ -49,6 +49,7 @@ export function useLineSupply(shipment: WindowShipment, enabled: boolean, stamp:
     }
     // `version` is a dependency on purpose: a new read gives a new function, so the lines redraw.
   }, [rows, store, version])
+  return { supplyOf, fbaUnread: supply.fbaUnread }
 }
 
 /** The Urgent line above the Units bar (nothing when no line's SKU is Out or Critical). */
@@ -63,12 +64,12 @@ export function UrgentLine({ lines, supplyOf, receivable }: { lines: readonly Wi
   )
 }
 
-function SupplyPanel({ line, status, receivable, phone }: { line: WindowLine; status: SupplyStatus; receivable: boolean; phone: boolean }) {
+function SupplyPanel({ line, status, fbaUnread, receivable, phone }: { line: WindowLine; status: SupplyStatus; fbaUnread: boolean; receivable: boolean; phone: boolean }) {
   const next = lineSupplyNext(line, status, receivable)
   return (
     <div className={s.supplyPanel}>
       {/* No button to act: the line's own Next does that (an empty href hides the card's one button). */}
-      <SupplyCard status={status} layout={phone ? 'phone' : 'auto'} className={s.supplyCard} linkAs={LINK} action={{ href: '' }}
+      <SupplyCard status={status} layout={phone ? 'phone' : 'auto'} className={s.supplyCard} linkAs={LINK} action={{ href: '' }} fbaMissing={fbaUnread ? 'not-read' : 'not-sold'}
         nextWords={next?.words} nextDetail={next?.detail} />
       <div className={s.supplyStory}>
         <Button asChild size="sm" variant="link"><Link href={supplyStoryHref(line.sku)}><History size={13} aria-hidden /> {SUPPLY_LABELS.story}</Link></Button>
@@ -87,7 +88,7 @@ function PillFace({ status }: { status: SupplyStatus }) {
 }
 
 /** The line's supply pill: level + cover; opens the M card (desk: pop-over, phone: bottom sheet). */
-export function LineSupplyPill({ line, status, receivable, phone }: { line: WindowLine; status: SupplyStatus | null; receivable: boolean; phone: boolean }) {
+export function LineSupplyPill({ line, status, fbaUnread, receivable, phone }: { line: WindowLine; status: SupplyStatus | null; fbaUnread: boolean; receivable: boolean; phone: boolean }) {
   const [sheet, setSheet] = useState(false)
   if (!status) return null
   const name = pillName(line.sku, status)
@@ -98,7 +99,7 @@ export function LineSupplyPill({ line, status, receivable, phone }: { line: Wind
           <PillFace status={status} />
         </Button>
         <Modal open={sheet} onClose={() => setSheet(false)} sheet size="md" title={line.sku} aria-label={`Supply status of ${line.sku}`}>
-          <SupplyPanel line={line} status={status} receivable={receivable} phone />
+          <SupplyPanel line={line} status={status} fbaUnread={fbaUnread} receivable={receivable} phone />
         </Modal>
       </>
     )
@@ -106,7 +107,7 @@ export function LineSupplyPill({ line, status, receivable, phone }: { line: Wind
   return (
     <DetailPopover trigger={<PillFace status={status} />} triggerLabel={name} triggerClassName={s.supplyPill} panelClassName={s.supplyPop}
       label={`Supply status of ${line.sku}`} hoverDelay={0}>
-      <SupplyPanel line={line} status={status} receivable={receivable} phone={false} />
+      <SupplyPanel line={line} status={status} fbaUnread={fbaUnread} receivable={receivable} phone={false} />
     </DetailPopover>
   )
 }

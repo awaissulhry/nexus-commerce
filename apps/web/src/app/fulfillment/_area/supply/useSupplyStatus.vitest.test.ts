@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
-import { isNotJudged, statusOf } from './useSupplyStatus'
+import { fbaUnreadOf, isNotJudged, statusOf } from './useSupplyStatus'
 
 const status = { productId: 'p1', sku: 'GALE-JKT-BLK-M', level: 'OUT' } as unknown as SupplyStatus
 
@@ -16,6 +16,15 @@ describe('statusOf', () => {
     expect(statusOf({ status }, 'p2')).toBeNull()
     expect(statusOf(null, 'p1')).toBeNull()
     expect(statusOf(undefined, 'p1')).toBeNull()
+  })
+})
+
+describe('fbaUnreadOf', () => {
+  it('only a failed Amazon read counts; other warnings do not', () => {
+    expect(fbaUnreadOf({ warnings: [{ source: 'dismissals' }, { source: 'fba' }] })).toBe(true)
+    expect(fbaUnreadOf({ warnings: [{ source: 'fba-pools' }] })).toBe(false)
+    expect(fbaUnreadOf({})).toBe(false)
+    expect(fbaUnreadOf(null)).toBe(false)
   })
 })
 
