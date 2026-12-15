@@ -718,8 +718,7 @@ for (const [t, n] of bRows) {
 /* ── the counts ───────────────────────────────────────────────────────────────────────────────── */
 const exceptionCards = CARDS.filter((c) => !['CAPPED', 'OBSERVED'].includes(c.code))
 // `finish` types the four ISR parts; 'fba' is this seed's part (NEED S: add it to lib.mts' union and prove-rows PREFIX).
-const finishPart = finish as unknown as (part: string, counts: Record<string, unknown>, extra?: Record<string, unknown>) => Promise<void>
-await finishPart('fba', {
+await finish('fba', {
   rules: RULES.length, rulesByMarket: Object.fromEntries(['IT', 'DE', 'ES'].map((m) => [m, RULES.filter((r) => r.market === m).length])),
   rulesByLevel: Object.fromEntries(['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'].map((l) => [l, RULES.filter((r) => r.level === l).length])),
   nights: 30, runs: tally.runs, runsByStatus: tally.runsByStatus, snapshots: tally.snapshots, proposals: tally.proposals, decisions: tally.decisions,
