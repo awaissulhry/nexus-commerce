@@ -264,18 +264,6 @@ export const QUANTITY_CHANNELS: ReadonlyArray<{ value: string; label: string }> 
   { value: 'ETSY', label: 'Etsy' },
 ]
 
-/** The markets a policy may name on these screens (besides All markets). */
-const POLICY_MARKETS = ['IT', 'DE', 'FR', 'ES']
-
-/**
- * The market choices for a new policy on this channel. Etsy sells in one market (GLOBAL), so an Etsy policy is for
- * All markets only: a policy for Etsy · IT would be saved and never match an Etsy listing.
- */
-export function policyMarketOptions(channel: string): Array<{ value: string; label: string }> {
-  const all = { value: '*', label: 'All markets' }
-  return channel === 'ETSY' ? [all] : [all, ...POLICY_MARKETS.map((m) => ({ value: m, label: m }))]
-}
-
 /** Country markets first, in the order the rest of Sync Control uses; any other market follows A–Z, GLOBAL and DEFAULT last. */
 const MARKET_ORDER = ['IT', 'DE', 'FR', 'ES']
 const MARKETS_LAST = ['GLOBAL', 'DEFAULT']
@@ -303,11 +291,6 @@ export function marketFilterOptions(markets: readonly string[], selected: readon
       return ga - gb || ia - ib || a.localeCompare(b)
     })
     .map((code) => ({ value: code, label: marketLabel(code) }))
-}
-
-/** The market a new policy keeps when its channel changes: All markets when the old one is not offered there. */
-export function policyMarketFor(channel: string, market: string): string {
-  return policyMarketOptions(channel).some((option) => option.value === market) ? market : '*'
 }
 
 export const DENSITY_OPTIONS: SegmentedOption[] = [
