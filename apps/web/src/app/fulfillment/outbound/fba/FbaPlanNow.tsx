@@ -4,7 +4,7 @@
  * Outbound › FBA — the plan window's "Now" part (board F09FbaPlanWindow): the wide rail, then what this step asks for.
  * The words and every rule live in `fbaPlanNowModel.ts` (pure, tested); writes stay in FbaPlanModal (one ask, one key).
  */
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { AlertTriangle, ExternalLink, Info, Plus, Printer, Truck } from 'lucide-react'
 
 import { FBA_SEND_COPY, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
@@ -25,7 +25,13 @@ import s from './planNow.module.css'
 
 const TIME_ZONE = 'Europe/Rome'
 
+/** FW-27 (F59): inside the send window, the window draws the Now title row (title + live note); a part then keeps only
+ *  its own words at the end (the options' countdown, a shipment's line). */
+export const NowInWindow = createContext(false)
+
 function NowHead({ plan, right }: { plan: FbaPlanView; right?: ReactNode }) {
+  const inWindow = useContext(NowInWindow)
+  if (inWindow) return right ? <div className={s.head}><span /><span className={s.right}>{right}</span></div> : null
   return (
     <div className={s.head}>
       <h3 className={s.title}>{nowTitle(plan)}</h3>

@@ -37,7 +37,7 @@ import {
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { useFbaDraftEditor } from './FbaDraftEditor'
-import { PlanNowPick, PlanNowReady, PlanNowReceiving, PlanNowWay } from './FbaPlanNow'
+import { NowInWindow, PlanNowPick, PlanNowReady, PlanNowReceiving, PlanNowWay } from './FbaPlanNow'
 import { cancelledWords, cheapestPicks, nowKind, optionCards, pickButtonLabel, windowLine } from './fbaPlanNowModel'
 import {
   DELETE_ASK, NOTICES, NO_PERMISSION, PAGE_COPY, R4, READY_NOTE, activityItems, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
@@ -548,7 +548,7 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
 function SendRail({ plan, now }: { plan: FbaPlanView; now: number }) {
   // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
   const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} steps={sendRail(plan, { now, timeZone: 'Europe/Rome' })} label="Where it is" />
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome' })} label="Where it is" />
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
@@ -591,7 +591,9 @@ function PlanNow({ plan, now, readAt, refreshFailed, onRefresh, viewer, unknown,
       ? (() => { const w = unknownWords(unknown.what.toLowerCase() + ' went through', unknown.at); return <Banner tone="warning" title={w.title} action={noticeAction}>{w.text}</Banner> })()
       : <Banner tone={error.tone} title={error.title} action={noticeAction}>{error.description}</Banner>
   ) : null
+  // One title row (F59): the step's words and the live note; the parts below keep only their own end words.
   return (
+    <NowInWindow.Provider value>
     <div className={s.body}>
       <div className={s.nowHead}>
         <h3 className={s.nowTitle}>{sendNowTitle(plan)}</h3>
@@ -641,6 +643,7 @@ function PlanNow({ plan, now, readAt, refreshFailed, onRefresh, viewer, unknown,
         </>
       )}
     </div>
+    </NowInWindow.Provider>
   )
 }
 
