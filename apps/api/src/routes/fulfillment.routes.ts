@@ -2003,6 +2003,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           order: {
             include: {
               items: {
+                orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
                 include: {
                   product: {
                     select: {
@@ -2551,6 +2552,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id },
         include: {
           items: {
+            // A set order: without one a line moves to the end after an edit.
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             include: {
               product: {
                 select: {
@@ -2568,7 +2571,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           },
           shipments: {
             include: {
-              items: { select: { id: true, sku: true, quantity: true } },
+              items: { select: { id: true, sku: true, quantity: true }, orderBy: { id: 'asc' } },
               warehouse: { select: { code: true, name: true } },
               // O.20: tracking timeline. Order DESC so the drawer
               // renders most-recent first; size cap because timelines
