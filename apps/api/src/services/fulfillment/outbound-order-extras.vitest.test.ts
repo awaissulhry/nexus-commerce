@@ -60,7 +60,7 @@ beforeAll(async () => {
   const db = database.client
   await inside(async () => {
     await db.warehouse.create({ data: { id: 'test-wh-1', code: 'TEST-WH', name: 'Test warehouse', isDefault: true, addressLine1: 'Via Prova 1', city: 'Testville', postalCode: '00000', country: 'IT' } as never })
-    await db.product.create({ data: { id: 'test-p1', sku: 'TEST-JACKET-L', name: 'Test jacket', basePrice: '10.00', totalStock: 0, variantAttributes: { colour: 'Black', size: 'L' } } as never })
+    await db.product.create({ data: { id: 'test-p1', sku: 'TEST-JACKET-L', name: 'Test jacket', basePrice: '10.00', totalStock: 0, categoryAttributes: { variations: { size: 'L' } }, variantAttributes: { colour: 'Black', taglia: 'XS' } } as never })
     await db.productImage.create({ data: { productId: 'test-p1', url: 'https://img.example.test/p1.jpg', type: 'MAIN', isPrimary: true } as never })
     const order = (id: string, data: Record<string, unknown>, lines: Array<string | null> = ['test-p1']) => db.order.create({ data: {
       id, channel: 'SHOPIFY', channelOrderId: `TEST-${id.toUpperCase()}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '10.00',
@@ -144,6 +144,14 @@ describe('Outbound v2 — the order popup extras', () => {
       counter.on = false
     }
     expect(counter.n).toBe(7)
+  })
+})
+
+describe('the Orders list', () => {
+  it('🔴 the first line has the same variant words: the store first, the legacy bag for the axis it lacks', async () => {
+    const { listOrders } = await import('../orders/order-read.service.js')
+    const { orders } = await inside(() => listOrders({ search: 'TEST-T-SAME-1' })) as any
+    expect(orders.map((o: any) => o.firstItem.variant)).toEqual(['Black · L'])
   })
 })
 

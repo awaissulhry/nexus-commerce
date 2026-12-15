@@ -41,7 +41,7 @@ beforeAll(async () => {
   await withWorkspace(business, async () => {
     await db().warehouse.create({ data: { id: 'lr-wh', code: 'LR-MAIN', name: 'Test main', isDefault: true } as never })
     await db().product.create({ data: { id: 'lr-parent', sku: 'TEST-LR', name: 'Test jacket', basePrice: 10, isParent: true } as never })
-    await db().product.create({ data: { id: 'lr-m', sku: 'TEST-LR-M', name: 'Test jacket', basePrice: 10, parentId: 'lr-parent', variantAttributes: { Size: 'M', Color: 'Black' } } as never })
+    await db().product.create({ data: { id: 'lr-m', sku: 'TEST-LR-M', name: 'Test jacket', basePrice: 10, parentId: 'lr-parent', categoryAttributes: { variations: { Size: 'M' } }, variantAttributes: { Color: 'Black', Taglia: 'XS' } } as never })
     await db().product.create({ data: { id: 'lr-l', sku: 'TEST-LR-L', name: 'Test jacket', basePrice: 10, parentId: 'lr-parent', variantAttributes: { Size: 'L', Color: 'Black' } } as never })
     await db().productImage.create({ data: { productId: 'lr-parent', url: 'https://img.test.invalid/parent.jpg', type: 'MAIN', isPrimary: true } as never })
     await db().productImage.create({ data: { productId: 'lr-m', url: 'https://img.test.invalid/m.jpg', type: 'MAIN', isPrimary: true } as never })

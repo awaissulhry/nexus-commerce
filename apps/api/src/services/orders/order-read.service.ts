@@ -16,6 +16,7 @@ import { QUEUE_STATUS_WORDS, queueStatusOf, reasonOf } from '../reviews/review-q
 import { orderFeedback } from '../reviews/review-order-feedback.js'
 import prisma from '../../db.js'
 import { shipToOf } from './ship-to.js'
+import { variationBag } from '../pim/shared-variation-values.js'
 import { variantLabel } from '../supply/inbound-line-product.js'
 import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
 import { OUTBOUND_STAGE_SELECT, outboundStage, queueStateOf } from './order-outbound-stage.js'
@@ -268,6 +269,7 @@ export async function listOrders(q: any) {
                 id: true,
                 name: true,
                 amazonAsin: true,
+                categoryAttributes: true,
                 variantAttributes: true,
                 images: { select: { url: true }, take: 1, orderBy: { sortOrder: 'asc' } },
               },
@@ -394,7 +396,7 @@ export async function listOrders(q: any) {
               subtotal: Number(firstItem.price) * firstItem.quantity,
               productName: firstProduct?.name ?? null,
               // Outbound v2 — "Black · L", the same words as every Outbound line (inbound-line-product.ts).
-              variant: variantLabel(firstProduct?.variantAttributes),
+              variant: firstProduct ? variantLabel(variationBag(firstProduct)) : null,
               amazonAsin: firstProduct?.amazonAsin ?? null,
               thumbnailUrl: firstProduct?.images?.[0]?.url ?? null,
             }

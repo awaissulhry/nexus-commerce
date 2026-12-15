@@ -11,7 +11,7 @@
  *   listCycleCounts        GET /api/fulfillment/cycle-counts  counts with item totals
  *   readCycleCount         GET /api/fulfillment/cycle-counts/:id  one count with its items (null: not found)
  */
-import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from './variant-words.js'
+import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords, withoutStores } from './variant-words.js'
 import type { Prisma } from '@prisma/client'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
@@ -128,7 +128,7 @@ export async function listStockRows(q: Record<string, any>) {
   ])
 
   return {
-    items: rows.map(({ product: { categoryAttributes: _ca, variantAttributes: _va, ...product }, ...r }) => ({
+    items: rows.map(({ product, ...r }) => ({
       id: r.id,
       quantity: r.quantity,
       reserved: r.reserved,
@@ -143,14 +143,14 @@ export async function listStockRows(q: Record<string, any>) {
       lastSyncedAt: r.lastSyncedAt,
       location: r.location,
       product: {
-        ...product,
+        ...withoutStores(product),
         costPrice: product.costPrice == null ? null : Number(product.costPrice),
         basePrice: product.basePrice == null ? null : Number(product.basePrice),
         thumbnailUrl: product.images?.[0]?.url ?? null,
         parentId: product.parentId ?? null,
         // ISR v2 K (SK-4a) — the brand (own, else the parent's) and the variant words ("Black · L").
         brand: brandOf(product, product.parent),
-        variantWords: variantWords({ categoryAttributes: _ca, variantAttributes: _va }, product.parent),
+        variantWords: variantWords(product, product.parent),
         parentProduct: product.parent ? {
           id: product.parent.id,
           sku: product.parent.sku,
@@ -257,9 +257,11 @@ export async function readProductStock(productId: string, opts: { family: boolea
   // shows a Variants breakdown instead of the (empty) parent's own stock.
   const wantFamily = opts.family
 
-  const product = await prisma.product.findUnique({
+  const found = await prisma.product.findUnique({
     where: { id: productId },
     select: {
+      ...VARIANT_WORDS_SELECT,
+      parent: { select: PARENT_WORDS_SELECT },
       id: true,
       sku: true,
       name: true,
@@ -277,7 +279,10 @@ export async function readProductStock(productId: string, opts: { family: boolea
       images: { select: { url: true }, take: 1 },
     },
   })
-  if (!product) return null
+  if (!found) return null
+  // The variant words ("Black · L") in place of the raw stores they are made from.
+  const { parent, brand: _brand, ...rest } = withoutStores(found)
+  const product = { ...rest, variantWords: variantWords(found, parent) }
 
   // S.20 — layer history (top 30 by recency) attached to the
   // bundle so the drawer renders without a second roundtrip.

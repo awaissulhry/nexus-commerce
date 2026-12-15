@@ -141,6 +141,10 @@ describe('rows Amazon manages although they are not FBA rows', () => {
     expect(hold).toContain('2 listing row(s)')
     expect(hold).not.toContain('Amazon-managed')
   })
+  it('an Inactive row is never in the action, so it is not counted as Amazon-managed', () => {
+    const t = actionTargets([...rows, row({ marketplace: 'ES', mode: 'CLOSED', amazonManaged: true })], 'ZERO_PIN')
+    expect(t).toMatchObject({ listingCount: 2, amazonManaged: 1, fbaSkipped: 1 })
+  })
   it('the products view counts them too', () => {
     const p = { masterId: 'm', amazonRows: 3, variants: [{ id: 'v', amazonRows: 2 }] } as unknown as ProductMaster
     expect(tickedAmazonRows({ products: ['m'], variants: [] }, [p])).toBe(3)
