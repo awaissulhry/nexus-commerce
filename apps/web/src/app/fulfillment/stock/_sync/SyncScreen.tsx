@@ -618,7 +618,7 @@ export function SyncScreen() {
                     fields={{
                       sku: { role: 'title', draw: (r) => listingName(r) },
                       mode: { role: 'aside', draw: (r) => <ModePill mode={r.mode} /> },
-                      ends: { role: 'subtitle', draw: modeNote },
+                      modeNote: { role: 'subtitle', draw: modeNote },
                       where: { role: 'subtitle', draw: (r) => <><span className={s.mono}>{r.sku}{r.itemId ? ` #${r.itemId}` : ''}</span> · {channelWord(r.channel)} {marketCode(r.marketplace)} · {LANE_WORDS[r.lane]}</> },
                       qty: { role: 'field', label: 'Intended → live', draw: (r) => (r.mode === 'FBA' ? '— · Amazon-managed' : `${r.intendedQty ?? '—'} → ${r.liveQty ?? '—'}`) },
                     }}
