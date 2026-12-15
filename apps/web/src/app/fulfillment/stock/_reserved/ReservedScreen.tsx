@@ -67,7 +67,8 @@ const PATH = stockHref('reserved')
 const SUBTITLE = 'Units kept back from sale: for orders, by hand, for promotions, damaged'
 const INVALIDATE: InvalidationType[] = ['stock.adjusted', 'stock.transferred', 'inventory.stock_changed', 'inbound.received']
 const ROW_ID: NonNullable<NexusGridProps<ReservedRow>['getRowId']> = (p) => p.data.id
-const SELECTION = gridSelection<ReservedRow>({ selectAll: 'filtered' }) as NexusGridProps<ReservedRow>['rowSelection']
+// The tick rule sits in the selection itself: the grid does not read its own `isRowSelectable` beside one.
+const SELECTION = gridSelection<ReservedRow>({ selectAll: 'filtered', isRowSelectable: (n) => !!n.data?.canRelease }) as NexusGridProps<ReservedRow>['rowSelection']
 const READ_WORDS = 'The reservations read did not answer. Check the connection, then try again.'
 const SETTLED_HELD = comingLater('the read cannot filter consumed or released reservations by kind, location or product yet; use Active or Expired')
 const SOURCE_LATER = comingLater('the read cannot filter by source yet, and does not carry who made a reservation')
@@ -266,7 +267,6 @@ export function ReservedScreen() {
   useEffect(() => { liveApi()?.refreshCells({ columns: ['ends', 'action'], force: true }) }, [now, writeHeld, liveApi])
   const [ticked, setTicked] = useState<string[]>([])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<ReservedRow>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
-  const isRowSelectable = useCallback<NonNullable<NexusGridProps<ReservedRow>['isRowSelectable']>>((n) => !!n.data?.canRelease, [])
 
   const binding = useRef(false)
   const gridState = useGridState<ViewPage>({
@@ -364,7 +364,7 @@ export function ReservedScreen() {
   ]
   const exportRows = () => downloadCsv(csvFileName(`stock-reserved-${state.kind}`, { filtered: filtersOn > 0 }), toCsv(tabRows ?? [], CSV))
   const words = (n: number | null) => (n == null ? undefined : <><b>{n.toLocaleString('en-GB')}</b> {TAB_WORDS[state.kind].toLowerCase()}{filtersOn ? ' match' : ''}</>)
-  const selectedRows = useMemo(() => rows.filter((r) => ticked.includes(r.id)), [rows, ticked])
+  const selectedRows = useMemo(() => rows.filter((r) => r.canRelease && ticked.includes(r.id)), [rows, ticked])
   const releaseTicked = (
     <Button size="sm" touch={phone} variant="primary" heldReason={writeHeld ?? (selectedRows.length ? null : 'Tick reservations you made by hand.')} onClick={() => setPending({ kind: 'release', rows: selectedRows })}>
       {`Release ${selectedRows.length} ${selectedRows.length === 1 ? 'reservation' : 'reservations'}`}
@@ -440,7 +440,6 @@ export function ReservedScreen() {
       defaultColDef={RESERVED_DEFAULT_COLDEF}
       context={context}
       rowSelection={SELECTION}
-      isRowSelectable={isRowSelectable}
       suppressCellFocus={false}
       onGridReady={onGridReady}
       onSelectionChanged={onSelectionChanged}
