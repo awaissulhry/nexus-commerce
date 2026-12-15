@@ -181,10 +181,10 @@
 }
 
 .familyName {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
+  overflow: hidden;
   min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--nds-font-weight-semibold);
 }
 
@@ -195,19 +195,8 @@
   gap: var(--nds-space-6);
 }
 
-.actionCell {
-  display: flex;
-  align-items: center;
-  gap: var(--nds-space-4);
-  height: 100%;
-}
-
 /* A family row reads as the group's header; a row already on a draft is dimmed (its decision sticks). Set per cell
    (`cellClass`) until the DS grid offers a row tone (NEED for lane S). */
-.familyCell {
-  background: var(--nds-surface-sunken);
-}
-
 .dimCell {
   color: var(--nds-text-3);
 }

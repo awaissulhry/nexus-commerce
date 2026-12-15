@@ -77,40 +77,16 @@ export function useRunList(tick: number): RunListState {
   return { runs, error, next, loadingOlder, loadOlder, reload: useCallback(() => setAgain((n) => n + 1), []) }
 }
 
-export interface RunDetailState {
-  /** One per rule run of the open run time, in the batch's order; null while the first read runs. */
-  details: RunDetail[] | null
-  error: string | null
-}
-
-/** The SKU lines and cards of the open run time (`runIds` = its rule runs; the first page names the SKUs the board picks). */
-export function useRunDetails(runIds: readonly string[] | null, tick: number): RunDetailState {
-  const key = runIds ? runIds.join(',') : ''
-  const [details, setDetails] = useState<RunDetail[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!key) { setDetails(null); setError(null); return }
-    const controller = new AbortController()
-    setDetails(null)
-    void (async () => {
-      try {
-        const reads = await Promise.all(key.split(',').map((id) => getJson(RUN_READS.one(id, null), controller.signal)))
-        const out: RunDetail[] = []
-        const problems: string[] = []
-        for (const { status, body } of reads) {
-          const read = readRunDetail(status, body)
-          if (read.ok) out.push(read.value)
-          else problems.push(read.message)
-        }
-        setDetails(out)
-        setError(problems.length ? [...new Set(problems)].join(' · ') : null)
-      } catch { /* aborted: a newer read runs */ }
-    })()
-    return () => controller.abort()
-  }, [key, tick])
-
-  return { details, error }
+/** The SKU lines and sends of one run time (`runIds` = its rule runs); null when any of them could not be read. */
+export async function readRunDetails(runIds: readonly string[]): Promise<RunDetail[] | null> {
+  const reads = await Promise.all(runIds.map((id) => getJson(RUN_READS.one(id, null))))
+  const out: RunDetail[] = []
+  for (const { status, body } of reads) {
+    const read = readRunDetail(status, body)
+    if (!read.ok) return null
+    out.push(read.value)
+  }
+  return out
 }
 
 export interface DecisionsState {

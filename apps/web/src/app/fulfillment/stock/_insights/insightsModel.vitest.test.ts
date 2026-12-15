@@ -101,6 +101,6 @@ describe('write-offs', () => {
     expect(r.bars[1]!.label).toBe('No reason given')
   })
   it('holds the write-off here and says where the live one is', () => {
-    expect(WRITE_OFF_HELD).toBe('Coming later: until then, write off on Replenishment › Insights › Slow movers.')
+    expect(WRITE_OFF_HELD).toBe('Coming later: until then, write off in Stock › Overview: tick the product, then press Adjust.')
   })
 })

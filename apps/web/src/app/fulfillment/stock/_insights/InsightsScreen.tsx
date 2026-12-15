@@ -597,7 +597,7 @@ export function InsightsScreen() {
             {ageCard}
             <GridCard toolbar={toolbar} footer={footer(true)}>{gridBody}</GridCard>
             {writeOffs}
-            <p className={s.footNote}><Check size={13} aria-hidden /> Suggest a markdown sends a note to pricing; it changes no price. Mark for write-off sends a note; it books no stock. Write off is Coming later here: until then, write off on <Link href={replHref('insights')} className={s.textLink}>Replenishment › Insights › Slow movers</Link>.</p>
+            <p className={s.footNote}><Check size={13} aria-hidden /> Suggest a markdown sends a note to your Nexus notifications; it changes no price. Mark for write-off sends a note; it books no stock. Write off is Coming later here: until then, write off in <Link href={stockHref('overview')} className={s.textLink}>Stock › Overview</Link>: tick the product, then press Adjust.</p>
           </>
         )}
         {state.view === 'write-offs' && writeOffs}

@@ -8,12 +8,14 @@ import { forwardRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Box, Check, ScanLine, Truck, Undo2, Volume2, VolumeX } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { Modal, SummaryTable, Thumbnail } from '@/design-system/components'
+import { BucketSplit } from '@/design-system/floor/BucketSplit'
+import { GridDensityProvider } from '@/design-system/lib/density'
 import { Button, Input, RadioCard, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { clockWords } from '../../_lib/whenWords'
 import {
-  inQc, lineTags, lineTitle, lineTone, overChoices,
-  type DeskRow, type DoneSummary, type LineTagTone, type OverChoice, type OverReceipt, type ReceiveLine, type SessionRow,
+  inQc, lineTags, lineTitle, lineTone, overChoices, splitForCount,
+  type DeskRow, type DoneSummary, type LineTagTone, type OverChoice, type OverReceipt, type ReceiveLine, type SessionRow, type Split,
 } from './receiveModel'
 import { UrgentTag } from '../_lib/UrgentTag'
 import s from './receive.module.css'
@@ -168,6 +170,22 @@ export function LineTile({ line, open, moved, href, onOpen }: { line: ReceiveLin
 
 const UNDO_LATER = 'Undo opens on the shipment it was received on.'
 
+/** The open line's split (I21): Hold, Failed and Scrap take their units out of Good, so the parts always add up to the count. */
+export function QualitySplit({ count, split, onChange, heldReason }: { count: number; split: Split; onChange: (next: Split) => void; heldReason: string | null }) {
+  return (
+    <BucketSplit
+      label="Quality check · adds up to Count now"
+      description="Good is the rest: what you do not hold, fail or scrap"
+      total={count}
+      value={split}
+      rest="pass"
+      bigStep={null}
+      onChange={(next) => onChange(splitForCount(next, count))}
+      heldReason={heldReason}
+    />
+  )
+}
+
 export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onUndo?: (row: SessionRow) => void; undoHeld?: string | null }) {
   // Undo is offered on the newest save only (I46), and not on a refusal or a correction.
   const undoable = (r: SessionRow, i: number) => i === 0 && !r.refused && !r.carton && r.units > 0
@@ -184,7 +202,15 @@ export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onU
         cells: [
           clockWords(r.at),
           <span key="what" className={s.logWhat}>
-            <span className={s.tileSku}>{r.sku}</span>
+            {r.carton ? <span className={s.tileSku}>{r.sku}</span> : (
+              <span className="nds-cell-identity">
+                <GridDensityProvider value="compact"><Thumbnail src={r.photo ?? null} alt="" hoverPreview={false} /></GridDensityProvider>
+                <span className="nds-cell-identity-meta">
+                  <span className="nds-cell-title-row">{r.title}</span>
+                  <span className="nds-cell-sub"><span className="nds-cell-sku">{r.sku}</span></span>
+                </span>
+              </span>
+            )}
             <span className={s.logTags}>
               <LineTagList tags={r.results} />
               {r.refused ? <span>{r.refused}</span> : r.detail ? <span>{r.detail}</span> : r.stock ? <span>Stock +{r.stock}{r.movementId ? ` · ${r.movementId}` : ''}</span> : null}

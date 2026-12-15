@@ -6,10 +6,10 @@
  * Units · From · Reason · Who · When · Stock · Problem. No header ⋮ menu, as every area grid (lead L5).
  */
 import type { MouseEvent, ReactElement, RefObject } from 'react'
-import { Camera, Clock, MoreHorizontal } from 'lucide-react'
+import { Camera, Clock } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
-import { Menu, type MenuItemDef } from '@/design-system/components'
-import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import type { MenuItemDef } from '@/design-system/components'
+import { IdentityCell, actionsColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Pill } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import {
@@ -25,6 +25,8 @@ export interface QcVerbs {
   windowHref: (shipmentId: string) => string
   /** IN-12: the row window, THE shipment window on the row's line (`?shipment=&line=`). */
   rowHref: (row: QcRow) => string
+  /** Opens the row's window, as a click on the row or Enter does. */
+  open: (row: QcRow) => void
   poHref: (poId: string) => string
   pass: (row: QcRow) => void
   scrap: (row: QcRow) => void
@@ -133,25 +135,15 @@ function NoteCell({ data, verbs }: Cell<QcRow>) {
   )
 }
 
-function ActionCell({ data, verbs }: Cell<QcRow>) {
-  const v = verbs.current
-  if (!data || !v) return null
-  const n = unitsIn(data, v.bucket)
-  const items: MenuItemDef[] = [
+/** The row's ⋯ menu, for the grid and the phone cards: the other decision, the photos, the line. */
+export function qcRowItems(data: QcRow, v: QcVerbs): MenuItemDef[] {
+  return [
     v.bucket === 'HELD'
       ? { id: 'scrap', label: `Scrap ${data.held} held…`, onSelect: () => v.scrap(data), disabled: !!v.held, description: v.held ?? undefined }
       : { id: 'pass', label: `Pass ${data.failed} failed…`, onSelect: () => v.pass(data), disabled: !!v.held, description: v.held ?? undefined },
     ...(data.photos.length ? [{ id: 'photos', label: `Photos (${data.photos.length})`, onSelect: () => v.photos(data) }] : []),
-    { id: 'open', label: 'Open the line', href: v.rowHref(data) },
+    { id: 'open', label: 'Open the line', onSelect: () => v.open(data) },
   ]
-  return (
-    <span className={s.actionCell} onClick={ownClick}>
-      {v.bucket === 'HELD'
-        ? <Button size="sm" variant="primary" onClick={() => v.pass(data)} heldReason={v.held}>Pass {n}</Button>
-        : <Button size="sm" variant="danger-outline" onClick={() => v.scrap(data)} heldReason={v.held}>Scrap {n}…</Button>}
-      <Menu label={<MoreHorizontal size={15} aria-hidden />} items={items} align="right" triggerProps={{ className: 'nds-btn sm', 'aria-label': `More for ${data.sku}` }} />
-    </span>
-  )
 }
 
 export const QC_COLUMN_SPECS = [
@@ -161,7 +153,6 @@ export const QC_COLUMN_SPECS = [
   { key: 'heldFor', label: 'Held for' },
   { key: 'stake', label: 'At stake' },
   { key: 'note', label: 'Photos · QC note' },
-  { key: 'action', label: 'Action' },
 ] as const
 export const QC_DEFAULT_COLUMNS: readonly string[] = QC_COLUMN_SPECS.map((c) => c.key)
 
@@ -173,9 +164,21 @@ export function qcColumns(verbs: RefObject<QcVerbs>): ColDef<QcRow>[] {
     { colId: 'heldFor', headerName: 'Held for', valueGetter: (p) => p.data?.heldSince ?? 0, cellRenderer: bound(HeldForCell, verbs, 'QcHeldForCell'), minWidth: 140, width: 150 },
     { colId: 'stake', headerName: 'At stake', valueGetter: (p) => (p.data ? atStakeOf(p.data, verbs.current?.bucket ?? 'HELD') ?? 0 : 0), cellRenderer: bound(StakeCell, verbs, 'QcStakeCell'), minWidth: 90, width: 90, type: 'rightAligned' },
     { colId: 'note', headerName: 'Photos · QC note', valueGetter: (p) => p.data?.note ?? '', cellRenderer: bound(NoteCell, verbs, 'QcNoteCell'), minWidth: 200, width: 260, flex: 1 },
-    { colId: 'action', headerName: 'Action', cellRenderer: bound(ActionCell, verbs, 'QcActionCell'), minWidth: 130, width: 130, resizable: false },
   ]
-  return cols.map((c) => ({ ...c, sortable: false, suppressHeaderMenuButton: true }))
+  return [
+    ...cols.map((c) => ({ ...c, sortable: false, suppressHeaderMenuButton: true })),
+    actionsColumn<QcRow>({
+      primary: (row) => {
+        const v = verbs.current
+        if (!v) return []
+        return v.bucket === 'HELD'
+          ? [{ id: 'pass', label: `Pass ${unitsIn(row, 'HELD')}`, tone: 'primary', onClick: () => v.pass(row), disabled: () => v.held }]
+          : [{ id: 'scrap', label: `Scrap ${unitsIn(row, 'FAILED')}…`, tone: 'danger', onClick: () => v.scrap(row), disabled: () => v.held }]
+      },
+      items: (row) => (verbs.current ? qcRowItems(row, verbs.current) : []),
+      menuLabel: (row) => `More for ${row.sku}`,
+    }),
+  ]
 }
 
 // ── Decided ──

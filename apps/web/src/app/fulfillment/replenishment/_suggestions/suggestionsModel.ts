@@ -11,11 +11,13 @@
  *   euros / eurUnitCents / rowValueCents    money in full euros ("€148,920"), never 10× off
  *   whyLines / whyNotHere                   the "Why?" equation and "Why isn't my SKU here?"
  */
+import { dismissedUntil, waitsForOrder, type Dismissed } from '../_lib/dismissed'
 import { supplySeverity, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
 import { euros } from '../_shell/replFlow'
 import {
   levelsFromUrgency, parseSuggestionParams, serializeSuggestionParams, type SuggestionParams, type Urgency,
 } from '../_lib/replParams'
+import type { TickNode } from '../_lib/treeTicks'
 import { LEVEL_WORDS, levelOf, worstOf } from './supplyModel'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 
@@ -78,6 +80,8 @@ export interface SuggestionRow {
   reorderQuantity: number
   urgency: Urgency
   needsReorder: boolean
+  /** Dismissed, and the dismissal still holds: it does not wait for a decision. */
+  dismissed?: Dismissed | null
   isManufactured: boolean
   ruleActive?: boolean
   parentId: string | null
@@ -379,9 +383,13 @@ export function qtyReason(r: SuggestionRow): string {
 const coverUnder7 = (r: SuggestionRow) => r.daysOfStockLeft != null && r.daysOfStockLeft < 7
 const orderByPassed = (r: SuggestionRow) => r.orderByStatus === 'OVERDUE' || (r.orderByInDays != null && r.orderByInDays < 0)
 
-/** The rows the page decides on: those that need an order (More › "also SKUs that need nothing" shows the rest). */
-export function baseRows(rows: readonly SuggestionRow[], s: Pick<SuggestionsState, 'more'>): SuggestionRow[] {
-  return s.more.includes('all') ? [...rows] : rows.filter(r => r.needsReorder)
+/**
+ * The rows the page decides on: those that need an order (More › "also SKUs that need nothing" shows the rest). A
+ * dismissed one is never among them: `filter=DISMISSED` lists those, and only those.
+ */
+export function baseRows(rows: readonly SuggestionRow[], s: Pick<SuggestionsState, 'more' | 'filter'>): SuggestionRow[] {
+  if (s.filter === 'DISMISSED') return rows.filter(r => r.dismissed)
+  return s.more.includes('all') ? rows.filter(r => !r.dismissed) : rows.filter(waitsForOrder)
 }
 
 export function presetMatch(r: SuggestionRow, p: Preset): boolean {
@@ -503,6 +511,8 @@ export interface Family {
   childIds: string[]
   /** Its variations that need an order. */
   needing: number
+  /** Its variations on the list that are dismissed (the Dismissed list only). */
+  dismissed: number
   /** The worst level of its variations on the list, and the variation that sets it. */
   level: SupplyLevel
   worst: SuggestionRow | null
@@ -521,7 +531,7 @@ export interface Family {
 
 export function familyOf(parentId: string, members: readonly SuggestionRow[], allInRead: readonly SuggestionRow[]): Family {
   const first = members[0]
-  const needing = members.filter(m => m.needsReorder)
+  const needing = members.filter(waitsForOrder)
   const worst = worstOf(members)
   const orderBys = members.map(m => m.orderByInDays).filter((d): d is number => d != null && Number.isFinite(d))
   const suppliers = new Set(members.map(m => supplierWords(m)))
@@ -541,6 +551,7 @@ export function familyOf(parentId: string, members: readonly SuggestionRow[], al
     variations: allInRead.filter(r => r.parentId === parentId).length || members.length,
     childIds: members.map(m => m.productId),
     needing: needing.length,
+    dismissed: members.filter(m => m.dismissed).length,
     level: worst ? levelOf(worst) : 'OK',
     worst,
     worstOrderBy: orderBys.length ? Math.min(...orderBys) : null,
@@ -556,8 +567,9 @@ export function familyOf(parentId: string, members: readonly SuggestionRow[], al
 }
 
 export type DisplayRow =
-  | { kind: 'family'; id: string; family: Family; expanded: boolean }
-  | { kind: 'sku'; id: string; row: SuggestionRow; familyId: string | null }
+  | { kind: 'family'; id: string; family: Family; sizes: SkuDisplayRow[] }
+  | SkuDisplayRow
+export interface SkuDisplayRow { kind: 'sku'; id: string; row: SuggestionRow; familyId: string | null }
 
 /**
  * The sorted rows with each family kept together: a family stands where its first variation (by the sort) stands, and
@@ -575,7 +587,7 @@ export function groupSorted(sorted: readonly SuggestionRow[]): SuggestionRow[][]
 }
 
 export interface PageView {
-  /** What the grid draws, in order. */
+  /** The top rows, in order; a family carries its sizes on this page (`useChildRows` puts them under it). */
   rows: DisplayRow[]
   /** SKUs on this page (the footer's "1–25 of 47" counts SKUs). */
   skuIds: string[]
@@ -587,11 +599,11 @@ export interface PageView {
 
 /**
  * One page: the SKUs `offset … offset + size` of the grouped order, each family's header drawn over its variations on
- * the page (a family cut by the page edge draws its header on both pages). A collapsed family draws its header only.
+ * the page (a family cut by the page edge draws its header on both pages).
  */
 export function buildPage(
   filtered: readonly SuggestionRow[], sorts: readonly string[], page: number, size: number,
-  allInRead: readonly SuggestionRow[], collapsed: ReadonlySet<string> = new Set(),
+  allInRead: readonly SuggestionRow[],
 ): PageView {
   const groups = groupSorted(sortRows(filtered, sorts))
   const flat = groups.flat()
@@ -608,10 +620,8 @@ export function buildPage(
     if (!here.length) continue
     if (g.length > 1 && g[0].parentId) {
       const fam = familyOf(g[0].parentId, g, allInRead)
-      const expanded = !collapsed.has(fam.id)
-      rows.push({ kind: 'family', id: fam.id, family: fam, expanded })
+      rows.push({ kind: 'family', id: fam.id, family: fam, sizes: here.map(r => ({ kind: 'sku', id: r.productId, row: r, familyId: fam.id })) })
       families++
-      if (expanded) for (const r of here) rows.push({ kind: 'sku', id: r.productId, row: r, familyId: fam.id })
     } else {
       for (const r of here) rows.push({ kind: 'sku', id: r.productId, row: r, familyId: null })
       plain += here.length
@@ -629,16 +639,8 @@ export function focusTarget(display: readonly DisplayRow[], index: number | null
   return display[index]
 }
 
-/** Ticking a family ticks its variations on the list; the ticks are SKUs only. */
-export function tickWithFamilies(ticked: readonly string[], display: readonly DisplayRow[]): string[] {
-  const out = new Set<string>()
-  for (const id of ticked) {
-    const d = display.find(x => x.id === id)
-    if (d?.kind === 'family') d.family.childIds.forEach(c => out.add(c))
-    else out.add(id)
-  }
-  return [...out]
-}
+/** What a row's tick box stands for: a family for every size of it on the list (also on the next page), a SKU for itself. */
+export const tickNode = (d: DisplayRow): TickNode => ({ id: d.id, leaves: d.kind === 'family' ? d.family.childIds : [d.id] })
 
 // ── The numbers above the grid ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -782,7 +784,8 @@ export function whyNotHere(all: readonly SuggestionRow[], sku: string, sharedPro
       { words: 'Reorder point', value: String(r.reorderPoint) },
       { words: 'Needs an order', value: r.needsReorder ? 'Yes' : `No · ${Math.max(0, above)} above`, strong: true },
     ],
-    verdict: r.needsReorder ? 'It needs an order: a filter or the search hides it.' : 'It does not need an order now.',
+    verdict: r.dismissed ? `${dismissedUntil(r.dismissed)}: somebody decided not to order it now. The Dismissed list brings it back.`
+      : r.needsReorder ? 'It needs an order: a filter or the search hides it.' : 'It does not need an order now.',
   }
 }
 

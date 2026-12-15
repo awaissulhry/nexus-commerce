@@ -113,7 +113,7 @@ test.describe('Pack station @outbound', () => {
     await expect(printButton(page)).toHaveText('Pack + print label · €5.92')
     await expect(printButton(page)).toHaveAttribute('aria-description', `${units} units to scan first`)
     await expect(packOnlyButton(page)).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByRole('button', { name: 'Box presets' })).toHaveAttribute('aria-description', 'Coming later: Nexus does not store box sizes yet.')
+    await expect(page.getByRole('button', { name: 'Box presets' })).toHaveAttribute('aria-description', 'Coming later: your saved box sizes are only used for sends to Amazon (Outbound › FBA). Type the size of this box here.')
 
     await scan(page, 'MOSS-BOOT-BRN-43')
     await expect(page.getByRole('alert').filter({ hasText: 'Not in this parcel' })).toContainText(`MOSS-BOOT-BRN-43 is not on ${row.orderRef}. Put it back; nothing was counted.`)

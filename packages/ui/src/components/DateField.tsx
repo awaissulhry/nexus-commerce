@@ -6,6 +6,7 @@ import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useClickAway } from './useClickAway'
 import { usePopoverPosition } from './usePopoverPosition'
 import { mergeLabels } from '../lib/labels'
+import type { Size } from '../primitives/size'
 import { DATE_FIELD_LABELS, type DateFieldLabels } from './DateFieldLabels'
 
 /**
@@ -40,6 +41,8 @@ export interface DateFieldProps {
   clearLabel?: string
   ariaLabel?: string
   className?: string
+  /** Control size, as Input's, Select's and Listbox's `size`. Default `md`; `sm` is the 28px toolbar tier. */
+  size?: Extract<Size, 'sm' | 'md'>
   disabled?: boolean
   /** Its words in the person's language (B-W2b-04): weekday letters, month buttons, empty and clear words. Default
    *  English; `placeholder`, `clearLabel` and `ariaLabel` win over them. */
@@ -77,7 +80,7 @@ function monthGrid(month: Date): Array<Date | null> {
  * single month, min/max support, optional clear row. Wave 1 gap-fill
  * (2026-07-04).
  */
-export function DateField({ id, 'aria-describedby': describedBy, value, onChange, format = 'dd/mm/yyyy', locale = 'en-GB', min, max, placeholder, clearable = true, clearLabel, ariaLabel, className, disabled, labels }: DateFieldProps) {
+export function DateField({ id, 'aria-describedby': describedBy, value, onChange, format = 'dd/mm/yyyy', locale = 'en-GB', min, max, placeholder, clearable = true, clearLabel, ariaLabel, className, size = 'md', disabled, labels }: DateFieldProps) {
   const words = mergeLabels(DATE_FIELD_LABELS, labels)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -130,7 +133,7 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
   }
 
   return (
-    <div className={`nds-datefield${className ? ` ${className}` : ''}`} ref={ref} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+    <div className={['nds-datefield', size === 'md' ? '' : size, className].filter(Boolean).join(' ')} ref={ref} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <button ref={triggerRef} type="button" id={id} aria-describedby={describedBy} className="nds-listbox-btn" disabled={disabled} aria-haspopup="dialog" aria-expanded={open} aria-label={ariaLabel} onClick={toggle}>
         <span className={value ? undefined : 'ph'}>{value ? fmt(value, format) : placeholder === undefined ? words.notSet : placeholder}</span>
         <Calendar size={14} className="chev" aria-hidden />

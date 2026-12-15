@@ -19,15 +19,18 @@ import prisma from '../db.js'
 import { setMembershipModeByCoordinate } from '../services/sync-control-overrides.service.js'
 import { logger } from '../utils/logger.js'
 import { validateServesTokens } from '../services/sync-control-core.js'
-import { amazonManagedListingIds, setFollowMasterQuantity, setStockBuffer } from '../services/follow-master.service.js'
+import { amazonManagedListingIds, pinNumbers, setFollowMasterQuantity, setStockBuffer } from '../services/follow-master.service.js'
 import { recascadeAfterSyncControlChange } from '../services/stock-movement.service.js'
 import { announceListingValues } from '../services/listing-values-events.js'
-import { summarizeProductSync, marketMatches, rowMarkets, omitChildrenInList, INLINE_PREVIEW_ROWS, summarizeFamilies, familyKeyOf, rowMatchesScope, type SyncScope } from '../services/sync-control-product-view.js'
+import { summarizeProductSync, marketMatches, rowMarkets, omitChildrenInList, INLINE_PREVIEW_ROWS, summarizeFamilies, familyKeyOf, rowMatchesScope, sumQuantities, variantsOf, type SyncScope } from '../services/sync-control-product-view.js'
+import { withEuSources } from '../services/amazon/send-quantity.js'
+import { loadSyncLedgers } from '../services/stock-pool/sync-ledgers.js'
 import { projectBufferAndDetect, detectEuIntentConflict, AMAZON_EU_SHARED_MARKETS, EU_GUARD_REMEDY, type EuIntentRow } from '../services/amazon-eu-quantity-guard.js'
 import { isFbaCoordinate } from '../services/amazon-market-offer.service.js'
 import { SELLING_PAUSED_SENTENCE, sellingPaused } from '@nexus/shared/push-lock'
 import { pickFaceImage, FACE_IMAGE_SELECT, FACE_IMAGE_ORDER_BY } from '../services/product-read-cache.service.js'
 import { buildSyncControlWorkbook, parseSyncControlWorkbook, normalizeModeCell } from '../services/sync-control-excel.js'
+import { readProductFaces, withProductFaces } from '../services/stock/product-faces.service.js'
 import { excelAuditScopes } from '../services/stock/sync-excel-audit.service.js'
 import { checkExcelPreview, EXCEL_PREVIEW_VALID_MS, excelEbayZeroRefusals, excelPreviewIdOf, locationRoutesNow } from '../services/stock/sync-excel-guards.service.js'
 // MCP full control 08 S7 — the writes (and the rows they act on) live in the service, shared with Claude's tools.
@@ -69,7 +72,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
           where: { conflictType: 'CHANNEL_QTY_READBACK', createdAt: { gte: new Date(Date.now() - 24 * 3600e3) } },
           orderBy: { createdAt: 'desc' },
           take: 20,
-          select: { id: true, createdAt: true, channel: true, errorMessage: true, resolutionStatus: true },
+          select: { id: true, createdAt: true, channel: true, errorMessage: true, resolutionStatus: true, productId: true },
         }),
       ])
       const byMode: Record<string, number> = {}
@@ -103,7 +106,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
         policyRows,
         sellsFrom,
         audit,
-        uploadVsPool,
+        uploadVsPool: await withProductFaces(uploadVsPool),
       }
     } catch (err) {
       logger.error('[sync-control] overview failed', { error: err instanceof Error ? err.message : String(err) })
@@ -134,7 +137,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
     }
     rows.sort((a, b) => a.sku.localeCompare(b.sku) || a.channel.localeCompare(b.channel) || a.marketplace.localeCompare(b.marketplace))
     const total = rows.length
-    return { total, page, pageSize, rows: rows.slice((page - 1) * pageSize, page * pageSize) }
+    return { total, page, pageSize, rows: await withProductFaces(rows.slice((page - 1) * pageSize, page * pageSize)) }
   })
 
   // ── SCV.1 — product-first view: the SAME derived rows, grouped by product ──
@@ -271,6 +274,16 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       }
     })
 
+    // ISR v2 K (tables) — the sums of the shown listings, and the product's variants with their own (never cut). The
+    // names and photos are read for the products of this answer only.
+    const linesOf = async (shown: Array<{ p: (typeof all)[number]; kids: SyncControlRow[] }>) => {
+      const faces = await readProductFaces(shown.flatMap(({ kids }) => kids.map((c) => c.productId)))
+      return new Map(shown.map(({ p, kids }) => [p.masterId, {
+        ...sumQuantities(kids),
+        variants: variantsOf(p.masterId, new Set(p.memberMasterIds), kids, (id) => faces.get(id), poolOf),
+      }]))
+    }
+
     const chans = csvFilter(q.channel).map((x) => x.toUpperCase())
     const modes = csvFilter(q.mode).map((x) => x.toUpperCase())
     const mkts = csvFilter(q.market)
@@ -292,7 +305,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       const children = familyKey ? one.children.filter((c) => familyKeyOf(c) === familyKey) : one.children
       return {
         total: 1, page: 1, pageSize,
-        products: [{ ...one, children, listingCount: children.length, childrenOmitted: false, familyKey }],
+        products: [{ ...one, ...await linesOf([{ p: one, kids: children }]).then((m) => m.get(one.masterId)!), children, listingCount: children.length, childrenOmitted: false, familyKey }],
       }
     }
 
@@ -318,12 +331,14 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
 
     // SCV.1b — omit child rows for big families (client shows "Open ↗"); the
     // rollup/pool/drift on the master row stay intact so the overview is whole.
-    const products = filtered.slice((page - 1) * pageSize, page * pageSize).map((p) => {
+    const shown = filtered.slice((page - 1) * pageSize, page * pageSize)
+      .map((p) => ({ p, kids: hasScope ? p.children.filter((c) => rowMatchesScope(c, scopeNorm)) : p.children }))
+    const lines = await linesOf(shown)
+    const products = shown.map(({ p, kids }) => {
       // SCT.3 — with filters active, the family row shows/counts ONLY the
       // matching listings (and its Sync/Drift rollup re-derives from them), so
       // the grid displays exactly what a bulk action will touch. Pool/stock
       // stay family-wide — stock is per-product, not per-listing.
-      const kids = hasScope ? p.children.filter((c) => rowMatchesScope(c, scopeNorm)) : p.children
       // SCD.2 — big families still expand inline, but ship only a PREVIEW of
       // their listings; the row footer links to the full per-product page.
       // childrenOmitted stays HONEST under scope: if the narrowed set fits the
@@ -336,6 +351,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
         : p.families
       return {
         ...p,
+        ...lines.get(p.masterId)!,
         families: fams,
         rollup: hasScope ? summarizeProductSync(kids) : p.rollup,
         listingCount: kids.length,
@@ -548,10 +564,13 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       where: { productId: { in: productIds }, channel: 'AMAZON', isPublished: true, listingStatus: { notIn: ['ENDED', 'REMOVED'] } },
       select: {
         id: true, productId: true, channelConnectionId: true, aliasKey: true, marketplace: true, followMasterQuantity: true, quantityOverride: true,
-        quantity: true, syncPaused: true, fulfillmentMethod: true, platformAttributes: true, offerClosedAt: true, stockBuffer: true,
-        product: { select: { fulfillmentMethod: true } },
+        channel: true, quantity: true, syncPaused: true, fulfillmentMethod: true, platformAttributes: true, offerClosedAt: true, stockBuffer: true,
+        sourceLocationCodes: true, product: { select: { fulfillmentMethod: true } },
       },
     })
+    // The same numbers the write and the send step use: what each Follow row sells from, and what a Pin without a number fixes.
+    const ledgers = await loadSyncLedgers(prisma, productIds)
+    const toPin = await pinNumbers(rows)
     const managed = await amazonManagedListingIds(rows.map((r) => r.id))
     for (const productId of productIds) {
       const mine = eu.filter((c) => c.productId === productId)
@@ -562,22 +581,25 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       }
       let detail = ''
       for (const group of groups.values()) {
-        const projected = group.map((r) => {
+        const projected = withEuSources(group.flatMap((r) => {
           const row: EuIntentRow & { stockBuffer: number | null } = {
             marketplace: r.marketplace, followMasterQuantity: r.followMasterQuantity, quantityOverride: r.quantityOverride,
             quantity: r.quantity, syncPaused: r.syncPaused, isFba: managed.has(r.id) || isFbaCoordinate(r),
-            offerClosed: !!r.offerClosedAt, stockBuffer: r.stockBuffer,
+            offerClosed: !!r.offerClosedAt, stockBuffer: r.stockBuffer, sourceLocationCodes: r.sourceLocationCodes,
           }
           for (const c of mine.filter((x) => x.marketplace!.toUpperCase() === r.marketplace.toUpperCase())) {
             if (c.field === 'buffer' && c.buffer != null) row.stockBuffer = c.buffer
             else if (c.target === 'FOLLOW') Object.assign(row, { followMasterQuantity: true, quantityOverride: null, syncPaused: false })
             else if (c.target === 'PAUSED') row.syncPaused = true
             else if (c.target === 'PINNED') {
-              Object.assign(row, { followMasterQuantity: false, quantityOverride: c.pinnedQty ?? row.quantityOverride ?? row.quantity ?? 0 })
+              const at = c.pinnedQty ?? toPin.get(r.id) ?? null
+              // No number to fix: the row is not pinned and has no say.
+              if (at === null) return []
+              Object.assign(row, { followMasterQuantity: false, quantityOverride: at })
             }
           }
-          return row
-        })
+          return [row]
+        }), ledgers.get(productId)) as Array<EuIntentRow & { stockBuffer: number | null }>
         const quantity = detectEuIntentConflict(projected)
         const buffers = projectBufferAndDetect(projected, new Set(), 0)
         if (quantity.conflict || buffers.conflict) { detail = quantity.conflict ? quantity.detail : buffers.detail; break }
@@ -699,6 +721,9 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
     // SCT.3 — row failures must reach the operator, not just the server log:
     // "42 applied" while 3 silently failed reads as everything-worked.
     const failed: Array<{ key: string; error: string }> = []
+    // Rows no warehouse feeds: the mode or buffer is written, the number stayed and nothing was queued.
+    const notCounted = new Set<string>()
+    const count = (c: SheetChange, r: { notCounted?: number }) => { if (r.notCounted) notCounted.add(c.key) }
     // 08 S2 (F9) — re-read at write time: only the listings the fail-closed FBA test leaves to Nexus.
     const writableIds = async (c: { productId?: string | null; channel?: string; marketplace?: string }) =>
       (await writableListingIds([{ productId: c.productId!, channel: c.channel!, marketplace: c.marketplace! }])).get(`${c.productId}|${c.channel}|${c.marketplace}`) ?? []
@@ -727,7 +752,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
           if (c.lane === 'SHARED' && c.itemId) {
             await prisma.sharedListingMembership.updateMany({ where: { itemId: c.itemId, marketplace: c.marketplace, sku: c.sku }, data: { stockBuffer: c.buffer } })
           } else {
-            await setStockBuffer({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], buffer: c.buffer, actor, coordinates: await writableCoordinates(c) })
+            count(c, await setStockBuffer({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], buffer: c.buffer, actor, coordinates: await writableCoordinates(c) }))
           }
           recascade.add(c.productId); applied++
           // SK-2d — one History row per listing (or shared membership) it wrote, as the page's actions write them.
@@ -744,7 +769,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
             const ids = await writableIds(c)
             const resumed = await prisma.channelListing.updateMany({ where: { id: { in: ids }, syncPaused: true }, data: { syncPaused: false, version: { increment: 1 } } })
             if (resumed.count) announceListingValues(ids, ['syncState'], 'sync-control')
-            await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: true, actor, coordinates: await writableCoordinates(c) })
+            count(c, await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: true, actor, coordinates: await writableCoordinates(c) }))
           }
         } else if (c.target === 'PINNED' && c.lane === 'SHARED' && c.itemId) {
           // Shared stock step 3 — a fixed number for a shared variant (the preview required the number).
@@ -752,8 +777,8 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
         } else if (c.target === 'PINNED') {
           // Stock #19 — the sheet's number goes through the PIN primitive itself, so the pin and its QUANTITY_UPDATE
           // row commit together (FBA skipped fail-closed). A bare write after the primitive never reached the channel.
-          await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: false, actor,
-            coordinates: await writableCoordinates(c), ...(c.pinnedQty != null ? { pinQuantity: c.pinnedQty } : {}) })
+          count(c, await setFollowMasterQuantity({ productIds: [c.productId], channel: c.channel as never, markets: [c.marketplace], follow: false, actor,
+            coordinates: await writableCoordinates(c), ...(c.pinnedQty != null ? { pinQuantity: c.pinnedQty } : {}) }))
         } else if (c.target === 'PAUSED') {
           const ids = await writableIds(c)
           const paused = await prisma.channelListing.updateMany({ where: { id: { in: ids }, syncPaused: false }, data: { syncPaused: true, version: { increment: 1 } } })
@@ -775,7 +800,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       void recascadeAfterSyncControlChange([...recascade], actor).then((r) =>
         logger.info('[sync-control] recascade after Excel import complete', { ...r, actor }))
     }
-    return { applied, recascadeQueued: recascade.size, failed }
+    return { applied, recascadeQueued: recascade.size, failed, ...(notCounted.size ? { notCounted: [...notCounted] } : {}) }
   }
 
   /**
@@ -865,7 +890,7 @@ export default async function syncControlRoutes(app: FastifyInstance): Promise<v
       const buf = await data.toBuffer()
       const { changes, skipped } = await computeSheetChanges(buf)
       const out = await applySheetChanges(changes, actor)
-      return { applied: out.applied, skipped, recascadeQueued: out.recascadeQueued, failed: out.failed }
+      return { applied: out.applied, skipped, recascadeQueued: out.recascadeQueued, failed: out.failed, ...(out.notCounted ? { notCounted: out.notCounted } : {}) }
     } catch (err) {
       logger.error('[sync-control] import apply failed', { error: err instanceof Error ? err.message : String(err) })
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) })

@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button, Input, Radio } from '@/design-system/primitives'
+import { DISMISS_RULE, DISMISS_RULE_MANY } from '../_lib/dismissed'
 import { DISMISS_REASONS } from './bulkModel'
 import type { SuggestionRow } from './suggestionsModel'
 import s from './suggestions.module.css'
@@ -31,7 +32,7 @@ export function DismissModal({ rows, heldReason, onClose, onDismiss }: DismissMo
       size="sm"
       onClose={onClose}
       title={`Dismiss ${n} ${n === 1 ? 'suggestion' : 'suggestions'}`}
-      subtitle={`${skus}. They come back after 14 days, or sooner if they turn more urgent.`}
+      subtitle={`${skus}. ${n === 1 ? DISMISS_RULE : DISMISS_RULE_MANY}`}
       footer={(
         <>
           <Button onClick={onClose}>Cancel</Button>

@@ -112,6 +112,12 @@ describe('3 — brand and variant words on the stock reads', () => {
     expect(variantWords({ categoryAttributes: { variations: { Size: 'L', Colour: 'Black' } } }, { variationAxes: ['Color', 'Size'] })).toBe('Black · L')
     expect(variantWords({ categoryAttributes: {}, variantAttributes: { Size: 'M' } }, null)).toBe('M')
     expect(variantWords({ categoryAttributes: null, variantAttributes: null }, null)).toBeNull()
+  })
+  it('🔴 R-23 is per axis: the legacy bag fills an axis the store lacks, and never beats the store', () => {
+    expect(variantWords({ categoryAttributes: { variations: { Size: 'L' } }, variantAttributes: { Colore: 'Nero' } }, { variationAxes: ['Color', 'Size'] })).toBe('Nero · L')
+    expect(variantWords({ categoryAttributes: { variations: { Size: 'XXL' } }, variantAttributes: { Taglia: 'XS' } }, { variationAxes: ['Size'] })).toBe('XXL')
+  })
+  it('brandOf: the product\'s own, else its parent\'s', () => {
     expect(brandOf({ brand: ' ' }, { brand: 'Xavia' })).toBe('Xavia')
     expect(brandOf({ brand: 'Gale' }, { brand: 'Xavia' })).toBe('Gale')
     expect(brandOf({ brand: null }, null)).toBeNull()
@@ -125,6 +131,12 @@ describe('3 — brand and variant words on the stock reads', () => {
       return c.id
     })
     const plain = await aProduct([[loc.main, 2]], 'TEST-SK4A-PLAIN')
+    // The product window reads its words from the same rule.
+    const opened = await get(`/api/stock/product/${child}?family=true`)
+    expect(opened.body.product).toMatchObject({ sku: 'TEST-SK4A-GALE-BLK-L', variantWords: 'Black · L' })
+    expect(opened.body.product).not.toHaveProperty('categoryAttributes')
+    expect(opened.body.product).not.toHaveProperty('variantAttributes')
+    expect(opened.body.product).not.toHaveProperty('parent')
     const rows = await get('/api/stock?search=TEST-SK4A-GALE&pageSize=200')
     expect(rows.status).toBe(200)
     const row = rows.body.items.find((i: Json) => i.product.id === child)

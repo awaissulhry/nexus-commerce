@@ -212,6 +212,8 @@ export interface SupplyNext {
   waits: boolean
   /** The step on its way is late (its ETA has passed). */
   late: boolean
+  /** A person dismissed the order suggestion until this time: the level stands, but nothing waits for a decision. */
+  dismissedUntil?: string
 }
 
 export interface SupplyStatus {
@@ -228,6 +230,17 @@ export interface SupplyStatus {
   /** Whether ads were lowered for stock; null when this server cannot read it. */
   ads: { loweredForStock: boolean; since: string | null } | null
 }
+
+/** A list row's picture and family, so a table can draw the size under its product. */
+export interface SupplyRowIdentity {
+  /** The SKU's own first photo; null when it has none (then the table shows `parent.thumbnailUrl`). */
+  thumbnailUrl: string | null
+  /** The product this SKU is a size of; null for a single. */
+  parent: { id: string; sku: string | null; name: string | null; thumbnailUrl: string | null } | null
+}
+
+/** One row of GET /fulfillment/supply. */
+export type SupplyListRow = SupplyStatus & SupplyRowIdentity
 
 /** The SKU's level and which lane(s) set it. Own wins a tie (the FBA send waits for own stock). */
 export function combineLanes(own: SupplyLaneStatus, fba: SupplyLaneStatus | null): { level: SupplyLevel; which: SupplyWhich; rule: string } {
@@ -290,6 +303,8 @@ export interface SupplyNextFacts {
   pipeline: SupplyPipeline
   /** Replenishment's order quantity (0 when no reorder is needed). */
   reorderQuantity: number
+  /** The order suggestion is dismissed until then (the hold of Replenishment); null or absent: it is not. */
+  dismissedUntil?: string | null
 }
 
 /** Where each page opens at this SKU. */
@@ -313,7 +328,8 @@ export function supplyDay(iso: string | null): string | null {
 
 /**
  * The next step: one sentence and the page that acts. The lane with the worse level acts (own on a tie). Own: an
- * inbound on its way → Inbound; a PO on order → Replenishment (waits); a draft PO → send it; else draft one. FBA: a plan
+ * inbound on its way → Inbound; a PO on order → Replenishment (waits); a draft PO → send it; a dismissed suggestion →
+ * waits; else draft one. FBA: a plan
  * under way → waits; a draft → finish it; the send capped by own stock → the own pipeline; else send. Over: stop buying.
  */
 export function supplyNext(f: SupplyNextFacts): SupplyNext {
@@ -339,6 +355,9 @@ export function supplyNext(f: SupplyNextFacts): SupplyNext {
     const po = f.pipeline.po.first
     if (po && !po.draft) return go(`${prefix}${po.poNumber} on order${po.eta ? ` · lands ${supplyDay(po.eta)}` : ''}`, 'replenishment', { waits: true })
     if (po && po.draft) return go(`${prefix}Send ${po.poNumber}`, 'replenishment')
+    if (f.dismissedUntil) {
+      return { ...go(`${prefix}Order dismissed until ${supplyDay(f.dismissedUntil)}`, 'replenishment', { waits: true }), dismissedUntil: f.dismissedUntil }
+    }
     return go(`${prefix}Draft PO${f.reorderQuantity > 0 ? ` · ${f.reorderQuantity}` : ''}`, 'replenishment')
   }
   const fbaActs = fba !== null && isAtRisk(fba.level) && (!isAtRisk(own.level) || supplySeverity(fba.level) < supplySeverity(own.level))

@@ -23,7 +23,7 @@
  *   Write-offs  (GET /stock/movements?reason=WRITE_OFF&from=…)
  *     writeOffByReason(moves)       units per fiscal reason, read from the movement note's "[PICK]"
  *     WRITE_OFF_HELD                the held "Write off…": one write-off path at a time (lead ruling 2026-12-15),
- *                                   the live one stays on Replenishment › Insights › Slow movers; nothing is sent here
+ *                                   the live one is Adjust on Stock › Overview; nothing is sent here
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 import { comingLater } from '../../_lib/heldWords'
@@ -447,5 +447,5 @@ export function writeOffByReason(moves: readonly ApiMovement[]): { units: number
 /** The first day of a window of `days` ending today: `from=YYYY-MM-DD` (both ends inclusive). */
 export const windowFrom = (days: number, now: number) => isoDay(now - (days - 1) * DAY)
 
-/** Why "Write off…" is held on this page: the live write-off is on Replenishment › Insights › Slow movers for now. */
-export const WRITE_OFF_HELD = comingLater('until then, write off on Replenishment › Insights › Slow movers')
+/** Why "Write off…" is held on this page: the write-off that books units is Adjust on Stock › Overview. */
+export const WRITE_OFF_HELD = comingLater('until then, write off in Stock › Overview: tick the product, then press Adjust')

@@ -27,7 +27,7 @@ import { END_TIME_ACTIONS, useSyncActionDialog, type SyncActionAnswer } from '..
 import { ACTION_HELP, BULK_ACTIONS, CONTROL_HELP, actionLabel } from '../sync-control/sync-control-shared'
 import { useEuConfirm } from './SyncDialogs'
 import { OLD_PAGES, postSyncAction } from './syncApi'
-import { readAnswer, type ActionAnswer } from './syncModel'
+import { readAnswer, type ActionAnswer, type Row } from './syncModel'
 import s from './sync.module.css'
 
 export const PUSH_LATER = comingLater('there is no stock push per listing yet; Push now lives in the product studio Matrix')
@@ -54,16 +54,18 @@ export interface UseSyncRunOptions {
   refresh: () => void
   /** The invalidation's source word. */
   source: string
+  /** The page's listings: the Amazon EU confirm shows each SKU with its name and photo. */
+  rows: readonly Row[]
 }
 
-export function useSyncRun({ prepare, clearTicks, refresh, source }: UseSyncRunOptions) {
+export function useSyncRun({ prepare, clearTicks, refresh, source, rows }: UseSyncRunOptions) {
   const confirm = useConfirm()
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [lastRun, setLastRun] = useState<LastRun | null>(null)
   const { dialog: endDialog, ask: askEnd } = useSyncActionDialog()
-  const { dialog: euDialog, ask: askEu } = useEuConfirm()
+  const { dialog: euDialog, ask: askEu } = useEuConfirm(rows)
 
   const run = useCallback(async (action: string, opts: { buffer?: number } = {}, again?: LastRun) => {
     const prepared = prepare(action, opts)

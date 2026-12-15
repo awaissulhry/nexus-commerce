@@ -20,13 +20,14 @@
  */
 import {
   combineLanes, familyWorst, isAtRisk, supplyLevel, supplyNext, supplySeverity, SUPPLY_LEVELS, SUPPLY_PAGES,
-  type SupplyFamilySummary, type SupplyLaneStatus, type SupplyLevel, type SupplyOtherPool, type SupplyPage, type SupplyPipeline, type SupplyPoolRef,
-  type SupplyStatus, type SupplyWhich,
+  type SupplyFamilySummary, type SupplyLaneStatus, type SupplyLevel, type SupplyListRow, type SupplyOtherPool, type SupplyPage, type SupplyPipeline, type SupplyPoolRef,
+  type SupplyRowIdentity, type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
 import { sendUnderRule } from '../fba-automation/rule-shape.js'
 import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
+import { heldDismissals, type DismissalHold } from '../replenishment-recommendation.service.js'
 import { CANONICAL_SUGGESTION_PARAMS, computeReplenishmentSuggestions } from '../replenishment/suggestions.service.js'
 
 export const SUPPLY_KILL_ENV = 'NEXUS_DISABLE_SUPPLY_STATUS'
@@ -50,8 +51,10 @@ type Suggestion = Awaited<ReturnType<typeof computeReplenishmentSuggestions>>['s
 export interface SupplyStatusDeps {
   computeReplenishmentSuggestions: typeof computeReplenishmentSuggestions
   computeFbaSendQty: typeof computeFbaSendQty
+  /** The order suggestions a person dismissed (only the next step reads them, never a level). */
+  heldDismissals?: typeof heldDismissals
 }
-const DEFAULT_DEPS: SupplyStatusDeps = { computeReplenishmentSuggestions, computeFbaSendQty }
+const DEFAULT_DEPS: SupplyStatusDeps = { computeReplenishmentSuggestions, computeFbaSendQty, heldDismissals }
 
 export interface SupplyStatusRead {
   statuses: SupplyStatus[]
@@ -59,6 +62,8 @@ export interface SupplyStatusRead {
   pooled: Set<string>
   /** Each judged SKU's parent product (a family's size), null for a single. */
   parentOf: Map<string, string | null>
+  /** Each judged SKU's photo and family, from the same suggestion (no extra query). */
+  identityOf: Map<string, SupplyRowIdentity>
   /** The latest Amazon FBA stock read; null when the FBA read did not run. */
   fbaRead: FbaSyncStatus | null
   warnings: SupplyWarning[]
@@ -189,6 +194,13 @@ export async function readSupplyStatuses(
     for (const po of await prisma.purchaseOrder.findMany({ where: { id: { in: poIds }, supplierConfirmedDeliveryDate: { not: null } }, select: { id: true } })) confirmed.add(po.id)
   }
 
+  let dismissals = new Map<string, DismissalHold>()
+  try {
+    dismissals = await deps.heldDismissals?.(rows.map((s) => ({ productId: s.productId, urgency: s.urgency })), now) ?? dismissals
+  } catch (err) {
+    warnings.push({ source: 'dismissals', message: `The dismissed suggestions could not be read: ${err instanceof Error ? err.message : String(err)}` })
+  }
+
   const statuses = rows.map((s): SupplyStatus => {
     const ownUnits = (s.byLocation ?? []).filter((r) => r.locationType === 'WAREHOUSE').reduce((n, r) => n + r.available, 0)
     const ownVerdict = supplyLevel({
@@ -247,7 +259,7 @@ export async function readSupplyStatuses(
       productId: s.productId, sku: s.sku, name: s.name ?? null,
       level: combined.level, rule: combined.rule, where,
       coverDays: { own: own.coverDays, fba: fba?.coverDays ?? null },
-      next: supplyNext({ productId: s.productId, sku: s.sku, level: combined.level, where, pipeline, reorderQuantity: s.needsReorder ? s.reorderQuantity : 0 }),
+      next: supplyNext({ productId: s.productId, sku: s.sku, level: combined.level, where, pipeline, reorderQuantity: s.needsReorder ? s.reorderQuantity : 0, dismissedUntil: dismissals.get(s.productId)?.until ?? null }),
       pipeline,
       // Ads changes for stock live in the advertising context (private models, check-context-boundary): not read here.
       ads: null,
@@ -255,7 +267,11 @@ export async function readSupplyStatuses(
   })
 
   const parentOf = new Map(rows.map((s) => [s.productId, (s.parentId as string | null | undefined) ?? null]))
-  return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, fbaRead, warnings, generatedAt: now.toISOString() }
+  const identityOf = new Map(rows.map((s): [string, SupplyRowIdentity] => [s.productId, {
+    thumbnailUrl: s.thumbnailUrl ?? null,
+    parent: s.parentId ? { id: s.parentId, sku: s.parentSku ?? null, name: s.parentName ?? null, thumbnailUrl: s.parentThumbnailUrl ?? null } : null,
+  }]))
+  return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, identityOf, fbaRead, warnings, generatedAt: now.toISOString() }
 }
 
 /* ── the list (GET /fulfillment/supply) ───────────────────────────────────────────────────────── */
@@ -289,7 +305,7 @@ export interface SupplyFamily extends SupplyFamilySummary {
 }
 
 export interface SupplyListAnswer {
-  rows: SupplyStatus[]
+  rows: SupplyListRow[]
   total: number
   page: number
   pageSize: number
@@ -396,7 +412,8 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
   const outByPage = Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
   for (const s of base) {
     counts[s.level] += 1
-    if (isAtRisk(s.level) && s.next.page) {
+    // A dismissed suggestion keeps its level (`counts`), but nothing waits on a page.
+    if (isAtRisk(s.level) && s.next.page && !s.next.dismissedUntil) {
       countsByPage[s.next.page] += 1
       if (s.level === 'OUT') outByPage[s.next.page] += 1
     }
@@ -411,7 +428,7 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
   }
   const start = (q.page - 1) * q.pageSize
   return {
-    rows: filtered.slice(start, start + q.pageSize), total: filtered.length, page: q.page, pageSize: q.pageSize, sort: q.sort,
+    rows: filtered.slice(start, start + q.pageSize).map((s) => ({ ...s, ...(read.identityOf.get(s.productId) ?? { thumbnailUrl: null, parent: null }) })), total: filtered.length, page: q.page, pageSize: q.pageSize, sort: q.sort,
     counts, countsByPage, outByPage, countsByWhere, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
   }
 }

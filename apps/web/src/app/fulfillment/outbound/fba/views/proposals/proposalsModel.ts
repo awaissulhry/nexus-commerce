@@ -566,13 +566,13 @@ function waitCapLabel(line: ProposalLine, fromCode: string | null): string {
 }
 
 /** "Ours 96 · Amazon says 80" / "You 24 · ours 48 · Amazon says 60"; Amazon's number is advice, grey "stale" past 7 days. */
-export function amazonWords(line: ProposalLine, units: number, now: Date): { text: string; says: number | null; stale: boolean } {
+export function amazonWords(line: ProposalLine, units: number, now: Date): { text: string; /** Beside the Ours column, which already says the units. */ short: string; says: number | null; stale: boolean } {
   const says = line.snapshot?.amazonSays ?? null
   const qty = says?.qty ?? null
   const stale = !!says?.asOf && now.getTime() - new Date(says.asOf).getTime() > 7 * 24 * 3_600_000
   const you = units !== line.proposedUnits ? `You ${n(units)} · ours ${n(line.proposedUnits)}` : `Ours ${n(units)}`
   const amazon = qty == null ? COPY.amazonNotRead : `Amazon says ${n(qty)}${stale ? ' (stale)' : ''}`
-  return { text: `${you} · ${amazon}`, says: qty, stale }
+  return { text: `${you} · ${amazon}`, short: units !== line.proposedUnits ? `ours ${n(line.proposedUnits)} · ${amazon}` : amazon, says: qty, stale }
 }
 
 /* ── edits ────────────────────────────────────────────────────────────────────────────────────── */

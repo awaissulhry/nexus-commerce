@@ -55,19 +55,19 @@ describe('computeFollowMasterWrite — PIN (snapshot, all three columns coherent
 
 describe('computeStockBufferWrite — Phase 4 (buffer only shapes FOLLOWING listings)', () => {
   it('a FOLLOWING listing republishes pool − buffer and pushes it', () => {
-    // warehouse 10, buffer 2 → publish 8. Following ⇒ override cleared.
+    // The follow number already has the buffer taken off (warehouse 10, buffer 2 → 8). Following ⇒ override cleared.
     expect(computeStockBufferWrite(
-      { quantity: 10, quantityOverride: null, followMasterQuantity: true, stockBuffer: 0 }, 2, 10,
+      { quantity: 10, quantityOverride: null, followMasterQuantity: true, stockBuffer: 0 }, 2, 8,
     )).toEqual({ stockBuffer: 2, quantity: 8, quantityOverride: null, followMasterQuantity: true, pushQuantity: 8 })
   })
   it('followMasterQuantity null is treated as following', () => {
     expect(computeStockBufferWrite(
-      { quantity: 10, quantityOverride: null, followMasterQuantity: null, stockBuffer: 0 }, 3, 10,
+      { quantity: 10, quantityOverride: null, followMasterQuantity: null, stockBuffer: 0 }, 3, 7,
     )).toEqual({ stockBuffer: 3, quantity: 7, quantityOverride: null, followMasterQuantity: true, pushQuantity: 7 })
   })
-  it('a buffer larger than the pool clamps the published quantity to 0', () => {
+  it('a buffer larger than the pool publishes 0', () => {
     expect(computeStockBufferWrite(
-      { quantity: 1, quantityOverride: null, followMasterQuantity: true, stockBuffer: 0 }, 5, 1,
+      { quantity: 1, quantityOverride: null, followMasterQuantity: true, stockBuffer: 0 }, 5, 0,
     )).toEqual({ stockBuffer: 5, quantity: 0, quantityOverride: null, followMasterQuantity: true, pushQuantity: 0 })
   })
   it('a PINNED listing stores the buffer but leaves its fixed quantity + override untouched (no push)', () => {

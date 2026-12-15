@@ -15,6 +15,7 @@
  *
  * Money: € first, full euros (`euros`), a foreign unit cost in small text after it. A number no read gives is "—".
  */
+import { waitsForOrder } from '../_lib/dismissed'
 import { stepQty, type DraftGroup } from '../_suggestions/bulkModel'
 import {
   URGENCY_RANK, URGENCY_WORDS, euros, openDraftOf, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow,
@@ -229,6 +230,28 @@ export function roundUpToMoq(g: Pick<SupplierGroup, 'lines'>): Record<string, nu
   return out
 }
 
+/** Every number of a supplier that comes from its lines. */
+function lineTotals(supplierId: string | null, lines: SupplierLine[]) {
+  const tiers = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 } as Record<Urgency, number>
+  for (const l of lines) tiers[l.row.urgency]++
+  const go = supplierId ? sending(lines) : lines
+  let units = 0, valueCents = 0, noCost = 0
+  for (const l of go) {
+    units += l.qty
+    const v = rowValueCents(l.row, l.qty)
+    if (v == null) noCost++
+    else valueCents += v
+  }
+  const first = go.filter(l => l.row.orderByInDays != null).sort((a, b) => (a.row.orderByInDays ?? 0) - (b.row.orderByInDays ?? 0))[0]?.row
+  return {
+    lines, tiers, worst: URGENCIES.find(u => tiers[u] > 0) ?? 'LOW' as Urgency, units, valueCents, noCost,
+    moq: supplierId ? moqState(lines) : { kind: 'none', perSku: null, short: 0 } as MoqState,
+    orderByInDays: first?.orderByInDays ?? null,
+    orderByDate: first?.orderByDate ?? null,
+    onDraft: lines.filter(l => l.leftOut && supplierId).length,
+  }
+}
+
 export interface GroupInput {
   rows: readonly SuggestionRow[]
   suppliers?: readonly SupplierInfo[] | null
@@ -239,14 +262,14 @@ export interface GroupInput {
 
 /**
  * The page's groups: the bought SKUs that need an order, one group per supplier (its id: a PO goes to one supplier
- * record), named from the supplier record; made SKUs left out (Made in house); SKUs with no supplier in the last group.
+ * record), named from the supplier record; made SKUs left out (Made in house) and dismissed ones; SKUs with no supplier in the last group.
  * Sorted by worst urgency, then the earliest order-by, then name; "No supplier set" last.
  */
 export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput): SupplierGroup[] {
   const byId = new Map((suppliers ?? []).map(s => [s.id, s]))
   const buckets = new Map<string, SuggestionRow[]>()
   for (const r of rows) {
-    if (!r.needsReorder || r.isManufactured) continue
+    if (!waitsForOrder(r) || r.isManufactured) continue
     const key = r.preferredSupplierId ?? NO_SUPPLIER
     const b = buckets.get(key)
     if (b) b.push(r)
@@ -271,30 +294,14 @@ export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput)
           leftOut: !supplierId ? 'No supplier' : draft ? `already on ${draft.poNumber}` : null,
         }
       })
-    const tiers = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 } as Record<Urgency, number>
-    for (const l of lines) tiers[l.row.urgency]++
-    const worst = URGENCIES.find(u => tiers[u] > 0) ?? 'LOW'
-    const go = supplierId ? sending(lines) : lines
-    let units = 0, valueCents = 0, noCost = 0
-    for (const l of go) {
-      units += l.qty
-      const v = rowValueCents(l.row, l.qty)
-      if (v == null) noCost++
-      else valueCents += v
-    }
-    const firstOrderBy = go.filter(l => l.row.orderByInDays != null).sort((a, b) => (a.row.orderByInDays ?? 0) - (b.row.orderByInDays ?? 0))[0]?.row
     const first = members[0]
     groups.push({
-      key, supplierId, info, fill, lines, tiers, worst, units, valueCents, noCost,
+      key, supplierId, info, fill, ...lineTotals(supplierId, lines),
       name: supplierId ? supplierName(info, members) : 'No supplier set',
       currency: (info?.defaultCurrency ?? first.unitCostCurrency ?? 'EUR').toUpperCase(),
       fxRate: first.fxRateUsed ?? null,
       leadTimeDays: info?.leadTimeDays ?? first.leadTimeDays ?? null,
-      moq: supplierId ? moqState(lines) : { kind: 'none', perSku: null, short: 0 },
-      orderByInDays: firstOrderBy?.orderByInDays ?? null,
-      orderByDate: firstOrderBy?.orderByDate ?? null,
       openDraft,
-      onDraft: lines.filter(l => l.leftOut && supplierId).length,
       ship: shipOf(fill),
     })
   }
@@ -308,6 +315,38 @@ export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput)
 
 /** The lines that go on this supplier's PO now (not already on its draft, quantity above 0). */
 export const sendingLines = (g: Pick<SupplierGroup, 'lines' | 'supplierId'>): SupplierLine[] => (g.supplierId ? sending(g.lines) : [])
+
+/** A line may be ticked: its supplier is known and it is not on that supplier's open draft already. */
+export const lineTickable = (g: Pick<SupplierGroup, 'supplierId'>, l: SupplierLine): boolean => !!g.supplierId && !l.leftOut
+
+/** The products a supplier's tick box stands for (a ticked supplier = these lines ticked). */
+export const tickableIds = (g: Pick<SupplierGroup, 'supplierId' | 'lines'>): string[] => g.lines.filter(l => lineTickable(g, l)).map(l => l.row.productId)
+
+/**
+ * The suppliers with only the ticked lines, and every number worked out again from them: what Draft POs, Round up to MOQ
+ * and Export ticked act on. A supplier with no ticked line is left out. The open draft stays named: new lines join it.
+ */
+export function tickedLines(groups: readonly SupplierGroup[], ticked: ReadonlySet<string>): SupplierGroup[] {
+  return onlyLines(groups, (g, l) => lineTickable(g, l) && ticked.has(l.row.productId))
+}
+
+/** The suppliers with only these products, also once they are on a draft (Draft & send keeps saying what it made). */
+export const onlyProducts = (groups: readonly SupplierGroup[], ids: ReadonlySet<string>): SupplierGroup[] =>
+  onlyLines(groups, (_, l) => ids.has(l.row.productId))
+
+function onlyLines(groups: readonly SupplierGroup[], keep: (g: SupplierGroup, l: SupplierLine) => boolean): SupplierGroup[] {
+  return groups.flatMap(g => {
+    const lines = g.lines.filter(l => keep(g, l))
+    if (!lines.length) return []
+    return [lines.length === g.lines.length ? g : { ...g, ...lineTotals(g.supplierId, lines) }]
+  })
+}
+
+/** "2 suppliers · 5 lines ticked". */
+export function tickedWords(groups: readonly SupplierGroup[]): string {
+  const lines = groups.reduce((n, g) => n + g.lines.length, 0)
+  return `${groups.length} ${groups.length === 1 ? 'supplier' : 'suppliers'} · ${lines} ${lines === 1 ? 'line' : 'lines'} ticked`
+}
 
 /** A group can be drafted: it has a supplier and at least one line that goes. */
 export const draftable = (g: SupplierGroup): boolean => sendingLines(g).length > 0

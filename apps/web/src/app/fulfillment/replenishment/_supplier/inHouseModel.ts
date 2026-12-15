@@ -2,11 +2,12 @@
  * ISR v2 RE-4 — By supplier › Made in house (board R09), pure. No React: the tests import it in Node.
  *
  *   toMake(rows, orders)        the made SKUs that need stock, with the open work order that already covers them
- *   workOrderRows(orders, rows) GET /fulfillment/work-orders as rows: ref, product (sku + name from the suggestions
- *                               read), status words + tone, made, where it came from ("from suggestion · 14 Dec")
+ *   workOrderRows(orders, rows) GET /fulfillment/work-orders as rows: ref, product (from the work order
+ *                               read, else the suggestions), status words + tone, made, where it came from ("from suggestion · 14 Dec")
  *   woPressGate                 one Plan press at a time per product: the route has no Idempotency-Key, so a second
  *                               press while the first runs sends nothing (a double click makes one work order)
  */
+import { waitsForOrder } from '../_lib/dismissed'
 import { URGENCY_RANK, type SuggestionRow } from '../_suggestions/suggestionsModel'
 
 export interface WorkOrder {
@@ -17,6 +18,8 @@ export interface WorkOrder {
   createdAt: string
   completedAt?: string | null
   notes?: string | null
+  /** The product it makes, also when it left Replenishment; null = the product is gone. */
+  product?: { sku: string; name: string | null; thumbnailUrl: string | null } | null
 }
 
 export function workOrdersFrom(body: unknown): WorkOrder[] | null {
@@ -48,7 +51,7 @@ export interface MakeRow {
 /** The made SKUs that need stock, most urgent first. */
 export function toMake(rows: readonly SuggestionRow[], orders: readonly WorkOrder[] | null): MakeRow[] {
   return rows
-    .filter(r => r.isManufactured && r.needsReorder)
+    .filter(r => r.isManufactured && waitsForOrder(r))
     .sort((a, b) => URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency] || (a.daysOfStockLeft ?? 1e9) - (b.daysOfStockLeft ?? 1e9) || a.sku.localeCompare(b.sku))
     .map(row => ({ row, open: (orders ?? []).find(w => w.productId === row.productId && isOpen(w)) ?? null }))
 }
@@ -92,7 +95,8 @@ export function workOrderRows(orders: readonly WorkOrder[], rows: readonly Sugge
       const r = byId.get(wo.productId) ?? null
       const done = wo.status === 'COMPLETED'
       return {
-        wo, ref: woRef(wo.id), sku: r?.sku ?? null, name: r?.name ?? null, thumbnailUrl: r?.thumbnailUrl ?? null,
+        wo, ref: woRef(wo.id), sku: wo.product?.sku ?? r?.sku ?? null, name: wo.product?.name ?? r?.name ?? null,
+        thumbnailUrl: wo.product?.thumbnailUrl ?? r?.thumbnailUrl ?? r?.parentThumbnailUrl ?? null,
         status: statusOf(wo),
         made: done ? `${wo.quantity} of ${wo.quantity}` : `planned ${wo.quantity}`,
         madePct: done ? 100 : 0,

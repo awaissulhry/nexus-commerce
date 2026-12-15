@@ -2,7 +2,7 @@
  * ISR v2 ST-5 — Stock › Movements as pure functions (boards S04Movements, S04bAsOf, S04MovementsPhone, S14States). No
  * React: the tests import it in Node.
  *
- *   parseMovementsParams / serializeMovementsParams   the address is the state: ?q= ?sku= ?reason= ?location= ?from= ?to=
+ *   parseMovementsParams / serializeMovementsParams   the address is the state: ?q= ?sku= ?document= ?reason= ?location= ?from= ?to=
  *                                  ?asOf= ?fba=1 ?gaps=1 ?page= ?pageSize=  (defaults left out; other keys kept)
  *   REASON_GROUPS                  the Reason chip: words → the ledger's reasons (`?reason=fba` = Amazon FBA reads, the
  *                                  Overview's "FBA changes" chip)
@@ -53,6 +53,8 @@ export interface MovementsParams {
   q: string
   /** One product (and, for a parent's SKU, its sizes): the product window's "All movements" and the Overview row menu. */
   sku: string
+  /** One document's lines (`StockTransfer:<id>`, the key a row carries): the transfer window's and a row's Reference link. */
+  document: string
   reason: string[]
   /** A location code (IT-MAIN …); '' = all. */
   location: string
@@ -70,7 +72,7 @@ export interface MovementsParams {
 }
 
 export const DEFAULT_MOVEMENTS_PARAMS: MovementsParams = {
-  q: '', sku: '', reason: [], location: '', from: '', to: '', asOf: '', fba: false, gaps: false, page: 1, pageSize: DEFAULT_MOVEMENT_PAGE_SIZE,
+  q: '', sku: '', document: '', reason: [], location: '', from: '', to: '', asOf: '', fba: false, gaps: false, page: 1, pageSize: DEFAULT_MOVEMENT_PAGE_SIZE,
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -103,6 +105,7 @@ export function parseMovementsParams(search: SearchInput): MovementsParams {
   return {
     q: (p.get('q') ?? '').trim(),
     sku: (p.get('sku') ?? '').trim(),
+    document: (p.get('document') ?? '').trim(),
     reason: reasonGroups(p.get('reason')),
     location: (p.get('location') ?? '').trim(),
     from: day(p.get('from')),
@@ -115,7 +118,7 @@ export function parseMovementsParams(search: SearchInput): MovementsParams {
   }
 }
 
-const OWN_KEYS = ['q', 'sku', 'reason', 'location', 'from', 'to', 'asOf', 'fba', 'gaps', 'page', 'pageSize'] as const
+const OWN_KEYS = ['q', 'sku', 'document', 'reason', 'location', 'from', 'to', 'asOf', 'fba', 'gaps', 'page', 'pageSize'] as const
 
 /** The query for `state` on top of `keep` (the window's keys stay). Defaults left out; '' when empty. */
 export function serializeMovementsParams(state: MovementsParams, keep: SearchInput = ''): string {
@@ -123,6 +126,7 @@ export function serializeMovementsParams(state: MovementsParams, keep: SearchInp
   for (const key of OWN_KEYS) p.delete(key)
   if (state.q) p.set('q', state.q)
   if (state.sku) p.set('sku', state.sku)
+  if (state.document) p.set('document', state.document)
   if (state.reason.length) p.set('reason', state.reason.join(','))
   if (state.location) p.set('location', state.location)
   if (state.from) p.set('from', state.from)
@@ -135,13 +139,13 @@ export function serializeMovementsParams(state: MovementsParams, keep: SearchInp
   return p.toString()
 }
 
-/** The ledger's filters on (search, product, reason, location, date). */
+/** The ledger's filters on (search, product, document, reason, location, date). */
 export function movementFiltersOn(s: MovementsParams): number {
-  return [s.q, s.sku, s.reason.length, s.location, s.from || s.to].filter(Boolean).length
+  return [s.q, s.sku, s.document, s.reason.length, s.location, s.from || s.to].filter(Boolean).length
 }
 
 export function clearedMovements(s: MovementsParams): MovementsParams {
-  return { ...s, q: '', sku: '', reason: [], location: '', from: '', to: '', page: 1 }
+  return { ...s, q: '', sku: '', document: '', reason: [], location: '', from: '', to: '', page: 1 }
 }
 
 /** Today in the operator's zone (the API's days are Europe/Rome), YYYY-MM-DD. */
@@ -181,6 +185,7 @@ export function movementsQuery(s: MovementsParams, locationId: string | null, li
   const p = new URLSearchParams()
   const q = s.sku || s.q
   if (q) p.set('q', q)
+  if (s.document) p.set('document', s.document)
   const reasons = apiReasons(s.reason)
   if (reasons.length) p.set('reason', reasons.join(','))
   if (locationId) p.set('locationId', locationId)
@@ -220,6 +225,8 @@ export interface ApiMovement {
   lot?: { id: string; lotNumber: string } | null
   bin?: { id: string; code: string } | null
   product?: { id: string; sku: string; name: string; thumbnailUrl?: string | null } | null
+  /** The document it belongs to and how many other lines that has; null = it stands alone. */
+  document?: { key: string; others: number } | null
 }
 
 export interface MovementsAnswer { movements: ApiMovement[]; count: number; total?: number; nextCursor: string | null }
@@ -275,6 +282,12 @@ export interface MovementRow {
   by: string
   reference: string
   orderId: string | null
+  /** Its document's key; null = the movement stands alone. */
+  document: string | null
+  /** The other lines of the document. */
+  others: number
+  /** The movement's own id (a line under another movement has a row id of its own). */
+  movementId: string
   lot: string | null
   note: string | null
 }
@@ -304,10 +317,29 @@ export function movementRow(m: ApiMovement, timeZone?: string): MovementRow {
     by: fba ? 'Amazon' : actorWords(m.actorName ?? m.actor),
     reference: referenceWords(m),
     orderId: m.orderId ?? null,
+    document: m.document?.key ?? null,
+    others: m.document?.others ?? 0,
+    movementId: m.id,
     lot: m.lot?.lotNumber ?? null,
     note,
   }
 }
+
+// ── The other lines of a document (look/TABLE-RULES.md, rule 5) ──
+
+/** The most lines read when a row opens (the API's page). */
+export const LINES_MAX = 500
+
+/** GET /api/stock/movements?document=… : every line of the row's document, whatever the list's filters say. */
+export const linesQuery = (document: string): string => new URLSearchParams({ document, limit: String(LINES_MAX) }).toString()
+
+/** The lines under `parent`: every other movement of its document, each with a row id of its own. */
+export function documentLines(parent: Pick<MovementRow, 'id' | 'movementId'>, movements: readonly ApiMovement[], childId: (parentId: string, id: string) => string, timeZone?: string): MovementRow[] {
+  return movements.filter((m) => m.id !== parent.movementId).map((m) => ({ ...movementRow(m, timeZone), id: childId(parent.id, m.id) }))
+}
+
+/** "1 other line" · "4 other lines". */
+export const otherLinesWords = (n: number): string => `${n.toLocaleString('en-GB')} other ${n === 1 ? 'line' : 'lines'}`
 
 /** The CSV of the rows on screen is NOT what Export does: Export asks the server for every matching row. */
 export const EXPORT_MAX_ROWS = 50_000
@@ -336,9 +368,13 @@ export interface AsOfItem {
   name: string | null
   thumbnailUrl?: string | null
   onHand: number
+  /** The number per own warehouse (it adds up to `onHand`). */
+  locations?: AsOfPlace[]
   exact: boolean
   fba?: { onHand: number } | null
 }
+
+export interface AsOfPlace { locationId: string; code: string; name: string; onHand: number }
 
 export interface AsOfAnswer {
   date: string
@@ -360,6 +396,8 @@ export interface AsOfRow {
   exact: boolean
   fbaThen: number | null
   fbaNow: number | null
+  /** One line per own warehouse that held it that day or holds it now; a line itself has none. */
+  places: AsOfRow[]
 }
 
 /** On hand at the end of the day beside today's (the same read for today), joined by product. */
@@ -380,6 +418,20 @@ export function asOfRows(then: readonly AsOfItem[], now: readonly AsOfItem[] | n
       exact: i.exact,
       fbaThen: i.fba ? i.fba.onHand : null,
       fbaNow: t?.fba ? t.fba.onHand : null,
+      places: placesOf(i, now ? t?.locations ?? [] : null),
+    }
+  })
+}
+
+function placesOf(i: AsOfItem, now: readonly AsOfPlace[] | null): AsOfRow[] {
+  const day = new Map((i.locations ?? []).map((l) => [l.locationId, l]))
+  const today = new Map((now ?? []).map((l) => [l.locationId, l]))
+  return [...new Map([...day, ...today]).values()].sort((a, b) => a.code.localeCompare(b.code)).map((l) => {
+    const then = day.get(l.locationId)?.onHand ?? 0
+    const nowOnHand = now ? today.get(l.locationId)?.onHand ?? 0 : null
+    return {
+      id: `${i.productId}~${l.locationId}`, productId: i.productId, sku: l.code, title: l.name || l.code, image: i.thumbnailUrl ?? null,
+      then, now: nowOnHand, since: nowOnHand == null ? null : nowOnHand - then, exact: true, fbaThen: null, fbaNow: null, places: [],
     }
   })
 }

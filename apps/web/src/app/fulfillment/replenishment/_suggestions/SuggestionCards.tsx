@@ -3,21 +3,22 @@
 /**
  * Replenishment › Suggestions on a phone (≤ 760 px, board R16): the DS card list instead of the grid. One card per row:
  *
- *   ● Critical  ⚠ 32 d late ▬▬                       (supply level + order-by)
- *   [thumb] Black · M / GALE-JKT-BLK-M               (opens the ?sku= window)
+ *   [photo] GALE Jacket · Black · M        ● Critical (opens the ?sku= window; supply level)
+ *           GALE-JKT-BLK-M / ⚠ 32 d late              (SKU, order-by)
  *   Cover     3 d · 3.8 a day
  *   Stock     12 · none on the way
  *   Order     168 · top-up → case 12
  *   Supplier  Shenzhen Ridewear Co.
  *   [ Draft PO · 168 ] [ … ]                         (one tap, 44 px)
  *
- * A family is a card of its own ("3 of 4 sizes need stock · order 264 · €9,108", "Draft PO · 3 sizes") over its sizes.
+ * A family is a card of its own ("3 of 4 sizes need stock · order 264 · €9,108", "Draft PO · 3 sizes") over its sizes; its fold
+ * ("3 sizes") closes and opens them.
  * The Outbound "Select" button in the list header turns the ticks on; the bottom bar holds Dismiss and Draft POs · n.
  */
 import type { ReactNode } from 'react'
 import { AlertTriangle, Clock } from 'lucide-react'
-import { GridCardList } from '@/design-system/grid/card-list'
-import { IdentityCell, type ColDef } from '@/design-system/grid'
+import { GridCardList, type GridCardListTree } from '@/design-system/grid/card-list'
+import { SkuTag, type ColDef } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { RowAction, RowMenu, type RowVerbs } from './suggestionColumns'
@@ -49,14 +50,14 @@ function cardFields(v: RowVerbs) {
     head: {
       role: 'title' as const,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? <span className={s.cardHead}><SuggestionLevelPill data={d} /><b>{d.family.name}</b></span>
-        : <span className={s.cardHead}><SuggestionLevelPill data={d} /><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
+        ? <span className={s.cardHead}><b>{d.family.name}</b></span>
+        : <span className={s.cardHead}><Link href={v.windowHref(d.row.sku)} scroll={false} className="nds-cardlist-link">{d.row.name}</Link></span>,
     },
     product: {
       role: 'subtitle' as const,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? `${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty} · ${euros(d.family.valueCents)}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
-        : <IdentityCell image={d.row.thumbnailUrl} title={<Link href={v.windowHref(d.row.sku)} scroll={false} className="nds-cardlist-link">{d.row.name}</Link>} sub={<span className={s.mono}>{d.row.sku}</span>} />,
+        ? d.family.dismissed ? `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.dismissed} of ${d.family.variations} sizes dismissed` : `${d.family.sku ? `${d.family.sku} · ` : ''}${d.family.needing} of ${d.family.variations} sizes need stock · order ${d.family.orderQty} · ${euros(d.family.valueCents)}${d.family.supplierName ? ` · ${d.family.supplierName}` : ''}`
+        : <span className={s.cellStack}><SkuTag>{d.row.sku}</SkuTag><OrderBy days={d.row.orderByInDays} words={orderByWords(d.row)} /></span>,
     },
     cover: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => `${coverWords(r)} · ${round1(r.velocity)} a day`) },
     stock: {
@@ -73,14 +74,20 @@ function cardFields(v: RowVerbs) {
       role: 'footer' as const,
       hideWhileSelecting: true,
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
-        ? <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Draft PO · {d.family.needing} sizes</Button>
-        : <span className={s.cardActions}><RowAction r={d.row} v={v} touch /><RowMenu r={d.row} v={v} touch /></span>,
+        ? d.family.dismissed
+          ? <Button touch heldReason={v.heldReason} onClick={() => v.bringBackFamily(d.family)}>Bring back · {d.family.dismissed} sizes</Button>
+          : <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Draft PO · {d.family.needing} sizes</Button>
+        : <span className={s.cardActions}><RowAction r={d.row} v={v} /><RowMenu r={d.row} v={v} /></span>,
     },
   }
 }
 
+const photoOf = (d: DisplayRow) => ({ src: d.kind === 'family' ? d.family.thumbnailUrl : d.row.thumbnailUrl ?? d.row.parentThumbnailUrl ?? null })
+const levelOf = (d: DisplayRow) => <SuggestionLevelPill data={d} />
+
 export interface SuggestionCardsProps {
   rows: readonly DisplayRow[] | null
+  tree: GridCardListTree<DisplayRow>
   verbs: RowVerbs
   count: ReactNode
   /** Right of the count line (R16: "Updated 10:42 · live"). */
@@ -89,17 +96,22 @@ export interface SuggestionCardsProps {
   tools: ReactNode
   state: ReactNode
   selected: readonly string[]
+  /** How many SKUs are ticked (a family's box is not one). */
+  selectedCount: number
   onSelect: (ids: string[]) => void
   actions: ReactNode
 }
 
-export function SuggestionCards({ rows, verbs, count, meta, search, tools, state, selected, onSelect, actions }: SuggestionCardsProps) {
+export function SuggestionCards({ rows, tree, verbs, count, meta, search, tools, state, selected, selectedCount, onSelect, actions }: SuggestionCardsProps) {
   return (
     <GridCardList<DisplayRow>
       touch
       label="Suggestions"
       rows={rows}
       rowId={d => d.id}
+      tree={tree}
+      photo={photoOf}
+      cardMeta={levelOf}
       columns={CARD_COLUMNS}
       fields={cardFields(verbs)}
       count={count}
@@ -107,7 +119,7 @@ export function SuggestionCards({ rows, verbs, count, meta, search, tools, state
       search={search}
       tools={tools}
       state={state}
-      selection={{ selected, onChange: onSelect, actions }}
+      selection={{ selected, count: selectedCount, onChange: onSelect, actions }}
       linkAs={Link}
     />
   )

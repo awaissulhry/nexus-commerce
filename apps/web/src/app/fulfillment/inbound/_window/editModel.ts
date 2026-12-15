@@ -13,7 +13,7 @@
  *                 refused (HAS_RECEIPTS) and keeps its record.
  */
 import { dayToIso } from '../_create/createModel'
-import type { WindowShipment } from './windowModel'
+import type { WindowLine, WindowShipment } from './windowModel'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 const received = (s: Pick<WindowShipment, 'items'>) => s.items.reduce((n, l) => n + Math.max(0, l.quantityReceived ?? 0), 0)
@@ -227,5 +227,7 @@ export function partWords(done: number, total: number): string {
   return `${done} of ${total} changes ${done === 1 ? 'was' : 'were'} saved before that; your typing is kept.`
 }
 
-/** The PO's ordered quantity per line is not in the shipment read yet. */
-export const PO_QTY_HELD = 'Coming later: the PO line quantity is not sent to this page yet.'
+/** The PO's ordered quantity of a line; a line that did not come from a PO line has none. */
+export function poQty(line: Pick<WindowLine, 'poLine'>): { words: string; title: string } {
+  return line.poLine ? { words: String(line.poLine.quantityOrdered), title: 'Ordered on the PO' } : { words: '—', title: 'This line is not from a PO line' }
+}

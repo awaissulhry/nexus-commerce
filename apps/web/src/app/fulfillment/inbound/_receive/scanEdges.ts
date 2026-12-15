@@ -280,7 +280,7 @@ export function sessionUndo(row: SessionRow, ship: ReceiveShipment, now: number 
 export function undoneRow(row: SessionRow, u: SessionUndo, at: number): SessionRow {
   const units = u.view.line.quantityReceived - u.view.after
   return {
-    id: `undo:${u.view.receipt.id}`, at, shipmentId: row.shipmentId, sku: row.sku, title: row.title,
+    id: `undo:${u.view.receipt.id}`, at, shipmentId: row.shipmentId, sku: row.sku, title: row.title, photo: row.photo,
     results: [{ tone: 'info', words: 'Undone' }], stock: null, movementId: null, who: row.who, lot: null, bin: null,
     units: -units, refused: null, detail: `Correction · −${units} of the ${row.sku} receipt`,
   }

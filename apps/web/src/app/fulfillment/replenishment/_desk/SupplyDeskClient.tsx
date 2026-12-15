@@ -11,7 +11,8 @@
  *   Cards       by the page that acts (countsByPage; Out of them red), each opens that page; phone: one line
  *   Grid        Product · Level + where · Own cover · Amazon cover · pipeline dots · Next step · Acts in · open;
  *               toolbar = count · search · Level · Where · Acts in (held) · Brand (held) · Sort | Views · Columns · Export
- *   Phone       one card per SKU, the whole card one tap target that opens the page that acts
+ *               (the sizes of one product stand under it; the product's row shows its worst size)
+ *   Phone       the same rows as cards (the DS card list), the page that acts at the card's foot
  *
  * Reads: GET /api/fulfillment/supply (lane F, supply.routes.ts) — the paged list, and three count-only reads for the Where
  * chips. Every 60 s, on focus, and on `supply.status_changed` (useSupplyStatusChanged). State in the address (deskModel).
@@ -19,13 +20,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Boxes, Inbox, Package, RefreshCw, Search, Truck, Users } from 'lucide-react'
-import type { SupplyStatus, SupplyWhich } from '@nexus/shared/supply-status'
-import { Banner, EmptyState, MetricStrip, PressableRow, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import type { SupplyListRow, SupplyStatus, SupplyWhich } from '@nexus/shared/supply-status'
+import { Banner, EmptyState, MetricStrip, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import {
-  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, NexusGrid,
-  csvFileName, downloadCsv, gridSelection, useGridShortcuts, useGridState,
-  type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, NexusGrid, SkuTag,
+  csvFileName, downloadCsv, useGridShortcuts, useGridState,
+  type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type NexusGridProps,
 } from '@/design-system/grid'
+import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import type { GridDensityName } from '@/design-system/tokens/grid'
@@ -45,13 +47,17 @@ import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
 import { ReadError } from '../../_ui/ReadError'
+import { childRowSelection, useChildRows } from '../../_ui/table/useChildRows'
+import { childrenOfFamily, familyRows, sizesWords } from '../_lib/families'
 import { SKU_WINDOW } from '../_lib/replParams'
 import { REPL_ROOT } from '../_lib/replRoutes'
+import { useOpenFamilies } from '../_lib/useOpenFamilies'
+import { useTreeTicks } from '../_lib/useTreeTicks'
 import { ReplFrame } from '../_shell/ReplShell'
-import { COLUMN_SPECS, DEFAULT_VISIBLE, NextWords, deskColumns, type DeskVerbs } from './deskColumns'
+import { COLUMN_SPECS, DEFAULT_VISIBLE, NextWords, deskColumns, type DeskRow, type DeskVerbs } from './deskColumns'
 import {
-  AT_RISK_LEVELS, DEFAULT_DESK, SORT_CHOICES, WHERE_LANES, actsInWords, addressHasDeskKeys, atRiskSummary, deskAddress, deskCsv,
-  deskListUrl, deskQuery, hasFilters, pageCards, pageCardsLine, shownWords, whereChips, whereCountsOf,
+  AT_RISK_LEVELS, DEFAULT_DESK, DESK_FAMILY, SORT_CHOICES, WHERE_LANES, actsInWords, addressHasDeskKeys, atRiskSummary, deskAddress, deskCsv,
+  deskListUrl, deskQuery, hasFilters, pageCards, pageCardsLine, shownSize, shownWords, whereChips, whereCountsOf, worstWords,
   type AtRiskLevel, type DeskSort, type DeskState,
 } from './deskModel'
 import s from './desk.module.css'
@@ -63,8 +69,11 @@ const HELD = {
   actsIn: comingLater('the supply list does not filter by the page that acts yet; the cards above show the counts'),
   brand: comingLater('the supply list does not filter by brand yet'),
 }
-const ROW_ID: NonNullable<NexusGridProps<SupplyStatus>['getRowId']> = (p) => p.data.productId
-const SELECTION = gridSelection<SupplyStatus>({ selectAll: 'currentPage' }) as NexusGridProps<SupplyStatus>['rowSelection']
+const rowIdOf = (d: DeskRow) => d.id
+const isFamily = (d: DeskRow) => d.kind === 'family'
+const sizesOf = (d: DeskRow) => childrenOfFamily(d, DESK_FAMILY)
+// Ticks are for Export only, so the box stands on the top rows: a product's box takes all its sizes shown (rule 6).
+const SELECTION = childRowSelection<DeskRow>({ selectAll: 'currentPage', canTick: (d) => d.kind === 'family' || !d.child }) as NexusGridProps<DeskRow>['rowSelection']
 const PAGE_ICON = { replenishment: RefreshCw, inbound: Package, stock: Boxes, outbound: Truck } as const
 /** Export reads every matching row, a page of 200 at a time, at most this many. */
 const EXPORT_MAX = 2_000
@@ -110,7 +119,7 @@ function SupplyDeskPage() {
 
   // ── Reads: the list (its countsByWhere feeds the Where chips); live on supply.status_changed ──
   const inbound = useInboundEvents()
-  const list = usePolledList<SupplyListAnswer & { outByPage?: Record<string, number>; countsByWhere?: Partial<Record<SupplyWhich, number>> }>({ url: on ? deskListUrl(state) : null, intervalMs: 60_000 })
+  const list = usePolledList<Omit<SupplyListAnswer, 'rows'> & { rows: SupplyListRow[];  outByPage?: Record<string, number>; countsByWhere?: Partial<Record<SupplyWhich, number>> }>({ url: on ? deskListUrl(state) : null, intervalMs: 60_000 })
   const refresh = useCallback(() => { list.refetch() }, [list])
   const refreshRef = useRef(refresh)
   refreshRef.current = refresh
@@ -127,13 +136,30 @@ function SupplyDeskPage() {
 
   // ── Window, ticks ──
   const hrefFor = useCallback((sku: string) => areaWindowHref(SKU_WINDOW, `${DESK_PATH}?${queryRef.current}`, sku), [])
-  const verbsRef = useRef<DeskVerbs>({ windowHref: hrefFor })
-  verbsRef.current = { windowHref: hrefFor }
+  const heads = useMemo(() => familyRows(rows, DESK_FAMILY), [rows])
+  const tree = useChildRows<DeskRow>({
+    rows: heads,
+    rowId: rowIdOf,
+    hasChildren: isFamily,
+    childrenOf: sizesOf,
+    ...useOpenFamilies(heads),
+    linesWords: (d) => (d.kind === 'family' ? sizesWords(d.members.length) : ''),
+    nameOf: (d) => (d.kind === 'family' ? d.head.name ?? d.head.sku ?? 'this product' : d.row.name ?? d.row.sku),
+  })
+  const shown = tree.data
+  const toggleRow = tree.toggle
+  const verbsRef = useRef<DeskVerbs>({ windowHref: hrefFor, tree: tree.control })
+  verbsRef.current = { windowHref: hrefFor, tree: tree.control }
   const columnDefs = useMemo(() => deskColumns(verbsRef), [])
-  const apiRef = useRef<GridApi<SupplyStatus> | null>(null)
-  const [selected, setSelected] = useState<SupplyStatus[]>([])
+  const apiRef = useRef<GridApi<DeskRow> | null>(null)
+  const ticks = useTreeTicks<DeskRow>(
+    useMemo(() => shown.map((d) => ({ id: d.id, leaves: d.kind === 'family' ? d.members.map((m) => m.productId) : d.child ? [] : [d.id] })), [shown]),
+    useMemo(() => new Set(rows.map((r) => r.productId)), [rows]),
+  )
+  const selected = useMemo(() => rows.filter((r) => ticks.ticked.has(r.productId)), [rows, ticks.ticked])
+  const clearTicks = ticks.clear
   const listKey = query.replace(/(^|&)(sku|tab)=[^&]*/g, '')
-  useEffect(() => { setSelected([]); apiRef.current?.deselectAll() }, [listKey, narrow])
+  useEffect(() => { clearTicks() }, [listKey, narrow, clearTicks])
 
   // ── Saved views (the server's default view applies on load; a link's own filters win) ──
   const landing = useRef(query)
@@ -161,11 +187,13 @@ function SupplyDeskPage() {
   bindState.current = gridState.bind
   const [visible, setVisible] = useState<string[]>(DEFAULT_VISIBLE)
   const [density, setDensity] = useState<GridDensityName>('compact')
-  const onGridReady = useCallback((e: GridReadyEvent<SupplyStatus>) => {
+  const bindTicks = ticks.bind
+  const onGridReady = useCallback((e: GridReadyEvent<DeskRow>) => {
     apiRef.current = e.api
     bindState.current(e.api)
     setVisible((e.api.getAllGridColumns() ?? []).filter((c) => c.isVisible()).map((c) => c.getColId()))
-  }, [])
+    bindTicks(e.api)
+  }, [bindTicks])
   const onColumns = useCallback((next: string[]) => {
     setVisible(next)
     const api = apiRef.current
@@ -173,12 +201,12 @@ function SupplyDeskPage() {
     const ids = COLUMN_SPECS.map((c) => c.key as string)
     api.applyColumnState({ state: [...next, ...ids.filter((id) => !next.includes(id))].map((colId) => ({ colId, hide: !next.includes(colId) })), applyOrder: true })
   }, [])
-  const onSelectionChanged = useCallback<NonNullable<NexusGridProps<SupplyStatus>['onSelectionChanged']>>((e) => setSelected(e.api.getSelectedRows()), [])
-  const onRowClicked = useCallback<NonNullable<NexusGridProps<SupplyStatus>['onRowClicked']>>((e) => {
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<DeskRow>['onRowClicked']>>((e) => {
     const target = (e.event?.target ?? null) as HTMLElement | null
     if (target?.closest?.('a, button, input, [role="dialog"], .ag-selection-checkbox')) return
-    if (e.data) router.replace(hrefFor(e.data.sku), { scroll: false })
-  }, [router, hrefFor])
+    if (e.data?.kind === 'family') toggleRow(e.data)
+    else if (e.data) router.replace(hrefFor(e.data.row.sku), { scroll: false })
+  }, [router, hrefFor, toggleRow])
 
   // ── Search (typed words reach the address after a pause) ──
   const [searchDraft, setSearchDraft] = useState(state.q)
@@ -210,17 +238,17 @@ function SupplyDeskPage() {
     api.ensureIndexVisible(index)
     api.setFocusedCell(index, cell?.column ?? 'product')
   }, [])
-  const focusedRow = useCallback((): SupplyStatus | null => {
+  const focusedRow = useCallback((): DeskRow | null => {
     const i = apiRef.current?.getFocusedCell()?.rowIndex
-    return i == null ? null : rows[i] ?? null
-  }, [rows])
+    return i == null ? null : shown[i] ?? null
+  }, [shown])
   const windowOpen = new URLSearchParams(query).has('sku')
   const shortcuts: GridShortcut[] = [
     { key: '/', label: 'Search', run: () => searchRef.current?.focus() },
     { key: 'j', label: 'Next row', run: () => moveFocus(1), repeat: true },
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
-    { key: 'Enter', label: 'Open the SKU', run: () => { const r = focusedRow(); if (r) router.replace(hrefFor(r.sku), { scroll: false }) } },
-    { key: 'o', label: 'Open the page that acts', run: () => { const r = focusedRow(); if (r?.next.href) router.push(r.next.href) } },
+    { key: 'Enter', label: 'Open the SKU', run: () => { const d = focusedRow(); if (d?.kind === 'family') toggleRow(d); else if (d) router.replace(hrefFor(d.row.sku), { scroll: false }) } },
+    { key: 'o', label: 'Open the page that acts', run: () => { const d = focusedRow(); if (d?.kind === 'sku' && d.row.next.href) router.push(d.row.next.href) } },
     ...AT_RISK_LEVELS.map((l, i) => ({ key: String(i + 1), label: `${SUPPLY_LABELS.levels[l]} only`, run: () => toggleLevel(l) })),
     { key: '0', label: 'Every level at risk', run: () => toggleLevel(null) },
     { key: 'r', label: 'Refresh', run: refresh },
@@ -374,19 +402,21 @@ function SupplyDeskPage() {
           {ladder}
           {chips}
           {line && <p className={s.byPage}><b>By the page that acts</b> · {line}</p>}
-          <div className={s.phoneTools}>
-            <Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU or title" placeholder="SKU, title" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} />
-            <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />
-          </div>
-          {read === 'failed' ? readFailed : read === 'empty' || read === 'filtered-empty' ? emptyState : (
-            <ul className={s.cards} aria-label="SKUs at risk" aria-busy={read === 'loading'}>
-              {read === 'loading' ? <li className={s.cardsNote}>Reading…</li> : rows.map((r) => (
-                <li key={r.productId}>
-                  <DeskCard status={r} onOpen={() => (r.next.href ? router.push(r.next.href) : router.replace(hrefFor(r.sku), { scroll: false }))} />
-                </li>
-              ))}
-            </ul>
-          )}
+          <GridCardList<DeskRow>
+            touch
+            label="SKUs at risk"
+            rows={read === 'failed' ? [] : answer ? tree.list : null}
+            rowId={rowIdOf}
+            tree={tree.cardTree}
+            photo={photoOf}
+            cardMeta={levelPill}
+            columns={CARD_COLUMNS}
+            fields={cardFields(hrefFor)}
+            search={<Input ref={searchRef} type="search" touch fieldClassName={s.phoneSearch} aria-label="Search SKU or title" placeholder="SKU, title" leadingIcon={<Search size={15} aria-hidden />} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} />}
+            tools={<FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount ? clearAll : undefined} activeCount={activeCount} />}
+            state={read === 'failed' ? readFailed : emptyState}
+            linkAs={Link}
+          />
           {answer && answer.total > 0 && <p className={s.cardsNote}>{shownWords(Math.min(answer.total, (state.page - 1) * state.pageSize + rows.length), answer.total)}</p>}
           {answer && answer.total > state.pageSize && footer(false)}
         </div>
@@ -451,11 +481,10 @@ function SupplyDeskPage() {
         >
           {read === 'failed' ? readFailed : read === 'empty' ? emptyState : (
             <GridDensityProvider value={density}>
-              <NexusGrid<SupplyStatus>
+              <NexusGrid<DeskRow>
                 fill
                 rows="two-line"
-                rowData={rows}
-                getRowId={ROW_ID}
+                {...tree.gridProps}
                 columnDefs={columnDefs}
                 rowSelection={SELECTION}
                 initialState={gridState.initialState}
@@ -465,7 +494,7 @@ function SupplyDeskPage() {
                 noRowsOverlayComponentParams={noRowsParams}
                 suppressCellFocus={false}
                 onGridReady={onGridReady}
-                onSelectionChanged={onSelectionChanged}
+                {...ticks.gridProps}
                 onRowClicked={onRowClicked}
               />
             </GridDensityProvider>
@@ -476,28 +505,46 @@ function SupplyDeskPage() {
   )
 }
 
-/** One SKU on a phone (X20): the whole card is one tap target that opens the page that acts. */
-function DeskCard({ status, onOpen }: { status: SupplyStatus; onOpen: () => void }) {
-  const page = actsInWords(status)
-  return (
-    <PressableRow
-      stacked
-      className={s.card}
-      label={status.name ?? status.sku}
-      description={page ? `Opens ${page} at ${status.sku}` : `Opens ${status.sku}`}
-      onClick={onOpen}
-    >
-      <span className={s.cardLine}>
-        <SupplyLevelPill level={status.level} title={status.rule} />
-        <Tag tone="neutral" title={SUPPLY_LABELS.whereTitle[status.where.which]}>{SUPPLY_LABELS.where[status.where.which]}</Tag>
-        <span className={s.cardCover}>{supplyCoverText(status, SUPPLY_LABELS)}</span>
-      </span>
-      <span className={s.mono}>{status.sku}</span>
-      <span className={s.cardLine}>
-        <SupplyDots dots={supplyDots(status)} />
-        <NextWords status={status} />
-      </span>
-      <span className={s.cardSub}>{page ? `Acts in ${page}` : status.next.waits ? 'Waits' : 'Nothing to do'} · {status.rule}</span>
-    </PressableRow>
-  )
+// ── The phone card (X20): photo, name, SKU; the level at its head; cover, pipeline, next step; the page that acts at its foot ──
+
+const CARD_COLUMNS: ColDef<DeskRow>[] = [
+  { colId: 'name', headerName: 'Product', valueGetter: (p) => (p.data ? (p.data.kind === 'family' ? p.data.head.name ?? p.data.head.sku : p.data.row.name ?? p.data.row.sku) : '') },
+  { colId: 'sku', headerName: 'SKU' },
+  { colId: 'cover', headerName: 'Cover' },
+  { colId: 'pipeline', headerName: 'On the way' },
+  { colId: 'next', headerName: 'Next step' },
+  { colId: 'action', headerName: 'Acts in' },
+]
+const photoOf = (d: DeskRow) => ({ src: d.kind === 'family' ? d.head.thumbnailUrl ?? d.members[0]?.thumbnailUrl ?? null : d.row.thumbnailUrl ?? d.parentPhoto })
+const levelPill = (d: DeskRow) => { const r = shownSize(d); return <SupplyLevelPill level={r.level} title={r.rule} /> }
+
+function cardFields(hrefFor: (sku: string) => string) {
+  return {
+    name: {
+      role: 'title' as const,
+      draw: (d: DeskRow) => (d.kind === 'family' ? <b>{d.head.name ?? d.head.sku}</b> : <Link href={hrefFor(d.row.sku)} scroll={false} className="nds-cardlist-link">{d.row.name ?? d.row.sku}</Link>),
+    },
+    sku: {
+      role: 'subtitle' as const,
+      draw: (d: DeskRow) => (d.kind === 'family' ? <span className={s.cardLine}>{d.head.sku && <SkuTag>{d.head.sku}</SkuTag>}<span>{worstWords(d)}</span></span> : <SkuTag>{d.row.sku}</SkuTag>),
+    },
+    cover: {
+      role: 'field' as const,
+      draw: (d: DeskRow) => {
+        const r = shownSize(d)
+        return <span className={s.cardLine}>{supplyCoverText(r, SUPPLY_LABELS)} <Tag tone="neutral" title={SUPPLY_LABELS.whereTitle[r.where.which]}>{SUPPLY_LABELS.where[r.where.which]}</Tag></span>
+      },
+    },
+    pipeline: { role: 'field' as const, draw: (d: DeskRow) => <SupplyDots dots={supplyDots(shownSize(d))} /> },
+    next: { role: 'field' as const, draw: (d: DeskRow) => <NextWords status={shownSize(d)} /> },
+    action: {
+      role: 'footer' as const,
+      draw: (d: DeskRow) => {
+        if (d.kind === 'family') return null
+        const page = actsInWords(d.row)
+        if (page && d.row.next.href) return <Button touch block asChild><Link href={d.row.next.href}>Open {page}</Link></Button>
+        return <span className={s.cardSub}>{d.row.next.waits ? 'Waits' : 'Nothing to do'} · {d.row.rule}</span>
+      },
+    },
+  }
 }

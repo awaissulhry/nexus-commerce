@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * ISR v2 ST-8 — the Counts sheet's columns (board S07): Count (name → the count, "12 lines") · Location · Lines (applied ·
+ * ISR v2 ST-8 — the Counts sheet's columns (board S07, table rules wave 1): Count (chevron = its first
+ * 50 lines, read when opened; name → the count, "12 lines") · Location · Lines (applied ·
  * counted · ignored · open as one bar with its words) · Booked (net units the applied lines moved, from the ledger) ·
  * Status · Last step · the row's one button (Continue an open count, Start a draft, Open the rest).
  * And the due list's columns: Product (→ the product window) · ABC · Every · Last counted · Overdue · On hand.
@@ -11,10 +12,14 @@ import { StageBar } from '@/design-system/charts/stage-bar'
 import { IdentityCell, SkuTag, numericColumn, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { day, signed, type CountRow, type DueRow } from './countsModel'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import type { ChildRowsControl } from '../../_ui/table/useChildRows'
+import { day, lineCountWords, signed, type CountRow, type DueRow } from './countsModel'
 import s from './counts.module.css'
 
 export interface CountsGridContext {
+  tree: ChildRowsControl<CountRow>
+  productHref: (sku: string) => string
   countHref: (id: string) => string
   /** Why Start cannot run (permission, a write running); null = it can. */
   held: string | null
@@ -43,19 +48,29 @@ export function LinesBar({ row, small }: { row: Pick<CountRow, 'mix'>; small?: b
   )
 }
 
+/** A row under a count carries the count's id before the "~". */
+export const countIdOf = (r: Pick<CountRow, 'id'>): string => r.id.split('~')[0]
+
 const NameCell = memo(function NameCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
+  if (data.line) {
+    return (
+      <RowIdentity tree={ctx.tree} row={data} image={data.line.thumbnailUrl} sku={data.line.sku}
+        title={<Link href={ctx.productHref(data.line.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${data.name}`} onClick={(e) => e.stopPropagation()}>{data.name}</Link>} />
+    )
+  }
+  if (data.more) return <RowIdentity tree={ctx.tree} row={data} noPhoto title={<Link href={ctx.countHref(countIdOf(data))} className="nds-cell-title-link" onClick={(e) => e.stopPropagation()}>Open the count</Link>} sub={data.name} />
   return (
-    <span className={s.twoLine}>
-      <Link href={ctx.countHref(data.id)} className="nds-cell-title-link" onClick={(e) => e.stopPropagation()}>{data.name}</Link>
-      <span className={s.sub}>{data.lines} {data.lines === 1 ? 'line' : 'lines'}</span>
-    </span>
+    <RowIdentity tree={ctx.tree} row={data} noPhoto
+      title={<Link href={ctx.countHref(data.id)} className="nds-cell-title-link" title={data.name} onClick={(e) => e.stopPropagation()}>{data.name}</Link>}
+      sub={`${data.lines} ${data.lines === 1 ? 'line' : 'lines'}`} />
   )
 })
 
 const LinesCell = memo(function LinesCell({ data }: Cell) {
-  if (!data) return null
+  if (!data || data.more) return null
+  if (data.line) return <span>{lineCountWords(data.line)}</span>
   return <span className={s.linesCell}><LinesBar row={data} small /></span>
 })
 
@@ -66,31 +81,31 @@ export function BookedWords({ booked, open }: { booked: number | null | undefine
 }
 
 const BookedCell = memo(function BookedCell({ data }: Cell) {
-  if (!data) return null
+  if (!data || data.more) return null
   return <BookedWords booked={data.booked} open={data.open} />
 })
 
 const StatusCell = memo(function StatusCell({ data }: Cell) {
-  if (!data) return null
+  if (!data || data.more) return null
   return <Tag tone={data.statusTone}>{data.statusWords}</Tag>
 })
 
 const ActionCell = memo(function ActionCell({ data, context }: Cell) {
   const ctx = context?.ref.current
-  if (!data || !ctx) return null
+  if (!data || !ctx || data.line || data.more) return null
   if (data.status === 'IN_PROGRESS') return <Button asChild size="sm" variant="primary"><Link href={ctx.countHref(data.id)} onClick={(e) => e.stopPropagation()}>Continue</Link></Button>
   if (data.status === 'DRAFT') return <Button size="sm" heldReason={ctx.held} onClick={(e) => { e.stopPropagation(); ctx.onStart(data) }} aria-label={`Start ${data.name} at ${data.locationCode}`}>Start</Button>
   return <Button asChild size="sm" variant="quiet"><Link href={ctx.countHref(data.id)} onClick={(e) => e.stopPropagation()}>Open</Link></Button>
 })
 
 export const COUNTS_COLUMNS: ColDef<CountRow>[] = [
-  { colId: 'name', headerName: 'Count', cellRenderer: NameCell, width: 170, lockVisible: true },
-  { colId: 'location', headerName: 'Location', valueGetter: (p) => p.data?.locationCode, width: 130 },
+  { colId: 'name', headerName: 'Count', cellRenderer: NameCell, width: 280, lockVisible: true, pinned: 'left' },
+  { colId: 'location', headerName: 'Location', valueGetter: (p) => (p.data?.line || p.data?.more ? '' : p.data?.locationCode), width: 130 },
   { colId: 'lines', headerName: 'Lines', cellRenderer: LinesCell, minWidth: 280, flex: 1 },
   { colId: 'booked', headerName: 'Booked', cellRenderer: BookedCell, width: 84, ...numericColumn },
   { colId: 'status', headerName: 'Status', cellRenderer: StatusCell, width: 130 },
-  { colId: 'lastStep', headerName: 'Last step', valueGetter: (p) => p.data?.lastStep, minWidth: 220, flex: 1, tooltipValueGetter: (p) => p.data?.lastStep },
-  { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 116, lockVisible: true, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'lastStep', headerName: 'Last step', valueGetter: (p) => (p.data?.more ? '' : p.data?.lastStep), minWidth: 220, flex: 1, tooltipValueGetter: (p) => p.data?.lastStep },
+  { colId: 'action', headerName: '', cellRenderer: ActionCell, width: 116, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
 
 export const COUNTS_DEFAULT_COLDEF: ColDef<CountRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

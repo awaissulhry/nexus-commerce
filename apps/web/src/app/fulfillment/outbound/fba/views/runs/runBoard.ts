@@ -18,7 +18,7 @@ import { fbaLevelOut } from '../fbaLevel'
 import { laterOf, type TodayAnswer, type TodayCheck, type TodayOverride } from '../today/todayModel'
 import {
   STATUS_TONE, STATUS_WORDS, addDay, batchRuns, dayWords, errorWords, kindWords, personWords, runTime,
-  type BatchStatus, type Read, type RunBatch, type RunBooking, type RunCounts, type RunProposal, type RunRow, type SkuLine,
+  type BatchStatus, type Read, type RunBatch, type RunBooking, type RunCounts, type RunProposal, type RunRow,
 } from './runLogModel'
 
 /* ── the decisions read (FB-11) ──────────────────────────────────────────────────────────────── */
@@ -161,6 +161,7 @@ export type VoidCell =
 export interface SendRowView {
   id: string
   title: string
+  units: number
   /** The plan window (`?plan=<id>`) when the send has a plan. */
   planId: string | null
   decision: string
@@ -186,7 +187,7 @@ export function sendRowView(s: Send, c: SendContext): SendRowView {
   const what = `${p.units.toLocaleString('en-GB')} u${p.skus != null ? ` of ${plural(p.skus, 'SKU')}` : ''}`
   const title = `${c.codeOf(p.fromLocationId) ?? 'Own stock'} → Amazon ${s.run.market ?? '—'} · ${p.units.toLocaleString('en-GB')} u`
   const later = `Coming later: ${c.bookings.later}`
-  const base = { id: p.id, title, planId: s.planId, chips: [] as CheckChip[], heldWords: null as string | null, notChecked: null as string | null, moneyHeld: null as string | null }
+  const base = { id: p.id, title, units: p.units, planId: s.planId, chips: [] as CheckChip[], heldWords: null as string | null, notChecked: null as string | null, moneyHeld: null as string | null }
   const limits = s.auto
     ? { chips: checkChips(s.auto.checks).filter((x) => x.state !== 'ok'), heldWords: s.auto.total ? `${s.auto.held} of ${s.auto.total} held` : null, notChecked: s.auto.total ? null : 'not checked' }
     : { chips: [], heldWords: null, notChecked: 'not checked' }
@@ -289,22 +290,14 @@ export function runRowView(b: RunBatch, sends: readonly Send[], bookings: Bookin
 
 /* ── an open run ─────────────────────────────────────────────────────────────────────────────── */
 
-export function sendsHeading(n: number): string {
-  return `${n ? plural(n, 'send') : 'No send'} decided · stored numbers kept 90 days`
-}
-
-/** "Per SKU: 42 looked · 16 due · 11 sent · 2 capped by max a SKU · 1 under min · 2 in a draft." */
+/** "Per SKU: 42 looked · 16 due · 11 in a send · 2 capped by max a SKU · 1 under min · 2 in a draft." "In a send" = the SKUs the run
+ *  put in its sends (`counts.proposed`), whatever became of them: a stopped or skipped send went nowhere, so never "sent". */
 export function perSkuWords(c: RunCounts | null, watch: boolean): string {
   if (!c) return 'Per SKU: nothing looked at.'
   return `Per SKU: ${[
-    `${c.looked} looked`, `${c.due} due`, `${c.proposed} ${watch ? 'would send' : 'sent'}`,
+    `${c.looked} looked`, `${c.due} due`, `${c.proposed} ${watch ? 'would send' : 'in a send'}`,
     c.capped ? `${c.capped} capped by max a SKU` : null, c.belowMin ? `${c.belowMin} under min` : null, c.inDraft ? `${c.inDraft} in a draft` : null,
   ].filter(Boolean).join(' · ')}.`
-}
-
-/** The SKUs the board names for their stored waterfall: those sent, watched or capped, worst cover first (as read), up to 3. */
-export function skuPicks(lines: readonly SkuLine[], max = 3): SkuLine[] {
-  return lines.filter((l) => l.decision === 'PROPOSE' || l.decision === 'OBSERVE' || l.decision === 'CAPPED').slice(0, max)
 }
 
 /** A skipped or failed rule run of the open run time, in words ("Skipped — data not fresh"). */
@@ -416,10 +409,7 @@ export const BOARD_COPY = {
   nightsLabel: (span: number) => `Money per night, last ${span} nights`,
   runsTitle: 'Runs · nightly, on low stock, by hand',
   runNow: 'Run now · watch only',
-  columns: ['Run', 'Kind', 'Status', 'SKUs looked', 'Booked', 'Stopped for you', 'Watched', 'Voided'] as const,
-  sendColumns: ['Send', 'Decision', 'Why', 'Limits', '€', 'Void'] as const,
   needsYou: 'Needs you',
-  pick: 'Pick a SKU for its stored waterfall:',
   count: (range: string) => `${range} runs · kept 90 days`,
   foot: 'Per night: what was decided and why, money spent and voids. A bar picks its night.',
   keys: 'Keys: J Next run · K Previous run · Enter Open · R Run now (watch only)',

@@ -76,41 +76,51 @@ const CARD_KEY = (c: ChannelCard) => c.channel
 export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease, heldReason, reading }: ChannelTableProps) {
   const columns = useMemo<Array<Column<ChannelCard>>>(() => [
     {
-      key: 'channel', label: 'Channel', width: 170,
+      key: 'channel', label: 'Channel', width: 120,
       render: (c) => (
         <span className={s.chanName}>
           <b>{c.label}</b>
           <span className={s.sub}>{c.accounts} {c.accounts === 1 ? 'account' : 'accounts'}</span>
-          <span className={s.links}><Link href={pushHref} className="nds-cell-title-link">Push health</Link><Link href={policiesHref} className="nds-cell-title-link">Policies</Link></span>
         </span>
       ),
     },
     {
-      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 300,
+      key: 'state', label: <TipText help={PUBLISH_LATER}>Publish · stock sync</TipText>, width: 190,
       render: (c) => (
         <span className={s.chanState}>
           <TipText help={PUBLISH_LATER}><Tag tone="neutral">Publish: coming later</Tag></TipText>
           {c.held
-            ? <><Pill tone="warning" dot>Stock sync held</Pill><Button size="xs" heldReason={heldReason} onClick={() => onRelease(c)}><Play size={12} aria-hidden /> Release</Button></>
-            : <><Pill tone={c.partlyHeld ? 'warning' : 'info'} dot>{c.partlyHeld ? 'Sending · part held' : 'Sending'}</Pill>
-              <TipText help={CONTROL_HELP.policyPause}><Button size="xs" variant="ghost" heldReason={heldReason} onClick={() => onHold(c)}><Pause size={12} aria-hidden /> Hold…</Button></TipText></>}
+            ? <Pill tone="warning" dot>Stock sync held</Pill>
+            : <Pill tone={c.partlyHeld ? 'warning' : 'info'} dot>{c.partlyHeld ? 'Sending · part held' : 'Sending'}</Pill>}
         </span>
       ),
     },
-    { key: 'modes', label: 'Rows by mode', width: 220, render: (c) => <ModeBar byMode={c.byMode} /> },
-    { key: 'push', label: 'Last push · failures 24 h', width: 180, render: () => <TipText help={LAST_PUSH_LATER}><span className={s.later}>Coming later</span></TipText> },
+    { key: 'modes', label: 'Rows by mode', width: 190, render: (c) => <ModeBar byMode={c.byMode} /> },
+    { key: 'push', label: 'Last push · failures 24 h', width: 170, render: () => <TipText help={LAST_PUSH_LATER}><span className={s.later}>Coming later</span></TipText> },
     {
-      key: 'markets', label: 'Markets · new listings', width: 200,
+      key: 'markets', label: 'Markets · new listings', width: 180,
       render: (c) => (
         <span className={s.twoLine}>
           <span className={s.markets}>
-            {c.markets.map((m) => <Tag key={m.code} tone={m.held ? 'warning' : 'neutral'}>{m.held ? <Pause size={10} aria-label="held" /> : null}{m.code}</Tag>)}
+            {c.markets.map((m) => <Tag key={m.code} tone={m.held ? 'warning' : 'neutral'}><span className={s.lockLine}>{m.held ? <Pause size={10} aria-label="held" /> : null}{m.code}</span></Tag>)}
           </span>
           <span className={s.sub}>New listings: {c.newListings}</span>
         </span>
       ),
     },
-    { key: 'note', label: 'Note', render: (c) => <span className={s.note}>{c.held ? 'Held: quantities are not sent here; listings keep selling at the last number.' : c.note ?? ''}</span> },
+    { key: 'note', label: 'Note', width: 200, render: (c) => <span className={s.note}>{c.held ? 'Held: quantities are not sent here; listings keep selling at the last number.' : c.note ?? ''}</span> },
+    {
+      key: 'actions', label: '', align: 'right', width: 250, stickyRight: true,
+      render: (c) => (
+        <span className={s.rowActions}>
+          <Link href={pushHref} className="nds-cell-title-link">Push health</Link>
+          <Link href={policiesHref} className="nds-cell-title-link">Policies</Link>
+          {c.held
+            ? <Button size="xs" heldReason={heldReason} aria-label={`Release the stock sync of ${c.label}`} onClick={() => onRelease(c)}><Play size={12} aria-hidden /> Release</Button>
+            : <TipText help={CONTROL_HELP.policyPause}><Button size="xs" variant="ghost" heldReason={heldReason} aria-label={`Hold the stock sync of ${c.label}`} onClick={() => onHold(c)}><Pause size={12} aria-hidden /> Hold…</Button></TipText>}
+        </span>
+      ),
+    },
   ], [pushHref, policiesHref, onHold, onRelease, heldReason])
   return (
     <div className={s.channels}>
@@ -137,7 +147,7 @@ export function NumbersFold({ tiles, routesHref }: { tiles: readonly NumberTile[
             ))}
           </span>
         )}
-        <TipText help={HOW_CHOSEN}><span className={s.muted}><Info size={13} aria-hidden /> How the number is chosen</span></TipText>
+        <TipText help={HOW_CHOSEN}><span className={`${s.muted} ${s.lockLine}`}><Info size={13} aria-hidden /> How the number is chosen</span></TipText>
         <Link href={routesHref} className="nds-cell-title-link">Routes & policies</Link>
       </div>
       {open && <MetricStrip metrics={metrics} />}

@@ -2894,9 +2894,10 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
   vertical-align: -2px;
 }
 
-/* Listbox dense tiers, matching Button/Input/Select exactly (13 / 12.5 / 11.5). Without these a
+/* Listbox dense tiers (DateField shares the trigger and its `sm`), matching Button/Input/Select exactly (13 / 12.5 / 11.5). Without these a
    Listbox trigger sat at 13px beside 11.5px grid fields. */
-.nds-listbox.sm .nds-listbox-btn {
+.nds-listbox.sm .nds-listbox-btn,
+.nds-datefield.sm .nds-listbox-btn {
   /* On the `sm` control tier (28px), like the buttons it stands beside: `5px 9px` plus the line
      box measured 31px in a 40px bar (2026-09-04, CT.1). */
   height: var(--nds-control-h-sm);
@@ -2909,7 +2910,8 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
   font-size: var(--nds-font-size-xs-plus);
 }
 .nds-listbox.xs .nds-listbox-btn .chev,
-.nds-listbox.sm .nds-listbox-btn .chev {
+.nds-listbox.sm .nds-listbox-btn .chev,
+.nds-datefield.sm .nds-listbox-btn .chev {
   width: 13px;
   height: 13px;
 }

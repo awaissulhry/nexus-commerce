@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { searchWord,
   addLine, availableAt, createBody, filterRows, historyOf, lineProblem, loweredLines, milestones, readyHeld, resultOf,
   saveHeld, statusWords, stepBody, stripOf, transferRow, type ApiTransfer, type ApiTransferLine, type NewForm, type PickProduct,
-} from './transferModel'
+  lineName, transferLines } from './transferModel'
 import {
   DEFAULT_TRANSFERS_PARAMS, TRANSFER_WINDOW, clearedTransfers, hasLegacyTransfersKeys, parseTransferTab, parseTransfersParams,
   serializeTransfersParams, transfersFiltersOn,
@@ -121,6 +121,27 @@ describe('list rows (S06)', () => {
     expect(filterRows(rows, { ...base, location: 'IT-RICCIONE' }, NOW).map((r) => r.id)).toEqual(['a', 'b'])
     expect(filterRows(rows, { ...base, created: '30d' }, NOW).map((r) => r.id)).toEqual(['a'])
     expect(filterRows(rows, { ...base, stage: 'draft' }, NOW).map((r) => r.id)).toEqual(['a', 'b'])
+  })
+})
+
+describe('a transfer opens its products', () => {
+  it('one row per line, worked out with the transfer calculation: its own units, state and bar; no next step', () => {
+    const row = transferRow(partly(), NOW)
+    const lines = transferLines(row, NOW)
+    expect(lines.map((l) => [l.line?.product?.sku, l.unitsWords, l.statusLabel, l.next])).toEqual([
+      ['GALE-JKT-BLK-S', '4 of 4 received', 'Received', null],
+      ['GALE-GLV-BLK-L', '2 of 4 received · 2 in transit', 'Partly received', null],
+      ['MOSS-VEST-GRN-M', '1 of 2 received · 1 in transit', 'Partly received', null],
+    ])
+    expect(lines.reduce((s, l) => s + l.inTransit, 0)).toBe(row.inTransit)
+    expect(new Set([row.id, ...lines.map((l) => l.id)]).size).toBe(4)
+  })
+
+  it('a draft line keeps the transfer state; a name falls back to the SKU', () => {
+    const [l] = transferLines(transferRow(transfer(), NOW), NOW)
+    expect([l.unitsWords, l.statusLabel]).toEqual(['4 units · not reserved yet', 'Draft'])
+    expect(lineName(line('x', 'A', { product: { sku: 'A', title: 'GALE Jacket', variant: 'Black / L', thumbnailUrl: null } }))).toBe('GALE Jacket · Black / L')
+    expect(lineName(line('x', 'A', { product: { sku: 'A', title: null, variant: null, thumbnailUrl: null } }))).toBe('A')
   })
 })
 

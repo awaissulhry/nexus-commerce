@@ -180,7 +180,7 @@ describe('an Etsy coordinate\'s Mode, Qty and Buffer cells go through the follow
   it.each([
     /* The door bumped the version under its own CAS: the primitive is told not to bump it again. */
     ['syncMode', 'PINNED', () => expect(setFollowMasterQuantity).toHaveBeenCalledWith({ productIds: ['row'], channel: 'ETSY', markets: ['GLOBAL'], follow: false, actor: 'tester', bumpVersion: false })],
-    ['syncQty', 4, () => expect(setFollowMasterQuantity).toHaveBeenCalledWith({ productIds: ['row'], channel: 'ETSY', markets: ['GLOBAL'], follow: false, actor: 'tester', bumpVersion: false })],
+    ['syncQty', 4, () => expect(setFollowMasterQuantity).toHaveBeenCalledWith({ productIds: ['row'], channel: 'ETSY', markets: ['GLOBAL'], follow: false, pinQuantity: 4, actor: 'tester', bumpVersion: false })],
     ['syncBuffer', 2, () => expect(setStockBuffer).toHaveBeenCalledWith({ productIds: ['row'], channel: 'ETSY', markets: ['GLOBAL'], buffer: 2, actor: 'tester', bumpVersion: false })],
   ] as const)('%s', async (cell, value, called) => {
     vi.mocked(setFollowMasterQuantity).mockReset().mockResolvedValue(done)

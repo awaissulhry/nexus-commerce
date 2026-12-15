@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, listingConfirmWords, listingTickWords,
-  modeWords, numbersTiles, productConfirmWords, productTickWords, productTickable, readAnswer, rowTickable, sortListingRows,
+  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, readAnswer, readProductTicks, rowTickable, sortListingRows, tickedAmazonRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable, withVariantFaces,
   type ProductMaster, type Row, type SyncPolicy,
 } from './syncModel'
 import { parseSyncParams } from './syncParams'
@@ -100,6 +100,29 @@ describe('actions', () => {
     const p = { masterId: 'm1', memberMasterIds: ['m2', 'm3'] } as unknown as ProductMaster
     expect(expandMasterIds(['m1', 'm9'], [p])).toEqual(['m1', 'm2', 'm3', 'm9'])
   })
+  describe('ticks of products and variants', () => {
+    const roll = (listings: number, fba = 0) => ({ listings, modeCounts: { FBA: fba } })
+    const v = (id: string, listingCount: number, over: object = {}) => ({ id, sku: id, name: 'GALE', variant: null, own: false, actionable: true, listingCount, intendedTotal: 4, liveTotal: 3, rollup: roll(listingCount), ...over })
+    const products = [
+      { masterId: 'm1', memberMasterIds: ['m2'], listingCount: 9, rollup: roll(9), variants: [v('a', 4), v('b', 3, { rollup: roll(3, 3) }), v('m1', 2, { own: true, actionable: false })] },
+      { masterId: 'm9', listingCount: 1, rollup: roll(1), variants: [] },
+    ] as unknown as ProductMaster[]
+    const read = (...keys: string[]) => { const t = readProductTicks(keys); return { ids: tickedIds(t, products), listings: tickedListings(t, products), n: [t.products.length, t.variants.length] } }
+    it('the product only: the product with its folded copies', () => expect(read(productTick('m1'))).toEqual({ ids: ['m1', 'm2'], listings: 9, n: [1, 0] }))
+    it('a variant only: that variant, nothing else', () => expect(read(variantTick('m1', 'a'))).toEqual({ ids: ['a'], listings: 4, n: [0, 1] }))
+    it('both: the variant is inside the product, so it counts once', () => expect(read(productTick('m1'), variantTick('m1', 'a'), productTick('m9'))).toEqual({ ids: ['m1', 'm2', 'm9'], listings: 10, n: [2, 0] }))
+    it('with a filter on: the confirm names the variants and the filter', () => {
+      expect(productConfirmWords('PIN', 1, parseSyncParams('market=IT'), 2)).toMatchObject({ title: 'Pin — 1 product and 2 variants' })
+      expect(productConfirmWords('PIN', 0, parseSyncParams('market=IT'), 2).description).toContain('across 2 variants matching your filters (market IT)')
+      expect(productTickWords(0, 4, 6, 1)).toBe('1 variant ticked · 4 of their 6 listings shown by the filters')
+    })
+    it('no box on an FBA-only variant, nor on the line whose id means the whole product', () => {
+      expect(products[0]!.variants.map(variantTickable)).toEqual([true, false, false])
+    })
+    it('sums come from the server; an FBA-only line has none', () => {
+      expect(products[0]!.variants.map((x) => syncTotal(x, 'intendedTotal'))).toEqual([4, null, 4])
+    })
+  })
   it('a product with only FBA listings cannot be ticked', () => {
     const p = (fba: number, listings: number) => ({ rollup: { listings, modeCounts: { FBA: fba } } }) as unknown as ProductMaster
     expect(productTickable(p(3, 3))).toBe(false)
@@ -107,7 +130,34 @@ describe('actions', () => {
   })
 })
 
+describe('rows Amazon manages although they are not FBA rows', () => {
+  const rows = [row({}), row({ marketplace: 'DE', amazonManaged: true })]
+  it('the confirm of a number action says how many are left alone; Hold still covers them', () => {
+    expect(rows.filter(rowTickable)).toHaveLength(2)
+    for (const action of ['FOLLOW', 'PIN', 'ZERO_PIN', 'BUFFER']) {
+      expect(listingConfirmWords(action, actionTargets(rows, action)).description).toContain('1 listing row(s) · 1 FBA row(s) skipped (Amazon-managed)')
+    }
+    const hold = listingConfirmWords('PAUSE', actionTargets(rows, 'PAUSE')).description
+    expect(hold).toContain('2 listing row(s)')
+    expect(hold).not.toContain('Amazon-managed')
+  })
+  it('an Inactive row is never in the action, so it is not counted as Amazon-managed', () => {
+    const t = actionTargets([...rows, row({ marketplace: 'ES', mode: 'CLOSED', amazonManaged: true })], 'ZERO_PIN')
+    expect(t).toMatchObject({ listingCount: 2, amazonManaged: 1, fbaSkipped: 1 })
+  })
+  it('the products view counts them too', () => {
+    const p = { masterId: 'm', amazonRows: 3, variants: [{ id: 'v', amazonRows: 2 }] } as unknown as ProductMaster
+    expect(tickedAmazonRows({ products: ['m'], variants: [] }, [p])).toBe(3)
+    expect(tickedAmazonRows({ products: [], variants: [{ id: 'v', masterId: 'm' }] }, [p])).toBe(2)
+    expect(productConfirmWords('ZERO_PIN', 1, parseSyncParams(''), 0, 3).description).toContain('FBA stays Amazon-managed (3 row(s) skipped)')
+    expect(productConfirmWords('PAUSE', 1, parseSyncParams(''), 0, 3).description).not.toContain('skipped')
+  })
+})
+
 describe('reading the action answer', () => {
+  it('rows no warehouse feeds are named, with what happened to them', () => {
+    expect(readAnswer('FOLLOW', 200, { updated: 2, notCounted: 1 })).toEqual({ kind: 'ok', notice: 'Set Follow: updated 2, unchanged 0, FBA skipped 0, 1 with no warehouse that feeds them (number kept, nothing sent)' })
+  })
   it('ok → the old notice words', () => {
     expect(readAnswer('PIN', 200, { updated: 12, unchanged: 3, skippedFba: 2, skippedInactive: 1, euExpanded: 4, scopedOut: 9, recascadeQueued: 5 })).toEqual({
       kind: 'ok',
@@ -126,6 +176,16 @@ describe('reading the action answer', () => {
     expect(readAnswer('FOLLOW', 400, { error: 'Close offer and Reopen offer are no longer in Sync Control.' }).kind).toBe('offerMoved')
     expect(readAnswer('FOLLOW', 409, { error: 'The same request is still running.' })).toEqual({ kind: 'conflict', sentence: 'The same request is still running.' })
     expect(readAnswer('BUFFER', 500, null)).toEqual({ kind: 'failed', sentence: 'Buffer failed: HTTP 500' })
+  })
+})
+
+describe('the product page rows', () => {
+  it('take the name, variant and photo of their own variant; a row of no known variant keeps its SKU', () => {
+    const variants = [{ id: 'p1', name: 'GALE Jacket', imageUrl: 'l.jpg', variant: 'Black · L' }] as ProductMaster['variants']
+    const [known, unknown] = withVariantFaces({ variants, children: [row({}), row({ productId: 'other', sku: 'X' })] })
+    expect(known).toMatchObject({ sku: 'GALE-L', name: 'GALE Jacket', imageUrl: 'l.jpg', variant: 'Black · L', intendedQty: 5 })
+    expect(unknown).toEqual(row({ productId: 'other', sku: 'X' }))
+    expect(withVariantFaces(null)).toEqual([])
   })
 })
 

@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * Replenishment › Supply desk — the grid's columns (board X19): Product · Level (+ where) · Own cover · Amazon cover ·
+ * Replenishment › Supply desk — the grid's columns (board X19): the sizes of one product stand under it; the product's own
+ * row shows its worst size (look/TABLE-RULES.md). Product · Level (+ where) · Own cover · Amazon cover ·
  * pipeline dots (PO · Inbound · Own · Send · Amazon) · Next step (late in red) · Acts in · open.
  *
  * Nothing is decided here: "Acts in" is ONE link named after the page that acts, opening that page at this SKU
@@ -10,20 +11,28 @@
  */
 import type { MouseEvent, ReactNode, RefObject } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import type { SupplyStatus } from '@nexus/shared/supply-status'
-import { IdentityCell, rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import type { SupplyListRow, SupplyStatus } from '@nexus/shared/supply-status'
+import { rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import { SUPPLY_LABELS, SupplyDots, SupplyLevelPill, supplyDots } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
-import { actsInWords, amazonCoverWords, nextSubWords, ownCoverWords } from './deskModel'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import type { ChildRowsControl } from '../../_ui/table/useChildRows'
+import { sizesWords, type FamilyRow } from '../_lib/families'
+import { actsInWords, amazonCoverWords, nextSubWords, ownCoverWords, shownSize, worstWords } from './deskModel'
 import s from './desk.module.css'
 
 export interface DeskVerbs {
   /** The address that opens the `?sku=` window over the desk. */
   windowHref: (sku: string) => string
+  /** Which products are open (the shared child rows). */
+  tree: ChildRowsControl<DeskRow>
 }
 
-type Cell = ICellRendererParams<SupplyStatus> & { verbs: RefObject<DeskVerbs> }
+/** A product with its sizes at risk, or one SKU. */
+export type DeskRow = FamilyRow<SupplyListRow>
+
+type Cell = ICellRendererParams<DeskRow> & { verbs: RefObject<DeskVerbs> }
 
 /** A control in a cell acts alone: the click never reaches the row. */
 const own = (e: MouseEvent) => e.stopPropagation()
@@ -40,11 +49,29 @@ function Stack({ main, sub, num }: { main: ReactNode; sub?: ReactNode; num?: boo
 function ProductCell({ data, verbs }: Cell) {
   const v = verbs.current
   if (!data || !v) return null
+  if (data.kind === 'family') {
+    const { head, members } = data
+    return (
+      <RowIdentity
+        tree={v.tree}
+        row={data}
+        image={head.thumbnailUrl}
+        fallbackImage={members[0]?.thumbnailUrl}
+        title={<span className={s.familyName} title={head.name ?? undefined}>{head.name ?? head.sku ?? 'Product family'}</span>}
+        sku={head.sku}
+        sub={<span>{sizesWords(members.length)}</span>}
+      />
+    )
+  }
+  const r = data.row
   return (
-    <IdentityCell
-      noImage
-      title={<Link href={v.windowHref(data.sku)} scroll={false} className="nds-cell-title-link" title="Open the SKU window" onClick={own}>{data.name ?? data.sku}</Link>}
-      sub={<span className={s.mono}>{data.sku}</span>}
+    <RowIdentity
+      tree={v.tree}
+      row={data}
+      image={r.thumbnailUrl}
+      fallbackImage={data.parentPhoto}
+      title={<Link href={v.windowHref(r.sku)} scroll={false} className="nds-cell-title-link" title={`Open ${r.name ?? r.sku}`} onClick={own}>{r.name ?? r.sku}</Link>}
+      sku={r.sku}
     />
   )
 }
@@ -58,36 +85,42 @@ function LevelWhere({ status }: { status: SupplyStatus }) {
   )
 }
 
-function LevelCell({ data }: ICellRendererParams<SupplyStatus>) {
-  return data ? <LevelWhere status={data} /> : null
+function LevelCell({ data }: ICellRendererParams<DeskRow>) {
+  if (!data) return null
+  const level = <LevelWhere status={shownSize(data)} />
+  return data.kind === 'family' ? <div className={s.cellStack}>{level}<span className={s.cellSub}>{worstWords(data)}</span></div> : level
 }
 
-function OwnCoverCell({ data }: ICellRendererParams<SupplyStatus>) {
-  if (!data) return null
+function OwnCoverCell({ data: shown }: ICellRendererParams<DeskRow>) {
+  if (!shown) return null
+  const data = shownSize(shown)
   return <Stack num main={<span className={data.where.own.level === 'OUT' ? s.bad : s.strong}>{ownCoverWords(data)}</span>} />
 }
 
-function AmazonCoverCell({ data }: ICellRendererParams<SupplyStatus>) {
-  if (!data) return null
+function AmazonCoverCell({ data: shown }: ICellRendererParams<DeskRow>) {
+  if (!shown) return null
+  const data = shownSize(shown)
   const fba = data.where.fba
   return <Stack num main={<span className={fba && (fba.level === 'OUT' || fba.level === 'CRITICAL') ? s.bad : s.strong}>{amazonCoverWords(data)}</span>} sub={fba ? undefined : SUPPLY_LABELS.notSoldOnFba} />
 }
 
-function PipelineCell({ data }: ICellRendererParams<SupplyStatus>) {
-  return data ? <SupplyDots dots={supplyDots(data)} /> : null
+function PipelineCell({ data }: ICellRendererParams<DeskRow>) {
+  return data ? <SupplyDots dots={supplyDots(shownSize(data))} /> : null
 }
 
 export function NextWords({ status }: { status: SupplyStatus }) {
   return <span className={status.next.late ? s.late : s.strong}>{status.next.words}</span>
 }
 
-function NextCell({ data }: ICellRendererParams<SupplyStatus>) {
-  if (!data) return null
+function NextCell({ data: shown }: ICellRendererParams<DeskRow>) {
+  if (!shown) return null
+  const data = shownSize(shown)
   return <Stack main={<NextWords status={data} />} sub={nextSubWords(data)} />
 }
 
-function ActsInCell({ data }: ICellRendererParams<SupplyStatus>) {
-  if (!data) return null
+function ActsInCell({ data: shown }: ICellRendererParams<DeskRow>) {
+  if (!shown || shown.kind === 'family') return null // each size says its own page
+  const data = shown.row
   const page = actsInWords(data)
   if (page && data.next.href) {
     return (
@@ -112,15 +145,15 @@ export const COLUMN_SPECS = [
 
 export const DEFAULT_VISIBLE: string[] = COLUMN_SPECS.map((c) => c.key)
 
-export function deskColumns(verbs: RefObject<DeskVerbs>): ColDef<SupplyStatus>[] {
+export function deskColumns(verbs: RefObject<DeskVerbs>): ColDef<DeskRow>[] {
   const p = { verbs }
   return [
-    { colId: 'product', headerName: 'Product', minWidth: 220, flex: 1.6, pinned: 'left', lockPinned: true, cellRenderer: ProductCell, cellRendererParams: p, sortable: false, suppressKeyboardEvent: rendererOwnsKeyboard },
-    { colId: 'level', headerName: 'Level', width: 150, cellRenderer: LevelCell, sortable: false },
+    { colId: 'product', headerName: 'Product', minWidth: 270, flex: 1.6, pinned: 'left', lockPinned: true, cellRenderer: ProductCell, cellRendererParams: p, sortable: false, suppressKeyboardEvent: rendererOwnsKeyboard },
+    { colId: 'level', headerName: 'Level', width: 165, cellRenderer: LevelCell, sortable: false },
     { colId: 'ownCover', headerName: 'Own cover', width: 120, cellRenderer: OwnCoverCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'amazonCover', headerName: 'Amazon cover', width: 130, cellRenderer: AmazonCoverCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'pipeline', headerName: 'PO · Inbound · Own · Send · Amazon', width: 264, cellRenderer: PipelineCell, sortable: false },
     { colId: 'next', headerName: 'Next step', minWidth: 260, flex: 2, cellRenderer: NextCell, sortable: false },
-    { colId: 'actsIn', headerName: 'Acts in · open', width: 180, cellRenderer: ActsInCell, sortable: false, suppressKeyboardEvent: rendererOwnsKeyboard },
+    { colId: 'actsIn', headerName: 'Acts in · open', width: 165, pinned: 'right', lockPinned: true, cellRenderer: ActsInCell, sortable: false, suppressKeyboardEvent: rendererOwnsKeyboard },
   ]
 }

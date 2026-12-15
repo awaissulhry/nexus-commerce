@@ -245,6 +245,10 @@ export interface CountRow {
   booked: number | null
   createdAt: string
   lastStep: string
+  /** Set on a line under its count (its units are in `line`). */
+  line?: LineRow
+  /** Set on the last row under a long count: the lines not shown here. */
+  more?: number
 }
 
 export function lastStep(c: ApiCountSummary | ApiCount, now: number): string {
@@ -467,6 +471,25 @@ export function lineRow(l: ApiLine, countStatusNow: string, live: ReadonlyMap<st
     canIgnore: running && (l.status === 'PENDING' || l.status === 'COUNTED'),
   }
 }
+
+/** The lines a count shows under its row in the list; the rest are in the count. */
+export const LINES_SHOWN = 50
+
+/** A count's lines as rows under it: the first 50, then one row that says how many more the count holds. */
+export function countLines(row: CountRow, count: ApiCount): CountRow[] {
+  const rows: CountRow[] = count.items.slice(0, LINES_SHOWN).map((l) => {
+    const line = lineRow(l, count.status, null, null)
+    return {
+      ...row, id: `${row.id}~${l.id}`, name: line.title, status: line.status, statusWords: line.statusWords, statusTone: line.statusTone, open: false,
+      lines: 0, booked: line.booked ? line.booked.change : line.status === 'RECONCILED' ? null : 0, lastStep: line.ignoredWhy ?? '', line,
+    }
+  })
+  const more = count.items.length - rows.length
+  return more > 0 ? [...rows, { ...row, id: `${row.id}~more`, name: `${n(more)} more ${more === 1 ? 'line' : 'lines'}`, open: false, more }] : rows
+}
+
+/** "At start 5 · counted 4"; not counted yet says so. */
+export const lineCountWords = (l: LineRow): string => `At start ${n(l.atStart)} · ${l.counted == null ? 'not counted' : `counted ${n(l.counted)}`}`
 
 /** "1 fewer since 08:40" / "2 more since 08:40"; null when nothing moved. */
 export function driftWords(drift: number | null, at: string): string | null {

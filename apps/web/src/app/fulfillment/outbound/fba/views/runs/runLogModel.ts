@@ -41,10 +41,18 @@ export interface RunBooking {
   mode: string | null; amountCents: number | null; voidableUntil: string | null
   voided: boolean; refundCents: number | null
 }
+/** One SKU of a send, with what the run stored about it (null = the line came from an earlier proposal). */
+export interface SendLine {
+  productId: string; sku: string; name: string | null; imageUrl: string | null
+  units: number; skipped: boolean; skipReason: string | null; snapshot: SkuLine | null
+}
+
 export interface RunProposal {
   id: string; status: ProposalStatus; units: number; skus: number | null; fromLocationId: string | null; planId: string | null
   /** null = no plan, so nothing booked; undefined = this read does not carry bookings (an older server). */
   booking?: RunBooking | null
+  /** The send's SKU lines (the one-run read only). */
+  lines?: SendLine[]
 }
 
 export interface DataAges {
@@ -65,7 +73,7 @@ export interface RunRow {
 export interface RunList { runs: RunRow[]; next: string | null }
 
 export interface SkuLine {
-  id: string; runId: string; productId: string; sku: string; fromLocationId: string | null
+  id: string; runId: string; productId: string; sku: string; name: string | null; imageUrl: string | null; fromLocationId: string | null
   band: FbaBand | null; cover: number | null; need: number | null; ours: number | null
   decision: string; reason: string | null
   inputs: Record<string, unknown> | null; result: Record<string, unknown> | null; steps: string[]
@@ -102,12 +110,21 @@ function readBooking(raw: unknown): RunBooking | null {
   }
 }
 
-function readProposal(raw: unknown): RunProposal | null {
+function readSendLine(raw: unknown, runId: string): SendLine | null {
+  if (!isRecord(raw) || !str(raw.sku)) return null
+  return {
+    productId: str(raw.productId) ?? '', sku: String(raw.sku), name: str(raw.name), imageUrl: str(raw.imageUrl),
+    units: num(raw.units) ?? 0, skipped: raw.skipped === true, skipReason: str(raw.skipReason), snapshot: readSkuLine(raw.snapshot, runId),
+  }
+}
+
+function readProposal(raw: unknown, runId: string): RunProposal | null {
   if (!isRecord(raw) || !str(raw.id)) return null
   return {
     id: String(raw.id), status: str(raw.status) ?? 'PENDING', units: num(raw.units) ?? 0, skus: num(raw.skus),
     fromLocationId: str(raw.fromLocationId), planId: str(raw.planId),
     ...('booking' in raw ? { booking: readBooking(raw.booking) } : {}),
+    ...(Array.isArray(raw.lines) ? { lines: raw.lines.map((l) => readSendLine(l, runId)).filter((l): l is SendLine => l !== null) } : {}),
   }
 }
 
@@ -120,7 +137,7 @@ export function readRun(raw: unknown): RunRow | null {
     counts: readCounts(raw.counts), dataAges: readAges(raw.dataAges),
     startedBy: str(raw.startedBy), startedAt: String(raw.startedAt), finishedAt: str(raw.finishedAt),
     durationMs: num(raw.durationMs) ?? (str(raw.finishedAt) ? Date.parse(String(raw.finishedAt)) - Date.parse(String(raw.startedAt)) : null),
-    proposals: Array.isArray(raw.proposals) ? raw.proposals.map(readProposal).filter((p): p is RunProposal => p !== null) : [],
+    proposals: Array.isArray(raw.proposals) ? raw.proposals.map((p) => readProposal(p, String(raw.id))).filter((p): p is RunProposal => p !== null) : [],
   }
 }
 
@@ -144,7 +161,7 @@ function readSkuLine(raw: unknown, runId: string): SkuLine | null {
   if (!isRecord(raw) || !str(raw.id) || !str(raw.sku)) return null
   const band = str(raw.band)
   return {
-    id: String(raw.id), runId, productId: str(raw.productId) ?? '', sku: String(raw.sku), fromLocationId: str(raw.fromLocationId),
+    id: String(raw.id), runId, productId: str(raw.productId) ?? '', sku: String(raw.sku), name: str(raw.name), imageUrl: str(raw.imageUrl), fromLocationId: str(raw.fromLocationId),
     band: band && isFbaBand(band) ? (band as FbaBand) : null,
     cover: num(raw.cover), need: num(raw.need), ours: num(raw.ours), decision: str(raw.decision) ?? 'OK', reason: str(raw.reason),
     inputs: isRecord(raw.inputs) ? raw.inputs : null, result: isRecord(raw.result) ? raw.result : null,
@@ -286,8 +303,8 @@ export function ruleLineWords(run: RunRow): string {
     c.belowMin ? `${c.belowMin} below the minimum` : null,
   ].filter(Boolean)
   if (c.proposed === 0) return [`Looked at ${plural(c.looked, 'SKU')} · ${c.due ? `${c.due} due, none to send` : 'none due'}`, ...extra].join(' · ')
-  if (run.level === 'OBSERVE' || run.level === 'WATCH') return [`would propose ${plural(c.proposed, 'SKU')}, ${c.units} u`, ...extra, 'nothing to approve'].join(' · ')
-  return [`${plural(c.proposed, 'SKU')}, ${c.units} u proposed`, ...extra].join(' · ')
+  if (run.level === 'OBSERVE' || run.level === 'WATCH') return [`would send ${plural(c.proposed, 'SKU')}, ${c.units} u`, ...extra, 'nothing to approve'].join(' · ')
+  return [`${plural(c.proposed, 'SKU')}, ${c.units} u in a send`, ...extra].join(' · ')
 }
 
 /* ── bands and decisions ───────────────────────────────────────────────────────────────────────────────── */
@@ -413,7 +430,7 @@ const cell = (v: string | number | null) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-export const CSV_COLUMNS = ['Run', 'Kind', 'Rule', 'Market', 'Level', 'Status', 'Looked', 'Due', 'Proposed', 'Skipped', 'Capped', 'In a draft', 'Units', 'Result'] as const
+export const CSV_COLUMNS = ['Run', 'Kind', 'Rule', 'Market', 'Level', 'Status', 'Looked', 'Due', 'In a send', 'Skipped', 'Capped', 'In a draft', 'Units', 'Result'] as const
 
 export function runsCsv(batches: readonly RunBatch[], timeZone: string): string {
   const lines = [CSV_COLUMNS.join(',')]
@@ -457,19 +474,17 @@ export function runNowNotice(ruleName: string, status: number, body: unknown): N
   if (outcome === 'FAILED') return { tone: 'danger', title: `${ruleName}: run failed`, description: str(body.error) ?? undefined }
   if (outcome === 'OFF') return { tone: 'info', title: `${ruleName} is off: nothing ran` }
   if (outcome === 'DUPLICATE') return { tone: 'info', title: `${ruleName} already ran for this day: nothing new` }
-  const would = counts && counts.proposed ? `would propose ${plural(counts.proposed, 'SKU')}, ${counts.units} u` : 'nothing to send'
+  const would = counts && counts.proposed ? `would send ${plural(counts.proposed, 'SKU')}, ${counts.units} u` : 'nothing to send'
   return { tone: 'success', title: `${ruleName} ran, watch only`, description: `${would} · nothing to approve. The run is in the log.` }
 }
 
 /* ── words ───────────────────────────────────────────────────────────────────────────────────── */
 
 export const RUNS_COPY = {
+  linesFailed: 'The sends and SKUs of this run could not be read.',
   runNowItem: (name: string) => `${name} · watch only`,
   exportCsv: 'Export CSV',
-  open: (when: string) => `Open the run of ${when}`,
-  close: (when: string) => `Close the run of ${when}`,
   openCard: 'Open the card',
-  whyOf: (sku: string) => `Why: the numbers the run stored for ${sku}`,
   noLines: 'The run stored no SKU lines.',
   older: 'Show older runs',
   emptyTitle: 'No runs in the last 90 days',
@@ -477,7 +492,6 @@ export const RUNS_COPY = {
   loading: 'Reading the run log…',
   readThing: 'the run log',
   unreadHeld: 'The run log could not be read: read it again first.',
-  linesLoading: 'Reading the run’s SKU lines…',
   skuWindow: 'SKU window',
   waterfall: 'Waterfall',
   whyChart: (ours: number | null, sku: string) => (ours != null ? `Why ${ours} units · ${sku}` : `Why no send · ${sku}`),

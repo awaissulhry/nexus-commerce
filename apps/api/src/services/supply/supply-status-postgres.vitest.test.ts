@@ -198,10 +198,19 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     await size('famS', 'SUP-FAM-S', 0)
     await size('famM', 'SUP-FAM-M', 5)
     await size('famL', 'SUP-FAM-L', 0)
+    for (const [productId, url] of [[parent, 'https://img.test/fam.jpg'], [ids.famM, 'https://img.test/m.jpg']]) {
+      await q(`INSERT INTO "ProductImage" (id, "workspaceId", "productId", url, type, "updatedAt") VALUES ($1,$2,$3,$4,'MAIN',now())`, [randomUUID(), WS, productId, url])
+    }
     const otherParent = await product('otherParent', 'SUP-OTHER-FAM', { ws: OTHER_WS })
 
     const answer = await inBusiness(() => status.listSupplyStatuses({ parentIds: `${parent},${empty},${otherParent}`, sort: 'sku' }))
     expect(answer.rows.map((r) => r.sku)).toEqual(['SUP-FAM-L', 'SUP-FAM-M', 'SUP-FAM-S'])
+    // Table rules R5: a row carries its own photo and its family (the table falls back to the family's photo itself).
+    expect(answer.rows.find((r) => r.sku === 'SUP-FAM-M')).toMatchObject({
+      thumbnailUrl: 'https://img.test/m.jpg', parent: { id: parent, sku: 'SUP-FAM', name: 'Product SUP-FAM', thumbnailUrl: 'https://img.test/fam.jpg' },
+    })
+    expect(answer.rows.find((r) => r.sku === 'SUP-FAM-S')).toMatchObject({ thumbnailUrl: null, parent: { id: parent, thumbnailUrl: 'https://img.test/fam.jpg' } })
+    expect((await inBusiness(() => status.listSupplyStatuses({ ids: ids.over! }))).rows[0]).toMatchObject({ thumbnailUrl: null, parent: null })
     expect(answer.counts).toEqual({ OUT: 2, CRITICAL: 1, LOW: 0, OK: 0, OVER: 0 })
     expect(answer.families).toEqual([
       {
@@ -298,4 +307,31 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     await expect(inBusiness(() => story.getSupplyStory(ids.low!, { range: 7 }))).rejects.toMatchObject({ code: 'BAD_QUERY' })
     await expect(inBusiness(() => story.getSupplyStory(randomUUID()))).rejects.toMatchObject({ code: 'NOT_FOUND' })
   }, 60_000)
+
+  it('R: a dismissed order suggestion keeps the level Out, waits for no decision on any page, and comes back with restore', async () => {
+    const { recomputeStoredRecommendations } = await import('../replenishment/suggestions.service.js')
+    const recs = await import('../replenishment-recommendation.service.js')
+    const { readReplenishmentFlow } = await import('../replenishment/flow-counts.service.js')
+    await inBusiness(() => recomputeStoredRecommendations())
+    const [before, flowBefore] = [await inBusiness(() => status.listSupplyStatuses({})), await inBusiness(() => readReplenishmentFlow())]
+    const open = (await inBusiness(() => recs.getActiveRecommendations([ids.out!]))).get(ids.out!)!
+    await inBusiness(() => recs.dismissRecommendation({ recommendationId: open.id }))
+
+    const held = await inBusiness(() => status.listSupplyStatuses({}))
+    expect(held.warnings).toEqual([])
+    expect(held.counts).toEqual(before.counts)
+    expect(held.rows.find((r) => r.sku === 'SUP-OUT')).toMatchObject({ level: 'OUT', next: { page: 'replenishment', waits: true, words: expect.stringContaining('Order dismissed until') } })
+    expect(held.countsByPage.replenishment).toBe(before.countsByPage.replenishment - 1)
+    expect(held.outByPage.replenishment).toBe(before.outByPage.replenishment - 1)
+    // The nightly run stores no new suggestion for it, and the strip moves it from To decide to Dismissed.
+    await inBusiness(() => recomputeStoredRecommendations())
+    const flowHeld = await inBusiness(() => readReplenishmentFlow())
+    expect(flowHeld.toDecide.count).toBe(flowBefore.toDecide.count - 1)
+    expect(flowHeld.dismissed14d.count).toBe(flowBefore.dismissed14d.count + 1)
+
+    expect(await inBusiness(() => recs.restoreRecommendations([open.id]))).toEqual({ restored: 1, alreadyOpen: 0, failed: [] })
+    expect((await inBusiness(() => status.listSupplyStatuses({}))).countsByPage).toEqual(before.countsByPage)
+    const flowBack = await inBusiness(() => readReplenishmentFlow())
+    expect([flowBack.toDecide.count, flowBack.dismissed14d.count]).toEqual([flowBefore.toDecide.count, flowBefore.dismissed14d.count])
+  }, 120_000)
 })

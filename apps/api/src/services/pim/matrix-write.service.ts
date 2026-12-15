@@ -246,7 +246,7 @@ export async function writeQuantityMode(input: {
   }
   await bumpTx(input.targets, !input.follow && input.quantity !== undefined ? { quantity: input.quantity } : undefined)
   /* The door bumped every target above, under CAS: the primitive must not bump again (the answer names version + 1). */
-  const r = await setFollowMasterQuantity({ productIds: [input.productId], channel: input.channel as 'AMAZON' | 'EBAY', markets: input.targets.map((t) => t.marketplace), follow: input.follow, actor: input.actor, ...(input.coordinates ? { coordinates: input.coordinates } : {}), bumpVersion: false })
+  const r = await setFollowMasterQuantity({ productIds: [input.productId], channel: input.channel as 'AMAZON' | 'EBAY', markets: input.targets.map((t) => t.marketplace), follow: input.follow, actor: input.actor, ...(input.coordinates ? { coordinates: input.coordinates } : {}), ...(!input.follow && input.quantity !== undefined ? { pinQuantity: input.quantity } : {}), bumpVersion: false })
   if (await skippedLiveFba(input.channel, r.results)) return { refused: MATRIX_COPY.amazonManaged, staged: true }
   return {}
 }

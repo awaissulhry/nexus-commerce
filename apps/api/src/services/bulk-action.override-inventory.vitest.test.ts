@@ -48,10 +48,12 @@ const MARKETS: Array<[string, string, string, string]> = [
   ['AMAZON', 'UK', 'UK', 'GBP'], ['EBAY', 'IT', 'EU', 'EUR'], ['SHOPIFY', 'GLOBAL', 'GLOBAL', 'EUR'],
 ]
 const account: Record<string, string> = {}
+let warehouse = ''
 beforeAll(() => scoped(async () => {
   for (const [channel, code, region, currency] of MARKETS) {
     await prisma.marketplace.create({ data: { channel, code, name: `${channel} ${code}`, currency, region, language: 'it', languages: ['it'] } })
   }
+  warehouse = (await prisma.stockLocation.create({ data: { code: 'INVENTORY-WH', name: 'Inventory warehouse', type: 'WAREHOUSE' } })).id
   for (const channel of ['AMAZON', 'EBAY', 'SHOPIFY']) {
     account[channel] = (await prisma.channelConnection.create({ data: { channelType: channel, accountLabel: `inventory-${channel}`, isActive: true } })).id
   }
@@ -62,6 +64,8 @@ afterAll(async () => { await state.db?.close() }, 60_000)
 type Row = { channel: string; marketplace: string; fba?: boolean; closed?: boolean; pinned?: number; buffer?: number }
 async function seed(id: string, rows: Row[]) {
   await prisma.product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: 10, totalStock: 7 } })
+  // Counted stock that feeds every channel: without it no number can be worked out, and nothing is queued.
+  await prisma.stockLevel.create({ data: { productId: id, locationId: warehouse, quantity: 7, available: 7 } })
   const out: Record<string, string> = {}
   for (const r of rows) {
     const region = MARKETS.find(([c, m]) => c === r.channel && m === r.marketplace)![2]

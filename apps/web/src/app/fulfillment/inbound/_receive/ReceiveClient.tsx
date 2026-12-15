@@ -30,7 +30,6 @@ import { StageBar } from '@/design-system/charts/stage-bar'
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { Banner, Card, DateField, EmptyState, Field, Modal, Thumbnail, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { CameraScan, confirmFeedback, FEEDBACK_FLASH_MS, WEDGE_DEFAULTS } from '@/design-system/floor'
-import { BucketSplit, type BucketValue } from '@/design-system/floor/BucketSplit'
 import { PhotoCapture, type CapturedPhoto } from '@/design-system/components/PhotoCapture'
 import { LiveNote } from '@/design-system/patterns'
 import { Button, Input, Skeleton, Tag, Toggle } from '@/design-system/primitives'
@@ -59,7 +58,7 @@ import {
   afterSaveWords, applyOverChoice, candidatesOf, daysLate, deskOrderWords, deskRows, dockUnits, doneSummary, fillAllBody, keysBooked,
   lastReceiptValues, lineForCode, lineTitle, movedDetail, movedTitle, movementOf, newTapKey, overReceipt, overShipmentBody,
   qcLeader, receiveAnswer, receiveBody, refusedRow, releaseBody, releaseWords, saveHeld, saveLine, saveWords, scrapBody, sessionRow, shipmentName,
-  shipmentTotals, splitChanged, splitForCount, supplierName, toGo, totalsWords, unitCostWords,
+  shipmentTotals, splitForCount, supplierName, toGo, totalsWords, unitCostWords,
   type LotBin, type OverChoice, type OverReceipt, type ReceiveLine, type ReceiveShipment, type SessionRow, type Split,
 } from './receiveModel'
 import { CloseShortDialog } from '../_closeShort/CloseShortDialog'
@@ -72,7 +71,7 @@ import {
 } from './scanEdges'
 import { UndoLastModal } from './undoLast'
 import { WrongItemModal } from './wrongItem'
-import { DoneSummaryModal, LineTile, OverReceiptModal, SessionLog, ShipmentTile, SoundSwitch, ScanBox } from './ReceiveParts'
+import { DoneSummaryModal, LineTile, OverReceiptModal, QualitySplit, SessionLog, ShipmentTile, SoundSwitch, ScanBox } from './ReceiveParts'
 import s from './receive.module.css'
 
 const EVENTS: InvalidationType[] = ['inbound.created', 'inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
@@ -1100,15 +1099,8 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             </div>
 
             <div className={s.section}>
-              <BucketSplit
-                label="Quality check · adds up to Count now"
-                description="Good is the rest: what you do not hold, fail or scrap"
-                total={open.count}
-                value={open.split}
-                bigStep={null}
-                onChange={(next: BucketValue) => setOpen((o) => (o ? { ...o, split: splitChanged(o.split, next, o.count) } : o))}
-                heldReason={busy ? 'Saving…' : null}
-              />
+              <QualitySplit count={open.count} split={open.split} heldReason={busy ? 'Saving…' : null}
+                onChange={(split) => setOpen((o) => (o ? { ...o, split: splitForCount(split, o.count) } : o))} />
             </div>
 
             <div className={s.section}>

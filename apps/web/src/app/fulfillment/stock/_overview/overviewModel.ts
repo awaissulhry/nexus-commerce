@@ -6,7 +6,7 @@
  *   byProductQuery(state)             GET /api/stock/by-product query (Matrix and Cards: the page and its size)
  *   productRows(product, opts)        one product → its grid rows: a family = one parent row; a product = one row per
  *                                     own warehouse it sits in (S01: "Grid product × location")
- *   overviewRows(answer, kids, open, state)   the grid's flat rows: parents, the sizes of the open ones under them, sorted
+ *   overviewRows(answer, state)               the grid's top rows, sorted; sizeRows(family, sizes, …) = an open family's
  *   tilesOf(kpis)                     the own-warehouse tiles and the kept-apart group (FBA · Shopify mirror · shared pool)
  *   matrixOf / cardsOf                Matrix and Cards from the by-product answer, honouring the location chip (§6.2 #8)
  *   csvColumns(supplyWords)           the Export CSV columns; Status = the row's supply status words (SK-4b)
@@ -285,29 +285,23 @@ export const SORT_WORDS: Readonly<Record<OverviewSort, { label: string; short: s
 }
 
 /**
- * The grid's rows: every top-level product's rows, an open family's sizes right under it (their own rows, the page's
- * location chip honoured), sorted by the chip (families move as one; sizes keep the server order under them).
+ * The grid's top rows: every top-level product's rows, sorted by the chip (a product's rows move as one). The sizes of an
+ * open family come under it through the shared child rows (`sizeRows`), in the server's order.
  */
-export function overviewRows(
-  items: readonly ApiProduct[],
-  kids: Readonly<Record<string, readonly ApiProduct[] | undefined>>,
-  open: ReadonlySet<string>,
-  state: Pick<OverviewParams, 'location' | 'sort'>,
-): OverviewRow[] {
-  const groups = items.map((p) => {
-    const children = p.isParent ? kids[p.id] : undefined
-    const head = productRows(p, { locations: state.location })
-    const under = p.isParent && open.has(p.id) && children
-      ? children.flatMap((c) => productRows(c, { locations: state.location, parentSku: p.sku }))
-      : []
-    return { head, under }
-  })
+export function overviewRows(items: readonly ApiProduct[], state: Pick<OverviewParams, 'location' | 'sort'>): OverviewRow[] {
+  const groups = items.map((p) => productRows(p, { locations: state.location }))
   if (state.sort !== 'product') {
     const val = SORT_VALUE[state.sort]
     const dir = state.sort === 'available' ? 1 : -1
-    groups.sort((a, b) => dir * ((a.head[0] ? val(a.head[0]) : 0) - (b.head[0] ? val(b.head[0]) : 0)))
+    groups.sort((a, b) => dir * ((a[0] ? val(a[0]) : 0) - (b[0] ? val(b[0]) : 0)))
   }
-  return groups.flatMap((g) => [...g.head, ...g.under])
+  return groups.flat()
+}
+
+/** A family's sizes as rows, the page's location chip honoured; a size without a photo shows its family's. */
+export function sizeRows(family: Pick<OverviewRow, 'sku' | 'thumbnailUrl'>, sizes: readonly ApiProduct[], locations: readonly string[]): OverviewRow[] {
+  return sizes.flatMap((c) => productRows(c, { locations, parentSku: family.sku }))
+    .map((r) => ({ ...r, thumbnailUrl: r.thumbnailUrl ?? family.thumbnailUrl }))
 }
 
 /** The Last move cell (S01): "10:31" today, "Yesterday", else "9 Dec" (+ the year when not this year); none → "—". */
@@ -351,7 +345,7 @@ export function tilesOf(k: StockKpis | null, warehouses: readonly string[] = [])
       { id: 'reserved', label: 'Reserved', value: v(k?.totalReserved), hint: 'kept for orders and reservations' },
       { id: 'available', label: 'Available', value: v(k?.totalAvailable), hint: 'what the channels may sell' },
       { id: 'inTransit', label: 'In transit', value: v(k?.inTransitUnits), hint: `${n(transfers)} transfer${transfers === 1 ? '' : 's'} between our warehouses` },
-      { id: 'value', label: 'Value at cost', value: v(k?.totalStockValue, euros), hint: 'own stock only · WAC' },
+      { id: 'value', label: 'Value at cost', value: v(k?.totalStockValue, euros), hint: 'own stock only · product cost price' },
     ],
     apart: [
       { id: 'fba', label: 'Amazon FBA', value: v(k?.fbaOnHand), hint: 'Amazon’s number · read only', locked: true },

@@ -687,6 +687,11 @@
   gap: var(--nds-space-12);
 }
 
+/* The scan text takes the width left beside the ring: a long SKU wraps inside the card. */
+.phonePage .last {
+  min-width: 0;
+}
+
 .phoneShip > .spread:first-child {
   flex-wrap: nowrap;
   align-items: flex-start;

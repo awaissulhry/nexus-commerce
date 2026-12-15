@@ -8,7 +8,7 @@ import {
 } from './autoPoModel'
 import {
   LEAVE, NO_REORDER_FILTERS, bulkForm, bulkRows, bulkWords, clearOverrides, filterReorder, pointCell, qtyCell,
-  reorderErrors, reorderForm, reorderRows, rulePatch, safetyWords, staleWords, supplierPatch,
+  REORDER_FAMILY, familySupplier, reorderErrors, reorderForm, reorderRows, rulePatch, safetyWords, spanWords, staleWords, supplierPatch,
   type ReorderSource, type StoredRule,
 } from './reorderModel'
 
@@ -156,6 +156,19 @@ const stored = (over: Partial<StoredRule> = {}): StoredRule => ({
 })
 
 describe('reorder settings', () => {
+  it('a size keeps its product (table rules R14); the family row says one number or the span, one supplier or several', () => {
+    const rows = reorderRows([
+      source({ parentId: 'fam', parentSku: 'GALE', parentName: 'GALE Jacket', parentThumbnailUrl: 'fam.jpg' }),
+      source({ productId: 'p2', sku: 'GALE-L', parentId: 'fam' }),
+      source({ productId: 'p3', sku: 'SOLO' }),
+    ], new Map())
+    expect(REORDER_FAMILY.headOf(rows[0]!)).toEqual({ id: 'fam', sku: 'GALE', name: 'GALE Jacket', thumbnailUrl: 'fam.jpg' })
+    expect(REORDER_FAMILY.headOf(rows[2]!)).toBeNull()
+    expect([spanWords([24, 24]), spanWords([40, 12, 1200]), spanWords([])]).toEqual(['24', '12–1,200', '—'])
+    expect(familySupplier([rows[0]!, rows[1]!])).toBe(rows[0]!.supplierName)
+    expect(familySupplier([rows[0]!, { ...rows[1]!, supplierName: 'Casco Lab Srl' }])).toBe('Several suppliers')
+  })
+
   it('override precedence: a number set by hand wins, else auto', () => {
     const [r] = reorderRows([source()], new Map([['p1', stored()]]))
     expect(pointCell(r!)).toEqual({ value: 120, by: 'auto' })

@@ -36,8 +36,22 @@ SEED_TREE=${HERE:h:h}                                    # the worktree that hol
 WT=${ISR2_API_TREE:-$HOME/nexus-worktrees/isr-v2}        # the integration worktree: the API runs from it
 S=${ISR2_STACK_DIR:-$HOME/nexus-archive/isr-v2/stack}
 PG=nexus-isr2-pg; REDIS=nexus-isr2-redis
-PG_PORT=55460; REDIS_PORT=6460; API_PORT=8096
-ADMIN=postgresql://postgres@127.0.0.1:$PG_PORT/nexus_isr2_test
+PG_PORT=55460; REDIS_PORT=6460; API_PORT=${ISR2_API_PORT:-8096}
+# A SECOND STACK (the gate): its own database, API port, Redis number, app login and state folder. Set all five or none:
+#   ISR2_DB=nexus_isr2_gate_test ISR2_API_PORT=8094 ISR2_REDIS_DB=4 ISR2_APP_LOGIN=nexus_gate_app ISR2_STACK_DIR=…/stack-gate
+# The login is its own because a role belongs to the whole server: `db` gives it a new password, and on the shared login
+# that would cut off the API on :8096.
+DB=${ISR2_DB:-nexus_isr2_test}; REDIS_DB=${ISR2_REDIS_DB:-0}; APP_LOGIN=${ISR2_APP_LOGIN:-nexus_smoke_app}
+own_db=0; [[ $DB != nexus_isr2_test ]] && own_db=1
+own_parts=0
+[[ $API_PORT != 8096 ]] && own_parts=$((own_parts + 1))
+[[ $REDIS_DB != 0 ]] && own_parts=$((own_parts + 1))
+[[ $APP_LOGIN != nexus_smoke_app ]] && own_parts=$((own_parts + 1))
+[[ ${S:A} != ${HOME:A}/nexus-archive/isr-v2/stack ]] && own_parts=$((own_parts + 1))
+(( own_parts == own_db * 4 )) || { print -u2 "✗ a second stack sets ISR2_DB, ISR2_API_PORT, ISR2_REDIS_DB, ISR2_APP_LOGIN and ISR2_STACK_DIR together"; exit 1; }
+[[ $DB == nexus_isr2_*test && $DB != nexus_isr2_unit_test && $REDIS_DB == <0-15> ]] || { print -u2 "✗ bad ISR2_DB or ISR2_REDIS_DB"; exit 1; }
+REDIS_TARGET=redis://127.0.0.1:$REDIS_PORT; (( REDIS_DB )) && REDIS_TARGET+=/$REDIS_DB
+ADMIN=postgresql://postgres@127.0.0.1:$PG_PORT/$DB
 UNIT=postgresql://postgres@127.0.0.1:$PG_PORT/nexus_isr2_unit_test
 PAGES=(inbound stock replenishment fba)   # fba LAST: it reads the other pages' rows
 CLEAN_ENV=(env -i HOME=$HOME PATH=$PATH TERM=${TERM:-dumb} TZ=UTC)
@@ -73,8 +87,8 @@ cmd_db() {
   prepare_dir
   ( cd $SEED_TREE
     $CLEAN_ENV npx tsx scripts/ci/prepare-test-database.mts --url $ADMIN
-    $CLEAN_ENV npx tsx scripts/ci/seed-smoke.mts --url $ADMIN --out $S/smoke.json
-    $CLEAN_ENV npx tsx scripts/ci/prepare-test-database.mts --url $UNIT )
+    $CLEAN_ENV npx tsx scripts/ci/seed-smoke.mts --url $ADMIN --out $S/smoke.json --app-login $APP_LOGIN
+    (( own_db )) || $CLEAN_ENV npx tsx scripts/ci/prepare-test-database.mts --url $UNIT )
   seed_all "$@"
 }
 
@@ -112,12 +126,12 @@ cmd_reseed() {
   if [[ "$what" == base ]]; then
     with_base_exclusive seed_all "$@"
   elif is_page "$what"; then
-    if inside_holder; then seed_one $what "$@"; [[ "$what" == replenishment ]] && seed_one fba; return; fi
+    if inside_holder; then seed_one $what "$@"; if [[ "$what" == replenishment ]]; then seed_one fba; fi; return; fi
     take_lock $S/base.lock shared BASE_FD
     take_lock $S/e2e-$what.lock shared PAGE_FD
     seed_one $what "$@"
     # F NEED 02:32: R's purge recreates BrandSettings + PO-2662, which the fba rows point at → fba again, under the same base lock.
-    [[ "$what" == replenishment ]] && seed_one fba
+    if [[ "$what" == replenishment ]]; then seed_one fba; fi
   else
     die "reseed <inbound|stock|replenishment|fba|base>"
   fi
@@ -139,7 +153,7 @@ cmd_e2e() {
   trap 'e2e_release; exit 130' INT; trap 'e2e_release; exit 143' TERM HUP
   print -u2 "✓ $lock held by $tree pid $$"
   local rc=0
-  ( cd $tree/apps/web && ISR2_E2E_LOCK_HELD=$page:$$ ISR2_STACK=$HERE/stack.sh ISR2_SEED_JSON=$S/isr2-seed.json ISR2_SMOKE_JSON=$S/smoke.json \
+  ( cd $tree/apps/web && ISR2_E2E_LOCK_HELD=$page:$$ ISR2_STACK=$HERE/stack.sh ISR2_SEED_JSON=$S/isr2-seed.json ISR2_SMOKE_JSON=$S/smoke.json ISR2_ADMIN_DB_URL=$ADMIN \
       npx playwright test "$@" ) || rc=$?
   e2e_release
   return $rc
@@ -161,9 +175,9 @@ cmd_api_start() {
   [[ -z "$(api_pid)" ]] || die "something already listens on :$API_PORT (stack.sh api-stop first)"
   [[ -s $S/smoke.json ]] || die "no $S/smoke.json: run stack.sh db first"
   local app_db; app_db=$(node -p "require('$S/smoke.json').appDatabaseUrl")
-  [[ "$app_db" == postgresql://nexus_smoke_app:*@127.0.0.1:$PG_PORT/nexus_isr2_test ]] || die "smoke.json app database is not the local one"
+  [[ "$app_db" == postgresql://$APP_LOGIN:*@127.0.0.1:$PG_PORT/$DB ]] || die "smoke.json app database is not the local one"
   ( cd $WT/apps/api && $CLEAN_ENV NODE_ENV=production PORT=$API_PORT NEXUS_API_HOST=127.0.0.1 \
-      DATABASE_URL=$app_db DIRECT_DATABASE_URL=$app_db REDIS_URL=redis://127.0.0.1:$REDIS_PORT \
+      DATABASE_URL=$app_db DIRECT_DATABASE_URL=$app_db REDIS_URL=$REDIS_TARGET \
       NEXUS_WORKSPACES_ENABLED=1 NEXUS_RBAC_MODE=enforce NEXUS_AMAZON_ENV_TOKEN=off \
       NEXUS_ENABLE_SENDCLOUD_REAL=false NEXUS_CREDENTIAL_ENC_KEY=$(cat $S/enc.key) \
       NEXUS_DISABLE_RATE_LIMIT=1 \
@@ -247,7 +261,7 @@ cmd_prove() {
   # P2 — the API's database and Redis are local
   local penv; penv=$(ps eww -o command= -p $pid | tr ' ' '\n' | grep -E '^(DATABASE_URL|DIRECT_DATABASE_URL|REDIS_URL)=' | sed -E 's#//([^:@/]+):[^@]*@#//\1:***@#')
   print "P2 API env:"; print -- "$penv" | sed 's/^/   /'
-  if print -- "$penv" | grep -vqE "@127\.0\.0\.1:$PG_PORT/|//127\.0\.0\.1:$REDIS_PORT\$"; then ok=0; print "   ✗ a non-local target"; fi
+  if print -- "$penv" | grep -vqE "@127\.0\.0\.1:$PG_PORT/$DB\$|^REDIS_URL=$REDIS_TARGET\$"; then ok=0; print "   ✗ a non-local target"; fi
   [[ $(print -- "$penv" | wc -l | tr -d ' ') == 3 ]] || { ok=0; print "   ✗ expected 3 variables"; }
   # P3 — every open connection of the API is loopback
   local remotes; remotes=$(lsof -a -nP -iTCP -sTCP:ESTABLISHED -p $pid 2>/dev/null | awk 'NR>1 {split($9,a,"->"); print a[2]}' | sed -E 's/:[0-9]+$//' | sort -u | tr '\n' ' ')
@@ -266,6 +280,7 @@ cmd_prove() {
 }
 
 cmd_reset() {
+  (( own_db )) && die "reset is for the shared stack only"
   cmd_api_stop
   docker exec $PG psql -U postgres -qc 'DROP DATABASE IF EXISTS nexus_isr2_test WITH (FORCE)'
   docker exec $PG psql -U postgres -qc 'DROP DATABASE IF EXISTS nexus_isr2_unit_test WITH (FORCE)'
@@ -276,6 +291,7 @@ cmd_reset() {
 }
 
 cmd_down() {
+  (( own_db )) && die "down stops the shared containers: use api-stop and web-stop here"
   cmd_api_stop
   local p; for p in {3210..3216}; do [[ -n "$(listening $p)" ]] && cmd_web_stop $p; done
   docker stop $PG $REDIS >/dev/null 2>&1 || true

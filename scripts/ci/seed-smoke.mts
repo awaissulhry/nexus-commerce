@@ -41,7 +41,9 @@ const password = `${randomBytes(18).toString('base64url')}-Aa9!`
 const strength = checkPasswordStrength(password, [email])
 if (!strength.ok) { console.error(`✗ generated password fails the app policy: ${strength.message}`); process.exit(1) }
 const nonce = randomBytes(4).toString('hex').toUpperCase()
-const appLogin = 'nexus_smoke_app'
+/** A role belongs to the whole server and gets a NEW password here, so a second stack on one server names its own. */
+const appLogin = value('--app-login') ?? 'nexus_smoke_app'
+if (!/^nexus_[a-z_]+_app$/.test(appLogin)) { console.error(`✗ REFUSED: --app-login ${appLogin}`); process.exit(1) }
 const appPassword = randomBytes(24).toString('hex')
 
 const client = new pg.Client({ connectionString: url.toString() })

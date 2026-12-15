@@ -80,6 +80,9 @@ async function tabbed(page: Page, presses: number) {
 }
 
 test.describe('FBA send window · Receiving @supply', () => {
+  // A saved claim reads the shipment again; a test that ends during that read must not fail on it.
+  test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
+
   test('as seeded: received vs sent, a row a SKU, Amazon\'s Reconcile, Close held with why', async ({ page }) => {
     const win = await openPlan(page, RECEIVING)
     await expect(win.getByText(/^Now · at Amazon · /)).toBeVisible()

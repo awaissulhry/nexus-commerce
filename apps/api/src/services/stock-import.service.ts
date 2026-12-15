@@ -136,7 +136,9 @@ export interface ApplyResult {
    *  carried follow/buffer columns). */
   controls?: { followSet: number; pinned: number; paused: number; buffered: number; skippedFba: number; invalid: number
     /** Build shape v2 — listings left alone because their selling is paused (Inactive); only present when > 0. */
-    skippedInactive?: number }
+    skippedInactive?: number
+    /** Listings no warehouse feeds: their number stayed and nothing was queued; only present when > 0. */
+    notCounted?: number }
   results: Array<{
     sku: string
     raw: string
@@ -1448,7 +1450,7 @@ export async function applyControlColumns(
   jobId: string,
 ): Promise<ApplyResult['controls'] | undefined> {
   const actor = `import:${jobId}`
-  const out: { followSet: number; pinned: number; paused: number; buffered: number; skippedFba: number; invalid: number; skippedInactive?: number; partialError?: string } =
+  const out: { followSet: number; pinned: number; paused: number; buffered: number; skippedFba: number; invalid: number; skippedInactive?: number; notCounted?: number; partialError?: string } =
     { followSet: 0, pinned: 0, paused: 0, buffered: 0, skippedFba: 0, invalid: 0 }
   const withControls = rows.filter((r) => (r.follow !== undefined && r.follow !== null && String(r.follow).trim() !== '') || r.buffer !== undefined)
   if (withControls.length === 0) return undefined
@@ -1540,6 +1542,7 @@ export async function applyControlColumns(
     if (mode === 'FOLLOW') out.followSet += r.updated
     else out.pinned += r.updated
     out.skippedFba += r.skippedFba
+    if (r.notCounted) out.notCounted = (out.notCounted ?? 0) + r.notCounted
     // SCT.3 — the chunked service can stop mid-bulk after commits; the import
     // summary must not report a half-applied Follow as clean.
     if (r.error) out.partialError = out.partialError ? `${out.partialError} · ${r.error}` : `${mode} ${channel}: ${r.error}`
@@ -1559,6 +1562,7 @@ export async function applyControlColumns(
     })
     out.buffered += (r as { updated?: number }).updated ?? 0
     out.skippedFba += (r as { skippedFba?: number }).skippedFba ?? 0
+    if (r.notCounted) out.notCounted = (out.notCounted ?? 0) + r.notCounted
     const be = (r as { error?: string }).error
     if (be) out.partialError = out.partialError ? `${out.partialError} · ${be}` : `BUFFER: ${be}`
   }

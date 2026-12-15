@@ -1,8 +1,9 @@
 'use client'
 
 /**
- * Replenishment › By supplier — the grid (board R07): one row per supplier, and under the open one (`?supplier=`) a
- * full-width row with its lines. Built once; every cell reads the page's state and verbs from `SupplierContext`, so an
+ * Replenishment › By supplier — the grid (board R07): one row per supplier, and under the open one (`?supplier=`) its
+ * lines as real rows in the same columns (look/TABLE-RULES.md), then one full-width foot (container top-up, PO note,
+ * Draft PO). Built once; every cell reads the page's state and verbs from `SupplierContext`, so an
  * edited quantity redraws the row's numbers without rebuilding the grid (and the stepper keeps its focus).
  *
  *   Supplier                 ▸ name · "CN · USD · sea · auto-PO off" (the opt-in, RP-3) · Call · E-mail · Supplier page
@@ -11,19 +12,22 @@
  *   MOQ                      MOQ met / Below MOQ + "60 a SKU · 20 short"
  *   Lead time · on time      seen ± spread (stated), on time %, POs; under 3 POs: too few to measure
  *   Container fill           the profile's fill (FCL/LCL, CBM + kg) or "No ship profile"
+ *   a line                   photo · name · SKU; urgency; quantity; its value; case pack and MOQ; its order-by and cover
  *   Order by · Action        Draft PO · Open PO-2655 (an open draft: its lines are added to it, no second PO) · Set suppliers
  */
-import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, Info, Package, Plus } from 'lucide-react'
-import { DetailPopover, SummaryTable } from '@/design-system/components'
-import { IdentityCell, type ColDef, type ICellRendererParams } from '@/design-system/grid'
-import { Button, Input, NumberStepper, Pill, Tag, Toggle } from '@/design-system/primitives'
+import { createContext, useContext, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { Info, Package, Plus } from 'lucide-react'
+import { DetailPopover } from '@/design-system/components'
+import { actionsColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { Button, Input, Pill, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { stepOf, stepQty } from '../_suggestions/bulkModel'
+import { RowIdentity } from '../../_ui/table/RowIdentity'
+import type { ChildRowsControl } from '../../_ui/table/useChildRows'
+import { PackStepper } from '../_lib/PackStepper'
 import { URGENCY_TONE, URGENCY_WORDS, eurUnitCents, foreignWords, rowValueCents, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import {
   euros, fillPercent, fillShort, fillSkippedWords, leadTimeWords, moqWords, orderByWords, poFootWords, sendingLines, supplierMeta,
-  topUps, topUpWords, valueWords, worstWords, type FillAnswer, type Scorecard, type SupplierGroup, type SupplierInfo,
+  topUps, topUpWords, valueWords, worstWords, type FillAnswer, type Scorecard, type SupplierGroup, type SupplierInfo, type SupplierLine,
 } from './supplierModel'
 import s from './supplier.module.css'
 
@@ -31,8 +35,8 @@ import s from './supplier.module.css'
 export interface SupplierVerbs {
   /** The groups as drawn now (with the person's quantities), by key. */
   groups: ReadonlyMap<string, SupplierGroup>
-  /** The open supplier's key (`?supplier=`), or null. */
-  open: string | null
+  /** Which supplier is open (`?supplier=`; the shared child rows). */
+  tree: ChildRowsControl<SupplierDisplayRow>
   toggle: (key: string) => void
   setQty: (productId: string, qty: number) => void
   setQtys: (next: Record<string, number>) => void
@@ -50,6 +54,8 @@ export interface SupplierVerbs {
   autoPo: (info: SupplierInfo, next: boolean) => Promise<void>
   savingAutoPo: ReadonlySet<string>
   windowHref: (sku: string, tab?: string) => string
+  /** An address inside this business, for the action column's links. */
+  scoped: (href: string) => string
   /** The address with this supplier's lines open (or closed, when open). */
   supplierHref: (key: string) => string
   /** Why the person may not draft or change (no permission); null = they may. */
@@ -64,17 +70,23 @@ export function useSupplierVerbs(): SupplierVerbs {
   return v
 }
 
+/** A supplier with what opens under it: its lines, then its foot (not for the SKUs with no supplier: nothing is drafted). */
+export interface SupplierHeadRow { kind: 'supplier'; id: string; key: string; tickable: boolean; under: SupplierDisplayRow[] }
 export type SupplierDisplayRow =
-  | { kind: 'supplier'; id: string; key: string }
-  | { kind: 'detail'; id: string; key: string; height: number }
+  | SupplierHeadRow
+  /** `id` = the product: it stands under one supplier only. */
+  | { kind: 'line'; id: string; key: string; tickable: boolean }
+  | { kind: 'foot'; id: string; key: string; tickable: false; height: number }
 
 const own = (e: MouseEvent) => e.stopPropagation()
 
-export const SUPPLIER_ROW_HEIGHT = 66
+const SUPPLIER_ROW = 66
+const LINE_ROW = 58
+export const rowHeightOf = (d: SupplierDisplayRow | undefined) => (d?.kind === 'foot' ? d.height : d?.kind === 'line' ? LINE_ROW : SUPPLIER_ROW)
 
-/** The open supplier's row height (AG needs it): header, the lines, the top-up box, the left-out note, the foot. */
-export function detailHeight(g: SupplierGroup, hasTopUpBox: boolean, hasSkipped: boolean): number {
-  return 18 + 36 + g.lines.length * 52 + (hasTopUpBox ? 92 : 0) + (hasSkipped ? 30 : 0) + 52 + 30
+/** The foot's height (AG needs it): the note line, the top-up box, the left-out note. */
+export function footHeight(hasTopUpBox: boolean, hasSkipped: boolean): number {
+  return 50 + (hasTopUpBox ? 92 : 0) + (hasSkipped ? 30 : 0)
 }
 
 // ── small parts ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -179,41 +191,53 @@ export function ContactLinks({ info }: { info: SupplierInfo | null }) {
 
 type Cell = ICellRendererParams<SupplierDisplayRow>
 
-function useGroup(data: SupplierDisplayRow | undefined): [SupplierVerbs, SupplierGroup | null] {
+function useGroup(data: SupplierDisplayRow | undefined): [SupplierVerbs, SupplierGroup | null, SupplierLine | null] {
   const v = useSupplierVerbs()
-  return [v, data ? v.groups.get(data.key) ?? null : null]
+  const g = data ? v.groups.get(data.key) ?? null : null
+  return [v, g, data?.kind === 'line' ? g?.lines.find(l => l.row.productId === data.id) ?? null : null]
 }
 
 function SupplierCell({ data }: Cell) {
-  const [v, g] = useGroup(data)
-  if (!g) return null
-  const open = v.open === g.key
+  const [v, g, l] = useGroup(data)
+  if (!data || !g) return null
+  if (data.kind === 'line') {
+    if (!l) return null
+    const r = l.row
+    return (
+      <RowIdentity
+        tree={v.tree}
+        row={data}
+        image={r.thumbnailUrl}
+        fallbackImage={r.parentThumbnailUrl}
+        title={<Link href={v.windowHref(r.sku)} scroll={false} className="nds-cell-title-link" title={`Open ${r.name}`} onClick={own}>{r.name}</Link>}
+        sku={r.sku}
+        sub={channelTags(r)}
+      />
+    )
+  }
   const meta = supplierMeta(g)
   return (
-    <div className={s.supplierCell}>
-      <Button size="xs" variant="quiet" className="icon" aria-expanded={open} aria-label={`${open ? 'Close' : 'Open'} the lines of ${g.name}`} onClick={e => { own(e); v.toggle(g.key) }}>
-        {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-      </Button>
-      <div className={s.cellStack}>
-        <a href={v.supplierHref(g.key)} className={`nds-cell-title-link ${s.nameLink}`} onClick={e => { e.preventDefault(); own(e); v.toggle(g.key) }}>{g.name}</a>
-        {g.supplierId ? (
-          <span className={s.cellSub}>{meta}{meta && g.info ? ' · ' : ''}{g.info && <AutoPoLink info={g.info} />}</span>
-        ) : (
-          <span className={s.cellSub}>{g.lines.length} {g.lines.length === 1 ? 'SKU' : 'SKUs'} · set one on the product</span>
-        )}
-        {g.supplierId && (
+    <RowIdentity
+      tree={v.tree}
+      row={data}
+      noPhoto
+      title={<a href={v.supplierHref(g.key)} className={`nds-cell-title-link ${s.nameLink}`} title={g.name} onClick={e => { e.preventDefault(); own(e); v.toggle(g.key) }}>{g.name}</a>}
+      sub={g.supplierId ? (
+        <span className={s.supplierSub}>
+          <span>{meta}{meta && g.info ? ' · ' : ''}{g.info && <AutoPoLink info={g.info} />}</span>
           <span className={s.textLinks}>
             <ContactLinks info={g.info} /><span aria-hidden>·</span><Link href="/fulfillment/suppliers" className={s.textLink} onClick={own}>Supplier page</Link>
           </span>
-        )}
-      </div>
-    </div>
+        </span>
+      ) : <span>{g.lines.length} {g.lines.length === 1 ? 'SKU' : 'SKUs'} · set one on the product</span>}
+    />
   )
 }
 
 function WorstCell({ data }: Cell) {
-  const [, g] = useGroup(data)
+  const [, g, l] = useGroup(data)
   if (!g) return null
+  if (l) return <div className={s.cellStack}><span><UrgencyPill r={l.row} /></span></div>
   return (
     <div className={s.cellStack}>
       <span><Pill tone={URGENCY_TONE[g.worst]} dot>{URGENCY_WORDS[g.worst]}</Pill></span>
@@ -222,71 +246,132 @@ function WorstCell({ data }: Cell) {
   )
 }
 
+export const UrgencyPill = ({ r }: { r: SuggestionRow }) => <Pill tone={URGENCY_TONE[r.urgency]} dot>{URGENCY_WORDS[r.urgency]}</Pill>
+
+/** The quantity of one line, with what the suggestion was (or why the line does not go). */
+export function LineQty({ l, small }: { l: SupplierLine; small?: boolean }) {
+  const v = useSupplierVerbs()
+  const r = l.row
+  return (
+    <PackStepper size={small ? 'sm' : undefined} row={r} value={l.qty} zero muted={!!l.leftOut} disabled={!!v.heldReason} title={v.heldReason ?? undefined}
+      onChange={n => v.setQty(r.productId, n)}
+      aria-label={`Quantity of ${r.sku}`} decrementLabel={`Fewer ${r.sku}`} incrementLabel={`More ${r.sku}`} />
+  )
+}
+
 function ToOrderCell({ data }: Cell) {
-  const [, g] = useGroup(data)
+  const [, g, l] = useGroup(data)
   if (!g) return null
+  if (l) {
+    return (
+      <div className={`${s.cellStack} ${s.num}`} title={l.leftOut ? `${l.leftOut}: left out` : undefined}>
+        {g.supplierId && !l.leftOut ? <LineQty l={l} small /> : <span className={s.cellMain}>{l.qty.toLocaleString('en-GB')}</span>}
+        {l.leftOut && g.supplierId
+          ? <span className={s.lineWarn}>{l.leftOut.replace('already on', 'on')}</span>
+          : <span className={s.cellSub}>suggested {l.row.reorderQuantity}</span>}
+      </div>
+    )
+  }
   return <div className={`${s.cellStack} ${s.num}`}><span className={s.cellMain}>{g.units.toLocaleString('en-GB')}</span>{g.onDraft > 0 && <span className={s.cellSub}>+{g.onDraft} on a draft</span>}</div>
 }
 
 function ValueCell({ data }: Cell) {
-  const [, g] = useGroup(data)
+  const [, g, l] = useGroup(data)
   if (!g) return null
+  if (l) {
+    const value = rowValueCents(l.row, l.qty)
+    const unit = unitWords(l.row)
+    return (
+      <div className={`${s.cellStack} ${s.num}`} title={unit ?? undefined}>
+        <span className={s.cellMain}>{l.leftOut && g.supplierId ? '—' : value == null ? 'no cost' : euros(value)}</span>
+        {unit && <span className={s.cellSub}>{unit}</span>}
+      </div>
+    )
+  }
   return <div className={`${s.cellStack} ${s.num}`}><span className={s.cellMain}>{valueWords(g)}</span></div>
 }
 
+/** "MOQ 60 ✓" / "MOQ 60 · below", "case 12 · 5 cases". */
+function LineMoq({ l }: { l: SupplierLine }) {
+  const { moq, casePack } = l.row
+  const below = !!moq && l.qty > 0 && l.qty < moq
+  return (
+    <div className={s.cellStack}>
+      <span className={below ? s.lineWarn : undefined}>{moq ? `MOQ ${moq}${below ? ' · below' : ' ✓'}` : 'No MOQ'}</span>
+      {casePack && casePack > 1 ? <span className={s.cellSub}>case {casePack} · {Math.ceil(l.qty / casePack)} {Math.ceil(l.qty / casePack) === 1 ? 'case' : 'cases'}</span> : null}
+    </div>
+  )
+}
+
 function MoqGridCell({ data }: Cell) {
-  const [, g] = useGroup(data)
-  return g ? <MoqCell g={g} /> : null
+  const [, g, l] = useGroup(data)
+  if (!g) return null
+  return l ? <LineMoq l={l} /> : <MoqCell g={g} />
 }
 
 function LeadCell({ data }: Cell) {
   const [v, g] = useGroup(data)
-  if (!g) return null
+  if (!g || data?.kind === 'line') return null // the supplier's own number, said once on its row
   if (!g.supplierId) return <span>—</span>
   return <LeadTime g={g} card={v.scorecards[g.supplierId]} />
 }
 
 function FillCell({ data }: Cell) {
   const [v, g] = useGroup(data)
-  if (!g) return null
+  if (!g || data?.kind === 'line') return null
   return <Fill g={g} read={v.fills[g.key]} />
 }
 
 function OrderByCell({ data }: Cell) {
-  const [, g] = useGroup(data)
+  const [, g, l] = useGroup(data)
   if (!g) return null
-  const o = orderByWords(g)
-  return <span className={o.late ? s.late : undefined}>{o.words}</span>
+  const o = orderByWords(l ? { orderByInDays: l.row.orderByInDays ?? null, orderByDate: l.row.orderByDate ?? null } : g)
+  return (
+    <div className={s.cellStack}>
+      <span className={o.late ? s.late : undefined}>{o.words}</span>
+      {l && l.row.daysOfStockLeft != null && <span className={s.cellSub}>cover {l.row.daysOfStockLeft} d</span>}
+    </div>
+  )
 }
 
-export function SupplierAction({ g, touch }: { g: SupplierGroup; touch?: boolean }) {
+const poHref = (id: string) => `/fulfillment/purchase-orders/${encodeURIComponent(id)}`
+const NO_LINE = 'No line to order: every quantity is 0'
+const SET_SUPPLIERS = '/fulfillment/replenishment?preset=no-supplier'
+
+/** The phone card's action, 44 px (the grid's is `actionColumn`). */
+export function SupplierAction({ g }: { g: SupplierGroup }) {
   const v = useSupplierVerbs()
-  if (!g.supplierId) {
-    return <Button size={touch ? undefined : 'sm'} touch={touch} asChild><Link href="/fulfillment/replenishment?preset=no-supplier" onClick={own}>Set suppliers</Link></Button>
-  }
+  if (!g.supplierId) return <Button touch asChild><Link href={SET_SUPPLIERS}>Set suppliers</Link></Button>
   if (g.openDraft) {
     return (
       <div className={s.actionCell}>
-        <Button size={touch ? undefined : 'sm'} touch={touch} asChild>
-          <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(g.openDraft.purchaseOrderId)}`} onClick={own}>Open {g.openDraft.poNumber}</Link>
-        </Button>
+        <Button touch asChild><Link href={poHref(g.openDraft.purchaseOrderId)}>Open {g.openDraft.poNumber}</Link></Button>
         <span className={s.cellSub}>{g.openDraft.poNumber} draft · {g.onDraft} {g.onDraft === 1 ? 'SKU' : 'SKUs'}</span>
       </div>
     )
   }
-  const lines = sendingLines(g).length
-  return (
-    <Button size={touch ? undefined : 'sm'} touch={touch} block={touch} variant="primary" heldReason={v.heldReason ?? (lines ? null : 'No line to order: every quantity is 0')} onClick={e => { own(e); v.draft([g.key]) }}>
-      Draft PO
-    </Button>
-  )
+  return <Button touch block variant="primary" heldReason={v.heldReason ?? (sendingLines(g).length ? null : NO_LINE)} onClick={() => v.draft([g.key])}>Draft PO</Button>
 }
 
-function ActionCell({ data }: Cell) {
-  const [, g] = useGroup(data)
-  if (!g) return null
-  return <div className={s.actionCell}><SupplierAction g={g} /></div>
-}
+/** The last column, fixed right. It keeps its id, so saved views and Columns still work. */
+const actionColumn = (verbs: RefObject<SupplierVerbs>): ColDef<SupplierDisplayRow> => ({
+  ...actionsColumn<SupplierDisplayRow>({
+    primary: (d) => {
+      const v = verbs.current
+      const g = d.kind === 'supplier' ? v?.groups.get(d.key) : null
+      if (!v || !g) return []
+      if (!g.supplierId) return [{ id: 'set', label: 'Set suppliers', href: () => v.scoped(SET_SUPPLIERS) }]
+      const po = g.openDraft
+      if (po) return [{ id: 'open', label: `Open ${po.poNumber}`, href: () => v.scoped(poHref(po.purchaseOrderId)) }]
+      return [{
+        id: 'draft', label: 'Draft PO', tone: 'primary', ariaLabel: () => `Draft PO for ${g.name}`, onClick: () => v.draft([g.key]),
+        disabled: () => v.heldReason ?? (sendingLines(g).length ? null : NO_LINE),
+      }]
+    },
+  }),
+  colId: 'action',
+  headerName: 'Action',
+})
 
 // ── the open supplier ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -307,14 +392,10 @@ function channelTags(r: SuggestionRow): ReactNode {
   )
 }
 
-/** The open supplier's lines, top-up, left-out note, PO note and its Draft PO (R07, under Shenzhen Ridewear Co.). */
-export function SupplierDetail({ data }: Cell) {
+/** The open supplier's foot, after its lines: container top-up, left-out note, PO note and its Draft PO (R07). */
+export function SupplierFoot({ data }: Cell) {
   const [v, g] = useGroup(data)
   if (!g) return null
-  return <SupplierLines g={g} v={v} />
-}
-
-export function SupplierLines({ g, v }: { g: SupplierGroup; v: SupplierVerbs }) {
   const read = v.fills[g.key] ?? null
   const shownFill = read ? { ...read, supplierId: g.supplierId ?? '', supplierName: g.name } : g.fill
   const list = topUps({ fill: shownFill, lines: g.lines })
@@ -327,40 +408,6 @@ export function SupplierLines({ g, v }: { g: SupplierGroup; v: SupplierVerbs }) 
   const draftWords = g.openDraft ? `Add ${go} ${go === 1 ? 'line' : 'lines'} to ${g.openDraft.poNumber}` : `Draft PO for ${g.name}`
   return (
     <div className={s.detail} onClick={own}>
-      <SummaryTable
-        label={`Lines for ${g.name}`}
-        density="roomy"
-        columns={['Product', 'Urgency', 'Cover', 'Case pack', 'Order qty', 'Line value']}
-        align={['left', 'left', 'right', 'left', 'left', 'right']}
-        widths={[undefined, '120px', '70px', '130px', '200px', '190px']}
-        rows={g.lines.map(l => {
-          const r = l.row
-          const step = stepOf(r)
-          const value = rowValueCents(r, l.qty)
-          const unit = unitWords(r)
-          return {
-            id: r.productId,
-            cells: [
-              <IdentityCell key="p" image={r.thumbnailUrl} title={<Link href={v.windowHref(r.sku)} scroll={false} className="nds-cell-title-link">{r.name}</Link>} sub={<span className={s.links}><span className={s.mono}>{r.sku}</span>{channelTags(r)}</span>} />,
-              <Pill key="u" tone={URGENCY_TONE[r.urgency]} dot>{URGENCY_WORDS[r.urgency]}</Pill>,
-              <span key="c">{r.daysOfStockLeft == null ? '—' : `${r.daysOfStockLeft} d`}</span>,
-              <span key="k">{r.casePack && r.casePack > 1 ? `case ${r.casePack} · ${Math.ceil(l.qty / r.casePack)} cases` : '—'}</span>,
-              <div key="q" className={s.lineQty}>
-                <NumberStepper size="sm" value={l.qty} min={0} step={step} suffix="u" muted={!!l.leftOut || !!held}
-                  onChange={n => v.setQty(r.productId, n <= 0 ? 0 : stepQty(r, n))}
-                  decrementLabel={`Fewer ${r.sku}`} incrementLabel={`More ${r.sku}`} />
-                {l.leftOut
-                  ? <span className={s.lineWarn}><AlertTriangle size={12} aria-hidden /> {l.leftOut.replace('already on', `${l.row.sku} is already on`)}: left out</span>
-                  : <span className={s.cellSub}>Suggested {r.reorderQuantity}</span>}
-              </div>,
-              <div key="v" className={`${s.cellStack} ${s.num}`}>
-                <span className={s.strong}>{l.leftOut ? '—' : value == null ? 'no cost' : euros(value)}</span>
-                {unit && <span className={s.cellSub}>{unit}</span>}
-              </div>,
-            ],
-          }
-        })}
-      />
       {shownFill && (
         <div className={s.topUp}>
           <div className={s.topUpRow}>
@@ -419,17 +466,21 @@ export const COLUMN_SPECS = [
 
 export const DEFAULT_VISIBLE = COLUMN_SPECS.map(c => c.key as string)
 
-export function supplierColumns(): ColDef<SupplierDisplayRow>[] {
+/** The cells that read the page through a ref (redrawn when it changes); the others read it from the context. */
+export const REF_COLUMNS = ['action']
+
+export function supplierColumns(verbs: RefObject<SupplierVerbs>): ColDef<SupplierDisplayRow>[] {
   return [
-    { colId: 'supplier', headerName: 'Supplier', minWidth: 210, flex: 1.6, cellRenderer: SupplierCell, sortable: false },
+    { colId: 'supplier', headerName: 'Supplier', minWidth: 305, flex: 1.6, pinned: 'left', lockPinned: true, cellRenderer: SupplierCell, sortable: false },
     { colId: 'worst', headerName: 'Worst · SKUs', width: 140, cellRenderer: WorstCell, sortable: false },
-    { colId: 'units', headerName: 'To order', width: 105, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'units', headerName: 'To order', width: 135, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'value', headerName: 'Value', width: 100, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'moq', headerName: 'MOQ', width: 115, cellRenderer: MoqGridCell, sortable: false },
-    { colId: 'lead', headerName: 'Lead time · on time', width: 185, cellRenderer: LeadCell, sortable: false },
+    { colId: 'lead', headerName: 'Lead time · on time', minWidth: 180, flex: 1, // takes the free room: the two edges are fixed
+      cellRenderer: LeadCell, sortable: false },
     { colId: 'fill', headerName: 'Container fill', width: 120, cellRenderer: FillCell, sortable: false },
     { colId: 'orderBy', headerName: 'Order by', width: 95, cellRenderer: OrderByCell, sortable: false },
-    { colId: 'action', headerName: 'Action', width: 155, cellRenderer: ActionCell, sortable: false },
+    actionColumn(verbs),
   ]
 }
 

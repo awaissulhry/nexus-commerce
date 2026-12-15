@@ -170,12 +170,11 @@
   height: 100%;
 }
 
-.supplierCell {
+.supplierSub {
   display: flex;
-  align-items: center;
-  gap: var(--nds-space-6);
+  flex-direction: column;
+  gap: var(--nds-space-2);
   min-width: 0;
-  height: 100%;
 }
 
 /* A small bar (lead time, container fill): the DS bar tones, words beside it carry the meaning (never colour alone). */
@@ -430,19 +429,6 @@
   gap: var(--nds-space-6);
   min-height: 44px;
   font-size: var(--nds-font-size-sm);
-}
-
-.phoneLines {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-4);
-  font-size: var(--nds-font-size-sm);
-}
-
-.phoneLine {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--nds-space-8);
 }
 
 @media (max-width: 1200px) {

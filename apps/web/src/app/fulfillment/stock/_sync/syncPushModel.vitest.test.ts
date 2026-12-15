@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower, isNeedsYou, pct, problemWords, problemsByChannel,
-  retryResultWords, retryWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, towerItems, whereWords, worstOf,
+  pushTickWords, pushable, resyncManyWords, retryResultWords, retryWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, tickedPush, towerItems, whereWords, worstOf,
   type PushAlert, type TowerCell, type TowerRow,
 } from './syncPushModel'
 import { NEEDS_YOU, parseSyncParams, serializeSyncParams } from './syncParams'
@@ -65,19 +65,35 @@ describe('Push health — filters and counts (ST-15, S19)', () => {
     expect(whereWords('SHOPIFY', 'GLOBAL')).toBe('Shopify')
   })
 
-  it('variants sit under their parent; a closed group shows the worst status per channel', () => {
-    const fam = [
-      row('P', [], { isParent: true, productId: 'P' }),
-      row('P-S', [cell('SHOPIFY', 'FAILED')], { parentId: 'P', parentSku: 'P' }),
-      row('P-M', [cell('SHOPIFY', 'IN_SYNC'), cell('EBAY', 'DEAD')], { parentId: 'P', parentSku: 'P' }),
-      row('X', [cell('EBAY', 'IN_SYNC')]),
-    ]
-    const closed = towerItems(fam, new Set(), [])
-    expect(closed.map((i) => i.kind)).toEqual(['group', 'row'])
-    expect(closed[0]!.kind === 'group' && closed[0]!.rollup).toEqual([{ channel: 'SHOPIFY', status: 'FAILED' }, { channel: 'EBAY', status: 'DEAD' }])
-    expect(towerItems(fam, new Set(['P']), []).map((i) => (i.kind === 'row' ? i.row.sku : `[${i.label}]`))).toEqual(['[P]', 'P', 'P-S', 'P-M', 'X'])
-    // A filter that leaves one variant draws it as its own row.
-    expect(towerItems([fam[1]!], new Set(), []).map((i) => i.kind)).toEqual(['row'])
+  const fam = [
+    row('P', [], { isParent: true, productId: 'P', name: 'GALE', imageUrl: 'gale.jpg' }),
+    row('P-S', [cell('SHOPIFY', 'FAILED', null, 's1')], { parentId: 'P', parentSku: 'P', parentName: 'GALE', parentImageUrl: 'gale.jpg', name: 'GALE', variant: 'Black · S' }),
+    row('P-M', [cell('SHOPIFY', 'IN_SYNC', null, 'm1'), cell('EBAY', 'DEAD', 'IT', 'm2'), cell('AMAZON', 'FAILED', 'DE', 'm3')], { parentId: 'P', parentSku: 'P', parentName: 'GALE', name: 'GALE', imageUrl: 'm.jpg' }),
+    row('X', [cell('EBAY', 'IN_SYNC', null, 'x1')]),
+  ]
+  it('variants sit under their product, which shows the worst status per channel', () => {
+    const items = towerItems(fam, [])
+    expect(items.map((i) => [i.key, i.name, i.kids.length])).toEqual([['f:P', 'GALE', 3], ['p:p-X', 'X', 0]])
+    expect(items[0]!.rollup).toEqual([{ channel: 'SHOPIFY', status: 'FAILED' }, { channel: 'EBAY', status: 'DEAD' }, { channel: 'AMAZON', status: 'FAILED' }])
+    expect(items[0]!.kids.map((k) => [k.sku, k.name, k.imageUrl])).toEqual([['P', 'The product’s own listings', 'gale.jpg'], ['P-S', 'Black · S', 'gale.jpg'], ['P-M', 'GALE', 'm.jpg']])
+  })
+  it('a filter that leaves one variant draws it as its own row, with its family named', () => {
+    expect(towerItems([fam[1]!], [])).toMatchObject([{ key: 'p:p-P-S', name: 'GALE · Black · S', of: 'P', kids: [] }])
+  })
+
+  it('a push takes the product only, a variant only, or both: each listing once, never FBA, only the channels shown', () => {
+    const items = towerItems(fam, [])
+    const fba = new Set([cellKey('p-P-M', 'AMAZON', 'DE')])
+    const ids = (keys: string[], channels: string[] = []) => tickedPush(towerItems(fam, channels), new Set(keys), channels, fba)
+    expect(ids(['f:P'])).toEqual({ rows: 1, listingIds: ['s1', 'm1', 'm2'] })
+    expect(ids(['k:p-P-M'])).toEqual({ rows: 1, listingIds: ['m1', 'm2'] })
+    expect(ids(['f:P', 'k:p-P-M'])).toEqual({ rows: 1, listingIds: ['s1', 'm1', 'm2'] })
+    expect(ids(['f:P', 'p:p-X'], ['EBAY'])).toEqual({ rows: 2, listingIds: ['m2', 'x1'] })
+    // Nothing a push may name: no tick box.
+    expect(pushable(items[0]!.kids[0]!, [], fba)).toEqual([])
+    expect(pushable(items[0]!.kids[2]!, ['AMAZON'], fba)).toEqual([])
+    expect(pushTickWords({ rows: 1, listingIds: ['a'] })).toBe('1 row ticked · 1 listing')
+    expect(resyncManyWords(1200).title).toBe('Push now · 1,200 listings?')
   })
 
   it('problems per channel in words', () => {

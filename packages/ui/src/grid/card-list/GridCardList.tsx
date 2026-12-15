@@ -32,6 +32,7 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import NextLink from 'next/link'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { ColDef } from 'ag-grid-community'
 
 import { Button } from '../../primitives/Button'
@@ -39,6 +40,7 @@ import { Checkbox } from '../../primitives/Checkbox'
 import { Select } from '../../primitives/Select'
 import { Skeleton } from '../../primitives/Skeleton'
 import { Tooltip } from '../../primitives/Tooltip'
+import { Thumbnail } from '../../components/Thumbnail'
 import { mergeLabels } from '../../lib/labels'
 import { usePhoneTouch } from '../../lib/phoneTouch'
 import { useNarrow } from '../../components/useNarrow'
@@ -51,8 +53,20 @@ import './card-list.css'
 
 export type CardListLinkComponent = ComponentType<{ href: string; className?: string; children?: ReactNode }>
 
+/** Children on cards (2026-12-15, the one table structure): a fold at the card's foot, each child a card under it. */
+export interface GridCardListTree<T> {
+  /** This row stands under another one: its card is set in, on the child ground. */
+  isChild: (row: T) => boolean
+  /** The fold ("3 sizes"); null = nothing under this row. */
+  fold: (row: T) => { open: boolean; label: string; onToggle: () => void } | null
+  /** A message in place of children ("Reading…"); null = a row like any other. A message has no card, box or link. */
+  note?: (row: T) => ReactNode
+}
+
 export interface GridCardListSelection {
   selected: readonly string[]
+  /** How many the header says are selected, when that is not `selected.length` (a parent's box stands for its children). */
+  count?: number
   onChange: (ids: string[]) => void
   /** The list's bulk actions (they say their reach), shown while rows are selected. */
   actions: ReactNode
@@ -109,6 +123,10 @@ export interface GridCardListProps<T> {
   linkAs?: CardListLinkComponent
   labels?: Partial<CardListLabels>
   className?: string
+  /** The card's photo, before its title (a column of its own); null = this card has none. Left out: no photo place. */
+  photo?: (row: T) => { src: string | null } | null
+  /** Rows that open: the list holds an open row's children right under it, as the table's does. */
+  tree?: GridCardListTree<T>
   /**
    * Touch size (a phone, a floor screen): every button, tick box and the sort select of the list is a 44 px target, the
    * card's tick box a 22 px box in it, the card's title link a 44 px tall hit area on its own line (nothing moves). Left
@@ -137,7 +155,7 @@ const isTyping = (target: EventTarget | null) =>
 
 export function GridCardList<T>({
   label, rows, rowId, columns, fields: overrides, hrefOf, count, meta, search, beforeHeader, cardMeta, tools, sort, onSortChange, sortChoices, selection, isRowSelectable,
-  selectMode, state, more, linkAs, labels, className, touch: touchProp,
+  selectMode, state, more, linkAs, labels, className, photo, tree, touch: touchProp,
 }: GridCardListProps<T>) {
   // Left out inside an area with phone touch sizes (`AreaFrame phoneTouch`): touch on a phone-width screen.
   const phoneTouch = usePhoneTouch()
@@ -168,7 +186,7 @@ export function GridCardList<T>({
     selection?.onChange(ids)
   }
   const items = rows ?? []
-  const sel = selection ? cardSelection(items, selection.selected, rowId, isRowSelectable) : null
+  const sel = selection ? cardSelection(tree?.note ? items.filter((row) => tree.note?.(row) == null) : items, selection.selected, rowId, isRowSelectable) : null
   const Link = linkAs ?? NextLink
   const title = fields.find((field) => field.role === 'title')
   const nameOf = (row: T) => (title ? title.text(row) : '') || rowId(row)
@@ -208,7 +226,7 @@ export function GridCardList<T>({
                 if (box) box.indeterminate = sel.some
               }}
               aria-label={words.selectAll}
-              label={words.selected(sel.count)}
+              label={words.selected(selection?.count ?? sel.count)}
               onChange={() => change(cardToggleAll(sel, selection.selected))}
             />
             <Button
@@ -268,7 +286,12 @@ export function GridCardList<T>({
         <div className="nds-cardlist-state">{state}</div>
       ) : (
         <ul className="nds-cardlist-cards" aria-label={label}>
-          {items.map((row) => {
+          {items.map((row, index) => {
+            const note = tree?.note?.(row)
+            if (note != null) return <li key={`note-${index}`} className="nds-cardlist-note">{note}</li>
+            const child = tree?.isChild(row) ?? false
+            const fold = tree?.fold(row) ?? null
+            const picture = photo?.(row) ?? null
             const id = rowId(row)
             const on = !!selection?.selected.includes(id)
             const held = isRowSelectable?.(row) ?? null
@@ -276,10 +299,10 @@ export function GridCardList<T>({
             const name = nameOf(row)
             const metaOfCard = cardMeta?.(row)
             return (
-              <li key={id} className={`nds-cardlist-card${on ? ' is-on' : ''}`} onKeyDown={(event) => onKey(event, row)}>
+              <li key={id} className={`nds-cardlist-card${on ? ' is-on' : ''}${child ? ' is-child' : ''}`} onKeyDown={(event) => onKey(event, row)}>
                 {selection && selecting && (
                   <span className="nds-cardlist-box">
-                    {held ? (
+                    {held && child ? null : held ? (
                       <Tooltip label={held} portal>
                         <Checkbox checked={on} aria-label={words.selectOne(name)} aria-disabled aria-description={held} onChange={() => {}} />
                       </Tooltip>
@@ -288,6 +311,7 @@ export function GridCardList<T>({
                     )}
                   </span>
                 )}
+                {picture && <span className="nds-cardlist-photo"><Thumbnail src={picture.src} alt="" /></span>}
                 <div className="nds-cardlist-body">
                   <div className="nds-cardlist-top">
                     <span className="nds-cardlist-title">
@@ -317,6 +341,11 @@ export function GridCardList<T>({
                         )
                       })}
                     </dl>
+                  )}
+                  {fold && (
+                    <Button size="sm" variant="quiet" className="nds-cardlist-fold" aria-expanded={fold.open} aria-label={`${fold.label}, ${name}`} onClick={fold.onToggle}>
+                      {fold.open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />} {fold.label}
+                    </Button>
                   )}
                   {byRole('footer').map((field) => (
                     <div key={field.id} className="nds-cardlist-foot">{field.draw(row)}</div>

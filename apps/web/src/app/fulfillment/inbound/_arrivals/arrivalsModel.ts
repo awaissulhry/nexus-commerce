@@ -7,6 +7,7 @@
  *   shipmentTitle / shipmentSub   the Shipment cell: reference (or PO / FBA id / work order) over supplier · warehouse
  *   typeTag / statusWords         the type tag and the status Pill (board tones)
  *   itemsView                     first product, "+n more", SKU, "3 lines · 60 units"
+ *   lineRows / lineView           a shipment's product lines as child rows of the sheet (look/TABLE-RULES.md, rule 4)
  *   receivedView                  the Received meter: passed / held / failed / scrapped of expected, its words
  *   etaView                       the ETA (When) cell: late / today / in n d, arrived, done; the Rome day
  *   trackingView                  carrier name, tracking number, link (the shipment's own link wins, tagged "Own link")
@@ -248,6 +249,58 @@ export function itemsView(row: ArrivalRow): ItemsView {
     photo: first.product?.thumbnailUrl ?? null,
     words,
     all: row.items.map((l) => `${l.sku} × ${l.quantityExpected}${l.product?.title ? ` · ${l.product.title}` : ''}`).join('\n'),
+  }
+}
+
+// ── Lines: the child rows under an open shipment ──
+
+/** One product line of a shipment, a row of its own right under it. */
+export interface ArrivalLineRow {
+  id: string
+  line: ArrivalLine
+  shipment: ArrivalRow
+}
+export type ArrivalSheetRow = ArrivalRow | ArrivalLineRow
+
+export const isLineRow = (row: ArrivalSheetRow): row is ArrivalLineRow => 'line' in row
+/** The shipment a row belongs to: itself, or its line's. */
+export const shipmentOf = (row: ArrivalSheetRow): ArrivalRow => (isLineRow(row) ? row.shipment : row)
+export const hasLines = (row: ArrivalSheetRow): boolean => !isLineRow(row) && row.items.length > 0
+
+const LINES = new WeakMap<ArrivalRow, ArrivalLineRow[]>()
+/** The lines of a shipment, in its own order. The same objects for the same read, so the grid redraws only what changed. */
+export function lineRows(row: ArrivalSheetRow): readonly ArrivalLineRow[] {
+  if (isLineRow(row)) return []
+  let lines = LINES.get(row)
+  if (!lines) LINES.set(row, (lines = row.items.map((line) => ({ id: `${row.id}~${line.id}`, line, shipment: row }))))
+  return lines
+}
+
+/** "3 lines" */
+export const linesWords = (row: ArrivalSheetRow): string => plural(shipmentOf(row).items.length, 'line')
+
+export interface LineView {
+  title: string
+  sku: string
+  variant: string | null
+  photo: string | null
+  /** "12 expected" */
+  expected: string
+  held: number
+  failed: number
+  received: ReceivedView
+}
+
+export function lineView({ line, shipment }: ArrivalLineRow): LineView {
+  return {
+    title: line.product?.title?.trim() || line.sku,
+    sku: line.sku,
+    variant: line.product?.variant ?? null,
+    photo: line.product?.thumbnailUrl ?? null,
+    expected: `${line.quantityExpected} expected`,
+    held: line.quantityHeld ?? 0,
+    failed: line.quantityFailed ?? 0,
+    received: receivedView({ ...shipment, items: [line] }),
   }
 }
 

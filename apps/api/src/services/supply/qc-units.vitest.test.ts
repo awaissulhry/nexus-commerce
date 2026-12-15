@@ -221,6 +221,21 @@ describe('scrap', () => {
     expect(d).toMatchObject({ reasonCode: 'QUALITY_ISSUE', quantityImpact: 3, inboundShipmentItemId: s.itemId })
   })
 
+  it('the supplier problem carries the money: unit cost x scrapped units, in the shipment currency; no cost = null, not 0', async () => {
+    const problemOf = async (unitCostCents: number | null) => {
+      const s = await shipment()
+      await inside(async () => {
+        await database.client.inboundShipment.update({ where: { id: s.id }, data: { currencyCode: 'USD', exchangeRate: 0.921 } })
+        await database.client.inboundShipmentItem.update({ where: { id: s.itemId }, data: { unitCostCents } })
+      })
+      await receive(s.id, s.itemId, 3, { qcStatus: 'HOLD' })
+      const r = await scrap(s.id, s.itemId, { from: 'HELD', quantity: 2, reason: 'Wrong spec' })
+      return inside(() => database.client.inboundDiscrepancy.findUniqueOrThrow({ where: { id: r.body.discrepancyId } }))
+    }
+    expect(await problemOf(4615)).toMatchObject({ quantityImpact: 2, costImpactCents: 9230 })
+    expect(await problemOf(null)).toMatchObject({ quantityImpact: 2, costImpactCents: null })
+  })
+
   it('from PASSED writes the units off the shelf; units already gone are refused', async () => {
     const s = await shipment()
     await receive(s.id, s.itemId, 4)
