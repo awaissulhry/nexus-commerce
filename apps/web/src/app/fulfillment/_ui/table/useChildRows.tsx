@@ -21,7 +21,10 @@ export interface ChildRowsOptions<T> {
   /** null or undefined = not read yet. */
   childrenOf: (row: T) => readonly T[] | null | undefined
   failed?: (row: T) => string | null | undefined
-  /** Reads the children: called when a row opens, by "Try again", and for every open row when `refreshKey` changes. */
+  /** Which rows are open, when the page owns it (the address, "all open" at the start): with `onToggle`. Left out: the hook keeps it. */
+  open?: ReadonlySet<string>
+  onToggle?: (row: T, nextOpen: boolean) => void
+  /** Reads the children: called when a row opens (also one that starts open), by "Try again", and for every open row when `refreshKey` changes. */
   load?: (row: T) => void
   refreshKey?: unknown
   /** What is under the row, with its number: "3 sizes", "4 lines". */
@@ -74,13 +77,16 @@ function NoteRow({ data, draw }: { data?: unknown } & NoteContext) {
   return <div ref={ref} className="nds-grid-noterow">{isChildNote(data) ? draw(data) : null}</div>
 }
 
+const NONE: ReadonlySet<string> = new Set()
+
 type GridProps<T> = Pick<NexusGridProps<T>, 'rowData' | 'getRowId' | 'isFullWidthRow' | 'fullWidthCellRenderer' | 'fullWidthCellRendererParams' | 'getRowClass'>
 
 export function useChildRows<T>(options: ChildRowsOptions<T>) {
   const { rows, rowId, hasChildren, childrenOf, failed, refreshKey } = options
   const latest = useRef(options)
   latest.current = options
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [own, setOwn] = useState<ReadonlySet<string>>(NONE)
+  const open = options.open ?? own
   const openRef = useRef(open)
   openRef.current = open
 
@@ -93,12 +99,30 @@ export function useChildRows<T>(options: ChildRowsOptions<T>) {
 
   const toggle = useCallback((row: T) => {
     const id = latest.current.rowId(row)
-    const next = new Set(openRef.current)
-    if (next.has(id)) next.delete(id)
-    else { next.add(id); latest.current.load?.(row) }
-    openRef.current = next
-    setOpen(next)
+    const nextOpen = !openRef.current.has(id)
+    if (!latest.current.open) {
+      const next = new Set(openRef.current)
+      if (nextOpen) next.add(id)
+      else next.delete(id)
+      openRef.current = next
+      setOwn(next)
+    }
+    latest.current.onToggle?.(row, nextOpen)
   }, [])
+
+  // A row that has just opened, by its chevron or by the page, reads its children.
+  const asked = useRef(new Set<string>())
+  useEffect(() => {
+    const { load, rowId: idOf, hasChildren: has } = latest.current
+    for (const id of asked.current) if (!open.has(id)) asked.current.delete(id)
+    if (!load) return
+    for (const row of rows) {
+      const id = idOf(row)
+      if (!open.has(id) || asked.current.has(id) || !has(row)) continue
+      asked.current.add(id)
+      load(row)
+    }
+  }, [open, rows])
 
   // The page read again: the open rows' children are read again too.
   const seen = useRef(refreshKey)

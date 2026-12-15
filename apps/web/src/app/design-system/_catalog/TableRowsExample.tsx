@@ -4,7 +4,7 @@
  * One structure for every fulfilment table (look/TABLE-RULES.md): every kind of row in one list. Below 720 px the same
  * rows are cards. Nothing is read or saved: "Glove" answers on "Try again", "Boot" never answers.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { RowIdentity } from '@/app/fulfillment/_ui/table/RowIdentity'
 import { childRowSelection, useChildRows, type ChildRowsControl } from '@/app/fulfillment/_ui/table/useChildRows'
 import { childRowId } from '@/app/fulfillment/_ui/table/childRows'
@@ -38,7 +38,7 @@ const LINES: Record<string, Row[]> = {
   vest: [],
 }
 const PHOTO_OF: Record<string, string | null> = Object.fromEntries(ROWS.map((r) => [r.id, r.photo]))
-const START_OPEN = ['jacket', 'transfer', 'move', 'boot', 'glove', 'vest']
+const START_OPEN: ReadonlySet<string> = new Set(['jacket', 'transfer', 'move', 'boot', 'glove', 'vest'])
 
 const rowIdOf = (r: Row) => r.id
 const hasLines = (r: Row) => r.lines > 0
@@ -71,6 +71,7 @@ export function TableRowsExample() {
   const cards = useCardList()
   const [said, setSaid] = useState('nothing yet')
   const [ticked, setTicked] = useState<string[]>([])
+  const [open, setOpen] = useState(START_OPEN)
   const tries = useRef(0)
   const read = useCallback(async (id: string): Promise<Row[] | null> => {
     if (id === 'boot') return new Promise(() => {})
@@ -86,16 +87,13 @@ export function TableRowsExample() {
     childrenOf: useCallback((r: Row) => childrenOf(r.id), [childrenOf]),
     failed: useCallback((r: Row) => failed(r.id), [failed]),
     load: (r) => void load(r.id),
+    // The page owns what is open here; leave both out and the hook starts closed and keeps it.
+    open,
+    onToggle: useCallback((r: Row, nextOpen: boolean) => setOpen((o) => (nextOpen ? new Set(o).add(r.id) : new Set([...o].filter((id) => id !== r.id)))), []),
     linesWords: (r) => `${r.lines} ${r.word}`,
     nameOf: (r) => r.name,
   })
-  const { toggle, control } = tree
-  const started = useRef(false)
-  useEffect(() => {
-    if (started.current) return
-    started.current = true
-    for (const r of ROWS) if (START_OPEN.includes(r.id)) toggle(r)
-  }, [toggle])
+  const { control } = tree
   const columnDefs = useMemo(() => columnsFor(control, setSaid), [control])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<Row>['onRowClicked']>>((e) => { if (e.data) setSaid(`Row: ${e.data.name}`) }, [])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<Row>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
