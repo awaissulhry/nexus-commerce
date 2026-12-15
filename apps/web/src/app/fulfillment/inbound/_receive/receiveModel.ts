@@ -333,17 +333,6 @@ export function splitForCount(prev: Split, count: number): Split {
   return { pass: room, hold, fail, scrap }
 }
 
-/**
- * A bucket changed in the split (BucketSplit's onChange). Hold, Failed or Scrap changed: Good takes the rest. Good
- * changed by hand: kept as typed (the split may then not add up; the save waits and says so).
- */
-export function splitChanged(prev: Split, next: Split, count: number): Split {
-  const changedOther = next.hold !== prev.hold || next.fail !== prev.fail || next.scrap !== prev.scrap
-  if (!changedOther) return { ...next }
-  const others = whole(next.hold) + whole(next.fail) + whole(next.scrap)
-  return { pass: Math.max(0, whole(count) - others), hold: whole(next.hold), fail: whole(next.fail), scrap: whole(next.scrap) }
-}
-
 export const splitSum = (s: Split) => s.pass + s.hold + s.fail + s.scrap
 
 /** Why Save waits, in words; null when it can go. */

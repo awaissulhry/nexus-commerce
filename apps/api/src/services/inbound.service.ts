@@ -1041,6 +1041,8 @@ async function applyQcAction(action: 'RELEASE' | 'SCRAP', args: QcActionArgs & {
       const d = await tx.inboundDiscrepancy.create({
         data: {
           inboundShipmentId: shipment.id, inboundShipmentItemId: item.id, reasonCode: 'QUALITY_ISSUE', quantityImpact: units,
+          // The claim, in the shipment's currency as on a close (SHORT_SHIP); no line cost = not known, so null.
+          costImpactCents: item.unitCostCents != null ? item.unitCostCents * units : null,
           description: args.reason ?? `${units} unit(s) scrapped at QC`, reportedBy: actor,
         },
         select: { id: true },
