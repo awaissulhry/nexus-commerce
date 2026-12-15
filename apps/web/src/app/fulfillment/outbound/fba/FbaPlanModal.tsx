@@ -19,9 +19,10 @@ import { Barcode, Check, MoreHorizontal, Printer, RotateCcw, Truck, Warehouse } 
 
 import { FBA_SEND_COPY, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 
-import { Banner, Card, Disclosure, Field, KeyValue, Listbox, Menu, Modal, SummaryTable, Timeline, type MenuItemDef, type TimelineStep } from '@/design-system/components'
+import { Banner, Card, Field, KeyValue, Listbox, Menu, Modal, SummaryTable, Tabs, Timeline, useNarrow, type MenuItemDef, type TimelineStep } from '@/design-system/components'
+import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { IdentityCell } from '@/design-system/grid'
-import { DetailModal, type DetailNav } from '@/design-system/patterns'
+import { DetailModal, LiveNote, type DetailNav } from '@/design-system/patterns'
 import { Button, Input, Pill, Tag } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
@@ -36,13 +37,17 @@ import {
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { useFbaDraftEditor } from './FbaDraftEditor'
-import { PlanNowPick, PlanNowRail, PlanNowReady, PlanNowReceiving, PlanNowWay } from './FbaPlanNow'
+import { PlanNowPick, PlanNowReady, PlanNowReceiving, PlanNowWay } from './FbaPlanNow'
 import { cancelledWords, cheapestPicks, nowKind, optionCards, pickButtonLabel, windowLine } from './fbaPlanNowModel'
 import {
-  DELETE_ASK, NOTICES, PAGE_COPY, R4, READY_NOTE, SKU_COLUMNS, activityItems, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
-  planActions, planHead, planSections, sectionFor, sectionId, sendAsk, shipAsk, shipmentCards, skuRows, writeOutcome, type CardAsk, type Notice,
+  DELETE_ASK, NOTICES, NO_PERMISSION, PAGE_COPY, R4, READY_NOTE, activityItems, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
+  planActions, planHead, sendAsk, shipAsk, shipmentCards, writeOutcome, type CardAsk, type Notice,
   type PlanTab,
 } from './fbaShipments'
+import {
+  SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, endedBanner, optionsEnded, sendBoxRows, sendCostRows, sendNowTitle,
+  sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type SendTab,
+} from './send/sendFrameModel'
 import s from './fbaShipments.module.css'
 
 type Ask =
@@ -58,6 +63,10 @@ export interface FbaPlanModalProps {
   loading: boolean
   error: string | null
   onRetryRead: () => void
+  /** When the shown plan was last read (the Now part's "Updated 10:42 · live"); null = not read yet. */
+  readAt?: number | null
+  /** The last re-read failed while a plan is shown (F59 "Could not refresh"). */
+  refreshFailed?: boolean
   /** `?tab=` of an older address: the section the window scrolls to and opens (R-V9: one scroll, no tab row). */
   tab: PlanTab
   nav: DetailNav
@@ -78,7 +87,7 @@ export interface FbaPlanModalProps {
 }
 
 export function FbaPlanModal(props: FbaPlanModalProps) {
-  const { open, plan, loading, error, onRetryRead, tab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken } = props
+  const { open, plan, loading, error, onRetryRead, readAt = null, refreshFailed = false, tab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken } = props
   const [ask, setAsk] = useState<Ask | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [askError, setAskError] = useState<Notice | null>(null)
@@ -87,6 +96,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const [labels, setLabels] = useState<{ busy: string | null; note: { message: string; url: string | null } | null }>({ busy: null, note: null })
   const [choice, setChoice] = useState<{ key: string; optionId: string; picks: ChoicePicks } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  /** A write whose answer never came (F59 "Outcome unknown"): the pill says so until the next answer. */
+  const [unknown, setUnknown] = useState<{ planId: string; what: string; at: number } | null>(null)
 
   const planId = plan?.id ?? null
   // The rail's ages and the hold bar: a minute clock is enough.
@@ -102,29 +113,39 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     onSaved: onChanged,
   })
 
-  /* ── the sections (one scroll): which are open, and the one to bring into view ───────────────── */
+  /* ── the sections (one scroll, FW-27 F58): the tab row jumps; scrolling moves the tab ──────────── */
 
-  // A draft opens with its Lines open (the quantities are the work); a `?tab=` opens its section.
-  const [opened, setOpened] = useState<{ planId: string | null; ids: ReadonlySet<PlanTab> }>({ planId: null, ids: new Set() })
-  const openIds = opened.planId === planId ? opened.ids : new Set<PlanTab>(isDraft ? ['skus'] : [])
-  const setSection = useCallback((id: PlanTab, on: boolean) => {
-    setOpened((prev) => {
-      const base = prev.planId === planId ? prev.ids : new Set<PlanTab>(isDraft ? ['skus'] : [])
-      if (base.has(id) === on) return prev.planId === planId ? prev : { planId, ids: base }
-      const ids = new Set(base)
-      if (on) ids.add(id); else ids.delete(id)
-      return { planId, ids }
-    })
-  }, [planId, isDraft])
-  const showSection = useCallback((id: PlanTab) => {
-    if (id !== 'overview') setSection(id, true)
-    // After the section opened: bring it into view inside the window's own scroll.
-    requestAnimationFrame(() => document.getElementById(sectionId(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
-  }, [setSection])
-  const target = plan ? sectionFor(plan, tab) : 'overview'
+  const [active, setActive] = useState<SendTab>('overview')
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const showSection = useCallback((id: PlanTab | SendTab) => {
+    setActive(id)
+    // Inside the window's own scroll; the sticky tab row stays on top of the section.
+    requestAnimationFrame(() => document.getElementById(sendSectionId(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }, [])
+  const target = sendTabOf(tab)
   useEffect(() => {
     if (planId && target !== 'overview') showSection(target)
+    else setActive('overview')
   }, [planId, target, showSection])
+  // Scroll-spy: the last section whose top passed under the tab row is the active tab.
+  useEffect(() => {
+    const host = scrollRef.current
+    let scroller: HTMLElement | null = host?.parentElement ?? null
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
+    if (!host || !scroller) return
+    const onScroll = () => {
+      const bar = host.querySelector<HTMLElement>('[data-send-tabs]')
+      const line = (bar?.getBoundingClientRect().bottom ?? scroller!.getBoundingClientRect().top) + 8
+      let at: SendTab = 'overview'
+      for (const id of ['overview', 'skus', 'shipments', 'costs', 'timeline'] as const) {
+        const el = document.getElementById(sendSectionId(id))
+        if (el && el.getBoundingClientRect().top <= line) at = id
+      }
+      setActive(at)
+    }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => scroller!.removeEventListener('scroll', onScroll)
+  }, [planId, open])
 
   /* ── the keyed writes ────────────────────────────────────────────────────────────────────────── */
 
@@ -138,10 +159,17 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       })
       // A lost answer keeps the key: the write may have run, so the words never say it did not.
       if (writeOutcome(response.status, answer) === 'unknown') {
-        fail(NOTICES.unknown(label))
+        fail({ ...NOTICES.unknown(label), kind: 'unknown' })
+        setUnknown({ planId: plan.id, what: label, at: Date.now() })
         return null
       }
+      setUnknown(null)
       const result = readPlanAnswer(response.status, answer, conflict)
+      if (!result.ok && response.status === 409 && !conflict) {
+        // F59: someone changed it first — the server's sentence, and the way to the new numbers.
+        fail({ tone: 'warning', title: STATE_COPY.conflictTitle, description: [result.message, ...result.problems].join(' · '), kind: 'conflict' })
+        return null
+      }
       if (!result.ok) {
         fail({ tone: 'danger', title: DRAWER_COPY.failedTitle, description: [result.message, ...result.problems].join(' · ') })
         onChanged()
@@ -154,7 +182,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       }
       return result.plan
     } catch {
-      fail(NOTICES.unknown(label))
+      fail({ ...NOTICES.unknown(label), kind: 'unknown' })
+      setUnknown({ planId: plan.id, what: label, at: Date.now() })
       return null
     } finally {
       setBusy(null)
@@ -288,9 +317,6 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     right.push(<span key="saved" className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>)
     right.push(<Button key="send" className={s.touch} variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>)
   }
-  if (plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.newOptions) {
-    left.push(<Button key="again" className={s.touch} heldReason={writeHeld ?? (busy === 'retry' ? DRAWER_COPY.retrying : null)} onClick={retry}><RotateCcw size={13} aria-hidden /> Ask Amazon again</Button>)
-  }
   if (plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen && picking) {
     right.push(
       <Button key="pick" className={s.touch} variant="primary" heldReason={writeHeld ?? choiceHeld(chosen, picking.picks)}
@@ -306,36 +332,29 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     </div>
   ) : undefined
 
-  const sections = plan ? planSections(plan) : []
-  const sectionBody = (id: Exclude<PlanTab, 'overview'>): ReactNode => {
-    if (!plan) return null
-    if (id === 'skus') return isDraft ? draft.body : <PlanSkus plan={plan} />
-    if (id === 'shipments') {
-      return (
-        <PlanShipments
-          plan={plan}
-          heldReason={writeHeld}
-          onShip={(shipment) => { setAskError(null); setAsk({ kind: 'ship', shipmentId: shipment.id }) }}
-          onLabels={(shipment) => void openLabels(shipment)}
-          labelsBusy={labels.busy}
-          labelsNote={labels.note}
-        />
-      )
-    }
-    return <PlanTimeline plan={plan} />
-  }
-
+  const tabs = plan ? sendTabs(plan) : []
+  const unknownHere = unknown && unknown.planId === planId ? unknown : null
   const body: ReactNode = !plan ? null : (
-    <div className={s.scroll}>
-      <section id={sectionId('overview')} aria-label="Now">
+    <div className={s.scroll} ref={scrollRef}>
+      <SendRail plan={plan} now={now} />
+      <div className={s.sendTabs} data-send-tabs>
+        <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
+      </div>
+      <section id={sendSectionId('overview')} className={s.section} aria-label="Now">
         <PlanNow
           plan={plan}
           now={now}
+          readAt={readAt}
+          refreshFailed={refreshFailed}
+          onRefresh={onRetryRead}
+          viewer={heldReason === NO_PERMISSION ? heldReason : null}
+          unknown={unknownHere}
           error={planError}
           why={why ?? (isDraft ? draft.send.held : null)}
           heldReason={writeHeld}
           onRetry={retry}
           retrying={busy === 'retry'}
+          onReload={() => { setPlanError(null); onChanged() }}
           chosenId={picking?.optionId ?? null}
           onChoose={(id) => { const o = offered.find((x) => x.placementOptionId === id); if (o) setChoice({ key: choiceKey, optionId: id, picks: cheapestPicks(o) }) }}
           carriers={plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen ? (
@@ -346,20 +365,31 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           labelsBusy={labels.busy}
         />
       </section>
-      {sections.map((sec) => (
-        <Disclosure
-          key={sec.id}
-          id={sectionId(sec.id)}
-          className={s.section}
-          open={openIds.has(sec.id)}
-          onToggle={(event) => setSection(sec.id, (event.currentTarget as HTMLDetailsElement).open)}
-          summary={sec.summary}
-        >
-          {openIds.has(sec.id) ? sectionBody(sec.id) : null}
-        </Disclosure>
-      ))}
+      <section id={sendSectionId('skus')} className={s.section} aria-label="SKUs">
+        {isDraft ? draft.body : <SendSkus plan={plan} />}
+      </section>
+      <section id={sendSectionId('shipments')} className={s.section} aria-label="Boxes">
+        <SendBoxes plan={plan} />
+        {plan.shipments.length > 0 && (
+          <PlanShipments
+            plan={plan}
+            heldReason={writeHeld}
+            onShip={(shipment) => { setAskError(null); setAsk({ kind: 'ship', shipmentId: shipment.id }) }}
+            onLabels={(shipment) => void openLabels(shipment)}
+            labelsBusy={labels.busy}
+            labelsNote={labels.note}
+          />
+        )}
+      </section>
+      <section id={sendSectionId('costs')} className={s.section} aria-label="Costs">
+        <SendCosts plan={plan} />
+      </section>
+      <section id={sendSectionId('timeline')} className={s.section} aria-label="Activity">
+        <PlanTimeline plan={plan} />
+      </section>
     </div>
   )
+  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere }) : null
 
   return (
     <>
@@ -368,7 +398,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
         onClose={onClose}
         title={<span className={s.titleWrap}>{head?.title ?? PAGE_COPY.title}</span>}
         subtitle={plan ? windowLine(plan) : head?.subtitle}
-        meta={head && plan ? (plan.amazonAhead ? <Pill tone="warning" dot>Amazon is ahead</Pill> : <Pill tone={head.tone} dot={head.dot}>{head.status}</Pill>) : undefined}
+        meta={pill ? <Pill tone={pill.tone} dot>{pill.words}</Pill> : undefined}
         actions={headerActions}
         nav={nav}
         loading={loading}
@@ -398,15 +428,17 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
 
 /* ── the tabs ─────────────────────────────────────────────────────────────────────────────────── */
 
-export function PlanOverview({ plan, error, heldReason, onRetry, retrying, choice }: {
+export function PlanOverview({ plan, error, heldReason, onRetry, retrying, choice, refusalShown = false }: {
   plan: FbaPlanView; error: Notice | null; heldReason: string | null; onRetry: () => void; retrying: boolean; choice: ReactNode
+  /** FW-27: Now already shows Amazon's refusal in its own words. */
+  refusalShown?: boolean
 }) {
   const held = heldBanner(plan)
   return (
     <div className={s.body}>
       {error && <Banner tone={error.tone} title={error.title}>{error.description}</Banner>}
       {held && <Banner tone="warning" title={held.title}>{held.text}</Banner>}
-      {plan.status === 'FAILED' && (
+      {plan.status === 'FAILED' && !refusalShown && (
         <Banner
           tone="danger"
           title="Amazon refused a step"
@@ -427,24 +459,6 @@ export function PlanOverview({ plan, error, heldReason, onRetry, retrying, choic
       </Card>
       {plan.status === 'READY_TO_SHIP' && <p className={s.note}>{READY_NOTE}</p>}
     </div>
-  )
-}
-
-export function PlanSkus({ plan }: { plan: FbaPlanView }) {
-  const titles = useLineTitles(plan)
-  if (plan.lines.length === 0) return <p className={s.note}>Nexus has no SKU line for this plan.</p>
-  const rows = skuRows(plan, titles).map((r) => ({
-    id: r.id,
-    cells: [
-      <IdentityCell key="p" noImage title={r.product.title ?? <span className="nds-cell-sku">{r.product.sku}</span>}
-        sub={r.product.title ? <span className="nds-cell-sku">{r.product.sku}</span> : undefined} />,
-      ...r.cells,
-    ],
-  }))
-  return (
-    <Card>
-      <SummaryTable label={`${plan.lines.length} SKUs`} columns={SKU_COLUMNS} rows={rows} align={[undefined, undefined, undefined, undefined, undefined, 'right']} widths={['36%']} stackOnPhone />
-    </Card>
   )
 }
 
@@ -530,17 +544,30 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
   return <Timeline steps={steps} label={DRAWER_COPY.stepsLabel} />
 }
 
-/** WAITING_FOR_CHOICE: Amazon's placement options; one "Confirm with Amazon" (final) after the pick. */
-/** The Now tab (board F09): the wide rail, then what this step asks for; other steps keep the plan card. */
-function PlanNow({ plan, now, error, why, heldReason, onRetry, retrying, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
+/** The 8-step rail (FW-27): on top of Now only, so the other sections start high (F58). */
+function SendRail({ plan, now }: { plan: FbaPlanView; now: number }) {
+  // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
+  const narrow = useNarrow()
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} steps={sendRail(plan, { now, timeZone: 'Europe/Rome' })} label="Where it is" />
+}
+
+/** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
+function PlanNow({ plan, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, heldReason, onRetry, retrying, onReload, chosenId, onChoose, carriers, onShip, onLabels, labelsBusy }: {
   plan: FbaPlanView
   now: number
+  readAt: number | null
+  refreshFailed: boolean
+  onRefresh: () => void
+  /** The person may look, not change (F59): the reason. */
+  viewer: string | null
+  unknown: { what: string; at: number } | null
   error: Notice | null
   /** Why the step's own button waits (a draft that cannot be sent yet): said here, not only on the button. */
   why: string | null
   heldReason: string | null
   onRetry: () => void
   retrying: boolean
+  onReload: () => void
   chosenId: string | null
   onChoose: (id: string) => void
   carriers: ReactNode
@@ -550,18 +577,62 @@ function PlanNow({ plan, now, error, why, heldReason, onRetry, retrying, chosenI
 }) {
   const kind = nowKind(plan)
   const cancelled = cancelledWords(plan, { now, timeZone: 'Europe/Rome' })
+  const wait = sendWait(plan, now)
+  const refusal = sendRefusal(plan, { timeZone: 'Europe/Rome' })
+  const ended = optionsEnded(plan, now)
+  const retryHeld = heldReason ?? (retrying ? DRAWER_COPY.retrying : null)
+  const noticeAction = error?.kind === 'conflict'
+    ? <Button size="sm" onClick={onReload}><RotateCcw size={13} aria-hidden /> {STATE_COPY.conflictAction}</Button>
+    : error?.kind === 'unknown'
+      ? <Button size="sm" onClick={onReload}><RotateCcw size={13} aria-hidden /> {STATE_COPY.unknownAction}</Button>
+      : undefined
+  const notice = error ? (
+    error.kind === 'unknown' && unknown
+      ? (() => { const w = unknownWords(unknown.what.toLowerCase() + ' went through', unknown.at); return <Banner tone="warning" title={w.title} action={noticeAction}>{w.text}</Banner> })()
+      : <Banner tone={error.tone} title={error.title} action={noticeAction}>{error.description}</Banner>
+  ) : null
   return (
     <div className={s.body}>
-      <PlanNowRail plan={plan} now={now} />
+      <div className={s.nowHead}>
+        <h3 className={s.nowTitle}>{sendNowTitle(plan)}</h3>
+        <LiveNote updatedAt={readAt} live={!refreshFailed} failed={refreshFailed} reading={readAt === null} />
+      </div>
+      {refreshFailed && readAt !== null && (
+        <Banner tone="warning" title={STATE_COPY.refreshTitle} action={<Button size="sm" onClick={onRefresh}><RotateCcw size={13} aria-hidden /> {STATE_COPY.refreshAction}</Button>}>
+          {refreshWords(readAt)}
+        </Banner>
+      )}
+      {viewer && <Banner tone="info" title={STATE_COPY.viewerTitle}>{viewer}</Banner>}
+      {notice}
+      {wait && (
+        <Card header={<span className={s.waitTitle}>{wait.title}</span>} headerAction={<Tag tone="neutral">Waiting for Amazon</Tag>}>
+          <p className={s.waitParts}>
+            {wait.parts.map((p, i) => (
+              <span key={p.words}>{i > 0 ? ' · ' : ''}{p.words}{p.state === 'done' ? ' ✓' : p.state === 'current' ? ' …' : ''}</span>
+            ))}
+          </p>
+          <p className={s.note}>{wait.line}</p>
+        </Card>
+      )}
+      {refusal && (
+        <Banner tone="danger" title={refusal.title}
+          action={plan.can.retry ? <Button size="sm" heldReason={retryHeld} onClick={onRetry}><RotateCcw size={13} aria-hidden /> {FBA_SEND_COPY.tryAgain}</Button> : undefined}>
+          {refusal.text}
+        </Banner>
+      )}
+      {ended && (() => { const b = endedBanner(ended); return (
+        <Banner tone="warning" title={b.title}
+          action={plan.can.newOptions ? <Button size="sm" heldReason={retryHeld} onClick={onRetry}><RotateCcw size={13} aria-hidden /> Ask Amazon again</Button> : undefined}>
+          {b.text}
+        </Banner>
+      ) })()}
       {cancelled && <Banner tone="info" title={cancelled.title}>{cancelled.text}</Banner>}
       {why && <Banner tone="warning" title="Cannot send yet">{why}</Banner>}
       {kind === 'other' ? (
-        <PlanOverview plan={plan} error={error} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} />
+        !wait && <PlanOverview plan={plan} error={null} heldReason={heldReason} onRetry={onRetry} retrying={retrying} choice={null} refusalShown={!!refusal} />
       ) : (
         <>
-          {error && <Banner tone={error.tone} title={error.title}>{error.description}</Banner>}
-          {kind === 'pick' && plan.can.newOptions && <Banner tone="warning" title={FBA_SEND_COPY.optionsExpired} />}
-          {kind === 'pick' && (optionCards(plan).length ? (
+          {kind === 'pick' && !ended && (optionCards(plan).length ? (
             <PlanNowPick plan={plan} chosenId={chosenId} onChoose={onChoose} below={carriers} />
           ) : <Banner tone="warning">{DRAWER_COPY.noOptions}</Banner>)}
           {kind === 'ready' && <PlanNowReady plan={plan} now={now} heldReason={heldReason} onShip={onShip} onLabels={onLabels} labelsBusy={labelsBusy} />}
@@ -571,6 +642,65 @@ function PlanNow({ plan, now, error, why, heldReason, onRetry, retrying, chosenI
       )}
     </div>
   )
+}
+
+/** SKUs (F58): prep category, who preps, barcode, dangerous goods, cases. */
+function SendSkus({ plan }: { plan: FbaPlanView }) {
+  const titles = useLineTitles(plan)
+  if (plan.lines.length === 0) return <p className={s.note}>Nexus has no SKU line for this plan.</p>
+  const rows = sendSkuRows(plan).map((r) => ({
+    id: r.id,
+    cells: [
+      <IdentityCell key="p" image={r.imageUrl} title={titles[r.id] ?? <span className="nds-cell-sku">{r.sku}</span>}
+        sub={titles[r.id] ? <span className="nds-cell-sku">{r.sku}</span> : undefined} />,
+      r.units, r.prepCategory ?? '—', r.whoPreps, r.barcode, r.dangerous ?? '—', r.cases,
+    ],
+  }))
+  return (
+    <div className={s.body}>
+      <SummaryTable label={`${plan.lines.length} SKUs`} columns={SEND_SKU_COLUMNS} rows={rows} align={[undefined, 'right']} widths={['30%']} stackOnPhone />
+      <p className={s.note}>{SEND_SKU_NOTE}</p>
+    </div>
+  )
+}
+
+/** Boxes (F58): every box — contents, FC, plan vs weighed, size, tracking. */
+function SendBoxes({ plan }: { plan: FbaPlanView }) {
+  const all = sendBoxRows(plan)
+  const [page, setPage] = useState(0)
+  const size = 25
+  if (all.length === 0) {
+    return <p className={s.note}>{plan.status === 'DRAFT' ? 'Not sent to Amazon yet: Amazon names the shipments after Send to Amazon.' : 'Amazon has not named the shipments yet.'}</p>
+  }
+  const pages = Math.ceil(all.length / size)
+  const at = Math.min(page, pages - 1)
+  const rows = all.slice(at * size, at * size + size).map((r) => ({
+    id: r.id,
+    cells: [String(r.n), <span key="c" className={s.mono}>{r.contents}</span>, r.fc, r.planKg ?? '—', r.weighed, r.size, <span key="t" className={s.mono}>{r.tracking}</span>],
+  }))
+  return (
+    <div className={s.body}>
+      <SummaryTable label={`${all.length} boxes`} columns={SEND_BOX_COLUMNS} rows={rows} align={['right', undefined, undefined, 'right', 'right']} stackOnPhone />
+      {pages > 1 && (
+        <div className={s.row}>
+          <span className={s.note}>{`${at * size + 1}–${Math.min(all.length, at * size + size)} of ${all.length}`}</span>
+          <Button size="sm" heldReason={at === 0 ? 'First page' : null} onClick={() => setPage(at - 1)}>Previous</Button>
+          <Button size="sm" heldReason={at >= pages - 1 ? 'Last page' : null} onClick={() => setPage(at + 1)}>Next</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Costs (F58): at placement, booked, settled by Amazon. Settled comes later (FB-20). */
+function SendCosts({ plan }: { plan: FbaPlanView }) {
+  const rows = sendCostRows(plan).map((r) => ({
+    id: r.id,
+    cells: r.total
+      ? [<strong key="l">{r.label}</strong>, <strong key="p">{r.placement}</strong>, <strong key="b">{r.booked}</strong>, <strong key="s">{r.settled}</strong>]
+      : [r.label, r.placement, r.booked, r.settled],
+  }))
+  return <SummaryTable label="Costs" columns={SEND_COST_COLUMNS} rows={rows} align={[undefined, 'right', 'right', 'right']} stackOnPhone />
 }
 
 function ReceivingNow({ plan, now }: { plan: FbaPlanView; now: number }) {

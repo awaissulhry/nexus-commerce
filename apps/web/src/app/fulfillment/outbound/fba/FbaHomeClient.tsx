@@ -159,7 +159,7 @@ export default function FbaHomeClient() {
   const boardStatus: 'loading' | 'ready' | 'failed' = !list ? 'loading' : list.error && list.plans.length === 0 ? 'failed' : 'ready'
 
   // ── the open plan: read fresh; the board's copy shows while it is read ──
-  const [detail, setDetail] = useState<{ id: string; plan: FbaPlanView | null; error: string | null } | null>(null)
+  const [detail, setDetail] = useState<{ id: string; plan: FbaPlanView | null; error: string | null; readAt?: number } | null>(null)
   const detailSeq = useRef(0)
   const readPlan = useCallback(async (id: string) => {
     const mine = ++detailSeq.current
@@ -168,10 +168,10 @@ export default function FbaHomeClient() {
       try { res = await fetch(`${getBackendUrl()}${FBA_ROUTES.plan(id)}`, { cache: 'no-store' }) } catch { throw new Error('No answer from the server.') }
       const plan = readOnePlanAnswer(res.status, await res.json().catch(() => null))
       if (mine !== detailSeq.current) return
-      setDetail({ id, plan, error: plan ? null : PAGE_COPY.notHere })
+      setDetail({ id, plan, error: plan ? null : PAGE_COPY.notHere, readAt: Date.now() })
     } catch (e) {
       if (mine !== detailSeq.current) return
-      setDetail((prev) => ({ id, plan: prev?.id === id ? prev.plan : null, error: e instanceof Error ? e.message : String(e) }))
+      setDetail((prev) => ({ id, plan: prev?.id === id ? prev.plan : null, error: e instanceof Error ? e.message : String(e), readAt: prev?.id === id ? prev.readAt : undefined }))
     }
   }, [])
   useEffect(() => {
@@ -393,6 +393,8 @@ export default function FbaHomeClient() {
         loading={!shownPlan && !detail?.error}
         error={!shownPlan ? detail?.error ?? null : null}
         onRetryRead={() => state.plan && void readPlan(state.plan)}
+        readAt={detail?.plan ? detail.readAt ?? null : null}
+        refreshFailed={!!shownPlan && !!detail?.error}
         tab={state.tab}
         nav={nav}
         onClose={close}
