@@ -2,12 +2,16 @@
  * 2026-10-01 — Etsy joins the stock cascade, so Sync Control offers it where it offers Amazon, eBay and Shopify: the
  * channel filter and the new-policy editor. Etsy sells in one market (GLOBAL), so an Etsy policy is for All markets
  * only. The list must follow the API's (sync-control-core.ts), less WooCommerce, which has no stock writer.
+ *
+ * ISR v2 ST-19: the old page is gone. The channel filter lives in ../_sync/SyncScreen.tsx, the new-policy editor in
+ * ../_sync/SyncRoutes.tsx (Routes & policies tab), its market choices in ../_sync/syncRulesModel.ts `policyMarketChoices`.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { QUANTITY_CHANNELS, marketFilterOptions, marketLabel, policyMarketFor, policyMarketOptions } from './sync-control-shared'
+import { QUANTITY_CHANNELS, marketFilterOptions, marketLabel } from './sync-control-shared'
+import { policyMarketChoices } from '../_sync/syncRulesModel'
 
 const DIR = dirname(fileURLToPath(import.meta.url))
 const REPO = resolve(DIR, '../../../../../../..')
@@ -29,32 +33,39 @@ describe('the channels Sync Control offers for quantity control', () => {
   })
 
   it('the channel filter and the policy editor both use that one list (no list of their own)', () => {
-    // ISR v2 ST-13: the policy editor moved to ../_sync/SyncRulesCards.tsx (both pages draw it from there); the new page
-    // (../_sync/SyncScreen.tsx) has its own channel filter on the same list.
-    const src = read('SyncControlClient.tsx') + read('../_sync/SyncRulesCards.tsx')
-    expect(src.match(/\[\.\.\.QUANTITY_CHANNELS\]/g)?.length).toBe(2)
-    expect(src).not.toMatch(/\{ value: 'SHOPIFY', label: 'Shopify' \}/)
-    expect(src).toMatch(/options=\{policyMarketOptions\(polChannel\)\}/)
-    expect(read('../_sync/SyncScreen.tsx')).toMatch(/options: \[\.\.\.QUANTITY_CHANNELS\]/)
+    const screen = read('../_sync/SyncScreen.tsx')
+    const routes = read('../_sync/SyncRoutes.tsx')
+    expect(screen).toMatch(/options: \[\.\.\.QUANTITY_CHANNELS\]/)
+    expect(routes).toMatch(/ariaLabel="Policy channel" value=\{polChannel\} options=\{\[\.\.\.QUANTITY_CHANNELS\]\}/)
+    expect((screen + routes).match(/\[\.\.\.QUANTITY_CHANNELS\]/g)?.length).toBe(2)
+    expect(screen + routes).not.toMatch(/\{ value: 'SHOPIFY', label: 'Shopify' \}/)
+    // The market list follows the chosen channel.
+    expect(routes).toMatch(/policyMarketChoices\(polChannel, allRows\)/)
+    expect(routes).toMatch(/ariaLabel="Policy market" value=\{polMarket\} onChange=\{setPolMarket\} options=\{marketChoices\}/)
   })
 })
 
 describe('the market of a new channel policy', () => {
   it('Etsy: All markets only — an Etsy policy for one country would never match an Etsy listing', () => {
-    expect(policyMarketOptions('ETSY')).toEqual([{ value: '*', label: 'All markets' }])
+    expect(policyMarketChoices('ETSY', [])).toEqual([{ value: '*', label: 'All markets' }])
+    expect(policyMarketChoices('ETSY', [{ channel: 'ETSY', marketplace: 'IT' }])).toEqual([{ value: '*', label: 'All markets' }])
   })
 
   it('Amazon, eBay and Shopify keep All markets plus IT, DE, FR and ES, as before', () => {
     for (const channel of ['AMAZON', 'EBAY', 'SHOPIFY']) {
-      expect(policyMarketOptions(channel).map((o) => o.value), channel).toEqual(['*', 'IT', 'DE', 'FR', 'ES'])
+      expect(policyMarketChoices(channel, []).map((o) => o.value), channel).toEqual(['*', 'IT', 'DE', 'FR', 'ES'])
     }
   })
 
   it('switching the channel to Etsy moves a chosen country back to All markets; a market the channel offers is kept', () => {
-    expect(policyMarketFor('ETSY', 'IT')).toBe('*')
-    expect(policyMarketFor('ETSY', '*')).toBe('*')
-    expect(policyMarketFor('AMAZON', 'IT')).toBe('IT')
-    expect(policyMarketFor('EBAY', 'DE')).toBe('DE')
+    // The editor's channel change: keep the market when the new channel offers it, else All markets.
+    const routes = read('../_sync/SyncRoutes.tsx')
+    expect(routes).toMatch(/setPolMarket\(\(m\) => \(policyMarketChoices\(channel, allRows\)\.some\(\(o\) => o\.value === m\) \? m : '\*'\)\)/)
+    const marketFor = (channel: string, market: string) => (policyMarketChoices(channel, []).some((o) => o.value === market) ? market : '*')
+    expect(marketFor('ETSY', 'IT')).toBe('*')
+    expect(marketFor('ETSY', '*')).toBe('*')
+    expect(marketFor('AMAZON', 'IT')).toBe('IT')
+    expect(marketFor('EBAY', 'DE')).toBe('DE')
   })
 })
 
@@ -77,9 +88,8 @@ describe('the Market filter offers every market the rows are on', () => {
   })
 
   it('the page takes the options from the overview\'s markets, not from a list of its own', () => {
-    const src = read('SyncControlClient.tsx')
-    expect(src).toMatch(/options: marketFilterOptions\(overview\?\.markets \?\? \[\], markets\)/)
-    expect(read('../_sync/SyncScreen.tsx')).toMatch(/options: marketFilterOptions\(overview\.data\?\.markets \?\? \[\], state\.markets\)/)
+    const src = read('../_sync/SyncScreen.tsx')
+    expect(src).toMatch(/options: marketFilterOptions\(overview\.data\?\.markets \?\? \[\], state\.markets\)/)
     expect(src).not.toMatch(/\['IT', 'DE', 'FR', 'ES', 'DEFAULT'\]/)
   })
 

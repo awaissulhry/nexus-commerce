@@ -28,15 +28,6 @@ export interface Row {
   aliasKey?: string
 }
 
-/**
- * The API's refusal of a pin to 0 on eBay while the account's out-of-stock option is OFF or unreadable (eBay would END
- * the listing): 409 with code EBAY_ZERO_REFUSED. Its sentence, or null for any other answer (the Amazon EU 409 too).
- */
-export function ebayZeroRefusal(status: number, body: unknown): string | null {
-  const b = body && typeof body === 'object' ? (body as { code?: unknown; error?: unknown }) : null
-  return status === 409 && b?.code === 'EBAY_ZERO_REFUSED' && typeof b.error === 'string' ? b.error : null
-}
-
 /** The address an action names for a listing row: product, channel, market, account and alias. */
 export function listingTarget(r: Pick<Row, 'productId' | 'channel' | 'marketplace' | 'channelConnectionId' | 'aliasKey'>) {
   return { productId: r.productId, channel: r.channel, marketplace: r.marketplace, channelConnectionId: r.channelConnectionId ?? null, aliasKey: r.aliasKey ?? '' }
@@ -273,18 +264,6 @@ export const QUANTITY_CHANNELS: ReadonlyArray<{ value: string; label: string }> 
   { value: 'ETSY', label: 'Etsy' },
 ]
 
-/** The markets a policy may name on these screens (besides All markets). */
-const POLICY_MARKETS = ['IT', 'DE', 'FR', 'ES']
-
-/**
- * The market choices for a new policy on this channel. Etsy sells in one market (GLOBAL), so an Etsy policy is for
- * All markets only: a policy for Etsy · IT would be saved and never match an Etsy listing.
- */
-export function policyMarketOptions(channel: string): Array<{ value: string; label: string }> {
-  const all = { value: '*', label: 'All markets' }
-  return channel === 'ETSY' ? [all] : [all, ...POLICY_MARKETS.map((m) => ({ value: m, label: m }))]
-}
-
 /** Country markets first, in the order the rest of Sync Control uses; any other market follows A–Z, GLOBAL and DEFAULT last. */
 const MARKET_ORDER = ['IT', 'DE', 'FR', 'ES']
 const MARKETS_LAST = ['GLOBAL', 'DEFAULT']
@@ -313,15 +292,6 @@ export function marketFilterOptions(markets: readonly string[], selected: readon
     })
     .map((code) => ({ value: code, label: marketLabel(code) }))
 }
-
-/** The market a new policy keeps when its channel changes: All markets when the old one is not offered there. */
-export function policyMarketFor(channel: string, market: string): string {
-  return policyMarketOptions(channel).some((option) => option.value === market) ? market : '*'
-}
-
-/** SCT.2 — page sizes. 500 exists so a bulk edit needs one Select all instead
- *  of ten pages of clicking; the API clamp allows it on every surface. */
-export const PAGE_SIZES = [25, 50, 100, 200, 500] as const
 
 export const DENSITY_OPTIONS: SegmentedOption[] = [
   { value: 'compact', label: 'Compact' },

@@ -67,11 +67,23 @@ export function refusalWords(e: Pick<ChannelEvent, 'channel' | 'productId'>): st
 export const signed = (n: number): string => (n > 0 ? `+${n}` : String(n))
 export const bigDrift = (n: number): boolean => Math.abs(n) > 5
 
-/** The reports under the page's Channel filter and search (SKU or product name). */
-export function filterEvents(events: readonly ChannelEvent[], f: { channels: readonly string[]; q: string }): ChannelEvent[] {
+/**
+ * The reports under the page's Channel filter, search (SKU or product name) and `?productId=` (one product's reports;
+ * GET /stock/channel-events takes no product, so it filters here, over the reports read).
+ */
+export function filterEvents(events: readonly ChannelEvent[], f: { channels: readonly string[]; q: string; productId?: string }): ChannelEvent[] {
   const q = f.q.trim().toLowerCase()
+  const pid = f.productId?.trim() ?? ''
   return events.filter((e) => (!f.channels.length || f.channels.includes(e.channel)) &&
+    (!pid || e.productId === pid || e.product?.id === pid) &&
     (!q || e.sku.toLowerCase().includes(q) || (e.product?.name ?? '').toLowerCase().includes(q) || (e.product?.sku ?? '').toLowerCase().includes(q)))
+}
+
+/** The removable product chip's words: "Product: Vest 1 · SKU-1" from a report of it, else "Product: <id>". */
+export function productChipWords(events: readonly ChannelEvent[], productId: string): string {
+  const hit = events.find((e) => e.product?.id === productId || e.productId === productId)
+  if (hit?.product) return `Product: ${hit.product.name} · ${hit.product.sku}`
+  return `Product: ${hit?.sku ?? productId}`
 }
 
 /** Newest first. */
