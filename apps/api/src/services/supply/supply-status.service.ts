@@ -9,6 +9,8 @@
  *    warehouses (WAREHOUSE locations): 0 there is Out.
  *  - FBA lane = the FBA send quantity read (computeFbaSendQty, the one behind GET /fulfillment/replenishment/fba):
  *    Amazon's available as stored, FBA cover, the send lead L and L + SD, plans, drafts, in transit, our send quantity.
+ *    The units to send follow the FBA rule that owns the SKU when it has its own numbers (sendUnderRule), so "Send n"
+ *    here is the n the rule proposes; the level keeps the business's lead times.
  *    Judged only for an FBA SKU (sold FBA, stocked at Amazon, or on its way there). FB-3e: the lane names the pool it
  *    judges (`pool`) and lists, as facts only, the available units at the business's OTHER active AMAZON_FBA pools
  *    (`otherPools`, one batched StockLevel read; they never change the level, the rule or the next step).
@@ -21,7 +23,9 @@ import {
   type SupplyFamilySummary, type SupplyLaneStatus, type SupplyLevel, type SupplyOtherPool, type SupplyPage, type SupplyPipeline, type SupplyPoolRef,
   type SupplyStatus, type SupplyWhich,
 } from '@nexus/shared/supply-status'
+import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
+import { sendUnderRule } from '../fba-automation/rule-shape.js'
 import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
 import { CANONICAL_SUGGESTION_PARAMS, computeReplenishmentSuggestions } from '../replenishment/suggestions.service.js'
 
@@ -122,12 +126,16 @@ export async function readSupplyStatuses(
   const fbaRows = new Map<string, FbaSendQtyRow>()
   let fbaRead: FbaSyncStatus | null = null
   let lead = { daysToAmazon: 0, safetyDays: 0 }
+  let business: FbaSendSettings | null = null
+  let judgedMarket = 'IT'
   let judged: (SupplyPoolRef & { locationId: string }) | null = null
   try {
     for (let i = 0; i < fbaIds.length; i += FBA_SEND_QTY_MAX_ROWS) {
       const answer = await deps.computeFbaSendQty({ productIds: fbaIds.slice(i, i + FBA_SEND_QTY_MAX_ROWS), now })
       fbaRead = answer.fbaSync
       lead = { daysToAmazon: answer.settings.daysToAmazon, safetyDays: answer.settings.safetyDays }
+      business = answer.settings
+      judgedMarket = answer.market
       judged = { locationId: answer.pool.locationId, code: answer.pool.code, market: poolMarket(answer.pool.markets, answer.market) }
       for (const r of answer.rows) fbaRows.set(r.productId, r)
     }
@@ -136,6 +144,27 @@ export async function readSupplyStatuses(
     fbaRead = null
     judged = null
     warnings.push({ source: 'fba', message: err instanceof FbaSendQtyError ? err.message : `Amazon FBA numbers could not be read: ${err instanceof Error ? err.message : String(err)}` })
+  }
+
+  // The units to send under the rule that owns each SKU (only when a rule has its own numbers).
+  const ruled = new Map<string, { sendQty: number | null; need: number; limitedBy: FbaSendQtyRow['limitedBy'] }>()
+  if (fbaRows.size > 0 && business) {
+    try {
+      const rules = await prisma.fbaAutomationRule.findMany({
+        where: { deletedAt: null, market: judgedMarket },
+        select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true, overrides: true },
+      })
+      if (rules.some((r) => r.overrides !== null)) {
+        const facts = await prisma.product.findMany({ where: { id: { in: [...fbaRows.keys()] } }, select: { id: true, brand: true, productType: true, parentId: true } })
+        const factOf = new Map(facts.map((p) => [p.id, p]))
+        for (const r of fbaRows.values()) {
+          const own = sendUnderRule(r, business, rules, factOf.get(r.productId))
+          if (own) ruled.set(r.productId, { sendQty: own.ours?.units ?? null, need: own.need, limitedBy: own.limitedBy })
+        }
+      }
+    } catch (err) {
+      warnings.push({ source: 'fba-rules', message: `The FBA rules could not be read, so the units to send use the business's numbers: ${err instanceof Error ? err.message : String(err)}` })
+    }
   }
 
   // FB-3e — the other Amazon pools' units (facts beside the judged pool; never part of the level).
@@ -190,7 +219,8 @@ export async function readSupplyStatuses(
     const byEta = (a: { expectedAt: Date | null }, b: { expectedAt: Date | null }) =>
       (a.expectedAt ? new Date(a.expectedAt).getTime() : Infinity) - (b.expectedAt ? new Date(b.expectedAt).getTime() : Infinity)
     const firstPo = pos.filter((po) => po.countsAsSupply).sort(byEta)[0] ?? pos.filter((po) => !po.countsAsSupply)[0] ?? null
-    const capped = !!f && !f.skip && f.need > 0 && f.limitedBy === 'WAREHOUSE'
+    const send = f ? ruled.get(s.productId) ?? f : null
+    const capped = !!f && !!send && !f.skip && send.need > 0 && send.limitedBy === 'WAREHOUSE'
     const pipeline: SupplyPipeline = {
       po: {
         onOrderUnits: s.totalOnOrder ?? 0,
@@ -209,7 +239,7 @@ export async function readSupplyStatuses(
       },
       fba: {
         inPlans: f?.inOpenPlans ?? 0, inDrafts: f?.inDrafts ?? 0, inTransit: f?.fbaInTransit ?? (s.fbaInbound ?? 0),
-        sendQty: f ? f.sendQty : null, capReason: capped ? 'OWN_STOCK' : null,
+        sendQty: send ? send.sendQty : null, capReason: capped ? 'OWN_STOCK' : null,
       },
     }
     const where = { which: combined.which, own, fba }

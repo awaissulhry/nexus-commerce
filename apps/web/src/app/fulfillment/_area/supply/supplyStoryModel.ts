@@ -508,8 +508,8 @@ export function warningBanner(warnings: readonly SupplyStoryWarning[], total: nu
   return { title, words }
 }
 
-export const FORECAST_OFF_TITLE = 'Forecast is off for this business'
-export const FORECAST_OFF_WORDS = '"Ahead" shows the dates we know (ETAs, the next send) but no stockout date. Turn the forecast on in Replenishment › Rules.'
+export const FORECAST_OFF_TITLE = 'No forecast stored for this SKU'
+export const FORECAST_OFF_WORDS = '"Ahead" shows the dates we know (ETAs, the next send) but no stockout date. Replenishment › Rules shows if the forecast job is on.'
 export const RULES_HREF = '/fulfillment/replenishment/rules'
 
 /** "Show 37 older events" (All) · "Show older events" (a chip: a page of 50 may hold few of its events). */

@@ -65,7 +65,7 @@ import {
 } from './common.js'
 import { decisionRow, limitsForRule, monthToDateCents, sendOfLines, type FbaSendFacts } from './auto-limits.service.js'
 import { FBA_AUTO_RUN_AT_DEFAULT } from './common.js'
-import { ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
+import { inputOf, ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
 import { cardFactsOf, marketFactsOf, readSkuFacts, type FbaCardFacts, type FbaSkuFacts } from './exception-facts.js'
 import { marketReadiness } from './market-settings.service.js'
 import { capacityForLines, linesLoad, readCapacityState, type FbaCapacityState } from './capacity.service.js'
@@ -229,18 +229,6 @@ const capOf = (...caps: Array<number | null | undefined>): number | null => {
 const minOf = (...mins: Array<number | null | undefined>): number | null => {
   const set = mins.filter((c): c is number => typeof c === 'number' && c > 0)
   return set.length ? Math.max(...set) : null
-}
-
-/** The FbaSendQtyInput the reader used for this row (every term is on the row). */
-function inputOf(row: FbaSendQtyRow, settings: FbaSendSettings): FbaSendQtyInput {
-  return {
-    fbaAvailable: row.fbaAvailable, amazonInTransit: row.amazonInTransit, amazonInTransitStale: row.fbaInTransitStale,
-    markedShipped: row.markedShipped, inOpenPlans: row.inOpenPlans, inDrafts: row.inDrafts, speed: row.speed,
-    ownChannelsPerDay: row.ownChannelsPerDay, fromAvailable: row.fromAvailable, inOpenDraftsFromHere: row.inOpenDraftsFromHere,
-    freeSealed: row.fromFreeSealed, soldFbaAndFbm: row.flags.some((f) => f.code === 'SOLD_FBA_AND_FBM'), settings,
-    // FB-8: the same basis (forecast / season × OOS-corrected average × FBA share) the reader sized the row on.
-    demand: row.basis ?? null,
-  }
 }
 
 /** Cut a pack to at most `max` units with the same packing rule (whole cases rounded down). */
