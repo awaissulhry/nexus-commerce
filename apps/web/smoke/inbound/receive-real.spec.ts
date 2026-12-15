@@ -39,8 +39,9 @@ test.describe('@inbound Receive books for real', () => {
 
     const row = main.getByRole('table', { name: 'This session' }).getByRole('row').filter({ hasText: sku })
     await expect(row).toHaveCount(1)
-    await expect(row).toContainText('Good 1')
-    await expect(row).toContainText('+1')
+    await expect(row.getByText('Good', { exact: true })).toBeVisible()
+    await expect(row).toContainText('Stock +1')
+    await expect(row.getByRole('cell', { name: '+1', exact: true })).toBeVisible()
     if (line!.product?.name) await expect(row).toContainText(line!.product.name)
     const photo = row.locator('img').first()
     await expect(photo).toBeVisible()
