@@ -128,7 +128,7 @@ function AsOfSection({ state, setState, phone, productHref, context, levels, key
   const form = (
     <div className={s.asOfForm}>
       <Field label="End of day (Rome)" className={s.asOfField}>
-        <DateField value={day} max={today} clearable={false} ariaLabel="As of the end of" onChange={(v) => { if (v) setState((q) => ({ ...q, asOf: v, apage: 1 })) }} />
+        <DateField size="sm" value={day} max={today} clearable={false} ariaLabel="As of the end of" onChange={(v) => { if (v) setState((q) => ({ ...q, asOf: v, apage: 1 })) }} />
       </Field>
       <GridSearchSlot>
         <Input type="search" size="sm" touch={phone} aria-label="Search a SKU or name" placeholder="Search a SKU" leadingIcon={<Search size={13} aria-hidden />} value={draft} onChange={(e) => setDraft(e.target.value)} />

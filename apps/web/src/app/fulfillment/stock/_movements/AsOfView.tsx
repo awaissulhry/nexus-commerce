@@ -156,7 +156,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
   const form = (
     <section className={s.asOfForm} aria-label="Stock as of a date">
       <Field label="Date" className={s.asOfField}>
-        <DateField value={day} max={today} clearable={false} ariaLabel="As of the end of" onChange={(v) => { if (v) setState((q) => ({ ...q, asOf: v, page: 1 })) }} />
+        <DateField size="sm" value={day} max={today} clearable={false} ariaLabel="As of the end of" onChange={(v) => { if (v) setState((q) => ({ ...q, asOf: v, page: 1 })) }} />
       </Field>
       <Field label="Location" className={s.asOfField}>
         <Select size="sm" touch={phone} value={state.location} onChange={(e) => setState((q) => ({ ...q, location: e.target.value, page: 1 }))}>
