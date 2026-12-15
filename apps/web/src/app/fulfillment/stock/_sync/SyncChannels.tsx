@@ -108,7 +108,7 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
         </span>
       ),
     },
-    { key: 'note', label: 'Note', render: (c) => <span className={s.note}>{c.held ? 'Held: quantities are not sent here; listings keep selling at the last number.' : c.note ?? ''}</span> },
+    { key: 'note', label: 'Note', width: 200, render: (c) => <span className={s.note}>{c.held ? 'Held: quantities are not sent here; listings keep selling at the last number.' : c.note ?? ''}</span> },
     {
       key: 'actions', label: '', align: 'right', width: 250, stickyRight: true,
       render: (c) => (
