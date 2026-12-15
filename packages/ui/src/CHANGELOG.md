@@ -1,3 +1,13 @@
+## FBA v3 FW-2 — Supply story timeline — 2026-12-15
+
+- **`Timeline` step `when` / `tag`**: `when` says the time in the host's own words in place of the "2 min ago" words
+  (board X02: "16:05", "~30 Dec", "Fri 18 Dec"); with `at: null` the step keeps its hollow "not yet" ring and says these
+  words instead. `tag` is a small tag after the time (the page that did it). Both left out: nothing changes.
+- **`SupplyStoryTimeline`** (`viz/supply`, lane F, boards X02–X04): the Supply story tab's timeline — what is ahead
+  (hollow rings on a dashed line), then each day newest first under its heading (today's on the info tint), one DS
+  `Timeline` step an event with its time words, its page tag (`.nds-supply-tl-pg`) and a "New" tag for an event the
+  live refresh brought. Each day group is a list named by its heading. Catalog: `isr/SupplyPartsExample`. Tested.
+
 ## ISR v2 area needs, round 3 (isr2/w0-8-area-needs-3) — 2026-12-14
 
 - **`GridCardList beforeHeader` / `cardMeta`** (lane R, board R16): `beforeHeader` is a slot between the search bar and

@@ -37,3 +37,18 @@ it('shows no time at all for a step without one', () => {
   expect(html).not.toContain('<time')
   expect(html).not.toContain('not yet')
 })
+
+it('says the host\'s own time words and a tag after them; a pending step keeps its hollow ring (FBA v3 X02)', () => {
+  const html = render(createElement(Timeline, {
+    label: 'Story',
+    steps: [
+      { key: 'a', label: 'PO-2662 lands', tone: 'info', at: null, when: 'Fri 18 Dec', tag: createElement('span', { className: 'pg' }, 'Inbound') },
+      { key: 'b', label: 'Alert sent', tone: 'neutral', at: '2026-12-14T16:05:00Z', when: '16:05' },
+    ],
+  }))
+  expect(html).toContain('is-pending')
+  expect(html).not.toContain('not yet')
+  expect(html).not.toContain('<time')
+  expect(html).toContain('<span class="nds-as-of">Fri 18 Dec</span><span class="pg">Inbound</span>')
+  expect(html).toContain('<span class="nds-as-of">16:05</span>')
+})
