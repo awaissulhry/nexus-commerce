@@ -46,6 +46,7 @@ vi.mock('../fba-inbound/dispatch.js', async (importOriginal) => ({ ...(await imp
 import { runFbaPlanWith } from '../fba-inbound/runner.js'
 import { FakeAmazon, type FakeAmazonScript } from '../fba-inbound/fake-amazon.js'
 import { setInboundTransportForTests } from '../../clients/amazon-fba-inbound-v2.client.js'
+import { retryPlan, stopAutoPlan } from '../fba-inbound/send.service.js'
 import { readBooking, voidPlan } from '../fba-inbound/booking.service.js'
 import { autoStartTick, bookPlan, fbaAutoChainTick, readBookPick, type ChainDeps } from './auto-chain.service.js'
 import { emergencyStop, readStop, startAgain } from './emergency-stop.service.js'
@@ -210,6 +211,63 @@ describe('the parcel chain', () => {
     expect(fake.calls('cancelInboundPlan')).toHaveLength(0)
     // Nobody signed in: never voided.
     expect(await inside(() => voidPlan(planId, { actor: 'cron', userId: null }, clock.now())).catch((e) => e.code)).toBe('NEEDS_PERSON')
+  })
+})
+
+describe('FW-32: stop the run for one plan', () => {
+  const entries = async (id: string) => ((await planOf(id)).steps as unknown as Array<{ call: string | null; operationId: string | null; result: string | null }>)
+  it('nothing at Amazon yet: back to the pick, the card is a person\'s, Auto never takes it again', async () => {
+    const planId = await autoPlan()
+    await tick()
+    expect(await inside(() => stopAutoPlan(planId, { actor: 'cron', userId: null })).catch((e) => e.code)).toBe('NEEDS_PERSON')
+    expect(await inside(() => stopAutoPlan(planId, PERSON))).toMatchObject({ status: 'WAITING_FOR_CHOICE', confirmedBy: null, choice: null })
+    expect((await cardOfPlan(planId)).decidedBy).toBe('anna@example.test')
+    expect((await run(planId)).claimed).toBe(false)
+    expect(await tick()).not.toContain('booked=1')
+    expect(fake.calls('confirmPlacementOption')).toEqual([])
+    expect(await inside(() => stopAutoPlan(planId, PERSON)).catch((e) => e)).toMatchObject({ code: 'WRONG_STATE', message: 'The run is not booking this plan now.' })
+    expect(await inside(() => db().auditLog.count({ where: { entityId: planId, action: 'fba_auto_stopped_for_plan' } }))).toBe(1)
+  })
+
+  /** Press Stop while Amazon answers `operation` (the intent is written, the answer is not read). */
+  const stopDuring = (planId: string, operation: string) => {
+    const real = fake.transport
+    const seen: { answer: unknown; steps: unknown } = { answer: null, steps: null }
+    setInboundTransportForTests({ ...real, send: async (request) => {
+      const answer = await real.send(request)
+      if (request.operation.endsWith(operation) && !seen.answer) {
+        seen.steps = (await entries(planId)).at(-1)
+        seen.answer = await inside(() => stopAutoPlan(planId, PERSON)).catch((e) => e)
+      }
+      return answer
+    } })
+    return seen
+  }
+  it('the placement is at Amazon: no carrier is booked; Try again books it as that person\'s', async () => {
+    const planId = await autoPlan()
+    await tick()
+    const seen = stopDuring(planId, 'confirmPlacementOption')
+    await run(planId)
+    // The intent was in the log before Amazon heard of it.
+    expect(seen.steps).toMatchObject({ call: 'confirmPlacementOption', operationId: null, result: null })
+    expect(seen.answer).toMatchObject({ status: 'FAILED', step: 'CONFIRM', message: expect.stringContaining('The run was stopped for this plan') })
+    expect(await planOf(planId)).toMatchObject({ status: 'FAILED', currentStep: 'CONFIRM' })
+    expect(fake.calls('confirmTransportationOptions')).toEqual([])
+    expect(await inside(() => retryPlan(planId, { actor: 'cron', userId: null })).catch((e) => e.code)).toBe('NEEDS_PERSON')
+    expect(await inside(() => retryPlan(planId, PERSON))).toMatchObject({ status: 'CONFIRMING', confirmedBy: 'u-anna' })
+    expect((await run(planId)).status).toBe('READY_TO_SHIP')
+    expect(fake.calls('confirmPlacementOption')).toHaveLength(1)
+    expect(fake.calls('confirmTransportationOptions')).toHaveLength(1)
+    expect(await inside(() => readBooking(planId, clock.now()))).toMatchObject({ booked: true, bookedBy: 'PERSON' })
+  })
+  it('the carrier is on its way: too late, the booking goes on and Void now is the way', async () => {
+    const planId = await autoPlan()
+    await tick()
+    const seen = stopDuring(planId, 'confirmTransportationOptions')
+    expect((await run(planId)).status).toBe('READY_TO_SHIP')
+    expect(seen.answer).toMatchObject({ code: 'WRONG_STATE', message: expect.stringContaining('Too late to stop') })
+    expect(fake.calls('confirmTransportationOptions')).toHaveLength(1)
+    expect((await entries(planId)).filter((e) => e.result === null || (e.call && !e.operationId))).toEqual([])
   })
 })
 

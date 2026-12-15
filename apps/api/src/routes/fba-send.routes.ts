@@ -31,7 +31,7 @@ import {
 } from '@nexus/shared/fba-send'
 import {
   addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
-  retryPlan, sendDraft, updateDraft, type FbaActor,
+  retryPlan, sendDraft, stopAutoPlan, updateDraft, type FbaActor,
 } from '../services/fba-inbound/contract.js'
 
 /** Who acts: the signed-in person's e-mail (or id), as the Matrix doors name the actor. */
@@ -138,6 +138,11 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
   app.post('/fba/inbound/plans/:id/retry', async (request, reply) => {
     const { id } = request.params as { id: string }
     return answer(reply, () => retryPlan(id, actorOf(request)))
+  })
+
+  app.post('/fba/inbound/plans/:id/stop-run', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    return answer(reply, () => stopAutoPlan(id, actorOf(request)))
   })
 
   app.get('/fba/inbound/shipments/:id/labels', async (request, reply) => {

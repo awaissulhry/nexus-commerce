@@ -658,6 +658,7 @@ export class FakeAmazon {
       ltl.quote.cost = { code: 'EUR', amount: palletCost }
       ltl.quote.expiration = this.iso(86_400_000)
       ltl.quote.voidableUntil = this.iso(3_600_000)
+      ltl.carrierAppointment = { startTime: this.iso(2 * 86_400_000), endTime: this.iso(2 * 86_400_000 + 4 * 3_600_000) }
       options.push(ltl)
     }
     shipment.transportOptions = options

@@ -37,6 +37,9 @@ vi.mock('../../lib/queue.js', () => {
     redis: { connection: null },
   }
 })
+// The job never runs in the background of these tests.
+const dispatch = vi.hoisted(() => vi.fn(async () => 'inline'))
+vi.mock('./dispatch.js', async (importOriginal) => ({ ...(await importOriginal<object>()), dispatchFbaPlan: dispatch }))
 const audit = vi.hoisted(() => ({ write: vi.fn(async () => undefined) }))
 vi.mock('../audit-log.service.js', () => ({ auditLogService: audit }))
 
@@ -291,6 +294,40 @@ describe('list and send', () => {
 
     const changed = await inside(() => svc.changeBox(ids.plan, three.id, { version: three.version + 1, weight: { kg: 10.2, source: 'SCALE' } }, marco))
     expect(changed).toMatchObject({ state: 'CHANGED', stateWords: 'Changed since sent' })
+  })
+
+  it('FW-30: at the choice the weighed boxes replace the options: PLACING again, the job asked; held by a run → refused', async () => {
+    await pack(ids.plan, 'GRY', 24, { kg: 14.9, source: 'SCALE' })
+    await pack(ids.plan, 'GRY', 24, { kg: 14.6, source: 'SCALE' })
+    await pack(ids.plan, 'HLM', 6, { kg: 9.8, source: 'SCALE' })
+    vi.stubEnv(WRITES, '1')
+    const set = (data: object) => inside(() => db().fbaInboundPlanV2.update({ where: { id: ids.plan }, data }))
+    const row = () => inside(() => db().fbaInboundPlanV2.findFirstOrThrow({ where: { id: ids.plan } }))
+    // A run is making the options now.
+    const lease = new Date(Date.now() + 60_000)
+    await set({ status: 'QUOTING', currentStep: 'QUOTE', nextCheckAt: lease })
+    expect(await inside(() => svc.listBoxes(ids.plan))).toMatchObject({ canSend: false, words: expect.stringContaining('Amazon is working on this plan now') })
+    expect(await caught(() => inside(() => svc.sendPacking(ids.plan, {}, marco)))).toMatchObject({ code: 'WRONG_STATE', message: expect.stringContaining('Nothing was sent') })
+    expect(sent).toEqual([])
+    expect((await row()).nextCheckAt).toEqual(lease)
+    // Writes off: the plan is let go again, its options stand.
+    await set({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', nextCheckAt: null })
+    vi.stubEnv(WRITES, '0')
+    expect(await inside(() => svc.sendPacking(ids.plan, {}, marco))).toMatchObject({ status: 'HELD' })
+    expect(await row()).toMatchObject({ status: 'WAITING_FOR_CHOICE', nextCheckAt: null })
+    vi.stubEnv(WRITES, '1')
+    expect(await inside(() => svc.listBoxes(ids.plan))).toMatchObject({ canSend: true, words: expect.stringContaining('work out new options') })
+    dispatch.mockClear()
+    const done = await inside(() => svc.sendPacking(ids.plan, {}, marco))
+    expect(done.words).toContain('It is working out new options now')
+    expect(await row()).toMatchObject({ status: 'PLACING', currentStep: 'PLACE', nextCheckAt: null })
+    expect(((await row()).steps as any[]).at(-1)).toMatchObject({ step: 'BOXES', call: 'setPackingInformation', operationId: 'op-1' })
+    expect(dispatch).toHaveBeenCalledWith(ids.plan)
+    // Amazon has the placement (a stopped plan): setPackingInformation is over.
+    await set({ status: 'FAILED', currentStep: 'CONFIRM', steps: [{ step: 'CONFIRM', call: 'confirmPlacementOption', operationId: 'op-p', result: 'SUCCESS', startedAt: '', finishedAt: '', problems: [], note: null, shipmentId: null }] as never })
+    expect(await inside(() => svc.listBoxes(ids.plan))).toMatchObject({ canSend: false })
+    expect(await caught(() => inside(() => svc.sendPacking(ids.plan, {}, marco)))).toMatchObject({ code: 'WRONG_STATE', message: expect.stringContaining('Placement is confirmed at Amazon') })
+    expect(sent).toHaveLength(1)
   })
 
   it('BARCODE_2D market → no items; manual → MANUAL_BOX_COUNT until accepted, then MANUAL_PROCESS', async () => {

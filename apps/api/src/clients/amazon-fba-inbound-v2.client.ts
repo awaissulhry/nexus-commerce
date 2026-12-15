@@ -492,6 +492,8 @@ export interface TransportationOption {
   shippingSolution: string
   preconditions: string[]
   quote?: { cost: AmazonMoney; expiration?: string; voidableUntil?: string }
+  /** When Amazon's carrier takes the shipment; Amazon gives it for some options only. */
+  carrierAppointment?: { startTime?: string; endTime?: string }
 }
 /** GET /inboundPlans/{id}/transportationOptions?placementOptionId=&shipmentId= (bug E: the old path did not exist). */
 export async function listTransportationOptions(accountId: string, inboundPlanId: string, query: {

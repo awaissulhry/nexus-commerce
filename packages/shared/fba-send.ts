@@ -355,7 +355,44 @@ export interface FbaChoiceRequest {
     transportationOptionId: string
     /** Own carrier: the delivery window; null for an Amazon-partnered carrier. */
     deliveryWindowOptionId: string | null
+    /** FW-32: own carrier only — who carries it, what it costs and when it is picked up, as the person typed it. */
+    own?: FbaOwnCarrier | null
   }>
+}
+
+/** FW-32 — what a person typed about their own carrier. Amazon gives none of it and is never told; all optional. */
+export interface FbaOwnCarrier {
+  carrierName: string | null
+  /** What the carrier charges for this shipment, in cents of `currency`. */
+  priceCents: number | null
+  currency: string
+  /** YYYY-MM-DD. */
+  pickupOn: string | null
+}
+export const FBA_OWN_CARRIER_LIMITS = { name: 60, priceCents: 10_000_000 } as const
+/** The currency Amazon's money for a placement option is in (a typed own-carrier price uses it); EUR when Amazon names none. */
+export function fbaPlacementCurrency(placement: Pick<FbaPlacementOption, 'fees' | 'discounts' | 'shipments'> | null | undefined): string {
+  const fee = [...(placement?.fees ?? []), ...(placement?.discounts ?? [])].find((f) => f.value)?.value
+  return fee?.currency ?? placement?.shipments.flatMap((s) => s.transport).find((t) => t.quote)?.quote?.cost.currency ?? 'EUR'
+}
+/** The typed own-carrier facts, cleaned: null = nothing typed; `problem` = why it is refused. `today` = YYYY-MM-DD. Pure. */
+export function fbaOwnCarrier(raw: unknown, currency: string, today: string): { own: FbaOwnCarrier | null; problem: string | null } {
+  if (raw === null || raw === undefined) return { own: null, problem: null }
+  const bad = (problem: string) => ({ own: null, problem })
+  if (typeof raw !== 'object' || Array.isArray(raw)) return bad('The own-carrier details are not readable')
+  const o = raw as Record<string, unknown>
+  const name = o.carrierName ?? null
+  if (name !== null && (typeof name !== 'string' || name.trim().length > FBA_OWN_CARRIER_LIMITS.name)) return bad(`The carrier name is text of at most ${FBA_OWN_CARRIER_LIMITS.name} characters`)
+  const price = o.priceCents ?? null
+  if (price !== null && (typeof price !== 'number' || !Number.isInteger(price) || price < 0 || price > FBA_OWN_CARRIER_LIMITS.priceCents)) return bad('The carrier price is an amount from 0 to 100,000')
+  const day = o.pickupOn ?? null
+  if (day !== null) {
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || new Date(`${day}T00:00:00.000Z`).toJSON()?.slice(0, 10) !== day) return bad('The pick-up day is a date')
+    if (day < today) return bad('The pick-up day is in the past')
+  }
+  const carrierName = typeof name === 'string' && name.trim() ? name.trim() : null
+  if (carrierName === null && price === null && day === null) return { own: null, problem: null }
+  return { own: { carrierName, priceCents: price as number | null, currency, pickupOn: day as string | null }, problem: null }
 }
 
 /**
@@ -485,6 +522,8 @@ export interface FbaTransportOption {
   shippingSolution: string
   quote: { cost: FbaMoney; expiresAt: string | null; voidableUntil: string | null } | null
   preconditions: string[]
+  /** FW-32: Amazon's carrierAppointment — when its carrier takes the shipment; null / absent = Amazon named none. */
+  pickup?: { start: string; end: string } | null
 }
 export interface FbaDeliveryWindowOption {
   deliveryWindowOptionId: string
@@ -555,6 +594,9 @@ export interface FbaShipmentTransport {
   shippingSolution: string
   deliveryWindow: { deliveryWindowOptionId: string; start: string; end: string } | null
   quote: FbaMoney | null
+  /** FW-32: own carrier — what the person typed (never from Amazon); Amazon's carrier — its appointment. */
+  own?: FbaOwnCarrier | null
+  pickup?: { start: string; end: string } | null
 }
 /**
  * `FBAShipment.tracking` — own carrier: the numbers the person typed at "Mark shipped" and when they reached Amazon;
@@ -739,6 +781,8 @@ export interface FbaPlanCan {
   discard: boolean
   choose: boolean
   newOptions: boolean
+  /** FW-31: ask Amazon for new placement options, also while the current ones stand (they are replaced). */
+  askAgain?: boolean
   retry: boolean
   cancel: boolean
 }
@@ -834,9 +878,29 @@ export function fbaPlanCan(i: { status: string; shippedShipments: number; option
     discard: draft,
     choose: waiting && !expired,
     newOptions: waiting && expired,
+    askAgain: waiting,
     retry: i.status === 'FAILED',
     cancel: i.shippedShipments === 0 && (FBA_CANCELLABLE_STATUSES as readonly string[]).includes(i.status),
   }
+}
+
+/* ── stop the run for one plan (FW-32, board F54 fifth state) ─────────────────────────────────── */
+
+/** The start of `lastError` of a plan a person took back from Auto after Amazon had its placement. */
+export const FBA_AUTO_STOPPED = 'The run was stopped for this plan'
+export const fbaAutoStopped = (plan: { status: string; message: string | null }): boolean => plan.status === 'FAILED' && !!plan.message?.startsWith(FBA_AUTO_STOPPED)
+
+/**
+ * May a person stop Auto's booking of this plan now? `stage` PICK = Amazon has nothing yet: it goes back to the pick.
+ * PLACED = the placement went to Amazon (final there) but no carrier: it waits for a person. `held` = why it is too late.
+ * The job writes its intent in the step log BEFORE it sends either confirm, so this never says "not booked" of a booking.
+ */
+export function fbaAutoStop(plan: { status: string; step: string | null; confirmedBy: string | null; steps: readonly FbaPlanStepEntry[] }): { stage: 'PICK' | 'PLACED'; held: null } | { stage: null; held: string } {
+  const booking = plan.status === 'CONFIRMING' || (plan.status === 'HELD' && plan.step === 'CONFIRM')
+  if (!booking || !plan.confirmedBy?.startsWith('auto:')) return { stage: null, held: 'The run is not booking this plan now' }
+  const sent = (call: FbaAmazonOperation) => plan.steps.some((e) => e.call === call && e.result !== 'FAILED')
+  if (sent('confirmTransportationOptions')) return { stage: null, held: 'Too late to stop: the carrier is being booked at Amazon. Use Void now when the booking shows here' }
+  return { stage: sent('confirmPlacementOption') ? 'PLACED' : 'PICK', held: null }
 }
 
 /* ── the plan's costs (ov2 B4) ────────────────────────────────────────────────────────────────── */
@@ -884,7 +948,7 @@ export interface FbaPlanCosts {
   total: number | null
   units: number
   perUnit: number | null
-  /** A shipment of the pick has no carrier quote: counted 0 (own carrier). */
+  /** A shipment of the pick has no carrier quote (own carrier): counted at the price a person typed, else 0. */
   ownCarrier: boolean
   options: FbaPlanOptionCosts[]
 }
@@ -926,6 +990,13 @@ export function fbaPlanCosts(i: FbaPlanCostsInput): FbaPlanCosts {
     return null
   }
 
+  /** FW-32: an own carrier's typed price, else 0. */
+  const typed = (o: FbaOwnCarrier | null | undefined): number => {
+    if (!o || o.priceCents === null) return 0
+    currencies.add(o.currency)
+    return o.priceCents
+  }
+
   const optionRaw = placements.map((p) => {
     const fees = sum(p.fees)
     const discounts = sum(p.discounts)
@@ -950,16 +1021,16 @@ export function fbaPlanCosts(i: FbaPlanCostsInput): FbaPlanCosts {
       for (const s of i.choice.shipments) {
         const shipment = confirmedOf(s.shipmentId)
         if (shipment?.transport) {
-          if (shipment.transport.quote) { see(shipment.transport.quote); carrier += cents(shipment.transport.quote.amount) } else own = true
+          if (shipment.transport.quote) { see(shipment.transport.quote); carrier += cents(shipment.transport.quote.amount) } else { own = true; carrier += typed(shipment.transport.own ?? s.own) }
           continue
         }
         const quote = quoteOf(s.transportationOptionId)
-        if (!quote || quote.own) own = true
+        if (!quote || quote.own) { own = true; carrier += typed(s.own) }
         else carrier += quote.cost
       }
     } else {
       for (const s of i.shipments) {
-        if (s.transport?.quote) { see(s.transport.quote); carrier += cents(s.transport.quote.amount) } else own = true
+        if (s.transport?.quote) { see(s.transport.quote); carrier += cents(s.transport.quote.amount) } else { own = true; carrier += typed(s.transport?.own) }
       }
     }
     pick = { fees: chosen ? sum(chosen.fees) : null, discounts: chosen ? sum(chosen.discounts) : null, carrier, own }

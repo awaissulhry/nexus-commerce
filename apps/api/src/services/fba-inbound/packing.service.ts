@@ -39,7 +39,7 @@ import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { auditLogService } from '../audit-log.service.js'
 import { addProof, type ProofStorage } from '../fba-automation/proof-files.service.js'
 import type { FbaAutoActor } from '../fba-automation/common.js'
-import { FBA_WRITES_ENV } from './contract.js'
+import { FBA_LEASE_MS, FBA_WRITES_ENV } from './contract.js'
 import { personNames } from './person-names.js'
 
 /* ── errors ───────────────────────────────────────────────────────────────────────────────────── */
@@ -145,6 +145,14 @@ type BoxRow = Prisma.FbaPackedBoxGetPayload<object>
 
 /** Statuses a send may run in: the plan is at Amazon and its placement is not confirmed yet. */
 export const FBA_PACKING_SENDABLE: readonly FbaPlanStatus[] = ['BOXES', 'PLACING', 'QUOTING', 'WAITING_FOR_CHOICE', 'HELD', 'FAILED']
+/** FW-30: Amazon made (or is making) placement options from the boxes it had; new boxes mean new options. */
+const RE_PLACE: readonly string[] = ['PLACING', 'QUOTING', 'WAITING_FOR_CHOICE']
+const BUSY_WORDS = 'Amazon is working on this plan now: send the weighed boxes when its options are in (a few minutes)'
+const NEW_OPTIONS_WORDS = 'Sending the weighed boxes makes Amazon work out new options: the ones you see now are replaced'
+/** A run (or another send) holds the plan: an Amazon operation is under way. */
+const isBusy = (plan: { status: string; nextCheckAt: Date | null }, now = new Date()) => RE_PLACE.includes(plan.status) && !!plan.nextCheckAt && plan.nextCheckAt.getTime() > now.getTime()
+/** Amazon has the plan's placement (final there): its boxes no longer go by setPackingInformation. */
+const placementSent = (steps: unknown) => Array.isArray(steps) && (steps as FbaPlanStepEntry[]).some((e) => e.call === 'confirmPlacementOption' && e.result !== 'FAILED')
 /** After these the boxes change only by a content update (the preview). */
 const PLACED: readonly string[] = ['CONFIRMING', 'LABELS', 'READY_TO_SHIP', 'SHIPPED', 'AT_AMAZON', 'CLOSED']
 
@@ -181,7 +189,7 @@ function viewOf(row: BoxRow, planned: readonly FbaPlannedBox[], photos: Map<stri
 }
 
 const PLAN_SELECT = {
-  id: true, planId: true, status: true, channelConnectionId: true, marketplaceId: true, packing: true,
+  id: true, planId: true, status: true, channelConnectionId: true, marketplaceId: true, packing: true, steps: true, nextCheckAt: true,
   lines: { select: { productId: true, msku: true, quantity: true, prepOwner: true, labelOwner: true, product: { select: { sku: true, fnsku: true } } } },
 } satisfies Prisma.FbaInboundPlanV2Select
 type PlanRow = Prisma.FbaInboundPlanV2GetPayload<{ select: typeof PLAN_SELECT }>
@@ -239,14 +247,19 @@ export async function listBoxes(planId: unknown): Promise<FbaPackingView> {
   const built = buildPackingPayload({ mode, boxes: facts, lines: linesOf(plan), groups: packing?.groups ?? [] })
   const mustFix = [...built.mustFix]
   if (!plan.planId) mustFix.push({ code: 'NO_GROUP', boxNumber: null, words: 'The plan is not at Amazon yet: send it first' })
-  const sendable = (FBA_PACKING_SENDABLE as readonly string[]).includes(plan.status)
-  const canSend = !mustFix.length && !!plan.planId && sendable
+  const placed = PLACED.includes(plan.status) || placementSent(plan.steps)
+  const sendable = !placed && (FBA_PACKING_SENDABLE as readonly string[]).includes(plan.status)
+  const busy = isBusy(plan)
+  const canSend = !mustFix.length && !!plan.planId && sendable && !busy
   const closed = facts.filter((b) => b.packedAt).length
-  const words = PLACED.includes(plan.status)
+  const words = placed
     ? 'Placement is confirmed at Amazon: a changed box goes as a content update (see the preview)'
     : rows.length && closed < rows.length
       ? `Nothing goes to Amazon until all ${Math.max(rows.length, planned.length)} are closed`
-      : mustFix.length ? `${mustFix.length} to fix before Amazon gets the real boxes` : 'Send to Amazon sends the weighed boxes (sizes, weights, contents). Changing a box later means asking Amazon for placement again.'
+      : mustFix.length ? `${mustFix.length} to fix before Amazon gets the real boxes`
+        : busy ? BUSY_WORDS
+        : RE_PLACE.includes(plan.status) ? NEW_OPTIONS_WORDS
+        : 'Send to Amazon sends the weighed boxes (sizes, weights, contents). Changing a box later means asking Amazon for placement again.'
   return {
     planId: plan.id, planStatus: plan.status, amazonPlanId: plan.planId, contentMode: mode, contentWords: FBA_PACKING_CONTENT_WORDS[mode],
     boxes: rows.map((r) => viewOf(r, planned, photos, names)),
@@ -539,7 +552,7 @@ export interface FbaPackingSendBody {
  */
 export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who: FbaAutoActor): Promise<FbaPackingSendAnswer> {
   const plan = await planOf(prisma, planId)
-  if (PLACED.includes(plan.status)) {
+  if (PLACED.includes(plan.status) || placementSent(plan.steps)) {
     throw new FbaPackingError('WRONG_STATE', 'Placement is confirmed at Amazon: the boxes can only change by a content update (see the preview)')
   }
   if (!(FBA_PACKING_SENDABLE as readonly string[]).includes(plan.status)) {
@@ -569,10 +582,26 @@ export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who
   const heldWords = `Amazon writes are off on this server (${FBA_WRITES_ENV} is not 1): nothing was sent. The ${built.boxes} boxes wait here.`
   if (!amazon.inboundWritesEnabled()) return answerOf('HELD', null, heldWords)
 
+  // FW-30: at PLACING / QUOTING / WAITING_FOR_CHOICE the plan is held while the boxes go, so no run and no pick of the old
+  // options passes it; then Amazon is asked for placement again.
+  const rePlace = RE_PLACE.includes(plan.status)
+  if (rePlace) {
+    const now = new Date()
+    const held = await prisma.fbaInboundPlanV2.updateMany({
+      where: { id: plan.id, status: plan.status, OR: [{ nextCheckAt: null }, { nextCheckAt: { lte: now } }] },
+      data: { nextCheckAt: new Date(now.getTime() + FBA_LEASE_MS) },
+    })
+    if (held.count !== 1) throw new FbaPackingError('WRONG_STATE', `${BUSY_WORDS}. Nothing was sent.`)
+  }
+  const letGo = async () => {
+    if (rePlace) await prisma.fbaInboundPlanV2.updateMany({ where: { id: plan.id, status: plan.status }, data: { nextCheckAt: plan.status === 'WAITING_FOR_CHOICE' ? null : new Date() } })
+  }
+
   let operationId: string
   try {
     operationId = (await amazon.setPackingInformation(plan.channelConnectionId, plan.planId, built.payload)).operationId
   } catch (error) {
+    await letGo()
     if (error instanceof amazon.InboundWritesOff) return answerOf('HELD', null, heldWords)
     if (error instanceof amazon.AmazonInboundError) {
       throw new FbaPackingError('AMAZON_REFUSED', error.message, { status: error.status, errors: error.errors })
@@ -580,13 +609,13 @@ export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who
     throw error
   }
   const sent = { count: await markRealBoxesSent(plan.id) }
-  await logPackingOperation(plan.id, operationId, built.boxes)
+  await logPackingOperation(plan.id, operationId, built.boxes, rePlace ? plan.lines.map((l) => l.productId) : null)
   await auditLogService.write({
     userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: plan.id, action: 'fba_packing_sent',
     after: { operationId, boxes: built.boxes, units: built.units, weightKg: built.weightKg, contentMode: mode, accepted },
     metadata: { amazonPlanId: plan.planId, boxesMarkedSent: sent.count, by: who.actor },
   }).catch(() => undefined)
-  return answerOf('SENT', operationId, `Amazon has the ${built.boxes} weighed boxes (${built.units} units, ${built.weightKg} kg). Changing a box later means asking Amazon for placement again.`)
+  return answerOf('SENT', operationId, `Amazon has the ${built.boxes} weighed boxes (${built.units} units, ${built.weightKg} kg). ${rePlace ? 'It is working out new options now: pick one when they are in.' : 'Changing a box later means asking Amazon for placement again.'}`)
 }
 
 /**
@@ -616,23 +645,38 @@ export async function markRealBoxesSent(planRowId: string): Promise<number> {
 
 /**
  * FB-17 — the station's send in the plan's step log: the operation id is written so the runner polls it
- * (getInboundOperationStatus) before Amazon's placement is read or confirmed; never sent again.
+ * (getInboundOperationStatus) before Amazon's placement is read or confirmed; never sent again. FW-30: with `rePlace` (the
+ * plan's SKUs) the plan goes back to PLACING in the same write, so the old options cannot be picked; the BOXES entry ends
+ * the step log's earlier PLACE round, so the runner asks for new ones.
  */
-async function logPackingOperation(planRowId: string, operationId: string, boxes: number): Promise<void> {
+async function logPackingOperation(planRowId: string, operationId: string, boxes: number, rePlace: readonly string[] | null): Promise<void> {
   const now = new Date().toISOString()
   for (let attempt = 0; attempt < 5; attempt++) {
-    const row = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planRowId }, select: { steps: true, updatedAt: true } })
+    const row = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planRowId }, select: { steps: true, status: true, currentStep: true, updatedAt: true } })
     if (!row) return
     const steps = Array.isArray(row.steps) ? (row.steps as unknown as FbaPlanStepEntry[]) : []
     const entry: FbaPlanStepEntry = {
       step: 'BOXES', call: 'setPackingInformation', operationId, shipmentId: null, startedAt: now, finishedAt: null,
       result: 'IN_PROGRESS', problems: [], note: `real boxes from the packing station (${boxes})`,
     }
+    const back = rePlace && RE_PLACE.includes(row.status)
+    // Stopped after its options: "Try again" / the resume asks for new ones from the boxes Amazon has now.
+    const later = ['HELD', 'FAILED'].includes(row.status) && ['QUOTE', 'CONFIRM'].includes(row.currentStep ?? '')
     const moved = await prisma.fbaInboundPlanV2.updateMany({
       where: { id: planRowId, updatedAt: row.updatedAt },
-      data: { steps: [...steps, entry] as unknown as Prisma.InputJsonValue, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)) },
+      data: {
+        steps: [...steps, entry] as unknown as Prisma.InputJsonValue, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)),
+        ...(later ? { currentStep: 'PLACE' } : {}),
+        ...(back ? { status: 'PLACING', currentStep: 'PLACE', nextCheckAt: null, lastError: null, lastErrorAt: null } : {}),
+      },
     })
-    if (moved.count === 1) return
+    if (moved.count !== 1) continue
+    if (back) {
+      const { dispatchSoon, publishPlanChanged } = await import('./send.service.js')
+      await prisma.$transaction((tx) => publishPlanChanged(tx as never, planRowId, 'PLACING', 'PLACE', rePlace))
+      await dispatchSoon(planRowId)
+    }
+    return
   }
 }
 

@@ -26,6 +26,7 @@
  *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → confirmChoice        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → cancelPlan           → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → retryPlan            → 200 FbaPlanView
+ *   POST /fba/inbound/plans/:id/stop-run        (Idempotency-Key)        → stopAutoPlan         → 200 FbaPlanView
  *   GET  /fba/inbound/shipments/:id/labels                               → labelsFor            → 200 FbaLabelsAnswer
  *   POST /fba/inbound/shipments/:id/shipped     (Idempotency-Key)        → markShipped          → 200 FbaPlanView
  * A thrown `FbaSendError` answers `httpStatus` with `{ ok: false, code, error: message, problems }`.
@@ -150,7 +151,7 @@ function notBuilt(name: string): never {
 
 /* ══ Part C — send / read / ship (built 2026-10-07; signatures unchanged, rules in each function's JSDoc there). ══════ */
 
-export { readSendDraft, createSendPlan, confirmChoice, cancelPlan, retryPlan } from './send.service.js'
+export { readSendDraft, createSendPlan, confirmChoice, cancelPlan, retryPlan, stopAutoPlan } from './send.service.js'
 export { addToDraft, updateDraft, deleteDraft, sendDraft } from './draft.service.js'
 export { markShipped, labelsFor } from './ship.service.js'
 export { readPlans, readPlan, readPlanList } from './read.service.js'
