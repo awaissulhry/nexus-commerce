@@ -73,7 +73,7 @@ const NoteCell = memo(function NoteCell({ data }: Cell) {
 })
 
 export const MOVEMENT_COLUMNS: ColDef<MovementRow>[] = [
-  { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 280, flex: 1, lockVisible: true, pinned: 'left' },
+  { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, width: 280, lockVisible: true, pinned: 'left' },
   { colId: 'when', headerName: 'When', valueGetter: (p) => p.data?.when, width: 112 },
   { colId: 'where', headerName: 'Where · bin', cellRenderer: WhereCell, width: 168 },
   { colId: 'change', headerName: 'Change', cellRenderer: ChangeCell, width: 76, ...numericColumn },
@@ -82,7 +82,7 @@ export const MOVEMENT_COLUMNS: ColDef<MovementRow>[] = [
   { colId: 'by', headerName: 'By', valueGetter: (p) => p.data?.by, width: 120 },
   { colId: 'reference', headerName: 'Reference', valueGetter: (p) => p.data?.reference, cellRenderer: ReferenceCell, width: 176 },
   { colId: 'lot', headerName: 'Lot', valueGetter: (p) => p.data?.lot ?? '', cellRenderer: MonoCell, width: 112 },
-  { colId: 'note', headerName: 'Note', cellRenderer: NoteCell, width: 180 },
+  { colId: 'note', headerName: 'Note', cellRenderer: NoteCell, minWidth: 180, flex: 1 },
 ]
 
 export const MOVEMENT_DEFAULT_COLDEF: ColDef<MovementRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }

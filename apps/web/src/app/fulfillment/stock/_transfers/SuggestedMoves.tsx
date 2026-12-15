@@ -58,6 +58,17 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
   const tickedRows = useMemo(() => (rows ?? []).filter((r) => ticked.has(r.id)), [rows, ticked])
   const routes = routesOf(tickedRows, unitsOf)
 
+  const makeDrafts = (
+    <Button
+      size="sm"
+      touch={narrow}
+      variant="primary"
+      heldReason={heldReason ?? (busy ? 'Making drafts…' : routes.length ? null : 'Tick the rows to move first.')}
+      onClick={() => { onDrafts(tickedRows, unitsOf); setTicked(new Set()) }}
+    >
+      <Plus size={14} aria-hidden /> Make {routes.length || ''} {routes.length === 1 ? 'draft' : 'drafts'}
+    </Button>
+  )
   const toolbar = (
     <div className={s.filterRow} style={{ justifyContent: 'space-between', paddingTop: 'var(--nds-space-10)' }}>
       <span className={s.headerEnd}>
@@ -66,14 +77,7 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
       </span>
       <span className={s.headerEnd}>
         {ticked.size > 0 && <Button size="sm" variant="quiet" onClick={() => setTicked(new Set())}>Clear</Button>}
-        <Button
-          size="sm"
-          variant="primary"
-          heldReason={heldReason ?? (busy ? 'Making drafts…' : routes.length ? null : 'Tick the rows to move first.')}
-          onClick={() => { onDrafts(tickedRows, unitsOf); setTicked(new Set()) }}
-        >
-          <Plus size={14} aria-hidden /> Make {routes.length || ''} {routes.length === 1 ? 'draft' : 'drafts'}
-        </Button>
+        {makeDrafts}
       </span>
     </div>
   )
@@ -113,7 +117,7 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
       <GridCardList<Suggestion>
         touch label="Suggested moves" rows={rows} rowId={(x) => x.id} columns={CARD_COLUMNS} photo={(x) => ({ src: x.thumbnailUrl })}
         hrefOf={(x) => productHref(x.sku)} linkAs={Link}
-        selection={{ selected: [...ticked], onChange: (ids) => setTicked(new Set(ids)) }}
+        selection={{ selected: [...ticked], onChange: (ids) => setTicked(new Set(ids)), actions: makeDrafts }}
         fields={{
           sku: { role: 'subtitle', draw: (x) => x.sku },
           from: { role: 'field', draw: plenty },

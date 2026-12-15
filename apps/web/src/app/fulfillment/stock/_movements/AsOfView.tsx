@@ -149,7 +149,7 @@ export function AsOfView({ state, setState, locations, connected, productHref }:
 
   const dayLabel = dayWords(day)
   const columns = useMemo<ColDef<AsOfRow>[]>(() => [
-    { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 280, flex: 1, pinned: 'left' },
+    { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 280, flex: 1 },
     { colId: 'then', headerName: `On hand ${dayLabel}`, valueGetter: (p) => p.data?.then, width: 132, ...numericColumn },
     { colId: 'now', headerName: 'Now', valueGetter: (p) => p.data?.now ?? null, width: 96, ...numericColumn },
     { colId: 'since', headerName: 'Since', cellRenderer: SinceCell, width: 96, ...numericColumn },
