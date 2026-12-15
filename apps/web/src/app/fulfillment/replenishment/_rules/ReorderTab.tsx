@@ -169,7 +169,7 @@ export function ReorderTab({ ctx, enabled, stored, read }: ReorderTabProps) {
       }
       setEditing(null)
       setFormConflict(null)
-      toast(`${r.sku} saved. Suggestions use it at the next recompute.`, 'success')
+      toast(`${r.sku} saved. The suggestions use it from now on.`, 'success')
       refresh()
     } catch {
       setFormError('Not sure if it was saved: Nexus did not answer. Press Save again: the same request never runs twice.')

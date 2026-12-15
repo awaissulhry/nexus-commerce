@@ -7,6 +7,7 @@
  *   woPressGate                 one Plan press at a time per product: the route has no Idempotency-Key, so a second
  *                               press while the first runs sends nothing (a double click makes one work order)
  */
+import { waitsForOrder } from '../_lib/dismissed'
 import { URGENCY_RANK, type SuggestionRow } from '../_suggestions/suggestionsModel'
 
 export interface WorkOrder {
@@ -50,7 +51,7 @@ export interface MakeRow {
 /** The made SKUs that need stock, most urgent first. */
 export function toMake(rows: readonly SuggestionRow[], orders: readonly WorkOrder[] | null): MakeRow[] {
   return rows
-    .filter(r => r.isManufactured && r.needsReorder)
+    .filter(r => r.isManufactured && waitsForOrder(r))
     .sort((a, b) => URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency] || (a.daysOfStockLeft ?? 1e9) - (b.daysOfStockLeft ?? 1e9) || a.sku.localeCompare(b.sku))
     .map(row => ({ row, open: (orders ?? []).find(w => w.productId === row.productId && isOpen(w)) ?? null }))
 }

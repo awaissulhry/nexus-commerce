@@ -99,7 +99,29 @@ test.describe('@replenishment books for real', () => {
     await expect(page.getByRole('button', { name: `More for ${SKU}` }), 'a dismissed suggestion is not in the list to decide').toHaveCount(0)
   })
 
-  // The way back is not built: "Undo" on the message is held ("Coming later: Nexus has no way yet to bring a dismissed
-  // suggestion back."), and the server has no route for it. Write this spec with that door.
-  test.fixme('@replenishment dismiss: the way back puts the suggestion in the list again', () => {})
+  for (const way of ['Undo', 'Bring back'] as const) {
+    test(`@replenishment dismiss: the way back (${way}) puts the suggestion in the list again`, async ({ page }) => {
+      const SKU = 'GALE-JKT-GRY-L'
+      await page.goto(replenishment(`?q=${SKU}`))
+      await gridRow(page, SKU)
+      const row = (await suggestion(page, SKU))!
+      await page.getByRole('button', { name: `More for ${SKU}` }).click()
+      await page.getByRole('menuitem', { name: 'Dismiss…' }).click()
+      await books(page, 'POST', /\/recommendations\/[^/]+\/dismiss$/, () => page.getByRole('dialog', { name: 'Dismiss 1 suggestion' }).getByRole('button', { name: 'Dismiss 1' }).click())
+      await expect(page.getByRole('button', { name: `More for ${SKU}` })).toHaveCount(0)
+
+      if (way === 'Bring back') {
+        await page.goto(replenishment(`?filter=DISMISSED&q=${SKU}`))
+        await gridRow(page, SKU)
+      }
+      const button = way === 'Undo' ? page.getByRole('button', { name: 'Undo' }) : page.getByRole('button', { name: `Bring back ${SKU}` })
+      const answer = await books(page, 'POST', /\/recommendations\/restore$/, () => button.click())
+      expect(answer).toMatchObject({ restored: 1, failed: [] })
+
+      await page.goto(replenishment(`?q=${SKU}`))
+      await gridRow(page, SKU)
+      expect((await server(page, `${LIST}/recommendations/${row.recommendationId}`)).status).not.toBe('DISMISSED')
+      expect((await suggestion(page, SKU))!.dismissed).toBeNull()
+    })
+  }
 })

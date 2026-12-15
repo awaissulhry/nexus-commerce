@@ -40,7 +40,7 @@ describe('the strip as R00 draws it', () => {
     expect(s.map(x => x.href ?? null)).toEqual([
       '/fulfillment/replenishment?filter=NEEDS_REORDER', '/fulfillment/purchase-orders?status=DRAFT',
       '/fulfillment/purchase-orders?status=SUBMITTED', '/fulfillment/inbound?status=IN_TRANSIT',
-      '/fulfillment/inbound?status=RECEIVED', '/fulfillment/replenishment/by-supplier?view=in-house', null,
+      '/fulfillment/inbound?status=RECEIVED', '/fulfillment/replenishment/by-supplier?view=in-house', '/fulfillment/replenishment?filter=DISMISSED',
     ])
   })
 

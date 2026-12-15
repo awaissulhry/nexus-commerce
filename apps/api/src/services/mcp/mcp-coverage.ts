@@ -228,6 +228,7 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   'replenishment-events': { part: '08', feature: 38, also: 'custom retail events that raise the forecast: no Claude tool yet' },
   'replenishment-flow': { part: '08', feature: 38, also: 'the counts of the buying flow: no Claude tool yet; replenishment-suggestions and purchase-orders list the rows themselves' },
   'replenishment-health': { part: '08', feature: 38, also: 'the state of the replenishment jobs: no Claude tool yet; a job is switched in the server environment, never here' },
+  'replenishment-restore': { part: '08', feature: 38, also: 'bring a dismissed suggestion back: replenishment-action (restore) does it' },
   'replenishment-rules': { part: '08', feature: 38, also: 'reorder settings per product: no Claude tool yet, but for the preferred supplier (replenishment-action)' },
   'replenishment-scenarios': { part: '08', feature: 38, also: 'editing a what-if scenario: no Claude tool yet' },
   'repricing-rules': { part: '06', feature: 42 },

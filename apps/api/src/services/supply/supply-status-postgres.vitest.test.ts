@@ -307,4 +307,31 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     await expect(inBusiness(() => story.getSupplyStory(ids.low!, { range: 7 }))).rejects.toMatchObject({ code: 'BAD_QUERY' })
     await expect(inBusiness(() => story.getSupplyStory(randomUUID()))).rejects.toMatchObject({ code: 'NOT_FOUND' })
   }, 60_000)
+
+  it('R: a dismissed order suggestion keeps the level Out, waits for no decision on any page, and comes back with restore', async () => {
+    const { recomputeStoredRecommendations } = await import('../replenishment/suggestions.service.js')
+    const recs = await import('../replenishment-recommendation.service.js')
+    const { readReplenishmentFlow } = await import('../replenishment/flow-counts.service.js')
+    await inBusiness(() => recomputeStoredRecommendations())
+    const [before, flowBefore] = [await inBusiness(() => status.listSupplyStatuses({})), await inBusiness(() => readReplenishmentFlow())]
+    const open = (await inBusiness(() => recs.getActiveRecommendations([ids.out!]))).get(ids.out!)!
+    await inBusiness(() => recs.dismissRecommendation({ recommendationId: open.id }))
+
+    const held = await inBusiness(() => status.listSupplyStatuses({}))
+    expect(held.warnings).toEqual([])
+    expect(held.counts).toEqual(before.counts)
+    expect(held.rows.find((r) => r.sku === 'SUP-OUT')).toMatchObject({ level: 'OUT', next: { page: 'replenishment', waits: true, words: expect.stringContaining('Order dismissed until') } })
+    expect(held.countsByPage.replenishment).toBe(before.countsByPage.replenishment - 1)
+    expect(held.outByPage.replenishment).toBe(before.outByPage.replenishment - 1)
+    // The nightly run stores no new suggestion for it, and the strip moves it from To decide to Dismissed.
+    await inBusiness(() => recomputeStoredRecommendations())
+    const flowHeld = await inBusiness(() => readReplenishmentFlow())
+    expect(flowHeld.toDecide.count).toBe(flowBefore.toDecide.count - 1)
+    expect(flowHeld.dismissed14d.count).toBe(flowBefore.dismissed14d.count + 1)
+
+    expect(await inBusiness(() => recs.restoreRecommendations([open.id]))).toEqual({ restored: 1, alreadyOpen: 0, failed: [] })
+    expect((await inBusiness(() => status.listSupplyStatuses({}))).countsByPage).toEqual(before.countsByPage)
+    const flowBack = await inBusiness(() => readReplenishmentFlow())
+    expect([flowBack.toDecide.count, flowBack.dismissed14d.count]).toEqual([flowBefore.toDecide.count, flowBefore.dismissed14d.count])
+  }, 120_000)
 })

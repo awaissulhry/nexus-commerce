@@ -10,6 +10,7 @@
  * Auto-PO needs both: the supplier's opt-in here and the SKU's "Auto-PO for this SKU" in Reorder settings. The
  * business switch (NEXUS_ENABLE_AUTO_PO_CRON) is set only on the server; nothing here writes it.
  */
+import { waitsForOrder, type Dismissed } from '../_lib/dismissed'
 import { euros, plural, whenWords } from '../_plan/planWords'
 
 // ── The reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -162,13 +163,13 @@ export function ceilingWords(s: AutoPoSupplier, due: number | null): string {
 }
 
 /** The suggestion fields auto-PO looks at. */
-export interface DueRow { preferredSupplierId: string | null; urgency: string; needsReorder: boolean; isManufactured: boolean }
+export interface DueRow { preferredSupplierId: string | null; urgency: string; needsReorder: boolean; isManufactured: boolean; dismissed?: Dismissed | null }
 
 /** SKUs due per supplier: needs a reorder, urgency in the auto-PO set (Critical, High), bought in (made SKUs never). */
 export function dueBySupplier(rows: readonly DueRow[], urgencies: readonly string[] = ['CRITICAL', 'HIGH']): Map<string, number> {
   const out = new Map<string, number>()
   for (const r of rows) {
-    if (!r.preferredSupplierId || !r.needsReorder || r.isManufactured || !urgencies.includes(r.urgency)) continue
+    if (!r.preferredSupplierId || !waitsForOrder(r) || r.isManufactured || !urgencies.includes(r.urgency)) continue
     out.set(r.preferredSupplierId, (out.get(r.preferredSupplierId) ?? 0) + 1)
   }
   return out
