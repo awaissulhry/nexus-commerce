@@ -412,6 +412,18 @@ describe('Outbound v2 B7 — every keyed order route exists as registered (metho
       // The FBA automation's PUT routes (visual pass B5c) are in METHOD_COMMAND_SCOPE_ROUTES too.
       const { default: fbaAutomationRoutes } = await import('../../routes/fba-automation.routes.js')
       await app.register(fbaAutomationRoutes, { prefix: '/api' })
+      // ISR v2 and FBA v3: every other file with a keyed PUT, PATCH or DELETE, registered as index.ts does.
+      for (const plugin of [
+        await import('../../routes/fba-market-settings.routes.js'),
+        await import('../../routes/fba-case-packs.routes.js'),
+        await import('../../routes/fba-proof.routes.js'),
+        await import('../../routes/fba-claims.routes.js'),
+        await import('../../routes/fba-packing.routes.js'),
+        await import('../../routes/replenishment-events.routes.js'),
+        await import('../../routes/replenishment-scenarios.routes.js'),
+        await import('../../routes/stock.routes.js'),
+        await import('../../routes/supply-alerts.routes.js'),
+      ]) await app.register(plugin.default, { prefix: '/api' })
       await app.ready()
       const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('../../lib/command-idempotency.js')
       const b7Posts = ['/api/orders/:id/request-review', '/api/orders/:id/fattura-pa/dispatch', '/api/orders/bulk-issue-invoices',
