@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  actorWords, channelRows, costView, endsWords, heroOf, locationRows, lotRows, movementRows, ownLevel, reasonWords, reservationRows,
+  actorWords, channelRows, costView, endsWords, heroOf, referenceWords, locationRows, lotRows, movementRows, ownLevel, reasonWords, reservationRows,
   serialSummary, sizeRows, sizeStatus, startTab, subtitleOf, tagsOf, titleOf, toSellEquation, variantWords, windowTabs, writesHeld,
   type BundleLevel, type ProductBundle,
 } from './productWindowModel'
@@ -216,6 +216,18 @@ describe('lots, cost, sizes, movements', () => {
     expect(heroOf(parent([size('S', 4), size('M', 5), size('L', 9)]), NOW)).toMatchObject({ tone: 'warning', title: '2 sizes low' })
     // All at Amazon, or enough: nothing to say.
     expect(heroOf(parent([size('S', 0, {}, 12), size('M', 9)]), NOW)).toMatchObject({ id: 'none', title: 'Nothing to do' })
+  })
+  it('movements: a reference and a person are named; a record id never shows', () => {
+    expect(referenceWords({ referenceType: 'StockTransferLine', referenceId: 'isr2_st_tline_2', referenceLabel: 'TR-000129' })).toBe('TR-000129')
+    expect(referenceWords({ referenceType: 'CycleCount', referenceId: 'k6', referenceLabel: 'auto-scheduled (A=4 B=5)' })).toBe('Auto count (ABC)')
+    expect(referenceWords({ referenceType: 'CycleCount', referenceId: 'isr2_st_count_k3' })).toBe('Count')
+    expect(referenceWords({ referenceType: 'StockReservation', referenceId: 'isr2_st_res_1', referenceLabel: null })).toBe('Hold')
+    expect(referenceWords({ referenceType: 'Order', referenceId: '402-8812345-1102231' })).toBe('402-8812345-1102231')
+    expect(referenceWords({ orderId: 'cmxnnv55200347w6dg3hvwp1v' })).toBe('Order')
+    expect(referenceWords({})).toBe('—')
+    expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc')).toBe('A team member')
+    expect(actorWords('user:cmxnnv55200347w6dg3hvwp1v')).toBe('A team member')
+    expect([actorWords('bulk-transfer'), actorWords('a.rossi'), actorWords('Marco')]).toEqual(['System', 'a.rossi', 'Marco'])
   })
   it('movements: signed change, transfer path, reason pick, actor words', () => {
     const codes = new Map([['loc-main', 'IT-MAIN'], ['loc-ric', 'IT-RICCIONE']])

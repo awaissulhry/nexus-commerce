@@ -15,7 +15,7 @@
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
 import { COUNT_REASONS } from '../_overview/countModel'
-import { actorWords, dayTime, signed } from '../_window/productWindowModel'
+import { actorWords, dayTime, referenceWords, signed } from '../_window/productWindowModel'
 
 // ── The Reason chip ──
 
@@ -211,12 +211,15 @@ export interface ApiMovement {
   referenceId?: string | null
   orderId?: string | null
   actor?: string | null
+  /** The names behind the ids (absent from an older API). */
+  referenceLabel?: string | null
+  actorName?: string | null
   notes?: string | null
   createdAt: string
   location?: { id: string; code: string; name?: string; type: string } | null
   lot?: { id: string; lotNumber: string } | null
   bin?: { id: string; code: string } | null
-  product?: { id: string; sku: string; name: string } | null
+  product?: { id: string; sku: string; name: string; thumbnailUrl?: string | null } | null
 }
 
 export interface MovementsAnswer { movements: ApiMovement[]; count: number; total?: number; nextCursor: string | null }
@@ -259,6 +262,7 @@ export interface MovementRow {
   productId: string
   sku: string
   title: string
+  image: string | null
   where: string
   /** Amazon's number changed; Nexus did not change it (S04: grey, a lock). */
   fba: boolean
@@ -275,16 +279,7 @@ export interface MovementRow {
   note: string | null
 }
 
-const REF_WORDS: Record<string, string> = { RESERVATION: 'hold', TRANSFER: 'transfer', CYCLE_COUNT: 'count', IMPORT: 'import' }
-
-/** The reference in short words: the order id, else the reference id (long ids cut to 14 characters). */
-export function referenceWords(m: Pick<ApiMovement, 'referenceType' | 'referenceId' | 'orderId'>): string {
-  const id = m.orderId ?? m.referenceId ?? null
-  if (!id) return '—'
-  const short = id.length > 16 ? `${id.slice(0, 14)}…` : id
-  const kind = m.orderId ? null : REF_WORDS[(m.referenceType ?? '').toUpperCase()] ?? null
-  return kind ? `${kind} ${short}` : short
-}
+export { referenceWords }
 
 export function movementRow(m: ApiMovement, timeZone?: string): MovementRow {
   const fba = m.location?.type === 'AMAZON_FBA'
@@ -297,6 +292,7 @@ export function movementRow(m: ApiMovement, timeZone?: string): MovementRow {
     productId: m.productId,
     sku: m.product?.sku ?? '—',
     title: m.product?.name ?? 'Product no longer in the catalog',
+    image: m.product?.thumbnailUrl ?? null,
     where,
     fba,
     change: m.change,
@@ -305,7 +301,7 @@ export function movementRow(m: ApiMovement, timeZone?: string): MovementRow {
     reason: fba && m.reason === 'SYNC_RECONCILIATION' ? 'FBA read' : reasonWord(m.reason),
     sub,
     fiscal,
-    by: fba ? 'Amazon' : actorWords(m.actor),
+    by: fba ? 'Amazon' : actorWords(m.actorName ?? m.actor),
     reference: referenceWords(m),
     orderId: m.orderId ?? null,
     lot: m.lot?.lotNumber ?? null,
@@ -338,6 +334,7 @@ export interface AsOfItem {
   productId: string
   sku: string | null
   name: string | null
+  thumbnailUrl?: string | null
   onHand: number
   exact: boolean
   fba?: { onHand: number } | null
@@ -356,6 +353,7 @@ export interface AsOfRow {
   productId: string
   sku: string
   title: string
+  image: string | null
   then: number
   now: number | null
   since: number | null
@@ -375,6 +373,7 @@ export function asOfRows(then: readonly AsOfItem[], now: readonly AsOfItem[] | n
       productId: i.productId,
       sku: i.sku ?? '—',
       title: i.name ?? 'Product no longer in the catalog',
+      image: i.thumbnailUrl ?? null,
       then: i.onHand,
       now: nowOnHand,
       since: nowOnHand == null ? null : nowOnHand - i.onHand,
