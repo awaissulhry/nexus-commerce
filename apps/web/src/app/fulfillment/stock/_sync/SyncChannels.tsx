@@ -102,7 +102,7 @@ export function ChannelTable({ cards, pushHref, policiesHref, onHold, onRelease,
       render: (c) => (
         <span className={s.twoLine}>
           <span className={s.markets}>
-            {c.markets.map((m) => <Tag key={m.code} tone={m.held ? 'warning' : 'neutral'}>{m.held ? <Pause size={10} aria-label="held" /> : null}{m.code}</Tag>)}
+            {c.markets.map((m) => <Tag key={m.code} tone={m.held ? 'warning' : 'neutral'}><span className={s.lockLine}>{m.held ? <Pause size={10} aria-label="held" /> : null}{m.code}</span></Tag>)}
           </span>
           <span className={s.sub}>New listings: {c.newListings}</span>
         </span>
@@ -147,7 +147,7 @@ export function NumbersFold({ tiles, routesHref }: { tiles: readonly NumberTile[
             ))}
           </span>
         )}
-        <TipText help={HOW_CHOSEN}><span className={s.muted}><Info size={13} aria-hidden /> How the number is chosen</span></TipText>
+        <TipText help={HOW_CHOSEN}><span className={`${s.muted} ${s.lockLine}`}><Info size={13} aria-hidden /> How the number is chosen</span></TipText>
         <Link href={routesHref} className="nds-cell-title-link">Routes & policies</Link>
       </div>
       {open && <MetricStrip metrics={metrics} />}

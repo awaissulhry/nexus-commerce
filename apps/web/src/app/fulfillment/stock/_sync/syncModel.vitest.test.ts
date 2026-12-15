@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   actionTargets, channelCards, driftCount, expandMasterIds, filterListingRows, heldBanners, listingConfirmWords, listingTickWords,
-  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, readAnswer, readProductTicks, rowTickable, sortListingRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable,
+  modeWords, numbersTiles, productConfirmWords, productTickWords, productTick, productTickable, readAnswer, readProductTicks, rowTickable, sortListingRows, syncTotal, tickedIds, tickedListings, variantTick, variantTickable, withVariantFaces,
   type ProductMaster, type Row, type SyncPolicy,
 } from './syncModel'
 import { parseSyncParams } from './syncParams'
@@ -149,6 +149,16 @@ describe('reading the action answer', () => {
     expect(readAnswer('FOLLOW', 400, { error: 'Close offer and Reopen offer are no longer in Sync Control.' }).kind).toBe('offerMoved')
     expect(readAnswer('FOLLOW', 409, { error: 'The same request is still running.' })).toEqual({ kind: 'conflict', sentence: 'The same request is still running.' })
     expect(readAnswer('BUFFER', 500, null)).toEqual({ kind: 'failed', sentence: 'Buffer failed: HTTP 500' })
+  })
+})
+
+describe('the product page rows', () => {
+  it('take the name, variant and photo of their own variant; a row of no known variant keeps its SKU', () => {
+    const variants = [{ id: 'p1', name: 'GALE Jacket', imageUrl: 'l.jpg', variant: 'Black · L' }] as ProductMaster['variants']
+    const [known, unknown] = withVariantFaces({ variants, children: [row({}), row({ productId: 'other', sku: 'X' })] })
+    expect(known).toMatchObject({ sku: 'GALE-L', name: 'GALE Jacket', imageUrl: 'l.jpg', variant: 'Black · L', intendedQty: 5 })
+    expect(unknown).toEqual(row({ productId: 'other', sku: 'X' }))
+    expect(withVariantFaces(null)).toEqual([])
   })
 })
 

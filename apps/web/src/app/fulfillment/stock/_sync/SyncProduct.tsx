@@ -42,9 +42,9 @@ import { StockFrame } from '../_shell/StockShell'
 import { TipText, Tip } from '../sync-control/SyncTip'
 import { ACTION_HELP, CONTROL_HELP, DENSITY_SIZE, MODE_HELP, MODE_LABEL, MODE_TONE, actionLabel, type SyncFamily } from '../sync-control/sync-control-shared'
 import { BulkBar, ProblemBanner, useSyncRun, type PreparedAction } from './SyncActions'
-import { LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModeCell } from './syncColumns'
+import { LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModePill, modeNote } from './syncColumns'
 import { OLD_PAGES, downloadWorkbook, productUrl } from './syncApi'
-import { ROW_NOT_TICKABLE, actionTargets, channelWord, listingConfirmWords, listingName, listingRowKey, listingTickWords, marketCode, rowTickable, type ProductMaster, type Row } from './syncModel'
+import { ROW_NOT_TICKABLE, actionTargets, channelWord, listingConfirmWords, listingName, listingRowKey, listingTickWords, marketCode, rowTickable, withVariantFaces, type ProductMaster, type Row } from './syncModel'
 import {
   DEFAULT_PRODUCT_PARAMS, cellNumbers, familyWhere, filterChildren, parseProductParams, productExportQuery, productFacets, productFiltersOn,
   productLine, productModeWords, scopedFamily, serializeProductParams, sortChildren, variantMatrix, whyNumber,
@@ -98,7 +98,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   const family = scopedFamily(state)
   const read = usePolledList<{ products: ProductMaster[] }>({ url: canView ? productUrl(masterId, family) : null, intervalMs: 30_000, invalidationTypes: INVALIDATE })
   const master = read.data?.products?.[0] ?? null
-  const all = useMemo(() => sortChildren(master?.children ?? []), [master])
+  const all = useMemo(() => sortChildren(withVariantFaces(master)), [master])
   const rows = useMemo(() => filterChildren(all, state), [all, state])
   const pageRows = useMemo(() => rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize), [rows, state.page, state.pageSize])
   const facets = useMemo(() => productFacets(all), [all])
@@ -297,7 +297,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
       key: 'open', label: '', align: 'right', width: 130, stickyRight: true,
       render: (f) => family === f.key ? <span className={s.small}>open now</span> : (
         <Tip help={`${CONTROL_HELP.openFamilyTab} This one is ${f.channel} · ${f.marketplace}, ${f.skus} SKUs.`}>
-          <Link href={`${path}?family=${encodeURIComponent(f.key)}`} target="_blank" rel="noopener" className="nds-cell-title-link" aria-label={`Open this family (${familyWhere(f)}) in a new tab`}>Open <ExternalLink size={11} aria-hidden /></Link>
+          <Link href={`${path}?family=${encodeURIComponent(f.key)}`} target="_blank" rel="noopener" className={`nds-cell-title-link ${s.lockLine}`} aria-label={`Open this family (${familyWhere(f)}) in a new tab`}>Open <ExternalLink size={11} aria-hidden /></Link>
         </Tip>
       ),
     },
@@ -366,7 +366,7 @@ export function SyncProduct({ masterId }: { masterId: string }) {
   )
 
   if (phone) {
-    const cardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'Product', valueGetter: (p) => (p.data ? listingName(p.data) : '') }, { colId: 'mode', headerName: 'Mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
+    const cardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'Product', valueGetter: (p) => (p.data ? listingName(p.data) : '') }, { colId: 'mode', headerName: 'Mode' }, { colId: 'modeNote', headerName: 'About the mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
     return (
       <StockFrame kind="page" title={title} crumb={title} actions={actions}>
         <div className={s.page}>
@@ -384,7 +384,8 @@ export function SyncProduct({ masterId }: { masterId: string }) {
               selection={{ selected: [...ticked.keys()], onChange: (ids) => onTicks(new Set(ids)), actions: <BulkBar tickLine={listingTickWords(tickCount)} tickCount={tickCount} run={run} actionHeld={actionHeld} onClear={clearTicks} help={help} /> }}
               fields={{
                 sku: { role: 'title', draw: listingName },
-                mode: { role: 'aside', draw: (r) => <ModeCell row={r} /> },
+                mode: { role: 'aside', draw: (r) => <ModePill mode={r.mode} /> },
+                ends: { role: 'subtitle', draw: modeNote },
                 where: { role: 'subtitle', draw: (r) => <><span className={s.mono}>{r.sku}{r.itemId ? ` #${r.itemId}` : ''}</span> · {channelWord(r.channel)} {marketCode(r.marketplace)} · {LANE_WORDS[r.lane]}</> },
                 qty: { role: 'field', label: 'Intended → live', draw: (r) => (r.mode === 'FBA' ? '— · Amazon-managed' : `${r.intendedQty ?? '—'} → ${r.liveQty ?? '—'}`) },
               }}

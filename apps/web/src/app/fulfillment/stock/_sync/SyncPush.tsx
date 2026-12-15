@@ -498,7 +498,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
             <Button touch heldReason={held} onClick={() => setAsk({ kind: 'retry', channel: retryChannel, rows: retryRows })}>Retry failed…</Button></span>}
           state={(tower.error && !tower.data) || (tower.data && pageItems.length === 0) ? emptyState : null}
           fields={{
-            name: { role: 'title', draw: (i) => <Link href={OLD_PAGES.productEditor(i.productId)} className="nds-cell-title-link">{i.name}</Link> },
+            name: { role: 'title', draw: (i) => <span className={s.cardName}><Link href={OLD_PAGES.productEditor(i.productId)} className="nds-cell-title-link">{i.name}</Link></span> },
             status: { role: 'aside', draw: (i) => { const st = statusOf(i); return <Pill tone={STATUS_TONE[st]} dot>{STATUS_WORDS[st]}</Pill> } },
             sku: { role: 'subtitle', draw: (i) => <><span className={s.mono}>{i.sku}</span>{underName(i)}</> },
             ...Object.fromEntries(channelCols.map((ch) => [ch, { role: 'field' as const, label: channelWord(ch), draw: (i: TowerItem) => channelView(i, ch) }])),

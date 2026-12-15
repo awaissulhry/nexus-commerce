@@ -32,13 +32,18 @@ export function ModePill({ mode }: { mode: Mode }) {
 
 /** Mode pill + "until 21 Dec, 09:00" + the Inactive note. */
 export function ModeCell({ row }: { row: Pick<Row, 'mode' | 'endsAt'> }) {
+  return <span className={s.twoLine}><ModePill mode={row.mode} />{modeNote(row)}</span>
+}
+
+/** Under the mode: when it ends, or why an Inactive row stays as it is. A phone card gives it its own line. */
+export function modeNote(row: Pick<Row, 'mode' | 'endsAt'>) {
   const until = endsAtWords(row.endsAt)
+  if (!until && row.mode !== 'CLOSED') return null
   return (
-    <span className={s.twoLine}>
-      <ModePill mode={row.mode} />
+    <>
       {until && <span className={s.endsAt}>{until}</span>}
       {row.mode === 'CLOSED' && <span className={s.inactiveNote}>{INACTIVE_NOTE}</span>}
-    </span>
+    </>
   )
 }
 
@@ -154,7 +159,7 @@ export function productColumns(tree: ChildRowsControl<ProductRow>): Array<Column
         </span>
       ),
     },
-    { key: 'sync', label: <Hdr k="sync" label="Sync rollup" />, width: 260, prefsLabel: 'Sync rollup', render: (r) => <ModeBar byMode={(r.v ?? r.m).rollup.modeCounts} /> },
+    { key: 'sync', label: <Hdr k="sync" label="Sync rollup" />, width: 240, prefsLabel: 'Sync rollup', render: (r) => <ModeBar byMode={(r.v ?? r.m).rollup.modeCounts} /> },
     {
       key: 'intended', label: <Hdr k="intended" label="Intended" />, align: 'right', width: 90, prefsLabel: 'Intended',
       render: (r) => <span className={s.num}>{syncTotal(r.v ?? r.m, 'intendedTotal') ?? dash}</span>,
@@ -163,7 +168,7 @@ export function productColumns(tree: ChildRowsControl<ProductRow>): Array<Column
       key: 'live', label: <Hdr k="live" label="Live" />, align: 'right', width: 80, prefsLabel: 'Live',
       render: (r) => <span className={s.num}>{syncTotal(r.v ?? r.m, 'liveTotal') ?? dash}</span>,
     },
-    { key: 'stock', label: <Hdr k="stock" label="In stock" />, width: 200, prefsLabel: 'In stock', render: (r) => <span className={s.small}>{r.v ? `pool ${r.v.pool}` : inStockWords(r.m)}</span> },
+    { key: 'stock', label: <Hdr k="stock" label="In stock" />, width: 180, prefsLabel: 'In stock', render: (r) => <span className={s.small}>{r.v ? `pool ${r.v.pool}` : inStockWords(r.m)}</span> },
     { key: 'drift', label: <Hdr k="drift" label="Drift" />, width: 90, prefsLabel: 'Drift', render: (r) => <DriftCell n={(r.v ?? r.m).rollup.driftCount} /> },
     { key: 'buffer', label: <Hdr k="buffer" label="Buffer" />, align: 'right', width: 80, prefsLabel: 'Buffer', render: (r) => <span className={s.num}>{(r.v ?? r.m).rollup.maxBuffer || dash}</span> },
     {

@@ -412,6 +412,15 @@ export function productTickWords(products: number, shown: number, all: number | 
 export const productTickable = (m: Pick<ProductMaster, 'rollup'>): boolean =>
   !(m.rollup.listings > 0 && (m.rollup.modeCounts.FBA ?? 0) === m.rollup.listings)
 
+/** The product page's listings, each with its variant's name and photo (this read sends those once, on the variants). */
+export function withVariantFaces(master: Pick<ProductMaster, 'children' | 'variants'> | null | undefined): Row[] {
+  const faces = new Map((master?.variants ?? []).map((v) => [v.id, v]))
+  return (master?.children ?? []).map((r) => {
+    const face = r.productId ? faces.get(r.productId) : undefined
+    return face ? { ...r, name: face.name, imageUrl: face.imageUrl, variant: face.variant } : r
+  })
+}
+
 /** A listing's product in words: its name and variant, else the SKU. */
 export const listingName = (r: Pick<Row, 'name' | 'variant' | 'sku'>): string => [r.name || r.sku, r.variant].filter(Boolean).join(' · ')
 

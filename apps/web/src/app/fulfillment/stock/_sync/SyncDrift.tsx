@@ -373,7 +373,7 @@ export function SyncDrift({ state, setState, overview, listingDrift, showDriftRo
             tools={<span className={s.phoneTools}><FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={filtersOn} />{productChip}</span>}
             state={events.error && !events.data ? eventsRead : events.data && pageEvents.length === 0 ? eventsEmpty : null}
             fields={{
-              product: { role: 'title', draw: (e) => e.product ? <Link href={OLD_PAGES.productEditor(e.product.id)} className="nds-cell-title-link">{eventName(e)}</Link> : eventName(e) },
+              product: { role: 'title', draw: (e) => e.product ? <span className={s.cardName}><Link href={OLD_PAGES.productEditor(e.product.id)} className="nds-cell-title-link">{eventName(e)}</Link></span> : eventName(e) },
               status: { role: 'aside', draw: (e) => <Pill tone={EVENT_TONE[e.status]} dot>{DRIFT_STATUS_WORDS[e.status]}</Pill> },
               sku: { role: 'subtitle', draw: (e) => <><span className={s.mono}>{e.sku}</span>{!e.product && <span className={s.warnText}> Unmapped SKU</span>}</> },
               numbers: { role: 'subtitle', draw: (e) => <span className={s.small}>{channelWord(e.channel)} · local {e.localQtyAtObservation} · reported {e.channelReportedQty} · drift <b>{signed(e.drift)}</b> · {whenWords(e.createdAt)}</span> },

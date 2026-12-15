@@ -61,7 +61,7 @@ import { usePolicyDialog } from './SyncRulesDialogs'
 import { listingsInScope, type PolicyAsk } from './syncRulesModel'
 import type { AuditPage } from './syncHistoryModel'
 import {
-  LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModeBar, ModeCell, PRODUCT_COLUMN_KEYS, productColumns, productRowHref, productRowName, productRowTickable, productRows, type ProductRow,
+  LISTING_COLUMNS, LISTING_COLUMN_KEYS, ModeBar, ModePill, modeNote, PRODUCT_COLUMN_KEYS, productColumns, productRowHref, productRowName, productRowTickable, productRows, type ProductRow,
 } from './syncColumns'
 import {
   OLD_PAGES, STOCK_NAV_COUNTS_URL, SYNC_OVERVIEW_URL, auditUrl, productsUrl, readAllRows,
@@ -551,7 +551,7 @@ export function SyncScreen() {
   // ── Phone (S13P) ──
   if (phone) {
     const cardCols: ColDef<ProductRow>[] = [{ colId: 'name', headerName: 'Product', valueGetter: (p) => (p.data ? productRowName(p.data) : '') }, { colId: 'drift', headerName: 'Drift' }, { colId: 'sku', headerName: 'SKU' }, { colId: 'modes', headerName: 'Modes' }, { colId: 'qty', headerName: 'Intended → live' }, { colId: 'open', headerName: '' }]
-    const listingCardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'Product', valueGetter: (p) => (p.data ? listingName(p.data) : '') }, { colId: 'mode', headerName: 'Mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
+    const listingCardCols: ColDef<Row>[] = [{ colId: 'sku', headerName: 'Product', valueGetter: (p) => (p.data ? listingName(p.data) : '') }, { colId: 'mode', headerName: 'Mode' }, { colId: 'modeNote', headerName: 'About the mode' }, { colId: 'where', headerName: 'Where' }, { colId: 'qty', headerName: 'Intended → live' }]
     const moreItems = BULK_ACTIONS.filter(([a]) => a !== 'FOLLOW' && a !== 'PAUSE').map(([a, label]) => ({
       id: a, label: END_TIME_ACTIONS.has(a) ? `${label}…` : label, onSelect: () => void run(a), title: ACTION_HELP[a],
       ...(actionHeld ? { disabled: true, description: actionHeld } : {}),
@@ -597,10 +597,10 @@ export function SyncScreen() {
                     isRowSelectable={(r) => (productRowTickable(r) ? null : FBA_ONLY)}
                     selection={{ selected: [...productSel], onChange: (ids) => setProductSel(new Set(ids)), actions: <>{<span className={s.bulkLine}>{tickLine}</span>}{phoneActions}</> }}
                     fields={{
-                      name: { role: 'title', draw: (r) => <Link href={productRowHref(r)} className="nds-cell-title-link">{productRowName(r)}</Link> },
+                      name: { role: 'title', draw: (r) => <span className={s.cardName}><Link href={productRowHref(r)} className="nds-cell-title-link">{productRowName(r)}</Link></span> },
                       drift: { role: 'aside', draw: (r) => { const n = (r.v ?? r.m).rollup.driftCount; return n > 0 ? <span className={s.drift}>drift {n}</span> : <span className={s.inStep}>in step</span> } },
                       sku: { role: 'subtitle', draw: (r) => <span className={s.mono}>{(r.v ?? r.m).sku}</span> },
-                      modes: { role: 'field', label: '', draw: (r) => <ModeBar byMode={(r.v ?? r.m).rollup.modeCounts} /> },
+                      modes: { role: 'subtitle', draw: (r) => <ModeBar byMode={(r.v ?? r.m).rollup.modeCounts} /> },
                       qty: { role: 'field', label: 'Intended → live', draw: (r) => `${syncTotal(r.v ?? r.m, 'intendedTotal') ?? '—'} → ${syncTotal(r.v ?? r.m, 'liveTotal') ?? '—'}` },
                       open: { role: 'footer', hideWhileSelecting: true, draw: (r) => (r.v ? null : <Button asChild touch block><Link href={OLD_PAGES.product(r.m.masterId)}>Sync page</Link></Button>) },
                     }}
@@ -617,7 +617,8 @@ export function SyncScreen() {
                     }}
                     fields={{
                       sku: { role: 'title', draw: (r) => listingName(r) },
-                      mode: { role: 'aside', draw: (r) => <ModeCell row={r} /> },
+                      mode: { role: 'aside', draw: (r) => <ModePill mode={r.mode} /> },
+                      ends: { role: 'subtitle', draw: modeNote },
                       where: { role: 'subtitle', draw: (r) => <><span className={s.mono}>{r.sku}{r.itemId ? ` #${r.itemId}` : ''}</span> · {channelWord(r.channel)} {marketCode(r.marketplace)} · {LANE_WORDS[r.lane]}</> },
                       qty: { role: 'field', label: 'Intended → live', draw: (r) => (r.mode === 'FBA' ? '— · Amazon-managed' : `${r.intendedQty ?? '—'} → ${r.liveQty ?? '—'}`) },
                     }}
