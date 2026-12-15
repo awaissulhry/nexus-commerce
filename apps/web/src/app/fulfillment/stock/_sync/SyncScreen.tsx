@@ -69,7 +69,7 @@ import {
 import {
   ROW_NOT_TICKABLE, actionTargets, channelCards, channelWord, driftCount, familyOptions, filterListingRows,
   heldBanners, inStockWords, listingConfirmWords, listingName, listingRowKey, listingTickWords, marketCode, modeWords, numbersTiles,
-  productConfirmWords, productTickWords, readProductTicks, rowTickable, sortListingRows, syncTotal, tickedIds, tickedListings,
+  productConfirmWords, productTickWords, readProductTicks, rowTickable, sortListingRows, syncTotal, tickedAmazonRows, tickedIds, tickedListings,
   type ChannelCard, type HeldBanner, type ProductsPage, type Row, type SyncOverview,
 } from './syncModel'
 import {
@@ -282,7 +282,7 @@ export function SyncScreen() {
     if (f.view === 'products') {
       if (productSel.size === 0) return 'Select one or more products or variants first.'
       const masterIds = tickedIds(productTicks, products.data?.products ?? [])
-      return { ...productConfirmWords(action, productTicks.products.length, f, productTicks.variants.length), body: { action, masterIds, buffer: opts.buffer, scope: productScope(f) } }
+      return { ...productConfirmWords(action, productTicks.products.length, f, productTicks.variants.length, tickedAmazonRows(productTicks, products.data?.products ?? [])), body: { action, masterIds, buffer: opts.buffer, scope: productScope(f) } }
     }
     const t = actionTargets([...listingSel.values()], action)
     if (t.listingCount + t.sharedCount === 0) return `No eligible rows for ${actionLabel(action)}.`

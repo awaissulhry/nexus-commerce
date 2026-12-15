@@ -15,23 +15,29 @@ import { whereCoordinate, type ListingCoordinate } from '../lib/listing-coordina
  *
  * Correct write shape (the "column hazard": different push paths read different
  * quantity columns, so we write all three coherently):
- *   FOLLOW: { followMasterQuantity: true,  quantityOverride: null, quantity: poolAvailable }
+ *   FOLLOW: { followMasterQuantity: true,  quantityOverride: null, quantity: followNumber }
  *   PIN:    { followMasterQuantity: false, quantityOverride: v,    quantity: v }   (v = snapshot)
  * Then enqueue a QUANTITY_UPDATE so the marketplace reflects it. Mirrors the
  * proven stock-import pinOverride path.
+ *
+ * The number (2026-12-15): `resolveIntendedQuantity` over the product's one ledger, the same rule the cascade, the Sync
+ * Control page and the send limit use, so only the warehouses that feed THIS listing count. Before, every warehouse of
+ * the product was added up: the page said 6, 10 was stored and queued, and a later Pin could fix the 10. When NO warehouse
+ * feeds the listing its number is unknown, never 0: the mode (or the buffer) is written, the number stays, nothing is
+ * queued, and the row comes back with `notCounted`, as the cascade leaves such a listing alone.
  */
 
 import type { Prisma } from '@prisma/client'
 import { createOutboundRowsAndReturn } from './outbound-rows.js'
 import prisma from '../db.js'
-import { computeAvailableToPublish } from './available-to-publish.service.js'
 import { isFbaListing } from './outbound-sync.service.js'
 import { coalescePendingQuantityRows } from './sync-coalesce.js'
 import { outboundSyncQueue, addJobSafely } from '../lib/queue.js'
 import { withOutboundPriority } from './sync-priority.js'
 import { logger } from '../utils/logger.js'
-import { sellableAvailable } from './stock-pool/sync-ledgers.js'
-import { QUANTITY_PUSH_CHANNELS } from './sync-control-core.js'
+import { ledgerInputs, loadSyncLedgers, type ProductLedger } from './stock-pool/sync-ledgers.js'
+import { QUANTITY_PUSH_CHANNELS, resolveIntendedQuantity } from './sync-control-core.js'
+import { loadChannelPolicies, policyFor } from './sync-control-policy.service.js'
 import { announceListingValues } from './listing-values-events.js'
 
 const FOLLOW_HOLD_MS = 30 * 1000
@@ -50,31 +56,85 @@ const BULK_TX_OPTS = { timeout: 15_000, maxWait: 5_000 }
 
 export type FollowMasterChannel = 'AMAZON' | 'EBAY'
 
+/** What the number of a listing is worked out from. */
+export interface NumberedListing {
+  channel: string
+  marketplace: string
+  channelConnectionId?: string | null
+  quantity: number | null
+  quantityOverride: number | null
+  followMasterQuantity: boolean | null
+  stockBuffer?: number | null
+  sourceLocationCodes?: string[] | null
+  syncPaused?: boolean | null
+  offerClosedAt?: Date | null
+}
+
+/**
+ * PURE — the number this listing publishes when it follows the stock, with `stockBuffer` held back; null = no warehouse
+ * feeds it, so the number is not known. The gates (hold, closed offer, channel hold) are left out on purpose: they decide
+ * whether a number is SENT, and the send step asks them; they never change the number itself.
+ */
+function followNumberOf(listing: NumberedListing, stockBuffer: number, ledger: ProductLedger | undefined): number | null {
+  const r = resolveIntendedQuantity({
+    channel: listing.channel, marketplace: listing.marketplace, isFba: false, offerClosed: false, followMasterQuantity: true,
+    syncPaused: false, pinnedQuantity: null, stockBuffer, channelPolicy: null, ...ledgerInputs(ledger, listing.sourceLocationCodes ?? []),
+  })
+  return r.kind === 'FOLLOW' ? r.quantity : null
+}
+
+/**
+ * PURE — the number a Pin without a typed number fixes: the one the channel has now. A listing that follows the stock is
+ * sent its stored number, never more than the warehouses that feed it hold (the send step's limit, the number the page
+ * shows), so an older, too high stored number is not what gets fixed, and a Pin never raises a number. A held, closed,
+ * uncounted or already fixed listing keeps the number it has. null = there is no number to fix.
+ */
+function pinNumberOf(listing: NumberedListing, ledger: ProductLedger | undefined, channelPolicy: { pushesPaused: boolean } | null): number | null {
+  const buffer = listing.stockBuffer ?? 0
+  const r = resolveIntendedQuantity({
+    channel: listing.channel, marketplace: listing.marketplace, isFba: false, offerClosed: !!listing.offerClosedAt,
+    followMasterQuantity: listing.followMasterQuantity !== false, syncPaused: !!listing.syncPaused, pinnedQuantity: null, stockBuffer: buffer,
+    channelPolicy, ...ledgerInputs(ledger, listing.sourceLocationCodes ?? []),
+  })
+  const stored = listing.quantity ?? listing.quantityOverride
+  if (r.kind === 'FOLLOW') return Math.min(stored ?? r.quantity, r.quantity)
+  return stored ?? followNumberOf(listing, buffer, ledger)
+}
+
+/** `pinNumberOf` for many listings, by listing id: what the checks and previews before a Pin must read. */
+export async function pinNumbers(listings: ReadonlyArray<NumberedListing & { id: string; productId: string }>): Promise<Map<string, number | null>> {
+  if (listings.length === 0) return new Map()
+  const ledgers = await loadSyncLedgers(prisma, listings.map((l) => l.productId))
+  const policies = await loadChannelPolicies()
+  return new Map(listings.map((l) => [l.id, pinNumberOf(l, ledgers.get(l.productId), policyFor(policies, l.channel, l.marketplace, l.channelConnectionId))]))
+}
+
 export interface FollowMasterWrite {
-  quantity: number
+  quantity: number | null
   quantityOverride: number | null
   followMasterQuantity: boolean
 }
 
 /**
  * PURE — the exact per-listing column write for a follow/pin. Unit-tested.
- *  - follow=true  → rejoin the pool: clear the override, publish pool-available.
+ *  - follow=true  → rejoin the pool: clear the override, publish `followNumber`
+ *    (null: no warehouse feeds the listing, so it keeps the number it has).
  *  - follow=false → pin: snapshot the current effective quantity into ALL
  *    quantity columns so every push path agrees. Nothing changes at pin time.
  */
 export function computeFollowMasterWrite(
   listing: { quantity: number | null; quantityOverride: number | null },
   follow: boolean,
-  poolAvailable: number,
+  followNumber: number | null,
 ): FollowMasterWrite {
   if (follow) {
-    return { quantity: Math.max(0, poolAvailable), quantityOverride: null, followMasterQuantity: true }
+    return { quantity: followNumber === null ? listing.quantity : Math.max(0, followNumber), quantityOverride: null, followMasterQuantity: true }
   }
   // Pin: snapshot the current effective PUBLISHED quantity. Prefer base
   // `quantity` (what the operator sees + what most push paths send, and — in the
   // save flow — the value the flat-file save just wrote) over a possibly-stale
-  // `quantityOverride`. Fall back to override, then pool-available.
-  const v = Math.max(0, listing.quantity ?? listing.quantityOverride ?? poolAvailable)
+  // `quantityOverride`. Fall back to override, then the follow number.
+  const v = Math.max(0, listing.quantity ?? listing.quantityOverride ?? followNumber ?? 0)
   return { quantity: v, quantityOverride: v, followMasterQuantity: false }
 }
 
@@ -96,6 +156,8 @@ export interface FollowMasterResult {
   skippedFba: number
   unchanged: number
   matched: number
+  /** Rows no warehouse feeds: their number stayed as it was and nothing was queued. Only present when > 0. */
+  notCounted?: number
   /** Set when a mid-bulk chunk failed AFTER earlier chunks committed: the
    *  message of the failure. Committed chunks stand (idempotent re-run
    *  continues). A FIRST-chunk failure throws instead — nothing was written. */
@@ -109,6 +171,8 @@ export interface FollowMasterResult {
     marketplace: string
     action: 'FOLLOW' | 'PIN' | 'SKIPPED_FBA' | 'UNCHANGED'
     quantity: number | null
+    /** No warehouse feeds this listing: its number was not worked out and nothing was queued. */
+    notCounted?: true
     /** A row this call wrote AND bumped: its version after the write (the write moved it from `version - 1`). */
     version?: number
   }>
@@ -131,9 +195,14 @@ export interface FollowMasterOpts {
   bumpVersion?: boolean
   /**
    * PIN only (`follow: false`): the number to pin at, written with the pin and its QUANTITY_UPDATE row in the same
-   * transaction. Without it a PIN keeps the number the listing shows now. A whole number, 0 or more.
+   * transaction. Without it a PIN keeps the number the channel has now (`pinNumberOf`). A whole number, 0 or more.
    */
   pinQuantity?: number
+  /**
+   * PIN only: fix the number STORED on the listing. Only for the legacy flat-file save flow, whose content save has just
+   * written the person's typed number there. Any other caller with a typed number gives `pinQuantity`.
+   */
+  pinStored?: boolean
 }
 
 /**
@@ -159,7 +228,7 @@ type ManagedCandidate = {
   platformAttributes: unknown
   product?: { fulfillmentMethod: string | null } | null
 }
-function isAmazonManaged(cl: ManagedCandidate, fbaQtyByProduct: Map<string, number>): boolean {
+export function isAmazonManaged(cl: ManagedCandidate, fbaQtyByProduct: Map<string, number>): boolean {
   return cl.channel === 'AMAZON' && isFbaListing(
     { fulfillmentMethod: cl.fulfillmentMethod, platformAttributes: cl.platformAttributes },
     { fulfillmentMethod: cl.product?.fulfillmentMethod },
@@ -199,7 +268,7 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
     select: {
       id: true, productId: true, channel: true, region: true, marketplace: true, channelConnectionId: true, aliasKey: true,
       quantity: true, quantityOverride: true, followMasterQuantity: true, stockBuffer: true,
-      externalListingId: true, fulfillmentMethod: true, platformAttributes: true,
+      sourceLocationCodes: true, syncPaused: true, offerClosedAt: true, externalListingId: true, fulfillmentMethod: true, platformAttributes: true,
       product: { select: { sku: true, fulfillmentMethod: true } },
     },
   })
@@ -234,31 +303,34 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
     const acc = {
       updated: 0,
       unchanged: 0,
+      notCounted: 0,
       results: [] as FollowMasterResult['results'],
       queued: [] as Array<{ queueId: string; productId: string }>,
     }
     try {
       await prisma.$transaction(async (tx) => {
-        acc.updated = 0; acc.unchanged = 0; acc.results.length = 0; acc.queued.length = 0
+        acc.updated = 0; acc.unchanged = 0; acc.notCounted = 0; acc.results.length = 0; acc.queued.length = 0
         const holdUntil = new Date(Date.now() + FOLLOW_HOLD_MS)
         // FB-S4 — re-read stockBuffer INSIDE the tx (a concurrent bulk-buffer
         // write must win), but in ONE query for the whole chunk: the per-row
         // findUnique here is exactly what pushed the old giant tx past the 5s
-        // interactive-transaction timeout.
-        const freshBuffers = new Map<string, number | null>(
+        // interactive-transaction timeout. The listing's "Sells from" list comes with it, for the same reason.
+        const freshRows = new Map<string, { stockBuffer: number | null; sourceLocationCodes?: string[] }>(
           (
             await tx.channelListing.findMany({
               where: { id: { in: chunk.map((c) => c.id) }, ...(coordinateWhere ? { OR: chunk.map(whereCoordinate) } : {}) },
-              select: { id: true, stockBuffer: true },
+              select: { id: true, stockBuffer: true, sourceLocationCodes: true },
             })
-          ).map((r) => [r.id, r.stockBuffer]),
+          ).map((r) => [r.id, r]),
         )
         // Same freshness rule for the POOL: a late chunk must not write a
         // request-start snapshot — a sale mid-bulk would have its cascade row
         // coalesced away and replaced with a STALE quantity. One query/chunk.
         const chunkPids = [...new Set(chunk.map((c) => c.productId))]
         // Shared stock — the product's ledger: its own warehouses, or the pool it sells from.
-        const freshAvail = await sellableAvailable(tx, chunkPids)
+        const ledgers = await loadSyncLedgers(tx, chunkPids)
+        // A Pin without a number fixes what the channel has now; under a channel hold that is the stored number.
+        const policies = follow || pinAt !== undefined || opts.pinStored ? null : await loadChannelPolicies(tx as never)
         // Compute EVERY row's write first, then coalesce ONLY the rows that
         // will actually change. Coalescing the whole chunk cancelled the
         // pending pushes of NO-OP rows without enqueuing a replacement — which
@@ -266,19 +338,23 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
         // "re-run to continue" promise (the re-run's no-ops silently killed
         // the first run's still-pending pushes).
         const plans = chunk.map((cl) => {
-          const warehouseAvailable = freshAvail.get(cl.productId) ?? 0
-          const freshBuffer = freshBuffers.get(cl.id) ?? cl.stockBuffer ?? 0
-          const poolAvailable = computeAvailableToPublish({
-            fulfillmentMethod: 'FBM',
-            warehouseAvailable,
-            fbaSellable: 0,
-            stockBuffer: freshBuffer,
-          }).available
+          const ledger = ledgers.get(cl.productId)
+          const fresh = freshRows.get(cl.id)
+          const now = { ...cl, stockBuffer: fresh?.stockBuffer ?? cl.stockBuffer ?? 0, sourceLocationCodes: fresh?.sourceLocationCodes ?? cl.sourceLocationCodes }
+          const followNumber = followNumberOf(now, now.stockBuffer, ledger)
+          if (follow) {
+            const write = computeFollowMasterWrite(cl, true, followNumber)
+            return { cl, write, noOp: isNoOp(cl, write), push: followNumber !== null, notCounted: followNumber === null }
+          }
           // Stock #19 — a PIN at a given number pins at it (the snapshot rule reads it as the listing's number).
-          const write = computeFollowMasterWrite(pinAt !== undefined ? { quantity: pinAt, quantityOverride: null } : cl, follow, poolAvailable)
-          return { cl, write, noOp: isNoOp(cl, write) }
+          const at = pinAt ?? (opts.pinStored ? cl.quantity ?? cl.quantityOverride ?? followNumber
+            : pinNumberOf(now, ledger, policies && policyFor(policies, cl.channel, cl.marketplace, cl.channelConnectionId)))
+          // Nothing to fix: the listing never had a number and no warehouse feeds it. A fixed 0 would be made up.
+          if (at === null) return { cl, write: { quantity: null, quantityOverride: null, followMasterQuantity: cl.followMasterQuantity !== false }, noOp: true, push: false, notCounted: true }
+          const write = computeFollowMasterWrite({ quantity: at, quantityOverride: null }, false, followNumber)
+          return { cl, write, noOp: isNoOp(cl, write), push: true, notCounted: false }
         })
-        const writeIds = plans.filter((p) => !p.noOp).map((p) => p.cl.id)
+        const writeIds = plans.filter((p) => !p.noOp && p.push).map((p) => p.cl.id)
         if (writeIds.length) await coalescePendingQuantityRows(tx, writeIds)
 
         /*
@@ -289,13 +365,14 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
          * exists to keep out of it. Batched, the preflight costs one read per chunk.
          */
         const toQueue: Array<{ cl: (typeof plans)[number]['cl']; data: QueueRowData }> = []
-        for (const { cl, write, noOp } of plans) {
+        for (const { cl, write, noOp, push, notCounted } of plans) {
+          if (notCounted) acc.notCounted++
           // Skip true no-ops so a routine save never fires a needless push.
           if (noOp) {
             acc.unchanged++
             acc.results.push({
               listingId: cl.id, sku: cl.product?.sku ?? null, channel: cl.channel,
-              marketplace: cl.marketplace, action: 'UNCHANGED', quantity: write.quantity,
+              marketplace: cl.marketplace, action: 'UNCHANGED', quantity: write.quantity, ...(notCounted ? { notCounted: true as const } : {}),
             })
             continue
           }
@@ -307,8 +384,8 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
               quantity: write.quantity,
               quantityOverride: write.quantityOverride,
               followMasterQuantity: write.followMasterQuantity,
-              lastSyncStatus: 'PENDING',
-              lastSyncedAt: null,
+              // No number was worked out: nothing is on its way to the channel, so the row does not say PENDING.
+              ...(push ? { lastSyncStatus: 'PENDING', lastSyncedAt: null } : {}),
               // 1.8 (2026-10-13): the version moves with the mode and the number, so an open Matrix cell edited on the
               // old read is checked against them (its field stamp) instead of overwriting them. Not for a caller that
               // bumped the row itself or owns the version it returns (`bumpVersion: false`, see FollowMasterOpts).
@@ -319,10 +396,11 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
           acc.results.push({
             listingId: cl.id, sku: cl.product?.sku ?? null, channel: cl.channel,
             marketplace: cl.marketplace, action: follow ? 'FOLLOW' : 'PIN', quantity: write.quantity,
+            ...(notCounted ? { notCounted: true as const } : {}),
             ...(bump && typeof written?.version === 'number' ? { version: written.version } : {}),
           })
 
-          if (QUANTITY_PUSH_CHANNELS.has(cl.channel)) {
+          if (push && QUANTITY_PUSH_CHANNELS.has(cl.channel)) {
             toQueue.push({
               cl,
               data: {
@@ -367,6 +445,7 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
       // Commit succeeded — NOW the chunk's work is real.
       result.updated += acc.updated
       result.unchanged += acc.unchanged
+      if (acc.notCounted) result.notCounted = (result.notCounted ?? 0) + acc.notCounted
       result.results.push(...acc.results)
       queued.push(...acc.queued)
       processed += chunk.length
@@ -399,7 +478,7 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
   if (moded.length) announceListingValues(moded, ['quantityMode', 'quantity'])
 
   logger.info('follow-master: applied', {
-    channel, follow, updated: result.updated, skippedFba: result.skippedFba, matched: result.matched, actor: actor ?? null,
+    channel, follow, updated: result.updated, skippedFba: result.skippedFba, notCounted: result.notCounted ?? 0, matched: result.matched, actor: actor ?? null,
   })
   return result
 }
@@ -414,28 +493,30 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
 
 export interface StockBufferWrite {
   stockBuffer: number
-  quantity: number
+  quantity: number | null
   quantityOverride: number | null
   followMasterQuantity: boolean
   /** Non-null only when a FOLLOWING listing's published quantity moved → push it. */
   pushQuantity: number | null
 }
 
-/** PURE — the per-listing write for a stock-buffer change. Unit-tested. */
+/** A buffer as it is stored: whole units, never below 0. */
+const wholeBuffer = (buffer: number): number => Math.max(0, Math.floor(buffer || 0))
+
+/**
+ * PURE — the per-listing write for a stock-buffer change. Unit-tested. `followNumber` is the number the listing publishes
+ * with the NEW buffer held back (`followNumberOf`); null = no warehouse feeds it: the buffer is stored, the number stays.
+ */
 export function computeStockBufferWrite(
   listing: { quantity: number | null; quantityOverride: number | null; followMasterQuantity: boolean | null; stockBuffer: number | null },
   buffer: number,
-  warehouseAvailable: number,
+  followNumber: number | null,
 ): StockBufferWrite {
-  const b = Math.max(0, Math.floor(buffer || 0))
-  const following = listing.followMasterQuantity !== false
-  if (following) {
-    const poolAvailable = computeAvailableToPublish({
-      fulfillmentMethod: 'FBM', warehouseAvailable, fbaSellable: 0, stockBuffer: b,
-    }).available
-    return { stockBuffer: b, quantity: poolAvailable, quantityOverride: null, followMasterQuantity: true, pushQuantity: poolAvailable }
+  const b = wholeBuffer(buffer)
+  if (listing.followMasterQuantity !== false) {
+    return { stockBuffer: b, quantity: followNumber ?? listing.quantity, quantityOverride: null, followMasterQuantity: true, pushQuantity: followNumber }
   }
-  return { stockBuffer: b, quantity: listing.quantity ?? 0, quantityOverride: listing.quantityOverride ?? null, followMasterQuantity: false, pushQuantity: null }
+  return { stockBuffer: b, quantity: listing.quantity, quantityOverride: listing.quantityOverride ?? null, followMasterQuantity: false, pushQuantity: null }
 }
 
 function isBufferNoOp(
@@ -455,12 +536,15 @@ export interface StockBufferResult {
   skippedFba: number
   unchanged: number
   matched: number
+  /** As FollowMasterResult: following rows no warehouse feeds. Only present when > 0. */
+  notCounted?: number
   /** Same partial-failure contract as FollowMasterResult. */
   error?: string
   remaining?: number
   results: Array<{
     listingId: string; sku: string | null; channel: string; marketplace: string
     action: 'BUFFER' | 'SKIPPED_FBA' | 'UNCHANGED'; buffer: number; quantity: number | null
+    notCounted?: true
     /** As FollowMasterResult: a row this call wrote and bumped, at its version after the write. */
     version?: number
   }>
@@ -495,7 +579,7 @@ export async function setStockBuffer(opts: StockBufferOpts): Promise<StockBuffer
     select: {
       id: true, productId: true, channel: true, region: true, marketplace: true, channelConnectionId: true, aliasKey: true,
       quantity: true, quantityOverride: true, followMasterQuantity: true, stockBuffer: true,
-      externalListingId: true, fulfillmentMethod: true, platformAttributes: true,
+      sourceLocationCodes: true, syncPaused: true, offerClosedAt: true, externalListingId: true, fulfillmentMethod: true, platformAttributes: true,
       product: { select: { sku: true, fulfillmentMethod: true } },
     },
   })
@@ -525,22 +609,23 @@ export async function setStockBuffer(opts: StockBufferOpts): Promise<StockBuffer
     const acc = {
       updated: 0,
       unchanged: 0,
+      notCounted: 0,
       results: [] as StockBufferResult['results'],
       queued: [] as Array<{ queueId: string; productId: string }>,
     }
     try {
       await prisma.$transaction(async (tx) => {
-        acc.updated = 0; acc.unchanged = 0; acc.results.length = 0; acc.queued.length = 0
+        acc.updated = 0; acc.unchanged = 0; acc.notCounted = 0; acc.results.length = 0; acc.queued.length = 0
         const holdUntil = new Date(Date.now() + FOLLOW_HOLD_MS)
         // Per-chunk pool re-read + compute-first — same freshness and no-op
         // preservation rules as the FOLLOW path above.
         const chunkPids = [...new Set(chunk.map((c) => c.productId))]
         // Shared stock — the product's ledger: its own warehouses, or the pool it sells from.
-        const freshAvail = await sellableAvailable(tx, chunkPids)
+        const ledgers = await loadSyncLedgers(tx, chunkPids)
         const plans = chunk.map((cl) => {
-          const warehouseAvailable = freshAvail.get(cl.productId) ?? 0
-          const write = computeStockBufferWrite(cl, buffer, warehouseAvailable)
-          return { cl, write, noOp: isBufferNoOp(cl, write) }
+          const followNumber = followNumberOf(cl, wholeBuffer(buffer), ledgers.get(cl.productId))
+          const write = computeStockBufferWrite(cl, buffer, followNumber)
+          return { cl, write, noOp: isBufferNoOp(cl, write), notCounted: followNumber === null && write.followMasterQuantity }
         })
         const willPushIds = plans.filter((p) => !p.noOp && p.write.pushQuantity !== null).map((p) => p.cl.id)
         if (willPushIds.length) await coalescePendingQuantityRows(tx, willPushIds)
@@ -548,10 +633,11 @@ export async function setStockBuffer(opts: StockBufferOpts): Promise<StockBuffer
         // Same P2028 rule as setFollowMasterQuantity: ONE queue write per chunk, so the
         // BP.S3 preflight inside it reads once per chunk and never once per row.
         const toQueue: Array<{ cl: (typeof plans)[number]['cl']; data: QueueRowData }> = []
-        for (const { cl, write, noOp } of plans) {
+        for (const { cl, write, noOp, notCounted } of plans) {
+          if (notCounted) acc.notCounted++
           if (noOp) {
             acc.unchanged++
-            acc.results.push({ listingId: cl.id, sku: cl.product?.sku ?? null, channel: cl.channel, marketplace: cl.marketplace, action: 'UNCHANGED', buffer: write.stockBuffer, quantity: write.quantity })
+            acc.results.push({ listingId: cl.id, sku: cl.product?.sku ?? null, channel: cl.channel, marketplace: cl.marketplace, action: 'UNCHANGED', buffer: write.stockBuffer, quantity: write.quantity, ...(notCounted ? { notCounted: true as const } : {}) })
             continue
           }
 
@@ -569,7 +655,7 @@ export async function setStockBuffer(opts: StockBufferOpts): Promise<StockBuffer
             },
           })
           acc.updated++
-          acc.results.push({ listingId: cl.id, sku: cl.product?.sku ?? null, channel: cl.channel, marketplace: cl.marketplace, action: 'BUFFER', buffer: write.stockBuffer, quantity: write.quantity, ...(bump && typeof written?.version === 'number' ? { version: written.version } : {}) })
+          acc.results.push({ listingId: cl.id, sku: cl.product?.sku ?? null, channel: cl.channel, marketplace: cl.marketplace, action: 'BUFFER', buffer: write.stockBuffer, quantity: write.quantity, ...(notCounted ? { notCounted: true as const } : {}), ...(bump && typeof written?.version === 'number' ? { version: written.version } : {}) })
 
           if (write.pushQuantity !== null && QUANTITY_PUSH_CHANNELS.has(cl.channel)) {
             toQueue.push({
@@ -596,6 +682,7 @@ export async function setStockBuffer(opts: StockBufferOpts): Promise<StockBuffer
       }, BULK_TX_OPTS)
       result.updated += acc.updated
       result.unchanged += acc.unchanged
+      if (acc.notCounted) result.notCounted = (result.notCounted ?? 0) + acc.notCounted
       result.results.push(...acc.results)
       queued.push(...acc.queued)
       processed += chunk.length
@@ -617,6 +704,6 @@ export async function setStockBuffer(opts: StockBufferOpts): Promise<StockBuffer
   const buffered = result.results.filter((r) => r.action === 'BUFFER').map((r) => r.listingId)
   if (buffered.length) announceListingValues(buffered, ['stockBuffer', 'quantity'])
 
-  logger.info('stock-buffer: applied', { channel, buffer, updated: result.updated, skippedFba: result.skippedFba, matched: result.matched, actor: actor ?? null })
+  logger.info('stock-buffer: applied', { channel, buffer, updated: result.updated, skippedFba: result.skippedFba, notCounted: result.notCounted ?? 0, matched: result.matched, actor: actor ?? null })
   return result
 }

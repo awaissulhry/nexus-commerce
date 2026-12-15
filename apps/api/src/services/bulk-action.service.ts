@@ -3920,7 +3920,7 @@ export class BulkActionService {
           data: { quantity: plan.quantity.value },
         })
       }
-      const r = await setFollowMasterQuantity({ ...base, follow: plan.quantity.follow })
+      const r = await setFollowMasterQuantity({ ...base, follow: plan.quantity.follow, ...(!plan.quantity.follow && plan.quantity.value !== undefined ? { pinQuantity: plan.quantity.value } : {}) })
       this.recordOwnMoves(jobId, r.results)
       check(r)
       if (r.updated > 0) changed = true

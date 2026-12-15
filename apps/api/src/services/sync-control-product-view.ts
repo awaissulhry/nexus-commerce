@@ -89,7 +89,9 @@ export function summarizeProductSync(rows: SyncRowLike[]): ProductSyncRollup {
  * A product's (or a variant's) Intended and Live: the sum over its non-FBA rows, an unknown number counted as 0. The one
  * calculation for both, so the variants of a product always add up to the product.
  */
-export function sumQuantities(rows: ReadonlyArray<Pick<SyncRowLike, 'mode' | 'intendedQty' | 'liveQty'>>): { intendedTotal: number; liveTotal: number } {
+export function sumQuantities(rows: ReadonlyArray<Pick<SyncRowLike, 'mode' | 'intendedQty' | 'liveQty'> & { amazonManaged?: true }>): { intendedTotal: number; liveTotal: number; amazonRows: number } {
+  // The listings Follow, Pin, Zero & Pin and Buffer leave to Amazon (the confirm says how many).
+  const amazonRows = rows.filter((r) => r.mode === 'FBA' || r.amazonManaged).length
   let intendedTotal = 0
   let liveTotal = 0
   for (const r of rows) {
@@ -97,7 +99,7 @@ export function sumQuantities(rows: ReadonlyArray<Pick<SyncRowLike, 'mode' | 'in
     intendedTotal += r.intendedQty ?? 0
     liveTotal += r.liveQty ?? 0
   }
-  return { intendedTotal, liveTotal }
+  return { intendedTotal, liveTotal, amazonRows }
 }
 
 /** What a screen shows of a product beside its numbers: name, photo, variant words. */
@@ -113,6 +115,7 @@ export interface SyncVariant extends ProductFace {
   listingCount: number
   intendedTotal: number
   liveTotal: number
+  amazonRows: number
   rollup: ProductSyncRollup
 }
 

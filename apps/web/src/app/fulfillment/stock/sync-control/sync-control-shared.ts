@@ -26,6 +26,8 @@ export interface Row {
   /** A listing row's full address: its account and alias (the API needs all five levels). */
   channelConnectionId?: string | null
   aliasKey?: string
+  /** The row is not FBA, but its product has units at Amazon: Follow, Pin, Zero & Pin and Buffer leave it alone (Hold does not). */
+  amazonManaged?: boolean
   /** The product's name, its photo (the family's when it has none) and its variant words. */
   name?: string | null
   imageUrl?: string | null
@@ -77,6 +79,8 @@ export interface SyncVariant {
   listingCount: number
   intendedTotal: number
   liveTotal: number
+  /** Its listings Follow, Pin, Zero & Pin and Buffer leave to Amazon. */
+  amazonRows?: number
   rollup: ProductRollup
 }
 
@@ -104,6 +108,7 @@ export interface ProductMaster {
   variants: SyncVariant[]
   intendedTotal: number
   liveTotal: number
+  amazonRows?: number
 }
 
 /**
@@ -138,10 +143,11 @@ export function actionLabel(action: string): string {
  * The tail of an action's notice: what the API counted besides the rows it updated. `skippedInactive`: listings whose
  * selling is paused, which a quantity action (Follow, Pin, Zero & Pin, Buffer) leaves alone.
  */
-export function actionCounts(d: { unchanged?: number; skippedFba?: number; skippedInactive?: number; euExpanded?: number; scopedOut?: number; recascadeQueued?: number }): string {
+export function actionCounts(d: { unchanged?: number; skippedFba?: number; skippedInactive?: number; notCounted?: number; euExpanded?: number; scopedOut?: number; recascadeQueued?: number }): string {
   return [
     `, unchanged ${d.unchanged ?? 0}, FBA skipped ${d.skippedFba ?? 0}`,
     d.skippedInactive ? `, ${d.skippedInactive} Inactive left alone (change those in the product sheet's Status column)` : '',
+    d.notCounted ? `, ${d.notCounted} with no warehouse that feeds them (number kept, nothing sent)` : '',
     d.euExpanded ? `, incl. ${d.euExpanded} sibling EU row(s)` : '',
     d.scopedOut ? `, ${d.scopedOut} outside filters untouched` : '',
     d.recascadeQueued ? `, recascading ${d.recascadeQueued} product(s)` : '',

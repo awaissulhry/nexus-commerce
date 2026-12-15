@@ -2308,8 +2308,8 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
       if (markets === null) return reply.code(400).send({ error: "markets must be a string[] or 'ALL'" })
 
       // The legacy flat-file save flow calls this right AFTER its content save, which bumps and hands back the version its
-      // grid keeps: a second bump here would make that grid's next save a conflict. The content save's bump covers it.
-      const result = await setFollowMasterQuantity({ productIds, channel, markets, follow, bumpVersion: false })
+      // grid keeps (and writes a typed quantity, which a Pin then fixes: `pinStored`): a second bump here would make that grid's next save a conflict. The content save's bump covers it.
+      const result = await setFollowMasterQuantity({ productIds, channel, markets, follow, ...(follow ? {} : { pinStored: true }), bumpVersion: false })
       return reply.send(result)
     } catch (err: any) {
       request.log.error({ err }, '[listings/follow-master-quantity] failed')
