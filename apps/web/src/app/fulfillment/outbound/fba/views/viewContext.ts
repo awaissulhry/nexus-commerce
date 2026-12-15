@@ -23,6 +23,8 @@ export interface FbaViewContext {
   reloadHeader: () => void
   /** Goes up by one on every 'fba.automation_changed' (a run finished, a proposal changed): re-read on change. */
   automationTick: number
+  /** The home's live Today read (FB-12/FB-17): bookings + void windows, who may change limits, capacity, read ages; null while it loads or failed. */
+  today?: TodayAnswer | null
   /** A banner under the tabs. */
   onNotice: (notice: { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; description?: string } | null) => void
   timeZone: string
@@ -32,8 +34,6 @@ export interface FbaViewContext {
   onStartAgain?: () => void
   /** The business level's four steps (FW-20 `useLevelControl`, the header pill's own state): the Rules ladder (F32). */
   levelSteps?: LevelStep[]
-  /** The Today read (FB-12): who may change limits (the Owner), capacity this month, open bookings, read ages. */
-  today?: TodayAnswer | null
 }
 
 /** The query after a view's own change: `null` drops a key. */

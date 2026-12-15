@@ -369,12 +369,12 @@ export default function FbaHomeClient() {
     auto,
     reloadHeader: () => { void readHeader(); refreshToday() },
     automationTick,
+    today,
     onNotice: viewNotice,
     timeZone: TIME_ZONE,
     onStop: stopVoid.openStop,
     onStartAgain: stopVoid.startAgain,
     levelSteps: level.steps,
-    today,
   }
 
   // ── render ──
