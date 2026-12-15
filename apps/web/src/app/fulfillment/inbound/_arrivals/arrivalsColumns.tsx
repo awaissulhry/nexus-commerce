@@ -5,8 +5,8 @@
  * ETA (When on Done) · Carrier · tracking · Flags · updated · Action. Built once per stage; the cells read the page's verbs
  * through a ref (never `cellRendererParams`: AG deep-copies it — the Outbound Ship queue's lesson). The server sorts.
  *
- *   Shipment           the name (a link that opens the shipment, as the row does) + the type tag (+ the X07 urgent tag), over PO · supplier ·
- *                      warehouse
+ *   Shipment           the name (a link that opens the shipment, as the row does) + the type tag, over PO · supplier ·
+ *                      warehouse (+ the X07 urgent tag on that second line)
  *   Status             the board's status Pill; "not started" under Arrived; "Closed short −N" (I04)
  *   Items              photo · first product "+n more" · SKU · "3 lines · 60 units"
  *   Received           StageBar meter passed / held / failed / scrapped of expected, "56 of 60 · 6 in QC"
@@ -63,10 +63,15 @@ function ShipmentCell({ data, verbs }: Cell) {
         <span className={s.nameLine}>
           <Link href={v.shipmentHref(data.id)} className="nds-cell-title-link" title="Open the shipment" scroll={false} onClick={ownClick}>{shipmentTitle(data)}</Link>
           <Tag tone={tag.tone}>{tag.label}</Tag>
+        </span>
+      )}
+      // X07: the urgent tag rides the second line (after the warehouse), so the reference keeps its room on the first.
+      sub={(
+        <span className={s.nameLine}>
+          <span className={s.cut} title={sub}>{sub}</span>
           <UrgentTag urgent={data.urgentSkus} />
         </span>
       )}
-      sub={<span className={s.cut} title={sub}>{sub}</span>}
     />
   )
 }

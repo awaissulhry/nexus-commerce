@@ -83,6 +83,8 @@ import { useOldViewsOnce } from './useOldViewsOnce'
 import s from './arrivals.module.css'
 
 const SEARCH_DEBOUNCE_MS = 300
+/** The filters behind "More filters" on the desktop toolbar (board X07). */
+const FOLDED = new Set(['warehouse', 'supplier', 'eta'])
 const STAGE_NAME: Record<ArrivalsParams['stage'], string> = { expected: 'Expected', 'in-transit': 'In transit', receiving: 'Receiving', done: 'Done', all: 'All' }
 const LIST_PATH = '/api/fulfillment/inbound'
 const KPIS_PATH = '/api/fulfillment/inbound/kpis'
@@ -453,6 +455,10 @@ function Arrivals() {
     }
     return dims
   }, [state, setState, warehouses, suppliers, typeCounts, statusCounts, kpis, urgentCount])
+  // X07 (board): one toolbar line at 1440 — Urgent, Type (and All stages' Status) stay chips; Warehouse, Supplier and ETA
+  // fold behind "More filters". The phone keeps every field in its one Filters sheet.
+  const chipDimensions = useMemo(() => dimensions.filter((d) => !FOLDED.has(d.key)), [dimensions])
+  const moreFilters = useMemo(() => ({ dimensions: dimensions.filter((d) => FOLDED.has(d.key)) }), [dimensions])
   const sortChip = useMemo(() => ({
     options: ARRIVALS_SORT_OPTIONS, value: state.sort, onChange: (next: string) => setState((q) => ({ ...q, sort: next as ArrivalsSort, page: 1 })),
   }), [state.sort, setState])
@@ -707,7 +713,7 @@ function Arrivals() {
               >
                 {bulkActions ?? (
                   <>
-                    <GridSearchSlot>
+                    <GridSearchSlot compact>
                       <Input
                         ref={searchRef}
                         size="sm"
@@ -719,7 +725,7 @@ function Arrivals() {
                         onChange={(e) => setSearchDraft(e.target.value)}
                       />
                     </GridSearchSlot>
-                    <FilterBar layout="chips" dimensions={dimensions} sort={sortChip} onClear={activeCount > 0 ? clearAll : undefined} activeCount={activeCount} />
+                    <FilterBar layout="chips" dimensions={chipDimensions} more={moreFilters} sort={sortChip} onClear={activeCount > 0 ? clearAll : undefined} activeCount={activeCount} />
                     {trashButton}
                   </>
                 )}
