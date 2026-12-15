@@ -79,7 +79,7 @@ const bOwner = (await q(`SELECT u.id, u.email FROM "WorkspaceMembership" m JOIN 
 
 const TABLES = ['FbaPackedBox', 'FbaProofFile', 'FbaSendDecision', 'FbaAutomationSkuSnapshot', 'FbaAutomationProposal', 'FbaAutomationRun',
   'FbaAutomationRule', 'FBAShipment', 'FbaInboundPlanV2', 'FbaMarketSetting', 'SupplyAlertDelivery', 'SupplyAlertSnooze', 'SupplyAlertSetting',
-  'NotificationWebhook', 'AutomationSwitch', 'StockLocation']
+  'NotificationWebhook', 'Notification', 'AutomationSwitch', 'StockLocation']
 for (const t of TABLES) {
   await purgePrefix(t, PREFIX)
   await purge(t, `"workspaceId" = $1 AND id LIKE $2`, [B, 'isr2\\_fba\\_%'])
@@ -584,12 +584,15 @@ await insert('SupplyAlertSetting', { id: id.of('supply', 'settings'), levels: LE
 const tally3 = { deliveries: {} as Record<string, number>, snoozes: 0 }
 type Del = { sku: string | null; from?: string | null; level?: string | null; channel: string; status: string; at: Date; recipient?: string; kind?: string
   answerStatus?: number; answerMs?: number; error?: string; skipReason?: string; attempts?: number }
+const deliveryIds = new Map<string, string>()
 async function delivery(d: Del) {
   const day = romeDay(d.at)
   const productId = d.sku ? pid(d.sku) : null
   const kind = d.kind ?? 'LEVEL_CHANGE'
   const recipient = d.recipient ?? (d.channel === 'IN_APP' ? OWNER.id : d.channel === 'EMAIL' ? OWNER.email : hookId)
-  await insert('SupplyAlertDelivery', { id: id.next('alert'), kind, productId, sku: d.sku, fromLevel: d.from ?? null, level: d.level ?? null, channel: d.channel, recipient,
+  const deliveryId = id.next('alert')
+  if (d.channel === 'IN_APP' && d.sku && d.level) deliveryIds.set(`${d.sku}:${d.level}`, deliveryId)
+  await insert('SupplyAlertDelivery', { id: deliveryId, kind, productId, sku: d.sku, fromLevel: d.from ?? null, level: d.level ?? null, channel: d.channel, recipient,
     eventId: null, dayKey: day, dedupeKey: kind === 'DIGEST' ? `digest:${day}` : `level:${productId}:${d.level}:${day}`, status: d.status, attempts: d.attempts ?? (d.status === 'WAITING' || d.status === 'SKIPPED' ? 0 : 1),
     answerStatus: d.answerStatus ?? null, answerMs: d.answerMs ?? null, error: d.error ?? null, skipReason: d.skipReason ?? null,
     sentAt: d.status === 'SENT' ? new Date(d.at.getTime() + 4_000) : null, createdAt: d.at, updatedAt: d.at })
@@ -630,6 +633,41 @@ for (const [sku, mode, until, level] of [
   await insert('SupplyAlertSnooze', { id: id.of('snooze', sku), userId: OWNER.id, productId: pid(sku), mode, until, levelAtSnooze: level, createdAt: rome(14, 8, 30), updatedAt: rome(14, 8, 30) })
   tally3.snoozes++
 }
+
+/* ── the bell (FW-4, X14): the in-app rows the sender writes for the sent IN_APP deliveries, same shape ──────────
+ * (services/supply/supply-alert-sender.service.ts: type 'supply-level', meta deliveryId/sku/productId/from/to/level/
+ * change/nextPage/nextWords/eventId/at) + one 'supply-alert-webhook-failed' (tellWebhookFailed). One read (back to OK),
+ * one snoozed SKU (XAVIA-GLV-BLK-M, snooze LEVEL_CHANGE above). */
+const WORDS: Record<string, string> = { OUT: 'Out', CRITICAL: 'Critical', LOW: 'Low', OK: 'OK', OVER: 'Over' }
+const BELL = [
+  { sku: 'GALE-JKT-BLK-M', name: 'GALE jacket black M', from: 'CRITICAL', level: 'OUT', to: 'OUT', page: 'replenishment', next: 'PO-2662 lands 19 Dec · reorder more', detail: 'Own 0 sellable · Amazon 4 d (Critical)', at: rome(14, 6, 12), read: null },
+  { sku: 'XAVIA-HLM-WHT-M', name: 'XAVIA helmet white M', from: 'LOW', level: 'CRITICAL', to: 'CRITICAL', page: 'outbound', next: 'Send 12 to Amazon', detail: 'Own 18 sellable · Amazon 3 d (Critical)', at: rome(14, 9, 3), read: null },
+  { sku: 'AIREON-PNT-GRY-32', name: 'AIREON pants grey 32', from: 'OK', level: 'LOW', to: 'LOW', page: 'replenishment', next: 'Reorder 24 from the supplier', detail: 'Own 6 sellable · 9 d (Low)', at: rome(13, 22, 10), read: null },
+  { sku: 'GALE-JKT-BLK-L', name: 'GALE jacket black L', from: 'LOW', level: 'BACK_TO_OK', to: 'OK', page: 'stock', next: 'Nothing to do', detail: 'Own 31 sellable · 40 d (OK)', at: rome(14, 7, 55), read: rome(14, 8, 2) },
+  { sku: 'XAVIA-GLV-BLK-M', name: 'XAVIA gloves black M', from: 'LOW', level: 'CRITICAL', to: 'CRITICAL', page: 'inbound', next: 'Receive the open arrival', detail: 'Own 2 sellable · 2 d (Critical)', at: rome(12, 11, 20), read: null },
+] as const
+const SEV: Record<string, string> = { OUT: 'danger', CRITICAL: 'danger', LOW: 'warn', BACK_TO_OK: 'success', OVER: 'info' }
+const TITLE: Record<string, (n: string) => string> = { OUT: (n) => `${n} is out`, CRITICAL: (n) => `${n} is critical`, LOW: (n) => `${n} is low`, BACK_TO_OK: (n) => `${n} is back to OK` }
+const HREF: Record<string, (sku: string, productId: string) => string> = {
+  replenishment: (sku) => `/fulfillment/replenishment?sku=${encodeURIComponent(sku)}`, inbound: (sku) => `/fulfillment/inbound?sku=${encodeURIComponent(sku)}`,
+  stock: (_s, productId) => `/fulfillment/stock?product=${encodeURIComponent(productId)}`, outbound: (sku) => `/fulfillment/outbound/fba?sku=${encodeURIComponent(sku)}`,
+}
+let bell = 0
+for (const b of BELL) {
+  const productId = pid(b.sku)
+  const name = ((await q(`SELECT name FROM "Product" WHERE id = $1`, [productId])).rows[0]?.name as string | undefined)?.trim() || b.sku
+  const change = `${WORDS[b.from]} → ${b.level === 'BACK_TO_OK' ? WORDS[b.to] : WORDS[b.level]}`
+  await insert('Notification', { id: id.of('notif', b.sku), userId: OWNER.id, type: 'supply-level', severity: SEV[b.level], title: TITLE[b.level](name),
+    body: `${b.detail}. Next: ${b.next}`, entityType: 'Product', entityId: productId, href: HREF[b.page](b.sku, productId),
+    meta: { deliveryId: deliveryIds.get(`${b.sku}:${b.level}`) ?? null, sku: b.sku, productId, from: b.from, to: b.to, level: b.level, change, nextPage: b.page, nextWords: b.next, eventId: null, at: b.at.toISOString() },
+    readAt: b.read, createdAt: b.at })
+  bell++
+}
+await insert('Notification', { id: id.of('notif', 'webhook-failed'), userId: OWNER.id, type: 'supply-alert-webhook-failed', severity: 'danger',
+  title: 'The low-stock webhook answered 500', body: 'Nexus tried 3 times and stopped. In-app and e-mail still work. Last answer: HTTP 500 from the webhook (3 tries)',
+  entityType: 'NotificationWebhook', entityId: hookId, href: '/settings/notifications', meta: { label: 'Ops channel bridge (local, nothing listens)', attempts: 3, answerStatus: 500 },
+  readAt: null, createdAt: rome(14, 6, 13) })
+bell++
 
 /* ── business B: its own FBA rows (the brand wall) ─────────────────────────────────────────────── */
 const bIds: Record<string, string> = {}
@@ -687,7 +725,7 @@ await finishPart('fba', {
   nights: 30, runs: tally.runs, runsByStatus: tally.runsByStatus, snapshots: tally.snapshots, proposals: tally.proposals, decisions: tally.decisions,
   needsYou: exceptionCards.length, exceptionCodes: exceptionCards.map((c) => c.code).sort((a, b) => FBA_EXCEPTION_CODES.indexOf(a as never) - FBA_EXCEPTION_CODES.indexOf(b as never)),
   monthToDateCents: month, plans: PLANS.length, planStatuses: tally2.plans, packedBoxes: tally2.packedBoxes, proofFiles: tally2.proofs, shipments: tally2.shipments,
-  marketSettings: Object.keys(MARKETS).length, supplyDeliveries: tally3.deliveries, snoozes: tally3.snoozes,
+  marketSettings: Object.keys(MARKETS).length, supplyDeliveries: tally3.deliveries, snoozes: tally3.snoozes, bell,
   businessB: Object.fromEntries(bRows),
 }, {
   ruleIds: Object.fromEntries(RULES.map((r) => [r.key, r.id])), planIds, voidableUntil: voidUntil,
