@@ -30,8 +30,11 @@ import { commandKeyFor, sendCommand, useCommandKey } from '@/lib/command-key'
 
 import { ReadError } from '../../../../_ui/ReadError'
 import {
-  SUPPLY_ALERTS_PATH, formFromSettings, isDirty, maskWebhookUrl, putBody, type SupplyAlertForm,
+  formFromSettings, isDirty, maskWebhookUrl, putBody, type SupplyAlertForm,
 } from '../../../../../settings/notifications/_supplyAlerts/supplyAlertsModel'
+
+/** Settings › Notifications' supply alerts (apps/api/src/routes/supply-alerts.routes.ts): read here, sent keyed from here. */
+const SUPPLY_ALERTS_PATH = '/api/settings/notifications/supply-alerts'
 import { FBA_RUN_AT_DEFAULT } from '../fbaLevel'
 import { useGet } from '../useGet'
 import { writeOutcome } from '../../fbaShipments'
