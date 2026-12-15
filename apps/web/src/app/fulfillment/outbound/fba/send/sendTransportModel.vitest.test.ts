@@ -4,7 +4,7 @@ import type { FbaPlacementOption, FbaPlanView, FbaTransportOption } from '@nexus
 
 import { sendNowTitle, sendPill, sendRail, sendStep } from './sendFrameModel'
 import {
-  autoBooking, bookWords, carrierCards, dayRangeWords, pickedKind, startPicks, transportBooked, transportLine, transportNote, voidPillWords,
+  autoBooking, bookWords, carrierCards, dayRangeWords, pickedKind, startPicks, transportBooked, transportLine, transportNote, voidPillWords, voidUsed,
 } from './sendTransportModel'
 
 /** FBA v3 FW-32 — the send window's Transport step, with the numbers of board F54 (IT restock 12-15). */
@@ -137,7 +137,7 @@ describe('booked: the void window (F54 second and third states)', () => {
     expect(b.items).toEqual([
       { label: 'Shipment MXP5', value: 'FBA15K2XQ7RM · 8 boxes · €121.60' },
       { label: 'Shipment FCO1', value: 'FBA15K2XQ8TN · 7 boxes · €109.80' },
-      { label: 'Booked by', value: 'anna@xavia.example · 14 Dec 10:12' },
+      { label: 'Booked by', value: '14 Dec 10:12' },
       { label: 'Charged as', value: 'Inbound Transportation Fee (settlement)' },
     ])
     expect(b.used).toBeCloseTo(30 / (24 * 60), 3)
@@ -163,6 +163,27 @@ describe('booked: the void window (F54 second and third states)', () => {
     expect(transportBooked(bookedPlan({ choice: { placementOptionId: 'a', shipments: [{ shipmentId: 'sh1', transportationOptionId: 'own-sh1', deliveryWindowOptionId: 'w-sh1' }, { shipmentId: 'sh2', transportationOptionId: 'own-sh2', deliveryWindowOptionId: 'w-sh2' }] } }), NOW)).toBeNull()
     expect(transportBooked(bookedPlan({ steps: [] }), NOW)).toBeNull()
     expect(transportBooked(bookedPlan({ status: 'SHIPPED' }), NOW)).toBeNull()
+  })
+})
+
+describe('the void window bar (time used of the window)', () => {
+  const until = '2026-12-15T22:29:00Z' // 23:29 Rome
+  it('booked 01:13, until 23:29, 16 h left: about a quarter used', () => {
+    const now = Date.parse(until) - 16 * 3_600_000
+    expect(voidUsed('2026-12-15T00:13:00Z', until, now, 'PARCEL')).toBeCloseTo((22.27 - 16) / 22.27, 2)
+  })
+  it('23 h 30 m left of 24 h: a thin fill; ended: full; a pallet half way: half', () => {
+    expect(voidUsed('2026-12-14T22:29:00Z', until, Date.parse(until) - 23.5 * 3_600_000, 'PARCEL')).toBeCloseTo(0.5 / 24, 3)
+    expect(voidUsed('2026-12-14T22:29:00Z', until, Date.parse(until) + 1, 'PARCEL')).toBe(1)
+    expect(voidUsed('2026-12-15T21:29:00Z', until, Date.parse(until) - 30 * 60_000, 'PALLET')).toBeCloseTo(0.5, 3)
+  })
+  it('a booked time after now or after the deadline: the window\'s own length before the deadline', () => {
+    const now = Date.parse(until) - 16 * 3_600_000
+    expect(voidUsed('2026-12-16T00:13:00Z', until, now, 'PARCEL')).toBeCloseTo(8 / 24, 3)
+    expect(voidUsed(null, until, now, 'PARCEL')).toBeCloseTo(8 / 24, 3)
+  })
+  it('the booking carries it', () => {
+    expect(voidUsed('2026-12-14T09:12:00Z', '2026-12-15T09:12:00Z', NOW, 'PARCEL')).toBeCloseTo(30 / (24 * 60), 3)
   })
 })
 

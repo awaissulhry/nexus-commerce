@@ -164,6 +164,16 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     // Inside the window's own scroll; the sticky tab row stays on top of the section.
     requestAnimationFrame(() => document.getElementById(sendSectionId(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }, [])
+  /** FW-32: a step change inside the window (Pick → Transport, Back, Next: labels) starts at the top: the rail, then the
+   *  Now title (scrolling to the Now section would put the rail out of view). */
+  const toTop = useCallback(() => {
+    pressed.current = { id: 'overview', until: Date.now() + 1000 }
+    setActive('overview')
+    requestAnimationFrame(() => {
+      let el: HTMLElement | null = scrollRef.current
+      while (el) { if (/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el.scrollTop = 0; el = el.parentElement }
+    })
+  }, [])
   const target = sendTabOf(tab)
   useEffect(() => {
     if (planId && target !== 'overview') showSection(target)
@@ -423,7 +433,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   }
   if (plan && atTransport) {
     // F54: back to Placement to pick another option (nothing was sent yet).
-    left.push(<Button key="back" className={s.touch} onClick={() => { setTransportFor(null); showSection('overview') }}><ChevronLeft size={14} aria-hidden /> {TRANSPORT_COPY.back}</Button>)
+    left.push(<Button key="back" className={s.touch} onClick={() => { setTransportFor(null); toTop() }}><ChevronLeft size={14} aria-hidden /> {TRANSPORT_COPY.back}</Button>)
   }
   if (plan && plan.status === 'WAITING_FOR_CHOICE') {
     // F53: the second choice on the left. The server asks Amazon again once the options ended (POST …/retry); while
@@ -448,7 +458,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       // F53: picking moves the window to Transport; nothing is sent until Book there.
       right.push(
         <Button key="pick" className={s.touch} variant="primary" heldReason={writeHeld}
-          onClick={() => { setTransportFor(planId); showSection('overview') }}>
+          onClick={() => { setTransportFor(planId); toTop() }}>
           <Check size={13} aria-hidden /> {pickButtonLabel(plan, chosen, picking.picks)}
         </Button>,
       )
@@ -457,7 +467,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   if (plan && atBooked && !packing) {
     // F54: the booking stays on Transport while it can be voided; Labels is the next step.
     right.push(
-      <Button key="labels" className={s.touch} variant="primary" onClick={() => { setLabelsFor(planId); showSection('overview') }}>
+      <Button key="labels" className={s.touch} variant="primary" onClick={() => { setLabelsFor(planId); toTop() }}>
         <ChevronRight size={14} aria-hidden /> {TRANSPORT_COPY.next}
       </Button>,
     )

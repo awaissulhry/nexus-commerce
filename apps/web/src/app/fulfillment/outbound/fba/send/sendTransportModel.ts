@@ -268,7 +268,6 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
   const pallet = chosen.some((c) => kindOf(c.transport!) === 'pallet')
   const carrier = [...new Set(chosen.map((c) => c.transport!.carrierName || c.transport!.carrierCode).filter((n): n is string => !!n))].join(' + ') || null
   const bookedAt = done.finishedAt ?? done.startedAt
-  const span = Math.max(1, Date.parse(voidableUntil) - Date.parse(bookedAt))
   const left = Date.parse(voidableUntil) - now
   const until = deadlineWords(voidableUntil, Date.parse(bookedAt), tz)
   const items: TransportBooked['items'] = []
@@ -279,14 +278,18 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
       const boxes = s?.boxes.length ?? 0
       items.push({ label: `Shipment ${fc}`, value: [s?.shipmentConfirmationId ?? null, boxes ? plural(boxes, 'box', 'boxes') : null, moneyWords(c.transport!.quote!.cost.amount, c.transport!.quote!.cost.currency)].filter(Boolean).join(' · ') })
     }
-    const by = plan.confirmedBy?.startsWith('auto:') ? 'Auto within limits' : plan.confirmedBy
-    if (by) items.push({ label: 'Booked by', value: `${by}${plan.confirmedAt ? ` · ${dayMonth(plan.confirmedAt, tz)} ${time(plan.confirmedAt, tz)}` : ''}` })
+    // Never a login or an id (FW-30's rule): Auto by name; a person's display name is not in the plan read (NEED F), so
+    // the time alone.
+    const at = plan.confirmedAt ? `${dayMonth(plan.confirmedAt, tz)} ${time(plan.confirmedAt, tz)}` : null
+    const by = plan.confirmedBy?.startsWith('auto:') ? 'Auto within limits' : null
+    const value = [by, at].filter(Boolean).join(' · ')
+    if (value) items.push({ label: 'Booked by', value })
     items.push({ label: 'Charged as', value: TRANSPORT_COPY.chargedAs })
   }
   return {
     mode: pallet ? 'PALLET' : 'PARCEL', carrier, amount, amountCents, bookedAt, voidableUntil,
     urgent: left < 3_600_000,
-    used: Math.min(1, Math.max(0, (now - Date.parse(bookedAt)) / span)),
+    used: voidUsed(bookedAt, voidableUntil, now, pallet ? 'PALLET' : 'PARCEL'),
     title: pallet ? `Pallet booked${amount ? ` · ${amount}` : ''}` : `${carrier ?? 'Partnered carrier'} booked${amount ? ` · ${amount}` : ''}`,
     // The server's void cancels the plan at Amazon (cancelInboundPlan): it does not go back to Transport.
     text: pallet
@@ -297,6 +300,22 @@ export function transportBooked(plan: FbaPlanView, now: number, opts: { timeZone
     until,
     items,
   }
+}
+
+/** Amazon's void window (F37 legend): parcel 24 h, pallet 1 h — only to place the bar's start when the booked time
+ *  cannot be (the deadline itself is always Amazon's voidableUntil). */
+const VOID_HOURS = { PARCEL: 24, PALLET: 1 } as const
+
+/**
+ * The share of the void window used now, 0…1 (the bar's fill): (now − start) / (voidableUntil − start). start = the
+ * booked time; when that is not before now and before the deadline (a clock or record that cannot be), the window's
+ * length before the deadline.
+ */
+export function voidUsed(bookedAt: string | null, voidableUntil: string, now: number, mode: 'PARCEL' | 'PALLET'): number {
+  const end = Date.parse(voidableUntil)
+  const booked = bookedAt ? Date.parse(bookedAt) : NaN
+  const start = Number.isFinite(booked) && booked <= now && booked < end ? booked : end - VOID_HOURS[mode] * 3_600_000
+  return Math.min(1, Math.max(0, (now - start) / Math.max(1, end - start)))
 }
 
 /** "Void 23 h 30 m" for the header's second pill (F54). */
