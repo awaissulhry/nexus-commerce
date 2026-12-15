@@ -287,6 +287,7 @@
     "FbaSendDecision",
     "FbaProofFile",
     "FbaPackedBox",
+    "FbaInboundClaim",
     "SupplyAlertSetting",
     "SupplyAlertSnooze",
     "SupplyAlertDelivery",

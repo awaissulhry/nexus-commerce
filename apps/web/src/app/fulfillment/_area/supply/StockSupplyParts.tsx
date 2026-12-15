@@ -7,20 +7,20 @@
  *                                     to the page that acts; a family shows its worst size ("worst M", "2 of 5 sizes out")
  *   SupplyPhonePill                   the phone card's level word (board S01P keeps its pill; X05 makes it the ladder's)
  *   StockSupplyLadder                 "Supply status" bar: Out · Critical · Low · OK · Over; a part = the Status filter
- *   SupplyDeskChip / supplyDeskItem   "Supply desk N" in Needs a look: held "Coming later" until the desk (X19) is built
+ *   SupplyDeskChip / supplyDeskItem   "Supply desk N" in Needs a look: opens Replenishment › Supply desk (X19)
  *
  * Keyboard (board X01): the cell is ONE Tab stop (its link); the grid hands the keys to it while it has the focus. The
  * ladder is one Tab stop, ← → move, Enter toggles, Esc clears. Read only: nothing here changes a quantity.
  */
 import { memo, useSyncExternalStore } from 'react'
 import { Radar } from 'lucide-react'
+import type { SupplyStatus } from '@nexus/shared/supply-status'
 import { rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
 import { SupplyCell, SupplyLadderBar, SupplyLevelPill, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import type { StageBarLinkComponent } from '@/design-system/charts/stage-bar'
 import Link from '@/lib/workspaces/Link'
-import { comingLater } from '../../_lib/heldWords'
-import { DESK_LATER, ladderSummary, type SupplyFilter, type SupplyListAnswer, type SupplyRow } from './stockSupplyModel'
+import { ladderSummary, type SupplyFilter, type SupplyListAnswer, type SupplyRow } from './stockSupplyModel'
 import type { SupplyStore } from './useStockSupply'
 
 const LINK = Link as unknown as SupplyLinkComponent
@@ -30,12 +30,15 @@ function useStoreView(store: SupplyStore, row: SupplyRow) {
   return store.view(row)
 }
 
-/** The cell itself (the grid's and any list's). */
-export function SupplyStatusCell({ store, row }: { store: SupplyStore; row: SupplyRow }) {
+/**
+ * The cell itself (the grid's and any list's). `coverOf` gives line 1's words when the page says less than the whole
+ * cover (Outbound › FBA SKUs, X11: own cover only, Amazon's is in its Cover column).
+ */
+export function SupplyStatusCell({ store, row, coverOf }: { store: SupplyStore; row: SupplyRow; coverOf?: (status: SupplyStatus) => string }) {
   const view = useStoreView(store, row)
   if (view.kind === 'loading') return <SupplyCell compact loading />
   if (view.kind === 'neutral') return <SupplyCell compact neutral={view} />
-  return <SupplyCell compact status={view.status} cover={view.cover} nextWords={view.nextWords} linkAs={LINK} />
+  return <SupplyCell compact status={view.status} cover={view.cover ?? coverOf?.(view.status)} nextWords={view.nextWords} linkAs={LINK} />
 }
 
 type CellParams<R extends SupplyRow> = ICellRendererParams<R> & { store: SupplyStore }
@@ -97,19 +100,20 @@ export function StockSupplyLadder({ counts, state, filter, onToggle, phone }: St
   )
 }
 
-const deskReason = comingLater(DESK_LATER)
+/** Replenishment › Supply desk (X19, FW-3): the page that works the at-risk SKUs. */
+export const SUPPLY_DESK_HREF = '/fulfillment/replenishment/supply-desk'
 
-/** "Supply desk 23" in Needs a look: drawn, held "Coming later" (ruling L6) until the Supply desk exists. */
+/** "Supply desk 23" in Needs a look: opens the Supply desk. */
 export function SupplyDeskChip({ count }: { count: number | null }) {
   if (count == null) return null
   return (
-    <Button size="sm" variant="danger-outline" heldReason={deskReason}>
-      <Radar size={13} aria-hidden /> Supply desk <b>{count.toLocaleString('en-GB')}</b>
+    <Button asChild size="sm" variant="danger-outline">
+      <Link href={SUPPLY_DESK_HREF}><Radar size={13} aria-hidden /> Supply desk <b>{count.toLocaleString('en-GB')}</b></Link>
     </Button>
   )
 }
 
-/** The phone's Needs a look menu item for the desk (held, with its reason). */
+/** The phone's Needs a look menu item for the desk. */
 export function supplyDeskItem(count: number | null) {
-  return count == null ? null : { id: 'supplyDesk', label: `Supply desk · ${count.toLocaleString('en-GB')}`, disabled: true, description: deskReason }
+  return count == null ? null : { id: 'supplyDesk', label: `Supply desk · ${count.toLocaleString('en-GB')}`, href: SUPPLY_DESK_HREF }
 }

@@ -42,6 +42,7 @@ import { decisionRow, limitsForRule, monthToDateCents, sendOfLines } from './aut
 import { fbaAutoGate, fbaBusinessLevel } from './auto-gate.js'
 import { activeLines, FbaAutoError, fbaAutoLevelEnabled, linesOf, publishProposalChanged, type FbaAutoActor, type FbaAutoLevel, type FbaProposalLine } from './common.js'
 import { cardFactsOf, marketFactsOf, readSkuFacts, type FbaCardFacts } from './exception-facts.js'
+import { capacityForPlan } from './capacity.service.js'
 import { marketReadiness } from './market-settings.service.js'
 
 /** The most shipments Auto books in one send (more = PLACEMENT_SPLIT, a person). */
@@ -51,15 +52,15 @@ export const FBA_AUTO_ACTOR = 'auto'
 
 export interface ChainDeps {
   businessLevel: () => Promise<FbaAutoLevel>
-  /** FB-10: does the send fit the capacity left this month? null = not known (NEEDS_PERSON). */
-  capacity: (card: { market: string; planRowId: string }) => Promise<{ fits: boolean; words?: string } | null>
+  /** FB-10 / FB-17b: does the send fit the capacity left this month? null / fits null = not known (NEEDS_PERSON). */
+  capacity: (card: { market: string; planRowId: string }) => Promise<{ fits: boolean | null; words?: string } | null>
   /** FB-13 card facts (FNSKU, hazmat, prep, case packs, market); absent = read from the database. */
   cardFacts?: (card: { market: string; lines: readonly FbaProposalLine[] }) => Promise<FbaCardFacts>
 }
 export const DEFAULT_CHAIN_DEPS: ChainDeps = {
   businessLevel: fbaBusinessLevel,
-  // Nobody computes "fits" yet (the capacity read has m³ per type, a send has no m³): unknown → a person.
-  capacity: async () => null,
+  // FB-17b: typed m³ − at Amazon − booked, per storage type (capacity.service); anything unknown → a person.
+  capacity: (card) => capacityForPlan(card),
 }
 
 const TX_OPTIONS = { isolationLevel: 'ReadCommitted' as const, maxWait: 5_000, timeout: 30_000 }
@@ -175,7 +176,7 @@ export async function bookingCheck(card: CardRow, plan: PlanRow, now: Date, leve
   }
   const boxes = packing?.groups?.length ? packing.groups.reduce((n, g) => n + g.boxes.reduce((m, b) => m + b.quantity, 0), 0) : null
   const estimateCents = pick.found && pick.carrierCents !== null ? pick.carrierCents + Math.max(0, pick.feeCents ?? 0) : null
-  const capacity = await deps.capacity({ market: card.market, planRowId: plan.id }).catch(() => null)
+  const capacity = await deps.capacity({ market: card.market, planRowId: plan.id }).catch((error) => ({ fits: null, words: `Capacity could not be read: ${error instanceof Error ? error.message : String(error)}` }))
   const facts = { estimateCents, boxes, pallets: pick.found ? pick.pallets : null }
   const send = sendOfLines(lines, ownDaysAfter, facts)
   const amazonFeeCents = pick.found ? pick.feeCents : null

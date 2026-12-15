@@ -76,3 +76,6 @@
 .stickyBar { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; padding: 10px 12px; background: var(--nds-surface); border-top: 1px solid var(--nds-border-subtle); }
 .stickyBar > * { width: 100%; justify-content: center; }
 .stickyBar :global(.nds-btn) { width: 100%; justify-content: center; }
+
+/* X12: "1 SKU waits for own stock" on the card's sub line. */
+.waits { color: var(--nds-warning-text); font-weight: 600; }

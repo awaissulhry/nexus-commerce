@@ -38,6 +38,11 @@ function romeDays(from: Date, to: Date): number {
   return Math.round((dayStart(to).getTime() - dayStart(from).getTime()) / DAY_MS)
 }
 
+/** The strip's "late": on the way (Draft, Expected, In transit) with ETA before today. FB-3c lateUrgent counts on this same set. */
+export function stripLateWhere(now = new Date()) {
+  return { deletedAt: null, status: { in: [...ON_THE_WAY] }, expectedAt: { lt: dayStart(now) } }
+}
+
 export async function inboundStrip(second: ArrivalsSecondLines, now = new Date()): Promise<InboundStrip> {
   const today = dayStart(now)
   const tomorrow = dayStart(new Date(today.getTime() + 36 * 3_600_000))
@@ -66,7 +71,7 @@ export async function inboundStrip(second: ArrivalsSecondLines, now = new Date()
       select: { status: true, items: { select: { quantityExpected: true, quantityReceived: true } } },
     }),
     prisma.inboundShipment.findMany({
-      where: { ...live, status: { in: [...ON_THE_WAY] }, expectedAt: { lt: today } },
+      where: stripLateWhere(now),
       orderBy: { expectedAt: 'asc' },
       select: { expectedAt: true },
     }),

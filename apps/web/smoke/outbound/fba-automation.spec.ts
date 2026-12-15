@@ -49,10 +49,11 @@ test.describe('FBA automation views @outbound', () => {
     await expect(menu.getByRole('link', { name: /^FBA automation/ })).toHaveCount(0)
   })
 
-  test('keys 1–5 switch the views', async ({ page }) => {
+  // Key 1 = Today, the landing view: its address carries no view= key.
+  test('keys 1–6 switch the views (Today first)', async ({ page }) => {
     await view(page, 'view=proposals')
     await page.locator('body').click({ position: { x: 5, y: 400 } })
-    for (const [key, want] of [['3', 'skus'], ['4', 'rules'], ['5', 'runs'], ['2', 'proposals']] as const) {
+    for (const [key, want] of [['4', 'skus'], ['5', 'rules'], ['6', 'runs'], ['3', 'proposals'], ['1', null]] as const) {
       await page.keyboard.press(key)
       await expect.poll(() => param(page, 'view')).toBe(want)
     }
@@ -79,6 +80,41 @@ test.describe('FBA automation views @outbound', () => {
     await page.keyboard.press('Escape')
     await expect(window).toBeHidden()
     await expect.poll(() => param(page, 'sku')).toBeNull()
+    expect(seen).toEqual([])
+  })
+
+  test('FW-12 (X11): the SKU list ends with "Supply · own + FBA", the S cell first; reading writes nothing', async ({ page }) => {
+    const seen = writes(page)
+    await view(page, 'view=skus')
+    await expect(page.getByRole('columnheader', { name: 'Supply · own + FBA' })).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: 'Flag', exact: true })).toHaveCount(0)
+    // The cell's pipeline dots are an image with words; a judged SKU has them once its status is read.
+    await expect(page.locator('.nds-supply-s').first()).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  test('FW-14 (X13): the SKU window starts with the Supply status card; its last tab is the Supply story (&tab=supply)', async ({ page }) => {
+    const seen = writes(page)
+    await page.goto(`${HOME}?view=skus&sku=AIREON-VEST-YEL-L`)
+    const window = page.getByRole('dialog').first()
+    await expect(window.getByRole('region', { name: 'Supply status' })).toBeVisible()
+    await expect(window.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+    await window.getByRole('tab', { name: 'Supply story' }).click()
+    await expect.poll(() => param(page, 'tab')).toBe('supply')
+    await expect(window.getByText(/^Supply story · AIREON-VEST-YEL-L$/)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => param(page, 'tab')).toBeNull()
+    expect(seen).toEqual([])
+  })
+
+  test('FW-13 (X12): a capped card says which SKU waits for own stock, links its Supply story', async ({ page }) => {
+    const seen = writes(page)
+    await view(page, 'view=proposals')
+    const waits = page.getByText(/ waits for own stock\.$/)
+    test.skip(await waits.count() === 0, 'the seed has no card with a SKU waiting for own stock (seed-fba.mts)')
+    await expect(page.getByText(/\d+ SKUs? waits? for own stock/).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Supply story' }).first()).toHaveAttribute('href', /view=skus&sku=[^&]+.*&tab=supply/)
+    await expect(page.getByText('Capped · own stock 0').first()).toBeVisible()
     expect(seen).toEqual([])
   })
 

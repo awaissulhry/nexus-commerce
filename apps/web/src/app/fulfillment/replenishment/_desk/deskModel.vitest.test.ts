@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { SupplyLaneStatus, SupplyStatus } from '@nexus/shared/supply-status'
 import {
   DEFAULT_DESK, DESK_COUNT_URL, actsInWords, addressHasDeskKeys, amazonCoverWords, atRiskCount, atRiskSummary, deskAddress, deskCsv,
-  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountUrl, whereCountsOf,
+  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf,
 } from './deskModel'
 
 const lane = (over: Partial<SupplyLaneStatus> = {}): SupplyLaneStatus => ({
@@ -60,9 +60,7 @@ describe('the reads', () => {
       .toBe('/api/fulfillment/supply?level=OUT%2CLOW&where=OWN&q=gale&sort=level&page=2&pageSize=50')
   })
 
-  it('reads each lane\'s counts without rows; the search applies', () => {
-    expect(whereCountUrl('FBA', '')).toBe('/api/fulfillment/supply?pageSize=1&where=FBA')
-    expect(whereCountUrl('BOTH', 'xavia')).toBe('/api/fulfillment/supply?pageSize=1&where=BOTH&q=xavia')
+  it('the menu count reads one row', () => {
     expect(DESK_COUNT_URL).toBe('/api/fulfillment/supply?pageSize=1')
   })
 })
@@ -82,7 +80,8 @@ describe('the At-risk bar and the Where chips', () => {
   })
 
   it('All is the sum of the lanes (a SKU has one `which`), and unknown while a lane is not read', () => {
-    const lanes = whereCountsOf({ OWN: { counts: { ...counts, OUT: 10, CRITICAL: 6, LOW: 10 } }, FBA: { counts: { ...counts, OUT: 2, CRITICAL: 1, LOW: 6 } }, BOTH: { counts: { ...counts, OUT: 2, CRITICAL: 2, LOW: 5 } } })
+    const lanes = whereCountsOf({ countsByWhere: { OWN: 26, FBA: 9, BOTH: 9 } })
+    expect(whereCountsOf(null)).toEqual({ OWN: null, FBA: null, BOTH: null })
     expect(lanes).toEqual({ OWN: 26, FBA: 9, BOTH: 9 })
     expect(whereChips(lanes).map((c) => [c.label, c.count])).toEqual([['All', 44], ['Own only', 26], ['Amazon only', 9], ['Both', 9]])
     expect(whereChips({ OWN: 26, FBA: null, BOTH: 9 })[0]!.count).toBeNull()

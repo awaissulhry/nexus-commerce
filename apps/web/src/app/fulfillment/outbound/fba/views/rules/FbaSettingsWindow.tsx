@@ -6,7 +6,7 @@
  *
  *   left   How we compute (business defaults): days to Amazon · safety · cover, the day ruler and bands that follow
  *          them, keep back, pack, rounding, and what is fixed in this version
- *   right  Automation: the level for this business (Off · Observe · Propose, "Send by itself" LOCKED), run at (Rome),
+ *   right  Automation: the level for this business (Off · Watch · Propose, "Send by itself" LOCKED), run at (Rome),
  *          max units a day, the warehouses that may feed Amazon, ignore inbound stuck over, skip the run when the FBA
  *          stock read is older than, and the server's daily-run switch (read only)
  *   foot   saved for this business / defaults · Cancel · Save settings
@@ -24,7 +24,7 @@ import { sendCommand, useCommandKey } from '@/lib/command-key'
 
 import { ReadError } from '../../../../_ui/ReadError'
 import { statusTone } from '../../../../_ui/statusTone'
-import { serverSwitchWords } from '../fbaLevel'
+import { FBA_RUN_AT_DEFAULT, serverSwitchWords } from '../fbaLevel'
 import { useGet } from '../useGet'
 import { writeOutcome } from '../../fbaShipments'
 import { LOCATIONS_ROUTE, readWarehouses } from './ruleEditorModel'
@@ -141,7 +141,7 @@ export default function FbaSettingsWindow({ settings, settingsError, onRetry, au
               <p className={s.sub}>{SETTINGS_COPY.levelHint}</p>
             </div>
             <div className={s.pair}>
-              <Field label="Run at (Rome)" hint="once a day"><Input size="sm" value={form.runAt} placeholder="06:30" onChange={(e) => patch({ runAt: e.target.value })} /></Field>
+              <Field label="Run at (Rome)" hint="once a day"><Input size="sm" value={form.runAt} placeholder={FBA_RUN_AT_DEFAULT} onChange={(e) => patch({ runAt: e.target.value })} /></Field>
               <Field label="Max units a day" hint="all cards of a day together"><Input size="sm" inputMode="numeric" suffix="u" placeholder="no limit" value={form.maxUnitsPerRun} onChange={(e) => patch({ maxUnitsPerRun: e.target.value })} /></Field>
             </div>
             <div className={s.group}>

@@ -16,6 +16,7 @@
  * cells, never the grid.
  *
  * The filter lives in the address (`supply=`, `supplyWhere=`): the Status chip and the ladder parts both set it.
+ * Outbound › FBA › SKUs (X11, FW-12) mounts it for the cells only: `counts: false`, `stream: 'outbound'`, no filter.
  * Read only: nothing here writes, and never an Amazon FBA quantity.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -31,7 +32,7 @@ import {
   type StockSupplyView, type SupplyFamily, type SupplyFilter, type SupplyIdsAnswer, type SupplyListAnswer, type SupplyReadState,
   type SupplyRow,
 } from './stockSupplyModel'
-import { useSupplyStatusChanged } from './useSupplyLive'
+import { useSupplyStatusChanged, type SupplyStream } from './useSupplyLive'
 
 /** The cells' store: they redraw on its version, never the grid. */
 export interface SupplyStore {
@@ -76,6 +77,10 @@ export interface StockSupplyOptions<R extends SupplyRow> {
   invalidationTypes?: InvalidationType[]
   /** The page's `useSupplyMatch`: read again with the statuses on `supply.status_changed`. */
   match?: Pick<SupplyMatch, 'refetch'>
+  /** The area's event stream (`supply.status_changed`): Outbound › FBA listens on its own. Default inbound. */
+  stream?: SupplyStream
+  /** Read the ladder counts (the ladder bar, the Status chip). False: a page with the cells only (X11). Default true. */
+  counts?: boolean
 }
 
 export interface StockSupply {
@@ -126,7 +131,7 @@ export function useSupplyMatch({ query, enabled, invalidationTypes = [] }: { que
   }
 }
 
-export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, enabled, stamp, invalidationTypes = [], match }: StockSupplyOptions<R>): StockSupply {
+export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, enabled, stamp, invalidationTypes = [], match, stream, counts: withCounts = true }: StockSupplyOptions<R>): StockSupply {
   const filter = useMemo(() => parseSupplyFilter(query), [query])
   const queryRef = useRef(query)
   queryRef.current = query
@@ -136,7 +141,7 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
   }, [navigate])
 
   // ── The ladder counts ──
-  const countsRead = usePolledList<SupplyListAnswer>({ url: enabled ? supplyCountsUrl(filter.where) : null, intervalMs: 60_000, invalidationTypes })
+  const countsRead = usePolledList<SupplyListAnswer>({ url: enabled && withCounts ? supplyCountsUrl(filter.where) : null, intervalMs: 60_000, invalidationTypes })
   const counts = countsRead.data?.counts ?? null
 
   const [tick, setTick] = useState(0)
@@ -198,7 +203,7 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
     return () => ac.abort()
   }, [enabled, idsKey, stamp, tick])
 
-  useSupplyStatusChanged({ enabled, onEvent: refresh })
+  useSupplyStatusChanged({ enabled, stream, onEvent: refresh })
 
   // ── The cells' store ──
   const [store] = useState(createStore)

@@ -50,6 +50,7 @@ import { readBooking, voidPlan } from '../fba-inbound/booking.service.js'
 import { autoStartTick, bookPlan, fbaAutoChainTick, readBookPick, type ChainDeps } from './auto-chain.service.js'
 import { emergencyStop, readStop, startAgain } from './emergency-stop.service.js'
 import { saveLimits } from './auto-limits.service.js'
+import { capacityForPlan } from './capacity.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -347,5 +348,64 @@ describe('starting a send', () => {
     expect(await inside(() => autoStartTick(clock.now(), chainDeps()))).toBe('start: started=0 held=1')
     const after = await inside(() => db().fbaAutomationProposal.findFirstOrThrow({ where: { id: card.id } }))
     expect(after).toMatchObject({ status: 'PENDING', planId: null, decidedBy: null, updatedAt: card.updatedAt })
+  })
+})
+
+describe('capacity (FB-17b): the real read — typed m³ − at Amazon − booked', () => {
+  const capacityDeps = (): Partial<ChainDeps> => ({ capacity: (card) => capacityForPlan(card, clock.now()) })
+  const typeCapacity = (m3ByType: Record<string, number> | null) => inside(async () => {
+    await db().fbaMarketSetting.deleteMany({ where: { marketplace: 'IT' } })
+    if (m3ByType) await db().fbaMarketSetting.create({ data: { marketplace: 'IT', capacity: { '2026-12': { m3ByType, enteredAt: '2026-12-10T09:00:00.000Z', enteredBy: 'u-owner' } }, updatedBy: 'u-owner' } as never })
+  })
+  const capacityCheck = async (planId: string) => {
+    const [decision] = await decisionsOf(planId)
+    return { decision, check: (decision.checks as Array<{ code: string; pass: boolean | null; words: string }>).find((c) => c.code === 'CAPACITY')! }
+  }
+  beforeAll(async () => {
+    await inside(async () => {
+      const pool = await db().stockLocation.findFirst({ where: { type: 'AMAZON_FBA' } })
+        ?? await db().stockLocation.create({ data: { type: 'AMAZON_FBA', code: 'AMAZON-EU-FBA', name: 'Amazon EU FBA', servesMarketplaces: ['IT'] } as never })
+      // 100 units of A at Amazon: 100 × 20 × 15 × 10 cm = 0.30 m³.
+      await db().stockLevel.create({ data: { locationId: pool.id, productId: ids.a, quantity: 100, reserved: 0, available: 100 } as never })
+    })
+  })
+  afterAll(() => typeCapacity(null))
+
+  it('a send that fits goes on: CAPACITY passes with the m³ in words and Auto books', async () => {
+    await typeCapacity({ STANDARD: 50 })
+    const planId = await autoPlan()
+    expect(await tick(capacityDeps())).toContain('booked=1')
+    const { decision, check } = await capacityCheck(planId)
+    expect(decision.verdict).toBe('PASS')
+    expect(check.pass).toBe(true)
+    expect(check.words).toMatch(/^Fits the capacity left in IT 2026-12: STANDARD: the send needs \d+\.\d{2} m³, \d+\.\d{2} m³ left of 50\.00 m³$/)
+  })
+
+  it('a send that does not fit stops with CAPACITY: nothing is booked', async () => {
+    await typeCapacity({ STANDARD: 0.31 })
+    const planId = await autoPlan()
+    expect(await tick(capacityDeps())).toContain('person=1')
+    const { decision, check } = await capacityCheck(planId)
+    expect(decision.verdict).not.toBe('PASS')
+    expect(check).toMatchObject({ pass: false, words: expect.stringMatching(/^Does not fit the capacity left in IT 2026-12: STANDARD: the send needs/) })
+    expect(exceptionCodes(await cardOfPlan(planId))).toContain('CAPACITY')
+    expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
+  })
+
+  it('unknown → NEEDS_PERSON with words naming what is missing (no month typed; APPAREL typed)', async () => {
+    await typeCapacity(null)
+    let planId = await autoPlan()
+    expect(await tick(capacityDeps())).toContain('person=1')
+    let { decision, check } = await capacityCheck(planId)
+    expect(decision.verdict).toBe('NEEDS_PERSON')
+    expect(check).toMatchObject({ pass: null, words: 'No capacity typed for this month in IT: type it in FBA settings' })
+
+    await typeCapacity({ STANDARD: 50, APPAREL: 10 })
+    planId = await autoPlan()
+    expect(await tick(capacityDeps())).toContain('person=1')
+    ;({ decision, check } = await capacityCheck(planId))
+    expect(decision.verdict).toBe('NEEDS_PERSON')
+    expect(check.pass).toBeNull()
+    expect(check.words).toMatch(/cannot tell STANDARD from APPAREL\/FOOTWEAR/)
   })
 })

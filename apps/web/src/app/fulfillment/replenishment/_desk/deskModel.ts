@@ -102,13 +102,6 @@ export function deskListUrl(s: DeskState): string {
   return `${SUPPLY_PATH}?${p.toString()}`
 }
 
-/** One lane's counts per level (no rows needed); the search applies, so the chips match the list. */
-export function whereCountUrl(which: SupplyWhich, q: string): string {
-  const p = new URLSearchParams({ pageSize: '1', where: which })
-  if (q.trim()) p.set('q', q.trim())
-  return `${SUPPLY_PATH}?${p.toString()}`
-}
-
 /** Out + Critical + Low. */
 export function atRiskCount(counts: Partial<Record<SupplyLevel, number>> | null | undefined): number | null {
   if (!counts) return null
@@ -138,9 +131,10 @@ export function atRiskSummary(counts: Partial<Record<SupplyLevel, number>> | nul
   return { total, outOrCritical, lanes }
 }
 
-/** The Where chips' answers → counts (null for a lane not read). */
-export function whereCountsOf(answers: Record<SupplyWhich, Pick<SupplyListAnswer, 'counts'> | null>): WhereCounts {
-  return { OWN: atRiskCount(answers.OWN?.counts), FBA: atRiskCount(answers.FBA?.counts), BOTH: atRiskCount(answers.BOTH?.counts) }
+/** The list answer's at-risk SKUs per lane (`countsByWhere`: after the search only, never the level or Where filter) → counts (null while unread). */
+export function whereCountsOf(answer: { countsByWhere?: Partial<Record<SupplyWhich, number>> } | null): WhereCounts {
+  const n = (w: SupplyWhich) => { const v = answer?.countsByWhere?.[w]; return typeof v === 'number' && Number.isFinite(v) ? v : null }
+  return { OWN: n('OWN'), FBA: n('FBA'), BOTH: n('BOTH') }
 }
 
 // ── The cards by the page that acts ─────────────────────────────────────────────────────────────────────────────────

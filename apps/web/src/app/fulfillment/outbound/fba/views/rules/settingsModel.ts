@@ -2,7 +2,7 @@
  * FBA home › Rules › FBA settings (`?view=rules&rule=settings`, board F07FbaSettings; spec P2 §B4, §B6) — the pure part.
  * The business's FBA numbers (`GET /api/fba/inbound/settings`: BrandSettings.fba* + fbaAuto*), the form the window edits,
  * the body `PUT /api/fba/inbound/settings` gets (only what changed), the day ruler and the bands drawn from the days, and
- * the business level's words (Off · Observe · Propose · Send by itself, drawn locked). Framework-free (Node tests).
+ * the business level's words (Off · Watch · Propose · Send by itself, drawn locked). Framework-free (Node tests).
  */
 import {
   FBA_PACK_MODES, FBA_ROUNDINGS, FBA_SEND_DEFAULTS, isFbaPackMode, isFbaRounding, type FbaPackMode, type FbaRounding,
@@ -84,9 +84,10 @@ export function rulerText(d: Days): string {
   return `${d.daysToAmazon} days to Amazon, ${d.safetyDays} safety days, ${d.targetCoverDays} days of cover: target ${targetDays(d)} days`
 }
 
-/** The bands from the same days (shared `fbaBand`): Critical ≤ L/2 · High ≤ L · Reorder ≤ L + safety · OK above. */
-export function bandLimits(d: Pick<Days, 'daysToAmazon' | 'safetyDays'>): { critical: number; high: number; reorder: number } {
-  return { critical: d.daysToAmazon / 2, high: d.daysToAmazon, reorder: reorderPoint(d) }
+/** The bands from the same days, in the one ladder (`fbaBand.ts`): Critical ≤ L/2 · Low ≤ L + safety (the server's High
+ *  and Reorder) · OK above. */
+export function bandLimits(d: Pick<Days, 'daysToAmazon' | 'safetyDays'>): { critical: number; low: number } {
+  return { critical: d.daysToAmazon / 2, low: reorderPoint(d) }
 }
 export const bandWord = dayWords
 
@@ -216,7 +217,7 @@ export const SETTINGS_COPY = {
   compute: 'How we compute (business defaults)',
   automation: 'Automation',
   levelLabel: 'Level for this business',
-  levelHint: 'Off: no run. Observe: logs only. Propose: cards you approve into a draft. Send by itself is not built.',
+  levelHint: 'Off: no run. Watch: logs only. Propose: cards you approve into a draft. Send by itself is not built.',
   fixed: 'Fixed in this version: speed = Amazon sales of the last 30 days · Amazon’s inbound older than 48 h skips that SKU.',
   feedHint: 'Rules pick their From warehouse from this list.',
   feedNone: 'None chosen: every active warehouse may feed Amazon.',
