@@ -41,8 +41,8 @@ import { listPurchaseOrders, readPurchaseOrder, readPurchaseOrderMatch } from '.
 import { InboundEditError, updateExpectedQuantity, updateInboundDetails, type InboundEditCode } from '../services/supply/inbound-edit.js'
 import { createInboundShipment, InboundCreateError, type InboundCreateInput } from '../services/supply/inbound-create.js'
 import { arrivingBar } from '../services/supply/inbound-arriving-bar.js'
-import { inboundStrip } from '../services/supply/inbound-strip.js'
-import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, etaBucketWhere, setInboundCosts, setInboundCompliance, type InboundCostsInput, type InboundComplianceInput } from '../services/supply/inbound-shipment.service.js'
+import { inboundStrip, stripLateWhere } from '../services/supply/inbound-strip.js'
+import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_PO_STATUSES, listInboundShipments, readInboundShipment, setInboundCosts, setInboundCompliance, type InboundCostsInput, type InboundComplianceInput } from '../services/supply/inbound-shipment.service.js'
 import { lateUrgentCount } from '../services/supply/inbound-urgent.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { sanitizeSupplierProductInput, supplierFields, wirePrimarySupplier } from '../services/supply/supplier.service.js'
@@ -3219,7 +3219,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // FB-3c (X07) — late shipments that carry an Out / Critical SKU ("2 late · 1 urgent"); null: supply status off/failed.
       const [bars, strip, lateUrgent] = await Promise.all([
         arrivingBar(new Date(now)), inboundStrip(second, new Date(now)),
-        lateUrgentCount(etaBucketWhere('late', new Date(now)), { now: new Date(now) }).catch(() => null),
+        // Same late set as the strip's "n late" tile (on the way only), so "· n urgent" is never more than the tile.
+        lateUrgentCount(stripLateWhere(new Date(now)), { now: new Date(now) }).catch(() => null),
       ])
 
       const statusCounts: Record<string, number> = {}
