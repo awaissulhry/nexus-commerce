@@ -64,6 +64,8 @@ describe('an event in words', () => {
     expect(whoWords('AMAZON')).toBe('Amazon')
     expect(whoWords('Marta')).toBe('Marta')
     expect(whoWords('clx1a2b3c4d5e6f7g8h9i0j')).toBe('A person')
+    expect(whoWords('someone@example.test')).toBe('A person')
+    expect(whoWords('user:clx1a2b3c4d5e6f7g8h9i0j')).toBe('A person')
     expect(whoWords(null)).toBeNull()
   })
 

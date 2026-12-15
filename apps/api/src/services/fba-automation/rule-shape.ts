@@ -3,7 +3,10 @@
  * Scope: a SKU rule beats a brand rule beats a business rule (P2-fba-spec §B4); on a tie the older rule wins.
  * A rule switched OFF still owns its SKUs: a broader rule never sends what a narrower one switched off.
  */
-import { FBA_SETTING_MAX_DAYS, fbaOverridesOf, type FbaSendOverrides } from '@nexus/shared/fba-send-qty'
+import {
+  FBA_SETTING_MAX_DAYS, fbaOverridesOf, fbaRuleSettings, fbaSendQty, type FbaSendOverrides, type FbaSendQtyInput, type FbaSendQtyResult, type FbaSendSettings,
+} from '@nexus/shared/fba-send-qty'
+import type { FbaSendQtyRow } from '../replenishment/fba-send-qty.service.js'
 import type { FbaAutoScope } from './common.js'
 
 /** When a SKU is due: any of the set conditions. */
@@ -86,4 +89,31 @@ export function ownerOf(rules: readonly ScopeRule[], p: ProductFacts): ScopeRule
     if (!best || specificity(rule) > specificity(best) || (specificity(rule) === specificity(best) && rule.createdAt.getTime() < best.createdAt.getTime())) best = rule
   }
   return best
+}
+
+/* ── a SKU's send under its rule ──────────────────────────────────────────────────────────────── */
+
+/** The FbaSendQtyInput the reader used for this row (every term is on the row). */
+export function inputOf(row: FbaSendQtyRow, settings: FbaSendSettings): FbaSendQtyInput {
+  return {
+    fbaAvailable: row.fbaAvailable, amazonInTransit: row.amazonInTransit, amazonInTransitStale: row.fbaInTransitStale,
+    markedShipped: row.markedShipped, inOpenPlans: row.inOpenPlans, inDrafts: row.inDrafts, speed: row.speed,
+    ownChannelsPerDay: row.ownChannelsPerDay, fromAvailable: row.fromAvailable, inOpenDraftsFromHere: row.inOpenDraftsFromHere,
+    freeSealed: row.fromFreeSealed, soldFbaAndFbm: row.flags.some((f) => f.code === 'SOLD_FBA_AND_FBM'), settings,
+    // FB-8: the same basis (forecast / season × OOS-corrected average × FBA share) the reader sized the row on.
+    demand: row.basis ?? null,
+  }
+}
+
+/**
+ * The send quantity of a SKU whose owning rule has its own numbers: the business's settings with the rule's laid over
+ * (the same maths the run and the SKU window use). Null = no rule numbers for this SKU: the reader's own answer stands.
+ */
+export function sendUnderRule(
+  row: FbaSendQtyRow, business: FbaSendSettings, rules: readonly (ScopeRule & { overrides: unknown })[], facts: ProductFacts | undefined,
+): FbaSendQtyResult | null {
+  const owner = facts ? ownerOf(rules, facts) : null
+  const own = owner ? rules.find((r) => r.id === owner.id)!.overrides : null
+  if (Object.keys(overridesOf(own)).length === 0) return null
+  return fbaSendQty(inputOf(row, fbaRuleSettings(business, own)))
 }

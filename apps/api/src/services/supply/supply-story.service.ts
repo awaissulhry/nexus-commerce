@@ -316,6 +316,18 @@ function decodeCursor(cursor: string): { at: string; id: string } {
   if (bar < 0 || Number.isNaN(Date.parse(raw.slice(0, bar)))) throw new SupplyStatusError('BAD_QUERY', 'cursor is not one this server gave', 400)
   return { at: raw.slice(0, bar), id: raw.slice(bar + 1) }
 }
+/**
+ * The people behind `who`, by name: pages store a user id, "user:<id>" or a login e-mail. A person with no display name
+ * keeps the stored value (the page then says "A person", never the id or the login). Pure words (rule, system) stay.
+ */
+async function withNames(events: SupplyStoryEvent[]): Promise<SupplyStoryEvent[]> {
+  const keyOf = (who: string | null) => who?.trim().replace(/^user:/, '') || null
+  const keys = [...new Set(events.map((e) => keyOf(e.who)).filter((k): k is string => k !== null))]
+  if (keys.length === 0) return events
+  const people = await prisma.userProfile.findMany({ where: { OR: [{ id: { in: keys } }, { email: { in: keys } }] }, select: { id: true, displayName: true, email: true } })
+  const names = new Map(people.flatMap((p) => (p.displayName?.trim() ? [[p.id, p.displayName.trim()], [p.email, p.displayName.trim()]] as const : [])))
+  return events.map((e) => ({ ...e, who: names.get(keyOf(e.who) ?? '') ?? e.who }))
+}
 /** Newest first; the id breaks a tie so paging is stable. */
 const newestFirst = (a: SupplyStoryEvent, b: SupplyStoryEvent) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id)
 
@@ -346,7 +358,9 @@ export async function getSupplyStory(
   const countsByPage: Record<SupplyStoryPage, number> = { replenishment: 0, inbound: 0, stock: 0, outbound: 0, alerts: 0 }
   for (const e of all) countsByPage[e.page] += 1
   const older = cursor ? all.filter((e) => e.at < cursor.at || (e.at === cursor.at && e.id < cursor.id)) : all
-  const events = older.slice(0, STORY_PAGE_SIZE)
+  const page = older.slice(0, STORY_PAGE_SIZE)
+  // Names are a nicety: the story stands without them.
+  const events = await withNames(page).catch(() => page)
   const nextCursor = older.length > STORY_PAGE_SIZE ? encodeCursor(events[events.length - 1]!) : null
 
   let ahead: SupplyStoryAhead[] = []

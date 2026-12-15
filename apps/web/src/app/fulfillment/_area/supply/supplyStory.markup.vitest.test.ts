@@ -134,7 +134,7 @@ describe('X03 states', () => {
   it('forecast off: the honest info banner with Open Rules', () => {
     const out = draw({ story: story({ answer: answer({ forecast: 'off' }) }) })
     expect(out).toContain('nds-banner info')
-    expect(text(out)).toContain('Forecast is off for this business "Ahead" shows the dates we know (ETAs, the next send) but no stockout date.')
+    expect(text(out)).toContain('No forecast stored for this SKU "Ahead" shows the dates we know (ETAs, the next send) but no stockout date.')
     expect(out).toContain('href="/fulfillment/replenishment/rules"')
   })
 
