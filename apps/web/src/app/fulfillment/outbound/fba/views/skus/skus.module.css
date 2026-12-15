@@ -123,6 +123,12 @@
   justify-content: space-between;
 }
 
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
 .line {
   margin: 0;
   font-size: var(--nds-font-size-sm);

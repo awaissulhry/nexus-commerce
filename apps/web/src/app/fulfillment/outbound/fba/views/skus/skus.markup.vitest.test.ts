@@ -52,6 +52,8 @@ describe('the SKU window body', () => {
       expect(out).toContain(words)
     }
     for (const step of row.steps) expect(out).toContain(step)
+    // The window's page links from before v3 stay.
+    for (const href of ['/fulfillment/stock/amazon-fba', '/fulfillment/replenishment']) expect(out).toContain(`href="${href}"`)
   })
 
   it('the case pack card, the numbers, this SKU’s rule with Edit the rule, the last runs', () => {

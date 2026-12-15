@@ -29,6 +29,7 @@ import { Button, Pill, Tag } from '@/design-system/primitives'
 import { SupplyCard, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
 
+import { crossLinkHref } from '../../../../_area/links'
 import { SupplyStory } from '../../../../_area/supply/SupplyStory'
 import { useSupplyStatus } from '../../../../_area/supply/useSupplyStatus'
 import { NEED_WATERFALL_GOOD } from '../fbaWaterfall'
@@ -173,6 +174,11 @@ export function AdviceBlock({ view }: { view: WindowView }) {
         wordsText={view.versus.words}
       />
       <p className={s.muted}>{view.adviceNote}</p>
+      {/* Not on F40: the two page links the window had before v3 (F04). Nothing the window had may be lost. */}
+      <div className={s.links}>
+        <Button size="sm" variant="link" asChild><Link href={crossLinkHref('stockFba')}><ExternalLink size={13} aria-hidden /> FBA stock</Link></Button>
+        <Button size="sm" variant="link" asChild><Link href={crossLinkHref('replenishFba')}><ExternalLink size={13} aria-hidden /> Replenishment</Link></Button>
+      </div>
     </section>
   )
 }
