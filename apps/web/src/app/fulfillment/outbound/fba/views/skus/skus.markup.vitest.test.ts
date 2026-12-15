@@ -92,25 +92,25 @@ describe('FW-14 (board X13): the M card first, and the Supply story tab', async 
   const { SupplyStatusBlock, WINDOW_TABS } = await import('./SkuWindow')
   const { SUPPLY_SAMPLES } = await import('@/design-system/viz/supply/supplySamples')
   const href = '/fulfillment/outbound/fba?view=skus&sku=GALE-JKT-BLK-M&tab=supply'
-  const draw = (read: { status: typeof SUPPLY_SAMPLES.outBoth | null; loading: boolean; notJudged: boolean; error: string | null }) =>
+  const draw = (read: { status: typeof SUPPLY_SAMPLES.outBoth | null; loading: boolean; notJudged: boolean; fbaUnread: boolean; error: string | null }) =>
     decode(renderToStaticMarkup(createElement(SupplyStatusBlock, { read, lanes: view.supplyLanes, storyHref: href })))
 
   it('the card: Supply status, the Amazon lane named after the pool the status judged, the Supply story link, one button to the page that acts', () => {
     const both = SUPPLY_SAMPLES.outBoth
     const pooled = (market: string) => ({ ...both, where: { ...both.where, fba: { ...both.where.fba!, pool: { code: `AMAZON-${market}-FBA`, market } } } })
     // A window of another market never lends its name to Italy's number.
-    expect(draw({ status: pooled('DE'), loading: false, notJudged: false, error: null })).toContain('Amazon · DE')
-    expect(draw({ status: pooled('DE'), loading: false, notJudged: false, error: null })).not.toContain('Amazon · IT')
-    const out = draw({ status: pooled('IT'), loading: false, notJudged: false, error: null })
+    expect(draw({ status: pooled('DE'), loading: false, notJudged: false, fbaUnread: false, error: null })).toContain('Amazon · DE')
+    expect(draw({ status: pooled('DE'), loading: false, notJudged: false, fbaUnread: false, error: null })).not.toContain('Amazon · IT')
+    const out = draw({ status: pooled('IT'), loading: false, notJudged: false, fbaUnread: false, error: null })
     for (const words of ['Supply status', 'Own · IT-MAIN', 'Amazon · IT', 'Supply story', 'Out']) expect(out).toContain(words)
     expect(out).toContain(`href="${href}"`)
     expect(out).toContain(`href="${SUPPLY_SAMPLES.outBoth.next.href}"`)
   })
 
   it('reading, not judged, not read: a skeleton, then plain words — never an empty box', () => {
-    expect(draw({ status: null, loading: true, notJudged: false, error: null })).toContain('aria-busy')
-    expect(draw({ status: null, loading: false, notJudged: true, error: null })).toContain('not judged yet')
-    expect(draw({ status: null, loading: false, notJudged: false, error: 'HTTP 503' })).toContain('could not be read (HTTP 503)')
+    expect(draw({ status: null, loading: true, notJudged: false, fbaUnread: false, error: null })).toContain('aria-busy')
+    expect(draw({ status: null, loading: false, notJudged: true, fbaUnread: false, error: null })).toContain('not judged yet')
+    expect(draw({ status: null, loading: false, notJudged: false, fbaUnread: false, error: 'HTTP 503' })).toContain('could not be read (HTTP 503)')
   })
 
   it('the v3 tabs (F40): Overview · Forecast · Case pack · Supply story · Runs; the window mounts the shared SupplyStory on the Outbound stream', () => {

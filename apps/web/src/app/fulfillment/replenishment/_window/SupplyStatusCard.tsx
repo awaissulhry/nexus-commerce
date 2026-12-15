@@ -18,7 +18,7 @@ import { supplyPlaces, type WindowLocation } from './skuWindowModel'
 const LINK = Link as unknown as SupplyLinkComponent
 
 export interface SupplyStatusCardProps {
-  read: Pick<SupplyStatusRead, 'status' | 'notJudged' | 'error'>
+  read: Pick<SupplyStatusRead, 'status' | 'notJudged' | 'fbaUnread' | 'error'>
   locations: readonly WindowLocation[]
   storyHref: string
   phone: boolean
@@ -35,7 +35,7 @@ export function SupplyStatusCard({ read, locations, storyHref, phone }: SupplySt
   const places = supplyPlaces(locations)
   return (
     <SupplyCard status={status} loading={!status} layout={phone ? 'phone' : 'auto'} linkAs={LINK} storyHref={storyHref}
-      lanes={status ? supplyLanes(places, status) : undefined} fbaMissing={fbaMissing(places.apart)}
+      lanes={status ? supplyLanes(places, status) : undefined} fbaMissing={read.fbaUnread ? 'not-read' : fbaMissing(places.apart)}
       // The footer carries the one button: an empty href hides the card's.
       action={{ href: '' }} />
   )
