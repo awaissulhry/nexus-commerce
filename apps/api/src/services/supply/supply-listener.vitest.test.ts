@@ -22,12 +22,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventEnvelope, EventPayload } from '@nexus/events'
 import { InMemoryBroker } from '../../lib/events/broker.js'
 import { closeBroker, setBroker } from '../../lib/events/index.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import {
-  handleSupplyStatusChanged, lowStockJobId, romeDayOf, setSupplyListenerDeps, wantsLowStockRun, type FbaLowStockJobData,
+  handleSupplyStatusChanged as handleInBusiness, lowStockJobId, romeDayOf, setSupplyListenerDeps, wantsLowStockRun, type FbaLowStockJobData,
 } from './supply-listener.service.js'
 import { toSupplyLive } from './supply-live.js'
 
 type Payload = EventPayload<'supply.status_changed'>
+/** The broker runs every delivery inside the event's business (lib/events/subscribe.ts); so do these tests. */
+const handleSupplyStatusChanged: typeof handleInBusiness = (envelope) =>
+  withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, () => handleInBusiness(envelope))
 const NOW = new Date('2026-12-14T10:00:00.000Z')
 const payload = (over: Partial<Payload> = {}): Payload => ({
   productId: 'prod-1', sku: 'GALE-JKT-GRY-M',
@@ -204,6 +208,8 @@ describe('the on-low-stock FBA run', () => {
 describe('live pages (SSE through the inbound and outbound buses)', () => {
   let broker: InMemoryBroker
   beforeEach(async () => {
+    // The bus's check of who may listen (a live membership) has its own tests; these prove what the message holds.
+    vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '0')
     await closeBroker()
     broker = new InMemoryBroker()
     setBroker(broker)
