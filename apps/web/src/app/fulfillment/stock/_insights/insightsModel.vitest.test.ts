@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_INSIGHTS, ageBuckets, cleared, filterSlow, filterStockouts, filtersOn, knownHint, marginByWarehouse, parseInsightsParams,
-  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, writeOffByReason, WRITE_OFF_HELD,
+  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, writeOffByReason, writeOffFacts,
+  writeOffTargets, writeOffWhy,
   type ApiSlowMover, type ApiStockout,
 } from './insightsModel'
 
@@ -100,7 +101,24 @@ describe('write-offs', () => {
     expect(r.bars[0]).toEqual({ id: 'DAMAGE', label: 'Damage (danneggiamento)', units: 5 })
     expect(r.bars[1]!.label).toBe('No reason given')
   })
-  it('holds the write-off here and says where the live one is', () => {
-    expect(WRITE_OFF_HELD).toBe('Coming later: until then, write off in Stock › Overview: tick the product, then press Adjust.')
+  const slow = (o: Partial<ApiSlowMover>) => slowRows([{
+    id: 'p', sku: 'S', name: 'N', abcClass: 'C', totalStock: 13, unitCostCents: 1000, capitalTiedUpCents: 13000, lastMovementAt: null, daysSinceLastMovement: 131, bucket: 'SLOW',
+    shelves: [
+      { levelId: 'l1', locationId: 'main', code: 'IT-MAIN', onHand: 9, reserved: 3, bins: [{ code: 'A-03-2', units: 7 }, { code: 'A-04', units: 2 }] },
+      { levelId: 'l2', locationId: 'ric', code: 'IT-RICCIONE', onHand: 4, reserved: 0, bins: [] },
+    ], fbaUnits: 16, ...o,
+  }])
+  it('takes from the own shelves only, with their bins and the unit cost', () => {
+    const rows = slow({})
+    expect(writeOffWhy(rows[0]!)).toBeNull()
+    const t = writeOffTargets(rows)
+    expect(t.map((x) => [x.id, x.locationCode, x.onHand, x.reserved, x.free])).toEqual([['p:main', 'IT-MAIN', 9, 3, 6], ['p:ric', 'IT-RICCIONE', 4, 0, 4]])
+    expect(t.map(writeOffFacts(rows))).toEqual([{ bins: 'bins A-03-2 (7), A-04 (2)', unitCostCents: 1000 }, { bins: 'no bin', unitCostCents: 1000 }])
+  })
+  it('gives no write-off to a product only Amazon holds, or without an own shelf, and says why', () => {
+    const fba = slow({ shelves: [] })
+    expect(writeOffWhy(fba[0]!)).toEqual({ short: 'Amazon FBA only', long: 'Amazon holds these units: an Amazon FBA quantity is never changed here.' })
+    expect(writeOffTargets(fba)).toEqual([])
+    expect(writeOffWhy(slow({ shelves: [], fbaUnits: 0 })[0]!)?.short).toBe('Not on an own shelf')
   })
 })

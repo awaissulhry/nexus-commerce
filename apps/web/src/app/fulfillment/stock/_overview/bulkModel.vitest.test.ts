@@ -1,8 +1,8 @@
 /** ISR v2 ST-3 — the Overview's bulk actions: targets, payloads per row, qty ≤ free, reasons, result grouping, retry set. */
 import { describe, expect, it } from 'vitest'
 import {
-  ADJUST_REASONS, adjustBody, adjustLines, adjustOutcome, adjustSummary, expandTicked, fixableIds, mergeResults, moveBody,
-  moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, reasonLabel, reorderLines, reserveBody, reserveLines,
+  ADJUST_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustSummary, chosenShelves, costOf, expandTicked, fixableIds, mergeResults, moveBody,
+  moveCheck, moveLines, moveOutcome, outcomeUnknown, parseAmount, parseWriteOff, reasonLabel, reorderLines, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, plural, targetOf, tickedWords, transferOutcome,
   transferSource, undoBody, undoOutcome, undoable, type BulkTarget,
 } from './bulkModel'
@@ -291,5 +291,31 @@ describe('no FBA write control', () => {
     const all = targets()
     expect(all.every((t) => t.locationCode === 'IT-MAIN')).toBe(true)
     expect(JSON.stringify(adjustBody(adjustLines(all, 'delta', -1, false), 'DAMAGE', ''))).not.toMatch(/FBA|AMAZON/)
+  })
+})
+
+describe('Adjust as a write-off (D3 A)', () => {
+  const at = (id: string, productId: string, onHand: number, reserved = 0): BulkTarget => ({ ...T('MOSS-BAG-GRN-12'), id, productId, sku: productId.toUpperCase(), locationId: id.split(':')[1], locationCode: id.split(':')[1].toUpperCase(), onHand, reserved, free: onHand - reserved })
+  const main = at('a:main', 'a', 9, 3); const ric = at('a:ric', 'a', 4); const one = at('b:main', 'b', 2)
+
+  it('reads units to take off: a whole number of 1 or more, nothing else', () => {
+    expect(parseWriteOff(' 2 ')).toBe(-2)
+    for (const bad of ['', '0', '-2', '+2', '1.5', 'all']) expect(parseWriteOff(bad)).toBeNull()
+  })
+  it('a product in two warehouses waits for the pick; in one it needs none', () => {
+    expect(chosenShelves([main, ric, one], {})).toMatchObject({ chosen: [one], unpicked: ['A'] })
+    const c = chosenShelves([main, ric, one], { a: 'a:ric' })
+    expect(c.chosen).toEqual([ric, one])
+    expect(c.unpicked).toEqual([])
+    expect(c.groups.map((g) => g.length)).toEqual([2, 1])
+  })
+  it('books WRITE_OFF with the person’s reason, keeps reserved units and knows the value at cost', () => {
+    expect(WRITE_OFF_REASONS.every((r) => r.code === 'WRITE_OFF')).toBe(true)
+    const lines = adjustLines([main], 'delta', parseWriteOff('2'), true)
+    expect(adjustBody(lines, 'SCRAP', 'torn')).toEqual({ reason: 'WRITE_OFF', notes: '[SCRAP] torn', changes: [{ productId: 'a', locationId: 'main', value: 7, expected: 9 }] })
+    expect(costOf(lines, () => ({ bins: '', unitCostCents: 1050 }))).toBe(2100)
+    expect(costOf(lines, () => ({ bins: '', unitCostCents: null }))).toBeNull()
+    expect(adjustLines([main], 'delta', parseWriteOff('7'), true)[0]).toMatchObject({ check: 'underReserved', send: false })
+    expect(adjustLines([main], 'delta', parseWriteOff('10'), false)[0]).toMatchObject({ check: 'belowZero', send: false })
   })
 })

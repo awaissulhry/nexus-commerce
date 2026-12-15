@@ -145,7 +145,7 @@ import {
 } from '../services/supplier-comparison.service.js'
 import { amazonMarketplaceId } from '../services/categories/marketplace-ids.js'
 import { computeFbaSendQty, FbaSendQtyError } from '../services/replenishment/fba-send-qty.service.js'
-import { toSlowMoverRow, type SlowMoverSqlRow } from '../services/replenishment/slow-movers.service.js'
+import { readSlowMoverPlaces, toSlowMoverRow, type SlowMoverSqlRow } from '../services/replenishment/slow-movers.service.js'
 import {
   runAutoPoSweep,
   getAutoPoStatus,
@@ -10075,7 +10075,9 @@ Return ONLY valid JSON, no prose:
       }
 
       reply.header('Cache-Control', 'private, max-age=30')
-      return { totals, rows: filtered }
+      // ISR v2 D3 A: the own shelves (and bins) of each row, for "Write off…" on Stock › Insights.
+      const places = await readSlowMoverPlaces(filtered.map((r) => r.id))
+      return { totals, rows: filtered.map((r) => ({ ...r, ...(places.get(r.id) ?? { shelves: [], fbaUnits: 0 }) })) }
     },
   )
 

@@ -8,6 +8,9 @@
  *   Adjust    "Set the count" or "Add or remove", one of the same 10 reasons as one row, a note; the preview lists every
  *             row (now → after, available after, check). One press = ONE batch (POST /stock/adjust-locations) with its
  *             own Idempotency-Key, each row "after, if it is still now".
+ *             As a write-off (`writeOff`, Stock › Insights › Slow movers, D3 A): the same dialog, batch, result and Undo;
+ *             units to take off (never filled in), the write-off reasons only, the bin and the value at cost beside
+ *             each row, and the warehouse picked by the person when a product sits in more than one.
  *   Move      to one of our own warehouses (Amazon FBA and Shopify are not destinations: Outbound › FBA), a quantity per
  *             row never above free; Move now (POST /stock/bulk-transfer) or Make a transfer (one transfer order).
  *   Reserve   why, units per row, until, order number (POST /stock/reserve per row, each with its own key).
@@ -25,14 +28,15 @@ import { Button, Checkbox, Input, NumberStepper, Radio, SegmentedControl, Select
 import Link from '@/lib/workspaces/Link'
 import { pauseOutcomeOf, type PauseResult } from '@/components/inventory/pauseOutcome'
 import { comingLater } from '../../_lib/heldWords'
+import { centsWords, NO_MONEY } from '../../_lib/money'
 import { BULK_PATHS, newRun, send } from './bulkApi'
 import {
-  ADJUST_REASONS, CHECK_WORDS, DEFAULT_ADJUST_REASON, RESERVE_REASONS, adjustBody, adjustLines, adjustOutcome, adjustReason,
-  adjustSummary, defaultQuantities, expandTicked, fixableIds, mergeResults, moveBody, moveCheck, moveLines, moveOutcome,
-  overWords, parseAmount, pauseProductIds, plural, reasonLabel, reorderLines, reorderOutcome, reserveBody, reserveLines,
+  ADJUST_REASONS, CHECK_WORDS, DEFAULT_ADJUST_REASON, RESERVE_REASONS, WRITE_OFF_REASONS, adjustBody, adjustLines, adjustOutcome, adjustReason,
+  adjustSummary, chosenShelves, costOf, defaultQuantities, expandTicked, fixableIds, mergeResults, moveBody, moveCheck, moveLines, moveOutcome,
+  overWords, parseAmount, parseWriteOff, pauseProductIds, plural, reasonLabel, reorderLines, reorderOutcome, reserveBody, reserveLines,
   reserveOutcome, resultCounts, resultLine, resultTitle, retryIds, signedUnits, tickedWords, toastWords, transferBody,
   transferOutcome, transferSource, undoBody, undoOutcome, undoable,
-  type AdjustBody, type AdjustLine, type AdjustMode, type BulkTarget, type MoveLine, type ReserveReason, type ResultRow,
+  type AdjustBody, type AdjustLine, type AdjustMode, type BulkTarget, type MoveLine, type ReserveReason, type ResultRow, type WriteOffFacts,
 } from './bulkModel'
 import { UNDO_MS } from './countModel'
 import type { ApiLocation, OverviewRow } from './overviewModel'
@@ -67,6 +71,8 @@ export interface StockBulkProps {
   onExport: (rows: readonly OverviewRow[]) => void
   onWritten: () => void
   onClear: () => void
+  /** Adjust is a write-off of these shelves (`ticked` is not read): opened with `openAdjust`. */
+  writeOff?: { targets: BulkTarget[]; facts: (t: BulkTarget) => WriteOffFacts }
 }
 
 export interface StockBulk {
@@ -77,6 +83,7 @@ export interface StockBulk {
   /** Export ticked · Clear (desktop toolbar's right side). */
   end: ReactNode
   dialogs: ReactNode
+  openAdjust: () => void
 }
 
 const fmt = (n: number) => n.toLocaleString('en-GB')
@@ -90,10 +97,10 @@ const UNDO_TAG: Record<ResultRow['state'], { tone: 'success' | 'danger' | 'neutr
 const ORDER: Record<ResultRow['state'], number> = { notSaved: 0, unknown: 1, saved: 2, skipped: 3 }
 
 export function useStockBulk(p: StockBulkProps): StockBulk {
-  const { ticked, sizesOf, readSizes, locations, held, phone, productHref, onExport, onWritten, onClear } = p
+  const { ticked, sizesOf, readSizes, locations, held, phone, productHref, onExport, onWritten, onClear, writeOff } = p
   const { toast } = useToast()
   const expansion = useMemo(() => expandTicked(ticked, sizesOf), [ticked, sizesOf])
-  const targets = expansion.targets
+  const targets = writeOff?.targets ?? expansion.targets
   const unreadKey = expansion.unread.join(',')
   const [tried, setTried] = useState('')
   // A ticked family reads its sizes at once: the line and every dialog list them (§6.2 #6).
@@ -121,11 +128,12 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
   const show = useCallback((r: ResultState) => { setResult(r); setResultOpen(true); setDialog(null) }, [])
 
   // ── Adjust ──
+  const adjustWord = writeOff ? 'Write-off' : 'Adjust'
   const lastAdjust = useRef<{ mode: AdjustMode; lines: AdjustLine[]; reasonId: string; amount: number } | null>(null)
   const runAdjust = useCallback(async (lines: AdjustLine[], mode: AdjustMode, reasonId: string, note: string, amount: number) => {
     const body = adjustBody(lines, reasonId, note)
     const slot = `stock-bulk-adjust:${newRun()}`
-    setRunning(`Adjusting ${fmt(body.changes.length)} ${body.changes.length === 1 ? 'row' : 'rows'}…`)
+    setRunning(`${writeOff ? 'Writing off' : 'Adjusting'} ${fmt(body.changes.length)} ${body.changes.length === 1 ? 'row' : 'rows'}…`)
     const answer = await send(slot, 'POST', BULK_PATHS.adjust, body)
     setRunning(null)
     const rows = adjustOutcome(lines, mode, answer.status, answer.body)
@@ -134,12 +142,12 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     const now = Date.now()
     show({
       kind: 'adjust', rows, at: now,
-      title: resultTitle('Adjust', resultCounts(rows)),
+      title: resultTitle(adjustWord, resultCounts(rows)),
       subtitle: `${reasonLabel(r)} · ${mode === 'set' ? `set to ${amount}` : `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${Math.abs(amount)} per row`} · ${at(now)} by you`,
       again: rows.some((x) => x.state === 'unknown') ? { slot, path: BULK_PATHS.adjust, body, method: 'POST' } : undefined,
     })
     written()
-  }, [show, written])
+  }, [show, written, writeOff, adjustWord])
 
   // ── Move ──
   const lastMove = useRef<{ lines: MoveLine[]; qty: Record<string, number>; toId: string; toCode: string } | null>(null)
@@ -394,7 +402,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
 
   const dialogs = (
     <>
-      {dialog === 'adjust' && <AdjustDialog targets={targets} phone={phone} running={running} onClose={() => setDialog(null)} onRun={runAdjust} />}
+      {dialog === 'adjust' && <AdjustDialog targets={targets} phone={phone} running={running} writeOff={writeOff?.facts} onClose={() => setDialog(null)} onRun={runAdjust} />}
       {dialog === 'move' && <MoveDialog targets={targets} warehouses={warehouses} phone={phone} running={running} onClose={() => setDialog(null)} onRun={runMove} />}
       {dialog === 'reserve' && <ReserveDialog targets={targets} phone={phone} running={running} onClose={() => setDialog(null)} onRun={runReserve} />}
       {dialog === 'reorder' && <ReorderDialog targets={targets} phone={phone} running={running} onClose={() => setDialog(null)} onRun={runReorder} />}
@@ -416,7 +424,7 @@ export function useStockBulk(p: StockBulkProps): StockBulk {
     </>
   )
 
-  return { words, actions, end, dialogs }
+  return { words, actions, end, dialogs, openAdjust: open('adjust') }
 }
 
 // ── Dialog parts ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -439,20 +447,68 @@ function Running({ words }: { words: string | null }) {
   return words ? <Banner tone="info" title={words}>Each row is checked on the server; the answer lists every row.</Banner> : null
 }
 
-function AdjustDialog({ targets, phone, running, onClose, onRun }: DialogBase & { targets: BulkTarget[]; onRun: (lines: AdjustLine[], mode: AdjustMode, reasonId: string, note: string, amount: number) => Promise<void> }) {
+function AdjustDialog({ targets: offered, phone, running, writeOff, onClose, onRun }: DialogBase & {
+  targets: BulkTarget[]
+  /** The dialog is a write-off: what it shows beside each shelf. */
+  writeOff?: (t: BulkTarget) => WriteOffFacts
+  onRun: (lines: AdjustLine[], mode: AdjustMode, reasonId: string, note: string, amount: number) => Promise<void>
+}) {
   const [mode, setMode] = useState<AdjustMode>('delta')
-  const [text, setText] = useState('-1')
+  const [text, setText] = useState(writeOff ? '' : '-1')
   const [reasonId, setReasonId] = useState(DEFAULT_ADJUST_REASON)
   const [note, setNote] = useState('')
   const [skipUnder, setSkipUnder] = useState(true)
-  const [showRows, setShowRows] = useState(!phone)
-  const amount = parseAmount(text, mode)
+  const [showRows, setShowRows] = useState(!phone || !!writeOff)
+  const [picked, setPicked] = useState<Record<string, string>>({})
+  const shelves = chosenShelves(offered, picked)
+  const targets = writeOff ? shelves.chosen : offered
+  const unpicked = writeOff ? shelves.unpicked : []
+  const amount = writeOff ? parseWriteOff(text) : parseAmount(text, mode)
   const lines = adjustLines(targets, mode, amount, skipUnder)
   const sum = adjustSummary(lines)
   const under = lines.filter((l) => l.check === 'underReserved')
   const fam = new Set(targets.map((t) => t.productId)).size
-  const held = running ? 'Sending…' : amount == null ? (mode === 'set' ? 'Type the count: a whole number of 0 or more.' : 'Type the change: a whole number, − to remove.') : sum.change === 0 ? 'No row changes.' : null
-  const table = (
+  const pickWords = unpicked.length ? `Pick the warehouse for ${unpicked[0]}${unpicked.length > 1 ? ` and ${unpicked.length - 1} more` : ''}.` : null
+  const typeWords = writeOff ? 'Type the units to write off: a whole number of 1 or more.' : mode === 'set' ? 'Type the count: a whole number of 0 or more.' : 'Type the change: a whole number, − to remove.'
+  const held = running ? 'Sending…' : pickWords ?? (amount == null ? typeWords : sum.change === 0 ? 'No row changes.' : null)
+  const cents = writeOff ? costOf(lines.filter((l) => l.send), writeOff) : null
+  const checkOf = (l: AdjustLine) => (
+    <Tag key="c" tone={l.check === 'ok' ? 'success' : l.check === 'underReserved' ? 'warning' : 'neutral'}>
+      {l.check === 'underReserved' ? (l.send ? 'Under reserved · sent: the server refuses it' : 'Under reserved · skipped') : CHECK_WORDS[l.check]}
+    </Tag>
+  )
+  const table = writeOff ? (
+    <SummaryTable
+      label="Rows and what is written off"
+      columns={['Row', 'Warehouse · bin', 'On hand now → after', 'Available after', 'Value at cost', 'Check']}
+      align={[undefined, undefined, 'right', 'right', 'right', 'left']}
+      widths={['20%', '22%', '14%', '11%', '11%', undefined]}
+      stackOnPhone
+      rows={shelves.groups.map((g) => {
+        const l = lines.find((x) => x.target.productId === g[0].productId)
+        const value = l?.send ? costOf([l], writeOff) : null
+        return {
+          id: g[0].productId,
+          cells: [
+            mono(g[0].sku),
+            <span key="w" className={s.writeOffWhere}>
+              {g.length === 1 ? g[0].locationCode : (
+                <Select size={phone ? 'md' : 'sm'} touch={phone} aria-label={`Warehouse for ${g[0].sku}`} value={l?.target.id ?? ''} onChange={(e) => setPicked((m) => ({ ...m, [g[0].productId]: e.target.value }))}>
+                  <option value="" disabled>Pick the warehouse</option>
+                  {g.map((t) => <option key={t.id} value={t.id}>{t.locationCode} · {t.onHand} on hand</option>)}
+                </Select>
+              )}
+              {l && <span className="nds-summary-sub">{writeOff(l.target).bins}</span>}
+            </span>,
+            l ? <span key="n" className={s.tabular}>{l.target.onHand} → <b>{amount == null ? '—' : l.check === 'belowZero' ? 'below 0' : l.after}</b></span> : '—',
+            l && amount != null && l.check !== 'belowZero' ? <span key="a" className={l.availableAfter < 0 ? s.zero : s.tabular}>{l.availableAfter}</span> : l ? `${l.target.free} free now` : '—',
+            value == null ? <span key="v" title={l && writeOff(l.target).unitCostCents == null ? 'No unit cost known' : undefined}>{NO_MONEY}</span> : <span key="v" className={s.tabular}>{centsWords(value)}</span>,
+            !l ? <Tag key="c" tone="warning">Pick the warehouse</Tag> : amount == null ? <Tag key="c" tone="neutral">Type the units</Tag> : checkOf(l),
+          ],
+        }
+      })}
+    />
+  ) : (
     <SummaryTable
       label="Rows and what changes"
       columns={['Row', 'Location', 'On hand now → after', 'Available after', 'Check']}
@@ -466,13 +522,13 @@ function AdjustDialog({ targets, phone, running, onClose, onRun }: DialogBase & 
           l.target.locationCode,
           <span key="n" className={s.tabular}>{l.target.onHand} → <b>{l.after}</b></span>,
           <span key="a" className={l.availableAfter < 0 ? s.zero : s.tabular}>{l.check === 'belowZero' ? '—' : l.availableAfter}</span>,
-          <Tag key="c" tone={l.check === 'ok' ? 'success' : l.check === 'underReserved' ? 'warning' : 'neutral'}>
-            {l.check === 'underReserved' ? (l.send ? 'Under reserved · sent: the server refuses it' : 'Under reserved · skipped') : CHECK_WORDS[l.check]}
-          </Tag>,
+          checkOf(l),
         ],
       }))}
     />
   )
+  const rowCount = writeOff ? shelves.groups.length : targets.length
+  const reasons = writeOff ? WRITE_OFF_REASONS : ADJUST_REASONS
   return (
     <Modal
       open
@@ -481,37 +537,39 @@ function AdjustDialog({ targets, phone, running, onClose, onRun }: DialogBase & 
       onClose={onClose}
       closeHeld={running ? 'The change is being sent.' : null}
       busy={!!running}
-      title={`Adjust ${fmt(targets.length)} ticked ${targets.length === 1 ? 'row' : 'rows'}`}
-      subtitle="Write-off, adjustment or count — the same 10 reasons as one row"
+      title={writeOff ? `Write off ${rowCount === 1 ? offered[0]?.sku ?? '' : `units of ${fmt(rowCount)} products`}` : `Adjust ${fmt(targets.length)} ticked ${targets.length === 1 ? 'row' : 'rows'}`}
+      subtitle={writeOff ? 'The units leave the own shelf for good. The same Adjust as on Overview, with a write-off reason.' : 'Write-off, adjustment or count — the same 10 reasons as one row'}
       footer={(
-        <Foot summary={<><b>{fmt(sum.change)}</b> {sum.change === 1 ? 'row changes' : 'rows change'} · {fmt(sum.skipped)} skipped · {signedUnits(sum.units)}</>}>
+        <Foot summary={writeOff && amount == null ? 'No units typed yet' : <><b>{fmt(sum.change)}</b> {sum.change === 1 ? 'row changes' : 'rows change'} · {fmt(sum.skipped)} skipped · {signedUnits(sum.units)}{writeOff && sum.change > 0 ? ` · ${cents == null ? 'value not known' : `${centsWords(cents)} at cost`}` : ''}</>}>
           {phone
-            ? <Button touch onClick={() => setShowRows((v) => !v)}>{showRows ? 'Hide the rows' : (lines.length === 1 ? 'Show the row' : `Show the ${fmt(lines.length)} rows`)}</Button>
+            ? <Button touch onClick={() => setShowRows((v) => !v)}>{showRows ? 'Hide the rows' : (rowCount === 1 ? 'Show the row' : `Show the ${fmt(rowCount)} rows`)}</Button>
             : <Button onClick={onClose} heldReason={running ? 'The change is being sent.' : null}>Cancel</Button>}
           <Button variant="primary" touch={phone} heldReason={held} onClick={() => amount != null && void onRun(lines, mode, reasonId, note, amount)}>
-            {`Adjust ${fmt(sum.change)} ${sum.change === 1 ? 'row' : 'rows'}`}
+            {writeOff ? (sum.change ? `Write off ${plural(-sum.units, 'unit')}` : 'Write off') : `Adjust ${fmt(sum.change)} ${sum.change === 1 ? 'row' : 'rows'}`}
           </Button>
         </Foot>
       )}
     >
       <div className={s.bulkBody}>
         <Running words={running} />
-        <SegmentedControl
-          ariaLabel="How the number is read"
-          size={phone ? 'md' : 'sm'}
-          options={[{ value: 'set', label: 'Set the count' }, { value: 'delta', label: 'Add or remove' }]}
-          value={mode}
-          onChange={(v) => { setMode(v as AdjustMode); setText(v === 'set' ? '' : '-1') }}
-        />
+        {!writeOff && (
+          <SegmentedControl
+            ariaLabel="How the number is read"
+            size={phone ? 'md' : 'sm'}
+            options={[{ value: 'set', label: 'Set the count' }, { value: 'delta', label: 'Add or remove' }]}
+            value={mode}
+            onChange={(v) => { setMode(v as AdjustMode); setText(v === 'set' ? '' : '-1') }}
+          />
+        )}
         <div className={s.bulkFields}>
-          <Field label={mode === 'set' ? 'Count per row' : 'Units per row'} hint={mode === 'set' ? 'The number on the shelf after a stock-take' : '− removes, + adds'}>
+          <Field label={writeOff ? (rowCount === 1 ? 'Units to write off' : 'Units to write off per row') : mode === 'set' ? 'Count per row' : 'Units per row'} hint={writeOff ? 'These units are taken off the shelf' : mode === 'set' ? 'The number on the shelf after a stock-take' : '− removes, + adds'}>
             <Input size={phone ? 'md' : 'sm'} touch={phone} inputMode="numeric" suffix="u" value={text} onChange={(e) => setText(e.target.value)} data-autofocus />
           </Field>
           <Field label="Reason">
             <Select size={phone ? 'md' : 'sm'} touch={phone} value={reasonId} onChange={(e) => setReasonId(e.target.value)}>
-              {(['Write-off', 'Adjustment', 'Count'] as const).map((g) => (
+              {(['Write-off', 'Adjustment', 'Count'] as const).filter((g) => reasons.some((r) => r.group === g)).map((g) => (
                 <optgroup key={g} label={g}>
-                  {ADJUST_REASONS.filter((r) => r.group === g).map((r) => <option key={r.id} value={r.id}>{reasonLabel(r)}{r.fiscal ? ' (Italian fiscal)' : ''}</option>)}
+                  {reasons.filter((r) => r.group === g).map((r) => <option key={r.id} value={r.id}>{reasonLabel(r)}{r.fiscal ? ' (Italian fiscal)' : ''}</option>)}
                 </optgroup>
               ))}
             </Select>
@@ -522,9 +580,14 @@ function AdjustDialog({ targets, phone, running, onClose, onRun }: DialogBase & 
             </Field>
           )}
         </div>
-        {!phone && (
+        {!phone && !writeOff && (
           <p className={s.bulkNote}>
             <b>Each ticked row changes once, at its own location.</b>{fam < targets.length ? ' A ticked family counts as its sizes (all listed).' : ''} Amazon FBA levels of these products are never changed.
+          </p>
+        )}
+        {writeOff && (
+          <p className={s.bulkNote}>
+            Reserved units (for orders and on hold) stay. Amazon FBA units are never changed. A written-off product leaves this list: its last movement is today.
           </p>
         )}
         {showRows && table}

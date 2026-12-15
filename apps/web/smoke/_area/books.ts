@@ -73,6 +73,16 @@ export async function freshGateSeed(page: IsrPage | 'fba') {
   if (run.status !== 0) throw new Error(`reseed ${page} failed: ${run.stderr} ${run.stdout}`)
 }
 
+/**
+ * Make products "slow": every movement of these SKUs moves back `days` days, in the gate's database only. Gives the way
+ * back: the same movements get their own dates again (call it before the reseed, which keeps rows it did not make).
+ */
+export async function agedMovements(skus: string[], days: number): Promise<() => Promise<void>> {
+  const ids = await inGate(async (client) => (await client.query(
+    `UPDATE "StockMovement" m SET "createdAt" = m."createdAt" - make_interval(days => $2) FROM "Product" p WHERE p.id = m."productId" AND p.sku = ANY($1) RETURNING m.id`, [skus, days])).rows.map((r) => r.id as string))
+  return () => inGate(async (client) => { await client.query(`UPDATE "StockMovement" SET "createdAt" = "createdAt" + make_interval(days => $2) WHERE id = ANY($1)`, [ids, days]) })
+}
+
 const pathOf = (url: string) => new URL(url).pathname
 
 /** Every write to `/api/…` since this call, as "POST /api/stock/holds". */
