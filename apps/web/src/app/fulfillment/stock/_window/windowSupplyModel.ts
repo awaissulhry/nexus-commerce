@@ -8,8 +8,10 @@
  *                                     matters), then the supply status's own next step (`status.next`: its words and
  *                                     its page), so the hero, the M card and the grid's Status cell never disagree.
  *                                     No status (not read yet, not judged, read failed): the hero as S03 drew it.
- *   supplyLanes(view, status)         the M card's lane names and words from the window's own locations
- *                                     ("Own · IT-MAIN + IT-RICCIONE", "0.53 a day · lead 21 d", "Amazon · DE")
+ *   supplyLanes(view, status)         the M card's own-lane name from the window's own locations ("Own · IT-MAIN +
+ *                                     IT-RICCIONE") and both lanes' words ("0.53 a day · lead 21 d"). The Amazon lane keeps
+ *                                     the card's own name: the status judges ONE Amazon market and does not say which, so
+ *                                     the window's FBA rows (other markets too) must not name it.
  *   fbaMissing(view)                  no FBA lane in the status: Amazon's stock not read (the window has an FBA row), or
  *                                     not sold through FBA
  *
@@ -42,19 +44,19 @@ function days(lane: SupplyLaneStatus): string {
   return d === '<1 d' ? 'under a day' : `${d.replace(' d', '')} ${d === '1 d' ? 'day' : 'days'}`
 }
 
-/** "19 days of own stock (lead 21 d)." / "Amazon DE 12 days (lead 16 d)." */
-export function laneSentence(lane: SupplyLaneStatus, fbaName?: string | null): string {
+/** "19 days of own stock (lead 21 d)." / "Amazon 12 days (lead 16 d)." */
+export function laneSentence(lane: SupplyLaneStatus): string {
   if (lane.lane === 'OWN') {
     return lane.level === 'OUT' ? `No own stock to sell (lead ${lane.leadTimeDays} d).` : `${days(lane)} of own stock (lead ${lane.leadTimeDays} d).`.replace(/^./, (c) => c.toUpperCase())
   }
-  return `${fbaName ? `Amazon ${fbaName}` : 'Amazon'} ${days(lane)} (lead ${lane.leadTimeDays} d).`
+  return `Amazon ${days(lane)} (lead ${lane.leadTimeDays} d).`
 }
 
 /** The hero from the supply status alone. */
-export function supplyHero(status: SupplyStatus, opts: { fbaName?: string | null } = {}): WindowHero {
+export function supplyHero(status: SupplyStatus): WindowHero {
   const { level, next, where } = status
   if (level === 'OK') {
-    return { id: 'supply', tone: 'neutral', title: 'Nothing to do', desc: `${laneSentence(where.own)}${where.fba ? ` ${laneSentence(where.fba, opts.fbaName)}` : ''} Stock covers the lead time.`, action: null, actionLabel: null, supplyAction: null }
+    return { id: 'supply', tone: 'neutral', title: 'Nothing to do', desc: `${laneSentence(where.own)}${where.fba ? ` ${laneSentence(where.fba)}` : ''} Stock covers the lead time.`, action: null, actionLabel: null, supplyAction: null }
   }
   const tail = next.late ? ' · an arrival is late' : next.waits ? ' · arrivals cover it' : ''
   const lanes = [where.own, where.fba].filter((l): l is SupplyLaneStatus => !!l && (where.which === 'BOTH' || l.lane === (where.which === 'FBA' ? 'FBA' : 'OWN')))
@@ -65,7 +67,7 @@ export function supplyHero(status: SupplyStatus, opts: { fbaName?: string | null
     id: 'supply',
     tone: next.late && LEVEL_TONE[level] === 'warning' ? 'warning' : LEVEL_TONE[level],
     title: `${LEVEL_TITLE[level]} ${WHERE_TITLE[where.which]}${tail}`,
-    desc: [...lanes.map((l) => laneSentence(l, opts.fbaName)), step].join(' '),
+    desc: [...lanes.map((l) => laneSentence(l)), step].join(' '),
     action: null,
     actionLabel: acts ? SUPPLY_LABELS.openIn(SUPPLY_LABELS.pages[next.page!]) : null,
     supplyAction: acts ? { href: next.href!, label: SUPPLY_LABELS.openIn(SUPPLY_LABELS.pages[next.page!]) } : null,
@@ -77,19 +79,13 @@ export function supplyHero(status: SupplyStatus, opts: { fbaName?: string | null
  * at risk or over, its step; OK, the S03 info heroes (all at Amazon, shared pool) stay, and S03's own "Reorder soon"
  * never shows against it. No status: the hero as S03 drew it.
  */
-export function windowHero(b: ProductBundle, now: number, status: SupplyStatus | null, opts: { fbaName?: string | null } = {}): WindowHero {
+export function windowHero(b: ProductBundle, now: number, status: SupplyStatus | null): WindowHero {
   const base: WindowHero = { ...heroOf(b, now), supplyAction: null }
   if (!status || b.product.isParent) return base
   if (base.id === 'recall' || base.id === 'push') return base
-  if (isAtRisk(status.level) || status.level === 'OVER') return supplyHero(status, opts)
-  if (base.id === 'reorder' || base.id === 'none') return supplyHero(status, opts)
+  if (isAtRisk(status.level) || status.level === 'OVER') return supplyHero(status)
+  if (base.id === 'reorder' || base.id === 'none') return supplyHero(status)
   return base
-}
-
-/** "DE", "DE + IT": the FBA markets the window lists (its kept-apart Amazon rows). */
-export function fbaMarkets(apart: readonly Pick<LocationRow, 'kind' | 'code'>[]): string | null {
-  const codes = [...new Set(apart.filter((r) => r.kind === 'fba').map((r) => r.code))]
-  return codes.length ? codes.join(' + ') : null
 }
 
 export interface SupplyLaneWords { name?: string; sub?: string }
@@ -102,10 +98,9 @@ export function supplyLanes(view: { own: readonly Pick<LocationRow, 'code'>[]; a
   const lanes: Partial<Record<'OWN' | 'FBA', SupplyLaneWords>> = {
     OWN: { name: ownCodes.length ? `${SUPPLY_LABELS.own} · ${ownCodes.join(' + ')}` : SUPPLY_LABELS.own, sub: ownSub },
   }
-  const markets = fbaMarkets(view.apart)
-  if (markets) {
-    const fba = status.where.fba
-    lanes.FBA = { name: `${SUPPLY_LABELS.amazon} · ${markets}`, ...(fba ? { sub: [fba.speed > 0 ? SUPPLY_LABELS.aDay(speedText(fba.speed)) : null, `lead ${fba.leadTimeDays} d`].filter(Boolean).join(' · ') } : {}) }
+  const fba = status.where.fba
+  if (view.apart.some((r) => r.kind === 'fba')) {
+    lanes.FBA = { ...(fba ? { sub: [fba.speed > 0 ? SUPPLY_LABELS.aDay(speedText(fba.speed)) : null, `lead ${fba.leadTimeDays} d`].filter(Boolean).join(' · ') } : {}) }
   }
   return lanes
 }

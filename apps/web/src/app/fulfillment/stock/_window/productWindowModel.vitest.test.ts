@@ -6,7 +6,7 @@ import {
 } from './productWindowModel'
 import { listRow, productListOf } from './productList'
 import { supplySample } from '@/design-system/viz/supply/supplySamples'
-import { fbaMarkets, fbaMissing, supplyHero, supplyLanes, windowHero } from './windowSupplyModel'
+import { fbaMissing, supplyHero, supplyLanes, windowHero } from './windowSupplyModel'
 
 const NOW = Date.parse('2026-12-14T10:42:00Z')
 const MAIN = { id: 'loc-main', code: 'IT-MAIN', name: 'Milano', type: 'WAREHOUSE' }
@@ -268,9 +268,9 @@ const X06 = supplySample({
 
 describe('X06 supply hero', () => {
   it('reads its words and button from the status: the arrival → Inbound, not Replenishment', () => {
-    const h = supplyHero(X06, { fbaName: 'DE' })
+    const h = supplyHero(X06)
     expect(h.title).toBe('Low here and at Amazon · arrivals cover it')
-    expect(h.desc).toBe('19 days of own stock (lead 21 d). Amazon DE 12 days (lead 16 d). Wait: PO-2026-118 lands 22 Dec. Nothing to decide today.')
+    expect(h.desc).toBe('19 days of own stock (lead 21 d). Amazon 12 days (lead 16 d). Wait: PO-2026-118 lands 22 Dec. Nothing to decide today.')
     expect(h.tone).toBe('warning')
     expect(h.supplyAction).toEqual({ href: '/fulfillment/inbound?shipment=ib-118', label: 'Open in Inbound' })
   })
@@ -302,12 +302,11 @@ describe('X06 supply hero', () => {
 })
 
 describe('X06 M card lanes', () => {
-  it('names the lanes from the window\'s own locations and FBA markets', () => {
+  it('names the own lane from the window\'s locations; never names the Amazon market (the status judges one market and does not say which)', () => {
     const view = locationRows(bundle())
-    expect(fbaMarkets(view.apart)).toBe('DE')
     expect(supplyLanes(view, X06)).toEqual({
       OWN: { name: 'Own · IT-MAIN + IT-RICCIONE', sub: '0.5 a day · lead 21 d' },
-      FBA: { name: 'Amazon · DE', sub: '1.1 a day · lead 16 d' },
+      FBA: { sub: '1.1 a day · lead 16 d' },
     })
     expect(fbaMissing(view.apart)).toBe('not-read')
     expect(fbaMissing([])).toBe('not-sold')
