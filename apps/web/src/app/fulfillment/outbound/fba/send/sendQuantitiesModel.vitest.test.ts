@@ -148,7 +148,7 @@ describe('caps', () => {
     const part = { ...CAPACITY, fits: null, types: [{ ...CAPACITY.types[0], needM3: null, unknown: 'the send: size not known for GALE-JKT-GRY-M' }] }
     expect([capacityBars(part), capacityNotes(part)]).toEqual([[], ['Apparel: the send: size not known for GALE-JKT-GRY-M.']])
     expect(capacityNotes(CAPACITY)).toEqual([])
-    expect([capacityHint(CAPACITY, true), capacityHint({ ...CAPACITY, fits: false }, true), capacityHint(CAPACITY, false)]).toEqual(['fits December capacity', 'over December capacity', 'capacity: saving the draft'])
+    expect([capacityHint(CAPACITY, true), capacityHint({ ...CAPACITY, fits: false }, true), capacityHint(CAPACITY, false)]).toEqual(['fits December capacity', 'over December capacity', 'capacity: not counted for this change yet'])
   })
   it('knows when the units typed are not the ones the server counted', () => {
     const saved = [{ productId: 'a', quantity: 96 }, { productId: 'b', quantity: 0 }] as unknown as Parameters<typeof capacityFresh>[0]

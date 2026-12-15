@@ -242,7 +242,7 @@ export const capacityFresh = (saved: FbaPlanView['lines'], units: ReadonlyMap<st
 /** Volume's hint: "fits December capacity" · "over December capacity" · "capacity not known". */
 export function capacityHint(capacity: FbaPlanCapacity | null | undefined, fresh: boolean): string {
   if (!capacity || capacity.fits === null || !capacity.month) return 'capacity not known'
-  if (!fresh) return 'capacity: saving the draft'
+  if (!fresh) return 'capacity: not counted for this change yet'
   return `${capacity.fits ? 'fits' : 'over'} ${monthWords(capacity.month)} capacity`
 }
 
