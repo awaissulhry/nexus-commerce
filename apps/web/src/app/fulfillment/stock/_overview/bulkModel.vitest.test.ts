@@ -12,7 +12,7 @@ const row = (over: Partial<OverviewRow>): OverviewRow => ({
   id: 'p1:main', kind: 'single', productId: 'p1', parentId: null, sku: 'MOSS-BAG-GRN-12', title: 'MOSS Tank Bag', thumbnailUrl: null,
   tags: ['FBM'], sizes: 0, locationId: 'main', locationCode: 'IT-MAIN', locationCodes: ['IT-MAIN'], onHand: 6, reserved: 3,
   available: 3, shared: null, inTransit: 0, reorderAt: 4, levelId: 'lvl-1', levelReorderAt: 4, fba: 0, value: 189, abc: 'C',
-  lastMove: null, status: 'LOW', countable: true, notCountable: null, ...over,
+  lastMove: null, countable: true, notCountable: null, ...over,
 })
 
 const family = row({ id: 'gale:-', kind: 'parent', productId: 'gale', sku: 'GALE-JKT-BLK', locationId: null, locationCode: null, levelId: null, countable: false })

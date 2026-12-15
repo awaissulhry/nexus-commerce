@@ -7,17 +7,20 @@
  *   productRows(product, opts)        one product → its grid rows: a family = one parent row; a product = one row per
  *                                     own warehouse it sits in (S01: "Grid product × location")
  *   overviewRows(answer, kids, open, state)   the grid's flat rows: parents, the sizes of the open ones under them, sorted
- *   statusOf / STATUS_WORDS / statusTone       the row's stock state, in words, with its one tone
- *   statusBar(kpis)                   the "Stock status" bar: parts, words, and the severe line at ≥ 25 % out
  *   tilesOf(kpis)                     the own-warehouse tiles and the kept-apart group (FBA · Shopify mirror · shared pool)
  *   matrixOf / cardsOf                Matrix and Cards from the by-product answer, honouring the location chip (§6.2 #8)
+ *   csvColumns(supplyWords)           the Export CSV columns; Status = the row's supply status words (SK-4b)
+ *
+ * The rows' status is the supply status (lane F, `_area/supply`): the Status chip, the column, Matrix, Cards, the phone
+ * pill and the CSV all read it. The Status filter hands its ids to the list reads (`ids=`, SK-4b).
  *
  * Numbers contract (plan §2): on hand / reserved / available / value are own WAREHOUSE shelves only. Amazon FBA, the
  * Shopify mirror and a shared pool are shown apart and never added in. FBA is read only everywhere: nothing here builds
  * a write for it.
  */
+import type { SupplyRow } from '../../_area/supply/stockSupplyModel'
 import { whenWords } from '../../_lib/whenWords'
-import type { OverviewParams, OverviewSort, StockStatus } from '../_lib/stockParams'
+import type { OverviewParams, OverviewSort } from '../_lib/stockParams'
 
 // ── The API's answers ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -99,11 +102,11 @@ export interface ByProductAnswer { locations: ApiLocation[]; products: ByProduct
 // ── Queries ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The list read. The API filters ONE status and ONE location: the Status chip is a single pick (the status bar part is
- * the same filter); with two locations ticked the read is unfiltered and the rows keep only those locations (on screen).
- * A family's sizes (`parentId`) follow the page's filters but not the search (a size rarely repeats the family words).
+ * The list read. The API filters ONE location: with two locations ticked the read is unfiltered and the rows keep only
+ * those locations (on screen). A family's sizes (`parentId`) follow the page's filters but not the search (a size rarely
+ * repeats the family words). `ids`: the supply Status filter's matching products (null = no filter; '' = none match).
  */
-export function productsQuery(state: OverviewParams, parentId?: string): string {
+export function productsQuery(state: OverviewParams, parentId?: string, ids?: string | null): string {
   const q = new URLSearchParams()
   if (parentId) {
     q.set('parentId', parentId)
@@ -113,19 +116,19 @@ export function productsQuery(state: OverviewParams, parentId?: string): string 
     q.set('pageSize', String(Math.min(200, state.pageSize)))
     if (state.q) q.set('search', state.q)
   }
-  if (state.status[0]) q.set('status', state.status[0])
+  if (ids != null) q.set('ids', ids)
   if (state.location.length === 1) q.set('locationCode', state.location[0])
   if (state.abc.length) q.set('abcClass', state.abc.join(','))
   if (state.fulfilment.length) q.set('fulfillmentMethod', state.fulfilment.join(','))
   return q.toString()
 }
 
-/** Matrix and Cards: the page and its size (§6.2 #8: the old page stopped at 100), the status and the search. */
-export function byProductQuery(state: OverviewParams): string {
+/** Matrix and Cards: the page and its size (§6.2 #8: the old page stopped at 100), the supply filter's ids and the search. */
+export function byProductQuery(state: OverviewParams, ids?: string | null): string {
   const q = new URLSearchParams()
   q.set('page', String(state.page))
   q.set('pageSize', String(Math.min(200, state.pageSize)))
-  if (state.status[0]) q.set('status', state.status[0])
+  if (ids != null) q.set('ids', ids)
   if (state.q) q.set('search', state.q)
   return q.toString()
 }
@@ -134,43 +137,6 @@ export function byProductQuery(state: OverviewParams): string {
 export function matrixIgnores(state: OverviewParams): string | null {
   const off = [state.abc.length ? 'ABC' : '', state.fulfilment.length ? 'Fulfilment' : ''].filter(Boolean)
   return off.length ? `${off.join(' and ')} filter${off.length > 1 ? 's' : ''} apply in Table only for now.` : null
-}
-
-// ── Status ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The server's bands (stock-status.ts): 0 out, ≤ 5 critical, ≤ the product's own threshold low. */
-export const CRITICAL_UNITS = 5
-
-export type RowStatus = StockStatus | 'SOME_OUT'
-
-export const STATUS_WORDS: Readonly<Record<RowStatus, string>> = {
-  IN_STOCK: 'In stock', LOW: 'Low', CRITICAL: 'Critical', OUT_OF_STOCK: 'Out of stock', SOME_OUT: 'Some sizes out',
-}
-
-export type StatusToneName = 'success' | 'warning' | 'danger'
-
-/** Addendum 1 colours: Critical / Out = bad (red), Low = warn (amber), OK = good; "Some sizes out" = warn with its words. */
-export const STATUS_TONE: Readonly<Record<RowStatus, StatusToneName>> = {
-  IN_STOCK: 'success', LOW: 'warning', CRITICAL: 'danger', OUT_OF_STOCK: 'danger', SOME_OUT: 'warning',
-}
-
-/** A count's state, as the server judges it (a product that sells from a pool counts the pool's free units too). */
-export function statusOf(units: number, lowStockThreshold: number): StockStatus {
-  if (units <= 0) return 'OUT_OF_STOCK'
-  if (units <= CRITICAL_UNITS) return 'CRITICAL'
-  if (units <= lowStockThreshold) return 'LOW'
-  return 'IN_STOCK'
-}
-
-const WORST: readonly StockStatus[] = ['OUT_OF_STOCK', 'CRITICAL', 'LOW', 'IN_STOCK']
-
-/** A family from its sizes: all out → Out; some out → "Some sizes out"; else the worst size. */
-export function familyStatus(sizes: readonly StockStatus[]): RowStatus | null {
-  if (!sizes.length) return null
-  const out = sizes.filter((s) => s === 'OUT_OF_STOCK').length
-  if (out === sizes.length) return 'OUT_OF_STOCK'
-  if (out > 0) return 'SOME_OUT'
-  return WORST.find((s) => sizes.includes(s)) ?? 'IN_STOCK'
 }
 
 // ── Rows ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -214,7 +180,6 @@ export interface OverviewRow {
   abc: 'A' | 'B' | 'C' | 'D' | null
   /** The level's own last write (not the largest level's, §6.2 #16). */
   lastMove: string | null
-  status: RowStatus
   /** The count can be set here: a size or product on an own warehouse shelf. */
   countable: boolean
   /** Why not, for the cell's title. */
@@ -250,8 +215,6 @@ export interface RowOptions {
   locations: readonly string[]
   /** A size: its family's SKU (for its title). */
   parentSku?: string | null
-  /** A family: its sizes' states once read (its status says "Some sizes out"). */
-  sizeStates?: readonly StockStatus[]
 }
 
 export function productRows(p: ApiProduct, opts: RowOptions): OverviewRow[] {
@@ -266,13 +229,11 @@ export function productRows(p: ApiProduct, opts: RowOptions): OverviewRow[] {
   if (p.isParent) {
     const codes = [...new Set(ownLevels(p).map((l) => l.location.code))]
     const shown = opts.locations.length ? codes.filter((c) => opts.locations.includes(c)) : codes
-    const fromSizes = opts.sizeStates ? familyStatus(opts.sizeStates) : null
     return [{
       ...base, id: `${p.id}:-`, kind, title: p.name, locationId: null, locationCode: null, locationCodes: shown,
       onHand: p.totalStock, reserved: p.totalReserved, available: p.totalAvailable,
       shared: p.poolSource ? pool : null, inTransit: p.inTransit ?? 0, reorderAt: null, levelId: null, levelReorderAt: null, fba,
       value: money(p.totalStock, p.costPrice), lastMove: p.lastUpdatedAt,
-      status: fromSizes ?? statusOf(p.totalStock + pool, p.lowStockThreshold),
       countable: false, notCountable: FAMILY_NOT_COUNTABLE,
     }]
   }
@@ -284,7 +245,7 @@ export function productRows(p: ApiProduct, opts: RowOptions): OverviewRow[] {
       ...base, id: `${p.id}:-`, kind, title, locationId: null, locationCode: null, locationCodes: [],
       onHand: 0, reserved: 0, available: 0, shared: p.poolSource ? pool : null, inTransit: p.inTransit ?? 0,
       reorderAt: p.lowStockThreshold, levelId: null, levelReorderAt: null, fba, value: money(0, p.costPrice), lastMove: p.lastUpdatedAt,
-      status: statusOf(pool, p.lowStockThreshold), countable: false, notCountable: NO_SHELF,
+      countable: false, notCountable: NO_SHELF,
     }]
   }
   return levels.map((l, i) => {
@@ -301,15 +262,9 @@ export function productRows(p: ApiProduct, opts: RowOptions): OverviewRow[] {
       fba: first ? fba : null,
       value: money(l.quantity, p.costPrice),
       lastMove: l.lastUpdatedAt,
-      status: statusOf(l.quantity + (first ? pool : 0), l.reorderThreshold ?? p.lowStockThreshold),
       countable: true, notCountable: null,
     }
   })
-}
-
-/** The leaf states of a family's sizes (one per size: its own total, pool counted). */
-export function sizeStates(children: readonly ApiProduct[]): StockStatus[] {
-  return children.filter((c) => !c.isParent).map((c) => statusOf(c.totalStock + (c.poolSource?.available ?? 0), c.lowStockThreshold))
 }
 
 type SortKey = Exclude<OverviewSort, 'product'>
@@ -341,7 +296,7 @@ export function overviewRows(
 ): OverviewRow[] {
   const groups = items.map((p) => {
     const children = p.isParent ? kids[p.id] : undefined
-    const head = productRows(p, { locations: state.location, sizeStates: children ? sizeStates(children) : undefined })
+    const head = productRows(p, { locations: state.location })
     const under = p.isParent && open.has(p.id) && children
       ? children.flatMap((c) => productRows(c, { locations: state.location, parentSku: p.sku }))
       : []
@@ -378,37 +333,6 @@ export function rowWhereShort(row: Pick<OverviewRow, 'locationCode' | 'locationC
 }
 
 // ── Status bar, tiles, needs a look ─────────────────────────────────────────────────────────────────────────────────
-
-export interface StatusPart { id: StockStatus; label: string; value: number; pct: number; tone: 'good' | 'warn' | 'bad' }
-
-export interface StatusBarView {
-  parts: StatusPart[]
-  total: number
-  out: number
-  outPct: number
-  /** ≥ 25 % of the SKUs are out: said in words (S14), not only in red. */
-  severe: boolean
-  summary: string
-}
-
-const pct = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0)
-
-export const SEVERE_SHARE = 0.25
-export const SEVERE_WORDS = 'severe: a quarter or more is out'
-
-export function statusBar(k: Pick<StockKpis, 'healthy' | 'low' | 'critical' | 'stockouts' | 'totalSkus'>): StatusBarView {
-  const total = k.totalSkus
-  const parts: StatusPart[] = [
-    { id: 'IN_STOCK', label: 'In stock', value: k.healthy, pct: pct(k.healthy, total), tone: 'good' },
-    { id: 'LOW', label: 'Low', value: k.low, pct: pct(k.low, total), tone: 'warn' },
-    { id: 'CRITICAL', label: 'Critical', value: k.critical, pct: pct(k.critical, total), tone: 'bad' },
-    { id: 'OUT_OF_STOCK', label: 'Out of stock', value: k.stockouts, pct: pct(k.stockouts, total), tone: 'bad' },
-  ]
-  const severe = total > 0 && k.stockouts / total >= SEVERE_SHARE
-  const outPct = pct(k.stockouts, total)
-  const summary = `${total.toLocaleString('en-GB')} SKUs on own shelves · ${k.stockouts.toLocaleString('en-GB')} out (${outPct} %)${severe ? ` · ${SEVERE_WORDS}` : ''}`
-  return { parts, total, out: k.stockouts, outPct, severe, summary }
-}
 
 export interface Tile { id: string; label: string; value: string; hint: string; locked?: boolean }
 
@@ -511,6 +435,20 @@ export function matrixOf(answer: ByProductAnswer, locations: readonly string[]):
   }
 }
 
+/**
+ * A Matrix / Cards row as the supply cell reads it: one product (the by-product read lists sizes and single products,
+ * never a family). Memoised per row object, so the cells keep one identity.
+ */
+const SUPPLY_ROWS = new WeakMap<MatrixRow, SupplyRow>()
+export function matrixSupplyRow(r: MatrixRow): SupplyRow {
+  let row = SUPPLY_ROWS.get(r)
+  if (!row) {
+    row = { id: r.id, kind: 'single', productId: r.id, sku: r.sku, sizes: 0, shared: null, tags: [] }
+    SUPPLY_ROWS.set(r, row)
+  }
+  return row
+}
+
 /** A matrix cell in words: "3 · of 4 · 1 res." (the matrix number is labelled, §6.2 #16). */
 export function matrixCellWords(c: MatrixCell | null): { main: string; sub: string } {
   if (!c) return { main: '—', sub: 'not stocked here' }
@@ -532,13 +470,13 @@ export function cardChips(row: MatrixRow): CardChip[] {
 
 export interface CsvCol { header: string; value: (r: OverviewRow) => string | number | null }
 
-/** The CSV the toolbar exports: the rows on screen, own numbers labelled as own (§6.2 #16). */
-export const CSV_COLUMNS: readonly CsvCol[] = [
+/** The CSV the toolbar exports: the rows on screen, own numbers labelled as own (§6.2 #16); Status = the supply status. */
+export const csvColumns = (supplyWords: (r: OverviewRow) => string): readonly CsvCol[] => [
   { header: 'SKU', value: (r) => r.sku },
   { header: 'Product', value: (r) => r.title },
   { header: 'Row', value: (r) => r.kind },
   { header: 'Location', value: (r) => rowWhere(r) },
-  { header: 'Status', value: (r) => STATUS_WORDS[r.status] },
+  { header: 'Supply status', value: supplyWords },
   { header: 'On hand (own)', value: (r) => r.onHand },
   { header: 'Reserved (own)', value: (r) => r.reserved },
   { header: 'Available (own)', value: (r) => r.available },

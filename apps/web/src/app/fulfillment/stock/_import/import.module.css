@@ -1,0 +1,95 @@
+/*
+ * Stock › Import / Export — layout only (the parts are the design system's). Boards S11, S11b, S11P: the tab bar and the
+ * five-step bar at the band's 16 px edge; the step cards side by side at 1440 and stacked on a phone; the preview sheet
+ * edge to edge; the apply bar under it.
+ */
+.page { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--nds-space-12); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16); font-size: var(--nds-font-size-base); }
+.headerEnd { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }
+.tabsRow { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--nds-space-12); min-width: 0; }
+.tabsRow > :first-child { flex: 1 1 auto; min-width: 0; }
+.session { flex: none; white-space: nowrap; padding-bottom: var(--nds-space-10); font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.emptyCentre { display: flex; align-items: center; justify-content: center; min-height: 240px; padding: var(--nds-space-24); }
+.muted { color: var(--nds-text-2); }
+.sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); font-weight: 400; }
+.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
+.num { font-variant-numeric: tabular-nums; }
+.danger { color: var(--nds-danger-text); }
+.warn { color: var(--nds-warning-text); }
+.from { color: var(--nds-text-2); text-decoration: line-through; }
+.strong { font-weight: 700; color: var(--nds-text); }
+.lock { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-text-2); }
+.foot { margin: 0; font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+
+/* ── The five steps (one bar of cells) ── */
+.stepper { display: flex; align-items: stretch; margin: 0; padding: 0; list-style: none; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); overflow: hidden; }
+.step { flex: 1 1 0; display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; padding: 10px 14px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); background: var(--nds-surface); border-right: 1px solid var(--nds-border-subtle); }
+.step:last-child { border-right: 0; }
+.stepNo { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--nds-radius-pill); border: 1px solid var(--nds-border); font-size: var(--nds-font-size-xs); font-weight: 700; }
+.stepDone .stepNo { background: var(--nds-success); border-color: var(--nds-success); color: var(--nds-text-inverse); }
+.stepCur { background: var(--nds-surface-sunken); color: var(--nds-text); font-weight: 700; }
+.stepCur .stepNo { background: var(--nds-primary); border-color: var(--nds-primary); color: var(--nds-text-inverse); }
+.stepText { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.stepText > span + span { font-size: var(--nds-font-size-xs); font-weight: 400; }
+.phone .stepper { flex-wrap: wrap; }
+.phone .addRow { grid-template-columns: minmax(0, 1fr); max-width: none; }
+.phone .step { flex: 1 1 40%; min-height: 44px; border-bottom: 1px solid var(--nds-border-subtle); }
+
+/* ── Step cards ── */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--nds-space-12); align-items: start; }
+.cardBody { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.nowrap { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--nds-space-4); white-space: nowrap; }
+.rowEnd { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); }
+.between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.h3 { margin: 0; font-size: var(--nds-font-size-sm); font-weight: 700; color: var(--nds-text); }
+.drop { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Map: Field · Column in your file · where it comes from */
+.mapGrid { display: grid; grid-template-columns: minmax(90px, 140px) minmax(150px, 280px) minmax(0, 1fr); align-items: center; gap: 6px 12px; min-width: 0; }
+.mapHead { font-size: var(--nds-font-size-xs); font-weight: 700; color: var(--nds-text-2); padding-bottom: 4px; border-bottom: 1px solid var(--nds-border-subtle); }
+.mapField { font-weight: 600; }
+.req { color: var(--nds-danger-text); margin-left: 2px; }
+.preview { display: grid; grid-auto-flow: row; gap: 2px; max-height: 180px; overflow: auto; padding: 6px 8px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs); color: var(--nds-text-2); white-space: pre; }
+
+/* Resolve rows */
+.resolveGrid { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 360px) minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; min-width: 0; }
+.resolveGrid > .mapHead:nth-child(n) { padding-bottom: 4px; }
+.skipped { color: var(--nds-text-2); text-decoration: line-through; }
+.pick { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.fit { align-self: flex-start; max-width: 100%; }
+.hits { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
+
+/* Preview: scope line, apply bar */
+.scope { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 12px; border: 1px dashed var(--nds-border); border-radius: var(--nds-radius-lg); font-size: var(--nds-font-size-sm); }
+.applyBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); }
+.applyNote { display: inline-flex; align-items: center; gap: 6px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.qtyInput { width: 66px; }
+.qtyEmpty { border-color: var(--nds-danger); box-shadow: 0 0 0 1px var(--nds-danger); }
+.cellLines { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; line-height: 1.3; white-space: normal; }
+.toolbarEnd { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
+.gridWrap { display: flex; flex-direction: column; min-width: 0; }
+
+/* Apply / done */
+.progress { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.failList { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: var(--nds-font-size-sm); }
+
+/* Export */
+.exportRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.locSelect { min-width: 200px; }
+
+/* Aliases add row */
+.pickBtn { justify-content: flex-start; min-width: 0; }
+.addRow { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 260px) auto; gap: var(--nds-space-8); align-items: start; max-width: 720px; }
+
+/* Phone (S11P) */
+.phoneList { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.phoneMeta > span:first-child { white-space: nowrap; }
+.phoneMeta { display: flex; flex-wrap: wrap; width: 100%; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.phoneBar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin: 0 calc(-1 * var(--nds-space-16)); border-top: 1px solid var(--nds-border-subtle); background: var(--nds-surface); }
+.phoneBar .rowFill { display: flex; gap: 8px; }
+.phoneBar .rowFill > * { flex: 1 1 0; }
+.phoneQty { width: 100%; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: var(--nds-font-size-sm); }
+.facts dt { color: var(--nds-text-2); }
+.facts dd { margin: 0; }

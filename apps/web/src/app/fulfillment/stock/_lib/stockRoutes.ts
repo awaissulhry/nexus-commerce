@@ -144,6 +144,7 @@ export const STOCK_FRAMED: ReadonlySet<StockRouteId> = new Set<StockRouteId>([
   'insights',
   'locations',
   'syncControl',
+  'importExport',
 ])
 
 const TABLE = areaTable(STOCK_AREA)

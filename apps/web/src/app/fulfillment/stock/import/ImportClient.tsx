@@ -46,6 +46,11 @@ import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/primitives.css'
 import '@/design-system/styles/components.css'
 import '@/design-system/styles/patterns.css'
+import {
+  BUFFER_HEADERS, CHANNEL_HEADERS, FOLLOW_HEADERS, IDENTIFIER_HEADER_TIERS, MARKETPLACE_HEADERS,
+  NOTES_HEADERS, QUANTITY_HEADER_TIERS, WIZARD_SESSION_KEY, csvCell, loadSavedMapping as loadSavedMappingIn,
+  normalizeHeader, parseQuantityCell, saveMapping as saveMappingIn,
+} from '../_import/importModel'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -188,40 +193,7 @@ interface Location {
 
 const STEPS: WizardStep[] = ['UPLOAD', 'MAP', 'RESOLVE', 'PREVIEW', 'APPLY']
 
-// Auto-map dictionaries, in PRIORITY order per target field. English +
-// Italian + the exact headers of Amazon/eBay inventory exports. A sku-like
-// header must always beat a name-like header for "identifier" — files with
-// both a Name and a SKU column must resolve by SKU.
-const IDENTIFIER_HEADER_TIERS: string[][] = [
-  // 1 — sku-like (incl. Amazon seller-sku, eBay custom label, Italian)
-  ['sku', 'seller sku', 'merchant sku', 'msku', 'sku1', 'custom label', 'custom label sku',
-   'item code', 'item no', 'part no', 'product code', 'code', 'codice', 'codice articolo',
-   'articolo', 'riferimento', 'cod'],
-  // 2 — marketplace ids
-  ['asin', 'asin1', 'fnsku', 'item id', 'itemid', 'item number', 'numero oggetto'],
-  // 3 — barcodes
-  ['ean', 'ean13', 'barcode', 'gtin', 'upc', 'codice a barre', 'codice ean'],
-  // 4 — name-like (last resort)
-  ['product name', 'name', 'title', 'item name', 'product title', 'nome', 'nome prodotto',
-   'titolo', 'descrizione', 'descrizione articolo'],
-]
-const QUANTITY_HEADER_TIERS: string[][] = [
-  ['quantity', 'qty', 'quantità', 'quantita', 'qta', 'q tà', 'qtà', 'quantity available',
-   'available quantity', 'qty on hand', 'on hand', 'stock qty'],
-  ['stock', 'units', 'change', 'delta', 'giacenza', 'pezzi', 'pz', 'disponibilità',
-   'disponibilita', 'available', 'inventory', 'count', 'scorte'],
-]
-const NOTES_HEADERS = ['notes', 'note', 'comment', 'comments', 'remarks', 'memo', 'commento', 'osservazioni']
-const CHANNEL_HEADERS = ['channel', 'canale']
-// SC.4 — sync-control columns (optional)
-const FOLLOW_HEADERS = ['follow', 'sync', 'sync mode', 'mode', 'segui', 'modalità']
-const BUFFER_HEADERS = ['buffer', 'stock buffer', 'riserva', 'scorta di sicurezza']
-const MARKETPLACE_HEADERS = ['marketplace', 'market', 'mercato', 'country', 'paese']
-
-/** Normalize a header for dictionary lookup: lowercase, strip punctuation to spaces. */
-function normalizeHeader(h: string): string {
-  return h.toLowerCase().replace(/[_\-./()[\]]+/g, ' ').replace(/\s+/g, ' ').trim()
-}
+// The header dictionaries and normalizeHeader live in ../_import/importModel (one copy, ISR v2 ST-16).
 
 const TIER_LABEL: Record<ResolutionTier, string> = {
   EXACT: 'Exact SKU',
@@ -261,38 +233,10 @@ function downloadBlob(content: string, filename: string, mime = 'text/csv;charse
   URL.revokeObjectURL(url)
 }
 
-/** IM.3.5 — RFC-safe CSV cell (quotes, commas, semicolons, newlines). */
-function csvCell(v: unknown): string {
-  const s = v == null ? '' : String(v)
-  return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
-// IM.3.5 — saved column mappings, auto-recalled by header signature. A
-// supplier file with the same headers never needs re-mapping.
-const MAPPING_STORE_KEY = 'nexus.stockImport.mappings'
-function headerSignature(headers: string[]): string {
-  return headers.map((h) => h.trim().toLowerCase()).join('')
-}
-function loadSavedMapping(headers: string[]): Record<string, string> | null {
-  try {
-    const store = JSON.parse(localStorage.getItem(MAPPING_STORE_KEY) ?? '{}')
-    return store[headerSignature(headers)]?.colMap ?? null
-  } catch { return null }
-}
-function saveMapping(headers: string[], colMap: Record<string, string>, filename: string | null): void {
-  try {
-    const store = JSON.parse(localStorage.getItem(MAPPING_STORE_KEY) ?? '{}') as Record<
-      string, { colMap: Record<string, string>; savedAt: number; filename: string | null }
-    >
-    store[headerSignature(headers)] = { colMap, savedAt: Date.now(), filename }
-    // LRU cap so localStorage never bloats
-    const entries = Object.entries(store).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, 20)
-    localStorage.setItem(MAPPING_STORE_KEY, JSON.stringify(Object.fromEntries(entries)))
-  } catch { /* storage unavailable — non-fatal */ }
-}
-
-// IM.3.5 — refresh-proof wizard session (sessionStorage snapshot).
-const WIZARD_SESSION_KEY = 'nexus.stockImport.session'
+// IM.3.5 — saved column mappings (by header signature) and the refresh-proof session key: ../_import/importModel.
+const loadSavedMapping = (headers: string[]) => loadSavedMappingIn(headers, typeof window === 'undefined' ? null : window.localStorage)
+const saveMapping = (headers: string[], colMap: Record<string, string>, filename: string | null) =>
+  saveMappingIn(headers, colMap, filename, typeof window === 'undefined' ? null : window.localStorage)
 
 // IM.3.6 — review grids window their rows so a 5000-row file renders
 // instantly; filters jump straight to the rows that need attention.
@@ -325,54 +269,7 @@ function autoMapHeaders(headers: string[]): Record<string, string> {
   return result
 }
 
-/**
- * Robust quantity coercion. Handles Excel numeric cells, "+5", accounting
- * negatives "(5)", and both Italian and English separator conventions
- * ("1.234" / "1,234" thousands, "1,5" / "1.5" decimals — decimals are
- * rejected as "not a whole number" since stock quantities are integers).
- * Lettered cells are surfaced as mapping mistakes, never silently guessed.
- */
-function parseQuantityCell(value: unknown): { qty: number } | { reason: string } {
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return { reason: 'not a number' }
-    if (!Number.isInteger(value)) return { reason: 'not a whole number' }
-    if (Math.abs(value) > 1_000_000) return { reason: 'out of range' }
-    return { qty: value }
-  }
-  let s = String(value ?? '').trim()
-  if (!s) return { reason: 'empty quantity' }
-  // JS \s already covers NBSP / thin / narrow no-break group separators
-  s = s.replace(/\s/g, '')
-  const paren = /^\((.+)\)$/.exec(s)
-  if (paren) s = `-${paren[1]}`
-  s = s.replace(/^\+/, '')
-  if (!/^-?[\d.,]+$/.test(s)) return { reason: 'not a number' }
-  const neg = s.startsWith('-')
-  const digits = neg ? s.slice(1) : s
-  const lastDot = digits.lastIndexOf('.')
-  const lastComma = digits.lastIndexOf(',')
-  let normalized = digits
-  if (lastDot !== -1 && lastComma !== -1) {
-    // Both present → the later one is the decimal separator.
-    const group = lastDot > lastComma ? ',' : '.'
-    normalized = digits.split(group).join('')
-    if (group === '.') normalized = normalized.replace(',', '.')
-  } else if (lastComma !== -1 || lastDot !== -1) {
-    // One separator kind only: groups of exactly 3 → thousands, else decimal.
-    const sep = lastComma !== -1 ? ',' : '.'
-    const parts = digits.split(sep)
-    const isGrouping =
-      parts.length >= 2 &&
-      parts[0].length >= 1 && parts[0].length <= 3 &&
-      parts.slice(1).every((p) => p.length === 3)
-    normalized = isGrouping ? parts.join('') : parts.join('.')
-  }
-  const n = Number(neg ? `-${normalized}` : normalized)
-  if (!Number.isFinite(n)) return { reason: 'not a number' }
-  if (!Number.isInteger(n)) return { reason: 'not a whole number' }
-  if (Math.abs(n) > 1_000_000) return { reason: 'out of range' }
-  return { qty: n }
-}
+// parseQuantityCell lives in ../_import/importModel (one copy).
 
 interface BuiltRows {
   rows: Array<{ raw: string; quantity: number; notes?: string; channel?: string; marketplace?: string; follow?: string; buffer?: number }>

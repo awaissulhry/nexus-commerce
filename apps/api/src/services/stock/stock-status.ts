@@ -79,3 +79,20 @@ export function withParentsOf(leaf: Prisma.ProductWhereInput): Prisma.ProductWhe
     ],
   }
 }
+
+/** The cap on `ids=` (GET /stock/products, GET /stock/by-product): one read of at most this many products. */
+export const STOCK_IDS_MAX = 200
+
+/**
+ * `ids=a,b,c` (ISR v2 SK-4b, Lane F's NEED K): the products to keep. Absent → null (no filter: old callers unchanged).
+ * Present → the ids, trimmed, once each; an empty list keeps nothing. Over STOCK_IDS_MAX → 'TOO_MANY' (400).
+ * Ids that name no product simply match nothing.
+ */
+export function stockIdsParam(raw: unknown): string[] | 'TOO_MANY' | null {
+  if (raw == null) return null
+  const text = Array.isArray(raw) ? raw.join(',') : String(raw)
+  const ids = [...new Set(text.split(',').map((v) => v.trim()).filter(Boolean))]
+  return ids.length > STOCK_IDS_MAX ? 'TOO_MANY' : ids
+}
+
+export const STOCK_IDS_TOO_MANY = `ids: at most ${STOCK_IDS_MAX} products a read.`

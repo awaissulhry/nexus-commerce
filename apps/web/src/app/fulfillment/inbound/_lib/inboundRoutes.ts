@@ -6,10 +6,6 @@
  * A row is `live` only when its page exists and works (honest UI: no row leads to an empty page). The unit that builds a
  * page flips ONLY its own `live: true`, in its last commit. `inboundRoutes.vitest.test.ts` pins "live ⇔ page.tsx on disk".
  *
- * During the build the old Inbound page (InboundWorkspace) still draws its own header. The Inbound frame wraps only the
- * pages already rebuilt: `INBOUND_FRAMED` names them, and `inbound/layout.tsx` leaves every other address as it is
- * (no double header). IN-15 removes the old pages and this list with them.
- *
  * Crumbs follow the boards: "Fulfillment › Inbound" on Arrivals, "› <row>" on the others; no group shows as a crumb.
  * Menu badges (I00): Arrivals = shipments not received yet (Expected + In transit + Receiving), Quality check = units
  * waiting, Problems = open problems — all from the strip's one read (`/fulfillment/inbound/kpis` → `strip`).
@@ -76,12 +72,6 @@ export const INBOUND_AREA: AreaDef<InboundRouteId, InboundRouteGroup, InboundCou
   routes: INBOUND_ROUTES, groups: INBOUND_GROUPS,
 }
 
-/**
- * The rows whose page is the rebuilt (v2) one and draws in the Inbound frame. Each IN unit adds its row in the PR that
- * replaces the old page; until then the old page keeps its own header. IN-15 removes this list.
- */
-export const INBOUND_FRAMED: ReadonlySet<InboundRouteId> = new Set<InboundRouteId>(['arrivals', 'receive', 'qc', 'problems'])
-
 const TABLE = areaTable(INBOUND_AREA)
 
 export type InboundCounts = AreaCounts<InboundCountKey>
@@ -99,9 +89,3 @@ export const inboundTitle = TABLE.title
 export const inboundFrame = TABLE.frame
 /** The Cmd+K commands of the area: one per live row with a palette entry, in menu order. */
 export const inboundCommands = TABLE.commands
-
-/** The (workspace-free) address draws in the Inbound frame: its row is live and rebuilt. Old pages draw their own. */
-export function inboundFramed(address: string): boolean {
-  const at = TABLE.location(address)
-  return !!at && at.route.live && INBOUND_FRAMED.has(at.route.id)
-}
