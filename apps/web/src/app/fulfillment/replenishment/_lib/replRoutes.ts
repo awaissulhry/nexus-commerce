@@ -16,7 +16,7 @@
  *
  * Framework-free (no React): the tests import it in Node.
  */
-import { Activity, BarChart3, CalendarDays, ListChecks, SlidersHorizontal, Users } from 'lucide-react'
+import { Activity, BarChart3, CalendarDays, ListChecks, Radar, SlidersHorizontal, Users } from 'lucide-react'
 import type { AreaCounts } from '../../_area/areaNav'
 import { areaPath, areaTable, type AreaDef, type AreaGroup, type AreaRoute } from '../../_area/areaRoutes'
 
@@ -24,12 +24,15 @@ export const REPL_ROOT = '/fulfillment/replenishment'
 export const REPL_TITLE = 'Replenishment'
 export const REPL_SUBTITLE = 'What to buy or make, how much, when'
 
-export type ReplRouteId = 'suggestions' | 'bySupplier' | 'plan' | 'rules' | 'health' | 'insights'
+export type ReplRouteId = 'suggestions' | 'supplyDesk' | 'bySupplier' | 'plan' | 'rules' | 'health' | 'insights'
 
 export type ReplRouteGroup = 'work' | 'planRules' | 'runs'
 
-/** The menu counts: Suggestions and By supplier from the flow read (`GET …/replenishment/flow`); Health from RE-7. */
-export type ReplCountKey = 'toDecide' | 'suppliers' | 'healthLate'
+/**
+ * The menu counts: Suggestions and By supplier from the flow read (`GET …/replenishment/flow`); Health from RE-7; Supply
+ * desk = Out + Critical from the supply read (FW-3, board X19 "Supply desk 23").
+ */
+export type ReplCountKey = 'toDecide' | 'suppliers' | 'healthLate' | 'supplyDesk'
 
 export type ReplRoute = AreaRoute<ReplRouteId, ReplRouteGroup, ReplCountKey>
 
@@ -48,6 +51,15 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
       { id: 'critical', label: 'Replenishment — Critical only', query: { urgency: 'CRITICAL' }, keywords: 'critical critico urgent emergenza stockout' },
       { id: 'order-now', label: 'Replenishment — Order now', query: { filter: 'NEEDS_REORDER' }, keywords: 'awaiting review revisione reorder riordino pending in attesa' },
     ],
+  },
+  {
+    // FBA v3 FW-3 (boards X19, X20): a view on Replenishment, right under Suggestions; own + Amazon, every page's next step.
+    id: 'supplyDesk', label: 'Supply desk', path: `${R}/supply-desk`, group: 'work', icon: Radar, frame: 'sheet',
+    permission: 'replenishment.view', live: true, count: 'supplyDesk', countTone: 'red',
+    palette: {
+      label: 'Go to the Supply desk (every SKU at risk, own and at Amazon)',
+      keywords: 'supply desk at risk out critical low stockout esaurito fba amazon own next step',
+    },
   },
   {
     id: 'bySupplier', label: 'By supplier', path: `${R}/by-supplier`, group: 'work', icon: Users, frame: 'sheet',
