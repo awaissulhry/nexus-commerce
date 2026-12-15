@@ -323,7 +323,13 @@ export interface DecideContext {
 
 /** What a fix button does: decide on the card, open a page, or held with why. */
 export function fixAction(fix: TodayFix, card: TodayCard, ctx: DecideContext): FixAction {
-  if (fix.kind === 'LATER') return { kind: 'held', reason: `${COMING_LATER}${fix.comesWith ? ` (${fix.comesWith})` : ''}: "${fix.words}" is not built yet. Nothing is booked from here.` }
+  if (fix.kind === 'LATER') {
+    // comesWith is either a build step ("FB-18") or the server's own sentence (e.g. "Pallets are off for this market: …").
+    const step = !fix.comesWith || /^FB-\d/.test(fix.comesWith)
+    return { kind: 'held', reason: step
+      ? `${COMING_LATER}${fix.comesWith ? ` (${fix.comesWith})` : ''}: "${fix.words}" is not built yet. Nothing is booked from here.`
+      : `${(fix.comesWith ?? "").replace(/\.$/, '')}. Nothing is booked from here.` }
+  }
   if (fix.kind === 'OPEN') return { kind: 'link', href: openFixHref(fix.page, card) }
   if (fix.who === 'NEVER') return { kind: 'held', reason: 'Nobody may let this through: it is fixed for every send.' }
   if (ctx.heldReason) return { kind: 'held', reason: ctx.heldReason }
