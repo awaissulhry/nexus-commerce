@@ -45,6 +45,35 @@ test.describe('desktop', () => {
     expect(heads).toEqual(['ag-Grid-SelectionColumn', 'product', 'kind', 'units', 'actions'])
   })
 
+  for (const kind of ['NexusGrid', 'DataGrid']) {
+    test(`${kind}: with columns narrower than the table, the actions of a child row stay under its parent's`, async ({ page }) => {
+      await open(page)
+      await box(page).getByRole('radio', { name: kind }).click()
+      await expect(row(page, 'jacket~s')).toBeVisible()
+      for (const col of ['kind', 'product']) {
+        const handle = (await box(page).locator(`.ag-header-cell[col-id="${col}"] .ag-header-cell-resize`).boundingBox())!
+        await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(handle.x - 250, handle.y + 5, { steps: 5 })
+        await page.mouse.up()
+      }
+      const at = async (id: string, col: string) => (await row(page, id).locator(`[col-id="${col}"]`).boundingBox())!
+      const units = await at('jacket', 'units')
+      const end = await at('jacket', 'actions')
+      expect(end.x - units.x - units.width, 'free room before the actions').toBeGreaterThan(100)
+      for (const id of ['jacket~s', 'transfer~a', 'move~a']) expect((await at(id, 'actions')).x, id).toBe(end.x)
+    })
+  }
+
+  test('DataGrid: a note starts where the photos do', async ({ page }) => {
+    await open(page)
+    await box(page).getByRole('radio', { name: 'DataGrid' }).click()
+    const photo = await row(page, 'jacket').locator('.nds-thumb').boundingBox()
+    const note = await row(page, '__sub:boot').locator('.nds-grid-note').boundingBox()
+    expect(Math.abs(note!.x - photo!.x)).toBeLessThanOrEqual(2)
+    await expect(row(page, '__sub:glove').getByRole('button', { name: 'Try again' })).toBeVisible()
+  })
+
   test('notes: reading, failed with Try again, none; no tick box where no action takes the row', async ({ page }) => {
     await open(page)
     await expect(row(page, 'boot~note')).toContainText('Reading…')

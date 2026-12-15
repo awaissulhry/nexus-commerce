@@ -11,7 +11,8 @@ import { childRowId } from '@/app/fulfillment/_ui/table/childRows'
 import { useLazyChildren } from '@/app/fulfillment/_ui/table/useLazyChildren'
 import { GridCard, NexusGrid, actionsColumn, numericColumn, type ColDef, type ICellRendererParams, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
-import { Button } from '@/design-system/primitives'
+import { DataGrid, type Column } from '@/design-system/grid/datagrid'
+import { Button, SegmentedControl } from '@/design-system/primitives'
 
 interface Row { id: string; kind: string; name: string; sku: string | null; lines: number; word: string; units: number; photo: string | null; document?: boolean; child?: boolean }
 
@@ -44,15 +45,18 @@ const rowIdOf = (r: Row) => r.id
 const hasLines = (r: Row) => r.lines > 0
 const photoOf = (r: Row) => r.photo ?? PHOTO_OF[r.id.split('~')[0]] ?? null
 /** The sizes of a product may be ticked here; the lines of a document or a log row may not (no action takes them). */
-const SELECTION = childRowSelection<Row>({ selectAll: 'all', canTick: (r) => !r.child || r.id.startsWith('jacket') || r.id.startsWith('glove') })
+const canTick = (r: Row) => !r.child || r.id.startsWith('jacket') || r.id.startsWith('glove')
+const SELECTION = childRowSelection<Row>({ selectAll: 'all', canTick })
+
+const identity = (tree: ChildRowsControl<Row>, r: Row) => (
+  <RowIdentity tree={tree} row={r} image={r.photo} fallbackImage={photoOf(r)} noPhoto={r.document} title={<b>{r.name}</b>} sku={r.sku} sub={r.lines ? `${r.sku ? '· ' : ''}${r.lines} ${r.word}` : undefined} />
+)
 
 const columnsFor = (tree: ChildRowsControl<Row>, act: (words: string) => void): ColDef<Row>[] => [
   {
     colId: 'product', headerName: 'Product', minWidth: 260, flex: 1, sortable: false,
     valueGetter: (p) => p.data?.name,
-    cellRenderer: ({ data }: ICellRendererParams<Row>) => data && (
-      <RowIdentity tree={tree} row={data} image={data.photo} fallbackImage={photoOf(data)} noPhoto={data.document} title={<b>{data.name}</b>} sku={data.sku} sub={data.lines ? `${data.sku ? '· ' : ''}${data.lines} ${data.word}` : undefined} />
-    ),
+    cellRenderer: ({ data }: ICellRendererParams<Row>) => data && identity(tree, data),
   },
   { colId: 'kind', headerName: 'Row', width: 130, sortable: false, valueGetter: (p) => p.data?.kind },
   { colId: 'units', headerName: 'Units', width: 90, ...numericColumn, sortable: false, valueGetter: (p) => p.data?.units },
@@ -72,6 +76,7 @@ export function TableRowsExample() {
   const [said, setSaid] = useState('nothing yet')
   const [ticked, setTicked] = useState<string[]>([])
   const [open, setOpen] = useState(START_OPEN)
+  const [kind, setKind] = useState<'nexus' | 'data'>('nexus')
   const tries = useRef(0)
   const read = useCallback(async (id: string): Promise<Row[] | null> => {
     if (id === 'boot') return new Promise(() => {})
@@ -98,9 +103,19 @@ export function TableRowsExample() {
   const onRowClicked = useCallback<NonNullable<NexusGridProps<Row>['onRowClicked']>>((e) => { if (e.data) setSaid(`Row: ${e.data.name}`) }, [])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<Row>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
 
+  const dataColumns = useMemo<Column<Row>[]>(() => [
+    { key: 'product', label: 'Product', width: 300, sticky: true, render: (r) => identity(control, r) },
+    { key: 'kind', label: 'Row', width: 130, render: (r) => r.kind },
+    { key: 'units', label: 'Units', width: 90, numeric: true, render: (r) => r.units },
+    { key: 'actions', label: '', width: 90, stickyRight: true, render: (r) => (r.child ? null : <Button size="sm" onClick={() => setSaid(`Button: ${r.name}`)}>Open</Button>) },
+  ], [control])
+
   return <section id="table-rows-example" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--nds-space-8)', marginBlock: 'var(--nds-space-24)' }}>
     <h3>One table structure — <code>useChildRows</code> · <code>RowIdentity</code></h3>
     <p>Tick box, chevron or empty slot, photo, name and SKU, values, actions last. A child is a real row with the same parts. The chevron never opens the row.</p>
+    {!cards && (
+      <SegmentedControl ariaLabel="Grid" size="sm" value={kind} onChange={(v) => setKind(v as 'nexus' | 'data')} options={[{ value: 'nexus', label: 'NexusGrid' }, { value: 'data', label: 'DataGrid' }]} />
+    )}
     {cards ? (
       <GridCardList<Row>
         touch
@@ -115,7 +130,21 @@ export function TableRowsExample() {
         photo={(r) => (r.document ? null : { src: photoOf(r) })}
         tree={tree.cardTree}
         selection={{ selected: ticked, onChange: setTicked, actions: <span>{ticked.length} ticked</span> }}
-        isRowSelectable={(r) => (r.child && !r.id.startsWith('jacket') && !r.id.startsWith('glove') ? 'No action takes this line' : null)}
+        isRowSelectable={(r) => (canTick(r) ? null : 'No action takes this line')}
+      />
+    ) : kind === 'data' ? (
+      <DataGrid<Row>
+        rows={ROWS}
+        rowKey={rowIdOf}
+        columns={dataColumns}
+        expanded={tree.open}
+        getSubRows={(r) => [...(childrenOf(r.id) ?? [])]}
+        renderExpanded={tree.note}
+        selectable
+        subRowSelectable
+        rowSelectable={canTick}
+        selected={new Set(ticked)}
+        onSelectedChange={(ids) => setTicked([...ids])}
       />
     ) : (
       <GridCard>
