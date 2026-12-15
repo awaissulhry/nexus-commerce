@@ -28,14 +28,19 @@ import { browserWorkspaceId } from '@/lib/workspaces/paths'
 import { DigestExampleModal } from './DigestExampleModal'
 import s from './supplyAlerts.module.css'
 import {
-  ALERT_LEVELS, ALERT_WHERE, BOUNCE_LATER, DAY_WORDS, LEVEL_WORDS, SUPPLY_ALERTS_PATH, WEEK_DAYS, WHERE_WORDS,
-  answerWords, brandsWords, cancelHeldReason, daysWords, deliveriesOf, deliveriesPath, eventWords, footerWords,
+  ALERT_LEVELS, ALERT_WHERE, BOUNCE_LATER, DAY_WORDS, LEVEL_WORDS, WEEK_DAYS, WHERE_WORDS,
+  answerWords, brandsWords, cancelHeldReason, daysWords, deliveriesOf, eventWords, footerWords,
   formFromSettings, formProblems, isDirty, isSettingsView, lastTestWords, maskWebhookUrl, putBody, roleOptions,
   saveHeldReason, secretWords, sentWords, serverWords, testHeldReason, timeZoneChoices, webhookListens, webhooksOf,
   whoWords,
   type AlertLevel, type AlertLevelRule, type AlertWhere, type DeliveryView, type SupplyAlertForm,
   type SupplyAlertSettingsView, type WebhookChoice,
 } from './supplyAlertsModel'
+
+/** The keyed routes live next to their sendCommand calls (command-key.vitest: a keyed route is named only where it is sent). */
+const SUPPLY_ALERTS_PATH = '/api/settings/notifications/supply-alerts'
+const deliveriesPath = (q: { channel?: string; kind?: string; limit: number }) =>
+  `${SUPPLY_ALERTS_PATH}/deliveries?${new URLSearchParams({ ...(q.channel ? { channel: q.channel } : {}), ...(q.kind ? { kind: q.kind } : {}), limit: String(q.limit) }).toString()}`
 
 const REPEAT_LATER = 'Coming later: other repeat choices. Today a SKU alerts once per level change; one that stays Out is only in the digest.'
 const PEOPLE_LATER = 'Pick people: coming later. Today you pick roles; people chosen earlier are kept.'

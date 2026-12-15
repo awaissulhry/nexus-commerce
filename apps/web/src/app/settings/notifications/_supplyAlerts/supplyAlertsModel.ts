@@ -85,9 +85,6 @@ export interface WebhookChoice {
   isActive: boolean
 }
 
-export const SUPPLY_ALERTS_PATH = '/api/settings/notifications/supply-alerts'
-export const deliveriesPath = (q: { channel?: string; kind?: string; limit: number }) =>
-  `${SUPPLY_ALERTS_PATH}/deliveries?${new URLSearchParams({ ...(q.channel ? { channel: q.channel } : {}), ...(q.kind ? { kind: q.kind } : {}), limit: String(q.limit) }).toString()}`
 
 /** Whether an answer is the settings view (a read or a save). */
 export function isSettingsView(v: unknown): v is SupplyAlertSettingsView {
