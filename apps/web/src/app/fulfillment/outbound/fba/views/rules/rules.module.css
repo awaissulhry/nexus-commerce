@@ -12,14 +12,6 @@
 .lockLine svg { display: inline-block; vertical-align: -2px; }
 .text { margin: 0; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text); line-height: 1.5; }
 
-/* The level: the DS segmented track, and the locked "Send by itself" sitting in the same track. */
-.levelTrack {
-  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%;
-  background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg);
-}
-.levelTrack > :global(.nds-seg) { border: 0; background: transparent; }
-.locked { color: var(--nds-text-2); }
-
 /* Business defaults | Safety: two cards side by side, one column under 1100 px. */
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: var(--nds-space-12); align-items: stretch; }
 .split > * { min-width: 0; }
@@ -54,3 +46,31 @@
   .toolbar, .pager { padding: 10px 12px; }
   .pager { flex-wrap: wrap; }
 }
+
+/* FW-21 (boards F32–F34): the ladder, the limits card, the do / never lists, Turn on Auto's requirements, the rule window. */
+.fixedLine { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: var(--nds-font-size-sm-plus); color: var(--nds-text); }
+.fixedLine svg { color: var(--nds-primary); flex: none; }
+.reqList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.req { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--nds-border-subtle); }
+.req:first-child { border-top: 0; }
+.reqMark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 20px; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); color: var(--nds-success-text); }
+.reqWarn { color: var(--nds-warning-text); }
+.reqUnknown { color: var(--nds-text-2); }
+.reqBody { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--nds-font-size-sm-plus); }
+.changedLine { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.limitTable { display: flex; flex-direction: column; min-width: 0; }
+.limitRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm-plus); align-items: baseline; }
+.limitRow > b { font-weight: 600; }
+.doNever { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--nds-space-12) var(--nds-space-24); }
+.doList { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--nds-font-size-sm-plus); }
+.doHead { display: inline-flex; align-items: center; gap: 6px; font-size: var(--nds-font-size-sm-plus); font-weight: 600; margin-bottom: 6px; }
+.rightStack { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.choiceRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--nds-space-8); }
+.toggleRow { display: flex; align-items: flex-start; gap: 10px; font-size: var(--nds-font-size-sm-plus); }
+
+@media (max-width: 640px) {
+  .limitRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .limitRow > :last-child { grid-column: 1 / -1; }
+}
+.stepName { display: block; font-size: var(--nds-font-size-sm-plus); font-weight: 600; color: var(--nds-text); }
+.stepText { display: block; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: normal; }

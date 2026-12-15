@@ -1,5 +1,5 @@
 /*
- * FBA home › SKUs view — layout only (boards F03FbaSkuSettings, F04FbaCalculator). The band strip, the grid card, the
+ * FBA home › SKUs view — layout only (boards F39FbaSkusV3, F40FbaSkuWindowV3). The band strip, the grid card, the
  * runway, the waterfall, the meter and the window are the design system's; this places them. DS tokens only.
  */
 .view {
@@ -27,8 +27,7 @@
 }
 
 .note,
-.muted,
-.sub {
+.muted {
   margin: 0;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
@@ -64,21 +63,6 @@
   cursor: pointer;
 }
 
-.rowRunway {
-  width: 100%;
-}
-
-.ours {
-  display: inline-flex;
-  gap: 6px;
-  align-items: baseline;
-  white-space: nowrap;
-}
-
-.ours .sub {
-  font-size: var(--nds-font-size-xs-plus);
-}
-
 .flags {
   display: inline-flex;
   gap: 4px;
@@ -90,13 +74,6 @@
 .titleWrap {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.meta {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
 }
 
 .window {

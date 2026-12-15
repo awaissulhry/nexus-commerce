@@ -1,4 +1,4 @@
-/* FBA home › Run log (board F06FbaRunLog). DS tokens only. */
+/* FBA home › Run log v3 (FBA v3 FW-24, board F38 FbaRunLogV3). DS tokens only. */
 
 .page { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 
@@ -11,7 +11,6 @@
 .sub { margin: 0; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .warn { margin: 0; padding: 8px 14px; font-size: var(--nds-font-size-sm); color: var(--nds-warning-text); }
 .strong { font-weight: 700; color: var(--nds-text); }
-.mono { font-family: var(--nds-font-mono); }
 .grow { flex: 1; min-width: 0; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; min-width: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -24,10 +23,10 @@
 .count { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 
 .tableScroll { overflow-x: auto; min-width: 0; }
-.table { min-width: 980px; color: var(--nds-grid-cell-fg); font-size: var(--nds-grid-cell-size); font-weight: var(--nds-grid-cell-weight); }
+.table { min-width: 1120px; color: var(--nds-grid-cell-fg); font-size: var(--nds-grid-cell-size); font-weight: var(--nds-grid-cell-weight); }
 .tr {
   display: grid;
-  grid-template-columns: 64px 128px 128px 104px repeat(6, minmax(64px, 84px)) minmax(200px, 1fr);
+  grid-template-columns: 64px 140px minmax(200px, 1fr) 124px 130px 136px 156px 104px minmax(140px, 168px);
   align-items: center;
   min-height: 49px;
   border-bottom: 1px solid var(--nds-grid-row-rule);
@@ -40,19 +39,18 @@
 .th > * + * { border-left: var(--nds-grid-partition-w) solid var(--nds-grid-partition); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .when { font-variant-numeric: tabular-nums; }
-.result { overflow: hidden; text-overflow: ellipsis; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; }
 .group:last-child .detailRow, .group:last-child > .tr:last-child { border-bottom: 0; }
 .detailRow { border-bottom: 1px solid var(--nds-grid-row-rule); }
-.detailCell { padding: 4px 16px 12px 92px; }
+.detailCell { padding: 4px 14px 12px 80px; }
 
-/* An open run. */
-.detail { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 4px 0; }
-.ruleBlock { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ruleLine { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; min-width: 0; }
-.ruleName { min-width: 130px; font-weight: 700; color: var(--nds-text); }
-.lines { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
-.lines > table { width: 100%; }
-.why { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); }
+/* An open run: its sends, then the per-SKU line. */
+.detail { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 4px 0; }
+.detail > table { width: 100%; }
+.why { display: block; white-space: normal; color: var(--nds-text); }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chips svg { vertical-align: -2px; margin-right: 2px; }
+.urgent { color: var(--nds-warning-text); font-weight: 600; }
 
 /* Why. */
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: var(--nds-space-16); min-width: 0; }
@@ -60,8 +58,10 @@
 .steps { margin: 0; padding-left: 24px; list-style: decimal; font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs-plus); line-height: 1.6; color: var(--nds-text); }
 
 .foot { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 0; padding: 0 4px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.info { display: inline-flex; align-items: center; border-radius: var(--nds-radius-sm); cursor: help; }
+.info:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 
-/* 390: runs as cards, SKU lines as two-line rows. */
+/* 390: runs as cards, sends as stacked rows. */
 .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .runCard { border-bottom: 1px solid var(--nds-grid-row-rule); }
 .runCard:last-child { border-bottom: 0; }
@@ -70,11 +70,5 @@
 .runCardTop { display: flex; align-items: center; gap: 8px; }
 .runCardTop > :last-child { margin-left: auto; }
 .runCardBody { padding: 0 14px 12px; }
-.skuRows { list-style: none; margin: 0; padding: 0; width: 100%; }
-.skuRow { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--nds-border-subtle); }
-.skuRow:last-child { border-bottom: 0; }
-.skuTop { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.phone .ruleName { min-width: 0; }
 .phone .actions > * { flex: 1; justify-content: center; }
-.skuTop .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-sm); }
 .runCardHead .sub { font-weight: 400; }

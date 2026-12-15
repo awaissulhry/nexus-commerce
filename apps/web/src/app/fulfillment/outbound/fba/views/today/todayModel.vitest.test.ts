@@ -171,12 +171,12 @@ describe('Needs you', () => {
     expect(cardView(eurCard(), { ...OWNER, heldReason: 'No permission' }, LATER_NEEDS).fixes[1].action).toEqual({ kind: 'held', reason: 'No permission' })
   })
 
-  it('the Amazon fee card: amber, no meter (fee has no "over"), NEVER fixes held, OPEN fixes link', () => {
+  it('the Amazon fee card: amber, no meter (fee has no "over"), NEVER fixes not offered (FW-22), OPEN fixes link', () => {
     const v = cardView(feeCard(), OWNER, LATER_NEEDS)
     expect(v.tone).toBe('warning')
     expect(v.pill).toBe('Amazon fee')
-    expect(v.fixes.map((f) => f.action.kind)).toEqual(['decide', 'held', 'link'])
-    expect(v.fixes[2].action).toEqual({ kind: 'link', href: '/fulfillment/outbound/fba?view=skus' })
+    expect(v.fixes.map((f) => [f.id, f.action.kind])).toEqual([['SET_PREP_OWNER', 'decide'], ['OPEN_LISTING', 'link']])
+    expect(v.fixes[1].action).toEqual({ kind: 'link', href: '/fulfillment/outbound/fba?view=skus' })
     expect(openFixHref('FBA_SETTINGS', feeCard())).toBe('/fulfillment/outbound/fba?view=rules&rule=settings')
     expect(openFixHref('RULE', feeCard())).toBe('/fulfillment/outbound/fba?view=rules&rule=r-it')
   })

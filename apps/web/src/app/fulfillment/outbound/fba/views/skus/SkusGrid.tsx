@@ -1,33 +1,33 @@
 'use client'
 
 /**
- * FBA home › SKUs view — the SKU list (board F03FbaSkuSettings, spec P2 §B3): one row per FBA SKU, the live maths.
+ * FBA home › SKUs view — the SKU list v3 (board F39FbaSkusV3; before F03, X11): one row per SKU in a rule, today's
+ * numbers.
  *
- *   1440   GridCard: "N FBA SKUs · live numbers" · Search a SKU · the Market / Rule / Decision chips · Export CSV
- *          SKU · Market · Band · Cover · Runway (the row runway) · Need · Ours · Amazon says · Rule · Last run ·
- *          Supply · own + FBA (X11: the S cell — the SKU's ladder word, OWN cover, the pipeline dots and its one link —
- *          then the row's flag)
- *          footer "n of N SKUs · sorted by rule, then band" + the key hint
- *   390    cards: the SKU, its band pill, cover and Ours, its supply word (the runway only in the window)
+ *   1440   GridCard: "N SKUs in a rule" · Search a SKU · Market · Supply · Rule · Last night | Views · Columns · Export CSV
+ *          SKU · Market · Supply (the S cell, X11/FW-12: the ladder word, FBA cover, the pipeline dots, the next step and its
+ *          one link) · Send line · forecast · Case pack · u, cm, kg · Min – max · Ours · Amazon restock advice · Last night
+ *          footer: "1–25 of 42 SKUs" · the pager · Rows per page · the round ? with the keys (`GridSheetFooter`)
+ *   390    cards: the SKU, its supply pill, the send line in words and Ours, Last night (the rest in the window)
  *
  * A row (or Enter on it) opens the SKU window. Nothing here writes.
  */
 import { memo, useCallback, useMemo, useRef, type ReactNode } from 'react'
 
-import { RunwayChart } from '@/design-system/charts/runway'
+import { StageBar } from '@/design-system/charts/stage-bar'
 import { GridCardList } from '@/design-system/grid/card-list'
 import {
   GridCard, GridLoadingOverlay, GridSheetFooter, IdentityCell, NexusGrid, rendererOwnsKeyboard, rowHeightFor, useGridShortcuts,
   type ColDef, type GridApi, type GridReadyEvent, type GridShortcut, type ICellRendererParams, type NexusGridProps,
 } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
-import { Pill } from '@/design-system/primitives'
+import { Pill, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 
 import { SupplyPhonePill, SupplyStatusCell } from '../../../../_area/supply/StockSupplyParts'
 import type { SupplyStore } from '../../../../_area/supply/useStockSupply'
 import { KEY_HINTS, type SkuRowView } from './skusModel'
-import { SUPPLY_COPY, ownCoverText, supplyFlag, supplyRowOf } from './skusSupply'
+import { SUPPLY_COPY, fbaCoverText, supplyFlag, supplyRowOf } from './skusSupply'
 import s from './skus.module.css'
 
 type Cell = ICellRendererParams<SkuRowView>
@@ -38,52 +38,6 @@ const ROW_ID: NonNullable<NexusGridProps<SkuRowView>['getRowId']> = (p) => p.dat
 const SkuCell = memo(function SkuCell({ data }: Cell) {
   if (!data) return null
   return <IdentityCell image={data.image} title={data.title} titleAttr={data.title} sub={<span className="nds-cell-sku">{data.sku}</span>} />
-})
-
-const BandCell = memo(function BandCell({ data }: Cell) {
-  if (!data) return null
-  return data.band ? <Pill tone={data.bandTone} dot size="sm">{data.bandText}</Pill> : <span className={s.muted}>{data.bandText}</span>
-})
-
-const RunwayCell = memo(function RunwayCell({ data }: Cell) {
-  if (!data) return null
-  const r = data.runway
-  if (!r) return <span className={s.muted}>—</span>
-  return (
-    <RunwayChart
-      size="row"
-      className={s.rowRunway}
-      label={r.label}
-      speed={r.speed}
-      onHand={r.onHand}
-      inbound={r.inbound}
-      send={r.send}
-      cap={r.cap}
-      targetDays={r.targetDays}
-      bands={r.bands}
-    />
-  )
-})
-
-const OursCell = memo(function OursCell({ data }: Cell) {
-  if (!data) return null
-  return (
-    <span className={s.ours}>
-      <b>{data.ours}</b>
-      {data.pack && <span className={s.sub}>{data.pack}</span>}
-    </span>
-  )
-})
-
-const AmazonCell = memo(function AmazonCell({ data }: Cell) {
-  if (!data) return null
-  return <span className={data.amazonSays === 'no advice' ? s.muted : undefined} title="Amazon’s Restock number: advice only">{data.amazonSays}</span>
-})
-
-const LastRunCell = memo(function LastRunCell({ data }: Cell) {
-  if (!data) return null
-  if (data.decisionKey === 'none') return <span className={s.muted}>{data.decisionText}</span>
-  return <Pill tone={data.decisionTone} size="sm" title={data.decisionWhy ?? undefined}>{data.decisionText}</Pill>
 })
 
 function Flag({ row }: { row: SkuRowView }) {
@@ -97,63 +51,134 @@ function Flag({ row }: { row: SkuRowView }) {
   )
 }
 
-/** X11: the S cell (own cover only), then the row's flag. One Tab stop: the cell's link. */
+/** The S cell (X11, FW-12) with the FBA cover (v3), then a flag no other column says. One Tab stop: the cell's link. */
 const SupplyFlagCell = memo(function SupplyFlagCell({ data, store }: Cell & { store: SupplyStore | null }) {
   if (!data) return null
   return (
     <span className={s.supply}>
-      {store && <SupplyStatusCell store={store} row={supplyRowOf(data)} coverOf={ownCoverText} />}
+      {store && <SupplyStatusCell store={store} row={supplyRowOf(data)} coverOf={fbaCoverText} />}
       <Flag row={data} />
     </span>
   )
 })
 
+/** Send line · forecast: grey = at Amazon and on the way, blue = ours, tick = the target cover in units. */
+export function SendLineBar({ row }: { row: SkuRowView }) {
+  const l = row.sendLine
+  const words = <>{l.lead}{l.bold !== null && <> <b>{l.bold}</b></>}{l.tail && <> {l.tail}</>}</>
+  return (
+    <StageBar
+      variant="meter"
+      size="sm"
+      label={l.aria}
+      max={l.max}
+      segments={[
+        { id: 'amazon', label: 'At Amazon and on the way', value: l.atAmazon, tone: 'neutral' },
+        { id: 'ours', label: 'Ours', value: l.send, tone: 'cat-1' },
+      ]}
+      markers={l.target > 0 ? [{ at: l.target, label: `Target ${l.target}` }] : []}
+      words={words}
+      wordsText={[l.lead, l.bold, l.tail].filter(Boolean).join(' ')}
+    />
+  )
+}
+
+const SendLineCell = memo(function SendLineCell({ data }: Cell) {
+  return data ? <SendLineBar row={data} /> : null
+})
+
+const CasePackCell = memo(function CasePackCell({ data }: Cell) {
+  if (!data) return null
+  const c = data.casePack
+  return c.kind === 'none' ? <Tag tone="warning">{c.text}</Tag> : <span className={c.kind === 'unknown' ? s.muted : undefined}>{c.text}</span>
+})
+
+const OursCell = memo(function OursCell({ data }: Cell) {
+  return data ? <b>{data.ours}</b> : null
+})
+
+/** Amazon restock advice: ours (blue) and Amazon's tick; advice only. */
+const AdviceCell = memo(function AdviceCell({ data }: Cell) {
+  if (!data) return null
+  const a = data.advice
+  if (a.kind === 'none') return <span className={s.muted}>{a.text}</span>
+  return (
+    <StageBar
+      variant="meter"
+      size="sm"
+      label={a.aria}
+      max={a.max}
+      segments={[{ id: 'ours', label: 'Ours', value: a.ours, tone: 'cat-1' }]}
+      markers={[{ at: a.amazon, label: 'Amazon says' }]}
+      words={<>Ours <b>{a.oursText}</b> · Amazon {a.amazonText}</>}
+      wordsText={`Ours ${a.oursText} · Amazon ${a.amazonText}`}
+    />
+  )
+})
+
+const LastNightCell = memo(function LastNightCell({ data }: Cell) {
+  if (!data) return null
+  if (data.decisionKey === 'none') return <span className={s.muted}>{data.lastNightText}</span>
+  return <Tag tone={data.lastNightTone} title={data.decisionWhy ?? undefined}>{data.lastNightText}</Tag>
+})
+
 const fixed = { sortable: false, suppressHeaderMenuButton: true } as const
 
-const COLUMNS: ColDef<SkuRowView>[] = [
-  { colId: 'sku', headerName: 'SKU', ...fixed, valueGetter: (p) => p.data?.sku ?? '', cellRenderer: SkuCell, minWidth: 200, flex: 1.4, lockPosition: 'left' },
+export const SKU_COLUMNS: ColDef<SkuRowView>[] = [
+  { colId: 'sku', headerName: 'SKU', ...fixed, valueGetter: (p) => p.data?.sku ?? '', cellRenderer: SkuCell, minWidth: 200, flex: 1.3, lockPosition: 'left', lockVisible: true },
   { colId: 'market', headerName: 'Market', ...fixed, valueGetter: (p) => p.data?.market ?? '', minWidth: 72, width: 76 },
-  { colId: 'band', headerName: 'Band', ...fixed, cellRenderer: BandCell, minWidth: 96, width: 100 },
-  { colId: 'cover', headerName: 'Cover', ...fixed, type: 'rightAligned', valueGetter: (p) => p.data?.cover ?? '', minWidth: 64, width: 70 },
-  { colId: 'runway', headerName: 'Runway', ...fixed, cellRenderer: RunwayCell, minWidth: 180, flex: 1.1 },
-  { colId: 'need', headerName: 'Need', ...fixed, type: 'rightAligned', valueGetter: (p) => p.data?.need ?? '', minWidth: 60, width: 66 },
-  { colId: 'ours', headerName: 'Ours', ...fixed, cellRenderer: OursCell, minWidth: 96, width: 104 },
-  { colId: 'amazonSays', headerName: 'Amazon says', ...fixed, type: 'rightAligned', cellRenderer: AmazonCell, minWidth: 96, width: 104 },
-  { colId: 'rule', headerName: 'Rule', ...fixed, valueGetter: (p) => p.data?.ruleText ?? '', minWidth: 120, width: 128 },
-  { colId: 'lastRun', headerName: 'Last run', ...fixed, cellRenderer: LastRunCell, minWidth: 128, width: 132 },
+  { colId: 'supply', headerName: SUPPLY_COPY.header, headerTooltip: SUPPLY_COPY.headerTip, ...fixed, cellRenderer: SupplyFlagCell, minWidth: 184, width: 196, suppressKeyboardEvent: rendererOwnsKeyboard },
+  { colId: 'sendLine', headerName: 'Send line · forecast', ...fixed, cellRenderer: SendLineCell, minWidth: 220, width: 230 },
+  { colId: 'casePack', headerName: 'Case pack · u, cm, kg', ...fixed, cellRenderer: CasePackCell, minWidth: 140, width: 150 },
+  { colId: 'minMax', headerName: 'Min – max', ...fixed, type: 'rightAligned', valueGetter: (p) => p.data?.minMax ?? '', minWidth: 90, width: 96 },
+  { colId: 'ours', headerName: 'Ours', ...fixed, type: 'rightAligned', cellRenderer: OursCell, minWidth: 64, width: 70 },
+  { colId: 'advice', headerName: 'Amazon restock advice', ...fixed, cellRenderer: AdviceCell, minWidth: 170, flex: 1 },
+  { colId: 'lastNight', headerName: 'Last night', ...fixed, cellRenderer: LastNightCell, minWidth: 140, width: 150 },
 ]
 
-/** X11: the Flag column becomes "Supply · own + FBA" (the S cell, then the flag); it keeps its id. */
-const supplyColumn = (store: SupplyStore | null): ColDef<SkuRowView> => ({
-  colId: 'flag', headerName: SUPPLY_COPY.header, headerTooltip: SUPPLY_COPY.headerTip, ...fixed, cellRenderer: SupplyFlagCell,
-  cellRendererParams: { store }, minWidth: 184, width: 196, resizable: false, suppressKeyboardEvent: rendererOwnsKeyboard,
-})
+/** The store reaches the Supply cell through the column's params. */
+export const withSupplyStore = (cols: readonly ColDef<SkuRowView>[], store: SupplyStore | null): ColDef<SkuRowView>[] =>
+  cols.map((c) => (c.colId === 'supply' ? { ...c, cellRendererParams: { store } } : c))
 
 /** A row with a flag under its S cell is three lines tall; the others keep the media row. */
 const MEDIA_ROW = rowHeightFor('media', 'compact')
 const FLAGGED_ROW = MEDIA_ROW + 20
-const ROW_HEIGHT: NonNullable<NexusGridProps<SkuRowView>['getRowHeight']> = (p) => (p.data?.flags.length ? FLAGGED_ROW : MEDIA_ROW)
+const ROW_HEIGHT: NonNullable<NexusGridProps<SkuRowView>['getRowHeight']> = (p) => (p.data && supplyFlag(p.data.flags) ? FLAGGED_ROW : MEDIA_ROW)
 
 const CARD_COLUMNS: ColDef<SkuRowView>[] = [
   { colId: 'sku', headerName: 'SKU', valueGetter: (p) => p.data?.sku ?? '' },
-  { colId: 'band', headerName: 'Band' },
-  { colId: 'numbers', headerName: 'Cover and Ours' },
   { colId: 'supply', headerName: SUPPLY_COPY.phone },
+  { colId: 'numbers', headerName: 'Send line and Ours' },
+  { colId: 'lastNight', headerName: 'Last night' },
 ]
 
 /* ── the list ─────────────────────────────────────────────────────────────────────────────────── */
 
+export interface SkusPage {
+  page: number
+  pageCount: number
+  pageSize: number
+  sizes: readonly number[]
+  onPage: (page: number) => void
+  onPageSize: (size: number) => void
+  /** "1–25 of 42 SKUs". */
+  count: ReactNode
+}
+
 export interface SkusGridProps {
   phone: boolean
-  /** The rows as filtered; null while the first read is out. */
+  /** The rows of this page; null while the first read is out. */
   rows: readonly SkuRowView[] | null
   /** What stands in for the rows: a failed read, nothing yet, nothing matching. */
   state: ReactNode
   count: string
-  foot: string
   search: ReactNode
   filters: ReactNode
   tools: ReactNode
+  /** The columns shown (Columns), in order. */
+  columns: readonly ColDef<SkuRowView>[]
+  density: NexusGridProps<SkuRowView>['density']
+  pager: SkusPage | null
   /** The address of a row's window (the phone card's link). */
   hrefOf: (row: SkuRowView) => string
   onOpen: (sku: string) => void
@@ -163,9 +188,11 @@ export interface SkusGridProps {
   windowOpen: boolean
   /** The rows' supply statuses (X11); null while the hook is not mounted. */
   supply: SupplyStore | null
+  /** The saved views bind to the grid (Views). */
+  onGridReady?: (e: { api: GridApi<SkuRowView> }) => void
 }
 
-export function SkusGrid({ phone, rows, state, count, foot, search, filters, tools, hrefOf, onOpen, focusSearch, windowOpen, supply }: SkusGridProps) {
+export function SkusGrid({ phone, rows, state, count, search, filters, tools, columns, density, pager, hrefOf, onOpen, focusSearch, windowOpen, supply, onGridReady: bindViews }: SkusGridProps) {
   const apiRef = useRef<GridApi<SkuRowView> | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const liveApi = useCallback(() => (apiRef.current && !apiRef.current.isDestroyed() ? apiRef.current : null), [])
@@ -191,10 +218,10 @@ export function SkusGrid({ phone, rows, state, count, foot, search, filters, too
     { key: 'Enter', label: 'Open the SKU window', run: () => { const sku = focused()?.data?.sku; if (sku) onOpen(sku) } },
   ]
   useGridShortcuts(hostRef, shortcuts, { enabled: !phone && !windowOpen, fromPage: true })
-  const onGridReady = useCallback((e: GridReadyEvent<SkuRowView>) => { apiRef.current = e.api }, [])
+  const onGridReady = useCallback((e: GridReadyEvent<SkuRowView>) => { apiRef.current = e.api; bindViews?.(e) }, [bindViews])
   const onRowClicked = useCallback<NonNullable<NexusGridProps<SkuRowView>['onRowClicked']>>((e) => { if (e.data) onOpen(e.data.sku) }, [onOpen])
   const rowData = useMemo(() => (rows ? [...rows] : []), [rows])
-  const columns = useMemo(() => [...COLUMNS, supplyColumn(supply)], [supply])
+  const columnDefs = useMemo(() => withSupplyStore(columns, supply), [columns, supply])
 
   if (phone) {
     return (
@@ -207,9 +234,9 @@ export function SkusGrid({ phone, rows, state, count, foot, search, filters, too
         search={search}
         tools={filters}
         fields={{
-          band: { role: 'aside', draw: (r) => (r.band ? <Pill tone={r.bandTone} dot size="sm">{r.bandText}</Pill> : <span className={s.muted}>{r.bandText}</span>) },
-          numbers: { role: 'subtitle', draw: (r) => `Cover ${r.cover} · Ours ${r.ours}${r.pack ? ` (${r.pack})` : ''}` },
-          supply: { role: 'field', draw: (r) => (supply ? <SupplyPhonePill store={supply} row={supplyRowOf(r)} /> : null) },
+          supply: { role: 'aside', draw: (r) => (supply ? <SupplyPhonePill store={supply} row={supplyRowOf(r)} /> : null) },
+          numbers: { role: 'subtitle', draw: (r) => `${[r.sendLine.lead, r.sendLine.bold, r.sendLine.tail].filter(Boolean).join(' ')} · Ours ${r.ours}` },
+          lastNight: { role: 'field', draw: (r) => (r.decisionKey === 'none' ? r.lastNightText : <Tag tone={r.lastNightTone}>{r.lastNightText}</Tag>) },
         }}
         count={rows ? count : undefined}
         state={state}
@@ -231,16 +258,16 @@ export function SkusGrid({ phone, rows, state, count, foot, search, filters, too
             </span>
           </GridToolbar>
         )}
-        footer={<GridSheetFooter count={foot} hints={KEY_HINTS} />}
+        footer={<GridSheetFooter count={pager?.count ?? count} hints={KEY_HINTS} pager={pager ? { page: pager.page, pageCount: pager.pageCount, pageSize: pager.pageSize, pageSizes: pager.sizes, onPage: pager.onPage, onPageSize: pager.onPageSize } : null} />}
       >
         {state ?? (!rows ? <GridLoadingOverlay rows={6} /> : (
           <NexusGrid<SkuRowView>
             fill
             rows="media"
-            density="compact"
+            density={density}
             rowData={rowData}
             getRowId={ROW_ID}
-            columnDefs={columns}
+            columnDefs={columnDefs}
             getRowHeight={ROW_HEIGHT}
             suppressCellFocus={false}
             onGridReady={onGridReady}

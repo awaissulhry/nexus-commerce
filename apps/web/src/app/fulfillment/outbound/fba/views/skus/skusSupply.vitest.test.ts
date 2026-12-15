@@ -95,10 +95,11 @@ describe('the cell in the column', () => {
     expect(decode(renderToStaticMarkup(createElement(SupplyStatusCell, { store: storeOf(new Map()), row, coverOf: ownCoverText })))).toContain('Not judged')
   })
 
-  it('the grid: the Flag column is now "Supply · own + FBA", keeps its id, owns its keys; nothing writes', () => {
+  it('the grid: v3 (F39) names the column "Supply", the S cell owns its keys; nothing writes', () => {
     const src = readFileSync(path.join(__dirname, 'SkusGrid.tsx'), 'utf8')
-    expect(SUPPLY_COPY.header).toBe('Supply · own + FBA')
-    expect(src).toMatch(/colId: 'flag', headerName: SUPPLY_COPY\.header/)
+    expect(SUPPLY_COPY.header).toBe('Supply')
+    expect(src).toMatch(/colId: 'supply', headerName: SUPPLY_COPY\.header/)
+    expect(src).toContain('coverOf={fbaCoverText}')
     expect(src).toContain('suppressKeyboardEvent: rendererOwnsKeyboard')
     expect(src).not.toMatch(/headerName: 'Flag'/)
     const view = readFileSync(path.join(__dirname, '..', 'SkusView.tsx'), 'utf8')
