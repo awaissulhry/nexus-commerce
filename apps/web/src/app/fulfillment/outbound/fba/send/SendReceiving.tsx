@@ -88,7 +88,7 @@ export function SendReceiving({ plan, numbers, reconciles, titles, narrow, now, 
       {gone && <Banner tone="info" title="A shipment was cancelled at Amazon">{gone}</Banner>}
       {!numbers ? !reconciles.error && <p className={s.note} role="status">{plan.shipments.some(arrived) ? 'Reading Amazon’s count…' : 'Amazon has not counted anything yet.'}</p> : (
         <>
-          <StageBar variant="meter" label="Received vs sent" max={Math.max(numbers.sent, numbers.received, 1)}
+          <StageBar variant="meter" label="Received vs sent" title="Received vs sent" max={Math.max(numbers.sent, numbers.received, 1)}
             segments={[{ id: 'received', label: 'received', value: Math.min(numbers.received, numbers.sent), tone: 'good' }]}
             words={<><b>{numbers.bold}</b>{numbers.after}</>} wordsText={`${numbers.bold}${numbers.after}`} />
           {numbers.all && plan.status !== 'CLOSED' && <Banner tone="success" title={RECEIVING_COPY.arrivedTitle}>{RECEIVING_COPY.arrivedText}</Banner>}
@@ -111,7 +111,7 @@ export function SendReceiving({ plan, numbers, reconciles, titles, narrow, now, 
                 id: r.id,
                 cells: [
                   <IdentityCell key="p" image={images.get(r.id) ?? null} title={titles[r.id] ?? <span className="nds-cell-sku">{r.sku}</span>} sub={titles[r.id] ? <span className="nds-cell-sku">{r.sku}</span> : undefined} />,
-                  r.sent, r.received, <span key="d" className={s.diff} data-tone={r.tone}>{r.diff}</span>, <span key="b">{bar(r)}</span>,
+                  r.sent, r.received, <span key="d" className={s.diff} data-tone={r.tone}>{r.diff}</span>, <span key="b">{bar(r, '')}</span>,
                 ],
               }))}
             />

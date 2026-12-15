@@ -69,6 +69,16 @@ async function openPlan(page: Page, plan: string) {
   return win
 }
 
+/** Tab from the window's first control; the names the keyboard reaches, in order. */
+async function tabbed(page: Page, presses: number) {
+  const names: string[] = []
+  for (let i = 0; i < presses; i++) {
+    await page.keyboard.press('Tab')
+    names.push(await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return (el?.getAttribute('aria-label') || el?.textContent || '').trim() }))
+  }
+  return names
+}
+
 test.describe('FBA send window · Receiving @supply', () => {
   test('as seeded: received vs sent, a row a SKU, Amazon\'s Reconcile, Close held with why', async ({ page }) => {
     const win = await openPlan(page, RECEIVING)
@@ -120,6 +130,13 @@ test.describe('FBA send window · Receiving @supply', () => {
     await expect(win.getByText('Every unit arrived')).toBeVisible()
     await expect(win.getByText(/ received · no gap$/)).toBeVisible()
     await expect(win.getByRole('button', { name: 'Draft the claim' })).toHaveCount(0)
+  })
+
+  test('keyboard: Tab reaches the claim, the Reconcile link and the held Close', async ({ page }) => {
+    await gap(page, 4)
+    await openPlan(page, RECEIVING)
+    const names = await tabbed(page, 60)
+    for (const want of ['Draft the claim', 'Open Amazon\'s Reconcile', 'Close the plan']) expect(names, `${want} by Tab`).toContain(want)
   })
 
   for (const mode of ['light', 'dark'] as const satisfies readonly ThemeMode[]) {
