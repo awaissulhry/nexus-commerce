@@ -76,8 +76,8 @@ export function SuggestedMoves({ rows, readFailed, updatedAt, onRetry, reading, 
         <span className={s.sub}>{routesWords(routes)}</span>
       </span>
       <span className={s.headerEnd}>
-        {ticked.size > 0 && <Button size="sm" variant="quiet" onClick={() => setTicked(new Set())}>Clear</Button>}
-        {makeDrafts}
+        {!narrow && ticked.size > 0 && <Button size="sm" variant="quiet" onClick={() => setTicked(new Set())}>Clear</Button>}
+        {!narrow && makeDrafts}
       </span>
     </div>
   )
