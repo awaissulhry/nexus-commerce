@@ -22,6 +22,7 @@ import { userNames } from './inbound-user-names.js'
 import { caseSizes } from './inbound-scan-facts.js'
 import { arrivalsRowFlags, dayStart } from './inbound-arrivals-tiles.js'
 import { InboundEditError } from './inbound-edit.js'
+import { readUrgentLevels, urgentOf, urgentPageIds, urgentProductIds } from './inbound-urgent.js'
 
 /** A query number: the fallback when absent or not a number (as the fulfillment routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -61,6 +62,8 @@ export function etaBucketWhere(bucket: EtaBucket, now = new Date()): Prisma.Inbo
  * Query of GET /api/fulfillment/inbound: deleted, type, status, search, delayed, page, pageSize, sortBy, sortDir.
  * IB-3 (N11), each a comma list, all optional: warehouseId · supplierId (`own` = own manufacturing) · eta (ETA_BUCKETS).
  * IN-1b: doneDays (whole days) keeps ended shipments only when they ended in that window.
+ * FB-3c (X07): urgent=1 (shipments with an Out / Critical line SKU) · sortBy=urgent (or sort=urgent); each row has
+ * urgentSkus { out, critical, skus } (null when the supply status is off or failed: see `urgentRead`).
  */
 export async function listInboundShipments(q: Record<string, any>) {
   const where: any = {}
@@ -130,6 +133,12 @@ export async function listInboundShipments(q: Record<string, any>) {
       { closedAt: null, updatedAt: { gte: since } },
     ] })
   }
+  // FB-3c (X07) — urgent SKUs: read only when the list shows them (always) — one supply read per list read. ?urgent=1
+  // keeps shipments with an Out / Critical line SKU (every page). Supply off or failed: no filter, urgentSkus null.
+  const urgentRead = await readUrgentLevels()
+  if (q.urgent === '1' || q.urgent === 'true') {
+    if (!urgentRead.note) and.push({ items: { some: { productId: { in: urgentProductIds(urgentRead.levels) } } } })
+  }
   if (and.length) where.AND = and
 
   // H.3: pagination + sort.
@@ -145,22 +154,24 @@ export async function listInboundShipments(q: Record<string, any>) {
     sortBy === 'updatedAt'  ? { updatedAt: sortDir } :
     { createdAt: sortDir }
 
-  const [total, items] = await Promise.all([
-    prisma.inboundShipment.count({ where }),
-    prisma.inboundShipment.findMany({
-      where,
-      include: {
-        items: true,
-        warehouse: { select: { code: true, name: true } },
-        purchaseOrder: { select: { poNumber: true, supplierId: true, supplier: { select: { id: true, name: true } } } },
-        workOrder: { select: { id: true, productId: true, quantity: true } },
-        _count: { select: { attachments: true, discrepancies: true } },
-      },
-      orderBy,
-      skip,
-      take: pageSize,
-    }),
-  ])
+  const include = {
+    items: true,
+    warehouse: { select: { code: true, name: true } },
+    purchaseOrder: { select: { poNumber: true, supplierId: true, supplier: { select: { id: true, name: true } } } },
+    workOrder: { select: { id: true, productId: true, quantity: true } },
+    _count: { select: { attachments: true, discrepancies: true } },
+  } satisfies Prisma.InboundShipmentInclude
+  // FB-3c (X07) — sortBy=urgent (also sort=urgent): Out, then Critical, then ETA, over every matching shipment.
+  const urgentSort = (sortBy === 'urgent' || q.sort === 'urgent') && !urgentRead.note
+    ? await urgentPageIds(where, urgentRead.levels, page, pageSize)
+    : null
+  const [total, items] = urgentSort
+    ? [urgentSort.total, await prisma.inboundShipment.findMany({ where: { id: { in: urgentSort.ids } }, include })
+        .then((rows) => urgentSort.ids.map((id) => rows.find((r) => r.id === id)).filter((r): r is (typeof rows)[number] => r != null))]
+    : await Promise.all([
+        prisma.inboundShipment.count({ where }),
+        prisma.inboundShipment.findMany({ where, include, orderBy, skip, take: pageSize }),
+      ])
   // Every line carries its product's title, variant and photo; the supplier comes with the PO.
   // Row flags (N12): open problems only (not _count's all-time total) and held + failed units.
   const [products, flags] = await Promise.all([
@@ -171,8 +182,11 @@ export async function listInboundShipments(q: Record<string, any>) {
     items: items.map((s) => ({
       ...s,
       flags: flags.get(s.id) ?? { openProblems: 0, qcUnits: 0 },
+      urgentSkus: urgentRead.note ? null : urgentOf(s.items, urgentRead.levels),
       items: s.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
     })),
+    /** FB-3c — why urgentSkus is null (supply status off or failed); null when it was read. */
+    urgentRead: urgentRead.note,
     total,
     page,
     pageSize,
