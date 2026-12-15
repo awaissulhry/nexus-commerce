@@ -156,7 +156,10 @@ export function sendRail(plan: FbaPlanView, opts: {
     // F50: a draft the nightly run made says so ("made by the 02:00 run").
     const madeBy = i === 0 && plan.source === 'automation' ? `made by the ${time(plan.createdAt, timeZone)} run` : null
     const packingNote = i === 2 ? opts.packingNote ?? null : null
-    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy, packingNote].filter(Boolean).join(' · ') || null
+    // F53: Placement, the person's pick — since when Amazon's options are in ("options in since 10:42").
+    const readAt = plan.options?.readAt ?? null
+    const optionsNote = i === 3 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? `options in since ${time(readAt, timeZone)}` : null
+    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy, packingNote, optionsNote].filter(Boolean).join(' · ') || null
     if (ended) step.late = `ended ${time(ended, timeZone)}`
     return step
   })

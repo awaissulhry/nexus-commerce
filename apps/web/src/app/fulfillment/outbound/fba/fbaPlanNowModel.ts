@@ -14,7 +14,8 @@
  * Costs come from the server (`plan.costs`, one maths for web, list and Claude); nothing here adds money up.
  */
 import { AMAZON_EU_BOX } from '@nexus/shared/stock-cases'
-import type { FbaPlacementOption, FbaPlanView, FbaShipmentView } from '@nexus/shared/fba-send'
+import { FBA_SEND_HOLD, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
+import { FBA_AUTO_FEE_STOP_CENTS } from '@nexus/shared/fba-limits'
 
 import { moneyWords } from '../../_lib/money'
 import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
@@ -81,6 +82,9 @@ export interface OptionCard {
   totalValue: number | null
   /** "Placement €0.00 · carrier €172.20 · packing €12.00". */
   fees: string
+  /** Board F53: Amazon's placement fee for this option — "No fee", or "Fee €38.40 → a person decides" (any fee above €0
+   *  stops Auto within limits: FBA_AUTO_FEE_STOP_CENTS). null = the fee is not known (mixed currencies, no costs read). */
+  fee: { words: string; tone: 'success' | 'warning' } | null
   rows: OptionRow[]
   /** "Pick option A · €184.20". */
   pickLabel: string
@@ -103,7 +107,8 @@ export function optionCards(plan: FbaPlanView): OptionCard[] {
       const quoted = s.transport.filter((t) => t.quote).sort((a, b) => a.quote!.cost.amount - b.quote!.cost.amount)
       const best = quoted[0] ?? s.transport[0] ?? null
       const carrier = best ? best.carrierName ?? best.carrierCode ?? (best.shippingSolution === 'USE_YOUR_OWN_CARRIER' ? 'Own carrier' : 'Carrier') : 'No carrier yet'
-      return { fc: s.destinationFc ?? '—', words: carrier, amount: best?.quote ? moneyWords(best.quote.cost.amount, best.quote.cost.currency || cur) : '—' }
+      // Board F53 "UPS est.": a quote is Amazon's estimate until the carrier is booked.
+      return { fc: s.destinationFc ?? '—', words: best?.quote ? `${carrier} est.` : carrier, amount: best?.quote ? moneyWords(best.quote.cost.amount, best.quote.cost.currency || cur) : '—' }
     })
     const total = c?.total ?? null
     return {
@@ -116,6 +121,9 @@ export function optionCards(plan: FbaPlanView): OptionCard[] {
       parts: { carrier: c?.carrierCheapest ?? 0, placement: Math.max(0, placement ?? 0), packing: packing ?? 0 },
       totalValue: total,
       fees: [`Placement ${money(placement)}`, `carrier ${money(c?.carrierCheapest)}`, packing !== null ? `packing ${money(packing)}` : null].filter(Boolean).join(' · '),
+      fee: placement === null ? null : Math.round(placement * 100) > FBA_AUTO_FEE_STOP_CENTS
+        ? { words: `Fee ${money(placement)} → a person decides`, tone: 'warning' }
+        : { words: 'No fee', tone: 'success' },
       rows,
       pickLabel: total !== null ? `Pick option ${letter} · ${money(total)}` : `Pick option ${letter}`,
     }
@@ -155,12 +163,19 @@ export function pickButtonLabel(plan: FbaPlanView, option: FbaPlacementOption, p
 export const optionsMax = (cards: readonly OptionCard[]): number =>
   Math.max(1, ...cards.map((c) => c.parts.carrier + c.parts.placement + c.parts.packing))
 
-/** The words under the cards: where the fees come from and what a pick starts. */
+/**
+ * The words under the cards (board F53): where the fees come from, for which boxes, and what a pick starts — "Amazon's fees
+ * in EUR, read 14 Dec 10:42 for the 15 weighed boxes. Picking one confirms it at Amazon (it cannot be undone) and starts
+ * the 45-day hold on 217 units at IT-MAIN. The other options lapse."
+ */
 export function pickNote(plan: FbaPlanView, readAt: string | null, when: (iso: string) => string): string {
   const cur = plan.costs?.currency ?? 'EUR'
+  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
   // Mid-sentence: "read yesterday 08:17", not "read Yesterday".
-  const read = readAt ? `Amazon's fees in ${cur}, read ${when(readAt).replace(/^(Today|Yesterday|Tomorrow)\b/, (w) => w.toLowerCase())}. ` : ''
-  return `${read}Picking one confirms it at Amazon and holds ${plural(plan.units, 'unit')} at ${plan.from?.code || plan.from?.name || 'the warehouse'}. The other options lapse.`
+  const read = readAt
+    ? `Amazon's fees in ${cur}, read ${when(readAt).replace(/^(Today|Yesterday|Tomorrow)\b/, (w) => w.toLowerCase())}${boxes ? ` for the ${plural(boxes, 'weighed box', 'weighed boxes')}` : ''}. `
+    : ''
+  return `${read}Picking one confirms it at Amazon (it cannot be undone) and starts the ${FBA_SEND_HOLD.days}-day hold on ${plural(plan.units, 'unit')} at ${plan.from?.code || plan.from?.name || 'the warehouse'}. The other options lapse.`
 }
 
 /* ── ready: the boxes ─────────────────────────────────────────────────────────────────────────── */

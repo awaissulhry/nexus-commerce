@@ -69,6 +69,9 @@ describe('the 8-step rail (F50–F59)', () => {
   it('F59 your pick: "Your turn"; options ended: the step is late with "ended 07:56"', () => {
     const pick = plan({ status: 'WAITING_FOR_CHOICE', can: { ...plan().can, choose: true } })
     expect(sendRail(pick, OPTS)[3]).toMatchObject({ yourTurn: true, current: true })
+    // F53: since when Amazon's options are in.
+    const inSince = plan({ status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW), expiresAt: iso(NOW + 3_600_000), placements: [] }, can: { ...plan().can, choose: true } })
+    expect(sendRail(inSince, OPTS)[3].note).toBe('options in since 10:42')
     const ended = plan({
       status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW - 3_600_000), expiresAt: '2026-12-14T06:56:00Z', placements: [] },
       can: { ...plan().can, newOptions: true },

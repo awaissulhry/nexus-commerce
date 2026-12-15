@@ -37,7 +37,7 @@ import {
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { fetchSendDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { useFbaDraftEditor } from './FbaDraftEditor'
-import { NowInWindow, PlanNowPick, PlanNowReady, PlanNowReceiving, PlanNowWay } from './FbaPlanNow'
+import { NowInWindow, OptionsCountdown, PlanNowPick, PlanNowReady, PlanNowReceiving, PlanNowWay } from './FbaPlanNow'
 import { cancelledWords, cheapestPicks, nowKind, optionCards, pickButtonLabel, windowLine } from './fbaPlanNowModel'
 import {
   DELETE_ASK, NOTICES, NO_PERMISSION, PAGE_COPY, R4, READY_NOTE, activityItems, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
@@ -54,6 +54,8 @@ import { packingSince, stationShown } from './send/sendPackWeighModel'
 import { CARTONS_COPY, blockingWords, cartonsNote, footerWords } from './send/sendCartonsModel'
 import { SendQuantities } from './send/SendQuantities'
 import { QTY_COPY } from './send/sendQuantitiesModel'
+import { PLACEMENT_COPY, askAgainHeld, autoPicked } from './send/sendPlacementModel'
+import { whenWords } from '../../_lib/whenWords'
 import s from './fbaShipments.module.css'
 
 type Ask =
@@ -386,6 +388,15 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     left.push(...parts.left)
     right.push(...parts.right)
   }
+  if (plan && plan.status === 'WAITING_FOR_CHOICE') {
+    // F53: the second choice on the left. The server asks Amazon again once the options ended (POST …/retry); while
+    // they stand it is held with why (NEED F).
+    left.push(
+      <Button key="again" className={s.touch} heldReason={writeHeld ?? (busy === 'retry' ? DRAWER_COPY.retrying : askAgainHeld(plan, (iso) => whenWords(iso, { timeZone: 'Europe/Rome' })))} onClick={retry}>
+        <RotateCcw size={13} aria-hidden /> {PLACEMENT_COPY.askAgain}
+      </Button>,
+    )
+  }
   if (plan && plan.status === 'WAITING_FOR_CHOICE' && plan.can.choose && chosen && picking) {
     right.push(
       <Button key="pick" className={s.touch} variant="primary" heldReason={writeHeld ?? choiceHeld(chosen, picking.picks)}
@@ -666,6 +677,8 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   const wait = packing ? null : sendWait(plan, now)
   const refusal = sendRefusal(plan, { timeZone: 'Europe/Rome' })
   const ended = optionsEnded(plan, now)
+  // F53: Auto within limits picked the placement (never a fee, every limit held): what and why, while Amazon confirms.
+  const picked = autoPicked(plan)
   const retryHeld = heldReason ?? (retrying ? DRAWER_COPY.retrying : null)
   const noticeAction = error?.kind === 'conflict'
     ? <Button size="sm" onClick={onReload}><RotateCcw size={13} aria-hidden /> {STATE_COPY.conflictAction}</Button>
@@ -683,7 +696,10 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
     <div className={s.body}>
       <div className={s.nowHead}>
         <h3 className={s.nowTitle}>{sendNowTitle(plan, draftStep, packing)}</h3>
-        <LiveNote updatedAt={readAt} live={!refreshFailed} failed={refreshFailed} reading={readAt === null} />
+        <span className={s.nowRight}>
+          {kind === 'pick' && !ended && <OptionsCountdown plan={plan} />}
+          <LiveNote updatedAt={readAt} live={!refreshFailed} failed={refreshFailed} reading={readAt === null} />
+        </span>
       </div>
       {refreshFailed && readAt !== null && (
         <Banner tone="warning" title={STATE_COPY.refreshTitle} action={<Button size="sm" onClick={onRefresh}><RotateCcw size={13} aria-hidden /> {STATE_COPY.refreshAction}</Button>}>
@@ -692,6 +708,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
       )}
       {viewer && <Banner tone="info" title={STATE_COPY.viewerTitle}>{viewer}</Banner>}
       {notice}
+      {picked && <Banner tone="success" title={picked.title}>{picked.text}</Banner>}
       {wait && (
         <Card header={<span className={s.waitTitle}>{wait.title}</span>} headerAction={<Tag tone="neutral">Waiting for Amazon</Tag>}>
           <p className={s.waitParts}>
