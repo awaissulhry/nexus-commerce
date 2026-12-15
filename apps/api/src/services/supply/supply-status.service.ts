@@ -220,6 +220,9 @@ export interface SupplyListAnswer {
   countsByPage: Record<SupplyPage, number>
   /** FB-3c (X17) — of `countsByPage`, the Out rows per page (a rail badge turns red when > 0). */
   outByPage: Record<SupplyPage, number>
+  /** At-risk rows (Out · Critical · Low) per Where after the text filter only (not `where`, not `level`): the desk's
+   *  Where chips from this one read (before: one extra read per lane). */
+  countsByWhere: Record<SupplyWhich, number>
   fbaRead: FbaSyncStatus | null
   warnings: SupplyWarning[]
   generatedAt: string
@@ -304,8 +307,10 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
     productIds: scoped ? q.ids : null, parentIds: q.parentIds.length ? q.parentIds : null, now: opts.now,
   }, deps)
   const families = q.parentIds.length ? { families: familiesOf(read, q.parentIds) } : {}
-  const base = read.statuses.filter((s) =>
-    (!q.where || s.where.which === q.where) && (!q.text || s.sku.toLowerCase().includes(q.text) || (s.name ?? '').toLowerCase().includes(q.text)))
+  const texted = read.statuses.filter((s) => !q.text || s.sku.toLowerCase().includes(q.text) || (s.name ?? '').toLowerCase().includes(q.text))
+  const countsByWhere: Record<SupplyWhich, number> = { OWN: 0, FBA: 0, BOTH: 0 }
+  for (const s of texted) if (isAtRisk(s.level)) countsByWhere[s.where.which] += 1
+  const base = q.where ? texted.filter((s) => s.where.which === q.where) : texted
   const counts = Object.fromEntries(SUPPLY_LEVELS.map((l) => [l, 0])) as Record<SupplyLevel, number>
   const countsByPage = Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
   const outByPage = Object.fromEntries(SUPPLY_PAGES.map((p) => [p, 0])) as Record<SupplyPage, number>
@@ -327,7 +332,7 @@ export async function listSupplyStatuses(query: SupplyListQuery, opts: { now?: D
   const start = (q.page - 1) * q.pageSize
   return {
     rows: filtered.slice(start, start + q.pageSize), total: filtered.length, page: q.page, pageSize: q.pageSize, sort: q.sort,
-    counts, countsByPage, outByPage, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
+    counts, countsByPage, outByPage, countsByWhere, fbaRead: read.fbaRead, warnings: read.warnings, generatedAt: read.generatedAt, ...families,
   }
 }
 

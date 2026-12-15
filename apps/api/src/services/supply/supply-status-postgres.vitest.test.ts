@@ -135,6 +135,13 @@ describe.skipIf(!serverUrl)(`supply status on real PostgreSQL (needs ${CONCURREN
     // FB-3c (X17): the one Out row sits in exactly one page's at-risk count.
     expect(Object.values(all.outByPage).reduce((a, b) => a + b, 0)).toBe(1)
     for (const [page, n] of Object.entries(all.outByPage)) expect(n).toBeLessThanOrEqual(all.countsByPage[page as keyof typeof all.countsByPage])
+    // countsByWhere: the at-risk rows per Where from this one read = what a where=X read counts (the desk's chips).
+    expect(Object.values(all.countsByWhere).reduce((a, b) => a + b, 0)).toBe(4)
+    for (const which of ['OWN', 'FBA', 'BOTH'] as const) {
+      const lane = await inBusiness(() => status.listSupplyStatuses({ where: which }))
+      expect(all.countsByWhere[which]).toBe(lane.counts.OUT + lane.counts.CRITICAL + lane.counts.LOW)
+      expect(lane.countsByWhere).toEqual(all.countsByWhere)
+    }
 
     const risk = await inBusiness(() => status.listSupplyStatuses({ level: 'out,critical', pageSize: '1', page: '2' }))
     expect(risk).toMatchObject({ total: 2, page: 2, pageSize: 1, counts: { OUT: 1, CRITICAL: 1, LOW: 2, OVER: 1 } })
