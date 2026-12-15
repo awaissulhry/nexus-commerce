@@ -43,6 +43,27 @@ describe('what the ticks stand for (S02, §6.2 #6)', () => {
     expect(e.targets).toHaveLength(0)
   })
 
+  // look/TABLE-RULES.md, rule 6: the child's tick is real.
+  it('a size ticked alone changes only that size; its family is not in the action', () => {
+    const e = expandTicked([SIZES[2]], sizesOf)
+    expect(e.targets.map((x) => x.sku)).toEqual(['GALE-JKT-BLK-L'])
+    expect(tickedWords(e)).toBe('1 row · 1 product')
+    expect(e.families).toBe(0)
+    expect(adjustBody(adjustLines(e.targets, 'delta', -1, false), 'DAMAGE', '').changes).toHaveLength(1)
+  })
+
+  it('a family and a size of another family: each stands for itself', () => {
+    const other = size('S', 5, 0, { id: 'air-S:main', productId: 'air-S', parentId: 'air', sku: 'AIR-S' })
+    expect(expandTicked([family, other], sizesOf).targets.map((x) => x.sku)).toEqual([...SIZES.map((x) => x.sku), 'AIR-S'])
+  })
+
+  it('with a filter on, a family stands only for the sizes the filter shows', () => {
+    const shown = SIZES.filter((x) => x.onHand <= 1)
+    const only = (id: string) => (id === 'gale' ? shown : undefined)
+    expect(expandTicked([family], only).targets.map((x) => x.sku)).toEqual(['GALE-JKT-BLK-M', 'GALE-JKT-BLK-XXL'])
+    expect(expandTicked([family, shown[0]], only).targets).toHaveLength(2)
+  })
+
   it('free = on hand − reserved; a row with no own shelf is never a target (FBA, Shopify, no level)', () => {
     expect(targetOf(SIZES[2])).toMatchObject({ free: 6, locationId: 'main', levelId: 'lvl-L' })
     const e = expandTicked([row({ id: 'x:-', locationId: null, locationCode: null, sku: 'NO-SHELF' })], sizesOf)
