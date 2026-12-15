@@ -15,6 +15,7 @@
 import { euros } from '@nexus/shared/fba-limits'
 import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 
+import { crossLinkHref } from '../../../../_area/links'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
 import type { StatusTone } from '../../../../_ui/statusTone'
 import { FBA_RUN_AT_DEFAULT, fbaLevelOut, fbaLevelTone, fbaLevelWords } from '../fbaLevel'
@@ -306,8 +307,8 @@ export function openFixHref(page: string | undefined, card: Pick<TodayCard, 'pro
     case 'FBA_SETTINGS': return `${FBA_HOME}?view=rules&rule=settings`
     case 'RULE': return `${FBA_HOME}?view=rules&rule=${encodeURIComponent(card.ruleId)}`
     case 'RUN_LOG': return `${FBA_HOME}?view=runs`
-    case 'REPLENISHMENT': return '/fulfillment/replenishment'
-    case 'INBOUND': return '/fulfillment/inbound'
+    case 'REPLENISHMENT': return crossLinkHref('replenishFba')
+    case 'INBOUND': return crossLinkHref('inbound')
     // A SKU's listing, case pack or weight: the FBA SKUs view (each SKU's window holds them).
     default: return `${FBA_HOME}?view=skus`
   }

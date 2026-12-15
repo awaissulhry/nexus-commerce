@@ -1,18 +1,9 @@
 /**
  * FBA v3 FW-20b — the emergency stop, Start again, "Book now" and "Void now" (board F37 FbaVoidAndStop; F30 / F31 / F44;
  * the F54 note "booking a partnered carrier spends money; every booking shows its void deadline until it ends"). The pure
- * part: routes, key slots, the reads' shapes and every word the dialogs say. Framework-free: the tests import it in Node.
+ * part: key slots, the reads' shapes and every word the dialogs say. Framework-free: the tests import it in Node.
  *
- * Server (FB-17, `apps/api/src/routes/fba-automation.routes.ts`), all under "Manage FBA inbound":
- *   GET  /api/fba/inbound/automation/stop        state, who / when, the bookings still void-free (and their €)
- *   POST /api/fba/inbound/automation/stop        { voidOpen? } anyone with the FBA role stops every FBA automation (keyed)
- *   POST /api/fba/inbound/automation/start       Start again: the Owner only (403 for anyone else; keyed)
- *   GET  /api/fba/inbound/plans/:id/book         Auto's pick and its € (no Amazon call)
- *   POST /api/fba/inbound/plans/:id/book         { expectCents } a person books it; another € → 409 (keyed). A card's
- *                                                BOOK fix goes through its decide (FB-13: the same bookPlan, and the
- *                                                card records who decided), with the € this GET named.
- *   GET  /api/fba/inbound/plans/:id/void         the booking: €, carrier, Amazon's voidableUntil
- *   POST /api/fba/inbound/plans/:id/void         while now < voidableUntil, else 409 VOID_WINDOW_CLOSED with words (keyed)
+ * Server (FB-17): the stop / start / book / void routes live in StopVoidDialogs.tsx, the file that sends them (keyed).
  *
  * Each money step asks ONCE, naming the €. Nothing here changes an Amazon FBA quantity.
  */
@@ -20,10 +11,6 @@ import { euros } from '@nexus/shared/fba-limits'
 
 import { atWords } from './todayModel'
 
-export const STOP_ROUTE = '/api/fba/inbound/automation/stop'
-export const START_ROUTE = '/api/fba/inbound/automation/start'
-export const planBookRoute = (planId: string) => `/api/fba/inbound/plans/${encodeURIComponent(planId)}/book`
-export const planVoidRoute = (planId: string) => `/api/fba/inbound/plans/${encodeURIComponent(planId)}/void`
 
 /** One key slot per intent (`sendCommand`): a retry of the same press reuses its key; a new press after an answer is new. */
 export const STOP_SLOT = 'fba-emergency-stop'
