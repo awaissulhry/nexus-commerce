@@ -44,7 +44,8 @@ import {
  * real app with the real sign-in, and the worker's handlers (background.ts) run in-process by the real outbox relay
  * after each step (`drain`). The scheduler's two polls (SDI status, carrier tracking) are run as their cron ticks.
  * Each step is one test, in order; a step that needs another lane's work first is an `it.todo` naming why.
- * A second scenario follows in the same world: the EU variant (a German business customer, VIES, N3.2, no TD02).
+ * A second scenario follows in the same world: the EU variant (a German business customer, VIES, N3.2, no TD02); a third: a
+ * customer without tax details, whose VAT stays undecided until the invoice.
  * Every name and number is made up. Run with `node scripts/factory/golden-flow.mjs`.
  */
 
@@ -839,6 +840,41 @@ const keepEu = (...ids: (string | undefined | null)[]) => ids.forEach((id) => id
 const EU_ORDERS = 'einkauf@kunde-golden.example.com'
 const EU_SIZES = { '52': 2 } as const
 
+/** One more order made on the golden floor, up to its released garments: work order, cut, bundles, scans, labels, inspection. */
+async function madeOnTheFloor(orderLineId: string, key: string, spare: number): Promise<Json> {
+  const { workOrder } = await ok(P.planner, 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: orderLineId }] }, 201)
+  const check = await ok(P.planner, 'GET', `/production/work-orders/${workOrder.id}/release-check`)
+  const blocked = (check.checks as Json[]).filter((entry) => entry.state === 'BLOCKED').map((entry) => entry.code)
+  // The red leather left on the shelf is promised to the seeded work order: the planner releases with the reason.
+  expect(blocked.filter((code) => code !== 'MATERIAL')).toEqual([])
+  const wo = (await ok(P.planner, 'POST', `/production/work-orders/${workOrder.id}/release`, { version: workOrder.version, ...(blocked.length > 0 ? { materialOverride: { reason: 'The next red leather lot arrives before the seeded order is cut.' } } : {}) })).workOrder
+  // The tablets' workers sign in again (their sessions may have gone idle), with their own PINs.
+  for (const kind of ['CUTTING', 'SEWING', 'INSPECTION', 'PACKING'] as const) await ok(G.tablets[kind], 'POST', '/floor/sign-in', { badgeCode: G.workers[kind].badgeCode, pin: G.pins[kind] })
+  const hide = (G.hides as Json[])[G.cutHides.length + spare]!
+  await ok(G.tablets.CUTTING, 'POST', `/inventory/picking/work-orders/${wo.id}/issue`, { code: hide.code }, 201)
+  await ok(G.tablets.CUTTING, 'POST', `/production/cutting/work-orders/${wo.id}/cuts`, { clientEventId: `gf-${key}-cut-${hide.code}`, code: hide.code, lines: wo.cells.map((cell: Json) => ({ workOrderSizeId: cell.id, sets: cell.quantity })), done: { remnant: null } }, 201)
+  const { bundles } = await ok(G.tablets.CUTTING, 'POST', `/production/bundles/work-orders/${wo.id}/bundles`, { bundleSize: 10, printerId: id('print:printer:A1:LBL') }, 201)
+  let n = 0
+  for (const bundle of bundles as Json[]) {
+    for (const op of (wo.spec.operations as Json[]).filter((entry) => entry.scanRequired).sort((a, b) => a.seq - b.seq)) {
+      const clientScanId = `gf-${key}-scan-${++n}-${bundle.code}`
+      await ok(G.tablets[op.workCentreKind], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity }, 201, { 'idempotency-key': clientScanId })
+    }
+  }
+  await ok(G.tablets.PACKING, 'POST', `/production/serials/work-orders/${wo.id}/labels`, { printerId: G.garmentPrinter }, 201)
+  await ok(P.planner, 'POST', `/production/work-orders/${wo.id}/complete`, {})
+  const pieces = (wo.cells as Json[]).reduce((sum, cell) => sum + cell.quantity, 0)
+  const opened = (await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: wo.id, lotSize: pieces, sampleSize: pieces, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 }, 201)).inspection
+  await stepped(w, P.inspector)
+  await ok(P.inspector, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: CHECKS.map((code) => ({ code, ok: true })) })
+  for (const cell of wo.cells as Json[]) {
+    await stepped(w, P.inspector)
+    await ok(P.inspector, 'POST', '/quality/releases', { inspectionId: opened.id, workOrderSizeId: cell.id, quantity: cell.quantity }, 201)
+  }
+  await drain(w)
+  return wo
+}
+
 describe('the EU variant: a German business customer, VIES, N3.2, no deposit invoice', { timeout: 180_000 }, () => {
   it('E01 sales makes the customer and VIES (FAKE) confirms its VAT number', async () => {
     const { party } = await ok(
@@ -906,38 +942,8 @@ describe('the EU variant: a German business customer, VIES, N3.2, no deposit inv
   })
 
   it('E04 made on the same floor: work order, cut, bundles, scans at every station, labels, inspected and released', async () => {
-    const { workOrder } = await ok(P.planner, 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: EU.order.lines[0].id }] }, 201)
-    keepEu(workOrder.id)
-    const check = await ok(P.planner, 'GET', `/production/work-orders/${workOrder.id}/release-check`)
-    const blocked = (check.checks as Json[]).filter((entry) => entry.state === 'BLOCKED').map((entry) => entry.code)
-    // The red leather left on the shelf is promised to the seeded work order: the planner releases with the reason.
-    expect(blocked.filter((code) => code !== 'MATERIAL')).toEqual([])
-    const wo = (await ok(P.planner, 'POST', `/production/work-orders/${workOrder.id}/release`, { version: workOrder.version, ...(blocked.length > 0 ? { materialOverride: { reason: 'The next red leather lot arrives before the seeded order is cut.' } } : {}) })).workOrder
-    EU.wo = wo
-    // The tablets' workers sign in again (their sessions may have gone idle), with their own PINs.
-    for (const kind of ['CUTTING', 'SEWING', 'INSPECTION', 'PACKING'] as const) await ok(G.tablets[kind], 'POST', '/floor/sign-in', { badgeCode: G.workers[kind].badgeCode, pin: G.pins[kind] })
-    const hide = (G.hides as Json[])[G.cutHides.length]!
-    await ok(G.tablets.CUTTING, 'POST', `/inventory/picking/work-orders/${wo.id}/issue`, { code: hide.code }, 201)
-    await ok(G.tablets.CUTTING, 'POST', `/production/cutting/work-orders/${wo.id}/cuts`, { clientEventId: `gf-eu-cut-${hide.code}`, code: hide.code, lines: wo.cells.map((cell: Json) => ({ workOrderSizeId: cell.id, sets: cell.quantity })), done: { remnant: null } }, 201)
-    const { bundles } = await ok(G.tablets.CUTTING, 'POST', `/production/bundles/work-orders/${wo.id}/bundles`, { bundleSize: 10, printerId: id('print:printer:A1:LBL') }, 201)
-    let n = 0
-    for (const bundle of bundles as Json[]) {
-      for (const op of (wo.spec.operations as Json[]).filter((entry) => entry.scanRequired).sort((a, b) => a.seq - b.seq)) {
-        const clientScanId = `gf-eu-scan-${++n}-${bundle.code}`
-        await ok(G.tablets[op.workCentreKind], 'POST', '/production/scans', { clientScanId, code: bundle.code, workOrderOperationId: op.id, good: bundle.quantity }, 201, { 'idempotency-key': clientScanId })
-      }
-    }
-    await ok(G.tablets.PACKING, 'POST', `/production/serials/work-orders/${wo.id}/labels`, { printerId: G.garmentPrinter }, 201)
-    await ok(P.planner, 'POST', `/production/work-orders/${wo.id}/complete`, {})
-    const pieces = Object.values(EU_SIZES).reduce((sum, count) => sum + count, 0)
-    const opened = (await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: wo.id, lotSize: pieces, sampleSize: pieces, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 1 }, 201)).inspection
-    await stepped(w, P.inspector)
-    await ok(P.inspector, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: CHECKS.map((code) => ({ code, ok: true })) })
-    for (const cell of wo.cells as Json[]) {
-      await stepped(w, P.inspector)
-      await ok(P.inspector, 'POST', '/quality/releases', { inspectionId: opened.id, workOrderSizeId: cell.id, quantity: cell.quantity }, 201)
-    }
-    await drain(w)
+    EU.wo = await madeOnTheFloor(EU.order.lines[0].id, 'eu', 0)
+    keepEu(EU.wo.id)
   })
 
   it('E05 shipped with its DDT and the carrier label; delivered', async () => {
@@ -1000,6 +1006,113 @@ describe('the EU variant: a German business customer, VIES, N3.2, no deposit inv
     }
     expect(w.retried).toEqual([])
     expect(await admin(w, `SELECT type FROM "OutboxEvent" WHERE "tenantId" = $1 AND status <> 'PUBLISHED'`, [w.tenant.id])).toEqual([])
+  })
+})
+
+/**
+ * The customer without tax details (third scenario, same world): a nickname and a code are enough to quote, order, make and
+ * ship. The VAT stays undecided the whole way (NULL, never 0 % or exempt); only the invoices ask for the tax details, and
+ * say where to add them. Then the invoice decides the VAT and the order's money counts it.
+ */
+const NT = {} as Record<string, any>
+const NT_MAIL = 'nick@nickname-golden.example.com'
+const TAX_DETAILS = /no tax details yet.*Terms & requirements.*Tax identity & e-invoice/
+
+describe('a customer without tax details: quoted, ordered, made and shipped; the invoice asks for them', { timeout: 180_000 }, () => {
+  const line = () => ({ styleId: G.style.id, colourwayId: G.colourway.id, sizes: [{ size: '52', quantity: 2 }], unitPrice: '450' })
+
+  it('N01 sales makes the customer with a nickname and a code only', async () => {
+    const { party } = await ok(P.sales, 'POST', '/parties', { code: 'GF-NICK', legalName: 'Nick', roles: ['CUSTOMER'], language: 'en' }, 201)
+    expect(party).toMatchObject({ status: 'ACTIVE', legalName: 'Nick' })
+    expect(await admin(w, 'SELECT id FROM "PartyTaxIdentity" WHERE "partyId" = $1', [party.id])).toEqual([])
+    NT.party = party
+    // Where the goods and the quote go: not tax details.
+    await ok(P.sales, 'POST', `/parties/${party.id}/addresses`, { kinds: ['REGISTERED', 'BILL_TO', 'SHIP_TO'], line1: 'Via del Soprannome 3', postalCode: '50100', city: 'Firenze', province: 'FI', country: 'IT' }, 201)
+    await ok(P.sales, 'POST', `/parties/${party.id}/contacts`, { name: 'Nick', email: NT_MAIL, roles: ['ORDERS', 'INVOICES'] }, 201)
+  })
+
+  it('N02 the quote is sent and accepted without VAT; its order keeps the VAT undecided', async () => {
+    let { quote } = await ok(P.sales, 'POST', '/sales/quotes', { companyId: companyA(), partyId: NT.party.id, promiseDate: addDays(today(), 60) }, 201)
+    ;({ quote } = await ok(owner, 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, ...line() }, 201))
+    expect(quote.current).toMatchObject({ taxMode: null, netAmount: 90000, vatAmount: 0, grossAmount: 90000, vat: [] })
+    const sent = await ok(owner, 'POST', `/sales/quotes/${quote.id}/send`, { version: quote.version })
+    const customer = linkBrowser(w, linkTokenSentTo(w, NT_MAIL))
+    const accepted = await customer.send('POST', '/link/quote/accept', { versionId: sent.sent.versionId, typedName: 'Nick', email: NT_MAIL })
+    expect(accepted).toMatchObject({ state: 'ACCEPTED', deposit: { status: 'OPEN', amount: 27000 } })
+    NT.deposit = accepted.deposit
+    const { orders } = await ok(P.sales, 'GET', `/sales/orders?partyId=${NT.party.id}`)
+    NT.order = (await ok(owner, 'GET', `/sales/orders/${orders[0].id}`)).order
+    expect(NT.order).toMatchObject({ status: 'CONFIRMED', taxMode: null, netAmount: 90000, vatAmount: 0, grossAmount: 90000, money: { stillToPay: 90000, vatInvoiced: 0, vatLater: true } })
+    expect(NT.order.lines[0]).toMatchObject({ vatRatePct: null, vatNature: null, vatAmount: 0 })
+    // The confirmation is made and mailed as any other.
+    expect(await ok(owner, 'POST', `/sales/orders/${NT.order.id}/confirmation`, {}, 201)).toMatchObject({ made: true, version: 1 })
+    await drain(w)
+  })
+
+  it('N03 a direct order, without a quote, is confirmed and goes to production the same way', async () => {
+    const made = (await ok(owner, 'POST', '/sales/orders/manual', { companyId: companyA(), partyId: NT.party.id, customerRef: 'BY-PHONE-1', lines: [line()] }, 201)).order
+    expect(made).toMatchObject({ status: 'CONFIRMED', taxMode: null, netAmount: 90000, vatAmount: 0, grossAmount: 90000 })
+    expect(await ok(owner, 'POST', `/sales/orders/${made.id}/confirmation`, {}, 201)).toMatchObject({ made: true })
+    const { workOrder } = await ok(P.planner, 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: made.lines[0].id }] }, 201)
+    const check = await ok(P.planner, 'GET', `/production/work-orders/${workOrder.id}/release-check`)
+    // Its materials only, as any order made now; nothing about the customer's tax details.
+    expect((check.checks as Json[]).filter((entry) => entry.state === 'BLOCKED').map((entry) => entry.code).filter((code) => code !== 'MATERIAL')).toEqual([])
+    NT.direct = made
+    await drain(w)
+  })
+
+  it('N04 the deposit is recorded without its invoice: the deposit invoice asks for the tax details', async () => {
+    await stepped(w, P.finance)
+    const body = { depositRequestId: NT.deposit.id, amount: NT.deposit.amount, receivedOn: today(), externalRef: 'CRO-GOLDEN-NT-1' }
+    const held = await ok(P.finance, 'POST', '/payments/deposit-received', body, 409)
+    expect(held.error.message).toMatch(TAX_DETAILS)
+    const received = await ok(P.finance, 'POST', '/payments/deposit-received', { ...body, issueDepositInvoice: false }, 201)
+    expect(received).toMatchObject({ depositRequest: { status: 'PAID' }, depositInvoice: { required: true, invoice: null } })
+    expect((await ok(P.finance, 'POST', '/invoicing/invoices/deposit-draft', { depositRequestId: NT.deposit.id }, 409)).error.message).toMatch(TAX_DETAILS)
+    await drain(w)
+  })
+
+  it('N05 made, packed, shipped with its DDT', async () => {
+    await madeOnTheFloor(NT.order.lines[0].id, 'nt', 1)
+    const ready = await ok(P.warehouse, 'GET', `/shipping/ready?salesOrderId=${NT.order.id}`)
+    const cells = (ready.orders as Json[]).flatMap((order) => order.cells as Json[])
+    let { shipment } = await ok(P.warehouse, 'POST', '/shipping/shipments', { salesOrderId: NT.order.id, lines: cells.map((cell) => ({ workOrderSizeId: cell.workOrderSizeId, quantity: cell.shippable })) }, 201)
+    const parcel = await ok(P.warehouse, 'POST', `/shipping/packing/${shipment.id}/parcels`, { grossWeightKg: '4.2' }, 201)
+    for (const entry of shipment.lines as Json[]) shipment = (await ok(P.warehouse, 'PUT', `/shipping/packing/${shipment.id}/lines/${entry.id}/parcel`, { parcelId: parcel.parcelId })).shipment
+    await ok(P.warehouse, 'POST', `/shipping/packing/${shipment.id}/pack`, {})
+    expect((await ok(P.warehouse, 'POST', `/shipping/shipments/${shipment.id}/ddt/preview`, {})).problems).toEqual([])
+    NT.ddt = (await ok(P.warehouse, 'POST', `/shipping/shipments/${shipment.id}/ddt`, {}, 201)).ddt
+    await ok(P.warehouse, 'POST', `/shipping/shipments/${shipment.id}/labels`, {}, 201)
+    expect((await ok(P.warehouse, 'POST', `/shipping/shipments/${shipment.id}/ship`, {})).shipment.status).toBe('SHIPPED')
+    await drain(w)
+    expect((await ok(P.sales, 'GET', `/sales/orders/${NT.order.id}`)).order.status).toBe('SHIPPED')
+  })
+
+  it('N06 no invoice is made without the tax details: it says what to add and where', async () => {
+    expect((await ok(P.finance, 'POST', '/invoicing/invoices/from-ddts', { ddtIds: [NT.ddt.id] }, 409)).error.message).toMatch(TAX_DETAILS)
+    expect(await admin(w, 'SELECT id FROM "Invoice" WHERE "buyerPartyId" = $1', [NT.party.id])).toEqual([])
+  })
+
+  it('N07 with the tax details added, the invoices carry the VAT; paid, the order owes nothing and closes', async () => {
+    await ok(P.sales, 'POST', `/parties/${NT.party.id}/tax-identities`, { country: 'IT', taxMode: 'IT_B2B', vatNumber: '07770010002', sdiRecipientCode: 'GFC0DE2', validFrom: '2026-01-01' }, 201)
+    const issue = async (draft: Json) => {
+      await stepped(w, P.finance)
+      return (await ok(P.finance, 'POST', `/invoicing/invoices/${draft.id}/issue`, { version: draft.version })).invoice as Json
+    }
+    const deposit = await issue((await ok(P.finance, 'POST', '/invoicing/invoices/deposit-draft', { depositRequestId: NT.deposit.id }, 201)).invoice)
+    expect(deposit).toMatchObject({ docType: 'TD02', grossTotal: 27000 })
+    const goods = await issue((await ok(P.finance, 'POST', '/invoicing/invoices/from-ddts', { ddtIds: [NT.ddt.id] }, 201)).invoice)
+    // 900.00 + 22 % = 1098.00, less the 270.00 invoiced for the deposit.
+    expect(goods).toMatchObject({ docType: 'TD01', grossTotal: 82800 })
+    expect((goods.lines as Json[]).find((entry) => entry.kind === 'GOODS')).toMatchObject({ netAmount: 90000, vatRatePct: '22.00', vatNature: null })
+    // The order keeps its own total; its money counts the VAT the invoice added.
+    const invoiced = (await ok(owner, 'GET', `/sales/orders/${NT.order.id}`)).order
+    expect(invoiced).toMatchObject({ taxMode: null, grossAmount: 90000, money: { paid: 27000, stillToPay: 82800, vatInvoiced: 19800, vatLater: false } })
+    await ok(P.finance, 'POST', '/payments', { companyId: companyA(), partyId: NT.party.id, amount: goods.grossTotal, receivedOn: today(), externalRef: 'CRO-GOLDEN-NT-2', allocations: [{ invoiceId: goods.id }] }, 201)
+    expect((await ok(P.finance, 'GET', `/invoicing/orders/${NT.order.id}/settlement`)).settlement).toMatchObject({ settled: true, gaps: [], balanceDueAmount: 0 })
+    await drain(w)
+    expect((await ok(owner, 'GET', `/sales/orders/${NT.order.id}`)).order).toMatchObject({ status: 'CLOSED', money: { paid: 109800, stillToPay: 0 } })
+    expect(w.retried).toEqual([])
   })
 })
 

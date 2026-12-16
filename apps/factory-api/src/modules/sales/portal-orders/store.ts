@@ -56,6 +56,8 @@ export const ORDER_SELECT = {
   netAmount: true,
   vatAmount: true,
   grossAmount: true,
+  // Null: no tax details yet (VAT is added later); the portal is told only that.
+  taxMode: true,
   reapprovalNeededAt: true,
   closedAt: true,
   version: true,

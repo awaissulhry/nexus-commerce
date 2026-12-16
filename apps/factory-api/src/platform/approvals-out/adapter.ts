@@ -63,6 +63,8 @@ export interface RevisedOrderContent {
   readonly revision: number
   readonly reason: string
   readonly currency: string
+  /** The order was made without tax details: its totals are without VAT, VAT is added later. */
+  readonly vatLater: boolean
   readonly diff: RevisedOrderDiff
   readonly styles: Readonly<Record<string, { readonly code: string; readonly name: string }>>
   readonly colourways: Readonly<Record<string, { readonly code: string; readonly name: string }>>

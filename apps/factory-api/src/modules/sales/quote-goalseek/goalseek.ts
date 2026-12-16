@@ -105,7 +105,7 @@ async function planGoal(db: Reader, quote: QuoteRow, version: VersionRow, body: 
   const note = blankToNull(body.note)
   const rules = await withPersonFloor(db, quote, version, await quoteRulesFor(db, quote.companyId), now)
   const money = (moneyLines: MoneyLine[]) =>
-    priceVersion({ basis: priceBasisOf(version.taxMode), currency: version.currency, treatment: lines[0] ? treatmentOfStored(lines[0]) : taxable(22), lines: moneyLines, depositPct: decimal(version.depositPct), rules })
+    priceVersion({ basis: priceBasisOf(version.taxMode), currency: version.currency, treatment: version.taxMode === null ? null : lines[0] ? treatmentOfStored(lines[0]) : taxable(22), lines: moneyLines, depositPct: decimal(version.depositPct), rules })
   const before = money(lines.map((line) => moneyLineOf(line)))
   const indexOf = new Map(lines.map((line, index) => [line.id, index]))
   const target = body.target

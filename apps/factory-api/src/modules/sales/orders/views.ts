@@ -503,7 +503,7 @@ async function orderMoneyRead(db: Reader, order: OrderRow, viewer: Actor | null)
   const lines = await db.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(db, [order.id], lines)
   const parts = orderMoneyPartsOf(facts.factsOf({ id: order.id, grossAmount: order.grossAmount, status: order.status }))
-  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id) }
+  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, vatLater: facts.vatOf(order.id).later }
 }
 // ── end B-OM-002 ──
 
@@ -762,7 +762,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         priceSource: asMoney('price', priceSources.get(line.id) ?? null), // owr-s2-16b: AGREED · HAND; null: the list price
         priceToFollow: line.priceToFollow, // owr-s4-ov4c (A19; S2's yes): its price is still to come (not a price: everybody reads it)
         netAmount: asMoney('price', line.netAmount),
-        vatRatePct: line.vatRatePct.toFixed(2),
+        vatRatePct: line.vatRatePct?.toFixed(2) ?? null,
         vatNature: line.vatNature,
         vatAmount: asMoney('price', line.vatAmount),
         unitCost: asMoney('cost', text(line.unitCost)),

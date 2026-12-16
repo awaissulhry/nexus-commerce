@@ -113,6 +113,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
         revision: row.revision,
         reason: typed, // B-OL-004: '' — no reason given
         currency: row.order.currency,
+        vatLater: (row.after as unknown as OrderSnapshot).header.taxMode === null,
         diff: diffView(diff),
         styles: Object.fromEntries(styles.map((style) => [style.id, { code: style.code, name: style.name }])),
         colourways: Object.fromEntries(colourways.map((colourway) => [colourway.id, { code: colourway.code, name: colourway.name }])),

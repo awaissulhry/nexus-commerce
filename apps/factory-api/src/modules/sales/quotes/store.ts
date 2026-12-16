@@ -281,16 +281,17 @@ export function treatmentFor(profile: CustomerTaxProfile): VatTreatment | { read
 
 const NATURE_WORDING: Readonly<Record<string, string>> = { 'N3.2': LEGAL_WORDING.INTRA_EU_SUPPLY, 'N3.1': LEGAL_WORDING.EXPORT }
 
-/** A line's stored VAT (QuoteLine.vatRatePct, vatNature) as its treatment. */
-export function treatmentOfStored(line: Pick<LineRow, 'vatRatePct' | 'vatNature'>): VatTreatment {
+/** A line's stored VAT (QuoteLine.vatRatePct, vatNature) as its treatment; null: undecided (the customer had no tax details). */
+export function treatmentOfStored(line: Pick<LineRow, 'vatRatePct' | 'vatNature'>): VatTreatment | null {
   if (line.vatNature !== null) return nonTaxable(line.vatNature as never, NATURE_WORDING[line.vatNature] ?? line.vatNature)
+  if (line.vatRatePct === null) return null
   const rate = Number.parseInt(line.vatRatePct.toFixed(0), 10)
   return taxable(isItalianVatRate(rate) ? rate : STANDARD_VAT_RATE)
 }
 
-/** How a treatment is stored on a line. */
-export const storedVat = (treatment: VatTreatment): { vatRatePct: string; vatNature: string | null } =>
-  treatment.kind === 'TAXABLE' ? { vatRatePct: treatment.rate.toFixed(2), vatNature: null } : { vatRatePct: '0.00', vatNature: treatment.natura }
+/** How a treatment is stored on a line; undecided VAT is stored as no rate and no nature (never as 0 %). */
+export const storedVat = (treatment: VatTreatment | null): { vatRatePct: string | null; vatNature: string | null } =>
+  treatment === null ? { vatRatePct: null, vatNature: null } : treatment.kind === 'TAXABLE' ? { vatRatePct: treatment.rate.toFixed(2), vatNature: null } : { vatRatePct: '0.00', vatNature: treatment.natura }
 
 export type { PartyTaxMode }
 

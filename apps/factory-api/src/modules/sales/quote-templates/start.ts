@@ -62,7 +62,7 @@ export async function startFromTemplate(caller: CommandCaller, templateId: strin
     assertQuotable(party)
     decideTreatment(party)
     const rules = await quoteRulesFor(tx, company.id)
-    const taxMode = versionTaxModeOf(party.identity!.taxMode, party.viesValid)
+    const taxMode = versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
 
     // The contact (the one named, else the customer's ORDERS contact with an email) and the default addresses, as W1.
     let contactId: string | null

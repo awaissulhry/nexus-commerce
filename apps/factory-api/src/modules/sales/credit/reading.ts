@@ -54,13 +54,13 @@ export async function creditHoldInForce(db: Reader, partyId: string, companyId: 
 /**
  * What is not invoiced yet of the customer's open orders with the company, in the currency (orders left out: `exclude`).
  * B-W2b-389 (CY1:04): an order in another currency counts at the day's rate of `asOf` (the rates table); one with no rate
- * kept near that day is left out, as before.
+ * kept near that day is left out, as before. An order without tax details has a net total: what is invoiced of it counts net too.
  */
 export async function openOrdersAmount(db: Reader, input: { readonly partyId: string; readonly companyId: string; readonly currency: string; readonly exclude?: readonly string[]; readonly asOf: string }): Promise<number> {
   const exclude = [...(input.exclude ?? [])]
   const rows = await db.$queryRaw<{ id: string; currency: string; gross: number; invoiced: bigint | null; deposits: bigint | null }[]>`
     SELECT o.id, o.currency, o."grossAmount" AS gross,
-           (SELECT sum(coalesce(l."grossAmount", round(l."netAmount" * (1 + l."vatRatePct" / 100))::int))
+           (SELECT sum(CASE WHEN o."taxMode" IS NULL THEN l."netAmount" ELSE coalesce(l."grossAmount", round(l."netAmount" * (1 + l."vatRatePct" / 100))::int) END)
               FROM "InvoiceLine" l
               JOIN "Invoice" i ON i."tenantId" = l."tenantId" AND i.id = l."invoiceId"
               JOIN "SalesOrderLine" sl ON sl."tenantId" = l."tenantId" AND sl.id = l."salesOrderLineId"

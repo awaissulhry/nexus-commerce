@@ -105,7 +105,7 @@ const previewLine = output({
   unitPrice: money.price(z.string()),
   netAmount: money.price(z.number().int()),
   vatAmount: money.price(z.number().int()),
-  vatRatePct: z.string(),
+  vatRatePct: z.string().nullable(),
   vatNature: z.string().nullable(),
   costAmount: money.cost(z.number().int().nullable()),
   /** B-W2b-374: what the line's options add a piece (net; already in its unit price); null: none. */
@@ -122,7 +122,8 @@ export const previewManualContract = defineContract({
       problems: z.array(issue),
       order: output({
         currency: z.string(),
-        taxMode: z.enum(PARTY_TAX_MODES),
+        /** Null: the customer has no tax details yet; VAT is added later. */
+        taxMode: z.enum(PARTY_TAX_MODES).nullable(),
         priceBasis: notMoney(z.enum(['NET', 'GROSS'])),
         language: z.string(),
         contactId: id().nullable(),

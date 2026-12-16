@@ -49,6 +49,8 @@ interface PlanStep {
 interface MoneyFacts {
   readonly currency: string
   readonly totals: { readonly order: number; readonly invoiced: number; readonly paid: number; readonly stillToPay: number }
+  /** The order total is without VAT, or not yet with all of it: VAT is added later. */
+  readonly vatLater: boolean
   /** owb-po-lms1: how many payments were recorded on the order (its invoices and deposit requests; a reversed one not). */
   readonly payments: number
   readonly addsUp: { readonly key: AddsUpKey; readonly amount: number }[]
@@ -80,7 +82,7 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
     const placed = requestIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } }) : []
     // owr-s1-money: what the goods' invoices paid (less refunds, plus written off) — the office's ONE rule for the on-invoice steps (schedule.ts).
     const goodsMoney = parts.paid - facts.depositsPaidOf(order.id) + parts.writtenOff
-    return { lines, parts, shares, invoices, credits, milestones, payments, goodsMoney, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
+    return { vat: facts.vatOf(order.id), lines, parts, shares, invoices, credits, milestones, payments, goodsMoney, placed: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))) }
   })
   const { parts } = read
   const goods = read.lines.filter((line) => line.kind !== 'FEE')
@@ -113,19 +115,22 @@ async function moneyFactsOf(request: FastifyRequest, reader: PortalReader, order
             return { id: row.id, kind: 'DEPOSIT' as const, percent: null, amount: row.amount, due, paid, state: stepStateOf({ amount: row.amount, paid, due, settled: row.status === 'PAID', dueWithoutDay: true }, today), source: { depositRequestId: row.id, milestoneId: null } }
           })
   // The rest: what the steps do not cover of what is owed (the order less what is never billed and credited), and what was paid on it.
-  const owed = Math.max(0, order.grossAmount - parts.neverBilled - parts.credited)
+  // An order without tax details: its own total is net, its invoices add the VAT.
+  const orderTotal = order.grossAmount + read.vat.invoiced
+  const owed = Math.max(0, orderTotal - parts.neverBilled - parts.credited)
   const restAmount = Math.max(0, owed - sum(steps, (step) => step.amount))
   const restPaid = Math.min(restAmount, Math.max(0, parts.paid - sum(steps, (step) => step.paid)))
   const plan = restAmount > 0 ? [...steps, { id: REST_STEP_ID, kind: 'REST' as const, percent: null, amount: restAmount, due: null, paid: restPaid, state: stepStateOf({ amount: restAmount, paid: restPaid, due: null, settled: false, dueWithoutDay: false }, today), source: { depositRequestId: null, milestoneId: null } }] : steps
   const shareById = new Map(read.shares.map((share) => [share.id, share]))
   return {
     currency: order.currency,
-    totals: { order: order.grossAmount, invoiced: sum(read.shares, (share) => shareOf(share.grossTotal, share.part, share.whole)), paid: parts.paid, stillToPay: parts.balance },
+    vatLater: read.vat.later,
+    totals: { order: orderTotal, invoiced: sum(read.shares, (share) => shareOf(share.grossTotal, share.part, share.whole)), paid: parts.paid, stillToPay: parts.balance },
     payments: read.payments,
     addsUp: [
       { key: 'LINES', amount: sum(goods, (line) => line.netAmount) },
       { key: 'CHARGES', amount: sum(fees, (line) => line.netAmount) },
-      { key: 'VAT', amount: sum(read.lines, (line) => line.vatAmount) },
+      { key: 'VAT', amount: sum(read.lines, (line) => line.vatAmount) + read.vat.invoiced },
       { key: 'CREDIT_NOTES', amount: -parts.credited },
       { key: 'PAID', amount: -parts.paid },
     ],
@@ -175,6 +180,7 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
   return {
     currency: money.currency,
     totals: { order: asMoney('price', money.totals.order), invoiced: asMoney('price', money.totals.invoiced), paid: asMoney('price', money.totals.paid), stillToPay: asMoney('price', money.totals.stillToPay), payments: money.payments /* owb-po-lms1: a count */ },
+    vatLater: money.vatLater,
     addsUp: money.addsUp.map((entry) => ({ key: entry.key, amount: asMoney('price', entry.amount) })),
     plan: money.plan.map((step) => ({ id: step.id, kind: step.kind, percent: step.percent, amount: asMoney('price', step.amount), due: step.due, state: step.state, paid: asMoney('price', step.paid), noticeOpen: open.has(step.id) })),
     invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open) })),

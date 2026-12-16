@@ -55,6 +55,7 @@ const otherTenant = newId()
 const EU_NO_PROOF = newId()
 const BLOCKED = newId()
 const NO_IDENTITY = newId()
+const NICKNAME = newId()
 const YEAR = businessDate(new Date()).slice(0, 4)
 const TODAY = businessDate(new Date())
 
@@ -153,6 +154,7 @@ beforeAll(async () => {
   await addParty(EU_NO_PROOF, 'T-DE', 'ACTIVE', { country: 'DE', taxMode: 'EU_B2B', vatNumber: 'DE000000003' })
   await addParty(BLOCKED, 'T-BLK', 'BLOCKED', { country: 'IT', taxMode: 'IT_B2B', vatNumber: 'IT00000001016' })
   await addParty(NO_IDENTITY, 'T-NOID', 'ACTIVE', null)
+  await addParty(NICKNAME, 'T-NICK', 'ACTIVE', null)
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     {
@@ -548,11 +550,10 @@ describe('a consumer (Codice del Consumo art. 49)', () => {
 })
 
 describe('refusals', () => {
-  it('a blocked customer, a supplier, a customer without a tax identity', async () => {
+  it('a blocked customer, a supplier', async () => {
     expect((await refused('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: BLOCKED }, 409)).message).toBe('Cliente Fittizio T-BLK is blocked: no quote goes to it until it is active again.')
     expect((await refused('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: P2 }, 400)).issues).toEqual([{ path: 'body/partyId', message: 'Give the party the customer (or brand) role first.' }])
-    expect((await refused('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: NO_IDENTITY }, 409)).message).toContain('has no tax identity in force')
-    expect(await admin('SELECT id FROM "Quote" WHERE "partyId" = ANY($1::uuid[])', [[BLOCKED, P2, NO_IDENTITY]])).toEqual([])
+    expect(await admin('SELECT id FROM "Quote" WHERE "partyId" = ANY($1::uuid[])', [[BLOCKED, P2]])).toEqual([])
   })
 
   it('a customer blocked after the quote was made gets no new line', async () => {
@@ -768,3 +769,72 @@ describe('owr-s4-ov4b (BLOCKS A20): "Add this size / colour to the style and go 
   })
 })
 // ── end owr-s4-ov4b ──
+
+// ── a customer without tax details ──
+/**
+ * The customer has a name and a code only: its quotes are made, priced, changed, copied and approved. The VAT is undecided:
+ * stored as NULL (never 0 %, never an exemption), the amounts are without VAT. Tax details added later reach a draft at its
+ * next change or recompute.
+ */
+describe('a customer without tax details: the VAT is undecided', () => {
+  const identity = (party: string, taxMode: string) =>
+    admin(`INSERT INTO "PartyTaxIdentity" (id, "tenantId", "partyId", country, "taxMode", "vatNumber", "fiscalCode", "validFrom") VALUES ($1, $2, $3, 'IT', $4::"PartyTaxMode", $5, $6, '2026-01-01')`, [newId(), tenant, party, taxMode, taxMode === 'IT_B2B' ? 'IT00000001016' : null, taxMode === 'IT_B2C' ? 'RSSMRA80A01H501U' : null])
+  const stored = async (versionId: string) => ({
+    version: (await admin('SELECT "taxMode"::text AS "taxMode", "netAmount", "vatAmount", "grossAmount" FROM "QuoteVersion" WHERE id = $1', [versionId]))[0],
+    lines: await admin('SELECT "vatRatePct"::text AS rate, "vatNature" AS nature, "vatAmount" FROM "QuoteLine" WHERE "versionId" = $1 ORDER BY seq', [versionId]),
+  })
+  let draft: Json
+
+  it('is quoted without VAT; nothing stops the quote because of it', async () => {
+    // The rules of this file's settings test are the company's now: a floor of 35 %, a discount limit of 5 %.
+    quote = (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: NO_IDENTITY }, 201)).quote
+    expect(quote.current).toMatchObject({ taxMode: null, priceBasis: 'NET', taxIdentityId: null })
+    await addLine('boss', { styleId: jacket, colourwayId: BLK, sizes: BLK_GRID, unitPrice: '450' })
+    expect(quote.current).toMatchObject({ netAmount: 360000, vatAmount: 0, grossAmount: 360000, vat: [], costAmount: 232822, marginPct: '35.3272' })
+    expect(quote.lines[0]).toMatchObject({ netAmount: 360000, vatAmount: 0, vatRatePct: null, vatNature: null })
+    expect(quote.issues.filter((issue: Json) => issue.code === 'VAT_UNDECIDED').map((issue: Json) => issue.severity)).toEqual(['WARNING'])
+    expect(quote.sendBlockers.map((issue: Json) => issue.code)).not.toContain('VAT_UNDECIDED')
+    // Stored as undecided, not as a rate or a nature.
+    expect(await stored(quote.current.id)).toEqual({ version: { taxMode: null, netAmount: 360000, vatAmount: 0, grossAmount: 360000 }, lines: [{ rate: null, nature: null, vatAmount: 0 }] })
+  })
+
+  it('is changed and copied the same way', async () => {
+    await editLine('boss', quote.lines[0].id, { unitPrice: '460' })
+    expect(quote.current).toMatchObject({ taxMode: null, netAmount: 368000, vatAmount: 0, grossAmount: 368000 })
+    draft = quote
+    const copy = (await ok('boss', 'POST', `${quoteUrl(quote.id)}/duplicate`, {}, 201)).quote
+    expect(copy.current).toMatchObject({ taxMode: null, priceBasis: 'NET', netAmount: 368000, vatAmount: 0, grossAmount: 368000, vat: [] })
+    expect(copy.lines[0]).toMatchObject({ unitPrice: '460', vatRatePct: null, vatNature: null })
+  })
+
+  it('a price under the floor is asked and approved as any other', async () => {
+    quote = (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: NO_IDENTITY }, 201)).quote
+    await addLine('boss', { styleId: jacket, colourwayId: BLK, sizes: BLK_GRID, unitPrice: '340' })
+    await act('boss', '/approval', { note: 'A first order.' })
+    expect(quote.approval.requests[0].details.asked).toMatchObject({ netAmount: 272000, grossAmount: 272000 })
+    quote = (await ok('finance', 'POST', `${quoteUrl(quote.id)}/approval/approve`, { version: quote.version })).quote
+    expect(quote).toMatchObject({ status: 'APPROVED', current: { taxMode: null, vatAmount: 0 } })
+  })
+
+  it('tax details added later: the draft takes its VAT at the next recompute', async () => {
+    await identity(NO_IDENTITY, 'IT_B2B')
+    quote = await get('boss', draft.id)
+    // Nothing moved by itself.
+    expect(quote.current).toMatchObject({ taxMode: null, vatAmount: 0 })
+    await act('boss', '/recompute')
+    expect(quote.current).toMatchObject({ taxMode: 'IT_B2B', priceBasis: 'NET', netAmount: 368000, vatAmount: 80960, grossAmount: 448960, vat: [{ rate: '22.00', nature: null, taxable: 368000, vat: 80960, rounding: 0 }] })
+    expect(quote.lines[0]).toMatchObject({ unitPrice: '460', vatRatePct: '22.00' })
+    expect(quote.issues.map((issue: Json) => issue.code)).not.toContain('VAT_UNDECIDED')
+  })
+
+  it('they turn out to be a consumer: the VAT comes on top of the price quoted, never out of it', async () => {
+    quote = (await ok('boss', 'POST', '/sales/quotes', { companyId: companyA, partyId: NICKNAME }, 201)).quote
+    await addLine('boss', { styleId: jacket, colourwayId: BLK, sizes: BLK_GRID, listUnitPrice: '500', discountPct: '10' })
+    expect(quote.lines[0]).toMatchObject({ unitPrice: '450', listUnitPrice: '500', netAmount: 360000 })
+    await identity(NICKNAME, 'IT_B2C')
+    await act('boss', '/recompute')
+    expect(quote.current).toMatchObject({ taxMode: 'IT_B2C', priceBasis: 'GROSS', netAmount: 360000, vatAmount: 79200, grossAmount: 439200 })
+    expect(quote.lines[0]).toMatchObject({ unitPrice: '549', listUnitPrice: '610', vatRatePct: '22.00' })
+  })
+})
+// ── end a customer without tax details ──

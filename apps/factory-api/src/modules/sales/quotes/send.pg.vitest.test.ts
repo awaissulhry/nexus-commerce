@@ -576,6 +576,57 @@ describe('gh-s1-mail-links: no sending address (mail off) — the quote is sent 
   })
 })
 
+describe('a customer without tax details: sent, accepted and frozen without VAT', () => {
+  const NICK = 'nick@example.com'
+  let quote: Json
+  let token: string
+  let answer: Json
+  let styles: Json[] = []
+
+  // The seed's styles are the brand's own (private label): they are anybody's while this customer buys them.
+  beforeAll(async () => {
+    styles = await admin('SELECT id, "brandPartyId" FROM "Style" WHERE "tenantId" = $1 AND "brandPartyId" IS NOT NULL', [tenant])
+    await admin('UPDATE "Style" SET "brandPartyId" = NULL WHERE id = ANY($1::uuid[])', [styles.map((style) => style.id)])
+  })
+  afterAll(async () => {
+    for (const style of styles) await admin('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [style.id, style.brandPartyId])
+  })
+
+  it('is sent: the mail, the PDF text and the link page say that VAT is added later', async () => {
+    const party = (await as(sales, 'POST', '/parties', { code: 'T-NICK', legalName: 'Nick', roles: ['CUSTOMER'], language: 'en', addresses: [{ kinds: ['BILL_TO', 'SHIP_TO'], line1: 'Via Finta 1', postalCode: '20100', city: 'Milano', province: 'MI', country: 'IT' }], contacts: [{ name: 'Nick', email: NICK, roles: ['ORDERS'] }] }, 201)).party
+    quote = await newQuote({ partyId: party.id })
+    expect((await as(owner, 'GET', quoteUrl(quote.id))).quote.current).toMatchObject({ taxMode: null, netAmount: 624000, vatAmount: 0, grossAmount: 624000 })
+    const check = await as(sales, 'GET', `${quoteUrl(quote.id)}/send-check`)
+    expect(check).toMatchObject({ ready: true, checks: [expect.objectContaining({ code: 'VAT_UNDECIDED', severity: 'WARNING' })] })
+    expect(check.message).toContain('The prices are without VAT: VAT is added later.')
+    ;({ answer, token } = await send(quote, { message: 'Hi Nick, as agreed.' }))
+    tokens.push(token)
+    expect(answer.delivery).toBe('sent')
+    expect(textOf(h.ses.mails.find((entry) => entry.outboundId === answer.sent.emailId)!.raw)).toContain('The prices are without VAT: VAT is added later.')
+    // Frozen as it is: no tax mode and no tax ids, never a guessed one.
+    const [version] = await versionsOf(quote.id)
+    expect(version!.billTo).toMatchObject({ legalName: 'Nick', taxMode: null, country: 'IT' })
+    expect(version!.billTo).not.toHaveProperty('vatNumber')
+    const view = (await link(token, 'GET', '/link/quote')).body
+    expect(view).toMatchObject({ state: 'OPEN', quote: { priceBasis: 'NET', totals: { net: 624000, vat: [], gross: 624000 } } })
+    expect(view.quote.lines.map((line: Json) => [line.vatRatePct, line.vatNature])).toEqual([[null, null], [null, null]])
+    expect(JSON.stringify(view.quote.terms)).toContain('VAT is added later')
+  })
+
+  it('tax details added after the send change nothing of what was sent; it is accepted as sent', async () => {
+    const before = (await versionsOf(quote.id))[0]!
+    await admin(`INSERT INTO "PartyTaxIdentity" (id, "tenantId", "partyId", country, "taxMode", "vatNumber", "validFrom") VALUES ($1, $2, $3, 'IT', 'IT_B2B', 'IT00000001016', '2026-01-01')`, [newId(), tenant, quote.partyId])
+    const accepted = await link(token, 'POST', '/link/quote/accept', { versionId: quote.current.id, typedName: 'Nick', email: NICK })
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
+    // The deposit is 30 % of the total without VAT.
+    expect(accepted.body).toMatchObject({ state: 'ACCEPTED', deposit: { amount: 187200, status: 'OPEN' } })
+    const after = (await versionsOf(quote.id))[0]!
+    expect(after).toMatchObject({ status: 'ACCEPTED', documentSha256: before.documentSha256, billTo: before.billTo })
+    expect(await one('SELECT "taxMode"::text AS "taxMode", "vatAmount", "grossAmount" FROM "QuoteVersion" WHERE id = $1', [quote.current.id])).toEqual({ taxMode: null, vatAmount: 0, grossAmount: 624000 })
+    expect((await eventsOf(quote.id)).find((event) => event.type === 'quote.accepted')!.payload).toMatchObject({ taxMode: null })
+  })
+})
+
 describe('walls (A1 §2.2, §2.6)', () => {
   it('a link session sees only its own quote: another party is behind the wall, another purpose opens no quote', async () => {
     const quote = (await as(sales, 'POST', '/sales/quotes', { companyId: companyA, partyId: P3 }, 201)).quote

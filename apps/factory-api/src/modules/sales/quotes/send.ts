@@ -100,7 +100,7 @@ const asAddress = (row: { name: string | null; line1: string; line2: string | nu
  * (the tax identity in force, the VIES consultation that proved an EU VAT number, the addresses ACTIVE and the party's).
  * Null where the address is missing (the caller says what is missing).
  */
-export async function partySnapshotsOf(db: Reader, party: QuoteParty, taxMode: string, billToAddressId: string | null, shipToAddressId: string | null, now: Date): Promise<{ billTo: BillToSnapshot | null; shipTo: ShipToSnapshot | null }> {
+export async function partySnapshotsOf(db: Reader, party: QuoteParty, taxMode: string | null, billToAddressId: string | null, shipToAddressId: string | null, now: Date): Promise<{ billTo: BillToSnapshot | null; shipTo: ShipToSnapshot | null }> {
   const ids = [billToAddressId, shipToAddressId].filter((id): id is string => id !== null)
   const addresses = ids.length > 0 ? await db.partyAddress.findMany({ where: { id: { in: ids } }, select: ADDRESS_COLUMNS }) : []
   // B-W2b-F13b: never an address a customer added that waits for our check, or one we refused.
@@ -108,7 +108,7 @@ export async function partySnapshotsOf(db: Reader, party: QuoteParty, taxMode: s
   const billRow = usable(billToAddressId)
   const shipRow = usable(shipToAddressId)
   let billTo: BillToSnapshot | null = null
-  if (billRow && party.identity) {
+  if (billRow) {
     let consultation: string | null = null
     if (taxMode === 'EU_B2B' && party.identityId) {
       const identityRow = await db.partyTaxIdentity.findUnique({ where: { id: party.identityId }, select: TAX_COLUMNS })
@@ -149,7 +149,8 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
   const shipRow = addresses.find((row) => row.id === version.shipToAddressId && row.partyId === quote.partyId) ?? null
 
   // The VAT as decided today against the VAT the lines were priced with (a VIES proof that lapsed or arrived since).
-  let vatChanged = false
+  // No tax details then and now: nothing changed, the VAT stays undecided.
+  let vatChanged = party !== null && !party.identity && version.taxMode !== null
   if (party?.profile && party.identity) {
     const decided = treatmentFor(party.profile)
     const first = facts.lines[0]
@@ -186,7 +187,7 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
   checks = withLineChecks(checks, lineChecks.map((check) => (passed.includes(check) ? { ...check, severity: 'WARNING' as const } : check)))
 
   let billTo: BillToSnapshot | null = null
-  if (billRow && party?.identity) {
+  if (billRow && party) {
     let consultation: string | null = null
     if (version.taxMode === 'EU_B2B' && party.identityId) {
       const identityRow = await db.partyTaxIdentity.findUnique({ where: { id: party.identityId }, select: TAX_COLUMNS })
@@ -246,7 +247,7 @@ export async function sendCheck(caller: CommandCaller, quoteId: string) {
   const validUntil = dayOf(version.validUntil)
   const number = quoteDocumentNumber(quote.number, version.revision)
   const terms = validUntil ? acceptLinkTerms(facts.today, validUntil, now) : null
-  const mail = validUntil && terms ? quoteMail({ language: languageOf(version.language), number, validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: facts.contact?.name ?? null, message: null, resend: false }) : null
+  const mail = validUntil && terms ? quoteMail({ language: languageOf(version.language), number, validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: facts.contact?.name ?? null, message: null, resend: false, vatLater: version.taxMode === null }) : null
   return {
     ready: facts.checks.ready,
     checks: facts.checks.checks,
@@ -337,6 +338,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
         recipientName: facts.contact.name,
         message: body.message ?? null,
         resend: false,
+        vatLater: customer.taxMode === null,
       })
       plan = { facts, customer, file, pdf, fileName, layout: composed.layout, link: mintAcceptLink(context.tenantId, quote.partyId), terms, mail, to: facts.contact.email }
     }
@@ -497,7 +499,7 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
       const pdf = await processEmail().files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)
       if (!pdf) throw new InvalidStateError("The sent version's PDF is missing from the file store.")
       const terms = acceptLinkTerms(today, validUntil, now)
-      const mail = quoteMail({ language: languageOf(version.language), number: quoteDocumentNumber(quote.number, version.revision), validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: contact.name, message: body.message ?? null, resend: true })
+      const mail = quoteMail({ language: languageOf(version.language), number: quoteDocumentNumber(quote.number, version.revision), validUntil, linkUntil: businessDate(terms.expiresAt), recipientName: contact.name, message: body.message ?? null, resend: true, vatLater: version.taxMode === null })
       plan = { link: mintAcceptLink(context.tenantId, quote.partyId), terms, mail, pdf, to: contact.email, fileId: file.id, fileName: file.originalName }
     }
   } else if (quote.version === body.version) {

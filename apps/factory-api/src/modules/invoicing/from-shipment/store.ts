@@ -151,7 +151,7 @@ export async function orderPrices(db: Reader, lineIds: readonly string[]): Promi
         itemCode: `${row.style.code}-${row.colourway.code}`,
         unitPrice: row.unitPrice.toFixed(6),
         sizePrices: Object.fromEntries(row.sizes.map((size) => [size.size, size.unitPrice === null ? null : size.unitPrice.toFixed(6)])),
-        vatRatePct: row.vatRatePct.isZero() ? null : row.vatRatePct.toFixed(2),
+        vatRatePct: row.vatRatePct === null || row.vatRatePct.isZero() ? null : row.vatRatePct.toFixed(2),
         priceToFollow: row.priceToFollow, // owr-s4-ov4c (A19)
       },
     ]),

@@ -2,7 +2,8 @@ import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { identityAt } from '@nexus/factory-domain/parties/tax'
 import {
   completeProblems,
   evidenceKindWords,
@@ -21,6 +22,7 @@ import {
 import { SHIPPING_EVIDENCE_MANAGE } from '@nexus/factory-domain/shipping/shipments/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { officeContextOf } from '../access'
@@ -79,14 +81,22 @@ async function evidenceRow(db: CommandTx, shipmentId: string) {
   return row ?? { transportEvidence: 'NOT_NEEDED' as const, transportEvidenceAt: null, transportEvidenceById: null, transportEvidenceNote: null }
 }
 
+/** The customer's tax mode in force today; null: it has no tax details yet. */
+async function taxModeToday(db: CommandTx, partyId: string) {
+  const rows = await db.partyTaxIdentity.findMany({ where: { partyId }, select: { taxMode: true, validFrom: true } })
+  return identityAt(rows.map((row) => ({ taxMode: row.taxMode, validFrom: row.validFrom.toISOString().slice(0, 10) })), businessDate(serverClock.now()))?.taxMode ?? null
+}
+
 /** Whether the shipment's sale needs the evidence (the order's VAT treatment, where it goes, the seller's country). */
 async function needOf(db: CommandTx, shipment: Pick<ShipmentHeader, 'salesOrderId' | 'companyId' | 'shipTo'>) {
-  const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { taxMode: true } })
+  const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { taxMode: true, partyId: true } })
+  // An order made before the customer had tax details: what the customer is today, else undecided (the proof is kept).
+  const taxMode = order ? (order.taxMode ?? (await taxModeToday(db, order.partyId))) : 'IT_B2B'
   const company = await db.company.findUnique({ where: { id: shipment.companyId }, select: { country: true } })
   const shipTo = shipment.shipTo as { country?: unknown; postalCode?: unknown; city?: unknown } | null
   const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
   // B-W2b-GF2: the postal code and town tell a special fiscal territory apart (an export, never art. 41).
-  return evidenceNeed({ taxMode: order?.taxMode ?? 'IT_B2B', shipToCountry: text(shipTo?.country), shipToPostalCode: text(shipTo?.postalCode), shipToCity: text(shipTo?.city), companyCountry: company?.country ?? 'IT' })
+  return evidenceNeed({ taxMode, shipToCountry: text(shipTo?.country), shipToPostalCode: text(shipTo?.postalCode), shipToCity: text(shipTo?.city), companyCountry: company?.country ?? 'IT' })
 }
 
 /** The record's evidence part (also the answer of every write here). */

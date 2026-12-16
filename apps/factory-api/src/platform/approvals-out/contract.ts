@@ -196,6 +196,8 @@ const pageView = {
       revision: z.number().int(),
       reason: z.string(),
       currency: z.string(),
+      /** The order was made without tax details: its totals are without VAT, VAT is added later. */
+      vatLater: z.boolean(),
       lines: z.array(lineChange),
       header: z.array(output({ field: z.enum(['customerRef', 'requestedDate']), before: z.string().nullable(), after: z.string().nullable() })),
       /** Per line: its unit price old → new (when it changed) and its net old → new: the party's own order, the price grain. */
