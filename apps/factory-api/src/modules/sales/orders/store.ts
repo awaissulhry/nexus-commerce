@@ -207,7 +207,7 @@ export async function readOrderFacts(db: Reader, order: Pick<OrderRow, 'id'>, /*
   const cells = lineIds.length > 0 ? await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: lineIds }, workOrder: { kind: { not: 'REPAIR' } } }, select: { id: true, workOrderId: true, salesOrderLineId: true, size: true, quantity: true } }) : []
   const workOrders =
     cells.length > 0
-      ? await db.workOrder.findMany({ where: { id: { in: unique(cells.map((cell) => cell.workOrderId)) } }, select: { id: true, number: true, status: true, siteId: true, releasedAt: true }, orderBy: { number: 'asc' } })
+      ? await db.workOrder.findMany({ where: { id: { in: unique(cells.map((cell) => cell.workOrderId)) } }, select: { id: true, number: true, status: true, siteId: true, releasedAt: true }, orderBy: { id: 'asc' } })
       : []
   const statusOf = new Map(workOrders.map((row) => [row.id, row.status as string]))
   const cellIds = cells.map((cell) => cell.id)
@@ -221,7 +221,7 @@ export async function readOrderFacts(db: Reader, order: Pick<OrderRow, 'id'>, /*
   const shipmentRows = await db.shipment.findMany({
     where: shipmentsOfOrderWhere(order.id),
     select: { id: true, number: true, status: true, shippedAt: true, deliveredAt: true, salesOrderId: true, origin: true, externalDdtNumber: true, externalDdtDate: true },
-    orderBy: { number: 'asc' },
+    orderBy: { id: 'asc' },
   })
   const ordersOf = await orderRefsOfShipments(db, shipmentRows)
   const shipments: ShipmentLink[] = shipmentRows.map(({ externalDdtNumber, externalDdtDate, ...row }) => ({

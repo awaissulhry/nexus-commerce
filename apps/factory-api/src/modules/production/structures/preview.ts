@@ -63,7 +63,7 @@ export async function previewRule(caller: CommandCaller, query: RulePreviewQuery
 
     const orders = await client.salesOrder.findMany({
       where: { companyId, status: { in: [...OPEN_ORDER_STATUSES] }, prints: { none: { kind: 'FIRST' } }, ...(partyId ? { partyId } : {}) },
-      orderBy: [{ number: 'asc' }, { id: 'asc' }],
+      orderBy: { id: 'asc' },
       take: PREVIEW_READ,
       select: { id: true, number: true, companyId: true, partyId: true },
     })

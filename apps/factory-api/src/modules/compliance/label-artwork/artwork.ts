@@ -43,7 +43,7 @@ async function viewOf(db: Reader, context: OfficeContext, template: TemplateRow)
   const mayApprove = mayWrite(actor, ARTWORK_APPROVE, template.companyId)
   const facts = rows.map(artworkFact)
   // The work orders released with this label revision (that the reader may see) and the version their labels follow.
-  const orders = (await db.workOrder.findMany({ where: { labelTemplateId: template.id }, select: { id: true, number: true, status: true, companyId: true, siteId: true }, orderBy: [{ number: 'desc' }], take: 50 })).filter((order) =>
+  const orders = (await db.workOrder.findMany({ where: { labelTemplateId: template.id }, select: { id: true, number: true, status: true, companyId: true, siteId: true }, orderBy: { id: 'desc' }, take: 50 })).filter((order) =>
     can(actor, WORKORDERS_VIEW, { companyId: order.companyId, siteId: order.siteId }),
   )
   const firstPrints = new Map<string, Date>()

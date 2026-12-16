@@ -130,7 +130,7 @@ export async function moveTargets(caller: CommandCaller, shipmentId: string) {
     const rows = await client.shipment.findMany({
       where: { partyId: source.partyId, companyId: source.companyId, siteId: source.siteId, status: 'DRAFT', id: { not: source.id } },
       select: { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true, salesOrderId: true, shipTo: true },
-      orderBy: [{ number: 'asc' }, { id: 'asc' }],
+      orderBy: { id: 'asc' },
       take: MAX_TARGETS * 2,
     })
     // Never another customer's (also for a person who sees every customer); only those the caller may see.

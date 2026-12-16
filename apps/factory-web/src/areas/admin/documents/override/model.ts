@@ -1,3 +1,4 @@
+import { drawnLater } from '@nexus/factory-domain/numbering/format'
 import { MAX_TYPED_NUMBER_LENGTH, OVERRIDE_REASON_MIN, TYPED_NUMBER, isOverridableKind } from '@nexus/factory-domain/numbering/override'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { OVERRIDE_CODES, type DocumentKind, type NumberPreview, type OverrideCode } from './api'
@@ -71,6 +72,7 @@ export function lineWords(model: NumberFieldModel): { readonly key: string; read
   if (model.preview.state === 'failed') return { key: 'line.failed' }
   const preview = model.preview.value
   if (preview.held || preview.number === null) return { key: `line.held.${preview.held ?? 'noSeries'}` }
+  if (drawnLater(preview.number)) return { key: 'line.drawn', params: { number: preview.number } }
   if (preview.newPeriod) return { key: 'line.newPeriod', params: { number: preview.number, year: preview.scopeKey ?? '' } }
   return { key: 'line.preview', params: { number: preview.number } }
 }

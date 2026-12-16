@@ -52,7 +52,7 @@ function deciding(context: OfficeContext, receipt: Pick<UnplannedRow, 'companyId
 /** The supplier's orders at the site that take goods now, with their open lines. */
 async function openOrdersOf(db: Reader, receipt: Pick<UnplannedRow, 'siteId' | 'supplierId'>) {
   // owr-ov-fmig (BLOCKS F13): a revision being changed takes goods too.
-  const orders = await db.purchaseOrder.findMany({ where: { siteId: receipt.siteId, partyId: receipt.supplierId, ...receivingOrderWhere() }, orderBy: [{ number: 'asc' }, { id: 'asc' }], take: 50, select: { id: true, number: true, status: true, version: true, requestedDate: true } })
+  const orders = await db.purchaseOrder.findMany({ where: { siteId: receipt.siteId, partyId: receipt.supplierId, ...receivingOrderWhere() }, orderBy: { id: 'asc' }, take: 50, select: { id: true, number: true, status: true, version: true, requestedDate: true } })
   const out = []
   for (const order of orders) {
     const { lines, received } = await readOrderLines(db, order.id)

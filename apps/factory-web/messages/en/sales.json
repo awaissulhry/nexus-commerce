@@ -875,6 +875,7 @@
     "contactHint": "The orders contact is picked when there is one.",
     "contactDefault": "The customer's default",
     "number": "It will get number {number} (unless another quote takes it first).",
+    "numberDrawn": "It will get a number like {number}: the last digits are drawn at random when you save.",
     "numberLoading": "Reading the next number…",
     "numberUnknown": "The number is given when the quote is made.",
     "create": "Create draft",

@@ -172,9 +172,9 @@ export function priorityChoices(current: number | undefined): number[] {
 /** The note's limit (the API's PATCH: at most 2000 characters, trimmed). */
 export const NOTE_MAX = 2000
 
-/** The work orders of a card in a stable order — by number — so a row never moves under the cursor when the read comes again. */
-export function stableRows<T extends { readonly number: string }>(rows: readonly T[]): T[] {
-  return [...rows].sort((a, b) => a.number.localeCompare(b.number, 'en', { numeric: true }))
+/** The work orders of a card in a stable order, oldest first, so a row never moves under the cursor when the read comes again. */
+export function stableRows<T extends { readonly id: string }>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => a.id.localeCompare(b.id))
 }
 
 /** The later of two instants (an ISO string or null): the floor's last told time from the server and from a write here. */

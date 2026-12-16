@@ -110,7 +110,7 @@ export async function backlogOf(db: Reader, companyId: string, context: OfficeCo
       ...(options.siteId ? [{ lines: { some: { OR: [{ siteId: options.siteId }, { siteId: null }] } } }] : []),
     ],
   }
-  const orders = await db.salesOrder.findMany({ where, select: ORDER_SELECT, orderBy: [{ number: 'asc' }, { id: 'asc' }], take: BACKLOG_LIMIT })
+  const orders = await db.salesOrder.findMany({ where, select: ORDER_SELECT, orderBy: { id: 'asc' }, take: BACKLOG_LIMIT })
   const rows = await readPromiseRows(
     db,
     orders.flatMap((order) => order.lines.map((line) => line.id)),

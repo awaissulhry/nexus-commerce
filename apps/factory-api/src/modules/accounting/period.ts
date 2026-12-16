@@ -9,7 +9,7 @@ import { isYearEndPeriod, monthLabel, monthsOfYear, periodEnded, periodOfMonth, 
 import { YEAR_END_WORDS } from '@nexus/factory-domain/accounting/year-end'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { formatNumber } from '@nexus/factory-domain/numbering/format'
+import { previewNumber } from '@nexus/factory-domain/numbering/format'
 import type { CommandCaller } from '../../core/command'
 import { periodState, periodView } from './exports'
 import { checksOf, documentsOf, readPeriodFacts, type PeriodFacts } from './facts'
@@ -75,9 +75,9 @@ async function nextNumber(db: Reader, companyId: string, today: string): Promise
   if (series.length === 0 || new Set(series.map((row) => row.code)).size > 1) return null
   const year = Number(today.slice(0, 4))
   const newest = series[0]!
-  if (newest.reset !== 'YEARLY') return formatNumber(newest.pattern, { value: newest.nextValue })
+  if (newest.reset !== 'YEARLY') return previewNumber(newest.pattern, { value: newest.nextValue })
   const current = series.find((row) => row.scopeKey === String(year))
-  return formatNumber(newest.pattern, { value: current ? current.nextValue : 1, year })
+  return previewNumber(newest.pattern, { value: current ? current.nextValue : 1, year })
 }
 
 function totalsOf(pkg: AccountingPackage, facts: PeriodFacts) {

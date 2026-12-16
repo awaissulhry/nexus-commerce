@@ -26,7 +26,7 @@ export const seriesView = output({
   fiscal: z.boolean(),
   startValue: z.number().int(),
   nextValue: z.number().int(),
-  /** The next number as it will be printed (null when the series has issued its last). */
+  /** The next number as it will be printed (null when the series has issued its last); of a series with random digits, its shape (`SO-2026-•••••`). */
   nextNumber: z.string().nullable(),
   lastIssuedDate: z.string().nullable(),
   status: z.enum(SERIES_STATUSES),
@@ -214,7 +214,7 @@ export const numberPreview = output({
   date: z.string(),
   code: z.string().nullable(),
   scopeKey: z.string().nullable(),
-  /** The number it would get now, as printed — NOT reserved: the document takes its number when it is saved. */
+  /** The number it would get now, as printed — NOT reserved: the document takes its number when it is saved; with random digits, its shape (`SO-2026-•••••`). */
   number: z.string().nullable(),
   fiscal: z.boolean(),
   /** The first number of a new year (that year's series row is made with the document). */

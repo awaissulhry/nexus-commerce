@@ -33,16 +33,19 @@
       "yearOf": "anno ({year})",
       "counter_one": "numero",
       "counter_other": "numero, {count} cifre",
+      "random_one": "cifra casuale",
+      "random_other": "{count} cifre casuali",
       "issue": {
         "empty": "Componi o scrivi uno schema.",
         "tooLong": "Uno schema ha al massimo 40 caratteri.",
-        "badToken": "Tra parentesi graffe usa solo {N}, {N:5}, {YYYY} o {YY}.",
-        "noNumber": "Lo schema deve indicare dove va il numero: {N}.",
+        "badToken": "Tra parentesi graffe usa solo {N}, {N:5}, {R:5}, {YYYY} o {YY}.",
+        "noNumber": "Lo schema deve indicare dove va il numero: {N} o {R:5}.",
         "twoNumbers": "Il numero può comparire una volta sola.",
         "digits": "Il numero ha da 1 a 12 cifre.",
         "badText": "Il testo fisso può contenere solo lettere, cifre e - / . _",
         "yearNeedsYearly": "L'anno va solo in una serie che riparte ogni anno.",
-        "fiscalTooLong": "Un numero di fattura o DDT ha al massimo 20 caratteri: accorcia lo schema."
+        "fiscalTooLong": "Un numero di fattura o DDT ha al massimo 20 caratteri: accorcia lo schema.",
+        "fiscalRandom": "Per legge fatture e DDT contano 1, 2, 3: usa {N}, non {R}."
       }
     },
     "code": "Serie {code}",
@@ -114,10 +117,12 @@
       "startHint": "1, oppure dove si sono fermati il blocchetto o il vecchio programma, più uno.",
       "pattern": "Come si stampa il numero",
       "typed": "Schema",
-      "typedHint": "Testo fisso e {N} (il numero), {N:5} (5 cifre), {YYYY} o {YY} (l'anno).",
+      "typedHint": "Testo fisso e {N} (il numero), {N:5} (5 cifre), {R:5} (5 cifre casuali), {YYYY} o {YY} (l'anno).",
       "prefix": "Prefisso",
       "separator": "Separatore",
       "yearToken": "Anno",
+      "random": "Ordine dei numeri",
+      "randomHint": "Casuale: un cliente non può contare il tuo lavoro da due numeri.",
       "digits": "Cifre del numero"
     },
     "separator": {
@@ -127,6 +132,10 @@
       "YYYY": "2026 (quattro cifre)",
       "YY": "26 (due cifre)",
       "none": "Senza anno"
+    },
+    "random": {
+      "random": "Casuale",
+      "running": "1, 2, 3 …"
     },
     "form": {
       "required": "Scegline uno.",

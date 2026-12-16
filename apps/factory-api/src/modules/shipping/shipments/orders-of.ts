@@ -44,9 +44,10 @@ export interface ShipmentOrderRef {
   readonly language: string
 }
 
-const byNumber = (a: { readonly number: string; readonly id: string }, b: { readonly number: string; readonly id: string }) => a.number.localeCompare(b.number, undefined, { numeric: true }) || a.id.localeCompare(b.id)
+/** Oldest first: an id holds the time it was made (a number may be random). */
+const byAge = (a: { readonly id: string }, b: { readonly id: string }) => a.id.localeCompare(b.id)
 
-/** The ids of each shipment's orders: its first order first, then the other orders of its lines by number. */
+/** The ids of each shipment's orders: its first order first, then the other orders of its lines, oldest first. */
 export async function orderIdsOfShipments(db: Reader, shipments: readonly ShipmentKey[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>(shipments.map((shipment) => [shipment.id, [shipment.salesOrderId]]))
   const ids = [...out.keys()].filter(isUuid)
@@ -62,7 +63,7 @@ export async function orderIdsOfShipments(db: Reader, shipments: readonly Shipme
     if (out.get(row.shipmentId)?.[0] === row.orderId) continue
     others.set(row.shipmentId, [...(others.get(row.shipmentId) ?? []), { id: row.orderId, number: row.number }])
   }
-  for (const [shipmentId, orders] of others) out.set(shipmentId, [out.get(shipmentId)![0]!, ...orders.sort(byNumber).map((order) => order.id)])
+  for (const [shipmentId, orders] of others) out.set(shipmentId, [out.get(shipmentId)![0]!, ...orders.sort(byAge).map((order) => order.id)])
   return out
 }
 
@@ -245,7 +246,7 @@ export async function shipmentOrderCandidates(caller: CommandCaller, shipmentId:
     const rows = await client.salesOrder.findMany({
       where: { partyId: shipment.partyId, status: { notIn: [...OVER] }, id: { notIn: on } },
       select: { ...JOIN_ORDER_SELECT, customerRef: true },
-      orderBy: [{ number: 'asc' }, { id: 'asc' }],
+      orderBy: { id: 'asc' },
       take: MAX_CANDIDATES * 2,
     })
     const visible = rows.filter((row) => row.partyId === shipment.partyId && mayOn(context, SHIPPING_VIEW, { companyId: row.companyId, partyId: row.partyId })).slice(0, MAX_CANDIDATES)
@@ -277,7 +278,7 @@ export async function joinableShipments(caller: CommandCaller, query: { readonly
     const rows = await client.shipment.findMany({
       where: { partyId: order.partyId, status: 'DRAFT', NOT: shipmentsOfOrderWhere(order.id) },
       select: { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true, salesOrderId: true, shipTo: true },
-      orderBy: [{ number: 'asc' }, { id: 'asc' }],
+      orderBy: { id: 'asc' },
       take: MAX_CANDIDATES * 2,
     })
     const visible = rows.filter((row) => row.partyId === order.partyId && mayOn(context, SHIPPING_VIEW, { companyId: row.companyId, siteId: row.siteId, partyId: row.partyId })).slice(0, MAX_CANDIDATES)

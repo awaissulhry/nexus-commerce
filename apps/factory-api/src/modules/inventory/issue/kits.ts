@@ -209,7 +209,7 @@ export async function listPickLists(caller: CommandCaller, query: PickListsQuery
         ],
       },
       select: WORK_ORDER_COLUMNS,
-      orderBy: { number: 'asc' },
+      orderBy: { id: 'asc' },
       take: 500,
     })
     const siteMap = new Map(sites.map((site) => [site.id, site]))

@@ -7,7 +7,7 @@ import { Banner, Card, Disclosure, EmptyState, Field, KeyValue } from '@nexus/ui
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, SegmentedControl, Select, Tag, TokenChip } from '@nexus/ui/primitives'
 import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
-import { DOCUMENT_KINDS } from '@nexus/factory-domain/numbering/kinds'
+import { DOCUMENT_KINDS, isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -33,6 +33,7 @@ import {
   newDraft,
   newSeriesHeld,
   patternChips,
+  printsRandom,
   periodOf,
   preview,
   proofWords,
@@ -220,7 +221,7 @@ export function PatternChips({ pattern, year }: { pattern: string; year?: number
             {chip.text}
           </code>
         ) : (
-          <TokenChip key={index}>{chip.kind === 'year' ? yearWords(chip.digits) : t('docs.pattern.counter', { count: chip.digits })}</TokenChip>
+          <TokenChip key={index}>{chip.kind === 'year' ? yearWords(chip.digits) : t(chip.kind === 'random' ? 'docs.pattern.random' : 'docs.pattern.counter', { count: chip.digits })}</TokenChip>
         ),
       )}
     </span>
@@ -523,9 +524,11 @@ function NewSeriesModal({ model, actions }: { model: DocumentsViewModel; actions
               <Input inputMode="numeric" value={draft.year} onChange={(event) => set({ year: event.target.value })} maxLength={4} />
             </Field>
           )}
-          <Field label={t('docs.field.start')} hint={t('docs.field.startHint')} required error={shown('start')}>
-            <Input inputMode="numeric" value={draft.start} onChange={(event) => set({ start: event.target.value })} maxLength={10} />
-          </Field>
+          {!printsRandom(draftPattern(draft)) && (
+            <Field label={t('docs.field.start')} hint={t('docs.field.startHint')} required error={shown('start')}>
+              <Input inputMode="numeric" value={draft.start} onChange={(event) => set({ start: event.target.value })} maxLength={10} />
+            </Field>
+          )}
         </div>
         <fieldset className="fw-adm-docs-builder">
           <legend className="fw-adm-name">{t('docs.field.pattern')}</legend>
@@ -555,6 +558,14 @@ function NewSeriesModal({ model, actions }: { model: DocumentsViewModel; actions
                         {t(`docs.yearToken.${token}`)}
                       </option>
                     ))}
+                  </Select>
+                </Field>
+              )}
+              {!isFiscalKind(draft.kind) && (
+                <Field label={t('docs.field.random')} hint={t('docs.field.randomHint')}>
+                  <Select value={draft.random ? 'random' : 'running'} onChange={(event) => set({ random: event.target.value === 'random' })}>
+                    <option value="random">{t('docs.random.random')}</option>
+                    <option value="running">{t('docs.random.running')}</option>
                   </Select>
                 </Field>
               )}
@@ -672,7 +683,7 @@ function SeriesModal({ model, actions }: { model: DocumentsViewModel; actions?: 
             </Link>
           </p>
         ) : null}
-        {editable && (
+        {editable && !printsRandom(series.pattern) && (
           <section className="fw-adm-docs-section" aria-labelledby="docs-start">
             <h3 id="docs-start" className="fw-adm-name">
               {t('docs.start.title')}
@@ -691,7 +702,7 @@ function SeriesModal({ model, actions }: { model: DocumentsViewModel; actions?: 
             </div>
           </section>
         )}
-        {series.status === 'ACTIVE' && (
+        {series.status === 'ACTIVE' && !printsRandom(series.pattern) && (
           <Disclosure summary={t('docs.advance.title')} open={dialog.section === 'advance' || undefined}>
             <div className="fw-adm-modal-body">
               <p className="fw-adm-hint">{t('docs.advance.body', { next: series.nextNumber ?? String(series.nextValue) })}</p>

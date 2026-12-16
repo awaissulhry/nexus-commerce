@@ -3,7 +3,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { formatNumber } from '@nexus/factory-domain/numbering/format'
+import { previewNumber } from '@nexus/factory-domain/numbering/format'
 import { isNumberValue, scopeKeyFor, yearOfScope } from '@nexus/factory-domain/numbering/kinds'
 import { QUOTES_APPROVE, QUOTES_MANAGE, QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import type { ApprovalReason, ApprovalStatus } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -172,6 +172,6 @@ export async function nextQuoteNumber(caller: CommandCaller, companyId: string):
     const fresh = newest.reset === 'YEARLY' && scopeKey > newest.scopeKey
     const value = fresh ? 1 : newest.nextValue
     if (!isNumberValue(value)) return { number: null }
-    return { number: formatNumber(newest.pattern, { value, year: yearOfScope(scopeKey) }) }
+    return { number: previewNumber(newest.pattern, { value, year: yearOfScope(scopeKey) }) }
   })
 }

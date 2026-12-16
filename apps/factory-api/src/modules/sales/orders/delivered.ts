@@ -83,7 +83,7 @@ export async function getDeliveries(caller: CommandCaller, orderId: string) {
       // B-OP-043: made for it or carrying its garments.
       where: { ...shipmentsOfOrderWhere(order.id), status: { in: ['SHIPPED', 'DELIVERED', 'RETURNED'] } },
       select: { id: true, number: true, status: true, siteId: true, partyId: true, companyId: true, carrierName: true, shippedAt: true, deliveredAt: true, podSignedBy: true, podAt: true, podFileId: true, /* B-OS-003 */ transportBy: true, returnedAt: true, carrierReturnReceivedAt: true, expectedDeliveryAt: true },
-      orderBy: { number: 'asc' },
+      orderBy: { id: 'asc' },
     })
     const facts = await deliveryFactsOf(db, shipments) // B-OS-003: one read per kind, for every shipment at once (H3-B9)
     // ---- B-SA-0xxb / F-SA-266b: the proof's file itself (its id, name and type), for a reader who may read the shipment's files

@@ -1,5 +1,6 @@
 'use client'
 
+import { drawnLater } from '@nexus/factory-domain/numbering/format'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Copy, FileText, MoreHorizontal, Plus, Search } from 'lucide-react'
@@ -775,7 +776,7 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
           </>
         )}
         <p className="fw-q-hint" role="status">
-          {model.number === undefined ? t('newQuote.numberLoading') : model.number === null ? t('newQuote.numberUnknown') : t('newQuote.number', { number: model.number })}
+          {model.number === undefined ? t('newQuote.numberLoading') : model.number === null ? t('newQuote.numberUnknown') : t(drawnLater(model.number) ? 'newQuote.numberDrawn' : 'newQuote.number', { number: model.number })}
         </p>
         {model.problem && party && <Banner tone="danger" title={t(model.problem)} />}
       </div>

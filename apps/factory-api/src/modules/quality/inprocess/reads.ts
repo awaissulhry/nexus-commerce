@@ -153,7 +153,7 @@ export async function rovingBoard(caller: CommandCaller, query: { readonly lineI
     const orders = await db.workOrder.findMany({
       where: { OR: [{ lineId: line.id, status: { in: ['RELEASED', 'IN_PROGRESS'] } }, { id: { in: [...new Set([...scanned.map((row) => row.workOrderId), ...checks.map((row) => row.workOrderId).filter((id): id is string => id !== null)])] } }] },
       select: { id: true, number: true },
-      orderBy: { number: 'asc' },
+      orderBy: { id: 'asc' },
       take: 50,
     })
     const checkedOperations = new Set(checks.map((row) => row.workOrderOperationId).filter((id): id is string => id !== null))

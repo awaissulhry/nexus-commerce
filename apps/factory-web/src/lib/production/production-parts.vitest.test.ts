@@ -402,10 +402,10 @@ describe('F-OP-113: what a work-order row offers its reader on the order page', 
     expect(laterOf(undefined, null)).toBeNull()
   })
 
-  it('every write sends the newer version (the row’s, or one a write here answered); rows by number; the priority offered with its own', () => {
+  it('every write sends the newer version (the row’s, or one a write here answered); rows oldest first; the priority offered with its own', () => {
     expect(versionOf({ id: 'wo-1', version: 3 }, {})).toBe(3)
     expect(versionOf({ id: 'wo-1', version: 3 }, { 'wo-1': 5 })).toBe(5)
-    expect(stableRows([{ number: 'WO-00022' }, { number: 'WO-00019' }, { number: 'WO-00100' }]).map((entry) => entry.number)).toEqual(['WO-00019', 'WO-00022', 'WO-00100'])
+    expect(stableRows([{ id: 'wo-b' }, { id: 'wo-a' }, { id: 'wo-c' }]).map((entry) => entry.id)).toEqual(['wo-a', 'wo-b', 'wo-c'])
     expect(priorityChoices(30)).toContain(30)
     expect(priorityChoices(0)).toEqual([...priorityChoices(0)].sort((a, b) => b - a))
   })

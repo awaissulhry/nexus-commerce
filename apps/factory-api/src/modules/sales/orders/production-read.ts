@@ -165,12 +165,12 @@ export interface OtherOrder {
 }
 
 /**
- * "Also makes": the other orders of THIS order's customer the reader reaches, by number; this customer's others counted (`more`);
+ * "Also makes": the other orders of THIS order's customer the reader reaches, oldest first; this customer's others counted (`more`);
  * another customer's order is neither named nor counted (a work order made before the rule says `sharedWithOtherCustomers`).
  */
 export function alsoMakesOf(others: readonly OtherOrder[], partyId: string, reaches: (order: OtherOrder) => boolean): { orders: { id: string; number: string }[]; more: number } {
   const own = others.filter((order) => order.partyId === partyId)
-  const named = own.filter(reaches).sort((a, b) => a.number.localeCompare(b.number))
+  const named = own.filter(reaches).sort((a, b) => a.id.localeCompare(b.id))
   return { orders: named.map((order) => ({ id: order.id, number: order.number })), more: own.length - named.length }
 }
 
@@ -227,11 +227,11 @@ export function workshopsOf(jobs: readonly WorkshopJob[], names: ReadonlyMap<str
 export const MTM_UNITS_LIMIT = 50
 
 /**
- * B-PT-003: a made-to-measure row's units in number order (WO-9 before WO-10), at most `limit`, and how many more. `unitList`, not
+ * B-PT-003: a made-to-measure row's units, oldest first (an id holds the time it was made), at most `limit`, and how many more. `unitList`, not
  * 13-backend's `units`: the row's `units` is already its count of pieces (the web reads it).
  */
-export function mtmUnitsOf<T extends { readonly number: string }>(units: readonly T[], limit: number = MTM_UNITS_LIMIT): { unitList: T[]; unitsMore: number } {
-  const sorted = [...units].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }))
+export function mtmUnitsOf<T extends { readonly id: string }>(units: readonly T[], limit: number = MTM_UNITS_LIMIT): { unitList: T[]; unitsMore: number } {
+  const sorted = [...units].sort((a, b) => a.id.localeCompare(b.id))
   return { unitList: sorted.slice(0, limit), unitsMore: Math.max(0, sorted.length - limit) }
 }
 // ── end B-PT-001 / B-PT-003 ──
@@ -563,7 +563,7 @@ function loaders(db: Db, context: OfficeContext, order: OrderRow, now: Date) {
     return db.workOrder.findMany({
       where: { id: { in: ids } },
       select: { id: true, number: true, status: true, kind: true, companyId: true, siteId: true, lineId: true, partyId: true, styleId: true, rush: true, dueDate: true, /* B-OP-021 */ version: true, releasedAt: true, priority: true, /* B-PT-004 */ styleRevisionId: true },
-      orderBy: { number: 'asc' },
+      orderBy: { id: 'asc' },
     })
   })
   const filter = once(async (): Promise<OrderFilter> => ({ id: order.id, workOrderIds: (await workOrders()).map((row) => row.id) }))

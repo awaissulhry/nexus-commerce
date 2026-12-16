@@ -5,6 +5,7 @@
     "failed": "the next number could not be read; the document still takes it when it is saved.",
     "preview": "{number} — the next of its series, given when it is saved (not reserved).",
     "newPeriod": "{number} — the first of {year}, given when it is saved (not reserved).",
+    "drawn": "{number} — its last digits are drawn at random when it is saved.",
     "typed": "{number} — the number it had in the old system ({reason}).",
     "typeOne": "Type a number for a migrated document…",
     "useSeries": "Use the series' number",

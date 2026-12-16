@@ -453,7 +453,7 @@ export async function askOptions(caller: CommandCaller, query: { readonly siteId
         })
       : []
     const workOrders = site
-      ? await db.workOrder.findMany({ where: { AND: [{ siteId: site.id, status: { in: [...OPEN_WORK_ORDER_STATUSES] } }, workOrderWhere(actor, PURCHASING_REQUESTS_ASK)] }, select: { id: true, number: true, dueDate: true, style: { select: { code: true } } }, orderBy: [{ number: 'desc' }, { id: 'desc' }], take: ASK_LIMITS.options }) // B-PR-10: the customers' work orders it reaches
+      ? await db.workOrder.findMany({ where: { AND: [{ siteId: site.id, status: { in: [...OPEN_WORK_ORDER_STATUSES] } }, workOrderWhere(actor, PURCHASING_REQUESTS_ASK)] }, select: { id: true, number: true, dueDate: true, style: { select: { code: true } } }, orderBy: { id: 'desc' }, take: ASK_LIMITS.options }) // B-PR-10: the customers' work orders it reaches
       : []
     return {
       sites: sites.map((entry) => ({ id: entry.id, companyId: entry.companyId, code: entry.code, name: entry.name })),

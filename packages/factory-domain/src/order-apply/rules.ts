@@ -105,12 +105,12 @@ export const CHANGEABLE_STATUSES = ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD
 const changeable = (status: string): boolean => (CHANGEABLE_STATUSES as readonly string[]).includes(status)
 const counted = (status: string): boolean => status !== 'CANCELLED'
 
-/** Which cell gives first: a DRAFT before a released one, the one with the most left uncut, then by number. */
+/** Which cell gives first: a DRAFT before a released one, the one with the most left uncut, then the newest (an id holds the time it was made). */
 const lowerOrder = (a: WorkCell, b: WorkCell): number => {
   const draft = Number(b.status === 'DRAFT') - Number(a.status === 'DRAFT')
   if (draft !== 0) return draft
   const room = b.quantity - b.cut - (a.quantity - a.cut)
-  return room !== 0 ? room : b.number.localeCompare(a.number)
+  return room !== 0 ? room : b.workOrderId.localeCompare(a.workOrderId)
 }
 
 /**
@@ -166,8 +166,8 @@ export function planChanges(lines: readonly WantedLine[], cells: readonly WorkCe
         const more = raiseAtMost ? Math.min(-gap, raiseAtMost.get(`${line.lineId}|${size}`) ?? 0) : -gap
         if (more <= 0) continue
         const drafts = ofLine.filter((cell) => cell.status === 'DRAFT' && cell.kind !== 'MADE_TO_MEASURE')
-        const sameSize = drafts.filter((cell) => cell.size === size).sort((a, b) => a.number.localeCompare(b.number))[0]
-        const sameLine = drafts.sort((a, b) => a.number.localeCompare(b.number))[0]
+        const sameSize = drafts.filter((cell) => cell.size === size).sort((a, b) => a.workOrderId.localeCompare(b.workOrderId))[0]
+        const sameLine = drafts.sort((a, b) => a.workOrderId.localeCompare(b.workOrderId))[0]
         const host = sameSize ?? sameLine
         const key = host ? host.workOrderId : `new|${line.styleId}|${line.siteId ?? '-'}`
         const entry = raises.get(key) ?? { workOrderId: host?.workOrderId ?? null, number: host?.number ?? null, styleId: line.styleId, siteId: host?.siteId ?? line.siteId, cells: [] }

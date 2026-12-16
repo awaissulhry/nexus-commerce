@@ -127,8 +127,19 @@ export function isDocumentKind(value: unknown): value is DocumentKind {
  */
 export const FISCAL_KINDS: readonly NumberKind[] = ['DDT', 'INVOICE', 'DEPOSIT_INVOICE', 'CREDIT_NOTE', 'SELF_INVOICE']
 
+/**
+ * The document kinds that count 1, 2, 3 in print: the fiscal ones (the law), and the registers and exports that an authority or
+ * the accountant reads and no customer sees. Every other kind prints random digits unless an admin chooses otherwise, so that
+ * no customer can count the factory's work for the others from two numbers (the brand wall; numbering/format {R}).
+ */
+export const RUNNING_KINDS: readonly NumberKind[] = [...FISCAL_KINDS, 'PPE_REGISTER', 'INCIDENT', 'ACCOUNTING_EXPORT', 'PAYROLL_EXPORT']
+
 export function isNumberKind(value: unknown): value is NumberKind {
   return typeof value === 'string' && (NUMBER_KINDS as readonly string[]).includes(value)
+}
+
+export function isRunningKind(kind: NumberKind): boolean {
+  return RUNNING_KINDS.includes(kind)
 }
 
 export function isFiscalKind(kind: NumberKind): boolean {
@@ -267,8 +278,9 @@ const DEFAULT_PREFIX: Readonly<Record<DocumentKind, string>> = {
   PROJECT: 'PRJ',
 }
 
-/** The pattern a new series gets when the admin types none: `FT-{YYYY}-{N:5}` (yearly) or `LOT-{N:6}` (never resets). */
+/** The pattern a new series gets when the admin types none: `FT-{YYYY}-{N:5}` (yearly) or `LOT-{R:6}` (never resets); N or R by RUNNING_KINDS. */
 export function defaultPattern(kind: DocumentKind, reset: NumberReset): string {
   const prefix = DEFAULT_PREFIX[kind]
-  return reset === 'YEARLY' ? `${prefix}-{YYYY}-{N:5}` : `${prefix}-{N:6}`
+  const token = isRunningKind(kind) ? 'N' : 'R'
+  return reset === 'YEARLY' ? `${prefix}-{YYYY}-{${token}:5}` : `${prefix}-{${token}:6}`
 }

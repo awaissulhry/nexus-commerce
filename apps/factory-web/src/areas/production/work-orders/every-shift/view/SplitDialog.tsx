@@ -1,5 +1,6 @@
 'use client'
 
+import { drawnLater } from '@nexus/factory-domain/numbering/format'
 import { Scissors } from 'lucide-react'
 import { Banner, Field, SummaryTable } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Spinner } from '@nexus/ui/primitives'
@@ -99,7 +100,7 @@ export function SplitDialog({ workOrder, model, actions }: { workOrder: WorkOrde
         {preview && preview.refusal === null && preview.problems.length === 0 && preview.parent && preview.child && (
           <>
             <p className="fw-pr-hint" role="status">
-              {t('split.outcome', { number: workOrder.number, keeps: preview.parent.pieces, child: preview.numberPreview ?? t('split.newNumber'), gets: preview.child.pieces })}
+              {t('split.outcome', { number: workOrder.number, keeps: preview.parent.pieces, child: preview.numberPreview && !drawnLater(preview.numberPreview) ? preview.numberPreview : t('split.newNumber'), gets: preview.child.pieces })}
             </p>
             {preview.child.materials.length > 0 && (
               <SummaryTable

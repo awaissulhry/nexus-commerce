@@ -141,7 +141,7 @@ export type PortalShipment = PortalShipmentRow & { readonly salesOrderIds: reado
 /** The shipments of these orders (every status: the caller decides what it shows), each with the orders it carries. */
 export async function readShipments(db: Reader, orderIds: readonly string[]): Promise<PortalShipment[]> {
   if (orderIds.length === 0) return []
-  const rows = await db.shipment.findMany({ where: shipmentsOfOrdersWhere(orderIds), select: SHIPMENT_SELECT, orderBy: [{ number: 'asc' }] })
+  const rows = await db.shipment.findMany({ where: shipmentsOfOrdersWhere(orderIds), select: SHIPMENT_SELECT, orderBy: { id: 'asc' } })
   const carried = await orderIdsOfShipments(db, rows)
   return rows.map((row) => ({ ...row, salesOrderIds: carried.get(row.id) ?? [row.salesOrderId] }))
 }

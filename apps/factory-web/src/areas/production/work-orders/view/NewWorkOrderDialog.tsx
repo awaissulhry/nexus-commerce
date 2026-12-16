@@ -1,5 +1,6 @@
 'use client'
 
+import { drawnLater } from '@nexus/factory-domain/numbering/format'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
@@ -52,7 +53,7 @@ export function NewWorkOrderDialog({ model, can, actions }: { model: NewWorkOrde
       open
       onClose={() => act && actions?.onNew?.(false)}
       title={t('new.title')}
-      subtitle={model.lines?.numberPreview ? t('new.number', { number: model.lines.numberPreview }) : undefined}
+      subtitle={model.lines?.numberPreview ? t(drawnLater(model.lines.numberPreview) ? 'new.numberDrawn' : 'new.number', { number: model.lines.numberPreview }) : undefined}
       size="lg"
       footer={
         <>

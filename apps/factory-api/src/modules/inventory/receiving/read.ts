@@ -65,7 +65,7 @@ export async function listExpected(caller: CommandCaller, query: { readonly code
             // owr-ov-fmig (BLOCKS F13): a revision being changed takes goods too.
             where: { ...receivingOrderWhere(), ...(found ? { id: found.id } : {}) },
             select: { id: true, companyId: true, number: true, status: true, partyId: true, requestedDate: true },
-            orderBy: { number: 'asc' },
+            orderBy: { id: 'asc' },
             take: 200,
           })
     // B-W2b-GF5 (G140): every order's lines first, then their tolerances in one read of the rules.

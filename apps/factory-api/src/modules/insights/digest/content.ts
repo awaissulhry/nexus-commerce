@@ -101,7 +101,7 @@ async function newOrders(person: CommandCaller, actor: Actor, scope: DigestScope
           { companyId: { in: [...scope.companyIds] }, status: { not: 'CANCELLED' }, orderDate: new Date(`${day}T00:00:00Z`) },
         ],
       },
-      orderBy: [{ number: 'asc' }],
+      orderBy: { id: 'asc' },
       take: LIMIT,
       select: { id: true, number: true },
     }),
