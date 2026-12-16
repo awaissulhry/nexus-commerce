@@ -62,7 +62,7 @@ vi.mock('../fba-inbound/contract.js', () => {
   return {
     FbaSendError, dispatchFbaPlan: vi.fn(async () => 'inline'),
     readSendDraft: sendFn('readSendDraft'), createSendPlan: sendFn('createSendPlan'), readPlan: readFn('readPlan'), readPlans: readFn('readPlans'),
-    addToDraft: draftFn('addToDraft'), sendDraft: draftFn('sendDraft'),
+    addToDraft: draftFn('addToDraft'), deleteDraft: draftFn('deleteDraft'), sendDraft: draftFn('sendDraft'),
   }
 })
 
@@ -188,5 +188,30 @@ describe('08 S13 — FBA plans through the Send to FBA services', () => {
     } })
     expect(await inside(() => database.client.fbaInboundPlanV2.findUniqueOrThrow({ where: { id: plan.id }, select: { status: true, confirmedBy: true } }))).toEqual({ status: 'WAITING_FOR_CHOICE', confirmedBy: null })
     expect(await run('fba-shipment-options', { planId: 'nope' })).toEqual({ ok: false, error: 'FBA plan not found' })
+  })
+
+  it('plan mcp-tools PR 5 — the day, the mixed box and the owners of SKUs without one; undo puts the old lines, day and box back', async () => {
+    const { undo } = tools['plan-fba-shipment']
+    const box = { lengthCm: 50, widthCm: 40, heightCm: 30, emptyKg: 0.5, maxKg: 15 }
+    const draft = async (id: string) => inside(() => database.client.fbaInboundPlanV2.findUniqueOrThrow({ where: { id }, select: { lines: { select: { productId: true, quantity: true } } } }))
+    expect((await run('plan-fba-shipment', { marketplace: 'IT', mixedBox: box })).error).toContain('no open draft')
+    expect((await run('plan-fba-shipment', { lines: [{ productId: ids.boots, units: 1 }] })).error).toContain('marketplace is required')
+    expect((await run('plan-fba-shipment', { marketplace: 'IT', planId: 'x', lines: [{ productId: ids.boots, units: 1 }] })).error).toContain('only for action delete')
+    const first = await run('plan-fba-shipment', { marketplace: 'IT', lines: [{ productId: ids.boots, units: 2 }], owners: { prepOwner: 'SELLER', labelOwner: 'SELLER' }, mixedBox: box }, 'execute')
+    expect(first, first.error).toMatchObject({ ok: true })
+    const planId = (first.data as { planId: string }).planId
+    expect(await inside(() => database.client.productPackage.findFirstOrThrow({ where: { productId: ids.boots }, select: { fbaPrepOwner: true, fbaLabelOwner: true } }))).toEqual({ fbaPrepOwner: 'SELLER', fbaLabelOwner: 'SELLER' })
+    const dry = await run('plan-fba-shipment', { marketplace: 'IT', mixedBox: { ...box, maxKg: 12 } })
+    expect(dry, dry.error).toMatchObject({ ok: true, preview: { summary: expect.stringContaining('Change the mixed box'), mixedBox: { from: box, to: { ...box, maxKg: 12 } } } })
+    const second = await run('plan-fba-shipment', { marketplace: 'IT', lines: [{ productId: ids.boots, units: 5 }], mixedBox: { ...box, maxKg: 12 } }, 'execute')
+    expect(await inside(() => undo!.current(second.change!, person as never))).toEqual(second.change!.after)
+    const back = await undo!.request(second.change!, person as never) as { args: Record<string, unknown> }
+    expect(back.args).toMatchObject({ lines: [{ productId: ids.boots, units: 2 }], mixedBox: box })
+    expect((await run('plan-fba-shipment', back.args, 'execute')).ok).toBe(true)
+    expect(await draft(planId)).toEqual({ lines: [{ productId: ids.boots, quantity: 2 }] })
+    // The first add undone: 0 units takes the SKU out again.
+    const out = await undo!.request(first.change!, person as never) as { args: Record<string, unknown> }
+    expect((await run('plan-fba-shipment', out.args, 'execute')).ok).toBe(true)
+    expect(await draft(planId)).toEqual({ lines: [] })
   })
 })

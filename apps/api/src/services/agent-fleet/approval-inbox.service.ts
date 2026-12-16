@@ -1305,7 +1305,14 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'set-ebay-price-promotion': ['kind', 'live', 'dates', 'discount', 'listings', 'products', 'tiers', 'marketplace'],
   // Step 4 Send to FBA — where it leaves from (the warehouse and its address), the day, each SKU's cases / units / free
   // units / owners and the box totals: a sale or a changed owner between preview and approval changes what is held.
-  'plan-fba-shipment': ['marketplace', 'from', 'readyToShipOn', 'lines', 'totals'],
+  'plan-fba-shipment': ['marketplace', 'from', 'readyToShipOn', 'lines', 'totals', 'mixedBox', 'owners'],
+  // Plan mcp-tools PR 5 — the FBA changes inside Nexus: the proposal, box and claim by the version read (any change since
+  // refuses); a rule, limit, setting or case size by its from → to, a delete by the proposals it ends.
+  'decide-fba-proposal': ['action', 'version', 'lines'],
+  'set-fba-rule': ['action', 'rule', 'changes', 'openProposals'],
+  'set-case-sizes': ['action', 'products', 'changes', 'opened'],
+  'set-fba-boxes': ['action', 'send', 'box', 'changes'],
+  'update-fba-claim': ['action', 'shipment', 'claim', 'lines', 'changes'],
   // `basis` fingerprints the Shopify sheet's own cell tokens and baselines: a draft edit or a store change in between.
   'set-shopify-content': ['changes', 'reach', 'basis'],
   // Amazon A+ (2026-10-19, aplus-change.tools.ts) — the op, where it lands (market, account, document, locale, kind),

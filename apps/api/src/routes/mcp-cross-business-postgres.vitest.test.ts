@@ -1273,6 +1273,16 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   // (the rules list holds B's rule by name; a test of it on this seed would be skipped and name nothing)
   'fba-rules': { testRuleId: undefined, tryLimits: undefined },
   'fba-receiving': { claimId: undefined, get shipmentId() { return seeded.b.fbaShipmentId } },
+  // Plan mcp-tools PR 5 — the FBA changes name B's proposal, rule, product, send and shipment.
+  'plan-fba-shipment': { action: 'add', get lines() { return [{ productId: seeded.b.productId, units: 1 }] }, planId: undefined, mixedBox: undefined, owners: undefined },
+  'decide-fba-proposal': { action: 'skip', reason: 'MCP8 probe', lines: undefined, productIds: undefined },
+  'set-fba-rule': { action: 'change', get ruleId() { return seeded.b.fbaRuleId }, rule: { name: 'MCP8 probe rule' }, limits: undefined, settings: undefined },
+  'set-case-sizes': { action: 'save', sizes: [{ unitsPerCase: 6 }], prepOwner: undefined, labelOwner: undefined, template: undefined },
+  'set-fba-boxes': { action: 'open', boxNumber: undefined, contents: undefined, weightKg: undefined },
+  'update-fba-claim': {
+    action: 'draft', get shipmentId() { return seeded.b.fbaShipmentId }, reason: undefined, note: undefined, amazonText: undefined, expectedCents: undefined,
+    deadlineAt: undefined, caseId: undefined, outcome: undefined, reimbursedCents: undefined, resolution: undefined,
+  },
   'fba-shipment-options': { show: ['details'], list: undefined, productId: undefined, cursor: undefined },
   // Fulfilment PR 3 — the stock and supply reads name ONE thing each: B's product, B's transfer, B's lot.
   'supply-status': { skus: undefined, query: undefined, levels: undefined, where: undefined, story: undefined, days: undefined, cursor: undefined },
@@ -1371,6 +1381,8 @@ const REACHED_BY_REFUSAL: Record<string, RegExp> = {
   'confirm-change': /may not confirm changes|Only the person who asked/,
   // Step 4 — the Send to FBA rule judges a plan only once its products were read (from A: "Product not found" first).
   'plan-fba-shipment': /Add units to send|Choose one of your active warehouses as From/,
+  // Plan mcp-tools PR 5 — B's shipment is judged only once it was found (from A: "not found" first).
+  'update-fba-claim': /has not left yet/,
   // AB-13 — the brain's painting of an hourly plan names the plan only once it was found in the caller's business (from A:
   // "was not found" first); B's seeded plan holds no painting.
   'apply-brain-hourly-plan': /has painted no proposal for the hourly plan "/,

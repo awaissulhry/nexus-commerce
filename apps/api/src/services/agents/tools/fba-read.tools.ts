@@ -236,7 +236,7 @@ const fbaProposals: AgentTool = {
   description:
     'The sends Nexus proposes to Amazon FBA, as the FBA › Proposals and Runs pages show them: proposals by status with their SKUs, boxes and any '
     + 'exception; the nightly runs and what each one decided; one SKU\'s history ("why 48 units on 14 December"); and each check against the limits. '
-    + 'Nothing is approved here: a person approves a proposal in Nexus.',
+    + 'Nothing is approved here: decide-fba-proposal asks for that, and a person approves it.',
   handler: (args, ctx) => fbaRead(ctx, async () => {
     const a = args as { view: 'proposals' | 'runs' | 'checks'; status?: string; ruleId?: string; proposalId?: string; runId?: string; productId?: string; days?: number; limit?: number; cursor?: string }
     if ([a.proposalId, a.runId, a.productId].filter(Boolean).length > 1) throw new Wrong('Name one thing: proposalId, runId or productId.')

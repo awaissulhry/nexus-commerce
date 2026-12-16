@@ -94,6 +94,8 @@ interface Seeded {
   supplierId: string; purchaseOrderId: string; inboundShipmentId: string; listingId: string; planId: string
   /** Fulfilment PR 2 — an FBA shipment that Amazon received short. */
   fbaShipmentId: string
+  /** Plan mcp-tools PR 5 — an FBA proposal that waits for a person. */
+  fbaProposalId: string
   /** L7–L11 — an unused product to bin, a Matrix operation to revert, a photo nothing uses. */
   unusedId: string; matrixOpId: string; photoId: string
   /** Integration (I9 × P4): an eBay listing (of its own product) that names no account. */
@@ -1083,6 +1085,12 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'fba-proposals': () => ({}),
   'fba-rules': () => ({}),
   'fba-receiving': (ids) => ({ shipmentId: ids.fbaShipmentId }),
+  // Plan mcp-tools PR 5 — the FBA changes (what each does: tools/fba-change.tools.vitest.test.ts).
+  'decide-fba-proposal': (ids) => ({ action: 'skip', proposalId: ids.fbaProposalId, reason: 'Not this week' }),
+  'set-fba-rule': () => ({ action: 'limits', limits: { sendEurCents: 1 } }),
+  'set-case-sizes': (ids) => ({ action: 'save', productIds: [ids.productId], sizes: [{ unitsPerCase: 6, weightKg: 4 }] }),
+  'set-fba-boxes': (ids) => ({ action: 'open', planId: ids.planId }),
+  'update-fba-claim': (ids) => ({ action: 'draft', shipmentId: ids.fbaShipmentId }),
   // Fulfilment PR 3 — the stock and supply reads (a cost in the notes of an order run: tools/supply-stock-read.tools.vitest.test.ts).
   'supply-status': (ids) => ({ productIds: [ids.productId] }),
   'replenishment-setup': () => ({ view: 'automatic-orders' }),
@@ -1553,6 +1561,12 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
         result: { applied: { kind: 'AB', armId: 'arm-b', label: 'B', ruleId: abA.id, ruleName: `${mark} shop`, winnerRuleName: `${mark} shop (variant 1)`, changed: ['E-mail text in English'], before: { sendDelayDays: null, anchor: 'DELIVERY', sendHourLocal: null, skipWeekends: false, shiftToBestDay: false, minDaysSinceDelivery: 7, maxDaysSinceDelivery: 25, useSentimentDiversion: false, fallbackOnNoResponse: true, emailText: null }, at: '2026-09-21T08:00:00.000Z', by: 'app:someone' } },
       },
     } as never) as unknown as { id: string }
+    // Plan mcp-tools PR 5 — an FBA rule and its waiting proposal. Fixed ids, as above.
+    await db.fbaAutomationRule.create({ data: { id: `${mark}-fba-rule`, name: `${mark} FBA rule`, level: 'SUGGEST', market: 'IT', trigger: { reorderPoint: true }, createdBy: 'auto' } as never })
+    await db.fbaAutomationProposal.create({ data: {
+      id: `${mark}-fba-proposal`, ruleId: `${mark}-fba-rule`, market: 'IT', fromLocationId: warehouse.id, runDay: new Date('2026-12-15'), units: 1, skus: 1, expiresAt: new Date('2099-01-01'),
+      lines: [{ productId: product.id, sku: product.sku, cases: [], looseUnits: 1, units: 1, snapshotId: null, skipped: false, proposedUnits: 1 }],
+    } as never })
     const bulkJob = await db.bulkActionJob.create({
       data: { jobName: `${mark} price rise`, actionType: 'PRICING_UPDATE', targetProductIds: [product.id], targetVariationIds: [], actionPayload: {}, status: 'COMPLETED', totalItems: 1, completedAt: new Date('2026-09-30T08:00:00Z') },
     })
@@ -1575,7 +1589,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       syncAccountId: syncAccount.id,
       location: warehouse.code, second: second.code, countId: count.id, pricingRuleId: pricingRule.id, promotionId: promotion.id,
       scheduledId: scheduled.id, supplierId: supplier.id, purchaseOrderId: purchaseOrder.id, inboundShipmentId: inboundShipment.id,
-      listingId: listing.id, planId: fbaPlan.id, fbaShipmentId: fbaShipment.id,
+      listingId: listing.id, planId: fbaPlan.id, fbaShipmentId: fbaShipment.id, fbaProposalId: `${mark}-fba-proposal`,
       unusedId: unused.id, matrixOpId: matrixOp.id, photoId: photo.id, noAccountListingId: noAccountListing.id,
       ebayCampaignId: ebayCampaign.id,
       sku: product.sku, bulkJobId: bulkJob.id,
