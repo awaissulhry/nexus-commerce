@@ -17,7 +17,7 @@ import { Radar } from 'lucide-react'
 import type { SupplyStatus } from '@nexus/shared/supply-status'
 import { rendererOwnsKeyboard, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Tag } from '@/design-system/primitives'
-import { SupplyCell, SupplyLadderBar, SupplyLevelPill, type SupplyLinkComponent } from '@/design-system/viz/supply'
+import { SUPPLY_LABELS, SupplyCell, SupplyLadderBar, SupplyLevelPill, supplyLevelWord, type SupplyLinkComponent } from '@/design-system/viz/supply'
 import type { StageBarLinkComponent } from '@/design-system/charts/stage-bar'
 import Link from '@/lib/workspaces/Link'
 import { ladderSummary, type SupplyFilter, type SupplyListAnswer, type SupplyRow } from './stockSupplyModel'
@@ -64,7 +64,7 @@ export function supplyStatusColumn<R extends SupplyRow>(base: ColDef<R>, store: 
 /** The phone card's word: the level pill, or the neutral word. */
 export function SupplyPhonePill({ store, row }: { store: SupplyStore; row: SupplyRow }) {
   const view = useStoreView(store, row)
-  if (view.kind === 'status') return <SupplyLevelPill level={view.status.level} title={view.status.rule} />
+  if (view.kind === 'status') return <SupplyLevelPill level={view.status.level} title={view.status.rule}>{supplyLevelWord(view.status, SUPPLY_LABELS)}</SupplyLevelPill>
   return <Tag tone="neutral">{view.kind === 'loading' ? '…' : view.word}</Tag>
 }
 

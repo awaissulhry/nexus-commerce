@@ -18,7 +18,7 @@ import {
   supplyCountPct,
   supplyCoverText,
   supplyDots,
-  supplyDotsName,
+  supplyLevelWord, supplyDotsName,
 } from './supplyModel'
 import { SUPPLY_SAMPLES as S, SUPPLY_SAMPLE_BY_LEVEL } from './supplySamples'
 
@@ -97,6 +97,8 @@ describe('model', () => {
     expect(supplyCardLanes(blind, W)[1]).toMatchObject({ level: null, cover: reason, coverTone: 'warning' })
     expect(supplyCoverText(blind, W)).toBe('own 41 d · FBA not known')
     expect(supplyDotsName(supplyDots(blind), W)).toContain('At Amazon not known')
+    expect([supplyLevelWord(blind, W), supplyLevelWord(S.okOwn, W)]).toEqual(['Own · OK', 'OK'])
+    expect(render(h(SupplyCell, { status: blind, compact: true, linkAs: Link }))).toContain('Own · OK')
   })
 
   it('ads words are read only and hidden when not read', () => {
