@@ -1,0 +1,12 @@
+# EXAMPLE: the backup each night at 22:00 UTC (03:00 in Pakistan, 23:00 or 00:00 in Italy). On move day enable it only
+# after the move is confirmed: one machine writes to a backup repository at a time.
+#   systemctl daemon-reload && systemctl enable --now factory-backup.timer
+[Unit]
+Description=Nexus Factory nightly backup
+
+[Timer]
+OnCalendar=*-*-* 22:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

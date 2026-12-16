@@ -89,13 +89,14 @@ its roles, the stored files, and the secrets files with the settings file. Then 
        FACTORY_BACKUP_S3_ENV_FILE=/absolute/path/to/secrets/backup-r2.env
 
 4. `./backup.sh /absolute/path/to/compose.env init`. Run it again after you add a copy.
-5. Each night at 03:15: on macOS a LaunchAgent (`StartCalendarInterval`, `/bin/bash backup.sh SETTINGS`, the log in
-   `backup.log`, a `PATH` that finds docker and restic). On Linux a cron line:
-   `15 3 * * * /path/backup.sh /path/compose.env >> /path/backup.log 2>&1`.
+5. Each night: on Linux the EXAMPLE units `systemd/factory-backup.{service,timer}` (22:00 UTC); they ping the uptime
+   service only after a night that fully succeeded. On macOS a LaunchAgent at 03:15 (`StartCalendarInterval`,
+   `/bin/bash backup.sh SETTINGS`, the log in `backup.log`, a `PATH` that finds docker and restic).
 
 A night keeps 14 daily, 8 weekly and 12 monthly snapshots of each kind. On Sundays it also reads back a tenth of the stored
 data (`restic check`). If a copy fails (for example, the disk is not plugged in), the others still run, and the run ends with
-exit code 1. Read `backup.log`.
+exit code 1. Read `backup.log`, or on Linux
+`journalctl -u factory-backup`.
 
 ### Restore test
     ./restore-test.sh /absolute/path/to/compose.env              # the main repository
@@ -110,6 +111,10 @@ PASS means all four checks are true:
 Run the test after you set up each copy, and once a month.
 
 ### Restore a lost machine
+`latest` below is right for a LOST machine. When you MOVE to another machine, write down the four snapshot ids of the last
+backup (`restic -r REPO snapshots --tag factory`) and use each id in place of `latest`: a later run on either machine would
+change what `latest` means. One machine writes to a repository at a time.
+
 `REPO` is the repository you restore from. Every `restic` command below needs
 `RESTIC_PASSWORD_FILE=/absolute/path/to/backup-password`.
 1. Set up the machine (§ What you need first). Install restic. Put the backup password file back from the password manager.
@@ -131,8 +136,31 @@ Run the test after you set up each copy, and once a month.
 
 6. `dc up -d`. `migrate` finds every migration done. `app-login` gives `factory_app` its password again.
 
+## A rented server
+Commerce's `bootstrap.sh` prepares a fresh Debian or Ubuntu server for the factory too (SSH keys only, firewall, security
+updates, swap, Docker, restic, cloudflared; ../../commerce/server/README.md § Set up the server). As root:
+
+    SERVER_DIR=/opt/factory-server bash bootstrap.sh ops
+    SERVER_DIR=/opt/factory-server bash bootstrap.sh --check
+
+Its own file names keep the word `commerce`; nothing of Commerce is installed. Put this folder at
+`/opt/factory-server/repo`, the settings file at `/opt/factory-server/settings.env`, the secrets in
+`/opt/factory-server/secrets` (each file mode 600). The factory has a server, secrets, tunnel and backup bucket of its own.
+
+## The address
+1. Make a NAMED Cloudflare tunnel for the factory and its DNS name; `cloudflared.example.yml` is the configuration. It
+   connects to `127.0.0.1:3200`.
+2. Set `FACTORY_WEB_ORIGIN` in the programs' secrets file to that https address, with no slash at the end; `dc up -d`.
+3. Add no "cache everything" rule at Cloudflare for this name: private answers say `no-store`, and such a rule ignores it.
+
+The sign-in cookies belong to this one name. Changing it later signs everybody out, tablets are enrolled again, and labels
+and papers already printed keep the old address in their QR codes. Print none before the name is final.
+
+## Alarms
+`systemd/factory-health-ping.{service,timer}` (EXAMPLE) ping an uptime service every 5 minutes while the public
+`/api/ready` answers and the disk is under 80 % full. The service alarms when the pings stop.
+
 ## Not here yet
-- The tunnel and the https address (step 5). It will connect to `127.0.0.1:3200`.
 - The first company and the first Owner sign-in: step 2's command is in the factory-api image
   (`node dist/platform/admin/first-company/cli.js`, apps/factory-api CLAUDE.md); how to run it here comes with step 4.
 - Mail: off.
