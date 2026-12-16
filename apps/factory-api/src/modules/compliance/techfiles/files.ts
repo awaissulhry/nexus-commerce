@@ -178,7 +178,7 @@ export async function listFiles(request: FastifyRequest, query: ListQuery) {
     const where: Prisma.TechnicalFileWhereInput[] = [fileReach(actor)]
     if (query.status) where.push({ status: query.status })
     if (query.styleId) where.push({ styleId: query.styleId })
-    let files = await db.technicalFile.findMany({ where: { AND: where }, select: FILE_SELECT, orderBy: [{ number: 'asc' }, { id: 'asc' }] })
+    let files = await db.technicalFile.findMany({ where: { AND: where }, select: FILE_SELECT, orderBy: { id: 'asc' } })
     const gathered = await gather(db, files)
     if (query.q) {
       const q = query.q.toLowerCase()

@@ -72,7 +72,8 @@ export function typedNumberProblems(input: { readonly kind: DocumentKind; readon
 
 /**
  * Whether the series would give this number later: the typed text is its pattern's for its period and its value is at or
- * after the series' next number. A pattern that cannot read the text (other fixed text, another year) never clashes.
+ * after the series' next number. A pattern that cannot read the text (other fixed text, another year) never clashes; nor does
+ * one of random digits: the draw looks at the documents and passes over a number that one of them has.
  */
 export function seriesWouldIssue(series: { readonly pattern: string; readonly scopeKey: string; readonly nextValue: number }, number: string): boolean {
   let value: number | null

@@ -1,5 +1,6 @@
 'use client'
 
+import { drawnLater } from '@nexus/factory-domain/numbering/format'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Banner, Field, KeyValue } from '@nexus/ui/components'
@@ -175,7 +176,7 @@ export function NewOrderDialog({ model, actions }: { model: NewOrderDialogModel;
           </>
         )}
         <p className="fw-so-hint" role="status">
-          {model.number === undefined ? t('newOrder.numberLoading') : model.number === null ? t('newOrder.numberUnknown') : t('newOrder.number', { number: model.number })}
+          {model.number === undefined ? t('newOrder.numberLoading') : model.number === null ? t('newOrder.numberUnknown') : t(drawnLater(model.number) ? 'newOrder.numberDrawn' : 'newOrder.number', { number: model.number })}
         </p>
       </div>
     </Modal>

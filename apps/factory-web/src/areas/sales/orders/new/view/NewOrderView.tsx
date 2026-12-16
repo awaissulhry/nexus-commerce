@@ -1,5 +1,6 @@
 'use client'
 
+import { drawnLater } from '@nexus/factory-domain/numbering/format'
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { FileX } from 'lucide-react'
@@ -164,7 +165,7 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
     <span className="fw-so-meta">
       <Pill tone="neutral">{t('newOrder.draft')}</Pill>
       <span className="fw-so-hint" role="status">
-        {model.number === undefined ? t('newOrder.numberLoading') : model.number === null ? t('newOrder.numberUnknown') : t('newOrder.number', { number: model.number })}
+        {model.number === undefined ? t('newOrder.numberLoading') : model.number === null ? t('newOrder.numberUnknown') : t(drawnLater(model.number) ? 'newOrder.numberDrawn' : 'newOrder.number', { number: model.number })}
       </span>
       {model.header.customerRef && <Tag tone="neutral">{t('record.customerRef', { ref: model.header.customerRef })}</Tag>}
       {contact && <Tag tone="neutral">{t('newOrder.contactIs', { name: contact.name })}</Tag>}

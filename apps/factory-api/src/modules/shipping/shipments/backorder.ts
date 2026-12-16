@@ -213,13 +213,13 @@ export interface BackordersQuery {
 
 const OPEN_ORDER_STATUSES = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']
 
-/** GET /shipping/backorders: the open orders with garments still to ship (never a closed-short line's), oldest number first. */
+/** GET /shipping/backorders: the open orders with garments still to ship (never a closed-short line's), oldest first (an id holds the time it was made; a number may be random). */
 export async function listBackorders(caller: CommandCaller, query: BackordersQuery) {
   const context = officeContextOf(caller)
   const scope = looseScope(actorOf(context), SHIPPING_VIEW)
   if (!scope) return { orders: [], nextCursor: null }
   return caller.withClient(async (client) => {
-    const cursor = query.cursor && isUuid(query.cursor) ? await client.salesOrder.findUnique({ where: { id: query.cursor }, select: { id: true, number: true } }) : null
+    const cursor = query.cursor && isUuid(query.cursor) ? query.cursor : null
     const q = query.q?.trim() ? `%${query.q.trim().replace(/[\\%_]/g, (match) => `\\${match}`)}%` : null
     // Ordered less closed (a closed line leaves nothing) less on shipments that are not CANCELLED or RETURNED, per line
     // and size (a made-to-measure unit: its one size), added up per order.
@@ -245,10 +245,10 @@ export async function listBackorders(caller: CommandCaller, query: BackordersQue
          AND (${query.partyId ?? null}::uuid IS NULL OR o."partyId" = ${query.partyId ?? null}::uuid)
          AND (${query.siteId ?? null}::uuid IS NULL OR EXISTS (SELECT 1 FROM "SalesOrderLine" sl2 WHERE sl2."orderId" = o.id AND sl2."siteId" = ${query.siteId ?? null}::uuid))
          AND (${q}::text IS NULL OR o.number ILIKE ${q} OR o."customerRef" ILIKE ${q} OR p."legalName" ILIKE ${q})
-         AND (${cursor?.number ?? null}::text IS NULL OR (o.number, o.id) > (${cursor?.number ?? ''}::text, ${cursor?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid))
+         AND (${cursor}::uuid IS NULL OR o.id > ${cursor}::uuid)
        GROUP BY o.id, o.number
       HAVING SUM(GREATEST(0, sized.ordered - COALESCE(held.quantity, 0))) > 0
-       ORDER BY o.number, o.id
+       ORDER BY o.id
        LIMIT ${query.limit + 1}`
     const page = rows.slice(0, query.limit)
     const orders = page.length > 0 ? await client.salesOrder.findMany({ where: { id: { in: page.map((row) => row.id) } }, select: ORDER_SELECT }) : []

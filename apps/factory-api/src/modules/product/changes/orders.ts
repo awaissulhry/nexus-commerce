@@ -634,7 +634,7 @@ export async function readOrder(caller: CommandCaller, changeOrderId: string): P
     // order's work-in-progress lines only of those (another customer's line is not drawn).
     const workScope = workOrderWhere(actorOf(context), WORKORDERS_VIEW)
     const open = seesWork
-      ? await db.workOrder.findMany({ where: { AND: [workScope, { styleId: row.styleId, status: { in: [...OPEN_WORK] }, id: { notIn: wipIds } }] }, select: { id: true, number: true, status: true, siteId: true, styleRevisionId: true }, orderBy: [{ number: 'asc' }], take: 200 })
+      ? await db.workOrder.findMany({ where: { AND: [workScope, { styleId: row.styleId, status: { in: [...OPEN_WORK] }, id: { notIn: wipIds } }] }, select: { id: true, number: true, status: true, siteId: true, styleRevisionId: true }, orderBy: { id: 'asc' }, take: 200 })
       : null
     const wipOrders = await db.workOrder.findMany({ where: { AND: [workOrderWhere(actorOf(context), PRODUCT_CHANGES_VIEW), { id: { in: wipIds } }] }, select: { id: true, number: true, status: true, siteId: true, styleRevisionId: true } })
     const revisionNumbers = new Map(

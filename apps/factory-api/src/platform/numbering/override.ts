@@ -4,7 +4,7 @@ import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@ne
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { formatNumber } from '@nexus/factory-domain/numbering/format'
+import { previewNumber as printedNext } from '@nexus/factory-domain/numbering/format'
 import { isFiscalKind, MAX_NUMBER, scopeKeyFor, yearOfScope, type DocumentKind } from '@nexus/factory-domain/numbering/kinds'
 import { OVERRIDE_REFUSALS, PREVIEW_PERMISSIONS, seriesWouldIssue, typedNumberOf, typedNumberProblems, type OverridableKind, type OverrideRefusal } from '@nexus/factory-domain/numbering/override'
 import { NUMBERING_OVERRIDE, NUMBERING_VIEW } from '@nexus/factory-domain/numbering/permissions'
@@ -38,7 +38,7 @@ import type { NumberPreview, OverrideCheck } from './contract'
 type Reader = FactoryClient | CommandTx
 
 /** Does a document of this kind have this number (in its company; a lot: in the tenant, lot codes are tenant-wide)? */
-async function documentHas(db: Reader, kind: OverridableKind, companyId: string, number: string): Promise<boolean> {
+export async function documentHas(db: Reader, kind: OverridableKind, companyId: string, number: string): Promise<boolean> {
   switch (kind) {
     case 'QUOTE':
       return (await db.quote.count({ where: { companyId, number } })) > 0
@@ -118,7 +118,7 @@ export function mayPreview(actor: Actor, kind: DocumentKind, companyId: string):
   return can(actor, NUMBERING_VIEW, { companyId }) || (PREVIEW_PERMISSIONS[kind] ?? []).some((permission) => can(actor, permission, { companyId }))
 }
 
-/** The number the next document would get (allocateNumber's rule, read only; nothing is reserved). */
+/** The number the next document would get (allocateNumber's rule, read only; nothing is reserved); of a random series, its shape. */
 export async function previewOf(db: Reader, input: { readonly companyId: string; readonly kind: DocumentKind; readonly code?: string | undefined; readonly date: BusinessDate }): Promise<NumberPreview> {
   const base = { companyId: input.companyId, kind: input.kind, fiscal: isFiscalKind(input.kind), date: input.date }
   const none = (held: NumberPreview['held'], code: string | null = null): NumberPreview => ({ ...base, code, scopeKey: null, number: null, newPeriod: false, held })
@@ -134,13 +134,13 @@ export async function previewOf(db: Reader, input: { readonly companyId: string;
   const scopeKey = scopeKeyFor(newest.reset, input.date)
   if (newest.reset === 'YEARLY' && scopeKey > newest.scopeKey) {
     if (newest.status !== 'ACTIVE') return { ...none('closed', code), scopeKey }
-    return { ...base, code, scopeKey, number: formatNumber(newest.pattern, { value: 1, year: yearOfScope(scopeKey) }), newPeriod: true, held: null }
+    return { ...base, code, scopeKey, number: printedNext(newest.pattern, { value: 1, year: yearOfScope(scopeKey) }), newPeriod: true, held: null }
   }
   const row = await db.numberSeries.findFirst({ where: { companyId: input.companyId, kind: input.kind, code, scopeKey }, select: { pattern: true, nextValue: true, status: true } })
   if (!row) return { ...none('noSeries', code), scopeKey }
   if (row.status !== 'ACTIVE') return { ...none('closed', code), scopeKey }
   if (row.nextValue > MAX_NUMBER) return { ...none('exhausted', code), scopeKey }
-  return { ...base, code, scopeKey, number: formatNumber(row.pattern, { value: row.nextValue, year: yearOfScope(scopeKey) }), newPeriod: false, held: null }
+  return { ...base, code, scopeKey, number: printedNext(row.pattern, { value: row.nextValue, year: yearOfScope(scopeKey) }), newPeriod: false, held: null }
 }
 
 /** GET /numbering/preview. */

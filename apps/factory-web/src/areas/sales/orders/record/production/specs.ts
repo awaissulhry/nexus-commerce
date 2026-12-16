@@ -84,7 +84,7 @@ export function specRowsOf(order: Pick<Order, 'lines'>, work: readonly WorkRow[]
       // Not read (no product.styles.view, or not yet): the pin's own status, the newer one a work order names.
       else state = pin.status === 'RELEASED' ? { kind: 'inForce', revision: pin.revision } : { kind: 'replaced', revision: pin.revision, by: newerOfWork?.revision ?? null, on: newerOfWork?.releasedOn ?? null }
     } else {
-      const uses = [...rows].sort((a, b) => a.number.localeCompare(b.number, 'en', { numeric: true })).find((row) => row.spec?.revision)
+      const uses = [...rows].sort((a, b) => a.id.localeCompare(b.id)).find((row) => row.spec?.revision)
       const inForce = released?.revision ?? newerOfWork?.revision ?? null
       state = uses?.spec?.revision ? { kind: 'notFixedUses', workOrder: uses.number, revision: uses.spec.revision.revision } : inForce !== null ? { kind: 'notFixedWill', revision: inForce } : { kind: 'notFixed' }
     }

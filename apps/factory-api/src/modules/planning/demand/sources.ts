@@ -102,7 +102,7 @@ async function orderSources(db: Reader, site: SiteRow, onlyPlant: boolean, seesP
       quantity: true,
       requestedDate: true,
       promiseDate: true,
-      order: { select: { number: true, status: true, requestedDate: true, promiseDate: true, replacementFor: { select: { id: true, number: true }, orderBy: { number: 'asc' }, take: 1 } } },
+      order: { select: { number: true, status: true, requestedDate: true, promiseDate: true, replacementFor: { select: { id: true, number: true }, orderBy: { id: 'asc' }, take: 1 } } },
       sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } },
       deliveries: { select: { deliveryDate: true, sizeQuantities: true, quantity: true }, orderBy: { deliveryDate: 'asc' } },
     },

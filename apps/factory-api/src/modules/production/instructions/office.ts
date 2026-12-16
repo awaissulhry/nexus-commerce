@@ -124,7 +124,7 @@ export async function listInstructions(caller: CommandCaller, query: ListQuery) 
         ...(query.partyId ? [{ styleRevision: { is: { style: { is: { brandPartyId: query.partyId } } } } }] : []),
       ],
     }
-    const rows = await db.workInstruction.findMany({ where, select: INSTRUCTION, orderBy: [{ number: 'asc' }], take: LIST_LIMIT + 1 })
+    const rows = await db.workInstruction.findMany({ where, select: INSTRUCTION, orderBy: { id: 'asc' }, take: LIST_LIMIT + 1 })
     const shown = rows.slice(0, LIST_LIMIT)
     const versions = await versionsOf(db, shown.map((row) => row.id))
     const current = new Map(versions.filter((row) => row.status === 'PUBLISHED').map((row) => [row.instructionId, row]))

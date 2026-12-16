@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, parseNumber, parsePattern, PatternError, patternProblem } from './format'
+import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, parseNumber, parsePattern, PatternError, patternProblem, previewNumber, randomWidth, UNKNOWN_DIGIT } from './format'
+import { seriesWouldIssue } from './override'
 import {
   defaultPattern,
   DOCUMENT_KINDS,
@@ -8,6 +9,7 @@ import {
   isDocumentKind,
   isFiscalKind,
   isFloorDocumentKind,
+  isRunningKind,
   isScopeKey,
   isSeriesCode,
   MAX_NUMBER,
@@ -31,8 +33,8 @@ describe('number kinds and periods', () => {
     }
     expect(NUMBER_KINDS.filter(isFloorDocumentKind)).toHaveLength(FLOOR_DOCUMENT_KINDS.length)
     for (const kind of [...FISCAL_KINDS, 'BUNDLE', 'WORK_ORDER', 'nonsense', null]) expect(isFloorDocumentKind(kind)).toBe(false)
-    expect(defaultPattern('INSPECTION', 'YEARLY')).toBe('INS-{YYYY}-{N:5}')
-    expect(defaultPattern('RELEASE', 'YEARLY')).toBe('REL-{YYYY}-{N:5}')
+    expect(defaultPattern('INSPECTION', 'YEARLY')).toBe('INS-{YYYY}-{R:5}')
+    expect(defaultPattern('RELEASE', 'YEARLY')).toBe('REL-{YYYY}-{R:5}')
   })
 
   it('numbers a yearly series by the calendar year of the business date, a never-resetting one in ALL', () => {
@@ -57,7 +59,50 @@ describe('number kinds and periods', () => {
       for (const reset of ['YEARLY', 'NEVER'] as const) expect(patternProblem(defaultPattern(kind, reset), reset, isFiscalKind(kind))).toBeNull()
     }
     expect(defaultPattern('INVOICE', 'YEARLY')).toBe('FT-{YYYY}-{N:5}')
-    expect(defaultPattern('LOT', 'NEVER')).toBe('LOT-{N:6}')
+    expect(defaultPattern('LOT', 'NEVER')).toBe('LOT-{R:6}')
+  })
+
+  it('prints random digits for every kind a customer may see, and 1, 2, 3 only for the fiscal kinds, the registers and the exports', () => {
+    const running = DOCUMENT_KINDS.filter((kind) => parsePattern(defaultPattern(kind, 'YEARLY')).randomDigits === null)
+    expect([...running].sort()).toEqual(['ACCOUNTING_EXPORT', 'CREDIT_NOTE', 'DDT', 'DEPOSIT_INVOICE', 'INCIDENT', 'INVOICE', 'PAYROLL_EXPORT', 'PPE_REGISTER', 'SELF_INVOICE'])
+    expect(DOCUMENT_KINDS.filter(isRunningKind)).toEqual(running)
+  })
+})
+
+describe('random digits ({R}: no customer can count the work for the others)', () => {
+  it('prints the digits it is given and never makes them itself', () => {
+    expect(formatNumber('SO-{YYYY}-{R:5}', { value: 7, year: 2026, digits: '48213' })).toBe('SO-2026-48213')
+    expect(formatNumber('SO-{YYYY}-{N:5}', { value: 7, year: 2026 })).toBe('SO-2026-00007')
+    expect(() => formatNumber('SO-{YYYY}-{R:5}', { value: 7, year: 2026 })).toThrow(PatternError)
+    expect(() => formatNumber('SO-{R:5}', { value: 7, digits: '48 13' })).toThrow(RangeError)
+  })
+
+  it('previews its shape: the same text every time, never the counter, never a number a person could type', () => {
+    expect(previewNumber('SO-{YYYY}-{R:5}', { value: 7, year: 2026 })).toBe(`SO-2026-${UNKNOWN_DIGIT.repeat(5)}`)
+    expect(previewNumber('SO-{YYYY}-{R:5}', { value: 900, year: 2026 })).toBe(previewNumber('SO-{YYYY}-{R:5}', { value: 7, year: 2026 }))
+    expect(previewNumber('FT-{YYYY}-{N:5}', { value: 7, year: 2026 })).toBe('FT-2026-00007')
+  })
+
+  it('holds no value: it is not read back, and a typed number never counts as one the series would print', () => {
+    expect(parsePattern('SO-{YYYY}-{R:5}')).toMatchObject({ randomDigits: 5, usesYear: true })
+    expect(parsePattern('LOT-{R:6}')).toMatchObject({ randomDigits: 6, usesYear: false })
+    expect(parsePattern('LOT-{N:6}').randomDigits).toBeNull()
+    expect(parseNumber('SO-{YYYY}-{R:5}', 'SO-2026-00007', 2026)).toBeNull()
+    expect(seriesWouldIssue({ pattern: 'SO-{YYYY}-{R:5}', scopeKey: '2026', nextValue: 1 }, 'SO-2026-00007')).toBe(false)
+    expect(seriesWouldIssue({ pattern: 'SO-{YYYY}-{N:5}', scopeKey: '2026', nextValue: 1 }, 'SO-2026-00007')).toBe(true)
+  })
+
+  it('takes one more digit each time half of them are used', () => {
+    expect([1, 50_000, 50_001, 500_000, 500_001].map((value) => randomWidth(5, value))).toEqual([5, 5, 6, 6, 7])
+    expect([1, 5, 6].map((value) => randomWidth(1, value))).toEqual([1, 1, 2])
+    expect(randomWidth(12, MAX_NUMBER)).toBe(12)
+  })
+
+  it('never fits a fiscal series, and takes the place of the number once', () => {
+    expect(patternProblem('FT-{YYYY}-{R:5}', 'YEARLY', true)).toMatch(/counts 1, 2, 3 without a gap/)
+    expect(patternProblem('SO-{YYYY}-{R:5}', 'YEARLY', false)).toBeNull()
+    expect(patternProblem('SO-{N}-{R:5}', 'YEARLY', false)).toMatch(/only once/)
+    expect(patternProblem('SO-{R:13}', 'YEARLY', false)).toMatch(/width is 1 to 12/)
   })
 })
 

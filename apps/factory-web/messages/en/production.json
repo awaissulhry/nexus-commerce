@@ -132,6 +132,7 @@
   "new": {
     "title": "New work order",
     "number": "It will get number {number}",
+    "numberDrawn": "It will get a number like {number}: the last digits are drawn at random when you save.",
     "order": "Sales order",
     "orderHint": "Confirmed orders not shipped yet, by number or customer reference.",
     "orderSearch": "Number or customer reference",

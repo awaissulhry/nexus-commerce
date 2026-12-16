@@ -104,10 +104,10 @@ async function outOfDateSince(db: Reader, companyId: string, siteId: string, sin
   const ordersConfirmed = await db.salesOrder.findMany({
     where: { companyId, createdAt: { gt: since }, status: { in: [...PLANNED_ORDER_STATUSES] }, lines: { some: { OR: [{ siteId }, { siteId: null }] } } },
     select: { id: true, number: true },
-    orderBy: { number: 'asc' },
+    orderBy: { id: 'asc' },
     take: 50,
   })
-  const receiptsPosted = await db.goodsReceipt.findMany({ where: { siteId, postedAt: { gt: since } }, select: { id: true, number: true }, orderBy: { number: 'asc' }, take: 50 })
+  const receiptsPosted = await db.goodsReceipt.findMany({ where: { siteId, postedAt: { gt: since } }, select: { id: true, number: true }, orderBy: { id: 'asc' }, take: 50 })
   const lots = await db.lot.findMany({ where: { siteId, qualityDecidedAt: { gt: since } }, select: { id: true, code: true, qualityStatus: true }, orderBy: { code: 'asc' }, take: 100 })
   const lotsReleased = lots.filter((lot) => lot.qualityStatus === 'RELEASED').map(({ id, code }) => ({ id, code }))
   const lotsHeld = lots.filter((lot) => lot.qualityStatus === 'QUARANTINE' || lot.qualityStatus === 'BLOCKED').map(({ id, code }) => ({ id, code }))

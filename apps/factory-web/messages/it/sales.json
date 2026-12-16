@@ -875,6 +875,7 @@
     "contactHint": "Se c'è, viene scelto il contatto per gli ordini.",
     "contactDefault": "Il predefinito del cliente",
     "number": "Riceverà il numero {number} (salvo che un altro preventivo lo prenda prima).",
+    "numberDrawn": "Avrà un numero come {number}: le ultime cifre sono estratte a caso al salvataggio.",
     "numberLoading": "Lettura del prossimo numero…",
     "numberUnknown": "Il numero viene dato quando il preventivo viene creato.",
     "create": "Crea la bozza",

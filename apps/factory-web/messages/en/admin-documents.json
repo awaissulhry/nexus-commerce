@@ -33,16 +33,19 @@
       "yearOf": "year ({year})",
       "counter_one": "number",
       "counter_other": "number, {count} digits",
+      "random_one": "random digit",
+      "random_other": "{count} random digits",
       "issue": {
         "empty": "Build or type a pattern.",
         "tooLong": "A pattern has at most 40 characters.",
-        "badToken": "Use only {N}, {N:5}, {YYYY} or {YY} between braces.",
-        "noNumber": "The pattern needs the place of the number: {N}.",
+        "badToken": "Use only {N}, {N:5}, {R:5}, {YYYY} or {YY} between braces.",
+        "noNumber": "The pattern needs the place of the number: {N} or {R:5}.",
         "twoNumbers": "The number may appear only once.",
         "digits": "The number has 1 to 12 digits.",
         "badText": "Fixed text may hold letters, digits and - / . _ only.",
         "yearNeedsYearly": "The year fits only a series that starts again every year.",
-        "fiscalTooLong": "An invoice or DDT number has at most 20 characters: shorten the pattern."
+        "fiscalTooLong": "An invoice or DDT number has at most 20 characters: shorten the pattern.",
+        "fiscalRandom": "The law wants invoices and DDTs to count 1, 2, 3: use {N}, not {R}."
       }
     },
     "code": "Series {code}",
@@ -114,10 +117,12 @@
       "startHint": "1, or where a paper booklet or the old program stopped, plus one.",
       "pattern": "How the number prints",
       "typed": "Pattern",
-      "typedHint": "Fixed text and {N} (the number), {N:5} (5 digits), {YYYY} or {YY} (the year).",
+      "typedHint": "Fixed text and {N} (the number), {N:5} (5 digits), {R:5} (5 random digits), {YYYY} or {YY} (the year).",
       "prefix": "Prefix",
       "separator": "Separator",
       "yearToken": "Year",
+      "random": "Order of the numbers",
+      "randomHint": "Random: a customer cannot count your work from two numbers.",
       "digits": "Digits of the number"
     },
     "separator": {
@@ -127,6 +132,10 @@
       "YYYY": "2026 (four digits)",
       "YY": "26 (two digits)",
       "none": "No year"
+    },
+    "random": {
+      "random": "Random",
+      "running": "1, 2, 3 …"
     },
     "form": {
       "required": "Choose one.",

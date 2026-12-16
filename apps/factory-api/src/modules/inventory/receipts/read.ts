@@ -521,7 +521,7 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
         ],
       },
       select: { id: true, number: true, status: true, version: true, siteId: true, companyId: true, partyId: true },
-      orderBy: { number: 'asc' },
+      orderBy: { id: 'asc' },
       take: query.limit,
     })
     const parties = byId(await client.party.findMany({ where: { id: { in: ids(orders.map((order) => order.partyId)) } }, select: { id: true, legalName: true } }))

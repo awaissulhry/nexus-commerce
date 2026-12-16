@@ -63,7 +63,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
     const orderFilter = together ? null : (query.salesOrderId ?? null)
     const partyFilter = together ? together.partyId : (query.partyId ?? null)
     if (together && query.partyId && query.partyId !== together.partyId) return { orders: [], nextCursor: null }
-    const cursor = query.cursor && isUuid(query.cursor) ? await client.salesOrder.findUnique({ where: { id: query.cursor }, select: { id: true, number: true } }) : null
+    const cursor = query.cursor && isUuid(query.cursor) ? query.cursor : null
     // The page of open orders with a cell (repair work orders aside) that can still ship, in the caller's scope (loosely:
     // each cell is checked with can() below).
     const page = await client.$queryRaw<{ id: string; number: string }[]>`
@@ -72,7 +72,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
        WHERE o.status::text NOT IN ('CANCELLED', 'CLOSED')
          AND (${orderFilter}::uuid IS NULL OR o.id = ${orderFilter}::uuid)
          AND (${partyFilter}::uuid IS NULL OR o."partyId" = ${partyFilter}::uuid)
-         AND (${cursor?.number ?? null}::text IS NULL OR (o.number, o.id) > (${cursor?.number ?? ''}::text, ${cursor?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid))
+         AND (${cursor}::uuid IS NULL OR o.id > ${cursor}::uuid)
          AND EXISTS (
            SELECT 1
              FROM "WorkOrderSize" c
@@ -98,7 +98,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
                           - COALESCE((SELECT SUM(r.quantity) FROM "QualityReleaseReversal" r WHERE r."workOrderSizeId" = c.id), 0),
                           COALESCE((SELECT SUM(sl.quantity) FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text <> 'CANCELLED' AND NOT (s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)), 0)) > 0)
               ))
-       ORDER BY o.number, o.id
+       ORDER BY o.id
        LIMIT ${limit + 1}`
     const orderIds = page.slice(0, limit).map((row) => row.id)
     const nextCursor = page.length > limit ? orderIds[orderIds.length - 1]! : null
@@ -134,10 +134,9 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
       .filter((cell) => mayOn(context, SHIPPING_VIEW, { companyId: cell.workOrder.companyId, siteId: cell.siteId, partyId: cell.partyId }))
       .sort(
         (a, b) =>
-          a.salesOrderLine.order.number.localeCompare(b.salesOrderLine.order.number) ||
           a.salesOrderLine.order.id.localeCompare(b.salesOrderLine.order.id) ||
           a.salesOrderLine.seq - b.salesOrderLine.seq ||
-          a.workOrder.number.localeCompare(b.workOrder.number) ||
+          a.workOrder.id.localeCompare(b.workOrder.id) ||
           a.colourway.code.localeCompare(b.colourway.code) ||
           a.size.localeCompare(b.size, undefined, { numeric: true }),
       )

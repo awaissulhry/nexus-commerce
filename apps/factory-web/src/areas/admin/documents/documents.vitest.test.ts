@@ -24,6 +24,7 @@ import {
   newDraft,
   newSeriesHeld,
   patternChips,
+  printsRandom,
   patternIssue,
   proofWords,
   seriesRows,
@@ -61,9 +62,9 @@ describe('the pattern', () => {
   })
 
   it('builds the pattern from the chips, the year only for a yearly series', () => {
-    expect(chipsPattern({ prefix: 'FT', separator: '-', yearToken: 'YYYY', digits: '5', reset: 'YEARLY' })).toBe('FT-{YYYY}-{N:5}')
-    expect(chipsPattern({ prefix: 'LOT', separator: '-', yearToken: 'YYYY', digits: '6', reset: 'NEVER' })).toBe('LOT-{N:6}')
-    expect(chipsPattern({ prefix: '', separator: '/', yearToken: 'YY', digits: '1', reset: 'YEARLY' })).toBe('{YY}/{N}')
+    expect(chipsPattern({ prefix: 'FT', separator: '-', yearToken: 'YYYY', digits: '5', random: false, reset: 'YEARLY' })).toBe('FT-{YYYY}-{N:5}')
+    expect(chipsPattern({ prefix: 'LOT', separator: '-', yearToken: 'YYYY', digits: '6', random: true, reset: 'NEVER' })).toBe('LOT-{R:6}')
+    expect(chipsPattern({ prefix: '', separator: '/', yearToken: 'YY', digits: '1', random: false, reset: 'YEARLY' })).toBe('{YY}/{N}')
   })
 })
 
@@ -74,7 +75,18 @@ describe('the new-series form', () => {
     expect(draftPreview(draft)).toBe('FT-2026-00001')
     expect(draftPreview({ ...draft, start: '143' })).toBe('FT-2026-00143')
     expect(newDraft('c1', 'LOT')).toMatchObject({ reset: 'NEVER', yearToken: 'none', digits: '6' })
-    expect(draftPreview(newDraft('c1', 'LOT'))).toBe('LOT-000001')
+    expect(draftPreview(newDraft('c1', 'LOT'))).toBe('LOT-••••••')
+    expect(draftPreview({ ...newDraft('c1', 'LOT'), random: false })).toBe('LOT-000001')
+  })
+
+  it('counts 1, 2, 3 for a fiscal document and draws random digits for the rest, unless the admin chooses', () => {
+    expect(newDraft('c1', 'INVOICE').random).toBe(false)
+    expect(draftBody(newDraft('c1', 'SALES_ORDER'))).toMatchObject({ pattern: 'SO-{YYYY}-{R:5}', startValue: 1 })
+    expect(draftBody({ ...newDraft('c1', 'SALES_ORDER'), random: false })).toMatchObject({ pattern: 'SO-{YYYY}-{N:5}' })
+    expect(draftProblems({ ...newDraft('c1', 'INVOICE'), typed: true, pattern: 'FT-{YYYY}-{R:5}' })).toEqual({ pattern: 'docs.pattern.issue.fiscalRandom' })
+    expect(draftProblems({ ...newDraft('c1', 'SALES_ORDER'), typed: true, pattern: 'SO-{R:13}' })).toEqual({ pattern: 'docs.pattern.issue.digits' })
+    expect(patternChips('SO-{YYYY}-{R:5}')).toEqual([{ kind: 'text', text: 'SO-' }, { kind: 'year', digits: 4 }, { kind: 'text', text: '-' }, { kind: 'random', digits: 5 }])
+    expect([printsRandom('SO-{YYYY}-{R:5}'), printsRandom('FT-{YYYY}-{N:5}'), printsRandom('bad {X}')]).toEqual([true, false, false])
   })
 
   it('lists each problem by field and sends only a clean draft', () => {

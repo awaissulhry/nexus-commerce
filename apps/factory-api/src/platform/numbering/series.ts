@@ -3,7 +3,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { formatNumber, patternProblem } from '@nexus/factory-domain/numbering/format'
+import { patternProblem, previewNumber } from '@nexus/factory-domain/numbering/format'
 import {
   DEFAULT_SERIES_CODE,
   defaultPattern,
@@ -69,7 +69,7 @@ export function viewOf(row: SeriesRow): SeriesView {
     fiscal: row.fiscal,
     startValue: row.startValue,
     nextValue: row.nextValue,
-    nextNumber: row.nextValue <= MAX_NUMBER ? formatNumber(row.pattern, { value: row.nextValue, year }) : null,
+    nextNumber: row.nextValue <= MAX_NUMBER ? previewNumber(row.pattern, { value: row.nextValue, year }) : null,
     lastIssuedDate: dateText(row.lastIssuedDate),
     status: row.status,
     version: row.version,
@@ -279,7 +279,7 @@ const PROOF_LIMIT = 200_000
 export async function seriesAllocations(client: FactoryClient, actor: Actor, seriesId: string, limit: number): Promise<{ series: SeriesView; summary: AllocationSummary; allocations: AllocationView[] }> {
   const row = await client.numberSeries.findUnique({ where: { id: seriesId }, select: SELECT })
   if (!row || !can(actor, NUMBERING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Number series not found.')
-  const [values, newest] = await Promise.all([
+  const [values, newest, oldest] = await Promise.all([
     client.numberAllocation.findMany({ where: { seriesId }, select: { value: true }, orderBy: { value: 'asc' }, take: PROOF_LIMIT }),
     client.numberAllocation.findMany({
       where: { seriesId },
@@ -287,12 +287,12 @@ export async function seriesAllocations(client: FactoryClient, actor: Actor, ser
       orderBy: { value: 'desc' },
       take: limit,
     }),
+    client.numberAllocation.findFirst({ where: { seriesId }, select: { formatted: true }, orderBy: { value: 'asc' } }),
   ])
   const sorted = values.map((item) => item.value)
   const { ranges, more } = skippedRanges(sorted)
   const people = await client.user.findMany({ where: { id: { in: [...new Set(newest.map((item) => item.allocatedById))] } }, select: { id: true, displayName: true } })
   const nameOf = new Map(people.map((person) => [person.id, person.displayName]))
-  const year = yearOfScope(row.scopeKey)
   const first = sorted[0] ?? null
   const last = sorted.length > 0 ? sorted[sorted.length - 1]! : null
   return {
@@ -301,8 +301,9 @@ export async function seriesAllocations(client: FactoryClient, actor: Actor, ser
       count: sorted.length,
       first,
       last,
-      firstFormatted: first === null ? null : formatNumber(row.pattern, { value: first, year }),
-      lastFormatted: last === null ? null : formatNumber(row.pattern, { value: last, year }),
+      // As printed on the documents: random digits cannot be made again from the value.
+      firstFormatted: oldest?.formatted ?? null,
+      lastFormatted: newest[0]?.formatted ?? null,
       lastDocumentDate: dateText(row.lastIssuedDate),
       skipped: ranges,
       moreSkipped: more,

@@ -1,11 +1,14 @@
+import { randomInt } from 'node:crypto'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, isBusinessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { formatNumber, MAX_FISCAL_NUMBER_LENGTH } from '@nexus/factory-domain/numbering/format'
+import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, parsePattern, randomWidth, type Pattern } from '@nexus/factory-domain/numbering/format'
 import { isFloorDocumentKind, isNumberKind, isScanIdKind, isSeriesCode, kindLabel, MAX_NUMBER, scopeKeyFor, yearOfScope, type NumberKind } from '@nexus/factory-domain/numbering/kinds'
+import { isOverridableKind } from '@nexus/factory-domain/numbering/override'
 import type { CommandTools } from '../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../core/context'
 import { ApiError } from '../../core/errors'
+import { documentHas } from './override'
 
 /**
  * allocateNumber(): the next number of a series for a record, taken inside the issuing command's transaction (plan
@@ -155,7 +158,9 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
   }
   const value = locked.nextValue
   if (value > MAX_NUMBER) throw new ConflictError(`The ${label} series ${code} ${scopeKey} has issued its last number; open a new series.`)
-  const formatted = formatNumber(locked.pattern, { value, year: yearOfScope(scopeKey) })
+  const pattern = parsePattern(locked.pattern)
+  const year = yearOfScope(scopeKey)
+  const formatted = pattern.randomDigits === null ? formatNumber(pattern, { value, year }) : await drawNumber(tools, companyId, kind, pattern, value, year)
   if (locked.fiscal && formatted.length > MAX_FISCAL_NUMBER_LENGTH) {
     throw new ConflictError(`The ${label} number ${formatted} is longer than ${MAX_FISCAL_NUMBER_LENGTH} characters; open a series with a shorter pattern.`)
   }
@@ -188,6 +193,26 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
   if (count !== 1) throw new ApiError('internal_error', 'allocateNumber(): the locked series changed under its lock.')
 
   return { seriesId: locked.id, kind, code, scopeKey, value, formatted, documentDate: date, fiscal: locked.fiscal }
+}
+
+/** Draws before a series gives up: at most half of its digits are used, so 100 clashes in a row do not happen. */
+const MAX_DRAWS = 100
+
+/**
+ * The printed number of a pattern with random digits ({R}; the brand wall, numbering/kinds RUNNING_KINDS): drawn under the
+ * series' lock and read against what is taken BEFORE the insert (a refused insert would end the transaction, so it cannot be
+ * tried again): the numbers of every series of the kind in the tenant, and the documents (a typed old number has no
+ * allocation). Two series of one kind drawing in the same moment do not see each other: the document's own key refuses one.
+ */
+async function drawNumber({ tx }: AllocationTools, companyId: string, kind: NumberKind, pattern: Pattern, value: number, year: number | null): Promise<string> {
+  const width = randomWidth(pattern.randomDigits!, value)
+  const seriesIds = (await tx.numberSeries.findMany({ where: { kind }, select: { id: true } })).map((row) => row.id)
+  for (let draw = 0; draw < MAX_DRAWS; draw++) {
+    const formatted = formatNumber(pattern, { value, year, digits: String(randomInt(10 ** width)).padStart(width, '0') })
+    const taken = await tx.numberAllocation.findFirst({ where: { seriesId: { in: seriesIds }, formatted }, select: { id: true } })
+    if (!taken && !(isOverridableKind(kind) && (await documentHas(tx, kind, companyId, formatted)))) return formatted
+  }
+  throw new ConflictError(`The ${kindLabel(kind)} series found no free number; an admin opens a new series with more digits under numbering.`)
 }
 
 /** The code of the company's only active series of a kind; several or none is the caller's mistake to fix. */

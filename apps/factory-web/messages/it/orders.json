@@ -1557,6 +1557,7 @@
     "numberLoading": "Lettura del prossimo numero…",
     "numberUnknown": "Il numero si dà alla conferma dell'ordine.",
     "number": "Avrà il numero {number} (se un altro ordine non lo prende prima).",
+    "numberDrawn": "Avrà un numero come {number}: le ultime cifre sono estratte a caso al salvataggio.",
     "addLines": "Aggiungi le righe",
     "partyStatus": {
       "PROSPECT": "un potenziale cliente",

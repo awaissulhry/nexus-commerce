@@ -258,7 +258,7 @@ export async function shippableLines(request: FastifyRequest, query: { readonly 
   const orders = await request.withClient((client) =>
     client.purchaseOrder.findMany({
       where: { companyId: session.company.id, status: { in: ['CONFIRMED', 'PARTLY_RECEIVED'] }, ...(query.purchaseOrderId && isUuid(query.purchaseOrderId) ? { id: query.purchaseOrderId } : {}) },
-      orderBy: { number: 'asc' },
+      orderBy: { id: 'asc' },
       take: ORDERS_MAX,
       select: ORDER_SELECT,
     }),

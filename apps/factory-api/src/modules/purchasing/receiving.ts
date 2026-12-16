@@ -145,7 +145,7 @@ export async function refreshReceiptProgress(tools: CommandTools, orderId: strin
  * order: a floor receipt that never moved the order's state included), or null.
  */
 export async function receiptStopsCancel(tx: CommandTx, orderId: string): Promise<string | null> {
-  const receipts = await tx.goodsReceipt.findMany({ where: { purchaseOrderId: orderId, status: { in: ['OPEN', 'POSTED'] } }, select: { number: true }, orderBy: { number: 'asc' }, take: 3 })
+  const receipts = await tx.goodsReceipt.findMany({ where: { purchaseOrderId: orderId, status: { in: ['OPEN', 'POSTED'] } }, select: { number: true }, orderBy: { id: 'asc' }, take: 3 })
   if (receipts.length === 0) return null
   return `Goods were received against this order (${receipts.map((receipt) => receipt.number).join(', ')}): it is closed, never cancelled. Reverse a wrong receipt first.`
 }

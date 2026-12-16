@@ -7,7 +7,7 @@ import { fitsDecimal, fromMinorUnits, toMinorUnits, type CurrencyCode, type Mino
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
-import { formatNumber } from '@nexus/factory-domain/numbering/format'
+import { previewNumber } from '@nexus/factory-domain/numbering/format'
 import { isNumberValue, scopeKeyFor, yearOfScope } from '@nexus/factory-domain/numbering/kinds'
 import { depositRequestFor } from '@nexus/factory-domain/sales/deposits/deposits'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -288,7 +288,7 @@ async function nextNumberOf(db: Reader, companyId: string, today: BusinessDate):
   if (!newest || newest.status !== 'ACTIVE') return null
   const scopeKey = scopeKeyFor(newest.reset, today)
   const value = newest.reset === 'YEARLY' && scopeKey > newest.scopeKey ? 1 : newest.nextValue
-  return isNumberValue(value) ? formatNumber(newest.pattern, { value, year: yearOfScope(scopeKey) }) : null
+  return isNumberValue(value) ? previewNumber(newest.pattern, { value, year: yearOfScope(scopeKey) }) : null
 }
 
 /** orders.manage: the number a new order of the company will get ("The number it will get"); null without a series. */

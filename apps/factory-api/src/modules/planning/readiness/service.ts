@@ -86,7 +86,7 @@ export const openWorkOrdersOf = (db: Reader, siteId: string, ids?: readonly stri
   db.workOrder.findMany({
     where: { siteId, status: { in: [...OPEN_WORK_ORDER_STATUSES] }, ...(ids ? { id: { in: [...ids] } } : {}) },
     select: { id: true, number: true, status: true, kind: true, dueDate: true, startedAt: true, style: { select: { id: true, code: true, name: true } } },
-    orderBy: { number: 'asc' },
+    orderBy: { id: 'asc' },
     take: 500,
   })
 

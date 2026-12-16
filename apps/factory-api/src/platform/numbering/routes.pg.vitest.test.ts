@@ -137,7 +137,7 @@ describe('GET /numbering/series', () => {
     expect(one.series.length).toBeGreaterThan(0)
     expect(one.series.every((series) => series.companyId === companyOne)).toBe(true)
     const workOrders = (await call('viewer', 'GET', `/numbering/series?companyId=${companyTwo}&kind=WORK_ORDER`)).json() as { series: Series[] }
-    expect(workOrders.series).toEqual([expect.objectContaining({ scopeKey: 'ALL', year: null, nextNumber: 'WO-000001' })])
+    expect(workOrders.series).toEqual([expect.objectContaining({ scopeKey: 'ALL', year: null, nextNumber: 'WO-••••••' })])
     expect(((await call('admin-b', 'GET', '/numbering/series')).json() as { series: Series[] }).series).toEqual([])
     expect((await call('floor', 'GET', '/numbering/series')).statusCode).toBe(403)
     expect((await call('viewer', 'GET', '/numbering/series?kind=NOPE')).statusCode).toBe(400)

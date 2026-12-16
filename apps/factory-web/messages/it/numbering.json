@@ -5,6 +5,7 @@
     "failed": "non è stato possibile leggere il prossimo numero; il documento lo riceve comunque al salvataggio.",
     "preview": "{number} — il prossimo della sua serie, assegnato al salvataggio (non riservato).",
     "newPeriod": "{number} — il primo del {year}, assegnato al salvataggio (non riservato).",
+    "drawn": "{number} — le ultime cifre sono estratte a caso al salvataggio.",
     "typed": "{number} — il numero che aveva nel vecchio sistema ({reason}).",
     "typeOne": "Digita un numero per un documento migrato…",
     "useSeries": "Usa il numero della serie",

@@ -5,7 +5,7 @@ import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { formatNumber } from '@nexus/factory-domain/numbering/format'
+import { previewNumber } from '@nexus/factory-domain/numbering/format'
 import { yearOfScope } from '@nexus/factory-domain/numbering/kinds'
 import {
   allOpenCells,
@@ -451,7 +451,7 @@ export async function numberPreview(db: Reader, companyId: string): Promise<stri
   const series = await db.numberSeries.findMany({ where: { companyId, kind: 'WORK_ORDER', status: 'ACTIVE' }, select: { pattern: true, nextValue: true, scopeKey: true }, orderBy: { scopeKey: 'desc' } })
   const newest = series[0]
   if (!newest || new Set(series.map((row) => row.pattern)).size > 1) return null
-  return formatNumber(newest.pattern, { value: newest.nextValue, year: yearOfScope(newest.scopeKey) })
+  return previewNumber(newest.pattern, { value: newest.nextValue, year: yearOfScope(newest.scopeKey) })
 }
 
 // ---- the lines a request names --------------------------------------------------------------------------------------

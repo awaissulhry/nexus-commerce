@@ -1,5 +1,5 @@
-import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, MAX_PATTERN_LENGTH, parsePattern, type Pattern } from '@nexus/factory-domain/numbering/format'
-import { defaultPattern, DOCUMENT_KINDS, isFiscalKind, MAX_NUMBER, SERIES_CODE } from '@nexus/factory-domain/numbering/kinds'
+import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, MAX_PATTERN_LENGTH, parsePattern, previewNumber, type Pattern } from '@nexus/factory-domain/numbering/format'
+import { defaultPattern, DOCUMENT_KINDS, isFiscalKind, isRunningKind, MAX_NUMBER, SERIES_CODE } from '@nexus/factory-domain/numbering/kinds'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import type { Company } from '../shared/api'
@@ -79,7 +79,7 @@ export const periodOf = (series: Pick<Series, 'scopeKey' | 'year'>) => (series.y
 
 // ---- the pattern, as chips ----
 
-export type PatternChip = { kind: 'text'; text: string } | { kind: 'number'; digits: number } | { kind: 'year'; digits: 4 | 2 }
+export type PatternChip = { kind: 'text'; text: string } | { kind: 'number' | 'random'; digits: number } | { kind: 'year'; digits: 4 | 2 }
 
 /** A pattern's parts as chips (fixed text, the year, the counter with its digits); null for one this web cannot read. */
 export function patternChips(source: string): PatternChip[] | null {
@@ -90,9 +90,12 @@ export function patternChips(source: string): PatternChip[] | null {
     return null
   }
   return pattern.parts.map((part) =>
-    'text' in part ? { kind: 'text', text: part.text } : part.token === 'N' ? { kind: 'number', digits: part.pad } : { kind: 'year', digits: part.token === 'YYYY' ? 4 : 2 },
+    'text' in part ? { kind: 'text', text: part.text } : 'pad' in part ? { kind: part.token === 'R' ? 'random' : 'number', digits: part.pad } : { kind: 'year', digits: part.token === 'YYYY' ? 4 : 2 },
   )
 }
+
+/** Does the pattern print random digits ({R}: no customer can count the factory's work from two numbers)? Then its counter is never seen. */
+export const printsRandom = (pattern: string): boolean => (patternChips(pattern) ?? []).some((chip) => chip.kind === 'random')
 
 const LITERAL = /^[A-Za-z0-9/._-]*$/
 
@@ -105,15 +108,16 @@ export function patternIssue(source: string, reset: NumberReset, fiscal: boolean
   if (text === '') return 'docs.pattern.issue.empty'
   if (text.length > MAX_PATTERN_LENGTH) return 'docs.pattern.issue.tooLong'
   const tokens = [...text.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1] ?? '')
-  if (tokens.some((token) => !/^(N|N:\d{1,2}|YYYY|YY)$/.test(token))) return 'docs.pattern.issue.badToken'
-  const numbers = tokens.filter((token) => token === 'N' || token.startsWith('N:'))
+  if (tokens.some((token) => !/^([NR]|[NR]:\d{1,2}|YYYY|YY)$/.test(token))) return 'docs.pattern.issue.badToken'
+  const numbers = tokens.filter((token) => /^[NR](:|$)/.test(token))
   if (numbers.length === 0) return 'docs.pattern.issue.noNumber'
   if (numbers.length > 1) return 'docs.pattern.issue.twoNumbers'
-  const width = numbers[0]!.startsWith('N:') ? Number.parseInt(numbers[0]!.slice(2), 10) : 1
+  const width = numbers[0]!.includes(':') ? Number.parseInt(numbers[0]!.slice(2), 10) : 1
   if (width < 1 || width > 12) return 'docs.pattern.issue.digits'
   if (!LITERAL.test(text.replace(/\{[^{}]*\}/g, ''))) return 'docs.pattern.issue.badText'
   if (tokens.some((token) => token === 'YYYY' || token === 'YY') && reset !== 'YEARLY') return 'docs.pattern.issue.yearNeedsYearly'
   if (fiscal) {
+    if (numbers[0]!.startsWith('R')) return 'docs.pattern.issue.fiscalRandom'
     try {
       if (formatNumber(text, { value: 1, year: 2026 }).length > MAX_FISCAL_NUMBER_LENGTH) return 'docs.pattern.issue.fiscalTooLong'
     } catch {
@@ -128,10 +132,10 @@ export function patternIssue(source: string, reset: NumberReset, fiscal: boolean
   return null
 }
 
-/** The number a pattern prints for a value (null when the pattern or the value cannot be printed). */
+/** The number a pattern prints for a value, of random digits its shape (null when the pattern or the value cannot be printed). */
 export function preview(pattern: string, value: number, year: number | null): string | null {
   try {
-    return formatNumber(pattern, { value, year })
+    return previewNumber(pattern, { value, year })
   } catch {
     return null
   }
@@ -155,6 +159,8 @@ export interface SeriesDraft {
   separator: string
   yearToken: YearToken
   digits: string
+  /** The counter prints random digits; false: 1, 2, 3 (always for a fiscal kind). */
+  random: boolean
   typed: boolean
   pattern: string
   start: string
@@ -174,6 +180,7 @@ export function newDraft(companyId: string, kind: NumberKind = 'INVOICE', year =
     separator: '-',
     yearToken: reset === 'YEARLY' ? 'YYYY' : 'none',
     digits: reset === 'YEARLY' ? '5' : '6',
+    random: !isRunningKind(kind),
     typed: false,
     pattern: defaultPattern(kind, reset),
     start: '1',
@@ -187,9 +194,9 @@ export function withKind(draft: SeriesDraft, kind: NumberKind, year: number): Se
 }
 
 /** The pattern the chips build: prefix · year · counter, joined by the separator. */
-export function chipsPattern(draft: Pick<SeriesDraft, 'prefix' | 'separator' | 'yearToken' | 'digits' | 'reset'>): string {
+export function chipsPattern(draft: Pick<SeriesDraft, 'prefix' | 'separator' | 'yearToken' | 'digits' | 'random' | 'reset'>): string {
   const digits = Math.max(1, Math.min(12, Number.parseInt(draft.digits, 10) || 1))
-  const parts = [draft.prefix.trim(), draft.reset === 'YEARLY' && draft.yearToken !== 'none' ? `{${draft.yearToken}}` : '', digits === 1 ? '{N}' : `{N:${digits}}`].filter((part) => part !== '')
+  const parts = [draft.prefix.trim(), draft.reset === 'YEARLY' && draft.yearToken !== 'none' ? `{${draft.yearToken}}` : '', `{${draft.random ? 'R' : 'N'}${digits === 1 ? '' : `:${digits}`}}`].filter((part) => part !== '')
   return parts.join(draft.separator)
 }
 

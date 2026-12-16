@@ -172,10 +172,10 @@ export function decisionsOf(list: readonly WorkOrderChange[] | null | undefined,
 
 // ---- made to measure (one row per style × colourway; its units in the detail window — B6, B-PT-003) ----------------------------
 
-/** The group's units by number and state (never the rider), B-PT-003; null: the server does not send them yet (the group row only). */
+/** The group's units, oldest first, with their state (never the rider), B-PT-003; null: the server does not send them yet (the group row only). */
 export function unitsOf(group: Pick<MtmGroupRead, 'unitList' | 'unitsMore'>): { readonly units: readonly MtmUnitRead[]; readonly more: number } | null {
   if (!group.unitList) return null
-  return { units: [...group.unitList].sort((a, b) => a.number.localeCompare(b.number, 'en', { numeric: true })), more: group.unitsMore ?? 0 }
+  return { units: [...group.unitList].sort((a, b) => a.id.localeCompare(b.id)), more: group.unitsMore ?? 0 }
 }
 
 /** A draft unit says "not released yet" — never "nothing cut yet" (B6). */

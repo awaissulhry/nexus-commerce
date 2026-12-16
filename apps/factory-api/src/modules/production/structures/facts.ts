@@ -282,7 +282,7 @@ export async function openOrdersOf(client: Client, companyId: string, rules: rea
   let normalNow = 0
   const orders = await client.salesOrder.findMany({
     where: { companyId, status: { in: [...OPEN_ORDER_STATUSES] }, prints: { none: { kind: 'FIRST' } }, ...(partyId ? { partyId } : {}) },
-    orderBy: [{ number: 'asc' }, { id: 'asc' }],
+    orderBy: { id: 'asc' },
     take: FITS_NOW_READ,
     select: { id: true, number: true, companyId: true, partyId: true },
   })
