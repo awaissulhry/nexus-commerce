@@ -88,9 +88,14 @@ export interface FbaSendQtyRow extends FbaSendQtyResult {
 export const FBA_INVENTORY_SYNC_JOB = 'amazon-inventory-sync'
 
 /**
- * The latest Amazon FBA stock read in this business. `lastRunAt` is when Nexus last ran the Amazon FBA stock read
+ * The latest FINISHED Amazon FBA stock read in this business (a read that is running now says nothing yet). `lastRunAt` is when Nexus last ran the Amazon FBA stock read
  * (the run's start); the answer's `generatedAt` stays the time of this request.
- * `failed`: the run FAILED, or its summary counts errors > 0 (a failed fetch is saved SUCCESS with errors=1).
+ * `failed`: no SKU has a new number. The run FAILED; or it has errors and Amazon gave no row (a failed fetch is saved
+ * SUCCESS with fetched=0 errors=1), or every row failed, or the FBA location is missing (`config=missing`: nothing is
+ * written then, whatever was fetched).
+ * `notWritten`: the read is good, but this many of its rows were not written (most often two seller SKUs of one
+ * product, which the sweep refuses: amazon-inventory.service.ts pass 2). Such a product keeps its old number, or the
+ * number of one of its SKUs only. The run stores the count, not which products.
  * fetched=0 alone is not a failure. No run → every field null and failed false.
  */
 export interface FbaSyncStatus {
@@ -100,6 +105,8 @@ export interface FbaSyncStatus {
   failed: boolean
   errorCount: number | null
   fetched: number | null
+  /** Rows of a good read that were not written; 0 when all were, or when the read failed. */
+  notWritten: number
   errorMessage: string | null
 }
 
@@ -108,20 +115,24 @@ const RUN_STATUSES = new Set(['RUNNING', 'SUCCESS', 'FAILED'])
 /** The latest CronRun of the Amazon FBA stock read, on the business's client. Read only. */
 export async function readFbaSync(db: Db = prisma): Promise<FbaSyncStatus> {
   const run = await db.cronRun.findFirst({
-    where: { jobName: FBA_INVENTORY_SYNC_JOB },
+    where: { jobName: FBA_INVENTORY_SYNC_JOB, status: { not: 'RUNNING' } },
     orderBy: { startedAt: 'desc' },
     select: { startedAt: true, finishedAt: true, status: true, outputSummary: true, errorMessage: true },
   })
-  if (!run) return { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null }
+  if (!run) return { lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, notWritten: 0, errorMessage: null }
   const status = RUN_STATUSES.has(run.status) ? (run.status as FbaSyncStatus['status']) : null
   const errorCount = summaryCount(run.outputSummary, 'errors')
+  const fetched = summaryCount(run.outputSummary, 'fetched')
+  const errors = errorCount ?? 0
+  const failed = run.status === 'FAILED' || (errors > 0 && (errors >= (fetched ?? 0) || /\bconfig=missing\b/.test(run.outputSummary ?? '')))
   return {
     lastRunAt: run.startedAt.toISOString(),
     finishedAt: run.finishedAt ? run.finishedAt.toISOString() : null,
     status,
-    failed: run.status === 'FAILED' || (errorCount ?? 0) > 0,
+    failed,
     errorCount,
-    fetched: summaryCount(run.outputSummary, 'fetched'),
+    fetched,
+    notWritten: failed ? 0 : errors,
     errorMessage: run.errorMessage ?? null,
   }
 }

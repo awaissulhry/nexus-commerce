@@ -96,10 +96,10 @@ async function fakeCompute(q: FbaSendQtyQuery): Promise<FbaSendQtyAnswer> {
 }
 
 const NOW = new Date('2026-12-14T06:00:00.000Z') // 07:00 Rome
-const state = { level: 'PROPOSE' as 'OFF' | 'OBSERVE' | 'PROPOSE' | 'AUTO', syncAt: new Date(NOW.getTime() - 2 * 3_600_000) as Date | null, syncFailed: false, sales: true, account: true }
+const state = { level: 'PROPOSE' as 'OFF' | 'OBSERVE' | 'PROPOSE' | 'AUTO', syncAt: new Date(NOW.getTime() - 2 * 3_600_000) as Date | null, syncFailed: false, notWritten: 0, sales: true, account: true }
 const deps = () => ({
   compute: fakeCompute,
-  readFbaSync: async () => ({ lastRunAt: state.syncAt?.toISOString() ?? null, finishedAt: null, status: 'SUCCESS' as const, failed: state.syncFailed, errorCount: 0, fetched: 1, errorMessage: null }),
+  readFbaSync: async () => ({ lastRunAt: state.syncAt?.toISOString() ?? null, finishedAt: null, status: 'SUCCESS' as const, failed: state.syncFailed, errorCount: 0, fetched: 1, notWritten: state.notWritten, errorMessage: null }),
   salesReady: async () => ({ ok: state.sales, salesDay: '2026-12-13', reason: state.sales ? null : 'Sales for 2026-12-13 are not in yet' }),
   amazonAccount: async () => ({ ok: state.account, reason: state.account ? null : 'The Amazon account needs to be reconnected (needs_reauth)' }),
   businessLevel: async () => state.level,
@@ -164,7 +164,7 @@ beforeAll(async () => {
 afterAll(async () => { await database?.close() })
 
 beforeEach(async () => {
-  Object.assign(state, { level: 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000), syncFailed: false, sales: true, account: true })
+  Object.assign(state, { level: 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000), syncFailed: false, notWritten: 0, sales: true, account: true })
   computed.length = 0
   sendFacts = null
   cardFacts = null
@@ -257,6 +257,7 @@ describe('whole-run skips', () => {
     ['the FBA stock read is older than 26 h', () => { state.syncAt = new Date(NOW.getTime() - 27 * 3_600_000) }, /FBA stock read is 27 h old \(limit 26 h\)/],
     ['the FBA stock read never ran', () => { state.syncAt = null }, /never run/],
     ['the FBA stock read failed', () => { state.syncFailed = true }, /failed/],
+    ['some rows of the read were not written, and which ones is not known', () => { state.notWritten = 18 }, /^18 SKUs have no new number .* does not know which$/],
     ['yesterday\'s sales are missing', () => { state.sales = false }, /not in yet/],
     ['the Amazon account is not ok', () => { state.account = false }, /reconnected/],
   ])('%s → SKIPPED with the reason, no snapshot, no card', async (_name, set, words) => {

@@ -259,12 +259,14 @@ async function dataChecks(business: Business, now: Date, deps: RunDeps): Promise
   const ageMs = at ? now.getTime() - at.getTime() : null
   const hours = ageMs === null ? null : Math.floor(ageMs / 3_600_000)
   const ages = {
-    fbaStockAt: sync.lastRunAt, fbaStockHours: hours, fbaStockFailed: sync.failed, staleHours,
+    fbaStockAt: sync.lastRunAt, fbaStockHours: hours, fbaStockFailed: sync.failed, fbaStockNotWritten: sync.notWritten, staleHours,
     salesDay: sales.salesDay, salesOk: sales.ok, amazonAccountOk: account.ok,
   }
   let reason: string | null = null
   if (!at) reason = 'The Amazon FBA stock read has never run'
   else if (sync.failed) reason = `The last Amazon FBA stock read failed${sync.errorMessage ? `: ${sync.errorMessage}` : ''}`
+  // The run stores how many rows were not written, not which: one of them could be sent on an old number, so none is.
+  else if (sync.notWritten > 0) reason = `${sync.notWritten} SKU${sync.notWritten === 1 ? ' has' : 's have'} no new number from the last Amazon FBA stock read, and Nexus does not know which`
   else if (ageMs !== null && ageMs > staleHours * 3_600_000) reason = `The Amazon FBA stock read is ${hours} h old (limit ${staleHours} h)`
   else if (!sales.ok) reason = sales.reason
   else if (!account.ok) reason = account.reason

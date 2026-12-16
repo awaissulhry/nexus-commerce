@@ -125,6 +125,8 @@ describe('header reads (audit V / lead): SKUs count, FBA stock age, HELD not pol
   it('the SKUs read gives the tab count and "FBA stock read …"', () => {
     expect(fbaSkusHeader(200, { rows: [{}, {}, {}], fbaSync: { lastRunAt: '2026-12-14T08:48:00Z', failed: false } }, NOW)).toEqual({ count: 3, stockAge: 'FBA stock read 12 min ago' })
     expect(fbaSkusHeader(200, { rows: [], fbaSync: { lastRunAt: null, failed: true } }, NOW).stockAge).toBe('FBA stock read failed')
+    const partial = (notWritten: number) => fbaSkusHeader(200, { rows: [], fbaSync: { lastRunAt: '2026-12-14T08:48:00Z', failed: false, notWritten } }, NOW).stockAge
+    expect([partial(18), partial(1), partial(0)]).toEqual(['FBA stock read 12 min ago, 18 SKUs not read', 'FBA stock read 12 min ago, 1 SKU not read', 'FBA stock read 12 min ago'])
     expect(fbaSkusHeader(500, { error: 'x' }, NOW)).toEqual({ count: null, stockAge: null })
     expect(headerAges('Restock IT read 2 h ago', 'FBA stock read 12 min ago')).toBe('Restock IT read 2 h ago · FBA stock read 12 min ago')
     expect(headerAges(null, null)).toBeNull()

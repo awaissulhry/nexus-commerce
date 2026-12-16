@@ -246,7 +246,10 @@ export function fbaSkusHeader(status: number, body: unknown, now: number): { cou
   if (sync) {
     const at = typeof sync.lastRunAt === 'string' ? Date.parse(sync.lastRunAt) : NaN
     if (sync.failed === true) stockAge = 'FBA stock read failed'
-    else if (Number.isFinite(at)) stockAge = `FBA stock read ${agoWords(now - at)}`
+    else if (Number.isFinite(at)) {
+      const missed = typeof sync.notWritten === 'number' ? sync.notWritten : 0
+      stockAge = `FBA stock read ${agoWords(now - at)}${missed > 0 ? `, ${missed} SKU${missed === 1 ? '' : 's'} not read` : ''}`
+    }
     else stockAge = 'FBA stock not read yet'
   }
   return { count, stockAge }

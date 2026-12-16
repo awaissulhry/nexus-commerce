@@ -48,7 +48,7 @@ async function runInventorySweep(): Promise<void> {
           sample: summary.unmatchedSampleSkus,
         })
       }
-      return `marketplace=${summary.marketplaceId} fetched=${summary.rowsFetched} updated=${summary.productsUpdated} errors=${summary.errors.length} unmatched=${summary.skusNotFoundInDb}`
+      return `marketplace=${summary.marketplaceId} fetched=${summary.rowsFetched} updated=${summary.productsUpdated} errors=${summary.errors.length} unmatched=${summary.skusNotFoundInDb}${summary.errors.some((e) => e.sku === 'CONFIG') ? ' config=missing' : ''}`
     })
   } catch (err) {
     logger.error('amazon-inventory cron: top-level failure', {
