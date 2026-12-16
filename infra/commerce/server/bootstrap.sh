@@ -29,7 +29,8 @@ set -Eeuo pipefail
 umask 022
 export LC_ALL=C
 
-readonly COMMERCE_DIR=/opt/commerce-server
+# Another app on a server of its own sets SERVER_DIR (the factory: SERVER_DIR=/opt/factory-server), also for --check.
+readonly COMMERCE_DIR=${SERVER_DIR:-/opt/commerce-server}
 readonly SECRETS_DIR=$COMMERCE_DIR/secrets
 readonly LOG_FILE=/var/log/commerce-bootstrap.log
 readonly SWAPFILE=/swapfile

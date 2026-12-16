@@ -37,7 +37,8 @@ die() { say "STOP: $*" >&2; exit 2; }
 
 # One KEY=value line of a settings file (the last one wins; outer quotes removed). The file is read, never run.
 setting() { sed -n "s/^$1=//p" "$2" | tail -1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"; }
-mode_of() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
+# GNU stat first: on Linux `stat -f` means the file system and would print something else.
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 private_file() {
   [ -f "$1" ] || die "$2 is not a file: $1"
   [ "$(mode_of "$1")" = 600 ] || die "$2 must be mode 600 (chmod 600 $1)"

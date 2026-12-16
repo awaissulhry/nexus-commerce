@@ -1,0 +1,19 @@
+# EXAMPLE (README.md § Backups): the nightly backup. Paths as on a server bootstrap.sh prepared with
+# SERVER_DIR=/opt/factory-server and the admin user `ops`. Never run backups as root: root-owned files in the repository
+# would lock the admin out of later runs. Copy to /etc/systemd/system/ with factory-backup.timer.
+[Unit]
+Description=Nexus Factory nightly backup (database, roles, files, secrets; off-site copy)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=ops
+Group=ops
+# Optional (mode 600): FACTORY_BACKUP_PING_URL, the uptime service's ping address. Pinged only when the backup and every
+# copy succeeded, so the alarm goes off when a night is missing.
+EnvironmentFile=-/opt/factory-server/secrets/backup-ping.env
+ExecStart=/bin/bash /opt/factory-server/repo/backup.sh /opt/factory-server/settings.env
+ExecStartPost=/bin/sh -c '[ -z "$FACTORY_BACKUP_PING_URL" ] || curl -fsS -m 10 --retry 3 -o /dev/null "$FACTORY_BACKUP_PING_URL" || true'
+Nice=10
+IOSchedulingClass=idle

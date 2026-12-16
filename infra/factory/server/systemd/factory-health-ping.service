@@ -1,0 +1,14 @@
+# EXAMPLE (README.md § Alarms): every 5 minutes, ask the public address whether the factory is ready and, only when it is
+# and the disk is under 80 % full, fetch the uptime service's ping address. The alarm goes off when the pings stop: the
+# server, the tunnel, the web, the API, the database or Redis is down, or the disk fills. The env file (mode 600) names
+# FACTORY_HEALTH_URL (https://<the factory's address>/api/ready) and FACTORY_HEALTH_PING_URL.
+[Unit]
+Description=Nexus Factory health ping (ready -> uptime service)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=nobody
+EnvironmentFile=/opt/factory-server/secrets/health-ping.env
+ExecStart=/bin/sh -c '[ "$(df --output=pcent / | tail -1 | tr -dc 0-9)" -lt 80 ] && curl -fsS -m 20 -o /dev/null "$FACTORY_HEALTH_URL" && curl -fsS -m 10 --retry 3 -o /dev/null "$FACTORY_HEALTH_PING_URL"'

@@ -1,0 +1,11 @@
+# EXAMPLE cloudflared configuration for the factory's server (README.md § The address). The factory has a NAMED tunnel of
+# its own, never Commerce's. The real file is /etc/cloudflared/config.yml on the server, never in this repository.
+# cloudflared connects OUT to Cloudflare: the server opens no port for the web. Only the web is reachable; it passes
+# /api/* on to the API itself. Never run this tunnel on two machines at once: requests would split across two databases.
+tunnel: TUNNEL-ID
+credentials-file: /etc/cloudflared/TUNNEL-ID.json
+
+ingress:
+  - hostname: factory.example.com
+    service: http://127.0.0.1:3200
+  - service: http_status:404
