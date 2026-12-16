@@ -94,6 +94,7 @@ interface Seeded {
   supplierId: string; purchaseOrderId: string; inboundShipmentId: string; listingId: string; planId: string
   /** Fulfilment PR 2 — an FBA shipment that Amazon received short. */
   fbaShipmentId: string
+  pickBatchId: string
   /** Plan mcp-tools PR 5 — an FBA proposal that waits for a person. */
   fbaProposalId: string
   /** L7–L11 — an unused product to bin, a Matrix operation to revert, a photo nothing uses. */
@@ -1091,6 +1092,9 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'set-case-sizes': (ids) => ({ action: 'save', productIds: [ids.productId], sizes: [{ unitsPerCase: 6, weightKg: 4 }] }),
   'set-fba-boxes': (ids) => ({ action: 'open', planId: ids.planId }),
   'update-fba-claim': (ids) => ({ action: 'draft', shipmentId: ids.fbaShipmentId }),
+  // PR 6 — own orders.
+  'update-pick-batch': (ids) => ({ action: 'cancel', batchId: ids.pickBatchId }),
+  'hold-orders': (ids) => ({ action: 'snooze', orderIds: [ids.freeOrderId], until: new Date(Date.now() + 86_400_000).toISOString() }),
   // Fulfilment PR 3 — the stock and supply reads (a cost in the notes of an order run: tools/supply-stock-read.tools.vitest.test.ts).
   'supply-status': (ids) => ({ productIds: [ids.productId] }),
   'replenishment-setup': () => ({ view: 'automatic-orders' }),
@@ -1490,6 +1494,9 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       } as never,
     })
     const draftShipment = await db.shipment.create({ data: { orderId: (await shippable(2)).id, carrierCode: 'SENDCLOUD', status: 'DRAFT' } as never })
+    // Plan mcp-tools PR 6 — a pick batch in a warehouse of its own.
+    const batchWarehouse = await db.warehouse.create({ data: { code: `${mark}-PICK`, name: `${mark} pick warehouse` } })
+    const pickBatch = await db.pickBatch.create({ data: { code: `${mark}-BATCH`, warehouseId: batchWarehouse.id } })
     const labelled = await db.shipment.create({ data: { orderId: (await shippable(3)).id, carrierCode: 'SENDCLOUD', status: 'LABEL_PRINTED', sendcloudParcelId: `${mark}-PARCEL`, trackingNumber: `${mark}-TRACK-2` } as never })
     // 08 S6 — stock the stock changes act on: two own warehouses, a level, and a count with a counted item.
     const warehouse = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH`, name: `${mark} warehouse` } })
@@ -1589,7 +1596,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       syncAccountId: syncAccount.id,
       location: warehouse.code, second: second.code, countId: count.id, pricingRuleId: pricingRule.id, promotionId: promotion.id,
       scheduledId: scheduled.id, supplierId: supplier.id, purchaseOrderId: purchaseOrder.id, inboundShipmentId: inboundShipment.id,
-      listingId: listing.id, planId: fbaPlan.id, fbaShipmentId: fbaShipment.id, fbaProposalId: `${mark}-fba-proposal`,
+      listingId: listing.id, planId: fbaPlan.id, fbaShipmentId: fbaShipment.id, pickBatchId: pickBatch.id, fbaProposalId: `${mark}-fba-proposal`,
       unusedId: unused.id, matrixOpId: matrixOp.id, photoId: photo.id, noAccountListingId: noAccountListing.id,
       ebayCampaignId: ebayCampaign.id,
       sku: product.sku, bulkJobId: bulkJob.id,

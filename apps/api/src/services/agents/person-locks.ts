@@ -20,6 +20,8 @@ interface PersonLock {
   follows: readonly string[]
   /** What `action` is when a call leaves it out (the tool's own default). */
   byDefault?: string
+  /** The tool takes a list, and each entry of it names its own `action`: one locked entry locks the call. */
+  each?: string
 }
 
 export const PERSON_LOCKS = {
@@ -37,6 +39,14 @@ export const PERSON_LOCKS = {
   'set-fba-boxes': { locked: ['open'], follows: ['change', 'close', 'reopen'] },
   // A claim has no way back.
   'update-fba-claim': { locked: ['draft', 'change', 'file', 'close'], follows: [] },
+  // PR 6. Who picks what, and that goods were picked: what a step replaced is not kept. The whole tool waits.
+  'update-pick-batch': { locked: ['create', 'change', 'start', 'picked', 'remove', 'cancel'], follows: [] },
+  // A hold on a shipment in work loses that work: a release brings it back only as a draft, outside its batch.
+  'hold-orders': { locked: ['hold-started'], follows: ['hold', 'release', 'snooze', 'wake'] },
+  // Packed: no way back to unpacked. A cancelled shipment is not brought back. A split has its own way back (join), and a join a split.
+  'update-shipment': { locked: ['packed', 'cancel'], follows: ['hold', 'release', 'service', 'split', 'join'], each: 'shipments' },
+  // Two parcels for one order: two labels to pay, and the buyer gets a part.
+  'create-shipments': { locked: ['part'], follows: ['create'], byDefault: 'create' },
 } as const satisfies Readonly<Record<string, PersonLock>>
 
 export type PersonLockedTool = keyof typeof PERSON_LOCKS
@@ -45,9 +55,13 @@ export type PersonLockedTool = keyof typeof PERSON_LOCKS
 export function personLocked(tool: PersonLockedTool, args: unknown): boolean {
   const lock: PersonLock | undefined = PERSON_LOCKS[tool]
   if (!lock || !args || typeof args !== 'object' || Array.isArray(args)) return true
-  const given = (args as Record<string, unknown>).action
-  const action = given === undefined ? lock.byDefault : given
-  return typeof action !== 'string' || !lock.follows.includes(action)
+  const open = (given: unknown) => {
+    const action = given === undefined ? lock.byDefault : given
+    return typeof action === 'string' && lock.follows.includes(action)
+  }
+  if (!lock.each) return !open((args as Record<string, unknown>).action)
+  const list = (args as Record<string, unknown>)[lock.each]
+  return !Array.isArray(list) || !list.length || !list.every((entry) => open((entry as { action?: unknown } | null)?.action))
 }
 
 /** A tool's `alwaysPersonFor`, read from the list. */

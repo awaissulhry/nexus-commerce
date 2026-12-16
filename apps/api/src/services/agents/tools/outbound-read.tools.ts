@@ -193,7 +193,7 @@ const pickBatches: AgentTool = {
   requires: [F.inventoryView],
   description:
     'Pick batches: shipments picked together. Without batchId: the newest first, with the count per status. With batchId: the pile to pick (SKU, units, shelf and bin, '
-    + 'what is there) and its shipments, with those on hold. pickers: the active people of this business. No buyer data. Reads only: no tool makes or changes a batch here.',
+    + 'what is there) and its shipments, with those on hold. pickers: the active people of this business. No buyer data. Reads only: update-pick-batch changes one.',
   handler: (args, ctx) => pageRead(ctx, async () => {
     const a = args as { batchId?: string; pickers?: boolean; statuses?: string[]; limit?: number }
     if (a.batchId && (a.pickers || a.statuses)) throw new Wrong('Name one: batchId, pickers or statuses.')

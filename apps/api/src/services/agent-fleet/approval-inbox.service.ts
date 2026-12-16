@@ -1313,6 +1313,8 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'set-case-sizes': ['action', 'products', 'changes', 'opened'],
   'set-fba-boxes': ['action', 'send', 'box', 'changes'],
   'update-fba-claim': ['action', 'shipment', 'claim', 'lines', 'changes'],
+  'update-pick-batch': ['action', 'batch', 'shipments', 'leftOut', 'changes'],
+  'hold-orders': ['action', 'shipments', 'orders'],
   // `basis` fingerprints the Shopify sheet's own cell tokens and baselines: a draft edit or a store change in between.
   'set-shopify-content': ['changes', 'reach', 'basis'],
   // Amazon A+ (2026-10-19, aplus-change.tools.ts) — the op, where it lands (market, account, document, locale, kind),

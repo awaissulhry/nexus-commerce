@@ -17,11 +17,12 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
-import { shipmentRates } from '../../fulfillment/shipment-read.service.js'
+import { pendingOrdersWhere, shipmentRates } from '../../fulfillment/shipment-read.service.js'
 import {
   bulkCreateShipments,
   cancelUnlabelledShipment,
   holdShipment,
+  holdsUnrecordedLabel,
   markShipmentShipped,
   printShipmentLabel,
   releaseShipment,
@@ -30,10 +31,15 @@ import {
   UNLABELLED_STATUSES,
   voidShipmentLabel,
 } from '../../fulfillment/shipment.service.js'
+import { joinRefusal, joinShipment, packShipment, splitShipment } from '../../fulfillment/parcel-change.service.js'
+import { planPartShipment, shipWhatWeHave, WAITING_FOR_STOCK, type PartPlan } from '../../fulfillment/part-shipment.service.js'
+import { loadShipReadiness } from '../../fulfillment/ship-readiness.js'
+import { BEFORE_LABEL_WHERE } from '../../fulfillment/shipment-state.js'
 import { shipsWithoutLabel, shipTakesStock } from '../../fulfillment/ship-shipment.service.js'
 import { generateReturnLabel } from '../../returns/return-label.service.js'
 import { checkSendcloudPickup, normalisePhone, schedulePickup } from '../../fulfillment/pickup.service.js'
 import { TRACKING_UPLOAD_CHANNELS, trackingUploadMode } from '../../fulfillment/tracking-upload.service.js'
+import { personLocked, personLockOf } from '../person-locks.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 
@@ -63,7 +69,9 @@ async function freshOrStale(preview: () => Promise<ToolResult>, ctx: ToolContext
 
 // ── create-shipments ────────────────────────────────────────────────────────────────────────────────
 
+const MAX_PART = 20
 const createInput = z.object({
+  action: z.enum(['create', 'part']).default('create').describe(`create (the whole order) or part (only for orders that wait for stock: ship what is here now and hold the rest; at most ${MAX_PART} orders; a person always decides)`),
   orderIds: ids(`Nexus order ids to make a shipment for (at most ${MAX_ORDERS})`, MAX_ORDERS),
   warehouseId: z.string().trim().min(1).max(64).optional().describe('ship from this warehouse; omit to let the routing rules choose'),
   carrierCode: z.enum(CARRIERS).optional().describe('the carrier; omit to let the shipping rules choose'),
@@ -107,6 +115,45 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
   }
 }
 
+type PartOrder = { orderId: string; channel: string; channelOrderId: string; status: string; now: PartPlan['now']; later: PartPlan['rest'] }
+
+/** create-shipments, part: what each order ships now and what waits, from the Ship queue's own stock read. */
+async function previewPart(a: CreateArgs, ctx: ToolContext): Promise<ToolResult> {
+  const no = (error: string) => ({ ok: false as const, error: `${error} Nothing was queued.` })
+  if (!ctx.can(F.ordersFulfill)) return no('You may not ship a part of an order: it needs the permission to fulfil orders.')
+  if (!unique(a.orderIds)) return no('An order is named twice.')
+  if (a.orderIds.length > MAX_PART) return no(`At most ${MAX_PART} orders in one request with action part.`)
+  if (a.warehouseId || a.carrierCode) return no('warehouseId and carrierCode are not for action part: the routing rules choose.')
+  const orders = await prisma.order.findMany({
+    where: { id: { in: a.orderIds }, deletedAt: null },
+    select: { id: true, channel: true, channelOrderId: true, status: true, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } }, items: { select: { id: true, productId: true, sku: true, quantity: true }, orderBy: { id: 'asc' } } },
+  })
+  if (!orders.length) return { ok: false, error: 'Order not found' }
+  const { readiness } = await loadShipReadiness(pendingOrdersWhere({}).where, pendingOrdersWhere({}, { shipments: 'onHold' }).where, new Date())
+  const create: PartOrder[] = []
+  const skipped: Array<{ orderId: string; reason: string }> = []
+  for (const id of a.orderIds) {
+    const order = orders.find((o) => o.id === id)
+    const skip = (reason: string) => skipped.push({ orderId: id, reason })
+    if (!order) { skip('order not found'); continue }
+    if (order.shipments.length) { skip('it already has a shipment'); continue }
+    const ready = readiness.get(id)
+    if (!ready) { skip('it does not wait for stock in the Ship queue (it is closed, or Amazon ships it)'); continue }
+    const plan = planPartShipment(order.items, ready.stockState === 'READY' ? [] : ready.shortLines)
+    if (!plan.rest.length) { skip('every line is in stock: use action create'); continue }
+    if (!plan.now.length) { skip('nothing of it is in stock yet'); continue }
+    create.push({ orderId: id, channel: order.channel, channelOrderId: order.channelOrderId, status: order.status, now: plan.now, later: plan.rest })
+  }
+  if (!create.length) return no(`No shipment to make: ${skipped.map((s) => `${s.orderId} (${s.reason})`).join('; ')}.`)
+  return {
+    ok: true,
+    preview: {
+      action: 'ship-part', create, skipped,
+      note: `Each order gets two draft shipments: one with what is in stock now, and one on hold ("${WAITING_FOR_STOCK}") with the rest. The buyer gets two parcels, so two labels are paid. No label is bought yet and nothing reaches a carrier or a channel. Claude cannot put it back.`,
+    },
+  }
+}
+
 const createShipments: AgentTool = {
   name: 'create-shipments',
   title: 'Create shipments',
@@ -117,7 +164,11 @@ const createShipments: AgentTool = {
   readOnly: false,
   requiresApprovalDefault: true,
   openWorld: false,
-  reversibility: 'full',
+  // Shipping a part of an order is not put back; the whole-order shipments are (cancelled while they have no label).
+  reversibility: 'partial',
+  consequencesFor: (args) => (personLocked('create-shipments', args) ? null : { reversibility: 'full' }),
+  alwaysPersonFor: personLockOf('create-shipments'),
+  trustCeilingFor: (args) => (personLocked('create-shipments', args) ? { level: 'ask', why: 'shipping a part of an order cannot be put back, so a person decides each one in Nexus' } : null),
   maxClaudeTrust: 'auto',
   limits: CREATE_SHIPMENTS_LIMITS,
   withinLimits(preview, limits) {
@@ -136,6 +187,7 @@ const createShipments: AgentTool = {
     },
     request(change) {
       const after = (change.after ?? {}) as { shipmentIds?: string[] }
+      if ((change.before as { action?: string } | null)?.action === 'part') return { refusal: 'An order shipped in two parts is not put back by Claude: cancel its two shipments in Nexus while they have no label.' }
       if (!after.shipmentIds?.length) return { refusal: 'This change made no shipment.' }
       return { tool: 'update-shipment', args: { shipments: after.shipmentIds.map((shipmentId) => ({ shipmentId, action: 'cancel' })) } }
     },
@@ -143,10 +195,14 @@ const createShipments: AgentTool = {
   description:
     'Make draft shipments for orders this business ships (never for an order Amazon ships), by the routing and shipping '
     + 'rules unless a warehouse or carrier is named. No label is bought. Waits for a person to approve it in Nexus unless '
-    + 'the business lets it run inside its limits. Undo cancels the shipments it made while they have no label.',
-  handler: (args) => previewCreate(args as CreateArgs),
+    + 'the business lets it run inside its limits. Undo cancels the shipments it made while they have no label; '
+    + 'that undo is a cancel, which a person approves in Nexus each time. With action '
+    + 'part, an order that waits for stock ships what is here now and the rest waits on hold: a person approves each such '
+    + 'request in Nexus, and it is not put back.',
+  handler: (args, ctx) => ((args as CreateArgs).action === 'part' ? previewPart(args as CreateArgs, ctx) : previewCreate(args as CreateArgs)),
   async execute(args, ctx) {
     const a = args as CreateArgs
+    if (a.action === 'part') return runPart(a, ctx)
     const checked = await freshOrStale(() => previewCreate(a), ctx, ['create'], 'an order')
     if ('refusal' in checked) return checked.refusal
     const create = (checked.fresh.preview as { create: Array<{ orderId: string }> }).create.map((c) => c.orderId)
@@ -161,23 +217,84 @@ const createShipments: AgentTool = {
   },
 }
 
+async function runPart(a: CreateArgs, ctx: ToolContext): Promise<ToolResult> {
+  const checked = await freshOrStale(() => previewPart(a, ctx), ctx, ['create'], 'an order or its stock')
+  if ('refusal' in checked) return checked.refusal
+  const orders = (checked.fresh.preview as { create: PartOrder[] }).create
+  const made: Array<{ orderId: string; shipmentId: string; heldShipmentId: string }> = []
+  const errors: Array<{ orderId: string; error: string }> = []
+  for (const order of orders) {
+    // The split a person approved, or nothing: the service refuses another one.
+    const out = await shipWhatWeHave(order.orderId, ctx.userId ?? null, { now: order.now, rest: order.later })
+    if (out.status !== 200) { errors.push({ orderId: order.orderId, error: String(out.body.error) }); continue }
+    const body = out.body as { shipment: { id: string }; held: { id: string } }
+    made.push({ orderId: order.orderId, shipmentId: body.shipment.id, heldShipmentId: body.held.id })
+  }
+  if (!made.length) return { ok: false, error: `Nothing changed: ${errors.map((e) => `${e.orderId} (${e.error})`).join('; ')}` }
+  return {
+    ok: true,
+    data: { created: made.length, errors, shipments: made },
+    change: { before: { action: 'part', orderIds: made.map((m) => m.orderId) }, after: { shipmentIds: made.flatMap((m) => [m.shipmentId, m.heldShipmentId]).sort() } },
+  }
+}
+
 // ── update-shipment ─────────────────────────────────────────────────────────────────────────────────
 
-const ACTIONS = ['hold', 'release', 'cancel', 'service'] as const
+const ACTIONS = ['hold', 'release', 'cancel', 'service', 'packed', 'split', 'join'] as const
+/** A number as Claude sends it (7 or "7"); null and an empty text are refused, never read as 0. */
+const size = (max: number) => z.preprocess((v) => (typeof v === 'string' && v.trim() ? Number(v) : v), z.number().positive().max(max))
 const updateInput = z.object({
   shipments: z.array(z.object({
     shipmentId: z.string().trim().min(1).max(64).describe('Nexus shipment id'),
-    action: z.enum(ACTIONS).describe('hold (pause it), release (from hold), cancel (no label yet), or service (change carrier/service)'),
+    action: z.enum(ACTIONS).describe('hold (pause it; only a draft nobody works on), release (from hold), cancel (no label yet; a person always decides), service (change carrier/service), packed (it is packed: weight and size; a person always decides), split (move units to a new parcel) or join (put the units of a split-off parcel back)'),
     reason: z.string().trim().min(1).max(300).optional().describe('hold: why it is held'),
     carrierCode: z.enum(CARRIERS).optional().describe('service: the carrier'),
     serviceCode: z.string().trim().min(1).max(100).nullable().optional().describe('service: the carrier service id (from shipping-rates); null for none'),
     serviceName: z.string().trim().min(1).max(200).nullable().optional().describe('service: its name'),
+    weightKg: size(1_000).optional().describe('packed: the weight in kg'),
+    lengthCm: size(1_000).optional().describe('packed: the length in cm'),
+    widthCm: size(1_000).optional().describe('packed: the width in cm'),
+    heightCm: size(1_000).optional().describe('packed: the height in cm'),
+    items: z.array(z.object({
+      sku: z.string().trim().min(1).max(200).describe('the SKU on the shipment'),
+      quantity: z.preprocess((v) => (typeof v === 'string' && v.trim() ? Number(v) : v), z.number().int().min(1).max(100_000)).describe('units to move'),
+      orderItemId: z.string().trim().min(1).max(64).optional().describe('only when the SKU is on two lines: the order line'),
+    })).min(1).max(100).optional().describe('split: what moves to the new parcel'),
+    intoShipmentId: z.string().trim().min(1).max(64).optional().describe('join: the shipment that gets the units back'),
   })).min(1).max(MAX_LABELS).describe(`the shipments and what to do with each (at most ${MAX_LABELS})`),
 })
 type UpdateArgs = z.infer<typeof updateInput>
-type ShipmentState = { shipmentId: string; status: string; heldReason: string | null; carrierCode: string; serviceCode: string | null; serviceName: string | null }
+type ParcelLine = { orderItemId: string | null; sku: string; quantity: number }
+type Measures = { weightGrams: number | null; lengthCm: number | null; widthCm: number | null; heightCm: number | null }
+type ShipmentState = {
+  shipmentId: string; status: string; heldReason: string | null; carrierCode: string; serviceCode: string | null; serviceName: string | null
+  /** packed */
+  measures?: Measures
+  /** split, join: what is in the parcel */
+  lines?: ParcelLine[]
+  /** split: the parcel it makes */
+  newParcel?: { shipmentId: string | null; status: string; lines: ParcelLine[] }
+  /** join: the parcel that gets the units */
+  into?: { shipmentId: string; lines: ParcelLine[] }
+}
+type UpdateStep = { action: string; from: ShipmentState; to: ShipmentState; moves?: Array<{ shipmentItemId: string; quantity: number }> }
 
-const stateSelect = { id: true, status: true, heldReason: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, sendcloudParcelId: true, labelAttemptId: true, order: { select: { channelOrderId: true } } } as const
+const stateSelect = { id: true, status: true, heldReason: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, sendcloudParcelId: true, labelAttemptId: true, order: { select: { channelOrderId: true } },
+  orderId: true, warehouseId: true, splitFromShipmentId: true, pickBatchId: true, deletedAt: true, weightGrams: true, lengthCm: true, widthCm: true, heightCm: true,
+  items: { select: { id: true, orderItemId: true, productId: true, sku: true, quantity: true } },
+} as const
+const centimetres = (value: unknown) => (value == null ? null : Number(value))
+const measuresOf = (row: { weightGrams: number | null; lengthCm: unknown; widthCm: unknown; heightCm: unknown }): Measures =>
+  ({ weightGrams: row.weightGrams, lengthCm: centimetres(row.lengthCm), widthCm: centimetres(row.widthCm), heightCm: centimetres(row.heightCm) })
+/** The lines of a parcel, one per order line and SKU, always in the same order. */
+function linesOf(items: readonly ParcelLine[]): ParcelLine[] {
+  const sum = new Map<string, ParcelLine>()
+  for (const { orderItemId, sku, quantity } of items) {
+    const key = JSON.stringify([sku, orderItemId])
+    sum.set(key, { orderItemId, sku, quantity: (sum.get(key)?.quantity ?? 0) + quantity })
+  }
+  return [...sum.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, line]) => line).filter((line) => line.quantity > 0)
+}
 const stateOf = (row: { id: string; status: string; heldReason: string | null; carrierCode: string; serviceCode: string | null; serviceName: string | null }): ShipmentState =>
   ({ shipmentId: row.id, status: row.status, heldReason: row.heldReason, carrierCode: row.carrierCode, serviceCode: row.serviceCode, serviceName: row.serviceName })
 
@@ -187,22 +304,68 @@ const LABEL_RUNNING = 'a label is being bought for it right now, so its carrier 
 
 async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
   const named = a.shipments.map((s) => s.shipmentId)
-  if (!unique(named)) return { ok: false, error: 'A shipment is named twice. Nothing was queued.' }
-  const rows = await prisma.shipment.findMany({ where: { id: { in: named }, deletedAt: null }, select: stateSelect })
-  const missing = named.filter((id) => !rows.some((row) => row.id === id))
+  const all = [...named, ...a.shipments.flatMap((s) => (s.intoShipmentId ? [s.intoShipmentId] : []))]
+  if (!unique(all)) return { ok: false, error: 'A shipment is named twice. Nothing was queued.' }
+  const rows = await prisma.shipment.findMany({ where: { id: { in: all }, deletedAt: null }, select: stateSelect })
+  const missing = all.filter((id) => !rows.some((row) => row.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
-  const steps = []
+  const steps: UpdateStep[] = []
   for (const item of a.shipments) {
     const row = rows.find((r) => r.id === item.shipmentId)!
     const labelled = !(UNLABELLED_STATUSES as readonly string[]).includes(row.status) || !!row.labelUrl || !!row.sendcloudParcelId
     const refuse = (why: string) => ({ ok: false as const, error: `Shipment ${row.id}${row.order ? ` (order ${row.order.channelOrderId})` : ''}: ${why}. Nothing was queued.` })
-    const from = stateOf(row)
+    let from = stateOf(row)
     let to: ShipmentState
-    if (item.action === 'hold') {
+    let moves: UpdateStep['moves']
+    const only = (action: string, ...keys: Array<keyof typeof item>) => (item.action !== action && keys.some((key) => item[key] !== undefined) ? keys.filter((key) => item[key] !== undefined).join(', ') : null)
+    const stray = only('packed', 'weightKg', 'lengthCm', 'widthCm', 'heightCm') ?? only('split', 'items') ?? only('join', 'intoShipmentId')
+    if (stray) return refuse(`${stray}: not for ${item.action}`)
+    if (item.action === 'packed' || item.action === 'split') {
+      if (labelled) return refuse(`a ${row.status} shipment or one with a label cannot change; void its label first`)
+      if (row.status === 'ON_HOLD') return refuse('it is on hold; release it first')
+      if (row.labelAttemptId) return refuse(LABEL_RUNNING)
+    }
+    if (item.action === 'packed') {
+      const was = measuresOf(row)
+      from = { ...from, measures: was }
+      to = {
+        ...from, status: 'PACKED',
+        measures: { weightGrams: item.weightKg === undefined ? was.weightGrams : Math.max(1, Math.round(item.weightKg * 1000)), lengthCm: item.lengthCm ?? was.lengthCm, widthCm: item.widthCm ?? was.widthCm, heightCm: item.heightCm ?? was.heightCm },
+      }
+      if (row.status === 'PACKED' && JSON.stringify(to.measures) === JSON.stringify(was)) return refuse('it is packed already, with these measures')
+    } else if (item.action === 'split') {
+      if (!item.items) return refuse('split needs items: the SKUs and units that move to the new parcel')
+      if (!row.orderId) return refuse('it has no order, so it cannot be split')
+      moves = []
+      for (const ask of item.items) {
+        const lines = row.items.filter((it) => it.sku === ask.sku && (!ask.orderItemId || it.orderItemId === ask.orderItemId))
+        if (!lines.length) return refuse(`${ask.sku} is not in it${ask.orderItemId ? ' on that order line' : ''}`)
+        if (lines.length > 1) return refuse(`${ask.sku} is on ${lines.length} lines: name the orderItemId (${lines.map((l) => `${l.orderItemId ?? 'none'}: ${l.quantity}`).join(', ')})`)
+        if (moves.some((m) => m.shipmentItemId === lines[0].id)) return refuse(`${ask.sku} is named twice`)
+        if (ask.quantity > lines[0].quantity) return refuse(`it has ${lines[0].quantity} of ${ask.sku}, not ${ask.quantity}`)
+        moves.push({ shipmentItemId: lines[0].id, quantity: ask.quantity })
+      }
+      const moved = (it: { id: string }) => moves!.find((m) => m.shipmentItemId === it.id)?.quantity ?? 0
+      const left = linesOf(row.items.map((it) => ({ ...it, quantity: it.quantity - moved(it) })))
+      if (!left.length) return refuse('a split must leave at least one unit in it')
+      from = { ...from, lines: linesOf(row.items) }
+      to = { ...from, lines: left, newParcel: { shipmentId: null, status: 'DRAFT', lines: linesOf(row.items.map((it) => ({ ...it, quantity: moved(it) }))) } }
+    } else if (item.action === 'join') {
+      if (!item.intoShipmentId) return refuse('join needs intoShipmentId: the shipment that gets the units back')
+      const into = rows.find((r) => r.id === item.intoShipmentId)!
+      const why = joinRefusal(row, into)
+      if (why) return refuse(`it cannot go back into ${into.id}: ${why}`)
+      from = { ...from, lines: linesOf(row.items), into: { shipmentId: into.id, lines: linesOf(into.items) } }
+      to = { ...from, status: 'CANCELLED', into: { shipmentId: into.id, lines: linesOf([...into.items, ...row.items]) } }
+    } else if (item.action === 'hold') {
       if (labelled || row.status === 'ON_HOLD') return refuse(row.status === 'ON_HOLD' ? 'it is already on hold' : `a ${row.status} shipment cannot be held; void its label first`)
+      if (row.status !== 'DRAFT' || row.pickBatchId) {
+        return refuse(`work on it has started (${row.pickBatchId ? 'it is in a pick batch' : row.status}). A hold takes it out of that, and a release brings it back only as a new draft. Use hold-orders with action hold-started, which a person always decides`)
+      }
       to = { ...from, status: 'ON_HOLD', heldReason: item.reason ?? 'Manually held by operator' }
     } else if (item.action === 'release') {
       if (row.status !== 'ON_HOLD') return refuse(`it is not on hold (${row.status})`)
+      if (holdsUnrecordedLabel(row.heldReason)) return refuse('a label was paid for it but is not in Nexus. A person checks it at the carrier first and releases it in Nexus, or a second label could be bought')
       to = { ...from, status: 'DRAFT', heldReason: null }
     } else if (item.action === 'cancel') {
       if (labelled) return refuse(`a ${row.status} shipment or one with a label cannot be cancelled; void its label first`)
@@ -219,7 +382,7 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
         serviceName: item.serviceName !== undefined ? item.serviceName : from.serviceName,
       }
     }
-    steps.push({ action: item.action, from, to })
+    steps.push({ action: item.action, from, to, ...(moves ? { moves } : {}) })
   }
   return {
     ok: true,
@@ -238,53 +401,82 @@ const updateShipment: AgentTool = {
   requiresApprovalDefault: true,
   openWorld: false,
   reversibility: 'partial',
+  alwaysPersonFor: personLockOf('update-shipment'),
   maxClaudeTrust: 'confirm',
   undo: {
     async current(change) {
       const after = (change.after ?? {}) as { shipments?: ShipmentState[] }
-      const rows = await prisma.shipment.findMany({ where: { id: { in: (after.shipments ?? []).map((s) => s.shipmentId) } }, select: stateSelect })
-      return { shipments: (after.shipments ?? []).map((s) => { const row = rows.find((r) => r.id === s.shipmentId); return row ? stateOf(row) : { shipmentId: s.shipmentId, status: 'gone' } }) }
+      const list = after.shipments ?? []
+      const rows = await prisma.shipment.findMany({ where: { id: { in: list.flatMap((s) => [s.shipmentId, s.newParcel?.shipmentId, s.into?.shipmentId].filter((id): id is string => !!id)) } }, select: stateSelect })
+      return {
+        shipments: list.map((s) => {
+          const row = rows.find((r) => r.id === s.shipmentId)
+          if (!row) return { shipmentId: s.shipmentId, status: 'gone' }
+          const made = rows.find((r) => r.id === s.newParcel?.shipmentId)
+          return {
+            ...stateOf(row),
+            ...(s.measures ? { measures: measuresOf(row) } : {}),
+            ...(s.lines ? { lines: linesOf(row.items) } : {}),
+            ...(s.newParcel ? { newParcel: { shipmentId: s.newParcel.shipmentId, status: made?.status ?? 'gone', lines: linesOf(made?.items ?? []) } } : {}),
+            ...(s.into ? { into: { shipmentId: s.into.shipmentId, lines: linesOf(rows.find((r) => r.id === s.into!.shipmentId)?.items ?? []) } } : {}),
+          }
+        }),
+      }
     },
     request(change) {
       const before = (change.before ?? {}) as { shipments?: Array<ShipmentState & { action: string }> }
       const steps = before.shipments ?? []
       if (steps.some((s) => s.action === 'cancel')) return { refusal: 'A cancelled shipment is not brought back: make a new one with create-shipments.' }
+      if (steps.some((s) => s.action === 'packed')) return { refusal: 'A packed shipment is not made unpacked by Claude: send packed again with the right weight and size, or change it in Nexus.' }
+      const made = new Map(((change.after ?? {}) as { shipments?: ShipmentState[] }).shipments?.map((s) => [s.shipmentId, s.newParcel?.shipmentId]) ?? [])
       const shipments = steps.map((s) =>
-        s.action === 'hold' ? { shipmentId: s.shipmentId, action: 'release' }
+        s.action === 'split' ? { shipmentId: made.get(s.shipmentId)!, action: 'join', intoShipmentId: s.shipmentId }
+          : s.action === 'join' ? { shipmentId: s.into!.shipmentId, action: 'split', items: s.lines!.map((l) => ({ sku: l.sku, quantity: l.quantity, ...(l.orderItemId ? { orderItemId: l.orderItemId } : {}) })) }
+          : s.action === 'hold' ? { shipmentId: s.shipmentId, action: 'release' }
           : s.action === 'release' ? { shipmentId: s.shipmentId, action: 'hold', ...(s.heldReason ? { reason: s.heldReason } : {}) }
             : { shipmentId: s.shipmentId, action: 'service', carrierCode: s.carrierCode, serviceCode: s.serviceCode, serviceName: s.serviceName })
       return shipments.length ? { tool: 'update-shipment', args: { shipments } } : { refusal: 'This change named no shipment.' }
     },
   },
   description:
-    'Change shipments of this business before their label: hold (with a reason), release from hold, cancel, or set the '
-    + 'carrier and service (from shipping-rates). A carrier change and a cancel are refused while a label is being bought. '
-    + 'No carrier is called. Waits for a person: approved in Nexus, or '
-    + 'confirmed in Claude where the business allows it. Undo releases, holds or sets the service back; a cancelled '
-    + 'shipment is not brought back.',
+    'Change shipments of this business before their label: hold (with a reason; a picked, packed or batched one only with hold-orders hold-started), release from hold, cancel, or set the '
+    + 'carrier and service (from shipping-rates); write down that it is packed, with weight and size (only when the person '
+    + 'told you it is); split units off into a new parcel, or join a split-off parcel back. A carrier change, a cancel, '
+    + 'packed and a split are refused while a label is being bought. No carrier is called. Waits for a person: approved in Nexus, or '
+    + 'confirmed in Claude where the business allows it (packed and cancel: always a person). Undo releases, holds, sets the service '
+    + 'back, joins a split or splits again; a cancelled shipment is not brought back, and packed is not put back.',
   handler: (args) => previewUpdate(args as UpdateArgs),
   async execute(args, ctx) {
     const checked = await freshOrStale(() => previewUpdate(args as UpdateArgs), ctx, ['shipments'], 'a shipment')
     if ('refusal' in checked) return checked.refusal
-    const steps = (checked.fresh.preview as { shipments: Array<{ action: string; from: ShipmentState; to: ShipmentState }> }).shipments
+    const steps = (checked.fresh.preview as { shipments: UpdateStep[] }).shipments
+    if (steps.some((s) => s.action === 'packed') && !ctx.userId) return { ok: false, error: 'Packed is written down with the name of a signed-in person, and there is none. Nothing changed.' }
+    const noLabel = { where: { ...BEFORE_LABEL_WHERE } }
     const done: typeof steps = []
     const failed: Array<{ id: string; error: string }> = []
     for (const step of steps) {
       const id = step.from.shipmentId
-      const answer = step.action === 'hold' ? await holdShipment(id, { reason: step.to.heldReason ?? undefined }, toolLog)
+      const m = step.to.measures
+      const answer = step.action === 'packed' ? plain(await packShipment(id, { weightGrams: m?.weightGrams ?? undefined, lengthCm: m?.lengthCm ?? undefined, widthCm: m?.widthCm ?? undefined, heightCm: m?.heightCm ?? undefined }, ctx.userId!, noLabel))
+        : step.action === 'split' ? plain(await splitShipment(id, { items: step.moves }, noLabel))
+        : step.action === 'join' ? plain(await joinShipment(id, step.to.into!.shipmentId, ctx.userId ?? null))
+        : step.action === 'hold' ? await holdShipment(id, { reason: step.to.heldReason ?? undefined }, toolLog, { where: { pickBatchId: null } })
         : step.action === 'release' ? await releaseShipment(id, toolLog)
           : step.action === 'cancel' ? await cancelUnlabelledShipment(id)
             : await restoreShipmentService(id, { carrierCode: step.to.carrierCode, serviceCode: step.to.serviceCode, serviceName: step.to.serviceName })
       if (!answer.ok) { failed.push({ id, error: answer.body?.code === 'LABEL_IN_PROGRESS' ? LABEL_RUNNING : answer.body?.error ?? String(answer.status) }); continue }
-      done.push(step)
+      done.push(step.action === 'split' ? { ...step, to: { ...step.to, newParcel: { ...step.to.newParcel!, shipmentId: answer.body.created.id } } } : step)
     }
     // What ran is recorded (and can be undone); what failed is said.
     if (!done.length) return { ok: false, error: `Nothing changed: ${failed.map((f) => `${f.id} (${f.error})`).join('; ')}` }
-    return { ok: true, data: { updated: done.length, failed }, change: changeOf(done) }
+    const newParcels = done.flatMap((s) => (s.to.newParcel ? [{ from: s.from.shipmentId, shipmentId: s.to.newParcel.shipmentId }] : []))
+    return { ok: true, data: { updated: done.length, failed, ...(newParcels.length ? { newParcels } : {}) }, change: changeOf(done) }
   },
 }
 
-function changeOf(steps: Array<{ action: string; from: ShipmentState; to: ShipmentState }>) {
+const plain = (answer: { status: number; body: any }) => ({ ok: answer.status === 200, ...answer })
+
+function changeOf(steps: UpdateStep[]) {
   return {
     before: { shipments: steps.map((s) => ({ ...s.from, action: s.action })) },
     after: { shipments: steps.map((s) => s.to) },
