@@ -500,7 +500,22 @@ export interface FbaPackingSnapshot {
   sentAt: string | null
   /** FB-18: the pallets a person entered to ask Amazon for pallet (LTL) quotes; absent = none asked. */
   pallet?: FbaPalletInput | null
+  /** Amazon had no free way to pack the send (`groups` is [] until the Owner accepts the price or a free way is there). */
+  feeStop?: FbaPackingFeeStop | null
 }
+
+/**
+ * Amazon has no free way to pack a send (Owner, 2026-12-17): the job stops, and only the Owner accepts the price.
+ * `offered` = the cheapest way with a fee in euros; null = no fee can be read, so there is nothing to accept.
+ */
+export interface FbaPackingFeeStop {
+  offered: FbaPackingFeeOffer | null
+  /** The Owner accepted exactly `offered`: who and when. Absent = the send waits for the Owner. */
+  accepted?: { by: string; at: string } | null
+}
+export interface FbaPackingFeeOffer { packingOptionId: string; feeCents: number; currency: 'EUR' }
+/** POST …/plans/:id/retry `packingFee`: the price the Owner accepts, as it stood in the window. */
+export type FbaPackingFeeAnswer = Pick<FbaPackingFeeOffer, 'packingOptionId' | 'feeCents'>
 
 /**
  * FB-18 — the pallet inputs of a send (F52 / F54): what Amazon's generateTransportationOptions needs for a partnered LTL
@@ -838,6 +853,9 @@ export interface FbaPlanView {
   costs?: FbaPlanCosts
   /** Per placement option with an Amazon fee above €0 (or one that cannot be read): why only the Owner may accept it. */
   ownerFees?: Readonly<Record<string, string>>
+  /** FAILED at PACK because every way to pack costs a fee: the price only the Owner accepts (`offered` null = none can be
+   *  read). null = not stopped there. */
+  packingFee?: Pick<FbaPackingFeeStop, 'offered'> | null
   /** When the earliest FBA_SEND hold of the lines still held ends (StockReservation.expiresAt; a hold lasts
    *  FBA_SEND_HOLD.days and is made again for what is left when a shipment ships). null = nothing held. */
   holdEndsAt?: string | null
@@ -891,7 +909,7 @@ export interface FbaPlanView {
 }
 
 /** What a person may do on a plan. `now` (ISO) decides whether the options expired. */
-export function fbaPlanCan(i: { status: string; shippedShipments: number; optionsExpireAt?: string | null; now: string }): FbaPlanCan {
+export function fbaPlanCan(i: { status: string; shippedShipments: number; optionsExpireAt?: string | null; now: string; packingFee?: FbaPlanView['packingFee'] }): FbaPlanCan {
   const expired = !!i.optionsExpireAt && Date.parse(i.optionsExpireAt) <= Date.parse(i.now)
   const waiting = i.status === 'WAITING_FOR_CHOICE'
   const draft = i.status === 'DRAFT'
@@ -902,7 +920,8 @@ export function fbaPlanCan(i: { status: string; shippedShipments: number; option
     choose: waiting && !expired,
     newOptions: waiting && expired,
     askAgain: waiting,
-    retry: i.status === 'FAILED',
+    // A packing fee waits for the Owner: they accept the price, or the send is cancelled. "Try again" is neither.
+    retry: i.status === 'FAILED' && !i.packingFee,
     cancel: i.shippedShipments === 0 && (FBA_CANCELLABLE_STATUSES as readonly string[]).includes(i.status),
   }
 }

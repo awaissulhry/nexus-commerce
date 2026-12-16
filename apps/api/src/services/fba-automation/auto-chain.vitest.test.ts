@@ -46,6 +46,7 @@ vi.mock('../fba-inbound/dispatch.js', async (importOriginal) => ({ ...(await imp
 import { runFbaPlanWith } from '../fba-inbound/runner.js'
 import { FakeAmazon, type FakeAmazonScript } from '../fba-inbound/fake-amazon.js'
 import { setInboundTransportForTests } from '../../clients/amazon-fba-inbound-v2.client.js'
+import { Prisma } from '@prisma/client'
 import { retryPlan, stopAutoPlan } from '../fba-inbound/send.service.js'
 import { readBooking, voidPlan } from '../fba-inbound/booking.service.js'
 import { autoStartTick, bookPlan, fbaAutoChainTick, readBookPick, type ChainDeps } from './auto-chain.service.js'
@@ -215,15 +216,16 @@ describe('the parcel chain', () => {
   })
 })
 
+const askAgain = async (planId: string) => {
+  const card = await cardOfPlan(planId)
+  return inside(() => decideException(card.id, { code: 'QUOTE_EXPIRED', fixId: 'REQUOTE', version: card.updatedAt.toISOString() }, OWNER))
+}
+const withFix = async (planId: string) => {
+  const exceptions = [{ code: 'QUOTE_EXPIRED', pass: false, title: 'Quote expired', words: 'ended', fixes: [{ id: 'REQUOTE', kind: 'QUOTE', words: 'Ask Amazon again', effect: '', who: 'ROLE' }] }]
+  await inside(async () => db().fbaAutomationProposal.update({ where: { id: (await cardOfPlan(planId)).id }, data: { exceptions, exceptionCode: 'QUOTE_EXPIRED' } as never }))
+}
+
 describe('"Ask Amazon again" on a card', () => {
-  const askAgain = async (planId: string) => {
-    const card = await cardOfPlan(planId)
-    return inside(() => decideException(card.id, { code: 'QUOTE_EXPIRED', fixId: 'REQUOTE', version: card.updatedAt.toISOString() }, OWNER))
-  }
-  const withFix = async (planId: string) => {
-    const exceptions = [{ code: 'QUOTE_EXPIRED', pass: false, title: 'Quote expired', words: 'ended', fixes: [{ id: 'REQUOTE', kind: 'QUOTE', words: 'Ask Amazon again', effect: '', who: 'ROLE' }] }]
-    await inside(async () => db().fbaAutomationProposal.update({ where: { id: (await cardOfPlan(planId)).id }, data: { exceptions, exceptionCode: 'QUOTE_EXPIRED' } as never }))
-  }
   it('asks for new options while the send waits; when its booking failed it books nothing and sends the person to the plan', async () => {
     const planId = await autoPlan()
     await withFix(planId)
@@ -235,6 +237,28 @@ describe('"Ask Amazon again" on a card', () => {
     await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { status: 'WAITING_FOR_CHOICE', confirmedBy: null } }))
     await askAgain(planId)
     expect((await planOf(planId)).status).toBe('PLACING')
+  })
+})
+
+describe('a way to pack with an Amazon fee', () => {
+  it('Auto leaves it, and "Ask Amazon again" on the card asks from new: neither accepts the fee', async () => {
+    const planId = await autoPlan()
+    const script: FakeAmazonScript = { partnered: true, packingOptions: [{ groups: 1, fee: 12.5 }] }
+    fake = new FakeAmazon({ now: clock.now, script })
+    setInboundTransportForTests(fake.transport)
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { status: 'QUEUED', currentStep: 'CREATE', planId: null, steps: [], packing: Prisma.DbNull, options: Prisma.DbNull } }))
+    const stop = { status: 'FAILED', currentStep: 'PACK', lastError: expect.stringContaining('Only the Owner accepts it') }
+    expect((await run(planId)).status).toBe('FAILED')
+    await tick()
+    expect(await planOf(planId)).toMatchObject(stop)
+    await withFix(planId)
+    await askAgain(planId)
+    expect((await planOf(planId)).status).toBe('PACKING')
+    await run(planId)
+    await tick()
+    expect(await planOf(planId)).toMatchObject(stop)
+    expect(fake.calls('confirmPackingOption')).toEqual([])
+    expect(fake.calls('confirmPlacementOption')).toEqual([])
   })
 })
 

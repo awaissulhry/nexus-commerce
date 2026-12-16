@@ -14,8 +14,8 @@
  *
  * Nothing here adds money up: the Costs rows read the server's `plan.costs` and the booked quotes.
  */
-import { FBA_NOT_AT_AMAZON, fbaUnknownConfirm } from '@nexus/shared/fba-booking'
-import { fbaAutoStopped, type FbaAmazonProblem, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView } from '@nexus/shared/fba-send'
+import { FBA_NOT_AT_AMAZON, fbaPackingFeeWords, fbaUnknownConfirm } from '@nexus/shared/fba-booking'
+import { fbaAutoStopped, type FbaAmazonProblem, type FbaPackingFeeAnswer, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 
@@ -266,6 +266,8 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
   if (JOB.has(plan.status)) return { words: 'Waiting for Amazon', tone: 'neutral' }
   // FW-32: a person stopped the run for this plan; nothing was refused.
   if (fbaAutoStopped(plan)) return { words: 'Run stopped', tone: 'warning' }
+  // Amazon refused nothing: it has only ways to pack that cost a fee.
+  if (plan.packingFee) return { words: 'Packing fee', tone: 'warning' }
   if (plan.status === 'FAILED') return { words: 'Failed', tone: 'danger' }
   if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Options ended', tone: 'warning' } : { words: 'Your pick', tone: 'warning' }
   // F56: some shipments left while others wait (the plan is still READY_TO_SHIP): "In transit · 1 of 2".
@@ -297,6 +299,7 @@ export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0, packin
   if (who === 'amazon' && JOB.has(plan.status)) return 'Now · Amazon is working'
   if (plan.status === 'HELD') return 'Now · on hold'
   if (fbaAutoStopped(plan)) return 'Now · book the carrier or cancel'
+  if (plan.packingFee) return plan.packingFee.offered ? 'Now · accept the packing fee or cancel' : 'Now · cancel the send'
   switch (index) {
     case 0: return 'Now · how many to send'
     case 1: return 'Now · cartons'
@@ -359,7 +362,7 @@ const REFUSED: Readonly<Partial<Record<FbaPlanStep, string>>> = {
  * Nothing was confirmed.` Never rewritten; the operation id is cut to its first 4 characters as on the board.
  */
 export function sendRefusal(plan: FbaPlanView, opts: { timeZone?: string } = {}): { title: string; text: string } | null {
-  if (plan.status !== 'FAILED' || fbaAutoStopped(plan)) return null
+  if (plan.status !== 'FAILED' || fbaAutoStopped(plan) || plan.packingFee) return null
   const failed = [...plan.steps].reverse().find((e) => e.result === 'FAILED') ?? null
   if (plan.step === 'CONFIRM') {
     // A confirm without a clear answer: Amazon refused nothing, so Nexus's own words, as they are.
@@ -378,6 +381,26 @@ export function sendRefusal(plan: FbaPlanView, opts: { timeZone?: string } = {})
     text: `${body ? `${body}. ` : ''}${plan.confirmedAt ? 'The pick stays confirmed.' : 'Nothing was confirmed.'}`,
   }
 }
+/** Amazon has no free way to pack the send: what it costs, and the one button that accepts exactly this price. `accept` null =
+ *  no price can be read: the send can only be cancelled. */
+export function packingFeeStop(plan: Pick<FbaPlanView, 'packingFee'>): { title: string; text: string; accept: { label: string; title: string; price: FbaPackingFeeAnswer } | null } | null {
+  if (!plan.packingFee) return null
+  const { offered } = plan.packingFee
+  const text = fbaPackingFeeWords(offered)
+  if (!offered) return { title: 'Amazon names no price for packing this send', text, accept: null }
+  const price = moneyWords(offered.feeCents / 100, offered.currency)
+  return {
+    title: `Amazon wants ${price} to pack this send`, text,
+    accept: { label: `Accept ${price} and go on`, title: `Accept the packing fee of ${price}?`, price: { packingOptionId: offered.packingOptionId, feeCents: offered.feeCents } },
+  }
+}
+/** Why this person cannot accept it. `isOwner` null = not read yet: nothing is held here, the server says it. */
+export const packingFeeHeld = (isOwner: boolean | null): string | null => (isOwner === false ? 'Only the Owner accepts an Amazon fee' : null)
+export const PACKING_FEE_ASK = {
+  subtitle: 'The cheapest way to pack that Amazon offers',
+  aside: 'Nexus first reads Amazon again. It goes on only at exactly this price, or with a free way. With another price it stops and asks again. No carrier is booked now; the fee is in the price before you book.',
+} as const
+
 /** "FBA15K…U000014": the first 6 and the last 7 of a long Amazon id. */
 export const shortId = (id: string): string => (id.length > 14 ? `${id.slice(0, 6)}…${id.slice(-7)}` : id)
 

@@ -407,6 +407,8 @@ describe('states, steps and what a person may do', () => {
     expect(fbaPlanCan({ status: 'WAITING_FOR_CHOICE', shippedShipments: 0, optionsExpireAt: '2026-10-07T09:00:00Z', now }))
       .toEqual({ edit: false, send: false, discard: false, choose: false, newOptions: true, askAgain: true, retry: false, cancel: true })
     expect(fbaPlanCan({ status: 'FAILED', shippedShipments: 0, now })).toEqual({ edit: false, send: false, discard: false, choose: false, newOptions: false, askAgain: false, retry: true, cancel: true })
+    // A packing fee waits for the Owner: no "Try again", the cancel stays.
+    expect(fbaPlanCan({ status: 'FAILED', shippedShipments: 0, now, packingFee: { offered: null } })).toMatchObject({ retry: false, cancel: true })
     expect(fbaPlanCan({ status: 'READY_TO_SHIP', shippedShipments: 1, now }).cancel).toBe(false)
     for (const status of ['SHIPPED', 'AT_AMAZON', 'CLOSED', 'CANCELLING', 'CANCELLED']) {
       expect(fbaPlanCan({ status, shippedShipments: 0, now }).cancel).toBe(false)

@@ -180,6 +180,15 @@ describe('/api/fba/inbound — Send to FBA', () => {
     vi.mocked(retryPlan).mockRejectedValueOnce(new FbaSendError('WRONG_STATE', 'nothing to try again'))
     expect(await call('POST', '/api/fba/inbound/plans/plan-1/retry', {})).toEqual({ status: 409, body: { ok: false, code: 'WRONG_STATE', error: 'nothing to try again', problems: [] } })
     expect(retryPlan).toHaveBeenCalledWith('plan-1', WHO, { book: false })
+    // The Owner accepts a packing fee: the price as named. Named wrong = refused, never read as a plain "try again".
+    vi.mocked(retryPlan).mockClear().mockResolvedValueOnce(VIEW as never)
+    const packingFee = { packingOptionId: 'po-1', feeCents: 1250 }
+    expect((await call('POST', '/api/fba/inbound/plans/plan-1/retry', { packingFee: { ...packingFee, isOwner: true } }, { 'x-test-owner': '1' })).status).toBe(200)
+    expect(retryPlan).toHaveBeenCalledWith('plan-1', { ...WHO, isOwner: true }, { book: false, packingFee })
+    for (const wrong of [null, 'po-1', { packingOptionId: 'po-1' }, { packingOptionId: 'po-1', feeCents: '1250' }, { packingOptionId: '', feeCents: 1250 }]) {
+      expect((await call('POST', '/api/fba/inbound/plans/plan-1/retry', { packingFee: wrong }, { 'x-test-owner': '1' })).body).toMatchObject({ ok: false, code: 'REFUSED' })
+    }
+    expect(retryPlan).toHaveBeenCalledTimes(1)
   })
 
   it('shipments: labels answer a fresh link (409 when unavailable); shipped passes the tracking and the person', async () => {

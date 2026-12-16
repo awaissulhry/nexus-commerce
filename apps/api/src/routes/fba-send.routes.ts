@@ -27,7 +27,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   FBA_PLAN_VIEWS,
   type FbaChoiceRequest, type FbaDraftAddRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaPlanListView,
-  type FbaShippedRequest,
+  type FbaPackingFeeAnswer, type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import {
   addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
@@ -38,6 +38,14 @@ import {
 function actorOf(request: FastifyRequest): FbaActor {
   const user = request.authUser
   return { actor: user?.email ?? user?.id ?? 'matrix-fba-send', userId: user?.id ?? null, isOwner: user?.roleKeys?.includes('OWNER') ?? false }
+}
+
+/** The price the Owner accepts on a retry. Named wrong = refused: never read as a plain "try again". */
+function packingFeeOf(value: unknown): FbaPackingFeeAnswer | undefined {
+  if (value === undefined) return undefined
+  const { packingOptionId, feeCents } = (value ?? {}) as Record<string, unknown>
+  if (typeof packingOptionId !== 'string' || !packingOptionId || !Number.isInteger(feeCents)) throw new FbaSendError('REFUSED', 'packingFee names packingOptionId and feeCents. Nothing was accepted.')
+  return { packingOptionId, feeCents: feeCents as number }
 }
 
 /** `a,b` or `productIds=a&productIds=b` → ['a', 'b']. */
@@ -137,7 +145,8 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
 
   app.post('/fba/inbound/plans/:id/retry', async (request, reply) => {
     const { id } = request.params as { id: string }
-    return answer(reply, () => retryPlan(id, actorOf(request), { book: (request.body as { book?: unknown } | null)?.book === true }))
+    const body = request.body as { book?: unknown; packingFee?: unknown } | null
+    return answer(reply, () => retryPlan(id, actorOf(request), { book: body?.book === true, packingFee: packingFeeOf(body?.packingFee) }))
   })
 
   app.post('/fba/inbound/plans/:id/stop-run', async (request, reply) => {

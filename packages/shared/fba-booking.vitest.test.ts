@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autoMayStart, durationWords, FBA_NO_PALLET_OPTION_WORDS, fbaBookingPick, fbaPalletCount, fbaVoidState, parseFbaPalletInput } from './fba-booking.js'
+import { autoMayStart, durationWords, FBA_NO_PALLET_OPTION_WORDS, fbaBookingPick, fbaPalletCount, fbaVoidState, parseFbaPalletInput, fbaPackingFeeCents, fbaPackingFeeStop } from './fba-booking.js'
 import type { FbaPackingSnapshot, FbaPlanOptions, FbaTransportOption } from './fba-send.js'
 
 const NOW = '2026-12-14T01:00:00.000Z'
@@ -105,5 +105,21 @@ describe('FB-18 pallets', () => {
     expect(bad({ freightClass: 'FC_999' })).toContain('freightClass is one of')
     expect(bad({ readyToShipOn: '2026-12-13' })).toContain('before today')
     expect(bad({ declaredValueCents: 1.5 })).toContain('whole euro cents')
+  })
+})
+
+describe('a way to pack with an Amazon fee (Owner, 2026-12-17)', () => {
+  const fee = (amount: number | null, over: object = {}) => ({ type: 'FEE', target: null, description: null, value: amount === null ? null : { amount, currency: 'EUR' }, ...over })
+  it('fees minus discounts in cents; a missing amount or another currency is never free', () => {
+    expect([fbaPackingFeeCents([]), fbaPackingFeeCents([fee(0)]), fbaPackingFeeCents([fee(12.5), fee(2.5, { type: 'DISCOUNT' })])]).toEqual([0, 0, 1000])
+    expect(fbaPackingFeeCents([fee(5), fee(5, { type: 'DISCOUNT' })])).toBe(0)
+    for (const bad of [fee(null), fee(NaN), fee(0, { value: { amount: 0, currency: 'GBP' } })]) expect(fbaPackingFeeCents([fee(0), bad])).toBeNull()
+  })
+  it('the stop: FAILED at PACK with a price that nobody accepted', () => {
+    const offered = { packingOptionId: 'po', feeCents: 1250, currency: 'EUR' as const }
+    const at = (over: object = {}) => ({ status: 'FAILED', step: 'PACK', packing: { feeStop: { offered } }, ...over })
+    expect(fbaPackingFeeStop(at())).toEqual({ offered })
+    expect(fbaPackingFeeStop(at({ packing: { feeStop: { offered: null } } }))).toEqual({ offered: null })
+    for (const no of [at({ status: 'PACKING' }), at({ step: 'BOXES' }), at({ packing: null }), at({ packing: {} }), at({ packing: { feeStop: { offered, accepted: { by: 'u', at: 'x' } } } })]) expect(fbaPackingFeeStop(no)).toBeNull()
   })
 })
