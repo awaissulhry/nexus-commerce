@@ -150,7 +150,9 @@ model QuoteVersion {
   /// The language of the document, ISO 639-1.
   language            String             @default("it")
   /// The VAT treatment of the sale (the party's tax mode, or IT_B2B for an EU business without a valid VIES check).
-  taxMode             PartyTaxMode
+  /// Null: the party has no tax details yet, so the VAT is undecided ("VAT is added later"): prices are net, vatAmount is 0
+  /// and grossAmount is the net. Never read as 0 % or exempt.
+  taxMode             PartyTaxMode?
   /// The party's tax identity the version was priced with.
   taxIdentityId       String?            @db.Uuid
   /// The party's invoice and delivery addresses, chosen while DRAFT.
@@ -348,8 +350,8 @@ model QuoteLine {
   /// The line's net amount, rounded at line level.
   /// @grain price
   netAmount            Int
-  /// The VAT rate in percent; 0 with a nature code when no VAT is charged.
-  vatRatePct           Decimal       @db.Decimal(5, 2)
+  /// The VAT rate in percent; 0 with a nature code when no VAT is charged; null while the VAT is undecided (no tax mode).
+  vatRatePct           Decimal?      @db.Decimal(5, 2)
   /// FatturaPA Natura of a line without VAT (N3.2 intra-EU supply, N3.1 export …).
   vatNature            String?
   /// @grain price
@@ -609,8 +611,8 @@ model SalesOrder {
   /// ISO 4217, ISO 639-1.
   currency            String           @default("EUR")
   language            String           @default("it")
-  /// The VAT treatment of the sale, as accepted.
-  taxMode             PartyTaxMode
+  /// The VAT treatment of the sale, as accepted. Null: undecided, as on QuoteVersion.taxMode; the invoice decides it.
+  taxMode             PartyTaxMode?
   /// The buyer and the delivery address as accepted (the version's snapshots), the shapes of QuoteVersion.billTo and
   /// shipTo.
   billTo              Json
@@ -874,7 +876,8 @@ model SalesOrderLine {
   priceToFollow        Boolean       @default(false)
   /// @grain price
   netAmount            Int
-  vatRatePct           Decimal       @db.Decimal(5, 2)
+  /// Null while the VAT is undecided (SalesOrder.taxMode null).
+  vatRatePct           Decimal?      @db.Decimal(5, 2)
   vatNature            String?
   /// @grain price
   vatAmount            Int

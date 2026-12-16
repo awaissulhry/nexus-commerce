@@ -107,8 +107,14 @@ export const MAX_QUOTE_LINES = 200
 export const MAX_SIZE_QUANTITY = 99_999
 export const MAX_TEXT = { description: 1000, note: 2000, paymentTerms: 500, termsText: 20_000, termsVersion: 50, customerRef: 100, internalNote: 4000, changeNote: 1000, reason: 1000 } as const
 
-/** Consumers see and accept VAT-inclusive prices (Codice del Consumo art. 49): their quotes are priced GROSS. */
-export function priceBasisOf(taxMode: PartyTaxMode): PriceBasis {
+/**
+ * The VAT treatment of a sale as a version or an order stores it. Null: the customer has no tax details yet, so the VAT is
+ * UNDECIDED — prices are net, the VAT is neither 0 % nor exempt, and every reader says "VAT is added later".
+ */
+export type SaleTaxMode = PartyTaxMode | null
+
+/** Consumers see and accept VAT-inclusive prices (Codice del Consumo art. 49): their quotes are priced GROSS. Undecided VAT: NET. */
+export function priceBasisOf(taxMode: SaleTaxMode): PriceBasis {
   return taxMode === 'IT_B2C' || taxMode === 'EU_B2C' ? 'GROSS' : 'NET'
 }
 
