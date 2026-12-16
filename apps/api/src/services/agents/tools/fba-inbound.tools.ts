@@ -13,13 +13,19 @@
  */
 
 import { z } from 'zod'
-import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
+import { FEATURES as F } from '@nexus/shared/permissions'
 import { FBA_SEND_COPY, lineCases, lineUnits, sendSummary, type FbaDraftAddRequest, type FbaPlanView, type FbaSendDraft, type FbaSendLine } from '@nexus/shared/fba-send'
 import { CASE_COPY, type CaseCount } from '@nexus/shared/stock-cases'
 import prisma from '../../../db.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
 import { amazonSkusInMarket } from '../../listings/reported-sku.js'
-import { addToDraft, FbaSendError, readPlan, readSendDraft } from '../../fba-inbound/contract.js'
+import { addToDraft, FbaSendError, readPlan, readPlanDetail, readPlanList, readSendDraft } from '../../fba-inbound/contract.js'
+import { FbaPackingError, listBoxes } from '../../fba-inbound/packing.service.js'
+import { FbaLabelsError, readLabels } from '../../fba-inbound/labels.service.js'
+import { readPallets } from '../../fba-inbound/pallets.service.js'
+import { readBooking } from '../../fba-inbound/booking.service.js'
+import { FbaAutoError } from '../../fba-automation/common.js'
+import { FBA_MONEY, forClaude } from './fba-answer.js'
 
 const PLAN_MAX_SKUS = 50
 const NOT_YET = 'Nothing changes until a person approves this in Nexus.'
@@ -231,27 +237,73 @@ function optionsView(plan: FbaPlanView) {
   }
 }
 
+/** What each `show` adds to a plan: the send window's own reads. */
+const SHOW = ['details', 'boxes', 'labels', 'booking', 'pallets'] as const
+type Show = (typeof SHOW)[number]
+async function shown(planId: string, show: Show): Promise<unknown> {
+  if (show === 'boxes') return listBoxes(planId)
+  if (show === 'labels') return readLabels(planId)
+  if (show === 'booking') return readBooking(planId)
+  if (show === 'pallets') return readPallets(planId)
+  const plan = await readPlanDetail(planId)
+  if (!plan) return null
+  return {
+    lines: plan.lines, readyToShipOn: plan.readyToShipOn, mixedBox: plan.mixedBox, holdEndsAt: plan.holdEndsAt ?? null, totalWeightKg: plan.totalWeightKg ?? null,
+    placementLoads: plan.placementLoads ?? [], transport: plan.transport ?? null, costs: plan.costs ? { currency: plan.costs.currency, packing: plan.costs.packing, placementFees: plan.costs.placementFees, placementDiscounts: plan.costs.placementDiscounts, carrier: plan.costs.carrier, total: plan.costs.total, perUnit: plan.costs.perUnit } : null,
+    serviceCosts: plan.serviceCosts ?? null, settled: plan.settled ?? null,
+    stoppedByAPerson: plan.runStopped ?? null, limitChecks: plan.decision ?? null, spaceAtAmazon: plan.capacity ?? null, receiving: plan.receiving ?? null,
+    notKnownYet: plan.comingLater ?? [],
+  }
+}
+
+const planRow = (plan: FbaPlanView) => ({
+  id: plan.id, name: plan.name, status: plan.status, statusText: FBA_SEND_COPY.status[plan.status], market: plan.market, from: plan.from?.code ?? null,
+  units: plan.units, skus: plan.skus, shippedUnits: plan.shippedUnits, readyToShipOn: plan.readyToShipOn, createdAt: plan.createdAt, createdBy: plan.createdBy,
+  ...(plan.message ? { message: plan.message } : {}),
+  shipments: plan.shipments.map((shipment) => ({ id: shipment.id, shipmentConfirmationId: shipment.shipmentConfirmationId, fulfilmentCentre: shipment.destinationFc, status: shipment.status, units: shipment.units })),
+  receiving: plan.receiving ? { sent: plan.receiving.sent, received: plan.receiving.received, missing: plan.receiving.missing } : null,
+})
+
 const fbaShipmentOptions: AgentTool = {
   name: 'fba-shipment-options',
-  title: 'FBA shipment options',
+  title: 'FBA shipments',
   input: z.object({
-    planId: z.string().trim().min(1).max(64).describe('the Send to FBA plan in Nexus (the planId plan-fba-shipment answered)'),
+    planId: z.string().trim().min(1).max(64).optional().describe('one Send to FBA plan in Nexus (the planId plan-fba-shipment answered); leave it out for the list of plans'),
+    show: z.array(z.enum(SHOW)).max(SHOW.length).default([]).describe('with planId, also: details (lines, loads per placement, a stop by a person, limit checks), boxes (what is packed), labels (what is ready to print), booking (carrier and until when it can be voided), pallets'),
+    list: z.enum(['drafts', 'active', 'done']).optional().describe('the list: only drafts, only plans in progress, or only done (default: all)'),
+    productId: z.string().trim().min(1).max(64).optional().describe('the list: only plans with this product'),
+    limit: z.coerce.number().int().min(1).max(50).optional().describe('the list: plans per page (default 25, max 50)'),
+    cursor: z.string().trim().min(1).max(200).optional().describe('the list: nextCursor from the previous page, with the same filters'),
   }),
   requires: [F.inboundManage],
-  restrictedFields: { fees: FIELDS.financialsFeesView, discounts: FIELDS.financialsFeesView, quote: FIELDS.financialsFeesView },
+  restrictedFields: FBA_MONEY,
   category: 'fulfillment',
   riskTier: 'low',
   readOnly: true,
   openWorld: false,
   description:
-    'Read where a Send to FBA plan stands: its status and steps (with Amazon\'s own problems when a step failed), and the '
-    + 'options Amazon offered — each placement with its shipments, fulfilment centres, carriers, quotes, delivery windows, '
-    + 'fees and expiry — as Nexus stored them (Amazon is not called). Reading changes nothing. '
+    'Without planId: the Send to FBA plans, with their shipments and what Amazon has received. With planId: where that plan stands — its status and steps '
+    + '(with Amazon\'s own problems when a step failed), and the options Amazon offered: each placement with its shipments, fulfilment centres, carriers, '
+    + 'quotes, delivery windows, fees and expiry. show adds the boxes, the labels, the booking with its void time, the pallets or the details. All as Nexus '
+    + 'stored it (Amazon is not called). Reading changes nothing. '
     + PERSON_CONFIRMS,
-  async handler(args): Promise<ToolResult> {
-    const plan = await readPlan(String(args.planId))
-    if (!plan) return { ok: false, error: 'FBA plan not found' }
-    return { ok: true, data: optionsView(plan) }
+  async handler(args, ctx): Promise<ToolResult> {
+    const a = args as { planId?: string; show: Show[]; list?: 'drafts' | 'active' | 'done'; productId?: string; limit?: number; cursor?: string }
+    try {
+      if (!a.planId) {
+        if (a.show.length) return { ok: false, error: 'show needs a planId: first read the list.' }
+        const found = await readPlanList({ view: a.list ?? null, productId: a.productId ?? null, limit: a.limit ?? null, cursor: a.cursor ?? null })
+        return { ok: true, data: await forClaude({ plans: found.plans.map(planRow), counts: found.counts, needsAPerson: found.needsYou ?? null, nextCursor: found.next }, ctx) }
+      }
+      const plan = await readPlan(a.planId)
+      if (!plan) return { ok: false, error: 'FBA plan not found' }
+      const more: Record<string, unknown> = {}
+      for (const part of new Set(a.show)) more[part] = await shown(plan.id, part)
+      return { ok: true, data: await forClaude({ ...optionsView(plan), ...more }, ctx) }
+    } catch (error) {
+      if (error instanceof FbaSendError || error instanceof FbaAutoError || error instanceof FbaPackingError || error instanceof FbaLabelsError) return { ok: false, error: error.message }
+      throw error
+    }
   },
 }
 

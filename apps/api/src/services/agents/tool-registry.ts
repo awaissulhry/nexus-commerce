@@ -203,6 +203,7 @@ import { PRICING_CHANGE_TOOLS } from './tools/pricing.tools.js'
 import { PRICE_CHANGE_TOOLS } from './tools/price-change.tools.js'
 import { SUPPLY_CHANGE_TOOLS } from './tools/supply.tools.js'
 import { FBA_INBOUND_TOOLS } from './tools/fba-inbound.tools.js'
+import { FBA_READ_TOOLS } from './tools/fba-read.tools.js'
 import { CHANNEL_CONTENT_TOOLS } from './tools/channel-content.tools.js'
 import { LISTING_STOCK_TOOLS } from './tools/listing-stock.tools.js'
 import { LISTING_CLOSE_TOOLS } from './tools/listing-close.tools.js'
@@ -526,6 +527,7 @@ const ALL: AgentTool[] = [
   ...SUPPLY_CHANGE_TOOLS,
   // MCP full control 08 S13 — FBA inbound: create the plan at Amazon, read its options (a person confirms them).
   ...FBA_INBOUND_TOOLS,
+  ...FBA_READ_TOOLS,
   // Section 03 phase 2 — content read from the channel itself (Shopify's store fields, a listing's live content).
   ...CHANNEL_CONTENT_TOOLS,
   // MCP full control L8 — stock and price per listing and market, through the Matrix door.

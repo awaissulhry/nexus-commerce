@@ -2,7 +2,7 @@
 
 This folder connects Claude to Nexus. It holds two Claude plugins and the marketplace that lists them:
 
-- **`viorev`** — the commerce side (catalog, listings, content, ids, prices, stock, suppliers, orders, returns, ads, automations, platform). It holds the address of the Nexus MCP server, `https://api.viorev.com/mcp`, and 24 skills. Claude signs in with your own Nexus account.
+- **`viorev`** — the commerce side (catalog, listings, content, ids, prices, stock, suppliers, orders, returns, ads, automations, platform). It holds the address of the Nexus MCP server, `https://api.viorev.com/mcp`, and 25 skills. Claude signs in with your own Nexus account.
 - **`nexus-factory`** — the factory app. It starts the factory's own small server on the factory machine (no network) and adds one skill, `factory-desk`.
 
 No token, password or client secret is stored in these files.
@@ -124,6 +124,7 @@ Some new paths only act when the Owner turns them on in the server's environment
 | `stock-count` | Count, correct, move or hold stock at your own warehouses |
 | `listing-stock` | How much each listing shows and from where: pin, follow, buffer, hold, warehouse feeds, shared stock, Amazon's one EU quantity |
 | `reorder` | What to reorder, purchase orders, receiving goods |
+| `fba-send` | What to send to Amazon FBA and why, the draft, following a send, what Amazon counted |
 | `order-desk` | What to ship today, late orders, labels, tracking, refunds due |
 | `handle-return` | A return from request to refund |
 | `buyer-message` | Write to a buyer, reply to eBay feedback, ask for an Amazon review |
