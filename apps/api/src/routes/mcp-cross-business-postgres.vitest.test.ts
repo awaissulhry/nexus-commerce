@@ -765,6 +765,14 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
     // 08 S13 — an FBA inbound plan still being created (no Amazon plan id), named with the canary.
     // Step 4 — a Send to FBA plan (source set): fba-shipment-options reads only those.
     const fbaPlan = await db.fbaInboundPlanV2.create({ data: { name: `${canary}-FBA-PLAN`, status: 'CREATING', currentStep: 'CREATE', source: 'matrix' } })
+    // Fulfilment PR 2 — an FBA rule, a proposal with an exception, and a shipment of that plan (the FBA read tools).
+    const fbaRule = await db.fbaAutomationRule.create({ data: { name: `${canary}-FBA-RULE`, level: 'OFF', market: 'IT', trigger: { reorderPoint: true }, createdBy: 'auto' } })
+    const fbaProposal = await db.fbaAutomationProposal.create({ data: {
+      ruleId: fbaRule.id, market: 'IT', fromLocationId: warehouse.id, runDay: new Date('2026-12-15'), units: 1, skus: 1, expiresAt: new Date('2099-01-01'),
+      lines: [{ productId: product.id, sku: product.sku, cases: [], looseUnits: 1, units: 1, snapshotId: null, skipped: false, proposedUnits: 1 }],
+      exceptionCode: 'HAZMAT', exceptions: [{ code: 'HAZMAT', title: 'Dangerous goods', pass: null, state: 'NEEDS_PERSON', override: 'ROLE', words: 'Test', limit: null, value: null, skus: [], fixes: [], expiresAt: null }], exceptionAt: new Date(),
+    } as never })
+    const fbaShipment = await db.fBAShipment.create({ data: { shipmentId: `${canary}-FBA-SHIP`, destinationFC: 'MXP5', planRowId: fbaPlan.id, items: { create: [{ productId: product.id, quantitySent: 1 }] } } })
     const matrixOp = await db.bulkOperation.create({
       data: { userId: null, status: 'COMPLETED', productCount: 1, changeCount: 0, expiresAt: new Date(Date.now() + 3600_000),
         changes: { kind: 'studio-matrix-verb', verb: 'set-buffer', productId: product.id, before: [], changes: [], outcomes: [], phase: 'apply' } },
@@ -813,7 +821,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
         attribute.id, option.id, group.id, family.id, parentFamily.id, category.id, parentCategory.id,
         change.id, automationRule.id, suggestion.id, budgetPool.id, coverageSet.id, coverageTerm.id, assignment.id, priceRule.id, opsRule.id,
         productReview.id, orderNote.id, customerNote.id, shipWarehouse.id, order.items[0].id, refund.id,
-        secondWarehouse.id, secondWarehouse.code, fbaPlan.id,
+        secondWarehouse.id, secondWarehouse.code, fbaPlan.id, fbaRule.id, fbaProposal.id, fbaShipment.id,
         ebayAdGroup.id, ebayAdGroup.externalAdGroupId,
         matrixOp.id, photo.id,
         sourcePreset.id,
@@ -878,6 +886,9 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       orderItemId: order.items[0].id,
       refundId: refund.id,
       planId: fbaPlan.id,
+      fbaRuleId: fbaRule.id,
+      fbaProposalId: fbaProposal.id,
+      fbaShipmentId: fbaShipment.id,
       matrixOpId: matrixOp.id,
       photoId: photo.id,
       sourcePresetId: sourcePreset.id,
@@ -1018,6 +1029,9 @@ const B_VALUES: Record<string, () => unknown> = {
   scheduledChangeId: () => seeded.b.scheduledChangeId,
   // 08 S13 — fba-shipment-options reads one FBA inbound plan by id.
   planId: () => seeded.b.planId,
+  // Fulfilment PR 2 — the FBA read tools name a proposal and a rule (a claim: EXTRA, it needs a shipment closed short).
+  proposalId: () => seeded.b.fbaProposalId,
+  testRuleId: () => seeded.b.fbaRuleId,
   // L8 — Matrix targets (a row and its coordinate; named here, else `targets` would read as ad target ids) and a Matrix operation.
   // Integration (R6 + L8): `rowId` stays the automation row; the Matrix tools get their targets through EXTRA.
   targets: () => [{ rowId: seeded.b.productId, coordinateKey: `EBAY:${seeded.b.market}` }],
@@ -1243,6 +1257,14 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
     doc: undefined, sections: undefined, categoryId: undefined, sku: undefined, values: undefined, recompute: undefined, campaignIds: undefined,
     portfolioId: undefined, namePrefix: undefined, productToken: undefined, competitorTokens: undefined, expectVersion: undefined, reason: undefined,
   },
+  // Fulfilment PR 2 — the FBA reads name ONE thing each: B's product, B's proposal, B's rule, B's shipment.
+  'fba-send-needs': { marketplace: 'IT', get from() { return seeded.b.warehouseCode }, skus: undefined, units: undefined, days: undefined, cursor: undefined, show: 'all' },
+  'fba-today': { code: undefined, marketplace: undefined, cursor: undefined },
+  'fba-proposals': { view: 'proposals', status: undefined, ruleId: undefined, runId: undefined, productId: undefined, cursor: undefined },
+  // (the rules list holds B's rule by name; a test of it on this seed would be skipped and name nothing)
+  'fba-rules': { testRuleId: undefined, tryLimits: undefined },
+  'fba-receiving': { claimId: undefined, get shipmentId() { return seeded.b.fbaShipmentId } },
+  'fba-shipment-options': { show: ['details'], list: undefined, productId: undefined, cursor: undefined },
   // W4-1 — the end of B's started run (start takes no runId; the loop names one).
   'report-ads-run': { op: 'finish' },
   // W4-2 — the business's own expected report time (a time the schema cannot make up).

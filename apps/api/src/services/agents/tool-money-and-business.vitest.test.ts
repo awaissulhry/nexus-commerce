@@ -92,6 +92,8 @@ interface Seeded {
    *  listing and an FBA plan. */
   location: string; second: string; countId: string; pricingRuleId: string; promotionId: string; scheduledId: string
   supplierId: string; purchaseOrderId: string; inboundShipmentId: string; listingId: string; planId: string
+  /** Fulfilment PR 2 — an FBA shipment that Amazon received short. */
+  fbaShipmentId: string
   /** L7–L11 — an unused product to bin, a Matrix operation to revert, a photo nothing uses. */
   unusedId: string; matrixOpId: string; photoId: string
   /** Integration (I9 × P4): an eBay listing (of its own product) that names no account. */
@@ -1074,7 +1076,13 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   // 08 S13 — an eBay markdown, an FBA plan and its options (dry runs; Step 4: the options Nexus stored).
   'set-ebay-price-promotion': (ids) => ({ listingIds: [ids.listingId], discountValue: 10 }),
   'plan-fba-shipment': (ids) => ({ marketplace: 'IT', lines: [{ productId: ids.productId, units: 2 }] }),
-  'fba-shipment-options': (ids) => ({ planId: ids.planId }),
+  'fba-shipment-options': (ids) => ({ planId: ids.planId, show: ['details', 'boxes', 'labels', 'booking', 'pallets'] }),
+  // Fulfilment PR 2 — the FBA reads (their amounts in sentences and checks: tools/fba-read.tools.vitest.test.ts).
+  'fba-send-needs': (ids) => ({ marketplace: 'IT', from: seeded[A].location, productIds: [ids.productId] }),
+  'fba-today': () => ({}),
+  'fba-proposals': () => ({}),
+  'fba-rules': () => ({}),
+  'fba-receiving': (ids) => ({ shipmentId: ids.fbaShipmentId }),
   // I8 — the seeded listing names no account: nothing is read from a channel here.
   'channel-identity-check': (ids) => ({ productId: ids.productId }),
   // I9 — unlink previews here; link verifies on the channel first, which this seed cannot reach (see NEEDS_CHANNEL).
@@ -1507,6 +1515,10 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
           transport: [{ transportationOptionId: 'TEST-TR-1', shipmentId: 'TEST-SH-1', carrierName: 'TEST carrier', carrierCode: 'TST', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', quote: { cost: { amount: 4242.42, currency: 'EUR' }, expiresAt: null, voidableUntil: null }, preconditions: [] }] }] }],
     }
     const fbaPlan = await db.fbaInboundPlanV2.create({ data: { name: `${mark} FBA plan`, planId: `${mark}-PLAN-1`, status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', source: 'matrix', marketplaceId: 'TEST-MKT-IT', options: fbaOptions as never } })
+    // Fulfilment PR 2 — the product at Amazon, so fba-send-needs works its units out.
+    const fbaPool = await db.stockLocation.create({ data: { type: 'AMAZON_FBA', code: `${mark}-EU-FBA`, name: `${mark} FBA`, servesMarketplaces: ['IT'] } })
+    await db.stockLevel.create({ data: { productId: product.id, locationId: fbaPool.id, quantity: 1, reserved: 0, available: 1 } })
+    const fbaShipment = await db.fBAShipment.create({ data: { shipmentId: `${mark}-FBA-SHIP`, status: 'CLOSED', destinationFC: 'MXP5', planRowId: fbaPlan.id, amazonShipmentId: 'TEST-SH-1', shippedAt: new Date(), items: { create: [{ productId: product.id, quantitySent: 5, quantityReceived: 4 }] } } as never })
     // MCP full control P9 — a finished bulk price job (19.90 is what it wrote and what is stored), so its undo previews.
     const buyerLine = await db.ebayBuyerFeedback.create({ data: { connectionId: connection.id, orderLineItemId: `${mark}-LINE-1`, title: `${mark} gloves` } as never })
     // Reviews PR J — a timing test not started yet (the start and the winner tools read it).
@@ -1554,7 +1566,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       syncAccountId: syncAccount.id,
       location: warehouse.code, second: second.code, countId: count.id, pricingRuleId: pricingRule.id, promotionId: promotion.id,
       scheduledId: scheduled.id, supplierId: supplier.id, purchaseOrderId: purchaseOrder.id, inboundShipmentId: inboundShipment.id,
-      listingId: listing.id, planId: fbaPlan.id,
+      listingId: listing.id, planId: fbaPlan.id, fbaShipmentId: fbaShipment.id,
       unusedId: unused.id, matrixOpId: matrixOp.id, photoId: photo.id, noAccountListingId: noAccountListing.id,
       ebayCampaignId: ebayCampaign.id,
       sku: product.sku, bulkJobId: bulkJob.id,
