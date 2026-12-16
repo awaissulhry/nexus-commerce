@@ -36,6 +36,8 @@
  * AN AMAZON NUMBER THAT WAS NOT READ (`where.fbaNotRead`: the stock read gave the product no number to trust). The level
  * is then the own lane's alone, so it says nothing about the last one: it publishes ONLY when the own stock is at risk
  * and worse than the last level; else nothing is published and no row is written (no alert starts or closes).
+ * The same for every SKU when the whole Amazon read fails for one check; the rows then keep their last levels, so the
+ * next check compares with those.
  * Readable again: its first level is no drop, so a change publishes with from = null (the pages re-read, the alert
  * sender keeps silent: FIRST SEEN). "Again" = a stock read that named the product was still the newest good one after
  * the row was last written (`readUnreadUntil`, from the runs' own summaries). An unchanged row is written once more, so
@@ -111,7 +113,9 @@ export interface SupplyChangeDeps {
 const DEFAULT_DEPS: SupplyChangeDeps = {
   readStatuses: async (productIds, now) => {
     const { readSupplyStatuses } = await import('./supply-status.service.js')
-    return (await readSupplyStatuses({ productIds, now })).statuses
+    const { statuses, fbaFailed } = await readSupplyStatuses({ productIds, now })
+    // The whole Amazon read failed: for every SKU the missing Amazon lane is "not read", never "no Amazon".
+    return fbaFailed ? statuses.map((s) => ({ ...s, where: { ...s.where, fbaNotRead: s.where.fbaNotRead ?? 'Amazon FBA numbers could not be read' } })) : statuses
   },
   transaction: (work) => prisma.$transaction((tx) => work(tx as unknown as Db)),
   lock: async (db, workspaceId) => {

@@ -25,6 +25,7 @@ export {
   coverDaysText,
   isSolidLevel,
   levelDot,
+  supplyLevelWord,
   speedText,
   supplyAdsWords,
   supplyCardLanes,

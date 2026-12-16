@@ -30,6 +30,13 @@ vi.mock('../product-read-cache.service.js', async (importOriginal) => ({
   productReadCacheService: { refresh: vi.fn(async () => undefined) },
 }))
 
+// The whole Amazon read of the supply status fails while `fbaDown`.
+let fbaDown = false
+vi.mock('../replenishment/fba-send-qty.service.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../replenishment/fba-send-qty.service.js')>()
+  return { ...real, computeFbaSendQty: (...a: Parameters<typeof real.computeFbaSendQty>) => (fbaDown ? Promise.reject(new Error('injected FBA read failure')) : real.computeFbaSendQty(...a)) }
+})
+
 const WS = 'nexus_legacy_workspace'
 const OTHER_WS = `sce-other-${randomUUID().slice(0, 8)}`
 const DAY = 86_400_000
@@ -185,6 +192,37 @@ describe.skipIf(!serverUrl)(`supply.status_changed on real PostgreSQL (needs ${C
     expect(await inBusiness(() => change.recheckSupplyNow(ids, 'amazon_inventory'))).toBe(1)
     expect((await events(ids[0]!)).at(-1)).toMatchObject({ from: { level: 'OUT' } })
   }, 60_000)
+
+  it('the whole Amazon read fails for one check: 18 SKUs Out at Amazon get no false Back to OK and nothing after it; our own drop still alerts', async () => {
+    const pool = (await q(`SELECT id FROM "StockLocation" WHERE type = 'AMAZON_FBA' AND "workspaceId" = $1`, [WS]))[0]!.id as string
+    const ids: string[] = []
+    for (let n = 1; n <= 19; n++) {
+      const id = await product(`SCE-DOWN-${n}`, 500, 1)
+      ids.push(id)
+      const units = n === 19 ? 900 : 0
+      await q(`INSERT INTO "StockLevel" (id, "workspaceId", "locationId", "productId", quantity, reserved, available, "lastUpdatedAt") VALUES ($1,$2,$3,$4,$5,0,$5,now())`, [randomUUID(), WS, pool, id, units])
+      await q(`INSERT INTO "ChannelListing" (id, "workspaceId", "productId", channel, marketplace, region, "channelMarket", "listingStatus", "isPublished", "fulfillmentMethod", "externalListingId", "updatedAt") VALUES ($1,$2,$3,'AMAZON','IT','IT','AMAZON_IT','ACTIVE',true,'FBA',$4,now())`, [randomUUID(), WS, id, `DOWN-${n}`])
+    }
+    const out = ids.slice(0, 18), drop = ids[18]!
+    await inBusiness(() => change.recheckSupplyNow(ids, 'amazon_inventory'))
+    const before = await Promise.all(out.map(rowOf))
+    expect(before.map((r) => r!.level)).toEqual(out.map(() => 'OUT'))
+    expect((await rowOf(drop))!.level).not.toBe('OUT')
+
+    await q(`UPDATE "StockLevel" SET quantity = 0, available = 0 WHERE "locationId" = $1 AND "productId" = $2`, [own, drop])
+    fbaDown = true
+    try {
+      expect(await inBusiness(() => change.recheckSupplyNow(ids, 'recompute'))).toBe(1)
+    } finally {
+      fbaDown = false
+    }
+    expect((await events(drop)).at(-1)).toMatchObject({ to: { level: 'OUT' } })
+    expect(await Promise.all(out.map(rowOf))).toEqual(before)
+
+    // It reads again: the levels are the ones before, so there is no burst either.
+    expect(await inBusiness(() => change.recheckSupplyNow(out, 'recompute'))).toBe(0)
+    for (const id of out) expect(await events(id)).toHaveLength(1)
+  }, 120_000)
 
   it('a failing recheck never breaks the movement: the stock is written, nothing is published', async () => {
     change.setSupplyChangeDeps({ readStatuses: async () => { throw new Error('injected status read failure') } })

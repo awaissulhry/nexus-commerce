@@ -236,7 +236,7 @@ export function SkusGrid({ phone, rows, state, count, search, filters, tools, co
         tools={filters}
         fields={{
           supply: { role: 'aside', draw: (r) => (supply ? <SupplyPhonePill store={supply} row={supplyRowOf(r)} /> : null) },
-          numbers: { role: 'subtitle', draw: (r) => notReadWords(r) ?? `${[r.sendLine.lead, r.sendLine.bold, r.sendLine.tail].filter(Boolean).join(' ')} · Ours ${r.ours}` },
+          numbers: { role: 'subtitle', draw: (r) => `${r.market} · ${notReadWords(r) ?? `${[r.sendLine.lead, r.sendLine.bold, r.sendLine.tail].filter(Boolean).join(' ')} · Ours ${r.ours}`}` },
           lastNight: { role: 'field', draw: (r) => (r.decisionKey === 'none' ? r.lastNightText : <Tag tone={r.lastNightTone}>{r.lastNightText}</Tag>) },
         }}
         count={rows ? count : undefined}
