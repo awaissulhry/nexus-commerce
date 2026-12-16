@@ -134,14 +134,19 @@ describe('B-TH-007 portal invitations never reveal another organisation (T04)', 
       (row) => alphaAdmin.post('/portal/colleagues', { email: row.email, displayName: row.displayName, roleKey: 'customer-viewer' }),
     ]
     const statuses: number[] = []
+    const listed: boolean[] = []
     await portalStepUp()
     for (const step of steps) {
       const free = await act(FREE, step)
       for (const email of held()) expect(await act(email, step)).toEqual(free)
       statuses.push(free.status)
+      listed.push(free.row !== null)
     }
     expect(statuses[0]).toBe(200)
     expect(statuses[3]).toBe(200)
+    expect(listed[2]).toBe(true)
+    expect(listed[3]).toBe(false) // withdrawn: gone from the list, for a held address as for a free one
+    expect(listed[5]).toBe(true)
     expect(statuses[4]).toBeGreaterThanOrEqual(400)
     expect(statuses[5]).toBe(200)
     await h.auth.settled()

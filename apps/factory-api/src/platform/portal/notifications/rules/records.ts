@@ -75,15 +75,16 @@ async function madeWaiting(tx: CommandTx, order: { readonly id: string; readonly
 // ── end B-TH-006 ──
 
 // ── th2-backend step 7 (threads plan §0.5): what a customer's notice names — its own number ("#12" on the chip, "your order 12" in
-// the sentence through params.yourKind / yourSeq), never SO-…, QT-… or INQ-…. A supplier's or another record keeps its label.
-const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ SalesOrder: 'ORDER', Quote: 'QUOTE', Inquiry: 'REQUEST' })
+// the sentence through params.yourKind / yourSeq), never SO-…, QT-… or INQ-… — nor RMA-… or CMP-… (the brand wall). A supplier's or another
+// record keeps its label.
+const CUSTOMER_KINDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ SalesOrder: 'ORDER', Quote: 'QUOTE', Inquiry: 'REQUEST', ReturnAuthorisation: 'RETURN', Complaint: 'COMPLAINT' })
 
 /** The customer's own number of an order (the chip and the sentence's params). */
 export function orderNamed(order: { readonly id: string; readonly customerSeq: number | null }) {
   return { record: { type: 'SalesOrder', id: order.id, label: customerRefOf('ORDER', order.customerSeq) ?? '—' }, params: { yourKind: 'ORDER', yourSeq: order.customerSeq } }
 }
 
-/** A record of a customer by its own number (SalesOrder, Quote, Inquiry), read in the fan-out's scope; null: not one of those. */
+/** A record of a customer by its own number (CUSTOMER_KINDS), read in the fan-out's scope; null: not one of those. */
 async function customerNamed(tx: CommandTx, recordType: string, recordId: string): Promise<{ label: string; params: Record<string, string | number | null> } | null> {
   const kind = CUSTOMER_KINDS[recordType]
   if (!kind) return null
@@ -92,7 +93,11 @@ async function customerNamed(tx: CommandTx, recordType: string, recordId: string
       ? await tx.salesOrder.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
       : recordType === 'Quote'
         ? await tx.quote.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
-        : await tx.inquiry.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
+        : recordType === 'ReturnAuthorisation'
+          ? await tx.returnAuthorisation.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
+          : recordType === 'Complaint'
+            ? await tx.complaint.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
+            : await tx.inquiry.findUnique({ where: { id: recordId }, select: { customerSeq: true } })
   return { label: customerRefOf(kind, row?.customerSeq ?? null) ?? '—', params: { yourKind: kind, yourSeq: row?.customerSeq ?? null } }
 }
 // ── end th2-backend step 7 ──

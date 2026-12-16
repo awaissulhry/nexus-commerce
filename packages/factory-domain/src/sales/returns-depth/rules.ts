@@ -30,7 +30,8 @@ import { FREIGHT_PAYERS, type FreightPayer, type ReturnCause, type ReturnStatus 
  *                CREDIT_ONLY with a credit above 0 and at most what its pieces are worth; within the approval limit
  *                (an approval rule of kind CREDIT_WITHOUT_RETURN asks a yes). No fee: nothing comes back to restock.
  *   scan code    the code printed as a barcode on the RMA sheet and the box label (capitals, digits and dashes, 6 to 40;
- *                unique in the tenant), from the RMA's number; the dock's "Scan the return" reads it.
+ *                unique in the tenant), made by chance, never from the RMA's number (the customer reads it; the brand wall); the
+ *                dock's "Scan the return" reads it.
  */
 
 export const POLICY_CHANNELS = ['B2B', 'CONSUMER_DISTANCE'] as const
@@ -366,31 +367,17 @@ export const CREDIT_WITHOUT_RETURN_EFFECT = 'A credit; the goods stay with the c
 /** The scan code's shape (the guard's): capitals, digits and dashes, 6 to 40, starting with a capital or a digit. */
 export const SCAN_CODE = /^[A-Z0-9][A-Z0-9-]{5,39}$/
 
-const scanPart = (value: string): string =>
-  value
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-
-const fit = (code: string): string => {
-  const cut = code.slice(0, DEPTH_LIMITS.scanCode).replace(/-+$/, '')
-  return cut.length >= 6 ? cut : `RMA-${cut}`.padEnd(6, '0').slice(0, DEPTH_LIMITS.scanCode)
-}
+/** The characters of a scan code's chance part: no I, L, O or U (read as 1, 0 or V when typed). 32 of them: a byte's low 5 bits. */
+const SCAN_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
 /**
- * The scan codes an RMA may take, in the order they are tried: its number as capitals, digits and dashes
- * ("RMA-2026-0001"); its company's code before it when another RMA of the tenant holds that (two companies number alike);
- * then the same with -2, -3 … Every candidate fits the shape.
+ * A scan code from 10 random bytes (the caller's: this file stays pure): "RET-7K3F9QX2MB". By chance, never from the RMA's
+ * number: the customer reads it on the papers, and a code made from the office's RMA series would tell them how many returns the
+ * other customers have (the brand wall, Owner rule 2026-11-16).
  */
-export function scanCodeCandidates(number: string, companyCode: string, tries = 5): string[] {
-  const own = fit(scanPart(number) || 'RMA')
-  const company = scanPart(companyCode)
-  const prefixed = fit(company ? `${company}-${scanPart(number) || 'RMA'}` : own)
-  const out = [own, prefixed]
-  for (let n = 2; n < 2 + tries; n++) out.push(fit(`${prefixed.slice(0, DEPTH_LIMITS.scanCode - 1 - String(n).length)}-${n}`))
-  return [...new Set(out)].filter((code) => SCAN_CODE.test(code))
+export function scanCodeFrom(random: Uint8Array): string {
+  if (random.length < 10) throw new RangeError('a scan code needs 10 random bytes')
+  return `RET-${[...random.slice(0, 10)].map((byte) => SCAN_ALPHABET[byte & 31]).join('')}`
 }
 
 /** A scanned or typed code read as a scan code (capitals; null: it cannot be one). */

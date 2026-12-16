@@ -41,6 +41,11 @@ const tenant: TestTenant = { id: T, slug: NS, companies: [{ id: companyA, code: 
 type Json = Record<string, any>
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
 const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
+/** A seeded case as its customer reads it: its id and the customer's own number of it ("#1"). */
+const ownCase = async (table: 'ReturnAuthorisation' | 'Complaint', number: string): Promise<{ id: string; number: string }> => {
+  const row = await one<{ id: string; customerSeq: number }>(`SELECT id, "customerSeq" FROM "${table}" WHERE "tenantId" = $1 AND number = $2`, [T, number])
+  return { id: row.id, number: `#${row.customerSeq}` }
+}
 const events = async (type: string) => (await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = $2 ORDER BY "occurredAt", id`, [T, type])).map((row) => row.payload)
 
 const people = { buyer: 'bianca.buyer@seed-racing.example', quality: 'quinto.quality@seed-racing.example', viewer: 'vito.viewer@seed-racing.example', other: 'otto.buyer@brand-alpha.example' }
@@ -162,11 +167,14 @@ let requested: Json
 describe('the cases and a return request from the portal (SAL-334)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('lists the customer cases with the next step in its words; another customer sees none of them', async () => {
     const list = await ok(browsers.buyer, '/portal/returns?chip=ALL')
-    const numbers = list.items.map((item: Json) => item.number)
-    expect(numbers).toEqual(expect.arrayContaining(['SEED-RMA-0001', 'SEED-RMA-0002', 'SEED-CMP-0001']))
-    const waiting = list.items.find((item: Json) => item.number === 'SEED-RMA-0001')
+    // The brand wall: every case by the customer's own number ("#1"), never the office's RMA or complaint series.
+    const [rma1, rma2, cmp1] = [await ownCase('ReturnAuthorisation', 'SEED-RMA-0001'), await ownCase('ReturnAuthorisation', 'SEED-RMA-0002'), await ownCase('Complaint', 'SEED-CMP-0001')]
+    const numbers = list.items.map((item: Json) => ({ type: item.type, id: item.id, number: item.number }))
+    expect(numbers).toEqual(expect.arrayContaining([{ type: 'RETURN', ...rma1 }, { type: 'RETURN', ...rma2 }, { type: 'COMPLAINT', ...cmp1 }]))
+    expect(JSON.stringify(list)).not.toMatch(/SEED-(RMA|CMP)-/)
+    const waiting = list.items.find((item: Json) => item.id === rma1.id)
     expect(waiting).toMatchObject({ type: 'RETURN', state: 'SEND_IT_BACK', next: { forYou: true, code: 'SEND_IT_BACK' }, chips: ['OPEN', 'WAITING'] })
-    expect(list.items.find((item: Json) => item.number === 'SEED-CMP-0001')).toMatchObject({ type: 'COMPLAINT', state: 'INVESTIGATING', next: { forYou: false } })
+    expect(list.items.find((item: Json) => item.id === cmp1.id)).toMatchObject({ type: 'COMPLAINT', state: 'INVESTIGATING', next: { forYou: false } })
     expect(list).toMatchObject({ mayRequest: true, readsComplaints: false })
     expect((await ok(browsers.viewer, '/portal/returns')).mayRequest).toBe(false)
     expect((await ok(browsers.other, '/portal/returns?chip=ALL')).items).toEqual([])
@@ -253,7 +261,8 @@ describe('the cases and a return request from the portal (SAL-334)', { timeout: 
     const cancelled = await post(browsers.buyer, `/portal/returns/${second.id}/cancel`, { version: second.version, reason: 'Found the right size after all.' })
     expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200)
     expect(cancelled.body.return).toMatchObject({ status: 'CANCELLED', state: 'CANCELLED' })
-    const inspected = (await ok(browsers.buyer, '/portal/returns?chip=ALL')).items.find((entry: Json) => entry.number === 'SEED-RMA-0002')
+    const rma2 = await ownCase('ReturnAuthorisation', 'SEED-RMA-0002')
+    const inspected = (await ok(browsers.buyer, '/portal/returns?chip=ALL')).items.find((entry: Json) => entry.id === rma2.id)
     const refused = await post(browsers.buyer, `/portal/returns/${inspected.id}/cancel`, { version: 1 })
     expect(refused.status).toBe(409)
     expect(refused.body.error.message).toMatch(/with us already/)
@@ -311,7 +320,7 @@ describe('complaints from the portal and their status (SAL-424), the 8D shared (
 
   it("the Quality role follows the seeded complaint's 8D steps; the 8D shared is a copy on the complaint", async () => {
     const list = await ok(browsers.quality, '/portal/complaints')
-    expect(list.items.find((item: Json) => item.number === 'SEED-CMP-0001')).toMatchObject({ stepReached: { en: 'D3 Containment' } })
+    expect(list.items.find((item: Json) => item.id === CMP1)).toMatchObject({ stepReached: { en: 'D3 Containment' } })
     const before = (await ok(browsers.quality, `/portal/complaints/${CMP1}`)).complaint
     expect(before.investigation.steps.slice(0, 4).map((step: Json) => step.state)).toEqual(['DONE', 'DONE', 'CURRENT', 'TODO'])
     expect(before.investigation.documents).toEqual([])

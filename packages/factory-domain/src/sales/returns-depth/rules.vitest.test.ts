@@ -11,7 +11,7 @@ import {
   pickFeeRule,
   policyDraftProblems,
   SCAN_CODE,
-  scanCodeCandidates,
+  scanCodeFrom,
   scanCodeOf,
   windowCheckOf,
   withdrawalOf,
@@ -117,13 +117,11 @@ describe('credit without a return (SAL-342)', () => {
 })
 
 describe('the scan code on the papers (SAL-346)', () => {
-  it('makes codes of the shape from the number, the company first when another RMA holds it', () => {
-    const codes = scanCodeCandidates('RMA-2026-0001', 'A')
-    expect(codes.slice(0, 3)).toEqual(['RMA-2026-0001', 'A-RMA-2026-0001', 'A-RMA-2026-0001-2'])
-    expect(codes.every((code) => SCAN_CODE.test(code))).toBe(true)
-    expect(scanCodeCandidates('r/12', 'Società').slice(0, 2)).toEqual(['RMA-R-12', 'SOCIETA-R-12'])
-    expect(scanCodeCandidates('r/12', 'Società').every((code) => SCAN_CODE.test(code))).toBe(true)
-    expect(scanCodeCandidates('X'.repeat(80), 'B').every((code) => code.length <= 40 && SCAN_CODE.test(code))).toBe(true)
+  it('makes codes of the shape by chance, never from a number the customer could count with (the brand wall)', () => {
+    expect(scanCodeFrom(Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]))).toBe('RET-0123456789')
+    expect(scanCodeFrom(Uint8Array.from([255, 31, 32, 64, 10, 18, 20, 22, 27, 28]))).toBe('RET-ZZ00AJMPVW')
+    for (let byte = 0; byte < 256; byte++) expect(scanCodeFrom(new Uint8Array(10).fill(byte))).toMatch(SCAN_CODE)
+    expect(() => scanCodeFrom(new Uint8Array(9))).toThrow(RangeError)
     expect(scanCodeOf(' rma-2026-0001 ')).toBe('RMA-2026-0001')
     expect(scanCodeOf('RMA 1')).toBeNull()
   })
@@ -133,8 +131,8 @@ describe('the scan code on the papers (SAL-346)', () => {
       language: 'en',
       date: '2026-11-12',
       company: { name: 'Made-up Leather Srl', lines: ['Made-up street 1'], legal: 'Made-up legal line' },
-      number: 'RMA-2026-0001',
-      scanCode: 'RMA-2026-0001',
+      number: '#7',
+      scanCode: 'RET-7K3F9QX2MB',
       customer: { name: 'Made-up Brand', reference: 'REF-1' },
       sendTo: { name: 'Plant A1', address: null },
       authorisedOn: '2026-11-10',
@@ -145,11 +143,12 @@ describe('the scan code on the papers (SAL-346)', () => {
       conditions: 'Unused, with labels.',
       withdrawal: null,
     })
-    expect(papers.scanCode).toBe('RMA-2026-0001')
+    expect(papers.scanCode).toBe('RET-7K3F9QX2MB')
     expect(papers.sections[0]!.table!.rows).toEqual([['10', 'Jacket RED 52', '52', '1', 'SN-1', 'BT-1']])
     expect(papers.facts.map((fact) => fact.label)).toContain('Send it by')
-    expect(papers.label.lines[0]).toBe('Return RMA-2026-0001')
-    expect(papers.fileName).toBe('return-RMA-2026-0001.pdf')
+    expect(papers.label.lines[0]).toBe('Made-up Brand · Return #7')
+    expect(papers.sections[1]!.lines[2]).toContain('Without Made-up Brand #7 the parcel cannot be recognised.')
+    expect(papers.fileName).toBe('return-7.pdf')
     expect(JSON.stringify(papers)).not.toMatch(/price|credit/i)
   })
 })
