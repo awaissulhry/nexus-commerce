@@ -1216,6 +1216,9 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'set-pricing-rule': { get ruleId() { return seeded.b.pricingRuleId } },
   // Integration (07 O5 + 08 S10): `shipmentId` is an inbound shipment for the receiving tools. (Step 4: plan-fba-shipment
   // links no inbound shipment any more — its lines name B's product, which A does not find.)
+  // PR 7 — B's transfer order, cancelled; B's lot, recalled.
+  'update-transfer-order': () => ({ action: 'cancel', transferId: seeded.b.transferOrderId, fromLocation: undefined, toLocation: undefined, lines: undefined, reference: undefined, version: undefined, rest: undefined }),
+  'update-recall': () => ({ action: 'open', lotId: seeded.b.lotId, recallId: undefined, reason: 'MCP.8 probe' }),
   'receive-stock': { get shipmentId() { return seeded.b.inboundShipmentId } },
   'update-inbound-shipment': { get shipmentId() { return seeded.b.inboundShipmentId } },
   // 07 O7 — an update names at least one change.

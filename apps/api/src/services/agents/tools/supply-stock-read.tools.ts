@@ -352,7 +352,7 @@ const lotTrace: AgentTool = {
     'Lots (batches) and serial numbers. Without a lot: the lots with units left, the soonest expiry first. lotId or lotNumber: '
     + 'one lot with where it came from, every movement, the orders, shipments and returns it went to, and its recalls. orderId: '
     + 'the lots that went to an order. recalls: open or closed recalls. serialNumber: one unit with its state, its history and '
-    + 'whether its lot is recalled; serials: the list. Read only: nothing is held, freed or recalled here.',
+    + 'whether its lot is recalled; serials: the list. Read only: update-recall opens or closes a recall, reserve-stock holds units.',
   handler: (args, ctx) => pageRead(ctx, async () => {
     const a = args as {
       lotId?: string; lotNumber?: string; serialNumber?: string; orderId?: string; recalls?: 'OPEN' | 'CLOSED' | 'ALL'; serials?: boolean

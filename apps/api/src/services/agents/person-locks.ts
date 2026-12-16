@@ -47,6 +47,14 @@ export const PERSON_LOCKS = {
   'update-shipment': { locked: ['packed', 'cancel'], follows: ['hold', 'release', 'service', 'split', 'join'], each: 'shipments' },
   // Two parcels for one order: two labels to pay, and the buyer gets a part.
   'create-shipments': { locked: ['part'], follows: ['create'], byDefault: 'create' },
+  // PR 7. From send on the units moved, and receive, close and cancel can put more units up for sale. A cancelled order does not come back.
+  'update-transfer-order': { locked: ['send', 'receive', 'close', 'cancel'], follows: ['create', 'edit', 'ready'] },
+  // A closed recall lets Nexus choose the lot for orders again.
+  'update-recall': { locked: ['close'], follows: ['open'] },
+  // A release puts units up for sale again. Units written off are gone.
+  'reserve-stock': { locked: ['release', 'write-off'], follows: ['reserve'] },
+  // A warehouse that is on again can show the units it holds for sale.
+  'set-stock-location': { locked: ['restore'], follows: ['rename', 'create', 'archive', 'create-bin', 'change-bin', 'bin-off', 'bin-on'] },
 } as const satisfies Readonly<Record<string, PersonLock>>
 
 export type PersonLockedTool = keyof typeof PERSON_LOCKS

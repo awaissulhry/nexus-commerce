@@ -46,6 +46,7 @@ describe('person-locks — what a person always decides', () => {
       'plan-fba-shipment': ['delete'], 'decide-fba-proposal': ['skip', 'undo'], 'set-fba-rule': ['change', 'delete', 'settings'], 'set-case-sizes': ['open-cases'], 'set-fba-boxes': ['open'],
       'update-fba-claim': ['draft', 'change', 'file', 'close'],
       'update-pick-batch': ['create', 'change', 'start', 'picked', 'remove', 'cancel'], 'hold-orders': ['hold-started'], 'update-shipment': ['packed', 'cancel'], 'create-shipments': ['part'],
+      'update-transfer-order': ['send', 'receive', 'close', 'cancel'], 'update-recall': ['close'], 'reserve-stock': ['release', 'write-off'], 'set-stock-location': ['restore'],
     })
   })
 })

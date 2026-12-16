@@ -90,7 +90,7 @@ interface Seeded {
   /** 08 S6–S13 — two stock locations (codes), a count, a pricing rule (integration: `ruleId` is P7's alert rule), a
    *  promotion, a scheduled change, a supplier, a PO, an inbound shipment (integration: `shipmentId` is 07's), an eBay
    *  listing and an FBA plan. */
-  location: string; second: string; countId: string; pricingRuleId: string; promotionId: string; scheduledId: string
+  location: string; second: string; countId: string; lotId: string; pricingRuleId: string; promotionId: string; scheduledId: string
   supplierId: string; purchaseOrderId: string; inboundShipmentId: string; listingId: string; planId: string
   /** Fulfilment PR 2 — an FBA shipment that Amazon received short. */
   fbaShipmentId: string
@@ -1052,6 +1052,8 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'reconcile-stock-count': (ids) => ({ countId: ids.countId }),
   'reserve-stock': (ids) => ({ action: 'reserve', productId: ids.productId, location: ids.location, quantity: 1 }),
   'set-stock-location': (ids) => ({ action: 'rename', location: ids.location, name: 'Renamed warehouse' }),
+  'update-transfer-order': (ids) => ({ action: 'create', fromLocation: ids.location, toLocation: ids.second, lines: [{ productId: ids.productId, quantity: 1 }] }),
+  'update-recall': (ids) => ({ action: 'open', lotId: ids.lotId, reason: 'Money test' }),
   // 08 S12 — pricing records (dry runs only here).
   'set-pricing-rule': (ids) => ({ action: 'update', ruleId: ids.pricingRuleId, priority: 3 }),
   'set-promotion': (ids) => ({ action: 'end', promotionId: ids.promotionId }),
@@ -1502,6 +1504,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
     const warehouse = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH`, name: `${mark} warehouse` } })
     const second = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH2`, name: `${mark} second warehouse` } })
     await db.stockLevel.create({ data: { productId: product.id, locationId: warehouse.id, quantity: 7, reserved: 0, available: 7 } })
+    const lot = await db.lot.create({ data: { productId: product.id, lotNumber: `${mark}-LOT`, unitsReceived: 5, unitsRemaining: 5 } })
     const count = await db.cycleCount.create({
       data: { locationId: warehouse.id, status: 'IN_PROGRESS', items: { create: [{ productId: product.id, sku: product.sku, expectedQuantity: 7, countedQuantity: 6, status: 'COUNTED' }] } },
     })
@@ -1594,7 +1597,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       buyerFeedbackLineId: buyerLine.id,
       timingTestId: timingTest.id, doneTimingTestId: doneTimingTest.id, doneAbTestId: doneAbTest.id,
       syncAccountId: syncAccount.id,
-      location: warehouse.code, second: second.code, countId: count.id, pricingRuleId: pricingRule.id, promotionId: promotion.id,
+      location: warehouse.code, second: second.code, countId: count.id, lotId: lot.id, pricingRuleId: pricingRule.id, promotionId: promotion.id,
       scheduledId: scheduled.id, supplierId: supplier.id, purchaseOrderId: purchaseOrder.id, inboundShipmentId: inboundShipment.id,
       listingId: listing.id, planId: fbaPlan.id, fbaShipmentId: fbaShipment.id, pickBatchId: pickBatch.id, fbaProposalId: `${mark}-fba-proposal`,
       unusedId: unused.id, matrixOpId: matrixOp.id, photoId: photo.id, noAccountListingId: noAccountListing.id,

@@ -1,6 +1,6 @@
 ---
 name: stock-count
-description: Count and correct stock at the business's own warehouses in Nexus - find what is due for a count, run a stock count (create, start, record what was counted, complete), show the differences, and apply them; or set counts directly, move stock between warehouses and hold units - each as a request a person approves. Never touches Amazon FBA or Shopify locations. Use when the person wants to count stock, fix a stock number, do a cycle count or inventory, move stock between warehouses, or hold units.
+description: Count and correct stock at the business's own warehouses in Nexus - find what is due for a count, run a stock count (create, start, record what was counted, complete), show the differences, and apply them; or set counts directly, move stock between warehouses or bins, run a transfer order, hold or write off damaged units, and open a recall - each as a request a person approves. Never touches Amazon FBA or Shopify locations. Use when the person wants to count stock, fix a stock number, do a cycle count or inventory, move stock between warehouses or bins, hold damaged units, keep bins, or recall a batch.
 ---
 
 # Stock count
@@ -36,9 +36,22 @@ One request per stage, because each needs the one before to have run:
 | To | Tool |
 |---|---|
 | Set the on-hand count (the absolute number) | `set-stock` (`items`: `productId`, `location`, `quantity`, up to 250; `reason`: INVENTORY_COUNT, MANUAL_ADJUSTMENT or WRITE_OFF; `note`) |
-| Move units between own warehouses | `transfer-stock` (`items`: `productId`, `fromLocation`, `toLocation`, `quantity`; out and in together) |
-| Hold or release units (a promotion, a customer, a check) | `reserve-stock` (`action`: reserve or release) |
-| Create, rename, switch off or on an own warehouse | `set-stock-location` (switch off only at 0 units, never the default one) |
+| Move units between own warehouses at once | `transfer-stock` (`items`: `productId`, `fromLocation`, `toLocation`, `quantity`; out and in together) |
+| Move units between two bins of one warehouse | `transfer-stock` with `action: "bins"` (`items`: `productId`, `fromLocation`, `fromBin`, `toBin`, `quantity`; no count and no listing changes) |
+| Move units that travel for a while | `update-transfer-order`, see section 4 |
+| Hold units (a promotion, a customer; or units that may not be sold) | `reserve-stock` `action: "reserve"` (`reason`: MANUAL_HOLD, PROMOTION, DAMAGED, QUARANTINE, QC_HOLD; the last three have no end date) |
+| Give held units back, all or some | `reserve-stock` `action: "release"` (`reservationId` from `stock-reservations`, `quantity`). Channels can show more units, so a person always decides |
+| Take damaged units out of stock for good | `reserve-stock` `action: "write-off"` on a DAMAGED, QUARANTINE or QC_HOLD hold. No undo: a person always decides |
+| Create, rename, switch off or on an own warehouse | `set-stock-location` (switch off only at 0 units, never the default one; a person always decides `restore`) |
+| Make, describe, switch off or on a bin | `set-stock-location` (`action`: create-bin, change-bin, bin-off, bin-on; `location`, `bin`). Off only when empty |
+
+## 4. Transfer orders and recalls
+
+- `update-transfer-order`: `create` a draft (`fromLocation`, `toLocation`, `lines`), `edit` it, `ready` (the units are held and leave sale), `send`, `receive` (`lines`: what arrived now), `close` with `rest` (`return`: the rest went back; `lost`: it is written off), or `cancel` before it is sent. One request per step. A person always decides send, receive, close and cancel. Say what was really counted on arrival, never what was planned.
+- `update-recall`: `open` a recall on a lot (`lotId` from `lot-trace`, `reason`): Nexus does not choose that lot for new orders. It holds nothing: hold the units with `reserve-stock` too (QUARANTINE). The only way back is `close`, and a person always decides it.
+- Serial numbers are read only (`lot-trace`).
+
+## Always
 
 - Show before asking: per product and location, the number now → after, and which channels will show the change.
 - How each listing takes its number (pin, follow, buffer, push now) is per listing: `set-listing-stock` with targets from `listing-matrix` (see `list-product`). Amazon's EU markets share ONE quantity.
