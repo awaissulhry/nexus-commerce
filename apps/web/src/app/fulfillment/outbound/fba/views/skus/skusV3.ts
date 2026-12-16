@@ -81,7 +81,9 @@ export function sendLine(row: FbaSkuRow, s: FbaSendSettings): SendLineView {
   let lead: string
   let bold: string | null = null
   let tail: string | null = null
-  if (!(row.speed > 0)) lead = 'no Amazon sales'
+  // No need on a number Amazon did not give: the row's flag says why.
+  if (row.skip?.code === 'AMAZON_NOT_READ') lead = 'need not known'
+  else if (!(row.speed > 0)) lead = 'no Amazon sales'
   else if (row.skip) { lead = `need ${n0(row.need)} →`; bold = '—' }
   else if (row.need === 0 && row.fbaCover !== null && row.fbaCover > SUPPLY_OVER_DAYS) lead = 'over target'
   else if (row.limitedBy === 'WAREHOUSE' && send === 0) {

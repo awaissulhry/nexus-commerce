@@ -123,14 +123,14 @@ describe('the header', () => {
 describe('header reads (audit V / lead): SKUs count, FBA stock age, HELD not polled', () => {
   const NOW = Date.parse('2026-12-14T09:00:00Z')
   it('the SKUs read gives the tab count and "FBA stock read …"', () => {
-    expect(fbaSkusHeader(200, { rows: [{}, {}, {}], fbaSync: { lastRunAt: '2026-12-14T08:48:00Z', failed: false } }, NOW)).toEqual({ count: 3, stockAge: 'FBA stock read 12 min ago' })
+    expect(fbaSkusHeader(200, { rows: [{}, {}, {}], fbaSync: { lastRunAt: '2026-12-14T08:48:00Z', failed: false } }, NOW)).toEqual({ count: 3, stockAge: 'FBA stock read 12 min ago', stock: { at: '2026-12-14T08:48:00Z', failed: false, missed: '' } })
     expect(fbaSkusHeader(200, { rows: [], fbaSync: { lastRunAt: null, failed: true } }, NOW).stockAge).toBe('FBA stock read failed')
     const partial = (notWritten: number) => fbaSkusHeader(200, { rows: [], fbaSync: { lastRunAt: '2026-12-14T08:48:00Z', failed: false, notWritten } }, NOW).stockAge
     expect([partial(18), partial(1), partial(0)]).toEqual(['FBA stock read 12 min ago, 18 SKUs not read', 'FBA stock read 12 min ago, 1 SKU not read', 'FBA stock read 12 min ago'])
     // Two refused Amazon rows of one product are one SKU here, as on the SKUs view.
     const named = (unknownErrors: number) => fbaSkusHeader(200, { rows: [], fbaSync: { lastRunAt: '2026-12-14T08:48:00Z', failed: false, notWritten: 2, unknownErrors, notRead: { p1: 'TWO_SKUS' } } }, NOW).stockAge
     expect([named(0), named(1)]).toEqual(['FBA stock read 12 min ago, 1 SKU not read', 'FBA stock read 12 min ago, 2 SKUs not read'])
-    expect(fbaSkusHeader(500, { error: 'x' }, NOW)).toEqual({ count: null, stockAge: null })
+    expect(fbaSkusHeader(500, { error: 'x' }, NOW)).toEqual({ count: null, stockAge: null, stock: null })
     expect(headerAges('Restock IT read 2 h ago', 'FBA stock read 12 min ago')).toBe('Restock IT read 2 h ago · FBA stock read 12 min ago')
     expect(headerAges(null, null)).toBeNull()
   })

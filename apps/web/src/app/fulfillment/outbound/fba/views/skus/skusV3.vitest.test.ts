@@ -63,6 +63,7 @@ describe('the send line', () => {
     const capped = sendLine(row({ fromAvailable: 70, inOpenDraftsFromHere: 2, ownChannelsPerDay: 1, freeSealed: [{ unitsPerCase: 24, cases: 3 }], fbaAvailable: 30, inOpenPlans: 0 }), settings)
     expect([capped.lead, capped.tail]).toEqual(['need 103 →', 'floor'])
     expect(sendLine(row({ amazonInTransitStale: true }), settings)).toMatchObject({ bold: '—', send: 0 })
+    expect(sendLine(row({ amazonNotRead: 'TWO_SKUS' }), settings)).toMatchObject({ lead: 'need not known', bold: null, send: 0 })
     expect(sendLine(row({ speed: 0 }), settings)).toMatchObject({ lead: 'no Amazon sales', target: 0 })
   })
 })

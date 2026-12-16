@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { FBA_SEND_DEFAULTS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type FbaSendQtyInput, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
 
 import {
-  countText, decisionWords, filterRows, flagPills, notReadTitle, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules,
+  countText, decisionWords, filterRows, flagPills, notReadCount, notReadTitle, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules,
   readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, supplyStoryHref, stripRows, windowRow, windowView,
   type AutoRead, type AutoRule, type FbaSkuAnswer, type FbaSkuRow, type RunLine,
 } from './skusModel'
@@ -187,6 +187,7 @@ describe('the rows', () => {
     expect(filterRows(loose, none, true)).toHaveLength(0)
     expect(filterRows(loose, { ...none, unread: '1' }, true).map((r) => r.sku)).toEqual([two.sku])
     expect(parseSkusParams('unread=1').unread).toBe('1')
+    expect([notReadCount(1), notReadCount(6)]).toEqual(['1 row · one a market', '6 rows · one a market'])
     expect([notReadTitle(1), notReadTitle(9)]).toEqual(['The Amazon number of 1 SKU could not be used', 'The Amazon number of 9 SKUs could not be used'])
   })
 

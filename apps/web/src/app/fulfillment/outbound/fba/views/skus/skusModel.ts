@@ -646,9 +646,13 @@ export function skuRows(answers: SkuAnswerPart | readonly SkuAnswerPart[], auto:
 }
 
 /** The last Amazon read gave this SKU no number to trust. */
-export const notRead = (r: Pick<SkuRowView, 'flags'>): boolean => r.flags.some((f) => f.key === 'AMAZON_NOT_READ')
+export const notRead = (r: Pick<SkuRowView, 'flags'>): boolean => notReadWords(r) !== null
+/** Why, in the row's own words; null = its number was read. */
+export const notReadWords = (r: Pick<SkuRowView, 'flags'>): string | null => r.flags.find((f) => f.key === 'AMAZON_NOT_READ')?.words ?? null
 /** The line over the list: how many SKUs, and what that means. */
 export const notReadTitle = (n: number): string => `The Amazon number of ${plural(n, 'SKU')} could not be used`
+/** The list's count while it shows only them: a SKU has one row a market. */
+export const notReadCount = (rows: number): string => `${plural(rows, 'row')} · one a market`
 export const NOT_READ_TEXT = 'Nexus sends nothing for them by itself. Each row says why.'
 
 /**

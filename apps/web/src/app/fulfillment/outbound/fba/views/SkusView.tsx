@@ -34,7 +34,7 @@ import { SKU_COLUMNS, SkusGrid } from './skus/SkusGrid'
 import { SkuWindow } from './skus/SkuWindow'
 import {
   COPY, NOT_READ_TEXT, DECISION_FILTER_WORDS, DECISION_KEYS, READS, SKUS_EMPTY, SKUS_NO_MATCH, countText, csvName, filterRows,
-  SUPPLY_TAB, lastRuns, marketsToRead, notRead, notReadTitle, parseSkusParams, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
+  SUPPLY_TAB, lastRuns, marketsToRead, notRead, notReadCount, notReadTitle, parseSkusParams, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
   skuRefusalState, skuRows, skusChange, skusCsv, stripRows, unknownSku, windowRow, windowView,
   type AutoRead, type DecisionKey, type FbaSkuAnswer, type PendingProposal, type RunLine, type SkuRead, type SkuRowView, type SkusParams,
 } from './skus/skusModel'
@@ -333,7 +333,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
         phone={phone}
         rows={answer ? pageRows : null}
         state={failed ?? empty}
-        count={answer ? countText(rows.length, inRuleOnly && state.rule !== 'none' && !state.unread) : 'FBA SKUs'}
+        count={answer ? (state.unread ? notReadCount(rows.length) : countText(rows.length, inRuleOnly && state.rule !== 'none')) : 'FBA SKUs'}
         search={search}
         filters={filters}
         tools={tools}
