@@ -285,8 +285,10 @@ describe('Find your order: the public search by order reference and postcode (se
     const row = await one(`SELECT "expiresAt", "createdAt", email FROM "OneOffLink" WHERE note = $1 ORDER BY "createdAt" DESC LIMIT 1`, [TRACKING_NOTES.SEARCH])
     expect(new Date(row.expiresAt).getTime() - new Date(row.createdAt).getTime()).toBe(24 * 60 * 60 * 1000)
     expect(row.email).toBeNull()
-    // Our order number finds it too; the office counts the search's links apart from its own.
-    expect((await search({ tenant: NS, company: 'SCA', reference: 'SEED-SO-0002', postcode: '00000' })).json().shipments).toHaveLength(1)
+    // The brand wall: our own order number, with the right postcode, finds nothing (our series runs across the brands).
+    expect((await search({ tenant: NS, company: 'SCA', reference: 'SEED-SO-0002', postcode: '00000' })).body).toBe('{"shipments":[]}')
+    expect((await search({ tenant: NS, company: 'SCA', reference: 'SEED-PO-78', postcode: '00000' })).json().shipments).toHaveLength(1)
+    // The office counts the search's links apart from its own.
     const tracking = (await office.get(`/shipping/shipments/${SH1}/tracking-links`)).body.tracking
     expect(tracking.searches.count).toBe(2)
     expect(tracking.links.every((link: Json) => link.via !== 'SEARCH')).toBe(true)
@@ -354,8 +356,20 @@ describe('B-OP-042: a shared shipment\'s tracking link names one order and count
     if (other.customerSeq !== null && other.customerSeq !== undefined) expect(page.order.number).not.toBe(`#${other.customerSeq}`)
   })
 
+  it('the brand wall: two customers with the same reference and postcode — the search shows neither', async () => {
+    const before = await one<{ id: string; partyId: string; status: string; shipTo: unknown; shippedAt: unknown; packedAt: unknown }>(`SELECT id, "partyId", status, "shipTo", "shippedAt", "packedAt" FROM "Shipment" WHERE "tenantId" = $1 AND number = 'SEED-SH-0002'`, [T])
+    const ask = async () => (await search({ tenant: NS, company: 'SCA', reference: 'SEED-PO-78', postcode: '00000' }, '203.0.113.77')).json().shipments as Json[]
+    await forced(`UPDATE "SalesOrder" SET "customerRef" = 'SEED-PO-78' WHERE "tenantId" = $1 AND number = 'SEED-SO-0003'`, [T])
+    await forced(`UPDATE "Shipment" s SET status = 'SHIPPED', "shippedAt" = now(), "packedAt" = now(), "shipTo" = f."shipTo" FROM "Shipment" f WHERE f.id = $1 AND s.id = $2`, [SH1, before.id])
+    expect((await ask()).map((row) => row.number).sort()).toEqual(['SEED-SH-0001', 'SEED-SH-0002'])
+    await forced(`UPDATE "Shipment" SET "partyId" = (SELECT id FROM "Party" WHERE "tenantId" = $2 AND id <> $3 LIMIT 1) WHERE id = $1`, [before.id, T, before.partyId])
+    expect(await ask()).toEqual([])
+    await forced(`UPDATE "Shipment" SET "partyId" = $2, status = $3::"ShipmentStatus", "shipTo" = $4::jsonb, "shippedAt" = $5, "packedAt" = $6 WHERE id = $1`, [before.id, before.partyId, before.status, before.shipTo === null ? null : JSON.stringify(before.shipTo), before.shippedAt, before.packedAt])
+  })
+
   it('the public search finds the shipment by the other order too, and its page still names only the one order', async () => {
-    const found = await search({ tenant: NS, company: 'SCA', reference: 'SEED-SO-0003', postcode: '00000' }, '203.0.113.42')
+    await forced(`UPDATE "SalesOrder" SET "customerRef" = 'SEED-PO-OTHER' WHERE number = 'SEED-SO-0003'`)
+    const found = await search({ tenant: NS, company: 'SCA', reference: 'SEED-PO-OTHER', postcode: '00000' }, '203.0.113.42')
     expect(found.statusCode, found.body).toBe(200)
     const hit = (found.json().shipments as Json[]).find((row) => row.number === 'SEED-SH-0001')
     expect(hit).toBeDefined()

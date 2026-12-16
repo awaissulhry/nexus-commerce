@@ -20,7 +20,7 @@ import type { ShipmentStatus } from '../shipments'
  *              in the reader's language; the carrier's own text is never passed on: it may name the person who signed),
  *              the delivery town and postcode only, the papers (packing list, Declaration of Conformity, user information;
  *              never a price), "Something wrong?" to a claim link
- *   search     the order reference (theirs, or our order number) + the delivery postcode, both normalised; one answer for
+ *   search     the order reference (the customer's own, never our order number) + the delivery postcode, both normalised; one answer for
  *              a miss whatever was wrong; a hit makes a one-day link per shipment found. A link found that way never shows
  *              the papers nor opens a claim (the search is weaker than a mailed link): it says to use our e-mail.
  */

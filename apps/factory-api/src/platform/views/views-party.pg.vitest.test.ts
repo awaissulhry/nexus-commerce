@@ -8,7 +8,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
-import { partiesNamed } from './views'
+import { namesHiddenParty, partiesNamed } from './views'
 
 /**
  * Saved views never name a customer to a person who may not see it (B-TH-020; threads plan TH-1a; WALL-G09 = SHEET-G07;
@@ -162,5 +162,27 @@ describe('GET /views: a view naming a customer the reader cannot reach is not li
     SESSIONS.anna = office(anna, [alpha])
     await share('Unknown customer', `party=${newId()}`)
     expect(await names('anna')).toContain('Unknown customer')
+  })
+
+  it('a shared view that names a customer only in its words is hidden too: its name, its search words, by link', async () => {
+    await share('BETA: late this week', 'late=true')
+    await share('Jackets to chase', 'q=brand+beta')
+    await share('Alphabet of styles', 'late=true')
+    for (const name of ['BETA: late this week', 'Jackets to chase']) {
+      expect(await names('anna')).not.toContain(name)
+      expect((await call('anna', 'GET', `/views/${ids[name]}`)).statusCode).toBe(404)
+      expect(await names('bruno')).toContain(name)
+      expect(await names('lead')).toContain(name)
+    }
+    expect(await names('bruno')).toContain('Alphabet of styles')
+  })
+
+  it('reads whole words, case and accents aside; a name the person may see is not the shorter one inside it', () => {
+    const beta = { code: 'BETA', legalName: 'Bêta S.r.l.', tradeName: null }
+    const sport = { code: 'BSP', legalName: 'Beta Sport S.p.A.', tradeName: 'Beta Sport' }
+    expect(namesHiddenParty('beta — late', [beta], [])).toBe(true)
+    expect(namesHiddenParty('Alphabeta', [beta], [])).toBe(false)
+    expect(namesHiddenParty('Beta Sport late', [beta], [sport])).toBe(false)
+    expect(namesHiddenParty('Beta Sport and Beta', [beta], [sport])).toBe(true)
   })
 })

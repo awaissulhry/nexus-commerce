@@ -158,7 +158,7 @@
     "cardTitle": "Find your order",
     "sub": "No link at hand? Type your order reference and the delivery postcode.",
     "reference": "Your order reference",
-    "referenceHint": "As on your order or our confirmation.",
+    "referenceHint": "The reference you gave your order, not our order number.",
     "postcode": "Delivery postcode",
     "postcodeHint": "The postcode of the address it goes to.",
     "button": "Find my shipment",

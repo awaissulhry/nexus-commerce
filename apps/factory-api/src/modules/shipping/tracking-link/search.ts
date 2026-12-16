@@ -18,9 +18,10 @@ import { shipmentsOfOrdersWhere } from '../shipments/orders-of'
  * company?, reference, postcode, proof?} for a customer without the link. The fields are checked first (400 in words at
  * the field); then the abuse guard (policy public.lookup, B-W2b-159: per order reference of the tenant and per network,
  * a proof-of-work challenge after suspicious traffic; every miss counts as a failure). Then, in the tenant's system scope:
- * the company of the address (its code, else the tenant's only active one), its orders whose reference — the customer's
- * own, or our order number — is the one typed (case aside), their shipments that are packed, on the way or delivered less
- * than 60 days ago, and among them those going to the typed postcode (both normalised), newest first, at most five. Each
+ * the company of the address (its code, else the tenant's only active one), its orders whose reference — the CUSTOMER'S
+ * own, never our order number: our series runs across the brands, so it could be walked (the brand wall) — is the one
+ * typed (case aside), their shipments that are packed, on the way or delivered less than 60 days ago, and among them those
+ * going to the typed postcode (both normalised), newest first, at most five; none when they are of two customers. Each
  * one found gets a ONE-DAY tracking link (via SEARCH: no papers, no claim) whose token is answered once, to this visitor.
  *
  * ONE answer for a miss, whatever was wrong (no such tenant, company, order, or postcode): `{shipments: []}`, and a hit
@@ -48,9 +49,9 @@ async function findShipments(app: FastifyInstance, request: FastifyRequest, body
     const company = await portalCompany(client, body.company?.trim() || undefined)
     if (!company) return []
     const orders = await client.salesOrder.findMany({
-      where: { companyId: company.id, OR: [{ customerRef: { equals: reference, mode: 'insensitive' } }, { number: { equals: reference, mode: 'insensitive' } }] },
+      where: { companyId: company.id, customerRef: { equals: reference, mode: 'insensitive' } },
       select: { id: true },
-      take: 20,
+      take: 100,
     })
     if (orders.length === 0) return []
     const rows = await client.shipment.findMany({
@@ -58,9 +59,13 @@ async function findShipments(app: FastifyInstance, request: FastifyRequest, body
       where: { companyId: company.id, ...shipmentsOfOrdersWhere(orders.map((order) => order.id)), status: { in: [...TRACKABLE_STATUSES] } },
       select: SHIPMENT_HEADER,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 50,
+      take: 250,
     })
-    return rows.filter((row) => postcodeMatches(row.shipTo, body.postcode) && makeHeld(row, now) === null).slice(0, TRACKING_LINK.searchMaxShipments)
+    const matching = rows.filter((row) => postcodeMatches(row.shipTo, body.postcode) && makeHeld(row, now) === null)
+    // The brand wall: two customers with the same reference and postcode (one warehouse serving both) — we cannot tell who asks,
+    // so neither is shown; the answer is the miss's.
+    if (new Set(matching.map((row) => row.partyId)).size > 1) return []
+    return matching.slice(0, TRACKING_LINK.searchMaxShipments)
   })
   return { tenantId: tenant.id, shipments }
 }
