@@ -291,7 +291,9 @@ describe('Ri.Ba. batches (FIN-126)', () => {
     const item = (changes: Record<string, unknown>) => copyRow(office(), 'RibaItem', s.ribaItemId, { id: randomUUID(), version: 1, ...changes })
     await expect(item({ instalment: 2 })).rejects.toThrow(/names instalment 2 of invoice .*: an instalment of its payment terms/)
     await expect(item({ amount: 61001 })).rejects.toThrow(/for at least the amount collected/)
-    await expect(item({ dueDate: '2026-12-31' })).rejects.toThrow(/is due on 2026-12-31, outside its batch's window/)
+    // The seed's window moves with today (seedDay), so the day outside it is read, never written: the day after it ends.
+    const [after] = await sql(office(), `SELECT ("dueTo" + 1)::text AS day FROM "RibaBatch" WHERE id = $1::uuid`, s.ribaBatchId)
+    await expect(item({ dueDate: after!.day })).rejects.toThrow(new RegExp(`is due on ${after!.day}, outside its batch's window`))
     await expect(item({ invoiceId: s.depositInvoiceId })).rejects.toThrow(/Ri.Ba. collects issued TD01 and TD24 invoices/)
     // A batch of its own: an instalment due in the past, so it can be settled today.
     const invoice = await issuedInvoice('2026-11-02')

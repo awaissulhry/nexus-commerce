@@ -313,8 +313,8 @@ describe('owr-b-35 35.2–35.4 — a field in a window: 38 px, its chips 34 px, 
     // the selectors stand on what the DS draws: Field's wrapper and its control as the direct child
     expect(ui('components/Field.tsx')).toContain("<div className={['nds-field-w', errorId ? 'invalid' : '', className].filter(Boolean).join(' ')}>")
     expect(ui('primitives/Input.tsx')).toContain("const cls = ['nds-field', size === 'md' ? '' : size,")
-    expect(ui('primitives/Select.tsx')).toContain("<span className={['nds-select', size === 'md' ? '' : size].filter(Boolean).join(' ')}>")
-    expect(ui('components/DateField.tsx')).toContain('<div className={`nds-datefield${className ? ` ${className}` : \'\'}`}')
+    expect(ui('primitives/Select.tsx')).toContain("<span className={['nds-select', size === 'md' ? '' : size, touch ? 'touch' : ''].filter(Boolean).join(' ')}>")
+    expect(ui('components/DateField.tsx')).toContain("<div className={['nds-datefield', size === 'md' ? '' : size, className].filter(Boolean).join(' ')}")
     expect(ui('components/DateField.tsx')).toContain('className="nds-listbox-btn"')
     expect(ui('components/Listbox.tsx')).toContain("<div className={['nds-listbox', size === 'md' ? '' : size, className].filter(Boolean).join(' ')}")
   })

@@ -274,7 +274,7 @@ describe('F-OP-204 — All of <Customer> inside the card: FeedHead, the width me
     expect(head).toBeLessThan(body)
     expect(body).toBeLessThan(foot)
     expect(html.slice(foot)).toContain('WRITE IN')
-    expect(html.slice(foot).match(/class="info"/g)?.length).toBe(1)
+    expect(html.slice(foot).match(/class="info nds-infotip"/g)?.length).toBe(1)
     // The feed's old header (its line, filters, marks) is gone from the body.
     expect(html.slice(body, foot)).not.toContain('fw-aoc-head')
     expect(html.slice(body, foot)).not.toContain('View: All')
