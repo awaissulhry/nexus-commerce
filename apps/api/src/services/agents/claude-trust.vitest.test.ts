@@ -53,7 +53,7 @@ vi.mock('../pim/readiness-index.service.js', async () => (await import('../../te
 
 import { __stepUpTest } from '../../lib/auth/step-up.js'
 import { __test as cryptoTest } from '../../lib/crypto.js'
-import { commitScheduledApproval, UNDO_WINDOW_MS } from '../agent-fleet/approval-inbox.service.js'
+import { commitScheduledApproval, scheduleApproval, UNDO_WINDOW_MS } from '../agent-fleet/approval-inbox.service.js'
 import type { McpPrincipal } from '../mcp/mcp-auth.js'
 import { runToolForClaude } from '../mcp/mcp-tool-call.js'
 import { getTool } from './tool-registry.js'
@@ -775,6 +775,65 @@ describe('NA — "Claude\'s changes need no approval": every change Claude asks 
     expect(watched.answer).toMatchObject({ status: 'waiting_for_approval', trust: { level: 'watch', watch: { wouldRun: true, scope: 'no-run-by-rule' } } })
     expect((await approvalOf(watched.answer.approvalId)).ruleVerdict).toMatchObject({ level: 'watch', wouldRun: true, scope: 'no-run-by-rule' })
     for (const id of [noScope.answer.approvalId, watched.answer.approvalId]) expect(await approvalOf(id)).toMatchObject({ status: 'pending', decisionVia: null })
+  })
+
+  describe('Owner 2A — a tool marked alwaysPerson: the switch never decides it', () => {
+    const LOCKED = /set-product-sku\)? always waits for a person, also when "Claude's changes need no approval" is on; a person approves it in Nexus$/
+    /** set-product-sku stands in for a label purchase (no carrier here), marked for this test only. */
+    async function marked<T>(work: () => Promise<T>): Promise<T> {
+      const tool = getTool('set-product-sku')!
+      tool.alwaysPerson = true
+      try {
+        return await work()
+      } finally {
+        delete tool.alwaysPerson
+      }
+    }
+
+    it('on: it waits for a person and Claude is told why; a person’s yes then runs it', () => marked(async () => {
+      await switchTo(true)
+      const product = await freshProduct()
+      const { answer } = await call('set-product-sku', { productId: product.id, sku: `${product.sku}-AP` })
+      expect(answer).toMatchObject({ status: 'waiting_for_approval', trust: { level: 'ask', why: expect.stringMatching(LOCKED) } })
+      expect(await approvalOf(answer.approvalId)).toMatchObject({ status: 'pending', decisionVia: null, decidedByUserId: null })
+      expect(await skuOf(product.id)).toBe(product.sku)
+      expect(await inside(() => scheduleApproval({ id: answer.approvalId, actor: { ...claude(), via: 'app' } }))).toMatchObject({ ok: true })
+      expect(await windowCloses(answer.approvalId)).toMatchObject({ ok: true, status: 'executed' })
+      expect(await skuOf(product.id)).toBe(`${product.sku}-AP`)
+    }))
+
+    it('on: a plan that holds one waits whole, and names the step; with the switch off nothing new is said', () => marked(async () => {
+      const product = await freshProduct()
+      const before = await priceOf(ids.productA)
+      const steps = [{ tool: 'set-price', args: { productId: ids.productA, price: before + 1 } }, { tool: 'set-product-sku', args: { productId: product.id, sku: `${product.sku}-PL` } }]
+      await switchTo(true)
+      const plan = await call('submit-change-plan', { title: 'Locked plan', steps })
+      expect(plan.answer).toMatchObject({ status: 'waiting_for_approval', trust: { level: 'ask', why: expect.stringMatching(LOCKED) } })
+      expect(plan.answer.trust.why).toMatch(/^step 2 \(/)
+      expect(await approvalOf(plan.answer.approvalId)).toMatchObject({ status: 'pending', decisionVia: null })
+      await switchTo(false)
+      const single = await call('set-product-sku', { productId: product.id, sku: `${product.sku}-OFF` })
+      expect(single.answer).toMatchObject({ status: 'waiting_for_approval' })
+      expect(single.answer).not.toHaveProperty('trust')
+      expect(await priceOf(ids.productA)).toBe(before)
+    }))
+
+    it('scheduled by the switch before the mark (a deploy inside the window): back to a person at the commit, also a running plan’s step', async () => {
+      await switchTo(true)
+      const [a, b] = [await freshProduct(), await freshProduct()]
+      const single = await call('set-product-sku', { productId: a.id, sku: `${a.sku}-W` })
+      const plan = await call('submit-change-plan', { title: 'Window plan', steps: [{ tool: 'set-product-sku', args: { productId: b.id, sku: `${b.sku}-W` } }] })
+      for (const out of [single, plan]) expect(out.answer.status).toBe('runs_by_rule')
+      expect(await windowCloses(plan.answer.approvalId)).toMatchObject({ ok: true, status: 'executing' })
+      await marked(async () => {
+        expect(await windowCloses(single.answer.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining('always waits for a person') })
+        await inside(() => runPlan(plan.answer.approvalId))
+      })
+      expect(await approvalOf(single.answer.approvalId)).toMatchObject({ status: 'pending', decisionVia: null })
+      const [step] = await inside(() => db().agentPlanStep.findMany({ where: { approvalId: plan.answer.approvalId } }))
+      expect(step).toMatchObject({ status: 'skipped', reason: expect.stringContaining('always waits for a person') })
+      expect([await skuOf(a.id), await skuOf(b.id)]).toEqual([a.sku, b.sku])
+    })
   })
 
   it('on: a raise that asks for the approver’s code (stepUp) is not the switch’s — it goes as without the switch', async () => {

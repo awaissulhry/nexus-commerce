@@ -187,13 +187,24 @@ const JOURNAL_TOOLS: readonly string[] = [
   'report-ads-run', // the daily Claude ads run's own record, its bell notice and at most one e-mail a day
 ]
 
+/**
+ * Owner decided 2026-12-15 (2A) — the tools where a person decides each request, also while "Claude's changes need no
+ * approval" is on (AgentTool.alwaysPerson, rule 7e). Exact both ways: taking a name off is the Owner's decision.
+ */
+const ALWAYS_PERSON: readonly string[] = [
+  'buy-shipping-label', // a label is bought and charged
+  'void-shipping-label', // a bought label is given up; what the carrier gives back is not sure
+  'schedule-pickup', // a driver is booked
+]
+
 interface ContractLists {
+  alwaysPerson: readonly string[]
   adStrategyAuto: readonly string[]
   irreversibleAuto: Readonly<Record<string, unknown>>
   alwaysAskAboveAsk: Readonly<Record<string, string>>
   journal: readonly string[]
 }
-const LISTS: ContractLists = { adStrategyAuto: AD_STRATEGY_AUTO, irreversibleAuto: IRREVERSIBLE_AUTO, alwaysAskAboveAsk: ALWAYS_ASK_ABOVE_ASK, journal: JOURNAL_TOOLS }
+const LISTS: ContractLists = { alwaysPerson: ALWAYS_PERSON, adStrategyAuto: AD_STRATEGY_AUTO, irreversibleAuto: IRREVERSIBLE_AUTO, alwaysAskAboveAsk: ALWAYS_ASK_ABOVE_ASK, journal: JOURNAL_TOOLS }
 
 /** 7b — a preview with everything but the strategy's facts: a strategy-bound tool never lets it run alone. */
 const WITHOUT_FACTS = { summary: 'A change whose preview carries no limitFacts.' }
@@ -349,6 +360,12 @@ function contractProblems(tool: AgentTool, material: Record<string, string[]> = 
       if (tool.openWorld !== false) bad('7d', 'a journal tool reaches no one outside Nexus')
       if (tool.maxClaudeTrust !== 'ask') bad('7d', 'a journal tool is offered or not: ceiling ask')
       if (tool.alwaysAsk || tool.strategyBound || tool.limits || tool.control) bad('7d', 'a journal tool is never alwaysAsk, strategy-bound, limited or a control tool')
+    }
+    // 7e — a person decides every request (Owner 2A): a reviewed name, and nothing else may run it without one.
+    if (tool.alwaysPerson) {
+      if (!lists.alwaysPerson.includes(tool.name)) bad('7e', 'a tool that always waits for a person is on ALWAYS_PERSON')
+      if (!tool.alwaysAsk) bad('7e', 'a tool that always waits for a person is alwaysAsk')
+      if (tool.maxClaudeTrust === 'auto') bad('7e', 'a tool that always waits for a person never runs by rule')
     }
     if (!!tool.limits !== !!tool.withinLimits) bad(7, 'limits and withinLimits come together')
     // A control tool is judged at the level of the tool it asks for (C5), so it carries no limits of its own.
@@ -1343,6 +1360,10 @@ describe('C1 — every registered tool keeps the contract', () => {
     for (const name of JOURNAL_TOOLS) expect(listTools().find((tool) => tool.name === name)?.execute, name).toBeTypeOf('function')
   })
 
+  it('Owner 2A — the tools that always wait for a person, the no-approval switch on or off, are exactly ALWAYS_PERSON', () => {
+    expect(listTools().filter((tool) => tool.alwaysPerson).map((tool) => tool.name).sort()).toEqual([...ALWAYS_PERSON].sort())
+  })
+
   it('AA-W2-1 — the lists are exact: each entry is a registered tool that still needs to be on it', () => {
     const byName = new Map(listTools().map((t) => [t.name, t]))
     const aboveAsk = (t?: AgentTool) => t?.maxClaudeTrust === 'confirm' || t?.maxClaudeTrust === 'auto'
@@ -1477,6 +1498,10 @@ describe('C1 — each rule can fail', () => {
     [{ ...bound, reversibility: 'none' }, onList, 'rule 7: an irreversible change is ask at most'],
     [{ ...bound, reversibility: 'none', strategyBound: undefined }, { ...onList, irreversibleAuto: { 'set-target-bid': {} } }, 'rule 7c: an irreversible change above ask must be strategy-bound'],
     [{ ...bound, reversibility: 'none' }, { ...onList, irreversibleAuto: { 'set-target-bid': { limitFacts: {} } } }, 'rule 7c: an irreversible change above ask must be refused by its default limits'],
+    // Owner 2A — rule 7e.
+    [{ alwaysPerson: true, alwaysAsk: true }, {}, 'rule 7e: a tool that always waits for a person is on ALWAYS_PERSON'],
+    [{ alwaysPerson: true }, { alwaysPerson: ['set-example'] }, 'rule 7e: a tool that always waits for a person is alwaysAsk'],
+    [{ ...bound, alwaysPerson: true }, { ...onList, alwaysPerson: ['set-target-bid'] }, 'rule 7e: a tool that always waits for a person never runs by rule'],
     // W4-1 — rule 7d.
     [{ journal: true }, {}, 'rule 7d: a journal tool is on JOURNAL_TOOLS'],
     [{ journal: true, openWorld: true }, { journal: ['set-example'] }, 'rule 7d: a journal tool reaches no one outside Nexus'],

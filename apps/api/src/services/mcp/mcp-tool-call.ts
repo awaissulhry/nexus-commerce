@@ -51,7 +51,7 @@
  * connection's nexus.run, every stored change (a plan, an undo) is scheduled in the name of the person who asked
  * (decisionVia no-approval) without any level above off, ceiling, watch, limit or daily cap; Claude reads `runs_by_rule`
  * with `trust.noApproval`. A kind (or the ads strategy where it lands, read on the preview) set to off, a raise that asks
- * for a code, a Pause or a connection without nexus.run: the request goes the way it goes without the switch.
+ * for a code, a change that always waits for a person (AgentTool.alwaysPerson; a plan that holds one), a Pause or a connection without nexus.run: the request goes the way it goes without the switch.
  */
 
 import { Prisma } from '@nexus/database'
@@ -68,6 +68,7 @@ import { argumentsRefusal } from '../agents/tool-arguments.js'
 import { getTool } from '../agents/tool-registry.js'
 import { maskSecretArgs } from '../agents/secret-args.js'
 import {
+  alwaysPersonWhy,
   autonomyOf,
   autoRefusal,
   claudeRuleForChange,
@@ -195,7 +196,11 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
       // NA — the switch on, Claude not paused and nexus.run: no level above off, ceiling, watch, limit or cap decides (a
       // plan too). Otherwise, or when the switch leaves it (`noApproval` null): as without the switch.
       const autonomy = await autonomyOf()
-      if (autonomy.noApproval.on && !autonomy.paused && runScope) {
+      const bySwitch = autonomy.noApproval.on && !autonomy.paused && runScope
+      // Owner 2026-12-15 — a person decides each of these, the switch on or off; with it on, Claude is told why.
+      const locked = bySwitch ? alwaysPersonWhy(steps ? steps.map((step) => step.tool.name) : [tool.name], !!steps) : null
+      const why = locked ? { why: `${locked}; a person approves it in Nexus` } : {}
+      if (bySwitch && !locked) {
         const verdict = await noApproval(queued)
         if (verdict) return verdict
       }
@@ -215,7 +220,7 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
         if (refused?.watch) await recordWatch(approvalId, refused.watch)
         if (refused?.level === 'confirm') return confirmable('confirm', refused.why ?? CONFIRM_IN_CLAUDE, refused)
         if (refused?.level === 'watch') return confirmable('watch', refused.why!, refused)
-        if (refused) return { by: 'person', ...refused }
+        if (refused) return { by: 'person', ...why, ...refused }
       } else {
         const rule = await claudeRuleForChange(tool.name, args ?? {}, preview)
         const strategy = rule?.narrowedBy
@@ -225,7 +230,7 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
         if (!rule || rule.level === 'ask' || rule.level === 'off') {
           if (strategy) return { by: 'person', level: 'ask', why: narrowedDecision(strategy), strategy, ...(watch ? { watch } : {}) }
           // Amazon Business step 6 — the tool itself holds this request at ask (`trustCeilingFor`): it says why.
-          return rule?.narrowedFor ? { by: 'person', level: 'ask', why: rule.narrowedFor } : { by: 'person', level: 'ask' }
+          return rule?.narrowedFor ? { by: 'person', level: 'ask', why: rule.narrowedFor } : { by: 'person', level: 'ask', ...why }
         }
         if (rule.level === 'confirm') return confirmable('confirm', strategy ? narrowedDecision(strategy) : CONFIRM_IN_CLAUDE, { strategy, watch })
         if (rule.level === 'watch') return confirmable('watch', watchWords(watch!, { runScope }), { strategy, watch })

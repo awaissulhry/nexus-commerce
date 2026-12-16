@@ -198,6 +198,13 @@ export interface ToolContext {
    */
   can: (permission: ToolPermission) => boolean
   /**
+   * Is the caller the Owner of the business the call runs in — the same fact a page reads (the OWNER role)? Set by
+   * call-tool.ts on every call; absent means no. In `execute` it is the person who APPROVED, with their roles as they are
+   * now. A system caller is never the Owner, and the re-check of an approved change is one: so an Owner-only action is
+   * refused in `execute`; its dry run only says that the Owner must approve it.
+   */
+  isOwner?: boolean
+  /**
    * C1 — the front door. In a dry run, the caller's. In `execute`, the door the approved REQUEST came
    * through (the approver always decides in Nexus): a change Claude asked for runs with `claude`.
    */
@@ -396,6 +403,14 @@ export interface AgentTool {
    * limits and the ads strategy, or one an earlier phase let a business confirm in Claude or run inside its limits.
    */
   alwaysAsk?: boolean
+  /**
+   * Owner decided 2026-12-15 (2A) — a person decides EACH request of this tool, also while the business's switch "Claude's
+   * changes need no approval" is on: the switch never schedules it, nor a plan that holds it (mcp-tool-call.ts), and a
+   * request it had scheduled goes back to a person (claude-trust.service.ts `noApprovalCommitRefusal`). For changes that
+   * cost money at a carrier or Amazon, or cannot be taken back. Needs `alwaysAsk`, and a ceiling of confirm at most, so no
+   * rule runs it either. tool-contract.vitest.test.ts ALWAYS_PERSON is the exact list.
+   */
+  alwaysPerson?: true
   /** AA-W2-1 — its limits are judged against the ads strategy too (StrategyBound). */
   strategyBound?: StrategyBound
   /** Default-on approval for a mutating tool below high tier (e.g.

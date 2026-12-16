@@ -67,7 +67,9 @@ export interface Autonomy {
 /**
  * "Claude’s changes need no approval" — one switch per business (Owner 2026-10-20). On: every change Claude is asked for
  * runs after the normal stop window, without the Approvals page, whatever its kind's level; a kind at Off stays off and
- * Pause still stops everything. Off: each kind follows its own level. Turning it on needs settings.security.manage.
+ * Pause still stops everything. What always waits for a person (AgentTool.alwaysPerson in the API: shipping labels and
+ * pickups) still does, and the words below name it. Off: each kind follows its own level. Turning it on needs
+ * settings.security.manage.
  */
 export interface NoApproval {
   on: boolean
@@ -87,12 +89,12 @@ export function noApprovalOf(autonomy: Autonomy): NoApproval {
 export const NO_APPROVAL_LABEL = 'Claude’s changes need no approval'
 
 /** Shown above the tools while the switch is on: their levels wait, and may still be set for later. */
-export const NO_APPROVAL_NOTICE = 'No approval needed is on: the levels below apply only when it is off.'
+export const NO_APPROVAL_NOTICE = 'No approval needed is on: the levels below apply only when it is off, except for shipping labels and pickups.'
 
 /** The sentence under the switch. */
 export function noApprovalSentence(state: Pick<NoApproval, 'on'>): string {
   return state.on
-    ? 'Every change you ask Claude for runs about 20 seconds later, without the Approvals page. This includes refunds, buyer messages, deletes and Google Ads. A kind set to Off stays off. Pause still stops everything.'
+    ? 'Every change you ask Claude for runs about 20 seconds later, without the Approvals page. This includes refunds, buyer messages, deletes and Google Ads. Buying or voiding a shipping label and booking a pickup still wait for a person. A kind set to Off stays off. Pause still stops everything.'
     : 'Each kind below follows its own level.'
 }
 
@@ -139,7 +141,7 @@ export function raiseText(raise: Raise): { title: string; sentence: string } {
     case 'no-approval':
       return {
         title: `Turn on “${NO_APPROVAL_LABEL}”`,
-        sentence: 'Every change you ask Claude for now runs about 20 seconds later, without the Approvals page. A kind set to Off stays off; Pause still stops everything.',
+        sentence: 'Every change you ask Claude for now runs about 20 seconds later, without the Approvals page. Buying or voiding a shipping label and booking a pickup still wait for a person. A kind set to Off stays off; Pause still stops everything.',
       }
     default:
       return { title: 'Resume changes that run by rule', sentence: 'Changes set to Auto run by your rule again, inside their limits.' }

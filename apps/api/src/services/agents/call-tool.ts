@@ -126,6 +126,9 @@ export function canFor(principal: ToolPrincipal): (permission: ToolPermission) =
   return (permission) => held.has(permission)
 }
 
+/** ToolContext.isOwner: a person with the OWNER role in the business the call runs in. A system caller never is. */
+const isOwner = (principal: ToolPrincipal): boolean => principal.kind === 'user' && principal.permissions.isOwner
+
 /** What a decision is stored under: a display name, then the email, then the id. */
 export function actorLabel(user?: { id?: string; email?: string; displayName?: string }): string {
   if (!user?.id) return 'unattributed'
@@ -334,6 +337,7 @@ export async function callTool(
     userId: principal.kind === 'user' ? principal.userId : null,
     storedOutput: (toolName, value) => storedOutputFor(principal, toolName, value),
     can: canFor(principal),
+    isOwner: isOwner(principal),
     via: doorOf(principal),
     ...(options.approvalId ? { approvalId: options.approvalId } : {}),
   }
@@ -364,6 +368,7 @@ export async function executeTool(
     userId: principal.kind === 'user' ? principal.userId : principal.label,
     storedOutput: (toolName, value) => storedOutputFor(principal, toolName, value),
     can: canFor(principal),
+    isOwner: isOwner(principal),
     via: options.via ?? doorOf(principal),
     ...(options.approvalId ? { approvalId: options.approvalId } : {}),
     ...(options.approvedPreview !== undefined ? { approvedPreview: options.approvedPreview } : {}),

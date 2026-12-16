@@ -150,6 +150,20 @@ describe('MCP.1 — permission on every call', () => {
     expect(missingPermissions(systemPrincipal('cron'), TOOLS['change-price'])).toEqual([])
   })
 
+  it('tells the tool whether the caller is the Owner: the person’s role in this business, never a system caller', async () => {
+    const owner = { ...person([]), permissions: { isOwner: true, permissions: new Set<string>() } }
+    const member = person(['ai.run', 'products.price.edit'])
+    for (const [who, isOwner] of [[owner, true], [member, false], [systemPrincipal('approval-recheck'), false]] as const) {
+      await callTool(who, 'change-price', { price: 1 })
+      expect(handler.mock.lastCall![1], `dry run: ${who.label}`).toMatchObject({ isOwner })
+      await executeTool(who, 'change-price', { price: 1 })
+      expect(execute.mock.lastCall![1], `run: ${who.label}`).toMatchObject({ isOwner })
+    }
+    // Through Claude's door the same fact, and an argument of that name changes nothing.
+    await callTool({ ...member, via: 'claude' }, 'change-price', { price: 1, isOwner: true })
+    expect(handler.mock.lastCall![1]).toMatchObject({ isOwner: false, via: 'claude' })
+  })
+
   it('refuses before the tool runs — the handler is never reached', async () => {
     const call = callTool(person(['ai.run', 'insights.view']), 'change-price', { price: 1 })
     await expect(call).rejects.toMatchObject({ code: 'forbidden', statusCode: 403 })

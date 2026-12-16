@@ -46,7 +46,8 @@
  * on, every change Claude asks for over a connection with nexus.run is approved in the name of the person who asked
  * (decisionVia `no-approval`, a person's approval: tool-types.ts NO_APPROVAL_VIA) and runs after the normal undo window,
  * whatever its kind's level, ceiling, limits, the ads strategy or the daily cap. A kind set to off is still refused, and
- * Pause still holds every change (what waits goes back to a person). Turning it on is a raise (settings.security.manage);
+ * Pause still holds every change (what waits goes back to a person). So is a tool marked `alwaysPerson` (Owner
+ * 2026-12-15): a person decides each request of it, and any plan that holds one. Turning it on is a raise (settings.security.manage);
  * off is a brake: what it scheduled and has not run goes back to a person, and the commit checks it again (`noApprovalCommitRefusal`).
  */
 
@@ -817,9 +818,20 @@ export const NO_APPROVAL_NAME = '"Claude\'s changes need no approval"'
 const NO_APPROVAL_OFF = `${NO_APPROVAL_NAME} was turned off in this business`
 
 /**
+ * Owner 2026-12-15 — why the switch leaves these requests (one change, or a plan's steps in order) to a person: the first
+ * whose tool is `alwaysPerson`. Null when none is.
+ */
+export function alwaysPersonWhy(toolNames: string[], plan = false): string | null {
+  const index = toolNames.findIndex((name) => getTool(name)?.alwaysPerson)
+  if (index < 0) return null
+  return `${plan ? `step ${index + 1} (${toolNames[index]})` : toolNames[index]} always waits for a person, also when ${NO_APPROVAL_NAME} is on`
+}
+
+/**
  * NA — at commit (and before each step of a plan), for a change the switch scheduled: why it must go back to a person
  * instead of running — inside the window the switch was turned off, Claude's changes were paused, or its kind (W1-8: or
- * the ads strategy where it lands) was set to off for Claude — or null. A plan at commit: every step's kind.
+ * the ads strategy where it lands) was set to off for Claude, or it always waits for a person — or null. A plan at
+ * commit: every step's kind.
  */
 export async function noApprovalCommitRefusal(change: { approvalId: string; toolName: string; preview?: unknown; args?: unknown }): Promise<string | null> {
   const autonomy = await autonomyOf()
@@ -828,6 +840,8 @@ export async function noApprovalCommitRefusal(change: { approvalId: string; tool
   const steps: Array<{ position: number | null; toolName: string; preview?: unknown; args?: unknown }> = change.toolName === PLAN_TOOL
     ? await prisma.agentPlanStep.findMany({ where: { approvalId: change.approvalId }, orderBy: { position: 'asc' }, select: { position: true, toolName: true, preview: true, args: true } })
     : [{ position: null, toolName: change.toolName, preview: change.preview, args: change.args }]
+  const locked = alwaysPersonWhy(steps.map((step) => step.toolName), change.toolName === PLAN_TOOL)
+  if (locked) return locked
   const rules = await claudeRulesForSteps(steps.map((step) => ({ toolName: step.toolName, args: step.args ?? {}, preview: step.preview })))
   for (const [index, rule] of rules.entries()) {
     if (rule?.level !== 'off') continue
