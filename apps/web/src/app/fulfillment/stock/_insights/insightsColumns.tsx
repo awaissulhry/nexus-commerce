@@ -80,14 +80,21 @@ export const STOCKOUT_COLUMNS: ColDef<StockoutRow>[] = [
 const SlowProduct = memo(function SlowProduct({ data, context }: SlowCell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
-  const title = (
-    <span className={s.titleLine}>
-      <Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} onClick={(e) => e.stopPropagation()}>{data.title}</Link>
-      {data.abc && <Tag tone="neutral" title={`ABC class ${data.abc} (Replenishment)`}>{data.abc}</Tag>}
-      {ctx.marked.has(data.id) && <Tag tone="warning">Marked for write-off</Tag>}
-    </span>
+  // Two lines, always: the name ends in "…", the chips stand on the SKU's line.
+  return (
+    <IdentityCell
+      title={<Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${data.title}`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>}
+      sub={(
+        <>
+          <SkuTag>{data.sku}</SkuTag>
+          <span className={s.chips}>
+            {data.abc && <Tag tone="neutral" title={`ABC class ${data.abc} (Replenishment)`}>{data.abc}</Tag>}
+            {ctx.marked.has(data.id) && <Tag tone="warning">Marked for write-off</Tag>}
+          </span>
+        </>
+      )}
+    />
   )
-  return <IdentityCell title={title} sub={<SkuTag>{data.sku}</SkuTag>} />
 })
 
 const SlowGroupCell = memo(function SlowGroupCell({ data }: SlowCell) {

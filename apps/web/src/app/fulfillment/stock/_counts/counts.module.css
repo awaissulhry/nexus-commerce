@@ -64,6 +64,8 @@
 .actions { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
 .linesCell { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-width: 0; }
 .nameLink { font-weight: 600; }
+/* Chips after the SKU: never cut; the SKU gives way (the DS lets a bare chip shrink with it). */
+.chips { display: inline-flex; gap: 4px; }
 .productLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
 .countInput { width: 64px; }
 .countInput > input { text-align: right; font-variant-numeric: tabular-nums; }

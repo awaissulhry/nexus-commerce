@@ -39,8 +39,8 @@ const euros = (v: number) => `€${Math.round(v).toLocaleString('en-GB')}`
 const ProductCell = memo(function ProductCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
-  const tags = data.tags.length > 0 && data.kind !== 'child' && (
-    <span className={s.tags}>{data.tags.map((t) => <Tag key={t} tone={t === 'Shared pool' ? 'info' : t === 'FBA' ? 'warning' : 'neutral'}>{t}</Tag>)}</span>
+  const tags = data.kind !== 'child' && data.tags.length > 0 && (
+    <span className={s.chips}>{data.tags.map((t) => <Tag key={t} tone={t === 'Shared pool' ? 'info' : t === 'FBA' ? 'warning' : 'neutral'}>{t}</Tag>)}</span>
   )
   return (
     <RowIdentity
@@ -48,7 +48,8 @@ const ProductCell = memo(function ProductCell({ data, context }: Cell) {
       row={data}
       image={data.thumbnailUrl}
       title={<Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${data.title}`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>}
-      sub={<span className={s.subLine}><SkuTag>{data.sku}</SkuTag>{data.kind === 'parent' ? ` · ${data.sizes} sizes` : ''}{tags}</span>}
+      // Each part on its own: in a narrow cell the SKU gives way ("…"), no chip is cut through a letter.
+      sub={<><SkuTag>{data.sku}</SkuTag>{data.kind === 'parent' && <span>{data.sizes} sizes</span>}{tags}</>}
     />
   )
 })
@@ -131,9 +132,17 @@ const ReorderHead = () => (
 )
 const FbaHead = () => <span className={s.headLock} title="Amazon’s number, read only"><Lock size={11} aria-hidden /> Amazon FBA</span>
 
-/** Every column, in the board's order; the Columns dialog lists them by these ids. */
-export const OVERVIEW_COLUMNS: ColDef<OverviewRow>[] = [
-  { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, minWidth: 240, flex: 1, lockVisible: true, pinned: 'left' },
+/** The least that shows "AIREO…  4 sizes  FBM FBA" whole. */
+export const PRODUCT_MIN = 262
+/** The DS title row stops at 330 px: with the chevron, the photo and the gaps a wider column only adds white. */
+const PRODUCT_MAX = 440
+/** The lines beside the two pinned columns. */
+const EDGES = 4
+/** Product's width in a grid this wide: the free space first goes to the name. `others` = the least the other columns need. */
+export const productWidth = (grid: number, others: number): number => Math.max(PRODUCT_MIN, Math.min(PRODUCT_MAX, Math.floor(grid - others - EDGES)))
+
+const COLUMNS: ColDef<OverviewRow>[] = [
+  { colId: 'product', headerName: 'Product', cellRenderer: ProductCell, width: PRODUCT_MIN, minWidth: PRODUCT_MIN, lockVisible: true, pinned: 'left' },
   { colId: 'location', headerName: 'Location', cellRenderer: LocationCell, width: 96 },
   // The supply status (lane F): the page draws it with `supplyStatusColumn` (_area/supply), the X05 cell.
   { colId: 'status', headerName: 'Supply status', width: 184 },
@@ -149,6 +158,13 @@ export const OVERVIEW_COLUMNS: ColDef<OverviewRow>[] = [
   { colId: 'lastMove', headerName: 'Last move', cellRenderer: LastMoveCell, width: 84 },
   { colId: 'menu', headerName: '', cellRenderer: MenuCell, width: 44, lockVisible: true, pinned: 'right', suppressKeyboardEvent: rendererOwnsKeyboard },
 ]
+
+/**
+ * Every column, in the board's order; the Columns dialog lists them by these ids. The columns between the two pinned ones
+ * share the width that is left, each by its own size, so there is no empty space before the row menu; under their sizes
+ * the table scrolls sideways. Product takes its part first (`productWidth`): AG never flexes a pinned column.
+ */
+export const OVERVIEW_COLUMNS: ColDef<OverviewRow>[] = COLUMNS.map((c) => (c.pinned ? c : { ...c, minWidth: c.width, flex: c.width }))
 
 export const OVERVIEW_DEFAULT_COLDEF: ColDef<OverviewRow> = { sortable: false, resizable: true, suppressHeaderMenuButton: true }
 

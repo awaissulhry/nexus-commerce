@@ -181,21 +181,8 @@
 }
 
 /* ── Grid cells ──────────────────────────────────────────────────────────────────────────────────────────────────── */
-.tags {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  margin-left: var(--nds-space-6);
-  overflow: hidden;
-}
-
-.subLine {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
+/* Chips after the SKU: never cut; the SKU gives way (the DS lets a bare chip shrink with it). */
+.chips { display: inline-flex; gap: 4px; }
 .childTitle {
   padding-left: var(--nds-space-4);
 }

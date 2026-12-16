@@ -178,7 +178,8 @@ const money2 = (v: number) => Math.round(v * 100) / 100
 function costOf(v: number | string | null | undefined): number | null {
   if (v == null || v === '') return null
   const c = Number(v)
-  return Number.isFinite(c) ? c : null
+  // A cost of 0 is a cost nobody filled in.
+  return Number.isFinite(c) && c !== 0 ? c : null
 }
 
 /** One row per product from its own-warehouse levels (only `wh` when given); products with nothing on hand drop out. */

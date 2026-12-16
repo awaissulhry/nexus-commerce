@@ -46,13 +46,9 @@ function focusNext(id: string) {
 const ProductCell = memo(function ProductCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
-  const title = (
-    <span className={s.productLine}>
-      <Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Opens the product window (?product=${data.sku})`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>
-      {data.recalledLots.map((lot) => <Tag key={lot} tone="danger" title={`Lot ${lot} is recalled: count it, do not sell it`}>{lot} recalled</Tag>)}
-    </span>
-  )
-  return <IdentityCell image={data.thumbnailUrl} title={title} sub={<SkuTag>{data.sku}</SkuTag>} />
+  const title = <Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Opens the product window (?product=${data.sku})`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>
+  const recalled = data.recalledLots.map((lot) => <Tag key={lot} tone="danger" title={`Lot ${lot} is recalled: count it, do not sell it`}>{lot} recalled</Tag>)
+  return <IdentityCell image={data.thumbnailUrl} title={title} sub={<><SkuTag>{data.sku}</SkuTag><span className={s.chips}>{recalled}</span></>} />
 })
 
 const NowCell = memo(function NowCell({ data, context }: Cell) {

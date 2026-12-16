@@ -29,7 +29,7 @@ async function checkSizes(page: Page, skus: string[]) {
 test.describe('@stock one supply word for one size', () => {
   test('@stock the row on Overview, the size window and Sizes say the same, also for an FBA size that is sold out', async ({ page }) => {
     await openRead(page, stock(`?q=${PARENT}`), SUPPLY)
-    const family = await gridRow(page, `${PARENT} ·`)
+    const family = await gridRow(page, PARENT, '3 sizes')
     await family.locator('button[aria-expanded="false"]').first().click()
     const skus = [SOLD_OUT_AT_AMAZON, `${PARENT}-M`]
     expect((await statusOf(page, skus[1]!)).level, 'the two sizes differ').toBe('CRITICAL')
