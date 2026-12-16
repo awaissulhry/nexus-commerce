@@ -902,6 +902,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       customEventId: customEvent.id,
       scenarioId: scenario.id,
       pickBatchId: pickBatch.id,
+      mcfShipmentId: mcf.id,
       matrixOpId: matrixOp.id,
       photoId: photo.id,
       sourcePresetId: sourcePreset.id,
@@ -1235,7 +1236,13 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   // 07 O12 — its steps are restock or scrap (B_FORMS.returns is update-return's); read after the seeding.
   'dispose-return-items': () => ({ returns: [{ returnId: seeded.b.returnId, action: 'restock' }] }),
   // 07 O17 — a pickup day (a date the schema cannot make up).
-  'schedule-pickup': () => ({ date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10) }),
+  'schedule-pickup': () => ({ date: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10), pickupId: undefined }),
+  // PR 10 — B's shipped parcel; B's order at Amazon.
+  'resend-tracking': () => ({ uploadIds: undefined, shipmentIds: [seeded.b.shipmentId] }),
+  'update-mcf-shipment': () => ({ action: 'refresh', mcfShipmentId: seeded.b.mcfShipmentId, reason: undefined }),
+  // `picked` and `found` belong to one step each: the plain buy and the plain void name B's shipment.
+  'buy-shipping-label': { picked: undefined },
+  'void-shipping-label': { action: 'void', found: undefined },
   // A7 — a selection (the campaign, ad group and market the loop names) moves by a percent.
   'bulk-ad-bid-change': { percent: 10 },
   // T5 — the campaigns are named one way: by id (the loop also names B's market, and the tool refuses both at once,
@@ -1398,6 +1405,8 @@ const REACHED_BY_REFUSAL: Record<string, RegExp> = {
   'plan-fba-shipment': /Add units to send|Choose one of your active warehouses as From/,
   // Plan mcp-tools PR 5 — B's shipment is judged only once it was found (from A: "not found" first).
   'update-fba-claim': /has not left yet/,
+  // PR 10 — B's order at Amazon is judged only once it was found (from A: "not found" first).
+  'update-mcf-shipment': /is ended already \(UNFULFILLABLE\)/,
   // AB-13 — the brain's painting of an hourly plan names the plan only once it was found in the caller's business (from A:
   // "was not found" first); B's seeded plan holds no painting.
   'apply-brain-hourly-plan': /has painted no proposal for the hourly plan "/,

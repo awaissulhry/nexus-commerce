@@ -128,7 +128,7 @@ const OPEN_WORLD = [
   'remove-google-conversion-actions', 'remove-google-labels', 'remove-meta-ad-rule', 'remove-meta-ads-items', 'remove-meta-alert-subscription', 'remove-meta-audience', 'remove-meta-block-list', 'remove-meta-business-asset', 'remove-meta-catalog-items', 'remove-meta-page-post', 'remove-meta-signal-items', 'reopen-listing',
   'replace-google-keywords', 'replicate-ad-structure', 'reply-to-review',
   'request-review',
-  'resend-prices', 'reserve-stock', 'restore-ad-bids-after-stock', 'restore-budget-baselines', 'restore-campaign',
+  'resend-prices', 'resend-tracking', 'reserve-stock', 'restore-ad-bids-after-stock', 'restore-budget-baselines', 'restore-campaign',
   'resume-automation', 'retire-negatives', 'revert-listing-change', 'rollback-bulk-operation', 'run-ad-engine-now',
   'save-channel-mapping', 'save-price-rule', 'schedule-google-experiment', 'schedule-pickup', 'schedule-price-change',
   // SD-AUD and P3c — the Sponsored Display lookups and extras read Amazon live.
@@ -156,7 +156,7 @@ const OPEN_WORLD = [
   'set-meta-targeting', 'set-meta-user-access', 'set-meta-value-rules', 'set-meta-webhooks', 'set-monthly-ad-budget', 'set-placement-multipliers', 'set-portfolio', 'set-price',
   'set-promotion', 'set-sd-brand-safety', 'set-sd-budget-rule', 'set-sd-optimization-rule', 'set-shopify-content', 'set-stock', 'set-stock-policy', 'set-stock-source', 'set-target-bid',
   'shipping-rates', 'shopify-content', 'submit-aplus-content', 'submit-change-plan', 'suppress-campaign', 'sync-orders-now', 'transfer-stock',
-  'tune-ad-engine', 'turn-down-automation', 'turn-up-automation', 'undo-ad-change', 'undo-worse-ad-change', 'update-transfer-order',
+  'tune-ad-engine', 'turn-down-automation', 'turn-up-automation', 'undo-ad-change', 'undo-worse-ad-change', 'update-mcf-shipment', 'update-transfer-order',
   'upload-ad-asset', 'upload-google-sales', 'upload-meta-events', 'void-shipping-label',
 ]
 

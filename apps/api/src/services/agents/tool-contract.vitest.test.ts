@@ -198,7 +198,9 @@ const JOURNAL_TOOLS: readonly string[] = [
 const ALWAYS_PERSON: readonly string[] = [
   'buy-shipping-label', // a label is bought and charged
   'void-shipping-label', // a bought label is given up; what the carrier gives back is not sure
-  'schedule-pickup', // a driver is booked
+  'schedule-pickup', // a driver is booked, or sent away
+  'resend-tracking', // a shop gets a tracking number, and can tell the buyer
+  'update-mcf-shipment', // Amazon is asked, or told to stop an order
 ]
 
 interface ContractLists {

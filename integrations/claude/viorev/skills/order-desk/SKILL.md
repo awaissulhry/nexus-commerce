@@ -5,7 +5,7 @@ description: Run the daily order desk in Nexus - what must ship today, what is l
 
 # Order desk
 
-Buyers are shown masked (first name, city, country, masked e-mail): never ask for or guess an address, phone or e-mail. Orders Amazon ships (FBA or Multi-Channel Fulfilment) are read only: Nexus never ships, cancels or labels them.
+Buyers are shown masked (first name, city, country, masked e-mail): never ask for or guess an address, phone or e-mail. Orders Amazon ships (FBA or Multi-Channel Fulfilment) are read only: Nexus never ships or labels them. One exception: an order of another shop that you gave to Amazon (`mcf-shipments`) can be read again or cancelled with `update-mcf-shipment`.
 
 ## Ground rules
 
@@ -35,10 +35,14 @@ Report in a few lines: overdue (how many, oldest), due today, waiting for a labe
 | Split a parcel, or put a split back | `update-shipment` (`action: "split"` with `items`: SKU and units; `"join"` with `intoShipmentId`) |
 | Write down that a parcel is packed | `update-shipment` (`action: "packed"`, `weightKg`, size in cm; a person always approves) |
 | Make, start, close or cancel a pick batch | `update-pick-batch` (shipments of ONE warehouse; a person approves each request in Nexus) |
-| Buy labels | `buy-shipping-label` (`shipmentIds`; costs money in live mode: the preview gives each price, the total, and live or dry run) |
+| Buy labels | `buy-shipping-label` (`shipmentIds`; `picked`: the rate the person chose from `shipping-rates`, copied as it is; costs money in live mode: the preview gives each service and price, the total, and live or dry run) |
 | Void a label that has not left | `void-shipping-label` |
+| Say what became of a void with no clear answer | `void-shipping-label` (`action: "checked"`, one shipment, `found: "voided"` or `"not-voided"`: only what the person saw at the carrier) |
 | Mark shipped with tracking | `confirm-shipment` (uploads tracking to the channel; cannot be undone) |
-| Book a carrier pickup | `schedule-pickup` |
+| Send a tracking number to the shop again | `resend-tracking` (`uploadIds` from `outbound-today` `view: "tracking"`, `shipmentIds` from `"tracking_missing"`; cannot be undone) |
+| Read or cancel an order Amazon ships for another shop | `update-mcf-shipment` (`action: "refresh"` or `"cancel"`, `mcfShipmentId` from `mcf-shipments`) |
+| Book a carrier pickup | `schedule-pickup` (`carrier`, `date`) |
+| Cancel a booked one-time pickup | `schedule-pickup` (`action: "cancel"`, `pickupId` from `outbound-today` `view: "pickups"`) |
 | Note, tag or mark delivered | `update-order` |
 | Read new orders now | `sync-orders-now` (`channel`: AMAZON or EBAY; at most once per channel every 10 minutes) |
 | Cancel an order that has not shipped | `cancel-order` (`reason`; on the channel too — a live cancel refunds the buyer; cannot be undone) |
@@ -48,6 +52,9 @@ Report in a few lines: overdue (how many, oldest), due today, waiting for a labe
 - Say `picked` or `packed` only when the person told you the goods are picked or packed: it is written down with their name.
 - `hold-orders` `hold` is for shipments nobody worked on. For one that is picked, packed or in a batch use `hold-started` and say that this work is lost. `release` frees every held shipment of the order, also one that waits for stock: look at `shipping-queue` `tab: "held"` first.
 - Show the money before asking: label totals per carrier, live or dry run.
+- A label is bought at the approved price or not at all. When the price moved, read `shipping-rates` again and show the person the new price.
+- When a label purchase, a void or a pickup has no clear answer, it may have worked. Never ask for it again: the person looks at the carrier first. Every change that reaches a carrier, Amazon or a shop waits for a person in Nexus.
+- `resend-tracking` skips a parcel the shop may have already (eBay and Etsy would tell the buyer twice). Pass its reason on: the person looks at the order in the shop.
 - Messages to buyers: `buyer-message`. Returns and refunds: `handle-return`.
 - `schedule-pickup` with SENDCLOUD: the dry run picks the carrier. With one pickup carrier, leave `carrierCode` out; with more, you must choose: the refusal lists them as "Name (code)" — "BRT (brt), DHL Express (dhl_express)" — so ask the person and pass the code as `carrierCode`. `contractId` only with `carrierCode`, when that carrier has several contracts (the refusal lists them). The province (BRT, GLS, Poste) and the phone (DHL Express, UPS) live on the warehouse and you cannot set them: tell the person which field of which warehouse to fill (Carriers › Sendcloud › Warehouses: Province, Pickup phone), then try again. MANUAL takes no `carrierCode` or `contractId`.
 - Etsy tracking reaches Etsy only when the server's Etsy ship-confirm switch is on; otherwise the preview says nothing is sent.

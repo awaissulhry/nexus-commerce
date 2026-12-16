@@ -346,6 +346,9 @@ export async function retryTrackingUploads(ids: string[], actor: string) {
     let reason: string | null
     try {
       reason = await prisma.$transaction(async (tx) => {
+        // PR 10 — another upload of this parcel reached the channel: a second one would confirm it twice.
+        const sent = await tx.trackingMessageLog.findFirst({ where: { shipmentId: row.shipmentId, channel: row.channel, status: 'SUCCESS' }, select: { id: true } })
+        if (sent) return 'ALREADY_SENT'
         if (row.status === 'DEAD_LETTER') {
           const sibling = await tx.trackingMessageLog.findFirst({
             where: { shipmentId: row.shipmentId, channel: row.channel, status: { in: [...ACTIVE_TRACKING_STATUSES] }, id: { not: row.id } },
