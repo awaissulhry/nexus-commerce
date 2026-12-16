@@ -53,10 +53,12 @@ import { FakeAmazon } from '../../fba-inbound/fake-amazon.js'
 import { runFbaPlanWith } from '../../fba-inbound/runner.js'
 import { acceptDifference, changeBox, listBoxes, openBox } from '../../fba-inbound/packing.service.js'
 import { readPlan } from '../../fba-inbound/contract.js'
+import { confirmChoice } from '../../fba-inbound/send.service.js'
 import { addToDraft } from '../../fba-inbound/draft.service.js'
 import { runToolForClaude, type McpPrincipal } from '../../mcp/mcp-tool-call.js'
 import { setNoApproval } from '../claude-trust.service.js'
 import { getTool } from '../tool-registry.js'
+import { flushSupplyRechecks } from '../../supply/supply-change.service.js'
 import type { ToolResult } from '../tool-types.js'
 import { FBA_AMAZON_TOOLS } from './fba-amazon.tools.js'
 
@@ -77,6 +79,8 @@ async function call(name: string, raw: Any, mode: 'handler' | 'execute', over: A
   return inside(() => tool[mode]!(tool.input.parse(raw) as Any, ctx(over) as never), workspaceId)
 }
 async function everything(): Promise<Record<string, string>> {
+  // The supply recheck of an earlier step waits a few seconds: it runs now, not between two looks at the tables.
+  await flushSupplyRechecks()
   const tables = (await database.db.query<{ t: string }>(`SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`)).rows
   const out: Record<string, string> = {}
   for (const { t } of tables) out[t] = (await database.db.query<{ h: string }>(`SELECT coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') AS h FROM "${t}" x`)).rows[0].h
@@ -300,6 +304,13 @@ describe('the price', { timeout: 120_000 }, () => {
     options.placements[0].fees = [{ type: 'FEE', target: 'Placement Services', description: 'Placement fee', value: { amount: 3, currency: 'EUR' } }]
     await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { options } }))
     const preview = await dry('confirm-fba-placement', raw.partnered)
+    // The booking itself asks again, under the plan's lock: the fee, and the exact price.
+    const { action: _a, planId: _p, ...choice } = raw.partnered
+    const { carrierCents, feeCents, currency } = preview.price
+    const book = (agreed: Any, isOwner: boolean) => inside(() => confirmChoice(planId, choice as never, marco, { agreed, isOwner } as never))
+    await expect(book({ carrierCents, feeCents, currency }, false)).rejects.toThrow(/Only the Owner/)
+    await expect(book({ carrierCents: carrierCents - 1, feeCents, currency }, true)).rejects.toThrow(/not the approved/)
+    await expect(book({ carrierCents, feeCents, currency: 'GBP' }, true)).rejects.toThrow(/not the approved/)
     expect(preview).toMatchObject({ price: { feeCents: 300 }, warnings: [expect.stringContaining('only the Owner')] })
     expect((await approve('confirm-fba-placement', raw.partnered, preview)).error).toMatch(/only the Owner can approve/)
     expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
@@ -377,6 +388,18 @@ describe('the same boxes never go twice', { timeout: 120_000 }, () => {
     expect(fake.calls('listInboundPlanBoxes').length).toBeGreaterThan(read)
     expect(fake.calls('setPackingInformation')).toHaveLength(first + 1)
     expect((await stepsOf(planId)).filter((e) => e.call === 'setPackingInformation' && e.unclear)).toEqual([])
+  })
+
+  it('the job: no clear answer to the planned boxes, so it reads Amazon and does not send again', async () => {
+    fake.script = { partnered: true, crashAfter: ['setPackingInformation'] }
+    const planId = await draft()
+    await run('send-fba-shipment', { action: 'send', planId })
+    await job(planId).catch(() => undefined)
+    expect(fake.calls('setPackingInformation')).toHaveLength(1)
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { nextCheckAt: null } }))
+    expect((await job(planId)).status).toBe('WAITING_FOR_CHOICE')
+    expect(fake.calls('listInboundPlanBoxes').length).toBeGreaterThan(0)
+    expect(fake.calls('setPackingInformation')).toHaveLength(1)
   })
 
   it('typed weights go only when the person says so', async () => {
