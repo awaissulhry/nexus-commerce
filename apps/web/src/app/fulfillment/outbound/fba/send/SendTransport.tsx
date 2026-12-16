@@ -43,11 +43,13 @@ const LINE_ICON: Readonly<Record<CarrierIcon, ReactNode>> = {
 
 /* ── pick ─────────────────────────────────────────────────────────────────────────────────────── */
 
-export function SendTransportPick({ plan, option, picks, onPicks }: {
+export function SendTransportPick({ plan, option, picks, onPicks, feeHeld = null }: {
   plan: FbaPlanView
   option: FbaPlacementOption
   picks: ChoicePicks
   onPicks: (picks: ChoicePicks) => void
+  /** Amazon takes a fee and this person is not the Owner: said here, and Book is held with the same words. */
+  feeHeld?: string | null
 }) {
   const cards = carrierCards(plan, option, picks)
   const kind = pickedKind(option, picks)
@@ -55,6 +57,7 @@ export function SendTransportPick({ plan, option, picks, onPicks }: {
   const note = transportNote(selected)
   return (
     <section className={s.now} aria-label="Pick the carrier">
+      {feeHeld && <Banner tone="warning" title="The Owner books this send">{feeHeld}.</Banner>}
       <div className={s.cards} role="radiogroup" aria-label="Carriers">
         {cards.map((card) => (
           <CarrierCardView key={card.kind} plan={plan} card={card} on={card.kind === kind} onPick={() => card.picks && onPicks(card.picks)} />

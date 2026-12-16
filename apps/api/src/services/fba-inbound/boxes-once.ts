@@ -43,7 +43,9 @@ export function boxesFingerprint(payload: Payload): string {
 export interface BoxesStanding { state: 'CLEAR' | 'SENT' | 'GOING' | 'UNCLEAR'; entry: FbaPlanStepEntry | null; mayBeLate: boolean }
 /** Where the last send of boxes stands. `fingerprint` null = only ask whether one is still open. */
 export function boxesStanding(steps: unknown, fingerprint: string | null, now: Date): BoxesStanding {
-  const last = (Array.isArray(steps) ? (steps as FbaPlanStepEntry[]) : []).filter((e) => e.call === 'setPackingInformation').at(-1) ?? null
+  const last = (Array.isArray(steps) ? (steps as FbaPlanStepEntry[]) : [])
+    // A failed step that never sent anything (a box rule said no) does not hide the send before it.
+    .filter((e) => e.call === 'setPackingInformation' && !(e.result === 'FAILED' && !e.operationId && !e.boxes)).at(-1) ?? null
   const at = (state: BoxesStanding['state'], mayBeLate = false): BoxesStanding => ({ state, entry: last, mayBeLate })
   if (!last || last.result === 'FAILED') return at('CLEAR')
   if (last.operationId || last.result === 'SUCCESS') return at(fingerprint !== null && last.boxes === fingerprint ? 'SENT' : 'CLEAR')
@@ -73,5 +75,6 @@ export function notSent(error: unknown): boolean {
   return error instanceof amazon.InboundWritesOff || isGatewayRefusal(error) || error instanceof amazon.FakeAmazonRefused
     || (error instanceof Error && (error as { code?: unknown }).code === 'amazon_account_unavailable')
 }
-/** Amazon certainly did not take it: not sent, slowed down (429), or a plain no (4xx). Everything else is unclear. */
-export const notTaken = (error: unknown): boolean => notSent(error) || (error instanceof amazon.AmazonInboundError && !error.transient)
+/** Amazon certainly did not take it: not sent, slowed down (429), or a plain no (4xx). Everything else is unclear, also a 202
+ *  without its operation id and a 408. */
+export const notTaken = (error: unknown): boolean => notSent(error) || (error instanceof amazon.AmazonInboundError && error.status >= 400 && error.status < 500 && error.status !== 408)

@@ -16,6 +16,7 @@ import {
 } from '@nexus/shared/fba-send'
 import { isCaseSize, type CaseCount } from '@nexus/shared/stock-cases'
 import { fbaAmazonAhead, fbaPlanReceiving, type FbaReceivingShipmentInput } from '@nexus/shared/fba-receiving'
+import { fbaOwnerFee } from '@nexus/shared/fba-booking'
 import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
 import prisma from '../../db.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
@@ -187,6 +188,10 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       units,
       shippedUnits: lines.reduce((sum, line) => sum + line.shippedQuantity, 0),
       ...planLineTotals(row.lines),
+      ownerFees: Object.fromEntries((options?.placements ?? []).flatMap((p) => {
+        const { words } = fbaOwnerFee(options, object<FbaPackingSnapshot>(row.packing), p.placementOptionId)
+        return words ? [[p.placementOptionId, words]] : []
+      })),
       costs: fbaPlanCosts({
         units,
         packing: object<FbaPackingSnapshot>(row.packing),
@@ -202,8 +207,9 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       choice: object<FbaChoiceRequest>(row.choice),
       shipments: shipmentViews,
       problems: status === 'FAILED' ? failedProblems(steps) : [],
-      // Waiting again after a booking that did not go (another price): the reason stays until the next choice.
-      message: ['FAILED', 'HELD', 'WAITING_FOR_CHOICE'].includes(status) ? row.lastError : null,
+      // Waiting again after a booking that did not go (another price): the reason stays until the next choice. Booking, and
+      // Amazon gave no clear answer: it says so.
+      message: ['FAILED', 'HELD', 'WAITING_FOR_CHOICE', 'CONFIRMING'].includes(status) ? row.lastError : null,
       nextCheckAt: iso(row.nextCheckAt),
       createdAt: row.createdAt.toISOString(),
       createdBy: row.createdBy,

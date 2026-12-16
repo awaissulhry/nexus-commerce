@@ -30,7 +30,7 @@
  * written, a call to Amazon from here (the runner makes every call through the client → the channel gateway).
  */
 import { Prisma } from '@prisma/client'
-import { autoMayStart, fbaBookingPick, type FbaBookingPick } from '@nexus/shared/fba-booking'
+import { autoMayStart, fbaBookingPick, fbaOwnerFee, type FbaBookingPick } from '@nexus/shared/fba-booking'
 import { FBA_LIMIT_EXCEPTION_CODES, fbaExceptionsFor, primaryException, type FbaException } from '@nexus/shared/fba-exceptions'
 import { checkFbaLimits, euros } from '@nexus/shared/fba-limits'
 import type { FbaPackingSnapshot, FbaPlanOptions } from '@nexus/shared/fba-send'
@@ -342,7 +342,8 @@ export async function bookPlan(planId: string, body: Record<string, unknown>, wh
     return bookPallet(planId, { expectCents: expect }, who, now)
   }
   if (read.estimateCents !== expect) throw new FbaAutoError('CONFLICT', `The price changed: it is now ${euros(read.estimateCents ?? 0)}, not ${euros(expect)}. Nothing was booked; read it again.`)
-  if ((read.pick.feeCents ?? 0) > 0 && !who.isOwner) throw new FbaAutoError('FORBIDDEN', `Amazon charges ${euros(read.pick.feeCents!)} on this send: only the Owner accepts a fee once`)
+  const fee = fbaOwnerFee(plan.options as unknown as FbaPlanOptions | null, plan.packing as unknown as FbaPackingSnapshot | null, read.pick.choice.placementOptionId)
+  if (fee.words && !who.isOwner) throw new FbaAutoError('FORBIDDEN', fee.words)
 
   const data: Prisma.FbaSendDecisionCreateManyInput = {
     runId: card?.runId ?? null, proposalId: card?.id ?? null, planRowId: planId, ruleId: card?.ruleId ?? 'person', level: 'PROPOSE', verdict: 'PASS',
@@ -352,7 +353,7 @@ export async function bookPlan(planId: string, body: Record<string, unknown>, wh
   }
   await prisma.fbaSendDecision.create({ data })
   try {
-    const view = await confirmChoice(planId, read.pick.choice, { actor: who.actor, userId: who.userId })
+    const view = await confirmChoice(planId, read.pick.choice, { actor: who.actor, userId: who.userId, isOwner: who.isOwner })
     await auditLogService.write({
       userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: planId, action: 'fba_booked_by_person',
       after: { estimateCents: read.estimateCents, carrier: read.pick.carrier, voidableUntil: read.pick.voidableUntil }, metadata: { actor: who.actor, proposalId: card?.id ?? null },

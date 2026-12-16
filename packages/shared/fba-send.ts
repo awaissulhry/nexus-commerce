@@ -836,6 +836,8 @@ export interface FbaPlanView {
   // ov2 B4 — the plan read always sends the two below.
   /** Packing, placement, carrier and € per unit, per option and for the pick (`fbaPlanCosts`). */
   costs?: FbaPlanCosts
+  /** Per placement option with an Amazon fee above €0 (or one that cannot be read): why only the Owner may accept it. */
+  ownerFees?: Readonly<Record<string, string>>
   /** When the earliest FBA_SEND hold of the lines still held ends (StockReservation.expiresAt; a hold lasts
    *  FBA_SEND_HOLD.days and is made again for what is left when a shipment ships). null = nothing held. */
   holdEndsAt?: string | null

@@ -186,6 +186,25 @@ export function fbaChoicePrice(
   }
 }
 
+/**
+ * Amazon's fee on one placement option (its fees − discounts + the packing option's fees: the sum of every booking), and why
+ * only the Owner may accept it. `words` null = no fee above €0. A fee without a readable amount, or in two currencies, is
+ * never read as 0: `feeCents` null, and it is the Owner's too.
+ */
+export function fbaOwnerFee(options: FbaPlanOptions | null | undefined, packing: Pick<FbaPackingSnapshot, 'fees'> | null | undefined, placementOptionId: string): { feeCents: number | null; words: string | null } {
+  const placement = options?.placements?.find((p) => p.placementOptionId === placementOptionId)
+  const fees = [...(placement?.fees ?? []), ...(packing?.fees ?? [])]
+  const discounts = placement?.discounts ?? []
+  const all = [...fees, ...discounts]
+  const money = [...new Set(currencies(all))]
+  if (!placement || all.some((f) => !f.value || !Number.isFinite(f.value.amount)) || money.length > 1) {
+    return { feeCents: null, words: 'Amazon names a fee without a clear amount on this send: only the Owner accepts it' }
+  }
+  const feeCents = fees.reduce((s, f) => s + signed(f), 0) - discounts.reduce((s, f) => s + cents(f.value!.amount), 0)
+  const amount = !money[0] || money[0] === 'EUR' ? euros(feeCents) : `${money[0]} ${(feeCents / 100).toFixed(2)}`
+  return { feeCents, words: feeCents > 0 ? `Amazon charges ${amount} on this send: only the Owner accepts a fee once` : null }
+}
+
 /* ── pallets (FB-18) ──────────────────────────────────────────────────────────────────────────── */
 
 /** The pallet switches: the market's partnered pallet carrier confirmed (palletPcpConfirmed) and the server's pallet

@@ -51,6 +51,9 @@ export interface FbaActor {
   actor: string
   /** The person's user id; null for work no person started (a cron, a system run). */
   userId: string | null
+  /** The signed-in person is the Owner of this business (from the session, never from a request body). Absent = no. Only the
+   *  Owner accepts an Amazon fee above €0. */
+  isOwner?: boolean
 }
 /** A person — required where only a person may act (confirming at Amazon is final). */
 export type FbaPerson = FbaActor & { userId: string }

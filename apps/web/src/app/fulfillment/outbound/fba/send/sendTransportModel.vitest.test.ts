@@ -5,6 +5,7 @@ import type { FbaPlacementOption, FbaPlanView, FbaTransportOption } from '@nexus
 import { withOwn } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
 import { sendNowTitle, sendPill, sendRail, sendStep } from './sendFrameModel'
 import {
+  ownerFeeHeld,
   autoBooking, bookWords, carrierCards, dayRangeWords, pickedKind, startPicks, stoppedBooking, transportBooked, transportLine, transportNote, voidPillWords, voidUsed,
 } from './sendTransportModel'
 
@@ -243,5 +244,18 @@ describe('the frame on Transport', () => {
     expect(sendNowTitle(plan({ status: 'CONFIRMING', confirmedBy: 'auto:dec1' }))).toBe('Now · Nexus is booking')
     expect(sendPill(plan({ status: 'LABELS' }), { now: NOW, booked: true })).toEqual({ words: 'Booked', tone: 'info' })
     expect(sendPill(plan({ status: 'CONFIRMING', confirmedBy: 'auto:dec1' }), { now: NOW })).toEqual({ words: 'Booking', tone: 'info' })
+  })
+})
+
+describe('an Amazon fee is the Owner\'s', () => {
+  const fee = { ownerFees: { po1: 'Amazon charges €3.00 on this send: only the Owner accepts a fee once' } }
+  it('holds Book for a person who is not the Owner, only on the option with the fee', () => {
+    expect(ownerFeeHeld(fee, 'po1', false)).toContain('only the Owner')
+    expect(ownerFeeHeld(fee, 'po2', false)).toBeNull()
+    expect(ownerFeeHeld({}, 'po1', false)).toBeNull()
+  })
+  it('holds nothing for the Owner, or while it is not read yet who this is', () => {
+    expect(ownerFeeHeld(fee, 'po1', true)).toBeNull()
+    expect(ownerFeeHeld(fee, 'po1', null)).toBeNull()
   })
 })

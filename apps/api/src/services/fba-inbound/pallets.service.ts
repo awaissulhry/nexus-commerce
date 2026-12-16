@@ -25,7 +25,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import {
-  FBA_VOID_HOURS, fbaBookingPick, fbaPalletCount, fbaVoidState, parseFbaPalletInput,
+  FBA_VOID_HOURS, fbaBookingPick, fbaOwnerFee, fbaPalletCount, fbaVoidState, parseFbaPalletInput,
   type FbaBookingPick,
 } from '@nexus/shared/fba-booking'
 import { euros } from '@nexus/shared/fba-limits'
@@ -159,7 +159,8 @@ export async function bookPallet(planId: string, body: Record<string, unknown>, 
   if (!pick.found || !pick.choice) throw new FbaAutoError('WRONG_STATE', `${pick.words} Nothing was booked.`)
   const estimateCents = estimateOf(pick)
   if (estimateCents !== expect) throw new FbaAutoError('CONFLICT', `The price changed: it is now ${euros(estimateCents ?? 0)}, not ${euros(expect)}. Nothing was booked; read it again.`)
-  if ((pick.feeCents ?? 0) > 0 && !who.isOwner) throw new FbaAutoError('FORBIDDEN', `Amazon charges ${euros(pick.feeCents!)} on this send: only the Owner accepts a fee once`)
+  const fee = fbaOwnerFee(plan.options as unknown as FbaPlanOptions | null, plan.packing as unknown as FbaPackingSnapshot | null, pick.choice.placementOptionId)
+  if (fee.words && !who.isOwner) throw new FbaAutoError('FORBIDDEN', fee.words)
 
   const card = await prisma.fbaAutomationProposal.findFirst({ where: { planId, status: 'APPROVED' }, select: { id: true, runId: true, ruleId: true } })
   await prisma.fbaSendDecision.create({
@@ -172,7 +173,7 @@ export async function bookPallet(planId: string, body: Record<string, unknown>, 
   })
   let view: FbaPlanView
   try {
-    view = await confirmChoice(planId, pick.choice, { actor: who.actor, userId: who.userId })
+    view = await confirmChoice(planId, pick.choice, { actor: who.actor, userId: who.userId, isOwner: who.isOwner })
   } catch (error) {
     sendErrorToAuto(error)
   }

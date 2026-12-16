@@ -53,7 +53,8 @@ import { FakeAmazon } from '../../fba-inbound/fake-amazon.js'
 import { runFbaPlanWith } from '../../fba-inbound/runner.js'
 import { acceptDifference, changeBox, listBoxes, openBox } from '../../fba-inbound/packing.service.js'
 import { readPlan } from '../../fba-inbound/contract.js'
-import { confirmChoice } from '../../fba-inbound/send.service.js'
+import { readBooking } from '../../fba-inbound/booking.service.js'
+import { autoConfirmChoice, cancelPlan, confirmChoice, retryPlan } from '../../fba-inbound/send.service.js'
 import { addToDraft } from '../../fba-inbound/draft.service.js'
 import { runToolForClaude, type McpPrincipal } from '../../mcp/mcp-tool-call.js'
 import { setNoApproval } from '../claude-trust.service.js'
@@ -154,6 +155,35 @@ async function pack(planId: string, source: 'SCALE' | 'TYPED' = 'SCALE', kg = 5)
     await inside(() => acceptDifference(planId, d.boxId, { version, kind: d.kind, words: d.words }, marco))
   }
 }
+
+/** Amazon with one answer changed: `on` returns an answer, or nothing to let the fake one answer. */
+function amazonWith(on: (operation: string, request: Any) => Any | undefined): void {
+  const base = fake.transport
+  setInboundTransportForTests({ kind: 'fake', download: (url: string) => base.download(url), send: async (r: Any) => on(r.operation.replace('fbaInbound.', ''), r) ?? base.send(r as never) } as never)
+}
+/** The first `operation` gets no answer; Amazon has not worked on it yet: `late()` lets it do so. */
+function silentOnce(operation: string): { late: () => Promise<unknown>; sends: () => number } {
+  let held: Any | null = null
+  let sends = 0
+  amazonWith((op, r) => {
+    if (op !== operation || ++sends > 1) return undefined
+    held = r
+    return { status: 0, text: 'no answer' }
+  })
+  return { late: () => fake.transport.send(held as never) as Promise<unknown>, sends: () => sends }
+}
+const nextLook = (id: string) => inside(() => db().fbaInboundPlanV2.update({ where: { id }, data: { nextCheckAt: null } }))
+/** Six minutes pass for the plan's step log. */
+async function later(id: string): Promise<void> {
+  const steps = (await stepsOf(id)).map((e) => ({ ...e, startedAt: new Date(Date.parse(e.startedAt) - 6 * 60_000).toISOString() }))
+  await inside(() => db().fbaInboundPlanV2.update({ where: { id }, data: { steps: steps as never, nextCheckAt: null } }))
+}
+async function approved(): Promise<string> {
+  const planId = await waiting()
+  await run('confirm-fba-placement', (await optionsOf(planId)).partnered)
+  return planId
+}
+const pageCancel = (id: string) => inside(() => cancelPlan(id, marco))
 
 beforeAll(async () => {
   vi.stubEnv('NEXUS_ISSUER_NAME', '')
@@ -307,8 +337,8 @@ describe('the price', { timeout: 120_000 }, () => {
     // The booking itself asks again, under the plan's lock: the fee, and the exact price.
     const { action: _a, planId: _p, ...choice } = raw.partnered
     const { carrierCents, feeCents, currency } = preview.price
-    const book = (agreed: Any, isOwner: boolean) => inside(() => confirmChoice(planId, choice as never, marco, { agreed, isOwner } as never))
-    await expect(book({ carrierCents, feeCents, currency }, false)).rejects.toThrow(/Only the Owner/)
+    const book = (agreed: Any, isOwner: boolean) => inside(() => confirmChoice(planId, choice as never, { ...marco, isOwner }, { agreed }))
+    await expect(book({ carrierCents, feeCents, currency }, false)).rejects.toThrow(/only the Owner/i)
     await expect(book({ carrierCents: carrierCents - 1, feeCents, currency }, true)).rejects.toThrow(/not the approved/)
     await expect(book({ carrierCents, feeCents, currency: 'GBP' }, true)).rejects.toThrow(/not the approved/)
     expect(preview).toMatchObject({ price: { feeCents: 300 }, warnings: [expect.stringContaining('only the Owner')] })
@@ -464,5 +494,176 @@ describe('what is never possible', { timeout: 120_000 }, () => {
     }
     expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
     expect(bookings()).toEqual([])
+  })
+})
+
+describe('no clear answer from Amazon', { timeout: 120_000 }, () => {
+  it.each([403, 404])('boxes sent, their status read answers %i, "Try again": the same boxes do not go twice', async (status) => {
+    fake.script = { partnered: true }
+    let sent = false
+    let hit = false
+    amazonWith((op) => {
+      if (op === 'setPackingInformation') sent = true
+      if (op !== 'getInboundOperationStatus' || !sent || hit) return undefined
+      hit = true
+      return { status, text: JSON.stringify({ errors: [{ code: 'X', message: 'no' }] }) }
+    })
+    const planId = await draft()
+    await run('send-fba-shipment', { action: 'send', planId })
+    expect(await job(planId)).toMatchObject({ status: 'FAILED', step: 'BOXES' })
+    await run('send-fba-shipment', { action: 'retry', planId })
+    expect((await job(planId)).status).toBe('WAITING_FOR_CHOICE')
+    expect(fake.calls('setPackingInformation')).toHaveLength(1)
+  })
+
+  it('placement, and the price moves: never "Nothing was booked"; when Amazon took it late the job goes on from there', async () => {
+    const planId = await approved()
+    const amazon = silentOnce('confirmPlacementOption')
+    await job(planId)
+    await repriced(planId, (quote) => { quote.cost.amount += 5 })
+    await nextLook(planId)
+    await job(planId)
+    expect(await planOf(planId)).toMatchObject({ status: 'CONFIRMING', lastError: expect.stringContaining('not known yet') })
+    expect((await inside(() => readPlan(planId)))!.message).toContain('not known yet')
+    expect(await refused('send-fba-shipment', { action: 'cancel', planId })).toContain('not known yet')
+    await expect(pageCancel(planId)).rejects.toThrow(/not known yet/)
+    expect((await planOf(planId)).status).toBe('CONFIRMING')
+    await amazon.late()
+    await nextLook(planId)
+    await job(planId)
+    // Amazon has the placement; the carrier is not sent at another price.
+    expect(amazon.sends()).toBe(1)
+    expect(fake.calls('confirmTransportationOptions')).toHaveLength(0)
+    expect(await planOf(planId)).toMatchObject({ status: 'FAILED', lastError: expect.stringContaining('Amazon already has the placement') })
+  })
+
+  it('placement at the same price: no second confirm inside the wait; one after it, when Amazon does not have it', async () => {
+    const planId = await approved()
+    const amazon = silentOnce('confirmPlacementOption')
+    for (let n = 0; n < 3; n++) { await nextLook(planId); await job(planId) }
+    expect(amazon.sends()).toBe(1)
+    await later(planId)
+    await job(planId)
+    expect(amazon.sends()).toBe(2)
+    expect((await planOf(planId)).status).toBe('READY_TO_SHIP')
+    expect(fake.calls('confirmTransportationOptions')).toHaveLength(1)
+  })
+
+  it('placement, still not at Amazon after the wait, and the price moved: now the plan goes back, nothing booked', async () => {
+    const planId = await approved()
+    const amazon = silentOnce('confirmPlacementOption')
+    await job(planId)
+    await repriced(planId, (quote) => { quote.cost.amount += 5 })
+    await later(planId)
+    await job(planId)
+    expect(amazon.sends()).toBe(1)
+    expect(await planOf(planId)).toMatchObject({ status: 'WAITING_FOR_CHOICE', lastError: expect.stringContaining('Nothing was booked') })
+  })
+
+  it('carrier, and its quote ends: never "not booked"; booked late = a void with its money, not a free cancel', async () => {
+    const planId = await approved()
+    const amazon = silentOnce('confirmTransportationOptions')
+    await job(planId)
+    await repriced(planId, (quote) => { quote.expiration = '2020-01-01T00:00Z' })
+    await nextLook(planId)
+    await job(planId)
+    expect(await planOf(planId)).toMatchObject({ status: 'CONFIRMING', lastError: expect.stringContaining('not known yet') })
+    expect((await inside(() => readBooking(planId))).words).toContain('not known yet')
+    await expect(pageCancel(planId)).rejects.toThrow(/not known yet/)
+    await amazon.late()
+    // After the wait the page's cancel reads Amazon first: it is booked, so nothing is cancelled.
+    await later(planId)
+    await expect(pageCancel(planId)).rejects.toThrow(/Amazon did book the carrier.*Void now/)
+    expect((await planOf(planId)).status).toBe('CONFIRMING')
+    expect(fake.calls('cancelInboundPlan')).toHaveLength(0)
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('READY_TO_SHIP')
+    expect(amazon.sends()).toBe(1)
+    expect(await inside(() => readBooking(planId))).toMatchObject({ booked: true, unknown: false })
+    expect(await refused('send-fba-shipment', { action: 'cancel', planId })).toMatch(/void/i)
+  })
+
+  it('carrier, not at Amazon after the wait: a person can cancel', async () => {
+    const planId = await approved()
+    silentOnce('confirmTransportationOptions')
+    await job(planId)
+    await later(planId)
+    expect((await dry('send-fba-shipment', { action: 'cancel', planId })).cost).toContain('Not known')
+    expect((await pageCancel(planId)).status).toBe('CANCELLING')
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('CANCELLED')
+  })
+
+  it('carrier taken, its status read refused: not known yet, then kept as booked', async () => {
+    const planId = await approved()
+    let sent = false
+    let blind = true
+    amazonWith((op) => {
+      if (op === 'confirmTransportationOptions') sent = true
+      if (!sent || !blind || !['getInboundOperationStatus', 'getShipment'].includes(op)) return undefined
+      return { status: 403, text: JSON.stringify({ errors: [{ code: 'X', message: 'no' }] }) }
+    })
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('CONFIRMING')
+    blind = false
+    await nextLook(planId)
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('READY_TO_SHIP')
+    expect(fake.calls('confirmTransportationOptions')).toHaveLength(1)
+  })
+})
+
+describe('an Amazon fee is the Owner\'s, at every door', { timeout: 120_000 }, () => {
+  const feeOf = async (planId: string, fee: Any) => {
+    const options = (await planOf(planId)).options as unknown as Any
+    for (const p of options.placements) p.fees = fee ? [fee] : []
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { options } }))
+  }
+  const FEE = { type: 'FEE', target: 'Placement Services', description: null, value: { amount: 3, currency: 'EUR' } }
+  const choiceOf = async (planId: string) => {
+    const { action: _a, planId: _p, ...choice } = (await optionsOf(planId)).partnered
+    return choice as never
+  }
+  const owner = { ...marco, isOwner: true }
+
+  it('the page: not the Owner + fee = refused; a fee that cannot be read = refused; the Owner = booked', async () => {
+    const planId = await waiting()
+    const choice = await choiceOf(planId)
+    for (const fee of [FEE, { ...FEE, value: null }]) {
+      await feeOf(planId, fee)
+      await expect(inside(() => confirmChoice(planId, choice, marco))).rejects.toThrow(/only the Owner/)
+      expect(Object.values((await inside(() => readPlan(planId)))!.ownerFees!)[0]).toContain('only the Owner')
+    }
+    expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
+    expect((await inside(() => confirmChoice(planId, choice, owner))).status).toBe('CONFIRMING')
+  })
+
+  it('the page: not the Owner + fee 0 = booked', async () => {
+    const planId = await waiting()
+    await feeOf(planId, { ...FEE, value: { amount: 0, currency: 'EUR' } })
+    expect((await inside(() => readPlan(planId)))!.ownerFees).toEqual({})
+    expect((await inside(async () => confirmChoice(planId, await choiceOf(planId), marco))).status).toBe('CONFIRMING')
+  })
+
+  it('"Try again" of a failed booking asks the same', async () => {
+    const planId = await waiting()
+    await feeOf(planId, FEE)
+    const choice = await choiceOf(planId)
+    await inside(() => confirmChoice(planId, choice, owner))
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { status: 'FAILED', currentStep: 'CONFIRM' } }))
+    await expect(inside(() => retryPlan(planId, marco))).rejects.toThrow(/only the Owner/)
+    expect((await inside(() => retryPlan(planId, owner))).status).toBe('CONFIRMING')
+  })
+
+  it('Auto never accepts a fee, also with a PASS decision', async () => {
+    const planId = await waiting()
+    const { id } = await inside(() => db().fbaSendDecision.create({ data: { planRowId: planId, ruleId: 'r', level: 'AUTO', verdict: 'PASS', checks: [], decidedAt: new Date(), decidedBy: 'auto' } as never }))
+    const choice = await choiceOf(planId)
+    for (const fee of [FEE, { ...FEE, value: null }]) {
+      await feeOf(planId, fee)
+      await expect(inside(() => autoConfirmChoice(planId, choice, id))).rejects.toThrow(/only the Owner/)
+    }
+    await feeOf(planId, null)
+    expect((await inside(() => autoConfirmChoice(planId, choice, id))).status).toBe('CONFIRMING')
   })
 })

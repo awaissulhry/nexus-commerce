@@ -28,6 +28,7 @@ import { inboundWritesEnabled } from '../../../clients/amazon-fba-inbound-v2.cli
 import { auditLogService } from '../../audit-log.service.js'
 import { readBookPick } from '../../fba-automation/auto-chain.service.js'
 import { FbaAutoError } from '../../fba-automation/common.js'
+import { FBA_BOOKING_UNCLEAR_WORDS, openBookingOf } from '../../fba-inbound/booking-once.js'
 import { boxesStanding, FBA_BOXES_UNCLEAR_WORDS } from '../../fba-inbound/boxes-once.js'
 import { readBooking, voidPlan } from '../../fba-inbound/booking.service.js'
 import { FbaSendError, readPlan } from '../../fba-inbound/contract.js'
@@ -59,15 +60,15 @@ async function answer(ctx: ToolContext, work: () => Promise<ToolResult>): Promis
 }
 
 /** The person who approved, as the page names them. */
-async function personOf(ctx: ToolContext): Promise<{ actor: string; userId: string }> {
+async function personOf(ctx: ToolContext): Promise<{ actor: string; userId: string; isOwner: boolean }> {
   if (!ctx.userId) throw new Wrong('A signed-in person approves this in Nexus. Nothing was done.')
   const user = await prisma.userProfile.findFirst({ where: { id: ctx.userId }, select: { email: true } })
-  return { actor: user?.email || ctx.userId, userId: ctx.userId }
+  return { actor: user?.email || ctx.userId, userId: ctx.userId, isOwner: ctx.isOwner === true }
 }
 
 /** The run stands on the approval: the dry run once more, and nothing that decides may differ from what was approved. */
 function unchanged(ctx: ToolContext, fresh: Record<string, unknown>, fields: readonly string[], what: string): void {
-  if (!ctx.approvedPreview) throw new Wrong('This runs only after a person approved it in Nexus. Nothing was done.')
+  if (!ctx.approvedPreview || ctx.approvedByPerson !== true) throw new Wrong('This runs only after a person approved it in Nexus. Nothing was done.')
   const stale = staleRefusal(ctx.approvedPreview, fresh, fields, what)
   if (stale) throw new Wrong(stale)
 }
@@ -77,6 +78,8 @@ const idArg = z.string().trim().min(1).max(64)
 const NOT_YET = 'Nothing happens until a person approves this in Nexus.'
 const WRITES_OFF = 'Sending to Amazon is switched off on this server'
 const PALLET = 'This send goes on pallets: a person asks for the quote and books it in Nexus. Claude only reads pallets.'
+/** True of every step before the booking: the job confirms Amazon's packing option, and that one can have a fee. */
+const PACKING_COST = 'This step books no carrier and no placement. A packing option can have an Amazon fee: it is in the price shown before the booking.'
 const contract = {
   category: 'fulfillment' as const, riskTier: 'high' as const, readOnly: false, alwaysAsk: true, alwaysPerson: true as const, openWorld: true,
   maxClaudeTrust: 'ask' as const, restrictedFields: FBA_MONEY,
@@ -113,7 +116,7 @@ async function previewSend(a: SendArgs): Promise<Record<string, unknown>> {
     return out(
       `Send the draft ${plan.name} to Amazon ${prepared.market.code}: ${units} units of ${prepared.sending.length} SKUs from ${prepared.from.code}, ready on ${prepared.readyToShipOn}.`,
       'Amazon gets the plan with these SKUs and units, and works out the packing and where the boxes can go. Nothing is booked.',
-      'Amazon charges nothing for this step. The carrier and the fees come later, as their own request.',
+      PACKING_COST,
       'Yes: it can be cancelled until a shipment is marked shipped.',
       {
         lines: prepared.sending.map((s) => ({ sku: s.sku.msku ?? s.sku.sku, units: s.quantity, cases: s.caseCounts, looseUnits: s.line.looseUnits, prepBy: s.owners.prepOwner, labelsBy: s.owners.labelOwner })),
@@ -125,7 +128,7 @@ async function previewSend(a: SendArgs): Promise<Record<string, unknown>> {
     if (plan.status !== 'FAILED') throw new Wrong(`This send is "${FBA_SEND_COPY.status[plan.status]}": only a failed step can be tried again. Nothing was queued.`)
     if (plan.step === 'CONFIRM') throw new Wrong('The step that failed books the placement and the carrier: a person tries it again on the page of this send, where the price stands. Nothing was queued.')
     return out(
-      `Try the failed step "${plan.step}" of ${plan.name} again.`, 'Nexus reads first what Amazon has, then does only what is missing.', 'Amazon charges nothing for this step.',
+      `Try the failed step "${plan.step}" of ${plan.name} again.`, 'Nexus reads first what Amazon has, then does only what is missing.', PACKING_COST,
       'Yes: the send can be cancelled until a shipment is marked shipped.', { failed: { step: plan.step, message: plan.message, problems: plan.problems.map((p) => p.message) } },
     )
   }
@@ -147,7 +150,7 @@ async function previewSend(a: SendArgs): Promise<Record<string, unknown>> {
     }
     return out(
       `Send the ${check.boxes} real boxes of ${plan.name} to Amazon: ${check.units} units, ${check.weightKg} kg.`, 'Amazon gets the size, the weight and the contents of each box. The same boxes never go twice.',
-      'Amazon charges nothing for this step.', 'No. Changed boxes can be sent again until the placement is confirmed.',
+      PACKING_COST, 'No. Changed boxes can be sent again until the placement is confirmed.',
       { boxes: { count: check.boxes, units: check.units, weightKg: check.weightKg, accepted: check.accepted, contents: check.fingerprint } },
     )
   }
@@ -169,12 +172,14 @@ async function previewSend(a: SendArgs): Promise<Record<string, unknown>> {
       ? 'Amazon\'s carrier is booked: use confirm-fba-placement with action void, which shows what comes back. Nothing was queued.'
       : 'Amazon\'s carrier is booked and Amazon may keep the money: a person decides it on the page of this send. Nothing was queued.')
   }
-  if (plan.status === 'CONFIRMING' || (!booking.booked && sentAtAmazon(plan.steps, 'confirmTransportationOptions'))) throw new Wrong('The booking is going to Amazon now: wait until it is clear, then read the send again. Nothing was queued.')
+  const open = openBookingOf(plan.steps, new Date())
+  if (open?.mayBeLate) throw new Wrong(`${FBA_BOOKING_UNCLEAR_WORDS} Nothing was queued.`)
+  if (!open && (plan.status === 'CONFIRMING' || (!booking.booked && sentAtAmazon(plan.steps, 'confirmTransportationOptions')))) throw new Wrong('The booking is going to Amazon now: wait until it is clear, then read the send again. Nothing was queued.')
   const placed = sentAtAmazon(plan.steps, 'confirmPlacementOption')
   if (placed) warnings.push('Amazon has the placement already. When it took a placement fee, Amazon decides if it gives it back.')
   return out(
     `Cancel the send ${plan.name}: ${plan.units} units of ${plan.skus} SKUs.`, plan.amazonPlanId ? 'Amazon is asked to cancel the plan.' : 'Amazon has no plan for it yet.',
-    'Cancelling costs nothing.', 'No. Make a new draft to send the units later.', { ownStock: 'The held units are free again at once.' },
+    open ? 'Not known: Amazon may have booked this send. Nexus reads Amazon first. If the carrier is booked, nothing is cancelled and the void shows its money. If Amazon cannot be read, the cancel goes and a booked carrier may cost money.' : 'Cancelling costs nothing.', 'No. Make a new draft to send the units later.', { ownStock: 'The held units are free again at once.' },
   )
 }
 
@@ -355,7 +360,7 @@ async function book(a: ConfirmArgs, ctx: ToolContext): Promise<ToolResult> {
   }
   if (now.ok === false) throw new Wrong(`${now.words}. Nothing was booked: ask Amazon for new options (send-fba-shipment, action options).`)
   if (now.placed) throw new Wrong('Amazon shows this placement as confirmed already. Nothing was booked: a person looks at the send in Nexus.')
-  const plan = await confirmChoice(a.planId, choice!, who, { agreed, isOwner: ctx.isOwner === true })
+  const plan = await confirmChoice(a.planId, choice!, who, { agreed })
   await auditLogService.write({
     userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: a.planId, action: 'fba_booked_by_person',
     after: { ...agreed, carrier: price!.carrier, voidableUntil: price!.voidableUntil }, metadata: { actor: who.actor, askedBy: 'claude', approvalId: ctx.approvalId ?? null },

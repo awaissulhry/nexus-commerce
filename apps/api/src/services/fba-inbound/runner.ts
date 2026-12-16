@@ -49,6 +49,7 @@ import { lineCaseCounts } from './read.service.js'
 import { markRealBoxesSent, readyRealPacking } from './packing.service.js'
 import { fbaAutoGate } from '../fba-automation/auto-gate.js'
 import { amazonHasBoxes, boxesFingerprint, boxesStanding, FBA_BOXES_UNCLEAR_WORDS, isGatewayRefusal, notSent, notTaken } from './boxes-once.js'
+import { carriersAtAmazon, confirmStanding, FBA_BOOKING_UNCLEAR_WORDS, placementAtAmazon, type FbaConfirmCall } from './booking-once.js'
 import { agreedPriceAtAmazon, feeOf, transportOf } from './price-now.js'
 import { palletGate } from './pallet-gate.js'
 import { caseSizesOf } from '../stock/stock-cases.service.js'
@@ -102,6 +103,8 @@ class StillRunning extends Error { constructor(readonly why = 'still running at 
 class CancelRequested extends Error {}
 /** The plan moved under the run (another writer): re-read and go on from its new status. */
 class PlanMoved extends Error {}
+/** Nothing of the booking is at Amazon and it must not go: the plan waits for a person again, with these words. */
+class BackToPerson extends Error {}
 /** Amazon (or the box rule) refused: the plan is FAILED with these problems. `logged` = the step log already has them. */
 class StepFailed extends Error {
   constructor(message: string, readonly problems: FbaAmazonProblem[], readonly call: FbaAmazonOperation | null = null,
@@ -296,9 +299,9 @@ async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.
   alreadyDone?: () => Promise<boolean>
   acceptRefusal?: (error: amazon.AmazonInboundError) => boolean
   /** FW-32: write the intent (an entry with no operation id) BEFORE sending, only while the plan is still in this step's
-   *  status: a person who stops Auto's booking and this send never both win. */
+   *  status: a person who stops Auto's booking and this send never both win. No clear answer keeps it, marked `unclear`. */
   intent?: boolean
-  /** setPackingInformation only (boxes-once.ts): the hash of what goes. Its intent is kept when the answer is unclear. */
+  /** setPackingInformation only (boxes-once.ts): the hash of what goes. */
   boxes?: string
 } = {}): Promise<void> {
   const mine = roundOf(stepsOf(ctx.row), key.step).filter(e => matches(e, key))
@@ -336,8 +339,11 @@ async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.
   try {
     sent = await send()
   } catch (error) {
-    if (logged && options.boxes && !notTaken(error)) await updateEntry(ctx, isIntent, { unclear: true })
-    if (logged && (notSent(error) || (options.boxes && notTaken(error) && !refusedByAmazon(error)))) {
+    if (logged && !notTaken(error)) {
+      await updateEntry(ctx, isIntent, { unclear: true })
+      throw error
+    }
+    if (logged && (notSent(error) || !refusedByAmazon(error))) {
       // Nothing reached Amazon: no intent stays behind.
       await mutate(ctx, row => ({ steps: json(stepsOf(row).filter((e, i, all) => !(isIntent(e) && i === all.length - 1))) }))
     }
@@ -362,6 +368,63 @@ async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.
   if (logged) await updateEntry(ctx, isIntent, { operationId: sent.operationId, result: 'IN_PROGRESS' })
   else await appendEntry(ctx, entryOf(ctx, key, { operationId: sent.operationId, result: 'IN_PROGRESS' }))
   await settleOperation(ctx, key, sent.operationId, false)
+}
+
+/** Poll an operation sent earlier. Amazon will not say how it went (a 403 / 404) → its own state is read; not there → that no. */
+async function settleKnown(ctx: Ctx, key: OpKey, operationId: string, isThere: () => Promise<boolean>): Promise<void> {
+  try {
+    await settleOperation(ctx, key, operationId, true)
+  } catch (error) {
+    if (!refusedByAmazon(error) || !(await read(ctx, isThere))) throw error
+    await updateEntry(ctx, e => e.operationId === operationId, { result: 'SUCCESS', finishedAt: iso(ctx), note: `${key.target ? `${key.target} · ` : ''}already at Amazon` })
+  }
+}
+
+/**
+ * One of the two final confirms (booking-once.ts), never sent while an earlier one may have gone through. `before` runs only
+ * when nothing of it is at Amazon: there, and only there, may the plan go back to a person as "not booked".
+ */
+async function confirmOnce(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, isThere: () => Promise<boolean>, before: () => Promise<void>, send: () => Promise<amazon.OperationResult>): Promise<void> {
+  const standing = confirmStanding(stepsOf(ctx.row), key.call, ctx.now(), key.target ?? undefined)
+  if (standing.state === 'DONE') return
+  if (standing.state === 'OPEN') {
+    const { operationId, startedAt } = standing.entry!
+    const isOpen = (e: FbaPlanStepEntry) => e.call === key.call && e.startedAt === startedAt && e.result !== 'SUCCESS' && e.result !== 'FAILED'
+    if (operationId) {
+      try {
+        await settleKnown(ctx, key, operationId, isThere)
+      } catch (error) {
+        throw unknownYet(ctx, key, error)
+      }
+      return
+    }
+    if (await read(ctx, isThere)) {
+      await updateEntry(ctx, isOpen, { unclear: undefined, result: 'SUCCESS', finishedAt: iso(ctx), note: `${key.target ? `${key.target} · ` : ''}already done at Amazon` }, { lastError: null, lastErrorAt: null })
+      return
+    }
+    if (standing.mayBeLate) throw new StillRunning(FBA_BOOKING_UNCLEAR_WORDS)
+    await updateEntry(ctx, isOpen, { unclear: undefined, result: 'FAILED', finishedAt: iso(ctx), problems: [problem('NOT_AT_AMAZON', 'Amazon does not have this booking', 'WARNING')] }, { lastError: null, lastErrorAt: null })
+  }
+  await before()
+  try {
+    await ensureOperation(ctx, key, send, { intent: true, alreadyDone: () => read(ctx, isThere) })
+  } catch (error) {
+    // No clear answer: say so on the plan, and never anything else, until it is known.
+    if (!(error instanceof StepFailed) && confirmStanding(stepsOf(ctx.row), key.call, ctx.now(), key.target ?? undefined).entry?.unclear) {
+      await mutate(ctx, () => ({ lastError: FBA_BOOKING_UNCLEAR_WORDS, lastErrorAt: ctx.now() }), ctx.expect)
+      throw new StillRunning(FBA_BOOKING_UNCLEAR_WORDS)
+    }
+    throw unknownYet(ctx, key, error)
+  }
+}
+
+/** Amazon took the confirm (it gave an operation id) but will not say how it went: wait, then FAILED with words that say it
+ *  is not known. Any other error stays as it is. */
+function unknownYet(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, error: unknown): unknown {
+  const { state, entry, mayBeLate } = confirmStanding(stepsOf(ctx.row), key.call, ctx.now(), key.target ?? undefined)
+  if (!refusedByAmazon(error) || state !== 'OPEN' || !entry?.operationId) return error
+  return mayBeLate ? new StillRunning(FBA_BOOKING_UNCLEAR_WORDS)
+    : new StepFailed(`${FBA_BOOKING_UNCLEAR_WORDS} Then try again, or cancel: Nexus reads Amazon first.`, problemsOfError(error), null, false, error.operation)
 }
 
 /** A read of Amazon, guarded (lease + cancel check). */
@@ -611,18 +674,26 @@ async function packStep(ctx: Ctx): Promise<StepResult> {
 async function sendBoxesOnce(ctx: Ctx, payload: { packageGroupings: amazon.PackageGroupingInput[] }, target: string | null): Promise<void> {
   const accountId = accountOf(ctx)
   const planId = amazonPlanIdOf(ctx)
-  const standing = boxesStanding(stepsOf(ctx.row), null, ctx.now())
+  const fingerprint = boxesFingerprint(payload)
+  const standing = boxesStanding(stepsOf(ctx.row), fingerprint, ctx.now())
+  if (standing.state === 'SENT') {
+    // Amazon took exactly these boxes already, whatever failed since: ask how that send went, never send next to it.
+    const { operationId, result } = standing.entry!
+    if (result === 'SUCCESS') return
+    await settleKnown(ctx, { step: 'BOXES', call: 'setPackingInformation', target }, operationId!, () => amazonHasBoxes(accountId, planId, payload))
+    return
+  }
   if (standing.state === 'GOING') throw new StillRunning('the boxes are going to Amazon now')
   if (standing.state === 'UNCLEAR') {
     const isOpen = (e: FbaPlanStepEntry) => e.call === 'setPackingInformation' && !e.operationId && e.result === null
     if (await read(ctx, () => amazonHasBoxes(accountId, planId, payload))) {
-      await updateEntry(ctx, isOpen, { result: 'SUCCESS', finishedAt: iso(ctx), boxes: boxesFingerprint(payload), note: `${target ? `${target} · ` : ''}already at Amazon` })
+      await updateEntry(ctx, isOpen, { result: 'SUCCESS', finishedAt: iso(ctx), boxes: fingerprint, note: `${target ? `${target} · ` : ''}already at Amazon` })
       return
     }
     if (standing.mayBeLate) throw new StillRunning('Amazon may still be taking the boxes')
     await updateEntry(ctx, isOpen, { result: 'FAILED', finishedAt: iso(ctx), problems: [problem('NOT_AT_AMAZON', 'Amazon does not have these boxes: they go again', 'WARNING')] })
   }
-  await ensureOperation(ctx, { step: 'BOXES', call: 'setPackingInformation', target }, () => amazon.setPackingInformation(accountId, planId, payload), { intent: true, boxes: boxesFingerprint(payload) })
+  await ensureOperation(ctx, { step: 'BOXES', call: 'setPackingInformation', target }, () => amazon.setPackingInformation(accountId, planId, payload), { intent: true, boxes: fingerprint })
 }
 
 async function boxesStep(ctx: Ctx): Promise<StepResult> {
@@ -806,19 +877,19 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
     await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', nextCheckAt: null, lastError: 'Confirming with Amazon needs a person\'s click', lastErrorAt: ctx.now() }), ['CONFIRMING'])
     return 'stop'
   }
+  const placementKey = { step: 'CONFIRM' as const, call: 'confirmPlacementOption' as const, target: `placement ${choice.placementOptionId}` }
   // FB-17: Auto's pick (confirmedBy 'auto:<decision id>') asks the Auto gate again before Amazon's first confirm: an
   // emergency stop, the server switch off or a level lowered meanwhile takes the plan back to a person, nothing sent.
-  const auto = ctx.row.confirmedBy.startsWith('auto:')
-  if (auto && !roundOf(stepsOf(ctx.row), 'CONFIRM').some(e => e.call === 'confirmPlacementOption' && (e.operationId || e.result === 'SUCCESS'))) {
-    const decision = await prisma.fbaSendDecision.findFirst({ where: { id: ctx.row.confirmedBy.slice(5) }, select: { ruleId: true, verdict: true, level: true } })
+  const confirmedBy = ctx.row.confirmedBy
+  const autoGate = async () => {
+    if (!confirmedBy.startsWith('auto:')) return
+    const decision = await prisma.fbaSendDecision.findFirst({ where: { id: confirmedBy.slice(5) }, select: { ruleId: true, verdict: true, level: true } })
     const gate = decision && decision.verdict === 'PASS' && decision.level === 'AUTO'
       ? await fbaAutoGate(decision.ruleId)
       : { ok: false, words: 'no PASS decision at Auto within limits' }
-    if (!gate.ok) {
-      await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: `Auto did not book: ${gate.words}. A person decides.`, lastErrorAt: ctx.now() }), ['CONFIRMING'])
-      return 'stop'
-    }
+    if (!gate.ok) throw new BackToPerson(`Auto did not book: ${gate.words}. A person decides.`)
   }
+  if (confirmStanding(stepsOf(ctx.row), 'confirmPlacementOption', ctx.now(), placementKey.target).state === 'CLEAR') await autoGate()
   const accountId = accountOf(ctx)
   const planId = amazonPlanIdOf(ctx)
   await settleStationPacking(ctx)
@@ -826,28 +897,23 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
   const placement = options?.placements?.find(p => p.placementOptionId === choice.placementOptionId)
   if (!placement) {
     const message = 'The chosen placement option is not among Amazon\'s options any more. Get new options.'
-    throw new StepFailed(message, [problem('OPTION_UNKNOWN', message)], 'confirmPlacementOption')
+    throw new StepFailed(message, [problem('OPTION_UNKNOWN', message)], null, false, 'confirmPlacementOption')
   }
-  // Before anything final: no send of boxes may be open (the options may be for other boxes), and a price a person approved
-  // (choice.agreed) is read again at Amazon. Otherwise the plan goes back to a person, nothing confirmed.
+  // A price a person approved (choice.agreed) is read again at Amazon right before each confirm.
   const agreed = choice.agreed ?? null
-  const placed = roundOf(stepsOf(ctx.row), 'CONFIRM').some(e => e.call === 'confirmPlacementOption' && (e.operationId || e.result === 'SUCCESS'))
   const priceNow = () => read(ctx, () => agreedPriceAtAmazon({ accountId, amazonPlanId: planId, options: options!, packing: ctx.row.packing as unknown as FbaPackingSnapshot | null, now: ctx.now() }, choice, agreed!))
-  if (!placed) {
-    const boxes = boxesStanding(stepsOf(ctx.row), null, ctx.now())
-    const price = boxes.state === 'GOING' || boxes.state === 'UNCLEAR' ? { placed: false, ok: false as const, words: FBA_BOXES_UNCLEAR_WORDS } : agreed ? await priceNow() : null
-    if (price && price.ok === false && !price.placed) {
-      await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: `Nothing was booked: ${price.words}`, lastErrorAt: ctx.now() }), ['CONFIRMING'])
-      return 'stop'
-    }
-  }
   const contact = contactOf(ctx)
   const shipmentOf = (shipmentId: string) => read(ctx, () => amazon.getShipment(accountId, planId, shipmentId))
 
-  // 1. The placement — FINAL at Amazon. Amazon's own state is read first: never confirmed twice.
-  await ensureOperation(ctx, { step: 'CONFIRM', call: 'confirmPlacementOption', target: `placement ${placement.placementOptionId}` },
-    () => amazon.confirmPlacementOption(accountId, planId, placement.placementOptionId),
-    { intent: auto, alreadyDone: async () => (await listPlacements(ctx)).some(o => o.placementOptionId === placement.placementOptionId && o.status === 'ACCEPTED') })
+  // 1. The placement — FINAL at Amazon, once (booking-once.ts). Before it goes: no send of boxes may be open (the options may
+  //    be for other boxes), and the price must stand. Else the plan goes back to a person, nothing confirmed.
+  await confirmOnce(ctx, placementKey, () => placementAtAmazon(accountId, planId, placement.placementOptionId), async () => {
+    await autoGate()
+    const boxes = boxesStanding(stepsOf(ctx.row), null, ctx.now())
+    if (boxes.state === 'GOING' || boxes.state === 'UNCLEAR') throw new BackToPerson(`Nothing was booked: ${FBA_BOXES_UNCLEAR_WORDS}`)
+    const price = agreed ? await priceNow() : null
+    if (price && price.ok === false && !price.placed) throw new BackToPerson(`Nothing was booked: ${price.words}`)
+  }, () => amazon.confirmPlacementOption(accountId, planId, placement.placementOptionId))
 
   // 2. One FBAShipment per Amazon shipment, by its FBA15… id (the status poll reads them).
   for (const chosen of choice.shipments) {
@@ -864,26 +930,16 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
       { alreadyDone: async () => (await shipmentOf(chosen.shipmentId)).selectedDeliveryWindow?.deliveryWindowOptionId === chosen.deliveryWindowOptionId })
   }
 
-  // 4. The carriers of every shipment, in one call.
-  const booked = async () => {
-    for (const chosen of choice.shipments) {
-      if ((await shipmentOf(chosen.shipmentId)).selectedTransportationOptionId !== chosen.transportationOptionId) return false
-    }
-    return true
-  }
-  if (agreed && !roundOf(stepsOf(ctx.row), 'CONFIRM').some(e => e.call === 'confirmTransportationOptions') && !(await booked())) {
+  // 4. The carriers of every shipment, in one call, once: this is the money.
+  const booked = () => carriersAtAmazon(accountId, planId, choice)
+  await confirmOnce(ctx, { step: 'CONFIRM', call: 'confirmTransportationOptions' }, booked, async () => {
+    if (!agreed || await read(ctx, booked)) return
     const price = await priceNow()
     if (price.ok === false) {
       const message = `The carrier was not booked: ${price.words}. Amazon already has the placement: cancel the send and make it again.`
       throw new StepFailed(message, [problem('PRICE_CHANGED', message)], 'confirmTransportationOptions')
     }
-  }
-  await ensureOperation(ctx, { step: 'CONFIRM', call: 'confirmTransportationOptions' },
-    () => amazon.confirmTransportationOptions(accountId, planId, choice.shipments.map(s => ({ shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, ...(contact ? { contactInformation: contact } : {}) }))),
-    {
-      intent: auto,
-      alreadyDone: booked,
-    })
+  }, () => amazon.confirmTransportationOptions(accountId, planId, choice.shipments.map(s => ({ shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, ...(contact ? { contactInformation: contact } : {}) }))))
   await move(ctx, 'LABELS', 'LABELS', ['CONFIRMING'])
   return 'continue'
 }
@@ -1156,6 +1212,10 @@ async function waitPlan(ctx: Ctx, at: Date): Promise<void> {
 
 async function handleError(ctx: Ctx, error: unknown): Promise<StepResult> {
   if (error instanceof CancelRequested || error instanceof PlanMoved) return 'continue'
+  if (error instanceof BackToPerson) {
+    await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: error.message, lastErrorAt: ctx.now() }), ['CONFIRMING'])
+    return 'stop'
+  }
   if (error instanceof StillRunning) {
     await waitPlan(ctx, new Date(ctx.now().getTime() + FBA_RECHECK_MS))
     return 'stop'

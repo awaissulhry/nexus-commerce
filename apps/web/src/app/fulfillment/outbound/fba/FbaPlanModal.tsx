@@ -58,7 +58,7 @@ import { SendAutoLimits } from './send/SendAutoLimits'
 import { PLACEMENT_COPY, askAgainAsk, askAgainHeld, autoDecision, autoPicked, autoStopped, stoppedNote, runStoppedPick, runStoppedTitle } from './send/sendPlacementModel'
 import { SendTransportAuto, SendTransportBooked, SendTransportPick } from './send/SendTransport'
 import {
-  TRANSPORT_COPY, autoBooking, bookWords, carrierCards, pickedKind, stoppedBooking, transportBooked, transportLine, voidPillWords, type TransportBooked,
+  TRANSPORT_COPY, autoBooking, bookWords, carrierCards, pickedKind, ownerFeeHeld, stoppedBooking, transportBooked, transportLine, voidPillWords, type TransportBooked,
 } from './send/sendTransportModel'
 import { ReprintAsk, SendLabels, useLabelRun } from './send/SendLabels'
 import { LABELS_COPY, atLabelsStep, printAllWords, printHeld } from './send/sendLabelsModel'
@@ -102,6 +102,8 @@ export interface FbaPlanModalProps {
   onClose: () => void
   /** Why the writes are held (no permission); null = they may be pressed. */
   heldReason: string | null
+  /** The signed-in person is the Owner (only the Owner accepts an Amazon fee); null = not read yet. */
+  isOwner?: boolean | null
   /** A press answered with the plan as the server holds it now. */
   onApplied: (plan: FbaPlanView) => void
   /** The plan may have moved (a refusal, a draft saved or sent): the page reads again. */
@@ -118,7 +120,7 @@ export interface FbaPlanModalProps {
 }
 
 export function FbaPlanModal(props: FbaPlanModalProps) {
-  const { open, plan, loading, error, onRetryRead, readAt = null, refreshFailed = false, tab, nav, onClose, heldReason, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken, onVoid } = props
+  const { open, plan, loading, error, onRetryRead, readAt = null, refreshFailed = false, tab, nav, onClose, heldReason, isOwner = null, onApplied, onChanged, onGone, onNotice, returnFocusTo, ask: cardAsk, onAskTaken, onVoid } = props
   const [ask, setAsk] = useState<Ask | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [askError, setAskError] = useState<Notice | null>(null)
@@ -516,7 +518,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       // F54: the one confirm — a DS Modal naming the €, then POST …/choice (placement + carriers, one key).
       const book = carrierCard ? bookWords(carrierCard) : null
       right.push(
-        <Button key="book" className={s.touch} variant="primary" heldReason={writeHeld ?? (book ? choiceHeld(chosen, picking.picks) : 'Pick a carrier above first')}
+        <Button key="book" className={s.touch} variant="primary" heldReason={writeHeld ?? ownerFeeHeld(plan, chosen.placementOptionId, isOwner) ?? (book ? choiceHeld(chosen, picking.picks) : 'Pick a carrier above first')}
           onClick={() => { if (book) { setAskError(null); setAsk({ kind: 'choice', option: chosen, picks: picking.picks, book }) } }}>
           <Truck size={13} aria-hidden /> {book?.label ?? 'Book'}
         </Button>,
@@ -603,7 +605,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const stoppedHere = plan ? stoppedBooking(plan) : null
   if (stoppedHere) {
     right.push(
-      <Button key="book" className={s.touch} variant="primary" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'bookStopped' }) }}>
+      <Button key="book" className={s.touch} variant="primary" heldReason={writeHeld ?? (plan ? ownerFeeHeld(plan, plan.choice?.placementOptionId, isOwner) : null)} onClick={() => { setAskError(null); setAsk({ kind: 'bookStopped' }) }}>
         <Truck size={13} aria-hidden /> {stoppedHere.book.label}
       </Button>,
     )
@@ -661,7 +663,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           shipWords={atShip ? { title: shipTitle(plan, ship), right: checkedWords(plan, now) } : atAmazon ? { title: receivingTitle(plan, counted), right: receivingRight(plan, counted, now) } : null}
           transportRight={atTransport && chosen ? transportLine(plan, chosen) : null}
           transport={atTransport && chosen && picking ? (
-            <SendTransportPick plan={plan} option={chosen} picks={picking.picks} onPicks={(picks) => setChoice({ ...picking, picks })} />
+            <SendTransportPick plan={plan} option={chosen} picks={picking.picks} onPicks={(picks) => setChoice({ ...picking, picks })}
+              feeHeld={ownerFeeHeld(plan, chosen.placementOptionId, isOwner)} />
           ) : atBooked && booked ? (
             <SendTransportBooked booked={booked} voidHeld={writeHeld ?? (onVoid ? null : 'Void now is not available here')}
               onVoid={() => onVoid?.({
