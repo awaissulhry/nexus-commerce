@@ -15,6 +15,7 @@ import {
   type DocumentReference,
   type PostalAddress,
 } from '../documents/model'
+import { customerOrderRefOf } from '../sales/customer-numbers'
 import { Dec, parseDecimal, sum } from '../tax/decimal'
 import { TRANSPORT_BY, type ShipmentStatus, type TransportBy } from './shipments'
 
@@ -177,9 +178,12 @@ export interface DdtGoods {
 
 /** B-OP-042 (order page N6, lines-derived): an order a DDT carries goods of (the first order first). */
 export interface DdtOrder {
+  /** The office's number: for the office's own words (a problem), never printed. */
   readonly number: string
   readonly orderDate: BusinessDate
   readonly customerRef: string | null
+  /** The customer's own running number: how the DDT names an order without a PO ("#12"). */
+  readonly customerSeq: number | null
   /** Its buyer as accepted: one DDT names one recipient, so every order bills the same VAT number. */
   readonly billTo?: unknown
 }
@@ -200,7 +204,7 @@ export interface DdtFacts {
   readonly company: CompanyLegal
   /** The order's buyer as accepted (SalesOrder.billTo: { legalName, vatNumber?, fiscalCode?, address }). */
   readonly billTo: unknown
-  readonly order: { readonly number: string; readonly orderDate: BusinessDate; readonly customerRef: string | null }
+  readonly order: DdtOrder
   /**
    * B-OP-042 (order page N6): every order the shipment carries (its lines' orders), the first (= `order`) first; not given:
    * the first alone. The recipient stays the first order's buyer.
@@ -349,9 +353,9 @@ const sameAddress = (a: PostalAddress, b: PostalAddress): boolean => {
   return key(a) === key(b)
 }
 
-const WORDS: Readonly<Record<DocumentLanguage, { readonly size: string; readonly batch: string; readonly serials: string; readonly ppe: (category: string) => string; readonly class: string; /* B-OP-042 */ readonly order: string; readonly po: string }>> = {
-  it: { size: 'taglia', batch: 'lotto', serials: 'matricole', ppe: (category) => `DPI cat. ${category}`, class: 'classe', order: 'ordine', po: 'vs. ordine' },
-  en: { size: 'size', batch: 'batch', serials: 'serials', ppe: (category) => `PPE cat. ${category}`, class: 'class', order: 'order', po: 'your order' },
+const WORDS: Readonly<Record<DocumentLanguage, { readonly size: string; readonly batch: string; readonly serials: string; readonly ppe: (category: string) => string; readonly class: string; /* B-OP-042 */ readonly order: string }>> = {
+  it: { size: 'taglia', batch: 'lotto', serials: 'matricole', ppe: (category) => `DPI cat. ${category}`, class: 'classe', order: 'vs. ordine' },
+  en: { size: 'size', batch: 'batch', serials: 'serials', ppe: (category) => `PPE cat. ${category}`, class: 'class', order: 'your order' },
 }
 
 const PPE_ROMAN: Readonly<Record<PpeMarking['category'], string | null>> = { NOT_PPE: null, CATEGORY_I: 'I', CATEGORY_II: 'II', CATEGORY_III: 'III' }
@@ -370,15 +374,14 @@ export function goodsDescription(goods: DdtGoods, language: DocumentLanguage): s
 
 /**
  * The goods' lines: one per work order cell, by style, colourway and size. B-OP-042 (N6): grouped by order first (the
- * first order's goods first); with several orders each line names its order and PO in the DDT's language.
+ * first order's goods first); with several orders each line names its order as the customer does, in the DDT's language.
  */
 export function ddtLines(goods: readonly DdtGoods[], language: DocumentLanguage, /* B-OP-042 */ orders: readonly DdtOrder[] = []): DdtLine[] {
   const several = orders.length > 1
   const orderWords = (entry: DdtGoods): string => {
     const order = orders[entry.orderSeq ?? 0]
-    if (!several || !order) return ''
-    const words = WORDS[language]
-    return ` - ${words.order} ${order.number}${filled(order.customerRef) ? `, ${words.po} ${order.customerRef.trim()}` : ''}`
+    const ref = several && order ? customerOrderRefOf(order) : null
+    return ref ? ` - ${WORDS[language].order} ${ref}` : ''
   }
   return [...goods]
     .sort((a, b) => (a.orderSeq ?? 0) - (b.orderSeq ?? 0) || a.styleCode.localeCompare(b.styleCode) || a.colourway.localeCompare(b.colourway) || a.size.localeCompare(b.size, undefined, { numeric: true }) || a.workOrderSizeId.localeCompare(b.workOrderSizeId))
@@ -512,11 +515,11 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
   }
   const lines = ddtLines(facts.goods, facts.language, orders)
   if (lines.length === 0) problems.push({ path: 'shipment/lines', message: 'The shipment has no goods: a DDT lists at least one line.' })
-  // One SALES_ORDER and one CUSTOMER_ORDER reference per order (no schema change: documentRefs is a list).
-  const documentRefs: DocumentReference[] = orders.flatMap((order): DocumentReference[] => [
-    { kind: 'SALES_ORDER', number: order.number, ...(isBusinessDate(order.orderDate) ? { date: order.orderDate } : {}) },
-    ...(filled(order.customerRef) ? [{ kind: 'CUSTOMER_ORDER' as const, number: order.customerRef.trim() }] : []),
-  ])
+  // One CUSTOMER_ORDER reference per order (no schema change: documentRefs is a list), as the customer names it; never the office's number.
+  const documentRefs: DocumentReference[] = orders.flatMap((order): DocumentReference[] => {
+    const ref = customerOrderRefOf(order)
+    return ref ? [{ kind: 'CUSTOMER_ORDER', number: ref, ...(isBusinessDate(order.orderDate) ? { date: order.orderDate } : {}) }] : []
+  })
 
   return {
     draft: {

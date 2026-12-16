@@ -352,7 +352,7 @@ export function summaryOf(problem: string, max = CASE_LIMITS.summary): string {
 
 // ---- the moves --------------------------------------------------------------------------------------------------------
 
-export const HELD_CODES = ['NO_PERMISSION', 'CLOSED', 'NOT_NEW', 'ALREADY', 'NOT_FROM_HERE', 'NOT_RESOLVED', 'COVER_UNDECIDED', 'NO_CUSTOMER', 'NO_CONTACT_EMAIL'] as const
+export const HELD_CODES = ['NO_PERMISSION', 'CLOSED', 'NOT_NEW', 'ALREADY', 'NOT_FROM_HERE', 'NOT_RESOLVED', 'COVER_UNDECIDED', 'NO_CUSTOMER', 'NO_CONTACT_EMAIL', 'SHARED_WITH_CUSTOMER'] as const
 export type HeldCode = (typeof HELD_CODES)[number]
 
 export interface MoveFacts {
@@ -381,6 +381,7 @@ const HELD_WORDS: Readonly<Record<HeldCode, string>> = Object.freeze({
   COVER_UNDECIDED: 'is a warranty claim: decide its cover first (the remedy follows from it)',
   NO_CUSTOMER: 'names no customer of ours: name the customer first',
   NO_CONTACT_EMAIL: "names no contact with an e-mail: the status mails go to the customer's contact",
+  SHARED_WITH_CUSTOMER: 'has a conversation, a request or a shared file of its customer, so it stays with them: open a new case for the other customer',
 })
 export const heldWords = (code: HeldCode): string => HELD_WORDS[code]
 

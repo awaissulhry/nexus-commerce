@@ -156,6 +156,10 @@ describe('the index (worker side)', () => {
     expect(order.searchText).toMatch(/^seed-so-0001 seed racing .*seed-c1 .*customer one/)
     // B-TH-057 (ORD-G07): + the styles of its lines, by code.
     expect(order.searchText.split(' ')).toContain('seed-jkt-01')
+    // The customer's own number, as they say it ("#1"): the office finds the order by their name and it.
+    const [own] = await admin<{ seq: number }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [id('sales:SO1')])
+    expect(own!.seq).toBeGreaterThan(0)
+    expect(order.searchText.split(' ')).toContain(String(own!.seq))
     for (const row of await admin<{ id: string; netAmount: number; grossAmount: number; vatAmount: number }>('SELECT id, "netAmount", "grossAmount", "vatAmount" FROM "SalesOrder"')) {
       const text = (await entry('SalesOrder', row.id))?.searchText as string
       for (const amount of [row.netAmount, row.grossAmount, row.vatAmount].filter((value) => value > 0)) {

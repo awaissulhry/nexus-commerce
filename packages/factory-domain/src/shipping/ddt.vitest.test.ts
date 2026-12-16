@@ -52,7 +52,7 @@ const facts = (fields: Partial<DdtFacts> = {}, shipment: Partial<DdtFacts['shipm
   liveDdtNumber: null,
   company: COMPANY,
   billTo: { legalName: 'Cliente Esempio S.r.l.', vatNumber: 'IT00000001016', fiscalCode: '00000001016', address: { line1: 'Via Esempio 10', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } },
-  order: { number: 'SO-2026-0002', orderDate: '2026-11-12', customerRef: 'PO-78' },
+  order: { number: 'SO-2026-0002', orderDate: '2026-11-12', customerRef: 'PO-78', customerSeq: 12 },
   defaultAppearance: 'Scatole di cartone',
   parcels: [
     { seq: 2, grossWeightKg: '2.9000' },
@@ -84,16 +84,28 @@ describe('a DDT from a packed shipment (DPR 472/1996 art. 1 c. 3; LOG-054)', () 
       sender: { name: 'Fabbrica Esempio S.r.l.', vatNumber: 'IT12345670009', fiscalCode: '12345670009', address: COMPANY.address },
       recipient: { name: 'Cliente Esempio S.r.l.', vatNumber: 'IT00000001016', fiscalCode: '00000001016', address: { line1: 'Via Esempio 10', city: 'Bologna' } },
       destination: { name: 'Officina Esempio', line1: 'Via Consegna 12', postalCode: '40121', city: 'Bologna', country: 'IT' },
-      documentRefs: [
-        { kind: 'SALES_ORDER', number: 'SO-2026-0002', date: '2026-11-12' },
-        { kind: 'CUSTOMER_ORDER', number: 'PO-78' },
-      ],
+      documentRefs: [{ kind: 'CUSTOMER_ORDER', number: 'PO-78', date: '2026-11-12' }],
       remarks: null,
     })
     expect(draft.lines).toEqual([
       expect.objectContaining({ seq: 1, code: 'JKT-01', quantity: '2', uom: 'PCS', size: '52', serials: [], description: 'Giacca moto in pelle, Nero, taglia 52 (DPI cat. II, EN 17092-3:2020, classe AA) - lotto BT-0001' }),
       expect.objectContaining({ seq: 2, quantity: '1', size: '50', serials: ['S-0001', 'S-0002'], description: 'Giacca moto in pelle, Rosso, taglia 50 (DPI cat. II, EN 17092-3:2020, classe AA) - lotto BT-0001 - matricole S-0001, S-0002' }),
     ])
+  })
+
+  it("names the order by the customer's own words only: its PO, else its own number, else nothing; never the office's number", () => {
+    const order = facts().order
+    const refsOf = (fields: Partial<DdtFacts['order']>) => draftDdt(facts({ order: { ...order, ...fields } }), {}, NOW).draft.documentRefs
+    expect(refsOf({})).toEqual([{ kind: 'CUSTOMER_ORDER', number: 'PO-78', date: '2026-11-12' }])
+    expect(refsOf({ customerRef: ' ' })).toEqual([{ kind: 'CUSTOMER_ORDER', number: '#12', date: '2026-11-12' }])
+    expect(refsOf({ customerRef: null, customerSeq: null })).toEqual([])
+    // As printed, in both languages: the customer's order and its day, and nowhere the office's number.
+    for (const [language, label, value] of [['it', 'Vs. ordine', '#12 del 12/11/2026'], ['en', 'Your order', '#12 of 12 Nov 2026']] as const) {
+      const { draft } = draftDdt(facts({ language, order: { ...order, customerRef: null } }), {}, NOW)
+      const composed = composeDocument({ ...ddtDocument({ ...draft, number: '145/2026' }, language, 'EUR'), company: COMPANY })
+      expect(composed.facts).toContainEqual({ label, value })
+      expect(JSON.stringify(composed)).not.toContain('SO-2026-0002')
+    }
   })
 
   it('prints no place of delivery when the goods go to the buyer, and composes into a DDT the documents layout accepts', () => {
@@ -230,40 +242,44 @@ describe('when a DDT is issued, a shipment leaves and a DDT is cancelled', () =>
 
 // B-OP-042 (order page N6, lines-derived): a DDT of a shipment that carries several orders of one customer.
 describe('a DDT of two orders of one customer (B-OP-042)', () => {
-  const second = { number: 'SO-2026-0003', orderDate: '2026-11-14', customerRef: 'PO-81', billTo: { legalName: 'Cliente Esempio S.r.l.', vatNumber: 'IT 00000001016' } }
+  const first = { number: 'SO-2026-0002', orderDate: '2026-11-12', customerRef: 'PO-78', customerSeq: 12 }
+  const second = { number: 'SO-2026-0003', orderDate: '2026-11-14', customerRef: null, customerSeq: 13, billTo: { legalName: 'Cliente Esempio S.r.l.', vatNumber: 'IT 00000001016' } }
   const twoOrders = facts({
-    orders: [{ number: 'SO-2026-0002', orderDate: '2026-11-12', customerRef: 'PO-78' }, second],
+    orders: [first, second],
     goods: [goods({ workOrderSizeId: 'cell-3', styleCode: 'AAA-01', orderSeq: 1 }), goods({ workOrderSizeId: 'cell-2', colourway: 'Rosso', size: '50', quantity: 1 }), goods()],
   })
 
-  it('one SALES_ORDER and one CUSTOMER_ORDER reference per order; the recipient stays the first order\'s buyer', () => {
+  it('one CUSTOMER_ORDER reference per order (its PO, else the customer\'s own number); the recipient stays the first order\'s buyer', () => {
     const { draft, problems } = draftDdt(twoOrders, {}, NOW)
     expect(problems).toEqual([])
     expect(draft.documentRefs).toEqual([
-      { kind: 'SALES_ORDER', number: 'SO-2026-0002', date: '2026-11-12' },
-      { kind: 'CUSTOMER_ORDER', number: 'PO-78' },
-      { kind: 'SALES_ORDER', number: 'SO-2026-0003', date: '2026-11-14' },
-      { kind: 'CUSTOMER_ORDER', number: 'PO-81' },
+      { kind: 'CUSTOMER_ORDER', number: 'PO-78', date: '2026-11-12' },
+      { kind: 'CUSTOMER_ORDER', number: '#13', date: '2026-11-14' },
     ])
     expect(draft.recipient).toMatchObject({ name: 'Cliente Esempio S.r.l.', vatNumber: 'IT00000001016' })
   })
 
-  it('groups the lines by order (the first order\'s first) and names each line\'s order and PO, in the DDT\'s language', () => {
+  it('groups the lines by order (the first order\'s first) and names each line\'s order as the customer does, in the DDT\'s language', () => {
     const { draft } = draftDdt(twoOrders, {}, NOW)
     expect(draft.lines.map((line) => [line.seq, line.workOrderSizeId])).toEqual([[1, 'cell-1'], [2, 'cell-2'], [3, 'cell-3']])
-    expect(draft.lines[0]!.description).toBe('Giacca moto in pelle, Nero, taglia 52 (DPI cat. II, EN 17092-3:2020, classe AA) - lotto BT-0001 - ordine SO-2026-0002, vs. ordine PO-78')
-    expect(draft.lines[2]!.description).toMatch(/ - ordine SO-2026-0003, vs\. ordine PO-81$/)
-    expect(draftDdt({ ...twoOrders, language: 'en' }, {}, NOW).draft.lines[2]!.description).toMatch(/ - order SO-2026-0003, your order PO-81$/)
+    expect(draft.lines[0]!.description).toBe('Giacca moto in pelle, Nero, taglia 52 (DPI cat. II, EN 17092-3:2020, classe AA) - lotto BT-0001 - vs. ordine PO-78')
+    expect(draft.lines[2]!.description).toMatch(/ - lotto BT-0001 - vs\. ordine #13$/)
+    expect(draftDdt({ ...twoOrders, language: 'en' }, {}, NOW).draft.lines[2]!.description).toMatch(/ - your order #13$/)
+    // An order the customer has no word for is not named at all: never by the office's number.
+    const unnamed = draftDdt({ ...twoOrders, orders: [first, { ...second, customerSeq: null }] }, {}, NOW).draft
+    expect(unnamed.lines[2]!.description).toMatch(/ - lotto BT-0001$/)
+    expect(unnamed.documentRefs).toEqual([{ kind: 'CUSTOMER_ORDER', number: 'PO-78', date: '2026-11-12' }])
+    expect(JSON.stringify([draft, unnamed])).not.toContain('SO-2026')
   })
 
   it('one order: references and lines exactly as before (nothing visible changes while N6 is held off)', () => {
     const before = draftDdt(facts(), {}, NOW).draft
-    const one = draftDdt(facts({ orders: [{ number: 'SO-2026-0002', orderDate: '2026-11-12', customerRef: 'PO-78' }] }), {}, NOW).draft
+    const one = draftDdt(facts({ orders: [first] }), {}, NOW).draft
     expect([one.documentRefs, one.lines]).toEqual([before.documentRefs, before.lines])
   })
 
   it('refuses in words an order that bills another VAT number: one DDT names one recipient', () => {
-    const other = facts({ orders: [{ number: 'SO-2026-0002', orderDate: '2026-11-12', customerRef: 'PO-78' }, { ...second, billTo: { vatNumber: 'IT99999999999' } }] })
+    const other = facts({ orders: [first, { ...second, billTo: { vatNumber: 'IT99999999999' } }] })
     expect(problemsOf({}, other)).toContain('shipment/recipient: SO-2026-0003 bills another VAT number than SO-2026-0002: one DDT names one recipient.')
   })
 })

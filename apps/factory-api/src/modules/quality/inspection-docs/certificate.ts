@@ -102,9 +102,8 @@ async function composeCertificate(caller: CommandCaller, shipmentId: string, opt
     if (facts.problems.length > 0) throw refused(facts.problems.map((message) => ({ path: 'held/NOT_CERTIFIABLE', message })), 'This shipment cannot have a certificate of conformity now.')
     const language = await languageOf(db, shipment, options.language)
     const party = await db.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true } })
-    const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, customerRef: true } })
-    // B-OP-042 (order page N6, lines-derived): the certificate names every order the shipment carries (the customer's own).
-    const orderWords = orderWordsOf(await orderRefsOfShipment(db, shipment), order)
+    // B-OP-042 (order page N6, lines-derived): the certificate names every order the shipment carries, as the customer does.
+    const order = orderWordsOf(await orderRefsOfShipment(db, shipment))
     const ddt = await db.ddt.findFirst({ where: { shipmentId: shipment.id, cancellations: { none: {} } }, select: { number: true, documentDate: true }, orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }] })
     const declarations = (await readDocuments(db, shipment)).documents.documents
       // Every PPE style's DoC: its number and language, or (number null) "not on file", never left out in silence.
@@ -117,7 +116,7 @@ async function composeCertificate(caller: CommandCaller, shipmentId: string, opt
       company: { name: legalName(legal, language), lines: legalLines(legal, language), legal: legalFooter(legal, language) },
       shipment: { number: shipment.number, shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt) : null },
       customer: { name: party?.legalName ?? '-', vatNumber: null },
-      order: order ? { number: orderWords.orderNumber ?? order.number, customerRef: orderWords.customerRef } : null,
+      order,
       ddt: ddt ? { number: ddt.number, date: ddt.documentDate.toISOString().slice(0, 10) } : null,
       lines: facts.lines,
       declarations,

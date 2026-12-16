@@ -94,13 +94,13 @@ const day = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 
 /** Everything a DDT of the shipment says, read now (inside the issuing command: under the shipment's lock). */
 export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, company: CompanyLegal): Promise<DdtFacts> {
-  const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, orderDate: true, customerRef: true, billTo: true, language: true } })
+  const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, orderDate: true, customerRef: true, customerSeq: true, billTo: true, language: true } })
   const language: DocumentLanguage = isDocumentLanguage(order?.language) ? order.language : 'it'
-  // B-OP-042 (N6): every order it carries, the first first (one SALES_ORDER + CUSTOMER_ORDER ref each; the recipient stays
-  // the first order's buyer, whose VAT number every other order shares).
+  // B-OP-042 (N6): every order it carries, the first first (one CUSTOMER_ORDER ref each, as the customer names it; the recipient
+  // stays the first order's buyer, whose VAT number every other order shares).
   const orderIds = await ordersOfShipment(db, shipment)
-  const orderRows = await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, orderDate: true, customerRef: true, billTo: true } })
-  const orders = orderIds.flatMap((id) => orderRows.filter((row) => row.id === id).map((row) => ({ number: row.number, orderDate: day(row.orderDate), customerRef: row.customerRef, billTo: row.billTo })))
+  const orderRows = await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, orderDate: true, customerRef: true, customerSeq: true, billTo: true } })
+  const orders = orderIds.flatMap((id) => orderRows.filter((row) => row.id === id).map((row) => ({ number: row.number, orderDate: day(row.orderDate), customerRef: row.customerRef, customerSeq: row.customerSeq, billTo: row.billTo })))
   const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { defaultGoodsAppearance: true } })
   const parcels = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: { seq: true, grossWeightKg: true }, orderBy: { seq: 'asc' } })
   const goods = await goodsOf(db, shipment.id, language, orderIds)
@@ -119,7 +119,7 @@ export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, comp
     liveDdtNumber: live?.number ?? null,
     company,
     billTo: order?.billTo ?? null,
-    order: { number: order?.number ?? '', orderDate: order ? day(order.orderDate) : '', customerRef: order?.customerRef ?? null },
+    order: { number: order?.number ?? '', orderDate: order ? day(order.orderDate) : '', customerRef: order?.customerRef ?? null, customerSeq: order?.customerSeq ?? null },
     orders, // B-OP-042
     defaultAppearance: settings?.defaultGoodsAppearance ?? null,
     parcels: parcels.map((parcel) => ({ seq: parcel.seq, grossWeightKg: parcel.grossWeightKg === null ? null : parcel.grossWeightKg.toFixed(4) })),

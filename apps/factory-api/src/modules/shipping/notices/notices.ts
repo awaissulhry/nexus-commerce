@@ -150,12 +150,12 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
   if (unknown.length > 0) throw new ValidationError('Choose among the customer\'s orders contacts.', [{ path: 'body/contactIds', message: 'One of these is not an active orders contact of the customer with an e-mail address.' }])
   const to = request.contactIds && request.contactIds.length > 0 ? all.filter((recipient) => request.contactIds!.includes(recipient.contactId)) : all
   const words = await request.caller.withClient(async (client) => {
-    const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, customerRef: true, language: true } })
-    // B-OP-042 (order page N6): the mail names every order it carries (the first first; the language stays the first's).
+    const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { language: true } })
+    // B-OP-042 (order page N6): the mail names every order it carries as the customer does (the first first; the language stays the first's).
     const orders = await orderRefsOfShipment(client, shipment)
     const company = await client.company.findUnique({ where: { id: shipment.companyId }, select: { legalName: true, tradeName: true } })
     const party = await client.party.findUnique({ where: { id: shipment.partyId }, select: { language: true } })
-    return { order, ...orderWordsOf(orders, order), companyName: company?.tradeName ?? company?.legalName ?? '', partyLanguage: party?.language ?? null }
+    return { order, customerRef: orderWordsOf(orders), companyName: company?.tradeName ?? company?.legalName ?? '', partyLanguage: party?.language ?? null }
   })
 
   let outcome
@@ -187,8 +187,7 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
             locale: noticeLocaleOf(recipient.language, words.partyLanguage, words.order?.language),
             companyName: words.companyName,
             shipmentNumber: current.number,
-            orderNumber: words.orderNumber, // B-OP-042
-            customerRef: words.customerRef,
+            customerRef: words.customerRef, // B-OP-042
             carrierName: current.carrierName,
             manualTrackingNumber: facts.manualTrackingNumber,
             expectedDeliveryAt: current.status === 'SHIPPED' ? current.expectedDeliveryAt : null,

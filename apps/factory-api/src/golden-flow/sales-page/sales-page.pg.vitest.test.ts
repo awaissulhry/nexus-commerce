@@ -1102,7 +1102,6 @@ function pageMarkers(): Marker[] {
 const PRODUCTION = (number: string) => ({ en: `${number} is released: production applies the change (a planner or a production manager).`, it: `${number} è rilasciato: la modifica la applica la produzione (un pianificatore o un responsabile di produzione).` })
 const orderVersion = async (orderId: string): Promise<number> => (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])).version
 const shipmentVersion = async (shipmentId: string): Promise<number> => (await one<{ version: number }>('SELECT version FROM "Shipment" WHERE id = $1', [shipmentId])).version
-const numberOfOrder = async (orderId: string): Promise<string> => (await one<{ number: string }>('SELECT number FROM "SalesOrder" WHERE id = $1', [orderId])).number
 /** The day in Rome of an instant (a paper DDT is dated by the plant's day). */
 const romeDay = (at: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 /** The system lines on an order's thread that name a text (office-only lines of the shipping handlers). */
@@ -1516,9 +1515,10 @@ describe('B-OP-071 golden flow order page: the order page’s acts on Alpha’s 
       const { order } = await ok(olga, 'GET', `/sales/orders/${orderId}`)
       expect(((order.chain.shipments as Json[]).find((row) => row.id === P.shared.id)!.orders as Json[]).map((ref) => ref.id), orderId).toEqual([P.so2, P.so3])
     }
-    // Its DDT names one order reference per order (B-OP-042), each line under its order.
+    // Its DDT names one order reference per order (B-OP-042) by the customer's own words, each line under its order.
     const ddt = await ok(wanda, 'POST', `/shipping/shipments/${P.shared.id}/ddt/preview`, {})
-    expect((ddt.draft.documentRefs as Json[]).filter((ref) => ref.kind === 'SALES_ORDER').map((ref) => ref.number)).toEqual([await numberOfOrder(P.so2), await numberOfOrder(P.so3)])
+    const ownRefs = await admin<{ id: string; ref: string }>(`SELECT id::text AS id, coalesce("customerRef", '#' || "customerSeq") AS ref FROM "SalesOrder" WHERE id = ANY($1::uuid[])`, [[P.so2, P.so3]])
+    expect((ddt.draft.documentRefs as Json[]).map((ref) => [ref.kind, ref.number])).toEqual([P.so2, P.so3].map((id) => ['CUSTOMER_ORDER', ownRefs.find((row) => row.id === id)!.ref]))
     // Its freight once, on the shipment; each order carries its share in its margin, the two shares the one freight.
     await ok(olga, 'PUT', `/shipping/shipments/${P.shared.id}/freight`, { version: await shipmentVersion(P.shared.id), freightCharge: 1500 })
     const shares: number[] = []

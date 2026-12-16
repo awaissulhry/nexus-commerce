@@ -256,10 +256,7 @@ export const DRAFT_PRINTED = {
     { seq: 2, code: 'DEMO-JKT-01', description: 'Giacca moto Demo · Nero · tg. 52 · DPI cat. II EN 17092-3 AA', quantity: '4', uom: 'PZ', size: '52', batchNumber: 'B-DEMO-26-041', serials: [] },
     { seq: 3, code: 'DEMO-JKT-01', description: 'Giacca moto Demo · Nero · tg. 54 · DPI cat. II EN 17092-3 AA', quantity: '2', uom: 'PZ', size: '54', batchNumber: 'B-DEMO-26-041', serials: [] },
   ],
-  documentRefs: [
-    { kind: 'SALES_ORDER', number: 'SO-2026-0088', date: '2026-10-20' },
-    { kind: 'CUSTOMER_ORDER', number: 'PO-MD-7731', date: null },
-  ],
+  documentRefs: [{ kind: 'CUSTOMER_ORDER', number: 'PO-MD-7731', date: '2026-10-20' }],
   remarks: null,
 }
 

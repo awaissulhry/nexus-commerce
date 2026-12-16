@@ -78,7 +78,7 @@ const certificate = (changes: Partial<CertificateInput> = {}): CertificateInput 
   company,
   shipment: { number: 'SH-0001', shippedOn: '2026-11-03' },
   customer: { name: 'Example Moto S.p.A.', vatNumber: null },
-  order: { number: 'SO-0002', customerRef: 'PO-77' },
+  order: 'PO-77',
   ddt: { number: '144/2026', date: '2026-10-30' },
   lines: [{ style: { code: 'JKT-02', name: 'Touring jacket', revision: 2 }, colourway: 'BLK Black', size: '50', garments: 1, workOrder: 'WO-0001', batchNumber: 'B-0001', inspections: ['INS-1'], releases: ['REL-1'] }],
   declarations: [{ style: 'JKT-02 rev. 2', number: 'DOC-JKT-02-2', language: 'en' }],
@@ -91,6 +91,9 @@ describe('conformityCertificate', () => {
   it('states the goods with their inspections and releases, the PPE declarations and who issued it', () => {
     const document = conformityCertificate(certificate())
     expect(document.title).toBe('Certificate of conformity')
+    // The order as the customer names it (or no order at all).
+    expect(document.facts).toContainEqual({ label: 'Your order', value: 'PO-77' })
+    expect(conformityCertificate(certificate({ order: null })).facts.map((fact) => fact.label)).not.toContain('Your order')
     expect(document.sections[0]!.lines[0]).toMatch(/^Example Factory S\.r\.l\. declares that the 1 garments of this shipment/)
     expect(document.sections[1]!.table!.rows[0]).toEqual(['JKT-02 Touring jacket · revision 2', 'BLK Black 50', '1', 'WO-0001 · B-0001', 'INS-1', 'REL-1'])
     expect(document.sections[2]!.lines).toEqual(['JKT-02 rev. 2: DOC-JKT-02-2 (en)'])

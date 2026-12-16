@@ -16,6 +16,7 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { deliverOutbound, threadMailBuilder } from '../../../platform/email-out/outbound'
+import { storeGeneratedFile } from '../../../platform/files/files'
 import { serviceCases as exportSource } from '../../../platform/exports/sources/service-cases'
 import indexer from '../../../platform/search/indexers/service-case'
 import { systemContext } from '../../../platform/outbox/system'
@@ -64,7 +65,7 @@ const system = () => callerFor(h.database, systemContext(T, newId()))
 const today = () => businessDate(h.clock.now())
 const daysAgo = (days: number) => businessDate(new Date(h.clock.now().getTime() - days * 86_400_000))
 
-const DESK: Permission[] = ['home.view', 'sales.service.view', 'sales.service.manage', 'sales.service.decide', 'sales.repairs.view', 'sales.repairs.manage', 'sales.returns.view', 'sales.returns.manage', 'orders.view', 'quality.complaints.view', 'threads.read', 'threads.post']
+const DESK: Permission[] = ['home.view', 'sales.service.view', 'sales.service.manage', 'sales.service.decide', 'sales.repairs.view', 'sales.repairs.manage', 'sales.returns.view', 'sales.returns.manage', 'orders.view', 'quality.complaints.view', 'threads.read', 'threads.post', 'partners.view', 'partners.tasks.manage']
 const QUALITY: Permission[] = ['home.view', 'sales.service.view', 'sales.service.manage', 'threads.read']
 const READER: Permission[] = ['home.view', 'sales.service.view']
 
@@ -338,5 +339,77 @@ describe('the list, its tiles, its scope; search and the export source', { timeo
     expect(exportSource.columns.cover!.value(row, words)).toBe('Legal guarantee · Covered')
     expect(exportSource.columns.status!.value(row, words)).toBe('Closed')
     expect(exportSource.columns.serial!.value(row, words)).toBe('SEED-SN-0001')
+  })
+})
+
+// The brand wall: a case's conversation is its first customer's for good, so a case that shared anything never changes customer.
+describe('a case that would move to another customer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const opened = async (fields: Json = {}): Promise<Json> =>
+    (await done(await post(browsers.desk, '/sales/service/cases', { companyId: companyA, kind: 'COMPLAINT', channel: 'PHONE', partyId: P1, contactId: buyerContact, problem: 'The lining is torn.', ...fields }), 201)).case
+  const toRider = (row: Json) => patch(browsers.desk, `/sales/service/cases/${row.id}`, { version: row.version, partyId: P4, contactId: riderContact })
+  const move = (row: Json, to: string) => post(browsers.desk, `/sales/service/cases/${row.id}/status`, { version: row.version, to })
+  /** Every message of the case shared with a customer, and every mail of it: whose, and to whom. */
+  const shared = async (row: Json) => ({
+    messages: (await admin<{ partyId: string }>(`SELECT m."partyId" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'ServiceCase' AND t."recordId" = $1 AND m.audience = 'PARTNER' ORDER BY m.at, m.id`, [row.id])).map((message) => message.partyId),
+    mails: (await admin<{ to: string[] }>(`SELECT "to" FROM "EmailOutbound" WHERE "recordType" = 'ServiceCase' AND "recordId" = $1 ORDER BY "queuedAt", id`, [row.id])).flatMap((mail) => mail.to),
+  })
+
+  it('moves while nothing of it was shared: its conversation is then the new customer’s alone', async () => {
+    const moved = await done(await toRider(await opened()))
+    expect(moved.case.party).toMatchObject({ id: P4 })
+    const on = await done(await patch(browsers.desk, `/sales/service/cases/${moved.case.id}`, { version: moved.case.version, notifyCustomer: true }))
+    expect((await done(await move(on.case, 'OPEN'))).notified).toMatchObject({ sent: true, to: 'rider.p4@example.com' })
+    expect(await shared(on.case)).toEqual({ messages: [P4], mails: ['rider.p4@example.com'] })
+    // A case without a customer takes one, also after an office note (its thread is nobody's yet).
+    const nobody = await opened({ partyId: null, contactId: null })
+    expect((await post(browsers.desk, `/threads/ServiceCase/${nobody.id}/notes`, { body: 'Who is it?' })).status).toBe(201)
+    expect((await done(await toRider(nobody))).case.party).toMatchObject({ id: P4 })
+  })
+
+  it('REFUSED in words once it has a conversation, a request or a shared file of its customer: a new case for the other one', async () => {
+    const refusedFor = async (row: Json, body: Json) => {
+      const answer = await done(await patch(browsers.desk, `/sales/service/cases/${row.id}`, { version: row.version, contactId: null, notifyCustomer: false, ...body }), 409)
+      expect(answer.error.issues.map((issue: Json) => issue.path)).toEqual(['held/SHARED_WITH_CUSTOMER'])
+      expect(answer.error.message).toContain('open a new case for the other customer')
+      expect(await one(`SELECT "partyId" FROM "ServiceCase" WHERE id = $1`, [row.id])).toEqual({ partyId: P1 })
+    }
+    // A mail to the first customer; to another one, or to none (from where it could go on to another).
+    const mailed = (await done(await move(await opened({ notifyCustomer: true }), 'OPEN'))).case
+    await refusedFor(mailed, { partyId: P4 })
+    await refusedFor(mailed, { partyId: null })
+    expect(await shared(mailed)).toEqual({ messages: [P1], mails: ['buyer.p1@example.com'] })
+    // Its thread is the customer's from the first office note on.
+    const noted = await opened()
+    expect((await post(browsers.desk, `/threads/ServiceCase/${noted.id}/notes`, { body: 'Called them back.' })).status).toBe(201)
+    await refusedFor(noted, { partyId: P4 })
+    // A request in the customer's portal.
+    const asked = await opened()
+    await done(await post(browsers.desk, `/partners/${P1}/tasks`, { kind: 'UPLOAD_DOCUMENT', recordType: 'ServiceCase', recordId: asked.id, dueAt: null }))
+    await refusedFor(asked, { partyId: P4 })
+    // A file shared with the customer.
+    const filed = await opened()
+    await storeGeneratedFile(h.files, system(), { companyId: companyA, recordType: 'ServiceCase', recordId: filed.id, kind: 'DOCUMENT', originalName: 'Made-up answer.pdf', contentType: 'application/pdf', body: Buffer.from('%PDF-1.4\n%%EOF\n'), visibility: ['OFFICE', 'PARTNER'], partyId: P1 })
+    await refusedFor(filed, { partyId: P4 })
+    // Everything else of it still changes.
+    expect((await done(await patch(browsers.desk, `/sales/service/cases/${noted.id}`, { version: noted.version, priority: 'HIGH' }))).case.priority).toBe('HIGH')
+  })
+
+  it('a case moved before that rule: nothing of it reaches the first customer any more, and its status still changes', async () => {
+    const row = (await done(await move(await opened({ notifyCustomer: true }), 'OPEN'))).case
+    await admin(`UPDATE "ServiceCase" SET "partyId" = $2, "contactId" = $3 WHERE id = $1`, [row.id, P4, riderContact])
+    const before = await shared(row)
+    expect(before).toEqual({ messages: [P1], mails: ['buyer.p1@example.com'] })
+    // The status changes; the mail does not go, and the answer says so.
+    const moved = await done(await move(row, 'WAITING_PART'))
+    expect(moved.case.status).toBe('WAITING_PART')
+    expect(moved.notified).toMatchObject({ sent: false, reason: 'NOT_SENT' })
+    // A mail by hand, also with "Send outside this customer" ticked: it would be a message in the first customer's conversation.
+    const mail = { to: ['rider.p4@example.com'], subject: 'Your garment', body: 'It is ready.' }
+    expect((await post(browsers.desk, `/threads/ServiceCase/${row.id}/emails`, mail)).status).toBe(409)
+    expect((await post(browsers.desk, `/threads/ServiceCase/${row.id}/emails`, { ...mail, sendOutside: true })).status).toBe(409)
+    expect((await post(browsers.desk, `/threads/ServiceCase/${row.id}/emails`, { ...mail, to: ['buyer.p1@example.com'] })).status).toBe(409)
+    expect(await shared(row)).toEqual(before)
+    // The office's own notes go on.
+    expect((await post(browsers.desk, `/threads/ServiceCase/${row.id}/notes`, { body: 'Goes on in a new case.' })).status).toBe(201)
   })
 })

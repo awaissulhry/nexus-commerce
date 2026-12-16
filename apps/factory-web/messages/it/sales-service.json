@@ -42,7 +42,8 @@
     "NOT_RESOLVED": "Il caso non è risolto.",
     "COVER_UNDECIDED": "Una richiesta in garanzia si risolve solo dopo aver deciso la copertura (il rimedio dipende da lei).",
     "NO_CUSTOMER": "Il caso non indica un nostro cliente: prima indica il cliente.",
-    "NO_CONTACT_EMAIL": "Il caso non ha un referente con e-mail: le e-mail di stato vanno al referente del cliente."
+    "NO_CONTACT_EMAIL": "Il caso non ha un referente con e-mail: le e-mail di stato vanno al referente del cliente.",
+    "SHARED_WITH_CUSTOMER": "Il caso ha una conversazione, una richiesta o un file condiviso del suo cliente, quindi resta a lui: apri un nuovo caso per l'altro cliente."
   },
   "right": {
     "sales": {

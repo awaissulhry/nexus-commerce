@@ -19,7 +19,7 @@ import {
   type CoverDecision,
   type MoveTarget,
 } from '@nexus/factory-domain/sales/service/rules'
-import { command, type CommandCaller } from '../../../core/command'
+import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { followInCommand } from '../../../platform/threads/followers'
 import { held, officeCase } from './access'
 import { tellCustomerInCommand, type Notified } from './notify'
@@ -35,8 +35,8 @@ import { caseRecordOf, type CaseView } from './view'
  * refuse the same, the version moved on, an audit row with before and after (never the customer's words or the internal
  * note: their names only), and its events.
  *
- *   change   PATCH: the kind, the customer (only while nothing is linked) and contact, the garment (a new serial or batch
- *            fills what it gives again), the problem, what the customer wants, the priority, the owner (an ACTIVE person who
+ *   change   PATCH: the kind, the customer (only while nothing is linked and nothing was shared with it: the brand wall,
+ *            sharedWithAnother) and contact, the garment (a new serial or batch fills what it gives again), the problem, what the customer wants, the priority, the owner (an ACTIVE person who
  *            may follow it up; they follow it), the warranty days (a consumer's legal guarantee follows a new delivery day
  *            unless typed), whether the customer is told at each status change (only with a contact that has an e-mail),
  *            the internal note (also on a CLOSED case: the only thing that may still change).
@@ -80,6 +80,20 @@ export interface ChangeBody {
 const WORDS_FIELDS = new Set(['problem', 'internalNote'])
 const shown = (field: string, value: unknown): unknown => (WORDS_FIELDS.has(field) ? (value === null ? null : 'set') : value instanceof Date ? dayOrNull(value) : value)
 
+/**
+ * The brand wall (absolute): the case's thread, its requests in the portal and its shared files are their customer's for good (a
+ * thread's party never changes), so what the office writes next would still reach that customer, and the other one would read none
+ * of it. True when one of them is of another customer than `partyId` (null too: from no customer it could go on to another).
+ */
+async function sharedWithAnother(tx: CommandTx, caseId: string, partyId: string | null): Promise<boolean> {
+  const record = { recordType: SERVICE_CASE_RECORD, recordId: caseId }
+  const another = { partyId: partyId === null ? { not: null } : { not: partyId } }
+  if (await tx.thread.findFirst({ where: { ...record, ...another }, select: { id: true } })) return true
+  // A request always has its customer: from no customer any of them is another's.
+  if (await tx.partnerTask.findFirst({ where: { ...record, ...(partyId === null ? {} : { partyId: { not: partyId } }) }, select: { id: true } })) return true
+  return (await tx.storedFile.findFirst({ where: { ...record, ...another }, select: { id: true } })) !== null
+}
+
 /** PATCH /sales/service/cases/:caseId */
 export async function changeCase(caller: CommandCaller, caseId: string, body: ChangeBody, idempotencyKey?: string): Promise<{ case: CaseView; warnings: Issue[] }> {
   const { context, row: seen } = await officeCase(caller, caseId, SALES_SERVICE_MANAGE)
@@ -106,6 +120,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     const partyChanged = body.partyId !== undefined && blank(body.partyId) !== row.partyId
     if (partyChanged && (await tx.serviceCaseLink.count({ where: { caseId: row.id } })) > 0) throw new ConflictError(`Case ${row.number} has linked records of its customer: unlink them before naming another customer.`)
     const partyId = body.partyId === undefined ? row.partyId : blank(body.partyId)
+    if (partyChanged && (await sharedWithAnother(tx, row.id, partyId))) throw held('SHARED_WITH_CUSTOMER', row.number)
     const contactId = body.contactId !== undefined ? blank(body.contactId) : partyChanged ? null : row.contactId
     const contactChanged = partyChanged || contactId !== row.contactId
     const planned = contactChanged ? await planParty(tx, row.companyId, partyId, contactId, problems) : null

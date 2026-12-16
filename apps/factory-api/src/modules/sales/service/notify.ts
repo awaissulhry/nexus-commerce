@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError } from '@nexus/factory-domain/core/errors'
 import { mailLanguageOf, statusMailOf } from '@nexus/factory-domain/sales/service/mail'
 // B-W2b-422 (TM1:01): the words come from the company's e-mail template in use, else every company's, else the code's.
 import { statusMailValuesOf } from '@nexus/factory-domain/sales/service/mail'
@@ -15,7 +15,8 @@ import type { CaseRow } from './store'
  * an EmailOutbound row QUEUED, email.queued; the worker delivers it — FAKE locally and in tests, the real SES only on the
  * Owner's connection), sent as the person who moved the case, in the contact's language (else the customer's, else
  * Italian). A mail that cannot go (no contact with an e-mail any more, an address on the blocked list, no sending address
- * for the company) does not hold the move: the answer and the audit row say why, and the case shows it was not sent.
+ * for the company, a case whose conversation is another customer's) does not hold the move: the answer and the audit row say
+ * why, and the case shows it was not sent.
  */
 
 export type Notified =
@@ -53,8 +54,8 @@ export async function tellCustomerInCommand(tools: CommandTools, row: CaseRow, m
     })
     return { sent: true, emailId: queued.outbound.id, to: contact.email, subject: mail.subject }
   } catch (error) {
-    // Refused before anything was written (the recipients, the sending address, a closed thread): the move goes on, said.
-    if (error instanceof ValidationError || error instanceof InvalidStateError) {
+    // Refused before anything was written (the recipients, whose they are, the sending address, a closed thread): the move goes on, said.
+    if (error instanceof DomainError) {
       const why = error.issues && error.issues.length > 0 ? error.issues.map((issue) => issue.message).join(' ') : error.message
       return { sent: false, reason: 'NOT_SENT', words: `Case ${row.number}: the customer was not told: ${why}` }
     }

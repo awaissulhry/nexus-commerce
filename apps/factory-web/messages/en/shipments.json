@@ -66,6 +66,7 @@
     "CUSTOMER_ORDER": "Customer order",
     "QUOTE": "Quote",
     "SALES_ORDER": "Order",
+    "RETURN_AUTHORISATION": "Customer return",
     "PURCHASE_ORDER": "Purchase order",
     "SUPPLIER_QUOTE": "Supplier quote",
     "DDT": "DDT",

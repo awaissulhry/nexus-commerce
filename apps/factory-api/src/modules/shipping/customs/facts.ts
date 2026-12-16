@@ -106,7 +106,7 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader): P
   const company = await db.company.findUnique({ where: { id: shipment.companyId }, select: { eori: true } })
   const order = await db.salesOrder.findUnique({
     where: { id: shipment.salesOrderId },
-    select: { number: true, orderDate: true, customerRef: true, billTo: true, language: true, currency: true, paymentTerms: true, incoterm: true, incotermPlace: true },
+    select: { billTo: true, language: true, currency: true, paymentTerms: true, incoterm: true, incotermPlace: true },
   })
   // B-OP-042 (order page N6): every order it carries, the first first (references, payment terms, the lines' order).
   const paperOrders = await paperOrdersOf(db, shipment)
@@ -175,8 +175,8 @@ export async function customsFactsOf(db: CommandTx, shipment: ShipmentHeader): P
   }))
   const weighed = parcels.length > 0 && parcels.every((parcel) => parcel.grossKg !== null)
   const references: DocumentReference[] = [
-    // B-OP-042: one SALES_ORDER and CUSTOMER_ORDER reference per order it carries.
-    ...(paperOrders.length > 0 ? orderReferencesOf(paperOrders, dayOf) : [...(order ? [{ kind: 'SALES_ORDER' as const, number: order.number, date: dayOf(order.orderDate) }] : []), ...(order?.customerRef ? [{ kind: 'CUSTOMER_ORDER' as const, number: order.customerRef }] : [])]),
+    // B-OP-042: one CUSTOMER_ORDER reference per order it carries (its first order is always one of them).
+    ...orderReferencesOf(paperOrders, dayOf),
     { kind: 'SHIPMENT', number: shipment.number },
     ...(live ? [{ kind: 'DDT' as const, number: live.number }] : []),
   ]

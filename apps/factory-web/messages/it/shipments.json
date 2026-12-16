@@ -66,6 +66,7 @@
     "CUSTOMER_ORDER": "Ordine cliente",
     "QUOTE": "Preventivo",
     "SALES_ORDER": "Ordine",
+    "RETURN_AUTHORISATION": "Reso cliente",
     "PURCHASE_ORDER": "Ordine d'acquisto",
     "SUPPLIER_QUOTE": "Offerta fornitore",
     "DDT": "DDT",
