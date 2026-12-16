@@ -57,7 +57,7 @@ async function pageRead(ctx: ToolContext, work: () => Promise<unknown>): Promise
 }
 
 /** The page's own cursor, sealed to one tool, one business and one set of filters. */
-function pager(tool: string, args: Record<string, unknown>) {
+export function pager(tool: string, args: Record<string, unknown>) {
   const { limit: _limit, cursor, ...filters } = args
   const scope = cursorScope(tool, { business: workspaceIdForQuery(), ...filters })
   const at = decodeCursor(scope, cursor as string | undefined)

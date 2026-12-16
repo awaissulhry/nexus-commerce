@@ -1088,6 +1088,10 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'replenishment-setup': () => ({ view: 'automatic-orders' }),
   'transfer-orders': () => ({}),
   'lot-trace': (ids) => ({ productId: ids.productId, includeEmpty: true }),
+  // Fulfilment PR 4 — the own-order reads (no money in them; the buyer: tools/outbound-read.tools.vitest.test.ts).
+  'outbound-today': () => ({ view: 'shipments', tab: 'label_to_buy' }),
+  'pick-batches': () => ({ pickers: true }),
+  'mcf-shipments': () => ({}),
   // I8 — the seeded listing names no account: nothing is read from a channel here.
   'channel-identity-check': (ids) => ({ productId: ids.productId }),
   // I9 — unlink previews here; link verifies on the channel first, which this seed cannot reach (see NEEDS_CHANNEL).

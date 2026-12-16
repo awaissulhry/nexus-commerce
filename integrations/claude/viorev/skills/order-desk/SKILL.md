@@ -16,7 +16,9 @@ The Nexus server's instructions hold the rules for every change — say which bu
 ## 1. The desk today
 
 - `order-report` (`kind: "orders"`): orders by status, channel and market, to ship and late. `kind: "shipping"`: the queue by urgency, shipments and tracking uploads. `kind: "refund-deadlines"`: received returns against the 14-day refund rule. `kind: "sync-health"`: the newest order per channel (is each channel's order sync alive?).
-- `shipping-queue` (`urgency`: OVERDUE, TODAY, TOMORROW, …; `channel`, `marketplace`): orders still to ship, most urgent first; Amazon-shipped orders are counted apart.
+- `outbound-today`: what was picked, packed, labelled and shipped today, what is due, and how many wait per stage. `view: "shipments"` (tab exceptions by default) says why a parcel is a problem; `"tracking"` lists tracking numbers a channel did not take, `"tracking_missing"` parcels that left with no upload, `"pickups"` the carrier pickups.
+- `shipping-queue` (`urgency`: OVERDUE, TODAY, TOMORROW, …; `channel`, `marketplace`): orders still to ship, most urgent first; Amazon-shipped orders are counted apart. `tab`: ready, waiting (which SKU is short), held (why), snoozed (until when).
+- `pick-batches`: who picks what; with `batchId`, the units and shelf per SKU. `mcf-shipments`: own orders Amazon ships from FBA stock (what Nexus last read).
 - `order-search` (`status`, `channel`, `shipByBefore`, `search`) and `order-detail` (`orderId`) for one order: lines, shipments and tracking, returns, invoice, timeline.
 - `shipment-detail` (`shipmentId`) for a label or tracking problem; `shipping-rates` (`shipmentId`) for what a label would cost (reads, buys nothing).
 

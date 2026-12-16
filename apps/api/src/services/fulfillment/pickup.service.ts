@@ -116,6 +116,14 @@ export async function pickupCarrierCode(carrierId: string, asked?: string | null
   return codes.length === 1 ? codes[0] : undefined
 }
 
+/** The stored pickups of every carrier, in the page's order, for Claude's read: no carrier is called (listPickups asks Sendcloud). */
+export function storedPickups() {
+  return prisma.pickupSchedule.findMany({
+    orderBy: [{ status: 'asc' }, { scheduledFor: 'asc' }, { createdAt: 'desc' }],
+    include: { carrier: { select: { code: true, name: true } } },
+  })
+}
+
 /** GET /fulfillment/carriers/:code/pickups: the rows, and for Sendcloud the carriers a pickup can be booked with. */
 export async function listPickups(code: string, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()
