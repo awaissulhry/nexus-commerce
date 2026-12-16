@@ -79,6 +79,15 @@ describe('FBA in transit', () => {
   })
 })
 
+describe('the last Amazon read gave no number to trust', () => {
+  it('skips the SKU first, with the reason\'s own words', () => {
+    const r = fbaSendQty(row({ speed: 2.7, fromAvailable: 50, amazonNotRead: 'TWO_SKUS', amazonInTransitStale: true }))
+    expect(r).toMatchObject({ ours: null, limitedBy: null, amazonNotRead: 'TWO_SKUS', skip: { code: 'AMAZON_NOT_READ', words: 'Amazon number not read: two seller SKUs' } })
+    expect(fbaSendQty(row({ speed: 2.7, fromAvailable: 50, amazonNotRead: 'PART' })).skip?.words).toBe('Amazon number is only a part: two seller SKUs')
+  })
+  it('a read SKU has no mark', () => { expect(fbaSendQty(row({ speed: 1 }))).not.toHaveProperty('amazonNotRead') })
+})
+
 describe('need, keep-back and the warehouse', () => {
   it('need = ceil(v × (L + SD + C)) − available − in transit − plans/drafts, never below 0', () => {
     expect(fbaNeed({ speed: 1.2, available: 0, inTransit: 0, inPlansOrDrafts: 0, settings: S })).toBe(Math.ceil(1.2 * 51))

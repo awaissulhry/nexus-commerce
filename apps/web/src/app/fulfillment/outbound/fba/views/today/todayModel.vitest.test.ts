@@ -113,6 +113,9 @@ describe('the read', () => {
 
   it('read ages: FBA stock time today, sales day; the restock age only when the run stored it', () => {
     expect(readAgesWords(answer().readAges, NOW, TZ)).toBe('FBA stock read 01:40 · sales to 13 Dec')
+    // The newest read wins over the one the run used: partial and failed are said.
+    expect(readAgesWords(answer().readAges, NOW, TZ, { at: '2026-12-14T02:00:00Z', failed: false, missed: ', 2 SKUs not read' })).toBe('FBA stock read 03:00, 2 SKUs not read · sales to 13 Dec')
+    expect(readAgesWords(answer().readAges, NOW, TZ, { at: null, failed: true, missed: '' })).toBe('FBA stock read failed · sales to 13 Dec')
     expect(readAgesWords({ ...answer().readAges, restockAt: '2026-12-14T03:00:00Z' }, NOW, TZ)).toBe('FBA stock read 01:40 · Restock report 04:00 · sales to 13 Dec')
     expect(readAgesWords({ fbaStockAt: null, fbaStockHours: null, restockAt: null, salesDay: null, runAt: null, comingLater: {} }, NOW, TZ)).toBeNull()
   })

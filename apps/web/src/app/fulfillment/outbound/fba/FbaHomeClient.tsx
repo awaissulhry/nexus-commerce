@@ -53,7 +53,7 @@ import { NewDraftModal } from './NewDraftModal'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
   FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, isOldView, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
-  type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView,
+  type AutomationHomeAnswer, type FbaHomeParams, type FbaHomeView, type StockRead,
 } from './fbaHome'
 import ProposalsView from './views/ProposalsView'
 import RulesView from './views/RulesView'
@@ -149,6 +149,7 @@ export default function FbaHomeClient() {
   const [auto, setAuto] = useState<AutomationHomeAnswer | null>(null)
   const [autoFailed, setAutoFailed] = useState(false)
   const [ages, setAges] = useState<string | null>(null)
+  const [stockRead, setStockRead] = useState<StockRead | null>(null)
   const [skuCount, setSkuCount] = useState<number | null>(null)
   const readHeader = useCallback(async () => {
     const get = async (url: string) => {
@@ -161,6 +162,7 @@ export default function FbaHomeClient() {
     setAutoFailed(home === null)
     const skus = fbaSkusHeader(k.status, k.body, Date.now())
     setSkuCount(skus.count)
+    setStockRead(skus.stock)
     setAges(headerAges(restockAge(r.status, r.body, Date.now()), skus.stockAge))
   }, [])
   useEffect(() => { void readHeader() }, [readHeader])
@@ -379,7 +381,7 @@ export default function FbaHomeClient() {
   }
 
   // ── render ──
-  const shownAges = readAgesWords(today?.readAges, Date.now(), TIME_ZONE) ?? ages
+  const shownAges = readAgesWords(today?.readAges, Date.now(), TIME_ZONE, stockRead) ?? ages
   const narrow = useNarrow()
   const phone = narrow
   const pill = automationPill(auto, { timeZone: TIME_ZONE, failed: autoFailed })

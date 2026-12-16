@@ -234,8 +234,27 @@ export function fbaPack(i: { need: number; cap: number; freeSealed: readonly Cas
 
 /* ── one SKU ──────────────────────────────────────────────────────────────────────────────────── */
 
-export type FbaSkipCode = 'INBOUND_STALE' | 'NO_CASE_SIZE'
+/**
+ * Why the last Amazon FBA stock read gave a product no number to trust (apps/api amazon-inventory.service.ts):
+ *   TWO_SKUS        its units come under several seller SKUs: not written, the stored number is old
+ *   PART            the same, but one of those SKUs was written: the stored number is that SKU's units only
+ *   SHARED_SKU      its seller SKU names more than one product: not written
+ *   NOT_SAVED       the write of its FBA number failed
+ *   INBOUND_NOT_SAVED  its FBA number is fine, the write of what is on the way to Amazon failed
+ */
+export const FBA_NOT_READ_WORDS = {
+  TWO_SKUS: 'Amazon number not read: two seller SKUs',
+  PART: 'Amazon number is only a part: two seller SKUs',
+  SHARED_SKU: 'Amazon number not read: its seller SKU is on two products',
+  NOT_SAVED: 'Amazon number not read: Nexus could not save it',
+  INBOUND_NOT_SAVED: 'Units on the way to Amazon not read: Nexus could not save them',
+} as const
+export type FbaNotRead = keyof typeof FBA_NOT_READ_WORDS
+export const isFbaNotRead = (v: unknown): v is FbaNotRead => typeof v === 'string' && Object.hasOwn(FBA_NOT_READ_WORDS, v)
+
+export type FbaSkipCode = 'AMAZON_NOT_READ' | 'INBOUND_STALE' | 'NO_CASE_SIZE'
 export const FBA_SKIP_WORDS: Record<FbaSkipCode, string> = {
+  AMAZON_NOT_READ: 'Amazon number not read', // the row's skip carries the reason's own words (FBA_NOT_READ_WORDS)
   INBOUND_STALE: 'Amazon’s inbound numbers for this SKU are older than 48 h, so our send quantity is not worked out',
   NO_CASE_SIZE: 'Case only is set, but this SKU has no sealed case free at the From warehouse',
 }
@@ -253,6 +272,8 @@ export interface FbaSendQtyInput {
   amazonInTransit: number
   /** True when Amazon's inbound rows for the SKU are older than 48 h. */
   amazonInTransitStale: boolean
+  /** The last Amazon FBA stock read gave this product no number to trust: nothing is sent on the stored one. */
+  amazonNotRead?: FbaNotRead | null
   /** Units Nexus marked shipped in plans Amazon has not started receiving. */
   markedShipped: number
   inOpenPlans: number
@@ -292,6 +313,8 @@ export interface FbaSendQtyResult {
   ours: FbaPack | null
   limitedBy: FbaLimit
   skip: { code: FbaSkipCode; words: string } | null
+  /** Set only when the last Amazon FBA stock read gave this product no number to trust. */
+  amazonNotRead?: FbaNotRead
   flags: Array<{ code: FbaFlagCode; words: string }>
   /** Each number in words, in order (the F04 calculator reads these). */
   steps: string[]
@@ -331,9 +354,14 @@ export function fbaSendQty(i: FbaSendQtyInput): FbaSendQtyResult {
   const base = {
     fbaAvailable: available, fbaInTransit: inTransit, fbaInTransitStale: i.amazonInTransitStale, inOpenPlans, inDrafts,
     inOpenPlansOrDrafts: planned, speed: v, fbaCover: cover, band: fbaBand(cover, s), need, keepBack, warehouseFree, flags,
-    ...(i.demand ? { basis: i.demand } : {}),
+    ...(i.demand ? { basis: i.demand } : {}), ...(i.amazonNotRead ? { amazonNotRead: i.amazonNotRead } : {}),
   }
 
+  if (i.amazonNotRead) {
+    const words = FBA_NOT_READ_WORDS[i.amazonNotRead]
+    steps.push(`Skipped: ${words}`)
+    return { ...base, ours: null, limitedBy: null, skip: { code: 'AMAZON_NOT_READ', words }, steps }
+  }
   if (i.amazonInTransitStale) {
     steps.push(`Skipped: ${FBA_SKIP_WORDS.INBOUND_STALE}`)
     return { ...base, ours: null, limitedBy: null, skip: { code: 'INBOUND_STALE', words: FBA_SKIP_WORDS.INBOUND_STALE }, steps }

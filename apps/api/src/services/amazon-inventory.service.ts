@@ -31,6 +31,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * fulfillable number only — inbound units never enter it.
  */
 
+import type { FbaNotRead } from '@nexus/shared/fba-send-qty'
 import prisma from '../db.js'
 import { AmazonService, FBAInventoryRow } from './marketplaces/amazon.service.js'
 import { applyStockMovement } from './stock-movement.service.js'
@@ -64,6 +65,10 @@ interface SyncSummary {
   productsUnchanged: number
   skusNotFoundInDb: number
   errors: Array<{ sku: string; error: string }>
+  /** The products this sweep gave no number to trust, each with its reason (fbaReadSummary writes them for readFbaSync). */
+  notRead: Map<string, FbaNotRead>
+  /** Errors that name no product: no reader can tell which number is old. */
+  unknownErrors: number
   // First few unmatched SKUs for diagnostics (full list would flood logs)
   unmatchedSampleSkus: string[]
   /** Step 4 — INBOUND rows written (one per seller SKU with units inbound) and removed (nothing inbound any more). */
@@ -94,6 +99,8 @@ export class AmazonInventoryService {
       productsUnchanged: 0,
       skusNotFoundInDb: 0,
       errors: [],
+      notRead: new Map(),
+      unknownErrors: 0,
       unmatchedSampleSkus: [],
       inboundRowsWritten: 0,
       inboundRowsCleared: 0,
@@ -104,6 +111,7 @@ export class AmazonInventoryService {
       rows = await amazonService.fetchFBAInventory({ marketplaceId })
       summary.rowsFetched = rows.length
     } catch (err) {
+      summary.unknownErrors++
       summary.errors.push({
         sku: 'FETCH',
         error: err instanceof Error ? err.message : String(err),
@@ -159,6 +167,8 @@ export class AmazonInventoryService {
       productsUnchanged: 0,
       skusNotFoundInDb: 0,
       errors: [],
+      notRead: new Map(),
+      unknownErrors: 0,
       unmatchedSampleSkus: [],
       inboundRowsWritten: 0,
       inboundRowsCleared: 0,
@@ -177,6 +187,7 @@ export class AmazonInventoryService {
       })
       summary.rowsFetched = rows.length
     } catch (err) {
+      summary.unknownErrors++
       summary.errors.push({
         sku: 'FETCH',
         error: err instanceof Error ? err.message : String(err),
@@ -226,6 +237,7 @@ export class AmazonInventoryService {
     })
     if (!fbaLocation) {
       const msg = `StockLocation ${FBA_LOCATION_CODE} not found — run H.1 backfill before re-enabling FBA cron`
+      summary.unknownErrors++
       summary.errors.push({ sku: 'CONFIG', error: msg })
       logger.error(`amazon-inventory: ${msg}`)
       return
@@ -242,6 +254,7 @@ export class AmazonInventoryService {
         const own = await productByOwnSku(prisma, { channel: 'AMAZON', channelConnectionId: accountId, sku: row.sku })
         if (own && own.ambiguous === true) {
           summary.errors.push({ sku: row.sku, error: own.sentence })
+          for (const id of own.productIds) summary.notRead.set(id, 'SHARED_SKU')
           logger.warn('amazon-inventory: seller SKU names more than one product — skipped', { sku: row.sku, productIds: own.productIds })
           continue
         }
@@ -267,6 +280,7 @@ export class AmazonInventoryService {
         }
         matched.push({ row, productId: product.id, byOwnSku: !!own })
       } catch (err) {
+        summary.unknownErrors++
         summary.errors.push({
           sku: row.sku,
           error: err instanceof Error ? err.message : String(err),
@@ -282,6 +296,10 @@ export class AmazonInventoryService {
     const rowsPerProduct = new Map<string, string[]>()
     for (const m of matched) rowsPerProduct.set(m.productId, [...(rowsPerProduct.get(m.productId) ?? []), m.row.sku])
     for (const { row, productId, byOwnSku } of matched) {
+      // One number per product: with several seller SKUs the stored one is a part (one SKU's row was written) or old.
+      if ((rowsPerProduct.get(productId)?.length ?? 0) > 1 && !summary.notRead.has(productId)) {
+        summary.notRead.set(productId, matched.some((m) => m.productId === productId && !m.byOwnSku) ? 'PART' : 'TWO_SKUS')
+      }
       try {
         const skus = rowsPerProduct.get(productId) ?? []
         if (byOwnSku && skus.length > 1) {
@@ -321,6 +339,7 @@ export class AmazonInventoryService {
         })
         summary.productsUpdated++
       } catch (err) {
+        summary.notRead.set(productId, 'NOT_SAVED')
         summary.errors.push({
           sku: row.sku,
           error: err instanceof Error ? err.message : String(err),
@@ -378,6 +397,8 @@ export class AmazonInventoryService {
         })
         summary.inboundRowsWritten++
       } catch (err) {
+        if (!data.productId) summary.unknownErrors++
+        else if (!summary.notRead.has(data.productId)) summary.notRead.set(data.productId, 'INBOUND_NOT_SAVED')
         summary.errors.push({ sku: row.sku, error: err instanceof Error ? err.message : String(err) })
         logger.warn('amazon-inventory: inbound row not written', { sku: row.sku, error: err instanceof Error ? err.message : String(err) })
       }
@@ -391,6 +412,7 @@ export class AmazonInventoryService {
     try {
       summary.inboundRowsCleared += (await prisma.fbaInventoryDetail.deleteMany({ where: clear })).count
     } catch (err) {
+      summary.unknownErrors++
       summary.errors.push({ sku: 'INBOUND', error: err instanceof Error ? err.message : String(err) })
       logger.warn('amazon-inventory: old inbound rows not removed', { error: err instanceof Error ? err.message : String(err) })
     }

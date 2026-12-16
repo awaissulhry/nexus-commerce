@@ -181,6 +181,11 @@ describe('rows and the strip', () => {
     })
     expect(rows[0]).toMatchObject({ need: 87, amazonSays: 80, units: 96, step: 24, cartons: '4 × 24', cap: null, was: 72, supply: { level: 'CRITICAL', words: 'FBA 3 d' } })
   })
+  it('an Amazon number that was not read gives its reason, not a need', () => {
+    const f = { ...fact(), skip: { code: 'AMAZON_NOT_READ' as const, words: 'Amazon number not read: two seller SKUs' } }
+    const rows = qtyRows({ skus: [sku()], lines: {}, facts: new Map([['gry', f]]), settings: S, savedAtRead: new Map(), supply: new Map(), baseline: new Map(), from: 'IT-MAIN' })
+    expect(rows[0]).toMatchObject({ need: null, notRead: 'Amazon number not read: two seller SKUs', cap: null })
+  })
   it('says why + is held at the units free at From (never a silent disabled +)', () => {
     expect(fullWords(24, 24, 'IT-MAIN')).toBe('All 24 free at IT-MAIN')
     expect(fullWords(12, 10, 'IT-MAIN')).toBe('Only 10 free at IT-MAIN')

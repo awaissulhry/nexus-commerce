@@ -191,6 +191,7 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
                 setLine(sku, steppedLine(form.lines[r.id], sku, n > r.units ? 1 : -1), true)
               }}
             />
+            {r.notRead && <Tag tone="warning">{r.notRead}</Tag>}
             {r.cap && <Tag tone="warning">{r.cap}</Tag>}
             {/* + is held at the units free at From: the reason, unless the cap tag already says it. */}
             {!r.cap && r.full && <Tag tone="neutral">{r.full}</Tag>}
@@ -271,10 +272,10 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
 function WhyPanel({ row, facts, line, from, now, caps: sendCaps }: { row: QtyRow | null; facts: Facts | null; line: FbaSendLine | undefined; from: string; now: number; caps: SendCaps }) {
   if (!row) return null
   const fact = facts?.rows.get(row.id) ?? null
-  if (!facts || !fact) {
+  if (row.notRead || !facts || !fact) {
     return (
       <section id="fba-send-why" className={s.why} aria-label={whyTitle(row)}>
-        <p className={s.note}>{facts ? 'No forecast numbers for this SKU: it may not be sold through FBA yet.' : 'Reading the forecast numbers…'}</p>
+        <p className={s.note}>{row.notRead ? `${row.notRead}. So there is no need to show; you can still send by hand.` : facts ? 'No forecast numbers for this SKU: it may not be sold through FBA yet.' : 'Reading the forecast numbers…'}</p>
       </section>
     )
   }

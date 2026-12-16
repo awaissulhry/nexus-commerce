@@ -19,6 +19,7 @@ import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
 import { crossLinkHref } from '../../../../_area/links'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
 import type { StatusTone } from '../../../../_ui/statusTone'
+import type { StockRead } from '../../fbaHome'
 import { FBA_RUN_AT_DEFAULT, fbaLevelOut, fbaLevelTone, fbaLevelWords } from '../fbaLevel'
 
 export const TODAY_ROUTE = '/api/fba/inbound/automation/today'
@@ -194,10 +195,13 @@ export function nextRunWhen(iso: string, now: number, timeZone?: string): string
 }
 
 /** The header's read ages: "FBA stock read 01:40 · Restock report 04:00 · sales to 14 Dec"; null when none is known. */
-export function readAgesWords(a: TodayAnswer['readAges'] | null | undefined, now: number, timeZone?: string): string | null {
+export function readAgesWords(a: TodayAnswer['readAges'] | null | undefined, now: number, timeZone?: string, newest?: StockRead | null): string | null {
   if (!a) return null
   const parts = [
-    a.fbaStockAt ? `FBA stock read ${atWords(a.fbaStockAt, now, timeZone)}` : null,
+    // The run keeps the read it used; a newer one can have failed or be partial, and the header says so.
+    newest?.failed ? 'FBA stock read failed'
+      : newest?.at ? `FBA stock read ${atWords(newest.at, now, timeZone)}${newest.missed}`
+        : a.fbaStockAt ? `FBA stock read ${atWords(a.fbaStockAt, now, timeZone)}` : null,
     a.restockAt ? `Restock report ${atWords(a.restockAt, now, timeZone)}` : null,
     a.salesDay ? `sales to ${dayWords(a.salesDay)}` : null,
   ].filter(Boolean)

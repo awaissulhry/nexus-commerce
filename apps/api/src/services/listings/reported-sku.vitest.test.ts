@@ -198,6 +198,17 @@ const movements = (sku: string) => scoped(() => prisma.stockMovement.findMany({ 
 const row = (sku: string, fulfillableQuantity: number, asin: string | null = null) => ({ sku, asin, fnsku: null, fulfillableQuantity, inboundQuantity: 0, reservedQuantity: 0, unfulfillableQuantity: 0, totalQuantity: fulfillableQuantity, lastUpdatedTime: null })
 const sweep = (rows: any[]) => { state.fbaRows = rows; return scoped(() => amazonInventoryService.syncFBAInventoryForSkus(rows.map(r => r.sku))) }
 
+describe('FBA stock ingest names the products without a number to trust', () => {
+  it('two own seller SKUs of one product: neither is written, the product is named once', async () => {
+    state.account = acc.a
+    const summary = await sweep([row('OWNP-IT', 4), row('OWNP-DE', 3)])
+    expect(summary).toMatchObject({ productsUpdated: 0, unknownErrors: 0 })
+    expect(summary.errors).toHaveLength(2)
+    expect(Object.fromEntries(summary.notRead)).toEqual({ [pid.OWNP]: 'TWO_SKUS' })
+    expect(await fbaLevel('OWNP')).toBeNull()
+  })
+})
+
 describe('FBA stock ingest (amazon-inventory.service) — which product an FBA number belongs to', () => {
   it('parity: with no own-SKU match (no account), the sweep matches by product SKU exactly as before; an own SKU is unmatched as before', async () => {
     state.account = null
@@ -225,6 +236,7 @@ describe('FBA stock ingest (amazon-inventory.service) — which product an FBA n
     expect(summary.productsUpdated).toBe(0)
     expect(summary.errors).toEqual([{ sku: 'AMB-1', error: 'AMB-1 is the SKU of 2 products on this Amazon account. Nexus did not pick one: give each listing its own SKU.' }])
     expect(summary.unmatchedSampleSkus).toEqual(['ONLY-B'])
+    expect([Object.fromEntries(summary.notRead), summary.unknownErrors]).toEqual([{ [pid['AMB-A']]: 'SHARED_SKU', [pid['AMB-B']]: 'SHARED_SKU' }, 0])
     expect([await fbaLevel('AMB-A'), await fbaLevel('AMB-B'), await fbaLevel('ONLYB')]).toEqual([null, null, null])
   })
 
@@ -235,6 +247,8 @@ describe('FBA stock ingest (amazon-inventory.service) — which product an FBA n
     expect(summary.productsUpdated).toBe(1)
     expect(summary.errors).toEqual([{ sku: 'ALIASED-X',
       error: 'FBA units for one product come under 2 seller SKUs (ALIASED, ALIASED-X). Nexus keeps one FBA number per product, so the number under ALIASED-X was not written.' }])
+    // The stored number is the main SKU's units only: the product is named as a part, not as read.
+    expect([Object.fromEntries(summary.notRead), summary.unknownErrors]).toEqual([{ [pid.ALIASED]: 'PART' }, 0])
     expect((await movements('ALIASED')).map(m => m.change)).toEqual([2])
   })
 })
