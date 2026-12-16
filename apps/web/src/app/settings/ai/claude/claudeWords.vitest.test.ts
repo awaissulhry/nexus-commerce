@@ -113,7 +113,7 @@ describe('“Claude’s changes need no approval”', () => {
 
   it('on: what it lets run and what still holds; off: the levels decide', () => {
     expect(noApprovalSentence({ on: true })).toBe(
-      'Every change you ask Claude for runs about 20 seconds later, without the Approvals page. This includes refunds, buyer messages, deletes and Google Ads. A kind set to Off stays off. Pause still stops everything.',
+      'Every change you ask Claude for runs about 20 seconds later, without the Approvals page. This includes refunds, buyer messages, deletes and Google Ads. Buying or voiding a shipping label and booking a pickup still wait for a person. A kind set to Off stays off. Pause still stops everything.',
     )
     expect(noApprovalSentence({ on: false })).toBe('Each kind below follows its own level.')
   })

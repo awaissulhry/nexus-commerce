@@ -82,7 +82,7 @@ describe('Rules: “Claude’s changes need no approval”', () => {
     expect(switches(html)[1].attrs).toContain('aria-checked="true"')
     expect(html).toMatch(/On since [^<]+ by Ada\./)
     expect(html).toContain('This includes refunds, buyer messages, deletes and Google Ads.')
-    expect(html.match(/No approval needed is on: the levels below apply only when it is off\./g)).toHaveLength(1)
+    expect(html.match(/No approval needed is on: the levels below apply only when it is off, except for shipping labels and pickups\./g)).toHaveLength(1)
     expect(html.indexOf('No approval needed is on')).toBeLessThan(html.indexOf('Level for Search products'))
     expect(tabOrder(html).filter((name) => name.startsWith('Level for '))).toHaveLength(3)
   })
