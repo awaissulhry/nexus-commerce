@@ -276,7 +276,7 @@ describe('a deposit request paid by an accepted bank line gets its TD02 by the w
     await runWorker(chosen.matchId)
     expect(await td02sOf(requests.held)).toEqual([])
     const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'payments.bankDepositInvoiceHeld' AND "recordId" = $1`, [requests.held])
-    expect(audit.map((row) => row.after)).toEqual([expect.objectContaining({ matchId: chosen.matchId, paymentId: chosen.paymentId, reason: expect.stringContaining('tax identity') })])
+    expect(audit.map((row) => row.after)).toEqual([expect.objectContaining({ matchId: chosen.matchId, paymentId: chosen.paymentId, reason: expect.stringContaining('no tax details yet') })])
   })
 })
 

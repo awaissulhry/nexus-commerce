@@ -1097,7 +1097,10 @@ describe('a customer without tax details: quoted, ordered, made and shipped; the
     await ok(P.sales, 'POST', `/parties/${NT.party.id}/tax-identities`, { country: 'IT', taxMode: 'IT_B2B', vatNumber: '07770010002', sdiRecipientCode: 'GFC0DE2', validFrom: '2026-01-01' }, 201)
     const issue = async (draft: Json) => {
       await stepped(w, P.finance)
-      return (await ok(P.finance, 'POST', `/invoicing/invoices/${draft.id}/issue`, { version: draft.version })).invoice as Json
+      const { invoice } = await ok(P.finance, 'POST', `/invoicing/invoices/${draft.id}/issue`, { version: draft.version })
+      await stepped(w, P.finance)
+      await ok(P.finance, 'POST', `/invoicing/invoices/${invoice.id}/sdi/send`, {})
+      return invoice as Json
     }
     const deposit = await issue((await ok(P.finance, 'POST', '/invoicing/invoices/deposit-draft', { depositRequestId: NT.deposit.id }, 201)).invoice)
     expect(deposit).toMatchObject({ docType: 'TD02', grossTotal: 27000 })
@@ -1105,6 +1108,9 @@ describe('a customer without tax details: quoted, ordered, made and shipped; the
     // 900.00 + 22 % = 1098.00, less the 270.00 invoiced for the deposit.
     expect(goods).toMatchObject({ docType: 'TD01', grossTotal: 82800 })
     expect((goods.lines as Json[]).find((entry) => entry.kind === 'GOODS')).toMatchObject({ netAmount: 90000, vatRatePct: '22.00', vatNature: null })
+    await drain(w)
+    await runSdiPoll({ database: w.h.database, log: QUIET, clock: { now: () => new Date(Date.now() + 3_600_000) } })
+    await drain(w)
     // The order keeps its own total; its money counts the VAT the invoice added.
     const invoiced = (await ok(owner, 'GET', `/sales/orders/${NT.order.id}`)).order
     expect(invoiced).toMatchObject({ taxMode: null, grossAmount: 90000, money: { paid: 27000, stillToPay: 82800, vatInvoiced: 19800, vatLater: false } })
