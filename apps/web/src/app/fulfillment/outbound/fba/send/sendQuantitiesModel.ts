@@ -151,8 +151,10 @@ export interface QtyRow {
   name: string
   imageUrl: string | null
   supply: { level: SupplyLevel; words: string } | null
-  /** null = the forecast numbers are not read (or the SKU has none). */
+  /** null = the forecast numbers are not read (or the SKU has none), or its Amazon number was not (`notRead`). */
   need: number | null
+  /** Why the SKU's Amazon number cannot be used ("Amazon number not read: two seller SKUs"); null = it can. */
+  notRead: string | null
   amazonSays: number | null
   units: number
   step: number
@@ -199,7 +201,8 @@ export function qtyRows(i: QtyInput): QtyRow[] {
     const line = i.lines[s.productId]
     const units = line ? lineUnits(line) : 0
     const row = i.facts?.get(s.productId) ?? null
-    const n = row && i.settings ? skuNeed(row, i.settings, i.savedAtRead.get(s.productId) ?? 0) : null
+    const notRead = row?.skip?.code === 'AMAZON_NOT_READ' ? row.skip.words : null
+    const n = row && i.settings && !notRead ? skuNeed(row, i.settings, i.savedAtRead.get(s.productId) ?? 0) : null
     const status = i.supply.get(s.productId)
     const was = i.baseline.get(s.productId)
     return {
@@ -209,6 +212,7 @@ export function qtyRows(i: QtyInput): QtyRow[] {
       imageUrl: row?.thumbnailUrl ?? null,
       supply: status ? { level: status.level, words: supplyWords(status) } : null,
       need: n ? n.need : null,
+      notRead,
       amazonSays: row?.amazonSays?.qty ?? null,
       units,
       step: stepOf(s),

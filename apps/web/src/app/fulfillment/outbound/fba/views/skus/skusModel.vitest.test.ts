@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { FBA_SEND_DEFAULTS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type FbaSendQtyInput, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
 
 import {
-  countText, decisionWords, filterRows, flagPills, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules,
+  countText, decisionWords, filterRows, flagPills, notReadTitle, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules,
   readRunLines, ruleLine, ruleOf, ruleWords, runwaySpec, skuRows, skusChange, skusCsv, skuWindowHref, supplyStoryHref, stripRows, windowRow, windowView,
   type AutoRead, type AutoRule, type FbaSkuAnswer, type FbaSkuRow, type RunLine,
 } from './skusModel'
@@ -45,9 +45,9 @@ const line = (productId: string, ruleId: string, runDay: string, over: Partial<R
 
 describe('the address', () => {
   it('reads q, band, market, srule, decision and sku; the old ?calc= opens the window too', () => {
-    expect(parseSkusParams('')).toEqual({ q: '', band: null, supply: null, market: null, rule: null, decision: null, sku: null, tab: null })
+    expect(parseSkusParams('')).toEqual({ q: '', band: null, supply: null, market: null, rule: null, decision: null, sku: null, unread: null, tab: null })
     expect(parseSkusParams('view=skus&q=%20vest%20&band=Low&market=de&srule=r1&decision=proposed&sku=A-1'))
-      .toEqual({ q: 'vest', band: 'low', supply: 'LOW', market: 'DE', rule: 'r1', decision: 'proposed', sku: 'A-1', tab: null })
+      .toEqual({ q: 'vest', band: 'low', supply: 'LOW', market: 'DE', rule: 'r1', decision: 'proposed', sku: 'A-1', unread: null, tab: null })
     // v3: the Supply filter; the old band filter (Proposals' strip) is read as the same level.
     expect(parseSkusParams('supply=over').supply).toBe('OVER')
     expect(parseSkusParams('supply=OUT&band=ok').supply).toBe('OUT')
@@ -175,6 +175,19 @@ describe('the rows', () => {
     expect(by('XAVIA-GLV-BLK-S')).toMatchObject({ need: '—', ours: '—', pack: '', runway: null })
     expect(by('XAVIA-GLV-BLK-S').flags).toEqual([expect.objectContaining({ label: 'Inbound old', words: expect.stringContaining('older than 48 h') })])
     expect(by('MOSS-KEY-BLK').flags[0]).toMatchObject({ label: 'No Amazon sales', words: 'No Amazon sales in the speed window: no cover and no need' })
+  })
+
+  it('a SKU whose Amazon number was not read: its pill says why, also under a rule\'s own days; `unread` shows it with or without a rule', () => {
+    const two = row('XAVIA-HLM-WHT-S', { amazonNotRead: 'TWO_SKUS' })
+    const pill = expect.objectContaining({ key: 'AMAZON_NOT_READ', label: 'Not read · 2 seller SKUs', words: 'Amazon number not read: two seller SKUs' })
+    const own = skuRows(answer([critical, two]), { rules: [rule('own', { overrides: { targetCoverDays: 60 } })], lines: [] })
+    expect(own.find((r) => r.sku === two.sku)).toMatchObject({ need: '—', ours: '—', flags: [pill] })
+    const loose = skuRows(answer([critical, two]), { rules: [], lines: [] })
+    const none = { q: '', supply: null, rule: null, decision: null }
+    expect(filterRows(loose, none, true)).toHaveLength(0)
+    expect(filterRows(loose, { ...none, unread: '1' }, true).map((r) => r.sku)).toEqual([two.sku])
+    expect(parseSkusParams('unread=1').unread).toBe('1')
+    expect([notReadTitle(1), notReadTitle(9)]).toEqual(['The Amazon number of 1 SKU could not be used', 'The Amazon number of 9 SKUs could not be used'])
   })
 
   it('a capped SKU: "Capped · n free", and its runway sends the need with the cap at Ours', () => {

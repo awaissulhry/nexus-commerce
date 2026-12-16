@@ -44,7 +44,7 @@ export interface FbaHomeParams {
 }
 
 /** Address keys the non-board views own; another view drops them. */
-export const VIEW_OWN_KEYS = ['exception', 'exceptions', 'code', 'proposal', 'sku', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
+export const VIEW_OWN_KEYS = ['exception', 'exceptions', 'code', 'proposal', 'sku', 'unread', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
 
 const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
 /** The old tabs' `view` values (drafts / active / done), written as their lane on load. */
@@ -247,7 +247,9 @@ export function fbaSkusHeader(status: number, body: unknown, now: number): { cou
     const at = typeof sync.lastRunAt === 'string' ? Date.parse(sync.lastRunAt) : NaN
     if (sync.failed === true) stockAge = 'FBA stock read failed'
     else if (Number.isFinite(at)) {
-      const missed = typeof sync.notWritten === 'number' ? sync.notWritten : 0
+      // The products the read names, as the SKUs view counts them; one product can be two of Amazon's rows.
+      const named = isRecord(sync.notRead) && sync.unknownErrors === 0 ? Object.keys(sync.notRead).length : 0
+      const missed = named || (typeof sync.notWritten === 'number' ? sync.notWritten : 0)
       stockAge = `FBA stock read ${agoWords(now - at)}${missed > 0 ? `, ${missed} SKU${missed === 1 ? '' : 's'} not read` : ''}`
     }
     else stockAge = 'FBA stock not read yet'

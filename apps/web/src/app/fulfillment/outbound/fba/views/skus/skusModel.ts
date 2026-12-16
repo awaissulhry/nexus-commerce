@@ -12,7 +12,7 @@
  * Amazon's Restock number is advice only ("Amazon says"); it is never used in the maths.
  */
 import {
-  FBA_SKIP_WORDS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type FbaBand, type FbaPackMode, type FbaRounding,
+  FBA_SKIP_WORDS, fbaRuleSettings, fbaSendQty, fbaTargetDays, type FbaBand, type FbaNotRead, type FbaPackMode, type FbaRounding,
   type FbaSendQtyResult, type FbaSendSettings,
 } from '@nexus/shared/fba-send-qty'
 import type { CaseCount } from '@nexus/shared/stock-cases'
@@ -65,6 +65,8 @@ export interface SkusParams {
   decision: DecisionKey | null
   /** The SKU window; the old address `?calc=` is read the same. */
   sku: string | null
+  /** '1' = only the SKUs whose Amazon number was not read (with a rule or not). */
+  unread: '1' | null
   /** The SKU window's tab: null = Overview; 'supply' = the Supply story (FW-14, X13); F40 forecast · case · runs. */
   tab: SkuWindowTab | null
 }
@@ -79,7 +81,7 @@ const oneOf = <T extends string>(list: readonly T[], raw: string | null): T | nu
 }
 
 /** The address keys this view owns (`rule` is the Rules view's window, so the Rule filter is `srule`). */
-export const SKU_KEYS = { q: 'q', band: 'band', supply: 'supply', market: 'market', rule: 'srule', decision: 'decision', sku: 'sku', tab: 'tab' } as const
+export const SKU_KEYS = { q: 'q', band: 'band', supply: 'supply', market: 'market', rule: 'srule', decision: 'decision', sku: 'sku', unread: 'unread', tab: 'tab' } as const
 
 export function parseSkusParams(query: string): SkusParams {
   const p = new URLSearchParams(query)
@@ -94,6 +96,7 @@ export function parseSkusParams(query: string): SkusParams {
     rule: (p.get('srule') ?? '').trim() || null,
     decision: oneOf(DECISION_KEYS, p.get('decision')),
     sku: sku || null,
+    unread: p.get('unread') === '1' ? '1' : null,
     // Only with a window open (the plan window's own `tab` lives beside `plan=`).
     tab: sku ? parseWindowTab(p.get('tab')) : null,
   }
@@ -391,6 +394,7 @@ export function withSettings(row: FbaSkuRow, settings: FbaSendSettings): FbaSkuR
     fbaAvailable: row.fbaAvailable,
     amazonInTransit: row.amazonInTransit ?? row.fbaInTransit,
     amazonInTransitStale: row.fbaInTransitStale,
+    amazonNotRead: row.amazonNotRead ?? null,
     markedShipped: row.markedShipped ?? 0,
     inOpenPlans: row.inOpenPlans,
     inDrafts: row.inDrafts,
@@ -432,9 +436,15 @@ export const DECISION_FILTER_WORDS: Record<DecisionKey, string> = {
 
 export interface FlagPill { key: string; label: string; tone: Tone; words: string }
 
+/** The pill of a number the last Amazon read did not give; the full reason is the row's skip words. */
+const NOT_READ_LABEL: Record<FbaNotRead, string> = {
+  TWO_SKUS: 'Not read · 2 seller SKUs', PART: 'Only a part · 2 seller SKUs', SHARED_SKU: 'Not read · SKU on 2 products', NOT_SAVED: 'Not read · not saved', INBOUND_NOT_SAVED: 'On the way not read',
+}
+
 /** The row's flags and skips as pills: short words on the pill, the stored words (`FBA_FLAG_WORDS`, `FBA_SKIP_WORDS`) as its title. */
 export function flagPills(row: FbaSkuRow, fromCode: string): FlagPill[] {
   const out: FlagPill[] = []
+  if (row.skip?.code === 'AMAZON_NOT_READ') out.push({ key: 'AMAZON_NOT_READ', label: NOT_READ_LABEL[row.amazonNotRead ?? 'NOT_SAVED'] ?? 'Amazon not read', tone: 'danger', words: row.skip.words })
   if (row.skip?.code === 'INBOUND_STALE') out.push({ key: 'INBOUND_STALE', label: 'Inbound old', tone: 'warning', words: row.skip.words || FBA_SKIP_WORDS.INBOUND_STALE })
   if (row.skip?.code === 'NO_CASE_SIZE') out.push({ key: 'NO_CASE_SIZE', label: 'No case size', tone: 'warning', words: row.skip.words || FBA_SKIP_WORDS.NO_CASE_SIZE })
   if (!row.skip && row.limitedBy === 'WAREHOUSE') {
@@ -635,15 +645,22 @@ export function skuRows(answers: SkuAnswerPart | readonly SkuAnswerPart[], auto:
     || a.sku.localeCompare(b.sku))
 }
 
+/** The last Amazon read gave this SKU no number to trust. */
+export const notRead = (r: Pick<SkuRowView, 'flags'>): boolean => r.flags.some((f) => f.key === 'AMAZON_NOT_READ')
+/** The line over the list: how many SKUs, and what that means. */
+export const notReadTitle = (n: number): string => `The Amazon number of ${plural(n, 'SKU')} could not be used`
+export const NOT_READ_TEXT = 'Nexus sends nothing for them by itself. Each row says why.'
+
 /**
  * The rows the filters keep. v3 (F39) lists the SKUs in a rule (`inRuleOnly`, once the rules are read); the Rule chip's
  * "No rule" shows the others.
  */
-export function filterRows(rows: readonly SkuRowView[], p: Pick<SkusParams, 'q' | 'supply' | 'rule' | 'decision'>, inRuleOnly = false): SkuRowView[] {
+export function filterRows(rows: readonly SkuRowView[], p: Pick<SkusParams, 'q' | 'supply' | 'rule' | 'decision'> & { unread?: SkusParams['unread'] }, inRuleOnly = false): SkuRowView[] {
   const want = p.q.trim().toLowerCase()
   return rows.filter((r) => (!want || `${r.sku} ${r.name}`.toLowerCase().includes(want))
     && (!p.supply || r.supplyLevel === p.supply)
-    && (p.rule ? (p.rule === 'none' ? r.ruleId === null : r.ruleId === p.rule) : (!inRuleOnly || r.ruleId !== null))
+    && (p.rule ? (p.rule === 'none' ? r.ruleId === null : r.ruleId === p.rule) : (!inRuleOnly || !!p.unread || r.ruleId !== null))
+    && (!p.unread || notRead(r))
     && (!p.decision || r.decisionKey === p.decision))
 }
 

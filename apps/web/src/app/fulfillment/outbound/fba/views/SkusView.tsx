@@ -33,8 +33,8 @@ import { useStockSupply } from '../../../_area/supply/useStockSupply'
 import { SKU_COLUMNS, SkusGrid } from './skus/SkusGrid'
 import { SkuWindow } from './skus/SkuWindow'
 import {
-  COPY, DECISION_FILTER_WORDS, DECISION_KEYS, READS, SKUS_EMPTY, SKUS_NO_MATCH, countText, csvName, filterRows,
-  SUPPLY_TAB, lastRuns, marketsToRead, parseSkusParams, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
+  COPY, NOT_READ_TEXT, DECISION_FILTER_WORDS, DECISION_KEYS, READS, SKUS_EMPTY, SKUS_NO_MATCH, countText, csvName, filterRows,
+  SUPPLY_TAB, lastRuns, marketsToRead, notRead, notReadTitle, parseSkusParams, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
   skuRefusalState, skuRows, skusChange, skusCsv, stripRows, unknownSku, windowRow, windowView,
   type AutoRead, type DecisionKey, type FbaSkuAnswer, type PendingProposal, type RunLine, type SkuRead, type SkuRowView, type SkusParams,
 } from './skus/skusModel'
@@ -122,7 +122,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   // ── The pages (25 a page; a filter starts again at page 1) ──
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0])
   const [page, setPage] = useState(1)
-  const filterKey = `${state.q}|${state.supply}|${state.rule}|${state.decision}|${readKey}`
+  const filterKey = `${state.q}|${state.supply}|${state.rule}|${state.decision}|${state.unread}|${readKey}`
   useEffect(() => { setPage(1) }, [filterKey])
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize))
   const shownPage = Math.min(page, pageCount)
@@ -230,14 +230,14 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
       action={skuRefusal.retry ? <Button size="sm" onClick={() => void load()}>Try again</Button> : undefined}
     />
   ) : read.error && !answer ? <ReadError thing="the FBA cover" error={read.error} shown={false} onRetry={() => void load()} /> : null
-  const filtered = !!(state.q || state.supply || state.rule || state.decision)
+  const filtered = !!(state.q || state.supply || state.rule || state.decision || state.unread)
   const noRuleYet = inRuleOnly && !filtered && all.length > 0
   const empty = answer && rows.length === 0 ? (
     <EmptyState
       title={noRuleYet ? 'No SKU is in a rule yet' : (filtered ? SKUS_NO_MATCH : SKUS_EMPTY).title}
       description={noRuleYet ? `${all.length} FBA SKUs have no rule. Make a rule, or pick “No rule” in the Rule filter to see them.` : (filtered ? SKUS_NO_MATCH : SKUS_EMPTY).description}
       action={filtered
-        ? <Button size="sm" onClick={() => { setDraft(''); go({ q: '', supply: null, rule: null, decision: null }) }}>{COPY.clear}</Button>
+        ? <Button size="sm" onClick={() => { setDraft(''); go({ q: '', supply: null, rule: null, decision: null, unread: null }) }}>{COPY.clear}</Button>
         : noRuleYet ? <Button size="sm" onClick={() => go({ rule: 'none' })}>Show the SKUs with no rule</Button> : undefined}
     />
   ) : null
@@ -294,6 +294,8 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   )
 
   const counted = stripRows(all)
+  // SKUs, not rows: a SKU is listed once per market.
+  const unreadCount = new Set(all.filter(notRead).map((r) => r.productId)).size
   const summary = supplySummary(counted)
   const from = rows.length ? (shownPage - 1) * pageSize + 1 : 0
   const pageCountWords = <><b>{from}–{Math.min(rows.length, shownPage * pageSize)}</b> of {rows.length.toLocaleString('en-GB')} SKUs{answer?.truncated ? ' · only the first 2,000 FBA SKUs are read' : ''}</>
@@ -321,11 +323,17 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
           {auto.error} {auto.data ? 'The Rule and Last night columns are from the last read.' : 'Every FBA SKU is listed; Min – max and Last night show “—”.'}
         </Banner>
       )}
+      {(unreadCount > 0 || state.unread) && (
+        <Banner tone="warning" title={notReadTitle(unreadCount)}
+          action={<Button size="sm" onClick={() => go({ unread: state.unread ? null : '1' })}>{state.unread ? 'Show every SKU' : 'Show them'}</Button>}>
+          {NOT_READ_TEXT}
+        </Banner>
+      )}
       <SkusGrid
         phone={phone}
         rows={answer ? pageRows : null}
         state={failed ?? empty}
-        count={answer ? countText(rows.length, inRuleOnly && state.rule !== 'none') : 'FBA SKUs'}
+        count={answer ? countText(rows.length, inRuleOnly && state.rule !== 'none' && !state.unread) : 'FBA SKUs'}
         search={search}
         filters={filters}
         tools={tools}

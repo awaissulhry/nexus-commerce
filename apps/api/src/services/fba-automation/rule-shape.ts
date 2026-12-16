@@ -97,6 +97,7 @@ export function ownerOf(rules: readonly ScopeRule[], p: ProductFacts): ScopeRule
 export function inputOf(row: FbaSendQtyRow, settings: FbaSendSettings): FbaSendQtyInput {
   return {
     fbaAvailable: row.fbaAvailable, amazonInTransit: row.amazonInTransit, amazonInTransitStale: row.fbaInTransitStale,
+    amazonNotRead: row.amazonNotRead ?? null,
     markedShipped: row.markedShipped, inOpenPlans: row.inOpenPlans, inDrafts: row.inDrafts, speed: row.speed,
     ownChannelsPerDay: row.ownChannelsPerDay, fromAvailable: row.fromAvailable, inOpenDraftsFromHere: row.inOpenDraftsFromHere,
     freeSealed: row.fromFreeSealed, soldFbaAndFbm: row.flags.some((f) => f.code === 'SOLD_FBA_AND_FBM'), settings,
