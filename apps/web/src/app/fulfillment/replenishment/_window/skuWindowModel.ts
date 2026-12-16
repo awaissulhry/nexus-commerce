@@ -236,7 +236,8 @@ export function outsideListWords(listName: string | null, hasList: boolean, inLi
 
 export interface Hero { tone: WordTone; title: string; desc: string }
 
-const URGENCY_TONE: Record<Urgency, WordTone> = { CRITICAL: 'danger', HIGH: 'warning', MEDIUM: 'info', LOW: 'neutral' }
+/** The colour of the header tag's level, so the two never disagree. */
+const LEVEL_TONE: Record<SupplyLevel, WordTone> = { OUT: 'danger', CRITICAL: 'danger', LOW: 'warning', OK: 'neutral', OVER: 'neutral' }
 
 /** R04 hero: the decision in one line and why. `storedAt`: the stored suggestion's time ("Stored suggestion of 04:30"). */
 export function heroOf(row: WindowRow, opts: { now: number; storedAt?: string | null; qty?: number; supply?: Pick<SupplyStatus, 'level' | 'next'> | null } & WhenOptions): Hero {
@@ -265,7 +266,7 @@ export function heroOf(row: WindowRow, opts: { now: number; storedAt?: string | 
     const lands = opts.now + row.leadTimeDays * DAY
     parts.push(`A ${row.isManufactured ? 'work order' : 'PO'} ${row.isManufactured ? 'started' : 'drafted'} today lands about ${shortDay(lands, opts)} (${row.leadTimeDays} d).`)
   }
-  return { tone: URGENCY_TONE[row.urgency], title, desc: `${parts.join(' ')}${stored}`.trim() }
+  return { tone: LEVEL_TONE[opts.supply?.level ?? supplyLevelOf(row)], title, desc: `${parts.join(' ')}${stored}`.trim() }
 }
 
 /** R04 event line: "Winter sale DE from 8 Jan (×1.15) · last day to PO 16 Dec for this supplier." */

@@ -41,6 +41,9 @@ type Overview = {
   defaultWarehouse: { name: string; code: string; country: string } | null
 }
 
+/** Suggestions with exactly the SKUs that `replenishment.critical` counts. */
+const OUT_OR_CRITICAL = '/fulfillment/replenishment?supply=OUT,CRITICAL'
+
 export default function FulfillmentOverview() {
   const { t } = useTranslations()
   const [data, setData] = useState<Overview | null>(null)
@@ -138,8 +141,8 @@ export default function FulfillmentOverview() {
                   </Link>
                 )}
                 {data.replenishment.critical > 0 && (
-                  <Link href="/fulfillment/replenishment" className="text-md text-danger-strong hover:underline font-medium">
-                    {data.replenishment.critical} SKU{data.replenishment.critical === 1 ? '' : 's'} need urgent reorder →
+                  <Link href={OUT_OR_CRITICAL} className="text-md text-danger-strong hover:underline font-medium">
+                    {data.replenishment.critical} SKU{data.replenishment.critical === 1 ? '' : 's'} to reorder: out or critical →
                   </Link>
                 )}
                 {data.stock.outOfStock > 0 && (
@@ -206,9 +209,9 @@ export default function FulfillmentOverview() {
               icon={TrendingDown}
               title="Replenishment"
               tone="bg-violet-50 text-violet-600"
-              href="/fulfillment/replenishment"
+              href={OUT_OR_CRITICAL}
               stats={[
-                { label: 'Critical', value: data.replenishment.critical, tone: data.replenishment.critical > 0 ? 'danger' : 'default' },
+                { label: 'Out or critical', value: data.replenishment.critical, tone: data.replenishment.critical > 0 ? 'danger' : 'default' },
               ]}
               cta="Velocity-driven reorder"
             />

@@ -36,7 +36,8 @@ interface Table {
 
 const TABLES: Table[] = [
   { name: 'Stock › Overview', path: stock(''), read: /\/stock\/products$/, search: 'AIREON Jet Helmet', sort: 'chip' },
-  { name: 'Stock › Movements', path: stock('/movements'), read: /\/stock\/movements$/, search: 'AIREON Jet Helmet' },
+  // Page 1 only, newest first: a line of TR-000128, the newest transfer in the seed.
+  { name: 'Stock › Movements', path: stock('/movements'), read: /\/stock\/movements$/, search: 'MOSS Mesh Vest' },
   { name: 'Stock › Movements, as of a date', path: stock('/movements?asOf=2026-12-14'), read: /\/stock\/locations$/, search: 'AIREON Jet Helmet' },
   { name: 'Stock › Transfers', path: stock('/transfers'), read: /\/stock\/transfer-orders$/, search: 'TR-000131' },
   { name: 'Stock › Counts', path: stock('/counts'), read: /\/cycle-counts$/, search: 'Auto count' },

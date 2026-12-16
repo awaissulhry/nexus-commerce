@@ -11,7 +11,7 @@
  *    Amazon's available as stored, FBA cover, the send lead L and L + SD, plans, drafts, in transit, our send quantity.
  *    The units to send follow the FBA rule that owns the SKU when it has its own numbers (sendUnderRule), so "Send n"
  *    here is the n the rule proposes; the level keeps the business's lead times.
- *    Judged only for an FBA SKU (sold FBA, stocked at Amazon, or on its way there). FB-3e: the lane names the pool it
+ *    Judged only for an FBA SKU (replenishment/fba-sku.ts: also one that has run out at Amazon). FB-3e: the lane names the pool it
  *    judges (`pool`) and lists, as facts only, the available units at the business's OTHER active AMAZON_FBA pools
  *    (`otherPools`, one batched StockLevel read; they never change the level, the rule or the next step).
  * Read only: nothing is written, sent or queued; never an Amazon FBA quantity. Workspace: every read goes through the
@@ -28,6 +28,7 @@ import prisma from '../../db.js'
 import { sendUnderRule } from '../fba-automation/rule-shape.js'
 import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
 import { heldDismissals, type DismissalHold } from '../replenishment-recommendation.service.js'
+import { isFbaSku, readFbaSkuFacts } from '../replenishment/fba-sku.js'
 import { CANONICAL_SUGGESTION_PARAMS, computeReplenishmentSuggestions } from '../replenishment/suggestions.service.js'
 
 export const SUPPLY_KILL_ENV = 'NEXUS_DISABLE_SUPPLY_STATUS'
@@ -104,8 +105,6 @@ export async function readOtherFbaPools(productIds: readonly string[], judgedPoo
   return out
 }
 
-const isFbaSku = (s: Suggestion) => s.fulfillmentMethod === 'FBA' || s.fulfillmentMethod === 'BOTH' || (s.fbaStock ?? 0) > 0 || (s.fbaInbound ?? 0) > 0
-
 /**
  * Every judged SKU's status (or only `productIds` and the sizes of `parentIds`), with the reads that failed named in
  * `warnings`.
@@ -127,7 +126,6 @@ export async function readSupplyStatuses(
     : suggestions
 
   // FBA lane — the send quantity read, for FBA SKUs only, in chunks of its row cap.
-  const fbaIds = rows.filter(isFbaSku).map((s) => s.productId)
   const fbaRows = new Map<string, FbaSendQtyRow>()
   let fbaRead: FbaSyncStatus | null = null
   let lead = { daysToAmazon: 0, safetyDays: 0 }
@@ -135,6 +133,8 @@ export async function readSupplyStatuses(
   let judgedMarket = 'IT'
   let judged: (SupplyPoolRef & { locationId: string }) | null = null
   try {
+    const fbaFacts = await readFbaSkuFacts(prisma, rows.map((s) => s.productId))
+    const fbaIds = rows.filter((s) => isFbaSku(fbaFacts.get(s.productId), s.fbaInbound ?? 0)).map((s) => s.productId)
     for (let i = 0; i < fbaIds.length; i += FBA_SEND_QTY_MAX_ROWS) {
       const answer = await deps.computeFbaSendQty({ productIds: fbaIds.slice(i, i + FBA_SEND_QTY_MAX_ROWS), now })
       fbaRead = answer.fbaSync

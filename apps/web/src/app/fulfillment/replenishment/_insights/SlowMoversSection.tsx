@@ -1,12 +1,12 @@
 'use client'
 
 /**
- * Replenishment › Insights › Slow movers (ISR v2 RE-8, lead ruling option a): the old SlowMoversCard's list and its two
- * actions, kept here until they move (the list to Stock › Analytics, markdowns to Pricing).
+ * Replenishment › Insights › Slow movers (ISR v2 RE-8, lead ruling option a): the old SlowMoversCard's list, its markdown
+ * suggestion, and a link to the one place that writes off (Stock › Insights › Slow movers, D3 A).
  *
  *   Read     GET …/slow-movers?bucket=…&limit=50 — Dormant (>180 d) · Slow (>90 d) · OK · All
- *   List     SKU (+ name) · ABC · Stock · Capital · Last move · Status · Suggest markdown / Flag write-off
- *   Actions  a confirm, then sendCommand with one Idempotency-Key per press (commandKeyFor); one press at a time per row;
+ *   List     SKU (+ name) · ABC · Stock · Capital · Last move · Status · Suggest markdown / Write off… (link)
+ *   Markdown a confirm, then sendCommand with one Idempotency-Key per press (commandKeyFor); one press at a time per row;
  *            a toast with the answer or the server's words. Held without "Run replenishment".
  *   States   loading · "No slow movers in this bucket" · read failed + Try again
  */
@@ -19,16 +19,17 @@ import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/comman
 import { usePolledList } from '@/lib/sync/use-polled-list'
 import Link from '@/lib/workspaces/Link'
 import { ReadError } from '../../_ui/ReadError'
+import { stockHref } from '../../stock/_lib/stockRoutes'
 import { readFailedWords } from '../_plan/planWords'
 import s from '../_health/health.module.css'
 import {
-  BUCKET_WORDS, ROW_BUCKET_TONE, SLOW_BUCKETS, slowActionConfirm, slowActionRequest, slowActionToast, slowMoversFrom,
-  slowMoversUrl, slowRowWords, slowSummaryWords,
-  type SlowAction, type SlowBucket, type SlowMoverRow,
+  BUCKET_WORDS, ROW_BUCKET_TONE, SLOW_BUCKETS, markdownConfirm, markdownRequest, markdownToast, slowMoversFrom,
+  slowMoversUrl, slowRowWords, slowSummaryWords, writeOffHref,
+  type SlowBucket, type SlowMoverRow,
 } from './slowMoversModel'
 
-export const SLOW_MOVES_LATER = 'Moves later: the slow-movers list to Stock › Analytics, markdowns to Pricing. Kept here until they do.'
-const ANALYTICS_HREF = '/fulfillment/stock/valuation'
+const SLOW_NOTE = 'Suggest markdown sends a note: no price changes. Write off opens the product in Stock.'
+const STOCK_SLOW_HREF = stockHref('insights', { view: 'slow-movers' })
 
 function serverWords(body: unknown, status: number): string {
   const e = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined
@@ -38,7 +39,7 @@ function serverWords(body: unknown, status: number): string {
 export interface SlowMoversSectionProps {
   enabled: boolean
   narrow: boolean
-  /** Why the two actions are held (no "Run replenishment"), or null. */
+  /** Why the suggestion is held (no "Run replenishment"), or null. */
   heldReason: string | null
 }
 
@@ -46,23 +47,23 @@ export function SlowMoversSection({ enabled, narrow, heldReason }: SlowMoversSec
   const { toast } = useToast()
   const [bucket, setBucket] = useState<SlowBucket>('DORMANT')
   const [acting, setActing] = useState<ReadonlySet<string>>(new Set())
-  const [confirm, setConfirm] = useState<{ action: SlowAction; row: SlowMoverRow } | null>(null)
+  const [confirm, setConfirm] = useState<SlowMoverRow | null>(null)
   const read = usePolledList<unknown>({ url: enabled ? slowMoversUrl(bucket) : null, intervalMs: 600_000 })
   const answer = slowMoversFrom(read.data)
 
-  const act = useCallback(async (action: SlowAction, row: SlowMoverRow) => {
+  const act = useCallback(async (row: SlowMoverRow) => {
     if (heldReason || acting.has(row.id)) return
     setActing(prev => new Set(prev).add(row.id))
-    const req = slowActionRequest(action, row.id)
+    const req = markdownRequest(row.id)
     try {
       const res = await sendCommand(commandKeyFor(req.keyName), `${getBackendUrl()}${req.path}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req.body), cache: 'no-store',
       })
-      if (res.conflict) { toast(slowActionToast(action, row.sku, false, commandConflictMessage(res.conflict, 'send')), 'danger'); return }
-      if (!res.response.ok) { toast(slowActionToast(action, row.sku, false, serverWords(res.body, res.response.status)), 'danger'); return }
-      toast(slowActionToast(action, row.sku, true), 'success')
+      if (res.conflict) { toast(markdownToast(row.sku, false, commandConflictMessage(res.conflict, 'send')), 'danger'); return }
+      if (!res.response.ok) { toast(markdownToast(row.sku, false, serverWords(res.body, res.response.status)), 'danger'); return }
+      toast(markdownToast(row.sku, true), 'success')
     } catch {
-      toast(slowActionToast(action, row.sku, false, 'Nexus did not answer. Press again: the same request never runs twice.'), 'danger')
+      toast(markdownToast(row.sku, false, 'Nexus did not answer. Press again: the same request never runs twice.'), 'danger')
     } finally {
       setActing(prev => { const next = new Set(prev); next.delete(row.id); return next })
     }
@@ -85,10 +86,11 @@ export function SlowMoversSection({ enabled, narrow, heldReason }: SlowMoversSec
     {
       key: 'act', label: '', render: r => {
         const held = acting.has(r.id) ? 'Sending…' : heldReason
+        const writeOff = writeOffHref(r)
         return (
           <span className={s.row}>
-            <Button size="sm" touch={narrow} heldReason={held} onClick={() => setConfirm({ action: 'markdown', row: r })}>Suggest markdown</Button>
-            <Button size="sm" variant="ghost" touch={narrow} heldReason={held} onClick={() => setConfirm({ action: 'write-off', row: r })}>Flag write-off</Button>
+            <Button size="sm" touch={narrow} heldReason={held} onClick={() => setConfirm(r)}>Suggest markdown</Button>
+            {writeOff && <Button size="sm" variant="ghost" touch={narrow} asChild><Link href={writeOff} aria-label={`Write off ${r.sku} in Stock`}>Write off…</Link></Button>}
           </span>
         )
       },
@@ -103,7 +105,7 @@ export function SlowMoversSection({ enabled, narrow, heldReason }: SlowMoversSec
         ? <EmptyState title="No slow movers in this bucket" description="Pick another bucket to see more." />
         : <DataGrid<SlowMoverRow> ariaLabel="Slow movers" size="sm" columns={columns} rows={answer.rows} rowKey={r => r.id} />
 
-  const words = confirm ? slowActionConfirm(confirm.action, confirm.row.sku) : null
+  const words = confirm ? markdownConfirm(confirm.sku) : null
 
   return (
     <Card
@@ -127,7 +129,7 @@ export function SlowMoversSection({ enabled, narrow, heldReason }: SlowMoversSec
     >
       <div className={s.cardBody}>
         <p className={s.muted}>
-          {SLOW_MOVES_LATER} <Link href={ANALYTICS_HREF}>Open Stock › Analytics</Link>
+          {SLOW_NOTE} <Link href={STOCK_SLOW_HREF}>Open Stock › Insights › Slow movers</Link>
         </p>
         {body}
       </div>
@@ -142,9 +144,9 @@ export function SlowMoversSection({ enabled, narrow, heldReason }: SlowMoversSec
             <>
               <Button onClick={() => setConfirm(null)}>Cancel</Button>
               <Button
-                variant={confirm.action === 'write-off' ? 'danger' : 'primary'}
+                variant="primary"
                 heldReason={heldReason}
-                onClick={() => { const c = confirm; setConfirm(null); void act(c.action, c.row) }}
+                onClick={() => { const c = confirm; setConfirm(null); void act(c) }}
               >
                 {words.button}
               </Button>

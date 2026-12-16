@@ -91,8 +91,8 @@ function UnitsBar({ units }: { units: UnitsView }) {
 function Arrived({ shipment, units, receivable, receiveHeld, receiveHref, editHeld, onEditExpected, onPrint, qcHref, onLot, supplyStamp = null }: LinesTabProps & { units: UnitsView }) {
   const narrow = useNarrow()
   const fillHeld = receiveHeld ?? (units.notHere > 0 ? null : 'Every line has all its units.')
-  const supplyOf = useLineSupply(shipment, true, supplyStamp)
-  const pill = (l: WindowLine) => <LineSupplyPill line={l} status={supplyOf(l)} receivable={receivable} phone={narrow} />
+  const { supplyOf, fbaUnread } = useLineSupply(shipment, true, supplyStamp)
+  const pill = (l: WindowLine) => <LineSupplyPill line={l} status={supplyOf(l)} fbaUnread={fbaUnread} receivable={receivable} phone={narrow} />
   return (
     <div className={s.stack}>
       <UrgentLine lines={shipment.items} supplyOf={supplyOf} receivable={receivable} />

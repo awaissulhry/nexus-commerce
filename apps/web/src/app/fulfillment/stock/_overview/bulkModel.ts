@@ -12,6 +12,9 @@
  *   adjustLines / adjustSummary / adjustBody / adjustOutcome
  *                                        Adjust (S02): "Set the count" or "Add or remove", each row sent as "after, if it
  *                                        is still now" in ONE batch (one press, one Idempotency-Key); the answer per row
+ *   WRITE_OFF_REASONS / parseWriteOff / chosenShelves / costOf
+ *                                        Adjust as a write-off (D3 A, Stock › Insights › Slow movers): units to take off,
+ *                                        a write-off reason, one shelf per product; the rest is Adjust itself
  *   undoBody / undoOutcome               Undo the saved rows: each back only while it still shows the number left
  *   moveLines / moveCheck / moveBody / moveOutcome / transferSource / transferBody / transferOutcome
  *                                        Move (S02b): a quantity per row, never above free (on hand − reserved); Move now
@@ -165,6 +168,46 @@ export function adjustLines(targets: readonly BulkTarget[], mode: AdjustMode, am
     const send = amount != null && (check === 'ok' || (check === 'underReserved' && !skipUnderReserved))
     return { target, after, availableAfter, check, send }
   })
+}
+
+// ── Adjust as a write-off (D3 A) ────────────────────────────────────────────────────────────────────────────────────
+
+/** What the write-off form shows beside a shelf: its bins and the cost of a unit. */
+export interface WriteOffFacts { bins: string; unitCostCents: number | null }
+
+/** The reasons booked as WRITE_OFF (the same ones as Adjust). */
+export const WRITE_OFF_REASONS: readonly CountReason[] = ADJUST_REASONS.filter((r) => r.group === 'Write-off')
+
+/** The units typed (1 or more, no sign) as the change Adjust sends (−units); anything else → null. */
+export function parseWriteOff(text: string): number | null {
+  const v = /^\d+$/.test(text.trim()) ? Number(text.trim()) : 0
+  return v >= 1 && Number.isSafeInteger(v) ? -v : null
+}
+
+/** One shelf per product: the only one, or the one the person picked. `unpicked`: the SKUs that still need a pick. */
+export function chosenShelves(targets: readonly BulkTarget[], picked: Readonly<Record<string, string>>): { groups: BulkTarget[][]; chosen: BulkTarget[]; unpicked: string[] } {
+  const by = new Map<string, BulkTarget[]>()
+  for (const t of targets) by.set(t.productId, [...(by.get(t.productId) ?? []), t])
+  const groups = [...by.values()]
+  const chosen: BulkTarget[] = []
+  const unpicked: string[] = []
+  for (const g of groups) {
+    const one = g.length === 1 ? g[0] : g.find((t) => t.id === picked[g[0].productId])
+    if (one) chosen.push(one)
+    else unpicked.push(g[0].sku)
+  }
+  return { groups, chosen, unpicked }
+}
+
+/** Cents at cost of the units that leave; null when a unit cost is not known. */
+export function costOf(lines: readonly AdjustLine[], facts: (t: BulkTarget) => WriteOffFacts): number | null {
+  let cents = 0
+  for (const l of lines) {
+    const cost = facts(l.target).unitCostCents
+    if (cost == null) return null
+    cents += cost * (l.target.onHand - l.after)
+  }
+  return cents
 }
 
 export const CHECK_WORDS: Readonly<Record<AdjustCheck, string>> = {

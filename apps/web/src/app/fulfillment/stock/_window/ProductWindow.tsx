@@ -21,7 +21,7 @@
  * its words and button from the supply status's next step (`windowSupplyModel.windowHero`), so hero, M card and the
  * grid's Status cell never disagree. Live on `supply.status_changed` for this SKU.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ArrowLeftRight, Box, Hand, MoreHorizontal, PackageX, RotateCw, SlidersHorizontal } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
@@ -46,9 +46,11 @@ import {
   locationRows, startTab, subtitleOf, tagsOf, titleOf, variantWords, windowTabs, writesHeld, type LocationRow, type ProductBundle, type WindowTabId,
 } from './productWindowModel'
 import { SupplyStory } from '../../_area/supply/SupplyStory'
+import { SupplyPhonePill } from '../../_area/supply/StockSupplyParts'
+import { useStockSupply } from '../../_area/supply/useStockSupply'
 import { useSupplyStatus } from '../../_area/supply/useSupplyStatus'
 import { StockSupplyCard, useStoryCount } from './windowSupply'
-import { windowHero } from './windowSupplyModel'
+import { sizeSupplies, sizeSupplyRows, windowHero } from './windowSupplyModel'
 import { ChannelsTab, CostTab, LotsTab, MovementsTab, ReservedTab, SizesTab, StockTab } from './WindowTabs'
 import { AdjustDialog, MoveDialog, ReleaseDialog, ReserveDialog, type AdjustResult } from './WindowDialogs'
 import s from './productWindow.module.css'
@@ -79,6 +81,8 @@ interface Conflict { title: string; line: string; retry: { locationId: string; t
 const CHANGED = ['stock.adjusted', 'stock.transferred', 'inventory.stock_changed', 'product.updated', 'pim.changed', 'listing.updated', 'bulk-job.completed'] as const
 const POLL_MS = 30_000
 const STOCK_ROOT = '/fulfillment/stock'
+/** The sizes' statuses have no filter in the address. */
+const NO_FILTER = () => undefined
 
 function Loading() {
   return (
@@ -196,6 +200,10 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   const supply = useSupplyStatus(productId, { enabled: supplyOn })
   const storyCount = useStoryCount(productId, supplyOn)
   const refreshSupply = supply.refresh
+  // A parent: every size's supply status, read as Overview reads its rows (D1: one meaning of each word).
+  const sizesSupply = useMemo(() => (bundle?.product.isParent ? sizeSupplyRows(bundle) : []), [bundle])
+  const { store: sizeStore } = useStockSupply({ rows: sizesSupply, query: '', navigate: NO_FILTER, enabled: sizesSupply.length > 0, stamp: read.state === 'ok' ? read.at : null, counts: false })
+  useSyncExternalStore(sizeStore.subscribe, sizeStore.version, sizeStore.version)
 
   // The main bin for the header ("bin A-03-2"): the biggest bin of the first own warehouse.
   const firstOwn = view?.own[0] ?? null
@@ -284,7 +292,7 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
   let lead: ReactNode = null
   if (read.state === 'reading') lead = <NextStepHero loading labels={{ reading: 'Reading the product…' }} />
   else if (bundle) {
-    const h = windowHero(bundle, now, supply.status)
+    const h = windowHero(bundle, now, supply.status, sizeSupplies(bundle, sizesSupply, sizeStore.view))
     const fbaHref = stockHref('amazonFba')
     const act = h.action
     const button: ReactNode = h.supplyAction
@@ -346,7 +354,8 @@ export function ProductWindow({ sku, tab, onGo, onTab, onClose }: ProductWindowP
         {active === 'cost' && <CostTab bundle={bundle} valuationHref={stockHref('valuation')} recomputeHeld={permissionHeld}
           onRecompute={() => void recomputeCost(bundle.product.id).then((a) => onWritten(a, 'Cost recomputed from the layers'))} />}
         {active === 'supply' && <SupplyStory productId={bundle.product.id} sku={bundle.product.sku} here="stock" layout={narrow ? 'phone' : 'auto'} />}
-        {active === 'sizes' && <SizesTab bundle={bundle} sizeHref={sizeHref} />}
+        {active === 'sizes' && <SizesTab bundle={bundle} sizeHref={sizeHref}
+          status={(id) => { const row = sizesSupply.find((r) => r.id === id); return row ? <SupplyPhonePill store={sizeStore} row={row} /> : null }} />}
       </div>
     )
   }

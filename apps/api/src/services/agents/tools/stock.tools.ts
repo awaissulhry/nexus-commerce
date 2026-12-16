@@ -354,7 +354,7 @@ const transferStockTool: AgentTool = {
     const failed: string[] = []
     for (const line of plan.lines) {
       try {
-        await transferStock({ productId: line.productId, fromLocationId: line.fromId, toLocationId: line.toId, quantity: line.quantity, notes: plan.note ?? undefined, actor: ctx.userId ?? 'agent:transfer-stock' })
+        await transferStock({ productId: line.productId, fromLocationId: line.fromId, toLocationId: line.toId, quantity: line.quantity, notes: plan.note ?? undefined, actor: ctx.userId ?? 'agent:transfer-stock', freeOnly: true })
         done.push(line)
       } catch (error) {
         failed.push(`${line.sku} ${line.from} → ${line.to}: ${error instanceof Error ? error.message : String(error)}`)

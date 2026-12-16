@@ -89,7 +89,8 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
 
   const [decide, urgent, supplierRows, draftRows, sentRows, inTransit, received, workOrders, dismissed] = await Promise.all([
     products({ status: 'ACTIVE', needsReorder: true }),
-    products({ status: 'ACTIVE', needsReorder: true, urgency: 'CRITICAL' }),
+    // What the pages show for a SKU with no supply status: its suggestion's own Critical, or Out with nothing in stock.
+    products({ status: 'ACTIVE', needsReorder: true, OR: [{ urgency: 'CRITICAL' }, { product: { totalStock: { lte: 0 } } }] }),
     prisma.replenishmentRecommendation.findMany({
       where: { status: 'ACTIVE', needsReorder: true, preferredSupplierId: { not: null } },
       select: { preferredSupplierId: true },

@@ -33,6 +33,7 @@ import {
   type SupplyRow,
 } from './stockSupplyModel'
 import { useSupplyStatusChanged, type SupplyStream } from './useSupplyLive'
+import { fbaUnreadOf } from './useSupplyStatus'
 
 /** The cells' store: they redraw on its version, never the grid. */
 export interface SupplyStore {
@@ -96,6 +97,8 @@ export interface StockSupply {
   countsState: 'loading' | 'ready' | 'failed'
   /** Out + Critical: "Supply desk N". */
   desk: number | null
+  /** Amazon's numbers could not be read for the rows: a status with no FBA lane is "not read", not "not sold on FBA". */
+  fbaUnread: boolean
 }
 
 export const MATCH_FAILED_NOTE = 'The supply status filter could not be read: every product is shown. Refresh to try again.'
@@ -178,7 +181,10 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
   const idsKey = ids.join(',')
   const [statuses, setStatuses] = useState<ReadonlyMap<string, SupplyStatus>>(new Map())
   const [reading, setReading] = useState(true)
-  const [failed, setFailed] = useState(false)
+  const [fbaUnread, setFbaUnread] = useState(false)
+  /** The ids whose last read failed (as one key): a new page is not failed before it is read. */
+  const [failedFor, setFailedFor] = useState<string | null>(null)
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
     if (!enabled) return
     const chunks = idChunks(idsKey ? idsKey.split(',') : [])
@@ -189,6 +195,7 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
       if (ac.signal.aborted) return
       const ok = answers.filter((a): a is SupplyListAnswer => a != null && Array.isArray(a.rows))
       if (ok.length) {
+        setFbaUnread(ok.some(fbaUnreadOf))
         // A new read replaces the statuses of the ids it read; the others stay as they were.
         setStatuses((prev) => {
           const next = new Map(prev)
@@ -196,8 +203,9 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
           for (const a of ok) for (const s of a.rows) next.set(s.productId, s)
           return next
         })
+        setAnswered((prev) => new Set([...prev, ...chunks.filter((_, i) => answers[i] != null && Array.isArray(answers[i]!.rows)).flat()]))
       }
-      setFailed(ok.length === 0)
+      setFailedFor(ok.length < chunks.length ? idsKey : null)
       setReading(false)
     })
     return () => ac.abort()
@@ -208,8 +216,8 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
   // ── The cells' store ──
   const [store] = useState(createStore)
   useEffect(() => {
-    store.set({ statuses, families, loading: reading && statuses.size === 0, failed: failed && statuses.size === 0 })
-  }, [store, statuses, families, reading, failed])
+    store.set({ statuses, families, loading: reading && statuses.size === 0, failed: failedFor === idsKey, answered })
+  }, [store, statuses, families, reading, failedFor, idsKey, answered])
 
   const dimension = useMemo<FilterDimension>(() => ({
     key: 'status',
@@ -229,5 +237,6 @@ export function useStockSupply<R extends SupplyRow>({ rows, query, navigate, ena
     counts,
     countsState: counts ? 'ready' : countsRead.error ? 'failed' : 'loading',
     desk: deskCount(counts),
+    fbaUnread,
   }
 }

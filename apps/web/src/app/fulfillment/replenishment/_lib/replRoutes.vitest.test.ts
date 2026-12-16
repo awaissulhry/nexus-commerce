@@ -56,7 +56,7 @@ describe('Replenishment route table', () => {
     const commands = replCommands()
     const home = commands.find(c => c.href === R)
     expect(home?.chord).toBe('g r r')
-    expect(commands.map(c => c.href)).toEqual(expect.arrayContaining([`${R}?urgency=CRITICAL`, `${R}?filter=NEEDS_REORDER`]))
+    expect(commands.map(c => c.href)).toEqual(expect.arrayContaining([`${R}?supply=${encodeURIComponent('OUT,CRITICAL')}`, `${R}?filter=NEEDS_REORDER`]))
     expect(commands.some(c => c.href.includes('#'))).toBe(false)
     expect(commands.map(c => c.href)).toContain(`${R}/supply-desk`)
     expect(new Set(commands.map(c => c.id)).size).toBe(commands.length)

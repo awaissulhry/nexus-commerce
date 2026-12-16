@@ -7,12 +7,12 @@
  * edited quantity redraws the row's numbers without rebuilding the grid (and the stepper keeps its focus).
  *
  *   Supplier                 ▸ name · "CN · USD · sea · auto-PO off" (the opt-in, RP-3) · Call · E-mail · Supplier page
- *   Worst · SKUs             the worst urgency + "6 SKUs · 2 crit. · 3 high"
+ *   Worst · SKUs             the worst supply status + "6 SKUs · 5 out or critical"
  *   To order · Value         the lines that go (not those already on the open draft), € in full euros
  *   MOQ                      MOQ met / Below MOQ + "60 a SKU · 20 short"
  *   Lead time · on time      seen ± spread (stated), on time %, POs; under 3 POs: too few to measure
  *   Container fill           the profile's fill (FCL/LCL, CBM + kg) or "No ship profile"
- *   a line                   photo · name · SKU; urgency; quantity; its value; case pack and MOQ; its order-by and cover
+ *   a line                   photo · name · SKU; supply status; quantity; its value; case pack and MOQ; its order-by and cover
  *   Order by · Action        Draft PO · Open PO-2655 (an open draft: its lines are added to it, no second PO) · Set suppliers
  */
 import { createContext, useContext, type MouseEvent, type ReactNode, type RefObject } from 'react'
@@ -20,11 +20,13 @@ import { Info, Package, Plus } from 'lucide-react'
 import { DetailPopover } from '@/design-system/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Input, Pill, Tag, Toggle } from '@/design-system/primitives'
+import { SupplyLevelPill } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
 import { PackStepper } from '../_lib/PackStepper'
-import { URGENCY_TONE, URGENCY_WORDS, eurUnitCents, foreignWords, rowValueCents, type SuggestionRow } from '../_suggestions/suggestionsModel'
+import { eurUnitCents, foreignWords, rowValueCents, type SuggestionRow } from '../_suggestions/suggestionsModel'
+import { levelOf } from '../_suggestions/supplyModel'
 import {
   euros, fillPercent, fillShort, fillSkippedWords, leadTimeWords, moqWords, orderByWords, poFootWords, sendingLines, supplierMeta,
   topUps, topUpWords, valueWords, worstWords, type FillAnswer, type Scorecard, type SupplierGroup, type SupplierInfo, type SupplierLine,
@@ -237,16 +239,17 @@ function SupplierCell({ data }: Cell) {
 function WorstCell({ data }: Cell) {
   const [, g, l] = useGroup(data)
   if (!g) return null
-  if (l) return <div className={s.cellStack}><span><UrgencyPill r={l.row} /></span></div>
+  if (l) return <div className={s.cellStack}><span><LevelPill r={l.row} /></span></div>
   return (
     <div className={s.cellStack}>
-      <span><Pill tone={URGENCY_TONE[g.worst]} dot>{URGENCY_WORDS[g.worst]}</Pill></span>
+      <span><SupplyLevelPill level={g.worst} /></span>
       <span className={s.cellSub}>{worstWords(g)}</span>
     </div>
   )
 }
 
-export const UrgencyPill = ({ r }: { r: SuggestionRow }) => <Pill tone={URGENCY_TONE[r.urgency]} dot>{URGENCY_WORDS[r.urgency]}</Pill>
+/** A SKU's supply status, as on Suggestions: a supplier's line, a made SKU. */
+export const LevelPill = ({ r }: { r: SuggestionRow }) => <SupplyLevelPill level={levelOf(r)} title={r.supply?.rule} />
 
 /** The quantity of one line, with what the suggestion was (or why the line does not go). */
 export function LineQty({ l, small }: { l: SupplierLine; small?: boolean }) {
@@ -472,10 +475,10 @@ export const REF_COLUMNS = ['action']
 export function supplierColumns(verbs: RefObject<SupplierVerbs>): ColDef<SupplierDisplayRow>[] {
   return [
     { colId: 'supplier', headerName: 'Supplier', minWidth: 305, flex: 1.6, pinned: 'left', lockPinned: true, cellRenderer: SupplierCell, sortable: false },
-    { colId: 'worst', headerName: 'Worst · SKUs', width: 140, cellRenderer: WorstCell, sortable: false },
-    { colId: 'units', headerName: 'To order', width: 135, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'worst', headerName: 'Worst · SKUs', width: 156, cellRenderer: WorstCell, sortable: false },
+    { colId: 'units', headerName: 'To order', width: 125, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'value', headerName: 'Value', width: 100, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
-    { colId: 'moq', headerName: 'MOQ', width: 115, cellRenderer: MoqGridCell, sortable: false },
+    { colId: 'moq', headerName: 'MOQ', width: 110, cellRenderer: MoqGridCell, sortable: false },
     { colId: 'lead', headerName: 'Lead time · on time', minWidth: 180, flex: 1, // takes the free room: the two edges are fixed
       cellRenderer: LeadCell, sortable: false },
     { colId: 'fill', headerName: 'Container fill', width: 120, cellRenderer: FillCell, sortable: false },

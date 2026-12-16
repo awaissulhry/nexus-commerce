@@ -206,7 +206,7 @@ export function dryRunTiles(d: DryRunAnswer): DryRunTile[] {
     count('PER_PRODUCT_OPT_OUT') && `${count('PER_PRODUCT_OPT_OUT')} SKU off`,
   ].filter(Boolean) as string[]
   return [
-    { label: 'SKUs due', value: String(d.eligibleCount), sub: 'Critical or High, bought in' },
+    { label: 'SKUs due', value: String(d.eligibleCount), sub: 'Order urgency Critical or High, bought in' },
     { label: d.dryRun ? 'Would draft' : 'Drafted', value: plural(would.length, 'PO', 'POs'), sub: `${units.toLocaleString('en-GB')} u · ${euros(cents)}` },
     { label: 'Not drafted', value: String(notDrafted.length), sub: parts.join(' · ') || '—' },
     { label: 'Over a cap', value: String(d.declinedQtyCeiling + d.declinedCostCeiling), sub: `qty ${d.declinedQtyCeiling} · cost ${d.declinedCostCeiling} · errors ${d.errorCount}` },

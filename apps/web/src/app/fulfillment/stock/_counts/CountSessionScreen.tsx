@@ -61,7 +61,8 @@ import s from './counts.module.css'
 
 const LIST = stockHref('counts')
 const ROW_ID: NonNullable<NexusGridProps<SessionRow>['getRowId']> = (p) => p.data.id
-const SELECTION = gridSelection<SessionRow>({ selectAll: 'filtered' }) as NexusGridProps<SessionRow>['rowSelection']
+// The tick rule sits in the selection itself: the grid does not read its own `isRowSelectable` beside one.
+const SELECTION = gridSelection<SessionRow>({ selectAll: 'filtered', isRowSelectable: (n) => !!n.data && (n.data.canApply || n.data.canIgnore) }) as NexusGridProps<SessionRow>['rowSelection']
 const READ_WORDS = 'The count read did not answer. Nothing was changed.'
 const PAGE_SIZE = 50
 const FILTER_TONE: Record<LineFilter, 'neutral' | 'cat-1' | 'good' | 'seq-2'> = { PENDING: 'neutral', COUNTED: 'cat-1', RECONCILED: 'good', IGNORED: 'seq-2' }
@@ -294,7 +295,6 @@ export function CountSessionScreen({ countId }: { countId: string }) {
   const [ticked, setTicked] = useState<string[]>([])
   const onSelectionChanged = useCallback<NonNullable<NexusGridProps<SessionRow>['onSelectionChanged']>>((e) => setTicked(e.api.getSelectedRows().map((r) => r.id)), [])
   const onGridReady = useCallback<NonNullable<NexusGridProps<SessionRow>['onGridReady']>>((e) => { apiRef.current = e.api }, [])
-  const isRowSelectable = useCallback<NonNullable<NexusGridProps<SessionRow>['isRowSelectable']>>((n) => !!n.data && (n.data.canApply || n.data.canIgnore), [])
   const tickedRows = useMemo(() => allRows.filter((r) => ticked.includes(r.id)), [allRows, ticked])
 
   // ── Scan to jump ──
@@ -494,7 +494,6 @@ export function CountSessionScreen({ countId }: { countId: string }) {
       defaultColDef={SESSION_DEFAULT_COLDEF}
       context={context}
       rowSelection={status === 'IN_PROGRESS' && !writeHeld ? SELECTION : undefined}
-      isRowSelectable={isRowSelectable}
       suppressCellFocus={false}
       onGridReady={onGridReady}
       onSelectionChanged={onSelectionChanged}

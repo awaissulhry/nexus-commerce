@@ -196,8 +196,10 @@ export interface SupplyReadState {
   families: Readonly<Record<string, SupplyFamily | null | undefined>>
   /** The statuses' first read is under way. */
   loading: boolean
-  /** The statuses' read failed and nothing is shown. */
+  /** The statuses' last read failed. */
   failed: boolean
+  /** The ids a read has answered. One that is not in it is being read, or was not read: never "not judged". */
+  answered?: ReadonlySet<string>
 }
 
 export type StockSupplyView =
@@ -238,8 +240,9 @@ export function rowSupplyView(row: SupplyRow, read: SupplyReadState): StockSuppl
   }
   const status = read.statuses.get(row.productId)
   if (status) return { kind: 'status', status }
-  if (read.loading) return { kind: 'loading' }
-  if (read.failed) return { kind: 'neutral', ...NEUTRAL.notRead }
+  if (read.answered && !read.answered.has(row.productId)) return read.failed ? { kind: 'neutral', ...NEUTRAL.notRead } : { kind: 'loading' }
+  if (!read.answered && read.loading) return { kind: 'loading' }
+  if (!read.answered && read.failed) return { kind: 'neutral', ...NEUTRAL.notRead }
   if (row.tags.includes('Shared pool')) {
     return { kind: 'neutral', word: 'Shared', cover: row.shared != null ? `${row.shared.toLocaleString('en-GB')} from the pool` : 'from the pool', note: 'not ours to reorder' }
   }

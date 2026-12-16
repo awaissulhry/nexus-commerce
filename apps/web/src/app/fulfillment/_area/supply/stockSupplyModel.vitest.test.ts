@@ -102,6 +102,11 @@ describe('a row’s cell', () => {
     expect(rowSupplyView(row('solo'), read([s]))).toEqual({ kind: 'status', status: s })
     expect(rowSupplyView(row('solo'), read([], {}, { loading: true }))).toEqual({ kind: 'loading' })
     expect(rowSupplyView(row('solo'), read([], {}, { failed: true }))).toEqual({ kind: 'neutral', ...NEUTRAL.notRead })
+    // Other products are read already: one the server did not answer for is "not read", never "not judged".
+    const others = { answered: new Set(['other']) }
+    expect(rowSupplyView(row('solo'), read([status('other', 'OK')], {}, others))).toEqual({ kind: 'loading' })
+    expect(rowSupplyView(row('solo'), read([status('other', 'OK')], {}, { ...others, failed: true }))).toEqual({ kind: 'neutral', ...NEUTRAL.notRead })
+    expect(rowSupplyView(row('other'), read([], {}, { ...others, failed: true }))).toEqual({ kind: 'neutral', ...NEUTRAL.notJudged })
     expect(rowSupplyView(row('solo'), read([]))).toEqual({ kind: 'neutral', ...NEUTRAL.notJudged })
     expect(rowSupplyView(row('pool', 'single', { tags: ['FBM', 'Shared pool'], shared: 27 }), read([])))
       .toEqual({ kind: 'neutral', word: 'Shared', cover: '27 from the pool', note: 'not ours to reorder' })

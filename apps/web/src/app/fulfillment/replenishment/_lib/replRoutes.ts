@@ -48,7 +48,7 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
       keywords: 'replenishment riassortimento riordino reorder forecast previsione recommendation raccomandazione suggestions',
     },
     morePalette: [
-      { id: 'critical', label: 'Replenishment — Critical only', query: { urgency: 'CRITICAL' }, keywords: 'critical critico urgent emergenza stockout' },
+      { id: 'critical', label: 'Replenishment — Out or critical only', query: { supply: 'OUT,CRITICAL' }, keywords: 'critical critico urgent emergenza stockout' },
       { id: 'order-now', label: 'Replenishment — Order now', query: { filter: 'NEEDS_REORDER' }, keywords: 'awaiting review revisione reorder riordino pending in attesa' },
     ],
   },

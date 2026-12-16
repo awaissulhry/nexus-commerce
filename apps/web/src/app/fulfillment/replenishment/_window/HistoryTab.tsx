@@ -24,7 +24,7 @@ export function HistoryTab({ history }: { history: WindowRead<HistoryBody> }) {
       ) : history.reading && !history.data ? <p className={styles.note}>Reading the history…</p>
         : rows.length === 0 ? <p className={styles.note}>No suggestion was stored for this SKU yet.</p> : (
           <SummaryTable label="Suggestions for this SKU" density="roomy" stackOnPhone
-            columns={['Run', 'Urgency', 'Suggested', 'Decision', 'Detail']} align={[undefined, undefined, 'right', undefined, 'left']}
+            columns={['Run', 'Order urgency', 'Suggested', 'Decision', 'Detail']} align={[undefined, undefined, 'right', undefined, 'left']}
             widths={['16%', '14%', '12%', '14%']}
             rows={rows.map((r) => ({ id: r.id, cells: [
               r.run,

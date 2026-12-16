@@ -14,7 +14,7 @@
  *     stockoutWeeks(rows, …)        new stockouts per week (per day for a 7–30 d window), stacked by warehouse
  *     marginByWarehouse(rows)       where the margin went (the read carries no brand: by warehouse)
  *
- *   Slow movers (GET …/replenishment/slow-movers?bucket=ALL — own warehouses, last MOVEMENT, not last sale)
+ *   Slow movers (GET …/replenishment/slow-movers?bucket=ALL&minDays=30 — own warehouses, last MOVEMENT, not last sale)
  *     slowRows(items) / filterSlow  Dormant (no movement in 180 d, or never) · Slow (90–180 d) · Idle (under 90 d,
  *                                   only when "No movement in" is set below 90 d)
  *     slowTiles(rows, stockValue)   Dormant · Slow · Capital tied up (and its share of the stock value at cost price)
@@ -22,11 +22,12 @@
  *
  *   Write-offs  (GET /stock/movements?reason=WRITE_OFF&from=…)
  *     writeOffByReason(moves)       units per fiscal reason, read from the movement note's "[PICK]"
- *     WRITE_OFF_HELD                the held "Write off…": one write-off path at a time (lead ruling 2026-12-15),
- *                                   the live one is Adjust on Stock › Overview; nothing is sent here
+ *     writeOffWhy(row)              why a slow mover has no "Write off…" (Amazon FBA only, no own shelf), or null
+ *     writeOffTargets(rows)         the own shelves the write-off can take from (Adjust's targets, StockBulk)
+ *     binWords / writeOffFacts      "bin A-03-2 (9)" and the unit cost, beside each shelf in the dialog
  */
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
-import { comingLater } from '../../_lib/heldWords'
+import type { BulkTarget, WriteOffFacts } from '../_overview/bulkModel'
 
 export const INSIGHTS_VIEWS = ['stockouts', 'slow-movers', 'write-offs'] as const
 export type InsightsView = (typeof INSIGHTS_VIEWS)[number]
@@ -320,12 +321,18 @@ export interface ApiSlowMover {
   abcClass: string | null
   totalStock: number
   unitCostCents: number | null
-  capitalTiedUpCents: number
+  /** null = no cost known. */
+  capitalTiedUpCents: number | null
   lastMovementAt: string | null
   daysSinceLastMovement: number | null
   bucket: 'DORMANT' | 'SLOW' | 'OK'
+  /** The own warehouse shelves that hold some. */
+  shelves?: Shelf[]
+  /** What Amazon holds: read only. */
+  fbaUnits?: number
 }
-export interface SlowAnswer { totals?: unknown; rows: ApiSlowMover[] }
+export interface Shelf { levelId: string; locationId: string; code: string; onHand: number; reserved: number; bins: Array<{ code: string; units: number }> }
+export interface SlowAnswer { totals?: { allUnits?: number }; rows: ApiSlowMover[] }
 export interface KpisAnswer { totalStockValue?: number | null }
 
 export interface SlowRow {
@@ -336,11 +343,13 @@ export interface SlowRow {
   units: number
   /** Cents a unit; null = no cost known. */
   unitCost: number | null
-  /** Cents; null = no cost known (the read says 0). */
+  /** Cents; null = no cost known. */
   capital: number | null
   /** Days since the last stock movement; null = never moved. */
   days: number | null
   group: SlowGroup
+  shelves: Shelf[]
+  fba: number
 }
 
 export const GROUP_WORDS: Record<SlowGroup, string> = { dormant: 'Dormant', slow: 'Slow', idle: 'Idle' }
@@ -353,9 +362,11 @@ export function slowRows(items: readonly ApiSlowMover[]): SlowRow[] {
     abc: r.abcClass,
     units: r.totalStock,
     unitCost: r.unitCostCents ?? null,
-    capital: r.unitCostCents == null ? null : r.capitalTiedUpCents,
+    capital: r.capitalTiedUpCents,
     days: r.daysSinceLastMovement,
     group: r.bucket === 'DORMANT' ? 'dormant' : r.bucket === 'SLOW' ? 'slow' : 'idle',
+    shelves: r.shelves ?? [],
+    fba: r.fbaUnits ?? 0,
   }))
 }
 
@@ -371,6 +382,8 @@ export function filterSlow(rows: readonly SlowRow[], p: InsightsParams): SlowRow
 
 export interface SlowTiles { dormant: number; dormantCapital: Known; slow: number; slowCapital: Known; capital: Known; share: number | null; stockValueCents: number | null }
 
+/** `share` only when the capital fits in the stock value: a product with an average cost but no cost price counts in the
+ *  capital and not in that value, and a share over 100 % says nothing. */
 export function slowTiles(rows: readonly SlowRow[], stockValue: number | null | undefined): SlowTiles {
   const dormant = rows.filter((r) => r.group === 'dormant')
   const slow = rows.filter((r) => r.group === 'slow')
@@ -382,22 +395,26 @@ export function slowTiles(rows: readonly SlowRow[], stockValue: number | null | 
     slow: slow.length,
     slowCapital: known(slow.map((r) => r.capital)),
     capital,
-    share: capital.cents != null && stockValueCents ? Math.round((capital.cents / stockValueCents) * 1000) / 10 : null,
+    share: capital.cents != null && stockValueCents && capital.cents <= stockValueCents ? Math.round((capital.cents / stockValueCents) * 1000) / 10 : null,
     stockValueCents,
   }
 }
 
 export interface AgeBuckets { total: number; over30: number; parts: { id: string; label: string; units: number; share: number }[] }
 
-/** Own units by days since the last movement (never moved counts as over 180 d). */
-export function ageBuckets(rows: readonly SlowRow[]): AgeBuckets {
+export const withoutCostWords = (k: Known): string => (k.unknown ? ` · ${n(k.unknown)} without a cost` : '')
+/** "€412 tied up", and how many products the sum misses: "€412 tied up · 2 without a cost". */
+export const tiedUpWords = (k: Known, euros: (cents: number | null) => string): string => `${euros(k.cents)} tied up${withoutCostWords(k)}`
+
+/** Own units by days since the last movement (never moved counts as over 180 d). `allUnits` = moved or not. */
+export function ageBuckets(rows: readonly SlowRow[], allUnits?: number): AgeBuckets {
   const defs = [
     { id: 'd60', label: '30–60 d', min: 30, max: 60 },
     { id: 'd90', label: '60–90 d', min: 60, max: 90 },
     { id: 'd180', label: '90–180 d', min: 90, max: 180 },
     { id: 'over', label: 'Over 180 d', min: 180, max: Infinity },
   ]
-  const total = rows.reduce((a, r) => a + r.units, 0)
+  const total = allUnits ?? rows.reduce((a, r) => a + r.units, 0)
   const units = defs.map((d) => rows.filter((r) => { const x = r.days ?? Infinity; return x >= d.min && (x < d.max || d.max === Infinity) }).reduce((a, r) => a + r.units, 0))
   const over30 = units.reduce((a, v) => a + v, 0)
   return {
@@ -447,5 +464,32 @@ export function writeOffByReason(moves: readonly ApiMovement[]): { units: number
 /** The first day of a window of `days` ending today: `from=YYYY-MM-DD` (both ends inclusive). */
 export const windowFrom = (days: number, now: number) => isoDay(now - (days - 1) * DAY)
 
-/** Why "Write off…" is held on this page: the write-off that books units is Adjust on Stock › Overview. */
-export const WRITE_OFF_HELD = comingLater('until then, write off in Stock › Overview: tick the product, then press Adjust')
+/** Why a slow mover has no "Write off…": only units on an own warehouse shelf can be written off here. */
+export function writeOffWhy(r: Pick<SlowRow, 'shelves' | 'fba'>): { short: string; long: string } | null {
+  if (r.shelves.length) return null
+  return r.fba > 0
+    ? { short: 'Amazon FBA only', long: 'Amazon holds these units: an Amazon FBA quantity is never changed here.' }
+    : { short: 'Not on an own shelf', long: 'No own warehouse shelf holds this product: there is nothing to write off.' }
+}
+
+/** Adjust's targets: every own shelf of the rows (the dialog has the person pick one where there are more). */
+export function writeOffTargets(rows: readonly SlowRow[]): BulkTarget[] {
+  return rows.flatMap((r) => r.shelves.map((h) => ({
+    id: `${r.id}:${h.locationId}`, productId: r.id, sku: r.sku, locationId: h.locationId, locationCode: h.code, levelId: h.levelId,
+    onHand: h.onHand, reserved: h.reserved, free: Math.max(0, h.onHand - h.reserved), levelReorderAt: null, reorderAt: null,
+  })))
+}
+
+/** "bin A-03-2 (9)" / "bins A-03-2 (6), B-01 (3)"; none → "no bin". */
+export function binWords(bins: Shelf['bins']): string {
+  if (!bins.length) return 'no bin'
+  return `${bins.length === 1 ? 'bin' : 'bins'} ${bins.map((b) => `${b.code} (${b.units})`).join(', ')}`
+}
+
+export function writeOffFacts(rows: readonly SlowRow[]): (t: BulkTarget) => WriteOffFacts {
+  const by = new Map(rows.map((r) => [r.id, r]))
+  return (t) => {
+    const row = by.get(t.productId)
+    return { bins: binWords(row?.shelves.find((h) => h.locationId === t.locationId)?.bins ?? []), unitCostCents: row?.unitCost ?? null }
+  }
+}

@@ -1,4 +1,4 @@
-import { SUPPLY_LEVELS, SUPPLY_LEVEL_WORDS, type SupplyLevel } from '@nexus/shared/supply-status'
+import { SUPPLY_LEVELS, SUPPLY_LEVEL_WORDS, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
 import { createElement as h, type ReactNode } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -85,7 +85,9 @@ describe('model', () => {
     expect(fba!.nodes[0]).toMatchObject({ state: 'late', detail: 'capped: own stock', href: '/fulfillment/outbound/fba?sku=GALE-JKT-BLK-M' })
     expect(fba!.cover).toBe('4 d · 11 u')
     const [, none] = supplyCardLanes(S.okOwn, W)
-    expect(none).toMatchObject({ level: 'OK', cover: 'not sold on FBA' })
+    expect(none).toMatchObject({ level: null, cover: 'not sold on FBA' })
+    // Sold on FBA: the lane always has its level, also with nothing at Amazon.
+    for (const s of [S.outFba, S.okBoth]) expect(supplyCardLanes(s, W)[1]!.level).toBe(s.where.fba!.level)
     const [, unread] = supplyCardLanes(S.okOwn, W, { fbaMissing: 'not-read' })
     expect(unread).toMatchObject({ level: null, cover: 'Amazon stock not read', coverTone: 'warning' })
   })
@@ -199,6 +201,15 @@ describe('SupplyCard (M)', () => {
     expect(card({ status: withPools([]) })).not.toContain('nds-supply-lane-others')
     expect(card({ status: S.outFba })).not.toContain('nds-supply-lane-others')
     expect(render(h(SupplyCell, { status: withPools([de]), linkAs: Link }))).not.toContain('Amazon DE')
+  })
+
+  it('D7: the Amazon line has no pill when the SKU is not sold on FBA; sold on FBA with no stock it keeps Out', () => {
+    const amazon = (status: SupplyStatus) => card({ status }).split('class="nds-supply-lane"')[2]!.split('<ol')[0]!
+    expect(amazon(S.okOwn)).not.toContain('nds-supply-lv')
+    expect(amazon(S.okOwn)).toContain('not sold on FBA')
+    expect(amazon(S.outFba)).toMatch(/nds-supply-lv[^>]*>(<[^>]*>)*Out</)
+    expect(amazon(S.outFba)).toContain('0 sellable')
+    expect(amazon(S.outFba)).not.toContain('not sold on FBA')
   })
 
   it('each node says its state in words to a screen reader', () => {

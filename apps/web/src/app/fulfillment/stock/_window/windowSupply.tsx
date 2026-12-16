@@ -34,7 +34,7 @@ export function useStoryCount(productId: string | null, enabled: boolean): numbe
 }
 
 export interface StockSupplyCardProps {
-  supply: Pick<SupplyStatusRead, 'status' | 'loading' | 'notJudged' | 'error'>
+  supply: Pick<SupplyStatusRead, 'status' | 'loading' | 'notJudged' | 'fbaUnread' | 'error'>
   view: { own: LocationRow[]; apart: LocationRow[] }
   storyHref: string
   phone: boolean
@@ -50,7 +50,7 @@ export function StockSupplyCard({ supply, view, storyHref, phone }: StockSupplyC
   }
   return (
     <SupplyCard status={status} loading={!status} layout={phone ? 'phone' : 'auto'} linkAs={LINK} storyHref={storyHref}
-      lanes={status ? supplyLanes(view, status) : undefined} fbaMissing={fbaMissing(view.apart)}
+      lanes={status ? supplyLanes(view, status) : undefined} fbaMissing={supply.fbaUnread ? 'not-read' : fbaMissing(view.apart)}
       // The hero above carries the one button: an empty href hides the card's.
       action={{ href: '' }} />
   )

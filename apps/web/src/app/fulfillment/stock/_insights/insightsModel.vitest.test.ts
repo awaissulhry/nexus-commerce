@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_INSIGHTS, ageBuckets, cleared, filterSlow, filterStockouts, filtersOn, knownHint, marginByWarehouse, parseInsightsParams,
-  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, writeOffByReason, WRITE_OFF_HELD,
+  serializeInsightsParams, slowRows, slowTiles, stockoutRows, stockoutTiles, stockoutWeeks, tiedUpWords, writeOffByReason, writeOffFacts,
+  writeOffTargets, writeOffWhy,
   type ApiSlowMover, type ApiStockout,
 } from './insightsModel'
 
@@ -70,7 +71,7 @@ describe('slow movers', () => {
     api({ id: 'a', daysSinceLastMovement: 212, bucket: 'DORMANT', totalStock: 6, capitalTiedUpCents: 37548 }),
     api({ id: 'b' }),
     api({ id: 'c', daysSinceLastMovement: 40, bucket: 'OK', totalStock: 10 }),
-    api({ id: 'd', daysSinceLastMovement: null, bucket: 'DORMANT', unitCostCents: null, capitalTiedUpCents: 0, totalStock: 3 }),
+    api({ id: 'd', daysSinceLastMovement: null, bucket: 'DORMANT', unitCostCents: null, capitalTiedUpCents: null, totalStock: 3 }),
   ])
   it('shows no capital when no cost is known, and keeps only what did not move for the days picked', () => {
     expect(rows[3]!.capital).toBeNull()
@@ -79,10 +80,14 @@ describe('slow movers', () => {
     expect(filterSlow(rows, { ...DEFAULT_INSIGHTS, group: ['dormant'] }).map((r) => r.id)).toEqual(['a', 'd'])
   })
   it('tiles and the age buckets', () => {
-    const t = slowTiles(filterSlow(rows, DEFAULT_INSIGHTS), 614.2)
-    expect(t).toMatchObject({ dormant: 2, slow: 1, stockValueCents: 61420 })
+    const t = slowTiles(filterSlow(rows, DEFAULT_INSIGHTS), 1000)
+    expect(t).toMatchObject({ dormant: 2, slow: 1, stockValueCents: 100000 })
     expect(t.capital).toEqual({ cents: 77238, unknown: 1 })
-    expect(t.share).toBe(125.8)
+    expect(t.share).toBe(77.2)
+    expect(slowTiles(filterSlow(rows, DEFAULT_INSIGHTS), 614.2).share, 'never over 100 %').toBeNull()
+    expect(tiedUpWords(t.dormantCapital, (c) => `€${c! / 100}`)).toBe('€375.48 tied up · 1 without a cost')
+    expect(tiedUpWords(t.slowCapital, (c) => `€${c! / 100}`)).toBe('€396.9 tied up')
+    expect(ageBuckets(rows, 900).total, 'the read leaves out what moved in 30 days; its total does not').toBe(900)
     const a = ageBuckets(rows)
     expect(a.total).toBe(24)
     expect(a.parts.map((p) => p.units)).toEqual([10, 0, 5, 9])
@@ -100,7 +105,24 @@ describe('write-offs', () => {
     expect(r.bars[0]).toEqual({ id: 'DAMAGE', label: 'Damage (danneggiamento)', units: 5 })
     expect(r.bars[1]!.label).toBe('No reason given')
   })
-  it('holds the write-off here and says where the live one is', () => {
-    expect(WRITE_OFF_HELD).toBe('Coming later: until then, write off in Stock › Overview: tick the product, then press Adjust.')
+  const slow = (o: Partial<ApiSlowMover>) => slowRows([{
+    id: 'p', sku: 'S', name: 'N', abcClass: 'C', totalStock: 13, unitCostCents: 1000, capitalTiedUpCents: 13000, lastMovementAt: null, daysSinceLastMovement: 131, bucket: 'SLOW',
+    shelves: [
+      { levelId: 'l1', locationId: 'main', code: 'IT-MAIN', onHand: 9, reserved: 3, bins: [{ code: 'A-03-2', units: 7 }, { code: 'A-04', units: 2 }] },
+      { levelId: 'l2', locationId: 'ric', code: 'IT-RICCIONE', onHand: 4, reserved: 0, bins: [] },
+    ], fbaUnits: 16, ...o,
+  }])
+  it('takes from the own shelves only, with their bins and the unit cost', () => {
+    const rows = slow({})
+    expect(writeOffWhy(rows[0]!)).toBeNull()
+    const t = writeOffTargets(rows)
+    expect(t.map((x) => [x.id, x.locationCode, x.onHand, x.reserved, x.free])).toEqual([['p:main', 'IT-MAIN', 9, 3, 6], ['p:ric', 'IT-RICCIONE', 4, 0, 4]])
+    expect(t.map(writeOffFacts(rows))).toEqual([{ bins: 'bins A-03-2 (7), A-04 (2)', unitCostCents: 1000 }, { bins: 'no bin', unitCostCents: 1000 }])
+  })
+  it('gives no write-off to a product only Amazon holds, or without an own shelf, and says why', () => {
+    const fba = slow({ shelves: [] })
+    expect(writeOffWhy(fba[0]!)).toEqual({ short: 'Amazon FBA only', long: 'Amazon holds these units: an Amazon FBA quantity is never changed here.' })
+    expect(writeOffTargets(fba)).toEqual([])
+    expect(writeOffWhy(slow({ shelves: [], fbaUnits: 0 })[0]!)?.short).toBe('Not on an own shelf')
   })
 })
