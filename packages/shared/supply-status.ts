@@ -170,6 +170,11 @@ export interface SupplyWhere {
   own: SupplyLaneStatus
   /** null when the SKU is not sold through FBA, or Amazon's stock could not be read (see `fbaRead`). */
   fba: SupplyLaneStatus | null
+  /**
+   * Why there is no Amazon lane though the SKU is sold through FBA: the last Amazon read gave it no number to trust
+   * ("Amazon number not read: two seller SKUs"). The level is then the own lane's alone.
+   */
+  fbaNotRead?: string
 }
 
 export type SupplyEtaSource = 'SUPPLIER_CONFIRMED' | 'PO_DATE' | 'INBOUND_DATE'
@@ -337,7 +342,7 @@ export function supplyNext(f: SupplyNextFacts): SupplyNext {
   const go = (words: string, page: SupplyPage, extra: Partial<SupplyNext> & { shipmentId?: string | null } = {}): SupplyNext => ({
     words, page, href: supplyHref(page, { ...at, shipmentId: extra.shipmentId ?? null }), waits: extra.waits ?? false, late: extra.late ?? false,
   })
-  if (f.level === 'OK') return { words: 'Nothing to do', page: null, href: null, waits: false, late: false }
+  if (f.level === 'OK') return { words: f.where.fbaNotRead ? 'Amazon not known' : 'Nothing to do', page: null, href: null, waits: false, late: false }
   const { own, fba } = f.where
   if (f.level === 'OVER') {
     if (f.where.which === 'FBA') return go('Aged at Amazon · removal?', 'outbound')

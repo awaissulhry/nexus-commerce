@@ -37,6 +37,7 @@ describe('the level at Amazon (one ladder, the band’s own days)', () => {
     expect(fbaSupplyLevel(row({ fbaAvailable: 100 }))).toBe('OK')
     expect(fbaSupplyLevel(row({ fbaAvailable: 400 }))).toBe('OVER')
     expect(fbaSupplyLevel(row({ speed: 0 }))).toBeNull()
+    expect(fbaSupplyLevel(row({ fbaAvailable: 0, amazonNotRead: 'TWO_SKUS' }))).toBeNull()
   })
 
   it('the strip: counts per level and "n out or critical"; the address value', () => {
@@ -44,6 +45,7 @@ describe('the level at Amazon (one ladder, the band’s own days)', () => {
     expect(supplyCounts(rows)).toEqual({ OUT: 1, CRITICAL: 1, LOW: 0, OK: 1, OVER: 0 })
     expect(supplySummary(rows)).toEqual({ count: '4 SKUs · 1 with no Amazon sales', atRisk: '2 out or critical' })
     expect(supplySummary([{ supplyLevel: 'OK' as const }]).atRisk).toBeNull()
+    expect(supplySummary([{ supplyLevel: 'OK' as const }, { supplyLevel: null }, { supplyLevel: null, flags: [{ key: 'AMAZON_NOT_READ' }] }]).count).toBe('3 SKUs · 1 with no Amazon sales · 1 not known')
     expect([parseSupplyLevel('critical'), parseSupplyLevel('Over'), parseSupplyLevel('x')]).toEqual(['CRITICAL', 'OVER', null])
   })
 })

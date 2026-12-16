@@ -79,6 +79,7 @@ describe('line 1 on a row of another Amazon market', () => {
   it('the judged market: "FBA 0"; another: its own cover first, then the judged one', () => {
     expect(fbaCoverText(judgedIt, { market: 'IT', marketCover: '0' })).toBe('FBA 0')
     expect(fbaCoverText(judgedIt, { market: 'DE', marketCover: '6 d' })).toBe('DE 6 d · IT 0')
+    expect(fbaCoverText({ ...SUPPLY_SAMPLES.okOwn, where: { ...SUPPLY_SAMPLES.okOwn.where, fbaNotRead: 'Amazon number not read' } })).toBe('FBA not known · own 41 d')
   })
 })
 

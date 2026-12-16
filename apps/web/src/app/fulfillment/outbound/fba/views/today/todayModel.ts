@@ -84,6 +84,8 @@ export interface TodayCoverMarket {
   market: string
   skus: number
   levels: Record<SupplyLevel, number>
+  /** SKUs the last Amazon read gave no number to trust: in `skus`, in no level. */
+  notKnown?: number
   medianCoverDays: number | null
   nextLanding: { units: number; fc: string; date: string | null } | null
 }
@@ -479,6 +481,7 @@ export interface CoverView {
   skus: number
   median: string | null
   atRisk: string | null
+  notKnown: string | null
   lands: string | null
   waits: string | null
 }
@@ -496,6 +499,7 @@ export function coverViews(t: TodayAnswer): CoverView[] {
       skus: m.skus,
       median: m.medianCoverDays === null ? null : `median ${Math.round(m.medianCoverDays)} d`,
       atRisk: atRisk > 0 ? `${atRisk} out or critical` : null,
+      notKnown: m.notKnown ? `${m.notKnown} not known` : null,
       lands: m.nextLanding ? `lands: ${m.nextLanding.units.toLocaleString('en-GB')} u ${m.nextLanding.fc}${m.nextLanding.date ? ` ${dayWords(m.nextLanding.date)}` : ''}` : null,
       waits: waiting.length === 0 ? null : cents > 0 ? `waits for you: ${euros(cents)} send` : `waits for you: ${plural(waiting.length, 'send')}`,
     }

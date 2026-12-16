@@ -675,6 +675,8 @@ export const stripRows = <T extends Pick<SkuRowView, 'inRun'>>(rows: readonly T[
 
 export const countText = (n: number, inRule = true): string => (inRule ? `${plural(n, 'SKU')} in a rule` : `${plural(n, 'FBA SKU')} · live numbers`)
 
+/** `?unread=1` (an old link) when the last read names no listed SKU. */
+export const SKUS_NONE_UNREAD = { title: 'No SKU to check', description: 'The last Amazon read names no SKU in this list.' } as const
 export const SKUS_EMPTY = { title: 'No FBA SKU', description: 'No product of this business is sold through FBA yet.' } as const
 export const SKUS_NO_MATCH = { title: 'No SKU matches', description: 'Nothing matches the search and filters. Clear them to see every SKU in a rule.' } as const
 
@@ -690,7 +692,7 @@ const csvCell = (v: string): string => (/^[\d,]+(\.\d+)?$/.test(v) ? v.replace(/
 
 export function skusCsv(rows: readonly SkuRowView[]): string {
   const lines = rows.map((r) => [
-    r.sku, r.name, r.market, r.supplyLevel ? SUPPLY_LEVEL_WORDS[r.supplyLevel] : NO_BAND, r.cover.replace(/ d$/, ''), r.need, r.ours, r.pack, r.casePack.text, r.minMax,
+    r.sku, r.name, r.market, r.supplyLevel ? SUPPLY_LEVEL_WORDS[r.supplyLevel] : notRead(r) ? 'Not known' : NO_BAND, r.cover.replace(/ d$/, ''), r.need, r.ours, r.pack, r.casePack.text, r.minMax,
     r.amazonSays, r.ruleText, r.lastNightText, r.flags.map((f) => f.label).join('; '),
   ].map(csvCell).join(','))
   return [CSV_HEAD.join(','), ...lines].join('\n')

@@ -26,7 +26,7 @@ import {
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
 import { sendUnderRule } from '../fba-automation/rule-shape.js'
-import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
+import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, readFbaSync, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
 import { heldDismissals, type DismissalHold } from '../replenishment-recommendation.service.js'
 import { isFbaSku, readFbaSkuFacts } from '../replenishment/fba-sku.js'
 import { CANONICAL_SUGGESTION_PARAMS, computeReplenishmentSuggestions } from '../replenishment/suggestions.service.js'
@@ -133,8 +133,9 @@ export async function readSupplyStatuses(
   let judgedMarket = 'IT'
   let judged: (SupplyPoolRef & { locationId: string }) | null = null
   try {
-    const fbaFacts = await readFbaSkuFacts(prisma, rows.map((s) => s.productId))
-    const fbaIds = rows.filter((s) => isFbaSku(fbaFacts.get(s.productId), s.fbaInbound ?? 0)).map((s) => s.productId)
+    const [fbaFacts, { notRead }] = await Promise.all([readFbaSkuFacts(prisma, rows.map((s) => s.productId)), readFbaSync()])
+    // A SKU the last stock read names is in Amazon's FBA report (as computeFbaSendQty lists it).
+    const fbaIds = rows.filter((s) => notRead[s.productId] !== undefined || isFbaSku(fbaFacts.get(s.productId), s.fbaInbound ?? 0)).map((s) => s.productId)
     for (let i = 0; i < fbaIds.length; i += FBA_SEND_QTY_MAX_ROWS) {
       const answer = await deps.computeFbaSendQty({ productIds: fbaIds.slice(i, i + FBA_SEND_QTY_MAX_ROWS), now })
       fbaRead = answer.fbaSync
@@ -210,7 +211,9 @@ export async function readSupplyStatuses(
     const own: SupplyLaneStatus = { lane: 'OWN', ...ownVerdict, units: ownUnits, coverDays: s.velocity > 0 ? s.daysOfStockLeft : null, leadTimeDays: s.leadTimeDays, speed: s.velocity }
 
     const f = fbaRows.get(s.productId)
-    const fba: SupplyLaneStatus | null = f
+    // The last Amazon read gave no number to trust: no Amazon lane, so no level comes from it.
+    const fbaNotRead = f?.skip?.code === 'AMAZON_NOT_READ' ? f.skip.words : null
+    const fba: SupplyLaneStatus | null = f && !fbaNotRead
       ? {
           lane: 'FBA',
           ...supplyLevel({ sellable: f.fbaAvailable, coverDays: f.fbaCover, leadTimeDays: lead.daysToAmazon, reorderCoverDays: lead.daysToAmazon + lead.safetyDays, lowLine: lowLines.get(s.productId) ?? null }),
@@ -254,7 +257,7 @@ export async function readSupplyStatuses(
         sendQty: send ? send.sendQty : null, capReason: capped ? 'OWN_STOCK' : null,
       },
     }
-    const where = { which: combined.which, own, fba }
+    const where = { which: combined.which, own, fba, ...(fbaNotRead ? { fbaNotRead } : {}) }
     return {
       productId: s.productId, sku: s.sku, name: s.name ?? null,
       level: combined.level, rule: combined.rule, where,

@@ -35,6 +35,8 @@ export function ownCoverText(status: SupplyStatus): string {
  * judges ONE Amazon pool (`where.fba.pool`): a row of another market says both, its own first ("DE 6 d · IT 0").
  */
 export function fbaCoverText(status: SupplyStatus, row?: Pick<SkuRowView, 'market' | 'marketCover'>): string {
+  // The read gave no number: said first, the cell cuts the end ("FBA not known · own 25 d").
+  if (status.where.fbaNotRead) return `FBA ${SUPPLY_LABELS.dots.unknown} · ${ownCoverText({ ...status, where: { ...status.where, fbaNotRead: undefined } })}`
   if (!status.where.fba) return ownCoverText(status)
   const words = fbaWords(status)
   const judged = status.where.fba.pool?.market

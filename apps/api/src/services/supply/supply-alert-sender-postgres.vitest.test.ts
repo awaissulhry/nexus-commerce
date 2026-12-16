@@ -382,6 +382,15 @@ describe.skipIf(!serverUrl)(`supply alerts really sent on real PostgreSQL (needs
     expect(emails).toHaveLength(2)
   })
 
+  it('Out while its Amazon number was not readable: its first level sends no alert, and the next digest lists it', async () => {
+    clock = new Date('2026-12-15T06:30:00.000Z')
+    expect(await send(WS, { ...payload(ids.p1, 'GALE-JKT-BLK-M', 'OK', 'OUT'), from: null })).toEqual({ result: 'first-seen' })
+    expect(emails).toHaveLength(0)
+    statuses = [status(ids.p1, 'GALE-JKT-BLK-M', 'OUT', 'outbound')]
+    expect(await inBusiness(WS, () => sender.sendSupplyDigest())).toMatchObject({ result: 'sent', total: 1 })
+    expect(emails[0]!.html).toContain('GALE-JKT-BLK-M')
+  })
+
   it('the first night: one movement seeds, then the recompute finds SKUs never seen at Out: no alert on any channel; their next real change alerts', async () => {
     const change = await import('./supply-change.service.js')
     const FRESH = `sas-fresh-${randomUUID().slice(0, 8)}`

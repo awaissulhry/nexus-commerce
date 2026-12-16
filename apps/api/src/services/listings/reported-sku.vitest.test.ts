@@ -207,6 +207,17 @@ describe('FBA stock ingest names the products without a number to trust', () => 
     expect(Object.fromEntries(summary.notRead)).toEqual({ [pid.OWNP]: 'TWO_SKUS' })
     expect(await fbaLevel('OWNP')).toBeNull()
   })
+
+  it('two seller SKUs that both say 0: the number is known, 0: no error, not named; units on the way under one → named', async () => {
+    state.account = acc.a
+    const zero = await sweep([row('OWNP-IT', 0), row('OWNP-DE', 0)])
+    expect(zero).toMatchObject({ errors: [], unknownErrors: 0, productsUpdated: 0, productsUnchanged: 2 })
+    expect([...zero.notRead]).toEqual([])
+    const coming = await sweep([row('OWNP-IT', 0), { ...row('OWNP-DE', 0), inboundShippedQuantity: 6 }])
+    expect(coming.errors).toHaveLength(2)
+    expect(Object.fromEntries(coming.notRead)).toEqual({ [pid.OWNP]: 'TWO_SKUS' })
+    await scoped(() => prisma.fbaInventoryDetail.deleteMany({ where: { sku: 'OWNP-DE' } }))
+  })
 })
 
 describe('FBA stock ingest (amazon-inventory.service) — which product an FBA number belongs to', () => {

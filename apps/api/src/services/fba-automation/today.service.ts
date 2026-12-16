@@ -109,6 +109,8 @@ export interface FbaTodayCoverMarket {
   market: string
   skus: number
   levels: Record<SupplyLevel, number>
+  /** SKUs the last Amazon read gave no number to trust: in `skus`, in no level. */
+  notKnown: number
   medianCoverDays: number | null
   nextLanding: { units: number; fc: string; date: string | null } | null
 }
@@ -326,7 +328,7 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
   else if (activeMarkets.length) {
     const supply = await deps.readSupply(now)
     coverByMarket.warnings = supply.warnings.map((w) => w.message)
-    const fba = supply.statuses.filter((s) => s.where.fba)
+    const fba = supply.statuses.filter((s) => s.where.fba || s.where.fbaNotRead)
     const [products, landings] = await Promise.all([
       when(fba.length > 0, () => prisma.product.findMany({ where: { id: { in: fba.map((s) => s.productId) } }, select: { id: true, brand: true, productType: true, parentId: true } })),
       nextLandings(activeMarkets),
@@ -341,10 +343,10 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
         return owner !== null && owner.level !== 'OFF'
       })
       const levels = Object.fromEntries(SUPPLY_LEVELS.map((l) => [l, 0])) as Record<SupplyLevel, number>
-      for (const s of mine) levels[s.where.fba!.level] += 1
+      for (const s of mine) if (s.where.fba) levels[s.where.fba.level] += 1
       coverByMarket.markets.push({
-        market, skus: mine.length, levels,
-        medianCoverDays: median(mine.map((s) => s.where.fba!.coverDays).filter((c): c is number => typeof c === 'number')),
+        market, skus: mine.length, levels, notKnown: mine.filter((s) => !s.where.fba).length,
+        medianCoverDays: median(mine.map((s) => s.where.fba?.coverDays).filter((c): c is number => typeof c === 'number')),
         nextLanding: landings.get(market) ?? null,
       })
     }

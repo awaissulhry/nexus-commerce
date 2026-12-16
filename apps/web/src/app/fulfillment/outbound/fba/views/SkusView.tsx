@@ -34,7 +34,7 @@ import { SKU_COLUMNS, SkusGrid } from './skus/SkusGrid'
 import { SkuWindow } from './skus/SkuWindow'
 import {
   COPY, NOT_READ_TEXT, DECISION_FILTER_WORDS, DECISION_KEYS, READS, SKUS_EMPTY, SKUS_NO_MATCH, countText, csvName, filterRows,
-  SUPPLY_TAB, lastRuns, marketsToRead, notRead, notReadCount, notReadTitle, parseSkusParams, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
+  SKUS_NONE_UNREAD, SUPPLY_TAB, lastRuns, marketsToRead, notRead, notReadCount, notReadTitle, parseSkusParams, readHistory, readPending, readRules, readRunLines, readSkuAnswer, ruleWords,
   skuRefusalState, skuRows, skusChange, skusCsv, stripRows, unknownSku, windowRow, windowView,
   type AutoRead, type DecisionKey, type FbaSkuAnswer, type PendingProposal, type RunLine, type SkuRead, type SkuRowView, type SkusParams,
 } from './skus/skusModel'
@@ -231,11 +231,12 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
     />
   ) : read.error && !answer ? <ReadError thing="the FBA cover" error={read.error} shown={false} onRetry={() => void load()} /> : null
   const filtered = !!(state.q || state.supply || state.rule || state.decision || state.unread)
+  const noneUnread = !!state.unread && !all.some(notRead)
   const noRuleYet = inRuleOnly && !filtered && all.length > 0
   const empty = answer && rows.length === 0 ? (
     <EmptyState
-      title={noRuleYet ? 'No SKU is in a rule yet' : (filtered ? SKUS_NO_MATCH : SKUS_EMPTY).title}
-      description={noRuleYet ? `${all.length} FBA SKUs have no rule. Make a rule, or pick “No rule” in the Rule filter to see them.` : (filtered ? SKUS_NO_MATCH : SKUS_EMPTY).description}
+      title={noRuleYet ? 'No SKU is in a rule yet' : (noneUnread ? SKUS_NONE_UNREAD : filtered ? SKUS_NO_MATCH : SKUS_EMPTY).title}
+      description={noRuleYet ? `${all.length} FBA SKUs have no rule. Make a rule, or pick “No rule” in the Rule filter to see them.` : (noneUnread ? SKUS_NONE_UNREAD : filtered ? SKUS_NO_MATCH : SKUS_EMPTY).description}
       action={filtered
         ? <Button size="sm" onClick={() => { setDraft(''); go({ q: '', supply: null, rule: null, decision: null, unread: null }) }}>{COPY.clear}</Button>
         : noRuleYet ? <Button size="sm" onClick={() => go({ rule: 'none' })}>Show the SKUs with no rule</Button> : undefined}
@@ -323,7 +324,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
           {auto.error} {auto.data ? 'The Rule and Last night columns are from the last read.' : 'Every FBA SKU is listed; Min – max and Last night show “—”.'}
         </Banner>
       )}
-      {(unreadCount > 0 || state.unread) && (
+      {unreadCount > 0 && (
         <Banner tone="warning" title={notReadTitle(unreadCount)}
           action={<Button size="sm" onClick={() => go({ unread: state.unread ? null : '1' })}>{state.unread ? 'Show every SKU' : 'Show them'}</Button>}>
           {NOT_READ_TEXT}
