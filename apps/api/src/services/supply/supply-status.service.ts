@@ -26,7 +26,7 @@ import {
 import type { FbaSendSettings } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
 import { sendUnderRule } from '../fba-automation/rule-shape.js'
-import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
+import { computeFbaSendQty, FbaSendQtyError, FBA_SEND_QTY_MAX_ROWS, readFbaSync, type FbaSendQtyRow, type FbaSyncStatus } from '../replenishment/fba-send-qty.service.js'
 import { heldDismissals, type DismissalHold } from '../replenishment-recommendation.service.js'
 import { isFbaSku, readFbaSkuFacts } from '../replenishment/fba-sku.js'
 import { CANONICAL_SUGGESTION_PARAMS, computeReplenishmentSuggestions } from '../replenishment/suggestions.service.js'
@@ -133,8 +133,9 @@ export async function readSupplyStatuses(
   let judgedMarket = 'IT'
   let judged: (SupplyPoolRef & { locationId: string }) | null = null
   try {
-    const fbaFacts = await readFbaSkuFacts(prisma, rows.map((s) => s.productId))
-    const fbaIds = rows.filter((s) => isFbaSku(fbaFacts.get(s.productId), s.fbaInbound ?? 0)).map((s) => s.productId)
+    const [fbaFacts, { notRead }] = await Promise.all([readFbaSkuFacts(prisma, rows.map((s) => s.productId)), readFbaSync()])
+    // A SKU the last stock read names is in Amazon's FBA report (as computeFbaSendQty lists it).
+    const fbaIds = rows.filter((s) => notRead[s.productId] !== undefined || isFbaSku(fbaFacts.get(s.productId), s.fbaInbound ?? 0)).map((s) => s.productId)
     for (let i = 0; i < fbaIds.length; i += FBA_SEND_QTY_MAX_ROWS) {
       const answer = await deps.computeFbaSendQty({ productIds: fbaIds.slice(i, i + FBA_SEND_QTY_MAX_ROWS), now })
       fbaRead = answer.fbaSync
