@@ -73,7 +73,7 @@ export function heroTitle(lanes: readonly SupplyLaneStatus[]): string {
 export function supplyHero(status: SupplyStatus): WindowHero {
   const { level, next, where } = status
   if (level === 'OK') {
-    return { id: 'supply', tone: 'neutral', title: 'Nothing to do', desc: `${laneSentence(where.own)}${where.fba ? ` ${laneSentence(where.fba)}` : ''}${where.fbaNotRead ? ` Our stock covers the lead time. ${where.fbaNotRead}.` : ' Stock covers the lead time.'}`, action: null, actionLabel: null, supplyAction: null }
+    return { id: 'supply', tone: 'neutral', title: where.fbaNotRead ? 'Own stock is fine · Amazon not known' : 'Nothing to do', desc: `${laneSentence(where.own)}${where.fba ? ` ${laneSentence(where.fba)}` : ''}${where.fbaNotRead ? ` Our stock covers the lead time. ${where.fbaNotRead}.` : ' Stock covers the lead time.'}`, action: null, actionLabel: null, supplyAction: null }
   }
   const tail = next.late ? ' · an arrival is late' : next.waits ? ' · arrivals cover it' : ''
   const lanes = [where.own, where.fba].filter((l): l is SupplyLaneStatus => !!l && (where.which === 'BOTH' || l.lane === (where.which === 'FBA' ? 'FBA' : 'OWN')))

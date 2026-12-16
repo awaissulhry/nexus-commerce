@@ -234,11 +234,12 @@ export function supplyCardLanes(status: SupplyStatus, words: SupplyLabels, opts:
 
   let fbaLane: SupplyCardLane
   const empty = (label: string): SupplyCardNode => ({ label, detail: '—', state: 'todo' })
-  if (!fba) {
-    const notRead = !!status.where.fbaNotRead || opts.fbaMissing === 'not-read'
+  // One SKU not read: Nexus's own plans and sends are still known, only the stock at Amazon is not.
+  if (!fba && !status.where.fbaNotRead) {
+    const notRead = opts.fbaMissing === 'not-read'
     fbaLane = {
       key: 'FBA', name: opts.fbaName ?? words.amazon, level: null,
-      cover: notRead ? status.where.fbaNotRead ?? words.fbaNotRead : words.notSoldOnFba, coverTone: notRead ? 'warning' : undefined,
+      cover: notRead ? words.fbaNotRead : words.notSoldOnFba, coverTone: notRead ? 'warning' : undefined,
       nodes: [empty(words.proposal), empty(words.plan), empty(words.shipped), empty(words.atAmazon)],
     }
   } else {
@@ -256,6 +257,12 @@ export function supplyCardLanes(status: SupplyStatus, words: SupplyLabels, opts:
       : draftUnits > 0 ? { label: words.plan, detail: words.inDraft(draftUnits), state: 'now' } : empty(words.plan)
     const transit = pos(send.inTransit)
     const shipped: SupplyCardNode = transit > 0 ? { label: words.shipped, detail: words.onTheWay(transit), state: 'now' } : empty(words.shipped)
+    if (!fba) {
+      return [ownLane, {
+        key: 'FBA', name: opts.fbaName ?? words.amazon, level: null, cover: status.where.fbaNotRead!, coverTone: 'warning',
+        nodes: [proposal, plan, shipped, { label: words.atAmazon, detail: words.dots.unknown, state: 'todo' }],
+      }]
+    }
     const others = supplyOtherPoolsWords(fba.otherPools)
     const atAmazon: SupplyCardNode = { label: words.atAmazon, detail: laneStatusWords(fba, words), state: LEVEL_NODE[fba.level] }
     fbaLane = {
