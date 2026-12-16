@@ -16,11 +16,15 @@ export function stockLink(id: StockRouteId, query?: Record<string, string | unde
 
 export const REPLENISH_CRITICAL = '/fulfillment/replenishment?filter=CRITICAL'
 
+/** `?look=parent-units`: the Overview with the list of units left on parent rows. */
+export const PARENT_UNITS = 'parent-units'
+
 /** The "Needs a look" chips' doors (S01 notes): each opens its board, filtered. */
-export function lookHrefs(): Record<'recallsOpen' | 'pushFailures' | 'stockoutRisk' | 'allocationGaps' | 'fbaChanges24h' | 'countsOpen', string> {
+export function lookHrefs(): Record<'recallsOpen' | 'pushFailures' | 'unitsOnParents' | 'stockoutRisk' | 'allocationGaps' | 'fbaChanges24h' | 'countsOpen', string> {
   return {
     recallsOpen: stockHref('lots', { view: 'recalls' }),
     pushFailures: stockLink('syncControl', { tab: 'push' }) ?? '/fulfillment/stock/sync-control',
+    unitsOnParents: stockHref('overview', { look: PARENT_UNITS }),
     stockoutRisk: REPLENISH_CRITICAL,
     allocationGaps: stockHref('transfers', { view: 'suggested' }),
     fbaChanges24h: stockLink('movements', { reason: 'fba' }) ?? stockHref('amazonFba'),

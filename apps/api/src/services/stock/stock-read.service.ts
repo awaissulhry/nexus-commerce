@@ -40,7 +40,10 @@ function safeNum(v: unknown, fallback?: number): number | undefined {
   return Number.isFinite(n) ? n : fallback
 }
 
-/** Query of GET /api/stock: locationType, locationCode, status, search, page, pageSize. */
+/**
+ * Query of GET /api/stock: locationType, locationCode, status, search, page, pageSize; `parents=1` = only the units left
+ * on parent rows, which no other stock list shows (the Overview's "Units on a parent").
+ */
 export async function listStockRows(q: Record<string, any>) {
   const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
   const pageSize = Math.min(200, Math.max(1, Math.floor(safeNum(q.pageSize, 50) ?? 50)))
@@ -51,7 +54,7 @@ export async function listStockRows(q: Record<string, any>) {
   // as children under the wrong synthetic parent, creating a merged
   // 3-level mess. isParent: false guarantees the stock table exactly
   // mirrors the variant-level product structure shown in /products.
-  const where: any = { product: { isParent: false } }
+  const where: any = q.parents === '1' ? { product: { isParent: true }, quantity: { not: 0 } } : { product: { isParent: false } }
 
   // locationType — 'AMAZON_FBA' | 'WAREHOUSE' | ... — filters by
   // location.type. Powers the FBA / Own warehouse tab strip.

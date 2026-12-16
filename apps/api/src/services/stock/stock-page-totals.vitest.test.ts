@@ -138,8 +138,14 @@ describe('#7 — one meaning per number on the stock page', () => {
 
   it('GET /api/stock/kpis: every own tile counts the same shelves — units left on a parent row are in none of them', async () => {
     const before = await get('/api/stock/kpis')
+    expect(before.unitsOnParents).toBe(0)
     const left = await inside(() => database.client.stockLevel.create({ data: { productId: ids.q, locationId: ids.main, quantity: 10, reserved: 2, available: 8 } }))
     try {
+      // They are named apart, and one list shows them; the plain list still leaves them out.
+      expect((await get('/api/stock/kpis')).unitsOnParents).toBe(10)
+      const parents = await get('/api/stock?parents=1&locationType=WAREHOUSE')
+      expect(parents.items.map((r: any) => [r.product.id, r.location.id, r.quantity, r.reserved])).toEqual([[ids.q, ids.main, 10, 2]])
+      expect((await get('/api/stock?pageSize=200')).items.some((r: any) => r.product.id === ids.q)).toBe(false)
       const { totalStockUnits, totalReserved, totalAvailable } = await get('/api/stock/kpis')
       expect({ totalStockUnits, totalReserved, totalAvailable })
         .toEqual({ totalStockUnits: before.totalStockUnits, totalReserved: before.totalReserved, totalAvailable: before.totalAvailable })

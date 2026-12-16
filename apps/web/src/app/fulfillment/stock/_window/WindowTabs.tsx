@@ -433,7 +433,7 @@ export function CostTab({ bundle, onRecompute, recomputeHeld, valuationHref }: {
     </>}>
       <div className={s.cardBody}>
         <KeyValue columns={3} items={[
-          { label: 'Cost now (WAC)', value: c.wacCents == null ? 'not known' : centsWords(c.wacCents, 'EUR') },
+          { label: 'Cost now (WAC)', value: c.wacCents == null ? '—' : centsWords(c.wacCents, 'EUR') },
           { label: 'Own stock value', value: c.ownValueCents == null ? '—' : `${centsWords(c.ownValueCents, 'EUR')} · ${n(c.ownUnits)} units` },
           { label: 'FBA (apart)', value: c.fbaValueCents == null || !c.fbaUnits ? '—' : `${centsWords(c.fbaValueCents, 'EUR')} · ${n(c.fbaUnits)} units` },
         ]} />

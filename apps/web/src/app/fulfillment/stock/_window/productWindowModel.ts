@@ -636,7 +636,8 @@ export interface CostView {
 }
 
 export function costView(b: ProductBundle): CostView {
-  const wac = b.costing.weightedAvgCostCents ?? (b.product.costPrice != null ? Math.round(b.product.costPrice * 100) : null)
+  // A cost of 0 is a cost nobody filled in: the next source, else not known.
+  const wac = b.costing.weightedAvgCostCents || Math.round((b.product.costPrice ?? 0) * 100) || null
   const own = locationRows(b).total?.onHand ?? 0
   const fba = fbaTotals(b)?.onHand ?? 0
   return {
