@@ -222,7 +222,9 @@ export class AmazonInventoryService {
    *  The FBA mirror holds ONE number per product, so a row matched by an own
    *  SKU is written only when no other row of the same sweep lands on that
    *  product (else it is reported, not written): an own SKU never makes one
-   *  product's number overwrite another's. Rows matched the old way behave
+   *  product's number overwrite another's. One exception: when EVERY row of
+   *  the product says 0 (fulfillable and inbound), the number is known: 0.
+   *  Units of two SKUs are never added. Rows matched the old way behave
    *  exactly as before. Delta=0
    *  short-circuit avoids no-op writes (saves a transaction + an
    *  updatedAt bump that would invalidate the 30s grid poll cache for
@@ -295,14 +297,18 @@ export class AmazonInventoryService {
     // Pass 2 — write, in the report's order, as before.
     const rowsPerProduct = new Map<string, string[]>()
     for (const m of matched) rowsPerProduct.set(m.productId, [...(rowsPerProduct.get(m.productId) ?? []), m.row.sku])
+    const hasUnits = new Set(matched.filter((m) => m.row.fulfillableQuantity > 0 || inboundOf(m.row).units > 0).map((m) => m.productId))
+    // A seller SKU that names this product and another one was skipped in pass 1: its units may be this product's.
+    const sharesSku = new Set(summary.notRead.keys())
+    const knownZero = (productId: string) => !hasUnits.has(productId) && !sharesSku.has(productId)
     for (const { row, productId, byOwnSku } of matched) {
       // One number per product: with several seller SKUs the stored one is a part (one SKU's row was written) or old.
-      if ((rowsPerProduct.get(productId)?.length ?? 0) > 1 && !summary.notRead.has(productId)) {
+      if ((rowsPerProduct.get(productId)?.length ?? 0) > 1 && !knownZero(productId) && !summary.notRead.has(productId)) {
         summary.notRead.set(productId, matched.some((m) => m.productId === productId && !m.byOwnSku) ? 'PART' : 'TWO_SKUS')
       }
       try {
         const skus = rowsPerProduct.get(productId) ?? []
-        if (byOwnSku && skus.length > 1) {
+        if (byOwnSku && skus.length > 1 && !knownZero(productId)) {
           const error = `FBA units for one product come under ${skus.length} seller SKUs (${skus.join(', ')}). Nexus keeps one FBA number per product, so the number under ${row.sku} was not written.`
           summary.errors.push({ sku: row.sku, error })
           logger.warn('amazon-inventory: own seller SKU shares its product with another row — not written', { sku: row.sku, productId, skus })

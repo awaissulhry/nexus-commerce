@@ -114,6 +114,22 @@ describe.skipIf(!serverUrl)(`the FBA SKU set on real PostgreSQL (needs ${CONCURR
     expect(asked.rows.map((r) => r.sku).sort()).toEqual(yes())
   }, 60_000)
 
+  it('a SKU the stock read names is listed too, without any other FBA sign: no number to trust, never "not sold on FBA"', async () => {
+    const run = randomUUID()
+    await q(`INSERT INTO "CronRun" (id, "workspaceId", "jobName", "startedAt", "finishedAt", status, "outputSummary") VALUES ($1,$2,'amazon-inventory-sync',now(),now(),'SUCCESS',$3)`, [run, WS, `marketplace=M fetched=9 updated=0 errors=1 unmatched=0 unknown=0 notRead=PART:${ids['NO-LISTING']}`])
+    try {
+      for (const query of [{}, { productIds: Object.values(ids) }]) {
+        const { rows } = await inBusiness(() => send.computeFbaSendQty(query))
+        expect(rows.map((r) => r.sku).sort()).toEqual([...yes(), 'NO-LISTING'].sort())
+        expect(rows.find((r) => r.sku === 'NO-LISTING')).toMatchObject({ sendQty: null, skip: { code: 'AMAZON_NOT_READ' } })
+      }
+      const { status: s } = await inBusiness(() => status.getSupplyStatus(ids['NO-LISTING']!))
+      expect(s.where).toMatchObject({ which: 'OWN', fba: null, fbaNotRead: 'Amazon number is only a part: two seller SKUs' })
+    } finally {
+      await q(`DELETE FROM "CronRun" WHERE id = $1`, [run])
+    }
+  }, 60_000)
+
   it('go-live sends no flood: the first sweep stores the levels, its events send nothing, and a second sweep is quiet', async () => {
     const { recheckSupplyNow } = await import('../supply/supply-change.service.js')
     const { sendSupplyAlerts } = await import('../supply/supply-alert-sender.service.js')

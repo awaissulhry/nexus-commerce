@@ -675,6 +675,8 @@ export const stripRows = <T extends Pick<SkuRowView, 'inRun'>>(rows: readonly T[
 
 export const countText = (n: number, inRule = true): string => (inRule ? `${plural(n, 'SKU')} in a rule` : `${plural(n, 'FBA SKU')} · live numbers`)
 
+/** `?unread=1` (an old link) when the last read gave every listed SKU its number. */
+export const SKUS_NONE_UNREAD = { title: 'No SKU to check', description: 'The last Amazon read gave every SKU in this list a number.' } as const
 export const SKUS_EMPTY = { title: 'No FBA SKU', description: 'No product of this business is sold through FBA yet.' } as const
 export const SKUS_NO_MATCH = { title: 'No SKU matches', description: 'Nothing matches the search and filters. Clear them to see every SKU in a rule.' } as const
 
