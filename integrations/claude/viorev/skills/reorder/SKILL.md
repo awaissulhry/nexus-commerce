@@ -42,7 +42,7 @@ After the draft ran, read it with `purchase-orders` (`purchaseOrderId`) for its 
 ## 5. When goods arrive
 
 - `inbound-shipments` (`query`, `status`, `delayedOnly`) for what is on the way; `update-inbound-shipment` for reference, carrier, tracking, expected date, costs or status.
-- `receive-stock` (`shipmentId` or a sent `purchaseOrderId`, `lines` with `qc` PASS / HOLD / FAIL): units that pass go into stock; never more than still expected. A shortage or damage: `action: "report-discrepancy"`.
+- `receive-stock` (`shipmentId` or a sent `purchaseOrderId`, `lines` with `qc` PASS / HOLD / FAIL, and `bin` for the bin the units go to): units that pass go into stock; never more than still expected. A shortage or damage: `action: "report-discrepancy"`.
 - Landed cost: `set-product-costs` with the received `purchaseOrderId`.
 
 Sending stock into Amazon FBA: use the `fba-send` skill (`fba-send-needs` says what must go and why; `plan-fba-shipment` fills the draft; a person sends it).

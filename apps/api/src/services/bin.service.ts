@@ -20,6 +20,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { LocationWriteError } from './stock/location-write.service.js'
+import { lockProductStock } from './stock-lock.js'
 
 type Tx = Prisma.TransactionClient
 
@@ -275,6 +276,9 @@ export async function moveStockBetweenBins(args: {
     new LocationWriteError(409, `Bin ${fromBin.code} holds ${has} units of this product; ${args.quantity} asked.`, 'NOT_ENOUGH_UNITS')
 
   return prisma.$transaction(async (tx) => {
+    // The counts are read and written as absolute numbers: two moves at once (or a move and a receive into a bin, which
+    // holds this lock too) would lose units without it.
+    await lockProductStock(tx, [args.productId])
     const sl = await tx.stockLevel.findFirst({
       where: {
         productId: args.productId,

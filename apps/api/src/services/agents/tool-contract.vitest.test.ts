@@ -746,6 +746,9 @@ describe('C1 — every registered tool keeps the contract', () => {
       // PR 6 — own orders: a made batch is cancelled, a hold released, a snooze woken.
       'update-pick-batch': { before: { action: 'create', batchId: null }, after: { batchId: 'b1', status: 'OPEN', version: 1 } },
       'hold-orders': { before: { action: 'snooze', shipments: [], orders: [{ orderId: 'o1', order: 'A-1', from: null, to: '2026-12-18T09:00:00.000Z' }] }, after: { shipments: [], orders: [{ orderId: 'o1', until: '2026-12-18T09:00:00.000Z' }] } },
+      // PR 7 — a made transfer order is cancelled, an open recall closed.
+      'update-transfer-order': { before: { action: 'create' }, after: { transferId: 't1', status: 'DRAFT', version: 1 } },
+      'update-recall': { before: { action: 'open', lotId: 'l1' }, after: { recallId: 'r1', status: 'OPEN' } },
       'set-fba-rule': { before: { action: 'change', fields: { name: 'Old' } }, after: { ruleId: 'r1', fields: { name: 'New' } } },
       'set-case-sizes': { before: { action: 'save', products: [{ productId: 'p1', sku: 'S1', sizes: [], prepOwner: null, labelOwner: null, template: null }] }, after: { products: [{ productId: 'p1', sku: 'S1', sizes: [{ unitsPerCase: 6, lengthCm: null, widthCm: null, heightCm: null, weightKg: null }], prepOwner: null, labelOwner: null, template: null }] } },
       'set-fba-boxes': { before: { action: 'change', contents: [], weightKg: null }, after: { planId: 'd1', boxNumber: 1, contents: [{ productId: 'p1', sku: 'S1', units: 2 }], weightKg: null, closed: false } },

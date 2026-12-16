@@ -1269,7 +1269,7 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'stock-count': ['action', 'count', 'changes', 'totals'],
   'reconcile-stock-count': ['variances', 'totals', 'basis'],
   'reserve-stock': ['action', 'hold'],
-  'set-stock-location': ['action', 'location', 'changes'],
+  'set-stock-location': ['action', 'location', 'bin', 'changes'],
   // 08 S8 — every listing's number now and after: a sale or a pin moved since changes what the switch does.
   'set-stock-source': ['to', 'products', 'totals'],
   // 08 S7 — Sync Control: every row's stock mode as it was (`basis` fingerprints all of them, past the 20 shown) and what
@@ -1315,6 +1315,9 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'update-fba-claim': ['action', 'shipment', 'claim', 'lines', 'changes'],
   'update-pick-batch': ['action', 'batch', 'shipments', 'leftOut', 'changes'],
   'hold-orders': ['action', 'shipments', 'orders'],
+  // PR 7 — a transfer order by its version, status and lines; a recall by its lot and its own row.
+  'update-transfer-order': ['action', 'transfer', 'lines', 'moreLines', 'changes', 'rest'],
+  'update-recall': ['action', 'lot', 'recall'],
   // `basis` fingerprints the Shopify sheet's own cell tokens and baselines: a draft edit or a store change in between.
   'set-shopify-content': ['changes', 'reach', 'basis'],
   // Amazon A+ (2026-10-19, aplus-change.tools.ts) — the op, where it lands (market, account, document, locale, kind),

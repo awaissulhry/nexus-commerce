@@ -26,7 +26,7 @@ import { nextStatus, transitionPo, type WorkflowTransition } from '../../po-work
 import { publishPoEvent } from '../../po-events.service.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { PRODUCT_NOT_FOUND } from './live-product.js'
-import { levelOf, readOnlyLocation, SET_STOCK_UNDO } from './stock.tools.js'
+import { binByCode, levelOf, readOnlyLocation, SET_STOCK_UNDO } from './stock.tools.js'
 import { ensureExpectedShipment, receiveLineFor, setInboundCosts, type InboundCostsInput } from '../../supply/inbound-shipment.service.js'
 import { InboundEditError, updateInboundDetails } from '../../supply/inbound-edit.js'
 import { readPurchaseOrderMatch } from '../../supply/purchase-order.service.js'
@@ -682,7 +682,7 @@ async function receiveLocation(warehouseId: string | null) {
   }
 }
 
-interface ReceiveLine { itemId: string | null; poItemId: string | null; productId: string; sku: string; expected: number; received: number; quantity: number; qc: string; stockNow: number; lotNumber?: string; expiresAt?: string; /** Held + failed units: what a release can take. */ waiting?: number; /** Passed units: what an undo-receive can take back. */ passed?: number }
+interface ReceiveLine { itemId: string | null; poItemId: string | null; productId: string; sku: string; expected: number; received: number; quantity: number; qc: string; stockNow: number; lotNumber?: string; bin?: string; expiresAt?: string; /** Held + failed units: what a release can take. */ waiting?: number; /** Passed units: what an undo-receive can take back. */ passed?: number }
 interface ReceivePlan {
   action: (typeof RECEIVE_ACTIONS)[number]
   shipment: { id: string | null; reference: string | null; status: string; version: number | null; type: string; purchaseOrder: string | null }
@@ -700,7 +700,7 @@ const poForReceipt = (id: string) => prisma.purchaseOrder.findFirst({ where: { i
 
 async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan | Refusal> {
   const action = (args.action ?? 'receive') as ReceivePlan['action']
-  const asked = (args.lines ?? []) as Array<{ productId: string; quantity?: number; qc?: string; lotNumber?: string; expiresAt?: string }>
+  const asked = (args.lines ?? []) as Array<{ productId: string; quantity?: number; qc?: string; lotNumber?: string; expiresAt?: string; bin?: string }>
   let shipment: ReceivePlan['shipment']
   let items: Array<{ id: string | null; poItemId: string | null; productId: string | null; sku: string; expected: number; received: number; qcStatus: string | null; waiting: number; passed: number }>
   let po: ReceivePlan['po'] = null
@@ -759,10 +759,13 @@ async function planReceive(args: Record<string, unknown>): Promise<ReceivePlan |
     if (matches.length > 1) { problems.push(`${sku} is on ${name} more than once: receive it in Nexus`); continue }
     const item = matches[0]
     const stockNow = (await levelOf(line.productId, location.id)).quantity
+    if (line.bin && action !== 'receive') { problems.push(`${sku}: a bin is named when units are received, not for ${action}`); continue }
     if (action === 'receive') {
       const open = item.expected - item.received
+      const bin = line.bin ? await binByCode(location.id, line.bin) : null
+      if (line.bin && !bin?.isActive) { problems.push(`${sku}: bin ${bin?.code ?? line.bin} ${bin ? 'is switched off' : `is not at ${location.code}`} (set-stock-location makes a bin or switches it on)`); continue }
       if (line.quantity! > open) { problems.push(`${sku}: ${open} still expected, ${line.quantity} is more (record an over-delivery with report-discrepancy)`); continue }
-      lines.push({ itemId: item.id, poItemId: item.poItemId, productId: line.productId, sku, expected: item.expected, received: item.received, quantity: line.quantity!, qc: line.qc ?? 'PASS', stockNow, lotNumber: line.lotNumber, expiresAt: line.expiresAt })
+      lines.push({ itemId: item.id, poItemId: item.poItemId, productId: line.productId, sku, expected: item.expected, received: item.received, quantity: line.quantity!, qc: line.qc ?? 'PASS', stockNow, lotNumber: line.lotNumber, expiresAt: line.expiresAt, ...(bin ? { bin: bin.code } : {}) })
     } else if (action === 'undo-receive') {
       // IB-2d — a receive taken back: the received count goes down with the stock (receiveItems), only passed units.
       if (!line.quantity) { problems.push(`${sku}: say how many units to take back`); continue }
@@ -827,6 +830,7 @@ const receiveStock: AgentTool = {
       qc: z.preprocess(upper, z.enum(QC)).optional().describe('receive: the quality check — PASS (default) goes into stock; HOLD or FAIL is recorded, not stocked'),
       lotNumber: z.string().trim().min(1).max(60).optional().describe('receive: lot number, to track the batch'),
       expiresAt: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('receive: the lot\'s expiry date (YYYY-MM-DD)'),
+      bin: z.string().trim().min(1).max(60).optional().describe('receive: the bin code the units go to, in the shipment\'s warehouse'),
     })).max(RECEIVE_MAX).optional().describe(`the products, 1 to ${RECEIVE_MAX} (one for release-hold and report-discrepancy)`),
     reasonCode: z.preprocess(upper, z.enum(DISCREPANCY_REASONS)).optional().describe('report-discrepancy: what went wrong'),
     description: z.string().trim().max(500).optional().describe('report-discrepancy: what was found'),
@@ -861,14 +865,14 @@ const receiveStock: AgentTool = {
         shipment: { ...plan.shipment, location: plan.location.code },
         lines: plan.lines.slice(0, PREVIEW_LINES).map((l) => ({
           sku: l.sku, expected: l.expected, receivedBefore: l.received,
-          ...(plan.action === 'receive' ? { receiving: l.quantity, receivedAfter: l.received + l.quantity, qc: l.qc } : plan.action === 'undo-receive' ? { takingBack: l.quantity, receivedAfter: l.received - l.quantity } : plan.action === 'release-hold' ? { releasing: l.quantity, heldAs: l.qc } : { unitsShort: l.quantity }),
+          ...(plan.action === 'receive' ? { receiving: l.quantity, receivedAfter: l.received + l.quantity, qc: l.qc, ...(l.bin ? { bin: l.bin } : {}) } : plan.action === 'undo-receive' ? { takingBack: l.quantity, receivedAfter: l.received - l.quantity } : plan.action === 'release-hold' ? { releasing: l.quantity, heldAs: l.qc } : { unitsShort: l.quantity }),
           stockNow: l.stockNow, stockAfter: l.stockNow + stockStep(plan, l),
         })),
         ...(plan.lines.length > PREVIEW_LINES ? { moreLines: plan.lines.length - PREVIEW_LINES } : {}),
         ...(plan.action === 'report-discrepancy' ? { discrepancy: { reasonCode: plan.reasonCode, description: plan.description } } : {}),
         totals: { lines: plan.lines.length, units: plan.lines.reduce((n, l) => n + l.quantity, 0), unitsToStock: stocked.reduce((n, l) => n + l.quantity, 0) },
         basis: basisOf([plan.shipment.version, plan.lines.map((l) => [l.productId, l.received, l.stockNow, l.quantity])]),
-        note: `${NOT_YET} ${stocked.length ? `Stock goes ${plan.action === 'undo-receive' ? 'down' : 'up'} at ${plan.location.code}; listings that follow stock are updated and queued to their channels.` : 'No stock moves.'} A receive between the approval and the run stops it (ask again).`,
+        note: `${NOT_YET} ${stocked.length ? `Stock goes ${plan.action === 'undo-receive' ? 'down' : 'up'} at ${plan.location.code}; listings that follow stock are updated and queued to their channels.` : 'No stock moves.'}${plan.lines.some((l) => l.bin) ? ' An undo takes the units out of stock, but not out of the count of the bin.' : ''} A receive between the approval and the run stops it (ask again).`,
       },
     }
   },
@@ -931,12 +935,19 @@ const receiveStock: AgentTool = {
         }
         shipmentId = [...groups.keys()][0]
       }
+      // A PO's lines can land on a shipment for another warehouse, where the named bin is not: refused before any unit is booked.
+      for (const [sid, lines] of plan.po ? groups : []) {
+        if (!lines.some((l) => l.bin)) continue
+        const landing = await receiveLocation((await prisma.inboundShipment.findUnique({ where: { id: sid }, select: { warehouseId: true } }))?.warehouseId ?? null)
+        if (landing?.id !== plan.location.id) return { ok: false, error: `${plan.po!.poNumber}: ${lines[0].sku} is received at ${landing?.code ?? 'another warehouse'}, not at ${plan.location.code}: nothing was received. Name the shipment and a bin there.` }
+      }
       for (const [sid, lines] of groups) {
         await receiveItems({
           shipmentId: sid,
           items: lines.map((l) => ({
             itemId: l.itemId!, quantityReceived: l.received + l.quantity, expectedReceived: l.received, qcStatus: l.qc,
             ...(l.lotNumber ? { lotNumber: l.lotNumber, expiresAt: l.expiresAt } : {}),
+            ...(l.bin ? { binCode: l.bin } : {}),
             idempotencyKey: `claude:${runKey}:${l.itemId}:${l.received}->${l.received + l.quantity}`,
           })),
           actor,

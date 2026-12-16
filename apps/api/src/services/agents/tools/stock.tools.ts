@@ -19,7 +19,8 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { computeLocationAdjustment, LocationAdjustmentError } from '../../location-adjustment.js'
 import { adjustOneLocation, ALLOWED_ADJUST_REASONS, type AdjustReason } from '../../stock/location-adjust.service.js'
-import { placeHold, PooledHoldRefusal, releaseHold } from '../../stock/stock-hold.service.js'
+import { HoldRefusal, isNonSellable, isPersonHoldReason, PERSON_HOLD_REASONS, placeHold, PooledHoldRefusal, releaseHoldUnits, writeOffHold, type PersonHoldReason } from '../../stock/stock-hold.service.js'
+import { createBin, deactivateBin, moveStockBetweenBins, updateBin } from '../../bin.service.js'
 import { createStockLocation, deactivateStockLocation, LOCATION_CODE, LocationWriteError, updateStockLocation } from '../../stock/location-write.service.js'
 import { transferStock } from '../../stock-level.service.js'
 import { cancelCycleCount, completeCycleCount, createCycleCount, ignoreItem, reconcileItem, recordCount, startCycleCount } from '../../cycle-count.service.js'
@@ -27,6 +28,7 @@ import { isProtectedStockLocation } from '../../default-stock-location.js'
 import { pooledNow } from '../../stock-pool/pool-guard.js'
 import { previewSwitch, switchProducts } from '../../stock-pool/pool-links.service.js'
 import { WorkspaceError, requireWorkspace, withWorkspace } from '../../../lib/workspace-context.js'
+import { personLockOf } from '../person-locks.js'
 import type { AgentTool, ToolResult, ToolUndo } from '../tool-types.js'
 import { PRODUCT_NOT_FOUND } from './live-product.js'
 
@@ -45,6 +47,7 @@ const refused = (r: unknown): r is Refusal => !!r && typeof r === 'object' && 'e
 
 const LOCATION_NOT_FOUND = 'Location not found: see stock-locations for this business\'s location codes'
 const LOCATION_ARG = z.string().trim().min(1).max(30)
+const BIN_ARG = z.string().trim().min(1).max(60)
 
 interface LocationRow { id: string; code: string; name: string; type: string; isActive: boolean; warehouseId: string | null }
 
@@ -92,6 +95,17 @@ export async function levelOf(productId: string, locationId: string) {
   const row = await prisma.stockLevel.findFirst({ where: { productId, locationId, variationId: null }, select: { quantity: true, reserved: true, available: true } })
   return { quantity: row?.quantity ?? 0, reserved: row?.reserved ?? 0, available: row?.available ?? 0, exists: !!row }
 }
+
+interface BinRow { id: string; code: string; name: string | null; zone: string | null; binType: string | null; capacity: number | null; isActive: boolean }
+/** One bin of a warehouse by its code, as typed or in upper case; null when there is none. */
+export async function binByCode(locationId: string, code: string): Promise<BinRow | null> {
+  const rows = await prisma.stockBin.findMany({
+    where: { locationId, code: { in: [code, code.toUpperCase()] } },
+    select: { id: true, code: true, name: true, zone: true, binType: true, capacity: true, isActive: true },
+  })
+  return rows.find((bin) => bin.code === code) ?? rows[0] ?? null
+}
+const noBinThere = (code: string, location: string) => `there is no bin ${code} at ${location} (stock-locations with the location shows its bins)`
 
 const NOT_YET = 'Nothing changes until a person approves this in Nexus.'
 const CASCADE = 'Listings that follow stock are updated and queued to their channels (FBA listings never are).'
@@ -255,7 +269,9 @@ export function transferWithinLimits(preview: unknown, limits: Record<string, un
 interface TransferLine { productId: string; sku: string; name: string; fromId: string; from: string; toId: string; to: string; quantity: number; fromAvailable: number; toQuantity: number }
 
 async function planTransfer(args: Record<string, unknown>): Promise<{ lines: TransferLine[]; note: string | null } | Refusal> {
-  const items = (args.items ?? []) as Array<{ productId: string; fromLocation: string; toLocation: string; quantity: number }>
+  const items = (args.items ?? []) as Array<{ productId: string; fromLocation: string; toLocation: string; fromBin?: string; toBin?: string; quantity: number }>
+  if (items.some((i) => !i.toLocation)) return { error: 'toLocation is required to move units to another warehouse (a move between bins is action "bins")' }
+  if (items.some((i) => i.fromBin || i.toBin)) return { error: 'fromBin and toBin are for action "bins": a move to another warehouse names no bin.' }
   const products = await productsById(items.map((i) => i.productId))
   if (refused(products)) return products
   const locations = await locationsByCode(items.flatMap((i) => [i.fromLocation, i.toLocation]))
@@ -286,6 +302,16 @@ async function planTransfer(args: Record<string, unknown>): Promise<{ lines: Tra
 
 const TRANSFER_UNDO: ToolUndo = {
   async current(change) {
+    const moves = binMovesOf(change)
+    if (moves) {
+      const binMoves = []
+      for (const m of moves) {
+        const at = await prisma.stockLocation.findFirst({ where: { code: m.location }, select: { id: true } })
+        const bin = at ? await binByCode(at.id, m.toBin) : null
+        binMoves.push({ ...m, quantity: bin ? Math.min(m.quantity, await inBin(m.productId, bin.id)) : 0 })
+      }
+      return { binMoves }
+    }
     const transfers = ((change.after as { transfers?: Array<{ productId: string; from: string; to: string; quantity: number }> } | null)?.transfers ?? [])
     const now = []
     for (const t of transfers) {
@@ -297,19 +323,101 @@ const TRANSFER_UNDO: ToolUndo = {
   },
   request(change) {
     const transfers = ((change.after as { transfers?: Array<{ productId: string; from: string; to: string; quantity: number }> } | null)?.transfers ?? [])
+    const moves = binMovesOf(change)
+    if (moves?.length) return { tool: 'transfer-stock', args: { action: 'bins', items: moves.map((m) => ({ productId: m.productId, fromLocation: m.location, fromBin: m.toBin, toBin: m.fromBin, quantity: m.quantity })), note: 'Undo of an earlier bin move' } }
     if (!transfers.length) return { refusal: 'This change does not name its transfers.' }
     return { tool: 'transfer-stock', args: { items: transfers.map((t) => ({ productId: t.productId, fromLocation: t.to, toLocation: t.from, quantity: t.quantity })), note: 'Undo of an earlier transfer' } }
   },
 }
 
+/** PR 7 — a move between two bins of one warehouse: on hand and what buyers see stay the same. */
+interface BinMoveLine { productId: string; sku: string; name: string; at: string; from: BinRow; to: BinRow; quantity: number; inFrom: number; inTo: number }
+
+/** A product's own units in a bin (no variation: as moveStockBetweenBins). */
+const inBin = async (productId: string, binId: string) =>
+  (await prisma.stockBinQuantity.findFirst({ where: { binId, stockLevel: { productId, variationId: null } }, select: { quantity: true } }))?.quantity ?? 0
+
+async function planBinMoves(args: Record<string, unknown>): Promise<{ lines: BinMoveLine[]; note: string | null } | Refusal> {
+  const items = (args.items ?? []) as Array<{ productId: string; fromLocation: string; toLocation?: string; fromBin?: string; toBin?: string; quantity: number }>
+  const products = await productsById(items.map((i) => i.productId))
+  if (refused(products)) return products
+  const locations = await locationsByCode(items.flatMap((i) => [i.fromLocation, ...(i.toLocation ? [i.toLocation] : [])]))
+  if (refused(locations)) return locations
+  const problems: string[] = []
+  const lines: BinMoveLine[] = []
+  const asked = new Map<string, number>()
+  for (const item of items) {
+    const product = products.get(item.productId)!
+    const at = locations.get(item.fromLocation)!
+    const readOnly = readOnlyLocation(at)
+    if (readOnly) { problems.push(`${product.sku}: ${readOnly}`); continue }
+    if (item.toLocation && locations.get(item.toLocation)!.id !== at.id) { problems.push(`${product.sku}: both bins are in one warehouse; another warehouse is action "warehouses"`); continue }
+    if (!item.fromBin || !item.toBin) { problems.push(`${product.sku}: name fromBin and toBin`); continue }
+    const from = await binByCode(at.id, item.fromBin)
+    const to = await binByCode(at.id, item.toBin)
+    if (!from || !to) { problems.push(`${product.sku}: ${noBinThere(from ? item.toBin : item.fromBin, at.code)}`); continue }
+    if (from.id === to.id) { problems.push(`${product.sku}: from and to are the same bin`); continue }
+    if (!to.isActive) { problems.push(`${product.sku}: bin ${to.code} is switched off`); continue }
+    const key = `${product.id}@${from.id}`
+    asked.set(key, (asked.get(key) ?? 0) + item.quantity)
+    const inFrom = await inBin(product.id, from.id)
+    if (inFrom < asked.get(key)!) { problems.push(`${product.sku}: bin ${from.code} holds ${inFrom}; ${asked.get(key)} asked`); continue }
+    lines.push({ productId: product.id, sku: product.sku, name: product.name, at: at.code, from, to, quantity: item.quantity, inFrom, inTo: await inBin(product.id, to.id) })
+  }
+  if (problems.length) return { error: `Not queued: ${listed(problems)}` }
+  return { lines, note: typeof args.note === 'string' && args.note.trim() ? args.note.trim() : null }
+}
+
+type BinMove = { productId: string; location: string; fromBin: string; toBin: string; quantity: number }
+const binMovesOf = (change: { after?: unknown }) => (change.after as { binMoves?: BinMove[] } | null)?.binMoves
+
+async function binMovePreview(args: Record<string, unknown>): Promise<ToolResult> {
+  const plan = await planBinMoves(args)
+  if (refused(plan)) return { ok: false, error: plan.error }
+  const units = plan.lines.reduce((s, l) => s + l.quantity, 0)
+  return {
+    ok: true,
+    preview: {
+      action: 'transfer-stock',
+      effect: `${units} units change bin in ${plural(plan.lines.length, 'row')}. They stay in the same warehouse: the stock count and the listings do not change.`,
+      changes: plan.lines.slice(0, PREVIEW_LINES).map((l) => ({ sku: l.sku, name: l.name, at: l.at, fromBin: l.from.code, toBin: l.to.code, quantity: l.quantity, inFromBin: l.inFrom, inToBin: l.inTo })),
+      ...(plan.lines.length > PREVIEW_LINES ? { moreChanges: plan.lines.length - PREVIEW_LINES } : {}),
+      totals: { rows: plan.lines.length, units },
+      basis: basisOf(plan.lines.map((l) => [l.productId, l.from.id, l.to.id, l.quantity, l.inFrom, l.inTo])),
+      note: `${NOT_YET} A row whose bins changed since you approved it stops the run.`,
+    },
+  }
+}
+
+async function runBinMoves(args: Record<string, unknown>, actor: string): Promise<ToolResult> {
+  const plan = await planBinMoves(args)
+  if (refused(plan)) return { ok: false, error: plan.error }
+  const done: BinMoveLine[] = []
+  const failed: string[] = []
+  for (const line of plan.lines) {
+    try {
+      await moveStockBetweenBins({ productId: line.productId, fromBinId: line.from.id, toBinId: line.to.id, quantity: line.quantity, actor, notes: plan.note })
+      done.push(line)
+    } catch (error) {
+      failed.push(`${line.sku}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  if (!done.length) return { ok: false, error: `Nothing moved: ${listed(failed)}` }
+  const binMoves: BinMove[] = done.map((l) => ({ productId: l.productId, location: l.at, fromBin: l.from.code, toBin: l.to.code, quantity: l.quantity }))
+  return { ok: true, data: { moved: done.length, units: done.reduce((s, l) => s + l.quantity, 0), failed }, change: { before: { binMoves }, after: { binMoves } } }
+}
+
 const transferStockTool: AgentTool = {
   name: 'transfer-stock',
-  title: 'Move stock between warehouses',
+  title: 'Move stock between warehouses or bins',
   input: z.object({
+    action: z.enum(['warehouses', 'bins']).default('warehouses').describe('warehouses (default: units move from one own warehouse to another) or bins (from one bin to another bin of the same warehouse)'),
     items: z.array(z.object({
       productId: z.string().trim().min(1).max(64).describe('Nexus product id'),
-      fromLocation: LOCATION_ARG.describe('the warehouse code the units leave'),
-      toLocation: LOCATION_ARG.describe('the warehouse code they arrive at'),
+      fromLocation: LOCATION_ARG.describe('the warehouse code the units leave; bins: the warehouse of both bins'),
+      toLocation: LOCATION_ARG.optional().describe('warehouses: the warehouse code they arrive at; bins: leave it out'),
+      fromBin: BIN_ARG.optional().describe('bins: the bin code the units leave'),
+      toBin: BIN_ARG.optional().describe('bins: the bin code they go to'),
       quantity: z.coerce.number().int().min(1).max(100_000).describe('how many units, 1 or more'),
     })).min(1).max(TRANSFER_MAX_ROWS).describe(`the moves, 1 to ${TRANSFER_MAX_ROWS} rows`),
     note: z.string().trim().min(1).max(200).optional().describe('a note kept on both movements'),
@@ -328,9 +436,11 @@ const transferStockTool: AgentTool = {
   description:
     `Move units of up to ${TRANSFER_MAX_ROWS} products from one own warehouse to another. Each move is one transaction `
     + '(out and in together, never half). Only available units move (held units stay). A warehouse that feeds other '
-    + 'channels than the other changes what those listings show. Amazon FBA and Shopify locations are refused. Waits '
+    + 'channels than the other changes what those listings show. With action bins, units go from one bin to another bin of '
+    + 'the same warehouse: no count and no listing changes. Amazon FBA and Shopify locations are refused. Waits '
     + 'for a person to approve it in Nexus unless the business lets Claude move small amounts itself.',
   async handler(args): Promise<ToolResult> {
+    if (args.action === 'bins') return binMovePreview(args)
     const plan = await planTransfer(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     const units = plan.lines.reduce((s, l) => s + l.quantity, 0)
@@ -348,6 +458,7 @@ const transferStockTool: AgentTool = {
     }
   },
   async execute(args, ctx): Promise<ToolResult> {
+    if (args.action === 'bins') return runBinMoves(args, ctx.userId ?? 'agent:transfer-stock')
     const plan = await planTransfer(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     const done: TransferLine[] = []
@@ -718,13 +829,16 @@ const reconcileStockCount: AgentTool = {
 
 // ── reserve-stock ─────────────────────────────────────────────────────────────────────────────────────
 
-const HOLD_REASONS = ['MANUAL_HOLD', 'PROMOTION'] as const
+const HOLD_ACTIONS = ['reserve', 'release', 'write-off'] as const
 
 interface HoldPlan {
-  action: 'reserve' | 'release'
+  action: (typeof HOLD_ACTIONS)[number]
   product: ProductRow
   location: LocationRow
   quantity: number
+  /** release, write-off: the units of the hold that stay held. */
+  staysHeld: number
+  note: string | null
   reason: string
   days: number
   reservationId: string | null
@@ -735,20 +849,33 @@ async function planHold(args: Record<string, unknown>): Promise<HoldPlan | Refus
   const products = await productsById([String(args.productId ?? '')])
   if (refused(products)) return products
   const product = [...products.values()][0]
-  if (args.action === 'release') {
+  const note = typeof args.note === 'string' && args.note.trim() ? args.note.trim() : null
+  if (args.action === 'release' || args.action === 'write-off') {
+    const action = args.action
+    const stray = ['location', 'reason', 'days'].filter((field) => args[field] !== undefined)
+    if (stray.length) return { error: `${product.sku}: ${stray.join(', ')}: not for ${action}; the hold says it.` }
     const id = args.reservationId as string | undefined
-    if (!id) return { error: 'reservationId is required to release a hold (stock-reservations lists them)' }
+    if (!id) return { error: `reservationId is required to ${action === 'release' ? 'release a hold' : 'write off held units'} (stock-reservations lists them)` }
     const hold = await prisma.stockReservation.findUnique({
       where: { id },
-      select: { id: true, quantity: true, reason: true, releasedAt: true, consumedAt: true, consumerWorkspaceId: true, stockLevel: { select: { productId: true, locationId: true } } },
+      select: { id: true, quantity: true, reason: true, kind: true, orderId: true, releasedAt: true, consumedAt: true, consumerWorkspaceId: true, stockLevel: { select: { productId: true, locationId: true } } },
     })
     if (!hold || hold.stockLevel.productId !== product.id) return { error: 'Hold not found for this product' }
     if (hold.consumerWorkspaceId) return { error: `${product.sku}: this hold is for another business's order; it is settled in Nexus.` }
-    if (!(HOLD_REASONS as readonly string[]).includes(hold.reason)) return { error: `${product.sku}: this hold is an order's (${hold.reason}); the order releases it.` }
+    // An order's hold is never released here, whatever its reason says.
+    if (hold.orderId || ['PENDING_ORDER', 'OPEN_ORDER', 'CART_HOLD'].includes(hold.reason)) return { error: `${product.sku}: this hold is an order's (${hold.reason}); the order releases it.` }
+    if (hold.reason === 'TRANSFER') return { error: `${product.sku}: this hold is a transfer order's; update-transfer-order sends or cancels it.` }
+    if (!isPersonHoldReason(hold.reason)) return { error: `${product.sku}: no person made this hold (${hold.reason}); what made it releases it.` }
     if (hold.releasedAt || hold.consumedAt) return { error: `${product.sku}: this hold is already ${hold.releasedAt ? 'released' : 'used by its order'}.` }
     const location = await prisma.stockLocation.findUniqueOrThrow({ where: { id: hold.stockLevel.locationId }, select: { id: true, code: true, name: true, type: true, isActive: true, warehouseId: true } })
-    return { action: 'release', product, location, quantity: hold.quantity, reason: hold.reason, days: 0, reservationId: hold.id, level: await levelOf(product.id, location.id) }
+    const readOnly = readOnlyLocation(location)
+    if (readOnly) return { error: `${product.sku}: ${readOnly}` }
+    if (action === 'write-off' && (!isNonSellable(hold.reason) || hold.kind === 'SOFT')) return { error: `${product.sku}: only units held as QUARANTINE, DAMAGED or QC_HOLD are written off from their hold; this one is ${hold.reason}.` }
+    const units = args.quantity === undefined ? hold.quantity : Number(args.quantity)
+    if (units > hold.quantity) return { error: `${product.sku}: the hold has ${plural(hold.quantity, 'unit')}; ${units} asked.` }
+    return { action, product, location, quantity: units, staysHeld: hold.quantity - units, note, reason: hold.reason, days: 0, reservationId: hold.id, level: await levelOf(product.id, location.id) }
   }
+  if (args.reservationId !== undefined) return { error: `${product.sku}: reservationId is for release and write-off.` }
   const code = args.location as string | undefined
   const quantity = Number(args.quantity)
   if (!code || !Number.isInteger(quantity) || quantity < 1) return { error: `${product.sku}: location and a quantity of 1 or more are required to place a hold` }
@@ -757,12 +884,14 @@ async function planHold(args: Record<string, unknown>): Promise<HoldPlan | Refus
   const location = locations.get(code)!
   const readOnly = readOnlyLocation(location)
   if (readOnly) return { error: `${product.sku}: ${readOnly}` }
-  if ((await pooledNow(prisma, [product.id])).has(product.id)) return { error: `${product.sku}: ${new PooledHoldRefusal().message}` }
+  const reason: PersonHoldReason = isPersonHoldReason(args.reason as string | undefined) ? (args.reason as PersonHoldReason) : 'MANUAL_HOLD'
+  // Units that may not be sold are held on the shelf they lie on, also when the product sells from shared stock (placeHold).
+  if (!isNonSellable(reason) && (await pooledNow(prisma, [product.id])).has(product.id)) return { error: `${product.sku}: ${new PooledHoldRefusal().message}` }
+  if (isNonSellable(reason) && args.days !== undefined) return { error: `${product.sku}: a ${reason} hold has no end date: it stays until a person releases it or writes it off.` }
   const level = await levelOf(product.id, location.id)
   if (level.available < quantity) return { error: `${product.sku}: only ${level.available} available at ${location.code} (${level.quantity} on hand, ${level.reserved} held); ${quantity} asked` }
-  const reason = (HOLD_REASONS as readonly string[]).includes(String(args.reason)) ? String(args.reason) : 'MANUAL_HOLD'
   const days = Number.isInteger(Number(args.days)) && Number(args.days) > 0 ? Number(args.days) : 7
-  return { action: 'reserve', product, location, quantity, reason, days, reservationId: null, level }
+  return { action: 'reserve', product, location, quantity, staysHeld: 0, note, reason, days, reservationId: null, level }
 }
 
 const HOLD_UNDO: ToolUndo = {
@@ -782,51 +911,62 @@ const HOLD_UNDO: ToolUndo = {
     if (before.action === 'release' && before.location && before.quantity) {
       return { tool: 'reserve-stock', args: { action: 'reserve', productId: before.productId, location: before.location, quantity: before.quantity, reason: before.reason ?? 'MANUAL_HOLD' } }
     }
-    return { refusal: 'This change does not say what to put back.' }
+    return { refusal: before.action === 'write-off' ? 'Units that were written off do not come back. Found some? Set the count with set-stock.' : 'This change does not say what to put back.' }
   },
 }
 
 const reserveStock: AgentTool = {
   name: 'reserve-stock',
-  title: 'Hold or release stock',
+  title: 'Hold, release or write off held stock',
   input: z.object({
-    action: z.preprocess(lower, z.enum(['reserve', 'release'])).describe('reserve (hold units) or release (give a hold back)'),
+    action: z.preprocess(lower, z.enum(HOLD_ACTIONS)).describe('reserve (hold units), release (units of a hold go back on sale) or write-off (held units that cannot be sold leave stock for good)'),
     productId: z.string().trim().min(1).max(64).describe('Nexus product id'),
     location: LOCATION_ARG.optional().describe('reserve: the own warehouse to hold units at'),
-    quantity: z.coerce.number().int().min(1).max(100_000).optional().describe('reserve: how many units, at most what is available'),
-    reason: z.preprocess(upper, z.enum(HOLD_REASONS)).optional().describe('reserve: MANUAL_HOLD (default) or PROMOTION'),
-    days: z.coerce.number().int().min(1).max(90).optional().describe('reserve: how many days the hold lasts (default 7)'),
-    reservationId: z.string().trim().min(1).max(64).optional().describe('release: the hold (stock-reservations lists them)'),
+    quantity: z.coerce.number().int().min(1).max(100_000).optional().describe('reserve: how many units, at most what is available; release, write-off: how many of the hold (default all), the rest stays held'),
+    reason: z.preprocess(upper, z.enum(PERSON_HOLD_REASONS)).optional().describe('reserve: MANUAL_HOLD (default), PROMOTION, or units that may not be sold: DAMAGED, QUARANTINE, QC_HOLD (a quality check)'),
+    days: z.coerce.number().int().min(1).max(90).optional().describe('reserve: how many days the hold lasts (default 7); not for DAMAGED, QUARANTINE and QC_HOLD, which have no end date'),
+    reservationId: z.string().trim().min(1).max(64).optional().describe('release, write-off: the hold (stock-reservations lists them)'),
+    note: z.string().trim().min(1).max(200).optional().describe('why, kept on the stock movement'),
   }),
   requires: [F.inventoryAdjust],
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
   alwaysAsk: true,
+  alwaysPersonFor: personLockOf('reserve-stock'),
   openWorld: true,
-  reversibility: 'full',
+  reversibility: 'partial',
   maxClaudeTrust: 'confirm',
   undo: HOLD_UNDO,
   description:
-    'Hold units of a product at an own warehouse (for a promotion, a customer, a check) so channels stop selling them, '
-    + 'or release such a hold. Holds for orders are made and released by their orders, and holds for another '
-    + 'business are settled in Nexus: both are refused. Amazon FBA and Shopify locations, and products that sell from '
-    + 'shared stock, are refused. Listings that follow stock show the change. '
+    'Hold units of a product at an own warehouse (for a promotion, a customer, or because they are damaged, in quarantine or '
+    + 'at a quality check) so channels stop selling them; release all or some units of such a hold; or write off units held as '
+    + 'damaged, in quarantine or at a quality check: they leave stock at cost, with no undo. A person always decides a release '
+    + 'and a write-off. Holds for orders, transfer orders and FBA sends are released by what made them, and holds for another '
+    + 'business are settled in Nexus: all are refused. Amazon FBA and Shopify locations are refused, and so is a promotion or '
+    + 'manual hold of a product that sells from shared stock. Listings that follow stock show the change. '
     + 'Waits for a person: approved in Nexus, or confirmed in Claude with the asker\'s authenticator code when the business set it so.',
   async handler(args): Promise<ToolResult> {
     const plan = await planHold(args)
     if (refused(plan)) return { ok: false, error: plan.error }
-    const after = plan.action === 'reserve' ? plan.level.available - plan.quantity : plan.level.available + plan.quantity
+    const after = plan.action === 'reserve' ? plan.level.available - plan.quantity : plan.action === 'release' ? plan.level.available + plan.quantity : plan.level.available
+    const more = {
+      reserve: `${isNonSellable(plan.reason) ? `Holds ${plan.quantity} units as ${plan.reason}, with no end date` : `Holds ${plan.quantity} units for ${plural(plan.days, 'day')}`}: listings that follow stock then show fewer units, ${after} available here.`,
+      release: `Gives ${plan.quantity} held units back${plan.staysHeld ? ` (${plan.staysHeld} stay held)` : ''}: listings that follow stock then show more units, ${after} available here.`,
+      'write-off': `${plan.quantity} held units leave stock for good, at cost${plan.staysHeld ? ` (${plan.staysHeld} stay held)` : ''}. This has no undo. Listings keep their number: the units were not for sale.`,
+    }[plan.action]
     return {
       ok: true,
       preview: {
         action: plan.action,
         hold: {
           sku: plan.product.sku, name: plan.product.name, location: plan.location.code, locationName: plan.location.name, quantity: plan.quantity, reason: plan.reason,
-          ...(plan.action === 'reserve' ? { lastsDays: plan.days } : { reservationId: plan.reservationId }),
+          ...(plan.action === 'reserve' ? (isNonSellable(plan.reason) ? { lastsUntil: 'released or written off' } : { lastsDays: plan.days }) : { reservationId: plan.reservationId }),
+          ...(plan.staysHeld ? { staysHeld: plan.staysHeld } : {}),
+          ...(plan.note ? { note: plan.note } : {}),
         },
-        stock: { onHand: plan.level.quantity, held: plan.level.reserved, available: plan.level.available, availableAfter: after },
-        note: `${NOT_YET} ${plan.action === 'reserve' ? `Holds ${plan.quantity} units for ${plural(plan.days, 'day')}` : `Gives ${plan.quantity} held units back`}: listings that follow stock then show ${after} available here.`,
+        stock: { onHand: plan.level.quantity, held: plan.level.reserved, available: plan.level.available, availableAfter: after, ...(plan.action === 'write-off' ? { onHandAfter: plan.level.quantity - plan.quantity } : {}) },
+        note: `${NOT_YET} ${more}`,
       },
     }
   },
@@ -835,7 +975,7 @@ const reserveStock: AgentTool = {
     if (refused(plan)) return { ok: false, error: plan.error }
     const actor = ctx.userId ?? 'agent:reserve-stock'
     if (plan.action === 'reserve') {
-      const hold = await placeHold({ productId: plan.product.id, locationId: plan.location.id, quantity: plan.quantity, reason: plan.reason as 'MANUAL_HOLD', ttlMs: plan.days * DAY_MS, actor })
+      const hold = await placeHold({ productId: plan.product.id, locationId: plan.location.id, quantity: plan.quantity, reason: plan.reason as PersonHoldReason, ttlMs: plan.days * DAY_MS, actor, ...(plan.note ? { note: plan.note } : {}) })
       return {
         ok: true,
         data: { reservationId: hold.id, quantity: hold.quantity, expiresAt: hold.expiresAt },
@@ -845,12 +985,19 @@ const reserveStock: AgentTool = {
         },
       }
     }
-    await releaseHold(plan.reservationId!, { actor })
+    const step = { quantity: plan.quantity, actor, note: plan.note ?? undefined }
+    let rest: { id: string; quantity: number } | null
+    try {
+      rest = (plan.action === 'write-off' ? await writeOffHold(plan.reservationId!, step) : await releaseHoldUnits(plan.reservationId!, step)).remaining
+    } catch (error) {
+      if (error instanceof HoldRefusal) return { ok: false, error: `${plan.product.sku}: ${error.message}` }
+      throw error
+    }
     return {
       ok: true,
-      data: { reservationId: plan.reservationId, released: plan.quantity },
+      data: { reservationId: plan.reservationId, [plan.action === 'write-off' ? 'writtenOff' : 'released']: plan.quantity, ...(rest ? { stillHeld: { reservationId: rest.id, quantity: rest.quantity } } : {}) },
       change: {
-        before: { action: 'release', productId: plan.product.id, sku: plan.product.sku, location: plan.location.code, quantity: plan.quantity, reason: plan.reason, reservationId: plan.reservationId },
+        before: { action: plan.action, productId: plan.product.id, sku: plan.product.sku, location: plan.location.code, quantity: plan.quantity, reason: plan.reason, reservationId: plan.reservationId },
         after: { reservationId: plan.reservationId, active: false },
       },
     }
@@ -859,13 +1006,84 @@ const reserveStock: AgentTool = {
 
 // ── set-stock-location ────────────────────────────────────────────────────────────────────────────────
 
-const LOCATION_ACTIONS = ['rename', 'create', 'archive', 'restore'] as const
+const BIN_ACTIONS = ['create-bin', 'change-bin', 'bin-off', 'bin-on'] as const
+const LOCATION_ACTIONS = ['rename', 'create', 'archive', 'restore', ...BIN_ACTIONS] as const
+type BinAction = (typeof BIN_ACTIONS)[number]
+const isBinAction = (action: unknown): action is BinAction => (BIN_ACTIONS as readonly unknown[]).includes(action)
+const BIN_FIELDS = ['name', 'zone', 'binType', 'capacity'] as const
+type BinFields = Partial<Record<(typeof BIN_FIELDS)[number], string | number | null>>
+
+/** PR 7 — a bin of an own warehouse: made, described, switched off (only when empty) or on. No stock moves. */
+async function planBin(args: Record<string, unknown>) {
+  const action = args.action as BinAction
+  const found = await locationsByCode([String(args.location ?? '')])
+  if (refused(found)) return found
+  const location = [...found.values()][0]
+  const readOnly = readOnlyLocation(location)
+  if (readOnly) return { error: `Not changed: ${readOnly}` }
+  if (args.servesMarketplaces !== undefined) return { error: `servesMarketplaces is for a new warehouse, not for a bin of ${location.code}.` }
+  const code = typeof args.bin === 'string' ? args.bin.trim() : ''
+  if (!code) return { error: `bin is required: the code of the bin at ${location.code}` }
+  const given = Object.fromEntries(BIN_FIELDS.filter((f) => args[f] !== undefined).map((f) => [f, args[f] === '' ? null : args[f]])) as BinFields
+  if ((action === 'bin-off' || action === 'bin-on') && Object.keys(given).length) return { error: `${Object.keys(given).join(', ')}: not for ${action}; use change-bin.` }
+  const bin = await binByCode(location.id, code)
+  if (action === 'create-bin') {
+    if (bin) return { error: `Bin ${bin.code} is at ${location.code} already${bin.isActive ? '' : ', switched off: switch it on with bin-on'}.` }
+    return { action, location, code, bin: null, set: given, old: {} as BinFields, units: 0 }
+  }
+  if (!bin) return { error: `Not changed: ${noBinThere(code, location.code)}` }
+  const units = (await prisma.stockBinQuantity.aggregate({ where: { binId: bin.id }, _sum: { quantity: true } }))._sum.quantity ?? 0
+  if (action === 'change-bin') {
+    const set = Object.fromEntries(Object.entries(given).filter(([f, v]) => v !== bin[f as keyof BinFields])) as BinFields
+    if (!Object.keys(set).length) return { error: `Nothing to change on bin ${bin.code}: name a new name, zone, binType or capacity.` }
+    return { action, location, code: bin.code, bin, set, old: Object.fromEntries(Object.keys(set).map((f) => [f, bin[f as keyof BinFields]])) as BinFields, units }
+  }
+  if (bin.isActive === (action === 'bin-on')) return { error: `Bin ${bin.code} is already switched ${bin.isActive ? 'on' : 'off'}.` }
+  if (action === 'bin-off' && units > 0) return { error: `Bin ${bin.code} still holds ${plural(units, 'unit')}: move them out first (transfer-stock, action bins).` }
+  return { action, location, code: bin.code, bin, set: {} as BinFields, old: {} as BinFields, units }
+}
+
+async function binPreview(args: Record<string, unknown>): Promise<ToolResult> {
+  const plan = await planBin(args)
+  if (refused(plan)) return { ok: false, error: plan.error }
+  return {
+    ok: true,
+    preview: {
+      action: plan.action,
+      location: { code: plan.location.code, name: plan.location.name },
+      bin: { code: plan.code, ...(plan.bin ? { name: plan.bin.name } : {}), units: plan.units },
+      changes: plan.action === 'create-bin' ? { created: { code: plan.code, ...plan.set } }
+        : plan.action === 'change-bin' ? Object.fromEntries(Object.keys(plan.set).map((f) => [f, { from: plan.old[f as keyof BinFields], to: plan.set[f as keyof BinFields] }]))
+          : { active: { from: plan.action === 'bin-off', to: plan.action === 'bin-on' } },
+      note: `${NOT_YET} No stock moves and no listing changes.`,
+    },
+  }
+}
+
+async function runBin(args: Record<string, unknown>): Promise<ToolResult> {
+  const plan = await planBin(args)
+  if (refused(plan)) return { ok: false, error: plan.error }
+  const at = { location: plan.location.code, bin: plan.code }
+  try {
+    const fields = plan.set as { name?: string | null; zone?: string | null; binType?: string | null; capacity?: number | null }
+    if (plan.action === 'create-bin') await createBin({ locationId: plan.location.id, code: plan.code, ...fields })
+    else if (plan.action === 'bin-off') await deactivateBin(plan.bin!.id)
+    else await updateBin(plan.bin!.id, plan.action === 'bin-on' ? { isActive: true } : fields)
+  } catch (error) {
+    if (error instanceof LocationWriteError) return { ok: false, error: error.message }
+    throw error
+  }
+  return { ok: true, data: at, change: { before: { action: plan.action, ...at, fields: plan.old }, after: { ...at, ...(plan.action === 'change-bin' ? { fields: plan.set } : { isActive: plan.action !== 'bin-off' }) } } }
+}
+
 type LocationAction = (typeof LOCATION_ACTIONS)[number]
 
-interface LocationPlan { action: LocationAction; code: string; location: LocationRow | null; name: string | null; servesMarketplaces: string[] | null; onHand: number }
+interface LocationPlan { action: Exclude<LocationAction, BinAction>; code: string; location: LocationRow | null; name: string | null; servesMarketplaces: string[] | null; onHand: number }
 
 async function planLocation(args: Record<string, unknown>): Promise<LocationPlan | Refusal> {
-  const action = args.action as LocationAction
+  const action = args.action as LocationPlan['action']
+  const stray = ['bin', 'zone', 'binType', 'capacity'].filter((field) => args[field] !== undefined)
+  if (stray.length) return { error: `${stray.join(', ')}: for a bin, not for ${action} of a warehouse (create-bin, change-bin, bin-off, bin-on).` }
   const typed = String(args.location ?? '')
   const code = action === 'create' ? typed.toUpperCase() : typed
   const name = typeof args.name === 'string' && args.name.trim() ? args.name.trim() : null
@@ -899,12 +1117,23 @@ async function planLocation(args: Record<string, unknown>): Promise<LocationPlan
 
 const LOCATION_UNDO: ToolUndo = {
   async current(change) {
+    const ofBin = (change.after ?? {}) as { location?: string; bin?: string; fields?: BinFields }
+    if (ofBin.bin) {
+      const at = await prisma.stockLocation.findFirst({ where: { code: ofBin.location }, select: { id: true } })
+      const bin = at ? await binByCode(at.id, ofBin.bin) : null
+      return { location: ofBin.location, bin: ofBin.bin, ...(ofBin.fields ? { fields: Object.fromEntries(Object.keys(ofBin.fields).map((f) => [f, bin?.[f as keyof BinFields] ?? null])) } : { isActive: bin?.isActive ?? false }) }
+    }
     const after = (change.after ?? {}) as { code?: string; name?: string; isActive?: boolean }
     if (!after.code) return null
     const location = await prisma.stockLocation.findFirst({ where: { code: after.code }, select: { name: true, isActive: true } })
     return 'name' in after ? { code: after.code, name: location?.name ?? null } : { code: after.code, isActive: location?.isActive ?? false }
   },
   request(change) {
+    const ofBin = (change.before ?? {}) as { action?: LocationAction; location?: string; bin?: string; fields?: BinFields }
+    if (isBinAction(ofBin.action) && ofBin.bin) {
+      const at = { location: ofBin.location, bin: ofBin.bin }
+      return { tool: 'set-stock-location', args: ofBin.action === 'change-bin' ? { action: 'change-bin', ...at, ...ofBin.fields } : { action: ofBin.action === 'bin-off' ? 'bin-on' : 'bin-off', ...at } }
+    }
     const before = (change.before ?? {}) as { action?: LocationAction; code?: string; name?: string }
     if (!before.code) return { refusal: 'This change does not name its location.' }
     if (before.action === 'rename' && before.name) return { tool: 'set-stock-location', args: { action: 'rename', location: before.code, name: before.name } }
@@ -916,11 +1145,15 @@ const LOCATION_UNDO: ToolUndo = {
 
 const setStockLocation: AgentTool = {
   name: 'set-stock-location',
-  title: 'Keep own warehouses',
+  title: 'Keep own warehouses and bins',
   input: z.object({
-    action: z.preprocess(lower, z.enum(LOCATION_ACTIONS)).describe('rename, create (a new own warehouse), archive (switch off, only at 0 units) or restore'),
-    location: LOCATION_ARG.describe('the location code; create: the new code (upper case letters, digits, hyphens)'),
-    name: z.string().trim().min(1).max(100).optional().describe('rename and create: the name'),
+    action: z.preprocess(lower, z.enum(LOCATION_ACTIONS)).describe('a warehouse: rename, create (a new own warehouse), archive (switch off, only at 0 units) or restore (switch on); a bin in one: create-bin, change-bin, bin-off (only when empty) or bin-on'),
+    location: LOCATION_ARG.describe('the location code; create: the new code (upper case letters, digits, hyphens); a bin: the warehouse it is in'),
+    bin: BIN_ARG.optional().describe('the bin actions: the bin code, e.g. A-01'),
+    name: z.string().trim().max(100).nullable().optional().describe('rename and create: the name; a bin: its name (null clears it)'),
+    zone: z.string().trim().max(60).nullable().optional().describe('create-bin, change-bin: the zone (null clears it)'),
+    binType: z.string().trim().max(60).nullable().optional().describe('create-bin, change-bin: the kind of bin, e.g. shelf or pallet (null clears it)'),
+    capacity: z.number().int().min(0).max(1_000_000).nullable().optional().describe('create-bin, change-bin: how many units fit (null clears it)'),
     servesMarketplaces: z.array(z.string().trim().toUpperCase().min(2).max(20)).max(30).optional().describe('create: the markets it can ship to, e.g. IT, DE'),
   }),
   requires: [F.inventoryAdjust],
@@ -928,16 +1161,19 @@ const setStockLocation: AgentTool = {
   riskTier: 'medium',
   readOnly: false,
   requiresApprovalDefault: true,
+  alwaysPersonFor: personLockOf('set-stock-location'),
   openWorld: false,
   reversibility: 'full',
   maxClaudeTrust: 'confirm',
   undo: LOCATION_UNDO,
   description:
     'Keep the list of own warehouses: create one, rename one, switch one off (only when it holds no units, and never '
-    + 'the default warehouse) or back on. Amazon FBA and Shopify locations come from those channels and are refused. '
-    + 'Stock is moved with transfer-stock, not here. Waits for a person: approved in Nexus, or confirmed in Claude with '
+    + 'the default warehouse) or back on; and the bins (shelves) in them: make, describe, switch off (only when empty) or on. '
+    + 'A warehouse that goes back on can show its units for sale again, so a person always decides restore. Amazon FBA and '
+    + 'Shopify locations come from those channels and are refused. Stock is moved with transfer-stock, not here. Waits for a person: approved in Nexus, or confirmed in Claude with '
     + 'the asker\'s authenticator code when the business set it so.',
   async handler(args): Promise<ToolResult> {
+    if (isBinAction(args.action)) return binPreview(args)
     const plan = await planLocation(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     const changes = plan.action === 'rename' ? { name: { from: plan.location!.name, to: plan.name } }
@@ -950,11 +1186,12 @@ const setStockLocation: AgentTool = {
         location: { code: plan.code, name: plan.location?.name ?? plan.name },
         onHand: plan.onHand,
         changes,
-        note: `${NOT_YET} ${plan.action === 'archive' ? 'A switched-off warehouse keeps its history; it can be switched back on.' : 'No stock moves.'}`,
+        note: `${NOT_YET} ${plan.action === 'archive' ? 'A switched-off warehouse keeps its history; it can be switched back on.' : plan.action === 'restore' ? 'No stock moves, but channels that sell from it can show more units for sale.' : 'No stock moves.'}`,
       },
     }
   },
   async execute(args): Promise<ToolResult> {
+    if (isBinAction(args.action)) return runBin(args)
     const plan = await planLocation(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     try {

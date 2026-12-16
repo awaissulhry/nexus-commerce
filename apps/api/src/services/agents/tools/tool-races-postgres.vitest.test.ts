@@ -314,6 +314,26 @@ describe.skipIf(!serverUrl)(`update-shipment and transfer-stock race the page (n
       expect(await levels()).toEqual({ 'IT-MAIN': [5, 1, 4] })
     })
 
+    it('two bin moves at once: the second waits for the first, so no unit is lost and no bin goes below 0', async () => {
+      const [a, b] = [randomUUID(), randomUUID()]
+      for (const [id, code] of [[a, `A-${a.slice(0, 6)}`], [b, `B-${b.slice(0, 6)}`]]) await q(`INSERT INTO "StockBin" (id, "workspaceId", "locationId", code, "updatedAt") VALUES ($1,$2,'IT-MAIN',$3,now())`, [id, WS, code])
+      const [{ id: level }] = await q(`SELECT id FROM "StockLevel" WHERE "productId" = $1`, [productId])
+      for (const [bin, units] of [[a, 5], [b, 0]]) await q(`INSERT INTO "StockBinQuantity" (id, "workspaceId", "stockLevelId", "binId", quantity) VALUES ($1,$2,$3,$4,$5)`, [randomUUID(), WS, level, bin, units])
+      const person: Array<[string, unknown[]]> = [
+        [`SELECT id FROM "Product" WHERE id = $1 FOR NO KEY UPDATE`, [productId]],
+        [`UPDATE "StockBinQuantity" SET quantity = quantity - 2 WHERE "binId" = $1`, [a]],
+        [`UPDATE "StockBinQuantity" SET quantity = quantity + 2 WHERE "binId" = $1`, [b]],
+      ]
+      const bins = async () => (await q(`SELECT quantity FROM "StockBinQuantity" WHERE "binId" = ANY($1::text[]) ORDER BY "binId" = $2 DESC`, [[a, b], a])).map((r) => r.quantity)
+      const bin = (quantity: number) => ({ action: 'bins', items: [{ productId, fromLocation: 'IT-MAIN', fromBin: `A-${a.slice(0, 6)}`, toBin: `B-${b.slice(0, 6)}`, quantity }] })
+      const yes = await approved('transfer-stock', bin(2))
+      expect(await commitsUnder(person, () => run('transfer-stock', bin(2), yes))).toMatchObject({ ok: true, data: { units: 2 } })
+      expect(await bins()).toEqual([1, 4])
+      const late = await approved('transfer-stock', bin(1))
+      expect(await commitsUnder(person.slice(0, 1).concat([[`UPDATE "StockBinQuantity" SET quantity = 0 WHERE "binId" = $1`, [a]]]), () => run('transfer-stock', bin(1), late))).toMatchObject({ ok: false, error: expect.stringContaining('holds 0 units') })
+      expect(await bins()).toEqual([0, 4])
+    })
+
     describe('the page: POST /api/stock/transfer (the Move dialog)', () => {
       let app: FastifyInstance
       beforeAll(async () => {
