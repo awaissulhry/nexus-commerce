@@ -32,6 +32,10 @@ export const SUPPLY_LEVEL_TONE: Readonly<Record<SupplyLevel, SupplyTone>> = Obje
   OUT: 'danger', CRITICAL: 'danger', LOW: 'warning', OK: 'success', OVER: 'info',
 })
 
+/** The pill's word. With the SKU's Amazon number not read the level is our own stock's alone, and says so: "Own · Out". */
+export const supplyLevelWord = (status: SupplyStatus, words: SupplyLabels): string =>
+  status.where.fbaNotRead ? `${words.where.OWN} · ${words.levels[status.level]}` : words.levels[status.level]
+
 /** Out is drawn filled (solid); every other level is a tint. */
 export const isSolidLevel = (level: SupplyLevel): boolean => level === 'OUT'
 

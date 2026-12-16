@@ -23,7 +23,7 @@ import { mergeLabels } from '../../lib/labels'
 import { Pill } from '../../primitives/Pill'
 import { SUPPLY_LABELS, type SupplyLabels } from './SupplyLabels'
 import { SupplyLevelPill } from './SupplyLevelPill'
-import { supplyCoverText, supplyDots, supplyDotsName, supplyDotTitle, supplyNextView, SUPPLY_STAGES, type SupplyDot } from './supplyModel'
+import { supplyCoverText, supplyDots, supplyLevelWord, supplyDotsName, supplyDotTitle, supplyNextView, SUPPLY_STAGES, type SupplyDot } from './supplyModel'
 import './supply.css'
 
 /** The link the parts draw (Next's `Link` by default; a test or another router passes its own). */
@@ -106,7 +106,8 @@ export function SupplyCell({ status, loading, compact, cover, nextWords, note, f
   const next = supplyNextView(s, words)
   const coverWords = cover ?? supplyCoverText(s, words, { fbaUnread })
   const stepWords = nextWords ?? next.words
-  const levelWord = words.levels[s.level]
+  // The full cell has its own lane tag.
+  const levelWord = compact ? supplyLevelWord(s, words) : words.levels[s.level]
   const name = next.pageName
     ? `${stepWords} · ${words.opens(next.pageName)} (${levelWord}${typeof coverWords === 'string' ? `, ${coverWords}` : ''})`
     : undefined
