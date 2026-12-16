@@ -264,8 +264,8 @@ describe('today', () => {
 
     // Cover: markets of rules switched on (DE is OFF); each SKU counted under the rule that owns it in that market.
     expect(t.coverByMarket.markets).toEqual([
-      { market: 'ES', skus: 3, levels: { OUT: 0, CRITICAL: 1, LOW: 1, OK: 1, OVER: 0 }, medianCoverDays: 12, nextLanding: null },
-      { market: 'IT', skus: 3, levels: { OUT: 0, CRITICAL: 1, LOW: 1, OK: 1, OVER: 0 }, medianCoverDays: 12, nextLanding: { units: 200, fc: 'MXP5', date: '2026-12-17' } },
+      { market: 'ES', skus: 3, levels: { OUT: 0, CRITICAL: 1, LOW: 1, OK: 1, OVER: 0 }, notKnown: 0, medianCoverDays: 12, nextLanding: null },
+      { market: 'IT', skus: 3, levels: { OUT: 0, CRITICAL: 1, LOW: 1, OK: 1, OVER: 0 }, notKnown: 0, medianCoverDays: 12, nextLanding: { units: 200, fc: 'MXP5', date: '2026-12-17' } },
     ])
 
     // Capacity per market this Rome month; without the FB-17b read (no capacityLeft dep) the m³ stay null + comingLater.

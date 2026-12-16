@@ -690,7 +690,7 @@ const csvCell = (v: string): string => (/^[\d,]+(\.\d+)?$/.test(v) ? v.replace(/
 
 export function skusCsv(rows: readonly SkuRowView[]): string {
   const lines = rows.map((r) => [
-    r.sku, r.name, r.market, r.supplyLevel ? SUPPLY_LEVEL_WORDS[r.supplyLevel] : NO_BAND, r.cover.replace(/ d$/, ''), r.need, r.ours, r.pack, r.casePack.text, r.minMax,
+    r.sku, r.name, r.market, r.supplyLevel ? SUPPLY_LEVEL_WORDS[r.supplyLevel] : notRead(r) ? 'Not known' : NO_BAND, r.cover.replace(/ d$/, ''), r.need, r.ours, r.pack, r.casePack.text, r.minMax,
     r.amazonSays, r.ruleText, r.lastNightText, r.flags.map((f) => f.label).join('; '),
   ].map(csvCell).join(','))
   return [CSV_HEAD.join(','), ...lines].join('\n')

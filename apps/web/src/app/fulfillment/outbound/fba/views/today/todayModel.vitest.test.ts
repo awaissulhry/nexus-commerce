@@ -250,6 +250,10 @@ describe('last night, cover, capacity, next run', () => {
 
   it('cover per market: median, out or critical, the next landing, what waits for you', () => {
     const [de, it] = coverViews(answer())
+    expect(de!.notKnown).toBeNull()
+    const one = answer()
+    one.coverByMarket.markets[0]!.notKnown = 2
+    expect(coverViews(one)[0]!.notKnown).toBe('2 not known')
     expect(de).toMatchObject({ title: 'Amazon DE', skus: 12, median: 'median 19 d', atRisk: '3 out or critical', lands: null, waits: 'waits for you: €312.40 send' })
     expect(it).toMatchObject({ median: 'median 38 d', atRisk: '2 out or critical', lands: 'lands: 204 u MXP5 17 Dec', waits: 'waits for you: €71.20 send' })
   })

@@ -210,7 +210,9 @@ export async function readSupplyStatuses(
     const own: SupplyLaneStatus = { lane: 'OWN', ...ownVerdict, units: ownUnits, coverDays: s.velocity > 0 ? s.daysOfStockLeft : null, leadTimeDays: s.leadTimeDays, speed: s.velocity }
 
     const f = fbaRows.get(s.productId)
-    const fba: SupplyLaneStatus | null = f
+    // The last Amazon read gave no number to trust: no Amazon lane, so no level comes from it.
+    const fbaNotRead = f?.skip?.code === 'AMAZON_NOT_READ' ? f.skip.words : null
+    const fba: SupplyLaneStatus | null = f && !fbaNotRead
       ? {
           lane: 'FBA',
           ...supplyLevel({ sellable: f.fbaAvailable, coverDays: f.fbaCover, leadTimeDays: lead.daysToAmazon, reorderCoverDays: lead.daysToAmazon + lead.safetyDays, lowLine: lowLines.get(s.productId) ?? null }),
@@ -254,7 +256,7 @@ export async function readSupplyStatuses(
         sendQty: send ? send.sendQty : null, capReason: capped ? 'OWN_STOCK' : null,
       },
     }
-    const where = { which: combined.which, own, fba }
+    const where = { which: combined.which, own, fba, ...(fbaNotRead ? { fbaNotRead } : {}) }
     return {
       productId: s.productId, sku: s.sku, name: s.name ?? null,
       level: combined.level, rule: combined.rule, where,

@@ -43,8 +43,8 @@ export const SUPPLY_BAR_TONE = Object.freeze({ OUT: 'bad', CRITICAL: 'bad', LOW:
 export type SupplyStage = 'po' | 'inbound' | 'own' | 'send' | 'amazon'
 export const SUPPLY_STAGES: readonly SupplyStage[] = ['po', 'inbound', 'own', 'send', 'amazon']
 
-export type SupplyDotState = 'none' | 'has' | 'late' | 'out' | 'crit' | 'low' | 'ok' | 'over'
-export const SUPPLY_DOT_STATES: readonly SupplyDotState[] = ['none', 'has', 'late', 'out', 'crit', 'low', 'ok', 'over']
+export type SupplyDotState = 'none' | 'has' | 'late' | 'out' | 'crit' | 'low' | 'ok' | 'over' | 'unknown'
+export const SUPPLY_DOT_STATES: readonly SupplyDotState[] = ['none', 'has', 'late', 'out', 'crit', 'low', 'ok', 'over', 'unknown']
 
 const LEVEL_DOT: Readonly<Record<SupplyLevel, SupplyDotState>> = { OUT: 'out', CRITICAL: 'crit', LOW: 'low', OK: 'ok', OVER: 'over' }
 export const levelDot = (level: SupplyLevel): SupplyDotState => LEVEL_DOT[level]
@@ -65,7 +65,7 @@ export function supplyDots(status: SupplyStatus): SupplyDot[] {
     { stage: 'inbound', state: ib?.late ? 'late' : pos(inbound.units) > 0 || ib ? 'has' : 'none' },
     { stage: 'own', state: levelDot(status.where.own.level) },
     { stage: 'send', state: pos(fba.inPlans) + pos(fba.inDrafts) + pos(fba.inTransit) > 0 ? 'has' : 'none' },
-    { stage: 'amazon', state: status.where.fba ? levelDot(status.where.fba.level) : 'none' },
+    { stage: 'amazon', state: status.where.fba ? levelDot(status.where.fba.level) : status.where.fbaNotRead ? 'unknown' : 'none' },
   ]
 }
 
@@ -109,11 +109,13 @@ export function supplyCoverText(status: SupplyStatus, words: SupplyLabels, opts:
   const { own, fba, which } = status.where
   const ownP = words.own.toLowerCase()
   const fbaP = words.where.FBA
+  // The read gave THIS SKU no number to trust: said in words; a read that failed for all keeps the board's "FBA ?".
+  const unread = status.where.fbaNotRead ? ` · ${fbaP} ${words.dots.unknown}` : opts.fbaUnread ? ` · ${fbaP} ?` : ''
   // No sales on a lone own lane: "3 u · no sales" (the unit fallback, board X01 §3).
   if (which === 'OWN' && own.level !== 'OUT' && coverDaysText(own.coverDays) === null) {
-    return `${Math.max(0, own.units)} u · ${words.noSales}`
+    return `${Math.max(0, own.units)} u · ${words.noSales}${status.where.fbaNotRead ? unread : ''}`
   }
-  if (which === 'OWN' || !fba) return `${laneCover(own, ownP)}${opts.fbaUnread ? ` · ${fbaP} ?` : ''}`
+  if (which === 'OWN' || !fba) return `${laneCover(own, ownP)}${unread}`
   if (which === 'FBA') return isAtRisk(status.level) ? `${laneCover(fba, fbaP)} · ${laneCover(own, ownP)}` : laneCover(fba, fbaP)
   return `${laneCover(own, ownP)} · ${laneCover(fba, fbaP)}`
 }
@@ -233,10 +235,10 @@ export function supplyCardLanes(status: SupplyStatus, words: SupplyLabels, opts:
   let fbaLane: SupplyCardLane
   const empty = (label: string): SupplyCardNode => ({ label, detail: '—', state: 'todo' })
   if (!fba) {
-    const notRead = opts.fbaMissing === 'not-read'
+    const notRead = !!status.where.fbaNotRead || opts.fbaMissing === 'not-read'
     fbaLane = {
       key: 'FBA', name: opts.fbaName ?? words.amazon, level: null,
-      cover: notRead ? words.fbaNotRead : words.notSoldOnFba, coverTone: notRead ? 'warning' : undefined,
+      cover: notRead ? status.where.fbaNotRead ?? words.fbaNotRead : words.notSoldOnFba, coverTone: notRead ? 'warning' : undefined,
       nodes: [empty(words.proposal), empty(words.plan), empty(words.shipped), empty(words.atAmazon)],
     }
   } else {

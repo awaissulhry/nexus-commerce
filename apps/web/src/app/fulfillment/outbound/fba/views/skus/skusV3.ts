@@ -45,12 +45,13 @@ export function supplyCounts(rows: readonly { supplyLevel: SupplyLevel | null }[
   return out
 }
 
-/** "42 SKUs" · "5 out or critical" (null when none). */
-export function supplySummary(rows: readonly { supplyLevel: SupplyLevel | null }[]): { count: string; atRisk: string | null } {
+/** "42 SKUs · 2 not known" · "5 out or critical" (null when none). The parts with the ladder's levels add up to the SKUs. */
+export function supplySummary(rows: readonly { supplyLevel: SupplyLevel | null; flags?: readonly { key: string }[] }[]): { count: string; atRisk: string | null } {
   const c = supplyCounts(rows)
   const risk = c.OUT + c.CRITICAL
-  const none = rows.filter((r) => !r.supplyLevel).length
-  return { count: `${plural(rows.length, 'SKU')}${none ? ` · ${n0(none)} with no Amazon sales` : ''}`, atRisk: risk > 0 ? `${n0(risk)} out or critical` : null }
+  const unread = rows.filter((r) => !r.supplyLevel && r.flags?.some((f) => f.key === 'AMAZON_NOT_READ')).length
+  const none = rows.filter((r) => !r.supplyLevel).length - unread
+  return { count: `${plural(rows.length, 'SKU')}${none ? ` · ${n0(none)} with no Amazon sales` : ''}${unread ? ` · ${n0(unread)} not known` : ''}`, atRisk: risk > 0 ? `${n0(risk)} out or critical` : null }
 }
 
 /* ── the send line (F39 "Send line · forecast") ─────────────────────────────────────────────── */

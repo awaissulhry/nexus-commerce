@@ -88,7 +88,7 @@ export const SUPPLY_LABELS: SupplyLabels = {
   whereTitle: { OWN: 'Our own warehouses', FBA: 'At Amazon (FBA)', BOTH: 'Own warehouses AND Amazon' },
   pages: { replenishment: 'Replenishment', inbound: 'Inbound', stock: 'Stock', outbound: 'Outbound' },
   stages: { po: 'PO', inbound: 'Inbound', own: 'Own stock', send: 'FBA send', amazon: 'At Amazon' },
-  dots: { none: 'nothing', has: 'has units', late: 'late', out: 'out', crit: 'critical', low: 'low', ok: 'ok', over: 'over' },
+  dots: { none: 'nothing', has: 'has units', late: 'late', out: 'out', crit: 'critical', low: 'low', ok: 'ok', over: 'over', unknown: 'not known' },
   pipeline: 'Pipeline',
   nodeStates: { done: 'done', now: 'under way', todo: 'not started', late: 'needs a look', bad: 'problem' },
   actsIn: (page) => `Acts in ${page}`,

@@ -282,6 +282,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
                     <>
                       <b>{c.skus}</b> SKUs{c.median && <> · {c.median}</>}
                       {c.atRisk && <> · <span className={s.danger}>{c.atRisk}</span></>}
+                      {c.notKnown && <> · {c.notKnown}</>}
                       {c.lands && <> · {c.lands}</>}
                       {c.waits && <> · {c.waits}</>}
                     </>

@@ -172,6 +172,10 @@ a.nds-supply-next:focus-visible {
   border-color: var(--nds-info-text);
   border-width: 3px;
 }
+.nds-supply-dot[data-s='unknown'] {
+  border-style: dashed;
+  border-color: var(--nds-warning-text);
+}
 
 /* ── M card ── */
 .nds-supply-m {

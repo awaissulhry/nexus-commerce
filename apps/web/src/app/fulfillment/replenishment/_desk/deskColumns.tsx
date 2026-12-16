@@ -101,7 +101,7 @@ function AmazonCoverCell({ data: shown }: ICellRendererParams<DeskRow>) {
   if (!shown) return null
   const data = shownSize(shown)
   const fba = data.where.fba
-  return <Stack num main={<span className={fba && (fba.level === 'OUT' || fba.level === 'CRITICAL') ? s.bad : s.strong}>{amazonCoverWords(data)}</span>} sub={fba ? undefined : SUPPLY_LABELS.notSoldOnFba} />
+  return <Stack num main={<span className={fba && (fba.level === 'OUT' || fba.level === 'CRITICAL') ? s.bad : s.strong}>{amazonCoverWords(data)}</span>} sub={fba ? undefined : data.where.fbaNotRead ? <span title={data.where.fbaNotRead}>{SUPPLY_LABELS.dots.unknown}</span> : SUPPLY_LABELS.notSoldOnFba} />
 }
 
 function PipelineCell({ data }: ICellRendererParams<DeskRow>) {

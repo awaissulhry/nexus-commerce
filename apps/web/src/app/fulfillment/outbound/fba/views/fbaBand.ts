@@ -62,11 +62,11 @@ export function fbaRunwayZones(s: { daysToAmazon: number; safetyDays: number }, 
 /**
  * F39 / F41 (FW-25): the SKU's supply level AT AMAZON — the one ladder of every page (`@nexus/shared/supply-status`) from
  * the same days: Out = nothing sellable at Amazon or on the way · Critical / Low / OK = the band above · Over = cover above
- * `SUPPLY_OVER_DAYS`. Null when the SKU has no Amazon sales (no cover, no level). The words are the ladder's own
+ * `SUPPLY_OVER_DAYS`. Null when the SKU has no Amazon sales (no cover, no level), or its Amazon number was not read. The words are the ladder's own
  * (`SUPPLY_LEVEL_WORDS`); none are copied here.
  */
-export function fbaSupplyLevel(r: { band: FbaBand | null; fbaCover: number | null; fbaAvailable: number; fbaInTransit: number; speed: number }): SupplyLevel | null {
-  if (!(r.speed > 0)) return null
+export function fbaSupplyLevel(r: { band: FbaBand | null; fbaCover: number | null; fbaAvailable: number; fbaInTransit: number; speed: number; skip?: { code: string } | null }): SupplyLevel | null {
+  if (!(r.speed > 0) || r.skip?.code === 'AMAZON_NOT_READ') return null
   if (r.fbaAvailable + r.fbaInTransit <= 0) return 'OUT'
   if (r.fbaCover !== null && r.fbaCover > SUPPLY_OVER_DAYS) return 'OVER'
   return levelOfFbaBand(r.band)

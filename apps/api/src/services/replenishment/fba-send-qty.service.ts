@@ -98,6 +98,7 @@ export const FBA_INVENTORY_SYNC_JOB = 'amazon-inventory-sync'
  * product, which the sweep refuses: amazon-inventory.service.ts pass 2). `notRead` names those products and why (the
  * summary's last part, fbaReadSummary); their rows are skipped, the others stand. `unknownErrors` counts the errors no
  * product is known for (a run from before the summary named them: all of its errors): then no number can be trusted.
+ * A failed read names nothing new, so the names of the last good read stay: their stored numbers are still the old ones.
  * fetched=0 alone is not a failure. No run → every field null and failed false.
  */
 export interface FbaSyncStatus {
@@ -138,9 +139,21 @@ export async function readFbaSync(db: Db = prisma): Promise<FbaSyncStatus> {
     fetched,
     notWritten: failed ? 0 : errors,
     unknownErrors: failed ? 0 : errors > 0 ? summaryCount(run.outputSummary, 'unknown') ?? errors : 0,
-    notRead: failed ? {} : notReadOf(run.outputSummary),
+    notRead: { ...(failed ? await lastGoodNotRead(db, run.startedAt) : {}), ...notReadOf(run.outputSummary) },
     errorMessage: run.errorMessage ?? null,
   }
+}
+
+async function lastGoodNotRead(db: Db, before: Date): Promise<Record<string, FbaNotRead>> {
+  const good = await db.cronRun.findFirst({
+    where: {
+      jobName: FBA_INVENTORY_SYNC_JOB, status: 'SUCCESS', startedAt: { lt: before },
+      NOT: [{ outputSummary: { contains: 'fetched=0 ' } }, { outputSummary: { contains: 'config=missing' } }],
+    },
+    orderBy: { startedAt: 'desc' },
+    select: { outputSummary: true },
+  })
+  return notReadOf(good?.outputSummary ?? null)
 }
 
 export interface FbaSendQtyAnswer {
