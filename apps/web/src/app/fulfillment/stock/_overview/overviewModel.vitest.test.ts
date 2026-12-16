@@ -1,6 +1,7 @@
 /** ISR v2 ST-2 — the Overview's rows, tiles, chips, Matrix/Cards, queries and the CSV (SK-4b: the status is the supply status). */
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OVERVIEW_PARAMS } from '../_lib/stockParams'
+import { lookHrefs } from './overviewLinks'
 import {
   FAMILY_NOT_COUNTABLE, lastMoveWords, rowWhere, rowWhereShort, NOT_READ, byProductQuery, cardChips, csvColumns,
   lookChips, matrixCellWords, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, sizeRows, productRows, productsQuery, sizeTitle,
@@ -138,10 +139,15 @@ describe('tiles', () => {
 })
 
 describe('needs a look', () => {
-  const hrefs = { recallsOpen: '/r', pushFailures: '/p', stockoutRisk: '/s', allocationGaps: '/a', fbaChanges24h: '/f', countsOpen: '/c' }
+  const hrefs = { recallsOpen: '/r', pushFailures: '/p', unitsOnParents: '/u', stockoutRisk: '/s', allocationGaps: '/a', fbaChanges24h: '/f', countsOpen: '/c' }
   it('only what has something, worst first', () => {
     expect(lookChips({ recallsOpen: 1, pushFailures: 0, stockoutRisk: 5, countsOpen: null }, hrefs).map((c) => [c.label, c.count, c.tone]))
       .toEqual([['Recalled lot', 1, 'danger'], ['Stockout risk', 5, 'warning']])
+  })
+  it('units on a parent: a chip only when there are some', () => {
+    expect(lookChips({ unitsOnParents: 0 }, hrefs)).toEqual([])
+    expect(lookChips({ unitsOnParents: 10 }, hrefs)).toEqual([{ id: 'unitsOnParents', label: 'Units on a parent', count: 10, tone: 'warning', href: '/u' }])
+    expect(lookHrefs().unitsOnParents).toBe('/fulfillment/stock?look=parent-units')
   })
 })
 

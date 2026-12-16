@@ -187,6 +187,13 @@ describe('lots, cost, sizes, movements', () => {
     expect(c).toMatchObject({ wacCents: 9640, ownUnits: 13, ownValueCents: 125320, fbaUnits: 14, fbaValueCents: 134960 })
     expect(c.layers[0]).toMatchObject({ received: '12 Dec', unitsLeft: 10, from: 'PO-2026-104' })
   })
+  it('cost 0 is not a cost: the cost price stands in, else not known', () => {
+    const costing = { method: 'WAC', weightedAvgCostCents: 0, layers: [] }
+    const at = (costPrice: number | null) => costView(bundle({ costing, product: { ...bundle().product, costPrice } }))
+    expect(at(24.9)).toMatchObject({ wacCents: 2490 })
+    expect(at(0)).toMatchObject({ wacCents: null, ownValueCents: null, fbaValueCents: null })
+    expect(at(null)).toMatchObject({ wacCents: null })
+  })
   it('sizes: per own warehouse, FBA locked apart', () => {
     const b = bundle({ product: { ...bundle().product, sku: 'GALE-JKT-BLK', isParent: true }, family: { totalStock: 0, totalReserved: 0, totalAvailable: 0, locations: [], children: [
       { id: 'c1', sku: 'GALE-JKT-BLK-S', name: 'S', thumbnailUrl: null, abcClass: null, lowStockThreshold: 5, totalStock: 7, totalReserved: 1, totalAvailable: 6, inTransit: 0, poolSource: null,

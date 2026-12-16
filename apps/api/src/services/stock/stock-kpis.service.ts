@@ -10,7 +10,8 @@ import { inTransitTotals } from './stock-transfer.service.js'
  * summed every StockLevel, FBA and the Shopify mirrors included, while units counted the warehouse alone. Units and
  * value are summed from those shelves too, not from the stored `Product.totalStock`: one stale total made On hand differ
  * from Reserved + Available, Valuation and Locations. On hand, reserved, available and value add up the same shelves:
- * those of products that are sold. Units left on a parent row are in none of them (they made Available pass On hand).
+ * those of products that are sold. Units left on a parent row are in none of them (they made Available pass On hand):
+ * `unitsOnParents` says how many there are, and GET /api/stock?parents=1 lists them.
  */
 export async function readStockKpis() {
   const [buyables, shelves] = await Promise.all([
@@ -52,8 +53,13 @@ export async function readStockKpis() {
     prisma.stockLocation.count({ where: shopifyActive }),
   ])
 
+  const sold = new Set(buyables.map((p) => p.id))
+  const unitsOnParents = shelves.reduce((sum, l) => (sold.has(l.productId) ? sum : sum + (l._sum.quantity ?? 0)), 0)
+
   return {
     totalStockUnits,
+    /** Own units left on a parent row, in none of the numbers here: somebody must move them to a size. */
+    unitsOnParents,
     totalStockValue: Math.round(totalStockValueCents) / 100,
     /** Products with units on the shelf and no cost price (none, or 0): the value above misses them. */
     skusWithoutCost,

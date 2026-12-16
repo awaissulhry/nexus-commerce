@@ -71,6 +71,8 @@ export interface ProductsAnswer { items: ApiProduct[]; total: number; page: numb
 export interface StockKpis {
   totalStockUnits: number
   totalStockValue: number
+  /** Own units left on a parent row: in no tile and no table (`?look=parent-units` lists them). */
+  unitsOnParents?: number
   /** Products with units on the shelf and no cost price (none, or 0). */
   skusWithoutCost?: number
   totalReserved: number
@@ -366,6 +368,7 @@ export interface LookChip { id: string; label: string; count: number; tone: 'dan
 export interface LookInputs {
   recallsOpen?: number | null
   pushFailures?: number | null
+  unitsOnParents?: number | null
   stockoutRisk?: number | null
   allocationGaps?: number | null
   fbaChanges24h?: number | null
@@ -377,6 +380,7 @@ export function lookChips(i: LookInputs, hrefs: Readonly<Record<keyof LookInputs
   const all: Array<[keyof LookInputs, string, LookChip['tone']]> = [
     ['recallsOpen', 'Recalled lot', 'danger'],
     ['pushFailures', 'Push failures', 'danger'],
+    ['unitsOnParents', 'Units on a parent', 'warning'],
     ['stockoutRisk', 'Stockout risk', 'warning'],
     ['allocationGaps', 'Allocation gaps', 'warning'],
     ['countsOpen', 'Counts open', 'neutral'],
