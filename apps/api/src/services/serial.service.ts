@@ -39,6 +39,7 @@
  */
 
 import type { Prisma } from '@prisma/client'
+import { PRODUCT_PHOTO } from './stock/product-photo.js'
 import prisma from '../db.js'
 
 type Tx = Prisma.TransactionClient
@@ -187,6 +188,27 @@ export async function disposeSerial(serialNumberId: string, args: { notes?: stri
   return transitionStatus(serialNumberId, ['AVAILABLE', 'RETURNED'], 'DISPOSED', {
     disposedAt: new Date(),
     notes: args.notes ?? undefined,
+  })
+}
+
+/** The serial numbers list of Stock › Serials. `serialNumber` is the exact number, `search` a part of it. */
+export async function listSerials(args: { productId?: string; status?: string; lotId?: string; locationId?: string; search?: string; serialNumber?: string; limit?: number } = {}) {
+  return prisma.serialNumber.findMany({
+    where: {
+      ...(args.productId !== undefined ? { productId: args.productId } : {}),
+      ...(args.status !== undefined && args.status !== 'ALL' ? { status: args.status } : {}),
+      ...(args.lotId !== undefined ? { lotId: args.lotId } : {}),
+      ...(args.locationId !== undefined ? { locationId: args.locationId } : {}),
+      ...(args.serialNumber !== undefined ? { serialNumber: { equals: args.serialNumber.trim(), mode: 'insensitive' } }
+        : args.search?.trim() ? { serialNumber: { contains: args.search.trim(), mode: 'insensitive' } } : {}),
+    },
+    take: Math.min(500, Math.max(1, args.limit ?? 100)),
+    orderBy: [{ status: 'asc' }, { receivedAt: 'desc' }],
+    include: {
+      product: { select: { id: true, sku: true, name: true, ...PRODUCT_PHOTO } },
+      lot: { select: { id: true, lotNumber: true } },
+      location: { select: { id: true, code: true, name: true } },
+    },
   })
 }
 

@@ -153,6 +153,35 @@ export async function receiveIntoLotInTx(tx: Tx, args: {
   return { lot: created, isNew: true }
 }
 
+/** The lots list of Stock › Lots: soonest expiry first (no expiry last), then the oldest. */
+export async function listLots(args: { productId?: string; activeOnly?: boolean; expiringWithinDays?: number | null; lotNumber?: string; limit?: number } = {}) {
+  return prisma.lot.findMany({
+    where: {
+      ...(args.productId ? { productId: args.productId } : {}),
+      ...(args.lotNumber ? { lotNumber: { equals: args.lotNumber.trim(), mode: 'insensitive' } } : {}),
+      ...(args.activeOnly !== false ? { unitsRemaining: { gt: 0 } } : {}),
+      ...(args.expiringWithinDays != null ? { expiresAt: { not: null, lte: new Date(Date.now() + args.expiringWithinDays * 86400_000) } } : {}),
+    },
+    orderBy: [{ expiresAt: 'asc' }, { receivedAt: 'asc' }],
+    take: Math.min(500, Math.max(1, args.limit ?? 100)),
+    include: {
+      product: { select: { id: true, sku: true, name: true, amazonAsin: true, ...PRODUCT_PHOTO } },
+      variation: { select: { id: true, sku: true } },
+    },
+  })
+}
+
+/** The lots an order's stock movements name: which batch went to this order. */
+export async function listLotsOfOrder(orderId: string) {
+  const rows = await prisma.stockMovement.findMany({
+    where: { orderId, lotId: { not: null } },
+    orderBy: { createdAt: 'desc' },
+    take: 500,
+    select: { change: true, reason: true, createdAt: true, lot: { select: { id: true, lotNumber: true, product: { select: { id: true, sku: true } } } } },
+  })
+  return rows.flatMap((r) => (r.lot ? [{ ...r, lot: r.lot }] : []))
+}
+
 /**
  * Forward trace — every movement that touched this lot. Used by the
  * recall workflow to enumerate orders / shipments / returns.

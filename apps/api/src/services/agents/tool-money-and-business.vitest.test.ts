@@ -1083,6 +1083,11 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'fba-proposals': () => ({}),
   'fba-rules': () => ({}),
   'fba-receiving': (ids) => ({ shipmentId: ids.fbaShipmentId }),
+  // Fulfilment PR 3 — the stock and supply reads (a cost in the notes of an order run: tools/supply-stock-read.tools.vitest.test.ts).
+  'supply-status': (ids) => ({ productIds: [ids.productId] }),
+  'replenishment-setup': () => ({ view: 'automatic-orders' }),
+  'transfer-orders': () => ({}),
+  'lot-trace': (ids) => ({ productId: ids.productId, includeEmpty: true }),
   // I8 — the seeded listing names no account: nothing is read from a channel here.
   'channel-identity-check': (ids) => ({ productId: ids.productId }),
   // I9 — unlink previews here; link verifies on the channel first, which this seed cannot reach (see NEEDS_CHANNEL).

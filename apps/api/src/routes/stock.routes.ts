@@ -66,6 +66,7 @@ import {
   listRecalls,
   getRecall,
   releaseReservationsForRecall,
+  listLots,
 } from '../services/lot.service.js'
 import {
   createSerial,
@@ -76,6 +77,7 @@ import {
   restoreSerial,
   disposeSerial,
   traceSerial,
+  listSerials,
 } from '../services/serial.service.js'
 import {
   createBin,
@@ -1672,23 +1674,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const activeOnly = q.activeOnly !== '0' && q.activeOnly !== 'false'
       const limit = Math.min(500, Math.max(1, Math.floor(safeNum(q.limit, 100) ?? 100)))
 
-      const where: any = {}
-      if (productId) where.productId = productId
-      if (activeOnly) where.unitsRemaining = { gt: 0 }
-      if (expiringWithinDays != null) {
-        const cutoff = new Date(Date.now() + expiringWithinDays * 86400_000)
-        where.expiresAt = { not: null, lte: cutoff }
-      }
-
-      const lots = await prisma.lot.findMany({
-        where,
-        orderBy: [{ expiresAt: 'asc' }, { receivedAt: 'asc' }],
-        take: limit,
-        include: {
-          product: { select: { id: true, sku: true, name: true, amazonAsin: true, ...PRODUCT_PHOTO } },
-          variation: { select: { id: true, sku: true } },
-        },
-      })
+      const lots = await listLots({ productId, activeOnly, expiringWithinDays, limit })
       return { items: lots, total: lots.length, limit }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/lots] failed')
@@ -1776,22 +1762,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const q = request.query as any
       const limit = Math.min(500, Math.max(1, Math.floor(safeNum(q.limit, 100) ?? 100)))
-      const where: any = {}
-      if (typeof q.productId === 'string') where.productId = q.productId
-      if (typeof q.status === 'string' && q.status !== 'ALL') where.status = q.status
-      if (typeof q.lotId === 'string') where.lotId = q.lotId
-      if (typeof q.locationId === 'string') where.locationId = q.locationId
-      if (typeof q.search === 'string' && q.search.trim()) {
-        where.serialNumber = { contains: q.search.trim(), mode: 'insensitive' }
-      }
-      const items = await prisma.serialNumber.findMany({
-        where, take: limit,
-        orderBy: [{ status: 'asc' }, { receivedAt: 'desc' }],
-        include: {
-          product: { select: { id: true, sku: true, name: true, ...PRODUCT_PHOTO } },
-          lot: { select: { id: true, lotNumber: true } },
-          location: { select: { id: true, code: true, name: true } },
-        },
+      const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+      const items = await listSerials({
+        productId: text(q.productId), status: text(q.status), lotId: text(q.lotId), locationId: text(q.locationId), search: text(q.search), limit,
       })
       return { items, total: items.length, limit }
     } catch (error: any) {
