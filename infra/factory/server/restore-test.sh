@@ -85,9 +85,9 @@ say "migrations: copy $copy_m, live $live_m"
 live_c=$(live_sql "$counts"); copy_c=$(copy_sql "$counts")
 total() { awk -F'|' '{ rows += $2 } END { print NR " tables, " rows + 0 " rows" }'; }
 say "copy: $(total <<<"$copy_c") · live: $(total <<<"$live_c")"
-missing=$(comm -13 <(cut -d'|' -f1 <<<"$copy_c" | LC_ALL=C sort) <(cut -d'|' -f1 <<<"$live_c" | LC_ALL=C sort))
+missing=$(LC_ALL=C comm -13 <(cut -d'|' -f1 <<<"$copy_c" | LC_ALL=C sort) <(cut -d'|' -f1 <<<"$live_c" | LC_ALL=C sort))
 if [ -n "$missing" ]; then say "FAIL: tables of the live database missing in the copy:"; echo "$missing"; failed=1; fi
-moved=$(comm -13 <(LC_ALL=C sort <<<"$copy_c") <(LC_ALL=C sort <<<"$live_c") | cut -d'|' -f1)
+moved=$(LC_ALL=C comm -13 <(LC_ALL=C sort <<<"$copy_c") <(LC_ALL=C sort <<<"$live_c") | cut -d'|' -f1)
 if [ -n "$moved" ]; then
   say "tables whose rows changed since the backup (expected during the day):"
   echo "$moved" | sed 's/^/  /'
