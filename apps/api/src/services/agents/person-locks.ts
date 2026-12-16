@@ -55,6 +55,11 @@ export const PERSON_LOCKS = {
   'reserve-stock': { locked: ['release', 'write-off'], follows: ['reserve'] },
   // A warehouse that is on again can show the units it holds for sale.
   'set-stock-location': { locked: ['restore'], follows: ['rename', 'create', 'archive', 'create-bin', 'change-bin', 'bin-off', 'bin-on'] },
+  // PR 8. Automatic orders (auto-PO, the create-PO rule) count with the reorder point, the units and the supplier, so a change can
+  // make them buy more. Lower too: an order that was over its limit can then fit. Nothing that runs by itself reads the low level.
+  'set-reorder-settings': { locked: ['reorder'], follows: ['low-level'] },
+  // The forecast that automatic orders count with goes up or down; a deleted event is gone for good. The whole tool waits.
+  'set-retail-event': { locked: ['create', 'change', 'delete'], follows: [] },
 } as const satisfies Readonly<Record<string, PersonLock>>
 
 export type PersonLockedTool = keyof typeof PERSON_LOCKS

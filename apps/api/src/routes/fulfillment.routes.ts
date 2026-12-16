@@ -171,6 +171,7 @@ import {
 import { runAutomationRuleEvaluatorOnce } from '../jobs/automation-rule-evaluator.job.js'
 import { executeScenarioRun } from '../services/scenario-planner.service.js'
 import { listScenarioRuns, listScenarios, readScenario, readScenarioRun } from '../services/replenishment/scenario-read.service.js'
+import { createScenario, ScenarioEditError } from '../services/replenishment/scenario-edit.service.js'
 import { detectPanEuImbalances } from '../services/pan-eu-distribution.service.js'
 import { estimateNewListingDemand } from '../services/new-listing-demand.service.js'
 import { detectCannibalization } from '../services/cannibalization-detector.service.js'
@@ -10485,31 +10486,12 @@ Return ONLY valid JSON, no prose:
         isSaved?: boolean
         createdBy?: string
       }
-      if (!body.name || !body.kind) {
-        return reply.code(400).send({ error: 'name + kind required' })
+      try {
+        return reply.code(201).send({ scenario: await createScenario(body) })
+      } catch (err) {
+        if (err instanceof ScenarioEditError) return reply.code(err.status).send({ error: err.message })
+        throw err
       }
-      const allowedKinds = [
-        'PROMOTIONAL_UPLIFT',
-        'LEAD_TIME_DISRUPTION',
-        'SUPPLIER_SWAP',
-      ]
-      if (!allowedKinds.includes(body.kind)) {
-        return reply.code(400).send({
-          error: `kind must be one of ${allowedKinds.join(', ')}`,
-        })
-      }
-      const scenario = await prisma.scenario.create({
-        data: {
-          name: body.name,
-          description: body.description ?? null,
-          kind: body.kind,
-          params: (body.params ?? {}) as object,
-          horizonDays: body.horizonDays ?? 90,
-          isSaved: body.isSaved ?? false,
-          createdBy: body.createdBy ?? null,
-        },
-      })
-      return reply.code(201).send({ scenario })
     },
   )
 

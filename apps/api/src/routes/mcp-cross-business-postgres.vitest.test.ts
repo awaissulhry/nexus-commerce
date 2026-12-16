@@ -700,6 +700,8 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
     const pricingRule = await db.pricingRule.create({
       data: { name: `${canary}-PRICING-RULE`, type: 'MATCH_LOW', priority: 1, parameters: {}, products: { create: [{ productId: product.id }] } },
     })
+    const customEvent = await db.retailEvent.create({ data: { name: `${canary} own event`, startDate: new Date('2026-12-20'), endDate: new Date('2026-12-21'), source: 'CUSTOM' } })
+    const scenario = await db.scenario.create({ data: { name: `${canary} what-if`, kind: 'PROMOTIONAL_UPLIFT', params: { upliftPct: 50 } } })
     const saleEvent = await db.retailEvent.create({
       data: { name: `${canary}-SALE-EVENT`, startDate: new Date(Date.now() - 86_400_000), endDate: new Date(Date.now() + 86_400_000), expectedLift: '1.1', prepLeadTimeDays: 3 },
     })
@@ -897,6 +899,8 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       fbaShipmentId: fbaShipment.id,
       transferOrderId: transferOrder.id,
       lotId: lot.id,
+      customEventId: customEvent.id,
+      scenarioId: scenario.id,
       pickBatchId: pickBatch.id,
       matrixOpId: matrixOp.id,
       photoId: photo.id,
@@ -1219,6 +1223,10 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   // PR 7 — B's transfer order, cancelled; B's lot, recalled.
   'update-transfer-order': () => ({ action: 'cancel', transferId: seeded.b.transferOrderId, fromLocation: undefined, toLocation: undefined, lines: undefined, reference: undefined, version: undefined, rest: undefined }),
   'update-recall': () => ({ action: 'open', lotId: seeded.b.lotId, recallId: undefined, reason: 'MCP.8 probe' }),
+  // PR 8 — B's product, B's own event (deleted), B's what-if (run).
+  'set-reorder-settings': () => ({ action: 'low-level', items: [{ productId: seeded.b.productId, minStock: 4 }] }),
+  'set-retail-event': () => ({ action: 'delete', eventId: seeded.b.customEventId, version: undefined, name: undefined, startDate: undefined, endDate: undefined, expectedLift: undefined, prepLeadTimeDays: undefined, productType: undefined, channel: undefined, marketplace: undefined, isActive: undefined, description: undefined }),
+  'run-supply-scenario': () => ({ action: 'run', scenarioId: seeded.b.scenarioId, version: undefined, kind: undefined, name: undefined, description: undefined, horizonDays: undefined, params: undefined }),
   'receive-stock': { get shipmentId() { return seeded.b.inboundShipmentId } },
   'update-inbound-shipment': { get shipmentId() { return seeded.b.inboundShipmentId } },
   // 07 O7 — an update names at least one change.

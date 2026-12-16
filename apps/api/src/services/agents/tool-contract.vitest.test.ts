@@ -749,6 +749,10 @@ describe('C1 — every registered tool keeps the contract', () => {
       // PR 7 — a made transfer order is cancelled, an open recall closed.
       'update-transfer-order': { before: { action: 'create' }, after: { transferId: 't1', status: 'DRAFT', version: 1 } },
       'update-recall': { before: { action: 'open', lotId: 'l1' }, after: { recallId: 'r1', status: 'OPEN' } },
+      // PR 8 — old settings back, a made event deleted, a changed what-if as it was.
+      'set-reorder-settings': { before: { action: 'low-level', products: [{ productId: 'p1', minStock: null }] }, after: { products: [{ productId: 'p1', minStock: 4 }] } },
+      'set-retail-event': { before: { action: 'create' }, after: { eventId: 'e1', fields: { name: 'Sale' } } },
+      'run-supply-scenario': { before: { action: 'change', fields: { upliftPct: 10 } }, after: { scenarioId: 's1', fields: { upliftPct: 20 } } },
       'set-fba-rule': { before: { action: 'change', fields: { name: 'Old' } }, after: { ruleId: 'r1', fields: { name: 'New' } } },
       'set-case-sizes': { before: { action: 'save', products: [{ productId: 'p1', sku: 'S1', sizes: [], prepOwner: null, labelOwner: null, template: null }] }, after: { products: [{ productId: 'p1', sku: 'S1', sizes: [{ unitsPerCase: 6, lengthCm: null, widthCm: null, heightCm: null, weightKg: null }], prepOwner: null, labelOwner: null, template: null }] } },
       'set-fba-boxes': { before: { action: 'change', contents: [], weightKg: null }, after: { planId: 'd1', boxNumber: 1, contents: [{ productId: 'p1', sku: 'S1', units: 2 }], weightKg: null, closed: false } },
