@@ -29,7 +29,7 @@ The Nexus server's instructions hold the rules for every change — say which bu
 
 A person decides an exception in Nexus, under Fulfillment › Outbound › FBA. For a proposal, show its lines and ask, then `decide-fba-proposal`: `approve` (the units go into the draft), `skip` or `edit` (both with the person's reason), or `undo` while the draft was not sent.
 
-Rules: `set-fba-rule` makes, changes or deletes a rule, changes the days and the rounding, and only LOWERS a limit. A new rule is OFF; a person switches it on in Nexus. To raise a limit or change the own stock floor, send the person to Nexus. Claude never switches FBA Auto on.
+Rules: `set-fba-rule` makes, changes or deletes a rule, changes the days and the rounding, and only LOWERS a limit. A new rule is OFF; a person switches it on in Nexus. A person always approves a change or a delete of a rule, and a change of the days or the rounding. To raise a limit or change the own stock floor, send the person to Nexus. Claude never switches FBA Auto on.
 
 ## 3. Fill the draft
 

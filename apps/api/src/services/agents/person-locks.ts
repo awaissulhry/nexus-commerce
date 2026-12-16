@@ -4,7 +4,8 @@
  *
  * Owner decided 2026-12-15 (2A): the tools that cost money or reach Amazon or a carrier wait whole (`alwaysPerson: true`
  * on the tool). Owner decided 2026-12-16 (4A): a change that is hard to undo always waits for a person too; every other
- * action follows the switch. Not sure that it can be undone = locked. To change an action, move it between `locked` and
+ * action follows the switch. Not sure that it can be undone = locked. So is an action that can
+ * make something that runs by itself do more. To change an action, move it between `locked` and
  * `follows` here. Nothing else has to change.
  *
  * Strict by design: an action that is in neither list, or a call whose action cannot be read, is locked.
@@ -26,8 +27,10 @@ export const PERSON_LOCKS = {
   'plan-fba-shipment': { locked: ['delete'], follows: ['add'], byDefault: 'add' },
   // A SKU that was skipped stays skipped, and an undo ends the proposal for good when its day passed or a newer one waits.
   'decide-fba-proposal': { locked: ['skip', 'undo'], follows: ['approve', 'edit'] },
-  // A deleted rule ends its open proposals for good.
-  'set-fba-rule': { locked: ['delete'], follows: ['create', 'change', 'limits', 'settings'] },
+  // A deleted rule ends its open proposals for good. A change or the settings can make a rule that already runs at Propose or
+  // Auto do more (scope, market, warehouses, trigger, days of cover, rounding): with Auto on, money spent with no person,
+  // which 2A forbids. A new rule is always OFF and a limit only goes down, so these two follow the switch.
+  'set-fba-rule': { locked: ['change', 'delete', 'settings'], follows: ['create', 'limits'] },
   // Sealed cases that were opened stay open.
   'set-case-sizes': { locked: ['open-cases'], follows: ['save', 'template'] },
   // A box that was opened stays in the send's list: nothing takes it away.
