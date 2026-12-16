@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer's own number
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -153,8 +154,8 @@ export async function submitClaim(app: FastifyInstance, request: FastifyRequest,
   const { result } = await commandOn(app, system, { name: 'portalReturns.claimCase', idempotencyKey: key ? `claim.${createHash('sha256').update(`${link.id}|${key}`).digest('hex').slice(0, 48)}` : undefined, input: { linkId: link.id, ...body } }, async (tools) => {
     const made =
       body.type === 'RETURN'
-        ? await createRequestInCommand(tools, place, scope, returnBody, { via: 'LINK', personId: null, linkId: link.id }).then((rma) => ({ caseType: 'RETURN' as const, caseId: rma.returnId, number: rma.number }))
-        : await createComplaintInCommand(tools, place, scope, complaintBody, { via: 'LINK', personId: null, linkId: link.id }).then((complaint) => ({ caseType: 'COMPLAINT' as const, caseId: complaint.complaintId, number: complaint.number }))
+        ? await createRequestInCommand(tools, place, scope, returnBody, { via: 'LINK', personId: null, linkId: link.id }).then((rma) => ({ caseType: 'RETURN' as const, caseId: rma.returnId, number: rma.number, ref: rma.ref }))
+        : await createComplaintInCommand(tools, place, scope, complaintBody, { via: 'LINK', personId: null, linkId: link.id }).then((complaint) => ({ caseType: 'COMPLAINT' as const, caseId: complaint.complaintId, number: complaint.number, ref: complaint.ref }))
     await dropLinkDraft(tools, link.id)
     tools.audit({ action: LINK_CASE_ACTION, recordType: 'OneOffLink', recordId: link.id, companyId: link.companyId, after: { caseType: made.caseType === 'RETURN' ? RETURN_RECORD : COMPLAINT_RECORD, caseId: made.caseId, number: made.number, evidenceId: use.result.evidenceId } })
     return made
@@ -162,7 +163,7 @@ export async function submitClaim(app: FastifyInstance, request: FastifyRequest,
   const answerBy = await system.withClient((db) => answerByFor(db, place.companyId, now))
   const page = await linkClaim(app, request, language)
   // The page's link counts were read when the request came in: the uses left are the send's.
-  return { ...page, link: { ...page.link, usesLeft: use.result.usesLeft }, sent: { type: result.caseType, id: result.caseId, number: result.number, answerBy, words: sentWords(result.caseType, result.number, answerBy) } }
+  return { ...page, link: { ...page.link, usesLeft: use.result.usesLeft }, sent: { type: result.caseType, id: result.caseId, number: result.ref, answerBy, words: sentWords(result.caseType, result.ref, answerBy) } }
 }
 
 /** A case this link opened, or the link's one 404. */
@@ -182,10 +183,10 @@ export async function linkClaimPhoto(files: FilesRuntime, request: FastifyReques
   if (!found || (!found.rma && !found.complaint)) throw new NotFoundError('Case not found.')
   let target: PhotoTarget
   if (found.rma) {
-    if (!returnTakesPhotos(found.rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${found.rma.number} is decided or closed: no more photos.`)
+    if (!returnTakesPhotos(found.rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${customerRefOrDash('RETURN', found.rma.customerSeq)} is decided or closed: no more photos.`)
     target = await systemOf(request, link).withClient((db) => returnPhotoTarget(db, found.rma!, body.lineId))
   } else {
-    if (!complaintTakesPhotos(found.complaint!.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${found.complaint!.number} is answered or closed: no more photos.`)
+    if (!complaintTakesPhotos(found.complaint!.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${customerRefOrDash('COMPLAINT', found.complaint!.customerSeq)} is answered or closed: no more photos.`)
     target = { type: COMPLAINT_RECORD, id: found.complaint!.id }
   }
   return announcePhoto(files, request, link.tenantId, placeOf(link), target, body, idempotencyKey)

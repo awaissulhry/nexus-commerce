@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer's own number
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -75,7 +76,7 @@ export async function portalRequestReturn(app: FastifyInstance, request: Fastify
   )
   const now = appClock(app).now()
   const answerBy = await reader.inTenant((db) => answerByFor(db, reader.place.companyId, now))
-  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.number, answerBy, words: sentWords('RETURN', result.number, answerBy) } }
+  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.ref, answerBy, words: sentWords('RETURN', result.ref, answerBy) } }
 }
 
 async function heldReturn(reader: PortalReader, returnId: string) {
@@ -123,7 +124,7 @@ export async function portalReturnPhoto(files: FilesRuntime, app: FastifyInstanc
   const reader = portalReader(app, request)
   assertMayUpload(reader)
   const row = await heldReturn(reader, returnId)
-  if (!returnTakesPhotos(row.status as ReturnStatus)) throw new InvalidStateError(`Return ${row.number} is decided or closed: write to us in the messages instead.`)
+  if (!returnTakesPhotos(row.status as ReturnStatus)) throw new InvalidStateError(`Return ${customerRefOrDash('RETURN', row.customerSeq)} is decided or closed: write to us in the messages instead.`)
   const target = await reader.inTenant((db) => returnPhotoTarget(db, row, body.lineId))
   return announcePhoto(files, request, reader.session.tenantId, reader.place, target, body, idempotencyKey)
 }
@@ -144,7 +145,7 @@ export async function portalReportComplaint(app: FastifyInstance, request: Fasti
   )
   const now = appClock(app).now()
   const answerBy = await reader.inTenant((db) => answerByFor(db, reader.place.companyId, now))
-  return { ...(await portalComplaint(app, request, result.complaintId)), sent: { number: result.number, answerBy, words: sentWords('COMPLAINT', result.number, answerBy) } }
+  return { ...(await portalComplaint(app, request, result.complaintId)), sent: { number: result.ref, answerBy, words: sentWords('COMPLAINT', result.ref, answerBy) } }
 }
 
 async function heldComplaint(reader: PortalReader, complaintId: string) {
@@ -168,7 +169,7 @@ export async function portalComplaintPhoto(files: FilesRuntime, app: FastifyInst
   const reader = portalReader(app, request)
   assertMayUpload(reader)
   const row = await heldComplaint(reader, complaintId)
-  if (!complaintTakesPhotos(row.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${row.number} is answered or closed: write to us in the messages instead.`)
+  if (!complaintTakesPhotos(row.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${customerRefOrDash('COMPLAINT', row.customerSeq)} is answered or closed: write to us in the messages instead.`)
   return announcePhoto(files, request, reader.session.tenantId, reader.place, { type: COMPLAINT_RECORD, id: row.id }, body, idempotencyKey)
 }
 

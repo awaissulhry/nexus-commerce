@@ -52,6 +52,7 @@ export async function listUsers(auth: OfficeAuth, request: FastifyRequest) {
       select: {
         id: true,
         email: true,
+        askedEmail: true, // the brand wall: a person asked for at an address somebody else holds is listed by that address
         displayName: true,
         locale: true,
         status: true,
@@ -69,8 +70,9 @@ export async function listUsers(auth: OfficeAuth, request: FastifyRequest) {
     return { rows, roles: await liveAssignmentsOf(client, rows.map((row) => row.id), now) }
   })
   return {
-    users: rows.map(({ totpConfirmedAt, lastSignInAt, invitations, accessUntil, ...user }) => ({
+    users: rows.map(({ totpConfirmedAt, lastSignInAt, invitations, accessUntil, askedEmail, ...user }) => ({
       ...user,
+      email: askedEmail ?? user.email,
       accessUntil: accessUntil ? toUtcIso(accessUntil) : null,
       roles: (roles.get(user.id) ?? []).map(({ id, roleId, roleKey, roleName, allCompanies, companyIds, siteIds, partyIds, validTo }) => ({
         assignmentId: id,

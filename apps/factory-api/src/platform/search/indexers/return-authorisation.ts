@@ -1,3 +1,4 @@
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { bySubjectIn, defineIndexer, idWhere, partyName } from '../indexer'
 
 /**
@@ -20,7 +21,7 @@ export default defineIndexer({
       where: idWhere(filter),
       orderBy: { id: 'asc' },
       take,
-      select: { id: true, companyId: true, siteId: true, partyId: true, number: true, customerRef: true, status: true, party: { select: { code: true, legalName: true, tradeName: true } }, salesOrder: { select: { number: true } } },
+      select: { id: true, companyId: true, siteId: true, partyId: true, number: true, customerSeq: true, customerRef: true, status: true, party: { select: { code: true, legalName: true, tradeName: true } }, salesOrder: { select: { number: true } } },
     })
     return rows.map((row) => ({
       recordId: row.id,
@@ -31,7 +32,8 @@ export default defineIndexer({
       title: partyName(row.party) ?? row.number,
       subtitle: row.customerRef ?? row.salesOrder?.number ?? null,
       status: row.status,
-      words: [row.party.code, row.party.legalName, row.salesOrder?.number],
+      // The number the customer reads and says ("#7"): the office finds it with their name.
+      words: [customerRefOf('RETURN', row.customerSeq), row.party.code, row.party.legalName, row.salesOrder?.number],
     }))
   },
 })

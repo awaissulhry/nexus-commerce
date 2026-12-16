@@ -52,6 +52,11 @@ const personView = output({
   lastSignInAt: instant().nullable(),
   /** An invited person's open invitation (null: none, or not invited). */
   invitation: output({ id: id(), expiresAt: instant() }).nullable(),
+  /**
+   * Their own admin asked for them at an address the office or another organisation holds: no mail went and they cannot sign in
+   * (FREE: nobody holds it any more, send the invitation again). Null: an ordinary person. Said to the office alone (the brand wall).
+   */
+  heldBy: z.enum(['OFFICE', 'OTHER_ORGANISATION', 'FREE']).nullable(),
   version: z.number().int(),
 })
 

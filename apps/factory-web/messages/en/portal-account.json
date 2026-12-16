@@ -24,8 +24,8 @@
   },
   "receipt": {
     "hide": "Hide",
-    "invited": "We e-mailed an invitation to {name} ({email}). It works until {date}.",
-    "invitedNotSent": "The invitation for {name} is made, but its e-mail did not go to {email}. Send it again later.",
+    "invited": "We have your request for {name} ({email}). The person gets an e-mail if this address can be used. The invitation is open until {date}.",
+    "invitedNotSent": "We have your request for {name} ({email}), but no e-mail can go now. Send the invitation again later.",
     "roleChanged": "{name} is now {role}.",
     "deactivated_one": "{names} can no longer sign in.",
     "deactivated_other": "{names} can no longer sign in.",
@@ -133,7 +133,7 @@
     "admin": "Admin",
     "status": {
       "ACTIVE": "Active",
-      "INVITED": "Invited",
+      "INVITED": "Waiting for an answer",
       "SUSPENDED": "Paused",
       "DEACTIVATED": "Deactivated"
     },
@@ -183,8 +183,7 @@
     "failed": {
       "address": "This person is already in your portal (or suspended): change their role instead of inviting them.",
       "seats": "We could not invite them now: every place of your portal may be taken, or the role is not ready. Ask us.",
-      "invalid": "This role is not open to your organisation, or a field was refused. Check and try again.",
-      "notInvitable": "We could not invite this address. Ask us."
+      "invalid": "This role is not open to your organisation, or a field was refused. Check and try again."
     }
   },
   "roleDialog": {
@@ -436,9 +435,9 @@
       }
     },
     "receipt": {
-      "notSent": "The invitation e-mail did not go to {names}. Send it again later.",
-      "resend_one": "We e-mailed the invitation to {names} again.",
-      "resend_other": "We e-mailed the invitations to {names} again.",
+      "notSent": "No e-mail can go to {names} now. Send the invitation again later.",
+      "resend_one": "We have your request for {names}. The person gets a new e-mail if the address can be used.",
+      "resend_other": "We have your request for {names}. Each person gets a new e-mail if the address can be used.",
       "revoke_one": "The invitation to {names} was withdrawn.",
       "revoke_other": "The invitations to {names} were withdrawn.",
       "pause_one": "{names} can no longer sign in until you give access back.",

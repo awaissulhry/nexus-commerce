@@ -289,7 +289,7 @@ export function returnRecord(stage: Stage = 'AUTHORISED', over: Partial<ReturnRe
           ]
         : [],
       creditNotes: stage === 'CLOSED' ? [{ id: id(501), number: 'NC-2026-0007', issueDate: dayAt(-1), pdfFileId: id(502) }] : [],
-      replacementOrder: stage === 'CLOSED' ? { id: id(503), number: 'SO-2026-0159' } : null,
+      replacementOrder: stage === 'CLOSED' ? { id: id(503), number: '#12' } : null,
     },
     actions: {
       cancel: { allowed: stage === 'REQUESTED' || stage === 'AUTHORISED', held: null },
@@ -338,14 +338,14 @@ export function complaintRecord(status: 'NEW' | 'INVESTIGATING' | 'ANSWERED' | '
     },
     progress: { answerBy: dayAt(4), answeredAt: answered ? at(-24) : null },
     investigation: {
-      capa: { number: '8D-2026-0005', type: 'EIGHT_D', stepReached: answered ? { en: 'D8 Closure — done', it: 'D8 Chiusura — fatto' } : stageWords.D4 },
+      capa: { type: 'EIGHT_D', stepReached: answered ? { en: 'D8 Closure — done', it: 'D8 Chiusura — fatto' } : stageWords.D4 },
       steps: stages.map((stage, index) => ({ stage, state: index < reachedAt ? ('DONE' as const) : index === reachedAt ? ('CURRENT' as const) : ('TODO' as const), on: index < reachedAt ? dayAt(-11 + index) : null, words: stageWords[stage] })),
       answeredAt: answered ? at(-24) : null,
       answeredVia: answered ? 'PORTAL' : null,
       documents: answered
         ? [
             { id: id(601), role: 'ANSWER_LETTER', name: 'risposta-C-2026-0019-v1.pdf', contentType: 'application/pdf', sizeBytes: 84_000, addedAt: at(-24), version: 1, current: true },
-            { id: id(602), role: 'EIGHT_D', name: '8D-2026-0005.pdf', contentType: 'application/pdf', sizeBytes: 212_000, addedAt: at(-23), version: null, current: true },
+            { id: id(602), role: 'EIGHT_D', name: '8D-report-3-it.pdf', contentType: 'application/pdf', sizeBytes: 212_000, addedAt: at(-23), version: null, current: true },
           ]
         : [],
     },

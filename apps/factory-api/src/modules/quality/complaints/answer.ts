@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer's own number
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -182,7 +183,8 @@ async function letterInputOf(db: Reader, row: ComplaintRow, company: CompanyLega
     language,
     date: businessDate(serverClock.now()),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
-    number: row.number,
+    // The letter is the customer's: their own number of the complaint, never the office's series.
+    number: customerRefOrDash('COMPLAINT', row.customerSeq),
     customer: { name: party.legalName, address: address ? addressLine(address, language) : null, contact: contact?.name ?? null },
     customerRef: row.customerRef,
     receivedOn: businessDate(row.receivedAt),
@@ -246,8 +248,8 @@ export async function answerCheck(caller: CommandCaller, complaintId: string) {
       problems,
       recipients: contacts.map((contact) => ({ contactId: contact.id, name: contact.name, email: contact.email!, language: contact.language, suggested: contact.id === suggested?.id })),
       language,
-      subject: letterMailSubject(language, complaint.number, complaint.customerRef),
-      message: letterMailBody(language, suggested?.name ?? null, complaint.number),
+      subject: letterMailSubject(language, customerRefOrDash('COMPLAINT', complaint.customerSeq), complaint.customerRef),
+      message: letterMailBody(language, suggested?.name ?? null, customerRefOrDash('COMPLAINT', complaint.customerSeq)),
     }
   })
 }
@@ -331,8 +333,8 @@ export async function sendAnswer(files: FilesRuntime, caller: CommandCaller, com
       sender: { userId: context.actorId, name: sender.name, email: sender.email },
       to: chosen.map((contact) => contact.email!),
       cc: [...(body.cc ?? [])],
-      subject: blank(body.subject) ?? letterMailSubject(language, row.number, row.customerRef),
-      body: blank(body.message) ?? letterMailBody(language, chosen.length === 1 ? chosen[0]!.name : null, row.number),
+      subject: blank(body.subject) ?? letterMailSubject(language, customerRefOrDash('COMPLAINT', row.customerSeq), row.customerRef),
+      body: blank(body.message) ?? letterMailBody(language, chosen.length === 1 ? chosen[0]!.name : null, customerRefOrDash('COMPLAINT', row.customerSeq)),
       attachments: [kept.fileId, ...row.answerFileIds],
       locale: language,
     })

@@ -30,8 +30,8 @@ model GeneratedDocument {
   siteId      String?               @db.Uuid
   /// The record it was made for: Shipment (PACKING_LIST, CERTIFICATE_OF_CONFORMITY), SupplierClaim (CLAIM_LETTER),
   /// SubcontractOrder or MaintenanceJob (JOB_SHEET), ReturnAuthorisation (RMA_SHEET), Inspection or IncomingInspection
-  /// (INSPECTION_REPORT), Nonconformance (NCR_REPORT), Capa (EIGHT_D), Complaint (COMPLAINT_ANSWER), and, once their
-  /// tables exist, MachineCheckResult (CHECK_REPORT), RiskAssessmentVersion (DVR_FROZEN), PpeIssue (PPE_RECEIPT).
+  /// (INSPECTION_REPORT), Nonconformance (NCR_REPORT), Capa (EIGHT_D), Complaint (COMPLAINT_ANSWER; EIGHT_D, the customer's
+  /// own edition of an 8D shared with them), and, once their tables exist, MachineCheckResult (CHECK_REPORT), RiskAssessmentVersion (DVR_FROZEN), PpeIssue (PPE_RECEIPT).
   /// W2b-5 (wave 39/44): SalesOrder (ORDER_CONFIRMATION). W2b-5 (wave 44/44): MeasurementProfile (MTM_WORKSHEET; a profile
   /// has no company: the document names the company whose papers it is, and no site). W2b-6 (wave 45/57): PriceListVersion
   /// (PRICE_LIST; of its list's company, or of any company of the tenant for a tenant-wide list; no site). W2b-6 (wave

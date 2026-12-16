@@ -55,6 +55,7 @@ export const RMA_COLUMNS = {
   siteId: true,
   partyId: true,
   number: true,
+  customerSeq: true,
   contactId: true,
   customerRef: true,
   salesOrderId: true,

@@ -61,6 +61,8 @@ export const CUSTOMER_PEOPLE: PartnerPerson[] = [
   person(4, { displayName: 'Paolo Campione', email: 'paolo.campione@example.com', status: 'INVITED', roleKey: null, roleName: null, seesPrices: false, capabilities: [], lastSignInAt: null, invitation: { id: uid(40), expiresAt: at(4, 9, 0, 10) }, version: 1 }),
   person(5, { displayName: 'Elena Modello', email: 'elena.modello@example.com', status: 'SUSPENDED', roleKey: 'customer-quality', roleName: 'Quality', seesPrices: false, capabilities: ['comment'], lastSignInAt: at(12, 11, 0) }),
   person(6, { displayName: 'Luca Passato', email: 'luca.passato@example.com', status: 'DEACTIVATED', roleKey: 'customer-viewer', roleName: 'Viewer', seesPrices: false, capabilities: [], lastSignInAt: at(2, 9, 0) }),
+  // Asked for by the customer's own admin at an address another organisation holds: the office reads why nothing happens.
+  person(20, { displayName: 'Rita Saggio', email: 'rita.saggio@example.com', status: 'INVITED', roleKey: 'customer-viewer', roleName: 'Viewer', seesPrices: false, capabilities: [], lastSignInAt: null, invitation: { id: uid(60), expiresAt: at(5, 9, 0, 10) }, heldBy: 'OTHER_ORGANISATION', version: 1 }),
 ]
 
 export const SUPPLIER_PEOPLE: PartnerPerson[] = [

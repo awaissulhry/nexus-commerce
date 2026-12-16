@@ -212,6 +212,11 @@
     "endsSoon": "Ends soon",
     "never": "Never",
     "invitationEnds": "invitation until {date}",
+    "heldBy": {
+      "OFFICE": "The office uses this address: no e-mail went, they cannot sign in",
+      "OTHER_ORGANISATION": "Another organisation uses this address: no e-mail went, they cannot sign in",
+      "FREE": "The address is free now: send the invitation again"
+    },
     "invitationExpired": "invitation expired",
     "prices": {
       "yes": "Yes",

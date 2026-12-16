@@ -189,6 +189,30 @@ describe('B-TH-044: reply in the portal without e-mail', { timeout: SLOW_TEST_TI
     expect(JSON.stringify(await bell('bBuyer'))).not.toContain(order.id)
   })
 
+  it.each(['ReturnAuthorisation', 'Complaint'])('the brand wall: a reply on A’s %s is told to A by A’s own number, in the portal and by mail; B gets nothing', async (recordType) => {
+    const [record] = await admin<{ id: string; number: string; customerSeq: number }>(`SELECT id, number, "customerSeq" FROM "${recordType}" WHERE "tenantId" = $1 AND "partyId" = $2 AND "companyId" = $3 ORDER BY "createdAt", id LIMIT 1`, [T, partyA, companyA])
+    expect(record!.customerSeq).toBeGreaterThan(0)
+    const mailed = h.ses.mails.length
+    const made = await reply('writer', recordType, record!.id, { body: 'Made-up: we looked at your garment.' })
+    await partnerNews([made.message.id])
+    const rows = await admin<{ userId: string; recordLabel: string }>('SELECT "userId", "recordLabel" FROM "Notification" WHERE "tenantId" = $1 AND "recordType" = $2 AND "recordId" = $3', [T, recordType, record!.id])
+    expect(rows.map((row) => row.userId)).toContain(ids.aBuyer)
+    expect(rows.map((row) => row.userId)).not.toContain(ids.bBuyer)
+    for (const row of rows) expect(row.recordLabel).toBe(`#${record!.customerSeq}`)
+    const items = (await bell('aBuyer')).filter((item) => item.record.id === record!.id)
+    expect(items).toHaveLength(1)
+    expect(items[0]!.sentence.en).toContain(`your ${recordType === 'Complaint' ? 'complaint' : 'return'} ${record!.customerSeq}`)
+    const thread = await browsers.aBuyer.get(`/portal/threads/${recordType}/${record!.id}`)
+    expect(thread.status, JSON.stringify(thread.body)).toBe(200)
+    // Never the office's series: not in the bell, the conversation or any mail of it.
+    expect(JSON.stringify([items, thread.body])).not.toContain(record!.number)
+    const mails = h.ses.mails.slice(mailed)
+    expect(mails.filter((mail) => mail.to.includes(people.aBuyer)).length).toBeGreaterThan(0)
+    expect(mails.map((mail) => `${mail.raw}\n${textOf(mail.raw)}`).join('\n')).not.toContain(record!.number)
+    expect((await browsers.bBuyer.get(`/portal/threads/${recordType}/${record!.id}`)).status).toBe(404)
+    expect(JSON.stringify(await bell('bBuyer'))).not.toContain(record!.id)
+  })
+
   it('B-TH-045: one action replying on two of A’s orders with one batchId is ONE bell item for A’s reader', async () => {
     const batchId = newId()
     const first = await reply('writer', 'SalesOrder', orders[1]!.id, { body: 'Made-up: the samples are ready.', batchId })

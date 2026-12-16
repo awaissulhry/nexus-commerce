@@ -218,6 +218,7 @@ describe("the partner's admin manages colleagues with a step-up (SAL-059, SAL-06
     const invited = await ada.post('/portal/colleagues', carl)
     expect(invited.status, JSON.stringify(invited.body)).toBe(200)
     expect(invited.body.invitation.roleKeys).toEqual(['customer-viewer'])
+    await h.auth.settled() // the mail goes after the answer (the brand wall)
     expect(invitationMails(carl.email)).toHaveLength(1)
     expect(textOf(invitationMails(carl.email)[0]!.raw)).toContain('Ada Admin (Brand Alpha)')
 
@@ -533,6 +534,7 @@ describe("B-CP-073 a customer's admin runs its own team: resend, withdraw, pause
     const cleo = await ava.post('/portal/colleagues', { email: 'cleo.cp073@brand-alpha.example', displayName: 'Cleo Viewer', roleKey: 'customer-viewer' })
     expect(cleo.status, JSON.stringify(cleo.body)).toBe(200)
     const cleoId = cleo.body.invitation.userId as string
+    await h.auth.settled() // the mail goes after the answer (the brand wall)
     expect(invitationMails('cleo.cp073@brand-alpha.example')).toHaveLength(1)
     // No fresh step-up: refused before anything is written.
     h.clock.advance(6 * 60_000)
@@ -544,6 +546,7 @@ describe("B-CP-073 a customer's admin runs its own team: resend, withdraw, pause
     const again = await act(ava, cleoId, '/invitation', { version: await versionOf(cleoId) })
     expect(again.status, JSON.stringify(again.body)).toBe(200)
     expect(again.body).toMatchObject({ delivery: 'sent', invitation: { userId: cleoId, roleKeys: ['customer-viewer'] } })
+    await h.auth.settled()
     expect(invitationMails('cleo.cp073@brand-alpha.example')).toHaveLength(2)
     expect((await events('partner_user.invited')).at(-1)).toMatchObject({ userId: cleoId, byPartner: true })
     const withdrawn = await act(ava, cleoId, '/invitation/revoke', { version: await versionOf(cleoId) })

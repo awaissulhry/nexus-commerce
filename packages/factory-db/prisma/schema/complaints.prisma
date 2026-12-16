@@ -34,8 +34,11 @@ model Complaint {
   /// The customer, and the person who complained when known.
   partyId                String             @db.Uuid
   contactId              String?            @db.Uuid
-  /// The number from the company's COMPLAINT series, unique in the company ("CMP-2026-0012").
+  /// The number from the company's COMPLAINT series, unique in the company ("CMP-2026-0012"). The office's only.
   number                 String
+  /// The customer's own running number of the complaint ("Your complaint 3"), 1, 2, 3 … per company and customer: given by
+  /// the database (guards …_returns_customer_numbers_guards), never by the app, never changed.
+  customerSeq            Int?
   /// The customer's own reference.
   customerRef            String?
   channel                ComplaintChannel
@@ -111,6 +114,8 @@ model Complaint {
   repairOrders RepairOrder[]
 
   @@unique([tenantId, companyId, number])
+  // The customer's own number, unique per customer and company.
+  @@unique([tenantId, companyId, partyId, customerSeq])
   // The target of the repair orders' reference: a complaint of the same customer.
   @@unique([tenantId, partyId, id])
   // The complaints list and its tiles (new to triage, answer due, safety open).

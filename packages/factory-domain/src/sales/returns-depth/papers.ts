@@ -8,8 +8,12 @@ import type { FreightPayer } from '../returns/rules'
  * the right return"), pure: one A4 sheet the office prints or sends once a return is authorised, with the RMA's scan code
  * as a Code 128 barcode (and as text a person can type) at the top, what comes back with its serial and lot, by when, who
  * pays the transport, the policy's conditions and, for a consumer's withdrawal, its words; and at the foot the box label to
- * cut out and stick on the parcel, with the same barcode, the RMA number and where it goes. The dock's "Scan the return"
- * reads the code (GET /sales/returns/dock?code=). Painted by the API (modules/sales/returns-depth/sheet-pdf.ts).
+ * cut out and stick on the parcel, with the same barcode, the customer's name and their own number of the return, and where it
+ * goes. The dock's "Scan the return" reads the code (GET /sales/returns/dock?code=). Painted by the API
+ * (modules/sales/returns-depth/sheet-pdf.ts).
+ *
+ * The customer reads this paper: the number on it is their own ("#7"), never the office's RMA series, and the scan code says
+ * nothing of it (rules.ts scanCodeFrom; the brand wall, Owner rule 2026-11-16).
  *
  * No price, no internal note, no cause: what the customer already knows of its return.
  */
@@ -18,6 +22,7 @@ export interface PapersInput {
   readonly language: DocumentLanguage
   readonly date: BusinessDate
   readonly company: { readonly name: string; readonly lines: readonly string[]; readonly legal: string }
+  /** The customer's own number of the return ("#7"), never the office's RMA series. */
   readonly number: string
   readonly scanCode: string
   readonly customer: { readonly name: string; readonly reference: string | null }
@@ -149,7 +154,7 @@ export function rmaPapers(input: PapersInput): RmaPapers {
         rows: input.lines.map((line) => [String(line.seq), line.description, line.size ?? '-', String(line.quantity), line.serial ?? '-', line.lot ?? '-']),
       },
     },
-    { heading: w.sendTo, lines: [input.sendTo.name, input.sendTo.address ?? w.askUs, w.write(input.number)], table: null },
+    { heading: w.sendTo, lines: [input.sendTo.name, input.sendTo.address ?? w.askUs, w.write(`${input.customer.name} ${input.number}`)], table: null },
     { heading: w.freight, lines: [input.freightPaidBy ? w.freightBy[input.freightPaidBy] : w.noFreight], table: null },
     ...(input.conditions && input.conditions.trim() !== '' ? [{ heading: w.conditions, lines: input.conditions.trim().split(/\n{2,}/), table: null }] : []),
     ...(input.withdrawal ? [{ heading: w.withdrawal, lines: input.withdrawal.words && input.withdrawal.words.trim() !== '' ? input.withdrawal.words.trim().split(/\n{2,}/) : [w.noWithdrawalWords], table: null }] : []),
@@ -167,9 +172,9 @@ export function rmaPapers(input: PapersInput): RmaPapers {
     label: {
       heading: w.labelHeading,
       cut: w.cut,
-      lines: [`${w.number} ${input.number}`, `${w.sendTo}: ${input.sendTo.name}`, input.sendTo.address ?? w.askUs, ...(input.goodsDueBy ? [`${w.due}: ${day(input.goodsDueBy)}`] : [])],
+      lines: [`${input.customer.name} · ${w.number} ${input.number}`, `${w.sendTo}: ${input.sendTo.name}`, input.sendTo.address ?? w.askUs, ...(input.goodsDueBy ? [`${w.due}: ${day(input.goodsDueBy)}`] : [])],
     },
     page: w.page,
-    fileName: `${w.file}-${input.number}.pdf`,
+    fileName: `${w.file}-${input.number.replace('#', '')}.pdf`,
   }
 }

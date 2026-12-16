@@ -49,6 +49,8 @@ const partnerPerson = z.object({
   accessEndsSoon: z.boolean(),
   lastSignInAt: z.string().nullable(),
   invitation: z.object({ id: z.string(), expiresAt: z.string() }).nullable(),
+  /** Their own admin asked for them at an address somebody else holds (FREE: nobody any more): no mail went, they cannot sign in. */
+  heldBy: z.enum(['OFFICE', 'OTHER_ORGANISATION', 'FREE']).nullish(),
   version: z.number(),
 })
 export type PartnerPerson = z.infer<typeof partnerPerson>

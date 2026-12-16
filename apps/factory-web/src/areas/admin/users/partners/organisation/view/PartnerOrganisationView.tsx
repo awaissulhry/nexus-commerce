@@ -145,6 +145,7 @@ function Organisation({ model, actions }: { model: PartnerOrganisationModel; act
             { label: t('org.lastSignIn'), value: person.lastSignInAt ? formatDateTime(person.lastSignInAt, { locale }) : t('people.never'), ...(person.invitation ? { hint: t('people.invitationEnds', { date: formatDate(person.invitation.expiresAt, { locale }) }) } : {}) },
           ]}
         />
+        {person.status === 'INVITED' && person.heldBy ? <Banner tone="warning" title={t(`people.heldBy.${person.heldBy}`)} /> : null}
         <p className="fw-pa-hint">{t('org.pricesAtMost')}</p>
       </Card>
       <Card padded>

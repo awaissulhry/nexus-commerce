@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { addressLine, legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import type { DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import { rmaPapers } from '@nexus/factory-domain/sales/returns-depth/papers'
-import { scanCodeCandidates, scanCodeOf } from '@nexus/factory-domain/sales/returns-depth/rules'
+import { scanCodeFrom, scanCodeOf } from '@nexus/factory-domain/sales/returns-depth/rules'
 import { SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
 import type { FreightPayer, ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
 import { command, type CommandCaller } from '../../../core/command'
@@ -18,8 +20,8 @@ import { renderRmaPapers } from './sheet-pdf'
 /**
  * The scan code on the RMA papers (B-W2b-341; SAL-346 "Scannable code on RMA papers"; design floor.returnsin "The RMA sheet
  * or box label opens the right return"): the code printed as a Code 128 barcode on the RMA sheet and its box label, set
- * once (the guard: never changed), from the RMA's number (capitals, digits and dashes; with the company's code before it
- * when another RMA of the tenant holds that). The dock's "Scan the return" (GET /sales/returns/dock?code=, B-W2a-43's)
+ * once (the guard: never changed), by chance: the customer reads it, so it says nothing of the office's RMA series (the brand
+ * wall). The number on the papers is the customer's own ("#7"). The dock's "Scan the return" (GET /sales/returns/dock?code=, B-W2a-43's)
  * finds the return by its number or this code (`scanCodeWhere`).
  *
  *   POST /sales/returns/:returnId/scan-code  (sales.returns.manage) the code, made when the papers are printed the first
@@ -44,11 +46,10 @@ export async function setScanCode(caller: CommandCaller, returnId: string, body:
     const { tx } = tools
     const rma = await lockReturn(tools, seen.id, body.version, PRINTABLE, 'its papers are printed')
     if (rma.scanCode) return { scanCode: rma.scanCode, created: false }
-    const company = await tx.company.findUnique({ where: { id: rma.companyId }, select: { code: true } })
-    const candidates = scanCodeCandidates(rma.number, company?.code ?? '')
+    const candidates = Array.from({ length: 5 }, () => scanCodeFrom(randomBytes(10)))
     const taken = new Set((await tx.returnAuthorisation.findMany({ where: { scanCode: { in: candidates } }, select: { scanCode: true } })).map((row) => row.scanCode))
     const code = candidates.find((candidate) => !taken.has(candidate))
-    if (!code) throw new DomainError('conflict', `No free scan code for return ${rma.number}: every code made from its number is taken.`)
+    if (!code) throw new DomainError('conflict', `No free scan code for return ${rma.number}: try again.`)
     await touchReturn(tools, rma, { scanCode: code })
     tools.audit({ action: 'returnsDepth.setScanCode', recordType: RETURN_RECORD, recordId: rma.id, companyId: rma.companyId, siteId: rma.siteId, before: { scanCode: null }, after: { scanCode: code } })
     tools.emit({ type: 'return.scan_code_set', subject: rma.id, companyId: rma.companyId, siteId: rma.siteId, payload: { returnId: rma.id, number: rma.number, scanCode: code, partyId: rma.partyId /* B-SA-004b */ } })
@@ -83,7 +84,7 @@ export async function rmaPapersPdf(caller: CommandCaller, returnId: string, quer
     language,
     date: businessDate(serverClock.now()),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
-    number: rma.number,
+    number: customerRefOrDash('RETURN', rma.customerSeq),
     scanCode: rma.scanCode,
     customer: { name: facts.party?.legalName ?? '', reference: rma.customerRef },
     sendTo: { name: facts.site?.name ?? legalName(company, language), address: address ? addressLine(address, language) : null },

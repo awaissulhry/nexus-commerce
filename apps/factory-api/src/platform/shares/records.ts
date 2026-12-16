@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: returns and complaints by the customer's own number
 import type { FactoryClient } from '@nexus/factory-db'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -106,14 +107,14 @@ export const SHARE_RECORDS: Readonly<Record<string, ShareRecordAdapter>> = Objec
       : null
   }),
   Complaint: adapter('Complaint', QUALITY_COMPLAINTS_VIEW, QUALITY_COMPLAINTS_MANAGE, async (client, id) => {
-    const row = await client.complaint.findUnique({ where: { id }, select: { number: true, customerRef: true, status: true, category: true, receivedAt: true, answerDueOn: true } })
+    const row = await client.complaint.findUnique({ where: { id }, select: { customerSeq: true, customerRef: true, status: true, category: true, receivedAt: true, answerDueOn: true } })
     return row
-      ? { reference: row.number, theirRef: row.customerRef, values: { number: row.number, theirRef: row.customerRef, status: row.status, category: row.category, receivedAt: instant(row.receivedAt), answerDueOn: day(row.answerDueOn) } }
+      ? { reference: customerRefOrDash('COMPLAINT', row.customerSeq), theirRef: row.customerRef, values: { number: customerRefOrDash('COMPLAINT', row.customerSeq), theirRef: row.customerRef, status: row.status, category: row.category, receivedAt: instant(row.receivedAt), answerDueOn: day(row.answerDueOn) } }
       : null
   }),
   ReturnAuthorisation: adapter('ReturnAuthorisation', SALES_RETURNS_VIEW, SALES_RETURNS_MANAGE, async (client, id) => {
-    const row = await client.returnAuthorisation.findUnique({ where: { id }, select: { number: true, customerRef: true, status: true, requestedAt: true, goodsDueBy: true } })
-    return row ? { reference: row.number, theirRef: row.customerRef, values: { number: row.number, theirRef: row.customerRef, status: row.status, requestedAt: instant(row.requestedAt), goodsDueBy: day(row.goodsDueBy) } } : null
+    const row = await client.returnAuthorisation.findUnique({ where: { id }, select: { customerSeq: true, customerRef: true, status: true, requestedAt: true, goodsDueBy: true } })
+    return row ? { reference: customerRefOrDash('RETURN', row.customerSeq), theirRef: row.customerRef, values: { number: customerRefOrDash('RETURN', row.customerSeq), theirRef: row.customerRef, status: row.status, requestedAt: instant(row.requestedAt), goodsDueBy: day(row.goodsDueBy) } } : null
   }),
   SupplierClaim: adapter('SupplierClaim', PURCHASING_VIEW, PURCHASING_CLAIMS_MANAGE, async (client, id) => {
     const row = await client.supplierClaim.findUnique({ where: { id }, select: { number: true, kind: true, status: true, remedy: true, sentAt: true } })

@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer's own number
 import { createHash } from 'node:crypto'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -99,6 +100,32 @@ async function reportInputOf(db: Reader, capa: CapaRow, company: CompanyLegal, o
     closeNote: capa.closeNote,
     sample: options.sample,
   }
+}
+
+/**
+ * The customer's own edition of a kept 8D (the brand wall; complaints/portal/publish.ts shareEightD): the same report, but every
+ * number on it is the customer's own number of their complaints ("#3"). The CAPA, NCR and complaint series are the office's: they
+ * would tell one brand how much the others have. Null when the CAPA says something else now than the kept version does: the
+ * customer gets what the office kept, so a new version is kept first.
+ */
+export async function customerEditionOf(
+  caller: CommandCaller,
+  capaId: string,
+  kept: { readonly fingerprint: string; readonly language: string },
+  partyId: string,
+): Promise<{ pdf: Buffer; fileName: string; number: string; language: DocumentLanguage } | null> {
+  const language: DocumentLanguage = isDocumentLanguage(kept.language) ? kept.language : 'it'
+  const edition = await caller.withClient(async (client) => {
+    const capa = await readCapa(client, capaId)
+    if (!capa) return null
+    const input = await reportInputOf(client, capa, await companyLegalOf(caller, capa.companyId), { language, sample: false })
+    if (createHash('sha256').update(eightDFingerprintText(eightDReport(input))).digest('hex') !== kept.fingerprint) return null
+    const sources = await client.capaSource.findMany({ where: { capaId, recordType: 'Complaint' }, select: { recordId: true } })
+    const complaints = await client.complaint.findMany({ where: { id: { in: sources.map((source) => source.recordId) }, partyId }, select: { customerSeq: true }, orderBy: { customerSeq: 'asc' } })
+    const number = complaints.map((complaint) => customerRefOrDash('COMPLAINT', complaint.customerSeq)).join(', ') || '—'
+    return { number, report: eightDReport({ ...input, number, sources: [], containment: input.containment.map((entry) => ({ ...entry, ncr: '' })) }) }
+  })
+  return edition ? { pdf: await renderEightD(edition.report), fileName: edition.report.fileName, number: edition.number, language } : null
 }
 
 /** GET /quality/capa/:capaId/report: the PDF as it would be kept, with the preview banner. */

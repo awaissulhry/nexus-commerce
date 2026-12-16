@@ -5,11 +5,11 @@ import { ReturnLabelLinkView } from './view/ReturnLabelLinkView'
 
 /**
  * SCR-436 — Your return label (B-W2b-398; LOG-112 "a link that books the carrier only when used"; the RETURN_LABEL link's
- * page). Made-up data only: return RMA-26-0007 of "Demo Moto Shop", our made-up return address.
+ * page). Made-up data only: return #7 of "Demo Moto Shop", our made-up return address.
  */
 
 const page = (over: Partial<ReturnLabelPage> = {}): ReturnLabelPage => ({
-  return: { number: 'RMA-26-0007', customerRef: 'RESO-118', status: 'AUTHORISED', goodsDueBy: '2026-11-26' },
+  return: { number: '#7', customerRef: 'RESO-118', status: 'AUTHORISED', goodsDueBy: '2026-11-26' },
   companyName: 'Demo Factory S.r.l.',
   lines: [
     { seq: 1, description: 'GP-REPLICA jacket · black', size: '52', quantity: 1 },

@@ -20,6 +20,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { pdfFlatText } from '../../../platform/documents/testing/pdf-text'
 
 /**
  * Returns in depth (B-W2b-341; SAL-336, SAL-337, SAL-338, SAL-342, SAL-343, SAL-346) on the local stack: a throwaway
@@ -264,14 +265,25 @@ describe('a scan code on the RMA papers that the dock reads (SAL-346)', () => {
     let current = await depthOf(redRma.id)
     expect((await refused('sales', 'GET', `/sales/returns/${redRma.id}/papers`, undefined, 409)).message).toMatch(/has no scan code yet/)
     const coded = await ok('sales', 'POST', `/sales/returns/${redRma.id}/scan-code`, { version: current.version })
-    expect(coded).toMatchObject({ scanCode: redRma.number, created: true, return: { scanCode: redRma.number, papers: { printable: true } } })
+    // The customer reads the code: made by chance, nothing in it of the office's RMA series (the brand wall).
+    const scanCode = coded.scanCode as string
+    expect(scanCode).toMatch(/^RET-[0-9A-HJKMNP-TV-Z]{10}$/)
+    expect(coded).toMatchObject({ created: true, return: { scanCode, papers: { printable: true } } })
     current = coded.return
-    expect(await ok('sales', 'POST', `/sales/returns/${redRma.id}/scan-code`, { version: current.version })).toMatchObject({ scanCode: redRma.number, created: false })
-    expect((await events('return.scan_code_set', redRma.id))[0]?.payload).toEqual({ returnId: redRma.id, number: redRma.number, scanCode: redRma.number, partyId: P1 /* B-SA-004b */ })
+    expect(await ok('sales', 'POST', `/sales/returns/${redRma.id}/scan-code`, { version: current.version })).toMatchObject({ scanCode, created: false })
+    expect((await events('return.scan_code_set', redRma.id))[0]?.payload).toEqual({ returnId: redRma.id, number: redRma.number, scanCode, partyId: P1 /* B-SA-004b */ })
     const papers = await call('sales', 'GET', `/sales/returns/${redRma.id}/papers?language=en`)
     expect(papers.status).toBe(200)
     expect(String(papers.body.type)).toBe('application/pdf')
     expect((papers.body.raw as Buffer).subarray(0, 5).toString()).toBe('%PDF-')
+    // The paper is the customer's: their own number of the return, never the office's (the brand wall).
+    const { customerSeq } = await one<{ customerSeq: number }>(`SELECT "customerSeq" FROM "ReturnAuthorisation" WHERE id = $1`, [redRma.id])
+    const printed = pdfFlatText(papers.body.raw as Buffer)
+    expect(printed).toContain(`Return #${customerSeq}`)
+    expect(printed).toContain(scanCode)
+    expect(printed).not.toContain(redRma.number)
+    // The dock opens the return by the code on the parcel.
+    expect((await ok('dock', 'GET', `/sales/returns/dock?code=${scanCode.toLowerCase()}`)).return).toMatchObject({ id: redRma.id, number: redRma.number })
     // The dock: SEED-RMA-0002's code is not its number; the scan opens it (W2a's find).
     const code = (await one<{ scanCode: string; number: string }>(`SELECT "scanCode", number FROM "ReturnAuthorisation" WHERE id = $1`, [seeded.returns.inspectedReturnId]))
     expect(code.scanCode).not.toBe(code.number)

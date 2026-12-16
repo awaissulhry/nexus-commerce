@@ -42,8 +42,11 @@ model ReturnAuthorisation {
   siteId             String       @db.Uuid
   /// The customer.
   partyId            String       @db.Uuid
-  /// The number from the company's RETURN series, unique in the company.
+  /// The number from the company's RETURN series, unique in the company. The office's only (customerSeq is the customer's).
   number             String
+  /// The customer's own running number of the return ("Your return 7"), 1, 2, 3 … per company and customer: given by the
+  /// database (guards …_returns_customer_numbers_guards), never by the app, never changed.
+  customerSeq        Int?
   /// The person at the customer who asked, when known.
   contactId          String?      @db.Uuid
   /// The customer's own reference of the return.
@@ -111,6 +114,8 @@ model ReturnAuthorisation {
   complaints       Complaint[]
 
   @@unique([tenantId, companyId, number])
+  // The customer's own number, unique per customer and company.
+  @@unique([tenantId, companyId, partyId, customerSeq])
   // The targets of the references from its lines (the same site and party), its receipts (the same site) and the
   // complaints (the same company and party).
   @@unique([tenantId, siteId, partyId, id])

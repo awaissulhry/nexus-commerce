@@ -87,3 +87,9 @@ export const idsOf = (rows: readonly { readonly id: string }[]): string[] => row
 /** Case aside, whole (`number` typed whole) or inside (a reference). */
 export const equalsTyped = (typed: string) => ({ equals: typed, mode: 'insensitive' as const })
 export const holdsTyped = (typed: string) => ({ contains: typed, mode: 'insensitive' as const })
+
+/** The customer's own number typed ("#7", "7"): the records that carry it. Anything else matches none by its number. */
+export const ownNumberTyped = (typed: string): { customerSeq: number }[] => {
+  const seq = /^#?(\d{1,9})$/.exec(typed.trim())
+  return seq ? [{ customerSeq: Number(seq[1]) }] : []
+}

@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import type { FastifyRequest } from 'fastify'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -167,7 +168,7 @@ async function offerByLink(request: FastifyRequest, actorId: string, tenantId: s
       for (const recipient of going) {
         const locale = localeOf(recipient.language ?? words.partyLanguage) === 'en' ? 'en' : 'it'
         const outboundId = newId()
-        const mail = returnLabelMail({ locale, companyName: words.companyName, returnNumber: rma.number, customerRef: rma.customerRef, openUntil: businessDate(expiresAt) }, null)
+        const mail = returnLabelMail({ locale, companyName: words.companyName, returnNumber: customerRefOrDash('RETURN', rma.customerSeq), customerRef: rma.customerRef, openUntil: businessDate(expiresAt) }, null)
         await tx.emailOutbound.create({
           data: { id: outboundId, companyId: identity.companyId, identityId: identity.id, recordType: 'OneOffLink', recordId: linkId, templateKey: RETURN_LABEL_MAIL_TEMPLATE, locale, fromAddress: from.address, fromName: from.name, to: [recipient.email], subject: mail.subject, emailMessageId: messageIdFor(outboundId, identity.domain), status: 'QUEUED', queuedAt: now, createdAt: now, updatedAt: now, createdById: actorId },
           select: { id: true },
@@ -182,7 +183,7 @@ async function offerByLink(request: FastifyRequest, actorId: string, tenantId: s
   if (replayed) return null
   const linkUrl = auth.link('/l', token)
   for (const mail of result.mails) {
-    const text = returnLabelMail({ locale: mail.locale, companyName: words.companyName, returnNumber: rma.number, customerRef: rma.customerRef, openUntil: result.openUntil }, linkUrl).body
+    const text = returnLabelMail({ locale: mail.locale, companyName: words.companyName, returnNumber: customerRefOrDash('RETURN', rma.customerSeq), customerRef: rma.customerRef, openUntil: result.openUntil }, linkUrl).body
     await deliverLinkMail(processEmail(), systemCallerOf(request)(tenantId), mail.outboundId, text, words.user?.displayName ?? null, auth.clock)
   }
   return send ? null : linkUrl

@@ -1,6 +1,6 @@
 import { FILES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
-import { isUuid } from '@nexus/factory-domain/core/ids'
+import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
@@ -8,12 +8,13 @@ import { QUALITY_CAPA_VIEW } from '@nexus/factory-domain/quality/capa/permission
 import { QUALITY_COMPLAINTS_MANAGE } from '@nexus/factory-domain/quality/complaints/permissions'
 import { COMPLAINT_RECORD, type ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import { publishHeld, shareHeld } from '@nexus/factory-domain/sales/portal-returns/rules'
-import { command, type CommandCaller } from '../../../../core/command'
+import { command, type CommandCaller, type CommandTools } from '../../../../core/command'
 import { actorOf } from '../../../../core/context'
 import { companyLegalOf } from '../../../../platform/documents/documents'
-import { prepareFileCopy, recordGeneratedFile } from '../../../../platform/files/files'
+import { putGeneratedFile, recordGeneratedFile } from '../../../../platform/files/files'
 import type { FilesRuntime } from '../../../../platform/files/service'
 import { capasOf, portalOnFor } from '../../../sales/portal-returns/store'
+import { customerEditionOf } from '../../capa/report'
 import type { Reader } from '../../capa/store'
 import { officeComplaint } from '../access'
 import { keepLetterInCommand, prepareLetter } from '../answer'
@@ -29,8 +30,11 @@ import { lockComplaint, touchComplaint } from '../store'
  *        ONE update, no mail (B-W2b-113's send stays EMAIL). The portal's Quality role and the claim link that opened the
  *        complaint read it. Only for a customer whose portal is on, or a complaint that came by a claim link.
  *   POST /quality/complaints/:id/share-eight-d {capaId?}    CO5:01 — "Share with the customer" of the 8D: the newest 8D
- *        report kept on the complaint's CAPA (B-W2b-108, an OFFICE file of the Capa) is COPIED onto the complaint, shared with
- *        the customer's party for the portal and its links (sourceFileId names the CAPA's file, the bytes are the same);
+ *        report kept on the complaint's CAPA (B-W2b-108, an OFFICE file of the Capa) goes onto the complaint as the customer's
+ *        own edition (capa/report.ts customerEditionOf: the same report with their own complaint numbers, never the office's
+ *        CAPA, NCR and complaint series; the brand wall), shared with the customer's party for the portal and its links
+ *        (GeneratedDocument EIGHT_D of the complaint, with the fingerprint of the kept report it is the edition of); a CAPA
+ *        that changed since the kept version is refused (REPORT_OUTDATED);
  *        the CAPA's own file stays the office's. The same report shared twice is answered `made: false`.
  *
  * quality.complaints.manage over the complaint; the share also files.manage over its company (sharing a file) and
@@ -115,6 +119,13 @@ async function eightDWallProblem(
   return null
 }
 
+/** The customer's edition of this kept 8D that the complaint has already (its file), or null: the same report is shared once. */
+async function sharedEditionOf(db: Reader | CommandTools['tx'], complaintId: string, report: { readonly fingerprint: string; readonly language: string }): Promise<string | null> {
+  const editions = await db.generatedDocument.findMany({ where: { recordType: COMPLAINT_RECORD, recordId: complaintId, kind: 'EIGHT_D', fingerprint: report.fingerprint, language: report.language }, select: { fileId: true }, orderBy: { version: 'desc' } })
+  const file = editions.length === 0 ? null : await db.storedFile.findFirst({ where: { id: { in: editions.map((edition) => edition.fileId) }, status: 'AVAILABLE' }, select: { id: true } })
+  return file?.id ?? null
+}
+
 export async function shareEightD(files: FilesRuntime, caller: CommandCaller, complaintId: string, body: { readonly capaId?: string | undefined }, idempotencyKey?: string) {
   const { context, complaint } = await officeComplaint(caller, complaintId, QUALITY_COMPLAINTS_MANAGE)
   if (!can(actorOf(context), FILES_MANAGE, { companyId: complaint.companyId })) throw new ForbiddenError('Sharing a file with the customer needs the right to share files over the company.')
@@ -128,8 +139,8 @@ export async function shareEightD(files: FilesRuntime, caller: CommandCaller, co
           const newest = (await capasOf(db, [complaint.id])).get(complaint.id)
           return newest ? db.capa.findUnique({ where: { id: newest.id }, select: { id: true, number: true, type: true, companyId: true, customerId: true, status: true } }) : null
         })()
-    const report = capa ? await db.generatedDocument.findFirst({ where: { recordType: 'Capa', recordId: capa.id, kind: 'EIGHT_D' }, select: { id: true, version: true, fileId: true, createdAt: true }, orderBy: { version: 'desc' } }) : null
-    const shared = report ? await db.storedFile.findFirst({ where: { recordType: COMPLAINT_RECORD, recordId: complaint.id, sourceFileId: report.fileId, status: 'AVAILABLE' }, select: { id: true } }) : null
+    const report = capa ? await db.generatedDocument.findFirst({ where: { recordType: 'Capa', recordId: capa.id, kind: 'EIGHT_D' }, select: { id: true, version: true, fileId: true, createdAt: true, fingerprint: true, language: true }, orderBy: { version: 'desc' } }) : null
+    const shared = report ? await sharedEditionOf(db, complaint.id, report) : null
     return { capa, report, shared }
   })
   if (!facts) throw new NotFoundError('That CAPA was not opened from this complaint.')
@@ -141,13 +152,24 @@ export async function shareEightD(files: FilesRuntime, caller: CommandCaller, co
   // B-TH-031 (WALL-G06, W15): the brand wall — an 8D goes to a customer only when it is that customer's alone.
   const wall = await caller.withClient((db) => eightDWallProblem(db, capa, report, complaint.partyId))
   if (wall) throw held(wall.code, wall.words)
-  if (facts.shared) return { complaint: await recordOf(caller, complaint.id), shared: { fileId: facts.shared.id, sourceFileId: report.fileId, capaNumber: capa.number, version: report.version, made: false } }
-  const prepared = await prepareFileCopy(files, caller, report.fileId, { companyId: complaint.companyId, recordType: COMPLAINT_RECORD, recordId: complaint.id, kind: 'DOCUMENT', visibility: ['OFFICE', 'PARTNER', 'LINK'], partyId: complaint.partyId })
+  if (facts.shared) return { complaint: await recordOf(caller, complaint.id), shared: { fileId: facts.shared, sourceFileId: report.fileId, capaNumber: capa.number, version: report.version, made: false } }
+  const edition = await customerEditionOf(caller, capa.id, report, complaint.partyId)
+  if (!edition) throw held('REPORT_OUTDATED', `${capa.number} changed after its 8D report was kept (version ${report.version}): keep a new version first.`)
+  const prepared = await putGeneratedFile(files, caller, { companyId: complaint.companyId, recordType: COMPLAINT_RECORD, recordId: complaint.id, kind: 'DOCUMENT', originalName: edition.fileName, contentType: 'application/pdf', body: edition.pdf, visibility: ['OFFICE', 'PARTNER', 'LINK'], partyId: complaint.partyId })
   const { result } = await command(caller, { name: 'complaints.shareEightD', idempotencyKey, input: { complaintId, capaId: capa.id, fileId: report.fileId } }, async (tools) => {
+    // One share at a time on a complaint (a closed one too): the next version, and never the same report twice.
+    await tools.tx.$queryRaw`SELECT "id" FROM "Complaint" WHERE "id" = ${complaint.id}::uuid FOR UPDATE`
+    const meanwhile = await sharedEditionOf(tools.tx, complaint.id, report)
+    if (meanwhile) return { fileId: meanwhile, made: false }
     const file = await recordGeneratedFile(tools, prepared, { details: { documentType: 'EIGHT_D', capaId: capa.id, number: capa.number, version: report.version, sharedWith: complaint.partyId } })
+    const last = await tools.tx.generatedDocument.findFirst({ where: { recordType: COMPLAINT_RECORD, recordId: complaint.id, kind: 'EIGHT_D' }, select: { version: true }, orderBy: { version: 'desc' } })
+    await tools.tx.generatedDocument.create({
+      data: { id: newId(), companyId: complaint.companyId, siteId: null, recordType: COMPLAINT_RECORD, recordId: complaint.id, kind: 'EIGHT_D', version: (last?.version ?? 0) + 1, fingerprint: report.fingerprint, language: edition.language, number: edition.number, fileId: file.id, createdAt: tools.now, createdById: context.actorId },
+      select: { id: true },
+    })
     tools.audit({ action: 'complaints.shareEightD', recordType: COMPLAINT_RECORD, recordId: complaint.id, companyId: complaint.companyId, after: { fileId: file.id, sourceFileId: report.fileId, capaId: capa.id, capaNumber: capa.number, reportVersion: report.version } })
     tools.emit({ type: 'complaint_document.shared', subject: complaint.id, companyId: complaint.companyId, payload: { complaintId: complaint.id, number: complaint.number, partyId: complaint.partyId, capaId: capa.id, fileId: file.id, sourceFileId: report.fileId } })
-    return { fileId: file.id }
+    return { fileId: file.id, made: true }
   })
-  return { complaint: await recordOf(caller, complaint.id), shared: { fileId: result.fileId, sourceFileId: report.fileId, capaNumber: capa.number, version: report.version, made: true } }
+  return { complaint: await recordOf(caller, complaint.id), shared: { fileId: result.fileId, sourceFileId: report.fileId, capaNumber: capa.number, version: report.version, made: result.made } }
 }
