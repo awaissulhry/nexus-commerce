@@ -52,10 +52,18 @@ export function planPartShipment(lines: readonly Line[], shortLines: readonly Sh
   return plan
 }
 
+const sameLines = (a: PartPlan['now'], b: PartPlan['now']) => {
+  const text = (lines: PartPlan['now']) => JSON.stringify(lines.map((l) => [l.orderItemId, l.quantity]).sort())
+  return text(a) === text(b)
+}
+
 type Answer = { status: number; body: Record<string, unknown> }
 
-/** POST /fulfillment/outbound/orders/:id/ship-what-we-have — the root with what is in stock, a held parcel with the rest. */
-export async function shipWhatWeHave(orderId: string, actor: string | null): Promise<Answer> {
+/**
+ * POST /fulfillment/outbound/orders/:id/ship-what-we-have — the root with what is in stock, a held parcel with the rest.
+ * `expect` = the split a person approved (Claude's create-shipments): another split now is refused, nothing is written.
+ */
+export async function shipWhatWeHave(orderId: string, actor: string | null, expect?: PartPlan): Promise<Answer> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     select: { id: true, channel: true, marketplace: true, shippingAddress: true, shippingAddressOverride: true, items: { select: { id: true, productId: true, sku: true, quantity: true }, orderBy: { id: 'asc' } } },
@@ -75,6 +83,9 @@ export async function shipWhatWeHave(orderId: string, actor: string | null): Pro
   const plan = planPartShipment(order.items, ready.shortLines)
   if (plan.now.length === 0) return { status: 409, body: { error: 'Nothing of this order is in stock yet: there is nothing to ship now.', code: 'NOTHING_IN_STOCK' } }
   if (plan.rest.length === 0) return { status: 409, body: { error: 'Every line is in stock: create the shipment instead.', code: 'NOTHING_SHORT' } }
+  if (expect && (!sameLines(plan.now, expect.now) || !sameLines(plan.rest, expect.rest))) {
+    return { status: 409, body: { error: 'What is in stock for this order changed.', code: 'PLAN_CHANGED' } }
+  }
 
   const warehouse = await resolveShipmentWarehouse(prisma, order, null)
   let made: { ok: true; root: any; held: any } | { ok: false; status: number; body: Record<string, unknown> }

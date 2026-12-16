@@ -29,7 +29,12 @@ Report in a few lines: overdue (how many, oldest), due today, waiting for a labe
 | To | Tool |
 |---|---|
 | Make shipments for orders | `create-shipments` (`orderIds` up to 200; routing and shipping rules choose unless a warehouse or carrier is named; no label bought) |
+| Ship what is in stock now, the rest later | `create-shipments` with `action: "part"` (up to 20 orders from `shipping-queue` `tab: "waiting"`; two parcels, so two labels; a person always approves; not put back) |
 | Hold, release, cancel a shipment, or set its service | `update-shipment` |
+| Hold or release whole orders, snooze them, wake them | `hold-orders` (`reason` for a hold; `until` for a snooze, at most 30 days; an order without a shipment can only be snoozed) |
+| Split a parcel, or put a split back | `update-shipment` (`action: "split"` with `items`: SKU and units; `"join"` with `intoShipmentId`) |
+| Write down that a parcel is packed | `update-shipment` (`action: "packed"`, `weightKg`, size in cm; a person always approves) |
+| Make, start, close or cancel a pick batch | `update-pick-batch` (shipments of ONE warehouse; a person approves each request in Nexus) |
 | Buy labels | `buy-shipping-label` (`shipmentIds`; costs money in live mode: the preview gives each price, the total, and live or dry run) |
 | Void a label that has not left | `void-shipping-label` |
 | Mark shipped with tracking | `confirm-shipment` (uploads tracking to the channel; cannot be undone) |
@@ -40,6 +45,8 @@ Report in a few lines: overdue (how many, oldest), due today, waiting for a labe
 | Number invoices and credit notes | `issue-fiscal-document` (`orderIds` / `refundIds`; numbers are permanent; refused while company details are missing in Settings › Company) |
 
 - Group the day's work in ONE `submit-change-plan` where the steps do not depend on each other (for example shipments for 30 orders + notes). A label can only be bought for a shipment that exists: shipments first, labels after they ran.
+- Say `picked` or `packed` only when the person told you the goods are picked or packed: it is written down with their name.
+- `hold-orders` `hold` is for shipments nobody worked on. For one that is picked, packed or in a batch use `hold-started` and say that this work is lost. `release` frees every held shipment of the order, also one that waits for stock: look at `shipping-queue` `tab: "held"` first.
 - Show the money before asking: label totals per carrier, live or dry run.
 - Messages to buyers: `buyer-message`. Returns and refunds: `handle-return`.
 - `schedule-pickup` with SENDCLOUD: the dry run picks the carrier. With one pickup carrier, leave `carrierCode` out; with more, you must choose: the refusal lists them as "Name (code)" — "BRT (brt), DHL Express (dhl_express)" — so ask the person and pass the code as `carrierCode`. `contractId` only with `carrierCode`, when that carrier has several contracts (the refusal lists them). The province (BRT, GLS, Poste) and the phone (DHL Express, UPS) live on the warehouse and you cannot set them: tell the person which field of which warehouse to fill (Carriers › Sendcloud › Warehouses: Province, Pickup phone), then try again. MANUAL takes no `carrierCode` or `contractId`.

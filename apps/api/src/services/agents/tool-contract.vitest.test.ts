@@ -25,7 +25,8 @@
  *      7d ADS AUTONOMY W4-1 — a journal tool (runs at once, no approval: Claude's own record, no change of the business)
  *         is on JOURNAL_TOOLS, closed world, offered or not (ceiling ask), never alwaysAsk, strategy-bound or limited.
  *      7f plan mcp-tools PR 5 — a tool that locks single actions (`alwaysPersonFor`) reads them from PERSON_LOCKS, which
- *         names each of its actions once; an action it cannot judge is locked; it waits for an approval at every door.
+ *         names each of its actions once; an action it cannot judge is locked; it waits for an approval at every door. PR 6:
+ *         a tool that takes a list names the action in each entry; a tool that may run by rule lowers a locked action to ask.
  *
  * Each rule is also run against a tool built to break it, so a check that cannot fail is caught here.
  */
@@ -203,7 +204,7 @@ const ALWAYS_PERSON: readonly string[] = [
 interface ContractLists {
   alwaysPerson: readonly string[]
   /** The one list of locked actions (person-locks.ts). */
-  personLocks: Readonly<Record<string, { locked: readonly string[]; follows: readonly string[] }>>
+  personLocks: Readonly<Record<string, { locked: readonly string[]; follows: readonly string[]; each?: string }>>
   adStrategyAuto: readonly string[]
   irreversibleAuto: Readonly<Record<string, unknown>>
   alwaysAskAboveAsk: Readonly<Record<string, string>>
@@ -262,10 +263,11 @@ function propertyNames(schema: unknown, out: string[] = []): string[] {
   return out
 }
 
-/** The actions a tool offers (`action`), from its own schema. */
-function actionsOf(tool: AgentTool): string[] {
-  const action = (inputJsonSchema(tool) as { properties?: Record<string, { enum?: string[] }> }).properties?.action
-  return action?.enum ?? []
+/** The actions a tool offers (`action`, or the `action` of each entry of its list `each`), from its own schema. */
+function actionsOf(tool: AgentTool, each?: string): string[] {
+  type Node = { enum?: string[]; items?: { properties?: Record<string, Node> } }
+  const own = (inputJsonSchema(tool) as { properties?: Record<string, Node> }).properties
+  return (each ? own?.[each]?.items?.properties : own)?.action?.enum ?? []
 }
 /** Every one of these calls is locked. `{}` may be open only when the tool's default action is. */
 function lockedSafely(tool: AgentTool, empty: Record<string, unknown>, ...others: unknown[]): boolean {
@@ -388,13 +390,16 @@ function contractProblems(tool: AgentTool, material: Record<string, string[]> = 
     // stored as an approval at every door, and nothing else may run it without a person.
     if (tool.alwaysPersonFor) {
       const lock = lists.personLocks[tool.name]
-      const actions = actionsOf(tool)
+      const actions = actionsOf(tool, lock?.each)
+      const call = (...given: unknown[]) => (lock?.each ? { [lock.each]: given.map((action) => ({ action })) } : { action: given[0] })
+      const lowered = (args: Record<string, unknown>) => tool.trustCeilingFor?.(args)?.level === 'ask'
       if (!lock) bad('7f', 'a tool that locks an action is on PERSON_LOCKS')
       else if (JSON.stringify([...lock.locked, ...lock.follows].sort()) !== JSON.stringify([...actions].sort())) bad('7f', 'each action is in exactly one half of PERSON_LOCKS')
-      else if (actions.some((action) => tool.alwaysPersonFor!({ action }) !== lock.locked.includes(action))) bad('7f', 'the lock is read from PERSON_LOCKS')
-      if (!lockedSafely(tool, {}, null, { action: 'no-such-action' }, { action: 7 })) bad('7f', 'an action it cannot judge is locked')
+      else if (actions.some((action) => tool.alwaysPersonFor!(call(action)) !== lock.locked.includes(action))) bad('7f', 'the lock is read from PERSON_LOCKS')
+      const unknown = [null, call('no-such-action'), call(7), ...(lock?.each ? [call(), { [lock.each]: 'x' }, call(lock.follows[0], lock.locked[0]), call(lock.follows[0], 'no-such-action')] : [])]
+      if (!lockedSafely(tool, {}, ...unknown)) bad('7f', 'an action it cannot judge is locked')
       if (!tool.alwaysAsk && !tool.requiresApprovalDefault) bad('7f', 'a tool that locks an action waits for an approval at every door')
-      if (tool.maxClaudeTrust === 'auto') bad('7f', 'a tool that locks an action never runs by rule')
+      if (tool.maxClaudeTrust === 'auto' && ![...(lock?.locked ?? []), 'no-such-action'].every((action) => lowered(call(action)))) bad('7f', 'a tool that locks an action never runs by rule')
       if (tool.alwaysPerson) bad('7f', 'a tool that waits whole locks no single action')
     }
     if (!!tool.limits !== !!tool.withinLimits) bad(7, 'limits and withinLimits come together')
@@ -738,6 +743,9 @@ describe('C1 — every registered tool keeps the contract', () => {
       // Plan mcp-tools PR 5 — the FBA changes: the old lines, sizes and contents back; an approval by its own undo.
       'plan-fba-shipment': { before: { action: 'add', marketplace: 'IT', from: 'IT-MAIN', existed: true, lines: [{ productId: 'p1', cases: [], units: 2 }], readyToShipOn: '2026-12-18', mixedBox: null }, after: { planId: 'd1', lines: [{ productId: 'p1', cases: [], units: 6 }], readyToShipOn: '2026-12-18', mixedBox: null } },
       'decide-fba-proposal': { before: { action: 'approve' }, after: { proposalId: 'f1', status: 'APPROVED', planId: 'd1' } },
+      // PR 6 — own orders: a made batch is cancelled, a hold released, a snooze woken.
+      'update-pick-batch': { before: { action: 'create', batchId: null }, after: { batchId: 'b1', status: 'OPEN', version: 1 } },
+      'hold-orders': { before: { action: 'snooze', shipments: [], orders: [{ orderId: 'o1', order: 'A-1', from: null, to: '2026-12-18T09:00:00.000Z' }] }, after: { shipments: [], orders: [{ orderId: 'o1', until: '2026-12-18T09:00:00.000Z' }] } },
       'set-fba-rule': { before: { action: 'change', fields: { name: 'Old' } }, after: { ruleId: 'r1', fields: { name: 'New' } } },
       'set-case-sizes': { before: { action: 'save', products: [{ productId: 'p1', sku: 'S1', sizes: [], prepOwner: null, labelOwner: null, template: null }] }, after: { products: [{ productId: 'p1', sku: 'S1', sizes: [{ unitsPerCase: 6, lengthCm: null, widthCm: null, heightCm: null, weightKg: null }], prepOwner: null, labelOwner: null, template: null }] } },
       'set-fba-boxes': { before: { action: 'change', contents: [], weightKg: null }, after: { planId: 'd1', boxNumber: 1, contents: [{ productId: 'p1', sku: 'S1', units: 2 }], weightKg: null, closed: false } },
@@ -1555,6 +1563,9 @@ describe('C1 — each rule can fail', () => {
     [{ ...acts, alwaysPersonFor: (args) => args?.action === 'drop' }, lockedList(['drop'], ['keep']), 'rule 7f: an action it cannot judge is locked'],
     [{ ...acts, requiresApprovalDefault: false, alwaysPersonFor: (args) => args?.action !== 'keep' }, lockedList(['drop'], ['keep']), 'rule 7f: a tool that locks an action waits for an approval at every door'],
     [{ ...acts, maxClaudeTrust: 'auto', alwaysPersonFor: (args) => args?.action !== 'keep' }, lockedList(['drop'], ['keep']), 'rule 7f: a tool that locks an action never runs by rule'],
+    // PR 6 — a list of entries: one locked entry among open ones that is let through breaks the rule.
+    [{ ...acts, input: z.object({ items: z.array(z.object({ action: z.enum(['keep', 'drop']).describe('what') })).max(5).describe('the entries') }), alwaysPersonFor: (args) => (args?.items as Array<{ action: string }> | undefined)?.[0]?.action !== 'keep' },
+      { personLocks: { 'set-example': { locked: ['drop'], follows: ['keep'], each: 'items' } } }, 'rule 7f: an action it cannot judge is locked'],
     [{ ...acts, alwaysPerson: true, alwaysPersonFor: (args) => args?.action !== 'keep' }, lockedList(['drop'], ['keep']), 'rule 7f: a tool that waits whole locks no single action'],
     // W4-1 — rule 7d.
     [{ journal: true }, {}, 'rule 7d: a journal tool is on JOURNAL_TOOLS'],

@@ -67,7 +67,13 @@ async function liveShipmentsByOrder(orderIds: string[]) {
   return { found, byOrder }
 }
 
-export async function holdOrders(body: unknown, actor: string): Promise<Answer<{ held: number; shipments: number; skipped: Skipped[] }>> {
+/**
+ * `options.expect` (Claude's hold-orders): only these shipments move, each only while it is still as it was read. A
+ * shipment that moved since, or a new one of the same order, is left alone.
+ */
+export interface MoveOptions { expect?: ReadonlyMap<string, { status: string; pickBatchId: string | null }> }
+
+export async function holdOrders(body: unknown, actor: string, options: MoveOptions = {}): Promise<Answer<{ held: number; shipments: number; skipped: Skipped[] }>> {
   const ids = readOrderIds(body)
   if (!Array.isArray(ids)) return { status: 400, body: ids }
   const reason = String((body as { reason?: unknown }).reason ?? '').trim() || 'Held from the Ship queue'
@@ -83,9 +89,10 @@ export async function holdOrders(body: unknown, actor: string): Promise<Answer<{
     let movedHere = 0
     let refusal: string | undefined
     for (const s of list) {
-      if (s.status === 'ON_HOLD') continue
+      const seen = options.expect?.get(s.id)
+      if (s.status === 'ON_HOLD' || (options.expect && seen?.status !== s.status)) continue
       if (!canTransition(s.status, 'ON_HOLD')) { refusal ??= `A ${s.status} shipment cannot be put on hold.`; continue }
-      const r = await moveShipment({ id: s.id, from: s.status, to: 'ON_HOLD', data: { heldAt, heldReason: reason, version: { increment: 1 } } })
+      const r = await moveShipment({ id: s.id, from: s.status, to: 'ON_HOLD', where: seen ? { pickBatchId: seen.pickBatchId } : undefined, data: { heldAt, heldReason: reason, version: { increment: 1 } } })
       if (r.ok) {
         movedHere++
         moved.push({ shipmentId: s.id, orderId, action: 'hold', status: 'ON_HOLD', before: { status: s.status }, after: { status: 'ON_HOLD', heldReason: reason } })
@@ -99,7 +106,7 @@ export async function holdOrders(body: unknown, actor: string): Promise<Answer<{
   return { status: 200, body: { held: heldOrders, shipments: moved.length, skipped } }
 }
 
-export async function releaseOrders(body: unknown, actor: string): Promise<Answer<{ released: number; shipments: number; skipped: Skipped[] }>> {
+export async function releaseOrders(body: unknown, actor: string, options: MoveOptions = {}): Promise<Answer<{ released: number; shipments: number; skipped: Skipped[] }>> {
   const ids = readOrderIds(body)
   if (!Array.isArray(ids)) return { status: 400, body: ids }
   const { found, byOrder } = await liveShipmentsByOrder(ids)
@@ -110,7 +117,7 @@ export async function releaseOrders(body: unknown, actor: string): Promise<Answe
     if (!found.has(orderId)) { skipped.push({ orderId, reason: 'NOT_FOUND' }); continue }
     const list = byOrder.get(orderId) ?? []
     if (list.length === 0) { skipped.push({ orderId, reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' }); continue }
-    const onHold = list.filter((s) => s.status === 'ON_HOLD')
+    const onHold = list.filter((s) => s.status === 'ON_HOLD' && (!options.expect || options.expect.has(s.id)))
     if (onHold.length === 0) { skipped.push({ orderId, reason: 'NOT_HELD' }); continue }
     let movedHere = 0
     let refusal: string | undefined

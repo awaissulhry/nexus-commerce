@@ -13,12 +13,13 @@ import { knownLabelCostCents, labelCostSummary, lastLabelAt } from '../services/
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
+import { packShipment, splitShipment } from '../services/fulfillment/parcel-change.service.js'
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
 import { isTrackingChannel, trackingCarrierOptions } from '@nexus/shared/tracking-carriers'
 import { voidUnconfirmedIds } from '../services/fulfillment/void-unconfirmed.js'
-import { bulkCreateShipments, confirmVoidChecked, createOrderShipmentInTx, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
+import { bulkCreateShipments, confirmVoidChecked, createShipmentForOrder, holdShipment, markShipmentShipped, printShipmentLabel, releaseShipment, setManualTrackingNumber, setShipmentService, voidShipmentLabel } from '../services/fulfillment/shipment.service.js'
 import { cancelPickup, listPickups, normalisePhone, normaliseProvinceCode, schedulePickup, type CancelPickupBody, type PickupBody } from '../services/fulfillment/pickup.service.js'
-import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, shipmentStateRefusal, ShipmentStateError, UNLABELLED_STATUSES, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
+import { BINNABLE_WHERE, binRefusalReason, canTransition, moveShipment, type BinRefusalReason } from '../services/fulfillment/shipment-state.js'
 import { shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { isEstimatedCostSource } from '../services/fulfillment/shipment-cost.js'
 import { parcelLines } from '../services/fulfillment/parcel-lines.js'
@@ -1897,92 +1898,10 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/shipments/:id/split', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = request.body as {
-        items?: Array<{ shipmentItemId?: string; quantity?: number }>
-      }
-      if (!body.items?.length) {
-        return reply.code(400).send({ error: 'items[] required' })
-      }
-      const shipment = await prisma.shipment.findUnique({
-        where: { id },
-        include: { items: true },
-      })
-      if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
-      // Only allow splitting before label is printed.
-      if (['LABEL_PRINTED', 'SHIPPED', 'IN_TRANSIT', 'DELIVERED'].includes(shipment.status)) {
-        return reply.code(400).send({
-          error: 'Cannot split a shipment after the label is printed. Void the label first.',
-        })
-      }
-      // Outbound T1 — only a shipment without a label splits (CANCELLED / RETURNED are terminal).
-      if (!(UNLABELLED_STATUSES as readonly string[]).includes(shipment.status) || shipment.labelUrl || shipment.sendcloudParcelId) {
-        return reply.code(409).send(shipmentStateRefusal(shipment.status, shipment.status, `Cannot split a shipment in status ${shipment.status}.`))
-      }
-      if (!shipment.orderId) {
-        return reply.code(400).send({ error: 'Shipment has no order; cannot split.' })
-      }
-
-      // Validate the requested splits and decide what to move vs decrement.
-      const moves: Array<{ source: typeof shipment.items[number]; takeQty: number }> = []
-      for (const req of body.items) {
-        if (!req.shipmentItemId || !req.quantity || req.quantity <= 0) {
-          return reply.code(400).send({ error: 'Each items[] entry needs shipmentItemId + positive quantity' })
-        }
-        const src = shipment.items.find((it) => it.id === req.shipmentItemId)
-        if (!src) {
-          return reply.code(400).send({ error: `Shipment item ${req.shipmentItemId} not in this shipment` })
-        }
-        if (req.quantity > src.quantity) {
-          return reply.code(400).send({
-            error: `Cannot move ${req.quantity} of ${src.sku}; shipment only has ${src.quantity}`,
-          })
-        }
-        moves.push({ source: src, takeQty: req.quantity })
-      }
-
-      // Atomic split: create new sibling + decrement / delete source items.
-      const newShipment = await prisma.$transaction(async (tx) => {
-        // Outbound K4 — the one shipment creator; a split child is not a root (splitFromShipmentId = the set's root).
-        const made = await createOrderShipmentInTx(tx, {
-          order: { id: shipment.orderId! },
-          warehouseId: shipment.warehouseId,
-          carrierCode: shipment.carrierCode,
-          status: 'DRAFT',
-          splitFrom: { id: shipment.id, splitFromShipmentId: shipment.splitFromShipmentId },
-          source: 'split',
-          items: moves.map((m) => ({
-            orderItemId: m.source.orderItemId,
-            productId: m.source.productId,
-            sku: m.source.sku,
-            quantity: m.takeQty,
-          })),
-        })
-        if (!made.ok) throw new ShipmentStateError(shipment.status, shipment.status, made.refusal.body.error)
-        const created = made.shipment
-        for (const m of moves) {
-          if (m.takeQty === m.source.quantity) {
-            // Full take — remove the source line entirely.
-            await tx.shipmentItem.delete({ where: { id: m.source.id } })
-          } else {
-            // Partial — decrement the source quantity.
-            await tx.shipmentItem.update({
-              where: { id: m.source.id },
-              data: { quantity: m.source.quantity - m.takeQty },
-            })
-          }
-        }
-        // Bump source version since its items changed — only if no writer moved it (e.g. a label was bought meanwhile).
-        const bumped = await tx.shipment.updateMany({
-          where: { id: shipment.id, status: shipment.status, labelUrl: null, sendcloudParcelId: null },
-          data: { version: { increment: 1 } },
-        })
-        if (bumped.count !== 1) throw new ShipmentStateError(shipment.status, shipment.status, 'The shipment changed while splitting it; reload and try again.')
-        return created
-      })
-
-      return { ok: true, source: { id: shipment.id }, created: newShipment }
+      // The write lives in services/fulfillment/parcel-change.service.ts (Claude's update-shipment runs the same one).
+      const answer = await splitShipment(id, (request.body ?? {}) as Parameters<typeof splitShipment>[1])
+      return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
-      if (error instanceof ShipmentStateError) return reply.code(409).send(error.refusal)
       fastify.log.error({ err: error }, '[shipments/:id/split] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -2191,55 +2110,14 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // to PACKED. The pack-station page (apps/web/src/app/fulfillment/
   // outbound/pack/[shipmentId]) calls this on save.
   // T3 (S3) — packedBy is the signed-in user (403 without one); a `packedBy` in the body is ignored.
+  // `verifiedSkus` (the scan-verify result) is checked on the screen only; nothing is recorded from it.
   fastify.post('/fulfillment/shipments/:id/pack', async (request, reply) => {
     const packedBy = requestUserId(request)
     try {
       const { id } = request.params as { id: string }
-      const body = (request.body ?? {}) as {
-        weightGrams?: number
-        lengthCm?: number
-        widthCm?: number
-        heightCm?: number
-        notes?: string
-        // Scan-verify result. UI sends one entry per OrderItem and we
-        // record nothing here — the verification gate is enforced
-        // client-side; the server just trusts the operator's pack
-        // confirmation. Future commit can require a server-side
-        // attestation (signed scan log) if audit demands it.
-        verifiedSkus?: string[]
-      }
-
-      const shipment = await prisma.shipment.findUnique({ where: { id } })
-      if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
-
-      // Allow re-packing PACKED shipments (operator updates measurements
-      // after weighing again) but reject post-LABEL_PRINTED — once a
-      // label exists the dimensions are committed to the carrier.
-      const allowed = ['DRAFT', 'READY_TO_PICK', 'PICKED', 'PACKED']
-      if (!allowed.includes(shipment.status)) {
-        return reply.code(400).send({
-          error: `Cannot pack a shipment in status ${shipment.status}. Void the label first if you need to repack.`,
-        })
-      }
-
-      const data: any = {
-        status: 'PACKED',
-        packedAt: shipment.packedAt ?? new Date(),
-        packedBy,
-        version: { increment: 1 },
-      }
-      if (typeof body.weightGrams === 'number' && body.weightGrams > 0) {
-        data.weightGrams = body.weightGrams
-      }
-      if (typeof body.lengthCm === 'number' && body.lengthCm > 0) data.lengthCm = body.lengthCm
-      if (typeof body.widthCm === 'number' && body.widthCm > 0) data.widthCm = body.widthCm
-      if (typeof body.heightCm === 'number' && body.heightCm > 0) data.heightCm = body.heightCm
-      if (body.notes != null) data.notes = body.notes
-
-      delete data.status
-      const moved = await moveShipment({ id, from: shipment.status, to: 'PACKED', data })
-      if (!moved.ok) return reply.code(409).send(moved.refusal)
-      return moved.row
+      // The write lives in services/fulfillment/parcel-change.service.ts (Claude's update-shipment runs the same one).
+      const answer = await packShipment(id, (request.body ?? {}) as Parameters<typeof packShipment>[1], packedBy)
+      return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/pack] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
