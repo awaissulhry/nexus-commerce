@@ -326,7 +326,7 @@ async function decideWithAmazon(
       after = { planId, words: 'Nexus asks Amazon for the options; nothing is booked.' }
     } else if (pre.status === 'APPROVED' && pre.planId) {
       try {
-        await retryPlan(pre.planId, { actor: who.actor, userId: who.userId })
+        await retryPlan(pre.planId, { actor: who.actor, userId: who.userId }, { neverBook: true })
       } catch (error) {
         if (error instanceof FbaSendError) throw new FbaAutoError(error.httpStatus === 404 ? 'NOT_FOUND' : 'WRONG_STATE', `${error.message} Amazon's options are on the plan.`)
         throw error

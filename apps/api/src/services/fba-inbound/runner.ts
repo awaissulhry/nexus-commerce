@@ -250,6 +250,8 @@ function entryOf(ctx: Ctx, key: OpKey, fields: Partial<FbaPlanStepEntry>): FbaPl
 async function appendEntry(ctx: Ctx, entry: FbaPlanStepEntry, extra: Prisma.FbaInboundPlanV2UpdateManyMutationInput = {}): Promise<void> {
   await mutate(ctx, row => ({ ...extra, steps: json([...stepsOf(row), entry]) }))
 }
+/** The problem code of a send without an answer that was not at Amazon after the wait. */
+const NOT_AT_AMAZON = 'NOT_AT_AMAZON'
 /** Update the LAST entry that `pick` selects. */
 async function updateEntry(ctx: Ctx, pick: (entry: FbaPlanStepEntry) => boolean, fields: Partial<FbaPlanStepEntry>, extra: Prisma.FbaInboundPlanV2UpdateManyMutationInput = {}): Promise<void> {
   await mutate(ctx, row => {
@@ -394,7 +396,7 @@ async function confirmOnce(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, isTh
       try {
         await settleKnown(ctx, key, operationId, isThere)
       } catch (error) {
-        throw unknownYet(ctx, key, error)
+        if (!(await cameLate(ctx, key, error, isThere))) throw unknownYet(ctx, key, error)
       }
       return
     }
@@ -403,12 +405,13 @@ async function confirmOnce(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, isTh
       return
     }
     if (standing.mayBeLate) throw new StillRunning(FBA_BOOKING_UNCLEAR_WORDS)
-    await updateEntry(ctx, isOpen, { unclear: undefined, result: 'FAILED', finishedAt: iso(ctx), problems: [problem('NOT_AT_AMAZON', 'Amazon does not have this booking', 'WARNING')] }, { lastError: null, lastErrorAt: null })
+    await updateEntry(ctx, isOpen, { unclear: undefined, result: 'FAILED', finishedAt: iso(ctx), problems: [problem(NOT_AT_AMAZON, 'Amazon does not have this booking', 'WARNING')] }, { lastError: null, lastErrorAt: null })
   }
   await before()
   try {
     await ensureOperation(ctx, key, send, { intent: true, alreadyDone: () => read(ctx, isThere) })
   } catch (error) {
+    if (await cameLate(ctx, key, error, isThere)) return
     // No clear answer: say so on the plan, and never anything else, until it is known.
     if (!(error instanceof StepFailed) && confirmStanding(stepsOf(ctx.row), key.call, ctx.now(), key.target ?? undefined).entry?.unclear) {
       await mutate(ctx, () => ({ lastError: FBA_BOOKING_UNCLEAR_WORDS, lastErrorAt: ctx.now() }), ctx.expect)
@@ -416,6 +419,28 @@ async function confirmOnce(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, isTh
     }
     throw unknownYet(ctx, key, error)
   }
+}
+
+/**
+ * Amazon said no to a confirm that went after one without an answer (NOT_AT_AMAZON). That earlier one may have come through
+ * since, so Amazon's plan is read once more: true = it is booked. The log says "not known" until that read answers: when the
+ * read fails it stays so (the job reads again), and Amazon's no is never shown as "not booked".
+ */
+async function cameLate(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, error: unknown, isThere: () => Promise<boolean>): Promise<boolean> {
+  if (!(error instanceof StepFailed) || !stepsOf(ctx.row).some(e => matches(e, key) && e.problems.some(p => p.code === NOT_AT_AMAZON))) return false
+  const isOpen = (e: FbaPlanStepEntry) => matches(e, key) && !e.operationId && e.result === null
+  await mutate(ctx, row => ({ steps: json([...stepsOf(row), entryOf(ctx, key, { unclear: true })]) }), ctx.expect)
+  let there: boolean
+  try {
+    there = await read(ctx, isThere)
+  } catch (failed) {
+    if (failed instanceof CancelRequested || failed instanceof PlanMoved) throw failed
+    await mutate(ctx, () => ({ lastError: FBA_BOOKING_UNCLEAR_WORDS, lastErrorAt: ctx.now() }), ctx.expect)
+    throw new StillRunning(FBA_BOOKING_UNCLEAR_WORDS)
+  }
+  if (there) await updateEntry(ctx, isOpen, { unclear: undefined, result: 'SUCCESS', finishedAt: iso(ctx), note: `${key.target ? `${key.target} · ` : ''}already done at Amazon` })
+  else await mutate(ctx, row => ({ steps: json(stepsOf(row).filter(e => !isOpen(e))) }))
+  return there
 }
 
 /** Amazon took the confirm (it gave an operation id) but will not say how it went: wait, then FAILED with words that say it
@@ -691,7 +716,7 @@ async function sendBoxesOnce(ctx: Ctx, payload: { packageGroupings: amazon.Packa
       return
     }
     if (standing.mayBeLate) throw new StillRunning('Amazon may still be taking the boxes')
-    await updateEntry(ctx, isOpen, { result: 'FAILED', finishedAt: iso(ctx), problems: [problem('NOT_AT_AMAZON', 'Amazon does not have these boxes: they go again', 'WARNING')] })
+    await updateEntry(ctx, isOpen, { result: 'FAILED', finishedAt: iso(ctx), problems: [problem(NOT_AT_AMAZON, 'Amazon does not have these boxes: they go again', 'WARNING')] })
   }
   await ensureOperation(ctx, { step: 'BOXES', call: 'setPackingInformation', target }, () => amazon.setPackingInformation(accountId, planId, payload), { intent: true, boxes: fingerprint })
 }

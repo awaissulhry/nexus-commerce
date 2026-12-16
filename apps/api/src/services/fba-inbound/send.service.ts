@@ -699,8 +699,9 @@ export async function cancelPlan(planId: string, who: FbaActor): Promise<FbaPlan
 /* ── retryPlan ────────────────────────────────────────────────────────────────────────────────── */
 
 /** "Try again" / "Get new options" (contract.ts). FW-31: new options may be asked while the current ones stand; they are
- *  replaced, and nothing is confirmed. */
-export async function retryPlan(planId: string, who: FbaActor, opts: { book?: boolean } = {}): Promise<FbaPlanView> {
+ *  replaced, and nothing is confirmed. `neverBook`: a door that only asks Amazon for options (a card's "Ask Amazon again"); a
+ *  failed booking is not tried again from there. */
+export async function retryPlan(planId: string, who: FbaActor, opts: { book?: boolean; neverBook?: boolean } = {}): Promise<FbaPlanView> {
   const view = await prisma.$transaction(async (tx) => {
     const plan = await lockPlan(tx, planId)
     const now = new Date()
@@ -716,6 +717,7 @@ export async function retryPlan(planId: string, who: FbaActor, opts: { book?: bo
       } else if (isFbaPlanStep(failed)) {
         status = FBA_STEP_STATUS[failed]
         step = failed
+        if (failed === 'CONFIRM' && opts.neverBook) throw new FbaSendError('WRONG_STATE', 'This send has a choice already and its booking failed. Open the send: a person tries the booking again there, or cancels it. Nothing was sent to Amazon from here.')
         // Trying a failed booking again books the stored choice: its fee is the Owner's to accept here too.
         const choice = plan.choice as unknown as FbaChoiceRequest | null
         if (failed === 'CONFIRM' && choice) assertFeeAccepted(plan, choice.placementOptionId, who.isOwner === true)

@@ -172,6 +172,25 @@ function silentOnce(operation: string): { late: () => Promise<unknown>; sends: (
   })
   return { late: () => fake.transport.send(held as never) as Promise<unknown>, sends: () => sends }
 }
+/** The first `operation` gets no answer and comes through only when the second one goes, after the wait: Amazon refuses that. */
+function lateThenNo(operation: string, how: 'REFUSED' | 'FAILED'): { sends: () => number; blind: boolean } {
+  const no = [{ code: 'X', message: 'It is confirmed already.' }]
+  const amazon = { sends: () => sends, blind: false }
+  let held: Any | null = null
+  let sends = 0
+  amazonWith((op, r) => {
+    if (amazon.blind && sends > 1 && ['getShipment', 'listPlacementOptions'].includes(op)) return { status: 0, text: 'no answer' }
+    if (op !== operation) return undefined
+    if (++sends === 1) { held = r; return { status: 0, text: 'no answer' } }
+    if (sends > 2) return undefined
+    return Promise.resolve(fake.transport.send(held as never)).then(() => {
+      if (how === 'REFUSED') return { status: 400, text: JSON.stringify({ errors: no }) }
+      fake.script.fail = { [operation]: no }
+      return fake.transport.send(r as never)
+    })
+  })
+  return amazon
+}
 const nextLook = (id: string) => inside(() => db().fbaInboundPlanV2.update({ where: { id }, data: { nextCheckAt: null } }))
 /** Six minutes pass for the plan's step log. */
 async function later(id: string): Promise<void> {
@@ -592,6 +611,50 @@ describe('no clear answer from Amazon', { timeout: 120_000 }, () => {
     expect((await pageCancel(planId)).status).toBe('CANCELLING')
     await job(planId)
     expect((await planOf(planId)).status).toBe('CANCELLED')
+  })
+
+  it.each([
+    ['confirmPlacementOption', 'REFUSED'], ['confirmPlacementOption', 'FAILED'], ['confirmTransportationOptions', 'REFUSED'], ['confirmTransportationOptions', 'FAILED'],
+  ] as const)('%s comes through only after the wait and Amazon says no to the second (%s): it is booked', async (operation, how) => {
+    const planId = await approved()
+    const amazon = lateThenNo(operation, how)
+    await job(planId)
+    await later(planId)
+    await job(planId)
+    expect(amazon.sends()).toBe(2)
+    expect(await planOf(planId)).toMatchObject({ status: 'READY_TO_SHIP', lastError: null })
+    expect(await inside(() => readBooking(planId))).toMatchObject({ booked: true, unknown: false })
+    expect(await refused('send-fba-shipment', { action: 'cancel', planId })).toMatch(/void/i)
+  })
+
+  it('carrier: Amazon says no to the second and cannot be read: not known yet, no free cancel; read later, it is booked', async () => {
+    const planId = await approved()
+    const amazon = lateThenNo('confirmTransportationOptions', 'REFUSED')
+    amazon.blind = true
+    await job(planId)
+    await later(planId)
+    await job(planId)
+    expect(amazon.sends()).toBe(2)
+    expect(await planOf(planId)).toMatchObject({ status: 'CONFIRMING', lastError: expect.stringContaining('not known yet') })
+    expect((await inside(() => readBooking(planId))).unknown).toBe(true)
+    await expect(pageCancel(planId)).rejects.toThrow(/not known yet/)
+    amazon.blind = false
+    await nextLook(planId)
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('READY_TO_SHIP')
+    expect(amazon.sends()).toBe(2)
+  })
+
+  it('carrier: Amazon says no to the second and does not have it: the send failed, with Amazon\'s words, and a person can cancel', async () => {
+    const planId = await approved()
+    let sends = 0
+    amazonWith((op) => (op !== 'confirmTransportationOptions' ? undefined : ++sends === 1 ? { status: 0, text: 'no answer' } : { status: 400, text: JSON.stringify({ errors: [{ code: 'X', message: 'No such carrier.' }] }) }))
+    await job(planId)
+    await later(planId)
+    await job(planId)
+    expect(await planOf(planId)).toMatchObject({ status: 'FAILED', currentStep: 'CONFIRM', lastError: 'No such carrier.' })
+    expect((await stepsOf(planId)).filter((e) => e.call === 'confirmTransportationOptions').map((e) => e.result)).toEqual(['FAILED', 'FAILED'])
+    expect((await pageCancel(planId)).status).toBe('CANCELLING')
   })
 
   it('carrier taken, its status read refused: not known yet, then kept as booked', async () => {
