@@ -194,12 +194,22 @@ describe('computeFbaSendQty — fbaSync, the latest Amazon FBA stock read', () =
     const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
     expect(answer.fbaSync).toEqual({
       lastRunAt: '2026-12-10T08:00:00.000Z', finishedAt: '2026-12-10T08:01:30.000Z', status: 'SUCCESS',
-      failed: true, errorCount: 1, fetched: 0, errorMessage: null,
+      failed: true, errorCount: 1, fetched: 0, notWritten: 0, unknownErrors: 0, notRead: {}, errorMessage: null,
     })
     expect(answer.generatedAt).toBe(NOW.toISOString())
     const args = (db.cronRun.findFirst.mock.calls[0] as unknown as [{ where: unknown; orderBy: unknown }])[0]
-    expect(args.where).toEqual({ jobName: 'amazon-inventory-sync' })
+    expect(args.where).toEqual({ jobName: 'amazon-inventory-sync', status: { not: 'RUNNING' } })
     expect(args.orderBy).toEqual({ startedAt: 'desc' })
+  })
+
+  it.each([
+    ['the live case: 18 of 176 rows not written', 'fetched=176 updated=0 errors=18 unmatched=2', { failed: false, errorCount: 18, notWritten: 18, unknownErrors: 18, notRead: {} }],
+    ['the products are named', 'fetched=176 updated=0 errors=3 unmatched=2 unknown=0 notRead=TWO_SKUS:p1;PART:p2', { failed: false, notWritten: 3, unknownErrors: 0, notRead: { p1: 'TWO_SKUS', p2: 'PART' } }],
+    ['every row failed', 'fetched=3 updated=0 errors=3 unmatched=0', { failed: true, notWritten: 0 }],
+    ['the FBA location is missing: nothing was written', 'fetched=176 updated=0 errors=1 unmatched=0 config=missing', { failed: true, notWritten: 0 }],
+  ])('%s', async (_name, words, expected) => {
+    const { db, deps } = setup({ cronRun: run({ outputSummary: `marketplace=APJ6JRA9NG5V4 ${words}` }) })
+    expect((await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)).fbaSync).toMatchObject(expected)
   })
 
   it('a FAILED run is failed and carries its error message', async () => {
@@ -217,7 +227,17 @@ describe('computeFbaSendQty — fbaSync, the latest Amazon FBA stock read', () =
   it('no run: every field null, failed false', async () => {
     const { db, deps } = setup()
     const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)
-    expect(answer.fbaSync).toEqual({ lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, errorMessage: null })
+    expect(answer.fbaSync).toEqual({ lastRunAt: null, finishedAt: null, status: null, failed: false, errorCount: null, fetched: null, notWritten: 0, unknownErrors: 0, notRead: {}, errorMessage: null })
+  })
+
+  it('a named product is skipped alone; the others keep their send', async () => {
+    const plain = setup()
+    const before = (await computeFbaSendQty({ from: 'IT-MAIN', market: 'DE', now: NOW }, plain.db as never, plain.deps)).rows
+    const vest = before.find((r) => r.sku === 'AIREON-VEST-YEL-L')!
+    const { db, deps } = setup({ cronRun: run({ outputSummary: `marketplace=M fetched=176 updated=3 errors=2 unmatched=0 unknown=0 notRead=TWO_SKUS:${vest.productId}` }) })
+    const rows = (await computeFbaSendQty({ from: 'IT-MAIN', market: 'DE', now: NOW }, db as never, deps)).rows
+    expect(rows.find((r) => r.productId === vest.productId)).toMatchObject({ sendQty: null, ours: null, skip: { code: 'AMAZON_NOT_READ', words: 'Amazon number not read: two seller SKUs' } })
+    expect(rows.filter((r) => r.productId !== vest.productId)).toEqual(before.filter((r) => r.productId !== vest.productId))
   })
 
   it('FB-8: every row carries a basis; with no forecast it is the flat average and the numbers do not move', async () => {

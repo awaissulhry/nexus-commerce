@@ -44,7 +44,7 @@ export interface FbaHomeParams {
 }
 
 /** Address keys the non-board views own; another view drops them. */
-export const VIEW_OWN_KEYS = ['exception', 'exceptions', 'code', 'proposal', 'sku', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
+export const VIEW_OWN_KEYS = ['exception', 'exceptions', 'code', 'proposal', 'sku', 'unread', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
 
 const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
 /** The old tabs' `view` values (drafts / active / done), written as their lane on load. */
@@ -236,20 +236,30 @@ export function agoWords(ms: number): string {
  *  job's statuses but waits for a setting (writes off, a sign-in), so it is not polled (audit V: 15 list reads in 30 s). */
 export const pollsFor = (status: string): boolean => status !== 'HELD' && isRunning(status)
 
+/** The newest Amazon FBA stock read; `missed` = ", 2 SKUs not read" or ''. */
+export interface StockRead { at: string | null; failed: boolean; missed: string }
+
 /** The SKUs read (GET /api/fulfillment/replenishment/fba): how many FBA SKUs (the SKUs tab's count), and when Amazon's
  *  FBA stock was last read (`fbaSync`, the header's "FBA stock read 12 min ago"). null parts = not read. */
-export function fbaSkusHeader(status: number, body: unknown, now: number): { count: number | null; stockAge: string | null } {
-  if (status < 200 || status >= 300 || !isRecord(body)) return { count: null, stockAge: null }
+export function fbaSkusHeader(status: number, body: unknown, now: number): { count: number | null; stockAge: string | null; stock: StockRead | null } {
+  if (status < 200 || status >= 300 || !isRecord(body)) return { count: null, stockAge: null, stock: null }
   const count = Array.isArray(body.rows) ? body.rows.length : null
   const sync = isRecord(body.fbaSync) ? body.fbaSync : null
   let stockAge: string | null = null
+  let stock: StockRead | null = null
   if (sync) {
     const at = typeof sync.lastRunAt === 'string' ? Date.parse(sync.lastRunAt) : NaN
-    if (sync.failed === true) stockAge = 'FBA stock read failed'
-    else if (Number.isFinite(at)) stockAge = `FBA stock read ${agoWords(now - at)}`
+    if (sync.failed === true) { stockAge = 'FBA stock read failed'; stock = { at: null, failed: true, missed: '' } }
+    else if (Number.isFinite(at)) {
+      // The products the read names, as the SKUs view counts them; one product can be two of Amazon's rows.
+      const named = isRecord(sync.notRead) && sync.unknownErrors === 0 ? Object.keys(sync.notRead).length : 0
+      const missed = named || (typeof sync.notWritten === 'number' ? sync.notWritten : 0)
+      stock = { at: String(sync.lastRunAt), failed: false, missed: missed > 0 ? `, ${missed} SKU${missed === 1 ? '' : 's'} not read` : '' }
+      stockAge = `FBA stock read ${agoWords(now - at)}${stock.missed}`
+    }
     else stockAge = 'FBA stock not read yet'
   }
-  return { count, stockAge }
+  return { count, stockAge, stock }
 }
 
 /** The header's read ages in one line: "Restock IT read 2 h ago · FBA stock read 12 min ago". */

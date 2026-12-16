@@ -19,6 +19,7 @@
 
 import cron from '../lib/cron/clustered.js'
 import { amazonInventoryService } from '../services/amazon-inventory.service.js'
+import { fbaReadSummary } from '../services/fba-read-summary.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
@@ -48,7 +49,7 @@ async function runInventorySweep(): Promise<void> {
           sample: summary.unmatchedSampleSkus,
         })
       }
-      return `marketplace=${summary.marketplaceId} fetched=${summary.rowsFetched} updated=${summary.productsUpdated} errors=${summary.errors.length} unmatched=${summary.skusNotFoundInDb}`
+      return fbaReadSummary(summary)
     })
   } catch (err) {
     logger.error('amazon-inventory cron: top-level failure', {
