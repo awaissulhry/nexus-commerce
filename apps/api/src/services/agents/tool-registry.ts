@@ -203,6 +203,7 @@ import { PRICING_CHANGE_TOOLS } from './tools/pricing.tools.js'
 import { PRICE_CHANGE_TOOLS } from './tools/price-change.tools.js'
 import { SUPPLY_CHANGE_TOOLS } from './tools/supply.tools.js'
 import { FBA_INBOUND_TOOLS } from './tools/fba-inbound.tools.js'
+import { OUTBOUND_READ_TOOLS } from './tools/outbound-read.tools.js'
 import { SUPPLY_STOCK_READ_TOOLS } from './tools/supply-stock-read.tools.js'
 import { FBA_READ_TOOLS } from './tools/fba-read.tools.js'
 import { CHANNEL_CONTENT_TOOLS } from './tools/channel-content.tools.js'
@@ -530,6 +531,7 @@ const ALL: AgentTool[] = [
   ...FBA_INBOUND_TOOLS,
   ...FBA_READ_TOOLS,
   ...SUPPLY_STOCK_READ_TOOLS,
+  ...OUTBOUND_READ_TOOLS,
   // Section 03 phase 2 — content read from the channel itself (Shopify's store fields, a listing's live content).
   ...CHANNEL_CONTENT_TOOLS,
   // MCP full control L8 — stock and price per listing and market, through the Matrix door.

@@ -30,7 +30,8 @@ import {
   pageOf,
   type CursorPosition,
 } from '../../../lib/pagination/cursor.js'
-import { pendingOrdersWhere, shipmentRates } from '../../fulfillment/shipment-read.service.js'
+import { pendingOrdersWhere, SHIP_QUEUE_TABS, shipmentRates, shipQueueTab, type ShipQueueTab } from '../../fulfillment/shipment-read.service.js'
+import { ShipQueueTooLargeError } from '../../fulfillment/ship-readiness.js'
 import {
   AMAZON_FULFILLED_REASON,
   amazonFulfilledRefusal,
@@ -38,7 +39,9 @@ import {
   MCF_NOT_SHIPPING_STATUSES,
 } from '../../fulfillment/amazon-fulfilled-order.js'
 import { maskBuyer } from '../../orders/buyer-mask.js'
-import type { AgentTool, ToolResult } from '../tool-types.js'
+import type { AgentTool, ToolContext, ToolResult } from '../tool-types.js'
+import { forClaude } from './fba-answer.js'
+import { pager } from './supply-stock-read.tools.js'
 
 const ORDER_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'] as const
 const URGENCIES = ['OVERDUE', 'TODAY', 'TOMORROW', 'THIS_WEEK', 'LATER', 'UNKNOWN'] as const
@@ -57,6 +60,7 @@ async function listTool(name: string, work: () => Promise<ToolResult>): Promise<
   try {
     return await work()
   } catch (error) {
+    if (error instanceof ShipQueueTooLargeError) return { ok: false, error: error.message }
     if (error instanceof InvalidCursorError) return { ok: false, error: `${name} was called wrongly — cursor: ${error.message}` }
     throw error
   }
@@ -64,7 +68,11 @@ async function listTool(name: string, work: () => Promise<ToolResult>): Promise<
 
 // ── shipping-queue ──────────────────────────────────────────────────────────────────────────────────
 
+const lower = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : value)
+
 const queueInput = z.object({
+  tab: z.preprocess(lower, z.enum(SHIP_QUEUE_TABS)).optional()
+    .describe('one tab of the Ship queue page, with the reason per order: ready (stock covers it), waiting (stock is short, with the short SKUs), held (on hold, why), snoozed (until when); omit for the whole queue'),
   channel: z.preprocess(upper, z.enum(ORDER_CHANNELS)).optional().describe(`only this channel: ${ORDER_CHANNELS.join(', ')}`),
   marketplace: z.string().trim().toUpperCase().min(2).max(20).optional().describe('only this marketplace code, e.g. IT or DE'),
   urgency: z.preprocess(upperList, z.array(z.enum(URGENCIES)).min(1).max(URGENCIES.length)).optional()
@@ -112,6 +120,38 @@ const QUEUE_SELECT = {
   _count: { select: { mcfShipments: { where: { status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } } } } },
 } satisfies Prisma.OrderSelect
 
+/** An order row as the page's service answers it (its own type keeps only what the service adds). */
+type TabRow = Awaited<ReturnType<typeof shipQueueTab>>['items'][number] & Pick<Prisma.OrderGetPayload<object>,
+  'id' | 'channel' | 'marketplace' | 'channelOrderId' | 'status' | 'shipByDate' | 'latestDeliveryDate' | 'purchaseDate' | 'isPrime' | 'currencyCode' | 'customerName' | 'customerEmail' | 'shippingAddress'>
+
+/** One tab of the page, read by the page's own service; the buyer is the same masked buyer as the whole queue's. */
+async function queueTab(a: QueueArgs, tab: ShipQueueTab, ctx: ToolContext): Promise<ToolResult> {
+  const pages = pager('shipping-queue', a)
+  const at = pages.at ? Number(pages.at) : 1
+  const out = await shipQueueTab({
+    page: at, pageSize: a.limit ?? DEFAULT_PAGE_SIZE,
+    channel: a.channel, marketplace: a.marketplace, urgency: a.urgency?.join(','), search: a.search ? likeEscaped(a.search) : undefined,
+  }, tab)
+  const items = out.items as TabRow[]
+  const rows = await forClaude(items.map((o) => ({
+    id: o.id, channel: o.channel, marketplace: o.marketplace, channelOrderId: o.channelOrderId, status: o.status, fulfilment: o.fulfilment,
+    urgency: o.urgency, shipByDate: iso(o.shipByDate), latestDeliveryDate: iso(o.latestDeliveryDate), purchaseDate: iso(o.purchaseDate),
+    isPrime: o.isPrime, isBusinessOrder: o.isBusinessOrder, totalPrice: o.totalPrice, currencyCode: o.currencyCode,
+    lines: o.itemCount, units: o.totalQuantity, skus: o.items.slice(0, 5).map((it: { sku: string }) => it.sku),
+    ...(tab === 'waiting' ? { waitsFor: { units: o.shortUnits, lines: o.shortLines } } : {}),
+    ...(tab === 'held' ? { hold: o.hold && { ...o.hold, heldAt: iso(o.hold.heldAt) } } : {}),
+    ...(tab === 'snoozed' ? { snoozedUntil: iso(o.snoozedUntil), snoozedBy: o.snoozedBy } : {}),
+  })), ctx)
+  const { tabs, ...counts } = out.counts
+  return {
+    ok: true,
+    data: {
+      tab, total: out.total, count: rows.length, nextCursor: pages.next(at < out.totalPages ? String(at + 1) : null), tabs, counts,
+      orders: rows.map((row, i) => ({ ...row, buyer: maskBuyer({ name: items[i].customerName, email: items[i].customerEmail, address: items[i].shippingAddress }) })),
+    },
+  }
+}
+
 const shippingQueue: AgentTool = {
   name: 'shipping-queue',
   title: 'Orders to ship',
@@ -124,10 +164,12 @@ const shippingQueue: AgentTool = {
     'The orders this business still has to ship (PENDING or PROCESSING, no live shipment), most urgent ship-by date '
     + 'first, with their urgency (OVERDUE, TODAY, TOMORROW, THIS_WEEK, LATER, UNKNOWN); filter by channel, marketplace, '
     + 'urgency or a search text. Orders Amazon ships (FBA or Multi-Channel Fulfilment) are never in the queue: they are '
-    + 'counted and named apart under amazonShips, read only. The buyer is masked. Paged: follow nextCursor.',
-  handler: (args) =>
+    + 'counted and named apart under amazonShips, read only. With tab: one tab of the page (ready, '
+    + 'waiting, held, snoozed) with the reason per order. The buyer is masked. Paged: follow nextCursor.',
+  handler: (args, ctx) =>
     listTool('shipping-queue', async () => {
       const a = args as QueueArgs
+      if (a.tab) return queueTab(a, a.tab, ctx)
       const size = a.limit ?? DEFAULT_PAGE_SIZE
       const { limit: _limit, cursor: _cursor, ...filters } = a
       const scope = cursorScope('shipping-queue', { business: workspaceIdForQuery(), ...filters })

@@ -776,6 +776,9 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
     // Fulfilment PR 3 — a transfer order between the two warehouses, and a lot of the product.
     const transferOrder = await db.stockTransfer.create({ data: { number: 'TR-000777', reference: `${canary}-TRANSFER`, sourceLocationId: warehouse.id, destinationLocationId: secondWarehouse.id, lines: { create: [{ productId: product.id, quantity: 1 }] } } })
     const lot = await db.lot.create({ data: { productId: product.id, lotNumber: `${canary}-LOT`, unitsReceived: 1, unitsRemaining: 1 } })
+    // Fulfilment PR 4 — a pick batch, and the shipped order as an MCF request Amazon could not do.
+    const pickBatch = await db.pickBatch.create({ data: { code: 'PB-000777', warehouseId: shipWarehouse.id, notes: `${canary}-BATCH` } })
+    const mcf = await db.mCFShipment.create({ data: { orderId: shippedOrder.id, amazonFulfillmentOrderId: `${canary}-MCF`, status: 'UNFULFILLABLE' } })
     const matrixOp = await db.bulkOperation.create({
       data: { userId: null, status: 'COMPLETED', productCount: 1, changeCount: 0, expiresAt: new Date(Date.now() + 3600_000),
         changes: { kind: 'studio-matrix-verb', verb: 'set-buffer', productId: product.id, before: [], changes: [], outcomes: [], phase: 'apply' } },
@@ -824,7 +827,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
         attribute.id, option.id, group.id, family.id, parentFamily.id, category.id, parentCategory.id,
         change.id, automationRule.id, suggestion.id, budgetPool.id, coverageSet.id, coverageTerm.id, assignment.id, priceRule.id, opsRule.id,
         productReview.id, orderNote.id, customerNote.id, shipWarehouse.id, order.items[0].id, refund.id,
-        secondWarehouse.id, secondWarehouse.code, fbaPlan.id, fbaRule.id, fbaProposal.id, fbaShipment.id, transferOrder.id, lot.id,
+        secondWarehouse.id, secondWarehouse.code, fbaPlan.id, fbaRule.id, fbaProposal.id, fbaShipment.id, transferOrder.id, lot.id, pickBatch.id, mcf.id,
         ebayAdGroup.id, ebayAdGroup.externalAdGroupId,
         matrixOp.id, photo.id,
         sourcePreset.id,
@@ -894,6 +897,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       fbaShipmentId: fbaShipment.id,
       transferOrderId: transferOrder.id,
       lotId: lot.id,
+      pickBatchId: pickBatch.id,
       matrixOpId: matrixOp.id,
       photoId: photo.id,
       sourcePresetId: sourcePreset.id,
@@ -1274,6 +1278,11 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'supply-status': { skus: undefined, query: undefined, levels: undefined, where: undefined, story: undefined, days: undefined, cursor: undefined },
   'replenishment-setup': { view: 'settings', skus: undefined, scenarioId: undefined, runId: undefined, cursor: undefined },
   'stock-locations': { sku: undefined },
+  // Fulfilment PR 4 — the own-order reads: B's queue, B's shipped parcel, B's batch, B's MCF request.
+  'shipping-queue': { tab: undefined },
+  'outbound-today': { view: 'shipments', tab: 'in_transit', stages: undefined, reasons: undefined, statuses: undefined, channel: undefined, dateFrom: undefined, dateTo: undefined, search: undefined, cursor: undefined },
+  'pick-batches': { get batchId() { return seeded.b.pickBatchId }, pickers: undefined, statuses: undefined, cursor: undefined },
+  'mcf-shipments': { status: 'ALL' },
   'transfer-orders': { get transferId() { return seeded.b.transferOrderId }, number: undefined, statuses: undefined, location: undefined, query: undefined, cursor: undefined },
   'lot-trace': { get lotId() { return seeded.b.lotId }, lotNumber: undefined, serialNumber: undefined, orderId: undefined, recalls: undefined, serials: undefined, productId: undefined, sku: undefined },
   // W4-1 — the end of B's started run (start takes no runId; the loop names one).
