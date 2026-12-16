@@ -250,7 +250,11 @@ async function makePerson(key: string, role: string, displayName: string): Promi
   return person
 }
 
-/** The person's next code: the first time step after the last one accepted, within the one step of drift; waits if needed. */
+/**
+ * The person's next code: the first time step after the last one accepted, within the one step of drift; waits if needed. The code of
+ * the step before now dies at the next 30-second tick, so near the tick it is not handed out: the tick is waited for (end check
+ * 49884010491: a step-up sent 18 ms before the tick was checked after it, "The code is wrong").
+ */
 async function nextCode(email: string): Promise<{ code: string; step: number }> {
   const person = [...people.values()].find((entry) => entry.email === email)
   if (!person) throw new Error(`no person ${email}`)
@@ -258,7 +262,8 @@ async function nextCode(email: string): Promise<{ code: string; step: number }> 
     const [row] = (await db.admin.query('SELECT "totpLastStep" AS last FROM "User" WHERE id = $1', [person.id])).rows as { last: number | null }[]
     const now = timeStepAt(new Date())
     const step = Math.max(now - 1, (row?.last ?? now - 2) + 1)
-    if (step <= now + 1) return { code: codesFor(person.secret)(step), step }
+    const dying = step < now && timeStepAt(new Date(Date.now() + 5_000)) > now
+    if (step <= now + 1 && !dying) return { code: codesFor(person.secret)(step), step }
     await new Promise((resolve) => setTimeout(resolve, 1_000))
   }
 }
