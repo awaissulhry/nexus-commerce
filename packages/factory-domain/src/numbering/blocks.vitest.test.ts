@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { checkBlockUses, DEVICE_BLOCK_SIZE, LOW_WATER, MAX_BLOCK_SIZE, MAX_LIVE_BLOCKS, nextRange, scanCodes, SCAN_TYPE_OF, topUpFor, type DeviceBlock } from './blocks'
+import { checkBlockUses, DEVICE_BLOCK_SIZE, isScattered, lastScatteredStart, LOW_WATER, MAX_BLOCK_SIZE, MAX_LIVE_BLOCKS, nextRange, scanCodes, SCAN_TYPE_OF, scatteredRange, topUpFor, type DeviceBlock } from './blocks'
 import { DOCUMENT_KINDS, isDocumentKind, isScanIdKind, MAX_NUMBER, NUMBER_KINDS, SCAN_ID_KINDS } from './kinds'
-import { formatScanId, parseScanId, tenantTag } from './scan-id'
+import { formatScanId, MAX_SHORT_SCAN_REF, parseScanId, tenantTag } from './scan-id'
 
 const TENANT = '019a2b3c-4d5e-7f60-8123-456789abcdef'
 const OTHER = '7c9e6679-7425-40de-944b-e07fc1f90ae7'
@@ -31,6 +31,25 @@ describe('ranges and codes', () => {
     expect(() => nextRange(null, MAX_BLOCK_SIZE + 1)).toThrow(RangeError)
     expect(() => nextRange(MAX_NUMBER - 1, 2)).toThrow('used up')
     expect(nextRange(MAX_NUMBER - 1, 1)).toEqual({ fromRef: MAX_NUMBER, toRef: MAX_NUMBER })
+  })
+
+  it('start at the place drawn for garment serials only, and never print more than 6 symbols', () => {
+    expect(SCAN_ID_KINDS.filter(isScattered)).toEqual(['GARMENT_SERIAL'])
+    expect(scatteredRange(1, 3)).toEqual({ fromRef: 1, toRef: 3 })
+    expect(scatteredRange(734_003_201, 500)).toEqual({ fromRef: 734_003_201, toRef: 734_003_700 })
+    for (const count of [1, 12, MAX_BLOCK_SIZE]) {
+      const last = scatteredRange(lastScatteredStart(count), count)
+      expect(last.toRef).toBe(MAX_SHORT_SCAN_REF)
+      const codes = scanCodes(TENANT, 'GARMENT_SERIAL', last)
+      expect(codes.every((code) => /^SN-.{2}-.{6}-.$/.test(code))).toBe(true)
+      expect(codes.map((code) => parseScanId(code, { tenantTag: TAG, types: ['SERIAL'] }))).toEqual(codes.map((text, index) => ({ ok: true, type: 'SERIAL', tenantTag: TAG, ref: last.fromRef + index, text })))
+      expect(() => scatteredRange(lastScatteredStart(count) + 1, count)).toThrow(RangeError)
+    }
+    expect(MAX_SHORT_SCAN_REF).toBe(1_073_741_823)
+    expect(() => scatteredRange(0, 1)).toThrow(RangeError)
+    expect(() => scatteredRange(1.5, 1)).toThrow(RangeError)
+    expect(() => scatteredRange(1, 0)).toThrow(RangeError)
+    expect(() => scatteredRange(1, MAX_BLOCK_SIZE + 1)).toThrow(RangeError)
   })
 
   it("print the tenant's scan ids of the kind, one per reference", () => {

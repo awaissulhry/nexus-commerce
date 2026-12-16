@@ -6,6 +6,7 @@ import { manifestText } from '@nexus/factory-domain/compliance/techfiles/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { scanCodes } from '@nexus/factory-domain/numbering/blocks'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAuth } from '../../../../../../packages/factory-db/seed/auth'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -379,6 +380,30 @@ describe('evidence packs (PRD-299)', () => {
     expect((await admin('SELECT kind, language FROM "GeneratedDocument" WHERE "recordId" = $1', [packId]))[0]).toMatchObject({ kind: 'EVIDENCE_PACK', language: 'en' })
     // A built pack is kept ten years: not removed.
     expect((await no('keeper', 'DELETE', `/compliance/evidence-packs/${packId}?version=${pack.version}`, undefined, 409)).message).toMatch(/kept until/)
+  })
+
+  it('covers a range of serials of one print, and refuses one over two prints: each print starts at a random place', async () => {
+    const [cell] = await admin<{ siteId: string; workOrderId: string; workOrderSizeId: string }>(`SELECT "siteId"::text AS "siteId", "workOrderId"::text AS "workOrderId", "workOrderSizeId"::text AS "workOrderSizeId" FROM "GarmentSerial" WHERE "tenantId" = $1 AND serial = 'SEED-SN-0001'`, [T.tenant])
+    // Two prints of two labels, each its own block; spoiled at once, for the seeded cell has room for one garment.
+    const print = async (fromRef: number): Promise<string[]> => {
+      await admin(`INSERT INTO "NumberBlock" (id, "tenantId", kind, purpose, "fromRef", "toRef", "requestId") VALUES ($1, $2, 'GARMENT_SERIAL', 'ONLINE', $3, $4, 'test')`, [newId(), T.tenant, fromRef, fromRef + 1])
+      const codes = scanCodes(T.tenant, 'GARMENT_SERIAL', { fromRef, toRef: fromRef + 1 })
+      for (const code of codes) {
+        const id = newId()
+        await admin('INSERT INTO "GarmentSerial" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", serial) VALUES ($1, $2, $3, $4, $5, $6)', [id, T.tenant, cell!.siteId, cell!.workOrderId, cell!.workOrderSizeId, code])
+        await admin(`UPDATE "GarmentSerial" SET status = 'VOID', "voidedAt" = now(), "voidReason" = 'Test' WHERE id = $1`, [id])
+      }
+      return codes
+    }
+    const first = await print(40_000_000)
+    const second = await print(900_000_000)
+    const ask = (serialFrom: string, serialTo: string) => ({ purpose: 'CUSTOMER', language: 'en', recipient: 'Made-up customer', scope: { kind: 'SERIALS', serialFrom, serialTo }, include: ['LABELS'] })
+    const url = `/compliance/techfiles/${seeded.technicalFileIds.complete}/packs`
+    const asked = await ok('keeper', 'POST', url, ask(first[0]!, first[1]!.toLowerCase()))
+    expect(asked.pack).toMatchObject({ status: 'BUILDING', scope: { kind: 'SERIALS', serialFrom: first[0], serialTo: first[1] } })
+    const refused = await no('keeper', 'POST', url, ask(first[0]!, second[1]!), 400)
+    expect(refused.message).toBe('The serials come from more than one print of labels.')
+    expect(refused.issues.map((issue: Json) => issue.path)).toEqual(['body/scope/serialTo'])
   })
 
   it('fails in words when a document is not in the file store as kept, and a failed pack may be removed', async () => {

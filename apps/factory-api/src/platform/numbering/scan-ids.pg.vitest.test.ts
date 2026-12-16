@@ -20,12 +20,12 @@ import { ApiError } from '../../core/errors'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { systemContext } from '../outbox/system'
 import { allocateNumber } from './allocate'
-import { allocateScanIds, closeBlock, reserveBlock, ScanIdsRefusedError, topUpBlocks, useScanIds, type BlockView } from './scan-ids'
+import { allocateScanIds, closeBlock, drawFreeRange, reserveBlock, ScanIdsRefusedError, topUpBlocks, useScanIds, type BlockView } from './scan-ids'
 
 /**
  * Floor numbering on the local stack (a throwaway PostgreSQL 17 database built from the migrations, the runtime login
  * through the scoped clients): the scan-id kinds' ONE tenant-wide counter (allocateScanIds, online, for the office, the
- * worker and the tablets alike), the tablets' own blocks (top-up, the office's reserve and close), the numbers a tablet
+ * worker and the tablets alike), the random free places of garment serials, the tablets' own blocks (top-up, the office's reserve and close), the numbers a tablet
  * used (useScanIds: inside its own blocks, once each), the guard triggers for every login, and the routes.
  *
  * Seeds: _core, auth, floor-auth and numbering-blocks for two tenants. Each tenant's tablets A1 and B1 hold the seeded
@@ -145,14 +145,14 @@ describe('allocateScanIds: online numbers from the tenant-wide counter', () => {
   })
 
   it('never gives two sites, tablets or the office the same number, also all at once (30 commands)', async () => {
-    const start = await highest('GARMENT_SERIAL')
+    const start = await highest('BUNDLE')
     const hold = together(10)
     const contexts = [office(), floor(tabletA1, siteA1), floor(tabletB1, siteB1)]
     const batches = await Promise.all(
       Array.from({ length: 30 }, (_, index) =>
         run(contexts[index % 3]!, async (tools) => {
           await hold()
-          return allocateScanIds(tools, 'GARMENT_SERIAL', 1 + (index % 3))
+          return allocateScanIds(tools, 'BUNDLE', 1 + (index % 3))
         }),
       ),
     )
@@ -180,6 +180,67 @@ describe('allocateScanIds: online numbers from the tenant-wide counter', () => {
     await expect(run(office(), (tools) => allocateScanIds(tools, 'LOT' as ScanIdKind, 1))).rejects.toThrow(ApiError)
     const response = await call('admin', 'POST', '/numbering/series', { companyId: a.companies[0]!.id, kind: 'HIDE', reset: 'NEVER' })
     expect(response.statusCode).toBe(400)
+  })
+})
+
+describe('garment serials: every block at a random free place', () => {
+  const blocksOf = (seed: CoreSeed = a) =>
+    admin<{ id: string; fromRef: number; toRef: number }>(`SELECT id::text AS id, "fromRef", "toRef" FROM "NumberBlock" WHERE "tenantId" = $1 AND kind = 'GARMENT_SERIAL' ORDER BY "fromRef"`, [seed.tenantId])
+
+  it('run on inside one block and tell nothing between two, with 6 symbols on the label, also all at once (30 commands)', async () => {
+    const seeded = await highest('GARMENT_SERIAL')
+    const hold = together(10)
+    const contexts = [office(), floor(tabletA1, siteA1), floor(tabletB1, siteB1)]
+    const batches = await Promise.all(
+      Array.from({ length: 30 }, (_, index) =>
+        run(contexts[index % 3]!, async (tools) => {
+          await hold()
+          return allocateScanIds(tools, 'GARMENT_SERIAL', 1 + (index % 3))
+        }),
+      ),
+    )
+    for (const batch of batches) {
+      expect(batch.codes.map(refOf)).toEqual(batch.codes.map((_, index) => batch.fromRef + index))
+      expect(batch.codes.every((text) => /^SN-.{2}-.{6}-.$/.test(text))).toBe(true)
+    }
+    // No two blocks of the ledger share a number, the seeded tablets' ones included.
+    const blocks = await blocksOf()
+    expect(blocks).toHaveLength(32)
+    blocks.slice(1).forEach((block, index) => expect(block.fromRef).toBeGreaterThan(blocks[index]!.toRef))
+    // Not a counter: 30 places in a billion never lie side by side, and their order is not the order they were taken in.
+    expect(blocks.at(-1)!.toRef).toBeGreaterThan(seeded + 1_000_000)
+    const taken: number[] = []
+    for (let index = 0; index < 12; index++) taken.push((await run(office(), (tools) => allocateScanIds(tools, 'GARMENT_SERIAL', 1))).fromRef)
+    expect(taken).not.toEqual([...taken].sort((x, y) => x - y))
+  })
+
+  it('draws again when the place is taken, also by one number, and gives up in words', async () => {
+    const [block] = await blocksOf()
+    const draws = [block!.toRef, block!.fromRef, 500_000_000]
+    const asked: number[][] = []
+    const draw = (min: number, max: number) => {
+      asked.push([min, max])
+      return draws.shift() ?? block!.fromRef
+    }
+    const range = await run(office(), (tools) => drawFreeRange(tools.tx, 'GARMENT_SERIAL', 5, draw))
+    expect(range).toEqual({ fromRef: 500_000_000, toRef: 500_000_004 })
+    expect(asked).toEqual([1, 2, 3].map(() => [1, 32 ** 6 - 4]))
+    await expect(run(office(), (tools) => drawFreeRange(tools.tx, 'GARMENT_SERIAL', 5, draw))).rejects.toThrow('No free place for 5 garment serial numbers')
+  })
+
+  it('the database refuses a block over numbers handed out already, at either end or around them, for every login', async () => {
+    const free = await run(office(), (tools) => allocateScanIds(tools, 'GARMENT_SERIAL', 10))
+    const insert = (fromRef: number, toRef: number) =>
+      as(office()).withClient((client) =>
+        client.$executeRawUnsafe('INSERT INTO "NumberBlock" (id, kind, purpose, "fromRef", "toRef", "requestId") VALUES ($1::uuid, \'GARMENT_SERIAL\', \'ONLINE\', $2, $3, \'test\')', newId(), fromRef, toRef),
+      )
+    for (const [from, to] of [[free.fromRef, free.toRef], [free.fromRef - 3, free.fromRef], [free.toRef, free.toRef + 3], [free.fromRef + 2, free.toRef - 2], [free.fromRef - 1, free.toRef + 1]] as const) {
+      await expect(insert(from, to)).rejects.toThrow('handed out already')
+    }
+    // Below the highest block and free: taken (every other kind refuses it, below).
+    const blocks = await blocksOf()
+    const gap = blocks.findIndex((block, index) => index > 0 && block.fromRef - blocks[index - 1]!.toRef > 10)
+    expect(await insert(blocks[gap - 1]!.toRef + 1, blocks[gap - 1]!.toRef + 4)).toBe(1)
   })
 })
 

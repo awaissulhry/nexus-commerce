@@ -235,8 +235,10 @@ model NumberAllocation {
 /// A block of scan-id references of one scan-id kind (BUNDLE, HIDE, GARMENT_SERIAL; the `TT-GG-RRRRRR-C` codes of
 /// @nexus/factory-domain/numbering/scan-id): the tenant's ledger of every reference handed out (design 02-sections-floor:
 /// "tags print offline from numbers reserved per tablet"). A scan id carries the tenant's tag, never the company, so each
-/// kind has ONE counter per tenant: the highest `toRef` here. A new block starts above every block of its kind before it
-/// (the …_numbering_floor_guards trigger, under the tenant's `factory.scan-ids` lock), so no reference is handed out twice.
+/// kind has ONE counter per tenant: the highest `toRef` here. A new block starts above every block of its kind before it.
+/// Only a GARMENT_SERIAL block starts at a random free place and overlaps none: no brand counts from its serials what was
+/// made for the others. The guard trigger holds both (its newest body: …_serial_blocks_random_guards), under the tenant's
+/// `factory.scan-ids` lock, so no reference is handed out twice.
 /// ONLINE: taken by one command and used by it at once (apps/factory-api allocateScanIds). DEVICE: reserved for one floor
 /// tablet, which numbers from it offline; each number it used is a NumberBlockUse row. Gaps are fine: these are not
 /// fiscal series. Closed (a lost or retired tablet), never deleted; its range never changes.
@@ -264,7 +266,8 @@ model NumberBlock {
 
   uses NumberBlockUse[]
 
-  // The counter: a block starts after the highest one (the trigger); no two blocks share a first or a last reference.
+  // The counter: a block starts after the highest one, a GARMENT_SERIAL block overlaps none (the trigger); no two blocks
+  // share a first or a last reference.
   @@unique([tenantId, kind, fromRef])
   @@unique([tenantId, kind, toRef])
   // The target of the uses' tenant-safe reference.

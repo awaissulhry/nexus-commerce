@@ -12,6 +12,7 @@ import { linkFilesMail } from '@nexus/factory-domain/links/mail'
 import { linkPasswordProblem } from '@nexus/factory-domain/links/password'
 import { linkState, PURPOSE_RULES } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
+import { parseScanId } from '@nexus/factory-domain/numbering/scan-id'
 import { runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
@@ -22,7 +23,7 @@ import { downloadFile, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { deliverLinkMail, LINK_MAIL_TEMPLATES, queueLinkMail } from '../../../platform/links/mail'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { scopeOf, scopeOrders } from './build'
+import { inSerialRange, scopeOf, scopeOrders } from './build'
 import { assertMay, dayOf, guarded, namesFor, officeOf, settings, techfilesClock, todayOf, type Reader } from './common'
 import { readFile, readStyle } from './store'
 
@@ -30,7 +31,7 @@ import { readFile, readStyle } from './store'
  * Evidence packs of a technical file (B-W2b-251; PRD-299; design compliance.techfiles › Evidence pack, tf-pack "Build evidence
  * pack", the pack PDF and the authority link preview; PPE Reg. art. 8(9), Reg. (EU) 2019/1020 art. 4(3)): for a market
  * surveillance authority or a customer, in the language the recipient understands, the chosen kinds of document over a scope
- * (the whole style, batch numbers, a serial range, a shipment). Asking numbers the pack from its company's EVIDENCE_PACK series
+ * (the whole style, batch numbers, a serial range of one print, a shipment). Asking numbers the pack from its company's EVIDENCE_PACK series
  * and starts its build (BUILDING; the worker's handler builds it: build.ts); BUILT lists every document with its SHA-256, the
  * pack's fingerprint, its PDF and ZIP, kept ten years. A built pack goes to the recipient by a DOCUMENT_VIEW link of its PDF
  * and ZIP (W2b-3, B-W2b-163) with a password and an end date — the sender's own act with a fresh code (step-up); the link's
@@ -206,6 +207,23 @@ export interface RequestPackBody {
 const packEvent = (tools: Pick<CommandTools, 'emit'>, row: { id: string; number: string; technicalFileId: string; companyId: string; status: PackStatus }, change: 'BUILT' | 'FAILED' | 'SHARED' | 'LINK_WITHDRAWN' | 'REMOVED', documents: number | null) =>
   tools.emit({ type: 'technical_file.pack_changed', subject: row.technicalFileId, companyId: row.companyId, payload: { packId: row.id, number: row.number, technicalFileId: row.technicalFileId, status: row.status, change, documents } })
 
+/**
+ * Whether a serial range stays inside one print of labels (one block of serials). Every print starts at a random place
+ * (platform/numbering scan-ids), so a range over two prints would take in whatever was printed between them. A serial that
+ * is no scan id lies in no block: a range of such serials only is taken as typed.
+ */
+async function ofOnePrint(db: Reader, scope: PackScope): Promise<boolean> {
+  const { _min, _max } = await db.garmentSerial.aggregate({ where: inSerialRange(scope), _min: { serial: true }, _max: { serial: true } })
+  const refOf = (serial: string | null) => {
+    const parsed = parseScanId(serial, { types: ['SERIAL'] })
+    return parsed.ok ? parsed.ref : null
+  }
+  const [first, last] = [refOf(_min.serial), refOf(_max.serial)]
+  if (first === null && last === null) return true
+  if (first === null || last === null) return false
+  return (await db.numberBlock.findFirst({ where: { kind: 'GARMENT_SERIAL', fromRef: { lte: first }, toRef: { gte: last } }, select: { id: true } })) !== null
+}
+
 /** POST /compliance/techfiles/:fileId/packs: the pack numbered and BUILDING; the worker builds it (technical_file.pack_requested). */
 export async function requestPack(caller: CommandCaller, fileId: string, body: RequestPackBody, key: string | null | undefined): Promise<{ pack: PackView }> {
   const context = officeOf(caller)
@@ -224,6 +242,9 @@ export async function requestPack(caller: CommandCaller, fileId: string, body: R
     if (body.scope.kind === 'SHIPMENT') {
       const shipment = isUuid(body.scope.shipmentId ?? '') ? await db.shipment.findUnique({ where: { id: body.scope.shipmentId! }, select: { companyId: true } }) : null
       if (!shipment || shipment.companyId !== file.companyId) throw new ValidationError('The shipment is not one of this company.', [{ path: 'body/scope/shipmentId', message: 'Choose a shipment of this company.' }])
+    }
+    if (body.scope.kind === 'SERIALS' && !(await ofOnePrint(db, body.scope))) {
+      throw new ValidationError('The serials come from more than one print of labels.', [{ path: 'body/scope/serialTo', message: 'Each print of labels has its own serials: give the first and the last serial of one print, or choose the batches.' }])
     }
     if (body.scope.kind !== 'STYLE') {
       const { orders, typed } = await scopeOrders(db, file.styleId, body.scope)

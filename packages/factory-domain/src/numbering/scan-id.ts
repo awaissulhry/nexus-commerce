@@ -52,6 +52,8 @@ const REF_MIN_SYMBOLS = 6
 const REF_MAX_SYMBOLS = 8
 /** The largest reference: 8 symbols. */
 export const MAX_SCAN_REF = 32 ** REF_MAX_SYMBOLS - 1
+/** The largest reference printed with 6 symbols. */
+export const MAX_SHORT_SCAN_REF = 32 ** REF_MIN_SYMBOLS - 1
 
 /** Multiplication by 2 in GF(32), reduced by x⁵ + x² + 1. */
 const double = (value: number): number => {
