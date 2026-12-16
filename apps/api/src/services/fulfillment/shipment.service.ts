@@ -802,6 +802,9 @@ export function unrecordedLabelReason(label: UnrecordedLabel): string {
   return `Label bought at the carrier but not recorded: ${unrecordedLabelWords(label)}. Void it at the carrier or record it before buying again.`
 }
 
+/** Is this held for a paid label that is not recorded (unrecordedLabelReason)? Claude never releases it: a second label could be bought. */
+export const holdsUnrecordedLabel = (heldReason: string | null | undefined): boolean => !!heldReason?.startsWith('Label bought at the carrier but not recorded')
+
 /** The 409's `error` (web and Claude's tool read only code + error): the paid label and whether the shipment is held. */
 export function unrecordedLabelError(label: UnrecordedLabel, held: boolean, whyNotHeld?: string): string {
   const bought = `A label was bought at the carrier (${unrecordedLabelWords(label)}) but not recorded.`

@@ -30,7 +30,7 @@ Report in a few lines: overdue (how many, oldest), due today, waiting for a labe
 |---|---|
 | Make shipments for orders | `create-shipments` (`orderIds` up to 200; routing and shipping rules choose unless a warehouse or carrier is named; no label bought) |
 | Ship what is in stock now, the rest later | `create-shipments` with `action: "part"` (up to 20 orders from `shipping-queue` `tab: "waiting"`; two parcels, so two labels; a person always approves; not put back) |
-| Hold, release, cancel a shipment, or set its service | `update-shipment` |
+| Hold, release, cancel a shipment, or set its service | `update-shipment` (a person always approves a cancel; also the undo of `create-shipments`, which cancels) |
 | Hold or release whole orders, snooze them, wake them | `hold-orders` (`reason` for a hold; `until` for a snooze, at most 30 days; an order without a shipment can only be snoozed) |
 | Split a parcel, or put a split back | `update-shipment` (`action: "split"` with `items`: SKU and units; `"join"` with `intoShipmentId`) |
 | Write down that a parcel is packed | `update-shipment` (`action: "packed"`, `weightKg`, size in cm; a person always approves) |

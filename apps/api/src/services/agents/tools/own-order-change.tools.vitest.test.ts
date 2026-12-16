@@ -238,6 +238,18 @@ describe('hold-orders', () => {
 
 describe('update-shipment: packed, split, join', () => {
   const step = (shipment: Args) => ({ shipments: [shipment] })
+  it('hold refuses a shipment in work and names hold-started; release refuses a paid label that is not in Nexus', async () => {
+    const hold = (shipmentId: string) => refused('update-shipment', step({ shipmentId, action: 'hold', reason: 'Wait' }))
+    for (const status of ['PICKED', 'PACKED']) expect(await hold((await aShipment([['SKU-A', 1]], { status })).id)).toContain('hold-started')
+    const batched = await aShipment()
+    await run('update-pick-batch', { action: 'create', warehouseId: ids.warehouse, shipmentIds: [batched.id] })
+    expect(await hold(batched.id)).toContain('it is in a pick batch')
+    const { unrecordedLabelReason } = await import('../../fulfillment/shipment.service.js')
+    const paid = await aShipment([['SKU-A', 1]], { status: 'ON_HOLD', heldReason: unrecordedLabelReason({ carrierCode: 'SENDCLOUD' } as never) })
+    expect(await refused('update-shipment', step({ shipmentId: paid.id, action: 'release' }))).toContain('a second label could be bought')
+    expect((await read(paid.id)).status).toBe('ON_HOLD')
+  })
+
   it('packed: weight and size, by the person who asked; a second one keeps what it does not name; no undo', async () => {
     const { id } = await aShipment()
     const packed = await run('update-shipment', step({ shipmentId: id, action: 'packed', weightKg: 1.25, lengthCm: 30 }))

@@ -43,8 +43,8 @@ export const PERSON_LOCKS = {
   'update-pick-batch': { locked: ['create', 'change', 'start', 'picked', 'remove', 'cancel'], follows: [] },
   // A hold on a shipment in work loses that work: a release brings it back only as a draft, outside its batch.
   'hold-orders': { locked: ['hold-started'], follows: ['hold', 'release', 'snooze', 'wake'] },
-  // Packed: no way back to unpacked. A split has its own way back (join), and a join a split.
-  'update-shipment': { locked: ['packed'], follows: ['hold', 'release', 'cancel', 'service', 'split', 'join'], each: 'shipments' },
+  // Packed: no way back to unpacked. A cancelled shipment is not brought back. A split has its own way back (join), and a join a split.
+  'update-shipment': { locked: ['packed', 'cancel'], follows: ['hold', 'release', 'service', 'split', 'join'], each: 'shipments' },
   // Two parcels for one order: two labels to pay, and the buyer gets a part.
   'create-shipments': { locked: ['part'], follows: ['create'], byDefault: 'create' },
 } as const satisfies Readonly<Record<string, PersonLock>>

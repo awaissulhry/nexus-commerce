@@ -35,6 +35,7 @@ describe('person-locks — what a person always decides', () => {
     const entries = (...actions: unknown[]) => personLocked('update-shipment', callOf('update-shipment', ...actions))
     expect(entries('hold', 'split')).toBe(false)
     expect(entries('hold', 'packed')).toBe(true)
+    expect(entries('hold', 'cancel')).toBe(true)
     expect(entries('hold', undefined)).toBe(true)
     expect(entries()).toBe(true)
     for (const shipments of [undefined, null, 'hold', {}, [null], ['hold']]) expect(personLocked('update-shipment', { shipments, action: 'hold' })).toBe(true)
@@ -44,7 +45,7 @@ describe('person-locks — what a person always decides', () => {
     expect(Object.fromEntries(Object.entries(PERSON_LOCKS).map(([tool, lock]) => [tool, lock.locked]))).toEqual({
       'plan-fba-shipment': ['delete'], 'decide-fba-proposal': ['skip', 'undo'], 'set-fba-rule': ['change', 'delete', 'settings'], 'set-case-sizes': ['open-cases'], 'set-fba-boxes': ['open'],
       'update-fba-claim': ['draft', 'change', 'file', 'close'],
-      'update-pick-batch': ['create', 'change', 'start', 'picked', 'remove', 'cancel'], 'hold-orders': ['hold-started'], 'update-shipment': ['packed'], 'create-shipments': ['part'],
+      'update-pick-batch': ['create', 'change', 'start', 'picked', 'remove', 'cancel'], 'hold-orders': ['hold-started'], 'update-shipment': ['packed', 'cancel'], 'create-shipments': ['part'],
     })
   })
 })

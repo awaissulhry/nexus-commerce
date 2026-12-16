@@ -14,6 +14,7 @@ import { PICK_BATCH_MODE_WORDS, PICK_BATCH_MODES, PICK_BATCH_REFUSAL_WORDS, PICK
 import prisma from '../../../db.js'
 import { cancelPickBatch, createPickBatch, listPickers, markPickBatchPicked, NOTES_MAX, PickBatchRefusal, removeFromPickBatch, updatePickBatch, type PickBatchView } from '../../fulfillment/pick-batch.service.js'
 import { holdOrders, releaseOrders, SNOOZE_MAX_DAYS, snoozeOrders, wakeOrders, type MoveOptions } from '../../fulfillment/ship-queue-actions.service.js'
+import { holdsUnrecordedLabel } from '../../fulfillment/shipment.service.js'
 import { canTransition } from '../../fulfillment/shipment-state.js'
 import { personLockOf, type PersonLockedTool } from '../person-locks.js'
 import type { AgentTool, ToolChange, ToolContext, ToolResult } from '../tool-types.js'
@@ -247,8 +248,6 @@ interface HoldStep { shipmentId: string; orderId: string; order: string; from: {
 interface SnoozeStep { orderId: string; order: string; from: string | null; to: string | null }
 interface HoldPlan { shipments: HoldStep[]; orders: SnoozeStep[]; skipped: Array<{ orderId: string; reason: string }> }
 
-/** A paid label Nexus could not write down keeps its shipment on hold (shipment.service.ts unrecordedLabelReason). */
-const PAID_LABEL = /^Label bought at the carrier but not recorded/
 const dateArg = (what: string) => z.string().trim().max(40).refine((v) => !Number.isNaN(Date.parse(v)), 'a date and time, like 2026-12-18T09:00:00Z').describe(what)
 
 async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
@@ -281,7 +280,7 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
       if (a.action === 'hold' && started) {
         throw new Wrong(`Order ${order.channelOrderId}: work on its shipment has started (${started.pickBatchId ? 'it is in a pick batch' : started.status}). A hold takes it out of that, and a release brings it back only as a new draft. Ask for hold-started, which a person always decides.`)
       }
-      const paid = a.action === 'release' && movable.find((s) => PAID_LABEL.test(s.heldReason ?? ''))
+      const paid = a.action === 'release' && movable.find((s) => holdsUnrecordedLabel(s.heldReason))
       if (paid) throw new Wrong(`Order ${order.channelOrderId}: a label was paid for shipment ${paid.id} but is not in Nexus. A person checks it at the carrier first and releases it in Nexus, or a second label could be bought.`)
       for (const s of movable) {
         plan.shipments.push({

@@ -22,6 +22,7 @@ import {
   bulkCreateShipments,
   cancelUnlabelledShipment,
   holdShipment,
+  holdsUnrecordedLabel,
   markShipmentShipped,
   printShipmentLabel,
   releaseShipment,
@@ -194,7 +195,8 @@ const createShipments: AgentTool = {
   description:
     'Make draft shipments for orders this business ships (never for an order Amazon ships), by the routing and shipping '
     + 'rules unless a warehouse or carrier is named. No label is bought. Waits for a person to approve it in Nexus unless '
-    + 'the business lets it run inside its limits. Undo cancels the shipments it made while they have no label. With action '
+    + 'the business lets it run inside its limits. Undo cancels the shipments it made while they have no label; '
+    + 'that undo is a cancel, which a person approves in Nexus each time. With action '
     + 'part, an order that waits for stock ships what is here now and the rest waits on hold: a person approves each such '
     + 'request in Nexus, and it is not put back.',
   handler: (args, ctx) => ((args as CreateArgs).action === 'part' ? previewPart(args as CreateArgs, ctx) : previewCreate(args as CreateArgs)),
@@ -244,7 +246,7 @@ const size = (max: number) => z.preprocess((v) => (typeof v === 'string' && v.tr
 const updateInput = z.object({
   shipments: z.array(z.object({
     shipmentId: z.string().trim().min(1).max(64).describe('Nexus shipment id'),
-    action: z.enum(ACTIONS).describe('hold (pause it), release (from hold), cancel (no label yet), service (change carrier/service), packed (it is packed: weight and size; a person always decides), split (move units to a new parcel) or join (put the units of a split-off parcel back)'),
+    action: z.enum(ACTIONS).describe('hold (pause it; only a draft nobody works on), release (from hold), cancel (no label yet; a person always decides), service (change carrier/service), packed (it is packed: weight and size; a person always decides), split (move units to a new parcel) or join (put the units of a split-off parcel back)'),
     reason: z.string().trim().min(1).max(300).optional().describe('hold: why it is held'),
     carrierCode: z.enum(CARRIERS).optional().describe('service: the carrier'),
     serviceCode: z.string().trim().min(1).max(100).nullable().optional().describe('service: the carrier service id (from shipping-rates); null for none'),
@@ -357,9 +359,13 @@ async function previewUpdate(a: UpdateArgs): Promise<ToolResult> {
       to = { ...from, status: 'CANCELLED', into: { shipmentId: into.id, lines: linesOf([...into.items, ...row.items]) } }
     } else if (item.action === 'hold') {
       if (labelled || row.status === 'ON_HOLD') return refuse(row.status === 'ON_HOLD' ? 'it is already on hold' : `a ${row.status} shipment cannot be held; void its label first`)
+      if (row.status !== 'DRAFT' || row.pickBatchId) {
+        return refuse(`work on it has started (${row.pickBatchId ? 'it is in a pick batch' : row.status}). A hold takes it out of that, and a release brings it back only as a new draft. Use hold-orders with action hold-started, which a person always decides`)
+      }
       to = { ...from, status: 'ON_HOLD', heldReason: item.reason ?? 'Manually held by operator' }
     } else if (item.action === 'release') {
       if (row.status !== 'ON_HOLD') return refuse(`it is not on hold (${row.status})`)
+      if (holdsUnrecordedLabel(row.heldReason)) return refuse('a label was paid for it but is not in Nexus. A person checks it at the carrier first and releases it in Nexus, or a second label could be bought')
       to = { ...from, status: 'DRAFT', heldReason: null }
     } else if (item.action === 'cancel') {
       if (labelled) return refuse(`a ${row.status} shipment or one with a label cannot be cancelled; void its label first`)
@@ -433,11 +439,11 @@ const updateShipment: AgentTool = {
     },
   },
   description:
-    'Change shipments of this business before their label: hold (with a reason), release from hold, cancel, or set the '
+    'Change shipments of this business before their label: hold (with a reason; a picked, packed or batched one only with hold-orders hold-started), release from hold, cancel, or set the '
     + 'carrier and service (from shipping-rates); write down that it is packed, with weight and size (only when the person '
     + 'told you it is); split units off into a new parcel, or join a split-off parcel back. A carrier change, a cancel, '
     + 'packed and a split are refused while a label is being bought. No carrier is called. Waits for a person: approved in Nexus, or '
-    + 'confirmed in Claude where the business allows it (packed: always a person). Undo releases, holds, sets the service '
+    + 'confirmed in Claude where the business allows it (packed and cancel: always a person). Undo releases, holds, sets the service '
     + 'back, joins a split or splits again; a cancelled shipment is not brought back, and packed is not put back.',
   handler: (args) => previewUpdate(args as UpdateArgs),
   async execute(args, ctx) {
@@ -454,7 +460,7 @@ const updateShipment: AgentTool = {
       const answer = step.action === 'packed' ? plain(await packShipment(id, { weightGrams: m?.weightGrams ?? undefined, lengthCm: m?.lengthCm ?? undefined, widthCm: m?.widthCm ?? undefined, heightCm: m?.heightCm ?? undefined }, ctx.userId!, noLabel))
         : step.action === 'split' ? plain(await splitShipment(id, { items: step.moves }, noLabel))
         : step.action === 'join' ? plain(await joinShipment(id, step.to.into!.shipmentId, ctx.userId ?? null))
-        : step.action === 'hold' ? await holdShipment(id, { reason: step.to.heldReason ?? undefined }, toolLog)
+        : step.action === 'hold' ? await holdShipment(id, { reason: step.to.heldReason ?? undefined }, toolLog, { where: { pickBatchId: null } })
         : step.action === 'release' ? await releaseShipment(id, toolLog)
           : step.action === 'cancel' ? await cancelUnlabelledShipment(id)
             : await restoreShipmentService(id, { carrierCode: step.to.carrierCode, serviceCode: step.to.serviceCode, serviceName: step.to.serviceName })
