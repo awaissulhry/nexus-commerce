@@ -15,7 +15,7 @@
  *   - confirm-shipment (O9): a MANUAL shipment's tracking set, shipped and uploaded once; a Sendcloud parcel waits for
  *     its scan; FBA refused; a channel switch flipping to live after the approval refuses the run
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -29,7 +29,7 @@ vi.mock('../../../lib/queue.js', () => ({
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
-const carrier = vi.hoisted(() => ({ parcels: [] as Array<Record<string, unknown>>, voided: [] as number[], rateReads: 0, next: 9000, price: 4.2, during: null as null | (() => Promise<void>) }))
+const carrier = vi.hoisted(() => ({ parcels: [] as Array<Record<string, unknown>>, voided: [] as number[], rateReads: 0, next: 9000, price: 4.2, name: 'Test Standard', fail: null as null | Error, voidResult: { ok: true } as Record<string, unknown>, during: null as null | (() => Promise<void>) }))
 vi.mock('../../sendcloud/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveCredentials: vi.fn(async () => ({ publicKey: 'test', secretKey: 'test' })),
@@ -37,17 +37,18 @@ vi.mock('../../sendcloud/index.js', async (importOriginal) => ({
   getSendcloudMode: vi.fn(() => ({ dryRun: true, env: 'test' })),
   listShippingMethods: vi.fn(async () => {
     carrier.rateReads++
-    return [{ id: 2001, name: 'Test Standard', carrier: 'BRT', price: carrier.price, minWeightKg: 0, maxWeightKg: 5 }]
+    return [{ id: 2002, name: 'Test Express', carrier: 'DHL', price: 11, minWeightKg: 0, maxWeightKg: 5 }, { id: 2001, name: carrier.name, carrier: 'BRT', price: carrier.price, minWeightKg: 0, maxWeightKg: 5 }]
   }),
   createParcel: vi.fn(async (_creds: unknown, input: Record<string, unknown>) => {
     carrier.parcels.push(input)
     if (carrier.during) await carrier.during()
+    if (carrier.fail) throw carrier.fail
     const n = ++carrier.next
     return { id: n, tracking_number: `TEST-SC-${n}`, tracking_url: null, label: { normal_printer: [`https://label.example.test/${n}.pdf`] }, shipment: { name: 'Test Standard' }, status: { id: 1000 } }
   }),
   voidParcel: vi.fn(async (_creds: unknown, parcelId: number) => {
     carrier.voided.push(parcelId)
-    return { ok: true }
+    return carrier.voidResult
   }),
 }))
 vi.mock('../../amazon-pushback/buy-shipping.js', () => ({
@@ -225,6 +226,120 @@ describe('buy-shipping-label', () => {
     expect(undo).toEqual({ refusal: expect.stringMatching(/^This buy cannot be undone from Nexus: 1 label was PAID at the carrier .*void it at the carrier/) })
   })
 
+  describe('PR 10 — a label is bought at the picked price, or not at all', () => {
+    afterEach(() => {
+      Object.assign(carrier, { price: 4.2, name: 'Test Standard', fail: null })
+    })
+    const STANDARD = { source: 'SENDCLOUD', carrier: 'BRT', serviceName: 'Test Standard', priceEur: 4.2 }
+    const EXPRESS = { source: 'SENDCLOUD', carrier: 'DHL', serviceName: 'Test Express', priceEur: 11 }
+    let key = 0
+    const draft = (data: Record<string, unknown> = {}) => inside(async () => {
+      const order = await database.client.order.create({
+        data: {
+          channel: 'EBAY', channelOrderId: `TEST-PR10-${++key}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '20.00',
+          customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: ADDRESS, fulfillmentMethod: 'MFN',
+          items: { create: [{ sku: `TEST-PR10-SKU-${key}`, quantity: 1, price: '20.00' }] },
+        } as never,
+      })
+      return (await database.client.shipment.create({ data: { orderId: order.id, warehouseId: ids.warehouse, carrierCode: 'SENDCLOUD', status: 'DRAFT', ...data } as never })).id
+    })
+
+    it('buys the service the person picked, not the cheapest; without a pick the set service, else the cheapest', async () => {
+      const id = await draft()
+      const { asked } = await approveAndRun('buy-shipping-label', { shipmentIds: [id], picked: [{ shipmentId: id, ...EXPRESS }] })
+      expect(asked.preview.labels[0]).toMatchObject({ service: 'Test Express', estimatedEur: 11, rate: { serviceName: 'Test Express', priceCents: 1100, currencyCode: 'EUR' }, weightNote: expect.stringMatching(/1\.5 kg/) })
+      expect(carrier.parcels.at(-1)).toMatchObject({ shipment: { id: 2002 } })
+      const set = await draft({ serviceCode: '2002', weightGrams: 900 })
+      const bySet = await dryRun('buy-shipping-label', { shipmentIds: [set] })
+      expect(bySet.preview.labels[0]).toMatchObject({ service: 'Test Express', estimatedEur: 11 })
+      expect(bySet.preview.labels[0].weightNote).toBeUndefined()
+      expect((await dryRun('buy-shipping-label', { shipmentIds: [await draft()] })).preview.labels[0]).toMatchObject({ service: 'Test Standard', estimatedEur: 4.2 })
+      expect((await dryRun('buy-shipping-label', { shipmentIds: [await draft({ serviceCode: '7777' })] })).error).toMatch(/service set on it \(7777\) is not offered now/)
+    })
+
+    it('another price, service, currency or source than the pick is refused before a person is asked', async () => {
+      const id = await draft()
+      const pick = async (rate: Record<string, unknown>) => (await dryRun('buy-shipping-label', { shipmentIds: [id], picked: [{ shipmentId: id, ...STANDARD, ...rate }] })).error
+      expect(await pick({ priceEur: 3.9 })).toMatch(/costs €4\.20 now, not €3\.90: show the person the new price/)
+      expect(await pick({ priceEur: 4.9 })).toMatch(/costs €4\.20 now, not €4\.90/)
+      expect(await pick({ currencyCode: 'GBP' })).toMatch(/show the person the new price/)
+      expect(await pick({ serviceName: 'Test Gone' })).toMatch(/not offered for it now/)
+      expect(await pick({ source: 'AMAZON_BUY_SHIPPING' })).toMatch(/set to SENDCLOUD/)
+      expect((await dryRun('buy-shipping-label', { shipmentIds: [id], picked: [{ shipmentId: ids.spareShipment, ...STANDARD }] })).error).toMatch(/only shipments of shipmentIds/)
+    })
+
+    it('the price or the service moved after the approval: nothing is bought, also when it is cheaper', async () => {
+      const id = await draft()
+      const args = { shipmentIds: [id] }
+      const asked = await dryRun('buy-shipping-label', args)
+      const parcels = carrier.parcels.length
+      for (const now of [{ price: 4.6 }, { price: 3.8 }, { price: 4.2, name: 'Test Other' }]) {
+        Object.assign(carrier, now)
+        expect((await run('buy-shipping-label', args, asked.preview)).error).toMatch(/changed since you approved it \(labels/)
+      }
+      carrier.price = 0 // no price: nothing to approve
+      carrier.name = 'Test Standard'
+      expect((await run('buy-shipping-label', { shipmentIds: [id], picked: [{ shipmentId: id, ...STANDARD }] }, asked.preview)).error).toMatch(/not offered for it now/)
+      expect(carrier.parcels).toHaveLength(parcels)
+      expect(await statuses([id])).toEqual(['DRAFT'])
+    })
+
+    it('the price moves between the last check and the purchase: nothing is bought, also when it is cheaper', async () => {
+      const { listShippingMethods } = await import('../../sendcloud/index.js')
+      const id = await draft()
+      const asked = await dryRun('buy-shipping-label', { shipmentIds: [id] })
+      const parcels = carrier.parcels.length
+      const quoted = (price: number) => [{ id: 2001, name: 'Test Standard', carrier: 'BRT', price, minWeightKg: 0, maxWeightKg: 5 }]
+      for (const price of [4.6, 3.8]) {
+        vi.mocked(listShippingMethods).mockResolvedValueOnce(quoted(4.2)).mockResolvedValueOnce(quoted(price))
+        expect((await run('buy-shipping-label', { shipmentIds: [id] }, asked.preview)).error).toMatch(/No label bought: .*now costs €\d\.\d0, not €4\.20.*No weight is written down/)
+      }
+      expect(carrier.parcels).toHaveLength(parcels)
+    })
+
+    it('no clear answer: the label may be PAID, never "No label bought"; no second one before it is checked', async () => {
+      const id = await draft()
+      const args = { shipmentIds: [id] }
+      const asked = await dryRun('buy-shipping-label', args)
+      carrier.fail = new Error('socket hang up')
+      const done = await run('buy-shipping-label', args, asked.preview)
+      carrier.fail = null
+      expect(done).toMatchObject({ ok: true, data: { bought: 0, failed: [], unclear: [{ id }], warning: expect.stringMatching(/may be PAID.*Do not buy again before that/) } })
+      expect(await undoOf('buy-shipping-label', done.change!)).toEqual({ refusal: expect.stringMatching(/may be PAID/) })
+      const parcels = carrier.parcels.length
+      const refusal = /earlier label purchase has no clear answer.*Nothing was queued/
+      expect((await dryRun('buy-shipping-label', args)).error).toMatch(refusal)
+      expect((await run('buy-shipping-label', args, asked.preview)).error).toMatch(refusal)
+      // Amazon cannot be asked: the reconcile opens the claim and knows nothing. Still refused.
+      const audit = (action: string, metadata: object = {}) => inside(() => database.client.auditLog.create({ data: { entityType: 'Shipment', entityId: id, action, metadata } as never }))
+      await inside(() => database.client.shipment.update({ where: { id }, data: { labelAttemptId: null, labelAttemptAt: null } }))
+      expect((await dryRun('buy-shipping-label', args)).error).toMatch(refusal)
+      await audit('label-purchase-cleared', { found: null })
+      expect((await dryRun('buy-shipping-label', args)).error).toMatch(refusal)
+      expect(carrier.parcels).toHaveLength(parcels)
+      // Sendcloud was asked and has no such parcel: a label may be bought again.
+      await audit('label-purchase-cleared', { found: false })
+      expect((await dryRun('buy-shipping-label', args)).ok).toBe(true)
+    })
+
+    it('a clear no of the carrier is a plain failure, and the next buy is open', async () => {
+      const { SendcloudError } = await import('../../sendcloud/index.js')
+      const id = await draft()
+      const asked = await dryRun('buy-shipping-label', { shipmentIds: [id] })
+      carrier.fail = new SendcloudError('Postcode is wrong', 400, 'invalid')
+      expect((await run('buy-shipping-label', { shipmentIds: [id] }, asked.preview)).error).toMatch(/No label bought.*Postcode is wrong/)
+      carrier.fail = null
+      expect((await dryRun('buy-shipping-label', { shipmentIds: [id] })).ok).toBe(true)
+    })
+
+    it('a return label without an answer is unclear too', async () => {
+      const ret = await inside(() => database.client.return.create({ data: { orderId: ids.returned, channel: 'EBAY', rmaNumber: 'TEST-PR10-RMA' } as never }))
+      const asked = await dryRun('buy-shipping-label', { returnIds: [ret.id] })
+      carrier.fail = new Error('socket hang up')
+      expect(await run('buy-shipping-label', { returnIds: [ret.id] }, asked.preview)).toMatchObject({ ok: true, data: { returnLabels: 0, unclear: [{ id: ret.id }] } })
+    })
+  })
+
   it('without orders.fulfill the label tools are refused', async () => {
     const without = principal(Object.values(FEATURES).filter((p) => p !== FEATURES.ordersFulfill))
     await expect(callTool(without, 'buy-shipping-label', { shipmentIds: [ids.spareShipment] })).rejects.toMatchObject({ code: 'forbidden' })
@@ -240,6 +355,31 @@ describe('void-shipping-label', () => {
     expect(await statuses(two)).toEqual(['DRAFT', 'DRAFT'])
     expect(await undoOf('void-shipping-label', done.change!)).toEqual({ tool: 'buy-shipping-label', args: { shipmentIds: two } })
     expect((await dryRun('void-shipping-label', { shipmentIds: [ids.spareShipment] })).error).toMatch(/only a printed label/)
+  })
+
+  it('PR 10 — a void with no clear answer: not voided again; a person says what they found', async () => {
+    const [a, b] = (JSON.parse(ids.shipments) as string[]).slice(10, 12)
+    expect((await dryRun('void-shipping-label', { action: 'checked', shipmentIds: [a], found: 'voided' })).error).toMatch(/no void that waits for a check/)
+    const asked = await dryRun('void-shipping-label', { shipmentIds: [a, b] })
+    const { voidParcel } = await import('../../sendcloud/index.js')
+    vi.mocked(voidParcel).mockRejectedValueOnce(new Error('socket hang up')).mockRejectedValueOnce(new Error('socket hang up'))
+    const done = await run('void-shipping-label', { shipmentIds: [a, b] }, asked.preview)
+    expect(done.error).toMatch(/^Not sure that these labels are voided: .*use action checked/)
+    expect(await statuses([a, b])).toEqual(['LABEL_PRINTED', 'LABEL_PRINTED'])
+    expect((await dryRun('void-shipping-label', { shipmentIds: [a] })).error).toMatch(/earlier void has no clear answer/)
+    expect((await dryRun('void-shipping-label', { action: 'checked', shipmentIds: [a, b], found: 'voided' })).error).toMatch(/one shipment at a time/)
+    expect((await dryRun('void-shipping-label', { action: 'checked', shipmentIds: [a] })).error).toMatch(/needs found/)
+    expect((await dryRun('void-shipping-label', { shipmentIds: [a], found: 'voided' })).error).toMatch(/only for action checked/)
+
+    const voids = carrier.voided.length
+    const gone = await approveAndRun('void-shipping-label', { action: 'checked', shipmentIds: [a], found: 'voided' })
+    expect(gone.done.data).toMatchObject({ found: 'voided', shipments: [{ shipmentId: a, status: 'DRAFT' }] })
+    expect(await undoOf('void-shipping-label', gone.done.change!)).toEqual({ refusal: expect.stringMatching(/not taken back from Claude/) })
+    await approveAndRun('void-shipping-label', { action: 'checked', shipmentIds: [b], found: 'not-voided' })
+    expect(carrier.voided).toHaveLength(voids) // no carrier was asked
+    expect(await statuses([a])).toEqual(['DRAFT'])
+    expect(await statuses([b])).toEqual(['LABEL_PRINTED'])
+    expect((await dryRun('void-shipping-label', { shipmentIds: [b] })).ok).toBe(true)
   })
 })
 

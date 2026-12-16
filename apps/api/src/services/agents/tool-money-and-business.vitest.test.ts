@@ -41,6 +41,8 @@ vi.mock('../../db.js', async () => {
 
 // The live channel reads never leave this machine: channel logins are sealed with the production key, and a test must
 // never reach a marketplace. The Shopify scope of the sheet is not configured here (no Shopify market), so it refuses.
+// PR 10 — a label is asked for only with a price: Sendcloud's own dry-run rates, without a stored account.
+vi.mock('../sendcloud/index.js', async (importOriginal) => ({ ...(await importOriginal<object>()), resolveCredentials: vi.fn(async () => ({ publicKey: 'test', secretKey: 'test' })) }))
 vi.mock('../live-read/index.js', () => ({
   readLiveListing: async () => ({ readAt: '2026-10-01T00:00:00.000Z', source: 'ebay-trading-item', destination: {}, revision: null, content: {}, variations: null, errors: [], raw: null, cached: false }),
   publicLiveRead: (read: Record<string, unknown>) => { const { raw: _raw, ...rest } = read; return rest },
@@ -72,7 +74,7 @@ interface Seeded {
   /** 07 O6 — a customer and a review of the product. */
   customerId: string; reviewId: string
   /** 07 O8 — an order with no shipment yet, a draft shipment, and one with a Sendcloud label. */
-  freeOrderId: string; draftShipmentId: string; parcelShipmentId: string
+  freeOrderId: string; draftShipmentId: string; parcelShipmentId: string; sentShipmentId: string
   /** 07 O11 — a Shopify order whose buyer may be e-mailed. */
   messageOrderId: string
   /** 07 O12 — a REQUESTED return of the paid order; a shipped order with a line to return; an inspected return. */
@@ -150,6 +152,7 @@ const AI_DRAFTS = new Set([
  * and for the other business. Each is run for real in its own suite.
  */
 const REFUSED_WITHOUT_A_CHANNEL: Record<string, string> = {
+  'update-mcf-shipment': 'it needs the connection to Amazon Multi-Channel Fulfilment, which this suite has not (carrier-change.tools test)',
   'publish-listing': 'the studio review of a new Etsy listing (no Etsy listing here), refused while Etsy publishing is off on this server (publish-listing.tools test)',
   'set-listing-fields': 'its writer checks an attribute against the channel category schema, which is not seeded here (listing-create.tools test)',
   'close-listing': 'a close needs a channel\'s own state (eBay\'s out-of-stock option, an Amazon offer, the Etsy gate) (listing-close.tools test)',
@@ -1057,6 +1060,8 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'set-reorder-settings': (ids) => ({ action: 'low-level', items: [{ productId: ids.productId, minStock: 4 }] }),
   'set-retail-event': () => ({ action: 'create', name: 'Money test', startDate: '2026-12-20', endDate: '2026-12-21', expectedLift: 2 }),
   'run-supply-scenario': () => ({ action: 'create', kind: 'PROMOTIONAL_UPLIFT', name: 'Money test', params: { upliftPct: 50 } }),
+  'resend-tracking': (ids) => ({ shipmentIds: [ids.sentShipmentId] }),
+  'update-mcf-shipment': (ids) => ({ action: 'refresh', mcfShipmentId: ids.parcelShipmentId }),
   // 08 S12 — pricing records (dry runs only here).
   'set-pricing-rule': (ids) => ({ action: 'update', ruleId: ids.pricingRuleId, priority: 3 }),
   'set-promotion': (ids) => ({ action: 'end', promotionId: ids.promotionId }),
@@ -1503,6 +1508,8 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
     const batchWarehouse = await db.warehouse.create({ data: { code: `${mark}-PICK`, name: `${mark} pick warehouse` } })
     const pickBatch = await db.pickBatch.create({ data: { code: `${mark}-BATCH`, warehouseId: batchWarehouse.id } })
     const labelled = await db.shipment.create({ data: { orderId: (await shippable(3)).id, carrierCode: 'SENDCLOUD', status: 'LABEL_PRINTED', sendcloudParcelId: `${mark}-PARCEL`, trackingNumber: `${mark}-TRACK-2` } as never })
+    // Plan mcp-tools PR 10 — a parcel that left with no tracking upload.
+    const sent = await db.shipment.create({ data: { orderId: (await shippable(4)).id, carrierCode: 'MANUAL', status: 'SHIPPED', trackingNumber: `${mark}-TRACK-4` } as never })
     // 08 S6 — stock the stock changes act on: two own warehouses, a level, and a count with a counted item.
     const warehouse = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH`, name: `${mark} warehouse` } })
     const second = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH2`, name: `${mark} second warehouse` } })
@@ -1594,7 +1601,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       ruleId: rule.id, alertEventId: alertEvent.id, assetId: asset.id, stageId: reviewStage.id, themeId: theme.id,
       attributeId: attribute.id, productFamilyId: productFamily.id, categoryId: category.id,
       customerId: customer.id, reviewId: review.id,
-      freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, messageOrderId: messageOrder.id,
+      freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, sentShipmentId: sent.id, messageOrderId: messageOrder.id,
       returnId: ret.id, returnableOrderId: returnable.id, returnableLineId: (returnable as unknown as { items: Array<{ id: string }> }).items[0].id, inspectedReturnId: inspected.id,
       reviewableOrderId: reviewable.id,
       buyerFeedbackLineId: buyerLine.id,

@@ -8,7 +8,8 @@
  *     service change landed) → 409 SOURCE_MISMATCH { carrier, picked }, nothing bought;
  *   - it costs more now, or in another currency → 409 PRICE_CHANGED { now }, nothing bought; a lower price buys.
  *
- * No body (or `{}`) keeps the old behaviour for the callers that send none (Claude's buy tool, the old list).
+ * `exactPrice: true` (Claude's buy tool) refuses a lower price too: PRICE_CHANGED. No body (or `{}`) keeps the old
+ * behaviour for the callers that send none (the old list).
  *
  * When money already moved and the final write could not apply, the answers say so: LABEL_BOUGHT_STATE_CHANGED (a label
  * was bought) and VOIDED_STATE_CHANGED (the carrier voided it). SHIPMENT_STATE stays for "nothing happened".
@@ -23,6 +24,8 @@ export interface PickedRate {
   /** The price the person saw, in cents. */
   priceCents: number
   currencyCode: string
+  /** Only this price: a lower one is refused as well. */
+  exactPrice?: true
 }
 
 /** A rate as quoted now, in the same terms. */
@@ -54,7 +57,7 @@ export function parsePickedRate(body: unknown): PickedRateParse {
   if (carrier === null) return refuse('The picked rate\'s carrier must be text.')
   if (typeof priceCents !== 'number' || !Number.isInteger(priceCents) || priceCents < 0) return refuse('The picked rate needs priceCents: the price seen, in whole cents.')
   if (!currencyCode || !/^[A-Z]{3}$/.test(currencyCode)) return refuse('The picked rate needs its currencyCode (e.g. EUR).')
-  return { ok: true, picked: { source, carrier, serviceName, priceCents, currencyCode } }
+  return { ok: true, picked: { source, carrier, serviceName, priceCents, currencyCode, ...(b.exactPrice === true ? { exactPrice: true as const } : {}) } }
 }
 
 const norm = (s: string | null | undefined) => (s ?? '').trim().toUpperCase()
@@ -83,11 +86,11 @@ export function rateGone(picked: PickedRate, why?: string): RateGone {
 
 /**
  * The refusal for the picked rate against the rate quoted now (null = not offered now), or null when it may be bought:
- * the same service at the same or a lower price in the same currency.
+ * the same service at the same or a lower price (`exactPrice`: the same price only) in the same currency.
  */
 export function pickedRateRefusal(picked: PickedRate, now: QuotedRate | null): RateGone | PriceChanged | null {
   if (!now || !Number.isFinite(now.priceCents) || !sameService(picked, now)) return rateGone(picked)
-  if (norm(now.currencyCode) !== picked.currencyCode || now.priceCents > picked.priceCents) {
+  if (norm(now.currencyCode) !== picked.currencyCode || now.priceCents > picked.priceCents || (picked.exactPrice && now.priceCents !== picked.priceCents)) {
     return {
       error: `${now.serviceName} now costs ${money(now.priceCents, norm(now.currencyCode))}, not ${money(picked.priceCents, picked.currencyCode)}. Nothing was bought.`,
       code: 'PRICE_CHANGED',
