@@ -212,6 +212,12 @@ describe('computeFbaSendQty — fbaSync, the latest Amazon FBA stock read', () =
     expect((await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)).fbaSync).toMatchObject(expected)
   })
 
+  it('a failed read keeps the names of the last good one', async () => {
+    const { db, deps } = setup({ cronRun: run({ status: 'FAILED', errorMessage: 'SP-API 403' }) })
+    db.cronRun.findFirst.mockImplementation((async (a: { where: { status: unknown } }) => (a.where.status === 'SUCCESS' ? run({ outputSummary: 'marketplace=M fetched=9 updated=0 errors=1 unmatched=0 unknown=0 notRead=PART:p2' }) : run({ status: 'FAILED' }))) as never)
+    expect((await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)).fbaSync).toMatchObject({ failed: true, notRead: { p2: 'PART' } })
+  })
+
   it('a FAILED run is failed and carries its error message', async () => {
     const { db, deps } = setup({ cronRun: run({ status: 'FAILED', errorMessage: 'SP-API 403' }) })
     const answer = await computeFbaSendQty({ from: 'IT-MAIN', now: NOW }, db as never, deps)

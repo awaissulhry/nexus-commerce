@@ -90,6 +90,13 @@ describe('model', () => {
     for (const s of [S.outFba, S.okBoth]) expect(supplyCardLanes(s, W)[1]!.level).toBe(s.where.fba!.level)
     const [, unread] = supplyCardLanes(S.okOwn, W, { fbaMissing: 'not-read' })
     expect(unread).toMatchObject({ level: null, cover: 'Amazon stock not read', coverTone: 'warning' })
+    // The read gave this one SKU no number: its own reason, never "not sold on FBA".
+    const reason = 'Amazon number not read: two seller SKUs'
+    const blind = { ...S.okOwn, where: { ...S.okOwn.where, fbaNotRead: reason }, pipeline: { ...S.okOwn.pipeline, fba: { ...S.okOwn.pipeline.fba, inPlans: 12 } } }
+    expect(supplyCardLanes(blind, W)[1]!.nodes.map((n) => n.detail)).toEqual(['—', W.inPlan(12), '—', 'not known'])
+    expect(supplyCardLanes(blind, W)[1]).toMatchObject({ level: null, cover: reason, coverTone: 'warning' })
+    expect(supplyCoverText(blind, W)).toBe('own 41 d · FBA not known')
+    expect(supplyDotsName(supplyDots(blind), W)).toContain('At Amazon not known')
   })
 
   it('ads words are read only and hidden when not read', () => {

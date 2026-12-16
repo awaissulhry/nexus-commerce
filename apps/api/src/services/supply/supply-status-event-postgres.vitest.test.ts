@@ -98,8 +98,8 @@ describe.skipIf(!serverUrl)(`supply.status_changed on real PostgreSQL (needs ${C
     expect(await events(ok)).toEqual([])
 
     const last = await inBusiness(() => change.readLastSupplyStatuses(database.client as never, [crit, ok]))
-    expect(last.get(crit)).toEqual({ level: 'CRITICAL', nextPage: 'replenishment', source: 'row' })
-    expect(last.get(ok)).toEqual({ level: 'OK', nextPage: null, source: 'row' }) // its silent row; never the other business's OUT event
+    expect(last.get(crit)).toMatchObject({ level: 'CRITICAL', nextPage: 'replenishment', source: 'row', updatedAt: expect.any(Date) })
+    expect(last.get(ok)).toMatchObject({ level: 'OK', nextPage: null, source: 'row' }) // its silent row; never the other business's OUT event
 
     expect(await inBusiness(() => change.recheckSupplyNow([crit, ok], 'recompute'))).toBe(0)
   }, 60_000)
@@ -141,6 +141,49 @@ describe.skipIf(!serverUrl)(`supply.status_changed on real PostgreSQL (needs ${C
     // Redelivery: the same check again publishes nothing.
     expect(await inBusiness(() => change.recheckSupplyNow([crit], 'movement'))).toBe(0)
     expect(await events(crit)).toHaveLength(1)
+  }, 60_000)
+
+  it('an Amazon number not read: no Amazon level, no event; readable again: the first level has from = null, the next change is real', async () => {
+    const fbaPool = randomUUID()
+    await q(`INSERT INTO "StockLocation" (id, "workspaceId", type, code, name, "updatedAt") VALUES ($1,$2,'AMAZON_FBA','AMAZON-EU-FBA','FBA',now())`, [fbaPool, WS])
+    const ids: string[] = []
+    for (const n of [1, 2, 3]) {
+      const id = await product(`SCE-FBA-${n}`, 500, 1)
+      ids.push(id)
+      await q(`INSERT INTO "StockLevel" (id, "workspaceId", "locationId", "productId", quantity, reserved, available, "lastUpdatedAt") VALUES ($1,$2,$3,$4,0,0,0,now())`, [randomUUID(), WS, fbaPool, id])
+      await q(`INSERT INTO "ChannelListing" (id, "workspaceId", "productId", channel, marketplace, region, "channelMarket", "listingStatus", "isPublished", "fulfillmentMethod", "externalListingId", "updatedAt") VALUES ($1,$2,$3,'AMAZON','IT','IT','AMAZON_IT','ACTIVE',true,'FBA',$4,now())`, [randomUUID(), WS, id, `ASIN-${n}`])
+      for (let d = 1; d <= 30; d++) {
+        await q(`INSERT INTO "DailySalesAggregate" (id, "workspaceId", sku, channel, marketplace, day, "unitsSold", "updatedAt") VALUES ($1,$2,$3,'AMAZON','IT',$4::date,1,now())`, [randomUUID(), WS, `SCE-FBA-${n}`, dayAgo(d)])
+      }
+    }
+    const runs: string[] = []
+    const run = async (summary: string, status = 'SUCCESS') => {
+      await new Promise((done) => setTimeout(done, 5)) // startedAt has milliseconds: two runs never share one
+      runs.push(randomUUID())
+      await q(`INSERT INTO "CronRun" (id, "workspaceId", "jobName", "startedAt", "finishedAt", status, "outputSummary") VALUES ($1,$2,'amazon-inventory-sync',clock_timestamp() at time zone 'utc',clock_timestamp() at time zone 'utc',$3,$4)`, [runs.at(-1), WS, status, summary])
+    }
+    const levels = async () => Promise.all(ids.map(async (id) => (await rowOf(id))?.level ?? null))
+    const read = async () => { const { readSupplyStatuses } = await import('./supply-status.service.js'); return (await inBusiness(() => readSupplyStatuses({ productIds: ids }))).statuses }
+
+    // The last levels stored before: OK. Then a read names them, and one later read fails.
+    for (const id of ids) await q(`INSERT INTO "SupplyStatusLast" ("workspaceId", id, "productId", level, "updatedAt") VALUES ($1,$2,$3,'OK',clock_timestamp() at time zone 'utc')`, [WS, randomUUID(), id])
+    await run(`marketplace=M fetched=9 updated=0 errors=3 unmatched=0 unknown=0 notRead=TWO_SKUS:${ids.join(',')}`)
+    await run('marketplace=M fetched=0 updated=0 errors=1 unmatched=0 unknown=1')
+    for (const s of await read()) expect(s.where).toMatchObject({ which: 'OWN', fba: null, fbaNotRead: 'Amazon number not read: two seller SKUs' })
+    expect(await inBusiness(() => change.recheckSupplyNow(ids, 'amazon_inventory'))).toBe(0)
+    expect(await levels()).toEqual(['OK', 'OK', 'OK'])
+
+    // A good read without them: all three are Out at Amazon, as first levels.
+    await run('marketplace=M fetched=9 updated=3 errors=0 unmatched=0')
+    for (const s of await read()) expect(s).toMatchObject({ level: 'OUT', where: { which: 'FBA' } })
+    expect(await inBusiness(() => change.recheckSupplyNow(ids, 'amazon_inventory'))).toBe(3)
+    for (const id of ids) expect((await events(id)).map((e) => e.from)).toEqual([null])
+    expect(await levels()).toEqual(['OUT', 'OUT', 'OUT'])
+
+    // The next change is a change again.
+    await q(`UPDATE "StockLevel" SET quantity = 60, available = 60 WHERE "locationId" = $1 AND "productId" = $2`, [fbaPool, ids[0]])
+    expect(await inBusiness(() => change.recheckSupplyNow(ids, 'amazon_inventory'))).toBe(1)
+    expect((await events(ids[0]!)).at(-1)).toMatchObject({ from: { level: 'OUT' } })
   }, 60_000)
 
   it('a failing recheck never breaks the movement: the stock is written, nothing is published', async () => {

@@ -337,7 +337,7 @@ export function laneWords(status: Pick<SupplyStatus, 'where'> | null): string | 
   const own = status.where.own
   const ownWords = own.units <= 0 ? 'Own 0 sellable' : own.coverDays != null ? `Own ${Math.round(own.coverDays)} d` : `Own ${own.units}`
   const fba = status.where.fba
-  if (!fba) return ownWords
+  if (!fba) return status.where.fbaNotRead ? `${ownWords} · Amazon not known` : ownWords
   const fbaWords = fba.units <= 0 ? 'Amazon 0' : fba.coverDays != null ? `Amazon ${Math.round(fba.coverDays)} d` : `Amazon ${fba.units}`
   return `${ownWords} · ${fbaWords} (${SUPPLY_LEVEL_WORDS[fba.level]})`
 }

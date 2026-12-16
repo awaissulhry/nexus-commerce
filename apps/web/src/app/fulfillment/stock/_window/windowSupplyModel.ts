@@ -73,7 +73,7 @@ export function heroTitle(lanes: readonly SupplyLaneStatus[]): string {
 export function supplyHero(status: SupplyStatus): WindowHero {
   const { level, next, where } = status
   if (level === 'OK') {
-    return { id: 'supply', tone: 'neutral', title: 'Nothing to do', desc: `${laneSentence(where.own)}${where.fba ? ` ${laneSentence(where.fba)}` : ''} Stock covers the lead time.`, action: null, actionLabel: null, supplyAction: null }
+    return { id: 'supply', tone: 'neutral', title: where.fbaNotRead ? 'Own stock is fine · Amazon not known' : 'Nothing to do', desc: `${laneSentence(where.own)}${where.fba ? ` ${laneSentence(where.fba)}` : ''}${where.fbaNotRead ? ` Our stock covers the lead time. ${where.fbaNotRead}.` : ' Stock covers the lead time.'}`, action: null, actionLabel: null, supplyAction: null }
   }
   const tail = next.late ? ' · an arrival is late' : next.waits ? ' · arrivals cover it' : ''
   const lanes = [where.own, where.fba].filter((l): l is SupplyLaneStatus => !!l && (where.which === 'BOTH' || l.lane === (where.which === 'FBA' ? 'FBA' : 'OWN')))
@@ -84,7 +84,7 @@ export function supplyHero(status: SupplyStatus): WindowHero {
     id: 'supply',
     tone: next.late && LEVEL_TONE[level] === 'warning' ? 'warning' : LEVEL_TONE[level],
     title: `${heroTitle(lanes)}${tail}`,
-    desc: [...lanes.map((l) => laneSentence(l)), step].join(' '),
+    desc: [...lanes.map((l) => laneSentence(l)), ...(where.fbaNotRead ? [`${where.fbaNotRead}.`] : []), step].join(' '),
     action: null,
     actionLabel: acts ? SUPPLY_LABELS.openIn(SUPPLY_LABELS.pages[next.page!]) : null,
     supplyAction: acts ? { href: next.href!, label: SUPPLY_LABELS.openIn(SUPPLY_LABELS.pages[next.page!]) } : null,

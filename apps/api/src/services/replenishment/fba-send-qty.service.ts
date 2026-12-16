@@ -98,6 +98,7 @@ export const FBA_INVENTORY_SYNC_JOB = 'amazon-inventory-sync'
  * product, which the sweep refuses: amazon-inventory.service.ts pass 2). `notRead` names those products and why (the
  * summary's last part, fbaReadSummary); their rows are skipped, the others stand. `unknownErrors` counts the errors no
  * product is known for (a run from before the summary named them: all of its errors): then no number can be trusted.
+ * A failed read names nothing new, so the names of the last good read stay: their stored numbers are still the old ones.
  * fetched=0 alone is not a failure. No run → every field null and failed false.
  */
 export interface FbaSyncStatus {
@@ -138,9 +139,21 @@ export async function readFbaSync(db: Db = prisma): Promise<FbaSyncStatus> {
     fetched,
     notWritten: failed ? 0 : errors,
     unknownErrors: failed ? 0 : errors > 0 ? summaryCount(run.outputSummary, 'unknown') ?? errors : 0,
-    notRead: failed ? {} : notReadOf(run.outputSummary),
+    notRead: { ...(failed ? await lastGoodNotRead(db, run.startedAt) : {}), ...notReadOf(run.outputSummary) },
     errorMessage: run.errorMessage ?? null,
   }
+}
+
+async function lastGoodNotRead(db: Db, before: Date): Promise<Record<string, FbaNotRead>> {
+  const good = await db.cronRun.findFirst({
+    where: {
+      jobName: FBA_INVENTORY_SYNC_JOB, status: 'SUCCESS', startedAt: { lt: before },
+      NOT: [{ outputSummary: { contains: 'fetched=0 ' } }, { outputSummary: { contains: 'config=missing' } }],
+    },
+    orderBy: { startedAt: 'desc' },
+    select: { outputSummary: true },
+  })
+  return notReadOf(good?.outputSummary ?? null)
 }
 
 export interface FbaSendQtyAnswer {
@@ -217,11 +230,13 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
   const draftInPool = (marketplaceId: string | null) => poolMarkets.length === 0 || (marketplaceId !== null && poolMarketplaceIds.has(marketplaceId))
 
   // The FBA SKUs (fba-sku.ts, the supply status's own rule), also inside a list of ids. Parents are never sent.
+  // A SKU the last stock read names is in Amazon's FBA report, so it is one too, with no FBA row of its own yet.
+  const fbaSync = await readFbaSync(db)
   const productWhere: Prisma.ProductWhereInput = query.productIds
     ? { id: { in: [...query.productIds] }, deletedAt: null, isParent: false }
     : {
         deletedAt: null, isParent: false,
-        ...MAYBE_FBA_SKU,
+        OR: [...MAYBE_FBA_SKU.OR, { id: { in: Object.keys(fbaSync.notRead) } }],
       }
   const found = await db.product.findMany({
     where: productWhere,
@@ -237,13 +252,13 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
     deps.resolveAtp({ products: asked.map((p) => ({ id: p.id, sku: p.sku, totalStock: p.totalStock })) }),
     deps.readFbaSkuFacts(db, asked.map((p) => p.id)),
   ])
-  const products = asked.filter((p) => isFbaSku(fbaFacts.get(p.id), atp.get(p.id)?.fbaInbound ?? 0))
+  const products = asked.filter((p) => fbaSync.notRead[p.id] !== undefined || isFbaSku(fbaFacts.get(p.id), atp.get(p.id)?.fbaInbound ?? 0))
   const ids = products.map((p) => p.id)
   const skus = products.map((p) => p.sku)
   const since = new Date(now.getTime() - FBA_SPEED_WINDOW_DAYS * DAY_MS)
   const marketplaceId = amazonMarketplaceId(market)
 
-  const [inPlans, drafts, shipped, sold, listings, levels, restock, fbaSync] = await Promise.all([
+  const [inPlans, drafts, shipped, sold, listings, levels, restock] = await Promise.all([
     deps.openPlanUnits(db, ids),
     deps.openDraftLineUnits(db, ids),
     deps.markedShippedUnits(db, ids),
@@ -257,7 +272,6 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
       ? db.stockLevel.findMany({ where: { locationId: from.id, productId: { in: ids }, variationId: null }, select: { id: true, productId: true, quantity: true, reserved: true } })
       : Promise.resolve([]),
     deps.loadLatestRowsForCohort({ skus, marketplaceIds: [marketplaceId] }),
-    readFbaSync(db),
   ])
   const [sealed, demandFacts] = await Promise.all([
     deps.sealedByLevel(db, levels),

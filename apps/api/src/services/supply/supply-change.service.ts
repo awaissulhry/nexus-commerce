@@ -33,10 +33,18 @@
  * the silent first seed (P1 §4 "alert storm at switch-on"): the hundreds of OK / Over SKUs say nothing when the event is
  * switched on, but their row IS written (eventId null), so a later drop to Low is a real change with from = OK.
  *
+ * AN AMAZON NUMBER THAT WAS NOT READ (`where.fbaNotRead`: the stock read gave the product no number to trust). The level
+ * is then the own lane's alone, so it says nothing about the last one: it publishes ONLY when the own stock is at risk
+ * and worse than the last level; else nothing is published and no row is written (no alert starts or closes).
+ * Readable again: its first level is no drop, so a change publishes with from = null (the pages re-read, the alert
+ * sender keeps silent: FIRST SEEN). "Again" = a stock read that named the product was still the newest good one after
+ * the row was last written (`readUnreadUntil`, from the runs' own summaries). An unchanged row is written once more, so
+ * that the product's next change counts as a change.
+ *
  * Kill switch: NEXUS_DISABLE_SUPPLY_STATUS=1 (FB-3's switch) → nothing is read, collected or published.
  * Never an Amazon FBA quantity: nothing here writes stock.
  */
-import { isAtRisk, isSupplyLevel, SUPPLY_PAGES, type SupplyLevel, type SupplyPage, type SupplyStatus } from '@nexus/shared/supply-status'
+import { isAtRisk, isSupplyLevel, supplySeverity, SUPPLY_PAGES, type SupplyLevel, type SupplyPage, type SupplyStatus } from '@nexus/shared/supply-status'
 import type { EventPayload } from '@nexus/events'
 import { randomUUID } from 'node:crypto'
 import prisma from '../../db.js'
@@ -44,6 +52,7 @@ import { publishEvent } from '../../lib/events/publish.js'
 import { outsideDatabaseTransaction } from '../../lib/database-context.js'
 import { withWorkspace, workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
+import { notReadOf } from '../fba-read-summary.js'
 
 export type SupplyChangeCause = EventPayload<'supply.status_changed'>['cause']
 export type SupplyChangePayload = EventPayload<'supply.status_changed'>
@@ -52,9 +61,11 @@ export interface LastSupplyStatus {
   nextPage: SupplyPage | null
   /** Where it was read: the `SupplyStatusLast` row, or the outbox fallback (no row yet). Absent = the row. */
   source?: 'row' | 'outbox'
-  /** The outbox fallback's event (copied into the new row). */
+  /** The event that published it: the row's, or the outbox fallback's (copied into the new row). */
   eventId?: string | null
   publishedAt?: Date | null
+  /** When the row was last written; absent for the outbox fallback. */
+  updatedAt?: Date
 }
 /** One `SupplyStatusLast` row to write (insert or update). */
 export interface SupplyStatusLastWrite {
@@ -89,6 +100,8 @@ export interface SupplyChangeDeps {
   lock: (db: Db, workspaceId: string) => Promise<void>
   /** The last state per product id: its SupplyStatusLast row, else its last outbox event (absent = neither). */
   readLast: (db: Db, productIds: readonly string[]) => Promise<Map<string, LastSupplyStatus>>
+  /** Until when each product had no Amazon number to trust (ended spells only; absent = none on record). */
+  readUnreadUntil: (db: Db) => Promise<Map<string, Date>>
   /** Publishes the event; returns its event id. */
   publish: (db: Db, payload: SupplyChangePayload) => Promise<string | null | void>
   /** Upserts the SupplyStatusLast rows (inside `transaction`, after the publishes). */
@@ -105,6 +118,7 @@ const DEFAULT_DEPS: SupplyChangeDeps = {
     await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`supply.status_changed:${workspaceId}`}, 0))`
   },
   readLast: readLastSupplyStatuses,
+  readUnreadUntil,
   publish: async (db, payload) => (await publishEvent(db, 'supply.status_changed', payload)).id,
   saveLast: saveSupplyStatusLast,
 }
@@ -125,13 +139,13 @@ export async function readLastSupplyStatuses(db: Db, productIds: readonly string
   const out = new Map<string, LastSupplyStatus>()
   if (productIds.length === 0) return out
   const workspaceId = workspaceIdForQuery()
-  const rows = await db.$queryRaw<Array<{ productId: string; level: string; nextPage: string | null }>>`
-    SELECT "productId", level, "nextPage"
+  const rows = await db.$queryRaw<Array<{ productId: string; level: string; nextPage: string | null; eventId: string | null; publishedAt: Date | null; updatedAt: Date }>>`
+    SELECT "productId", level, "nextPage", "eventId", "publishedAt", "updatedAt"
     FROM "SupplyStatusLast"
     WHERE "workspaceId" = ${workspaceId} AND "productId" = ANY(${[...productIds]}::text[])`
   for (const row of rows) {
     if (!isSupplyLevel(row.level)) continue
-    out.set(row.productId, { level: row.level, nextPage: pageOf(row.nextPage), source: 'row' })
+    out.set(row.productId, { level: row.level, nextPage: pageOf(row.nextPage), source: 'row', eventId: row.eventId, publishedAt: row.publishedAt, updatedAt: row.updatedAt })
   }
   const missing = productIds.filter((id) => !out.has(id))
   if (missing.length === 0) return out
@@ -145,6 +159,30 @@ export async function readLastSupplyStatuses(db: Db, productIds: readonly string
     const to = (event.payload as { to?: { level?: unknown; nextPage?: unknown } } | null)?.to
     if (!to || !isSupplyLevel(to.level)) continue
     out.set(event.subject, { level: to.level, nextPage: pageOf(to.nextPage), source: 'outbox', eventId: event.eventId, publishedAt: event.occurredAt })
+  }
+  return out
+}
+
+/**
+ * Until when a stock read that named the product stayed the newest good one: the end of the next good read. The runs'
+ * own summaries are the record (kept 90 days). A read that fetched nothing, or had no FBA location, ends no spell; a
+ * spell that has not ended is left out.
+ */
+export async function readUnreadUntil(db: Db): Promise<Map<string, Date>> {
+  const spells = await db.$queryRaw<Array<{ named: string; until: Date }>>`
+    SELECT named, max(until) AS until
+    FROM (
+      SELECT substring("outputSummary" from 'notRead=\\S+') AS named,
+             lead(COALESCE("finishedAt", "startedAt")) OVER (ORDER BY "startedAt") AS until
+      FROM "CronRun"
+      WHERE "workspaceId" = ${workspaceIdForQuery()} AND "jobName" = 'amazon-inventory-sync' AND status = 'SUCCESS'
+        AND "outputSummary" NOT LIKE '%fetched=0 %' AND "outputSummary" NOT LIKE '%config=missing%'
+    ) runs
+    WHERE named IS NOT NULL AND until IS NOT NULL
+    GROUP BY named`
+  const out = new Map<string, Date>()
+  for (const { named, until } of spells) {
+    for (const id of Object.keys(notReadOf(named))) if (until > (out.get(id) ?? new Date(0))) out.set(id, until)
   }
   return out
 }
@@ -182,6 +220,10 @@ export function supplyChangeFor(status: SupplyStatus, last: LastSupplyStatus | n
   return { productId: status.productId, sku: status.sku, from: last ? { level: last.level, nextPage: last.nextPage } : null, to, cause, at: at.toISOString() }
 }
 
+/** With Amazon not known: is our OWN stock at risk, and worse than the last level? Only that is news. */
+const ownDrop = (s: SupplyStatus, last: LastSupplyStatus | undefined): boolean =>
+  isAtRisk(s.level) && (!last || supplySeverity(s.level) < supplySeverity(last.level))
+
 /**
  * Read the statuses now and publish the changes (awaited; for a job). `ids` null = every SKU of the business, all with
  * `cause`; a Map gives each id its own cause. Never throws: a failure is logged and 0 is returned.
@@ -201,11 +243,16 @@ export async function recheckSupplyNow(ids: readonly string[] | ReadonlyMap<stri
       published += await deps.transaction(async (db) => {
         await deps.lock(db, workspaceId)
         const last = await deps.readLast(db, chunk.map((s) => s.productId))
+        const unreadUntil = last.size > 0 ? await deps.readUnreadUntil(db) : new Map<string, Date>()
         const writes: SupplyStatusLastWrite[] = []
         let n = 0
         for (const s of chunk) {
           const had = last.get(s.productId)
-          const payload = supplyChangeFor(s, had, causes?.get(s.productId) ?? cause, now)
+          if (s.where.fbaNotRead && !ownDrop(s, had)) continue
+          const until = unreadUntil.get(s.productId)
+          const readableAgain = !s.where.fbaNotRead && !!had && !!until && until > (had.updatedAt ?? had.publishedAt ?? new Date(0))
+          const change = supplyChangeFor(s, had, causes?.get(s.productId) ?? cause, now)
+          const payload = change && readableAgain ? { ...change, from: null } : change
           if (payload) {
             const eventId = await deps.publish(db, payload)
             writes.push({ productId: s.productId, level: payload.to.level, nextPage: payload.to.nextPage, eventId: eventId || null, publishedAt: now })
@@ -213,11 +260,11 @@ export async function recheckSupplyNow(ids: readonly string[] | ReadonlyMap<stri
           } else if (!had) {
             // First seen at OK / Over: silent, but remembered, so a later drop is a real change.
             writes.push({ productId: s.productId, level: s.level, nextPage: s.next.page ?? null, eventId: null, publishedAt: null })
-          } else if (had.source === 'outbox') {
-            // Unchanged since an event from before the table: the row takes it over (once).
+          } else if (had.source === 'outbox' || readableAgain) {
+            // Unchanged since an event from before the table (the row takes it over, once), or since it was readable.
             writes.push({ productId: s.productId, level: had.level, nextPage: had.nextPage, eventId: had.eventId ?? null, publishedAt: had.publishedAt ?? null })
           }
-          // Unchanged against its row: nothing is written.
+          // Else unchanged against its row: nothing is written.
         }
         await deps.saveLast(db, writes)
         return n

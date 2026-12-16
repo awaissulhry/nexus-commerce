@@ -32,6 +32,9 @@ let outbox: Payload[]
 let table: Map<string, Row>
 let saves: Row[][]
 let current: Map<string, SupplyStatus>
+/** Ended spells without an Amazon number, and when each fake row was written. */
+let unread: Map<string, Date>
+let written: Map<string, Date>
 let reads: Array<{ ws: string; ids: readonly string[] | null }>
 
 beforeEach(() => {
@@ -40,6 +43,8 @@ beforeEach(() => {
   saves = []
   current = new Map()
   reads = []
+  unread = new Map()
+  written = new Map()
   delete process.env.NEXUS_DISABLE_SUPPLY_STATUS
   svc.setSupplyChangeDeps({
     readStatuses: async (ids) => {
@@ -56,12 +61,13 @@ beforeEach(() => {
       })
       for (const id of ids) {
         const row = table.get(id)
-        if (row) last.set(id, { level: row.level, nextPage: row.nextPage, source: 'row' })
+        if (row) last.set(id, { level: row.level, nextPage: row.nextPage, source: 'row', eventId: row.eventId, publishedAt: row.publishedAt, updatedAt: written.get(id) ?? new Date(0) })
       }
       return last
     },
+    readUnreadUntil: async () => unread,
     publish: async (_db, payload) => { outbox.push(payload); return `ev-${outbox.length - 1}` },
-    saveLast: async (_db, rows) => { saves.push([...rows]); for (const r of rows) table.set(r.productId, r) },
+    saveLast: async (_db, rows) => { saves.push([...rows]); for (const r of rows) { table.set(r.productId, r); written.set(r.productId, new Date()) } },
   })
 })
 afterEach(async () => {
@@ -69,6 +75,43 @@ afterEach(async () => {
   await svc.flushSupplyRechecks()
   svc.setSupplyChangeDeps(null)
   delete process.env.NEXUS_DISABLE_SUPPLY_STATUS
+})
+
+describe('an Amazon number that was not read', () => {
+  const blind = (s: SupplyStatus): SupplyStatus => ({ ...s, where: { ...s.where, fbaNotRead: 'Amazon number not read: two seller SKUs' } })
+  const row = (id: string, level: SupplyLevel) => { table.set(id, { productId: id, level, nextPage: level === 'OK' ? null : 'outbound', eventId: 'ev-old', publishedAt: new Date(1) }); written.set(id, new Date(1)) }
+  const check = (...list: SupplyStatus[]) => { current = new Map(list.map((s) => [s.productId, s])); return inBiz('ws', () => svc.recheckSupplyNow(null, 'recompute')) }
+
+  it('neither starts nor closes anything: no event and no row, whatever the last level was', async () => {
+    row('out', 'OUT'); row('fine', 'OK')
+    expect(await check(blind(status('out', 'OK', null)), blind(status('fine', 'OK', null)), blind(status('new', 'OK', null)))).toBe(0)
+    expect(outbox).toEqual([])
+    expect([table.get('out')!.level, table.get('fine')!.level, table.has('new')]).toEqual(['OUT', 'OK', false])
+  })
+
+  it('our own stock still alerts when it gets worse, and only then', async () => {
+    row('drop', 'OK'); row('better', 'OUT')
+    expect(await check(blind(status('drop', 'CRITICAL', 'replenishment')), blind(status('better', 'LOW', 'replenishment')))).toBe(1)
+    expect(outbox).toEqual([expect.objectContaining({ productId: 'drop', from: expect.objectContaining({ level: 'OK' }), to: expect.objectContaining({ level: 'CRITICAL' }) })])
+  })
+
+  it('readable again: 18 SKUs at Out at once are first levels (from = null: no alert), the next change is a real one', async () => {
+    const ids = Array.from({ length: 18 }, (_, i) => `s${i}`)
+    for (const id of ids) { row(id, 'OK'); unread.set(id, new Date(1000)) }
+    expect(await check(...ids.map((id) => status(id, 'OUT', 'outbound')))).toBe(18)
+    expect(outbox.filter((p) => p.from !== null)).toEqual([])
+    outbox = []
+    expect(await check(status('s0', 'LOW', 'outbound'))).toBe(1)
+    expect(outbox[0]).toMatchObject({ from: { level: 'OUT' }, to: { level: 'LOW' } })
+  })
+
+  it('readable again at the same level: the row is written once more (its event kept), so the next drop is a real change', async () => {
+    row('same', 'OK'); unread.set('same', new Date(1000))
+    expect(await check(status('same', 'OK', null))).toBe(0)
+    expect(table.get('same')).toMatchObject({ level: 'OK', eventId: 'ev-old', publishedAt: new Date(1) })
+    expect(await check(status('same', 'OUT', 'outbound'))).toBe(1)
+    expect(outbox[0]).toMatchObject({ from: { level: 'OK' }, to: { level: 'OUT' } })
+  })
 })
 
 const seed = (s: SupplyStatus) => outbox.push({ productId: s.productId, sku: s.sku, from: null, to: { level: s.level, nextPage: s.next.page, nextWords: s.next.words }, cause: 'movement', at: new Date().toISOString() })

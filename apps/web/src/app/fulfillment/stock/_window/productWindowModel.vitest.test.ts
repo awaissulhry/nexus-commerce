@@ -340,6 +340,8 @@ describe('X06 supply hero', () => {
     const out = supplySample({ sku: 'S', own: { level: 'OUT', units: 0, coverDays: 0 }, reorderQuantity: 48 })
     expect(supplyHero(out)).toMatchObject({ tone: 'danger', title: 'Out here', supplyAction: { label: 'Open in Replenishment' } })
     expect(supplyHero(out).desc).toBe('No own stock to sell (lead 14 d). Draft PO · 48.')
+    const unread = { ...out, where: { ...out.where, fbaNotRead: 'Amazon number not read: two seller SKUs' } }
+    expect(supplyHero(unread).desc).toBe('No own stock to sell (lead 14 d). Amazon number not read: two seller SKUs. Draft PO · 48.')
     const slow = supplySample({ sku: 'S', own: { level: 'OVER', units: 57, coverDays: 190 } })
     expect(supplyHero(slow)).toMatchObject({ tone: 'info', title: 'Too much here', supplyAction: null })
   })
