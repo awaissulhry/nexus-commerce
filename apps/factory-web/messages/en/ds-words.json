@@ -196,6 +196,7 @@
     "next": "Next {noun}",
     "moveBetween": "Move between {noun}s",
     "position": "{place} of {total}",
+    "listPosition": "{list} · {position}",
     "notInTable": "This {noun} is not in the table now",
     "first": "This is the first {noun}",
     "firstOnPage": "This is the first {noun} on this page",
@@ -1256,7 +1257,9 @@
     "moveDown": "Move {item} down",
     "reorder": "Reorder {item}; use arrow keys",
     "position": "{item}, position {place} of {total}",
-    "moving": "{item}, moving to position {place} of {total}"
+    "moving": "{item}, moving to position {place} of {total}",
+    "firstHeld": "It is first already",
+    "lastHeld": "It is last already"
   },
   "tagInput": {
     "add": "Add value…",
