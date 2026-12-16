@@ -158,6 +158,7 @@ describe.skipIf(!serverUrl)(`supply.status_changed on real PostgreSQL (needs ${C
     }
     const runs: string[] = []
     const run = async (summary: string, status = 'SUCCESS') => {
+      await new Promise((done) => setTimeout(done, 5)) // startedAt has milliseconds: two runs never share one
       runs.push(randomUUID())
       await q(`INSERT INTO "CronRun" (id, "workspaceId", "jobName", "startedAt", "finishedAt", status, "outputSummary") VALUES ($1,$2,'amazon-inventory-sync',clock_timestamp() at time zone 'utc',clock_timestamp() at time zone 'utc',$3,$4)`, [runs.at(-1), WS, status, summary])
     }
