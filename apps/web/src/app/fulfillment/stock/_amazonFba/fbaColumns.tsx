@@ -24,14 +24,10 @@ type Cell = ICellRendererParams<FbaRow, unknown, { ref: RefObject<FbaGridContext
 const ProductCell = memo(function ProductCell({ data, context }: Cell) {
   const ctx = context?.ref.current
   if (!data || !ctx) return null
-  const title = (
-    <span className={s.titleLine}>
-      <Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${data.title}`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>
-      <Tag tone="neutral">FBA</Tag>
-    </span>
-  )
+  const title = <Link href={ctx.productHref(data.sku)} className="nds-cell-title-link" scroll={false} title={`Open ${data.title}`} onClick={(e) => e.stopPropagation()}>{data.title}</Link>
   // SK-4a: the variant words after the SKU ("· Black · L"), as the board draws them.
-  const sub = data.variantWords ? <><SkuTag>{data.sku}</SkuTag> <span className={s.variant}>· {data.variantWords}</span></> : <SkuTag>{data.sku}</SkuTag>
+  // The chip stands here: beside a long name it was squeezed to "F…".
+  const sub = <><SkuTag>{data.sku}</SkuTag>{data.variantWords && <span className={s.variant}>· {data.variantWords}</span>}<span className={s.chips}><Tag tone="neutral">FBA</Tag></span></>
   return <IdentityCell image={data.thumbnailUrl} title={title} sub={sub} />
 })
 

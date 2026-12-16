@@ -52,6 +52,7 @@ describe('value now', () => {
   })
   it('totals count no-cost units apart, and FBA is never added', () => {
     expect(valueTotals(valueRows(levels))).toEqual({ units: 21, value: 3011.6, products: 3, noCost: 1, noCostUnits: 4 })
+    expect(valueTotals(valueRows([level('Z', 'IT-MAIN', 5, 0)])), 'a cost of 0 is no cost').toMatchObject({ value: 0, noCost: 1, noCostUnits: 5 })
     expect(byWarehouse(levels).map((w) => [w.code, w.units, w.value, w.noCost])).toEqual([['IT-MAIN', 19, 2475.6, 4], ['IT-RICCIONE', 2, 536, 0]])
   })
 })

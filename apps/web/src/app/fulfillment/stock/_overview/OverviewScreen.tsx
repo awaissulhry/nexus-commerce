@@ -59,8 +59,8 @@ import {
 import { stockHref } from '../_lib/stockRoutes'
 import { UNDO_MS, countKeyName, countPayload, savedWords, staleWords, undoKeyName, undoPayload, undoStaleWords, type CountAnswer } from './countModel'
 import { readFamily, sendCount } from './overviewApi'
-import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, type OverviewGridContext } from './overviewColumns'
-import { lookHrefs, stockLink } from './overviewLinks'
+import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
+import { PARENT_UNITS, lookHrefs, stockLink } from './overviewLinks'
 import {
   SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
   type ApiLocation, type ApiProduct, type ByProductAnswer, type OverviewRow, type ProductsAnswer, type StockKpis,
@@ -69,6 +69,7 @@ import { LiveNote, RefreshButton, SyncChip } from './OverviewHeader'
 import { OverviewCards, OverviewMatrix } from './OverviewMatrix'
 import { OverviewPhone } from './OverviewPhone'
 import { OverviewTiles } from './OverviewTiles'
+import { ParentUnits } from './ParentUnits'
 import { useStockBulk } from './StockBulk'
 import { syncChip, type PushHealth, type SyncStatus } from './syncChipModel'
 import s from './overview.module.css'
@@ -137,6 +138,11 @@ export function OverviewScreen() {
   const filtersOn = overviewFiltersOn(state) + supplyFiltersOn(parseSupplyFilter(query))
   const filtered = filtersOn > 0
   const navigate = useCallback((next: string) => router.replace(next ? `${PATH}?${next}` : PATH, { scroll: false }), [router])
+  const closeLook = useCallback(() => {
+    const p = new URLSearchParams(queryRef.current)
+    p.delete('look')
+    navigate(p.toString())
+  }, [navigate])
   const clearAll = useCallback(() => navigate(serializeOverviewParams(clearedOverview(stateRef.current), withoutSupplyFilter(queryRef.current))), [navigate])
 
   // ── Reads ──
@@ -172,11 +178,12 @@ export function OverviewScreen() {
   const chips = useMemo(() => lookChips({
     recallsOpen: recalls.data?.total ?? null,
     pushFailures: sync.data?.outboundQueue.failed ?? null,
+    unitsOnParents: kpis.data?.unitsOnParents ?? null,
     stockoutRisk: insights.data?.stockoutRisk?.length ?? null,
     allocationGaps: insights.data?.allocationGaps?.length ?? null,
     countsOpen: cycles.data?.counts ? cycles.data.counts.filter((c) => c.status === 'DRAFT' || c.status === 'IN_PROGRESS').length : null,
     fbaChanges24h: insights.data?.syncConflicts?.length ?? null,
-  }, lookHrefs()), [recalls.data, sync.data, insights.data, cycles.data])
+  }, lookHrefs()), [recalls.data, sync.data, kpis.data, insights.data, cycles.data])
 
   // ── Families: a family opens to its sizes (read on demand, read again with the page) ──
   const readSizesOf = useCallback((id: string) => readFamily(productsQuery(stateRef.current, id, idsRef.current)), [])
@@ -330,6 +337,23 @@ export function OverviewScreen() {
     try { bindState.current(e.api) } finally { binding.current = false }
     setGridReady(true)
   }, [])
+  // The name takes the free space first. A width the person (or a saved view) gave the column stays.
+  const autoProduct = useRef(PRODUCT_MIN)
+  const gridWidth = useRef(0)
+  const fitProduct = useCallback((api: GridApi<OverviewRow>) => {
+    const product = api.getColumn('product')
+    if (!product || !gridWidth.current || ![PRODUCT_MIN, autoProduct.current].includes(product.getActualWidth())) return
+    const others = api.getAllDisplayedColumns().filter((c) => c !== product)
+      .reduce((a, c) => a + (c.getFlex() ? c.getMinWidth() : c.getActualWidth()), 0)
+    autoProduct.current = productWidth(gridWidth.current, others)
+    api.setColumnWidths([{ key: 'product', newWidth: autoProduct.current }])
+  }, [])
+  const onGridSizeChanged = useCallback<NonNullable<NexusGridProps<OverviewRow>['onGridSizeChanged']>>((e) => {
+    if (Math.abs(e.clientWidth - gridWidth.current) < 2) return
+    gridWidth.current = e.clientWidth
+    fitProduct(e.api)
+  }, [fitProduct])
+  useEffect(() => { const api = liveApi(); if (api) fitProduct(api) }, [columnDefs, fitProduct, liveApi])
   const bare = useRef(!hasOverviewState(query))
   const landed = useRef(false)
   const { loaded: viewsLoaded, defaultView, apply: applyView } = gridState
@@ -513,6 +537,7 @@ export function OverviewScreen() {
         noRowsOverlayComponentParams={noRows}
         suppressCellFocus={false}
         onGridReady={onGridReady}
+        onGridSizeChanged={onGridSizeChanged}
         onSelectionChanged={onSelectionChanged}
         onRowClicked={onRowClicked}
       />
@@ -643,6 +668,7 @@ export function OverviewScreen() {
           )}
         </div>
         {bulk.dialogs}
+        {canView && search?.get('look') === PARENT_UNITS && <ParentUnits phone={phone} held={countHeld} onClose={closeLook} onWritten={refreshAll} />}
         {!phone && (
           <div className={s.sheet}>
             <GridCard dock toolbar={toolbar} footer={footer}>

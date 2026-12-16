@@ -34,7 +34,8 @@
 .filterRow { display: flex; align-items: center; min-width: 0; padding: 0 var(--nds-space-12) var(--nds-space-10); }
 .emptyCentre { display: flex; align-items: center; justify-content: center; min-height: 220px; padding: var(--nds-space-24); }
 
-.titleLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; flex-wrap: wrap; }
+/* Chips after the SKU: never cut; the SKU gives way (the DS lets a bare chip shrink with it). */
+.chips { display: inline-flex; gap: 4px; }
 .twoLine { display: inline-flex; flex-direction: column; line-height: 1.3; }
 .sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
 .none { color: var(--nds-text-2); }
