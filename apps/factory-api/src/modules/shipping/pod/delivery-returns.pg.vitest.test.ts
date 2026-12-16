@@ -437,7 +437,10 @@ describe('return labels (LOG-112, TK1:01)', () => {
     expect((await linkCall(token, 'POST', '/link/open', {})).statusCode).toBe(200)
     const page = await linkCall(token, 'GET', '/link/return-label')
     expect(page.statusCode, page.body).toBe(200)
-    expect(page.json()).toMatchObject({ return: { number: 'SEED-RMA-0001' }, label: { status: 'OFFERED', hasPdf: false }, bookHeld: null, from: { city: expect.any(String) }, to: { line1: expect.any(String) } })
+    // The brand wall: the customer's own number of the return, never the office's series (the page and the mail below).
+    const [{ customerSeq }] = (await admin(`SELECT "customerSeq" FROM "ReturnAuthorisation" WHERE id = $1`, [RMA1])) as [{ customerSeq: number }]
+    expect(page.body).not.toContain('RMA-')
+    expect(page.json()).toMatchObject({ return: { number: `#${customerSeq}` }, label: { status: 'OFFERED', hasPdf: false }, bookHeld: null, from: { city: expect.any(String) }, to: { line1: expect.any(String) } })
     // The customer's own address shows only its town, postcode and country.
     expect(Object.keys(page.json().from).sort()).toEqual(['city', 'country', 'postalCode'])
     expect(JSON.stringify(page.json())).not.toMatch(/"(unitPrice|price|amount|total)"/)
@@ -460,6 +463,7 @@ describe('return labels (LOG-112, TK1:01)', () => {
     expect(mailed.body.url).toBeNull()
     const sent = h.ses.mails.filter((mail) => mail.templateKey === 'shipping.return_label_link' && mail.to.includes(BUYER_MAIL))
     expect(sent).toHaveLength(1)
+    expect(textOf(sent[0]!.raw)).not.toContain('SEED-RMA-')
     const mailedToken = decodeURIComponent(/#token=(\S+)/.exec(textOf(sent[0]!.raw))![1]!)
     const second = (mailed.body.labels.labels as Json[]).find((entry) => entry.status === 'OFFERED')!
     const withdrawn = await post(desk, `/sales/returns/${RMA1}/return-labels/${second.id}/cancel`, {})

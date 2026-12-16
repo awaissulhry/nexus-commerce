@@ -288,11 +288,11 @@ describe('B-OS-004: shipment-level complaints, returns by the order’s lines, t
     const rma = newId()
     // A copy of the order's return, past the guards (the read is what is tested): it names the SECOND order and makes it its
     // replacement, with 2 pieces of this order's line and 1 of the second order's. os-fx2: no scan code of its own (the source's
-    // is unique in the tenant — seed/service.ts gives SEED-RMA-0002 one; a null is not compared).
+    // is unique in the tenant — seed/service.ts gives SEED-RMA-0002 one; a null is not compared), nor the customer's own number of it.
     await replica(`
       CREATE TEMP TABLE os_rma AS SELECT * FROM "ReturnAuthorisation" WHERE id = '${source.id}';
       CREATE TEMP TABLE os_rma_line AS SELECT * FROM "ReturnLine" WHERE "returnId" = '${source.id}' ORDER BY seq LIMIT 1;
-      UPDATE os_rma SET id = '${rma}', number = 'SEED-RMA-9901', "salesOrderId" = '${second.id}', "replacementOrderId" = '${second.id}', "scanCode" = NULL;
+      UPDATE os_rma SET id = '${rma}', number = 'SEED-RMA-9901', "salesOrderId" = '${second.id}', "replacementOrderId" = '${second.id}', "scanCode" = NULL, "customerSeq" = NULL;
       INSERT INTO "ReturnAuthorisation" SELECT * FROM os_rma;
       DROP TABLE os_rma;`)
     try {
