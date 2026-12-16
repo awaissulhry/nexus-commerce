@@ -14,6 +14,10 @@
  *      first time) and sends NOTHING. Every event whose own time (`payload.at`) is before `seededAt` sends nothing
  *      either: the backlog a new consumer group reads from the stream's start, and the levels FB-4 published before the
  *      alerts existed, never become a burst of e-mails. An event older than ALERT_MAX_AGE_MS (24 h) is a replay: nothing.
+ *      FIRST SEEN: an event with `from = null` (FB-4 had never seen the SKU) sends nothing on any channel, also after
+ *      the seed. One daytime movement may set `seededAt`; the nightly recompute then publishes every other at-risk SKU
+ *      for the first time, and each would be an alert. The digest, the badges and the Supply desk show those SKUs; the
+ *      level is stored (SupplyStatusLast), so the SKU's next real change alerts.
  *   3. Rules of the level (X15): its channels, its people (roles + team members, active in THIS business only), "where"
  *      (OWN = the own lane is at risk, AMAZON = the FBA lane, EITHER = any), the brands, "only SKUs that sold in N days"
  *      (DailySalesAggregate). The SKU is read through the business's client: a SKU of another business is not found
@@ -447,7 +451,7 @@ const changeText = (c: ChangeLine) => `${c.change} · ${c.name ?? c.sku} (${c.sk
 // ── One level change ────────────────────────────────────────────────────────────────────────────────────────────
 
 export type SupplyAlertResult =
-  | { result: 'disabled' | 'not-wanted' | 'not-an-alert' | 'seeded' | 'before-seed' | 'too-old' | 'level-off' | 'not-found' | 'brand' | 'not-sold' | 'where' }
+  | { result: 'disabled' | 'not-wanted' | 'not-an-alert' | 'seeded' | 'before-seed' | 'too-old' | 'first-seen' | 'level-off' | 'not-found' | 'brand' | 'not-sold' | 'where' }
   | { result: 'sent'; claimed: number; inApp: number; emails: number; webhooks: number; waiting: number; skipped: number; failed: number }
 
 /** Store the first-seed time (once per business; two workers agree on the first). → the stored time. */
@@ -482,6 +486,8 @@ export async function sendSupplyAlerts(envelope: Pick<EventEnvelope, 'id' | 'typ
   }
   if (Number.isNaN(eventAt.getTime()) || eventAt.getTime() < new Date(view.seededAt).getTime()) return { result: 'before-seed' }
   if (now.getTime() - eventAt.getTime() > ALERT_MAX_AGE_MS) return { result: 'too-old' }
+  // Never seen before: no change to tell (after the seed check, so such an event can still set the seed time).
+  if (!p.from) return { result: 'first-seen' }
 
   const settings = view.settings
   const rule = settings.levels[level]

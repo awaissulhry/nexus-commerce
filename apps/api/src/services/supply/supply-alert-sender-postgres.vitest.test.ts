@@ -7,6 +7,8 @@
  *                e-mail (Buyers) + webhook; Low and Back to OK → in-app + webhook; Over off; OK after Low says nothing
  *   webhook      signed HMAC-SHA256 with the subscription's secret, X16's body, attempts / answer / time on the row; a
  *                500 three times → FAILED, 3 POSTs, the Owner told in the bell
+ *   first night  one movement event seeds; the recompute then finds SKUs never seen before at Out: no alert at all, and
+ *                the next real change of such a SKU alerts
  *   dedupe       the same event delivered again claims and sends nothing
  *   snooze       a snoozed Buyer's rows are SKIPPED; Out breaks the snooze
  *   quiet hours  in-app now, e-mail + webhook WAITING; Out comes through; released at the end of quiet hours as ONE
@@ -378,6 +380,61 @@ describe.skipIf(!serverUrl)(`supply alerts really sent on real PostgreSQL (needs
     expect(await inBusiness(WS, () => sender.sendSupplyDigest())).toEqual({ result: 'nothing-at-risk' })
     expect(await inBusiness(WS, () => sender.sendSupplyDigest())).toEqual({ result: 'already-sent' })
     expect(emails).toHaveLength(2)
+  })
+
+  it('the first night: one movement seeds, then the recompute finds SKUs never seen at Out: no alert on any channel; their next real change alerts', async () => {
+    const change = await import('./supply-change.service.js')
+    const FRESH = `sas-fresh-${randomUUID().slice(0, 8)}`
+    await q('INSERT INTO "Workspace" (id,name,"createdByUserId","creationKey","updatedAt") VALUES ($1,\'Fresh business fixture\',\'test\',$1,now())', [FRESH])
+    const user = randomUUID()
+    const member = randomUUID()
+    await q(`INSERT INTO "UserProfile" (id,email,status,"updatedAt") VALUES ($1,$2,'active',now())`, [user, `fresh-${user.slice(0, 6)}@example.test`])
+    await q(`INSERT INTO "WorkspaceMembership" (id,"workspaceId","userId",status,"updatedAt") VALUES ($1,$2,$3,'active',now())`, [member, FRESH, user])
+    await q(`INSERT INTO "WorkspaceMemberRole" ("membershipId","roleId") SELECT $1, id FROM "Role" WHERE key = 'OPS_MANAGER'`, [member]) // a Buyer: hears Out and Back to OK
+    const skus = ['FRESH-MOVED', 'FRESH-OUT-1', 'FRESH-OUT-2', 'FRESH-OUT-3']
+    const products = skus.map((sku) => ({ sku, id: randomUUID() }))
+    for (const p of products) {
+      await q(`INSERT INTO "Product" (id, "workspaceId", sku, name, "basePrice", "totalStock", "updatedAt") VALUES ($1,$2,$3,$3,10,0,now())`, [p.id, FRESH, p.sku])
+      await q(`INSERT INTO "DailySalesAggregate" (id, "workspaceId", sku, channel, marketplace, day, "unitsSold", "updatedAt") VALUES ($1,$2,$3,'AMAZON','IT',CURRENT_DATE - 2,2,now())`, [randomUUID(), FRESH, p.sku])
+    }
+    let levels: Record<string, SupplyStatus['level']> = Object.fromEntries(skus.map((sku) => [sku, 'OUT']))
+    change.setSupplyChangeDeps({
+      readStatuses: async (wanted) => products.filter((p) => !wanted || wanted.includes(p.id)).map((p) => status(p.id, p.sku, levels[p.sku]!)),
+    })
+    // What the relay would hand over: every event of this business not handed over yet, oldest first.
+    const handed = new Set<string>()
+    const relay = async () => {
+      const out: string[] = []
+      for (const e of await q(`SELECT "eventId" AS id, type, payload FROM "EventOutbox" WHERE "workspaceId" = $1 ORDER BY "createdAt"`, [FRESH])) {
+        if (handed.has(e.id)) continue
+        handed.add(e.id)
+        clock = new Date(Date.now() + 5)
+        out.push(`${e.payload.sku}:${(await inBusiness(FRESH, () => sender.sendSupplyAlerts(e as never))).result}`)
+      }
+      return out.sort()
+    }
+    try {
+      // Daytime: one sale of one SKU. Its event stores the seed time.
+      expect(await inBusiness(FRESH, () => change.recheckSupplyNow([products[0]!.id], 'movement'))).toBe(1)
+      expect(await relay()).toEqual(['FRESH-MOVED:seeded'])
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      // The night: the recompute sees the other SKUs for the first time, after the seed.
+      expect(await inBusiness(FRESH, () => change.recheckSupplyNow(null, 'recompute'))).toBe(3)
+      expect(await relay()).toEqual(['FRESH-OUT-1:first-seen', 'FRESH-OUT-2:first-seen', 'FRESH-OUT-3:first-seen'])
+      expect(await deliveries(FRESH)).toEqual([])
+      expect(await bell(user)).toEqual([])
+      expect(emails).toEqual([])
+      // Nothing is lost: a SKU that comes back and goes Out again alerts both times.
+      levels = { ...levels, 'FRESH-OUT-1': 'OK' }
+      expect(await inBusiness(FRESH, () => change.recheckSupplyNow(null, 'recompute'))).toBe(1)
+      expect(await relay()).toEqual(['FRESH-OUT-1:sent'])
+      levels = { ...levels, 'FRESH-OUT-1': 'OUT' }
+      expect(await inBusiness(FRESH, () => change.recheckSupplyNow(null, 'recompute'))).toBe(1)
+      expect(await relay()).toEqual(['FRESH-OUT-1:sent'])
+      expect((await bell(user)).map((n) => n.title)).toEqual(['FRESH-OUT-1 is back to OK', 'FRESH-OUT-1 is out'])
+    } finally {
+      change.setSupplyChangeDeps(null)
+    }
   })
 
   it('"Send a test" posts once per press and records the answer', async () => {
