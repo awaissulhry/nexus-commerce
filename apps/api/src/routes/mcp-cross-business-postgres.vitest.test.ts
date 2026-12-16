@@ -773,6 +773,9 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       exceptionCode: 'HAZMAT', exceptions: [{ code: 'HAZMAT', title: 'Dangerous goods', pass: null, state: 'NEEDS_PERSON', override: 'ROLE', words: 'Test', limit: null, value: null, skus: [], fixes: [], expiresAt: null }], exceptionAt: new Date(),
     } as never })
     const fbaShipment = await db.fBAShipment.create({ data: { shipmentId: `${canary}-FBA-SHIP`, destinationFC: 'MXP5', planRowId: fbaPlan.id, items: { create: [{ productId: product.id, quantitySent: 1 }] } } })
+    // Fulfilment PR 3 — a transfer order between the two warehouses, and a lot of the product.
+    const transferOrder = await db.stockTransfer.create({ data: { number: 'TR-000777', reference: `${canary}-TRANSFER`, sourceLocationId: warehouse.id, destinationLocationId: secondWarehouse.id, lines: { create: [{ productId: product.id, quantity: 1 }] } } })
+    const lot = await db.lot.create({ data: { productId: product.id, lotNumber: `${canary}-LOT`, unitsReceived: 1, unitsRemaining: 1 } })
     const matrixOp = await db.bulkOperation.create({
       data: { userId: null, status: 'COMPLETED', productCount: 1, changeCount: 0, expiresAt: new Date(Date.now() + 3600_000),
         changes: { kind: 'studio-matrix-verb', verb: 'set-buffer', productId: product.id, before: [], changes: [], outcomes: [], phase: 'apply' } },
@@ -821,7 +824,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
         attribute.id, option.id, group.id, family.id, parentFamily.id, category.id, parentCategory.id,
         change.id, automationRule.id, suggestion.id, budgetPool.id, coverageSet.id, coverageTerm.id, assignment.id, priceRule.id, opsRule.id,
         productReview.id, orderNote.id, customerNote.id, shipWarehouse.id, order.items[0].id, refund.id,
-        secondWarehouse.id, secondWarehouse.code, fbaPlan.id, fbaRule.id, fbaProposal.id, fbaShipment.id,
+        secondWarehouse.id, secondWarehouse.code, fbaPlan.id, fbaRule.id, fbaProposal.id, fbaShipment.id, transferOrder.id, lot.id,
         ebayAdGroup.id, ebayAdGroup.externalAdGroupId,
         matrixOp.id, photo.id,
         sourcePreset.id,
@@ -889,6 +892,8 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       fbaRuleId: fbaRule.id,
       fbaProposalId: fbaProposal.id,
       fbaShipmentId: fbaShipment.id,
+      transferOrderId: transferOrder.id,
+      lotId: lot.id,
       matrixOpId: matrixOp.id,
       photoId: photo.id,
       sourcePresetId: sourcePreset.id,
@@ -1265,6 +1270,12 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'fba-rules': { testRuleId: undefined, tryLimits: undefined },
   'fba-receiving': { claimId: undefined, get shipmentId() { return seeded.b.fbaShipmentId } },
   'fba-shipment-options': { show: ['details'], list: undefined, productId: undefined, cursor: undefined },
+  // Fulfilment PR 3 — the stock and supply reads name ONE thing each: B's product, B's transfer, B's lot.
+  'supply-status': { skus: undefined, query: undefined, levels: undefined, where: undefined, story: undefined, days: undefined, cursor: undefined },
+  'replenishment-setup': { view: 'settings', skus: undefined, scenarioId: undefined, runId: undefined, cursor: undefined },
+  'stock-locations': { sku: undefined },
+  'transfer-orders': { get transferId() { return seeded.b.transferOrderId }, number: undefined, statuses: undefined, location: undefined, query: undefined, cursor: undefined },
+  'lot-trace': { get lotId() { return seeded.b.lotId }, lotNumber: undefined, serialNumber: undefined, orderId: undefined, recalls: undefined, serials: undefined, productId: undefined, sku: undefined },
   // W4-1 — the end of B's started run (start takes no runId; the loop names one).
   'report-ads-run': { op: 'finish' },
   // W4-2 — the business's own expected report time (a time the schema cannot make up).

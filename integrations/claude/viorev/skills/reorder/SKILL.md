@@ -17,6 +17,8 @@ The Nexus server's instructions hold the rules for every change — say which bu
 
 - `replenishment-suggestions` (`urgency`: CRITICAL, HIGH, …): per product how much and when, days of stock left, sales per day, lead time, Amazon's own restock number; with `productId`, its suppliers ranked for this order and when it runs out.
 - `replenishment-forecast` (`productId`), `stock-levels` (`productId`) and `fba-inventory` for the detail. FBA stock is Amazon's number: read only.
+- `supply-status`: which SKUs are out, critical or low (own warehouses and Amazon), why, and the next step; `story` (a product id) tells what moved one SKU's supply and what is on its way.
+- `replenishment-setup`: the reorder settings per product (low level, reorder point, order units, supplier), the sales events, the what-ifs, the nightly jobs, and whether Nexus makes orders by itself (read only: Claude never switches that).
 - `supplier-search` (`supplierId` for one: products, cost, MOQ, case pack, lead time, recent POs) and `purchase-orders` (`status`, `supplierId`, `lateOnly`) for what is already on order.
 
 Show per supplier: products, suggested quantities (rounded to MOQ and case pack), expected arrival, and the total when visible. Ask which to order.

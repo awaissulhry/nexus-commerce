@@ -10,7 +10,7 @@
  */
 
 import { z } from 'zod'
-import { FEATURES as F } from '@nexus/shared/permissions'
+import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { workspaceIdForQuery } from '../../../lib/workspace-context.js'
 import {
@@ -36,6 +36,8 @@ import {
   stockRowPage,
   type StockBand,
 } from '../../stock/stock-read.service.js'
+import { listBinUnitsForProduct, listBinsForLocation, listUnbinnedAtLocation } from '../../bin.service.js'
+import { readStockKpis } from '../../stock/stock-kpis.service.js'
 import { StockQueryError } from '../../stock/stock-as-of.service.js'
 import { findDueForCount, getCadenceConfig } from '../../cycle-count-scheduler.service.js'
 import { listGrants } from '../../stock-pool/pool-grants.service.js'
@@ -242,13 +244,51 @@ const stockSearch: AgentTool = {
 
 // ── stock-locations: locations, their routes and the channel sync policies ────────────────────────────
 
+/** Claude tools for fulfilment, PR 3 — Stock › Locations › Bins: the page's own reads. */
+async function binsAt(code: string, productId?: string, sku?: string): Promise<ToolResult> {
+  const location = await prisma.stockLocation.findFirst({ where: { code }, select: { id: true, code: true, name: true, type: true } })
+  if (!location) return { ok: false, error: `No location has the code "${code}".` }
+  if (productId || sku) {
+    if (productId && sku) return { ok: false, error: 'Name one: productId or sku.' }
+    const product = await prisma.product.findFirst({ where: { deletedAt: null, ...(productId ? { id: productId } : { sku }) }, select: { id: true, sku: true } })
+    if (!product) return { ok: false, error: PRODUCT_NOT_FOUND }
+    const [bins, level] = await Promise.all([
+      listBinUnitsForProduct({ productId: product.id, locationId: location.id }),
+      prisma.stockLevel.findFirst({ where: { productId: product.id, locationId: location.id, variationId: null }, select: { quantity: true } }),
+    ])
+    return { ok: true, data: { location: locationView(location), productId: product.id, sku: product.sku, onHand: level?.quantity ?? 0, bins } }
+  }
+  const [bins, loose] = await Promise.all([listBinsForLocation(location.id, { allProducts: true }), listUnbinnedAtLocation(location.id)])
+  const shownBins = capped(bins, 200)
+  const shownLoose = capped(loose.items, 50)
+  return {
+    ok: true,
+    data: {
+      location: locationView(location),
+      bins: shownBins.shown.map((b) => {
+        const products = capped(b.products)
+        return {
+          binId: b.id, code: b.code, name: b.name, zone: b.zone, type: b.binType, capacity: b.capacity, units: b.units, productCount: b.productCount,
+          products: products.shown, ...(products.more ? { moreProducts: products.more } : {}),
+        }
+      }),
+      ...(shownBins.more ? { moreBins: shownBins.more } : {}),
+      inNoBin: { units: loose.loose, products: shownLoose.shown, ...(shownLoose.more ? { moreProducts: shownLoose.more } : {}) },
+    },
+  }
+}
+
 const stockLocations: AgentTool = {
   name: 'stock-locations',
   title: 'Stock locations',
   input: z.object({
     includeInactive: flag.optional().describe('also list locations that are switched off (default: active only)'),
+    location: z.string().trim().min(1).max(64).optional().describe('one location code, as this tool shows it: its bins, what is in each, and the units in no bin'),
+    productId: z.string().trim().min(1).max(64).optional().describe('with location: only the bins that hold this product'),
+    sku: z.string().trim().min(1).max(100).optional().describe('with location: only the bins that hold this exact SKU'),
   }),
   requires: [F.inventoryView],
+  restrictedFields: { stockValue: FIELDS.financialsCostsView },
   category: 'fulfillment',
   riskTier: 'low',
   readOnly: true,
@@ -256,10 +296,18 @@ const stockLocations: AgentTool = {
     'Every stock location: code, name, type, who owns its number (nexus, amazon-fba, shopify), the markets it serves, '
     + 'its Sync Control routes (which channels and markets take their number from it; none = all), and its totals '
     + '(SKUs, on hand, reserved, available). Also the channel sync policies: a channel or market whose stock pushes '
-    + 'are paused, and the mode new listings start in. ' + FBA_NOTE,
+    + 'are paused, and the mode new listings start in. ownWarehouses = the Stock page\'s own totals: on hand, reserved and '
+    + 'available of the products that are sold, the value at cost (a cost of 0 or none = not known, skusWithoutCost), and '
+    + 'unitsOnParents: units left on a parent row, in none of these totals (a location\'s own totals still hold them). With '
+    + 'location: its bins and what is in each. ' + FBA_NOTE,
   async handler(args) {
     const includeInactive = args.includeInactive === true
-    const [{ locations }, routes, policies] = await Promise.all([
+    const a = args as { location?: string; productId?: string; sku?: string }
+    if (!a.location && a.productId && !(await isLiveProduct(a.productId))) return { ok: false, error: PRODUCT_NOT_FOUND }
+    if (!a.location && (a.productId || a.sku)) return { ok: false, error: 'productId and sku need a location; stock-levels shows one product at every location.' }
+    if (a.location) return binsAt(a.location, a.productId, a.sku)
+    const [kpis, { locations }, routes, policies] = await Promise.all([
+      readStockKpis(),
       listStockLocations(),
       prisma.stockLocation.findMany({ select: { id: true, syncRoutes: true } }),
       prisma.syncChannelPolicy.findMany({ orderBy: [{ channel: 'asc' }, { marketplace: 'asc' }] }),
@@ -280,6 +328,11 @@ const stockLocations: AgentTool = {
           reserved: l.totalReserved,
           available: l.totalAvailable,
         })),
+        ownWarehouses: {
+          onHand: kpis.totalStockUnits, reserved: kpis.totalReserved, available: kpis.totalAvailable, inTransit: kpis.inTransitUnits,
+          unitsOnParents: kpis.unitsOnParents, stockValue: kpis.totalStockValue, skusWithoutCost: kpis.skusWithoutCost,
+          skus: { total: kpis.totalSkus, out: kpis.stockouts, critical: kpis.critical, low: kpis.low, healthy: kpis.healthy },
+        },
         ...(shown.length < locations.length ? { inactiveNotShown: locations.length - shown.length } : {}),
         syncPolicies: policies.map((p) => ({
           channel: p.channel,

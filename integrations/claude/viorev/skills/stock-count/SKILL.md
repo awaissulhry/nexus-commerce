@@ -15,7 +15,8 @@ The Nexus server's instructions hold the rules for every change — say which bu
 
 ## 1. Read
 
-- `stock-locations`: every location, who owns its number (nexus, amazon-fba, shopify), the markets it serves and its totals. Only `nexus` locations can be counted or set.
+- `stock-locations`: every location, who owns its number (nexus, amazon-fba, shopify), the markets it serves and its totals. Only `nexus` locations can be counted or set. `ownWarehouses` is the Stock page's own totals; `unitsOnParents` there are units on a parent product: somebody must move them to a size. With `location`: its bins, what is in each, and the units in no bin.
+- `transfer-orders`: transfer orders between own warehouses and what is still in transit. `lot-trace`: lots and their expiry, where a lot went, recalls, serial numbers.
 - `cycle-counts`: the counts and their status; `dueAt` (a location code) lists the products due for a count there; `countId` gives one count's items (expected, counted, variance).
 - `stock-search` (`location`, `band`: out, critical, low; `belowThreshold`), `stock-levels` (`productId`), `stock-movements` (`productId` or `sku`, `kind`, `since`) for why a number is what it is.
 

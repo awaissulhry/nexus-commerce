@@ -1,11 +1,12 @@
 /**
- * Claude tools for fulfilment, PR 2 (plan docs/fulfillment-redesign/mcp-tools, Owner 2026-12-15) — how an FBA page's
- * answer is handed to Claude. The numbers are the page's own (the same service); only three things change:
+ * Claude tools for fulfilment, PR 2 and 3 (plan docs/fulfillment-redesign/mcp-tools, Owner 2026-12-15) — how a page's
+ * answer (FBA, supply, stock) is handed to Claude. The numbers are the page's own (the same service); only three things change:
  *
  *   money   a person without the fees right sees no amount. call-tool.ts strips the money KEYS (FBA_MONEY); here the two
  *           places a key cannot hide: an amount inside a sentence ("€86.40 over the limit"), and a limit check, an
  *           exception or a fix whose `value` / `limit` / `to` is euro cents.
- *   people  the FBA rows keep an actor as an e-mail or a user id. Claude gets the display name, or "a person in Nexus".
+ *   people  the rows keep an actor as an e-mail or a user id. Claude gets the display name, or "a person in Nexus"; a
+ *           program keeps its word ("automation:<rule id>" → "automation").
  *   files   photo, label and PDF links are left out: they are for the page.
  */
 import { FBA_AUTO_MONEY_KEYS } from '@nexus/shared/fba-limits'
@@ -30,11 +31,12 @@ export const FBA_MONEY: Readonly<Record<string, FieldPermission>> = Object.freez
 /** The limit checks and exceptions whose `value` and `limit` are euro cents. */
 const MONEY_CHECKS = new Set(['EUR_PER_SEND', 'EUR_PER_MONTH', 'AMAZON_FEE', 'AMAZON_FEE_NONZERO'])
 
-const LINKS = new Set(['imageUrl', 'thumbnailUrl', 'url'])
-/** A key that names who did something: decidedBy, bookedByActor, by, person … (never bookedByName: already a name). */
-const ACTOR = /^(by|person|\w+By|\w+ByActor)$/
+const LINKS = new Set(['imageUrl', 'thumbnailUrl', 'url', 'href'])
+/** A key that names who did something: decidedBy, bookedByActor, by, person, who, actor … (never bookedByName: already a name). */
+const ACTOR = /^(by|person|who|actor|\w+By|\w+ByActor)$/
 const EMAIL = /[^\s<>(),;:"']+@[^\s<>(),;:"']+\.[^\s<>(),;:"'.]+/g
-const AMOUNT = /[−-]?€\s?\d[\d,]*(?:\.\d+)?/g
+/** €86.40 (every sentence: euros()), and the notes of an automatic order run: "costEur=8640c", "8640c EUR / 9100c supplier". */
+const AMOUNT = /[−-]?€\s?\d[\d,]*(?:\.\d+)?|(?<=\bcost(?:Eur|Supplier)=)-?\d+c\b|-?\b\d+c (?:EUR|supplier)\b/g
 const SOMEONE = 'a person in Nexus'
 
 const plain = (value: unknown): value is Record<string, unknown> => {
@@ -55,14 +57,25 @@ function actorsIn(value: unknown, out: Set<string>): Set<string> {
   return out
 }
 
-/** The page's answer as Claude may read it. Writes nothing; one read for the names. */
-export async function forClaude<T>(value: T, ctx: Pick<ToolContext, 'can'>): Promise<T> {
-  const names = await personNames(prisma, [...actorsIn(value, new Set())])
-  const money = ctx.can(fees)
+/** "user:<id>" is the person <id>. */
+const personKey = (actor: string) => actor.trim().replace(/^user:/, '')
+
+/**
+ * The page's answer as Claude may read it. Writes nothing; one read for the names. `amounts`: every right a person needs
+ * to see an amount inside a sentence (fees for FBA; the supply pages speak of costs too).
+ */
+export async function forClaude<T>(value: T, ctx: Pick<ToolContext, 'can'>, amounts: readonly FieldPermission[] = [fees]): Promise<T> {
+  const names = await personNames(prisma, [...actorsIn(value, new Set())].map(personKey))
+  const money = amounts.every((right) => ctx.can(right))
   const who = (actor: string): string => {
     if (actor === 'auto' || actor.startsWith('auto:')) return 'Auto'
-    // A word (AUTO, PERSON, amazon, you, claude) stands; an id or an e-mail without a display name does not.
-    return names.get(actor) ?? (/^[A-Za-z][A-Za-z -]{0,30}$/.test(actor) ? actor : SOMEONE)
+    const name = names.get(personKey(actor))
+    if (name) return name
+    // A program ("automation:<rule id>") is its word. A word (AUTO, PERSON, amazon, you) stands, and so does a name the
+    // page put there already ("José Núñez 2"); an id or an e-mail without a display name does not.
+    const program = /^(?!user:)([a-z][a-z-]*):/.exec(actor)?.[1]
+    if (program) return program
+    return /^[A-Za-z][A-Za-z -]{0,40}$/.test(actor) || (/[^\x21-\x7e]/.test(actor) && !actor.includes('@')) ? actor : SOMEONE
   }
   const text = (raw: string): string => {
     const named = raw.replace(EMAIL, (email) => names.get(email) ?? SOMEONE)

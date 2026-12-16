@@ -169,6 +169,7 @@ import {
 } from '../services/automation-rule-templates.service.js'
 import { runAutomationRuleEvaluatorOnce } from '../jobs/automation-rule-evaluator.job.js'
 import { executeScenarioRun } from '../services/scenario-planner.service.js'
+import { listScenarioRuns, listScenarios, readScenario, readScenarioRun } from '../services/replenishment/scenario-read.service.js'
 import { detectPanEuImbalances } from '../services/pan-eu-distribution.service.js'
 import { estimateNewListingDemand } from '../services/new-listing-demand.service.js'
 import { detectCannibalization } from '../services/cannibalization-detector.service.js'
@@ -10589,28 +10590,7 @@ Return ONLY valid JSON, no prose:
         savedOnly?: string
         kind?: string
       }
-      const where: { isSaved?: boolean; kind?: string } = {}
-      if (q.savedOnly === 'true') where.isSaved = true
-      if (q.kind) where.kind = q.kind
-      const scenarios = await prisma.scenario.findMany({
-        where,
-        orderBy: { updatedAt: 'desc' },
-        include: {
-          runs: {
-            select: {
-              id: true,
-              status: true,
-              recsAffected: true,
-              totalUnitsDelta: true,
-              totalCostDeltaCents: true,
-              startedAt: true,
-              durationMs: true,
-            },
-            orderBy: { startedAt: 'desc' },
-            take: 1,
-          },
-        },
-      })
+      const scenarios = await listScenarios({ savedOnly: q.savedOnly === 'true', kind: q.kind })
       return { scenarios }
     },
   )
@@ -10659,26 +10639,7 @@ Return ONLY valid JSON, no prose:
     '/fulfillment/replenishment/scenarios/:id',
     async (request, reply) => {
       const { id } = request.params as { id: string }
-      const scenario = await prisma.scenario.findUnique({
-        where: { id },
-        include: {
-          runs: {
-            select: {
-              id: true,
-              status: true,
-              recsAffected: true,
-              totalUnitsDelta: true,
-              totalCostDeltaCents: true,
-              startedAt: true,
-              finishedAt: true,
-              durationMs: true,
-              errorMessage: true,
-            },
-            orderBy: { startedAt: 'desc' },
-            take: 20,
-          },
-        },
-      })
+      const scenario = await readScenario(id)
       if (!scenario) return reply.code(404).send({ error: 'Scenario not found' })
       return { scenario }
     },
@@ -10722,22 +10683,7 @@ Return ONLY valid JSON, no prose:
       const { id } = request.params as { id: string }
       const q = (request.query ?? {}) as { limit?: string }
       const limit = Math.max(1, Math.min(parseInt(q.limit ?? '20', 10) || 20, 100))
-      const runs = await prisma.scenarioRun.findMany({
-        where: { scenarioId: id },
-        orderBy: { startedAt: 'desc' },
-        take: limit,
-        select: {
-          id: true,
-          status: true,
-          recsAffected: true,
-          totalUnitsDelta: true,
-          totalCostDeltaCents: true,
-          startedAt: true,
-          finishedAt: true,
-          durationMs: true,
-          errorMessage: true,
-        },
-      })
+      const runs = await listScenarioRuns(id, limit)
       return { runs }
     },
   )
@@ -10746,9 +10692,7 @@ Return ONLY valid JSON, no prose:
     '/fulfillment/replenishment/scenarios/:id/runs/:runId',
     async (request, reply) => {
       const { id, runId } = request.params as { id: string; runId: string }
-      const run = await prisma.scenarioRun.findFirst({
-        where: { id: runId, scenarioId: id },
-      })
+      const run = await readScenarioRun(id, runId)
       if (!run) return reply.code(404).send({ error: 'Run not found' })
       return { run }
     },

@@ -196,6 +196,26 @@ describe('fba-send-needs — the SKUs page\'s own numbers', () => {
   })
 })
 
+describe('fba-send-needs — a product whose Amazon number was not read', () => {
+  it('is left out with the reason, not sent on the old number; the rest stands', async () => {
+    const run = await inside(() => database.client.cronRun.create({ data: {
+      jobName: 'amazon-inventory-sync', status: 'SUCCESS', startedAt: new Date(Date.now() + 1_000), finishedAt: new Date(Date.now() + 2_000),
+      outputSummary: `marketplace=TEST fetched=5 updated=4 errors=1 unmatched=0 unknown=0 notRead=TWO_SKUS:${ids.jacket}`,
+    } as never }))
+    try {
+      const out = await ask('fba-send-needs', { marketplace: 'IT', show: 'all' })
+      const of = (sku: string) => out.items.find((i: Any) => i.sku === sku)
+      expect(of('TEST-JACKET')).toMatchObject({ send: null, leftOut: { code: 'AMAZON_NOT_READ', words: 'Amazon number not read: two seller SKUs' } })
+      expect(of('TEST-BOOTS')).toMatchObject({ send: { units: 22 } })
+      expect(of('TEST-BOOTS')).not.toHaveProperty('leftOut')
+      expect(out.totals).toMatchObject({ leftOut: 1, toSend: { skus: 1 } })
+      expect(out.amazonStockRead).toMatchObject({ failed: false, notWritten: 1 })
+    } finally {
+      await inside(() => database.client.cronRun.delete({ where: { id: run.id } }))
+    }
+  })
+})
+
 describe('the other pages', () => {
   it('fba-today: what waits, and one exception with its fixes; the Owner is told apart', async () => {
     const out = await ask('fba-today')
