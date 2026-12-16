@@ -71,6 +71,8 @@ export interface ProductsAnswer { items: ApiProduct[]; total: number; page: numb
 export interface StockKpis {
   totalStockUnits: number
   totalStockValue: number
+  /** Products with units on the shelf and no cost price (none, or 0). */
+  skusWithoutCost?: number
   totalReserved: number
   totalAvailable: number
   fbaOnHand: number
@@ -208,7 +210,8 @@ export function sizeTitle(child: Pick<ApiProduct, 'sku' | 'name'>, parentSku: st
 }
 
 const ownLevels = (p: ApiProduct) => p.stockLevels.filter((l) => l.location.type === 'WAREHOUSE')
-const money = (units: number, cost: number | null) => (cost == null ? null : Math.round(units * cost * 100) / 100)
+/** A cost of 0 is a cost nobody filled in: no value, never €0. */
+const money = (units: number, cost: number | null) => (!cost ? null : Math.round(units * cost * 100) / 100)
 
 export interface RowOptions {
   /** Location codes the page shows (the Location chip); empty = all. */
@@ -345,7 +348,7 @@ export function tilesOf(k: StockKpis | null, warehouses: readonly string[] = [])
       { id: 'reserved', label: 'Reserved', value: v(k?.totalReserved), hint: 'kept for orders and reservations' },
       { id: 'available', label: 'Available', value: v(k?.totalAvailable), hint: 'what the channels may sell' },
       { id: 'inTransit', label: 'In transit', value: v(k?.inTransitUnits), hint: `${n(transfers)} transfer${transfers === 1 ? '' : 's'} between our warehouses` },
-      { id: 'value', label: 'Value at cost', value: v(k?.totalStockValue, euros), hint: 'own stock only · product cost price' },
+      { id: 'value', label: 'Value at cost', value: v(k?.totalStockValue, euros), hint: `own stock only · product cost price${k?.skusWithoutCost ? ` · ${n(k.skusWithoutCost)} without a cost` : ''}` },
     ],
     apart: [
       { id: 'fba', label: 'Amazon FBA', value: v(k?.fbaOnHand), hint: 'Amazon’s number · read only', locked: true },

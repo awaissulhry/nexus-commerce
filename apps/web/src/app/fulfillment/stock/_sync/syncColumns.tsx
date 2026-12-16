@@ -11,7 +11,7 @@ import { Button, Pill } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { RowIdentity } from '../../_ui/table/RowIdentity'
 import type { ChildRowsControl } from '../../_ui/table/useChildRows'
-import { TipText } from '../sync-control/SyncTip'
+import { Tip, TipText } from '../sync-control/SyncTip'
 import { endsAtWords } from '../sync-control/SyncActionDialog'
 import { COLUMN_HELP, CONTROL_HELP, INACTIVE_NOTE, MODE_HELP, MODE_LABEL, MODE_TONE } from '../sync-control/sync-control-shared'
 import { OLD_PAGES } from './syncApi'
@@ -131,9 +131,10 @@ function ProductCell({ r, tree }: { r: ProductRow; tree: ChildRowsControl<Produc
   return (
     <RowIdentity tree={tree} row={r} image={r.v ? r.v.imageUrl : r.m.imageUrl} fallbackImage={r.m.imageUrl} sku={r.v ? r.v.sku : r.m.sku}
       title={(
-        <TipText help={`${name} — ${CONTROL_HELP.productLink}`}>
+        // min-width 0: a long name ends in "…", not through a letter.
+        <Tip help={`${name} — ${CONTROL_HELP.productLink}`} style={{ minWidth: 0 }}>
           <Link href={productRowHref(r)} target="_blank" rel="noopener" className="nds-cell-title-link">{name}</Link>
-        </TipText>
+        </Tip>
       )} />
   )
 }

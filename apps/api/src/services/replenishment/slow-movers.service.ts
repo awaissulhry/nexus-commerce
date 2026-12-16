@@ -9,7 +9,8 @@
  * reserved, bins), `fbaUnits` = what Amazon holds (read only, never a shelf). Stock › Insights writes off from them.
  *
  * The unit cost is the product's cost price, as in "value at cost" on Stock › Overview, Valuation and the stock value KPI;
- * without one its average cost, then the cost on its active suggestion. None of them = not known (null), never 0.
+ * without one its average cost, then the cost on its active suggestion. None of them = not known (null), never 0:
+ * a cost of 0 in any of them is a cost nobody filled in.
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -173,7 +174,7 @@ export async function readSlowMovers(o: SlowMoversQuery): Promise<{ totals: Slow
       LIMIT 1
     ) suggestion ON true
     CROSS JOIN LATERAL (
-      SELECT COALESCE(ROUND(p."costPrice" * 100)::int, p."weightedAvgCostCents", suggestion.cents) AS cents
+      SELECT COALESCE(NULLIF(ROUND(p."costPrice" * 100)::int, 0), NULLIF(p."weightedAvgCostCents", 0), NULLIF(suggestion.cents, 0)) AS cents
     ) cost
     LEFT JOIN (
       SELECT "productId", MAX("createdAt") AS last_at

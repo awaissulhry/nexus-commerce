@@ -136,6 +136,32 @@ describe('#7 — one meaning per number on the stock page', () => {
     })
   })
 
+  it('GET /api/stock/kpis: every own tile counts the same shelves — units left on a parent row are in none of them', async () => {
+    const before = await get('/api/stock/kpis')
+    const left = await inside(() => database.client.stockLevel.create({ data: { productId: ids.q, locationId: ids.main, quantity: 10, reserved: 2, available: 8 } }))
+    try {
+      const { totalStockUnits, totalReserved, totalAvailable } = await get('/api/stock/kpis')
+      expect({ totalStockUnits, totalReserved, totalAvailable })
+        .toEqual({ totalStockUnits: before.totalStockUnits, totalReserved: before.totalReserved, totalAvailable: before.totalAvailable })
+      expect(totalAvailable).toBe(totalStockUnits - totalReserved)
+    } finally {
+      await inside(() => database.client.stockLevel.delete({ where: { id: left.id } }))
+    }
+  })
+
+  it('GET /api/stock/kpis: says how many products with units have no cost (none, or 0); the sum stays', async () => {
+    const before = await get('/api/stock/kpis')
+    expect(before.skusWithoutCost).toBe(0)
+    await inside(() => database.client.product.updateMany({ where: { id: { in: [ids.b, ids.c] } }, data: { costPrice: 0 } }))
+    await inside(() => database.client.product.update({ where: { id: ids.e }, data: { costPrice: null } }))
+    try {
+      // B has no units: nothing of it is missing from the value.
+      expect(await get('/api/stock/kpis')).toMatchObject({ skusWithoutCost: 2, totalStockValue: before.totalStockValue - (18 + 3) * 2 })
+    } finally {
+      await inside(() => database.client.product.updateMany({ where: { id: { in: [ids.b, ids.c, ids.e] } }, data: { costPrice: '2.00' } }))
+    }
+  })
+
   it('GET /api/stock/kpis: the Shopify mirror comes back apart, active locations only, never in own units', async () => {
     const kpis = await get('/api/stock/kpis')
     // A 7 + P2 2 at the active T-SHOPIFY; Q1's 11 at the inactive one are left out.

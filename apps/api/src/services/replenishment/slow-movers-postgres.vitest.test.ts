@@ -47,7 +47,8 @@ describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_
     await product('PRICE-AND-SUGGESTION', { days: 200, price: '98.00', average: 12000, suggestion: 15000 })
     await product('AVERAGE-ONLY', { days: 120, average: 2555 })
     await product('SUGGESTION-ONLY', { days: null, suggestion: 1500 })
-    await product('NO-COST', { days: 300, units: 7 })
+    await product('NO-COST', { days: 300, units: 7, price: '0.00', average: 0, suggestion: 0 })
+    await product('ZERO-PRICE', { days: 130, price: '0.00', average: 1200 })
     // Rich products that move: they must never push a slow mover out of the list.
     for (let i = 0; i < 12; i++) await product(`MOVES-${i}`, { days: 1, units: 100, average: 50000 })
   }, 180_000)
@@ -60,6 +61,7 @@ describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_
   it('no suggestion: the product\'s cost price (the value on Overview and Valuation), else its average cost', async () => {
     const rows = bySku(await read())
     expect(rows.get('PRICE')).toMatchObject({ unitCostCents: 9800, capitalTiedUpCents: 19600 })
+    expect(rows.get('ZERO-PRICE'), 'a cost of 0 is not a cost').toMatchObject({ unitCostCents: 1200, capitalTiedUpCents: 2400 })
     expect(rows.get('AVERAGE-ONLY')).toMatchObject({ unitCostCents: 2555, capitalTiedUpCents: 5110 })
   })
 
@@ -83,7 +85,7 @@ describe.skipIf(!serverUrl)(`slow movers on real PostgreSQL (needs ${CONCURRENT_
     const still = await read({ minDays: 30, limit: 5 })
     expect(still.rows).toHaveLength(5)
     expect(still.rows.every((r) => r.daysSinceLastMovement == null || r.daysSinceLastMovement >= 30)).toBe(true)
-    expect(still.totals.allUnits, 'every own unit, moved or not').toBe(1215)
+    expect(still.totals.allUnits, 'every own unit, moved or not').toBe(1217)
     const cut = await read({ bucket: 'DORMANT', limit: 1 })
     expect(cut.rows).toHaveLength(1)
     expect(cut.totals).toMatchObject({ rows: 4, withoutCost: 1 })

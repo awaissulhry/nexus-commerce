@@ -59,7 +59,7 @@ import {
 import { stockHref } from '../_lib/stockRoutes'
 import { UNDO_MS, countKeyName, countPayload, savedWords, staleWords, undoKeyName, undoPayload, undoStaleWords, type CountAnswer } from './countModel'
 import { readFamily, sendCount } from './overviewApi'
-import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, type OverviewGridContext } from './overviewColumns'
+import { COLUMN_SPECS, DEFAULT_VISIBLE, OVERVIEW_COLUMNS, OVERVIEW_DEFAULT_COLDEF, PRODUCT_MIN, productWidth, type OverviewGridContext } from './overviewColumns'
 import { lookHrefs, stockLink } from './overviewLinks'
 import {
   SORT_WORDS, byProductQuery, csvColumns, lookChips, matrixIgnores, matrixOf, matrixSupplyRow, overviewRows, productRows, productsQuery, sizeRows,
@@ -330,6 +330,23 @@ export function OverviewScreen() {
     try { bindState.current(e.api) } finally { binding.current = false }
     setGridReady(true)
   }, [])
+  // The name takes the free space first. A width the person (or a saved view) gave the column stays.
+  const autoProduct = useRef(PRODUCT_MIN)
+  const gridWidth = useRef(0)
+  const fitProduct = useCallback((api: GridApi<OverviewRow>) => {
+    const product = api.getColumn('product')
+    if (!product || !gridWidth.current || ![PRODUCT_MIN, autoProduct.current].includes(product.getActualWidth())) return
+    const others = api.getAllDisplayedColumns().filter((c) => c !== product)
+      .reduce((a, c) => a + (c.getFlex() ? c.getMinWidth() : c.getActualWidth()), 0)
+    autoProduct.current = productWidth(gridWidth.current, others)
+    api.setColumnWidths([{ key: 'product', newWidth: autoProduct.current }])
+  }, [])
+  const onGridSizeChanged = useCallback<NonNullable<NexusGridProps<OverviewRow>['onGridSizeChanged']>>((e) => {
+    if (Math.abs(e.clientWidth - gridWidth.current) < 2) return
+    gridWidth.current = e.clientWidth
+    fitProduct(e.api)
+  }, [fitProduct])
+  useEffect(() => { const api = liveApi(); if (api) fitProduct(api) }, [columnDefs, fitProduct, liveApi])
   const bare = useRef(!hasOverviewState(query))
   const landed = useRef(false)
   const { loaded: viewsLoaded, defaultView, apply: applyView } = gridState
@@ -513,6 +530,7 @@ export function OverviewScreen() {
         noRowsOverlayComponentParams={noRows}
         suppressCellFocus={false}
         onGridReady={onGridReady}
+        onGridSizeChanged={onGridSizeChanged}
         onSelectionChanged={onSelectionChanged}
         onRowClicked={onRowClicked}
       />

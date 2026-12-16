@@ -111,7 +111,6 @@
   padding: var(--nds-space-24);
 }
 
-.titleLine { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; }
 .num { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 6px; white-space: nowrap; }
 .sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); font-weight: 400; }
 .none { color: var(--nds-text-2); }
@@ -221,4 +220,6 @@
 @media (max-width: 1100px) {
   .band { grid-template-columns: minmax(0, 1fr); }
 }
+/* Chips after the SKU: never cut; the SKU gives way (the DS lets a bare chip shrink with it). */
+.chips { display: inline-flex; gap: 4px; }
 .variant { color: var(--nds-text-2); white-space: nowrap; }
