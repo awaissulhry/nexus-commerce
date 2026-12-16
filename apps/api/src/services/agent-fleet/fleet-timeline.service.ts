@@ -259,7 +259,7 @@ export const TOOL_PHRASE: Record<string, string> = {
   'apply-review-timing-winner': 'apply a review timing test’s winning day',
   'apply-review-ab-winner': 'apply the winner of a review rule’s A/B split',
   'issue-fiscal-document': 'number invoices or credit notes',
-  'schedule-pickup': 'book a carrier pickup',
+  'schedule-pickup': 'book or cancel a carrier pickup',
   'sync-orders-now': 'sync orders now',
   'set-shopify-content': "change a Shopify listing's store fields in its Nexus draft",
   // Amazon A+ (2026-10-19) — drafts, their ASINs and their submission, at Amazon.

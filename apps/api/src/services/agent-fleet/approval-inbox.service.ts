@@ -1233,7 +1233,7 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'create-shipments': ['create'],
   'update-shipment': ['shipments'],
   'buy-shipping-label': ['labels', 'returnLabels', 'modes'],
-  'void-shipping-label': ['labels', 'modes'],
+  'void-shipping-label': ['action', 'found', 'labels', 'modes'],
   // 07 O9 — each shipment's state, tracking number and how its tracking reaches the channel (live or dry run).
   // K5 — and whether the held stock leaves now (NEXUS_SHIP_TAKES_STOCK).
   'confirm-shipment': ['shipments', 'stock'],
@@ -1258,7 +1258,7 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // 07 O14 — the series and, per document, whether a new number is taken.
   'issue-fiscal-document': ['series', 'invoices', 'creditNotes'],
   // 07 O17 — the pickup (carrier, day, warehouse) and Sendcloud's live/dry-run mode; the channel and its accounts.
-  'schedule-pickup': ['pickup', 'mode'],
+  'schedule-pickup': ['action', 'pickup', 'mode'],
   'sync-orders-now': ['channel', 'accounts', 'account'],
 
   // MCP full control 08 S6 — stock moves with every sale, so each stock change compares the numbers it showed: a
@@ -1322,6 +1322,9 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'set-reorder-settings': ['action', 'products'],
   'set-retail-event': ['action', 'event', 'changes'],
   'run-supply-scenario': ['action', 'scenario', 'changes'],
+  // PR 10 — the uploads that go to a shop and each shop's mode; an order at Amazon as Nexus last read it.
+  'resend-tracking': ['send', 'modes'],
+  'update-mcf-shipment': ['action', 'shipment', 'reason'],
   // `basis` fingerprints the Shopify sheet's own cell tokens and baselines: a draft edit or a store change in between.
   'set-shopify-content': ['changes', 'reach', 'basis'],
   // Amazon A+ (2026-10-19, aplus-change.tools.ts) — the op, where it lands (market, account, document, locale, kind),

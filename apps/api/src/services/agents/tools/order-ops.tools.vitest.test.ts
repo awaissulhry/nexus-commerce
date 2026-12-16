@@ -26,7 +26,7 @@ vi.mock('../../../lib/queue.js', () => ({
 }))
 // The account's pickup contracts (pickup form). Default: one carrier that needs no province or phone.
 const ONE_CONTRACT = [{ id: 21, carrierCode: 'dhl', carrierName: 'DHL' }]
-const mocks = vi.hoisted(() => ({ contracts: [] as Array<{ id: number; carrierCode: string; carrierName: string }>, pickups: [] as unknown[], refusePickup: false, ebaySyncs: [] as string[], amazonSyncs: 0, etsy: [] as Array<{ accountId: string; input: Record<string, unknown> }> }))
+const mocks = vi.hoisted(() => ({ contracts: [] as Array<{ id: number; carrierCode: string; carrierName: string }>, pickups: [] as unknown[], refusePickup: false, noAnswer: false, cancels: [] as string[], cancel: { outcome: 'CANCELLED' } as Record<string, unknown>, ebaySyncs: [] as string[], amazonSyncs: 0, etsy: [] as Array<{ accountId: string; input: Record<string, unknown> }> }))
 vi.mock('../../sendcloud/index.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveCredentials: vi.fn(async () => ({ publicKey: 'test', secretKey: 'test' })),
@@ -34,8 +34,10 @@ vi.mock('../../sendcloud/index.js', async (importOriginal) => ({
   listContracts: vi.fn(async () => mocks.contracts),
   requestPickup: vi.fn(async (_creds: unknown, input: Record<string, unknown>) => {
     mocks.pickups.push(input)
+    if (mocks.noAnswer) throw new Error('socket hang up')
     return mocks.refusePickup ? { ok: false, reason: 'Test: no pickup that day' } : { ok: true, externalRef: `TEST-PU-${mocks.pickups.length}`, scheduledFor: input.pickupDate, status: 'Scheduled' }
   }),
+  cancelPickup: vi.fn(async (_creds: unknown, ref: string) => { mocks.cancels.push(ref); return mocks.cancel }),
 }))
 vi.mock('../../ebay-orders.service.js', () => ({
   ebayOrdersService: {
@@ -104,6 +106,9 @@ beforeEach(() => {
   mocks.contracts = ONE_CONTRACT
   mocks.pickups.length = 0
   mocks.refusePickup = false
+  mocks.noAnswer = false
+  mocks.cancels.length = 0
+  mocks.cancel = { outcome: 'CANCELLED' }
   mocks.ebaySyncs.length = 0
   mocks.amazonSyncs = 0
   mocks.etsy.length = 0
@@ -139,6 +144,75 @@ describe('schedule-pickup (07 O17)', () => {
     expect(refused.ok).toBe(false)
     expect(refused.error).toMatch(/^Sendcloud did not book it: Test: no pickup that day/)
     expect(getTool('schedule-pickup')).toMatchObject({ alwaysAsk: true, maxClaudeTrust: 'ask', reversibility: 'none' })
+  })
+})
+
+describe('schedule-pickup cancels a booked pickup (PR 10)', () => {
+  const book = async (day: number, carrier = 'SENDCLOUD') => {
+    const done = await approved('schedule-pickup', { carrier, date: inDays(day) })
+    expect(done.ok, done.error).toBe(true)
+    return done.data as { pickupId: string; externalRef: string | null }
+  }
+  const stored = (id: string) => inside(() => database.client.pickupSchedule.findUniqueOrThrow({ where: { id } }))
+  const cancel = (pickupId: string, more: Record<string, unknown> = {}) => dryRun('schedule-pickup', { action: 'cancel', pickupId, ...more })
+
+  it('Sendcloud is asked once, in the approved run only; then the day is free again', async () => {
+    const { pickupId, externalRef } = await book(11)
+    const asked = await cancel(pickupId)
+    expect(asked.preview).toMatchObject({ action: 'cancel-pickup', pickup: { id: pickupId, carrier: 'SENDCLOUD', date: inDays(11), warehouse: 'TEST-O17-WH', carrierReference: externalRef, status: 'ACTIVE' } })
+    expect(mocks.cancels).toEqual([])
+    const done = await run('schedule-pickup', { action: 'cancel', pickupId }, asked.preview)
+    expect(done.data, done.error).toMatchObject({ pickupId, status: 'CANCELLED', carrierTold: true })
+    expect(mocks.cancels).toEqual([externalRef])
+    expect((await cancel(pickupId)).error).toMatch(/This pickup is CANCELLED/)
+    expect((await dryRun('schedule-pickup', { carrier: 'SENDCLOUD', date: inDays(11) })).ok).toBe(true)
+  })
+
+  it('a refusal keeps the pickup; no answer is "not sure"; asked of the carrier is said', async () => {
+    const { pickupId } = await book(12)
+    const { preview } = await cancel(pickupId)
+    const go = () => run('schedule-pickup', { action: 'cancel', pickupId }, preview)
+    mocks.cancel = { outcome: 'REFUSED', reason: 'Too late.' }
+    expect((await go()).error).toMatch(/Too late.*still booked/)
+    mocks.cancel = { outcome: 'UNREACHABLE', reason: 'No answer.' }
+    expect((await go()).error).toMatch(/^Not sure that the pickup is cancelled.*Look in the Sendcloud panel/)
+    expect((await stored(pickupId)).status).toBe('ACTIVE')
+    mocks.cancel = { outcome: 'CANCELLATION_REQUESTED' }
+    expect((await go()).data).toMatchObject({ status: 'CANCELLATION_REQUESTED', message: expect.stringMatching(/Sendcloud Support is cancelling it/) })
+    expect((await cancel(pickupId)).error).toMatch(/cancelling it with the carrier already/)
+  })
+
+  it('refused: a repeating pickup, another business, arguments of the other step', async () => {
+    const manual = await book(13, 'MANUAL')
+    expect((await cancel(manual.pickupId, { date: inDays(3) })).error).toMatch(/^date: not for cancel/)
+    expect((await dryRun('schedule-pickup', { action: 'cancel' })).error).toMatch(/cancel needs pickupId/)
+    expect((await dryRun('schedule-pickup', { carrier: 'MANUAL' })).error).toMatch(/book needs carrier .* and date/)
+    expect((await dryRun('schedule-pickup', { carrier: 'MANUAL', date: inDays(14), pickupId: manual.pickupId })).error).toMatch(/only for action cancel/)
+    expect((await dryRun('schedule-pickup', { action: 'cancel', pickupId: manual.pickupId }, principal(SECOND))).error).toMatch(/^Pickup not found/)
+    expect((await cancel(manual.pickupId)).preview.mode).toMatch(/tell the carrier yourself/)
+    await inside(() => database.client.pickupSchedule.update({ where: { id: manual.pickupId }, data: { isRecurring: true } }))
+    expect((await cancel(manual.pickupId)).error).toMatch(/repeating pickup\. Stop it on the Carriers page/)
+  })
+
+  it('a booking without an answer is not asked for again', async () => {
+    const args = { carrier: 'SENDCLOUD', date: inDays(15) }
+    const asked = await dryRun('schedule-pickup', args)
+    mocks.noAnswer = true
+    expect((await run('schedule-pickup', args, asked.preview)).ok).toBe(false)
+    mocks.noAnswer = false
+    expect((await dryRun('schedule-pickup', args)).error).toMatch(/no clear answer, so a driver may come already/)
+    expect((await run('schedule-pickup', args, asked.preview)).error).toMatch(/no clear answer/)
+    expect(mocks.pickups).toHaveLength(1)
+  })
+
+  it('booked at Sendcloud but not saved in Nexus is told as booked', async () => {
+    const args = { carrier: 'SENDCLOUD', date: inDays(16) }
+    const asked = await dryRun('schedule-pickup', args)
+    await database.db.exec('ALTER TABLE "PickupSchedule" ADD CONSTRAINT test_no_save CHECK (false) NOT VALID')
+    const done = await run('schedule-pickup', args, asked.preview)
+    await database.db.exec('ALTER TABLE "PickupSchedule" DROP CONSTRAINT test_no_save')
+    expect(done, done.error).toMatchObject({ ok: true, data: { pickupId: null, externalRef: 'TEST-PU-1', warnings: [expect.stringMatching(/could not save the row/)] } })
+    expect((await dryRun('schedule-pickup', args)).error).toMatch(/no clear answer/)
   })
 })
 

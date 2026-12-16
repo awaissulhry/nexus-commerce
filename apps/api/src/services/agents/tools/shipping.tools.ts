@@ -17,10 +17,11 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
-import { pendingOrdersWhere, shipmentRates } from '../../fulfillment/shipment-read.service.js'
+import { chosenServiceRate, pendingOrdersWhere, shipmentRates } from '../../fulfillment/shipment-read.service.js'
 import {
   bulkCreateShipments,
   cancelUnlabelledShipment,
+  confirmVoidChecked,
   holdShipment,
   holdsUnrecordedLabel,
   markShipmentShipped,
@@ -36,9 +37,13 @@ import { planPartShipment, shipWhatWeHave, WAITING_FOR_STOCK, type PartPlan } fr
 import { loadShipReadiness } from '../../fulfillment/ship-readiness.js'
 import { BEFORE_LABEL_WHERE } from '../../fulfillment/shipment-state.js'
 import { shipsWithoutLabel, shipTakesStock } from '../../fulfillment/ship-shipment.service.js'
+import { unclearLabelPurchases } from '../../fulfillment/label-unclear.js'
+import { money as priceWords, sameService, type PickedRate } from '../../fulfillment/picked-rate.js'
+import { voidUnconfirmedIds } from '../../fulfillment/void-unconfirmed.js'
 import { generateReturnLabel } from '../../returns/return-label.service.js'
-import { checkSendcloudPickup, normalisePhone, schedulePickup } from '../../fulfillment/pickup.service.js'
+import { cancelPickup, checkSendcloudPickup, normalisePhone, schedulePickup } from '../../fulfillment/pickup.service.js'
 import { TRACKING_UPLOAD_CHANNELS, trackingUploadMode } from '../../fulfillment/tracking-upload.service.js'
+import { RouteAnswer } from '../../../lib/route-answer.js'
 import { personLocked, personLockOf } from '../person-locks.js'
 import { staleRefusal } from './stale-preview.js'
 import type { AgentTool, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
@@ -488,8 +493,17 @@ function changeOf(steps: UpdateStep[]) {
 const buyInput = z.object({
   shipmentIds: ids(`shipments to buy a label for (at most ${MAX_LABELS}); each with no label yet`, MAX_LABELS).optional(),
   returnIds: ids(`returns to buy a prepaid return label for, via Sendcloud (at most ${MAX_RETURN_LABELS})`, MAX_RETURN_LABELS).optional(),
+  picked: z.array(z.object({
+    shipmentId: z.string().trim().min(1).max(64).describe('one of shipmentIds'),
+    source: z.enum(['SENDCLOUD', 'AMAZON_BUY_SHIPPING']).describe('source of the rate'),
+    carrier: z.string().trim().max(80).default('').describe('carrier of the rate'),
+    serviceName: z.string().trim().min(1).max(200).describe('serviceName of the rate'),
+    priceEur: z.number().positive().max(10_000).describe('priceEur of the rate: the price the person saw'),
+    currencyCode: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).default('EUR').describe('currencyCode of the rate'),
+  }).strict()).min(1).max(MAX_LABELS).optional().describe('the rate the person picked per shipment, exactly as shipping-rates gave it; refused when its price is another one now. A shipment not named here gets the service set on it, else the one your rules give, else the cheapest: the preview names it'),
 })
 type BuyArgs = z.infer<typeof buyInput>
+type PickedLabel = NonNullable<BuyArgs['picked']>[number]
 
 export const BUY_LABEL_LIMITS = z.object({
   maxLabels: z.number().int().min(1).max(MAX_LABELS).default(10).describe('the most labels in one change confirmed in Claude'),
@@ -497,32 +511,69 @@ export const BUY_LABEL_LIMITS = z.object({
   maxEurTotal: z.number().positive().max(5000).default(150).describe('the most all labels of one change may cost, in EUR'),
 })
 
-type LabelLine = { shipmentId: string; orderNumber: string | null; carrier: string; service: string | null; destination: string; weightKg: number; estimatedEur: number | null }
+/** `estimatedEur`: the price in EUR, null when it is not known or in another currency. `rate`: what the run may buy, and nothing else. */
+type LabelLine = { shipmentId: string; orderNumber: string | null; carrier: string; service: string | null; destination: string; weightKg: number; estimatedEur: number | null; rate: PickedRate | null; weightNote?: string }
 
-/** The price the label would most likely cost: the bound service's rate, else the cheapest of its carrier; MANUAL is free. */
-async function estimateLabel(shipment: { id: string; carrierCode: string; serviceCode: string | null }): Promise<{ eur: number | null; destination: string; weightKg: number }> {
-  if (shipment.carrierCode === 'MANUAL') return { eur: 0, destination: '', weightKg: 0 }
+/**
+ * The one rate that is bought for a shipment: the one the person picked, else the service set on it, else the one the
+ * service map gives (Sendcloud), else the cheapest of its carrier. The run buys this service at this price or nothing
+ * (picked-rate.ts), so a shipment without a price now gets no label. MANUAL buys nothing.
+ */
+async function quoteLabel(
+  shipment: { id: string; carrierCode: string; serviceCode: string | null; serviceName: string | null; warehouseId: string | null; order: { channel: string; marketplace: string | null } },
+  picked: PickedLabel | undefined,
+): Promise<{ error: string } | { rate: PickedRate | null; destination: string; weightKg: number }> {
+  if (shipment.carrierCode === 'MANUAL') return picked ? { error: 'a MANUAL shipment has no rates' } : { rate: null, destination: '', weightKg: 0 }
+  if (picked && picked.source !== shipment.carrierCode) return { error: `the picked rate is a ${picked.source} rate, but the shipment is set to ${shipment.carrierCode}: set its carrier with update-shipment (action service) first` }
   const answer = await shipmentRates(shipment.id, () => undefined)
-  if (answer.status !== 200) return { eur: null, destination: '', weightKg: 0 }
+  if (answer.status !== 200) return { error: answer.body.error }
   const source = shipment.carrierCode === 'AMAZON_BUY_SHIPPING' ? 'AMAZON_BUY_SHIPPING' : 'SENDCLOUD'
-  const own = answer.body.rates.filter((r) => r.source === source)
-  const bound = shipment.serviceCode ? own.find((r) => r.serviceCode === shipment.serviceCode) : undefined
-  const price = bound?.priceEur ?? (own.length ? Math.min(...own.map((r) => r.priceEur)) : null)
-  return { eur: price, destination: answer.body.destinationCountry, weightKg: answer.body.weightKg }
+  const own = answer.body.rates.filter((r) => r.source === source && Number.isFinite(r.priceEur) && r.priceEur > 0)
+  if (!own.length) return { error: 'its carrier gives no price for it now, so there is no price to approve' }
+  const cents = (rate: { priceEur: number }) => Math.round(rate.priceEur * 100)
+  let rate: (typeof own)[number] | undefined
+  if (picked) {
+    rate = own.find((r) => sameService(picked, r))
+    if (!rate) return { error: `${picked.serviceName} is not offered for it now: read shipping-rates again` }
+    if (rate.currencyCode !== picked.currencyCode || cents(rate) !== cents(picked)) {
+      return { error: `${picked.serviceName} costs ${priceWords(cents(rate), rate.currencyCode)} now, not ${priceWords(cents(picked), picked.currencyCode)}: show the person the new price` }
+    }
+  } else if (shipment.serviceCode || shipment.serviceName) {
+    rate = chosenServiceRate(own, { carrierCode: source, trackingCarrier: null, serviceCode: shipment.serviceCode, serviceName: shipment.serviceName }) ?? undefined
+    if (!rate) return { error: `the service set on it (${shipment.serviceName ?? shipment.serviceCode}) is not offered now: read shipping-rates and name a rate in picked` }
+  } else {
+    const mapped = source === 'SENDCLOUD'
+      ? await (await import('../../sendcloud/index.js')).resolveServiceMap(shipment.order.channel, shipment.order.marketplace, shipment.warehouseId, answer.body.destinationCountry)
+      : null
+    rate = own.find((r) => r.serviceCode === String(mapped)) ?? own[0]
+  }
+  return {
+    // The purchase compares the source with the shipment's own carrier code.
+    rate: { source: shipment.carrierCode, carrier: rate.carrier, serviceName: rate.serviceName, priceCents: cents(rate), currencyCode: rate.currencyCode },
+    destination: answer.body.destinationCountry, weightKg: answer.body.weightKg,
+  }
 }
+
+const WEIGHT_NOTE = `No weight is written down for this parcel, so the price is for 1.5 kg. When the carrier asks another price for it, nothing is bought: write the weight down first (update-shipment, action packed).`
 
 async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
   const shipmentIds = a.shipmentIds ?? []
   const returnIds = a.returnIds ?? []
   if (!shipmentIds.length && !returnIds.length) return { ok: false, error: 'Name the shipments (shipmentIds) or returns (returnIds) to buy labels for. Nothing was queued.' }
   if (!unique(shipmentIds) || !unique(returnIds)) return { ok: false, error: 'A shipment or return is named twice. Nothing was queued.' }
+  const picked = a.picked ?? []
+  if (!unique(picked.map((p) => p.shipmentId)) || picked.some((p) => !shipmentIds.includes(p.shipmentId))) return { ok: false, error: 'picked names one rate per shipment, and only shipments of shipmentIds. Nothing was queued.' }
   if (returnIds.length && !ctx.can(F.returnsProcess)) return { ok: false, error: 'A return label needs returns.process, which you do not hold in this business.' }
   const rows = shipmentIds.length
     ? await prisma.shipment.findMany({
         where: { id: { in: shipmentIds }, deletedAt: null },
-        select: { id: true, status: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true } } },
+        select: {
+          id: true, status: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, labelAttemptId: true, warehouseId: true, weightGrams: true,
+          order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true, marketplace: true } },
+        },
       })
     : []
+  const unclear = await unclearLabelPurchases(shipmentIds)
   const missing = shipmentIds.filter((id) => !rows.some((r) => r.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
   const labels: LabelLine[] = []
@@ -531,8 +582,17 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
     if (!row.order) return { ok: false, error: `Shipment ${id} has no order. Nothing was queued.` }
     if (await amazonFulfilledRefusal(prisma, row.order)) return { ok: false, error: `Shipment ${id}: Amazon ships this order (FBA or Multi-Channel Fulfilment): Nexus buys no label for it. Nothing was queued.` }
     if (!(LABEL_STATUSES as readonly string[]).includes(row.status) || row.labelUrl) return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}) is ${row.status}${row.labelUrl ? ' with a label' : ''}: no label is bought for it. Nothing was queued.` }
-    const estimate = await estimateLabel(row)
-    labels.push({ shipmentId: id, orderNumber: row.order.channelOrderId, carrier: row.carrierCode, service: row.serviceName ?? row.serviceCode, destination: estimate.destination, weightKg: estimate.weightKg, estimatedEur: estimate.eur })
+    if (row.labelAttemptId || unclear.has(id)) {
+      return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}): an earlier label purchase has no clear answer from the carrier, so a label may be paid already. Nexus checks Sendcloud by itself within 25 minutes. For Amazon Buy Shipping a person looks in Seller Central, then buys the label in Nexus. Nothing was queued.` }
+    }
+    const quote = await quoteLabel({ ...row, order: row.order }, picked.find((p) => p.shipmentId === id))
+    if ('error' in quote) return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}): ${quote.error}. Nothing was queued.` }
+    const { rate } = quote
+    labels.push({
+      shipmentId: id, orderNumber: row.order.channelOrderId, carrier: row.carrierCode, service: rate?.serviceName ?? null, destination: quote.destination, weightKg: quote.weightKg,
+      estimatedEur: !rate ? 0 : rate.currencyCode === 'EUR' ? rate.priceCents / 100 : null, rate,
+      ...(rate && !row.weightGrams ? { weightNote: WEIGHT_NOTE } : {}),
+    })
   }
   const returns = returnIds.length
     ? await prisma.return.findMany({ where: { id: { in: returnIds } }, select: { id: true, rmaNumber: true, returnLabelUrl: true, isFbaReturn: true, orderId: true } })
@@ -559,7 +619,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
       totalEur: Math.round(known.reduce((a, b) => a + b, 0) * 100) / 100,
       unknownPrices: labels.length - known.length + returnLabels.length,
       modes: carrierModes(),
-      note: 'Buys carrier labels: in live mode money leaves your carrier account, and a label can only be voided while the carrier allows it.',
+      note: 'Buys carrier labels: in live mode money leaves your carrier account, and a label can only be voided while the carrier allows it. Each shipment gets the service in its rate at that price, or no label.',
     },
   }
 }
@@ -592,6 +652,11 @@ export function paidNotRecordedWarning(u: PaidNotRecorded[]): string {
     + (u.some((l) => !l.held) ? ' At least one shipment could NOT be put on hold, so another label could still be bought for it.' : '')
 }
 
+/** A purchase without a clear answer: the label may be paid. Never "failed", and never bought again before it is checked. */
+type Unclear = { id: string; error: string }
+const unclearWarning = (u: Unclear[]) =>
+  `${u.length} label purchase${u.length > 1 ? 's have' : ' has'} no clear answer, so the label may be PAID: ${u.map((l) => `${l.id} (${l.error})`).join('; ')}. Check with the carrier first. Do not buy again before that.`
+
 const buyShippingLabel: AgentTool = {
   name: 'buy-shipping-label',
   title: 'Buy shipping labels',
@@ -616,15 +681,16 @@ const buyShippingLabel: AgentTool = {
         returns: (change.after as { returns?: unknown[] } | null)?.returns ?? [],
         // Paid but not recorded: nothing in Nexus to compare; carried as written so the undo names them.
         ...((change.after as { unrecorded?: unknown[] } | null)?.unrecorded ? { unrecorded: (change.after as { unrecorded: unknown[] }).unrecorded } : {}),
+        ...((change.after as { unclear?: unknown[] } | null)?.unclear ? { unclear: (change.after as { unclear: unknown[] }).unclear } : {}),
       }
     },
     request(change) {
-      const after = (change.after ?? {}) as { shipments?: Bought[]; returns?: unknown[]; unrecorded?: PaidNotRecorded[] }
+      const after = (change.after ?? {}) as { shipments?: Bought[]; returns?: unknown[]; unrecorded?: PaidNotRecorded[]; unclear?: Unclear[] }
       const voidable = (after.shipments ?? []).filter((s) => s.parcel)
       // A paid label that is not on its shipment is never left out silently: the undo refuses and names it.
-      if (after.unrecorded?.length) {
+      if (after.unrecorded?.length || after.unclear?.length) {
         return {
-          refusal: `This buy cannot be undone from Nexus: ${paidNotRecordedWarning(after.unrecorded)}`
+          refusal: `This buy cannot be undone from Nexus: ${[after.unrecorded?.length && paidNotRecordedWarning(after.unrecorded), after.unclear?.length && unclearWarning(after.unclear)].filter(Boolean).join(' ')}`
             + (voidable.length ? ` The recorded Sendcloud labels can be voided with void-shipping-label: ${voidable.map((s) => s.shipmentId).join(', ')}.` : ''),
         }
       }
@@ -635,7 +701,9 @@ const buyShippingLabel: AgentTool = {
   description:
     'Buy carrier labels for shipments of this business that have none yet (Sendcloud, Amazon Buy Shipping; MANUAL makes '
     + 'none), or a prepaid Sendcloud return label for a return. Costs money in live mode: the preview gives each label\'s '
-    + 'estimated price, the total and whether each carrier is live or a dry run. Never for an order Amazon ships. Always '
+    + 'service and price, the total and whether each carrier is live or a dry run. picked: the rate the person chose from '
+    + 'shipping-rates. A label is bought with that service at that price, or not at all; a return label has no price before. '
+    + 'Refused while an earlier purchase for the shipment has no clear answer. Never for an order Amazon ships. Always '
     + 'waits for a person: approved in Nexus, or confirmed in Claude inside the business\'s limits. Undo voids the '
     + 'Sendcloud labels while the carrier allows it.',
   handler: (args, ctx) => previewBuy(args as BuyArgs, ctx),
@@ -648,9 +716,12 @@ const buyShippingLabel: AgentTool = {
     const failed: Array<{ id: string; error: string }> = []
     const unrecorded: PaidNotRecorded[] = []
     const returns: Array<{ returnId: string; trackingNumber: string | null }> = []
-    for (const id of a.shipmentIds ?? []) {
+    const unclear: Unclear[] = []
+    // A throw can come after the carrier was asked: then nobody knows, and the labels bought before it must still be told.
+    const asked = async (work: Promise<RouteAnswer>) => work.catch((error: unknown) => new RouteAnswer(500, { error: error instanceof Error ? error.message : String(error) }))
+    for (const { shipmentId: id, rate, weightNote } of (checked.fresh.preview as { labels: LabelLine[] }).labels) {
       const prior = await prisma.shipment.findFirst({ where: { id }, select: { status: true } })
-      const answer = await printShipmentLabel(id, toolLog)
+      const answer = await asked(printShipmentLabel(id, toolLog, rate ? { ...rate, exactPrice: true } : undefined))
       if (!answer.ok && answer.body?.code === 'LABEL_BOUGHT_STATE_CHANGED') {
         unrecorded.push({
           shipmentId: id, carrier: answer.body.carrier, carrierShipmentId: answer.body.carrierShipmentId ?? null,
@@ -658,54 +729,76 @@ const buyShippingLabel: AgentTool = {
         })
         continue
       }
-      if (!answer.ok) { failed.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
+      if (answer.status === 500 || (answer.status === 502 && answer.body?.code === 'LABEL_STATE_UNKNOWN')) { unclear.push({ id, error: answer.body.error }); continue }
+      if (!answer.ok) { failed.push({ id, error: `${answer.body?.error ?? answer.status}${answer.body?.code === 'PRICE_CHANGED' && weightNote ? ` ${weightNote}` : ''}` }); continue }
       before.push({ shipmentId: id, status: prior?.status ?? 'DRAFT' })
       bought.push({ shipmentId: id, status: answer.body.status, carrier: answer.body.carrierCode, trackingNumber: answer.body.trackingNumber ?? null, parcel: answer.body.sendcloudParcelId ?? null })
     }
     for (const id of a.returnIds ?? []) {
-      const answer = await generateReturnLabel(id, toolLog)
+      const answer = await asked(generateReturnLabel(id, toolLog))
+      // No answer, or a 5xx of Sendcloud: the return parcel may be made. Only its 4xx is a clear no.
+      if (!answer.ok && !(answer.status >= 400 && answer.status < 500)) { unclear.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
       if (!answer.ok) { failed.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
       returns.push({ returnId: id, trackingNumber: answer.body?.return?.returnTrackingNumber ?? null })
     }
     // What was bought is recorded (money left; it can be voided where the carrier allows); what failed is said.
     // A label paid but not recorded is money that left: never "No label bought", never under `failed`.
-    if (!bought.length && !returns.length && !unrecorded.length) return { ok: false, error: `No label bought: ${failed.map((f) => `${f.id} (${f.error})`).join('; ')}` }
+    if (!bought.length && !returns.length && !unrecorded.length && !unclear.length) return { ok: false, error: `No label bought: ${failed.map((f) => `${f.id} (${f.error})`).join('; ')}` }
     return {
       ok: true,
       data: {
         bought: bought.length, returnLabels: returns.length, failed, modes: carrierModes(), labels: bought,
-        ...(unrecorded.length ? { paidNotRecorded: unrecorded, warning: paidNotRecordedWarning(unrecorded) } : {}),
+        ...(unrecorded.length ? { paidNotRecorded: unrecorded } : {}), ...(unclear.length ? { unclear } : {}),
+        ...(unrecorded.length || unclear.length ? { warning: [unrecorded.length && paidNotRecordedWarning(unrecorded), unclear.length && unclearWarning(unclear)].filter(Boolean).join(' ') } : {}),
       },
-      change: { before: { shipments: before }, after: { shipments: bought, returns, ...(unrecorded.length ? { unrecorded } : {}) } },
+      change: { before: { shipments: before }, after: { shipments: bought, returns, ...(unrecorded.length ? { unrecorded } : {}), ...(unclear.length ? { unclear } : {}) } },
     }
   },
 }
 
 // ── void-shipping-label ─────────────────────────────────────────────────────────────────────────────
 
-const voidInput = z.object({ shipmentIds: ids(`shipments whose Sendcloud label to void (at most ${MAX_LABELS})`, MAX_LABELS) })
+const voidInput = z.object({
+  action: z.enum(['void', 'checked']).default('void').describe('void (ask Sendcloud to cancel the label) or checked (after a void with no clear answer: say what a person saw at the carrier)'),
+  shipmentIds: ids(`void: shipments whose Sendcloud label to void (at most ${MAX_LABELS}); checked: the one shipment that was looked up`, MAX_LABELS),
+  found: z.enum(['voided', 'not-voided']).optional().describe('checked only: voided (the label is gone at the carrier) or not-voided (it still stands). Only what a person saw there, never a guess'),
+})
 type VoidArgs = z.infer<typeof voidInput>
 
 async function previewVoid(a: VoidArgs): Promise<ToolResult> {
   if (!unique(a.shipmentIds)) return { ok: false, error: 'A shipment is named twice. Nothing was queued.' }
   const rows = await prisma.shipment.findMany({
     where: { id: { in: a.shipmentIds }, deletedAt: null },
-    select: { id: true, status: true, carrierCode: true, trackingNumber: true, sendcloudParcelId: true, order: { select: { channelOrderId: true } } },
+    select: { id: true, status: true, carrierCode: true, trackingNumber: true, sendcloudParcelId: true, carrierShipmentId: true, order: { select: { channelOrderId: true } } },
   })
   const missing = a.shipmentIds.filter((id) => !rows.some((r) => r.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
+  const checking = a.action === 'checked'
+  if (checking && a.shipmentIds.length > 1) return { ok: false, error: 'checked takes one shipment at a time: each label is looked up on its own. Nothing was queued.' }
+  if (checking !== (a.found !== undefined)) return { ok: false, error: `${checking ? 'checked needs found: what did the person see at the carrier, voided or not-voided?' : 'found is only for action checked.'} Nothing was queued.` }
+  const open = await voidUnconfirmedIds(prisma, rows)
   for (const row of rows) {
     const which = `Shipment ${row.id}${row.order ? ` (order ${row.order.channelOrderId})` : ''}`
     if (row.status !== 'LABEL_PRINTED') return { ok: false, error: `${which} is ${row.status}: only a printed label that has not left can be voided. Nothing was queued.` }
+    if (checking) {
+      if (!open.has(row.id)) return { ok: false, error: `${which} has no void that waits for a check. Nothing was queued.` }
+      continue
+    }
+    if (open.has(row.id)) return { ok: false, error: `${which}: an earlier void has no clear answer. A person looks at the carrier first, then use action checked with what they found. Nothing was queued.` }
     if (!row.sendcloudParcelId) return { ok: false, error: `${which} has no Sendcloud parcel: its label (${row.carrierCode}) cannot be voided from Nexus. Nothing was queued.` }
   }
   return {
     ok: true,
     preview: {
-      action: 'void-shipping-label',
+      action: checking ? 'void-label-checked' : 'void-shipping-label',
+      ...(checking ? { found: a.found } : {}),
       labels: a.shipmentIds.map((id) => { const r = rows.find((row) => row.id === id)!; return { shipmentId: id, orderNumber: r.order?.channelOrderId ?? null, carrier: r.carrierCode, trackingNumber: r.trackingNumber, parcel: r.sendcloudParcelId } }),
       modes: carrierModes(),
-      note: 'Asks Sendcloud to cancel each parcel; it refuses once the carrier has it. The shipment goes back to packed (or draft) for a new label.',
+      note: !checking
+        ? 'Asks Sendcloud to cancel each parcel; it refuses once the carrier has it. The shipment goes back to packed (or draft) for a new label.'
+        : a.found === 'voided'
+          ? 'Nexus writes down that the label is gone at the carrier: the shipment goes back to packed (or draft) and a new label can be bought for it. No carrier is asked. When this is wrong, two labels are paid.'
+          : 'Nexus writes down that the label still stands: the parcel can be shipped with it, or voided again. No carrier is asked.',
     },
   }
 }
@@ -731,30 +824,42 @@ const voidShippingLabel: AgentTool = {
     },
     request(change) {
       const after = (change.after ?? {}) as { shipments?: Array<{ shipmentId: string }> }
+      if ((change.before as { found?: unknown } | null)?.found) return { refusal: 'This wrote down what a person saw at the carrier. It is not taken back from Claude: correct it in Nexus.' }
       if (!after.shipments?.length) return { refusal: 'This change voided no label.' }
       return { tool: 'buy-shipping-label', args: { shipmentIds: after.shipments.map((s) => s.shipmentId) } }
     },
   },
   description:
     'Void Sendcloud labels of this business that have not left yet: the parcel is cancelled at Sendcloud (refused once '
-    + 'the carrier has it) and the shipment goes back for a new label. Always waits for a person: approved in Nexus or '
+    + 'the carrier has it) and the shipment goes back for a new label. When the carrier gave no clear answer, a person looks '
+    + 'there, and action checked writes down what they found (no undo). Always waits for a person: approved in Nexus or '
     + 'confirmed in Claude. Undo buys new labels (a new cost, approved again).',
   handler: (args) => previewVoid(args as VoidArgs),
   async execute(args, ctx) {
     const a = args as VoidArgs
-    const checked = await freshOrStale(() => previewVoid(a), ctx, ['labels', 'modes'], 'a label')
+    const checked = await freshOrStale(() => previewVoid(a), ctx, ['action', 'found', 'labels', 'modes'], 'a label')
     if ('refusal' in checked) return checked.refusal
+    if (a.action === 'checked') {
+      const [shipmentId] = a.shipmentIds
+      const answer = await confirmVoidChecked(shipmentId, { found: a.found }, toolLog, { userId: ctx.userId })
+      if (!answer.ok) return { ok: false, error: answer.body?.error ?? String(answer.status) }
+      const shipments = [{ shipmentId, status: answer.body.status as string }]
+      return { ok: true, data: { found: a.found, shipments }, change: { before: { found: a.found, shipments: [{ shipmentId, status: 'LABEL_PRINTED' }] }, after: { shipments } } }
+    }
     const voided: Array<{ shipmentId: string; status: string }> = []
+    const unclear: Unclear[] = []
     const before: Array<Record<string, unknown>> = []
     const failed: Array<{ id: string; error: string }> = []
     for (const label of (checked.fresh.preview as { labels: Array<{ shipmentId: string; trackingNumber: string | null; parcel: string | null }> }).labels) {
       const answer = await voidShipmentLabel(label.shipmentId, toolLog, { userId: ctx.userId })
+      if (answer.body?.code === 'VOID_STATE_UNKNOWN') { unclear.push({ id: label.shipmentId, error: answer.body.error }); continue }
       if (!answer.ok) { failed.push({ id: label.shipmentId, error: answer.body?.error ?? String(answer.status) }); continue }
       before.push({ shipmentId: label.shipmentId, status: 'LABEL_PRINTED', trackingNumber: label.trackingNumber, parcel: label.parcel })
       voided.push({ shipmentId: label.shipmentId, status: answer.body.status })
     }
-    if (!voided.length) return { ok: false, error: `No label voided: ${failed.map((f) => `${f.id} (${f.error})`).join('; ')}` }
-    return { ok: true, data: { voided: voided.length, failed, modes: carrierModes() }, change: { before: { shipments: before }, after: { shipments: voided } } }
+    const warning = unclear.length ? `Not sure that ${unclear.length > 1 ? 'these labels are' : 'this label is'} voided: ${unclear.map((u) => `${u.id} (${u.error})`).join('; ')}. A person looks at the carrier, then use action checked with what they found.` : null
+    if (!voided.length) return { ok: false, error: [warning, failed.length && `No label voided: ${failed.map((f) => `${f.id} (${f.error})`).join('; ')}`].filter(Boolean).join(' ') }
+    return { ok: true, data: { voided: voided.length, failed, ...(warning ? { unclear, warning } : {}), modes: carrierModes() }, change: { before: { shipments: before }, after: { shipments: voided } } }
   },
 }
 
@@ -860,8 +965,10 @@ const confirmShipment: AgentTool = {
 
 const PICKUP_CARRIERS = ['MANUAL', 'SENDCLOUD'] as const
 const pickupInput = z.object({
-  carrier: z.enum(PICKUP_CARRIERS).describe('MANUAL (recorded in Nexus; you book it with the carrier) or SENDCLOUD (Sendcloud is asked for the pickup)'),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('the pickup day, YYYY-MM-DD: today up to 30 days ahead'),
+  action: z.enum(['book', 'cancel']).default('book').describe('book (a new pickup: carrier and date) or cancel (a booked one: only pickupId)'),
+  pickupId: z.string().trim().min(1).max(64).optional().describe('cancel: the pickup id from outbound-today, view pickups'),
+  carrier: z.enum(PICKUP_CARRIERS).optional().describe('book: MANUAL (recorded in Nexus; you book it with the carrier) or SENDCLOUD (Sendcloud is asked for the pickup)'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('book: the pickup day, YYYY-MM-DD: today up to 30 days ahead'),
   warehouseId: z.string().trim().min(1).max(64).optional().describe("the Nexus id of the warehouse the parcels are collected from; omit for the default one (the preview names the warehouse it chose)"),
   windowStart: z.string().regex(/^\d{2}:\d{2}$/).optional().describe('the earliest time, HH:MM'),
   windowEnd: z.string().regex(/^\d{2}:\d{2}$/).optional().describe('the latest time, HH:MM'),
@@ -870,6 +977,7 @@ const pickupInput = z.object({
   contractId: z.coerce.number().int().positive().optional().describe('SENDCLOUD only, with carrierCode: the Sendcloud contract, only when the account has several contracts with that carrier (the dry run lists them)'),
 })
 type PickupArgs = z.infer<typeof pickupInput>
+type BookArgs = PickupArgs & { carrier: (typeof PICKUP_CARRIERS)[number]; date: string }
 
 const DAY_MS = 86_400_000
 const pickupMode = (carrier: string) => carrier === 'SENDCLOUD'
@@ -884,8 +992,44 @@ function maskPhone(raw: string | null): string | null {
   return phone.length <= 6 ? '••• ••• •••' : `${phone.slice(0, 3)} ••• ••• ${phone.slice(-3)}`
 }
 
+/** A booking Sendcloud did not answer (or Nexus could not save) leaves no pickup row: this audit row keeps the day closed. */
+const PICKUP_UNCLEAR = 'pickup-booking-unclear'
+const pickupKey = (carrier: string, warehouseId: string | null, date: string) => `${carrier}|${warehouseId ?? ''}|${date}`
+
+type PickupView = { id: string; carrier: string; carrierCode: string | null; date: string | null; warehouse: string | null; carrierReference: string | null; status: string }
+
+/** schedule-pickup, cancel: which pickup, and who is told. */
+async function previewCancelPickup(a: PickupArgs): Promise<ToolResult> {
+  const no = (error: string): ToolResult => ({ ok: false, error: `${error} Nothing was queued.` })
+  const stray = Object.keys(a).filter((key) => !['action', 'pickupId', 'business'].includes(key) && a[key as keyof PickupArgs] !== undefined)
+  if (stray.length) return no(`${stray.join(', ')}: not for cancel. It takes only pickupId.`)
+  if (!a.pickupId) return no('cancel needs pickupId (outbound-today, view pickups).')
+  const row = await prisma.pickupSchedule.findFirst({ where: { id: a.pickupId }, include: { carrier: { select: { code: true } } } })
+  if (!row) return no('Pickup not found.')
+  if (row.isRecurring) return no('This is a repeating pickup. Stop it on the Carriers page: Claude cancels one-time pickups only.')
+  if (row.status !== 'ACTIVE') return no(`This pickup is ${row.status}${row.status === 'CANCELLATION_REQUESTED' ? ': Sendcloud is cancelling it with the carrier already' : ''}.`)
+  const warehouse = row.warehouseId ? await prisma.warehouse.findFirst({ where: { id: row.warehouseId }, select: { code: true } }) : null
+  const pickup: PickupView = { id: row.id, carrier: row.carrier.code, carrierCode: row.carrierCode, date: row.scheduledFor?.toISOString().slice(0, 10) ?? null, warehouse: warehouse?.code ?? null, carrierReference: row.externalRef, status: row.status }
+  const real = !!row.externalRef?.trim() && !row.externalRef.startsWith('MOCK-PU-')
+  return {
+    ok: true,
+    preview: {
+      action: 'cancel-pickup', pickup,
+      mode: row.carrier.code !== 'SENDCLOUD' ? 'in Nexus only: tell the carrier yourself'
+        : !real ? 'in Nexus only: Sendcloud never booked it'
+          : process.env.NEXUS_ENABLE_SENDCLOUD_REAL === 'true' ? 'live: Sendcloud is asked to cancel it with the carrier'
+            : 'dry run: Sendcloud is not asked (NEXUS_ENABLE_SENDCLOUD_REAL off); the driver can still come',
+      note: 'After a cancel nobody collects the parcels that day. To have it again, book a new pickup.',
+    },
+  }
+}
+
 /** schedule-pickup's dry run: the carrier, the day, the warehouse, and what is asked of whom. */
-async function previewPickup(a: PickupArgs): Promise<ToolResult> {
+async function previewPickup(args: PickupArgs): Promise<ToolResult> {
+  if (args.action === 'cancel') return previewCancelPickup(args)
+  if (args.pickupId) return { ok: false, error: 'pickupId is only for action cancel. Nothing was queued.' }
+  if (!args.carrier || !args.date) return { ok: false, error: 'book needs carrier (MANUAL or SENDCLOUD) and date. Nothing was queued.' }
+  const a = args as BookArgs
   if (a.carrier !== 'SENDCLOUD' && (a.carrierCode || a.contractId)) {
     return { ok: false, error: `carrierCode and contractId choose a Sendcloud carrier; a ${a.carrier} pickup is booked with the carrier yourself, so leave them out. Nothing was queued.` }
   }
@@ -906,6 +1050,9 @@ async function previewPickup(a: PickupArgs): Promise<ToolResult> {
     select: { externalRef: true },
   })
   if (booked) return { ok: false, error: `A ${a.carrier} pickup is booked for ${a.date} already${booked.externalRef ? ` (${booked.externalRef})` : ''}. Nothing was queued.` }
+  if (await prisma.auditLog.count({ where: { entityType: 'PickupSchedule', action: PICKUP_UNCLEAR, entityId: pickupKey(a.carrier, warehouse?.id ?? null, a.date) } })) {
+    return { ok: false, error: `An earlier booking for ${a.date} has no clear answer, so a driver may come already. A person looks in the Sendcloud panel first and, when there is none, books it on the Carriers page. Nothing was queued.` }
+  }
   // Sendcloud: the pickup form's own checks (carrier, province, phone) now, so nobody approves a pickup that cannot run.
   let sendcloud: Record<string, unknown> | undefined
   if (a.carrier === 'SENDCLOUD') {
@@ -925,14 +1072,14 @@ async function previewPickup(a: PickupArgs): Promise<ToolResult> {
       action: 'schedule-pickup',
       pickup: { carrier: a.carrier, date: a.date, windowStart: a.windowStart ?? null, windowEnd: a.windowEnd ?? null, notes: a.notes ?? null, warehouse: warehouse ? { id: warehouse.id, code: warehouse.code, name: warehouse.name } : null, ...(sendcloud ? { sendcloud } : {}) },
       mode: pickupMode(a.carrier),
-      note: 'A one-time pickup. A booked carrier pickup is not cancelled from Nexus (cancelling here only marks it in Nexus).',
+      note: 'A one-time pickup. A cancel is a request of its own, and the carrier can refuse it.',
     },
   }
 }
 
 const schedulePickupTool: AgentTool = {
   name: 'schedule-pickup',
-  title: 'Book a carrier pickup',
+  title: 'Book or cancel a carrier pickup',
   input: pickupInput,
   requires: [F.carriersManage],
   category: 'fulfillment',
@@ -948,13 +1095,21 @@ const schedulePickupTool: AgentTool = {
     + 'as the preview says) or MANUAL (recorded in Nexus; you book it). Today up to 30 days ahead, from a warehouse; one '
     + 'per carrier, warehouse and day. SENDCLOUD: the dry run picks the carrier (carrierCode when the account has several; '
     + 'it lists them) and checks the warehouse\'s province and phone the carrier needs; those are set on the warehouse in Nexus, '
-    + 'not here. Recurring pickups are set on the Carriers page. Always waits for a person in Nexus; '
-    + 'a booked pickup is not cancelled from Nexus.',
+    + 'not here. cancel: one booked one-time pickup by its pickupId; the carrier can refuse it. Recurring pickups are set '
+    + 'and stopped on the Carriers page. Always waits for a person in Nexus; neither is undone: book again or cancel.',
   handler: (args) => previewPickup(args as PickupArgs),
   async execute(args, ctx) {
-    const a = args as PickupArgs
-    const checked = await freshOrStale(() => previewPickup(a), ctx, ['pickup', 'mode'], 'the pickup')
+    const a = args as BookArgs
+    const checked = await freshOrStale(() => previewPickup(a), ctx, ['action', 'pickup', 'mode'], 'the pickup')
     if ('refusal' in checked) return checked.refusal
+    if (a.action === 'cancel') {
+      const before = (checked.fresh.preview as { pickup: PickupView }).pickup
+      const answer = await cancelPickup(before.id, {}, toolLog)
+      if (answer.status >= 500) return { ok: false, error: `Not sure that the pickup is cancelled: ${answer.body?.error ?? answer.status} Look in the Sendcloud panel before you ask again.` }
+      if (!answer.ok) return { ok: false, error: answer.body?.error ?? String(answer.status) }
+      const { pickup, message, carrierTold } = answer.body as { pickup: { status: string }; message: string; carrierTold: boolean }
+      return { ok: true, data: { pickupId: before.id, status: pickup.status, carrierTold, message }, change: { before: { pickup: before }, after: { pickupId: before.id, status: pickup.status } } }
+    }
     const p = checked.fresh.preview as { pickup: { warehouse: { id: string } | null; sendcloud?: { carrierCode: string; contractId: number } } }
     // The carrier the person approved (the preview is unchanged since approval, or freshOrStale refused above).
     const answer = await schedulePickup(a.carrier, {
@@ -962,11 +1117,18 @@ const schedulePickupTool: AgentTool = {
       windowStart: a.windowStart ?? null, windowEnd: a.windowEnd ?? null, notes: a.notes ?? null,
       ...(p.pickup.sendcloud ? { carrierCode: p.pickup.sendcloud.carrierCode, contractId: p.pickup.sendcloud.contractId } : {}),
     }, toolLog)
+    const { pickup, externalRef, warnings } = (answer.body ?? {}) as { pickup?: { id: string; externalRef: string | null } | null; externalRef?: string; warnings?: string[] }
+    if (answer.body?.outcomeUnknown || (answer.ok && !pickup)) {
+      // Awaited, because it keeps the day closed. When it fails too, the answer below still says what Sendcloud did.
+      await prisma.auditLog.create({ data: { userId: ctx.userId ?? null, entityType: 'PickupSchedule', entityId: pickupKey(a.carrier, p.pickup.warehouse?.id ?? null, a.date), action: PICKUP_UNCLEAR, metadata: { externalRef: externalRef ?? null, approvalId: ctx.approvalId ?? null } } })
+        .catch((error: unknown) => toolLog.error({ err: error }, '[schedule-pickup] the unclear booking could not be written down'))
+    }
     if (!answer.ok) return { ok: false, error: answer.body?.error ?? `not booked (${answer.status})` }
-    const pickup = (answer.body as { pickup: { id: string; externalRef: string | null } }).pickup
+    // Sendcloud booked it, Nexus could not save the row: booked, never "failed".
+    if (!pickup) return { ok: true, data: { pickupId: null, carrier: a.carrier, date: a.date, externalRef, warnings }, change: { before: { pickupId: null }, after: { pickupId: null, externalRef } } }
     return {
       ok: true,
-      data: { pickupId: pickup.id, carrier: a.carrier, date: a.date, externalRef: pickup.externalRef },
+      data: { pickupId: pickup.id, carrier: a.carrier, date: a.date, externalRef: pickup.externalRef, ...(warnings?.length ? { warnings } : {}) },
       change: { before: { pickupId: null }, after: { pickupId: pickup.id, externalRef: pickup.externalRef } },
     }
   },
