@@ -325,30 +325,8 @@ export async function deleteDraft(planId: string, _who: FbaActor): Promise<{ pla
  * → WRONG_STATE (read it again).
  */
 export async function sendDraft(planId: string, req: FbaDraftSendRequest | null | undefined, who: FbaActor): Promise<FbaCreateAnswer> {
-  if (typeof planId !== 'string' || !planId.trim()) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
-  const row = await prisma.fbaInboundPlanV2.findFirst({
-    where: { id: planId, source: { not: null } },
-    select: {
-      id: true, status: true, sourceLocationId: true, marketplaceId: true, readyToShipOn: true, mixedBox: true,
-      lines: { select: { productId: true, quantity: true, caseCounts: true, looseUnits: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
-    },
-  })
-  if (!row) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
-  if (row.status !== 'DRAFT') return { planId: row.id }
-  const lines = row.lines.map(draftLineOf).filter((line) => lineCases(line) > 0 || line.looseUnits > 0)
-  if (lines.length === 0) throw new FbaSendError('REFUSED', FBA_SEND_COPY.problem.noUnits, [{ code: 'NO_UNITS', message: FBA_SEND_COPY.problem.noUnits, productId: null, blocking: true }])
-  const [location, market] = await Promise.all([
-    row.sourceLocationId ? prisma.stockLocation.findUnique({ where: { id: row.sourceLocationId }, select: { code: true } }) : null,
-    row.marketplaceId ? prisma.marketplace.findFirst({ where: { channel: 'AMAZON', marketplaceId: row.marketplaceId }, select: { code: true } }) : null,
-  ])
-  const asked = req && typeof req === 'object' ? req : {}
-  const readyToShipOn = asked.readyToShipOn != null ? parseDay(asked.readyToShipOn)
-    : row.readyToShipOn ? row.readyToShipOn.toISOString().slice(0, 10) : nextWorkingDay(romeToday())
-  const storedBox = row.mixedBox && typeof row.mixedBox === 'object' && !Array.isArray(row.mixedBox) ? (row.mixedBox as unknown as FbaMixedBox) : null
-  const mixedBox = asked.mixedBox != null ? parseMixedBox(asked.mixedBox) : storedBox
-  const owners = asked.owners != null ? parseOwners(asked.owners) : null
-  // A From or market that is gone names nothing: the shared rule refuses it (never the default warehouse).
-  const prepared = await prepareSend({ lines, from: location?.code ?? '-', market: market?.code ?? '-', readyToShipOn, mixedBox, owners })
+  const { row, prepared } = await prepareDraft(planId, req)
+  if (!prepared) return { planId: row.id }
 
   const checked = JSON.stringify(row.lines.map((line) => [line.productId, line.quantity, lineCaseCounts(line.caseCounts)]))
   let outcome: { owners: OwnersChanged; sent: boolean }
@@ -369,4 +347,33 @@ export async function sendDraft(planId: string, req: FbaDraftSendRequest | null 
   }
   if (outcome.sent) await afterSend(planId, outcome.owners, prepared, who)
   return { planId }
+}
+
+/** What "Send to Amazon" checks first, on the draft as it is now; writes nothing. `prepared` null = it is no longer a draft. */
+export async function prepareDraft(planId: string, req?: FbaDraftSendRequest | null) {
+  if (typeof planId !== 'string' || !planId.trim()) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
+  const row = await prisma.fbaInboundPlanV2.findFirst({
+    where: { id: planId, source: { not: null } },
+    select: {
+      id: true, status: true, sourceLocationId: true, marketplaceId: true, readyToShipOn: true, mixedBox: true,
+      lines: { select: { productId: true, quantity: true, caseCounts: true, looseUnits: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+    },
+  })
+  if (!row) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
+  if (row.status !== 'DRAFT') return { row, prepared: null }
+  const lines = row.lines.map(draftLineOf).filter((line) => lineCases(line) > 0 || line.looseUnits > 0)
+  if (lines.length === 0) throw new FbaSendError('REFUSED', FBA_SEND_COPY.problem.noUnits, [{ code: 'NO_UNITS', message: FBA_SEND_COPY.problem.noUnits, productId: null, blocking: true }])
+  const [location, market] = await Promise.all([
+    row.sourceLocationId ? prisma.stockLocation.findUnique({ where: { id: row.sourceLocationId }, select: { code: true } }) : null,
+    row.marketplaceId ? prisma.marketplace.findFirst({ where: { channel: 'AMAZON', marketplaceId: row.marketplaceId }, select: { code: true } }) : null,
+  ])
+  const asked = req && typeof req === 'object' ? req : {}
+  const readyToShipOn = asked.readyToShipOn != null ? parseDay(asked.readyToShipOn)
+    : row.readyToShipOn ? row.readyToShipOn.toISOString().slice(0, 10) : nextWorkingDay(romeToday())
+  const storedBox = row.mixedBox && typeof row.mixedBox === 'object' && !Array.isArray(row.mixedBox) ? (row.mixedBox as unknown as FbaMixedBox) : null
+  const mixedBox = asked.mixedBox != null ? parseMixedBox(asked.mixedBox) : storedBox
+  const owners = asked.owners != null ? parseOwners(asked.owners) : null
+  // A From or market that is gone names nothing: the shared rule refuses it (never the default warehouse).
+  const prepared = await prepareSend({ lines, from: location?.code ?? '-', market: market?.code ?? '-', readyToShipOn, mixedBox, owners })
+  return { row, prepared }
 }

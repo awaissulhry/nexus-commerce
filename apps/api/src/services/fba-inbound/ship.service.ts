@@ -42,7 +42,7 @@ const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) 
  * carrier (FB-1): none is needed — whatever is sent is ignored (never stored, never sent to Amazon; Amazon owns the
  * numbers) → null.
  */
-function trackingOf(req: FbaShippedRequest, boxes: FbaShipmentBox[], partnered: boolean, shipmentId: string): Array<{ boxId: string; trackingId: string }> | null {
+export function trackingOf(req: FbaShippedRequest, boxes: FbaShipmentBox[], partnered: boolean, shipmentId: string): Array<{ boxId: string; trackingId: string }> | null {
   if (partnered) {
     const sent = req && typeof req === 'object' ? req.tracking : undefined
     if (sent !== undefined && sent !== null && (!Array.isArray(sent) || sent.length > 0)) {

@@ -326,6 +326,8 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
           const perUnit = cheapest.perUnit !== null ? ` · ${moneyWords(cheapest.perUnit, plan.costs.currency, { decimals: 'always' })} a unit` : ''
           card.lines.push({ strong: `Cheapest ${moneyWords(cheapest.total, plan.costs.currency, { decimals: 'always' })}`, text: `${perUnit} · ${plural(opts2.length, 'option')}` })
         } else if (opts2.length) card.lines.push({ text: plural(opts2.length, 'option') })
+        // The last booking did not go (Amazon named another price): why.
+        if (plan.message) card.lines.push({ text: plan.message, tone: 'muted' })
         card.actions = [{ id: ended ? 'newOptions' : 'pick', label: ended ? 'Get new options' : 'Pick placement', primary: true }]
         return card
       }

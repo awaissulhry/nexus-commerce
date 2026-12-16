@@ -17,7 +17,7 @@
  *
  * Pure: nothing here reads, books or sends.
  */
-import type { FbaChoiceRequest, FbaFee, FbaPackingSnapshot, FbaPalletInput, FbaPlanOptions } from './fba-send.js'
+import type { FbaAgreedPrice, FbaChoiceRequest, FbaFee, FbaPackingSnapshot, FbaPalletInput, FbaPlanOptions, FbaPlanStepEntry } from './fba-send.js'
 import { FBA_PALLET } from './fba-cartons.js'
 import type { FbaException, FbaExceptionCode } from './fba-exceptions.js'
 import { euros } from './fba-limits.js'
@@ -38,6 +38,32 @@ export const FBA_QUOTE_STAGE_CODES: readonly FbaExceptionCode[] = [
 export function autoMayStart(exceptions: ReadonlyArray<Pick<FbaException, 'code' | 'pass'>>): { ok: boolean; blocking: FbaExceptionCode[] } {
   const blocking = exceptions.filter((e) => e.pass !== null || !FBA_QUOTE_STAGE_CODES.includes(e.code)).map((e) => e.code)
   return { ok: blocking.length === 0, blocking }
+}
+
+/** A choice with Amazon's carrier for one shipment and your own for another: never booked (its void could not be shown). */
+export const FBA_MIXED_CARRIERS_WORDS = 'Choose Amazon\'s carrier for every shipment, or your own for every shipment'
+
+/** The problem code of a confirm without an answer that was not at Amazon after the wait. It can still come, very late. */
+export const FBA_NOT_AT_AMAZON = 'NOT_AT_AMAZON'
+/** What a cancel costs while Amazon may have a booking that Nexus does not know. */
+export const FBA_CANCEL_UNKNOWN_WORDS = 'Not known: Amazon may have booked this send. Nexus reads Amazon first. If the carrier is booked, nothing is cancelled and the void shows its money. If Amazon cannot be read, the cancel goes and a booked carrier may cost money.'
+
+type ConfirmCall = 'confirmTransportationOptions' | 'confirmPlacementOption'
+/**
+ * The confirm that Amazon may have without Nexus knowing it, the carrier's first (it is the money): `open` = its result is
+ * not known; not open = Amazon did not have it when it was read after the wait. null = every confirm is known.
+ */
+export function fbaUnknownConfirm(steps: unknown): { call: ConfirmCall; entry: FbaPlanStepEntry; open: boolean } | null {
+  const all = Array.isArray(steps) ? (steps as FbaPlanStepEntry[]) : []
+  for (const call of ['confirmTransportationOptions', 'confirmPlacementOption'] as const) {
+    const mine = all.filter((e) => e.call === call)
+    const last = mine.at(-1)
+    if (!last || last.result === 'SUCCESS') continue
+    if (last.result !== 'FAILED') return { call, entry: last, open: true }
+    const doubt = mine.filter((e) => e.problems?.some((p) => p.code === FBA_NOT_AT_AMAZON)).at(-1)
+    if (doubt) return { call, entry: doubt, open: false }
+  }
+  return null
 }
 
 const cents = (amount: number) => Math.round(amount * 100)
@@ -129,6 +155,80 @@ export function fbaBookingPick(options: FbaPlanOptions | null | undefined, packi
     ...best,
     words: `${best.carrier ?? 'Partnered carrier'} ${best.mode === 'PALLET' ? `freight · ${best.pallets} pallet${best.pallets === 1 ? '' : 's'}` : 'parcel'} · ${euros(best.carrierCents ?? 0)}${(best.feeCents ?? 0) > 0 ? ` + Amazon fee ${euros(best.feeCents!)}` : ''} · ${best.shipments} shipment${best.shipments === 1 ? '' : 's'}`,
   }
+}
+
+export interface FbaChoicePrice extends FbaAgreedPrice {
+  /** Carrier + fees (a discount bigger than the fees never lowers the carrier's price). */
+  totalCents: number
+  /** Every shipment goes with Amazon's partnered carrier; false = your own carrier, whose price Amazon does not know. */
+  partnered: boolean
+  carrier: string | null
+  mode: 'PARCEL' | 'PALLET'
+  shipments: number
+  voidableUntil: string | null
+  expiresAt: string | null
+}
+
+/**
+ * The exact price of ONE choice, or why it has none. Stricter than the pick above: an option, quote or delivery window that
+ * ended, a fee or a quote without an amount, and two currencies are refused, never read as 0.
+ */
+export function fbaChoicePrice(
+  options: FbaPlanOptions | null | undefined, packing: FbaPackingSnapshot | null | undefined, choice: FbaChoiceRequest, now: string,
+): { ok: true; price: FbaChoicePrice } | { ok: false; words: string } {
+  const no = (words: string) => ({ ok: false as const, words })
+  const ended = (iso: string | null | undefined) => !!iso && !(Date.parse(iso) > Date.parse(now))
+  const placement = options?.placements?.find((p) => p.placementOptionId === choice.placementOptionId)
+  if (!placement) return no('Amazon does not offer this placement option any more')
+  if (placement.status === 'EXPIRED' || ended(placement.expiresAt) || ended(options!.expiresAt)) return no('Amazon\'s options ended: ask for new options')
+  const picks = choice.shipments.map((pick) => {
+    const shipment = placement.shipments.find((s) => s.shipmentId === pick.shipmentId)
+    return { pick, shipment, transport: shipment?.transport.find((t) => t.transportationOptionId === pick.transportationOptionId) }
+  })
+  if (picks.length !== placement.shipments.length || picks.some((p) => !p.transport)) return no('Amazon does not offer this carrier for every shipment any more')
+  const fees = [...placement.fees, ...placement.discounts, ...(packing?.fees ?? [])]
+  if (fees.some((f) => !f.value || !Number.isFinite(f.value.amount))) return no('Amazon names a fee without its amount')
+  const partnered = picks.filter((p) => p.transport!.shippingSolution === FBA_PARTNERED)
+  if (partnered.length && partnered.length !== picks.length) return no(FBA_MIXED_CARRIERS_WORDS)
+  const quotes = partnered.map((p) => p.transport!.quote)
+  if (quotes.some((q) => !q?.cost || !Number.isFinite(q.cost.amount))) return no('Amazon gives no price for this carrier')
+  if (quotes.some((q) => ended(q!.expiresAt))) return no('Amazon\'s price ended: ask for new options')
+  const windows = picks.map((p) => p.shipment!.deliveryWindows.find((w) => w.deliveryWindowOptionId === p.pick.deliveryWindowOptionId))
+  if (windows.some((w) => ended(w?.validUntil))) return no('The delivery window ended: ask for new options')
+  const money = [...new Set([...quotes.map((q) => q!.cost.currency), ...currencies(fees)])]
+  if (money.length > 1) return no(`Amazon names two currencies (${money.join(', ')})`)
+  const carrierCents = quotes.reduce((s, q) => s + cents(q!.cost.amount), 0)
+  const feeCents = placement.fees.reduce((s, f) => s + signed(f), 0) - placement.discounts.reduce((s, f) => s + cents(f.value!.amount), 0) + (packing?.fees ?? []).reduce((s, f) => s + signed(f), 0)
+  const voids = quotes.map((q) => q!.voidableUntil)
+  return {
+    ok: true,
+    price: {
+      carrierCents, feeCents, totalCents: carrierCents + Math.max(0, feeCents), currency: money[0] ?? 'EUR', partnered: partnered.length > 0,
+      carrier: [...new Set(picks.map((p) => p.transport!.carrierName).filter((n): n is string => !!n))].join(' + ') || null,
+      mode: picks.some((p) => isFbaFreightMode(p.transport!.shippingMode)) ? 'PALLET' : 'PARCEL', shipments: picks.length,
+      voidableUntil: !voids.length || voids.some((v) => !v) ? null : earliest(voids),
+      expiresAt: earliest([options!.expiresAt, placement.expiresAt, ...quotes.map((q) => q!.expiresAt), ...windows.map((w) => w?.validUntil)]),
+    },
+  }
+}
+
+/**
+ * Amazon's fee on one placement option (its fees − discounts + the packing option's fees: the sum of every booking), and why
+ * only the Owner may accept it. `words` null = no fee above €0. A fee without a readable amount, or in two currencies, is
+ * never read as 0: `feeCents` null, and it is the Owner's too.
+ */
+export function fbaOwnerFee(options: FbaPlanOptions | null | undefined, packing: Pick<FbaPackingSnapshot, 'fees'> | null | undefined, placementOptionId: string): { feeCents: number | null; words: string | null } {
+  const placement = options?.placements?.find((p) => p.placementOptionId === placementOptionId)
+  const fees = [...(placement?.fees ?? []), ...(packing?.fees ?? [])]
+  const discounts = placement?.discounts ?? []
+  const all = [...fees, ...discounts]
+  const money = [...new Set(currencies(all))]
+  if (!placement || all.some((f) => !f.value || !Number.isFinite(f.value.amount)) || money.length > 1) {
+    return { feeCents: null, words: 'Amazon names a fee without a clear amount on this send: only the Owner accepts it' }
+  }
+  const feeCents = fees.reduce((s, f) => s + signed(f), 0) - discounts.reduce((s, f) => s + cents(f.value!.amount), 0)
+  const amount = !money[0] || money[0] === 'EUR' ? euros(feeCents) : `${money[0]} ${(feeCents / 100).toFixed(2)}`
+  return { feeCents, words: feeCents > 0 ? `Amazon charges ${amount} on this send: only the Owner accepts a fee once` : null }
 }
 
 /* ── pallets (FB-18) ──────────────────────────────────────────────────────────────────────────── */

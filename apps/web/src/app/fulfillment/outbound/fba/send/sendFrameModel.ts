@@ -14,6 +14,7 @@
  *
  * Nothing here adds money up: the Costs rows read the server's `plan.costs` and the booked quotes.
  */
+import { FBA_NOT_AT_AMAZON, fbaUnknownConfirm } from '@nexus/shared/fba-booking'
 import { fbaAutoStopped, type FbaAmazonProblem, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
@@ -360,6 +361,11 @@ const REFUSED: Readonly<Partial<Record<FbaPlanStep, string>>> = {
 export function sendRefusal(plan: FbaPlanView, opts: { timeZone?: string } = {}): { title: string; text: string } | null {
   if (plan.status !== 'FAILED' || fbaAutoStopped(plan)) return null
   const failed = [...plan.steps].reverse().find((e) => e.result === 'FAILED') ?? null
+  if (plan.step === 'CONFIRM') {
+    // A confirm without a clear answer: Amazon refused nothing, so Nexus's own words, as they are.
+    if (plan.steps.some((e) => e.call === 'confirmTransportationOptions' && e.result === 'SUCCESS')) return { title: 'Amazon did book the carrier', text: plan.message ?? '' }
+    if (fbaUnknownConfirm(plan.steps)?.open || failed?.problems.some((p) => p.code === FBA_NOT_AT_AMAZON)) return { title: 'Amazon gave no clear answer', text: plan.message ?? '' }
+  }
   const problems: FbaAmazonProblem[] = plan.problems.length ? plan.problems : failed?.problems ?? []
   const shipment = failed?.shipmentId ? plan.shipments.find((s) => s.id === failed.shipmentId)?.shipmentConfirmationId ?? null : null
   const what = problems.length ? problems.map((p) => `"${p.message}"`).join(' · ') : plan.message ? `"${plan.message}"` : null

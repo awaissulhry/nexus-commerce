@@ -50,6 +50,7 @@ import { retryPlan, stopAutoPlan } from '../fba-inbound/send.service.js'
 import { readBooking, voidPlan } from '../fba-inbound/booking.service.js'
 import { autoStartTick, bookPlan, fbaAutoChainTick, readBookPick, type ChainDeps } from './auto-chain.service.js'
 import { emergencyStop, readStop, startAgain } from './emergency-stop.service.js'
+import { decideException } from './exceptions.service.js'
 import { saveLimits } from './auto-limits.service.js'
 import { capacityForPlan } from './capacity.service.js'
 
@@ -211,6 +212,47 @@ describe('the parcel chain', () => {
     expect(fake.calls('cancelInboundPlan')).toHaveLength(0)
     // Nobody signed in: never voided.
     expect(await inside(() => voidPlan(planId, { actor: 'cron', userId: null }, clock.now())).catch((e) => e.code)).toBe('NEEDS_PERSON')
+  })
+})
+
+describe('"Ask Amazon again" on a card', () => {
+  const askAgain = async (planId: string) => {
+    const card = await cardOfPlan(planId)
+    return inside(() => decideException(card.id, { code: 'QUOTE_EXPIRED', fixId: 'REQUOTE', version: card.updatedAt.toISOString() }, OWNER))
+  }
+  const withFix = async (planId: string) => {
+    const exceptions = [{ code: 'QUOTE_EXPIRED', pass: false, title: 'Quote expired', words: 'ended', fixes: [{ id: 'REQUOTE', kind: 'QUOTE', words: 'Ask Amazon again', effect: '', who: 'ROLE' }] }]
+    await inside(async () => db().fbaAutomationProposal.update({ where: { id: (await cardOfPlan(planId)).id }, data: { exceptions, exceptionCode: 'QUOTE_EXPIRED' } as never }))
+  }
+  it('asks for new options while the send waits; when its booking failed it books nothing and sends the person to the plan', async () => {
+    const planId = await autoPlan()
+    await withFix(planId)
+    // The card keeps its fixes while a person books the same send on its page, and that booking fails.
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { status: 'FAILED', currentStep: 'CONFIRM', confirmedBy: 'u-anna' } }))
+    expect(await askAgain(planId).catch((e) => e)).toMatchObject({ code: 'WRONG_STATE', message: expect.stringMatching(/its booking failed.*Open the send/i) })
+    expect(await planOf(planId)).toMatchObject({ status: 'FAILED', currentStep: 'CONFIRM' })
+    expect((await cardOfPlan(planId)).exceptionDecision).toBeNull()
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { status: 'WAITING_FOR_CHOICE', confirmedBy: null } }))
+    await askAgain(planId)
+    expect((await planOf(planId)).status).toBe('PLACING')
+  })
+})
+
+describe('Auto and a confirm without an answer', () => {
+  it.each(['confirmPlacementOption', 'confirmTransportationOptions'])('%s: Auto sends it once, then the send waits for a person', async (operation) => {
+    const planId = await autoPlan()
+    await tick()
+    const real = fake.transport
+    let sends = 0
+    setInboundTransportForTests({ ...real, send: async (request) => (request.operation.endsWith(operation) ? (sends++, { status: 503, text: '{}' } as never) : real.send(request)) })
+    for (let n = 0; n < 20; n++) {
+      await run(planId)
+      await tick()
+      clock.t += 3 * 60_000
+      await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { nextCheckAt: null } }))
+    }
+    expect(sends).toBe(1)
+    expect(await planOf(planId)).toMatchObject({ status: 'FAILED', currentStep: 'CONFIRM', lastError: expect.stringContaining('no clear answer') })
   })
 })
 

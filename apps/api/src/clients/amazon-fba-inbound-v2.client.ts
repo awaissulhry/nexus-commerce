@@ -450,6 +450,12 @@ export async function listShipmentBoxes(accountId: string, inboundPlanId: string
   return { boxes: Array.isArray(json?.boxes) ? json.boxes : [], nextToken: nextTokenOf(json) }
 }
 
+/** GET /inboundPlans/{id}/boxes: the boxes Amazon has for the plan now (from the last setPackingInformation). */
+export async function listInboundPlanBoxes(accountId: string, inboundPlanId: string, paginationToken?: string | null): Promise<{ boxes: ShipmentBox[] } & Page> {
+  const json = await call<any>(accountId, 'GET', withQuery(`${plan(inboundPlanId)}/boxes`, { pageSize: 1000, paginationToken }), 'listInboundPlanBoxes', 200)
+  return { boxes: Array.isArray(json?.boxes) ? json.boxes : [], nextToken: nextTokenOf(json) }
+}
+
 /* ── transportation ──────────────────────────────────────────────────────────────────────────── */
 
 export interface ContactInformation { name: string; phoneNumber: string; email?: string }

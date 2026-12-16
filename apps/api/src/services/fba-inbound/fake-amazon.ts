@@ -199,6 +199,7 @@ const ROUTES: Array<[string, RegExp, string]> = [
   ['POST', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/packingOptions\/([^/]+)\/confirmation$/, 'confirmPackingOption'],
   ['GET', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/packingGroups\/([^/]+)\/items$/, 'listPackingGroupItems'],
   ['POST', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/packingInformation$/, 'setPackingInformation'],
+  ['GET', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/boxes$/, 'listInboundPlanBoxes'],
   ['POST', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/placementOptions$/, 'generatePlacementOptions'],
   ['GET', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/placementOptions$/, 'listPlacementOptions'],
   ['POST', /^\/inbound\/fba\/2024-03-20\/inboundPlans\/([^/]+)\/placementOptions\/([^/]+)\/confirmation$/, 'confirmPlacementOption'],
@@ -442,6 +443,14 @@ export class FakeAmazon {
       }
       case 'setPackingInformation':
         return this.operation(operation, () => { plan.packingInfo = clone(body) })
+      case 'listInboundPlanBoxes':
+        return this.json(200, {
+          boxes: (plan.packingInfo?.packageGroupings ?? []).flatMap((g: any) => g.boxes).map((b: any, i: number) => ({
+            packageId: `pk-${i + 1}`, quantity: b.quantity, dimensions: clone(b.dimensions), weight: clone(b.weight), contentInformationSource: b.contentInformationSource,
+            items: (b.items ?? []).map((item: any) => ({ msku: item.msku, quantity: item.quantity })),
+          })),
+          pagination: {},
+        })
       case 'generatePlacementOptions':
         if (!plan.packingInfo) return this.error(400, 'BadRequest', 'The inbound plan is not in a valid state to generate placement options.')
         return this.operation(operation, () => this.makePlacementOptions(plan))

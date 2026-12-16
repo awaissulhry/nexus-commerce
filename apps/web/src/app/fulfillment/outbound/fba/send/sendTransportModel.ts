@@ -222,6 +222,11 @@ export function bookWords(card: CarrierCard): { label: string; title: string; pa
   }
 }
 
+/** Why this person cannot book this option: Amazon takes a fee, and only the Owner accepts one. `isOwner` null = not read
+ *  yet: nothing is held here, the server says it. */
+export const ownerFeeHeld = (plan: Pick<FbaPlanView, 'ownerFees'>, placementOptionId: string | null | undefined, isOwner: boolean | null): string | null =>
+  isOwner === false && placementOptionId ? plan.ownerFees?.[placementOptionId] ?? null : null
+
 /** The words under the cards for the selected card (F54: what booking spends, and how long it can be voided). */
 export function transportNote(card: CarrierCard | null): string | null {
   if (!card) return null
@@ -255,7 +260,8 @@ export interface TransportBooked {
   items: Array<{ label: string; value: string }>
 }
 
-const BOOKED_STATUSES = new Set(['CONFIRMING', 'LABELS', 'READY_TO_SHIP'])
+/** FAILED too: a send that stopped after Amazon booked it (the labels, or an answer that came late) can still be voided. */
+const BOOKED_STATUSES = new Set(['CONFIRMING', 'LABELS', 'READY_TO_SHIP', 'FAILED'])
 
 /**
  * The booking the window shows on Transport, or null. Mirrors the server's `bookingOf` (booking.service.ts): booked =

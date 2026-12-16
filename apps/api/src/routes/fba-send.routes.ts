@@ -37,7 +37,7 @@ import {
 /** Who acts: the signed-in person's e-mail (or id), as the Matrix doors name the actor. */
 function actorOf(request: FastifyRequest): FbaActor {
   const user = request.authUser
-  return { actor: user?.email ?? user?.id ?? 'matrix-fba-send', userId: user?.id ?? null }
+  return { actor: user?.email ?? user?.id ?? 'matrix-fba-send', userId: user?.id ?? null, isOwner: user?.roleKeys?.includes('OWNER') ?? false }
 }
 
 /** `a,b` or `productIds=a&productIds=b` → ['a', 'b']. */
@@ -126,7 +126,7 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
     const who = actorOf(request)
     return answer(reply, () => {
       if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Confirming with Amazon is final: a person confirms it in Nexus.')
-      return confirmChoice(id, (request.body ?? {}) as FbaChoiceRequest, { actor: who.actor, userId: who.userId })
+      return confirmChoice(id, (request.body ?? {}) as FbaChoiceRequest, { ...who, userId: who.userId })
     })
   })
 

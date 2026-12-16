@@ -102,7 +102,7 @@ const OPEN_WORLD = [
   'apply-harvest', 'apply-meta-recommendations',
   'archive-ads', 'build-google-campaigns', 'build-google-pmax', 'build-sp-wizard-campaigns', 'bulk-ad-bid-change',
   'bulk-listing-price-change', 'bulk-listing-stock', 'bulk-price-change', 'buy-shipping-label', 'cancel-order',
-  'channel-identity-check', 'check-google-ads-build', 'close-listing', 'confirm-shipment', 'copy-google-campaign',
+  'channel-identity-check', 'check-google-ads-build', 'close-listing', 'confirm-fba-placement', 'confirm-shipment', 'copy-google-campaign',
   'copy-google-pmax', 'copy-meta-ads', 'create-ad-campaign', 'create-ad-group', 'create-ai-goal-campaigns', 'create-ebay-campaign',
   'create-google-app-campaign', 'create-google-campaign', 'create-google-demand-gen-campaign',
   'create-google-display-campaign', 'create-google-experiment', 'create-google-rsa', 'create-meta-ad', 'create-meta-ad-account', 'create-meta-ad-set', 'create-meta-appeal', 'create-meta-audience', 'create-meta-backed-account', 'create-meta-boost', 'create-meta-campaign', 'create-meta-catalog',
@@ -133,7 +133,7 @@ const OPEN_WORLD = [
   'save-channel-mapping', 'save-price-rule', 'schedule-google-experiment', 'schedule-pickup', 'schedule-price-change',
   // SD-AUD and P3c — the Sponsored Display lookups and extras read Amazon live.
   'sd-audiences', 'sd-bid-recommendations', 'sd-brand-safety', 'sd-budget-insights', 'sd-budget-rules', 'sd-categories',
-  'sd-forecast', 'sd-optimization-rules', 'sd-targeting-recommendations', 'send-customer-message',
+  'sd-forecast', 'sd-optimization-rules', 'sd-targeting-recommendations', 'send-customer-message', 'send-fba-shipment',
   'set-ad-creative', 'set-ad-group', 'set-ads-brain', 'set-aplus-asins', 'set-aplus-content', 'set-bid-brain-enrollment', 'set-budget-pool', 'set-budget-schedule',
   'set-campaign-budget', 'set-campaign-settings', 'set-ebay-ad-rates', 'set-ebay-campaign-budget',
   'set-ebay-price-promotion', 'set-google-account-exclusions', 'set-google-account-links',
@@ -155,7 +155,7 @@ const OPEN_WORLD = [
   'set-meta-insights-features', 'set-meta-instagram-product-tags', 'set-meta-instant-experience', 'set-meta-labels', 'set-meta-lead-form', 'set-meta-message-templates', 'set-meta-messaging-setup', 'set-meta-page-post', 'set-meta-partner-access', 'set-meta-partnership-access', 'set-meta-placements', 'set-meta-product-set', 'set-meta-spend-cap', 'set-meta-status',
   'set-meta-targeting', 'set-meta-user-access', 'set-meta-value-rules', 'set-meta-webhooks', 'set-monthly-ad-budget', 'set-placement-multipliers', 'set-portfolio', 'set-price',
   'set-promotion', 'set-sd-brand-safety', 'set-sd-budget-rule', 'set-sd-optimization-rule', 'set-shopify-content', 'set-stock', 'set-stock-policy', 'set-stock-source', 'set-target-bid',
-  'shipping-rates', 'shopify-content', 'submit-aplus-content', 'submit-change-plan', 'suppress-campaign', 'sync-orders-now', 'transfer-stock',
+  'ship-fba-shipment', 'shipping-rates', 'shopify-content', 'submit-aplus-content', 'submit-change-plan', 'suppress-campaign', 'sync-orders-now', 'transfer-stock',
   'tune-ad-engine', 'turn-down-automation', 'turn-up-automation', 'undo-ad-change', 'undo-worse-ad-change', 'update-mcf-shipment', 'update-transfer-order',
   'upload-ad-asset', 'upload-google-sales', 'upload-meta-events', 'void-shipping-label',
 ]

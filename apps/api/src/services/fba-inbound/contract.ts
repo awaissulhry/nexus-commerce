@@ -36,7 +36,7 @@
  *
  * Hard rules every body keeps: every Amazon call goes through the client → gateway (never `fetch`); Amazon writes only
  * when `NEXUS_ENABLE_FBA_INBOUND_SEND=1` (else the plan is HELD); CONFIRMING starts only from `confirmChoice` (a person's
- * click, `confirmedBy` set) — never from Claude's tools; Nexus never writes an FBA quantity (the Shipped movement is
+ * click, or their approval in Nexus of Claude's request; `confirmedBy` set); Nexus never writes an FBA quantity (the Shipped movement is
  * FBA_TRANSFER_OUT at the From WAREHOUSE only); `fba.plan_changed` is published in the transaction that moves the plan.
  */
 import type {
@@ -51,6 +51,9 @@ export interface FbaActor {
   actor: string
   /** The person's user id; null for work no person started (a cron, a system run). */
   userId: string | null
+  /** The signed-in person is the Owner of this business (from the session, never from a request body). Absent = no. Only the
+   *  Owner accepts an Amazon fee above €0. */
+  isOwner?: boolean
 }
 /** A person — required where only a person may act (confirming at Amazon is final). */
 export type FbaPerson = FbaActor & { userId: string }

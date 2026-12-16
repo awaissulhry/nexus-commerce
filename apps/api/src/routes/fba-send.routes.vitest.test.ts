@@ -64,7 +64,7 @@ const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membersh
 const MANAGER = [F.inboundManage].join(',')
 const VIEWER = [F.inventoryView].join(',')
 const VIEW = { id: 'plan-1', status: 'WAITING_FOR_CHOICE' }
-const WHO = { actor: 'fba@example.test', userId: 'u-fba' }
+const WHO = { actor: 'fba@example.test', userId: 'u-fba', isOwner: false }
 let app: FastifyInstance
 
 type Json = any
@@ -79,7 +79,7 @@ beforeAll(async () => {
   app.addHook('onRequest', (request, _reply, done) => {
     const named = request.headers['x-test-permissions']
     request.__sessionLoaded = true
-    request.authUser = { id: 'u-fba', email: 'fba@example.test' } as never
+    request.authUser = { id: 'u-fba', email: 'fba@example.test', ...(request.headers['x-test-owner'] ? { roleKeys: ['OWNER'] } : {}) } as never
     request.__rbacResolved = { isOwner: false, permissions: new Set(typeof named === 'string' ? named.split(',') : []) } as never
     withWorkspace(business, done)
   })
@@ -165,6 +165,11 @@ describe('/api/fba/inbound — Send to FBA', () => {
     vi.mocked(confirmChoice).mockResolvedValueOnce({ ...VIEW, status: 'CONFIRMING' } as never)
     expect(await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice, { 'idempotency-key': 'choice-1' })).toEqual({ status: 200, body: { ...VIEW, status: 'CONFIRMING' } })
     expect(confirmChoice).toHaveBeenCalledWith('plan-1', choice, WHO)
+    // Who is the Owner comes from the session only (an Amazon fee is the Owner's to accept), never from the body.
+    await call('POST', '/api/fba/inbound/plans/plan-1/choice', { ...choice, isOwner: true })
+    expect(vi.mocked(confirmChoice).mock.lastCall![2]).toEqual(WHO)
+    await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice, { 'x-test-owner': '1' })
+    expect(vi.mocked(confirmChoice).mock.lastCall![2]).toEqual({ ...WHO, isOwner: true })
     vi.mocked(confirmChoice).mockRejectedValueOnce(new FbaSendError('OPTION_UNKNOWN', 'not offered'))
     expect((await call('POST', '/api/fba/inbound/plans/plan-1/choice', choice)).status).toBe(400)
     vi.mocked(confirmChoice).mockRejectedValueOnce(new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired))

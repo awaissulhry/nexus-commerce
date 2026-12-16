@@ -199,8 +199,8 @@ const decideProposal: AgentTool = {
   undo: PROPOSAL_UNDO,
   description:
     'Decide one FBA proposal, as the FBA › Proposals page does: approve puts its units into the one open draft of that warehouse and market, skip leaves '
-    + 'them out, edit changes the units, undo opens it again while the draft was not sent. Nothing is held, and nothing goes to Amazon: a person sends the '
-    + `draft in Nexus. An edit has no undo: edit again. ${WAITS}`,
+    + 'them out, edit changes the units, undo opens it again while the draft was not sent. Nothing is held, and nothing goes to Amazon: '
+    + `send-fba-shipment asks for that. An edit has no undo: edit again. ${WAITS}`,
   handler: (args, ctx) => answer(ctx, async () => ({ ok: true, preview: (await planProposal(args as unknown as ProposalArgs)).preview })),
   execute: (args, ctx) => answer(ctx, async () => {
     const a = args as unknown as ProposalArgs
@@ -212,7 +212,7 @@ const decideProposal: AgentTool = {
       const out = await approveProposal(a.proposalId, who)
       after = out.proposal
       const skuOf = new Map(after.lines.map((l) => [l.productId, l.sku]))
-      data = { planId: out.planId, added: out.added.map((id) => skuOf.get(id) ?? id), alreadyInDraft: out.refused.map((r) => skuOf.get(r.productId) ?? r.productId), next: 'A person sends the draft to Amazon in Nexus.' }
+      data = { planId: out.planId, added: out.added.map((id) => skuOf.get(id) ?? id), alreadyInDraft: out.refused.map((r) => skuOf.get(r.productId) ?? r.productId), next: 'Ask to send the draft to Amazon with send-fba-shipment; a person approves it in Nexus.' }
     } else if (a.action === 'skip') {
       after = await skipProposal(a.proposalId, { reason: a.reason, productIds: a.productIds }, who)
       data = {}
@@ -631,7 +631,7 @@ async function planBox(a: BoxArgs): Promise<{ view: FbaPackingView; box: FbaPack
     action: a.action, summary: { open: `Open box ${name}`, change: `Change box ${name}`, close: `Close box ${name}`, reopen: `Open box ${name} again` }[a.action] + ` of the send ${plan.name}.`,
     send: { planId: plan.id, name: plan.name, status: plan.status }, box: { boxNumber: a.boxNumber ?? null, version: box?.version ?? null }, changes,
     ...(a.weightKg !== undefined ? { warning: 'This weight is kept as typed, not as read from a scale.' } : {}),
-    note: `${NOT_YET} Nothing goes to Amazon: a person sends the boxes in Nexus.`,
+    note: `${NOT_YET} Nothing goes to Amazon: send-fba-shipment (action boxes) asks for that when every box is closed.`,
   } }
 }
 

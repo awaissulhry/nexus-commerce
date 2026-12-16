@@ -200,6 +200,18 @@ describe('the state pill and Now (F59)', () => {
     expect(sendRefusal(plan(), OPTS)).toBeNull()
   })
 
+  it('a booking without a clear answer is not "refused": Nexus\'s own words; booked after all = it says so', () => {
+    const entry = (over: object) => ({ step: 'CONFIRM', call: 'confirmTransportationOptions', operationId: null, shipmentId: null, startedAt: '2026-12-14T09:12:00Z', finishedAt: null, result: null, problems: [], note: null, ...over })
+    const at = (message: string, ...steps: object[]) => plan({ status: 'FAILED', step: 'CONFIRM', message, steps: steps as FbaPlanView['steps'] })
+    const notThere = entry({ result: 'FAILED', problems: [{ code: 'NOT_AT_AMAZON', message: 'x', severity: 'WARNING', details: null }] })
+    const refusedRead = entry({ call: null, result: 'FAILED', problems: [{ code: 'X', message: 'No access.', severity: 'ERROR', details: null }] })
+    expect(sendRefusal(at('not there now', notThere), OPTS)).toEqual({ title: 'Amazon gave no clear answer', text: 'not there now' })
+    expect(sendRefusal(at('not known yet', entry({ unclear: true }), refusedRead), OPTS)).toEqual({ title: 'Amazon gave no clear answer', text: 'not known yet' })
+    expect(sendRefusal(at('booked late', notThere, entry({ result: 'SUCCESS' })), OPTS)).toEqual({ title: 'Amazon did book the carrier', text: 'booked late' })
+    // Amazon's own no to a later try keeps Amazon's words.
+    expect(sendRefusal(at('No such carrier.', notThere, entry({ result: 'FAILED', problems: [{ code: 'X', message: 'No such carrier.', severity: 'ERROR', details: null }] })), OPTS)).toMatchObject({ title: 'Amazon refused the pick' })
+  })
+
   it('outcome unknown and refresh failed words', () => {
     expect(unknownWords('UPS was booked', NOW, OPTS)).toEqual({
       title: 'We do not know yet if UPS was booked',

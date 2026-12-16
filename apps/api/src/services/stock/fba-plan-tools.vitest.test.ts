@@ -136,7 +136,7 @@ describe('08 S13 — FBA plans through the Send to FBA services', () => {
       summary: 'Add 6 units of 1 SKUs to the FBA draft from TEST-MAIN to Amazon IT. Nothing is held or sent to Amazon.',
       marketplace: 'IT', from: { code: 'TEST-MAIN', town: 'Testville' }, draft: { existing: false },
       lines: [{ sku: 'TEST-SKU-S13-FBA', cases: [], units: 6, quantity: 6, freeNow: 12, prepBy: 'SELLER', labelsBy: 'SELLER' }],
-      totals: { skus: 1, units: 6, boxes: 1, mixedBoxes: 1 }, note: expect.stringContaining('Claude cannot confirm'),
+      totals: { skus: 1, units: 6, boxes: 1, mixedBoxes: 1 }, note: expect.stringContaining('a person always approves'),
     } })
     expect((dry.preview as { note: string }).note).toContain('Send to Amazon')
     expect((dry.preview as Record<string, unknown>).beforeSending).toBeUndefined()

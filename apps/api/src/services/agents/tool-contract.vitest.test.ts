@@ -201,6 +201,9 @@ const ALWAYS_PERSON: readonly string[] = [
   'schedule-pickup', // a driver is booked, or sent away
   'resend-tracking', // a shop gets a tracking number, and can tell the buyer
   'update-mcf-shipment', // Amazon is asked, or told to stop an order
+  'send-fba-shipment', // a send, its boxes or its cancel goes to Amazon
+  'confirm-fba-placement', // the placement is final at Amazon, and the carrier is paid
+  'ship-fba-shipment', // the own stock goes down for good
 ]
 
 interface ContractLists {
@@ -745,6 +748,8 @@ describe('C1 — every registered tool keeps the contract', () => {
       // Plan mcp-tools PR 5 — the FBA changes: the old lines, sizes and contents back; an approval by its own undo.
       'plan-fba-shipment': { before: { action: 'add', marketplace: 'IT', from: 'IT-MAIN', existed: true, lines: [{ productId: 'p1', cases: [], units: 2 }], readyToShipOn: '2026-12-18', mixedBox: null }, after: { planId: 'd1', lines: [{ productId: 'p1', cases: [], units: 6 }], readyToShipOn: '2026-12-18', mixedBox: null } },
       'decide-fba-proposal': { before: { action: 'approve' }, after: { proposalId: 'f1', status: 'APPROVED', planId: 'd1' } },
+      // PR 9 — a sent draft is cancelled.
+      'send-fba-shipment': { before: { action: 'send', status: 'DRAFT' }, after: { planId: 'd1', state: 'SENT' } },
       // PR 6 — own orders: a made batch is cancelled, a hold released, a snooze woken.
       'update-pick-batch': { before: { action: 'create', batchId: null }, after: { batchId: 'b1', status: 'OPEN', version: 1 } },
       'hold-orders': { before: { action: 'snooze', shipments: [], orders: [{ orderId: 'o1', order: 'A-1', from: null, to: '2026-12-18T09:00:00.000Z' }] }, after: { shipments: [], orders: [{ orderId: 'o1', until: '2026-12-18T09:00:00.000Z' }] } },

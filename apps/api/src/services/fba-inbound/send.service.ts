@@ -10,7 +10,8 @@
  *    (recascade after the commit, as the stock page's holds do).
  *  - Prep / label owner is asked once in the dialog when a SKU has it "not set" and remembered (`setFbaOwnersIfUnset`).
  *  - Confirming at Amazon is final: `confirmChoice` is the ONLY door to CONFIRMING, and only a person passes it
- *    (`who.userId`, recorded as `confirmedBy`). Claude's tools never call it.
+ *    (`who.userId`, recorded as `confirmedBy`). Claude's confirm-fba-placement comes
+ *    here only after a person approved it in Nexus, and with the exact price (`approved`): another price books nothing.
  *  - The ship-from address is the From warehouse + the company's name and phone (address.ts); a gap refuses the plan.
  *
  * Nothing here calls Amazon: the job (Part B, through `dispatchFbaPlan`) does. Nexus never writes an FBA quantity: the
@@ -22,12 +23,12 @@ import {
   FBA_SEND_COPY, FBA_SEND_HOLD, FBA_SEND_MAX_SKUS, FBA_STEP_STATUS, FBA_EVENT_MAX_PRODUCTS,
   MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaAutoStop, fbaAutoStopped, FBA_AUTO_STOPPED, fbaIsPartnered, fbaOwnCarrier, fbaPlacementCurrency, fbaPlanCan, isFbaPlanSource, isFbaPlanStep, lengthCm, lineCases, lineUnits, nextWorkingDay,
   sendProblems, unitWeightKg,
-  type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
+  type FbaAgreedPrice, type FbaPackingSnapshot, type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
   type FbaPlanStatus, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView, type FbaSendDraft, type FbaSendLine,
   type FbaSendLocation, type FbaSendMarket, type FbaSendOwners, type FbaSendSku,
 } from '@nexus/shared/fba-send'
 import { caseSplit, countsFor, isCaseOwner, type CaseCount, type CaseOwner } from '@nexus/shared/stock-cases'
-import { isFbaFreightMode } from '@nexus/shared/fba-booking'
+import { FBA_MIXED_CARRIERS_WORDS, FBA_PARTNERED, fbaChoicePrice, fbaOwnerFee, fbaUnknownConfirm, isFbaFreightMode } from '@nexus/shared/fba-booking'
 import prisma from '../../db.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { logger } from '../../utils/logger.js'
@@ -41,6 +42,9 @@ import { caseSizesOf, sealedByLevel, setFbaOwnersIfUnset } from '../stock/stock-
 import { requireShipFromAddress, shipFromAddress, type WarehouseAddress } from './address.js'
 import { lineCaseCounts, openDraftOf, openPlanUnits, planViewIn } from './read.service.js'
 import { FbaSendError, type FbaActor, type FbaPerson, type FbaPlanSource, type FbaSendDraftQuery } from './contract.js'
+import { boxesStanding, FBA_BOXES_UNCLEAR_WORDS } from './boxes-once.js'
+import { FBA_BOOKING_UNCLEAR_WORDS, bookingUnclearWords, openBookingOf, readOpenBooking } from './booking-once.js'
+import { priceWords, samePrice } from './price-now.js'
 import { recheckSupply } from '../supply/supply-change.service.js'
 
 type Tx = Prisma.TransactionClient
@@ -95,7 +99,7 @@ export async function lockPlan(tx: Tx, planId: string) {
   const row = await tx.fbaInboundPlanV2.findUnique({
     where: { id: planId },
     select: {
-      id: true, name: true, status: true, currentStep: true, source: true, planId: true, steps: true, options: true,
+      id: true, name: true, status: true, currentStep: true, source: true, planId: true, steps: true, options: true, packing: true, choice: true,
       nextCheckAt: true, sourceLocationId: true, marketplaceId: true, confirmedBy: true, lastError: true,
       lines: { select: { id: true, productId: true, msku: true, quantity: true, caseCounts: true, shippedQuantity: true, reservationId: true } },
     },
@@ -492,10 +496,12 @@ function choiceProblem(choice: FbaChoiceRequest, options: FbaPlanOptions | null)
   if (new Set(named).size !== named.length || named.length !== placement.shipments.length || placement.shipments.some((s) => !named.includes(s.shipmentId))) {
     return 'Choose a transport for every shipment of this placement option, once each'
   }
+  const partnered = new Set<boolean>()
   for (const pick of choice.shipments) {
     const shipment = placement.shipments.find((s) => s.shipmentId === pick.shipmentId)!
     const transport = shipment.transport.find((t) => t.transportationOptionId === pick.transportationOptionId)
     if (!transport) return `Shipment ${pick.shipmentId}: this transport is not one Amazon offered`
+    partnered.add(transport.shippingSolution === FBA_PARTNERED)
     const window = pick.deliveryWindowOptionId ?? null
     if (window !== null && !shipment.deliveryWindows.some((w) => w.deliveryWindowOptionId === window)) {
       return `Shipment ${pick.shipmentId}: this delivery window is not one Amazon offered`
@@ -504,6 +510,7 @@ function choiceProblem(choice: FbaChoiceRequest, options: FbaPlanOptions | null)
       return `Shipment ${pick.shipmentId}: choose a delivery window for your own carrier`
     }
   }
+  if (partnered.size > 1) return `${FBA_MIXED_CARRIERS_WORDS}. Nothing was booked.`
   return null
 }
 
@@ -523,15 +530,30 @@ function assertFree(plan: { nextCheckAt: Date | null }, now: Date): void {
   }
 }
 
+/** The same boxes never go twice, and nothing is booked while it is not known which boxes Amazon has (boxes-once.ts). */
+function assertBoxesKnown(plan: { steps: unknown }, now: Date): void {
+  const { state } = boxesStanding(plan.steps, null, now)
+  if (state === 'GOING' || state === 'UNCLEAR') throw new FbaSendError('WRONG_STATE', FBA_BOXES_UNCLEAR_WORDS)
+}
+
 function optionsExpired(choice: FbaChoiceRequest, options: FbaPlanOptions | null, now: Date): boolean {
   const placement = options?.placements?.find((p) => p.placementOptionId === choice.placementOptionId)
   const dates = [options?.expiresAt ?? null, placement?.expiresAt ?? null].filter((d): d is string => typeof d === 'string')
   return placement?.status === 'EXPIRED' || dates.some((d) => Date.parse(d) <= now.getTime())
 }
 
+/** A price a person approved away from the window (Claude's approval in Nexus): booked at exactly this price, or not at all. */
+export interface FbaApprovedPrice { agreed: FbaAgreedPrice }
+
+/** Only the Owner accepts an Amazon fee above €0 (Owner, 2026-12-16): every way to book asks here. */
+function assertFeeAccepted(plan: { options: unknown; packing: unknown }, placementOptionId: string, isOwner: boolean): void {
+  const { words: fee } = fbaOwnerFee(plan.options as FbaPlanOptions | null, plan.packing as FbaPackingSnapshot | null, placementOptionId)
+  if (fee && !isOwner) throw new FbaSendError('NEEDS_PERSON', `${fee}. Nothing was booked.`)
+}
+
 /** The Owner's pick → CONFIRMING (contract.ts). A door to Amazon's final confirms: a person's click (Auto's door is
  *  `autoConfirmChoice`, FB-17, only after a PASS decision). */
-export async function confirmChoice(planId: string, choice: FbaChoiceRequest, who: FbaPerson): Promise<FbaPlanView> {
+export async function confirmChoice(planId: string, choice: FbaChoiceRequest, who: FbaPerson, approved?: FbaApprovedPrice): Promise<FbaPlanView> {
   if (!who || typeof who.userId !== 'string' || who.userId.trim() === '') {
     throw new FbaSendError('NEEDS_PERSON', 'Confirming with Amazon is final: a person confirms it in Nexus.')
   }
@@ -550,8 +572,17 @@ export async function confirmChoice(planId: string, choice: FbaChoiceRequest, wh
       if (typed) throw new FbaSendError('REFUSED', typed)
     }
     if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
+    assertBoxesKnown(plan, now)
+    if (approved) {
+      const read = fbaChoicePrice(options, plan.packing as unknown as FbaPackingSnapshot | null, choice, now.toISOString())
+      if (read.ok === false) throw new FbaSendError('WRONG_STATE', `${read.words}. Nothing was booked.`)
+      if (read.price.mode === 'PALLET') throw new FbaSendError('NEEDS_PERSON', 'A person books a pallet in Nexus. Nothing was booked.')
+      if (!samePrice(read.price, approved.agreed)) throw new FbaSendError('WRONG_STATE', `The price is now ${priceWords(read.price)}, not the approved ${priceWords(approved.agreed)}. Nothing was booked.`)
+    }
+    assertFeeAccepted(plan, choice.placementOptionId, who.isOwner === true)
     const stored: FbaChoiceRequest = {
       placementOptionId: choice.placementOptionId,
+      ...(approved ? { agreed: { carrierCents: approved.agreed.carrierCents, feeCents: approved.agreed.feeCents, currency: approved.agreed.currency } } : {}),
       shipments: choice.shipments.map((s) => {
         const own = ownOf(choice, s, options, now).own
         return { shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, deliveryWindowOptionId: s.deliveryWindowOptionId ?? null, ...(own ? { own } : {}) }
@@ -592,9 +623,11 @@ export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest
     const placement = options?.placements?.find((p) => p.placementOptionId === choice.placementOptionId)
     const freight = choice.shipments.some((pick) => isFbaFreightMode(placement?.shipments.find((sh) => sh.shipmentId === pick.shipmentId)?.transport.find((t) => t.transportationOptionId === pick.transportationOptionId)?.shippingMode))
     if (freight) throw new FbaSendError('NEEDS_PERSON', 'A pallet always goes to a person: Auto never books a pallet.')
+    assertFeeAccepted(plan, choice.placementOptionId, false)
     const now = at
     assertFree(plan, now)
     if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
+    assertBoxesKnown(plan, now)
     const stored: FbaChoiceRequest = {
       placementOptionId: choice.placementOptionId,
       shipments: choice.shipments.map((s) => ({ shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, deliveryWindowOptionId: s.deliveryWindowOptionId ?? null })),
@@ -618,6 +651,19 @@ export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest
 
 /** Cancel (contract.ts): the holds are released AT THE CLICK; Amazon's cancel (when Amazon has the plan) is the job's. */
 export async function cancelPlan(planId: string, who: FbaActor): Promise<FbaPlanView> {
+  // A booking whose result is not known (booking-once.ts): nobody cancels inside the wait. After it Amazon is read, also when
+  // the job read it before and it was not there (it can come very late): it has the carrier → that is a void, with its money
+  // and its deadline. Amazon has nothing, or cannot be read → the cancel goes.
+  const before = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planId }, select: { steps: true, status: true } })
+  const open = openBookingOf(before?.steps, new Date())
+  if (open?.mayBeLate) throw new FbaSendError('WRONG_STATE', `${bookingUnclearWords(before?.status)} Nothing was cancelled.`)
+  const unknown = fbaUnknownConfirm(before?.steps)
+  if (unknown && await readOpenBooking(planId, unknown) === 'BOOKED' && unknown.call === 'confirmTransportationOptions') {
+    const { bookingOf } = await import('./booking.service.js')
+    const plan = await prisma.fbaInboundPlanV2.findFirstOrThrow({ where: { id: planId }, select: { id: true, status: true, choice: true, options: true, steps: true, confirmedBy: true, confirmedAt: true } })
+    const booking = bookingOf(plan, 0, new Date())
+    if (booking.partnered) throw new FbaSendError('WRONG_STATE', `Amazon did book the carrier. ${booking.words} Nothing was cancelled: read the plan again and use Void now (in the send's window or on Today).`)
+  }
   const outcome = await prisma.$transaction(async (tx) => {
     const plan = await lockPlan(tx, planId)
     const shipped = await tx.fBAShipment.count({ where: { planRowId: planId, shippedAt: { not: null } } })
@@ -627,6 +673,9 @@ export async function cancelPlan(planId: string, who: FbaActor): Promise<FbaPlan
         ? 'A shipment of this plan is marked Shipped: the plan can no longer be cancelled.'
         : `The plan is "${words(plan.status)}": it cannot be cancelled now.`)
     }
+    // The job may have sent a confirm since the look above: only what was judged there may be cancelled.
+    const going = openBookingOf(plan.steps, now)
+    if (going && going.entry.startedAt !== open?.entry.startedAt) throw new FbaSendError('WRONG_STATE', `${FBA_BOOKING_UNCLEAR_WORDS} Nothing was cancelled.`)
     // Amazon may hold the plan (or a create may be in flight under a runner's lease): the job sends Amazon's cancel.
     const steps = Array.isArray(plan.steps) ? (plan.steps as unknown as FbaPlanStepEntry[]) : []
     const leased = !!plan.nextCheckAt && plan.nextCheckAt.getTime() > now.getTime()
@@ -655,8 +704,9 @@ export async function cancelPlan(planId: string, who: FbaActor): Promise<FbaPlan
 /* ── retryPlan ────────────────────────────────────────────────────────────────────────────────── */
 
 /** "Try again" / "Get new options" (contract.ts). FW-31: new options may be asked while the current ones stand; they are
- *  replaced, and nothing is confirmed. */
-export async function retryPlan(planId: string, who: FbaActor, opts: { book?: boolean } = {}): Promise<FbaPlanView> {
+ *  replaced, and nothing is confirmed. `neverBook`: a door that only asks Amazon for options (a card's "Ask Amazon again"); a
+ *  failed booking is not tried again from there. */
+export async function retryPlan(planId: string, who: FbaActor, opts: { book?: boolean; neverBook?: boolean } = {}): Promise<FbaPlanView> {
   const view = await prisma.$transaction(async (tx) => {
     const plan = await lockPlan(tx, planId)
     const now = new Date()
@@ -672,6 +722,10 @@ export async function retryPlan(planId: string, who: FbaActor, opts: { book?: bo
       } else if (isFbaPlanStep(failed)) {
         status = FBA_STEP_STATUS[failed]
         step = failed
+        if (failed === 'CONFIRM' && opts.neverBook) throw new FbaSendError('WRONG_STATE', 'This send has a choice already and its booking failed. Open the send: a person tries the booking again there, or cancels it. Nothing was sent to Amazon from here.')
+        // Trying a failed booking again books the stored choice: its fee is the Owner's to accept here too.
+        const choice = plan.choice as unknown as FbaChoiceRequest | null
+        if (failed === 'CONFIRM' && choice) assertFeeAccepted(plan, choice.placementOptionId, who.isOwner === true)
         if (failed === 'CONFIRM' && plan.confirmedBy?.startsWith('auto:') && fbaAutoStopped({ status: plan.status, message: plan.lastError })) {
           // FW-32: a person stopped Auto here; going on books the carrier, so it is that person's booking.
           if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Going on books the carrier: a signed-in person does it.')
@@ -724,7 +778,7 @@ export async function stopAutoPlan(planId: string, who: FbaActor): Promise<FbaPl
         status, currentStep: 'CONFIRM', nextCheckAt: null,
         ...(stop.stage === 'PICK'
           ? { confirmedBy: null, confirmedAt: null, choice: Prisma.DbNull, lastError: null, lastErrorAt: null }
-          : { lastError: `${FBA_AUTO_STOPPED}: Amazon has the placement, but no carrier is booked. Book the carrier the run picked, or cancel the plan`, lastErrorAt: now }),
+          : { lastError: `${FBA_AUTO_STOPPED}: Amazon ${openBookingOf(steps, now) ? 'may have' : 'has'} the placement, but no carrier is booked. Book the carrier the run picked, or cancel the plan`, lastErrorAt: now }),
       },
     })
     await tx.fbaAutomationProposal.updateMany({ where: { planId, decidedBy: 'auto' }, data: { decidedBy: who.actor } })

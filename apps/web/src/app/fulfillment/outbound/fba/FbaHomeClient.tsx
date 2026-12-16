@@ -527,6 +527,7 @@ export default function FbaHomeClient() {
         nav={nav}
         onClose={close}
         heldReason={held}
+        isOwner={today?.viewer.mayEditLimits ?? null}
         onApplied={applied}
         onChanged={changed}
         onGone={gone}

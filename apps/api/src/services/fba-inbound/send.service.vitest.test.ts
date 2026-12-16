@@ -256,13 +256,16 @@ describe('confirmChoice — the one door to Amazon\'s final confirms', () => {
       placementOptionId: 'po-1', status: 'OFFERED', expiresAt, fees: [], discounts: [],
       shipments: [
         { shipmentId: 'sh-1', destinationFc: 'MXP5', destinationTown: null, deliveryWindows: [{ deliveryWindowOptionId: 'dw-1', start: '2026-10-14', end: '2026-10-21', availabilityType: 'AVAILABLE', validUntil: null }],
-          transport: [{ transportationOptionId: 'to-own-1', shipmentId: 'sh-1', carrierName: 'BRT', carrierCode: 'BRT', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'USE_YOUR_OWN_CARRIER', quote: null, preconditions: [] }] },
+          transport: [{ transportationOptionId: 'to-own-1', shipmentId: 'sh-1', carrierName: 'BRT', carrierCode: 'BRT', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'USE_YOUR_OWN_CARRIER', quote: null, preconditions: [] },
+            { transportationOptionId: 'to-pcp-1', shipmentId: 'sh-1', carrierName: 'UPS', carrierCode: 'UPS', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', quote: { cost: { amount: 12.5, currency: 'EUR' }, expiresAt: null, voidableUntil: null }, preconditions: [] }] },
         { shipmentId: 'sh-2', destinationFc: 'FCO1', destinationTown: null, deliveryWindows: [],
-          transport: [{ transportationOptionId: 'to-pcp-2', shipmentId: 'sh-2', carrierName: 'UPS', carrierCode: 'UPS', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', quote: { cost: { amount: 12.5, currency: 'EUR' }, expiresAt: null, voidableUntil: null }, preconditions: [] }] },
+          transport: [{ transportationOptionId: 'to-pcp-2', shipmentId: 'sh-2', carrierName: 'UPS', carrierCode: 'UPS', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', quote: { cost: { amount: 12.5, currency: 'EUR' }, expiresAt: null, voidableUntil: null }, preconditions: [] },
+            { transportationOptionId: 'to-own-2', shipmentId: 'sh-2', carrierName: 'BRT', carrierCode: 'BRT', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'USE_YOUR_OWN_CARRIER', quote: null, preconditions: [] }] },
       ],
     }],
   })
-  const CHOICE = { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-own-1', deliveryWindowOptionId: 'dw-1' }, { shipmentId: 'sh-2', transportationOptionId: 'to-pcp-2', deliveryWindowOptionId: null }] }
+  const CHOICE = { placementOptionId: 'po-1', shipments: [{ shipmentId: 'sh-1', transportationOptionId: 'to-own-1', deliveryWindowOptionId: 'dw-1' }, { shipmentId: 'sh-2', transportationOptionId: 'to-own-2', deliveryWindowOptionId: null }] }
+  const PARTNERED = { placementOptionId: 'po-1', shipments: ['1', '2'].map((n) => ({ shipmentId: `sh-${n}`, transportationOptionId: `to-pcp-${n}`, deliveryWindowOptionId: null })) }
   const waiting = async (expiresAt = new Date(Date.now() + 3_600_000).toISOString()) => {
     const plan = await inside(() => db().fbaInboundPlanV2.findFirstOrThrow({ where: { source: 'matrix' } }))
     await inside(() => db().fbaInboundPlanV2.update({ where: { id: plan.id }, data: { status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', planId: 'wf-test-1', options: OPTIONS(expiresAt) as never } }))
@@ -278,11 +281,13 @@ describe('confirmChoice — the one door to Amazon\'s final confirms', () => {
     expect(await unknown({ ...CHOICE, shipments: [CHOICE.shipments[0], CHOICE.shipments[0]] })).toBe('OPTION_UNKNOWN')
     expect(await unknown({ ...CHOICE, shipments: [{ ...CHOICE.shipments[0], transportationOptionId: 'to-x' }, CHOICE.shipments[1]] })).toBe('OPTION_UNKNOWN')
     expect(await unknown({ ...CHOICE, shipments: [{ ...CHOICE.shipments[0], deliveryWindowOptionId: null }, CHOICE.shipments[1]] })).toBe('OPTION_UNKNOWN')
+    // Amazon's carrier on one shipment and your own on the other: its void could not be shown.
+    expect(await caught(() => inside(() => send.confirmChoice(planId, { ...CHOICE, shipments: [CHOICE.shipments[0], PARTNERED.shipments[1]] }, person)))).toMatchObject({ code: 'OPTION_UNKNOWN', message: expect.stringContaining('or your own for every shipment') })
     // FW-32: the typed own-carrier facts — own carrier only, checked, in the currency of Amazon's money.
-    const typed = (own: unknown, i = 0) => caught(() => inside(() => send.confirmChoice(planId, { ...CHOICE, shipments: CHOICE.shipments.map((x, n) => n === i ? { ...x, own } : x) } as never, person)))
+    const typed = (own: unknown, choice: typeof CHOICE | typeof PARTNERED = CHOICE) => caught(() => inside(() => send.confirmChoice(planId, { ...choice, shipments: choice.shipments.map((x, n) => n === 0 ? { ...x, own } : x) } as never, person)))
     expect(await typed({ pickupOn: '2020-01-01' })).toMatchObject({ code: 'REFUSED', message: 'The pick-up day is in the past' })
     expect(await typed({ priceCents: 1.5 })).toMatchObject({ code: 'REFUSED' })
-    expect(await typed({ carrierName: 'BRT' }, 1)).toMatchObject({ code: 'REFUSED', message: expect.stringContaining('your own carrier only') })
+    expect(await typed({ carrierName: 'BRT' }, PARTNERED)).toMatchObject({ code: 'REFUSED', message: expect.stringContaining('your own carrier only') })
     await waiting(new Date(Date.now() - 1_000).toISOString())
     expect(await caught(() => inside(() => send.confirmChoice(planId, CHOICE, person)))).toMatchObject({ code: 'OPTIONS_EXPIRED', message: FBA_SEND_COPY.optionsExpired })
     await waiting()

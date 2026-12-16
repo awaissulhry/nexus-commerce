@@ -152,6 +152,8 @@ const AI_DRAFTS = new Set([
  * and for the other business. Each is run for real in its own suite.
  */
 const REFUSED_WITHOUT_A_CHANNEL: Record<string, string> = {
+  'confirm-fba-placement': 'it needs Amazon writes switched on, which they never are here (fba-amazon.tools test)',
+  'ship-fba-shipment': 'it needs a send whose labels are ready at Amazon (fba-amazon.tools test)',
   'update-mcf-shipment': 'it needs the connection to Amazon Multi-Channel Fulfilment, which this suite has not (carrier-change.tools test)',
   'publish-listing': 'the studio review of a new Etsy listing (no Etsy listing here), refused while Etsy publishing is off on this server (publish-listing.tools test)',
   'set-listing-fields': 'its writer checks an attribute against the channel category schema, which is not seeded here (listing-create.tools test)',
@@ -1101,6 +1103,9 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'set-fba-rule': () => ({ action: 'limits', limits: { sendEurCents: 1 } }),
   'set-case-sizes': (ids) => ({ action: 'save', productIds: [ids.productId], sizes: [{ unitsPerCase: 6, weightKg: 4 }] }),
   'set-fba-boxes': (ids) => ({ action: 'open', planId: ids.planId }),
+  'send-fba-shipment': (ids) => ({ action: 'options', planId: ids.planId }),
+  'confirm-fba-placement': (ids) => ({ action: 'book', planId: ids.planId }),
+  'ship-fba-shipment': (ids) => ({ action: 'labels', planId: ids.planId }),
   'update-fba-claim': (ids) => ({ action: 'draft', shipmentId: ids.fbaShipmentId }),
   // PR 6 — own orders.
   'update-pick-batch': (ids) => ({ action: 'cancel', batchId: ids.pickBatchId }),
