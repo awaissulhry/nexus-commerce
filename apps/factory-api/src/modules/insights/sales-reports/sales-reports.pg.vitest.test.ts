@@ -142,7 +142,7 @@ beforeAll(async () => {
   await order(x.o7!, 'T348-SO-7', c2, 'SHIPPED', '2026-11-05', 10_000)
   await line(x.l7!, x.o7!, c2, 10, jkt01, { '50': 1 }, 10_000)
 
-  const rmaCols = { companyId: COMPANY_B, siteId: siteB, partyId: c2, salesOrderId: null, closedAt: null, policyId: null, scanCode: null, replacementOrderId: null }
+  const rmaCols = { companyId: COMPANY_B, siteId: siteB, partyId: c2, salesOrderId: null, closedAt: null, policyId: null, scanCode: null, customerSeq: null, replacementOrderId: null }
   await copy('ReturnAuthorisation', srcRma, { ...rmaCols, id: x.r1, number: 'T348-RMA-1', status: 'AUTHORISED', requestedAt: new Date('2026-11-22T10:00:00Z'), replacementOrderId: x.o7 })
   await copy('ReturnAuthorisation', srcRma, { ...rmaCols, id: x.r2, number: 'T348-RMA-2', status: 'REJECTED', requestedAt: new Date('2026-11-23T10:00:00Z') })
   await copy('ReturnAuthorisation', srcRma, { ...rmaCols, id: x.r3, number: 'T348-RMA-3', status: 'AUTHORISED', requestedAt: new Date('2026-10-05T10:00:00Z') })
