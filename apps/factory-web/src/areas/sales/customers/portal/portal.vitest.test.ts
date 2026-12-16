@@ -172,11 +172,11 @@ describe('Portal access in the office (B-W2b-180)', () => {
   it('Admin › Users Partners: by organisation, deactivated only under its tile; the tile counts; bulk through the partner routes', () => {
     const now = new Date(DEMO_NOW)
     const rows = partnerUserRows(PARTNER_USERS, ORGANISATIONS.organisations, null, '', now)
-    expect(rows.map((row) => row.organisation?.party.code)).toEqual(['CONCERIA-DEMO', 'CONCERIA-DEMO', 'CONCERIA-DEMO', 'MODA-DEMO', 'MODA-DEMO', 'MODA-DEMO', 'MODA-DEMO', 'MODA-DEMO'])
+    expect(rows.map((row) => row.organisation?.party.code)).toEqual(['CONCERIA-DEMO', 'CONCERIA-DEMO', 'CONCERIA-DEMO', 'MODA-DEMO', 'MODA-DEMO', 'MODA-DEMO', 'MODA-DEMO', 'MODA-DEMO', 'MODA-DEMO'])
     expect(partnerUserRows(PARTNER_USERS, ORGANISATIONS.organisations, 'deactivated', '', now).map((row) => row.user.displayName)).toEqual(['Luca Passato'])
     expect(partnerUserRows(PARTNER_USERS, ORGANISATIONS.organisations, 'endsSoon', '', now).map((row) => row.user.displayName)).toEqual(['Sara Demo'])
     expect(partnerUserRows(PARTNER_USERS, ORGANISATIONS.organisations, null, 'conceria', now)).toHaveLength(3)
-    expect(partnerTileCounts(PARTNER_USERS, ORGANISATIONS.counts, now)).toEqual({ invited: 2, endsSoon: 1, suspended: 1, deactivated: 1 })
+    expect(partnerTileCounts(PARTNER_USERS, ORGANISATIONS.counts, now)).toEqual({ invited: 3, endsSoon: 1, suspended: 1, deactivated: 1 })
     expect(partnerTileCounts(null, null, now).invited).toBeNull()
     const picked = PARTNER_USERS.filter((user) => ['Marco Prova', 'Elena Modello', 'Paolo Campione'].includes(user.displayName))
     expect(partnerUserReach('deactivate', picked, ALL_RIGHTS).items.map((user) => user.displayName)).toEqual(['Marco Prova', 'Elena Modello'])

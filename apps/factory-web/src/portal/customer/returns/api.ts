@@ -160,7 +160,7 @@ export const complaintRecordSchema = z.object({
   progress: z.object({ answerBy: z.string().nullable(), answeredAt: z.string().nullable() }),
   investigation: z
     .object({
-      capa: z.object({ number: z.string(), type: z.enum(['CAPA', 'EIGHT_D']), stepReached: words.nullable() }).nullable(),
+      capa: z.object({ type: z.enum(['CAPA', 'EIGHT_D']), stepReached: words.nullable() }).nullable(),
       steps: z.array(z.object({ stage: z.string(), state: z.enum(['DONE', 'CURRENT', 'TODO']), on: z.string().nullable(), words })).nullable(),
       answeredAt: z.string().nullable(),
       answeredVia: z.enum(['EMAIL', 'PORTAL']).nullable(),

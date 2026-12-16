@@ -6,7 +6,7 @@ import type { EightDCompany, EightDReport, EightDSection } from '../../quality/c
 /**
  * The return instructions (B-W2b-192; design portal.customer.returns new tab "Return label PDF", rec Return › Status "Return
  * label and instructions (PDF)"), pure: one A4 page the customer prints and puts in or on the parcel once the office
- * authorised the return — where it goes, by when, the RMA number to write on the parcel, what goes in it, who pays the
+ * authorised the return — where it goes, by when, the customer's own number of the return to write on the parcel with its name, what goes in it, who pays the
  * transport. It is laid out as the factory's letters are (quality/capa/report's EightDReport: letterhead, facts, sections),
  * painted by the API's documents. It is not a carrier's label: a prepaid carrier label needs the carrier's returns service
  * (a later step); these are the instructions and the address label to stick on the parcel.
@@ -18,6 +18,7 @@ export interface InstructionsInput {
   readonly language: DocumentLanguage
   readonly date: BusinessDate
   readonly company: EightDCompany
+  /** The customer's own number of the return ("#7"), never the office's RMA series. */
   readonly number: string
   readonly customer: { readonly name: string; readonly reference: string | null }
   /** Where the goods go back: the site's name and its address in one line (null: ask us). */
@@ -92,7 +93,7 @@ export function returnInstructions(input: InstructionsInput): EightDReport {
   const sections: EightDSection[] = [
     {
       heading: w.label,
-      lines: [`${w.sendTo}: ${input.sendTo.name}`, input.sendTo.address ?? w.askUs, `${w.number} ${input.number}`, w.write(input.number)],
+      lines: [`${w.sendTo}: ${input.sendTo.name}`, input.sendTo.address ?? w.askUs, `${w.number} ${input.number}`, w.write(`${input.customer.name} ${input.number}`)],
       table: null,
     },
     {
@@ -121,6 +122,6 @@ export function returnInstructions(input: InstructionsInput): EightDReport {
     facts,
     sections,
     page: w.page,
-    fileName: `${w.file}-${input.number}.pdf`,
+    fileName: `${w.file}-${input.number.replace('#', '')}.pdf`,
   }
 }

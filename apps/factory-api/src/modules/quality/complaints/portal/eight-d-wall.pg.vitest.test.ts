@@ -117,7 +117,8 @@ describe('T15: an 8D goes to a customer only with that customer’s complaints (
     await editCapa(office(), EIGHT_D, { version: await version(), customerId: beta })
     await makeReport(h.files, office(), EIGHT_D, { language: 'en' })
     expect(await shareHeld()).toBe('OTHER_CUSTOMER')
-    expect(await admin('SELECT id FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 AND "sourceFileId" IS NOT NULL', ['Complaint', CMP1])).toEqual([])
+    expect(await admin('SELECT id FROM "GeneratedDocument" WHERE "recordType" = $1 AND "recordId" = $2 AND kind = $3', ['Complaint', CMP1, 'EIGHT_D'])).toEqual([])
+    expect(await admin('SELECT id FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 AND $3 = ANY(visibility::text[])', ['Complaint', CMP1, 'PARTNER'])).toEqual([])
     // B-TH-232: the CAPA's record says so before the click, a code beside the complaint (never a name).
     expect(await recordShareHeld(CMP1)).toBe('OTHER_CUSTOMER')
   })
@@ -138,7 +139,9 @@ describe('T15: an 8D goes to a customer only with that customer’s complaints (
     const shared = await shareEightD(h.files, office(), CMP1, {})
     expect(shared.shared.made).toBe(true)
     const text = await fileText(shared.shared.fileId)
-    expect(text).toContain('SEED-CMP-0001')
+    // Brand A's own number of its complaint; never the office's complaint, CAPA and NCR series.
+    expect(text).toContain('#1')
+    expect(text).not.toMatch(/(CMP|8D|CAPA|NCR)-\d|SEED-(CMP|8D|CAPA|NCR)/)
     expect(findMarkers(text, betaMarkers())).toEqual([])
   })
 
@@ -149,10 +152,22 @@ describe('T15: an 8D goes to a customer only with that customer’s complaints (
     const shared = await shareEightD(h.files, office(), CMP1, {})
     expect(shared.shared.made).toBe(true)
     const text = await fileText(shared.shared.fileId)
-    expect(text).toContain('SEED-CMP-0001')
+    // Brand A's own number of its complaint; never the office's complaint, CAPA and NCR series.
+    expect(text).toContain('#1')
+    expect(text).not.toMatch(/(CMP|8D|CAPA|NCR)-\d|SEED-(CMP|8D|CAPA|NCR)/)
     expect(text).toContain(BRAND_ALPHA.legalName)
     expect(findMarkers(text, betaMarkers())).toEqual([])
+    // The name of the file is its own number too; the office's kept report keeps its numbers.
+    expect((await one<{ originalName: string }>('SELECT "originalName" FROM "StoredFile" WHERE id = $1', [shared.shared.fileId])).originalName).toBe('8D-report-1-en.pdf')
+    expect(await fileText(shared.shared.sourceFileId)).toContain('SEED-CMP-0001')
     // The office keeps seeing both on the CAPA itself.
     expect((await admin('SELECT "recordId" FROM "CapaSource" WHERE "capaId" = $1 AND "recordType" = $2 ORDER BY "recordId"', [EIGHT_D, 'Complaint'])).length).toBe(2)
+  })
+
+  it('a CAPA changed after its kept report is not shared as that report: a new version first', async () => {
+    await editCapa(office(), EIGHT_D, { version: await version(), problemWhat: 'Made-up: the shoulder seam opens under load.' })
+    await makeReport(h.files, office(), EIGHT_D, { language: 'en' })
+    await editCapa(office(), EIGHT_D, { version: await version(), problemWhat: 'Made-up: changed again, not kept.' })
+    expect(await shareHeld()).toBe('REPORT_OUTDATED')
   })
 })

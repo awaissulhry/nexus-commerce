@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { kindFits, type Capability } from '@nexus/factory-domain/auth/partners/kinds'
-import { choiceProblems, NOT_INVITABLE, PARTNER_PEOPLE, PARTNER_WORDS, roleKeysOf, seatProblem, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
+import { choiceProblems, PARTNER_PEOPLE, PARTNER_WORDS, roleKeysOf, seatProblem, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -24,8 +24,9 @@ import { lockParty, partnerRoleIds, partyById, personOf, seatsTaken, settingsOf,
  *   invite    a new partner person (User PARTNER, INVITED, its party, kind and end of access; no password, C3), or one
  *             invited before or deactivated (invited again: the same row, so history keeps one person); earlier open
  *             invitations stop; a new PARTNER invitation (7 days) names the role keys (main + capabilities) and the end of
- *             access; the first sign-in accepts it (B-W2b-159). Refused in words: an office person's or another
- *             organisation's address, someone with access already, a blocked organisation, a kind its roles do not
+ *             access; the first sign-in accepts it (B-W2b-159). An office person's or another organisation's address: the
+ *             office is refused in words, a partner's admin is answered as for a free address (the brand wall, below).
+ *             Refused in words: someone with access already, a blocked organisation, a kind its roles do not
  *             give, a role or capability outside the limits, no seat left, the portal roles not set up, and the company's
  *             portal terms not published (GATE-PRIVACY, `requirePortalTerms`). The invitation's token is never sent (the
  *             person signs in with an e-mail code): only a random hash fills the column.
@@ -47,6 +48,9 @@ export interface Changer {
   readonly byPartner: boolean
 }
 
+/** The address of a person who waits for one somebody else holds: it receives nothing and names nobody (guard User_asked_email_guard). */
+const heldAddress = (): string => `held.${randomBytes(16).toString('hex')}@held.invalid`
+
 const placeholderTokenHash = (): string => createHash('sha256').update(randomBytes(32)).digest('hex')
 
 export interface InviteWork {
@@ -61,6 +65,8 @@ export interface InviteWork {
 export interface InvitedResult {
   readonly invitation: { readonly id: string; readonly userId: string; readonly email: string; readonly expiresAt: string; readonly roleKeys: string[]; readonly accessUntil: string | null }
   readonly partyName: string
+  /** Somebody else holds the address (asked from the portal only): no mail goes. Never part of an answer to the portal. */
+  readonly held?: true
 }
 
 export async function inviteInCommand({ tx, now, audit, emit, context }: CommandTools, work: InviteWork, by: Changer): Promise<InvitedResult> {
@@ -84,40 +90,42 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   const refuse = (message: string): never => {
     throw new DomainError('conflict', message, [{ path: 'email', message }])
   }
-  // B-TH-007 (WALL-G10): from the portal, an address of the office or of another organisation answers ONE neutral sentence
-  // (refusal/NOT_INVITABLE): a brand's admin never learns that anybody else holds it. The office hears the real reason.
-  const notHere = (real: string): never => {
-    if (!by.byPartner) refuse(real)
-    throw new DomainError('conflict', NOT_INVITABLE.en, [{ path: 'email', message: NOT_INVITABLE.en }, { path: `refusal/${NOT_INVITABLE.code}`, message: NOT_INVITABLE.en }])
-  }
-  if (existing?.audience === 'OFFICE') notHere(PARTNER_WORDS.officeAddress)
-  if (existing && existing.partyId !== party.id) notHere(PARTNER_WORDS.otherOrganisation)
-  if (existing && (existing.status === 'ACTIVE' || existing.status === 'SUSPENDED')) refuse(PARTNER_WORDS.alreadyIn)
-  const seat = seatProblem(settings, await seatsTaken(tx, party.id, now, existing?.id), party.name)
+  // The brand wall (Owner rule 2026-11-16): an address the office or another organisation holds. The office hears the real reason.
+  // A brand's admin learns nothing: the same answer, the same row in its list, the same seat, end, resend and revoke as for a free
+  // address. The person waits under a placeholder address (User.askedEmail keeps the one asked for; the office reads why,
+  // store.ts heldByOf), no mail goes, and nothing of the holder's own account changes.
+  const heldBy = existing?.audience === 'OFFICE' ? 'OFFICE' : existing && existing.partyId !== party.id ? 'OTHER_ORGANISATION' : null
+  if (heldBy && !by.byPartner) refuse(heldBy === 'OFFICE' ? PARTNER_WORDS.officeAddress : PARTNER_WORDS.otherOrganisation)
+  // Asked for before while the address was held: the same person, who gets the address once it is free.
+  const waiting = await tx.user.findFirst({ where: { partyId: party.id, audience: 'PARTNER', askedEmail: work.email }, select: { id: true, status: true, version: true } })
+  const own = heldBy ? waiting : (existing ?? waiting)
+  const address = heldBy ? { email: heldAddress(), askedEmail: work.email } : { email: work.email, askedEmail: null }
+  if (own && (own.status === 'ACTIVE' || own.status === 'SUSPENDED')) refuse(PARTNER_WORDS.alreadyIn)
+  const seat = seatProblem(settings, await seatsTaken(tx, party.id, now, own?.id), party.name)
   if (seat) throw new ConflictError(seat)
 
   const accessUntil = work.choice.accessUntil
-  const userId = existing?.id ?? newId()
-  if (existing) {
-    if (existing.status === 'DEACTIVATED') assertTransition(userStatus, existing.status, 'INVITED', undefined)
+  const userId = own?.id ?? newId()
+  if (own) {
+    if (own.status === 'DEACTIVATED') assertTransition(userStatus, own.status, 'INVITED', undefined)
     const { count } = await tx.user.updateMany({
-      where: { id: userId, version: existing.version },
-      data: { version: existing.version + 1, status: 'INVITED', displayName: work.displayName, locale: work.locale, partnerKind: work.choice.kind, accessUntil },
+      where: { id: userId, version: own.version },
+      data: { version: own.version + 1, status: 'INVITED', ...address, displayName: work.displayName, locale: work.locale, partnerKind: work.choice.kind, accessUntil },
     })
-    if (count !== 1) throw new StaleVersionError('User', userId, existing.version + 1, existing.version)
+    if (count !== 1) throw new StaleVersionError('User', userId, own.version + 1, own.version)
     const revoked = await tx.invitation.updateMany({ where: { userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
-    audit({ recordType: 'User', recordId: userId, companyId: work.companyId, before: { status: existing.status }, after: { status: 'INVITED', displayName: work.displayName, kind: work.choice.kind, accessUntil: accessUntil ? toUtcIso(accessUntil) : null, invitationsRevoked: revoked.count, byPartner: by.byPartner } })
+    audit({ recordType: 'User', recordId: userId, companyId: work.companyId, before: { status: own.status }, after: { status: 'INVITED', ...(heldBy ? { heldBy } : {}), displayName: work.displayName, kind: work.choice.kind, accessUntil: accessUntil ? toUtcIso(accessUntil) : null, invitationsRevoked: revoked.count, byPartner: by.byPartner } })
   } else {
     await tx.user.create({
-      data: { id: userId, email: work.email, displayName: work.displayName, locale: work.locale, status: 'INVITED', audience: 'PARTNER', partyId: party.id, partnerKind: work.choice.kind, accessUntil, createdAt: now, createdById: by.actorId },
+      data: { id: userId, ...address, displayName: work.displayName, locale: work.locale, status: 'INVITED', audience: 'PARTNER', partyId: party.id, partnerKind: work.choice.kind, accessUntil, createdAt: now, createdById: by.actorId },
       select: { id: true },
     })
-    audit({ recordType: 'User', recordId: userId, companyId: work.companyId, after: { email: work.email, displayName: work.displayName, status: 'INVITED', partyId: party.id, kind: work.choice.kind, accessUntil: accessUntil ? toUtcIso(accessUntil) : null, byPartner: by.byPartner } })
+    audit({ recordType: 'User', recordId: userId, companyId: work.companyId, after: { email: work.email, ...(heldBy ? { heldBy } : {}), displayName: work.displayName, status: 'INVITED', partyId: party.id, kind: work.choice.kind, accessUntil: accessUntil ? toUtcIso(accessUntil) : null, byPartner: by.byPartner } })
   }
   const id = newId()
   const expiresAt = new Date(now.getTime() + PARTNER_PEOPLE.invitationTtlMs)
   await tx.invitation.create({
-    data: { id, userId, email: work.email, tokenHash: placeholderTokenHash(), invitedById: by.actorId, createdAt: now, expiresAt, audience: 'PARTNER', partyId: party.id, partnerRoleKeys: roleKeys, accessUntil },
+    data: { id, userId, email: address.email, tokenHash: placeholderTokenHash(), invitedById: by.actorId, createdAt: now, expiresAt, audience: 'PARTNER', partyId: party.id, partnerRoleKeys: roleKeys, accessUntil },
     select: { id: true },
   })
   audit({ recordType: 'Invitation', recordId: id, companyId: work.companyId, after: { userId, partyId: party.id, roleKeys, accessUntil: accessUntil ? toUtcIso(accessUntil) : null, expiresAt: toUtcIso(expiresAt), byPartner: by.byPartner } })
@@ -130,6 +138,7 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   return {
     invitation: { id, userId, email: work.email, expiresAt: toUtcIso(expiresAt), roleKeys, accessUntil: accessUntil ? toUtcIso(accessUntil) : null },
     partyName: party.name,
+    ...(heldBy ? { held: true as const } : {}),
   }
 }
 

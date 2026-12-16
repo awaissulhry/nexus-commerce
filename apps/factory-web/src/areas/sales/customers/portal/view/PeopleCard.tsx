@@ -75,6 +75,7 @@ export function PeopleCard({ model, actions }: { model: PortalAccessModel; actio
         <span className="fw-pa-cell">
           <Pill tone={STATUS_TONE[data.status]}>{t(`status.${data.status}`)}</Pill>
           {data.status === 'INVITED' ? <span className="fw-pa-muted">{data.invitation ? t('people.invitationEnds', { date: formatDate(data.invitation.expiresAt, { locale }) }) : t('people.invitationExpired')}</span> : null}
+          {data.status === 'INVITED' && data.heldBy ? <Tag tone="warning">{t(`people.heldBy.${data.heldBy}`)}</Tag> : null}
         </span>
       ) : null
     const MoreCell = ({ data }: ICellRendererParams<PartnerPerson>) => {

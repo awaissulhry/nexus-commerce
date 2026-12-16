@@ -7,7 +7,7 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import type { Handover } from '../../shared/account/api'
 import { ApiError } from '../../../lib/api/errors'
 import { scanText } from '../../../lib/testing/brand-scan'
-import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
+import { BRAND_BETA } from '../../../lib/testing/two-brands'
 import { inviteFailed } from '../../shared/account/words'
 import { colleagueHeld, colleagueRows, deviceOf, handoverSummary, inviteProblems, maskedEmail, raisesToAdmin, seatsHeld, sessionRows, stepUpFresh, tasksToMove } from '../../shared/account/model'
 import type { DeliveryAddress } from './api'
@@ -172,26 +172,19 @@ describe('company data and sessions', () => {
   })
 })
 
-describe('B-TH-202: a refused invitation never reveals another organisation (the brand wall, B-TH-007)', () => {
-  it('answers the factory’s neutral refusal with ONE sentence in it and en, and names nobody', () => {
-    const neutral = new ApiError('conflict', 409, 'conflict', 'We could not invite this address. Ask us.', 'r', [
-      { path: 'email', message: 'We could not invite this address. Ask us.' },
-      { path: 'refusal/NOT_INVITABLE', message: 'We could not invite this address. Ask us.' },
-    ])
+describe('the brand wall: the words after an invitation are true for every address, and say nothing of who holds it', () => {
+  it('a request is received, the e-mail comes if the address can be used, the person waits for an answer (it and en)', () => {
     for (const locale of ['it', 'en'] as const) {
       const words = (CATALOGUE[locale]['portal-account'] ?? {}) as Record<string, string>
       const t = (key: string) => words[key] ?? key
-      const said = inviteFailed(neutral, t)
-      expect(said).toBe(words['invite.failed.notInvitable'])
-      for (const word of ['organis', 'organizz', 'office', 'ufficio', 'account']) expect(said.toLowerCase()).not.toContain(word)
-      expect(scanText(said, BRAND_ALPHA)).toEqual([])
-      expect(scanText(said, BRAND_BETA)).toEqual([])
-      // An own colleague already in the portal is said plainly, and it names no other account either.
+      for (const key of ['receipt.invited', 'team.receipt.resend_one', 'team.receipt.resend_other']) expect(t(key), `${key} ${locale}`).toMatch(locale === 'en' ? /We have your request.*if .*address can be used/ : /Abbiamo ricevuto la richiesta.*se .*indirizzo può essere usato/)
+      expect(t('users.status.INVITED')).toBe(locale === 'en' ? 'Waiting for an answer' : 'In attesa di risposta')
+      // The one conflict about an address is an own colleague already in the portal; it names no other account.
       const already = inviteFailed(new ApiError('conflict', 409, 'conflict', 'x', 'r', [{ path: 'email', message: 'x' }]), t)
       expect(already).toBe(words['invite.failed.address'])
-      expect(already.toLowerCase()).not.toContain('account')
+      for (const said of [already, t('receipt.invited'), t('receipt.invitedNotSent'), t('team.receipt.notSent')]) for (const word of ['account', 'another organis', 'altra organizz', 'office', 'ufficio']) expect(said.toLowerCase()).not.toContain(word)
+      expect(words['invite.failed.notInvitable']).toBeUndefined()
     }
-    expect((CATALOGUE.en['portal-account'] as Record<string, string>)['invite.failed.notInvitable']).toBe('We could not invite this address. Ask us.')
   })
 })
 

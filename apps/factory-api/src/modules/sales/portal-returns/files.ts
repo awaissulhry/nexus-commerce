@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer's own number
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -158,7 +159,7 @@ export async function instructionsPdf(request: FastifyRequest, tenantId: string,
     language,
     date: businessDate(now),
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
-    number: rma.number,
+    number: customerRefOrDash('RETURN', rma.customerSeq),
     customer: { name: facts.party?.legalName ?? '', reference: rma.customerRef },
     sendTo: { name: facts.site?.name ?? legalName(company, language), address: address ? addressLine(address, language) : null },
     goodsDueBy: rma.goodsDueBy ? rma.goodsDueBy.toISOString().slice(0, 10) : null,

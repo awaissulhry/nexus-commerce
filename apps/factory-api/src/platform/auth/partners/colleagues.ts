@@ -11,11 +11,12 @@ import { actorOf, requireContext } from '../../../core/context'
 import { portalSessionOf, type PortalSession } from '../portal/authenticator'
 import { portalOf } from '../portal/service'
 import { requirePortalStepUp } from '../portal/step-up'
+import type { OfficeAuth } from '../sessions/office-auth'
 import { emailOrThrow } from '../users/email'
 import { adminFacts, userStatus } from '../users/status'
 import type { ColleagueChangeBody, ColleagueInviteBody } from './contract'
 import { mailInvitation, rolesView } from './office'
-import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand } from './people'
+import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, type InvitedResult } from './people'
 import { lockParty, PERSON_SELECT, peopleOf, personOf, seatsTaken, settingsOf, withAccess, type PartnerPerson } from './store'
 
 /**
@@ -143,6 +144,16 @@ async function reachColleague(app: FastifyInstance, session: PortalSession, kind
 
 const contextOf = (app: FastifyInstance, request: FastifyRequest, session: PortalSession) => portalOf(app).auth.contextFor(request, session.tenantId, session.userId)
 
+/**
+ * The brand wall: the invitation's mail goes AFTER the answer, and `delivery` says only whether this factory can send mail at all —
+ * so an address somebody else holds (no mail goes, people.ts) answers the same words in the same time as a free one.
+ */
+async function mailAfterAnswer(auth: OfficeAuth, request: FastifyRequest, tenantId: string, result: InvitedResult, mail: () => Promise<boolean>): Promise<'sent' | 'not_sent'> {
+  const ready = await auth.mailReady(tenantId)
+  if (!result.held) auth.afterAnswer(async () => void (await mail()), request.log)
+  return ready ? 'sent' : 'not_sent'
+}
+
 export async function inviteColleague(app: FastifyInstance, request: FastifyRequest, body: ColleagueInviteBody, idempotencyKey?: string) {
   const p = portalOf(app)
   const session = portalSessionOf(request)
@@ -163,8 +174,7 @@ export async function inviteColleague(app: FastifyInstance, request: FastifyRequ
     (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email, displayName: body.displayName, locale, choice }, { actorId: session.userId, byPartner: true }),
   )
   if (outcome.replayed) return { invitation: outcome.result.invitation, delivery: 'already_sent' as const }
-  const handed = await mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })
-  return { invitation: outcome.result.invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) } // glitch hunt C2
+  return { invitation: outcome.result.invitation, delivery: await mailAfterAnswer(p.auth, request, session.tenantId, outcome.result, () => mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })) }
 }
 
 export async function changeColleague(app: FastifyInstance, request: FastifyRequest, userId: string, body: ColleagueChangeBody, idempotencyKey?: string) {
@@ -239,8 +249,7 @@ export async function resendColleagueInvitation(app: FastifyInstance, request: F
     (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice }, { actorId: session.userId, byPartner: true }),
   )
   if (outcome.replayed) return { invitation: outcome.result.invitation, delivery: 'already_sent' as const }
-  const handed = await mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })
-  return { invitation: outcome.result.invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) } // glitch hunt C2
+  return { invitation: outcome.result.invitation, delivery: await mailAfterAnswer(p.auth, request, session.tenantId, outcome.result, () => mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })) }
 }
 
 /** POST /portal/colleagues/:userId/invitation/revoke — the open invitation withdrawn; the person is DEACTIVATED. */

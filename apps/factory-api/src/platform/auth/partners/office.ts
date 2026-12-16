@@ -30,7 +30,7 @@ import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STA
 // B-CP-011 (follow-up 15): Portal access says before the click who gives a role only the Owner gives — the commands' own rules.
 import { ownerGivesRole } from './people'
 import { holdsOwnerRole } from '../roles/assignments'
-import { lockParty, namedPeopleOf, partyById, peopleOf, personOf, settingsOf, urgentNowOf, type PartnerParty, type PartnerPerson, type PortalSettingsView } from './store'
+import { heldByOf, lockParty, namedPeopleOf, partyById, peopleOf, personOf, settingsOf, urgentNowOf, type PartnerParty, type PartnerPerson, type PortalSettingsView, type HeldBy } from './store'
 import { clientAddressOf } from '../../../core/client-address'
 
 /**
@@ -85,7 +85,7 @@ async function portalCompanyOf(client: FactoryClient, context: OfficeContext, pa
 
 const iso = (value: Date | null): string | null => (value ? toUtcIso(value) : null)
 
-export function personView(person: PartnerPerson, now: Date) {
+export function personView(person: PartnerPerson, now: Date, heldBy: HeldBy | null = null) {
   const template = person.roleKey ? partnerTemplateOf(person.roleKey) : undefined
   return {
     id: person.id,
@@ -102,6 +102,7 @@ export function personView(person: PartnerPerson, now: Date) {
     accessEndsSoon: person.status !== 'DEACTIVATED' && accessEndsSoon(person.accessUntil, now),
     lastSignInAt: iso(person.lastSignInAt),
     invitation: person.invitation ? { id: person.invitation.id, expiresAt: toUtcIso(person.invitation.expiresAt) } : null,
+    heldBy,
     version: person.version,
   }
 }
@@ -136,6 +137,7 @@ export async function portalAccess(auth: OfficeAuth, request: FastifyRequest, pa
   return request.withClient(async (client) => {
     const settings = await settingsOf(client, party.id)
     const people = await peopleOf(client, party.id, now)
+    const heldBy = await heldByOf(client, people)
     const terms = party.companyId === null ? null : (await portalTermsInForce(client, party.companyId)) !== null
     // ── B-CP-011 (follow-up 15, the money wall; Owner O3): the read says before the click which role only the Owner gives (a guest's
     // role that sees prices, people.ts ownerGivesRole) and whether the reader gives it (holdsOwnerRole, the commands' own check).
@@ -148,7 +150,7 @@ export async function portalAccess(auth: OfficeAuth, request: FastifyRequest, pa
       settings: settingsBody(settings),
       seats: { taken: people.filter((person) => person.seat).length, max: settings.maxUsers },
       roles: rolesView(party.kinds, settings.allowedRoleKeys).map((role) => ({ ...role, ownerGives: ownerGivesRole(role.kind, role.key) })), // B-CP-011 (follow-up 15)
-      people: people.map((person) => personView(person, now)),
+      people: people.map((person) => personView(person, now, heldBy.get(person.id) ?? null)),
       termsInForce: terms,
       mayGivePriceRole, // B-CP-011 (follow-up 15)
       mailReady, // glitch hunt C1
@@ -521,6 +523,7 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
 /** Glitch hunt C1: why a portal person gets no sign-in link by hand. */
 export const HAND_LINK_WORDS = {
   mailWorks: 'Mail works here: they ask for a code on the portal sign-in page, and it comes by e-mail.',
+  held: 'This person was asked for at an address somebody else holds: they cannot sign in. When the address is free, send the invitation again.',
   notNow: 'This person cannot sign in now (paused, ended or not invited): no sign-in link.',
 } as const
 
@@ -537,6 +540,8 @@ export async function signInLink(auth: OfficeAuth, request: FastifyRequest, part
   if (await auth.mailReady(context.tenantId)) throw new InvalidStateError(HAND_LINK_WORDS.mailWorks)
   requireFreshStepUp(auth, request)
   if (person.status !== 'ACTIVE' && !(person.status === 'INVITED' && person.invitation)) throw new InvalidStateError(HAND_LINK_WORDS.notNow)
+  // Their address is held by somebody else: they cannot sign in until it is free and the invitation is sent again.
+  if (person.held) throw new InvalidStateError(HAND_LINK_WORDS.held)
   const company = await request.withClient((client) => portalCompanyOf(client, context, party, body.companyId))
   const token = handLinkToken({ tenantId: context.tenantId, companyId: company.id, userId })
   const outcome = await auth.command(context, { name: 'partners.signInLink', idempotencyKey, input: { partyId, userId, companyId: company.id } }, async (tools) => {

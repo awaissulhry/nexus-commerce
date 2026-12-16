@@ -327,8 +327,11 @@ describe('the decision: money, stock and work in one step (SAL-341), the replace
     expect(made.order.number).toBe(`SO-${YEAR}-0001`)
     expect(made.return).toMatchObject({ replacementOrder: { id: made.order.id, number: made.order.number, status: 'CONFIRMED' } })
     const [orderLine] = await admin(`SELECT l.quantity, l."unitPrice"::text AS "unitPrice", l.description, o."customerRef", o."depositRequired" FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l.id = $1`, [made.return.lines[0].replacementLineId])
-    expect(orderLine).toMatchObject({ quantity: 1, unitPrice: '0.000000', customerRef: rma1.number, depositRequired: false })
-    expect(orderLine?.description).toMatch(new RegExp(`^Replacement for ${rma1.number} line 10`))
+    // The customer reads its order's reference and lines: its own number of the return, never the office's series (the brand wall).
+    const [{ customerSeq }] = (await admin(`SELECT "customerSeq" FROM "ReturnAuthorisation" WHERE id = $1`, [rma1.id])) as [{ customerSeq: number }]
+    expect(orderLine).toMatchObject({ quantity: 1, unitPrice: '0.000000', customerRef: `#${customerSeq}`, depositRequired: false })
+    expect(orderLine?.description).toMatch(new RegExp(`^Replacement for return #${customerSeq} line 10`))
+    expect(String(orderLine?.description)).not.toContain(rma1.number)
     expect((await events('return.replacement_ordered', rma1.id))[0]?.payload).toMatchObject({ orderId: made.order.id, orderNumber: made.order.number })
     expect((await refused('sales', 'POST', `/sales/returns/${rma1.id}/replacement-order`, { version: made.return.version }, 409)).message).toBe(`Return ${rma1.number} has its replacement order already.`)
 

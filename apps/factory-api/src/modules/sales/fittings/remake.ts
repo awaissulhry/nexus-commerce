@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer reads the order's reference and lines
 import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -172,6 +173,7 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
   const { result } = await command(caller, { name: 'fittings.makeRemakeOrder', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx } = tools
     const rma = await lockReturn(tools, seen.id, body.version, ['RECEIVED', 'INSPECTED'], 'its remake order is made')
+    const ownRef = customerRefOrDash('RETURN', rma.customerSeq)
     const lines = await readLines(tx, rma.id)
     const made = await remakesOf(tx, lines.map((line) => line.id))
     const named = body.lines ?? lines.filter((line) => line.disposition === 'REMAKE' && !made.has(line.id)).map((line) => ({ lineId: line.id, profileId: undefined as string | undefined }))
@@ -210,7 +212,7 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
       const wrong = remakeProfileProblem(unit.madeTo, profile, unit.newest.revision)
       if (wrong) problems.push({ path: `${at}/profileId`, message: wrong })
       if (!unit.orderLine.baseSize) problems.push({ path: `${at}/lineId`, message: `The unit of line ${line.seq} names no base size: the remake is made from its base size.` })
-      const description = `Remake for ${rma.number} line ${line.seq}: ${unit.orderLine.description ?? `${unit.orderLine.styleCode} ${unit.orderLine.colourwayCode}`}`.slice(0, 300)
+      const description = `Remake for return ${ownRef} line ${line.seq}: ${unit.orderLine.description ?? `${unit.orderLine.styleCode} ${unit.orderLine.colourwayCode}`}`.slice(0, 300)
       planned.push({ line, unit, profileId: profile.id, reviewStatus: profile.reviewStatus as string, input: { styleId: unit.orderLine.styleId, colourwayId: unit.orderLine.colourwayId, sizes: [{ size: unit.orderLine.baseSize ?? '', quantity: 1 }], unitPrice: '0', description } })
     }
     if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot be remade like this.', problems)
@@ -220,7 +222,7 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
         companyId: rma.companyId,
         partyId: rma.partyId,
         ...(rma.contactId ? { contactId: rma.contactId } : {}),
-        customerRef: (body.customerRef ?? '').trim() || rma.number,
+        customerRef: (body.customerRef ?? '').trim() || ownRef,
         promiseDate: body.promiseDate ?? null,
         paymentTermsId: null,
         depositPct: null,

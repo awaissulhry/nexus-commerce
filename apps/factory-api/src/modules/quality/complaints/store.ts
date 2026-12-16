@@ -46,6 +46,7 @@ export const COMPLAINT_COLUMNS = {
   partyId: true,
   contactId: true,
   number: true,
+  customerSeq: true,
   customerRef: true,
   channel: true,
   receivedAt: true,

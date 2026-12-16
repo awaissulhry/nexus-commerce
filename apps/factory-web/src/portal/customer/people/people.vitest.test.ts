@@ -105,7 +105,9 @@ describe('owb-po4.3 — Your people', () => {
     expect(luca).toContain('Only for a colleague whose invitation is still open.')
     expect(luca.match(/aria-disabled="true"/g)?.length).toBeGreaterThanOrEqual(2)
     const sara = body('change-invited')
-    expect(sara).toContain('Invited')
+    // The same words whether the address is free or held by somebody else (the brand wall): nobody learns which.
+    expect(sara).toContain('Waiting for an answer')
+    expect(sara).not.toContain('Invited')
     // yourself: every act held
     const me = body('change-yourself')
     expect(me.match(/aria-disabled="true"/g)?.length).toBe(7)

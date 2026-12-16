@@ -31,7 +31,7 @@ type Labelled = Pick<TaskRow, 'id' | 'partyId' | 'recordType' | 'recordId' | 're
 const APPROVAL_RECORD = 'ApprovalRequest'
 /** The customer's records whose office label a partner never reads as it is. */
 // owr-s1-r5-1: + a Draft or Sent order (PortalOrderRequest: its design is asked before Confirm) — by the customer's own number once Sent.
-const CUSTOMER_RECORDS = new Set(['SalesOrder', 'Quote', 'Inquiry', 'Shipment', 'SalesOrderLine', 'SalesOrderAmendment', 'NcrConcession', 'PortalOrderRequest'])
+const CUSTOMER_RECORDS = new Set(['SalesOrder', 'Quote', 'Inquiry', 'Shipment', 'SalesOrderLine', 'SalesOrderAmendment', 'NcrConcession', 'PortalOrderRequest', 'ReturnAuthorisation', 'Complaint'])
 const NO_NUMBER = '—'
 /** The words a record's label says after its number ("#12 · line 30"; the office's: "SO-2026-0042 · line 30", ./office-label.ts). */
 export const RECORD_WORDS = {
@@ -103,6 +103,9 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
   const concessions = await found('NcrConcession', (ids) => client.ncrConcession.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, seq: true } }))
   // owr-s1-r5-1: a Draft or Sent order shares its customer's ONE series with the orders ("Your order 7": owr-s2-22).
   const orderRequests = await found('PortalOrderRequest', (ids) => client.portalOrderRequest.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, number: true, customerSeq: true, status: true } }))
+  // The brand wall: a return or a complaint by the customer's own number ("#7"), never the office's RMA or complaint series.
+  const returns = await found('ReturnAuthorisation', (ids) => client.returnAuthorisation.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, number: true, customerSeq: true } }))
+  const complaints = await found('Complaint', (ids) => client.complaint.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, number: true, customerSeq: true } }))
   // ---- B-PR-31 (threads plan §0.5; production plan B-PR-26's counter-offer, "waiting on you"): a counter-offer's approval is about
   // the customer's request (OrderChangeRequest), whose order the customer reads by its own number: "Counter-offer · #12", never the
   // label it was asked with ("Counter-offer · SO-2026-0042"). Its own party's requests only.
@@ -150,6 +153,14 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
         if (!request) return null
         return request.status === 'DRAFT' ? { yours: null, detail: null, words: RECORD_WORDS.draftOrder } : numbered('ORDER', request.customerSeq)
       }
+      case 'ReturnAuthorisation': {
+        const rma = returns.get(id)
+        return rma ? numbered('RETURN', rma.customerSeq) : null
+      }
+      case 'Complaint': {
+        const complaint = complaints.get(id)
+        return complaint ? numbered('COMPLAINT', complaint.customerSeq) : null
+      }
       default:
         return null
     }
@@ -162,6 +173,8 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
   for (const order of [...orders.values(), ...[...shipments.values()].map((row) => row.salesOrder), ...[...lines.values()].map((row) => row.order), ...[...amendments.values()].map((row) => row.order), ...counters.values()]) add(order.number, ref('ORDER', order.customerSeq))
   for (const quote of quotes.values()) add(quote.number, ref('QUOTE', quote.customerSeq))
   for (const request of orderRequests.values()) add(request.number ?? '', ref('ORDER', request.customerSeq)) // owr-s1-r5-1
+  for (const rma of returns.values()) add(rma.number, ref('RETURN', rma.customerSeq))
+  for (const complaint of complaints.values()) add(complaint.number, ref('COMPLAINT', complaint.customerSeq))
   const pattern = numbers.size === 0 ? null : new RegExp(`(?<![A-Za-z0-9-])(?:${[...numbers.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})(?![A-Za-z0-9-])`, 'g')
   const own = (text: string): string => (pattern ? text.replace(pattern, (number) => numbers.get(number) ?? number) : text)
 

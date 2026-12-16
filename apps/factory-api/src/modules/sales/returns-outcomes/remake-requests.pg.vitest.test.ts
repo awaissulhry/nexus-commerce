@@ -167,7 +167,10 @@ describe('the portal’s new return offers Remake (SAL-298, RX2:02)', { timeout:
     const lineId = record.request.lines[0].id
     expect(await one('SELECT "reasonCode", "reasonNote", quantity FROM "ReturnLine" WHERE id = $1', [lineId])).toEqual({ reasonCode: 'WRONG_SIZE', reasonNote: FIT, quantity: 1 })
     expect(await one('SELECT "actorId", after FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND action = $3', ['ReturnAuthorisation', record.id, 'returnsOutcomes.remakeAsked'])).toEqual({ actorId: userIds.buyer, after: { lineIds: [lineId], via: 'PORTAL', fit: FIT } })
-    expect((await events('return.remake_asked')).find((payload) => payload.returnId === record.id)).toEqual({ returnId: record.id, number: record.number, lineIds: [lineId], via: 'PORTAL', partyId: P1 /* B-SA-004b */ })
+    // The event is the office's: it keeps the office's number, which the customer's record never names (the brand wall).
+    const officeNumber = (await one<{ number: string }>('SELECT number FROM "ReturnAuthorisation" WHERE id = $1', [record.id])).number
+    expect(JSON.stringify(sent.body)).not.toContain(officeNumber)
+    expect((await events('return.remake_asked')).find((payload) => payload.returnId === record.id)).toEqual({ returnId: record.id, number: officeNumber, lineIds: [lineId], via: 'PORTAL', partyId: P1 /* B-SA-004b */ })
     for (const view of ['front', 'back']) {
       const bytes = photo(view)
       await sendPhoto(

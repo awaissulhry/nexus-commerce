@@ -190,6 +190,8 @@ function PersonRowView({ row, model, actions, say }: { row: PersonRow; model: Pe
               </span>
               <span className="fw-ca-sub">
                 {[
+                  // Their own admin asked for them at an address that is not free: only the office reads why nothing happens.
+                  person.status === 'INVITED' && person.heldBy ? say(said(`portal-access:people.heldBy.${person.heldBy}`)) : '',
                   person.status === 'INVITED' && person.invitation ? say(said('portal-access:people.invitationEnds', { days: { date: person.invitation.expiresAt } })) : '',
                   person.status !== 'INVITED' ? (person.lastSignInAt ? say(said('portal.lastSignIn', { days: { date: person.lastSignInAt } })) : say(said('portal.never'))) : '',
                   say(said(person.seesPrices ? 'portal.prices' : 'portal.noPrices')),

@@ -137,13 +137,16 @@ describe('COL-059: the record thread as the partner sees it', { timeout: SLOW_TE
 
   it('B-W2b-197: a customer’s return and complaint have their thread (the case’s Messages tab); a supplier never opens them', async () => {
     const rma = await idOf('ReturnAuthorisation', 'SEED-RMA-0001')
+    const ownRef = async (table: string, id: string) => `#${(await admin<{ customerSeq: number }>(`SELECT "customerSeq" FROM "${table}" WHERE id = $1`, [id]))[0]!.customerSeq}`
     const complaint = await idOf('Complaint', 'SEED-CMP-0001')
     const read = await thread(buyer, 'ReturnAuthorisation', rma)
     expect(read.status, JSON.stringify(read.body)).toBe(200)
-    expect(read.body.record).toMatchObject({ type: 'ReturnAuthorisation', id: rma, ourRef: 'SEED-RMA-0001' })
+    expect(read.body.record).toMatchObject({ type: 'ReturnAuthorisation', id: rma, ourRef: await ownRef('ReturnAuthorisation', rma) })
     const claim = await thread(buyer, 'Complaint', complaint)
     expect(claim.status, JSON.stringify(claim.body)).toBe(200)
-    expect(claim.body.record).toMatchObject({ type: 'Complaint', ourRef: 'SEED-CMP-0001' })
+    expect(claim.body.record).toMatchObject({ type: 'Complaint', ourRef: await ownRef('Complaint', complaint) })
+    // The brand wall: the customer's own numbers, never the office's series.
+    expect(JSON.stringify([read.body, claim.body])).not.toMatch(/SEED-(RMA|CMP)-/)
     // Never the internal note of the complaint (the partner grant hides it; the view never names it).
     expect(JSON.stringify(claim.body)).not.toMatch(/internalNote/)
     const sent = await post(buyer, 'ReturnAuthorisation', rma, { body: 'We send it back on Monday.' }, newId())

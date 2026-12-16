@@ -33,7 +33,7 @@ export const PERSONAL_COLUMNS: Readonly<Record<string, readonly string[]>> = Obj
   // Threads plan follow-up (TH-2 notes, Open 3): the lawful basis is no personal data and stays (see PROSPECT above).
   Inquiry: ['prospectName', 'prospectCompany', 'prospectEmail', 'prospectPhone'],
   ProductSafetyReport: ['reporterName', 'reporterEmail', 'reporterPhone'],
-  User: ['displayName', 'email'],
+  User: ['displayName', 'email', 'askedEmail'],
   // owr-b-47: + the phone the office may call (Edit profile).
   Employee: ['firstName', 'lastName', 'displayName', 'phone'],
   Worker: ['displayName', 'pinHash'],
@@ -103,7 +103,7 @@ export const ownRecords: PersonSource = {
         return row ? { sections: [section('person', 'The safety report and its reporter', [row])], fileRecords: [{ recordType: 'ProductSafetyReport', recordId: row.id }] } : NONE
       }
       case 'USER': {
-        const row = await db.user.findUnique({ where: { id: person.recordId }, select: { id: true, email: true, displayName: true, locale: true, status: true, audience: true, requireMfa: true, totpConfirmedAt: true, lastSignInAt: true, passwordChangedAt: true, accessUntil: true, createdAt: true } })
+        const row = await db.user.findUnique({ where: { id: person.recordId }, select: { id: true, email: true, askedEmail: true, displayName: true, locale: true, status: true, audience: true, requireMfa: true, totpConfirmedAt: true, lastSignInAt: true, passwordChangedAt: true, accessUntil: true, createdAt: true } })
         return row ? { sections: [section('person', 'The office account', [row])], fileRecords: [] } : NONE
       }
       case 'WORKER': {
@@ -196,7 +196,7 @@ export const ownRecords: PersonSource = {
             keptFields: [],
             why: null,
             async apply({ tx, now: at }) {
-              await tx.user.update({ where: { id: userId }, data: { displayName: ERASED_NAME, email: erasedEmailOf(userId), version: { increment: 1 }, updatedAt: at }, select: { id: true } })
+              await tx.user.update({ where: { id: userId }, data: { displayName: ERASED_NAME, email: erasedEmailOf(userId), askedEmail: null, version: { increment: 1 }, updatedAt: at }, select: { id: true } })
             },
           },
         ]

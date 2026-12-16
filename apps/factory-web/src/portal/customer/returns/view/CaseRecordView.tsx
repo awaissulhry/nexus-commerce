@@ -409,7 +409,7 @@ function ComplaintStatus({ model, record, actions }: { model: CaseRecordViewMode
         ) : (
           <Card padded className="fw-pret-where">
             {investigation.capa ? (
-              <p className="fw-pret-hint">{t(investigation.capa.type === 'EIGHT_D' ? 'status.eightD' : 'status.capa', { number: investigation.capa.number })}</p>
+              <p className="fw-pret-hint">{t(investigation.capa.type === 'EIGHT_D' ? 'status.eightD' : 'status.capa')}</p>
             ) : null}
             {investigation.steps && investigation.steps.length > 0 ? (
               // owr-gh-c-visual-p3 (V13-P31; design complaint-8d "timeline"): the eight steps D1–D8 go down, one under the other — across,

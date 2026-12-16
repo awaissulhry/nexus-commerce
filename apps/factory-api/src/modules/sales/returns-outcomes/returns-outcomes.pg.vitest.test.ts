@@ -239,7 +239,9 @@ describe('a size exchange: the return and a replacement line in the right size (
   it('the replacement order carries the size it is exchanged for, at no price; then it closes COMPLETED', async () => {
     const made = await ok('sales', 'POST', `/sales/returns/${rma.id}/replacement-order`, { version: await versionOf(rma.id) }, 201)
     const orderLine = await one<Json>(`SELECT l.id, l.description, l."unitPrice"::text AS "unitPrice", s.size, s.quantity FROM "SalesOrderLine" l JOIN "SalesOrderLineSize" s ON s."lineId" = l.id WHERE l."orderId" = $1`, [made.order.id])
-    expect(orderLine).toMatchObject({ size: '54', quantity: 1, unitPrice: '0.000000', description: `Size exchange for ${rma.number} line 10: size 54 instead of 52, ${rma.lines[0].description}` })
+    // The customer reads its order: its own number of the return, never the office's series (the brand wall).
+    const { customerSeq } = await one<{ customerSeq: number }>(`SELECT "customerSeq" FROM "ReturnAuthorisation" WHERE id = $1`, [rma.id])
+    expect(orderLine).toMatchObject({ size: '54', quantity: 1, unitPrice: '0.000000', description: `Size exchange for return #${customerSeq} line 10: size 54 instead of 52, ${rma.lines[0].description}` })
     expect(await lineRow(lineId)).toMatchObject({ replacementLineId: orderLine.id })
     const outcomes = await outcomesOf(rma.id)
     expect(outcomes.lines[0]).toMatchObject({ disposition: 'SIZE_EXCHANGE', exchangeSize: '54', replacementLineId: orderLine.id })

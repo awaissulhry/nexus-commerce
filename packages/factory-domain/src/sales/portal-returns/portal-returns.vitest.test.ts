@@ -132,7 +132,7 @@ describe('the return instructions', () => {
       language: 'en',
       date: '2026-11-07',
       company: { name: 'Example Leather Srl', lines: ['Via Example 1, 00100 Roma RM'], legal: 'VAT IT00000000000' },
-      number: 'RMA-2026-0004',
+      number: '#4', // the customer's own number (the brand wall)
       customer: { name: 'Example Racing Ltd', reference: 'CL-77' },
       sendTo: { name: 'Plant A', address: 'Via Test 2, 00100 Roma RM, IT' },
       goodsDueBy: '2026-11-22',
@@ -142,9 +142,10 @@ describe('the return instructions', () => {
     })
     expect(report.title).toBe('Return instructions')
     expect(report.facts).toContainEqual({ label: 'Send it by', value: '22 Nov 2026' })
-    expect(report.sections[0]!.lines).toContain('Write RMA-2026-0004 clearly on the parcel and put a copy of this page inside.')
+    expect(report.sections[0]!.lines).toContain('Write Example Racing Ltd #4 clearly on the parcel and put a copy of this page inside.')
     expect(report.sections[1]!.table!.rows).toEqual([['10', 'Jacket JKT-01 BLK', '50', '1', 'SN-1']])
     expect(report.sections.map((section) => section.heading)).toEqual(['Label to put on the parcel', 'What goes in the parcel', 'Transport', 'Return conditions'])
+    expect(report.fileName).toMatch(/-4\.pdf$/)
     expect(JSON.stringify(report)).not.toMatch(/price|€/i)
   })
 })
