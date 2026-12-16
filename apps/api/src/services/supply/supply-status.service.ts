@@ -67,6 +67,8 @@ export interface SupplyStatusRead {
   identityOf: Map<string, SupplyRowIdentity>
   /** The latest Amazon FBA stock read; null when the FBA read did not run. */
   fbaRead: FbaSyncStatus | null
+  /** The Amazon numbers could not be read now: no SKU has an Amazon lane. Not set when the business has no FBA pool. */
+  fbaFailed: boolean
   warnings: SupplyWarning[]
   generatedAt: string
 }
@@ -128,6 +130,7 @@ export async function readSupplyStatuses(
   // FBA lane — the send quantity read, for FBA SKUs only, in chunks of its row cap.
   const fbaRows = new Map<string, FbaSendQtyRow>()
   let fbaRead: FbaSyncStatus | null = null
+  let fbaFailed = false
   let lead = { daysToAmazon: 0, safetyDays: 0 }
   let business: FbaSendSettings | null = null
   let judgedMarket = 'IT'
@@ -149,6 +152,7 @@ export async function readSupplyStatuses(
     fbaRows.clear()
     fbaRead = null
     judged = null
+    fbaFailed = !(err instanceof FbaSendQtyError && err.code === 'NO_FBA_POOL')
     warnings.push({ source: 'fba', message: err instanceof FbaSendQtyError ? err.message : `Amazon FBA numbers could not be read: ${err instanceof Error ? err.message : String(err)}` })
   }
 
@@ -274,7 +278,7 @@ export async function readSupplyStatuses(
     thumbnailUrl: s.thumbnailUrl ?? null,
     parent: s.parentId ? { id: s.parentId, sku: s.parentSku ?? null, name: s.parentName ?? null, thumbnailUrl: s.parentThumbnailUrl ?? null } : null,
   }]))
-  return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, identityOf, fbaRead, warnings, generatedAt: now.toISOString() }
+  return { statuses, pooled: pooledHere?.ids ?? new Set(), parentOf, identityOf, fbaRead, fbaFailed, warnings, generatedAt: now.toISOString() }
 }
 
 /* ── the list (GET /fulfillment/supply) ───────────────────────────────────────────────────────── */
