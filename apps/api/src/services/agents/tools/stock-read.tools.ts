@@ -303,6 +303,7 @@ const stockLocations: AgentTool = {
   async handler(args) {
     const includeInactive = args.includeInactive === true
     const a = args as { location?: string; productId?: string; sku?: string }
+    if (!a.location && a.productId && !(await isLiveProduct(a.productId))) return { ok: false, error: PRODUCT_NOT_FOUND }
     if (!a.location && (a.productId || a.sku)) return { ok: false, error: 'productId and sku need a location; stock-levels shows one product at every location.' }
     if (a.location) return binsAt(a.location, a.productId, a.sku)
     const [kpis, { locations }, routes, policies] = await Promise.all([
