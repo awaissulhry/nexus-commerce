@@ -27,6 +27,7 @@ vi.mock('../../../lib/amazon-sp-client.js', async (importOriginal) => ({
 
 import { callTool, type UserPrincipal } from '../call-tool.js'
 import { getTool } from '../tool-registry.js'
+import { flushSupplyRechecks } from '../../supply/supply-change.service.js'
 import { argumentsRefusal } from '../tool-arguments.js'
 import type { ToolChange, ToolResult } from '../tool-types.js'
 import { LOWERED_LIMITS } from './fba-change.tools.js'
@@ -69,6 +70,8 @@ async function undo(name: string, change: ToolChange) {
   return run(request.tool, request.args as Any)
 }
 async function everything(): Promise<Record<string, string>> {
+  // The supply recheck of an earlier step waits a few seconds: it runs now, not between two looks at the tables.
+  await flushSupplyRechecks()
   const tables = (await database.db.query<{ t: string }>(`SELECT tablename AS t FROM pg_tables WHERE schemaname = 'public' ORDER BY 1`)).rows
   const out: Record<string, string> = {}
   for (const { t } of tables) out[t] = (await database.db.query<{ h: string }>(`SELECT count(*)::text || ':' || coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') AS h FROM "${t}" x`)).rows[0].h

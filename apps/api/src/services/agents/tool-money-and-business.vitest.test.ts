@@ -1054,6 +1054,9 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'set-stock-location': (ids) => ({ action: 'rename', location: ids.location, name: 'Renamed warehouse' }),
   'update-transfer-order': (ids) => ({ action: 'create', fromLocation: ids.location, toLocation: ids.second, lines: [{ productId: ids.productId, quantity: 1 }] }),
   'update-recall': (ids) => ({ action: 'open', lotId: ids.lotId, reason: 'Money test' }),
+  'set-reorder-settings': (ids) => ({ action: 'low-level', items: [{ productId: ids.productId, minStock: 4 }] }),
+  'set-retail-event': () => ({ action: 'create', name: 'Money test', startDate: '2026-12-20', endDate: '2026-12-21', expectedLift: 2 }),
+  'run-supply-scenario': () => ({ action: 'create', kind: 'PROMOTIONAL_UPLIFT', name: 'Money test', params: { upliftPct: 50 } }),
   // 08 S12 — pricing records (dry runs only here).
   'set-pricing-rule': (ids) => ({ action: 'update', ruleId: ids.pricingRuleId, priority: 3 }),
   'set-promotion': (ids) => ({ action: 'end', promotionId: ids.promotionId }),
@@ -1637,6 +1640,16 @@ function walk(value: unknown, restricted: (key: string) => boolean) {
   return { keys, money }
 }
 
+/**
+ * The money values that stand anywhere in `text`. A made row id (cuid, uuid) is random, so it can hold "1000" by chance:
+ * a whole id is taken out first. Every other text, name and number is searched as before.
+ */
+const ROW_ID = /(?<![\w-])(?:c[a-z0-9]{24}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![\w-])/g
+const leaked = (money: string[], text: string) => {
+  const searched = text.replace(ROW_ID, '<id>')
+  return money.filter((v) => v.length >= 4 && searched.includes(v))
+}
+
 const restrictedFor = (tool: AgentTool) => (key: string) =>
   Object.prototype.hasOwnProperty.call(RESTRICTED_FIELDS, key) ||
   Object.prototype.hasOwnProperty.call(tool.restrictedFields ?? {}, key)
@@ -1713,6 +1726,14 @@ describe('MCP.2 — money a person may not see never comes back', () => {
     expect(insights.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 3007.8 } })
   })
 
+  it('a money value is found wherever it stands, but not inside a random row id', () => {
+    const id = 'cmxq6j5x1000kfcnjbp505y2c', uuid = '1000a2b4-1000-4c1d-9e2f-10001000abcd'
+    expect(leaked(['1000'], JSON.stringify({ id, uuid }))).toEqual([])
+    for (const answer of [{ id, total: 1000 }, { id, note: 'costs 1000 cents' }, { id, sku: 'SKU-1000' }, { id: `${id}-1000` }, { id: `${id}1000` }, { a: '1000' }]) {
+      expect(leaked(['1000'], JSON.stringify(answer)), JSON.stringify(answer)).toEqual(['1000'])
+    }
+  })
+
   it('for every tool: the same answer minus exactly the money', async () => {
     const problems: string[] = []
     for (const tool of tools()) {
@@ -1741,7 +1762,7 @@ describe('MCP.2 — money a person may not see never comes back', () => {
       const leakedKeys = [...seen.keys].filter(restricted)
       if (leakedKeys.length) problems.push(`${tool.name}: returned ${leakedKeys.join(', ')}`)
       const text = JSON.stringify(partial.visible)
-      const leakedValues = walk(full.visible, restricted).money.filter((v) => v.length >= 4 && text.includes(v))
+      const leakedValues = leaked(walk(full.visible, restricted).money, text)
       if (leakedValues.length) problems.push(`${tool.name}: returned money value ${leakedValues.join(', ')}`)
       // Nothing else changed: the partial answer is the full one with money keys removed.
       const stripped = JSON.parse(

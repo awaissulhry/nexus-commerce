@@ -209,6 +209,7 @@ import { FBA_READ_TOOLS } from './tools/fba-read.tools.js'
 import { FBA_CHANGE_TOOLS } from './tools/fba-change.tools.js'
 import { OWN_ORDER_CHANGE_TOOLS } from './tools/own-order-change.tools.js'
 import { STOCK_ORDER_CHANGE_TOOLS } from './tools/stock-order-change.tools.js'
+import { REORDER_CHANGE_TOOLS } from './tools/reorder-change.tools.js'
 import { CHANNEL_CONTENT_TOOLS } from './tools/channel-content.tools.js'
 import { LISTING_STOCK_TOOLS } from './tools/listing-stock.tools.js'
 import { LISTING_CLOSE_TOOLS } from './tools/listing-close.tools.js'
@@ -536,6 +537,7 @@ const ALL: AgentTool[] = [
   ...FBA_CHANGE_TOOLS,
   ...OWN_ORDER_CHANGE_TOOLS,
   ...STOCK_ORDER_CHANGE_TOOLS,
+  ...REORDER_CHANGE_TOOLS,
   ...SUPPLY_STOCK_READ_TOOLS,
   ...OUTBOUND_READ_TOOLS,
   // Section 03 phase 2 — content read from the channel itself (Shopify's store fields, a listing's live content).

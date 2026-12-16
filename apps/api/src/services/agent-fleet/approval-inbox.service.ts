@@ -1318,6 +1318,10 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // PR 7 — a transfer order by its version, status and lines; a recall by its lot and its own row.
   'update-transfer-order': ['action', 'transfer', 'lines', 'moreLines', 'changes', 'rest'],
   'update-recall': ['action', 'lot', 'recall'],
+  // PR 8 — reorder settings by each product's version and values; an event and a what-if by their version and fields.
+  'set-reorder-settings': ['action', 'products'],
+  'set-retail-event': ['action', 'event', 'changes'],
+  'run-supply-scenario': ['action', 'scenario', 'changes'],
   // `basis` fingerprints the Shopify sheet's own cell tokens and baselines: a draft edit or a store change in between.
   'set-shopify-content': ['changes', 'reach', 'basis'],
   // Amazon A+ (2026-10-19, aplus-change.tools.ts) — the op, where it lands (market, account, document, locale, kind),

@@ -148,6 +148,24 @@ export function mergeScenarioParams(kind: string, stored: unknown, patch: Record
   return merged as ScenarioParams
 }
 
+/** Makes a scenario (moved out of routes/fulfillment.routes.ts: the page and Claude's run-supply-scenario make the same). */
+export async function createScenario(input: { name?: string; description?: string | null; kind?: string; params?: unknown; horizonDays?: number; isSaved?: boolean; createdBy?: string }) {
+  if (!input.name || !input.kind) invalid('name + kind required')
+  const kinds = Object.keys(PARAM_KEYS_BY_KIND)
+  if (!kinds.includes(input.kind)) invalid(`kind must be one of ${kinds.join(', ')}`)
+  return prisma.scenario.create({
+    data: {
+      name: input.name,
+      description: input.description ?? null,
+      kind: input.kind,
+      params: (input.params ?? {}) as object,
+      horizonDays: input.horizonDays ?? 90,
+      isSaved: input.isSaved ?? false,
+      createdBy: input.createdBy ?? null,
+    },
+  })
+}
+
 export async function updateScenario(scenarioId: string, body: unknown, actor: string | undefined) {
   const patch = parseScenarioPatch(body)
   const current = await prisma.scenario.findUnique({ where: { id: scenarioId } })

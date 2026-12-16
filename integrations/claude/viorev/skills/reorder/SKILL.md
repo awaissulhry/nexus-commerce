@@ -27,6 +27,16 @@ Show per supplier: products, suggested quantities (rounded to MOQ and case pack)
 
 `replenishment-action`: dismiss or restore a suggestion, choose a product's `preferred` supplier, link a `substitute`, or set the cash on hand. Supplier details and prices: `upsert-supplier` (a supplier is switched off, never deleted).
 
+## 2b. Change how Nexus counts (optional)
+
+Read `replenishment-setup` first: it has the ids and the `updatedAt` to pass as `version`.
+
+- `set-reorder-settings` (`items`, one per product): `low-level` (`minStock`), or `reorder` (`reorderPoint`, `reorderQuantity`, `supplierId`; null = Nexus works it out). A person always decides `reorder`: automatic orders count with it.
+- `set-retail-event`: make, change or delete an own sales event (`expectedLift` 2 = twice the sales). A person always decides. Calendar, Pricing and ads-rule events are changed in Pricing.
+- `run-supply-scenario`: make, change or run a what-if (sales go up, goods come later, another supplier). It changes nothing real; read the result per SKU with `replenishment-setup` (`scenarioId`, `runId`).
+
+Claude never switches automatic orders on or off, for the business, a supplier or a product.
+
 ## 3. Draft
 
 `draft-purchase-order`: a new PO for a `supplierId` from `lines` (`productId`, `quantity`, optional `unitCostCents`) or `fromSuggestions: true`; or change a DRAFT (`purchaseOrderId` + the `version` you read). Several suppliers: ONE `submit-change-plan` with one draft step each.
