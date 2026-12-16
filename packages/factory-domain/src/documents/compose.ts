@@ -147,6 +147,7 @@ function totalsProblems(input: DocumentInput): Issue[] {
   const bases = totals.vat.reduce((sum, entry) => sum + entry.taxableMinor, 0)
   const vat = totals.vat.reduce((sum, entry) => sum + entry.vatMinor, 0)
   if (totals.vat.length > 0 && bases !== totals.netMinor) problems.push({ path: 'document/totals/vat', message: 'The VAT bases do not add up to the net amount.' })
+  if (totals.vatLater === true && totals.vat.length > 0) problems.push({ path: 'document/totals/vatLater', message: 'A total whose VAT is added later names no VAT.' })
   if (totals.netMinor + vat !== totals.grossMinor) problems.push({ path: 'document/totals/grossMinor', message: 'The gross is not the net amount plus the VAT.' })
   return problems
 }
@@ -449,7 +450,8 @@ function totals(input: DocumentInput, words: DocumentWords): ComposedTotal[] {
     const exempt = filled(entry.nature) && parseDecimal(entry.rate)?.isZero() === true
     rows.push({ label: exempt ? words.totals.vatExempt(entry.nature!.trim()) : words.totals.vat(formatPercent(entry.rate, input.language)), value: money(entry.vatMinor), strong: false })
   }
-  rows.push({ label: words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
+  if (totalsOf.vatLater === true) rows.push({ label: words.totals.vatLater.label, value: words.totals.vatLater.value, strong: false })
+  rows.push({ label: totalsOf.vatLater === true ? words.totals.vatLater.total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
   if (totalsOf.depositMinor !== null && totalsOf.depositMinor !== undefined && totalsOf.depositMinor !== 0) rows.push({ label: words.totals.deposit, value: money(-totalsOf.depositMinor), strong: false })
   if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: words.totals.due, value: money(totalsOf.dueMinor), strong: true })
   return rows

@@ -41,8 +41,8 @@ const KIND_WORDS: Readonly<Record<EvidenceKind, string>> = { CMR: 'signed CMR', 
 export const evidenceKindWords = (kind: EvidenceKind): string => KIND_WORDS[kind]
 
 export interface NeedFacts {
-  /** The order's VAT treatment (SalesOrder.taxMode). */
-  readonly taxMode: string
+  /** The order's VAT treatment (SalesOrder.taxMode), else the customer's today. Null: undecided, the customer has no tax details yet. */
+  readonly taxMode: string | null
   /** Where the goods go (the shipment's ship-to snapshot's country). */
   readonly shipToCountry: string | null
   /** B-W2b-GF2: the ship-to's postal code and town (a special fiscal territory is told apart by them). */
@@ -56,12 +56,13 @@ export interface NeedFacts {
 export function evidenceNeed(facts: NeedFacts): { readonly needed: boolean; readonly words: string } {
   const to = facts.shipToCountry?.trim().toUpperCase() ?? ''
   const from = facts.companyCountry.trim().toUpperCase()
-  if (facts.taxMode !== 'EU_B2B') return { needed: false, words: 'Not a zero-rated intra-EU sale: no transport evidence is needed.' }
+  if (facts.taxMode !== 'EU_B2B' && facts.taxMode !== null) return { needed: false, words: 'Not a zero-rated intra-EU sale: no transport evidence is needed.' }
   // B-W2b-GF2: a special fiscal territory outside the EU's VAT area is an export, never an intra-EU supply.
   const territory = specialTerritoryOf({ country: to, postalCode: facts.shipToPostalCode, city: facts.shipToCity })
   if (territory?.vat === 'OUTSIDE') return { needed: false, words: `The goods go to ${territory.words.en}, outside the EU's VAT area: art. 41 does not apply (an export has its own proof of exit; ${territory.law}).` }
   if (!isEuCountry(to) && territory?.vat !== 'INSIDE') return { needed: false, words: `The goods go to ${to || 'an unknown country'}, not to an EU state: art. 41 does not apply (an export has its own proof of exit).` }
   if (to === from) return { needed: false, words: `The goods stay in ${to}: the sale is not an intra-EU supply.` }
+  if (facts.taxMode === null) return { needed: true, words: `The customer has no tax details yet and the goods go to ${to}: keep the proof that they arrived there, the sale may be a zero-rated intra-EU one (art. 41 DL 331/1993).` }
   return { needed: true, words: `A zero-rated intra-EU sale to ${to} (art. 41 DL 331/1993): keep the proof that the goods arrived there.` }
 }
 

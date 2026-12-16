@@ -314,6 +314,9 @@ describe('several orders of one customer on one shipment (B-OP-040; on since B-O
     expect(joinProblems(shipment, other({ companyId: 'C2' }))[0]!.code).toBe('COMPANY')
     expect(joinProblems(shipment, other({ currency: 'USD' }))[0]!.message).toBe('SO-0151 is in USD, shipment SH-0012 in EUR: one shipment is in one currency.')
     expect(joinProblems(shipment, other({ taxMode: 'EU_B2B' }))[0]!.code).toBe('TAX_MODE')
+    // Orders without tax details ship together; one with and one without do not (two kinds of invoice).
+    expect(joinProblems({ ...shipment, taxMode: null }, other({ taxMode: null }))).toEqual([])
+    expect(joinProblems(shipment, other({ taxMode: null }))[0]).toEqual({ code: 'TAX_MODE', message: 'SO-0151 has no VAT decided yet, shipment SH-0012 is taxed as IT_B2B: one shipment has one tax treatment.' })
     expect(joinProblems(shipment, other({ incoterm: 'EXW' }))[0]!.message).toBe('SO-0151 ships EXW, shipment SH-0012 with no Incoterm: one shipment has one Incoterm.')
     expect(joinProblems(shipment, other({ billTo: { vatNumber: 'IT99999999999' } }))[0]!.code).toBe('BILL_TO_VAT')
     expect(joinProblems(shipment, other({ status: 'PENDING_APPROVAL' }))[0]!.message).toBe('SO-0151 is PENDING_APPROVAL: only an open order (confirmed, in production, ready or partly shipped) joins a shipment.')

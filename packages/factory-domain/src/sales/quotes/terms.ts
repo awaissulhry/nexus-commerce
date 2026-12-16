@@ -2,7 +2,7 @@ import type { BusinessDate } from '../../core/time'
 import type { CurrencyCode, MinorUnits } from '../../core/money'
 import { formatDate, formatMoney, formatPercent } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
-import type { PartyTaxMode } from '../../parties/tax'
+import type { SaleTaxMode } from './quotes'
 import type { DepositKind } from './quotes'
 
 /**
@@ -34,8 +34,8 @@ export type TermsKind = (typeof TERMS_KINDS)[number]
 /** The version of the default clause sets: a change of their wording is a new number (the evidence names it). */
 export const DEFAULT_TERMS_REVISION = 1
 
-/** Whose terms a version prints: a consumer's (IT_B2C, EU_B2C), an export's (EXTRA_EU), else a business's. */
-export function termsKindOf(taxMode: PartyTaxMode): TermsKind {
+/** Whose terms a version prints: a consumer's (IT_B2C, EU_B2C), an export's (EXTRA_EU), else a business's (undecided VAT too: prices without VAT). */
+export function termsKindOf(taxMode: SaleTaxMode): TermsKind {
   if (taxMode === 'IT_B2C' || taxMode === 'EU_B2C') return 'CONSUMER'
   if (taxMode === 'EXTRA_EU') return 'EXPORT'
   return 'BUSINESS'
@@ -52,7 +52,7 @@ export const DEPOSIT_DUE_DAYS = 7
 
 export interface TermsInput {
   readonly language: DocumentLanguage
-  readonly taxMode: PartyTaxMode
+  readonly taxMode: SaleTaxMode
   readonly currency: CurrencyCode
   readonly validUntil: BusinessDate
   readonly firmOffer: boolean
@@ -84,6 +84,7 @@ const WORDS = {
   it: {
     pricesConsumer: 'Prezzi IVA inclusa (Codice del Consumo, art. 49).',
     pricesBusiness: "Prezzi al netto dell'IVA.",
+    pricesVatLater: "Prezzi al netto dell'IVA. L'IVA sarà aggiunta in seguito.",
     validity: (date: string) => `Offerta valida fino al ${date}.`,
     firm: (date: string) => `Offerta irrevocabile: ci impegniamo a mantenerla ferma fino al ${date} (art. 1329 c.c.).`,
     delivery: (date: string) => `Consegna prevista entro il ${date}.`,
@@ -100,6 +101,7 @@ const WORDS = {
   en: {
     pricesConsumer: 'Prices include VAT (Italian Consumer Code, art. 49).',
     pricesBusiness: 'Prices exclude VAT.',
+    pricesVatLater: 'Prices exclude VAT. VAT is added later.',
     validity: (date: string) => `Offer valid until ${date}.`,
     firm: (date: string) => `Firm offer: we will not withdraw it before ${date} (Italian Civil Code, art. 1329).`,
     delivery: (date: string) => `Expected delivery by ${date}.`,
@@ -121,7 +123,7 @@ export function quoteTerms(input: TermsInput): QuoteTerms {
   const kind = termsKindOf(input.taxMode)
   const clauses: Clause[] = []
   const add = (code: ClauseCode, text: string) => clauses.push({ code, text })
-  add('PRICES', kind === 'CONSUMER' ? words.pricesConsumer : words.pricesBusiness)
+  add('PRICES', input.taxMode === null ? words.pricesVatLater : kind === 'CONSUMER' ? words.pricesConsumer : words.pricesBusiness)
   const until = formatDate(input.validUntil, input.language)
   add('VALIDITY', input.firmOffer ? words.firm(until) : words.validity(until))
   if (input.promiseDate) add('DELIVERY', words.delivery(formatDate(input.promiseDate, input.language)))

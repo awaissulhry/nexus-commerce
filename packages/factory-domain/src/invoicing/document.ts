@@ -124,11 +124,15 @@ export interface BuyerFacts {
   readonly vies?: ViesProof | null
 }
 
+/** Why no invoice is made of a customer without tax details: what to add, and where (the one sentence of every invoice path). */
+export const NO_TAX_DETAILS =
+  'The customer has no tax details yet, so no invoice can be made. Open the customer, then Terms & requirements, and add them under Tax identity & e-invoice (country, kind of customer, VAT number or fiscal code). Then make the invoice again.'
+
 /** The buyer as FatturaPA names it, or the problems (paths `party/...`) the customer's record must fix first. */
 export function billToOf(facts: BuyerFacts): { readonly billTo: BillTo | null; readonly issues: Issue[] } {
   const issues: Issue[] = []
   const identity = facts.identity
-  if (identity === null) issues.push({ path: 'party/taxIdentity', message: 'The customer has no tax identity in force at the invoice date: add it on the customer.' })
+  if (identity === null) issues.push({ path: 'party/taxIdentity', message: NO_TAX_DETAILS })
   if (facts.address === null) issues.push({ path: 'party/addresses', message: "The customer has no registered office: the invoice names the buyer's seat (sede legale)." })
   if (identity === null || facts.address === null) return { billTo: null, issues }
   const address = addressOf(facts.address)

@@ -101,7 +101,7 @@ export function sendChecks(facts: SendCheckFacts): { readonly ready: boolean; re
     checks.push(check('SDI_IDENTITY', 'BLOCKS', 'party/taxIdentity', 'An Italian business is invoiced through SDI: add its SDI code or PEC to the customer first.'))
   }
   if (facts.vatChanged) {
-    checks.push(check('VAT_CHANGED', 'BLOCKS', 'party/vies', "The customer's VAT treatment changed since the quote was priced (a VIES check ran or lapsed): recompute the quote first (reopen it if it was approved)."))
+    checks.push(check('VAT_CHANGED', 'BLOCKS', 'party/vies', "The customer's VAT treatment changed since the quote was priced (tax details were added or changed, or a VIES check ran or lapsed): recompute the quote first (reopen it if it was approved)."))
   }
   if (facts.standingFirmOffer) {
     const { revision, validUntil } = facts.standingFirmOffer
@@ -132,8 +132,10 @@ export interface PostalSnapshot {
 export interface BillToSnapshot {
   readonly legalName: string
   readonly kind: string
+  /** The tax identity's country; without one, the invoice address's. */
   readonly country: string
-  readonly taxMode: PartyTaxMode
+  /** Null: the customer had no tax details yet (the VAT is added later). */
+  readonly taxMode: PartyTaxMode | null
   readonly vatNumber?: string
   readonly fiscalCode?: string
   readonly sdiRecipientCode?: string
@@ -161,12 +163,13 @@ const postal = (address: AddressFacts): PostalSnapshot => ({
 
 /**
  * The buyer as sent: the party's name and kind, its tax identity in force (and the VIES consultation that proved an EU
- * VAT number), and the invoice address. The version's taxMode stays the VAT treatment it was priced with.
+ * VAT number), and the invoice address. The version's taxMode stays the VAT treatment it was priced with. A customer
+ * without tax details yet is frozen as it is: no tax mode and no tax ids, never a guessed one.
  */
 export function billToSnapshot(input: {
   readonly legalName: string
   readonly kind: string
-  readonly identity: Pick<TaxIdentityFields, 'country' | 'taxMode' | 'vatNumber' | 'fiscalCode' | 'sdiRecipientCode' | 'pec'>
+  readonly identity: Pick<TaxIdentityFields, 'country' | 'taxMode' | 'vatNumber' | 'fiscalCode' | 'sdiRecipientCode' | 'pec'> | null
   readonly viesConsultationNumber: string | null
   readonly address: AddressFacts
 }): BillToSnapshot {
@@ -174,12 +177,12 @@ export function billToSnapshot(input: {
   return {
     legalName: input.legalName.trim(),
     kind: input.kind,
-    country: identity.country,
-    taxMode: identity.taxMode,
-    ...optional('vatNumber', identity.vatNumber),
-    ...optional('fiscalCode', identity.fiscalCode),
-    ...optional('sdiRecipientCode', identity.sdiRecipientCode),
-    ...optional('pec', identity.pec),
+    country: identity?.country ?? input.address.country,
+    taxMode: identity?.taxMode ?? null,
+    ...optional('vatNumber', identity?.vatNumber),
+    ...optional('fiscalCode', identity?.fiscalCode),
+    ...optional('sdiRecipientCode', identity?.sdiRecipientCode),
+    ...optional('pec', identity?.pec),
     ...optional('viesConsultationNumber', input.viesConsultationNumber),
     address: postal(input.address),
   }

@@ -1,11 +1,10 @@
 import type { Issue } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides' // owr-s4-f7
 import { businessDate, type BusinessDate } from '../../core/time'
-import type { PartyTaxMode } from '../../parties/tax'
 import { canTransition, defineMachine, isState } from '../../state/machine'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
 import type { PriceBasis } from '../../tax/vat-summary'
-import { priceBasisOf, type SalesFeeKind, type SalesLineKind } from '../quotes/quotes'
+import { priceBasisOf, type SaleTaxMode, type SalesFeeKind, type SalesLineKind } from '../quotes/quotes'
 import { piecesToFollow } from './sizes-to-follow' // owr-s2-ov2b
 
 /**
@@ -498,7 +497,8 @@ export function promiseStateProblem(status: SalesOrderStatus, lines: boolean): s
 
 /** The accepted version, as the order copies it. */
 export interface AcceptedVersion {
-  readonly taxMode: PartyTaxMode
+  /** Null: undecided — the customer had no tax details when it accepted; the invoice decides the VAT. */
+  readonly taxMode: SaleTaxMode
   readonly currency: string
   readonly language: string
   readonly billTo: unknown
@@ -536,7 +536,7 @@ export interface AcceptedLine {
   readonly quantity: number
   readonly unitPrice: string
   readonly netAmount: number
-  readonly vatRatePct: string
+  readonly vatRatePct: string | null
   readonly vatNature: string | null
   readonly vatAmount: number
   readonly unitCost: string | null
@@ -550,7 +550,7 @@ export interface OrderDraft {
     readonly orderDate: BusinessDate
     readonly currency: string
     readonly language: string
-    readonly taxMode: PartyTaxMode
+    readonly taxMode: SaleTaxMode
     readonly billTo: unknown
     readonly shipTo: unknown
     readonly paymentTerms: string | null

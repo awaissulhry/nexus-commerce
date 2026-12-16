@@ -8,6 +8,10 @@ describe('intra-EU transport evidence (LOG-090; art. 41 DL 331/1993, art. 45a Re
     expect(evidenceNeed({ taxMode: 'EU_B2B', shipToCountry: 'CH', companyCountry: 'IT' })).toMatchObject({ needed: false, words: expect.stringMatching(/not to an EU state/) })
     expect(evidenceNeed({ taxMode: 'IT_B2B', shipToCountry: 'DE', companyCountry: 'IT' }).needed).toBe(false)
     expect(evidenceNeed({ taxMode: 'EU_B2C', shipToCountry: 'FR', companyCountry: 'IT' }).needed).toBe(false)
+    // No tax details yet: goods that go to another EU state may be zero-rated, so the proof is kept.
+    expect(evidenceNeed({ taxMode: null, shipToCountry: 'DE', companyCountry: 'IT' })).toMatchObject({ needed: true, words: expect.stringMatching(/no tax details yet/) })
+    expect(evidenceNeed({ taxMode: null, shipToCountry: 'IT', companyCountry: 'IT' }).needed).toBe(false)
+    expect(evidenceNeed({ taxMode: null, shipToCountry: 'CH', companyCountry: 'IT' }).needed).toBe(false)
     expect(isEuCountry('GR')).toBe(true)
     expect(isEuCountry('GB')).toBe(false)
   })

@@ -213,6 +213,24 @@ describe("a version's money: net, VAT, gross, deposit, cost and margin (GAP-001,
   })
 })
 
+describe('a customer without tax details: the VAT is undecided, never 0 % and never exempt', () => {
+  it('prices without VAT: the gross is the net, no VAT row, and the margin and the deposit are known', () => {
+    expect(versionTaxModeOf(null, false)).toBeNull()
+    expect(priceBasisOf(null)).toBe('NET')
+    const lines = [line(10, '450', BLK, BLK_COST.amount)]
+    const undecided = priceVersion({ basis: 'NET', currency: 'EUR', treatment: null, lines, depositPct: '30', rules })
+    expect(undecided).toMatchObject({ vatUndecided: true, vat: [], netAmount: 360000, vatAmount: 0, grossAmount: 360000, depositAmount: 108000, costComplete: true })
+    expect(undecided.lines[0]).toMatchObject({ netAmount: 360000, vatAmount: 0 })
+    const decided = net(lines)
+    expect(decided.vatUndecided).toBe(false)
+    expect(undecided.marginPct).toBe(decided.marginPct)
+    expect(decided.grossAmount).toBe(439200)
+  })
+  it('a price can hold no VAT nobody knows the rate of: a GROSS basis is read as NET', () => {
+    expect(priceVersion({ basis: 'GROSS', currency: 'EUR', treatment: null, lines: [line(10, '450', BLK, null)], depositPct: null, rules })).toMatchObject({ netAmount: 360000, grossAmount: 360000 })
+  })
+})
+
 describe('the approval request (SAL-184)', () => {
   it('records the numbers behind each broken rule and exactly what was asked, never a cost or margin amount', () => {
     const priced = net([line(10, '340', BLK, BLK_COST.amount, '450'), line(20, '440', RED, RED_COST.amount)])
@@ -261,6 +279,13 @@ describe('what stops a quote, in words', () => {
       const issues = quoteIssues(facts({ lines: [{ id: 'l1', seq: 10, label: 'X', priced: true, costMissing: ['No standard price for SEED-LEA-100.'], costRevision, costStandard: true, certificates: [] }] }))
       expect(issues.map((issue) => [issue.code, issue.severity, issue.message])).toEqual([['COST_ESTIMATE', 'INFO', "Line 10 (X) is costed from the product's standard cost: an estimate until its cost sheet is complete."]])
     }
+  })
+  it('no tax details: said, and it stops neither the approval nor the send', () => {
+    const issues = quoteIssues(facts({ party: { status: 'ACTIVE', legalName: 'Cliente Fittizio', taxMode: null, viesValid: false, viesMessage: null } }))
+    expect(issues.map((issue) => [issue.code, issue.severity, issue.path])).toEqual([['VAT_UNDECIDED', 'WARNING', 'party/taxIdentity']])
+    expect(issues[0]!.message).toContain('VAT is added later')
+    expect(submitBlockers(issues)).toEqual([])
+    expect(sendBlockers(issues, 'DRAFT', false)).toEqual([])
   })
   it('certificate gaps, an unproven EU VAT number and an estimate are said, not blocking', () => {
     const issues = quoteIssues(

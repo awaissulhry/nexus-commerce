@@ -39,7 +39,8 @@ export interface SnapshotHeader {
   readonly promiseDate: BusinessDate | null
   readonly paymentTerms: string | null
   readonly currency: string
-  readonly taxMode: string
+  /** Null: the order's VAT is undecided (its customer had no tax details). */
+  readonly taxMode: string | null
   readonly netAmount: MinorUnits
   readonly vatAmount: MinorUnits
   readonly grossAmount: MinorUnits
@@ -64,7 +65,8 @@ export interface SnapshotLine {
   readonly quantity: number
   readonly unitPrice: string
   readonly netAmount: MinorUnits
-  readonly vatRatePct: string
+  /** Null while the order's VAT is undecided. */
+  readonly vatRatePct: string | null
   readonly vatAmount: MinorUnits
   readonly closedShortQuantity: number | null
   readonly sizes: readonly SnapshotSize[]

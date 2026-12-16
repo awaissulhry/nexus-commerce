@@ -106,6 +106,17 @@ describe('the frozen snapshots (QuoteVersion.billTo, shipTo)', () => {
     })
   })
 
+  it('a customer without tax details is frozen as it is: no tax mode, no tax ids, the country of its address', () => {
+    expect(billToSnapshot({ legalName: 'Anna', kind: 'PERSON', identity: null, viesConsultationNumber: null, address: OFFICE })).toEqual({
+      legalName: 'Anna',
+      kind: 'PERSON',
+      country: 'IT',
+      taxMode: null,
+      address: { line1: 'Via Finta 1', postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT' },
+    })
+    expect(sendChecks(facts({ identity: null })).ready).toBe(true)
+  })
+
   it('the delivery address as sent, with whom to ask for', () => {
     expect(shipToSnapshot(WORKSHOP)).toEqual({ name: 'Laboratorio', line1: 'Via Finta 9', line2: 'Capannone 2', postalCode: '20900', city: 'Monza', province: 'MB', country: 'IT', contactName: 'Mario Prova', phone: '+39 000 0000000' })
   })
@@ -301,6 +312,42 @@ describe('the quote document (SAL-192, GAP-008): one model for the PDF and the l
     }
     expect(composeDocument({ ...quoteDocument(consumer), company: COMPANY }).table.rows[0]!.at(-1)).toBe('€ 549,00')
     expect(sizesText([{ size: '54', quantity: 2, unitPrice: '470' }], 'EUR', 'it')).toBe('54×2 (€ 470,00)')
+  })
+})
+
+describe('a quote without tax details (the VAT is undecided)', () => {
+  const undecided: CustomerQuote = {
+    ...QUOTE,
+    taxMode: null,
+    priceBasis: 'NET',
+    lines: QUOTE.lines.map((line) => ({ ...line, vatAmount: 0, vatRatePct: null })),
+    totals: { net: 360000, vat: [], gross: 360000 },
+  }
+
+  it('the document says that VAT is added later, in both languages, and never 0 % or exempt', () => {
+    const it = composeDocument({ ...quoteDocument(undecided), company: COMPANY })
+    expect(it.totals.slice(1)).toEqual([{ label: 'IVA', value: 'Aggiunta in seguito', strong: false }, { label: 'Totale senza IVA', value: '€ 3.600,00', strong: true }])
+    const en = composeDocument({ ...quoteDocument({ ...undecided, language: 'en' }), company: COMPANY })
+    expect(en.totals.slice(1).map((row) => [row.label, row.value])).toEqual([['VAT', 'Added later'], ['Total without VAT', '€3,600.00']])
+    expect(JSON.stringify(it)).not.toMatch(/esent|non imponibile|IVA 0/i)
+  })
+
+  it('a document cannot say "VAT is added later" and name a VAT', () => {
+    const document = quoteDocument(undecided)
+    expect(() => composeDocument({ ...document, totals: { ...document.totals!, vat: [{ rate: '22', nature: null, taxableMinor: 360000, vatMinor: 79200 }], grossMinor: 439200 }, company: COMPANY })).toThrow()
+  })
+
+  it("the mail says it too, also after the office's own words", () => {
+    const mail = (language: 'it' | 'en', message: string | null, vatLater: boolean) => quoteMail({ language, number: 'Q-1 v1', validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: null, message, resend: false, vatLater })
+    expect(mail('it', null, true).stored).toContain("I prezzi sono senza IVA: l'IVA sarà aggiunta in seguito.")
+    expect(mail('en', 'Hi Anna.', true).withLink('http://localhost/l')).toContain('Hi Anna.\n\nThe prices are without VAT: VAT is added later.')
+    expect(mail('en', null, false).stored).not.toContain('VAT')
+  })
+
+  it("its terms are a business's, with prices that exclude VAT, added later", () => {
+    expect(termsKindOf(null)).toBe('BUSINESS')
+    expect(quoteTerms({ ...TERMS, taxMode: null }).clauses[0]).toMatchObject({ code: 'PRICES', text: "Prezzi al netto dell'IVA. L'IVA sarà aggiunta in seguito." })
+    expect(quoteTerms({ ...TERMS, language: 'en', taxMode: null }).clauses[0]!.text).toBe('Prices exclude VAT. VAT is added later.')
   })
 })
 

@@ -201,7 +201,8 @@ export const events = [
       acceptanceId: z.uuid(),
       channel: z.enum(['LINK', 'OFFICE']),
       acceptedAt: z.iso.datetime(),
-      taxMode: z.enum(PARTY_TAX_MODES),
+      /** Null: the customer has no tax details yet, so the VAT is undecided. */
+      taxMode: z.enum(PARTY_TAX_MODES).nullable(),
       currency: z.string(),
       promiseDate: z.iso.date().nullable(),
       /** The version asks a deposit: a deposit request follows (deposit_request.created). */

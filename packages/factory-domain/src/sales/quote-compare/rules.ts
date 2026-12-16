@@ -117,8 +117,9 @@ export interface QuoteVersionFacts {
   readonly termsVersion: string | null
   /** Written in the currency ("3190.00"). */
   readonly net: string
-  readonly vat: string
-  readonly gross: string
+  /** Null while the VAT is undecided (no tax details yet), never "0.00"; the gross then too. */
+  readonly vat: string | null
+  readonly gross: string | null
   readonly deposit: string | null
   readonly marginPct: string | null
   readonly lines: readonly QuoteLineFacts[]
