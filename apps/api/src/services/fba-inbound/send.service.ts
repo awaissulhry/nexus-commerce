@@ -22,12 +22,12 @@ import {
   FBA_SEND_COPY, FBA_SEND_HOLD, FBA_SEND_MAX_SKUS, FBA_STEP_STATUS, FBA_EVENT_MAX_PRODUCTS,
   MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaAutoStop, fbaAutoStopped, FBA_AUTO_STOPPED, fbaIsPartnered, fbaOwnCarrier, fbaPlacementCurrency, fbaPlanCan, isFbaPlanSource, isFbaPlanStep, lengthCm, lineCases, lineUnits, nextWorkingDay,
   sendProblems, unitWeightKg,
-  type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
+  type FbaAgreedPrice, type FbaPackingSnapshot, type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
   type FbaPlanStatus, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView, type FbaSendDraft, type FbaSendLine,
   type FbaSendLocation, type FbaSendMarket, type FbaSendOwners, type FbaSendSku,
 } from '@nexus/shared/fba-send'
 import { caseSplit, countsFor, isCaseOwner, type CaseCount, type CaseOwner } from '@nexus/shared/stock-cases'
-import { isFbaFreightMode } from '@nexus/shared/fba-booking'
+import { fbaChoicePrice, isFbaFreightMode } from '@nexus/shared/fba-booking'
 import prisma from '../../db.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { logger } from '../../utils/logger.js'
@@ -41,6 +41,8 @@ import { caseSizesOf, sealedByLevel, setFbaOwnersIfUnset } from '../stock/stock-
 import { requireShipFromAddress, shipFromAddress, type WarehouseAddress } from './address.js'
 import { lineCaseCounts, openDraftOf, openPlanUnits, planViewIn } from './read.service.js'
 import { FbaSendError, type FbaActor, type FbaPerson, type FbaPlanSource, type FbaSendDraftQuery } from './contract.js'
+import { boxesStanding, FBA_BOXES_UNCLEAR_WORDS } from './boxes-once.js'
+import { priceWords, samePrice } from './price-now.js'
 import { recheckSupply } from '../supply/supply-change.service.js'
 
 type Tx = Prisma.TransactionClient
@@ -95,7 +97,7 @@ export async function lockPlan(tx: Tx, planId: string) {
   const row = await tx.fbaInboundPlanV2.findUnique({
     where: { id: planId },
     select: {
-      id: true, name: true, status: true, currentStep: true, source: true, planId: true, steps: true, options: true,
+      id: true, name: true, status: true, currentStep: true, source: true, planId: true, steps: true, options: true, packing: true,
       nextCheckAt: true, sourceLocationId: true, marketplaceId: true, confirmedBy: true, lastError: true,
       lines: { select: { id: true, productId: true, msku: true, quantity: true, caseCounts: true, shippedQuantity: true, reservationId: true } },
     },
@@ -523,15 +525,24 @@ function assertFree(plan: { nextCheckAt: Date | null }, now: Date): void {
   }
 }
 
+/** The same boxes never go twice, and nothing is booked while it is not known which boxes Amazon has (boxes-once.ts). */
+function assertBoxesKnown(plan: { steps: unknown }, now: Date): void {
+  const { state } = boxesStanding(plan.steps, null, now)
+  if (state === 'GOING' || state === 'UNCLEAR') throw new FbaSendError('WRONG_STATE', FBA_BOXES_UNCLEAR_WORDS)
+}
+
 function optionsExpired(choice: FbaChoiceRequest, options: FbaPlanOptions | null, now: Date): boolean {
   const placement = options?.placements?.find((p) => p.placementOptionId === choice.placementOptionId)
   const dates = [options?.expiresAt ?? null, placement?.expiresAt ?? null].filter((d): d is string => typeof d === 'string')
   return placement?.status === 'EXPIRED' || dates.some((d) => Date.parse(d) <= now.getTime())
 }
 
+/** A price a person approved away from the window (Claude's approval in Nexus): booked at exactly this price, or not at all. */
+export interface FbaApprovedPrice { agreed: FbaAgreedPrice; isOwner: boolean }
+
 /** The Owner's pick → CONFIRMING (contract.ts). A door to Amazon's final confirms: a person's click (Auto's door is
  *  `autoConfirmChoice`, FB-17, only after a PASS decision). */
-export async function confirmChoice(planId: string, choice: FbaChoiceRequest, who: FbaPerson): Promise<FbaPlanView> {
+export async function confirmChoice(planId: string, choice: FbaChoiceRequest, who: FbaPerson, approved?: FbaApprovedPrice): Promise<FbaPlanView> {
   if (!who || typeof who.userId !== 'string' || who.userId.trim() === '') {
     throw new FbaSendError('NEEDS_PERSON', 'Confirming with Amazon is final: a person confirms it in Nexus.')
   }
@@ -550,8 +561,17 @@ export async function confirmChoice(planId: string, choice: FbaChoiceRequest, wh
       if (typed) throw new FbaSendError('REFUSED', typed)
     }
     if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
+    assertBoxesKnown(plan, now)
+    if (approved) {
+      const read = fbaChoicePrice(options, plan.packing as unknown as FbaPackingSnapshot | null, choice, now.toISOString())
+      if (read.ok === false) throw new FbaSendError('WRONG_STATE', `${read.words}. Nothing was booked.`)
+      if (read.price.mode === 'PALLET') throw new FbaSendError('NEEDS_PERSON', 'A person books a pallet in Nexus. Nothing was booked.')
+      if (!samePrice(read.price, approved.agreed)) throw new FbaSendError('WRONG_STATE', `The price is now ${priceWords(read.price)}, not the approved ${priceWords(approved.agreed)}. Nothing was booked.`)
+      if (read.price.feeCents > 0 && !approved.isOwner) throw new FbaSendError('NEEDS_PERSON', 'Only the Owner books with an Amazon fee above €0. Nothing was booked.')
+    }
     const stored: FbaChoiceRequest = {
       placementOptionId: choice.placementOptionId,
+      ...(approved ? { agreed: { carrierCents: approved.agreed.carrierCents, feeCents: approved.agreed.feeCents, currency: approved.agreed.currency } } : {}),
       shipments: choice.shipments.map((s) => {
         const own = ownOf(choice, s, options, now).own
         return { shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, deliveryWindowOptionId: s.deliveryWindowOptionId ?? null, ...(own ? { own } : {}) }
@@ -595,6 +615,7 @@ export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest
     const now = at
     assertFree(plan, now)
     if (optionsExpired(choice, options, now)) throw new FbaSendError('OPTIONS_EXPIRED', FBA_SEND_COPY.optionsExpired)
+    assertBoxesKnown(plan, now)
     const stored: FbaChoiceRequest = {
       placementOptionId: choice.placementOptionId,
       shipments: choice.shipments.map((s) => ({ shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, deliveryWindowOptionId: s.deliveryWindowOptionId ?? null })),

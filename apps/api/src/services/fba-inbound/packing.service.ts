@@ -41,6 +41,7 @@ import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { auditLogService } from '../audit-log.service.js'
 import { addProof, type ProofStorage } from '../fba-automation/proof-files.service.js'
 import type { FbaAutoActor } from '../fba-automation/common.js'
+import { amazonHasBoxes, boxesFingerprint, boxesStanding, FBA_BOXES_UNCLEAR_WORDS, notTaken } from './boxes-once.js'
 import { FBA_LEASE_MS, FBA_WRITES_ENV } from './contract.js'
 import { personNames } from './person-names.js'
 
@@ -681,25 +682,41 @@ export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who
     if (rePlace) await prisma.fbaInboundPlanV2.updateMany({ where: { id: plan.id, status: plan.status }, data: { nextCheckAt: plan.status === 'WAITING_FOR_CHOICE' ? null : new Date() } })
   }
 
-  let operationId: string
+  // The same boxes never go twice (boxes-once.ts): the intent is in the plan's log before anything leaves.
+  const payload = built.payload
+  const fingerprint = boxesFingerprint(payload)
+  const unchanged = rows.every((r) => r.state === 'SENT')
+  let claim: BoxesClaim
   try {
-    operationId = (await amazon.setPackingInformation(plan.channelConnectionId, plan.planId, built.payload)).operationId
+    claim = await claimBoxes(plan, payload, fingerprint, built.boxes, unchanged)
   } catch (error) {
     await letGo()
-    if (error instanceof amazon.InboundWritesOff) return answerOf('HELD', null, heldWords)
-    if (error instanceof amazon.AmazonInboundError) {
-      throw new FbaPackingError('AMAZON_REFUSED', error.message, { status: error.status, errors: error.errors })
-    }
     throw error
   }
+  let operationId: string | null = null
+  if (claim.send) {
+    try {
+      operationId = (await amazon.setPackingInformation(plan.channelConnectionId, plan.planId, payload)).operationId
+    } catch (error) {
+      const unclear = !notTaken(error)
+      await changeIntent(plan.id, claim.startedAt, (entry) => (unclear ? { ...entry, unclear: true } : null))
+      await letGo()
+      if (error instanceof amazon.InboundWritesOff) return answerOf('HELD', null, heldWords)
+      if (error instanceof amazon.AmazonInboundError || unclear) {
+        const words = error instanceof Error ? error.message : String(error)
+        throw new FbaPackingError('AMAZON_REFUSED', unclear ? `${words}. ${FBA_BOXES_UNCLEAR_WORDS}` : words, error instanceof amazon.AmazonInboundError ? { status: error.status, errors: error.errors } : {})
+      }
+      throw error
+    }
+  }
   const sent = { count: await markRealBoxesSent(plan.id) }
-  await logPackingOperation(plan.id, operationId, built.boxes, rePlace ? plan.lines.map((l) => l.productId) : null)
+  await logPackingOperation(plan.id, claim.startedAt, operationId, fingerprint, rePlace ? plan.lines.map((l) => l.productId) : null)
   await auditLogService.write({
     userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: plan.id, action: 'fba_packing_sent',
     after: { operationId, boxes: built.boxes, units: built.units, weightKg: built.weightKg, contentMode: mode, accepted },
     metadata: { amazonPlanId: plan.planId, boxesMarkedSent: sent.count, by: who.actor },
   }).catch(() => undefined)
-  return answerOf('SENT', operationId, `Amazon has the ${built.boxes} weighed boxes (${built.units} units, ${built.weightKg} kg). ${rePlace ? 'It is working out new options now: pick one when they are in.' : 'Changing a box later means asking Amazon for placement again.'}`)
+  return answerOf('SENT', operationId, `${claim.send ? '' : 'Amazon already had them from the last send, so nothing went again. '}Amazon has the ${built.boxes} weighed boxes (${built.units} units, ${built.weightKg} kg). ${rePlace ? 'It is working out new options now: pick one when they are in.' : 'Changing a box later means asking Amazon for placement again.'}`)
 }
 
 /**
@@ -728,29 +745,83 @@ export async function markRealBoxesSent(planRowId: string): Promise<number> {
   return sent.count
 }
 
+type BoxesClaim = { send: boolean; startedAt: string }
+type StepsChange = (steps: FbaPlanStepEntry[], row: { status: string }) => FbaPlanStepEntry[]
+/** One write of the step log, only over the row it was read from (the runner writes it too). */
+async function writeSteps(planRowId: string, change: StepsChange): Promise<void> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const row = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planRowId }, select: { steps: true, status: true, updatedAt: true } })
+    if (!row) throw new FbaPackingError('NOT_FOUND', `No FBA plan ${planRowId}`)
+    const steps = change(Array.isArray(row.steps) ? (row.steps as unknown as FbaPlanStepEntry[]) : [], row)
+    const moved = await prisma.fbaInboundPlanV2.updateMany({
+      where: { id: planRowId, updatedAt: row.updatedAt },
+      data: { steps: steps as unknown as Prisma.InputJsonValue, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)) },
+    })
+    if (moved.count === 1) return
+  }
+  throw new FbaPackingError('CONFLICT', 'The plan keeps changing: read it again')
+}
+const isIntent = (entry: FbaPlanStepEntry, startedAt: string) => entry.call === 'setPackingInformation' && entry.startedAt === startedAt && !entry.operationId && entry.result === null
+/** Change the intent of one send; null takes it away. */
+const changeIntent = (planRowId: string, startedAt: string, change: (entry: FbaPlanStepEntry) => FbaPlanStepEntry | null): Promise<void> =>
+  writeSteps(planRowId, (steps) => steps.flatMap((entry) => (isIntent(entry, startedAt) ? change(entry) ?? [] : [entry])))
+
 /**
- * FB-17 — the station's send in the plan's step log: the operation id is written so the runner polls it
+ * May these boxes go now? Refused when Amazon has exactly them, or a send is under way. After an unclear send Amazon is read
+ * first: it has them → `send: false`. Else the intent is written (over the row it was judged on) and the caller sends.
+ */
+async function claimBoxes(plan: PlanRow, payload: FbaPackingPayload, fingerprint: string, count: number, unchanged: boolean): Promise<BoxesClaim> {
+  const startedAt = new Date().toISOString()
+  let absent: string | null = null
+  const first = boxesStanding((await planOf(prisma, plan.id)).steps, fingerprint, new Date())
+  if (first.state === 'UNCLEAR') {
+    let there: boolean
+    try {
+      there = await amazonHasBoxes(plan.channelConnectionId!, plan.planId!, payload)
+    } catch (error) {
+      throw new FbaPackingError('WRONG_STATE', `Amazon gave no clear answer to the last send, and it cannot be read now (${error instanceof Error ? error.message : String(error)}). Nothing was sent: try again later.`)
+    }
+    if (there) return { send: false, startedAt: first.entry!.startedAt }
+    if (first.mayBeLate) throw new FbaPackingError('WRONG_STATE', 'Amazon gave no clear answer to the last send and does not show the boxes yet. Nothing was sent: try again in 5 minutes.')
+    absent = first.entry!.startedAt
+  }
+  await writeSteps(plan.id, (steps, row) => {
+    if (row.status !== plan.status) throw new FbaPackingError('WRONG_STATE', 'The plan changed meanwhile: read it again. Nothing was sent.')
+    const { state, entry } = boxesStanding(steps, fingerprint, new Date())
+    const before = entry && entry.result !== 'FAILED' && !entry.boxes && (entry.note ?? '').startsWith('real boxes')
+    if (state === 'SENT' || (state === 'CLEAR' && before && unchanged)) throw new FbaPackingError('WRONG_STATE', 'Amazon already has exactly these boxes. Nothing was sent again.')
+    if (state === 'GOING' || (state === 'UNCLEAR' && entry!.startedAt !== absent)) throw new FbaPackingError('WRONG_STATE', 'The boxes are going to Amazon now: wait a moment. Nothing was sent again.')
+    const kept = steps.map((e) => (absent && isIntent(e, absent)
+      ? { ...e, result: 'FAILED' as const, finishedAt: startedAt, problems: [{ code: 'NOT_AT_AMAZON', message: 'Amazon does not have these boxes: they go again', severity: 'WARNING', details: null }] } : e))
+    return [...kept, {
+      step: 'BOXES', call: 'setPackingInformation', operationId: null, shipmentId: null, startedAt, finishedAt: null, result: null, problems: [],
+      note: `real boxes from the packing station (${count})`, boxes: fingerprint,
+    }]
+  })
+  return { send: true, startedAt }
+}
+
+/**
+ * FB-17 — the station's send in the plan's step log: the operation id is written on its intent so the runner polls it
  * (getInboundOperationStatus) before Amazon's placement is read or confirmed; never sent again. FW-30: with `rePlace` (the
  * plan's SKUs) the plan goes back to PLACING in the same write, so the old options cannot be picked; the BOXES entry ends
  * the step log's earlier PLACE round, so the runner asks for new ones.
  */
-async function logPackingOperation(planRowId: string, operationId: string, boxes: number, rePlace: readonly string[] | null): Promise<void> {
-  const now = new Date().toISOString()
-  for (let attempt = 0; attempt < 5; attempt++) {
+async function logPackingOperation(planRowId: string, startedAt: string, operationId: string | null, boxes: string, rePlace: readonly string[] | null): Promise<void> {
+  for (let attempt = 0; attempt < 8; attempt++) {
     const row = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planRowId }, select: { steps: true, status: true, currentStep: true, updatedAt: true } })
     if (!row) return
     const steps = Array.isArray(row.steps) ? (row.steps as unknown as FbaPlanStepEntry[]) : []
-    const entry: FbaPlanStepEntry = {
-      step: 'BOXES', call: 'setPackingInformation', operationId, shipmentId: null, startedAt: now, finishedAt: null,
-      result: 'IN_PROGRESS', problems: [], note: `real boxes from the packing station (${boxes})`,
-    }
+    // No operation id = Amazon had them already (the answer of that send was lost).
+    const { unclear: _known, ...mine } = steps.find((e) => isIntent(e, startedAt)) ?? { step: 'BOXES' as const, call: 'setPackingInformation' as const, shipmentId: null, startedAt, problems: [], note: 'real boxes from the packing station' }
+    const entry = { ...mine, boxes, operationId, finishedAt: operationId ? null : new Date().toISOString(), result: operationId ? 'IN_PROGRESS' : 'SUCCESS' } as FbaPlanStepEntry
     const back = rePlace && RE_PLACE.includes(row.status)
     // Stopped after its options: "Try again" / the resume asks for new ones from the boxes Amazon has now.
     const later = ['HELD', 'FAILED'].includes(row.status) && ['QUOTE', 'CONFIRM'].includes(row.currentStep ?? '')
     const moved = await prisma.fbaInboundPlanV2.updateMany({
       where: { id: planRowId, updatedAt: row.updatedAt },
       data: {
-        steps: [...steps, entry] as unknown as Prisma.InputJsonValue, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)),
+        steps: [...steps.filter((e) => !isIntent(e, startedAt)), entry] as unknown as Prisma.InputJsonValue, updatedAt: new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1)),
         ...(later ? { currentStep: 'PLACE' } : {}),
         ...(back ? { status: 'PLACING', currentStep: 'PLACE', nextCheckAt: null, lastError: null, lastErrorAt: null } : {}),
       },

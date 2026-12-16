@@ -358,6 +358,15 @@ export interface FbaChoiceRequest {
     /** FW-32: own carrier only — who carries it, what it costs and when it is picked up, as the person typed it. */
     own?: FbaOwnCarrier | null
   }>
+  /** Written by the server only, never taken from a request: the price a person approved away from the plan's window. The
+   *  job reads Amazon's price again and books only at this one. Absent = chosen in the window. */
+  agreed?: FbaAgreedPrice | null
+}
+/** The exact price of a choice: Amazon's carrier and Amazon's fees, in cents of `currency`. */
+export interface FbaAgreedPrice {
+  carrierCents: number
+  feeCents: number
+  currency: string
 }
 
 /** FW-32 — what a person typed about their own carrier. Amazon gives none of it and is never told; all optional. */
@@ -573,6 +582,10 @@ export interface FbaPlanStepEntry {
   problems: FbaAmazonProblem[]
   /** e.g. "adopted plan wf… found by name". */
   note: string | null
+  /** setPackingInformation with the real boxes: what exactly went (a hash), so the same boxes never go twice. */
+  boxes?: string
+  /** Sent, but Amazon gave no clear answer: Amazon is read before anything goes again. */
+  unclear?: true
 }
 
 /** `FBAShipment.boxes` — one entry per physical box (Amazon's listShipmentBoxes). */
