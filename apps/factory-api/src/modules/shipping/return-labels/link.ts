@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import type { FastifyRequest } from 'fastify'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -66,7 +67,7 @@ export async function returnLabelPage(request: FastifyRequest) {
   if (!page) throw linkUnavailable()
   const { rma, label, lines, company, held, from, to } = page
   return {
-    return: { number: rma.number, customerRef: rma.customerRef, status: rma.status, goodsDueBy: rma.goodsDueBy ? rma.goodsDueBy.toISOString().slice(0, 10) : null },
+    return: { number: customerRefOrDash('RETURN', rma.customerSeq), customerRef: rma.customerRef, status: rma.status, goodsDueBy: rma.goodsDueBy ? rma.goodsDueBy.toISOString().slice(0, 10) : null },
     companyName: company?.tradeName ?? company?.legalName ?? '',
     lines: lines.map((line) => ({ seq: line.seq, description: line.description, size: line.size, quantity: line.quantity })),
     label: { status: label.status as ReturnLabelStatus, carrierCode: label.carrierCode, bookingReference: label.bookingReference, hasPdf: label.labelFileId !== null, usedAt: label.usedAt ? toUtcIso(label.usedAt) : null },

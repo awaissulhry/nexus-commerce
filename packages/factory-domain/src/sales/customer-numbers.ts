@@ -1,17 +1,19 @@
 /**
  * Each customer's own running number, in words (B-TH-105; Owner decision PR-06, planned as the lead's pick A; factory-db
- * customerSeq on Inquiry, Quote and SalesOrder, B-TH-104), pure: "Your request 7", "Your quote 3", "Your order 12" beside the
+ * customerSeq on Inquiry, Quote and SalesOrder, B-TH-104; on ReturnAuthorisation and Complaint, the brand wall), pure: "Your request 7", "Your quote 3", "Your order 12" beside the
  * office number, so a customer reads its own count and never the shared series' (plan §0.5). Fiscal numbers (invoices, DDTs)
  * are never renumbered. Null: the record has no number of its own yet (a row made before the number was given, never shown).
  */
 
-export const CUSTOMER_NUMBER_KINDS = ['REQUEST', 'QUOTE', 'ORDER'] as const
+export const CUSTOMER_NUMBER_KINDS = ['REQUEST', 'QUOTE', 'ORDER', 'RETURN', 'COMPLAINT'] as const
 export type CustomerNumberKind = (typeof CUSTOMER_NUMBER_KINDS)[number]
 
 const WORDS: Readonly<Record<CustomerNumberKind, { readonly en: string; readonly it: string }>> = Object.freeze({
   REQUEST: { en: 'Your request', it: 'La vostra richiesta' },
   QUOTE: { en: 'Your quote', it: 'Il vostro preventivo' },
   ORDER: { en: 'Your order', it: 'Il vostro ordine' },
+  RETURN: { en: 'Your return', it: 'Il vostro reso' },
+  COMPLAINT: { en: 'Your complaint', it: 'Il vostro reclamo' },
 })
 
 export interface CustomerNumber {
@@ -29,10 +31,13 @@ export function customerNumberOf(kind: CustomerNumberKind, seq: number | null | 
 
 /**
  * The customer's own reference of a record where one short, language-free text is needed — a notice's record chip, the portal
- * search's "ours", a portal thread's header: "#7". Never the office's series (INQ-…, QT-…, SO-…): a customer reads only its own
+ * search's "ours", a portal thread's header: "#7". Never the office's series (INQ-…, QT-…, SO-…, RMA-…, CMP-…): a customer reads only its own
  * count. Null when the record has no number of its own yet.
  */
 export function customerRefOf(kind: CustomerNumberKind, seq: number | null | undefined): string | null {
   const own = customerNumberOf(kind, seq)
   return own ? `#${own.seq}` : null
 }
+
+/** The same where a text is always shown: a record without a number of its own reads "—", never the office's series. */
+export const customerRefOrDash = (kind: CustomerNumberKind, seq: number | null | undefined): string => customerRefOf(kind, seq) ?? '—'

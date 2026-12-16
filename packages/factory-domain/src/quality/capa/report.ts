@@ -41,7 +41,7 @@ export interface EightDAction {
 }
 
 export interface EightDContainment {
-  /** The NCR's number. */
+  /** The NCR's number; '' in the customer's own edition (the office's series stays in the office). */
   readonly ncr: string
   readonly actions: readonly { readonly kind: string; readonly description: string; readonly status: string; readonly doneOn: BusinessDate | null }[]
 }
@@ -218,7 +218,7 @@ export function eightDReport(input: EightDInput): EightDReport {
   const containment = input.containment.flatMap((ncr) =>
     ncr.actions.map((action) => {
       const state = action.status === 'DONE' && action.doneOn ? w.done(day(action.doneOn)) : (w.status[action.status] ?? action.status).toLowerCase()
-      return `${ncr.ncr} · ${w.containmentKind[action.kind] ?? action.kind}: ${action.description.trim()} (${state})`
+      return `${ncr.ncr ? `${ncr.ncr} · ` : ''}${w.containmentKind[action.kind] ?? action.kind}: ${action.description.trim()} (${state})`
     }),
   )
 
@@ -275,7 +275,7 @@ export function eightDReport(input: EightDInput): EightDReport {
     facts,
     sections,
     page: w.page,
-    fileName: `${w.file}-${input.number}-${input.language}.pdf`,
+    fileName: `${w.file}-${input.number.replace(/#/g, '').replace(/, /g, '-')}-${input.language}.pdf`,
   }
 }
 

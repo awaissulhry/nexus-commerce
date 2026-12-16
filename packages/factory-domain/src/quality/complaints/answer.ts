@@ -262,7 +262,7 @@ export function complaintLetter(input: LetterInput): EightDReport {
     facts,
     sections,
     page: w.page,
-    fileName: `${w.file}-${input.number}-${input.language}.pdf`,
+    fileName: `${w.file}-${input.number.replace('#', '')}-${input.language}.pdf`,
   }
 }
 

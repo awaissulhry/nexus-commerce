@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { NOT_INVITABLE, PARTNER_WORDS } from '@nexus/factory-domain/auth/partners/rules'
+import { PARTNER_WORDS } from '@nexus/factory-domain/auth/partners/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
@@ -8,12 +8,12 @@ import { freshGuard, inWorld, mailedCode, portalBrowser, portalWorld, type Porta
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 
 /**
- * B-TH-007 (threads plan TH-0, WALL-G10; T04 of the brand wall, Owner rule 2026-11-16: "one brand must not be able to see anything
- * related to any other brand"): a brand's portal admin who invites a colleague never learns that an address has an account with
- * another organisation of this factory, or with the office: both answer ONE neutral sentence ("We could not invite this address.
- * Ask us.", refusal/NOT_INVITABLE), word for word the same. The office, inviting the same addresses, reads the real reason. With
- * the app's real routes and sign-ins. Made-up names and addresses only. Run with
- * `node scripts/factory/run-pg-tests.mjs platform/auth/partners/invite-wall`.
+ * The brand wall (Owner rule 2026-11-16: "one brand must not be able to see anything related to any other brand"; B-TH-007, then its
+ * last gap): a brand's portal admin who invites a colleague cannot tell an address held by another organisation, or by the office,
+ * from a free one: the same answer, the same row in the list, the same seat, and the same answers to send again, withdraw, invite
+ * again and expiry. For a held address no mail goes and nothing of the holder's account changes; the office reads the real reason on the
+ * person, and hears it when it invites the address itself. With the app's real routes and sign-ins. Made-up names and
+ * addresses only. Run with `node scripts/factory/run-pg-tests.mjs platform/auth/partners/invite-wall`.
  */
 
 const SLUG = 'invite-wall'
@@ -76,26 +76,99 @@ async function portalStepUp(): Promise<void> {
 }
 
 describe('B-TH-007 portal invitations never reveal another organisation (T04)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('Brand Alpha’s admin inviting Brand Beta’s person or an office person hears one neutral sentence, word for word the same; nothing is made', async () => {
+  /** A row or an answer without what differs between any two people: ids, name and address. */
+  const plain = (value: Record<string, unknown>) => {
+    const { id: _id, userId: _userId, displayName: _name, email: _email, ...rest } = value
+    return rest
+  }
+  const FREE = 'fred@brand-alpha.example'
+  const held = () => [BETA_PERSON, ownerEmail]
+  const list = async () => (await alphaAdmin.get('/portal/colleagues')).body as { people: Record<string, any>[]; seats: { taken: number } }
+  const rowOf = async (email: string) => (await list()).people.find((person) => person.email === email)!
+  const mailsTo = (email: string) => h.ses.mails.filter((mail) => mail.to.includes(email)).length
+  const holders = async () => (await h.db.admin.query('SELECT * FROM "User" WHERE "tenantId" = $1 AND email = ANY($2) ORDER BY id', [tenant.id, held()])).rows.map(({ lastSignInAt: _at, ...row }) => row)
+
+  it('a free address, Brand Beta’s person and an office person: the same answer, row, seat and acts; no mail to a held address, its holder unchanged', async () => {
+    const before = await holders()
+    expect(before).toHaveLength(2)
+    const mailed = held().map(mailsTo)
+    const answers: unknown[] = []
+    const seats: number[] = [(await list()).seats.taken]
     await portalStepUp()
-    const users = async () => Number((await h.db.admin.query('SELECT count(*) AS n FROM "User" WHERE "tenantId" = $1', [tenant.id])).rows[0].n)
-    const before = await users()
-    const answers = []
-    for (const email of [BETA_PERSON, ownerEmail]) {
-      const refused = await alphaAdmin.post('/portal/colleagues', { email, displayName: 'Someone', roleKey: 'customer-viewer' })
-      expect(refused.status, JSON.stringify(refused.body)).toBe(409)
-      expect(refused.body.error.message).toBe(NOT_INVITABLE.en)
-      expect(refused.body.error.issues).toEqual([
-        { path: 'email', message: NOT_INVITABLE.en },
-        { path: 'refusal/NOT_INVITABLE', message: NOT_INVITABLE.en },
-      ])
-      const said = JSON.stringify(refused.body)
-      for (const word of ['organisation', 'Office', 'Brand Beta', 'account']) expect(said).not.toContain(word)
-      answers.push({ message: refused.body.error.message, issues: refused.body.error.issues })
+    for (const email of [FREE, ...held()]) {
+      const invited = await alphaAdmin.post('/portal/colleagues', { email, displayName: `P ${email}`, roleKey: 'customer-viewer' })
+      expect(invited.status, JSON.stringify(invited.body)).toBe(200)
+      expect(invited.body.invitation.email).toBe(email)
+      answers.push({ delivery: invited.body.delivery, keys: Object.keys(invited.body), invitation: plain(invited.body.invitation) })
+      seats.push((await list()).seats.taken)
     }
-    expect(answers[0]).toEqual(answers[1])
-    expect(await users()).toBe(before)
-    expect(NOT_INVITABLE.it).toBe('Non abbiamo potuto invitare questo indirizzo. Chiedete a noi.')
+    await h.auth.settled()
+    expect(answers[1]).toEqual(answers[0])
+    expect(answers[2]).toEqual(answers[0])
+    expect(seats.map((taken) => taken - seats[0]!)).toEqual([0, 1, 2, 3])
+    const rows = [await rowOf(FREE), await rowOf(BETA_PERSON), await rowOf(ownerEmail)]
+    expect(rows[0]).toMatchObject({ status: 'INVITED', roleKey: 'customer-viewer' })
+    expect(plain(rows[1]!)).toEqual(plain(rows[0]!))
+    expect(plain(rows[2]!)).toEqual(plain(rows[0]!))
+    const everything = JSON.stringify(await list())
+    for (const word of ['held', 'Beta', 'OTHER_ORGANISATION', 'OFFICE']) expect(everything).not.toContain(word)
+    expect(mailsTo(FREE)).toBe(1)
+    expect(held().map(mailsTo)).toEqual(mailed)
+
+    // Send again, change the role, withdraw, act on one withdrawn, invite again: step by step the same.
+    // A withdrawn person leaves the list: the next act goes to the row as last read.
+    const last = new Map<string, Record<string, any>>()
+    const act = async (email: string, work: (row: Record<string, any>) => Promise<{ status: number; body: any }>) => {
+      const answer = await work((await rowOf(email)) ?? last.get(email)!)
+      const { invitation, error, ...rest } = answer.body ?? {}
+      const row = await rowOf(email)
+      if (row) last.set(email, row)
+      return { status: answer.status, rest: plain(rest), invitation: invitation ? plain(invitation) : null, message: error?.message ?? null, row: row ? plain(row) : null }
+    }
+    const steps: ((row: Record<string, any>) => Promise<{ status: number; body: any }>)[] = [
+      (row) => alphaAdmin.post(`/portal/colleagues/${row.id}/invitation`, { version: row.version }),
+      (row) => alphaAdmin.post('/portal/colleagues', { email: row.email, displayName: row.displayName, roleKey: 'customer-buyer' }),
+      (row) => alphaAdmin.post(`/portal/colleagues/${row.id}/suspend`, { version: row.version }),
+      (row) => alphaAdmin.post(`/portal/colleagues/${row.id}/invitation/revoke`, { version: row.version }),
+      (row) => alphaAdmin.post(`/portal/colleagues/${row.id}/invitation`, { version: row.version }),
+      (row) => alphaAdmin.post('/portal/colleagues', { email: row.email, displayName: row.displayName, roleKey: 'customer-viewer' }),
+    ]
+    const statuses: number[] = []
+    await portalStepUp()
+    for (const step of steps) {
+      const free = await act(FREE, step)
+      for (const email of held()) expect(await act(email, step)).toEqual(free)
+      statuses.push(free.status)
+    }
+    expect(statuses[0]).toBe(200)
+    expect(statuses[3]).toBe(200)
+    expect(statuses[4]).toBeGreaterThanOrEqual(400)
+    expect(statuses[5]).toBe(200)
+    await h.auth.settled()
+    expect(held().map(mailsTo)).toEqual(mailed)
+    expect(await holders()).toEqual(before)
+  })
+
+  it('the office reads the real reason on the person; nobody signs in as them; once the address is free the invitation goes', async () => {
+    const people = (await owner.get(`/partners/${world.partyId}`)).body.people as Record<string, any>[]
+    const reason = (email: string) => people.find((person) => person.email === email)!.heldBy
+    expect([reason(FREE), reason(BETA_PERSON), reason(ownerEmail)]).toEqual([null, 'OTHER_ORGANISATION', 'OFFICE'])
+    const beta = people.find((person) => person.email === BETA_PERSON)!
+    const refused = await asOwner(`/partners/${world.partyId}/people/${beta.id}/invitation`, { companyId: world.companyId })
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.issues).toEqual([{ path: 'email', message: PARTNER_WORDS.otherOrganisation }])
+    // Brand Beta's person leaves that address (erased, or another address): it is free.
+    await h.db.admin.query('UPDATE "User" SET email = $1 WHERE "tenantId" = $2 AND email = $3', ['berta.new@brand-beta.example', tenant.id, BETA_PERSON])
+    const free = ((await owner.get(`/partners/${world.partyId}`)).body.people as Record<string, any>[]).find((person) => person.id === beta.id)!
+    expect(free.heldBy).toBe('FREE')
+    const mailed = mailsTo(BETA_PERSON)
+    const sent = await asOwner(`/partners/${world.partyId}/people/${beta.id}/invitation`, { companyId: world.companyId })
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200)
+    expect(mailsTo(BETA_PERSON)).toBe(mailed + 1)
+    expect((await h.db.admin.query('SELECT email, "askedEmail", status::text AS status FROM "User" WHERE id = $1', [beta.id])).rows).toEqual([{ email: BETA_PERSON, askedEmail: null, status: 'INVITED' }])
+    // Back as it was for the next tests: the person withdrawn, the address Brand Beta's again.
+    await h.db.admin.query('UPDATE "User" SET email = $1 WHERE id = $2', ['was.berta@brand-alpha.example', beta.id])
+    await h.db.admin.query('UPDATE "User" SET email = $1 WHERE "tenantId" = $2 AND email = $3', [BETA_PERSON, tenant.id, 'berta.new@brand-beta.example'])
   })
 
   it('the office, inviting the same addresses to Brand Alpha’s portal, reads the real reason', async () => {

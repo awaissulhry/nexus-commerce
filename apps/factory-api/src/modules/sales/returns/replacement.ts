@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // the brand wall: the customer reads the order's reference and lines
 import { ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -36,6 +37,7 @@ export async function makeReplacementOrder(caller: CommandCaller, returnId: stri
   const { result } = await command(caller, { name: 'returns.makeReplacement', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, ['RECEIVED', 'INSPECTED'], 'its replacement order is made')
+    const ownRef = customerRefOrDash('RETURN', rma.customerSeq)
     if (rma.replacementOrderId) throw new InvalidStateError(`Return ${rma.number} has its replacement order already.`)
     // B-W2b-346 (SAL-351): a size exchange is replaced in the size it is exchanged for (ReturnLine.exchangeSize).
     const lines = (await readLines(tx, rma.id)).filter((line) => (line.disposition === 'REPLACE' || line.disposition === 'SIZE_EXCHANGE') && line.replacementLineId === null)
@@ -49,7 +51,7 @@ export async function makeReplacementOrder(caller: CommandCaller, returnId: stri
         return []
       }
       const exchange = line.disposition === 'SIZE_EXCHANGE' && line.exchangeSize ? line.exchangeSize : null
-      const description = exchange ? `Size exchange for ${rma.number} line ${line.seq}: size ${exchange} instead of ${line.size}, ${line.description}` : `Replacement for ${rma.number} line ${line.seq}: ${line.description}`
+      const description = exchange ? `Size exchange for return ${ownRef} line ${line.seq}: size ${exchange} instead of ${line.size}, ${line.description}` : `Replacement for return ${ownRef} line ${line.seq}: ${line.description}`
       return [{ seq: line.seq, lineId: line.id, input: { styleId: facts.orderLine.styleId, colourwayId: facts.orderLine.colourwayId, sizes: [{ size: exchange ?? line.size, quantity: line.receivedQuantity }], unitPrice: '0', description: description.slice(0, 300) } }]
     })
     if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines cannot be replaced on an order.', problems)
@@ -60,7 +62,7 @@ export async function makeReplacementOrder(caller: CommandCaller, returnId: stri
         companyId: rma.companyId,
         partyId: rma.partyId,
         ...(rma.contactId ? { contactId: rma.contactId } : {}),
-        customerRef: (body.customerRef ?? '').trim() || rma.number,
+        customerRef: (body.customerRef ?? '').trim() || ownRef,
         promiseDate: body.promiseDate ?? null,
         paymentTermsId: null,
         depositPct: null,

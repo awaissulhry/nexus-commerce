@@ -26,14 +26,16 @@ export async function complaintOfMail(tx: CommandTx, mail: { readonly subject: s
   if (!mail.subject?.trim()) return null
   const open = await tx.complaint.findMany({
     where: { partyId: mail.partyId, status: { in: [...OPEN_STATUSES] } },
-    select: { id: true, number: true },
+    select: { id: true, number: true, customerSeq: true },
     orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
     take: OPEN_LIMIT,
   })
-  const named = complaintNumbersIn(mail.subject, open.map((row) => row.number))
+  // By the office's number, or by the words our own mails and letters name it with for the customer ("complaint #3", "reclamo #3").
+  const namesOf = (row: (typeof open)[number]) => [row.number, ...(row.customerSeq === null ? [] : [`complaint #${row.customerSeq}`, `reclamo #${row.customerSeq}`])].map((name) => name.toUpperCase())
+  const named = complaintNumbersIn(mail.subject, open.flatMap(namesOf))
   if (named.length === 0) return null
   // The first number the subject names wins (a reply quotes the original's number first).
-  const complaint = open.find((row) => row.number.toUpperCase() === named[0])!
+  const complaint = open.find((row) => namesOf(row).includes(named[0]!))!
   const thread = await tx.thread.findFirst({ where: { recordType: COMPLAINT_RECORD, recordId: complaint.id }, select: { id: true, status: true } })
   return { record: { type: COMPLAINT_RECORD, id: complaint.id }, number: complaint.number, thread: thread ? { id: thread.id, status: thread.status as 'OPEN' | 'CLOSED' } : null }
 }

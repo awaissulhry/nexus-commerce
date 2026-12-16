@@ -143,7 +143,10 @@ export const PERSON_SELECT = {
 
 export interface PartnerPerson {
   readonly id: string
+  /** Their address; for a person asked for at an address somebody else holds, the address asked for. */
   readonly email: string
+  /** Asked for at an address somebody else held (User.askedEmail): they cannot sign in. The office's alone, never said in the portal. */
+  readonly held: boolean
   readonly displayName: string
   readonly locale: string
   readonly status: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED'
@@ -178,7 +181,9 @@ export async function peopleOf(client: Reader, partyId: string, now: Date, onlyI
 export async function withAccess(client: Reader, rows: readonly PersonRow[], now: Date): Promise<PartnerPerson[]> {
   const ids = rows.map((row) => row.id)
   if (ids.length === 0) return []
-  const [assignments, invitations] = await Promise.all([
+  const [asked, assignments, invitations] = await Promise.all([
+    // The office scope reads it (the partner role has no grant on askedEmail, so a row read in the partner scope has none).
+    client.user.findMany({ where: { id: { in: ids }, askedEmail: { not: null } }, select: { id: true, askedEmail: true } }),
     client.roleAssignment.findMany({
       where: { userId: { in: ids }, ...liveAssignment(now), role: { audience: 'PARTNER' } },
       orderBy: [{ validFrom: 'asc' }, { id: 'asc' }],
@@ -194,9 +199,11 @@ export async function withAccess(client: Reader, rows: readonly PersonRow[], now
     const invitation = invitations.find((entry) => entry.userId === row.id) ?? null
     const keys = row.status === 'INVITED' ? (invitation?.partnerRoleKeys ?? []) : assignments.filter((entry) => entry.userId === row.id).map((entry) => entry.role.key)
     const split = splitRoleKeys(keys)
+    const askedEmail = asked.find((entry) => entry.id === row.id)?.askedEmail ?? null
     return {
       id: row.id,
-      email: row.email,
+      email: askedEmail ?? row.email,
+      held: askedEmail !== null,
       displayName: row.displayName,
       locale: row.locale,
       status: row.status,
@@ -211,6 +218,21 @@ export async function withAccess(client: Reader, rows: readonly PersonRow[], now
       seat: holdsSeat({ status: row.status, invitationOpen: invitation !== null }),
     }
   })
+}
+
+/** Who holds the address a person was asked for at (FREE: nobody any more, so the invitation can be sent again). The office's alone. */
+export type HeldBy = 'OFFICE' | 'OTHER_ORGANISATION' | 'FREE'
+
+export async function heldByOf(client: Reader, people: readonly PartnerPerson[]): Promise<Map<string, HeldBy>> {
+  const held = people.filter((person) => person.held)
+  if (held.length === 0) return new Map()
+  const holders = await client.user.findMany({ where: { email: { in: held.map((person) => person.email) } }, select: { email: true, audience: true } })
+  return new Map(
+    held.map((person) => {
+      const holder = holders.find((row) => row.email === person.email)
+      return [person.id, holder ? (holder.audience === 'OFFICE' ? 'OFFICE' : 'OTHER_ORGANISATION') : 'FREE']
+    }),
+  )
 }
 
 /** One partner person of a party, or null (unknown, an office person, or of another party). */

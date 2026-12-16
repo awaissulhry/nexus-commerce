@@ -212,6 +212,11 @@
     "endsSoon": "Scade presto",
     "never": "Mai",
     "invitationEnds": "invito fino al {date}",
+    "heldBy": {
+      "OFFICE": "L'ufficio usa questo indirizzo: nessuna e-mail è partita, la persona non può accedere",
+      "OTHER_ORGANISATION": "Un'altra organizzazione usa questo indirizzo: nessuna e-mail è partita, la persona non può accedere",
+      "FREE": "L'indirizzo ora è libero: invia di nuovo l'invito"
+    },
     "invitationExpired": "invito scaduto",
     "prices": {
       "yes": "Sì",

@@ -26,6 +26,11 @@ model User {
   tenantId             String     @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
   /// The sign-in name: trimmed and lower case (normalizeEmail), unique in the tenant.
   email                String
+  /// Only on a partner person a brand's admin asked to invite at an address somebody else holds (the office or another
+  /// organisation; the brand wall): the address asked. `email` is then a placeholder that receives nothing and signs nobody
+  /// in; the person stays INVITED (or DEACTIVATED) until the address is free and the invitation is sent again. The office reads
+  /// it; the partner role has no grant on it. Personal data (purpose: the portal account).
+  askedEmail           String?
   displayName          String
   locale               String     @default("it")
   status               UserStatus @default(INVITED)

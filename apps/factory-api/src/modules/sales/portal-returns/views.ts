@@ -31,7 +31,7 @@ import {
 import { reasonWords } from '../../../platform/reasons/service'
 import { w2aDispositionOf } from '../returns/store'
 import { answerByFor } from './create'
-import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
+import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // fix-portal-numbers-1
 import {
   capasOf,
   COMPLAINT_RECORD,
@@ -89,7 +89,7 @@ function returnItem(row: CaseRma, lines: readonly CaseLine[], tasks: ReadonlySet
   return {
     type: 'RETURN' as const,
     id: row.id,
-    number: row.number,
+    number: customerRefOrDash('RETURN', row.customerSeq),
     yourRef: row.customerRef,
     opened: iso(row.requestedAt),
     status,
@@ -114,7 +114,7 @@ function complaintItem(row: CaseComplaint, tasks: ReadonlySet<string>, styles: R
   return {
     type: 'COMPLAINT' as const,
     id: row.id,
-    number: row.number,
+    number: customerRefOrDash('COMPLAINT', row.customerSeq),
     yourRef: row.customerRef,
     opened: iso(row.receivedAt),
     status,
@@ -171,7 +171,7 @@ export async function listComplaints(db: Reader, place: Place, only?: ReadonlySe
     const capa = capas.get(row.id)
     return {
       id: row.id,
-      number: row.number,
+      number: customerRefOrDash('COMPLAINT', row.customerSeq),
       yourRef: row.customerRef,
       subject: summaryOf(row.description),
       opened: iso(row.receivedAt),
@@ -199,7 +199,7 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
   const files = await sharedFilesOf(db, place.partyId, [rmaRef(row), ...lines.map((line) => ({ type: LINE_RECORD, id: line.id }))])
   const receipts = await db.returnReceipt.findMany({ where: { returnId: row.id }, select: { receivedAt: true, parcels: true, carrierName: true, trackingNumber: true }, orderBy: [{ receivedAt: 'asc' }, { id: 'asc' }] })
   const credits = options.seesPrices ? await creditNotesOf(db, lines.map((line) => line.id)) : []
-  const replacement = row.replacementOrderId ? await db.salesOrder.findUnique({ where: { id: row.replacementOrderId }, select: { id: true, number: true, status: true } }) : null
+  const replacement = row.replacementOrderId ? await db.salesOrder.findUnique({ where: { id: row.replacementOrderId }, select: { id: true, customerSeq: true, status: true } }) : null
   const site = await db.site.findUnique({ where: { id: row.siteId }, select: { name: true } })
   const answerBy = status === 'REQUESTED' ? await answerByFor(db, place.companyId, options.now) : null
   const dispositions = lines.flatMap((line) => (line.disposition ? [w2aDispositionOf(line.disposition)!] : []))
@@ -213,7 +213,7 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
   return {
     type: 'RETURN' as const,
     id: row.id,
-    number: row.number,
+    number: customerRefOrDash('RETURN', row.customerSeq),
     yourRef: row.customerRef,
     status,
     state: returnStateOf(status),
@@ -256,7 +256,7 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
           outcome: line.disposition ? { code: w2aDispositionOf(line.disposition)!, words: DISPOSITION_WORDS[w2aDispositionOf(line.disposition)!] } : null,
         })),
       creditNotes: credits,
-      replacementOrder: replacement ? { id: replacement.id, number: replacement.number } : null,
+      replacementOrder: replacement ? { id: replacement.id, number: customerRefOrDash('ORDER', replacement.customerSeq) } : null,
     },
     actions: {
       cancel: { allowed: options.mayRequest && cancel === null, held: cancel ?? (options.mayRequest ? null : { en: 'Your access does not ask for returns.', it: 'Il vostro accesso non chiede resi.' }) },
@@ -300,7 +300,7 @@ export async function complaintRecord(db: Reader, place: Place, row: CaseComplai
     const capa = (await capasOf(db, [row.id])).get(row.id) ?? null
     const reached = capa ? await stagesReachedOf(db, capa) : new Map<string, BusinessDate>()
     investigation = {
-      capa: capa ? { number: capa.number, type: capa.type, stepReached: stageReachedWords(capa.type as CapaType, capa.status as CapaStatus) } : null,
+      capa: capa ? { type: capa.type, stepReached: stageReachedWords(capa.type as CapaType, capa.status as CapaStatus) } : null,
       steps: capa ? disciplinesOf(capa.type as CapaType, capa.status as CapaStatus, reached) : null,
       answeredAt: isoOrNull(row.answeredAt),
       answeredVia: row.answeredVia,
@@ -310,7 +310,7 @@ export async function complaintRecord(db: Reader, place: Place, row: CaseComplai
   return {
     type: 'COMPLAINT' as const,
     id: row.id,
-    number: row.number,
+    number: customerRefOrDash('COMPLAINT', row.customerSeq),
     yourRef: row.customerRef,
     status,
     state: complaintStateOf(status),

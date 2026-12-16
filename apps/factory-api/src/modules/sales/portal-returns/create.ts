@@ -1,7 +1,7 @@
 import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' // follow-up (th9-web-b)
+import { customerNumberOf, customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers' // follow-up (th9-web-b)
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { COMPLAINT_NUMBER_KIND, COMPLAINT_RECORD } from '@nexus/factory-domain/quality/complaints/rules'
 import { ANSWER_WORKING_DAYS, complaintRequestProblems, returnRequestProblems, type OutcomeWanted, type RequestLine } from '@nexus/factory-domain/sales/portal-returns/rules'
@@ -103,7 +103,7 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
 }
 
 /** The RMA REQUESTED with its lines (inside the caller's command). */
-export async function createRequestInCommand(tools: CommandTools, place: Place, scope: ClaimScope, body: ReturnRequestBody, who: Who): Promise<{ returnId: string; number: string; lineIds: string[] }> {
+export async function createRequestInCommand(tools: CommandTools, place: Place, scope: ClaimScope, body: ReturnRequestBody, who: Who): Promise<{ returnId: string; number: string; /** Their own number ("#7"): what the customer reads. */ ref: string; lineIds: string[] }> {
   const { tx, now } = tools
   const tenantId = tenantOf(tools)
   // The trigger's advisory locks of what the lines name, first: the sums read below hold until the commit.
@@ -115,7 +115,7 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
   const id = newId()
   const number = await allocateNumber(tools, { companyId: place.companyId, kind: 'RETURN' }, { type: RETURN_RECORD, id, date: businessDate(now) })
   const stamp = { createdAt: now, updatedAt: now, createdById: who.personId }
-  await tx.returnAuthorisation.create({
+  const made = await tx.returnAuthorisation.create({
     data: {
       id,
       companyId: place.companyId,
@@ -131,7 +131,7 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
       customerNote: blank(body.note),
       ...stamp,
     },
-    select: { id: true },
+    select: { customerSeq: true },
   })
   const lineIds: string[] = []
   for (const [index, line] of plan!.lines.entries()) {
@@ -171,7 +171,7 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
     },
   })
   tools.emit({ type: 'return_request.sent', subject: id, companyId: place.companyId, siteId: plan!.siteId, payload: { returnId: id, number: number.formatted, partyId: place.partyId, salesOrderId: plan!.salesOrderId, via: who.via, lineIds, pieces } })
-  return { returnId: id, number: number.formatted, lineIds }
+  return { returnId: id, number: number.formatted, ref: customerRefOrDash('RETURN', made.customerSeq), lineIds }
 }
 
 const discountOf = (value: string | null): string | null => (value === null || /^0(\.0+)?$/.test(value) ? null : value)
@@ -217,7 +217,7 @@ export interface ComplaintBody {
 }
 
 /** The complaint NEW, channel PORTAL or LINK (inside the caller's command). */
-export async function createComplaintInCommand(tools: CommandTools, place: Place, scope: ClaimScope, body: ComplaintBody, who: Who): Promise<{ complaintId: string; number: string }> {
+export async function createComplaintInCommand(tools: CommandTools, place: Place, scope: ClaimScope, body: ComplaintBody, who: Who): Promise<{ complaintId: string; number: string; /** Their own number ("#3"): what the customer reads. */ ref: string }> {
   const { tx, now } = tools
   const problems: Issue[] = [...complaintRequestProblems(body)]
   // The item: an order line of the party's with this company (a claim link: of its own order or shipment).
@@ -253,7 +253,7 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
   const id = newId()
   const number = await allocateNumber(tools, { companyId: place.companyId, kind: COMPLAINT_NUMBER_KIND }, { type: COMPLAINT_RECORD, id, date: businessDate(now) })
   const channel = who.via === 'LINK' ? 'LINK' : 'PORTAL'
-  await tx.complaint.create({
+  const made = await tx.complaint.create({
     data: {
       id,
       companyId: place.companyId,
@@ -275,7 +275,7 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
       updatedAt: now,
       createdById: who.personId,
     },
-    select: { id: true },
+    select: { customerSeq: true },
   })
   tools.audit({
     action: who.via === 'LINK' ? 'portalReturns.claimComplaint' : 'portalReturns.complaint',
@@ -306,7 +306,7 @@ export async function createComplaintInCommand(tools: CommandTools, place: Place
     companyId: place.companyId,
     payload: { complaintId: id, number: number.formatted, partyId: place.partyId, channel, salesOrderId: about.salesOrderId, shipmentId: about.shipmentId, returnId: about.returnId, styleId: about.styleId },
   })
-  return { complaintId: id, number: number.formatted }
+  return { complaintId: id, number: number.formatted, ref: customerRefOrDash('COMPLAINT', made.customerSeq) }
 }
 
 /** The items a page the customer reads offers (the portal, the claim link): what may come back, without a price unless the person sees prices. */

@@ -1,3 +1,4 @@
+import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { carrierAddressOf } from '@nexus/factory-domain/shipping/labels/labels'
@@ -31,7 +32,7 @@ import { shipmentsOfOrderWhere } from '../shipments/orders-of'
 
 export const labelChanged = deliveryEvents.find((event) => event.type === 'return_label.changed')!
 
-const RETURN_SELECT = { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true, salesOrderId: true, contactId: true, customerRef: true, goodsDueBy: true } as const
+const RETURN_SELECT = { id: true, number: true, customerSeq: true, status: true, companyId: true, siteId: true, partyId: true, salesOrderId: true, contactId: true, customerRef: true, goodsDueBy: true } as const
 
 export type ReturnRow = NonNullable<Awaited<ReturnType<typeof readReturn>>>
 
@@ -80,7 +81,8 @@ export async function labelFactsOf(db: CommandTx, rma: ReturnRow, shipmentId?: s
     carrierCode,
     serviceCode,
     swap: (labelId: string): SwapFacts => ({
-      returnNumber: rma.number,
+      // The label is the customer's paper: their own number of the return, never the office's RMA series.
+      returnNumber: customerRefOrDash('RETURN', rma.customerSeq),
       labelId,
       customerAddress,
       siteAddress,
@@ -120,7 +122,7 @@ export async function bookCarrier(runtime: { readonly carrier: CarrierRuntime; r
     recordType: 'ReturnAuthorisation',
     recordId: rma.id,
     kind: 'DOCUMENT',
-    originalName: returnLabelFileName(rma.number, trackingNumber!),
+    originalName: returnLabelFileName(customerRefOrDash('RETURN', rma.customerSeq), trackingNumber!),
     contentType: 'application/pdf',
     body: body!,
     visibility: ['PARTNER', 'LINK'],

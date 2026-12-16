@@ -100,11 +100,11 @@ function model(overrides: Partial<ClaimViewModel> = {}): ClaimViewModel {
 }
 
 const SAVED = { status: { kind: 'saved' as const, at: '2026-11-12T10:42:00.000Z' }, restoredAt: null, later: false }
-const SENT = { type: 'RETURN' as const, id: id(600), number: 'RMA-2026-0031', answerBy: '2026-11-16' }
+const SENT = { type: 'RETURN' as const, id: id(600), number: '#4', answerBy: '2026-11-16' }
 const NEW_CASE: ClaimCase = {
   type: 'RETURN',
   id: id(600),
-  number: 'RMA-2026-0031',
+  number: '#4',
   yourRef: 'PO-DEMO-17',
   opened: '2026-11-12T10:45:00.000Z',
   status: 'REQUESTED',

@@ -133,7 +133,7 @@ export async function portalAskRemake(app: FastifyInstance, request: FastifyRequ
     remakeInCommand(tools, reader.place, NO_SCOPE, asked, body.fit, { via: 'PORTAL', personId: reader.session.userId, linkId: null }),
   )
   const answerBy = await reader.inTenant((db) => answerByFor(db, reader.place.companyId, now))
-  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.number, answerBy, words: remakeSentWords(result.number, answerBy) } }
+  return { ...(await portalReturn(app, request, result.returnId)), sent: { number: result.ref, answerBy, words: remakeSentWords(result.ref, answerBy) } }
 }
 
 /** POST /link/claim/remake?language= */
@@ -162,5 +162,5 @@ export async function linkAskRemake(app: FastifyInstance, request: FastifyReques
   })
   const answerBy = await system.withClient((db) => answerByFor(db, place.companyId, now))
   const page = await linkClaim(app, request, language)
-  return { ...page, link: { ...page.link, usesLeft: use.result.usesLeft }, sent: { type: 'RETURN' as const, id: result.returnId, number: result.number, answerBy, words: remakeSentWords(result.number, answerBy) } }
+  return { ...page, link: { ...page.link, usesLeft: use.result.usesLeft }, sent: { type: 'RETURN' as const, id: result.returnId, number: result.ref, answerBy, words: remakeSentWords(result.ref, answerBy) } }
 }

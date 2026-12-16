@@ -58,7 +58,7 @@ const EARLIER: ClaimCase[] = [
   {
     type: 'RETURN',
     id: id(500),
-    number: 'RMA-2026-0007',
+    number: '#2',
     yourRef: 'PO-DEMO-17',
     opened: '2026-11-04T09:12:00.000Z',
     status: 'AUTHORISED',
@@ -70,7 +70,7 @@ const EARLIER: ClaimCase[] = [
   {
     type: 'COMPLAINT',
     id: id(501),
-    number: 'CMP-2026-0003',
+    number: '#1',
     yourRef: null,
     opened: '2026-11-02T15:40:00.000Z',
     status: 'ANSWERED',
@@ -154,11 +154,11 @@ function model(overrides: Partial<ClaimViewModel> = {}): ClaimViewModel {
 
 const SAVED = { status: { kind: 'saved' as const, at: '2026-11-09T10:42:00.000Z' }, restoredAt: null, later: false }
 
-const SENT_RETURN = { type: 'RETURN' as const, id: id(600), number: 'RMA-2026-0012', answerBy: '2026-11-11' }
+const SENT_RETURN = { type: 'RETURN' as const, id: id(600), number: '#3', answerBy: '2026-11-11' }
 const NEW_CASE: ClaimCase = {
   type: 'RETURN',
   id: id(600),
-  number: 'RMA-2026-0012',
+  number: '#3',
   yourRef: 'PO-DEMO-17',
   opened: '2026-11-09T10:45:00.000Z',
   status: 'REQUESTED',
@@ -170,11 +170,11 @@ const NEW_CASE: ClaimCase = {
     { description: 'Pantalone demo', size: 'L', serial: null, pieces: 1 },
   ],
 }
-const SENT_COMPLAINT = { type: 'COMPLAINT' as const, id: id(601), number: 'CMP-2026-0009', answerBy: null }
+const SENT_COMPLAINT = { type: 'COMPLAINT' as const, id: id(601), number: '#2', answerBy: null }
 const NEW_COMPLAINT: ClaimCase = {
   type: 'COMPLAINT',
   id: id(601),
-  number: 'CMP-2026-0009',
+  number: '#2',
   yourRef: 'PO-DEMO-17',
   opened: '2026-11-09T10:50:00.000Z',
   status: 'NEW',
@@ -186,11 +186,11 @@ const NEW_COMPLAINT: ClaimCase = {
 const ANSWERED_DOCS: ClaimPage['complaints'] = [
   {
     id: id(501),
-    number: 'CMP-2026-0003',
+    number: '#1',
     investigation: {
       documents: [
-        { id: id(520), role: 'ANSWER_LETTER', name: 'CMP-2026-0003-risposta.pdf', contentType: 'application/pdf', version: 2, current: true },
-        { id: id(521), role: 'EIGHT_D', name: '8D-CAPA-2026-0004.pdf', contentType: 'application/pdf', version: 1, current: true },
+        { id: id(520), role: 'ANSWER_LETTER', name: 'Risposta-reclamo-1-it.pdf', contentType: 'application/pdf', version: 2, current: true },
+        { id: id(521), role: 'EIGHT_D', name: '8D-report-1-it.pdf', contentType: 'application/pdf', version: 1, current: true },
       ],
     },
   },

@@ -24,8 +24,8 @@
   },
   "receipt": {
     "hide": "Nascondi",
-    "invited": "Abbiamo inviato un invito a {name} ({email}). Vale fino al {date}.",
-    "invitedNotSent": "L'invito per {name} è pronto, ma la sua e-mail non è partita verso {email}. Rimandatelo più tardi.",
+    "invited": "Abbiamo ricevuto la richiesta per {name} ({email}). La persona riceve un'e-mail se questo indirizzo può essere usato. L'invito è aperto fino al {date}.",
+    "invitedNotSent": "Abbiamo ricevuto la richiesta per {name} ({email}), ma ora non può partire nessuna e-mail. Inviate di nuovo l'invito più tardi.",
     "roleChanged": "{name} ora è {role}.",
     "deactivated_one": "{names} non può più accedere.",
     "deactivated_other": "{names} non possono più accedere.",
@@ -133,7 +133,7 @@
     "admin": "Amministratore",
     "status": {
       "ACTIVE": "Attivo",
-      "INVITED": "Invitato",
+      "INVITED": "In attesa di risposta",
       "SUSPENDED": "Sospeso",
       "DEACTIVATED": "Disattivato"
     },
@@ -183,8 +183,7 @@
     "failed": {
       "address": "Questa persona è già nel vostro portale (o è sospesa): cambiate il suo ruolo invece di invitarla.",
       "seats": "Non siamo riusciti a invitarlo ora: i posti del vostro portale potrebbero essere esauriti, o il ruolo non è pronto. Chiedeteci.",
-      "invalid": "Questo ruolo non è aperto alla vostra azienda, o un campo non è stato accettato. Controllate e riprovate.",
-      "notInvitable": "Non abbiamo potuto invitare questo indirizzo. Chiedete a noi."
+      "invalid": "Questo ruolo non è aperto alla vostra azienda, o un campo non è stato accettato. Controllate e riprovate."
     }
   },
   "roleDialog": {
@@ -436,9 +435,9 @@
       }
     },
     "receipt": {
-      "notSent": "L'e-mail di invito non è partita verso {names}. Rimandatela più tardi.",
-      "resend_one": "Abbiamo inviato di nuovo l'invito a {names}.",
-      "resend_other": "Abbiamo inviato di nuovo gli inviti a {names}.",
+      "notSent": "Ora non può partire nessuna e-mail verso {names}. Inviate di nuovo l'invito più tardi.",
+      "resend_one": "Abbiamo ricevuto la richiesta per {names}. La persona riceve una nuova e-mail se l'indirizzo può essere usato.",
+      "resend_other": "Abbiamo ricevuto la richiesta per {names}. Ogni persona riceve una nuova e-mail se il suo indirizzo può essere usato.",
       "revoke_one": "L'invito a {names} è stato ritirato.",
       "revoke_other": "Gli inviti a {names} sono stati ritirati.",
       "pause_one": "{names} non può più accedere finché non riattivate l'accesso.",

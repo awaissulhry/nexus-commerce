@@ -204,7 +204,8 @@ const complaintRecord = output({
   progress: output({ answerBy: day.nullable(), answeredAt: at.nullable() }),
   /** The Quality role's (portal.complaints.view) and the claim link's that opened it: null for the others. */
   investigation: output({
-    capa: output({ number: z.string(), type: z.enum(['CAPA', 'EIGHT_D']), stepReached: words.nullable() }).nullable(),
+    // The brand wall: no `number` — never the office's CAPA series.
+    capa: output({ type: z.enum(['CAPA', 'EIGHT_D']), stepReached: words.nullable() }).nullable(),
     steps: z.array(output({ stage: z.string(), state: z.enum(['DONE', 'CURRENT', 'TODO']), on: day.nullable(), words })).nullable(),
     answeredAt: at.nullable(),
     answeredVia: z.enum(['EMAIL', 'PORTAL']).nullable(),
