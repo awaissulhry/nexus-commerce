@@ -401,8 +401,10 @@
     "linesValue": "{lines} righe · {units} capi",
     "net": "Imponibile",
     "vat": "IVA",
+    "vatLater": "L’IVA sarà aggiunta in seguito",
     "gross": "Totale",
     "grossConsumer": "Totale, IVA inclusa",
+    "totalNoVat": "Totale senza IVA",
     "money": "Importi",
     "noPrice": "Visibili a chi vede i prezzi",
     "deposit": "Acconto",
@@ -1124,7 +1126,7 @@
       "issue": {
         "numbering": "La fattura non si può ancora emettere: questa società non ha una numerazione per lei (la imposta un amministratore in Sistema › Documenti e numerazioni). Non è stato registrato nulla.",
         "company": "La fattura non si può ancora emettere: i dati della società per le fatture non sono completi (partita IVA, regime fiscale, sede legale). Non è stato registrato nulla.",
-        "taxIdentity": "La fattura non si può ancora emettere: il cliente non ha un’identità fiscale (partita IVA o codice fiscale) nella sua scheda. Non è stato registrato nulla."
+        "taxIdentity": "La fattura non si può ancora fare: il cliente non ha dati fiscali. Apri il cliente, poi Condizioni e requisiti, e aggiungili in Identità fiscale e fattura elettronica (Paese, tipo di cliente, partita IVA o codice fiscale). Non è stato registrato nulla."
       },
       "reference": "Questo riferimento bancario è già registrato: controlla l'estratto conto.",
       "mailBlocked": "Nessuna e-mail può andare a questo indirizzo: è tornata indietro o è stata segnalata come spam. Correggilo prima sul cliente. Non è cambiato nulla.",
@@ -1541,6 +1543,7 @@
     "change": "Scegli un altro cliente",
     "code": "Codice",
     "taxMode": "Regime fiscale",
+    "noTax": "Ancora nessun dato fiscale: i prezzi sono senza IVA e l’IVA sarà aggiunta in seguito.",
     "terms": "Termini di pagamento",
     "termsNone": "Quelli del cliente",
     "warnings_one": "Il cliente ha {count} avviso: vedi la sua scheda.",
@@ -1566,12 +1569,12 @@
       "IT_B2C": "Consumatore italiano",
       "EU_B2B": "Impresa UE",
       "EU_B2C": "Consumatore UE",
-      "EXTRA_EU": "Fuori UE"
+      "EXTRA_EU": "Fuori UE",
+      "none": "Ancora nessun dato fiscale"
     },
     "held": {
       "customer": "Prima scegli un cliente",
       "party": "Questo cliente è {status}: non si prendono ordini da lui",
-      "identity": "Questo cliente non ha un'identità fiscale valida: aggiungila prima al cliente",
       "lines": "Aggiungi una riga con almeno un pezzo",
       "pricing": "Prima il calcolo dei prezzi",
       "previewFailed": "Non è stato possibile calcolare i prezzi: riprova",
@@ -3305,6 +3308,7 @@
       },
       "tile": {
         "total": "Totale ordine · IVA inclusa",
+        "totalNoVat": "Totale ordine · senza IVA",
         "invoiced": "Fatturato",
         "paid": "Pagato",
         "still": "Ancora da pagare"

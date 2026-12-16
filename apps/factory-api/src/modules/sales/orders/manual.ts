@@ -12,9 +12,8 @@ import { isNumberValue, scopeKeyFor, yearOfScope } from '@nexus/factory-domain/n
 import { depositRequestFor } from '@nexus/factory-domain/sales/deposits/deposits'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { paymentScheduleOf } from '@nexus/factory-domain/sales/orders/schedule'
-import { isIssueList, MAX_QUOTE_LINES, MAX_TEXT, priceBasisOf, versionTaxModeOf, type DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isIssueList, MAX_QUOTE_LINES, MAX_TEXT, priceBasisOf, versionTaxModeOf, type DepositKind, type SaleTaxMode } from '@nexus/factory-domain/sales/quotes/quotes'
 import { depositDueDaysOf, quoteDefaultsOf, type Instalment } from '@nexus/factory-domain/sales/terms/terms'
-import type { PartyTaxMode } from '@nexus/factory-domain/parties/tax'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { Dec, HUNDRED, parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -73,7 +72,7 @@ export interface ManualUnit {
  * company and the customer. SalesOrder has no draft state: the draft is the screen's until "Confirm order", which sends
  * everything in ONE command; the preview prices it on the way (nothing written).
  *
- *   customer   a customer of the company with a tax identity in force (the VAT of every line); its ORDERS contact, its
+ *   customer   a customer of the company (without tax details the VAT is undecided: added later); its ORDERS contact, its
  *              default invoice and delivery addresses (the order freezes them as a send does), its library terms (B-W2a-19
  *              `quoteDefaultsOf`: the printed name in the order's language) and its deposit (its own %, else its terms'
  *              order share, else the sales settings'). owr-s2-ov3 (BLOCKS A15–A18; factory-domain sales/orders/order-stops):
@@ -119,7 +118,8 @@ export interface ManualOrderBody {
 export interface ManualPlan {
   readonly party: QuoteParty
   readonly currency: string
-  readonly taxMode: PartyTaxMode
+  /** Null: the customer has no tax details yet; the invoice decides the VAT. */
+  readonly taxMode: SaleTaxMode
   readonly language: 'it' | 'en'
   readonly contactId: string | null
   readonly billTo: unknown
@@ -160,7 +160,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   const stops: CheckResult[] = []
   if (party.row.status === 'BLOCKED' || party.row.status === 'ARCHIVED') stops.push(orderStopCheck(party.row.status === 'BLOCKED' ? 'PARTY_BLOCKED' : 'PARTY_ARCHIVED', ORDER_STOP_WORDS.party(party.row.legalName, party.row.status), may))
   const treatment = decideTreatment(party)
-  const taxMode = versionTaxModeOf(party.identity!.taxMode, party.viesValid)
+  const taxMode = versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
 
   // Its ORDERS contact, its default addresses (as a new quote takes them).
   const contactId =

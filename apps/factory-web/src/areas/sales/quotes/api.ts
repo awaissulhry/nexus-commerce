@@ -53,7 +53,8 @@ export const lineSchema = z.object({
   // unit price; required here, a Sales worker's every line write answered a quote this shape refused ("Not saved").
   discountPct: z.string().nullable().optional(),
   netAmount: z.number().optional(),
-  vatRatePct: z.string(),
+  /** Null while the customer has no tax details: VAT is added later (never 0 %). */
+  vatRatePct: z.string().nullable(),
   vatNature: z.string().nullable(),
   vatAmount: z.number().optional(),
   unitCost: z.string().nullable().optional(),
@@ -76,7 +77,8 @@ export const currentSchema = z.object({
   status: z.enum(VERSION_STATUSES),
   currency: z.string(),
   language: z.string(),
-  taxMode: z.string(),
+  /** Null: no tax details yet, the prices are net and VAT is added later. */
+  taxMode: z.string().nullable(),
   priceBasis: z.enum(['NET', 'GROSS']),
   billToAddressId: z.string().nullable(),
   shipToAddressId: z.string().nullable(),

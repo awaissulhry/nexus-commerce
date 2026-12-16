@@ -1,7 +1,6 @@
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { listPriceOnBasis, priceFrom, type ListPrice } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
-import type { PartyTaxMode } from '@nexus/factory-domain/parties/tax'
+import { priceBasisOf, type SaleTaxMode } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CommandTools } from '../../../core/command'
 import { priceChainOf, type PriceChain } from '../pricelists/store'
 import { priceListFor } from '../../parties/company-terms/in-force'
@@ -43,7 +42,7 @@ function rateOf(party: QuoteParty): string | null {
 }
 
 /** The list price of a style in a colourway for this quote version, or null when no list prices it. */
-export function listPriceOf(chain: PriceChain, taxMode: PartyTaxMode, party: QuoteParty, styleId: string, colourwayId: string): QuoteListPrice | null {
+export function listPriceOf(chain: PriceChain, taxMode: SaleTaxMode, party: QuoteParty, styleId: string, colourwayId: string): QuoteListPrice | null {
   const found = priceFrom(chain.levels, styleId, colourwayId)
   if (!found) return null
   return { ...found, onBasis: listPriceOnBasis(found.unitPrice, priceBasisOf(taxMode), rateOf(party)) }

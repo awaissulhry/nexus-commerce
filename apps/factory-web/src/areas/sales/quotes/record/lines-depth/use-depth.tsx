@@ -536,6 +536,7 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
             value: goal.value,
             currency: quote.current.currency,
             priceBasis: quote.current.priceBasis,
+            vatLater: quote.current.taxMode === null,
             grains,
             preview: goal.preview,
             state: goal.state,

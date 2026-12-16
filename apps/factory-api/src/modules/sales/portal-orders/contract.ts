@@ -280,6 +280,8 @@ export const recordContract = defineContract({
         netAmount: money.price(z.number().int()),
         vatAmount: money.price(z.number().int()),
         grossAmount: money.price(z.number().int()),
+        /** No tax details yet: the total is without VAT, and VAT is added later. */
+        vatLater: z.boolean(),
         /** A revised order waits for their re-confirmation (the re-confirm step is its own page). */
         reconfirmNeeded: z.boolean(),
         cancelledOn: day.nullable(),
@@ -541,6 +543,8 @@ export const moneyContract = defineContract({
       currency: z.string(),
       // owb-po-lms1: `payments` = how many payments were recorded on the order (a count, not money).
       totals: notMoney(output({ order: amount, invoiced: amount, paid: amount, stillToPay: amount, payments: notMoney(z.number().int()).optional() })),
+      /** No tax details yet: the order total is without VAT, and VAT is added later. */
+      vatLater: z.boolean(),
       /** How it adds up: lines, charges, VAT, credit notes (negative), paid (negative). */
       addsUp: z.array(output({ key: z.enum(ADDS_UP_KEYS), amount: money.price(z.number().int()) })),
       /** The payment plan: its milestones (else its deposit requests) and the rest (`id` 'REST': no deposit request, no milestone). */

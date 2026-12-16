@@ -115,7 +115,8 @@ const lineView = output({
   /** owr-s4-ov4c (BLOCKS A19; S2's yes): saved with its price to follow — unit price 0 until a price holder sets it; not invoiced before. */
   priceToFollow: notMoney(z.boolean()),
   netAmount: money.price(z.number().int()),
-  vatRatePct: z.string(),
+  /** Null: undecided (the customer had no tax details; the invoice decides the VAT). */
+  vatRatePct: z.string().nullable(),
   vatNature: z.string().nullable(),
   vatAmount: money.price(z.number().int()),
   unitCost: money.cost(z.string().nullable()),
@@ -245,7 +246,8 @@ export const orderView = output({
   orderDate: z.string(),
   currency: z.string(),
   language: z.string(),
-  taxMode: z.enum(PARTY_TAX_MODES),
+  /** Null: undecided (the customer had no tax details; the invoice decides the VAT). */
+  taxMode: z.enum(PARTY_TAX_MODES).nullable(),
   /** NET for a business, GROSS (VAT included) for a consumer: the basis of every unit price. */
   priceBasis: notMoney(z.enum(['NET', 'GROSS'])),
   /** The buyer and the delivery address as accepted. */
@@ -294,6 +296,9 @@ export const orderView = output({
       credited: z.number().int(),
       writtenOff: z.number().int(),
       depositsPaid: z.number().int(),
+      /** An order without tax details: the VAT its invoices added to its net total, and whether more is still to come. */
+      vatInvoiced: z.number().int(),
+      vatLater: z.boolean(),
     }).nullable(),
   ),
   reapprovalNeededAt: instant().nullable(),

@@ -53,6 +53,13 @@ describe('the proforma of a shipment (customs)', () => {
     expect(composed.totals.at(-1)).toMatchObject({ label: 'Proforma total', strong: true })
   })
 
+  it('goods of an order without tax details: values without VAT, VAT added later', () => {
+    expect(treatmentOfStored(null, null)).toBeNull()
+    const document = proformaDocument({ ...SHIPMENT, vatLater: true, lines: SHIPMENT.lines.map((line) => ({ ...line, treatment: null })) })
+    expect(document.totals).toEqual({ netMinor: 62999, vat: [], grossMinor: 62999, vatLater: true })
+    expect(composeDocument({ ...document, company: COMPANY }).totals.slice(1).map((row) => row.label)).toEqual(['VAT', 'Total without VAT'])
+  })
+
   it('keeps the same fingerprint on another day, a new one when a line changes', () => {
     const one = proformaFingerprint(proformaDocument(SHIPMENT))
     expect(proformaFingerprint(proformaDocument({ ...SHIPMENT, date: '2026-11-20' }))).toBe(one)

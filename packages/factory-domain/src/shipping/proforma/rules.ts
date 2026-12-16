@@ -70,6 +70,8 @@ export interface ProformaSource {
   readonly deliverTo?: (PostalAddress & { readonly name?: string | null }) | null
   readonly references: readonly DocumentReference[]
   readonly lines: readonly ProformaLineInput[]
+  /** The sale's VAT is undecided (the customer has no tax details yet): the lines carry no VAT and the totals say that VAT is added later. */
+  readonly vatLater?: boolean
   /** The prices' basis: NET for a business price list, GROSS (VAT included) for a consumer's and for a payment asked. */
   readonly basis: PriceBasis
   readonly paymentTerms?: string | null
@@ -94,8 +96,8 @@ export function proformaSourceProblems(source: Pick<ProformaSource, 'purpose' | 
 }
 
 /** The treatment of a line's stored VAT (rate "22.00", or "0.00" with its Natura); null: one a proforma cannot print. */
-export function treatmentOfStored(vatRatePct: DecimalString, vatNature: string | null): VatTreatment | null {
-  const rate = parseDecimal(vatRatePct)
+export function treatmentOfStored(vatRatePct: DecimalString | null, vatNature: string | null): VatTreatment | null {
+  const rate = vatRatePct === null ? null : parseDecimal(vatRatePct)
   if (rate === null) return null
   if (vatNature !== null) return rate.isZero() && isNaturaCode(vatNature) ? nonTaxable(vatNature, vatNature) : null
   const whole = ITALIAN_VAT_RATES.find((candidate) => new Dec(candidate).toFixed(2) === rate.toFixed(2))
@@ -145,7 +147,7 @@ export function proformaDocument(source: ProformaSource): Omit<DocumentInput, 'c
     party: source.party,
     references: source.references,
     lines,
-    totals: { netMinor, vat, grossMinor: netMinor + vat.reduce((total, row) => total + row.vatMinor, 0) },
+    totals: { netMinor, vat, grossMinor: netMinor + vat.reduce((total, row) => total + row.vatMinor, 0), ...(source.vatLater && !withVat ? { vatLater: true } : {}) },
     deliverTo: source.deliverTo ?? null,
     paymentTerms: source.paymentTerms ?? null,
     deliveryTerms: source.deliveryTerms ?? null,

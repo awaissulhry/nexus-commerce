@@ -161,7 +161,7 @@ export function customerQuoteOf(input: CustomerQuoteInput): CustomerQuote {
       discountPct: discountOf({ unitPrice, listUnitPrice, sizes }),
       netAmount: line.netAmount,
       vatAmount: line.vatAmount,
-      vatRatePct: line.vatRatePct.toFixed(2),
+      vatRatePct: line.vatRatePct?.toFixed(2) ?? null,
       vatNature: line.vatNature,
       sizes,
       // B-W2b-374: left out when the line has none (the PDF and the link page print them).
@@ -169,7 +169,8 @@ export function customerQuoteOf(input: CustomerQuoteInput): CustomerQuote {
     }
   })
   const first = input.lines[0]
-  const vat: CustomerVat[] = first ? [{ rate: first.vatNature ? null : first.vatRatePct.toFixed(2), nature: first.vatNature, taxable: version.netAmount, vat: version.vatAmount }] : []
+  // Undecided VAT has no row: the quote says that VAT is added later (the totals' vatLater).
+  const vat: CustomerVat[] = first && version.taxMode !== null ? [{ rate: first.vatNature ? null : (first.vatRatePct?.toFixed(2) ?? null), nature: first.vatNature, taxable: version.netAmount, vat: version.vatAmount }] : []
   const depositPct = text(version.depositPct)
   const deposit = depositPct !== null && version.depositAmount !== null && version.depositAmount > 0 ? { pct: depositPct, kind: (version.depositKind ?? 'ACCONTO') as DepositKind, amount: version.depositAmount } : null
   const validUntil = dayOf(version.validUntil)!

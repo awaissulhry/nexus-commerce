@@ -3,6 +3,7 @@ import { chargeVat, freightLine } from '@nexus/factory-domain/invoicing/charges/
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
+import { NO_TAX_DETAILS } from '@nexus/factory-domain/invoicing/document'
 import { chooseInvoiceType, type ShipInvoiceType, type TypeChoice } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { planDeductions, type DeductionPlan } from '@nexus/factory-domain/invoicing/from-shipment/deductions'
 import { draftGoodsLines, isShippedState, notInvoiced, pickPart, type AskedPart, type DraftSource, type NotInvoicedRow, type OrderLinePrice } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
@@ -89,7 +90,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
  */
 export function vatFor(profile: CustomerTaxProfile | null, leavesVatArea = false): (line: OrderLinePrice) => VatTreatment | Issue {
   return (line) => {
-    if (profile === null) return { path: 'party/taxIdentity', message: "The customer has no tax identity in force: add it before invoicing." }
+    if (profile === null) return { path: 'party/taxIdentity', message: NO_TAX_DETAILS }
     const rate = line.vatRatePct === null ? STANDARD_VAT_RATE : Number.parseInt(line.vatRatePct, 10)
     try {
       return decideVatTreatment({ customer: leavesVatArea ? { ...profile, taxMode: 'EXTRA_EU' } : profile, supply: 'GOODS', rate: isItalianVatRate(rate) ? rate : STANDARD_VAT_RATE, goodsLeaveEu: true }).treatment

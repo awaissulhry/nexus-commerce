@@ -392,7 +392,7 @@ export function payOf(input: OverviewInput): PayModel | null {
   const rows: OverviewRow[] = cancelled
     ? [...deposits, { id: 'still', label: t('totals.toPay'), value: money(0) }]
     : [
-        { id: 'total', label: t('totals.gross'), ...figure(gross) },
+        { id: 'total', label: t(order.vatLater && !order.vatAmount ? 'totals.totalNoVat' : 'totals.gross'), ...figure(gross), ...(order.vatLater && gross !== null ? { hint: t('totals.vatLater') } : {}) },
         ...deposits,
         { id: 'paid', label: t('overview.paid'), ...figure(paid) },
         { id: 'still', label: t('totals.toPay'), ...figure(still) },

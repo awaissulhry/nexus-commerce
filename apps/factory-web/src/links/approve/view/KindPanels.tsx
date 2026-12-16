@@ -177,7 +177,7 @@ function RevisedOrderPanel({ page, model }: { page: ApprovalPage; model: Approve
             columns={2}
             items={[
               { label: t('panel.order.net'), value: <strong>{arrow(money(order.netAmountBefore), money(order.netAmountAfter))}</strong> },
-              { label: t('panel.order.gross'), value: arrow(money(order.grossAmountBefore), money(order.grossAmountAfter)) },
+              order.vatLater ? { label: t('panel.order.vat'), value: t('panel.order.vatLater') } : { label: t('panel.order.gross'), value: arrow(money(order.grossAmountBefore), money(order.grossAmountAfter)) },
             ]}
           />
           {netMoved(order) && <Banner tone="info" title={t('panel.order.netMoved')} />}

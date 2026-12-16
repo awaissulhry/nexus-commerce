@@ -7,7 +7,7 @@ import { decimalText, roundTo } from '../../product/units/units'
 import { defineMachine } from '../../state/machine'
 import { Dec, HUNDRED, parseDecimal, sum, ZERO, type Decimal } from '../../tax/decimal'
 import { computeVat, vatOn, type AmountLine, type PriceBasis } from '../../tax/vat-summary'
-import type { VatTreatment } from '../../tax/vat-treatment'
+import { nonTaxable, type VatTreatment } from '../../tax/vat-treatment'
 import type { QuoteRules } from './rules'
 
 /**
@@ -107,8 +107,14 @@ export const MAX_QUOTE_LINES = 200
 export const MAX_SIZE_QUANTITY = 99_999
 export const MAX_TEXT = { description: 1000, note: 2000, paymentTerms: 500, termsText: 20_000, termsVersion: 50, customerRef: 100, internalNote: 4000, changeNote: 1000, reason: 1000 } as const
 
-/** Consumers see and accept VAT-inclusive prices (Codice del Consumo art. 49): their quotes are priced GROSS. */
-export function priceBasisOf(taxMode: PartyTaxMode): PriceBasis {
+/**
+ * The VAT treatment of a sale as a version or an order stores it. Null: the customer has no tax details yet, so the VAT is
+ * UNDECIDED — prices are net, the VAT is neither 0 % nor exempt, and every reader says "VAT is added later".
+ */
+export type SaleTaxMode = PartyTaxMode | null
+
+/** Consumers see and accept VAT-inclusive prices (Codice del Consumo art. 49): their quotes are priced GROSS. Undecided VAT: NET. */
+export function priceBasisOf(taxMode: SaleTaxMode): PriceBasis {
   return taxMode === 'IT_B2C' || taxMode === 'EU_B2C' ? 'GROSS' : 'NET'
 }
 
@@ -116,7 +122,10 @@ export function priceBasisOf(taxMode: PartyTaxMode): PriceBasis {
  * The VAT treatment of the sale as the version stores it (QuoteVersion.taxMode): the party's tax mode, or IT_B2B for an
  * EU business without a valid VIES check (DL 331/1993 art. 41: Italian VAT until VIES proves the number).
  */
-export function versionTaxModeOf(identityTaxMode: PartyTaxMode, viesValid: boolean): PartyTaxMode {
+export function versionTaxModeOf(identityTaxMode: PartyTaxMode, viesValid: boolean): PartyTaxMode
+/** Null: the customer has no tax details yet, so the version's VAT is undecided. */
+export function versionTaxModeOf(identityTaxMode: PartyTaxMode | null, viesValid: boolean): SaleTaxMode
+export function versionTaxModeOf(identityTaxMode: PartyTaxMode | null, viesValid: boolean): SaleTaxMode {
   return identityTaxMode === 'EU_B2B' && !viesValid ? 'IT_B2B' : identityTaxMode
 }
 
@@ -322,7 +331,10 @@ export interface PricedVersion {
   readonly netAmount: MinorUnits
   readonly vatAmount: MinorUnits
   readonly grossAmount: MinorUnits
+  /** One row per treatment; empty while the VAT is undecided (`vatUndecided`): no reader may show it as 0 % or exempt. */
   readonly vat: readonly VatBreakdown[]
+  /** The customer has no tax details yet: the amounts are without VAT, `vatAmount` is 0 and `grossAmount` the net. */
+  readonly vatUndecided: boolean
   readonly depositAmount: MinorUnits | null
   /** Every line has its cost (and there is a line). */
   readonly costComplete: boolean
@@ -343,13 +355,16 @@ export interface PricedVersion {
 export interface VersionMoneyInput {
   readonly basis: PriceBasis
   readonly currency: string
-  /** The party's treatment (every line of a version is taxed alike: one party, garments). */
-  readonly treatment: VatTreatment
+  /** The party's treatment (every line of a version is taxed alike: one party, garments). Null: the VAT is undecided (SaleTaxMode). */
+  readonly treatment: VatTreatment | null
   readonly lines: readonly MoneyLine[]
   readonly depositPct: string | null
   /** B-W2b-330 (SAL-189): `marginFloorRole` names the role whose floor `marginFloorPct` is (price-waterfall/floors). */
   readonly rules: Pick<QuoteRules, 'marginFloorPct' | 'discountLimitPct'> & { readonly marginFloorRole?: string | null }
 }
+
+/** What computeVat adds nets with while the VAT is undecided; it never leaves priceVersion (PricedVersion.vat is empty then). */
+const NETS_ONLY: VatTreatment = nonTaxable('N2.2', 'VAT undecided')
 
 /** Margin % (4 places), or null when the net is 0 or the figure passes Decimal(9,4). */
 function marginPercent(margin: MinorUnits, net: MinorUnits): string | null {
@@ -369,7 +384,11 @@ const seqList = (lines: readonly number[]): string => (lines.length === 1 ? `Lin
  * line and of the version, and the approval rules. Deterministic: the read computes the VAT breakdown again with it.
  */
 export function priceVersion(input: VersionMoneyInput): PricedVersion {
-  const { basis, currency, treatment } = input
+  const { currency } = input
+  // Undecided VAT: the nets alone. A price can hold no VAT nobody knows the rate of, so the basis is NET.
+  const vatUndecided = input.treatment === null
+  const basis: PriceBasis = vatUndecided ? 'NET' : input.basis
+  const treatment = input.treatment ?? NETS_ONLY
   const amounts: AmountLine[] = []
   const owners: number[] = []
   input.lines.forEach((line, index) => {
@@ -457,7 +476,8 @@ export function priceVersion(input: VersionMoneyInput): PricedVersion {
     netAmount,
     vatAmount: minor(vat.vat),
     grossAmount,
-    vat: vat.summary.map((row) => ({
+    vatUndecided,
+    vat: (vatUndecided ? [] : vat.summary).map((row) => ({
       rate: row.treatment.kind === 'TAXABLE' ? new Dec(row.treatment.rate).toFixed(2) : null,
       nature: row.treatment.kind === 'NON_TAXABLE' ? row.treatment.natura : null,
       taxable: minor(row.taxable),
@@ -541,6 +561,8 @@ export const QUOTE_ISSUE_CODES = [
   'COST_ESTIMATE',
   'CERTIFICATE',
   'VIES_NOT_PROVEN',
+  // The customer has no tax details yet: the quote goes on without VAT ("VAT is added later"); the invoice asks for them.
+  'VAT_UNDECIDED',
   'APPROVAL_NEEDED',
   'NO_VALIDITY',
   'VALIDITY_PAST',
@@ -622,6 +644,7 @@ export function quoteIssues(facts: IssueFacts): QuoteIssue[] {
     }
   })
   if (party.taxMode === 'EU_B2B' && !party.viesValid) add('VIES_NOT_PROVEN', 'WARNING', 'party/vies', `VAT is charged at 22 % until VIES confirms the VAT number. ${party.viesMessage ?? ''}`.trim())
+  if (party.taxMode === null) add('VAT_UNDECIDED', 'WARNING', 'party/taxIdentity', 'No tax details yet: the quote shows prices without VAT and says that VAT is added later. Add the tax details on the customer before the invoice.')
   const broken = facts.rules.filter((rule) => rule.broken)
   if (broken.length > 0) add('APPROVAL_NEEDED', 'INFO', 'approval', `Needs approval: ${broken.map((rule) => rule.message).join(' ')}`)
   if (version.validUntil === null) add('NO_VALIDITY', 'BLOCKS_SEND', 'validUntil', 'Set the last day the offer can be accepted.')

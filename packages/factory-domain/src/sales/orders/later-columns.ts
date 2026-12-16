@@ -1,4 +1,5 @@
 import { daysBetween } from '../../alerts/rules'
+import { toMinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { OPEN_STATUSES, type SalesOrderStatus } from './orders'
 
@@ -24,6 +25,8 @@ import { OPEN_STATUSES, type SalesOrderStatus } from './orders'
  *                never below 0. A charge billed only on an invoice (freight) is not in the order, so its payment can bring
  *                the balance to 0 early, never below. B-OM-002: a CANCELLED order owes nothing more (0; a refund of what
  *                was paid is the settlement's REFUND_DUE, never a negative balance).
+ *   undecided VAT  an order made for a customer without tax details has a net total; the VAT its invoices then add
+ *                (undecidedVatOf) is owed too, so it joins the total the rule reads.
  *   shares       integer minor units, rounded half away from zero, exact (BigInt): no float ever touches an amount.
  */
 
@@ -154,6 +157,29 @@ export function orderMoneyPartsOf(facts: OrderMoneyFacts): OrderMoneyParts {
   // B-OM-002: a cancelled order owes nothing more.
   const balance = facts.status === 'CANCELLED' ? 0 : Math.max(0, due - paid - writtenOff)
   return { paid, balance, neverBilled, credited, writtenOff }
+}
+
+/** The VAT of an order whose own VAT is undecided (the customer had no tax details when it was made). */
+export interface UndecidedVat {
+  /** The VAT its issued invoices added to its lines, in minor units: part of what the customer owes. */
+  readonly invoiced: number
+  /** Something of it is still to invoice: VAT is added later. */
+  readonly later: boolean
+}
+/** An order whose VAT was decided: nothing is added to it. */
+export const VAT_DECIDED: UndecidedVat = { invoiced: 0, later: false }
+
+/** A VAT rate ("22.00") in hundredths of a percent, a whole number: 2200. */
+const hundredthsOf = (ratePct: string): number => toMinorUnits(ratePct, 'EUR')
+
+/**
+ * What the invoices decided of an undecided order: per invoice, the net of the order's lines on it and their VAT rate. The order
+ * itself keeps its net total; its money reads net + `invoiced`, so a paid invoice never looks "paid too much".
+ */
+export function undecidedVatOf(lines: readonly OrderMoneyLine[], billed: readonly { readonly net: number; readonly ratePct: string }[]): UndecidedVat {
+  const invoiced = billed.reduce((sum, part) => sum + shareOf(part.net, hundredthsOf(part.ratePct), 10000), 0)
+  const toBill = lines.reduce((sum, line) => sum + line.netAmount, 0) - neverBilledOf(lines)
+  return { invoiced, later: billed.length === 0 || billed.reduce((sum, part) => sum + part.net, 0) < toBill }
 }
 
 /** Paid and balance of an order (see the header). */

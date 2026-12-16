@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AT_RISK_STATUSES, atRiskOf, neverBilledOf, openUnitsOf, orderMoneyOf, orderMoneyPartsOf, riskDaysFor, shareOf, type OrderMoneyFacts } from './later-columns'
+import { AT_RISK_STATUSES, atRiskOf, neverBilledOf, openUnitsOf, orderMoneyOf, orderMoneyPartsOf, riskDaysFor, shareOf, undecidedVatOf, type OrderMoneyFacts } from './later-columns'
 
 /**
  * The later columns' rules (B-TH-058 / B-TH-059; threads plan TH-4): open pieces, At risk from the ORDER_LATE_RISK rule's own
@@ -122,5 +122,21 @@ describe('paid and balance', () => {
     const lines = [line(10, 100_000, 22_000, 4), line(1, 5_000, 1_100, null, true)]
     const invoice = { placed: 50_000, creditedGross: 6_100, refunded: 0, part: 1, whole: 1, writtenOff: 400 }
     expect(orderMoneyPartsOf(order({ grossAmount: 128_100, lines, depositPlaced: 10_000, invoices: [invoice] }))).toEqual({ paid: 60_000, balance: 128_100 - 54_900 - 6_100 - 60_000 - 400, neverBilled: 54_900, credited: 6_100, writtenOff: 400 })
+  })
+
+  it('an order without tax details: its total is net, and the VAT its invoices add is owed too', () => {
+    const lines = [line(10, 100_000, 0)]
+    // Nothing invoiced: VAT is added later.
+    expect(undecidedVatOf(lines, [])).toEqual({ invoiced: 0, later: true })
+    // Half of it invoiced at 22 %.
+    expect(undecidedVatOf(lines, [{ net: 50_000, ratePct: '22.00' }])).toEqual({ invoiced: 11_000, later: true })
+    // All of it: nothing is left to add, and the paid invoice closes the order, with nothing "paid too much".
+    const all = undecidedVatOf(lines, [{ net: 50_000, ratePct: '22.00' }, { net: 50_000, ratePct: '22.00' }])
+    expect(all).toEqual({ invoiced: 22_000, later: false })
+    const paid = { placed: 122_000, creditedGross: 0, refunded: 0, part: 100_000, whole: 100_000 }
+    expect(orderMoneyOf(order({ grossAmount: 100_000 + all.invoiced, lines, invoices: [paid] }))).toEqual({ paid: 122_000, balance: 0 })
+    expect(orderMoneyOf(order({ grossAmount: 100_000 + all.invoiced, lines, invoices: [{ ...paid, placed: 100_000 }] }))).toEqual({ paid: 100_000, balance: 22_000 })
+    // Pieces closed short are never billed: they do not keep the VAT open. A sale without VAT adds none.
+    expect(undecidedVatOf([line(10, 100_000, 0, 5)], [{ net: 50_000, ratePct: '0.00' }])).toEqual({ invoiced: 0, later: false })
   })
 })

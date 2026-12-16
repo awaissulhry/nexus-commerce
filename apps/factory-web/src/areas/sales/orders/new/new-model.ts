@@ -38,11 +38,10 @@ export function headerFromAddress(params: { get(name: string): string | null } |
   return { companyId, partyId, contactId: params?.get('contact') ?? '', customerRef: params?.get('ref') ?? '' }
 }
 
-/** Why a customer takes no order now (the New order dialog's Create), or null. */
-export function newOrderHeld(party: Pick<PartyDetail, 'status' | 'taxIdentities'> | null): (Phrase & { params?: { status: string } }) | null {
+/** Why a customer takes no order now (the New order dialog's Create), or null. Tax details are never asked here: VAT is added later. */
+export function newOrderHeld(party: Pick<PartyDetail, 'status'> | null): (Phrase & { params?: { status: string } }) | null {
   if (!party) return { key: 'newOrder.held.customer' }
   if (party.status !== 'ACTIVE') return { key: 'newOrder.held.party', params: { status: party.status } }
-  if (!party.taxIdentities.some((identity) => identity.current)) return { key: 'newOrder.held.identity' }
   return null
 }
 

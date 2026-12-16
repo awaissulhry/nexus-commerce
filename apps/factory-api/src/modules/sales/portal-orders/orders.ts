@@ -409,7 +409,7 @@ async function portalMoneyOf(client: Parameters<typeof orderMoneyFactsOf>[0], or
   const lines = await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, orderId: true, kind: true, quantity: true, closedShortQuantity: true, feeCreditedAt: true, netAmount: true, vatAmount: true } })
   const facts = await orderMoneyFactsOf(client, [order.id], lines)
   const parts = orderMoneyPartsOf({ ...facts.factsOf({ id: order.id, grossAmount: order.grossAmount }), ...(order.status === 'CANCELLED' ? { status: 'CANCELLED' as const } : {}) })
-  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance }
+  return { paidOn: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), stillToPay: parts.balance, vat: facts.vatOf(order.id) }
 }
 // ── end B-OM-005 ──
 
@@ -562,8 +562,10 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       noWithdrawal: order.noWithdrawal,
       depositRequired: order.depositRequired,
       netAmount: asMoney('price', order.netAmount),
-      vatAmount: asMoney('price', order.vatAmount),
-      grossAmount: asMoney('price', order.grossAmount),
+      // An order without tax details: its invoices add the VAT.
+      vatAmount: asMoney('price', order.vatAmount + (tenant.money?.vat.invoiced ?? 0)),
+      grossAmount: asMoney('price', order.grossAmount + (tenant.money?.vat.invoiced ?? 0)),
+      vatLater: tenant.money ? tenant.money.vat.later : order.taxMode === null,
       reconfirmNeeded: order.reapprovalNeededAt !== null,
       cancelledOn: order.status === 'CANCELLED' && order.closedAt ? businessDate(order.closedAt) : null,
       version: order.version,

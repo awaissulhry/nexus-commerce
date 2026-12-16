@@ -182,6 +182,8 @@ export interface DocumentTotals {
   readonly netMinor: MinorUnits
   readonly vat: readonly VatSummary[]
   readonly grossMinor: MinorUnits
+  /** The customer has no tax details yet: `vat` is empty, the total is without VAT, and the document says that VAT is added later. */
+  readonly vatLater?: boolean
   /** A deposit already invoiced and deducted (invoice copy). */
   readonly depositMinor?: MinorUnits | null
   /** What is left to pay, when it differs from the gross. */

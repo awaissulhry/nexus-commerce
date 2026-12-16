@@ -399,9 +399,11 @@ export function designTotalsOf(order: Pick<Order, 'lines'>, rows: readonly Total
 }
 
 /** The order's tax basis, read from its own figures (the no-VAT company switch is a later job). */
-export type TaxBasis = { readonly kind: 'gross'; readonly rate: string | null } | { readonly kind: 'vat'; readonly rate: string } | { readonly kind: 'vatNone'; readonly nature: string }
+export type TaxBasis = { readonly kind: 'gross'; readonly rate: string | null } | { readonly kind: 'vat'; readonly rate: string } | { readonly kind: 'vatNone'; readonly nature: string } | { readonly kind: 'vatLater' }
 
-export function taxBasisOf(order: Pick<Order, 'priceBasis' | 'lines' | 'vatAmount'>): TaxBasis {
+export function taxBasisOf(order: Pick<Order, 'priceBasis' | 'lines' | 'vatAmount' | 'taxMode'>): TaxBasis {
+  // No tax details yet: net prices, VAT added later (never 0 %).
+  if (order.taxMode === null) return { kind: 'vatLater' }
   const goods = goodsLines(order)
   const rated = goods.find((line) => Number(line.vatRatePct) > 0)
   if (order.priceBasis === 'GROSS') return { kind: 'gross', rate: rated ? rated.vatRatePct : null }
@@ -414,7 +416,8 @@ export function taxBasisOf(order: Pick<Order, 'priceBasis' | 'lines' | 'vatAmoun
 export const natureKindOf = (nature: string): 'export' | 'intraEu' | 'other' => (nature.startsWith('N3.1') ? 'export' : nature.startsWith('N3.2') ? 'intraEu' : 'other')
 
 export interface TotalRow {
-  readonly key: 'subtotal' | 'vat' | 'vatNone' | 'total' | 'ofWhichVat'
+  readonly key: 'subtotal' | 'vat' | 'vatNone' | 'vatLater' | 'total' | 'ofWhichVat'
+  /** vatLater: null, its words stand in the amount's place. */
   readonly amount: number | null
   readonly was: number | null
   readonly grand?: boolean
@@ -422,11 +425,11 @@ export interface TotalRow {
 
 /**
  * The totals block, under Line total: VAT net — Subtotal (excl. VAT) · VAT 22 % · Total (VAT incl.); no VAT on the sale — Subtotal ·
- * VAT: none · Total; a consumer's gross — Total (VAT incl.) · of which VAT, with "was" beside a figure that moved. F-OL-09: once the
+ * VAT: none · Total; no tax details yet — VAT is added later · Total without VAT; a consumer's gross — Total (VAT incl.) · of which VAT, with "was" beside a figure that moved. F-OL-09: once the
  * preview of THIS draft answered (`server`), the server's net and gross; until then a CLIENT ESTIMATE that only fills the gap: the
  * saved net moved by my rows' estimates (pieces × price; the VAT at the order's rate).
  */
-export function totalsOf(order: Pick<Order, 'priceBasis' | 'lines' | 'netAmount' | 'vatAmount' | 'grossAmount'>, draft: LinesDraft, cards: readonly StyleCardModel[], server: ServerFigures | null = null): TotalRow[] {
+export function totalsOf(order: Pick<Order, 'priceBasis' | 'lines' | 'netAmount' | 'vatAmount' | 'grossAmount' | 'taxMode'>, draft: LinesDraft, cards: readonly StyleCardModel[], server: ServerFigures | null = null): TotalRow[] {
   const basis = taxBasisOf(order)
   if (server?.net) return serverTotalsOf(order, basis, server.net, server.gross)
   // ---- the client estimate (F-OL-09: only until the server's figures are back) ----
@@ -448,6 +451,7 @@ export function totalsOf(order: Pick<Order, 'priceBasis' | 'lines' | 'netAmount'
   const moved = delta !== 0 && known && savedNet !== null
   const net = moved ? savedNet! + delta : savedNet
   if (basis.kind === 'gross') return [{ key: 'total', amount: order.grossAmount ?? null, was: null, grand: true }, { key: 'ofWhichVat', amount: order.vatAmount ?? null, was: null }]
+  if (basis.kind === 'vatLater') return [{ key: 'vatLater', amount: null, was: null }, { key: 'total', amount: net, was: moved ? savedNet : null, grand: true }]
   if (basis.kind === 'vatNone') return [{ key: 'subtotal', amount: net, was: moved ? savedNet : null }, { key: 'vatNone', amount: 0, was: null }, { key: 'total', amount: net, was: moved ? savedNet : null, grand: true }]
   const vat = moved ? Math.round((net! * Number(basis.rate)) / 100) : (order.vatAmount ?? null)
   const gross = moved ? net! + vat! : (order.grossAmount ?? null)
@@ -466,6 +470,7 @@ function serverTotalsOf(order: Pick<Order, 'vatAmount' | 'grossAmount'>, basis: 
       { key: 'total', amount: gross?.after ?? order.grossAmount ?? null, was: gross ? wasOf(gross) : null, grand: true },
       { key: 'ofWhichVat', amount: vat?.after ?? order.vatAmount ?? null, was: vat ? wasOf(vat) : null },
     ]
+  if (basis.kind === 'vatLater') return [{ key: 'vatLater', amount: null, was: null }, { key: 'total', amount: net.after, was: wasOf(net), grand: true }]
   if (basis.kind === 'vatNone') return [{ key: 'subtotal', amount: net.after, was: wasOf(net) }, { key: 'vatNone', amount: 0, was: null }, { key: 'total', amount: net.after, was: wasOf(net), grand: true }]
   const vatAfter = vat?.after ?? Math.round((net.after * Number(basis.rate)) / 100)
   const vatBefore = vat?.before ?? order.vatAmount ?? null

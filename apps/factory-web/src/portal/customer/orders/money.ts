@@ -18,6 +18,8 @@ export const moneySchema = z.object({
   currency: z.string(),
   // owb-po-lm4: `payments` — how many payments the factory recorded (the Paid tile's line "2 payments"); absent from an older answer.
   totals: z.object({ order: z.number(), invoiced: z.number(), paid: z.number(), stillToPay: z.number(), payments: z.number().optional().catch(undefined) }),
+  /** The order total is without VAT: VAT is added later (absent from an older answer: no). */
+  vatLater: z.boolean().optional(),
   addsUp: z.array(z.object({ key: z.enum(ADDS_UP), amount: z.number() })).catch([]),
   plan: z.array(
     z.object({

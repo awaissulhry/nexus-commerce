@@ -172,7 +172,7 @@ const JOIN_ORDER_SELECT = { id: true, number: true, partyId: true, companyId: tr
 
 export type JoinOrderRow = Prisma.SalesOrderGetPayload<{ select: typeof JOIN_ORDER_SELECT }>
 
-export const joinOrderOf = (row: JoinOrderRow, siteIds?: readonly string[]): JoinOrder => ({ ...row, status: row.status as string, taxMode: row.taxMode as string, ...(siteIds ? { siteIds } : {}) })
+export const joinOrderOf = (row: JoinOrderRow, siteIds?: readonly string[]): JoinOrder => ({ ...row, status: row.status as string, ...(siteIds ? { siteIds } : {}) })
 
 /** The orders as joinProblems reads them (an id that is not an order is left out). */
 export async function joinOrdersOf(db: Reader, salesOrderIds: readonly string[]): Promise<Map<string, JoinOrderRow>> {

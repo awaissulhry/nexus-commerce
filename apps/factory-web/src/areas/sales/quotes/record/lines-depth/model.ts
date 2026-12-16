@@ -33,7 +33,7 @@ export const LINE_KINDS = ['SIZE_GRID', 'MADE_TO_MEASURE', 'FEE'] as const
  * rule adds says the generic words until it gets its own.
  */
 export const SALES_CHECK_CODES = [
-  'PARTY_NOT_QUOTABLE', 'NO_LINES', 'NOT_PRICED', 'COST_INCOMPLETE', 'NO_COST_REVISION', 'COST_ESTIMATE', 'CERTIFICATE', 'VIES_NOT_PROVEN',
+  'PARTY_NOT_QUOTABLE', 'NO_LINES', 'NOT_PRICED', 'COST_INCOMPLETE', 'NO_COST_REVISION', 'COST_ESTIMATE', 'CERTIFICATE', 'VIES_NOT_PROVEN', 'VAT_UNDECIDED',
   'APPROVAL_NEEDED', 'NO_VALIDITY', 'VALIDITY_PAST', 'NO_BILL_TO', 'NO_SHIP_TO', 'NO_CONTACT_EMAIL', 'NO_PROMISE_DATE', 'ACCOUNT_ON_HOLD',
   'COMPANY_LEGAL', 'BILL_TO_INCOMPLETE', 'SHIP_TO_INCOMPLETE', 'SDI_IDENTITY', 'VAT_CHANGED', 'FIRM_OFFER_STANDS', 'TERMS_VERSION',
   'NO_BANK_DETAILS', 'PROOF_NOT_READY', 'BELOW_MINIMUM', 'PRIVATE_LABEL', 'OUTSIDE_RELEASED_SCOPE', 'STYLE_PHASE_OUT', 'NOT_SOLD_IN_MARKET',
@@ -136,7 +136,7 @@ export interface TableRow {
   unitPrice?: string
   discountPct?: string | null // B-CP-012: a price — absent without the grain
   netAmount?: number
-  vat: { rate: string; nature: string | null }
+  vat: { rate: string | null; nature: string | null }
   unitCost?: string | null
   costComplete: boolean
   marginPct?: string | null

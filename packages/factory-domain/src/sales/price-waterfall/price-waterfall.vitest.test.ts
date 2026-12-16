@@ -3,6 +3,8 @@ import { listPriceOnBasis } from '../pricelists/pricelists'
 import { isPriced, priceVersion } from '../quotes/quotes'
 import { orderProgress } from '../orders/orders'
 import { taxable } from '../../tax/vat-treatment'
+import { netOfBasis } from '../configurator/rules'
+import { linePricesOnBasis } from './on-basis'
 import {
   buildWaterfall,
   explainWaterfall,
@@ -221,5 +223,45 @@ describe('an order line’s price source, from the waterfall it keeps', () => {
     expect(orderPriceSourceOf([{ kind: 'LIST' }, { kind: 'MANUAL' }, { kind: 'NET' }])).toBe('MANUAL')
     expect(orderPriceSourceOf(null)).toBe('UNKNOWN')
     expect(orderPriceSourceOf([])).toBe('UNKNOWN')
+  })
+})
+
+describe('a line priced without VAT, put on the VAT-included basis of a consumer (tax details added later)', () => {
+  const toGross = (price: string) => listPriceOnBasis(price, 'GROSS', '22.00')
+  const result = built(
+    buildWaterfall({
+      start: { kind: 'LIST', unitPrice: '450', source: { type: 'PriceListEntry', id: ENTRY } },
+      options: [{ optionId: OPTION, label: 'Liner', amount: '10.35', pct: null }],
+      discount: { pct: '2.5' },
+      net: { unitPrice: '447', reasonCode: 'GOODWILL' },
+      currency: 'EUR',
+    }),
+  )
+
+  it('every price takes its VAT, and the steps still add up as the database checks them', () => {
+    const line = linePricesOnBasis({ unitPrice: '447', listUnitPrice: '450', sizes: [{ size: '50', unitPrice: null }, { size: '58', unitPrice: '470' }], steps: result.steps }, toGross)
+    expect(line).toMatchObject({ unitPrice: '545.34', listUnitPrice: '549', sizes: [{ size: '50', unitPrice: null }, { size: '58', unitPrice: '573.4' }] })
+    expect(line.steps!.map((step) => step.kind)).toEqual(result.steps.map((step) => step.kind))
+    expect(stepsProblem(line.steps, '545.34', '549')).toBeNull()
+  })
+
+  it('a size surcharge takes its VAT; a line without steps or list price keeps none', () => {
+    const steps: WaterfallStep[] = [
+      { kind: 'LIST', unitPrice: '400', source: { type: 'PriceListEntry', id: ENTRY } },
+      { kind: 'SIZE_SURCHARGE', sizes: { '58': '20' }, source: { type: 'PriceListSurcharge', id: SURCHARGE } },
+      { kind: 'NET', unitPrice: '400' },
+    ]
+    expect(stepsProblem(steps, '400', '400')).toBeNull()
+    const line = linePricesOnBasis({ unitPrice: '400', listUnitPrice: '400', sizes: [], steps }, toGross)
+    expect(line.steps).toEqual([{ ...steps[0], unitPrice: '488' }, { ...steps[1], sizes: { '58': '24.4' } }, { kind: 'NET', unitPrice: '488' }])
+    expect(stepsProblem(line.steps, '488', '488')).toBeNull()
+    expect(linePricesOnBasis({ unitPrice: '10', listUnitPrice: null, sizes: [], steps: null }, toGross)).toEqual({ unitPrice: '12.2', listUnitPrice: null, sizes: [], steps: null })
+  })
+
+  it('and back: the VAT comes out again', () => {
+    const gross = linePricesOnBasis({ unitPrice: '447', listUnitPrice: '450', sizes: [], steps: result.steps }, toGross)
+    const net = linePricesOnBasis(gross, (price) => netOfBasis(price, 'GROSS', '22.00'))
+    expect(net).toMatchObject({ unitPrice: '447', listUnitPrice: '450' })
+    expect(stepsProblem(net.steps, '447', '450')).toBeNull()
   })
 })

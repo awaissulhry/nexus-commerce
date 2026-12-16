@@ -3,9 +3,8 @@ import { targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4
 import { toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate } from '@nexus/factory-domain/core/time' // B-OL-033
 import type { SnapshotHeader, SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
-import { isIssueList, piecesOf, priceText, priceVersion, resolvePrice, sizeGrid, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isIssueList, piecesOf, priceText, priceVersion, resolvePrice, sizeGrid, type SaleTaxMode, type SizeInput, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { QUOTE_RULE_DEFAULTS } from '@nexus/factory-domain/sales/quotes/rules'
-import type { PartyTaxMode } from '@nexus/factory-domain/parties/tax'
 import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
 import type { VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
@@ -84,14 +83,15 @@ export interface PricedDraft extends LineDraft {
   readonly quantity: number
   readonly netAmount: MinorUnits
   readonly vatAmount: MinorUnits
-  readonly vatRatePct: string
+  /** Null while the order's VAT is undecided. */
+  readonly vatRatePct: string | null
   readonly vatNature: string | null
 }
 
 export interface PricedLines {
   readonly lines: readonly PricedDraft[]
   /** owr-s2-9b (G3): each fixed row priced, in the order given (a new charge's own net and VAT); absent where nothing reads it. */
-  readonly fixed?: readonly { readonly seq: number; readonly quantity: number; readonly netAmount: MinorUnits; readonly vatAmount: MinorUnits; readonly vatRatePct: string; readonly vatNature: string | null }[]
+  readonly fixed?: readonly { readonly seq: number; readonly quantity: number; readonly netAmount: MinorUnits; readonly vatAmount: MinorUnits; readonly vatRatePct: string | null; readonly vatNature: string | null }[]
   readonly netAmount: MinorUnits
   readonly vatAmount: MinorUnits
   readonly grossAmount: MinorUnits
@@ -116,7 +116,7 @@ export interface FixedLine {
  * Every line priced on the basis with the treatment, and the totals (the cost only when every line has one). B-OL-012: `fixed`
  * rows (the order's charge lines) count in the totals only; `lines` answers the drafts, in their order.
  */
-export function priceLines(basis: PriceBasis, currency: string, treatment: VatTreatment, lines: readonly LineDraft[], fixed: readonly FixedLine[] = []): PricedLines {
+export function priceLines(basis: PriceBasis, currency: string, treatment: VatTreatment | null, lines: readonly LineDraft[], fixed: readonly FixedLine[] = []): PricedLines {
   // B-W2b-368: a made-to-measure unit (no size rows) is its one piece (./amendments/mtm).
   const rows = [
     // owr-s2-ov2b: a line whose sizes follow sells its count (the pieces without a size at its unit price).
@@ -203,7 +203,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
  */
 export async function newLineDraft(
   db: Reader,
-  ctx: { readonly companyId: string; readonly taxMode: PartyTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */ },
+  ctx: { readonly companyId: string; readonly taxMode: SaleTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */ },
   input: NewLineInput,
   seq: number,
   at: string,
@@ -293,7 +293,7 @@ export const snapshotLine = (line: PricedDraft & { readonly id: string; readonly
   quantity: line.quantity,
   unitPrice: priceText(line.unitPrice),
   netAmount: line.netAmount,
-  vatRatePct: new Dec(line.vatRatePct).toFixed(2),
+  vatRatePct: line.vatRatePct === null ? null : new Dec(line.vatRatePct).toFixed(2),
   vatAmount: line.vatAmount,
   closedShortQuantity: line.closedShortQuantity,
   sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: size.unitPrice === null ? null : priceText(size.unitPrice) })),

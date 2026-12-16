@@ -350,7 +350,7 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
                   columns={2}
                   items={[
                     { label: t('review.customer'), value: quote.party.legalName },
-                    ...(model.grains.price ? [{ label: t('review.net'), value: money(quote.current.netAmount, quote.current.currency, locale) }, { label: t('review.gross'), value: money(quote.current.grossAmount, quote.current.currency, locale) }] : []),
+                    ...(model.grains.price ? [{ label: t('review.net'), value: money(quote.current.netAmount, quote.current.currency, locale) }, quote.current.taxMode === null ? { label: t('review.vat'), value: t('review.vatLater') } : { label: t('review.gross'), value: money(quote.current.grossAmount, quote.current.currency, locale) }] : []),
                     ...(model.grains.margin ? [{ label: t('review.margin'), value: t('review.marginValue', { pct: percent(quote.current.marginPct, locale), floor: percent(quote.current.marginFloorPct, locale) }) }] : []),
                     { label: t('review.discountLimit'), value: percent(quote.approval.discountLimitPct, locale) },
                     { label: t('review.validUntil'), value: quote.current.validUntil ? formatDate(`${quote.current.validUntil}T12:00:00Z`, { locale }) : '—' },

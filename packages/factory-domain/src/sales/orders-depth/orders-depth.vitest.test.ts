@@ -113,6 +113,13 @@ describe('the order confirmation (SAL-208)', () => {
     expect(Object.keys(ORDER.lines[0]!)).not.toContain('note')
   })
 
+  it('an order without tax details: the total without VAT, VAT added later', () => {
+    const net = ORDER.totals.net
+    const document = confirmationDocument({ ...ORDER, totals: { net, vat: [], gross: net, vatLater: true } }, String)
+    expect(document.totals).toEqual({ netMinor: net, vat: [], grossMinor: net, vatLater: true })
+    expect(confirmationDocument(ORDER, String).totals).not.toHaveProperty('vatLater')
+  })
+
   it('the fingerprint ignores the day and the version; anything printed changes it', () => {
     expect(confirmationFingerprint({ ...ORDER, date: '2026-12-01', version: 3 })).toBe(confirmationFingerprint(ORDER))
     expect(confirmationFingerprint({ ...ORDER, promiseDate: '2027-02-08' })).not.toBe(confirmationFingerprint(ORDER))

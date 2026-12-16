@@ -126,7 +126,7 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
   if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
   assertQuotable(party)
   decideTreatment(party)
-  const taxMode = versionTaxModeOf(party.identity!.taxMode, party.viesValid)
+  const taxMode = versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
   const rules = await quoteRulesFor(tx, company.id)
 
   const defaultContact = async () => (await tx.partyContact.findFirst({ where: { partyId: party.row.id, status: 'ACTIVE', roles: { has: 'ORDERS' }, email: { not: null } }, select: { id: true }, orderBy: { createdAt: 'asc' } }))?.id ?? null

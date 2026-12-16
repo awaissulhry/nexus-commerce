@@ -160,6 +160,7 @@ export function PartyFields({
   withTerms = false,
   withCountry = true,
   withCommercial = true,
+  nickname = false,
   roles,
 }: {
   draft: PartyDraft
@@ -169,8 +170,9 @@ export function PartyFields({
   side: Side
   withCode?: boolean
   withTerms?: boolean
-  /** The country field (New takes it from the tax country above). */
   withCountry?: boolean
+  /** New: any name will do (a nickname), and the country is a choice that starts at Italy; the legal name is asked before an invoice. */
+  nickname?: boolean
   /**
    * F-CT-526 (customer Terms & requirements, ct-w2 W2.3; Z8): the document language, the currency and the payment terms. The customer's
    * Edit window leaves them out — their ONE editor is Change terms… on Terms & requirements; New and the supplier's form keep them.
@@ -184,7 +186,7 @@ export function PartyFields({
   const set = <K extends keyof PartyDraft>(field: K, value: PartyDraft[K]) => onChange({ ...draft, [field]: value })
   return (
     <div className="fw-pty-form">
-      <Field label={t('field.legalName')} required hint={t('field.legalNameHint')} error={shown('legalName')}>
+      <Field label={t(nickname ? 'field.name' : 'field.legalName')} required hint={t(nickname ? 'field.nameHint' : 'field.legalNameHint')} error={shown('legalName')}>
         <Input value={draft.legalName} onChange={(event) => set('legalName', event.target.value)} onBlur={() => leave('legalName')} />
       </Field>
       <Field label={t('field.tradeName')} hint={t('field.tradeNameHint')} error={shown('tradeName')}>
@@ -223,7 +225,7 @@ export function PartyFields({
         {shown('roles') && <span className="fw-pty-hint">{shown('roles')}</span>}
       </fieldset>
       {withCountry && (
-        <Field label={t('field.country')} required error={shown('country')}>
+        <Field label={t('field.country')} required {...(nickname ? { hint: t('field.countryHint') } : {})} error={shown('country')}>
           <CountrySelect value={draft.country} onChange={(value) => set('country', value)} onBlur={() => leave('country')} />
         </Field>
       )}
@@ -269,6 +271,7 @@ export function IdentityFields({
   withDate = false,
   dateOptional = false,
   withCountry = true,
+  undecided,
 }: {
   draft: IdentityDraft
   onChange: (next: IdentityDraft) => void
@@ -279,9 +282,11 @@ export function IdentityFields({
   /** The first identity: no day means from today. */
   dateOptional?: boolean
   withCountry?: boolean
+  /** New: the first choice is "No tax details yet" (`on` while nothing else is chosen: no other field is asked). */
+  undecided?: { readonly on: boolean; readonly onChange: (on: boolean) => void }
 }) {
   const t = useT('parties')
-  const fields = identityFields(draft.taxMode)
+  const fields = undecided?.on ? { vat: false, fiscal: false, sdi: false } : identityFields(draft.taxMode)
   const set = <K extends keyof IdentityDraft>(field: K, value: IdentityDraft[K]) => onChange({ ...draft, [field]: value })
   const name = (field: string) => `${prefix}${field}`
   return (
@@ -300,8 +305,15 @@ export function IdentityFields({
           />
         </Field>
       )}
-      <Field label={t('field.taxMode')} required hint={t(`taxModeHint.${draft.taxMode}`)} error={shown(name('taxMode'))}>
-        <Select value={draft.taxMode} onChange={(event) => set('taxMode', event.target.value as TaxMode)}>
+      <Field label={t('field.taxMode')} required={!undecided} {...(undecided?.on ? {} : { hint: t(`taxModeHint.${draft.taxMode}`) })} error={undecided?.on ? undefined : shown(name('taxMode'))}>
+        <Select
+          value={undecided?.on ? '' : draft.taxMode}
+          onChange={(event) => {
+            undecided?.onChange(event.target.value === '')
+            if (event.target.value !== '') set('taxMode', event.target.value as TaxMode)
+          }}
+        >
+          {undecided && <option value="">{t('new.noTax')}</option>}
           {PARTY_TAX_MODES.map((mode) => (
             <option key={mode} value={mode}>
               {t(`taxMode.${mode}`)}
@@ -414,7 +426,7 @@ export function NewPartyModal({
     const named = party.tradeName.trim() || party.legalName
     setDraft((current) => ({ ...current, party: current.codeTouched ? party : { ...party, code: suggestCode(named) } }))
   }
-  const eu = draft.identity.taxMode === 'EU_B2B'
+  const eu = draft.withTax && draft.identity.taxMode === 'EU_B2B'
   const count = Object.keys(problems).length
   // A refused create because another party holds the number: the other record(s) at the top, in the refusal's banner.
   const conflict = problem === 'new.conflictNumber' && !!duplicates && duplicates.length > 0
@@ -460,45 +472,48 @@ export function NewPartyModal({
         {problem && !conflict && <Banner tone="danger" title={t(problem)} />}
         {conflict && duplicateList}
         <fieldset className="fw-pty-pick">
-          <legend>{t('new.taxFirst')}</legend>
-          <p className="fw-pty-hint">{t('new.taxFirstHint')}</p>
-          <IdentityFields
-            draft={{ ...draft.identity, country: draft.party.country }}
-            prefix="identity."
-            shown={form.shown}
-            leave={(field) => {
-              form.leave(field)
-              const typed = field === 'identity.vatNumber' ? draft.identity.vatNumber : field === 'identity.fiscalCode' ? draft.identity.fiscalCode : ''
-              if (typed.trim().length >= 5) actions?.onLookup?.(draft)
-            }}
-            onChange={(identity) => {
-              const country = identity.country
-              setDraft((current) => ({
-                ...current,
-                identity,
-                party: country !== current.party.country ? { ...current.party, country, language: languageOf(country), currency: current.party.currency } : current.party,
-              }))
-            }}
-          />
-          {eu && <Banner tone="info" title={t(canVies ? 'new.viesWillCheck' : 'new.viesNoRight')} />}
-        </fieldset>
-        {!conflict && duplicateList}
-        <fieldset className="fw-pty-pick">
           <legend>{t('new.who')}</legend>
           <PartyFields
             draft={draft.party}
             side={side}
-            withCountry={false}
+            nickname
             shown={form.shown}
             leave={(field) => {
               form.leave(field)
               if ((field === 'legalName' || field === 'tradeName') && (draft.party.legalName.trim().length >= 4 || draft.party.tradeName.trim().length >= 4)) actions?.onLookup?.(draft)
             }}
             onChange={(party) => {
-              if (party.code !== draft.party.code) setDraft((current) => ({ ...current, party, codeTouched: true }))
+              if (party.country !== draft.party.country) {
+                // Another country: its language, and the kind of customer it can be for tax.
+                const country = party.country
+                setDraft((current) => ({
+                  ...current,
+                  party: { ...party, language: languageOf(country) },
+                  identity: { ...current.identity, country, taxMode: blankIdentity(country, current.identity.vatNumber !== '' || current.identity.taxMode.endsWith('B2B')).taxMode },
+                }))
+              } else if (party.code !== draft.party.code) setDraft((current) => ({ ...current, party, codeTouched: true }))
               else setParty(party)
             }}
           />
+        </fieldset>
+        {!conflict && duplicateList}
+        <fieldset className="fw-pty-pick">
+          <legend>{t('new.tax')}</legend>
+          <IdentityFields
+            draft={{ ...draft.identity, country: draft.party.country }}
+            prefix="identity."
+            withCountry={false}
+            undecided={{ on: !draft.withTax, onChange: (none) => setDraft((current) => ({ ...current, withTax: !none })) }}
+            shown={form.shown}
+            leave={(field) => {
+              form.leave(field)
+              const typed = field === 'identity.vatNumber' ? draft.identity.vatNumber : field === 'identity.fiscalCode' ? draft.identity.fiscalCode : ''
+              if (typed.trim().length >= 5) actions?.onLookup?.(draft)
+            }}
+            onChange={(identity) => setDraft((current) => ({ ...current, identity }))}
+          />
+          {!draft.withTax && <p className="fw-pty-hint">{t(`${side}.new.noTaxNote`)}</p>}
+          {eu && <Banner tone="info" title={t(canVies ? 'new.viesWillCheck' : 'new.viesNoRight')} />}
         </fieldset>
         {companies.length > 1 && (
           <Field label={t('field.belongsTo')} hint={t('field.belongsToHint')}>

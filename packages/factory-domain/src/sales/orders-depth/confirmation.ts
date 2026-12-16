@@ -68,7 +68,7 @@ export interface CustomerOrder {
   readonly party: { readonly name: string; readonly address: PostalAddress | null; readonly vatNumber: string | null; readonly fiscalCode: string | null; readonly email: string | null }
   readonly shipTo: (PostalAddress & { readonly name?: string | null }) | null
   readonly lines: readonly ConfirmationLine[]
-  readonly totals: { readonly net: MinorUnits; readonly vat: readonly { readonly rate: string | null; readonly nature: string | null; readonly taxable: MinorUnits; readonly vat: MinorUnits }[]; readonly gross: MinorUnits }
+  readonly totals: { readonly net: MinorUnits; readonly vat: readonly { readonly rate: string | null; readonly nature: string | null; readonly taxable: MinorUnits; readonly vat: MinorUnits }[]; readonly gross: MinorUnits; /** The VAT is undecided (no tax details yet): the paper says that it is added later. */ readonly vatLater?: boolean }
   readonly deposit: { readonly amount: MinorUnits; readonly kind: string } | null
 }
 
@@ -147,6 +147,7 @@ export function confirmationDocument(order: CustomerOrder, money: (minor: MinorU
       netMinor: order.totals.net,
       vat: order.totals.vat.map((entry) => ({ rate: entry.rate ?? '0', nature: entry.nature, taxableMinor: entry.taxable, vatMinor: entry.vat })),
       grossMinor: order.totals.gross,
+      ...(order.totals.vatLater ? { vatLater: true } : {}),
     },
     deliveryDate: order.promiseDate,
     deliverTo: order.shipTo,

@@ -98,6 +98,8 @@
     "customer": "Cliente",
     "net": "Imponibile",
     "gross": "Totale",
+    "vat": "IVA",
+    "vatLater": "L’IVA sarà aggiunta in seguito",
     "margin": "Margine",
     "marginValue": "{pct} (soglia {floor})",
     "discountLimit": "Limite di sconto",

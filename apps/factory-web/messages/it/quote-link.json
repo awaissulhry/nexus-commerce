@@ -4,6 +4,7 @@
     "title": "L'offerta",
     "total": "Totale",
     "totalVatIncluded": "Totale IVA inclusa",
+    "totalNoVat": "Totale senza IVA",
     "from": "Da",
     "for": "Per",
     "yourRef": "Vostro riferimento",
@@ -32,8 +33,10 @@
     "unitGross": "Prezzo unitario IVA inclusa",
     "amount": "Importo",
     "net": "Imponibile",
+    "vat": "IVA",
     "vatRate": "IVA {rate}",
-    "vatNature": "IVA non applicata ({nature})"
+    "vatNature": "IVA non applicata ({nature})",
+    "vatLater": "L’IVA sarà aggiunta in seguito"
   },
   "pdf": {
     "title": "Il documento del preventivo",
@@ -80,6 +83,7 @@
     "title": "Accettate il preventivo {number} versione {revision}",
     "summary": "Accettate il preventivo {number} versione {revision}: {total}.",
     "summaryDeposit": "Accettate il preventivo {number} versione {revision}: {total}, con un acconto di {deposit}.",
+    "vatLater": "Questo totale è senza IVA: l’IVA sarà aggiunta in seguito, in fattura.",
     "legal": "Scrivendo il vostro nome accettate questo preventivo di {seller} e le sue condizioni (versione {version}).",
     "retention": "Conserviamo il vostro nome, l'ora, il codice del documento e la versione delle condizioni come prova dell'accettazione.",
     "ackTerms": "Ho letto e accetto le condizioni di vendita (versione {version}).",

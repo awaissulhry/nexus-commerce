@@ -128,6 +128,7 @@ const euDraft = () => {
     ...draft,
     party: { ...draft.party, country: 'DE', language: 'de', legalName: 'Beispiel Neu GmbH', code: 'BEISPIEL-NEU' },
     identity: { ...draft.identity, country: 'DE', taxMode: 'EU_B2B' as const, vatNumber: 'DE222222222' },
+    withTax: true,
     codeTouched: false,
   }
 }
@@ -237,7 +238,7 @@ export const designScreen = defineDesignScreen<CustomersCase>({
     { id: 'more', label: 'More than one page (Show more)', model: list({ more: true, total: 132 }) },
     { id: 'notice', label: 'A receipt after blocking', model: list({ notice: { key: 'done.block', tone: 'success', params: { name: 'Bloccato Demo S.p.A.' } } }) },
     { id: 'keyboard', label: 'Keyboard: j / k on the rows, x selects, the keys in the footer icon', model: list({ focusRow: 2, selected: pick('FR-EXEMPLE') }) },
-    { id: 'new', label: 'New customer (VAT number first)', model: list({ dialog: { kind: 'new' } }), note: '⌘↵ creates; the code follows the name until it is typed.' },
+    { id: 'new', label: 'New customer: a name and a code (tax details optional)', model: list({ dialog: { kind: 'new' } }), note: '⌘↵ creates; the code follows the name until it is typed.' },
     { id: 'new-eu', label: 'New customer: an EU business (VIES asked on create)', model: list({ dialog: { kind: 'new' }, newDraft: euDraft() }) },
     {
       id: 'new-duplicate',

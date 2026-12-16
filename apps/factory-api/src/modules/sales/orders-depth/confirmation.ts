@@ -133,7 +133,7 @@ async function customerOrderOf(db: Reader, order: OrderRow, version: number, dat
         ...(options.get(line.id)?.length ? { options: options.get(line.id)! } : {}),
       }
     }),
-    totals: { net: order.netAmount, vat: first ? [{ rate: first.vatNature ? null : first.vatRatePct.toFixed(2), nature: first.vatNature, taxable: order.netAmount, vat: order.vatAmount }] : [], gross: order.grossAmount },
+    totals: { net: order.netAmount, vat: first && order.taxMode !== null ? [{ rate: first.vatNature ? null : (first.vatRatePct?.toFixed(2) ?? null), nature: first.vatNature, taxable: order.netAmount, vat: order.vatAmount }] : [], gross: order.grossAmount, ...(order.taxMode === null ? { vatLater: true } : {}) },
     deposit: deposit ? { amount: deposit.amount, kind: deposit.kind } : null,
   }
 }

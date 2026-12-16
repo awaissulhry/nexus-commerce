@@ -31,12 +31,11 @@ import { customerHoldsOf, quoteGroupWhere, urgentQuotePage } from './list-terms'
 
 /**
  * Quotes (B-W1-21; SAL-143, SAL-157; A2 SCR-030, SCR-034): the list, the record, a new quote, its header and its draft
- * version's terms, and its cancellation. A quote is made for a customer of a company (never BLOCKED or ARCHIVED, and with
- * a tax identity in force: the VAT of every line depends on it), numbered from the company's QUOTE series in the same
- * command, with a first DRAFT version that takes the customer's defaults (its ORDERS contact, default invoice and
- * delivery addresses, payment terms) and the company's quote rules (validity, deposit, the margin floor). Every write is
- * ONE command on the Quote: its version is the edit-conflict guard, and its bump locks the row, so two writes to one
- * quote never interleave.
+ * version's terms, and its cancellation. A quote is made for a customer of a company (never BLOCKED or ARCHIVED; without
+ * tax details its VAT is undecided and added later), numbered from the company's QUOTE series in the same command, with
+ * a first DRAFT version that takes the customer's defaults (its ORDERS contact, default invoice and delivery addresses,
+ * payment terms) and the company's quote rules (validity, deposit, the margin floor). Every write is ONE command on the
+ * Quote: its version is the edit-conflict guard, and its bump locks the row, so two writes to one quote never interleave.
  */
 
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
@@ -194,7 +193,7 @@ export async function createQuote(caller: CommandCaller, body: CreateQuoteInput,
         revision: 1,
         currency: company.currency,
         language,
-        taxMode: versionTaxModeOf(party.identity!.taxMode, party.viesValid),
+        taxMode: versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid),
         taxIdentityId: party.identityId,
         billToAddressId,
         shipToAddressId,

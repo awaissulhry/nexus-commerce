@@ -17,6 +17,8 @@ import { quoteRulesFor } from './rules'
 import { withPersonFloor } from '../price-waterfall/floors'
 // B-W2b-358: a made-to-measure unit's cost target.
 import { mtmCostTarget } from './mtm-line'
+// Tax details added after a draft was priced: its prices on the new basis.
+import { putOnBasis } from './on-basis'
 import { decimal, moneyLineOf, quotePartyOf, readLineRecords, storedVat, treatmentFor, VERSION_COLUMNS, type LineRecord, type QuoteParty, type QuoteRow, type Reader, type VersionRow } from './store'
 import { unitFingerprint } from '../mtm/fingerprint'
 // B-W2b-423 (KS4:01): an option's own cost joins the line's cost and margin.
@@ -157,9 +159,9 @@ export async function costingCompanyOf(db: Reader, companyId: string): Promise<C
   return { id: row.id, currency: costingCurrency(row.currency) }
 }
 
-/** The party's treatment now, or a 409 that says what is missing. */
-export function decideTreatment(party: QuoteParty): VatTreatment {
-  if (!party.profile) throw new DomainError('conflict', `${party.row.legalName} has no tax identity in force: add it to the customer before quoting (the VAT of every line depends on it).`, [{ path: 'party/taxIdentity', message: 'No tax identity in force.' }])
+/** The party's treatment now, or a 409 that says what is wrong; null: undecided, the customer has no tax details yet (the invoice asks for them). */
+export function decideTreatment(party: QuoteParty): VatTreatment | null {
+  if (!party.profile) return null
   const treatment = treatmentFor(party.profile)
   if ('problem' in treatment) throw new DomainError('conflict', treatment.problem, [{ path: 'party/taxIdentity', message: treatment.problem }])
   return treatment
@@ -182,11 +184,16 @@ export async function refreshVersion(tools: CommandTools, quote: QuoteRow, versi
   const party = await quotePartyOf(tx, quote.partyId, businessDate(now), now)
   if (!party) throw new NotFoundError('Customer not found.')
   const treatment = decideTreatment(party)
-  const taxMode = versionTaxModeOf(party.identity!.taxMode, party.viesValid)
+  const taxMode = versionTaxModeOf(party.identity?.taxMode ?? null, party.viesValid)
   const company = await costingCompanyOf(tx, quote.companyId)
   const cache: SheetCache = new Map()
 
   let lines = await readLineRecords(tx, version.id)
+  // Tax details added (or gone) since it was priced: prices without VAT and prices with VAT inside are never mixed up.
+  if ((version.taxMode === null) !== (taxMode === null) && priceBasisOf(version.taxMode) !== priceBasisOf(taxMode)) {
+    await putOnBasis(tools, lines, priceBasisOf(taxMode), storedVat(treatment).vatRatePct)
+    lines = await readLineRecords(tx, version.id)
+  }
   const costed = new Map<string, CostedLine>()
   for (const line of lines) {
     if (recost !== 'all' && !recost.has(line.id)) continue
@@ -224,7 +231,7 @@ export async function refreshVersion(tools: CommandTools, quote: QuoteRow, versi
       line.netAmount === money.netAmount &&
       line.vatAmount === money.vatAmount &&
       line.vatNature === vat.vatNature &&
-      line.vatRatePct.equals(vat.vatRatePct) &&
+      sameDecimal(line.vatRatePct, vat.vatRatePct) &&
       line.marginAmount === money.marginAmount &&
       sameDecimal(line.marginPct, money.marginPct)
     if (unchanged) continue
@@ -272,7 +279,7 @@ export function fingerprintOf(version: Pick<VersionRow, 'currency' | 'taxMode' |
     grossAmount: version.grossAmount,
     costAmount: version.costAmount,
     // B-W2b-368 (XF1:05): a made-to-measure unit's revision and base size (../mtm/fingerprint.ts; a size-grid line adds nothing).
-    lines: lines.map((line) => [line.seq, line.styleId, line.styleRevisionId, line.colourwayId, decimal(line.unitPrice), decimal(line.listUnitPrice), line.costAmount, line.vatRatePct.toFixed(2), line.vatNature, line.sizes.map((row) => [row.size, row.quantity, row.unitPrice]), ...unitFingerprint(line)]),
+    lines: lines.map((line) => [line.seq, line.styleId, line.styleRevisionId, line.colourwayId, decimal(line.unitPrice), decimal(line.listUnitPrice), line.costAmount, line.vatRatePct?.toFixed(2) ?? null, line.vatNature, line.sizes.map((row) => [row.size, row.quantity, row.unitPrice]), ...unitFingerprint(line)]),
   }
   return createHash('sha256').update(JSON.stringify(content)).digest('hex')
 }

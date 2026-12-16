@@ -373,7 +373,7 @@ function CardHead({ card, ctx }: { card: StyleCardModel; ctx: LinesCtx }) {
 
 function HeadCell({ column, ctx }: { column: Column; ctx: LinesCtx }) {
   const t = useT('orders')
-  const vat = ctx.basis.kind === 'vat' || ctx.basis.kind === 'vatNone'
+  const vat = ctx.basis.kind !== 'gross'
   switch (column.key) {
     case 'colour':
       // owr-s2-30 (look round 5 S2-13; prototype rec.js:379 `<th>Line</th>`): on the design face the first column is the order's Line.

@@ -90,7 +90,8 @@ const lineView = output({
   // B-CP-012: a percent of the price is a price.
   discountPct: money.price(z.string().nullable()),
   netAmount: money.price(z.number().int()),
-  vatRatePct: z.string(),
+  /** Null: undecided (the customer has no tax details yet; never 0 %). */
+  vatRatePct: z.string().nullable(),
   vatNature: z.string().nullable(),
   vatAmount: money.price(z.number().int()),
   unitCost: money.cost(z.string().nullable()),
@@ -116,7 +117,8 @@ const currentView = output({
   status: z.enum(QUOTE_VERSION_STATUSES),
   currency: z.string(),
   language: z.string(),
-  taxMode: z.enum(PARTY_TAX_MODES),
+  /** Null: the customer has no tax details yet; the prices are without VAT and VAT is added later. */
+  taxMode: z.enum(PARTY_TAX_MODES).nullable(),
   /** NET for a business, GROSS (VAT included) for a consumer (Codice del Consumo art. 49). */
   priceBasis: notMoney(z.enum(['NET', 'GROSS'])),
   taxIdentityId: id().nullable(),
@@ -691,7 +693,8 @@ const customerLineView = output({
   discountPct: money.price(z.string().nullable()),
   netAmount: money.price(z.number().int()),
   vatAmount: money.price(z.number().int()),
-  vatRatePct: z.string(),
+  /** Null: undecided (the customer has no tax details yet; never 0 %). */
+  vatRatePct: z.string().nullable(),
   vatNature: z.string().nullable(),
   sizes: z.array(output({ size: z.string(), quantity: z.number().int(), unitPrice: money.price(z.string().nullable()) })),
   /** The size grid as the PDF prints it ("50×2 · 52×4"). */

@@ -98,6 +98,8 @@
     "customer": "Customer",
     "net": "Net",
     "gross": "Total",
+    "vat": "VAT",
+    "vatLater": "VAT is added later",
     "margin": "Margin",
     "marginValue": "{pct} (floor {floor})",
     "discountLimit": "Discount limit",

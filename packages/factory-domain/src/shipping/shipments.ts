@@ -159,7 +159,8 @@ export interface JoinShipment {
   readonly shipTo: unknown
   /** Of its first order. */
   readonly currency: string
-  readonly taxMode: string
+  /** Null: undecided (the customer had no tax details when the order was made). */
+  readonly taxMode: string | null
   readonly incoterm: string | null
   readonly billTo: unknown
 }
@@ -173,7 +174,8 @@ export interface JoinOrder {
   readonly status: string
   readonly shipTo: unknown
   readonly currency: string
-  readonly taxMode: string
+  /** Null: undecided (the customer had no tax details when the order was made). */
+  readonly taxMode: string | null
   readonly incoterm: string | null
   readonly billTo: unknown
   /** The sites its garments that can ship wait at (B-OP-070's ready read); not given: not checked. */
@@ -192,6 +194,7 @@ export function shipToKey(shipTo: unknown): string {
 /** Two ship-tos are one address (B-OP-040: normalised country, postal code, town and street). */
 export const sameShipTo = (a: unknown, b: unknown): boolean => shipToKey(a) === shipToKey(b)
 
+const taxedAs = (taxMode: string | null): string => (taxMode === null ? 'has no VAT decided yet' : `is taxed as ${taxMode}`)
 const vatOf = (billTo: unknown): string => squeezed(field(billTo, 'vatNumber')).replace(/[ .-]/g, '').toUpperCase()
 const townOf = (shipTo: unknown): string => text(field(shipTo, 'city')).trim()
 const streetOf = (shipTo: unknown): string => text(field(shipTo, 'line1')).trim()
@@ -227,7 +230,7 @@ export function joinProblems(shipment: JoinShipment, order: JoinOrder): JoinProb
     push('SHIP_TO', `${order.number} goes to ${place.order}, ${shipmentName} to ${place.shipment}: one shipment goes to one address.`)
   }
   if (order.currency !== shipment.currency) push('CURRENCY', `${order.number} is in ${order.currency}, ${shipmentName} in ${shipment.currency}: one shipment is in one currency.`)
-  if (order.taxMode !== shipment.taxMode) push('TAX_MODE', `${order.number} is taxed as ${order.taxMode}, ${shipmentName} as ${shipment.taxMode}: one shipment has one tax treatment.`)
+  if (order.taxMode !== shipment.taxMode) push('TAX_MODE', `${order.number} ${taxedAs(order.taxMode)}, ${shipmentName} ${taxedAs(shipment.taxMode)}: one shipment has one tax treatment.`)
   if ((order.incoterm ?? '') !== (shipment.incoterm ?? '')) push('INCOTERM', `${order.number} ships ${order.incoterm ?? 'with no Incoterm'}, ${shipmentName} ${shipment.incoterm ?? 'with no Incoterm'}: one shipment has one Incoterm.`)
   if (vatOf(order.billTo) !== vatOf(shipment.billTo)) push('BILL_TO_VAT', `${order.number} bills another VAT number than ${shipmentName}: one DDT names one recipient.`)
   if (!(JOIN_ORDER_STATUSES as readonly string[]).includes(order.status)) push('ORDER_STATE', `${order.number} is ${order.status}: only an open order (confirmed, in production, ready or partly shipped) joins a shipment.`)

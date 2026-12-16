@@ -131,7 +131,7 @@ export function LineDrawer({ model, actions }: { model: LineDrawerModel; actions
                 : []),
               ...(grains.cost ? [{ label: sales('lines.col.unitCost'), value: line.costComplete ? unitPrice(line.unitCost, currency, locale) : sales('lines.costMissing') }] : []),
               ...(grains.margin ? [{ label: sales('lines.col.margin'), value: line.marginPct !== undefined ? percent(line.marginPct, locale) : '—' }] : []),
-              { label: t('table.col.vat'), value: line.vatNature ?? percent(line.vatRatePct, locale) },
+              { label: t('table.col.vat'), value: line.vatNature ?? (line.vatRatePct === null ? sales('summary.vatLater') : percent(line.vatRatePct, locale)) },
             ]}
           />
           {line.kind === 'SIZE_GRID' && shape.sizes.length > 0 && (

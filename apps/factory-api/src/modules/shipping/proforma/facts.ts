@@ -125,16 +125,18 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
       sizes: new Map<string, number>(),
       quantity: 0,
       unitPrice,
-      treatment: treatmentOfStored(orderLine.vatRatePct.toFixed(2), orderLine.vatNature),
+      treatment: treatmentOfStored(orderLine.vatRatePct?.toFixed(2) ?? null, orderLine.vatNature),
       customs: { hsCode: style.hsCode, originCountry: style.originCountry },
     }
     group.sizes.set(line.size, (group.sizes.get(line.size) ?? 0) + line.quantity)
     group.quantity += line.quantity
     groups.set(key, group)
   }
+  const vatLater = order !== null && order.taxMode === null
   const proformaLines: ProformaLineInput[] = []
   for (const group of [...groups.values()].sort((a, b) => a.orderLineSeq - b.orderLineSeq)) {
-    if (!group.treatment) {
+    // Undecided VAT (no tax details yet): the line prints without VAT and the totals say that VAT is added later.
+    if (!group.treatment && !vatLater) {
       problems.push(`${group.code}: its order line has a VAT the proforma cannot print.`)
       continue
     }
@@ -167,6 +169,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
       references,
       lines: proformaLines,
       basis: order ? priceBasisOf(order.taxMode) : 'NET',
+      ...(vatLater ? { vatLater: true } : {}),
       paymentTerms: paymentTermsOf(paperOrders) ?? order?.paymentTerms ?? null, // B-OP-042
       deliveryTerms: order ? incotermWords(order.incoterm, order.incotermPlace, language) : null,
       facts: {
@@ -259,8 +262,10 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
   const language = languageOf(order?.language ?? version?.language)
   const problems: string[] = []
   if (request.status !== 'OPEN') problems.push(request.status === 'PAID' ? 'This deposit is paid: its invoice is the document now.' : `This deposit request is ${request.status.toLowerCase()}: it asks for no payment.`)
-  const treatment = vatLine ? treatmentOfStored(vatLine.vatRatePct.toFixed(2), vatLine.vatNature) : null
-  if (!treatment) problems.push('The order has no VAT the proforma can print the payment with.')
+  // Undecided VAT (no tax details yet): the amount asked, and that VAT is added later.
+  const vatLater = vatLine !== null && vatLine.vatRatePct === null
+  const treatment = vatLine ? treatmentOfStored(vatLine.vatRatePct?.toFixed(2) ?? null, vatLine.vatNature) : null
+  if (!treatment && !vatLater) problems.push('The order has no VAT the proforma can print the payment with.')
   const quoteNumber = version ? `${version.quote.number}/${version.revision}` : null
   return {
     recordType: 'DepositRequest',
@@ -276,10 +281,11 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       currency: request.currency,
       party: partyOfSnapshot(order?.billTo ?? version?.billTo, party?.legalName ?? ''),
       references: [...(order ? [{ kind: 'SALES_ORDER' as const, number: order.number, date: dayOf(order.orderDate) }] : []), ...(quoteNumber ? [{ kind: 'QUOTE' as const, number: quoteNumber }] : [])],
-      lines: treatment
+      lines: treatment || vatLater
         ? [{ code: null, description: prepaymentLineText(request.kind, { order: order?.number ?? null, quote: quoteNumber }, language), quantity: 1, uom: 'PCS', unitPrice: fromMinorUnits(request.amount, request.currency).toFixed(), treatment }]
         : [],
-      basis: 'GROSS',
+      basis: vatLater ? 'NET' : 'GROSS',
+      ...(vatLater ? { vatLater: true } : {}),
       paymentTerms: order?.paymentTerms ?? null,
       facts: { dueDate: dayOf(request.dueDate) },
     },

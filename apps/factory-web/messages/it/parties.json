@@ -104,9 +104,10 @@
     "new": {
       "action": "Nuovo cliente",
       "title": "Nuovo cliente",
-      "subtitle": "Parti dalla partita IVA: per un’azienda UE si interroga VIES alla creazione.",
+      "subtitle": "Bastano un nome e un codice. I dati fiscali possono arrivare dopo.",
+      "noTaxNote": "Ancora nessun dato fiscale: preventivi e ordini funzionano lo stesso e l’IVA sarà aggiunta in seguito. Aggiungilo prima della prima fattura.",
       "go": "Crea cliente",
-      "after": "Si apre su Fisco e condizioni se mancano dati, altrimenti sulla Panoramica."
+      "after": "Si apre sulla Panoramica."
     },
     "keys": {
       "new": "Nuovo cliente"
@@ -148,7 +149,7 @@
       "addFirst": "Aggiungi chi ordina"
     },
     "identity": {
-      "none": "Ancora nessuna identità fiscale: non si può fatturare finché non c’è."
+      "none": "Ancora nessun dato fiscale: preventivi e ordini funzionano lo stesso. Aggiungilo prima della prima fattura."
     },
     "openSheet": "Apri in Vendite › Ordini",
     "requirementsLabel": "Requisiti in vigore",
@@ -529,7 +530,8 @@
     "new": {
       "action": "Nuovo fornitore",
       "title": "Nuovo fornitore",
-      "subtitle": "Parti dalla partita IVA; il fornitore si apre come potenziale.",
+      "subtitle": "Bastano un nome e un codice; il fornitore si apre come potenziale.",
+      "noTaxNote": "Ancora nessun dato fiscale: aggiungilo quando ce l’hai. Ordini d’acquisto e fatture lo riportano.",
       "go": "Crea fornitore",
       "after": "Si apre come potenziale: approvalo prima del primo ordine d’acquisto."
     },
@@ -582,7 +584,7 @@
       "addFirst": "Aggiungi chi riceve gli ordini"
     },
     "identity": {
-      "none": "Ancora nessuna identità fiscale: ordini e fatture ne riportano i codici."
+      "none": "Ancora nessun dato fiscale: ordini e fatture ne riportano i codici."
     },
     "questionnaireLabel": "Questionario fornitore"
   },
@@ -620,7 +622,7 @@
     "CANCELLED": "Annullato"
   },
   "warning": {
-    "NO_TAX_IDENTITY": "Nessuna identità fiscale: fatture e ordini d’acquisto ne riportano i codici.",
+    "NO_TAX_IDENTITY": "Ancora nessun dato fiscale: aggiungilo prima della prima fattura.",
     "NO_REGISTERED_ADDRESS": "Nessuna sede legale: la fattura riporta la sede.",
     "FISCAL_DRAWER": "Nessun codice SDI o PEC: le fatture vanno nel cassetto fiscale (0000000) con una copia per email.",
     "VIES_NOT_PROVEN": "Nessun controllo VIES valido: le vendite non sono non imponibili finché un controllo non risponde valido.",
@@ -746,7 +748,7 @@
     "recheckAll": "Ricontrolla ora tutte le partite IVA UE",
     "recheckAllHint": "Una richiesta VIES ciascuna, fino a {max} alla volta",
     "cannotInvoice": "Non ancora fatturabile",
-    "noIdentity": "Nessuna identità fiscale",
+    "noIdentity": "Ancora nessun dato fiscale",
     "col": {
       "name": "Nome",
       "roles": "Ruoli",
@@ -790,9 +792,9 @@
     "right": "Serve il permesso {right}."
   },
   "new": {
-    "taxFirst": "Identità fiscale",
-    "taxFirstHint": "Prima il Paese e la partita IVA: decidono cosa serve in fattura.",
     "who": "Chi sono",
+    "tax": "Dati fiscali (facoltativi)",
+    "noTax": "Ancora nessun dato fiscale",
     "viesWillCheck": "Alla creazione Nexus interroga VIES e conserva la risposta come prova.",
     "viesNoRight": "Lo controlla dopo la creazione una persona con il permesso VIES.",
     "duplicate_one": "Già in Nexus: {count} scheda con questo numero o un nome simile",
@@ -884,6 +886,8 @@
   "field": {
     "legalName": "Ragione sociale",
     "legalNameHint": "Come in fattura",
+    "name": "Nome",
+    "nameHint": "Va bene anche un soprannome. Metti qui la ragione sociale prima della prima fattura.",
     "tradeName": "Nome commerciale",
     "tradeNameHint": "Come lo si chiama; gli elenchi lo mostrano per primo",
     "kind": "Tipo",
@@ -891,6 +895,7 @@
     "codeHint": "Suggerito dal nome; maiuscole, cifre e . _ - (al massimo 24)",
     "roles": "Ruoli",
     "country": "Paese",
+    "countryHint": "Parte dall’Italia: scegli il suo se è un altro.",
     "language": "Lingua",
     "languageHint": "Documenti ed email in questa lingua",
     "currency": "Valuta",
@@ -956,7 +961,7 @@
     "party": {
       "codeNeeded": "Serve il codice",
       "codeShape": "Solo maiuscole, cifre e . _ -, al massimo 24",
-      "legalNameNeeded": "Serve la ragione sociale: il nome in fattura",
+      "legalNameNeeded": "Serve un nome",
       "rolesNeeded": "Dagli almeno un ruolo",
       "currency": "Scegli una valuta",
       "language": "Scegli una lingua"

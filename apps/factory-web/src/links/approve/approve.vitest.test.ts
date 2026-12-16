@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../lib/api/errors'
+import { render, textOf } from '../../lib/record-thread/parts/testing'
 import { linkTaskOf } from '../_nav/link-types'
 import { APPROVAL_KINDS, APPROVAL_STATUSES, KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
 import { approvalPageSchema } from './api'
 import { designScreen } from './fixtures'
+import { KindPanelView } from './view/KindPanels'
 import { answerProblem, answerRefusal, commentNeeded, decidedTone, decisionsOf, filesInOrder, isDecided, linePrices, markable, markSaveHeld, markupBodyOf, netMoved, panelOf, readRefusal, signLabelKey, sizeMoves } from './model'
 import { approvalsHome, mailKeyFromFragment, officeAddress, signInFieldProblems, signInProblemOf } from './office/model'
 import { designScreen as officeScreen } from './office/fixtures'
@@ -69,6 +72,17 @@ describe('SCR-198 Approve — the link page', () => {
     expect(netMoved(order)).toBe(true)
     expect(netMoved({ ...order, netAmountAfter: order.netAmountBefore })).toBe(false)
     expect(netMoved({ ...order, netAmountBefore: undefined })).toBe(false)
+  })
+
+  it('a revised order without tax details says that VAT is added later, never a total "with VAT"', () => {
+    const model = designScreen.cases.find((item) => item.id === 'revised-order')!.model
+    const order = model.page!.content.revisedOrder!
+    const drawn = (vatLater: boolean, locale: 'en' | 'it') => textOf(render(createElement(KindPanelView, { page: { ...model.page!, content: { ...model.page!.content, revisedOrder: { ...order, vatLater } } }, model }), locale))
+    expect(drawn(true, 'en')).toContain('VAT is added later')
+    expect(drawn(true, 'it')).toContain('L’IVA sarà aggiunta in seguito')
+    expect(drawn(true, 'en')).not.toContain('16,836')
+    expect(drawn(false, 'en')).not.toContain('VAT is added later')
+    expect(drawn(false, 'en')).toContain('16,836')
   })
 
   it('the end is the API’s decided words; its tone follows the answer', () => {

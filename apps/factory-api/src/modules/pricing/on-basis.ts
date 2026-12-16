@@ -1,6 +1,5 @@
-import type { PartyTaxMode } from '@nexus/factory-domain/parties/tax'
 import { listPriceOnBasis } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
+import { priceBasisOf, type SaleTaxMode } from '@nexus/factory-domain/sales/quotes/quotes'
 import { treatmentFor, type QuoteParty } from '../sales/quotes/store'
 
 /**
@@ -8,7 +7,7 @@ import { treatmentFor, type QuoteParty } from '../sales/quotes/store'
  * is for a NET order, VAT included at the customer's standard rate for a consumer's (GROSS) order. The same rule as a list price on
  * a quote or order line (quotes/list-price listPriceOf, its `rateOf`), so an agreed price and a list price are written alike.
  */
-export function agreedOnBasis(unitPrice: string, taxMode: PartyTaxMode, party: QuoteParty): string {
+export function agreedOnBasis(unitPrice: string, taxMode: SaleTaxMode, party: QuoteParty): string {
   return listPriceOnBasis(unitPrice, priceBasisOf(taxMode), vatRateOf(party))
 }
 

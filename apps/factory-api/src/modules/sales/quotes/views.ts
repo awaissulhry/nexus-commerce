@@ -194,14 +194,15 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
     const range = styles.get(line.styleId)?.sizes ?? []
     return { ...line, sizes: [...line.sizes].sort((a, b) => range.indexOf(a.size) - range.indexOf(b.size)) }
   })
-  const fallback: VatTreatment = party?.profile ? (() => {
+  const fallback: VatTreatment | null = party?.profile ? (() => {
     const decided = treatmentFor(party.profile!)
     return 'problem' in decided ? taxable(22) : decided
   })() : taxable(22)
   const priced = priceVersion({
     basis: priceBasisOf(version.taxMode),
     currency: version.currency,
-    treatment: ordered[0] ? treatmentOfStored(ordered[0]) : fallback,
+    // No tax details when it was priced: the VAT is undecided (it is added by the next reprice, or at the invoice).
+    treatment: version.taxMode === null ? null : ordered[0] ? treatmentOfStored(ordered[0]) : fallback,
     lines: ordered.map(moneyLineOf),
     depositPct: decimal(version.depositPct),
     rules,
@@ -338,7 +339,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
         unitPrice: asMoney('price', decimal(line.unitPrice)!),
         discountPct: asMoney('price', money?.discountPct ?? null), // B-CP-012: a percent of the price is a price
         netAmount: asMoney('price', line.netAmount),
-        vatRatePct: line.vatRatePct.toFixed(2),
+        vatRatePct: line.vatRatePct?.toFixed(2) ?? null,
         vatNature: line.vatNature,
         vatAmount: asMoney('price', line.vatAmount),
         unitCost: asMoney('cost', decimal(line.unitCost)),

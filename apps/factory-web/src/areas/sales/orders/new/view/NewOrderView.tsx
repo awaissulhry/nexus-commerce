@@ -146,6 +146,7 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
   const split: ReturnType<typeof previewStopsOf> = preview && !preview.ok ? previewStopsOf(preview.problems) : { stops: [], rest: [] }
   const problems = issuePhrases(split.rest, label)
   const currency = priced?.currency ?? 'EUR'
+  const noTax = priced?.taxMode === null // no tax details yet: VAT is added later
   const contact = party?.contacts.find((entry) => entry.id === model.header?.contactId) ?? null
 
   // ---- F-CP-113: the band's parts, drawn by the page's band or the window's header ----
@@ -267,8 +268,8 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
                     ...(model.can.price
                       ? [
                           { label: t('summary.net'), value: money(priced?.netAmount, currency, locale) },
-                          { label: t('summary.vat'), value: money(priced?.vatAmount, currency, locale) },
-                          { label: t(priced?.priceBasis === 'GROSS' ? 'summary.grossConsumer' : 'summary.gross'), value: <strong>{money(priced?.grossAmount, currency, locale)}</strong> },
+                          { label: t('summary.vat'), value: noTax ? t('summary.vatLater') : money(priced?.vatAmount, currency, locale) },
+                          { label: t(noTax ? 'summary.totalNoVat' : priced?.priceBasis === 'GROSS' ? 'summary.grossConsumer' : 'summary.gross'), value: <strong>{money(priced?.grossAmount, currency, locale)}</strong> },
                           {
                             label: t('summary.deposit'),
                             value: !priced ? '—' : priced.depositPct ? t('newOrder.depositValue', { pct: percent(priced.depositPct, locale), amount: money(priced.depositAmount, currency, locale) }) : t('summary.depositNotNeeded'),

@@ -3,10 +3,9 @@ import type { BusinessDate } from '../../core/time'
 import { currencySign, formatDate, formatDateTime, formatUnitPrice } from '../../documents/format'
 import type { DocumentInput, DocumentLanguage, DocumentLine } from '../../documents/model'
 import type { PrintedOption } from '../../documents/options-block'
-import type { PartyTaxMode } from '../../parties/tax'
 import { decimalText, roundTo } from '../../product/units/units'
 import type { PriceBasis } from '../../tax/vat-summary'
-import type { DepositKind } from './quotes'
+import type { DepositKind, SaleTaxMode } from './quotes'
 import type { BillToSnapshot, ShipToSnapshot } from './send'
 import { clausesText, type QuoteTerms } from './terms'
 
@@ -18,7 +17,8 @@ import { clausesText, type QuoteTerms } from './terms'
  *
  * The document number is the quote's number and its version ("Q-2026-0001 v2"); the date the day it was sent. A
  * consumer's lines show VAT-inclusive prices and amounts (Codice del Consumo art. 49), a business's net ones; the totals
- * show the net, the VAT per rate or nature and the gross either way.
+ * show the net, the VAT per rate or nature and the gross either way. While the VAT is undecided (a customer without tax
+ * details yet) the prices are net, `totals.vat` is empty and the document says that VAT is added later.
  */
 
 export interface CustomerSize {
@@ -41,7 +41,8 @@ export interface CustomerLine {
   readonly discountPct: string | null
   readonly netAmount: MinorUnits
   readonly vatAmount: MinorUnits
-  readonly vatRatePct: string
+  /** Null while the VAT is undecided. */
+  readonly vatRatePct: string | null
   readonly vatNature: string | null
   readonly sizes: readonly CustomerSize[]
   /** B-W2b-374 (XF3:03): the options chosen on the line, as printed; left out when none (the link page shows them too). */
@@ -64,7 +65,8 @@ export interface CustomerQuote {
   readonly language: DocumentLanguage
   readonly currency: CurrencyCode
   readonly priceBasis: PriceBasis
-  readonly taxMode: PartyTaxMode
+  /** Null: undecided ("VAT is added later"). */
+  readonly taxMode: SaleTaxMode
   readonly customerRef: string | null
   readonly validUntil: BusinessDate
   readonly firmOffer: boolean
@@ -128,6 +130,7 @@ export function quoteDocument(quote: CustomerQuote): Omit<DocumentInput, 'compan
       netMinor: quote.totals.net,
       vat: quote.totals.vat.map((entry) => ({ rate: entry.rate ?? '0', nature: entry.nature, taxableMinor: entry.taxable, vatMinor: entry.vat })),
       grossMinor: quote.totals.gross,
+      ...(quote.taxMode === null ? { vatLater: true } : {}),
     },
     validUntil: quote.validUntil,
     paymentTerms: quote.paymentTerms,
@@ -143,6 +146,7 @@ const MAIL = {
     hello: (name: string | null) => (name ? `Gentile ${name},` : 'Buongiorno,'),
     intro: (number: string, until: string) => `vi inviamo la nostra offerta ${number}, valida fino al ${until}: il documento è in allegato.`,
     again: (number: string, until: string) => `vi inviamo un nuovo link personale per l'offerta ${number}, valida fino al ${until}: il documento è in allegato.`,
+    vatLater: "I prezzi sono senza IVA: l'IVA sarà aggiunta in seguito.",
     linkStored: (until: string) => `Per accettarla o rifiutarla usate il link personale contenuto nell'e-mail inviata (valido fino al ${until}).`,
     link: (until: string) => `Per accettarla o rifiutarla aprite questo link personale (valido fino al ${until}); vi chiederemo di digitare nome e cognome:`,
     confirmSubject: (number: string) => `Conferma di accettazione dell'offerta ${number}`,
@@ -153,6 +157,7 @@ const MAIL = {
     hello: (name: string | null) => (name ? `Dear ${name},` : 'Hello,'),
     intro: (number: string, until: string) => `please find attached our quotation ${number}, valid until ${until}.`,
     again: (number: string, until: string) => `here is a new personal link for our quotation ${number}, valid until ${until}; the document is attached.`,
+    vatLater: 'The prices are without VAT: VAT is added later.',
     linkStored: (until: string) => `To accept or decline it, use the personal link in the e-mail we sent (valid until ${until}).`,
     link: (until: string) => `To accept or decline it, open this personal link (valid until ${until}); we will ask you to type your full name:`,
     confirmSubject: (number: string) => `Acceptance of quotation ${number} confirmed`,
@@ -171,6 +176,8 @@ export interface QuoteMailInput {
   /** The office's own words; null: the standard text. */
   readonly message: string | null
   readonly resend: boolean
+  /** The customer has no tax details yet: the mail says that VAT is added later, after the office's own words too. */
+  readonly vatLater?: boolean
 }
 
 export interface QuoteMail {
@@ -186,7 +193,8 @@ export function quoteMail(input: QuoteMailInput): QuoteMail {
   const words = MAIL[input.language]
   const until = formatDate(input.validUntil, input.language)
   const linkUntil = formatDate(input.linkUntil, input.language)
-  const opening = input.message?.trim() ? input.message.trim() : `${words.hello(input.recipientName)}\n\n${input.resend ? words.again(input.number, until) : words.intro(input.number, until)}`
+  const letter = input.message?.trim() ? input.message.trim() : `${words.hello(input.recipientName)}\n\n${input.resend ? words.again(input.number, until) : words.intro(input.number, until)}`
+  const opening = input.vatLater ? `${letter}\n\n${words.vatLater}` : letter
   return {
     subject: words.subject(input.number),
     stored: `${opening}\n\n${words.linkStored(linkUntil)}`,

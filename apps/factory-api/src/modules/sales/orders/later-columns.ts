@@ -2,7 +2,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, type Money } from '@nexus/factory-domain/money/marked'
-import { atRiskOf, openUnitsOf, orderMoneyOf, riskDaysFor, type AtRisk, type OrderMoneyFacts, type OrderMoneyInvoice } from '@nexus/factory-domain/sales/orders/later-columns' // B-OP-022: + the facts' types
+import { atRiskOf, openUnitsOf, orderMoneyOf, riskDaysFor, undecidedVatOf, VAT_DECIDED, type AtRisk, type OrderMoneyFacts, type OrderMoneyInvoice, type UndecidedVat } from '@nexus/factory-domain/sales/orders/later-columns' // B-OP-022: + the facts' types
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { PRIORITY_WORDS, type SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { cutCountsOf } from '../../production/cutting/views'
@@ -202,6 +202,7 @@ export interface OrderInvoiceShare extends OrderMoneyInvoice {
  * order line each bills (the share of each order) and its credit notes' gross; the PAID refunds of those credit notes and of the
  * deposit invoices' credit notes. `lines`: every line of these orders. The list's later columns and the order page's settlement
  * (invoicing/from-shipment settlement.ts) ask this one reading, so a row and its page say the same paid and balance.
+ * An order whose VAT is undecided: + the VAT its invoices added (`vatOf`), part of its total here.
  * B-OM-001: + per invoice the UNDERPAYMENT write-offs still standing on its allocations (payments write-offs sums, one query).
  */
 export async function orderMoneyFactsOf(client: Reader, orderIds: readonly string[], lines: readonly MoneyLine[]) {
@@ -216,7 +217,9 @@ export async function orderMoneyFactsOf(client: Reader, orderIds: readonly strin
     select: { id: true, salesOrderId: true, grossTotal: true /* B-OP-022 */ },
   })
   const invoiceIds = invoices.map((invoice) => invoice.id)
-  const billing = invoiceIds.length > 0 ? await client.invoiceLine.findMany({ where: { invoiceId: { in: invoiceIds }, salesOrderLineId: { not: null } }, select: { invoiceId: true, salesOrderLineId: true, netAmount: true } }) : []
+  const billing = invoiceIds.length > 0 ? await client.invoiceLine.findMany({ where: { invoiceId: { in: invoiceIds }, salesOrderLineId: { not: null } }, select: { invoiceId: true, salesOrderLineId: true, netAmount: true, vatRatePct: true } }) : []
+  // The orders made without tax details: their own total is net, the invoices add the VAT.
+  const undecided = new Set((await client.salesOrder.findMany({ where: { id: { in: [...orderIds] }, taxMode: null }, select: { id: true } })).map((row) => row.id))
   const onInvoices = invoiceIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['invoiceId'], where: { invoiceId: { in: invoiceIds } }, _sum: { amount: true } }) : []
   const writtenOffOn = await underpaymentsWrittenOff(client, invoiceIds) // B-OM-001
   const depositInvoices = requestIds.length > 0 ? await client.invoice.findMany({ where: { docType: 'TD02', status: { not: 'DRAFT' }, depositRequestId: { in: requestIds } }, select: { id: true, depositRequestId: true } }) : []
@@ -255,16 +258,31 @@ export async function orderMoneyFactsOf(client: Reader, orderIds: readonly strin
       const share = invoice.whole !== 0 ? { part: invoice.partOf.get(orderId) ?? 0, whole: invoice.whole } : { part: invoice.salesOrderId === orderId ? 1 : 0, whole: 1 }
       return share.part === 0 ? [] : [{ id: invoice.id, grossTotal: invoice.grossTotal, placed: invoice.placed, creditedGross: invoice.creditedGross, refunded: invoice.refunded, writtenOff: invoice.writtenOff /* B-OM-001 */, ...share }]
     })
+  const moneyLinesOf = (orderId: string) =>
+    lines.filter((line) => line.orderId === orderId).map((line) => ({ quantity: line.quantity, closedShortQuantity: line.closedShortQuantity, netAmount: line.netAmount, vatAmount: line.vatAmount, feeCredited: line.kind === 'FEE' && line.feeCreditedAt !== null }))
+  /** What the invoices added to an order whose VAT is undecided (none for the others); per invoice and rate, as the invoice sums its VAT. */
+  const vatOf = (orderId: string): UndecidedVat => {
+    if (!undecided.has(orderId)) return VAT_DECIDED
+    const billed = new Map<string, { net: number; ratePct: string }>()
+    for (const line of billing) {
+      if (!line.salesOrderLineId || orderOfLine.get(line.salesOrderLineId) !== orderId) continue
+      const ratePct = line.vatRatePct.toString()
+      const key = `${line.invoiceId}:${ratePct}`
+      billed.set(key, { net: (billed.get(key)?.net ?? 0) + line.netAmount, ratePct })
+    }
+    return undecidedVatOf(moneyLinesOf(orderId), [...billed.values()])
+  }
   return {
     invoicesOf,
+    vatOf,
     /** The deposits received for an order: what is placed on its deposit requests less the PAID refunds of its deposit invoices' credit notes. */
     depositsPaidOf: (orderId: string): number => (depositPlaced.get(orderId) ?? 0) - (depositRefunded.get(orderId) ?? 0),
     /** An order's money facts (orderMoneyOf's input): its gross, its lines, its deposits and its share of each invoice. B-OM-002: + its state. */
     factsOf(order: { readonly id: string; readonly grossAmount: number; readonly status?: SalesOrderStatus }): OrderMoneyFacts {
       return {
         ...(order.status !== undefined ? { status: order.status } : {}), // B-OM-002: a cancelled order owes 0
-        grossAmount: order.grossAmount,
-        lines: lines.filter((line) => line.orderId === order.id).map((line) => ({ quantity: line.quantity, closedShortQuantity: line.closedShortQuantity, netAmount: line.netAmount, vatAmount: line.vatAmount, feeCredited: line.kind === 'FEE' && line.feeCreditedAt !== null })),
+        grossAmount: order.grossAmount + vatOf(order.id).invoiced,
+        lines: moneyLinesOf(order.id),
         depositPlaced: depositPlaced.get(order.id) ?? 0,
         depositRefunded: depositRefunded.get(order.id) ?? 0,
         invoices: invoicesOf(order.id),

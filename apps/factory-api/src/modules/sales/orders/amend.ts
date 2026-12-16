@@ -201,7 +201,7 @@ const lineSnapshot = (line: LineRecord): SnapshotLine => ({
   quantity: line.quantity,
   unitPrice: priceText(line.unitPrice.toString()),
   netAmount: line.netAmount,
-  vatRatePct: line.vatRatePct.toFixed(2),
+  vatRatePct: line.vatRatePct?.toFixed(2) ?? null,
   vatAmount: line.vatAmount,
   closedShortQuantity: line.closedShortQuantity,
   sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) })),
@@ -282,7 +282,7 @@ export interface AmendmentPlan {
     readonly quantity: number
     readonly netAmount: number
     readonly vatAmount: number
-    readonly vatRatePct: string
+    readonly vatRatePct: string | null
     readonly vatNature: string | null
   } | null
 }

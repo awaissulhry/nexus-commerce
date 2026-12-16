@@ -78,6 +78,7 @@ const euDraft = () => {
     ...draft,
     party: { ...draft.party, country: 'PT', language: 'pt', legalName: 'Couros Exemplo Lda', code: 'COUROS-EXEMPLO' },
     identity: { ...draft.identity, country: 'PT', taxMode: 'EU_B2B' as const, vatNumber: 'PT111111111' },
+    withTax: true,
   }
 }
 

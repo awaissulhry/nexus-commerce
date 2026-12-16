@@ -79,7 +79,7 @@ export async function feeLinesFor(tx: CommandTx, context: RequestContext, orderI
     }
     const description = (fee.description?.trim() || `${FEE_WORDS[(fee.feeKind ?? 'DEVELOPMENT') as SalesFeeKind]}, ordine ${fee.order.number}`).slice(0, 1000)
     const unitPrice = fee.unitPrice.toFixed(6)
-    const vat = vatOf({ salesOrderLineId: fee.id, orderId: fee.orderId, orderNumber: fee.order.number, description, itemCode: null, unitPrice, sizePrices: {}, vatRatePct: fee.vatRatePct.isZero() ? null : fee.vatRatePct.toFixed(2) })
+    const vat = vatOf({ salesOrderLineId: fee.id, orderId: fee.orderId, orderNumber: fee.order.number, description, itemCode: null, unitPrice, sizePrices: {}, vatRatePct: fee.vatRatePct === null || fee.vatRatePct.isZero() ? null : fee.vatRatePct.toFixed(2) })
     if ('path' in vat) {
       problems.push(vat)
       continue

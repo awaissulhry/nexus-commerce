@@ -3,7 +3,7 @@ import { askedOutsideTerms, depositStateOf, isShippedInFull, stillToPay, type Or
 import { isExtraDeposit, liveDepositsOf, openGoodsOf } from './head' // F-OM-fx5w (N9): + openGoodsOf (one open invoice with the head)
 import type { PlanRow } from './plan' // owr-b-77 (F17 W14): the plan's rows say what is paid, in words
 import { word, type MoneyWord } from './word'
-import { paidTooMuchOf } from '../band/model' // gh-s1-money-tab (C8): the same "paid too much" as the tab's banner
+import { moneyTotalOf, paidTooMuchOf } from '../band/model' // gh-s1-money-tab (C8): the same "paid too much" as the tab's banner
 
 /**
  * F-OM-102 (order MONEY tab, 10-design §4) — section 1, Totals (#totals): what the order is worth, what came in, what is left and what
@@ -138,9 +138,18 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
   const writtenOff = order.money?.writtenOff ?? mine?.writtenOff ?? 0
   const next = nextDueOf(order)
   let tiles: TotalsTile[] | null = null
+  const total = moneyTotalOf(order) ?? 0
+  const vatLater = order.taxMode === null && order.money?.vatLater !== false
   if (price && order.grossAmount !== undefined) {
     tiles = [
-      { id: 'total', label: word('moneyTab.totals.tile.total'), amount: order.grossAmount, hint: order.netAmount !== undefined && order.vatAmount !== undefined ? word('moneyTab.totals.hint.netVat', { money: { net: order.netAmount, vat: order.vatAmount } }) : null, door: null },
+      {
+        id: 'total',
+        // Made without tax details: the total is without VAT until an invoice adds it.
+        label: word(vatLater && total === order.grossAmount ? 'moneyTab.totals.tile.totalNoVat' : 'moneyTab.totals.tile.total'),
+        amount: total,
+        hint: vatLater ? word('summary.vatLater') : order.netAmount !== undefined && order.vatAmount !== undefined ? word('moneyTab.totals.hint.netVat', { money: { net: order.netAmount, vat: order.vatAmount + (order.money?.vatInvoiced ?? 0) } }) : null,
+        door: null,
+      },
     ]
     if (invoiced !== null) {
       const hint = invoiced === 0 && depositInvoiced === 0 ? word('moneyTab.totals.hint.nothingYet') : depositInvoiced > 0 ? word('moneyTab.totals.hint.goodsOnly', { money: { amount: depositInvoiced } }) : (credited ?? 0) > 0 ? word('moneyTab.totals.hint.afterCredit', { money: { amount: credited ?? 0 } }) : null
@@ -167,9 +176,9 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
     const neverBilled = order.money?.neverBilled ?? 0
     const freight = (settlement?.invoices ?? []).reduce((sum, invoice) => sum + (invoice.freight ?? 0), 0)
     // gh-s1-money-tab (glitch hunt 12-07, C8): paid over what the order asks — its own row, so the sum adds up (… − paid + paid too much = 0).
-    const over = paid !== null ? (paidTooMuchOf({ total: order.grossAmount, paid, neverBilled, credited, writtenOff }) ?? 0) : 0
+    const over = paid !== null ? (paidTooMuchOf({ total, paid, neverBilled, credited, writtenOff }) ?? 0) : 0
     adds = [
-      { words: word('moneyTab.totals.adds.total'), amount: order.grossAmount, sign: 'plus' },
+      { words: word('moneyTab.totals.adds.total'), amount: total, sign: 'plus' },
       ...(neverBilled > 0 ? [{ words: word('moneyTab.totals.adds.neverBilled'), amount: neverBilled, sign: 'minus' as const }] : []),
       ...((credited ?? 0) > 0 ? [{ words: word('moneyTab.totals.adds.credited'), amount: credited ?? 0, sign: 'minus' as const }] : []),
       ...(paid !== null ? [{ words: word('moneyTab.totals.adds.paid'), amount: paid, sign: 'minus' as const }] : []),

@@ -4,6 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { chargeLineProblems, chargeVat, type ChargeKind } from '@nexus/factory-domain/invoicing/charges/charges'
 import { depositInvoiceDraft, depositTreatment } from '@nexus/factory-domain/invoicing/deposit'
+import { NO_TAX_DETAILS } from '@nexus/factory-domain/invoicing/document'
 import { computeInvoiceTotals, lineProblems, MAX_INVOICE_LINES, storedVatOf, treatmentOf, type CoreLine, type InvoiceDocType, type InvoiceTotals } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -85,7 +86,7 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 
 /** The VAT the rules decide for this buyer and kind of supply (FIN-098); a charge is taxed as goods. */
 export function decidedVat(profile: CustomerTaxProfile | null, kind: 'GOODS' | 'SERVICE' | 'CHARGE', path: string): VatTreatment | Issue {
-  if (profile === null) return { path, message: "The customer has no tax identity in force: give the line its VAT, or add the customer's tax identity." }
+  if (profile === null) return { path, message: NO_TAX_DETAILS }
   try {
     return decideVatTreatment({ customer: profile, supply: kind === 'SERVICE' ? 'SERVICES' : 'GOODS', rate: STANDARD_VAT_RATE, goodsLeaveEu: true }).treatment
   } catch (error) {
@@ -395,7 +396,7 @@ export async function depositNotInvoiced(db: CommandTx, depositRequestId: string
  */
 export async function insertDepositDraft(tools: CommandTools, request: { id: string; companyId: string; partyId: string; currency: string; depositPct: string | null; orderId: string | null }, amount: number, paidOn: string): Promise<string> {
   const facts = await partyFacts(tools.tx, request.partyId, businessDate(tools.now), tools.now)
-  const treatment = facts?.profile ? depositTreatment(facts.profile) : { problem: 'The customer has no tax identity in force: add it before the deposit invoice.' }
+  const treatment = facts?.profile ? depositTreatment(facts.profile) : { problem: NO_TAX_DETAILS }
   if ('problem' in treatment) throw new DomainError('conflict', treatment.problem, [{ path: 'party/taxIdentity', message: treatment.problem }])
   const order = request.orderId ? await tools.tx.salesOrder.findUnique({ where: { id: request.orderId }, select: { orderDate: true, customerRef: true, customerSeq: true } }) : null
   // owr-s3-11 (lead decision): the TD02 line cites the customer's order reference (its PO, else its own number), never our number.

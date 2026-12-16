@@ -4,7 +4,7 @@ import { validateXML } from 'xmllint-wasm'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
 import { customerOrderCitation, depositInvoiceDecision, depositInvoiceDraft, depositTreatment } from './deposit'
-import { billToOf, fatturaPaInputOf, invoiceCopyOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
+import { billToOf, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
 
@@ -212,6 +212,9 @@ describe('the issued invoice as FatturaPA and as its courtesy copy (FIN-057, FIN
   it('the company and the customer say what FatturaPA still needs', () => {
     expect(sellerOf({ ...company, regimeFiscale: null }).issues.map((issue) => issue.path)).toEqual(['company/regimeFiscale'])
     expect(billToOf({ legalName: 'X', identity: null, address: null }).issues.map((issue) => issue.path)).toEqual(['party/taxIdentity', 'party/addresses'])
+    // It says what to add and where.
+    expect(billToOf({ legalName: 'X', identity: null, address: null }).issues[0]!.message).toBe(NO_TAX_DETAILS)
+    expect(NO_TAX_DETAILS).toMatch(/Terms & requirements.*Tax identity & e-invoice/)
     expect(billToOf({ legalName: 'Beispiel GmbH', identity: { country: 'DE', taxMode: 'EU_B2B', vatNumber: 'DE999999999', fiscalCode: null, sdiRecipientCode: null, pec: null }, address: { line1: 'Musterstraße 1', postalCode: '10115', city: 'Berlin', country: 'DE' } }).billTo).toMatchObject({ kind: 'FOREIGN', country: 'DE', taxId: '999999999' })
   })
 })

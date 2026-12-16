@@ -237,13 +237,21 @@ describe('the strips: what stops the customer, most blocking first', () => {
   it('their order and tones; a Credit hold says the limit as its own line (S8: ONE strip)', () => {
     const strips = stripsOf(everything)
     expect(strips.rows.map((row) => row.kind)).toEqual(['blocked', 'hold', 'hold', 'invoice', 'vies', 'overdue', 'orderWaits', 'urgency'])
-    expect(strips.rows.map((row) => row.tone)).toEqual(['danger', 'danger', 'danger', 'danger', 'warning', 'warning', 'warning', 'info'])
+    expect(strips.rows.map((row) => row.tone)).toEqual(['danger', 'danger', 'danger', 'info', 'warning', 'warning', 'warning', 'info'])
     const credit = strips.rows[1]!
     expect(said(credit.title)).toBe('On hold — Credit · Officina Demo S.r.l.')
     expect(said(credit.title, 'it')).toBe('In blocco — Fido · Officina Demo S.r.l.')
     expect(credit.lines.map((line) => said(line))).toEqual(['Made-up words of the hold.', 'Over the credit limit: over by € 4,200 of a € 20,000 limit', 'Since 15/11/2026, by a credit check'])
     expect(said(strips.rows[2]!.title)).toBe('On hold — Quality dispute · Every company')
     expect(strips.rows[2]!.lines.map((line) => said(line)).at(-1)).toBe('Since 15/11/2026, by Alex Demo')
+  })
+
+  it('no tax details yet is a quiet note; a missing registered address alone stays an alarm', () => {
+    const noTax = stripOf(stripsOf(everything).rows, 'invoice')
+    expect([noTax.tone, said(noTax.title), said(noTax.title, 'it')]).toEqual(['info', 'No tax details yet', 'Ancora nessun dato fiscale'])
+    expect(said(noTax.lines[0]!)).toBe('No tax details yet: quotes and orders work without them, and VAT is added later. Add them before the first invoice.')
+    const address = stripOf(stripsOf(input({ party: party({ invoiceBlocked: true, warnings: [{ code: 'NO_REGISTERED_ADDRESS', message: '', blocksInvoice: true }] }) })).rows, 'invoice')
+    expect(address.tone).toBe('danger')
   })
 
   it('over the limit with no Credit hold: its own strip, a door to Money at the credit; the amounts only when the read carries them', () => {

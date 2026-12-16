@@ -166,6 +166,15 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
     ])
   })
 
+  it('an order made without tax details: the total says it is without VAT and that VAT is added later; invoiced, the plain total', () => {
+    for (const [locale, label, hint] of [['en', 'Total without VAT', 'VAT is added later'], ['it', 'Totale senza IVA', 'L’IVA sarà aggiunta in seguito']] as const) {
+      const total = (over: Parameters<typeof orderRecord>[0]) => payOf(inputOf(orderRecord({ status: 'IN_PRODUCTION', ...over }), {}, locale))!.rows.find((row) => row.id === 'total')!
+      expect(total({ netAmount: 40000, vatAmount: 0, grossAmount: 40000, stillToPay: 40000, vatLater: true }), locale).toMatchObject({ label, hint })
+      const invoiced = total({ netAmount: 40000, vatAmount: 8800, grossAmount: 48800, stillToPay: 48800, vatLater: false })
+      expect([invoiced.label, invoiced.hint], locale).toEqual([CATALOGUE[locale]['portal-orders']!['totals.gross'], undefined])
+    }
+  })
+
   // pp-fx4 (walk W-16): one fact, one word — the Overview's total and what is left to pay are Lines › Totals' own words.
   it('W-16: What you pay says the total and what is left to pay with the words of Lines › Totals', () => {
     for (const locale of ['en', 'it'] as const) {

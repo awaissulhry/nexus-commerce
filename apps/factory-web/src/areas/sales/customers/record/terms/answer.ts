@@ -17,7 +17,7 @@ export type TermsChipId = (typeof TERMS_CHIPS)[number]
 
 export interface TermsChip {
   readonly id: TermsChipId
-  readonly tone: 'warning' | 'danger'
+  readonly tone: 'info' | 'warning' | 'danger'
   readonly label: Said
   /** The section it opens (scrolled into view). */
   readonly section: TermsSectionId
@@ -91,7 +91,7 @@ function invoicingWords(facts: IdentityFacts): Said | null {
 /** The chips of the identity (no tax identity, no SDI code or PEC, VIES) — each opens #party-identity at its row. */
 function identityChips(facts: IdentityFacts, now: string): TermsChip[] {
   const chip = (id: TermsChipId, tone: TermsChip['tone'], label: Said, rows: readonly string[]): TermsChip => ({ id, tone, label, section: 'party-identity', rows, door: null })
-  if (!facts.identity) return [chip('noIdentity', 'danger', said('ct.chip.noIdentity'), [])]
+  if (!facts.identity) return [chip('noIdentity', 'info', said('ct.chip.noIdentity'), [])]
   const out: TermsChip[] = []
   // Z3: a warning (its invoices go to the fiscal drawer, a copy by mail), never "cannot be invoiced" — the server's own warning.
   if (facts.fiscalDrawer) out.push(chip('noSdi', 'warning', said('ct.chip.noSdi'), [IDENTITY_ROWS.einvoice]))
@@ -143,6 +143,6 @@ export function termsAnswer(facts: TermsFacts): TermsAnswer {
     words,
     fallback: inForce && facts.companiesFailed ? said('ct.answer.fallback') : null,
     chips,
-    tone: chips.some((chip) => chip.tone === 'danger') ? 'danger' : chips.length > 0 ? 'warning' : 'info',
+    tone: chips.some((chip) => chip.tone === 'danger') ? 'danger' : chips.some((chip) => chip.tone === 'warning') ? 'warning' : 'info',
   }
 }

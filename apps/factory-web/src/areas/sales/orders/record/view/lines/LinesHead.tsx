@@ -80,7 +80,7 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
       </>
     )
   }
-  const totalWords = total && reader.prices ? t(basis.kind === 'vatNone' ? 'lines.head.total' : 'lines.head.totalVat', { amount: money(total.amount, order.currency, locale) }) : null
+  const totalWords = total && reader.prices ? t(basis.kind === 'vatNone' || basis.kind === 'vatLater' ? 'lines.head.total' : 'lines.head.totalVat', { amount: money(total.amount, order.currency, locale) }) : null
   return (
     <>
       <div className="fw-lt-head">

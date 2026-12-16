@@ -332,7 +332,9 @@
     "amount": "Importo",
     "net": "Imponibile",
     "vat": "IVA",
+    "vatLater": "L’IVA sarà aggiunta in seguito",
     "gross": "Totale IVA inclusa",
+    "totalNoVat": "Totale senza IVA",
     "depositPaid": "Acconto pagato",
     "toPay": "Da pagare in fattura"
   },
@@ -1100,6 +1102,7 @@
       "total": "Totale della fabbrica",
       "paid": "pagato {paid}",
       "still": "ancora da pagare",
+      "vatLater": "L’IVA sarà aggiunta in seguito",
       "noPrices": "I prezzi non fanno parte del vostro accesso.",
       "notEqual": "Diverso dal vostro prezzo",
       "equal": "Uguale al vostro prezzo",

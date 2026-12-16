@@ -123,6 +123,7 @@
   "money": {
     "totals": "Totali",
     "order": "Totale dell'ordine",
+    "vatLater": "L’IVA sarà aggiunta in seguito",
     "invoiced": "Fatturato",
     "paid": "Pagato",
     "stillToPay": "Ancora da pagare",

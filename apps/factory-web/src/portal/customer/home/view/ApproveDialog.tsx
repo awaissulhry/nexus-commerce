@@ -273,7 +273,7 @@ function KindContent({ page }: { page: ApprovalRead }) {
             columns={2}
             items={[
               { label: t('approve.net'), value: <strong>{arrow(money(order.netAmountBefore), money(order.netAmountAfter))}</strong> },
-              { label: t('approve.gross'), value: arrow(money(order.grossAmountBefore), money(order.grossAmountAfter)) },
+              order.vatLater ? { label: t('approve.vat'), value: t('approve.vatLater') } : { label: t('approve.gross'), value: arrow(money(order.grossAmountBefore), money(order.grossAmountAfter)) },
             ]}
           />
           {order.netAmountBefore !== order.netAmountAfter ? <Banner tone="info" title={t('approve.netMoved')} /> : null}

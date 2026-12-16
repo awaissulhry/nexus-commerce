@@ -100,7 +100,8 @@ export function stripsOf(input: OverviewInput): OverviewStrips {
     })
   }
 
-  // 4 — Can't invoice yet: one line per warning that blocks an invoice, one button per kind of step.
+  // 4 — Can't invoice yet: one line per warning that blocks an invoice, one button per kind of step. A customer without tax details
+  // yet is a quiet note, never an alarm: quotes and orders work without them.
   if (party.invoiceBlocked) {
     const blocking: WarningCode[] = []
     for (const warning of party.warnings) if (warning.blocksInvoice) blocking.push(warning.code)
@@ -116,7 +117,9 @@ export function stripsOf(input: OverviewInput): OverviewStrips {
         if (door) doors.push(door)
       }
     }
-    rows.push({ key: 'invoice', kind: 'invoice', tone: 'danger', title: say('list.cannotInvoice'), since: null, lines: blocking.map((code) => say(`warning.${code}`)), doors: doors.slice(0, 3) })
+    const noTax = blocking.includes('NO_TAX_IDENTITY')
+    const line = (code: WarningCode) => say(code === 'NO_TAX_IDENTITY' ? 'customers.new.noTaxNote' : `warning.${code}`)
+    rows.push({ key: 'invoice', kind: 'invoice', tone: noTax ? 'info' : 'danger', title: say(noTax ? 'list.noIdentity' : 'list.cannotInvoice'), since: null, lines: blocking.map(line), doors: doors.slice(0, 3) })
   }
 
   // 5 — VIES not proven: the button tests parties.vies ITSELF (hidden without it); held with words only while archived or checking.

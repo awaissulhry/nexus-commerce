@@ -178,13 +178,24 @@ describe('the forms check what the API checks, before they send', () => {
     expect(identityBody({ ...blankIdentity('IT', true), vatNumber: '00000000000', validFrom: '2026-11-01' }, true)).toMatchObject({ validFrom: '2026-11-01' })
   })
 
-  it('a new party: its fields and its first identity; an EU consumer with nothing typed sends no identity', () => {
+  it('a new party needs a name and a code only: untouched tax details are not asked, not sent, never guessed', () => {
+    for (const side of [SIDES.customers, SIDES.suppliers]) {
+      const draft = blankNewParty(side)
+      expect(draft.withTax, side.side).toBe(false)
+      expect(Object.keys(newPartyProblems(draft)).sort(), side.side).toEqual(['code', 'legalName'])
+      const ready = { ...draft, party: { ...draft.party, legalName: 'Nick', code: 'NICK' } }
+      expect(newPartyProblems(ready), side.side).toEqual({})
+      expect(identityWanted(ready), side.side).toBe(false)
+    }
+  })
+
+  it('tax details the person chose to give are checked as before', () => {
     const draft = blankNewParty(SIDES.customers)
-    expect(Object.keys(newPartyProblems(draft)).sort()).toEqual(['code', 'identity.vatNumber', 'legalName'])
-    const ready = { ...draft, party: { ...draft.party, legalName: 'Moda Demo S.r.l.', code: 'MODA-DEMO' }, identity: { ...draft.identity, vatNumber: '00000000000' } }
-    expect(newPartyProblems(ready)).toEqual({})
-    const consumer = { ...ready, party: { ...ready.party, country: 'FR' }, identity: { ...blankIdentity('FR', false), vatNumber: '' } }
-    expect(identityWanted(consumer)).toBe(false)
+    const chosen = { ...draft, withTax: true, party: { ...draft.party, legalName: 'Moda Demo S.r.l.', code: 'MODA-DEMO' } }
+    expect(identityWanted(chosen)).toBe(true)
+    expect(Object.keys(newPartyProblems(chosen))).toEqual(['identity.vatNumber'])
+    expect(newPartyProblems({ ...chosen, identity: { ...chosen.identity, vatNumber: '123' } })).toHaveProperty(['identity.vatNumber'])
+    expect(newPartyProblems({ ...chosen, identity: { ...chosen.identity, vatNumber: '00000000000' } })).toEqual({})
     expect(blankNewParty(SIDES.suppliers).party.roles).toEqual(['SUPPLIER'])
   })
 
