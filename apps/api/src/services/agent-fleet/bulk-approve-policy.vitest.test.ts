@@ -28,6 +28,7 @@ describe('bulkApproveRefusal — what may be approved together', () => {
       'cancel-order',
       'cancel-purchase-order',
       'close-listing',
+      'confirm-fba-placement',
       'create-meta-message',
       'discard-new-products',
       'dispose-return-items',
@@ -42,7 +43,9 @@ describe('bulkApproveRefusal — what may be approved together', () => {
       'reply-to-review',
       'request-review',
       'send-customer-message',
+      'send-fba-shipment',
       'set-meta-audience-members',
+      'ship-fba-shipment',
       'unlink-channel-id',
       'void-shipping-label',
     ])

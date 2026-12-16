@@ -55,4 +55,4 @@ After the draft ran, read it with `purchase-orders` (`purchaseOrderId`) for its 
 - `receive-stock` (`shipmentId` or a sent `purchaseOrderId`, `lines` with `qc` PASS / HOLD / FAIL, and `bin` for the bin the units go to): units that pass go into stock; never more than still expected. A shortage or damage: `action: "report-discrepancy"`.
 - Landed cost: `set-product-costs` with the received `purchaseOrderId`.
 
-Sending stock into Amazon FBA: use the `fba-send` skill (`fba-send-needs` says what must go and why; `plan-fba-shipment` fills the draft; a person sends it).
+Sending stock into Amazon FBA: use the `fba-send` skill (`fba-send-needs` says what must go and why; `plan-fba-shipment` fills the draft; `send-fba-shipment` asks to send it).

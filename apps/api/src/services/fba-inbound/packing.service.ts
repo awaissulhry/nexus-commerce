@@ -41,7 +41,7 @@ import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import { auditLogService } from '../audit-log.service.js'
 import { addProof, type ProofStorage } from '../fba-automation/proof-files.service.js'
 import type { FbaAutoActor } from '../fba-automation/common.js'
-import { amazonHasBoxes, boxesFingerprint, boxesStanding, FBA_BOXES_UNCLEAR_WORDS, notTaken } from './boxes-once.js'
+import { amazonHasBoxes, boxesFingerprint, boxesStanding, FBA_BOXES_UNCLEAR_WORDS, notTaken, type BoxesStanding } from './boxes-once.js'
 import { FBA_LEASE_MS, FBA_WRITES_ENV } from './contract.js'
 import { personNames } from './person-names.js'
 
@@ -632,6 +632,79 @@ export interface FbaPackingSendBody {
  * is not accepted by a person (409 EXCEPTION). Amazon writes off → HELD: nothing is sent and no box changes.
  */
 export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who: FbaAutoActor): Promise<FbaPackingSendAnswer> {
+  const { plan, rows, built, payload, mode, accept, exceptions } = await checkedPacking(planId, body)
+  if (accept.length && !who.userId) throw new FbaPackingError('FORBIDDEN', 'A signed-in person accepts an exception')
+  const accepted = exceptions.map((e) => e.code)
+  const answerOf = (status: 'SENT' | 'HELD', operationId: string | null, words: string): FbaPackingSendAnswer => ({
+    status, sent: status === 'SENT', operationId, payload, boxes: built.boxes, units: built.units, weightKg: built.weightKg,
+    contentMode: mode, accepted, words,
+  })
+  const heldWords = `Amazon writes are off on this server (${FBA_WRITES_ENV} is not 1): nothing was sent. The ${built.boxes} boxes wait here.`
+  if (!amazon.inboundWritesEnabled()) return answerOf('HELD', null, heldWords)
+
+  // FW-30: at PLACING / QUOTING / WAITING_FOR_CHOICE the plan is held while the boxes go, so no run and no pick of the old
+  // options passes it; then Amazon is asked for placement again.
+  const rePlace = RE_PLACE.includes(plan.status)
+  if (rePlace) {
+    const now = new Date()
+    const held = await prisma.fbaInboundPlanV2.updateMany({
+      where: { id: plan.id, status: plan.status, OR: [{ nextCheckAt: null }, { nextCheckAt: { lte: now } }] },
+      data: { nextCheckAt: new Date(now.getTime() + FBA_LEASE_MS) },
+    })
+    if (held.count !== 1) throw new FbaPackingError('WRONG_STATE', `${BUSY_WORDS}. Nothing was sent.`)
+  }
+  const letGo = async () => {
+    if (rePlace) await prisma.fbaInboundPlanV2.updateMany({ where: { id: plan.id, status: plan.status }, data: { nextCheckAt: plan.status === 'WAITING_FOR_CHOICE' ? null : new Date() } })
+  }
+
+  // The same boxes never go twice (boxes-once.ts): the intent is in the plan's log before anything leaves.
+  const fingerprint = boxesFingerprint(payload)
+  const unchanged = rows.every((r) => r.state === 'SENT')
+  let claim: BoxesClaim
+  try {
+    claim = await claimBoxes(plan, payload, fingerprint, built.boxes, unchanged)
+  } catch (error) {
+    await letGo()
+    throw error
+  }
+  if (claim.same) {
+    // Packed exactly as Amazon already has them: nothing goes, Amazon's options stay, the boxes here read as sent.
+    const marked = await markRealBoxesSent(plan.id)
+    await letGo()
+    await auditLogService.write({
+      userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: plan.id, action: 'fba_packing_sent',
+      after: { operationId: null, boxes: built.boxes, units: built.units, weightKg: built.weightKg, contentMode: mode, accepted },
+      metadata: { amazonPlanId: plan.planId, boxesMarkedSent: marked, by: who.actor, sameAsAmazonHas: true },
+    }).catch(() => undefined)
+    return answerOf('SENT', null, `Amazon already has exactly these ${built.boxes} boxes (${built.units} units, ${built.weightKg} kg), so nothing went again. Its options stay.`)
+  }
+  let operationId: string | null = null
+  if (claim.send) {
+    try {
+      operationId = (await amazon.setPackingInformation(plan.channelConnectionId, plan.planId, payload)).operationId
+    } catch (error) {
+      const unclear = !notTaken(error)
+      await changeIntent(plan.id, claim.startedAt, (entry) => (unclear ? { ...entry, unclear: true } : null))
+      await letGo()
+      if (error instanceof amazon.InboundWritesOff) return answerOf('HELD', null, heldWords)
+      if (error instanceof amazon.AmazonInboundError || unclear) {
+        const words = error instanceof Error ? error.message : String(error)
+        throw new FbaPackingError('AMAZON_REFUSED', unclear ? `${words}. ${FBA_BOXES_UNCLEAR_WORDS}` : words, error instanceof amazon.AmazonInboundError ? { status: error.status, errors: error.errors } : {})
+      }
+      throw error
+    }
+  }
+  const sent = { count: await markRealBoxesSent(plan.id) }
+  await logPackingOperation(plan.id, claim.startedAt, operationId, fingerprint, rePlace ? plan.lines.map((l) => l.productId) : null)
+  await auditLogService.write({
+    userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: plan.id, action: 'fba_packing_sent',
+    after: { operationId, boxes: built.boxes, units: built.units, weightKg: built.weightKg, contentMode: mode, accepted },
+    metadata: { amazonPlanId: plan.planId, boxesMarkedSent: sent.count, by: who.actor },
+  }).catch(() => undefined)
+  return answerOf('SENT', operationId, `${claim.send ? '' : 'Amazon already had them from the last send, so nothing went again. '}Amazon has the ${built.boxes} weighed boxes (${built.units} units, ${built.weightKg} kg). ${rePlace ? 'It is working out new options now: pick one when they are in.' : 'Changing a box later means asking Amazon for placement again.'}`)
+}
+/** Everything a send of the real boxes asks first. Reads only; throws what blocks it. */
+async function checkedPacking(planId: unknown, body: FbaPackingSendBody) {
   const plan = await planOf(prisma, planId)
   if (PLACED.includes(plan.status) || placementSent(plan.steps)) {
     throw new FbaPackingError('WRONG_STATE', 'Placement is confirmed at Amazon: the boxes can only change by a content update (see the preview)')
@@ -658,65 +731,35 @@ export async function sendPacking(planId: unknown, body: FbaPackingSendBody, who
   if (open.length) {
     throw new FbaPackingError('EXCEPTION', `${open.map((e) => e.words).join(' ')} A person accepts it for this send, or fixes it first.`, { exceptions: open })
   }
-  if (accept.length && !who.userId) throw new FbaPackingError('FORBIDDEN', 'A signed-in person accepts an exception')
-  const accepted = exceptions.map((e) => e.code)
-  const answerOf = (status: 'SENT' | 'HELD', operationId: string | null, words: string): FbaPackingSendAnswer => ({
-    status, sent: status === 'SENT', operationId, payload: built.payload!, boxes: built.boxes, units: built.units, weightKg: built.weightKg,
-    contentMode: mode, accepted, words,
-  })
-  const heldWords = `Amazon writes are off on this server (${FBA_WRITES_ENV} is not 1): nothing was sent. The ${built.boxes} boxes wait here.`
-  if (!amazon.inboundWritesEnabled()) return answerOf('HELD', null, heldWords)
+  return { plan, rows, built, payload: built.payload, mode, accept, exceptions }
+}
 
-  // FW-30: at PLACING / QUOTING / WAITING_FOR_CHOICE the plan is held while the boxes go, so no run and no pick of the old
-  // options passes it; then Amazon is asked for placement again.
-  const rePlace = RE_PLACE.includes(plan.status)
-  if (rePlace) {
-    const now = new Date()
-    const held = await prisma.fbaInboundPlanV2.updateMany({
-      where: { id: plan.id, status: plan.status, OR: [{ nextCheckAt: null }, { nextCheckAt: { lte: now } }] },
-      data: { nextCheckAt: new Date(now.getTime() + FBA_LEASE_MS) },
-    })
-    if (held.count !== 1) throw new FbaPackingError('WRONG_STATE', `${BUSY_WORDS}. Nothing was sent.`)
-  }
-  const letGo = async () => {
-    if (rePlace) await prisma.fbaInboundPlanV2.updateMany({ where: { id: plan.id, status: plan.status }, data: { nextCheckAt: plan.status === 'WAITING_FOR_CHOICE' ? null : new Date() } })
-  }
-
-  // The same boxes never go twice (boxes-once.ts): the intent is in the plan's log before anything leaves.
-  const payload = built.payload
+export interface FbaPackingCheck {
+  boxes: number
+  units: number
+  weightKg: number
+  accepted: string[]
+  /** What exactly would go (boxes-once.ts). */
+  fingerprint: string
+  /** The options Amazon gave are replaced by new ones. */
+  newOptions: boolean
+  /** The last send had no clear answer: Amazon is read before anything goes. */
+  readsAmazonFirst: boolean
+  /** Amazon has exactly these boxes from the plan: nothing goes, they are only marked as sent here. */
+  alreadyThere: boolean
+}
+/** What `sendPacking` would send now, with the same refusals, the repeat guard too. Reads only; Amazon is not called. */
+export async function checkPacking(planId: unknown, body: FbaPackingSendBody): Promise<FbaPackingCheck> {
+  const { plan, rows, built, payload, exceptions } = await checkedPacking(planId, body)
+  if (isBusy(plan)) throw new FbaPackingError('WRONG_STATE', `${BUSY_WORDS}. Nothing was sent.`)
   const fingerprint = boxesFingerprint(payload)
   const unchanged = rows.every((r) => r.state === 'SENT')
-  let claim: BoxesClaim
-  try {
-    claim = await claimBoxes(plan, payload, fingerprint, built.boxes, unchanged)
-  } catch (error) {
-    await letGo()
-    throw error
+  const alreadyThere = !unchanged && boxesStanding(plan.steps, fingerprint, new Date()).state === 'SENT'
+  const standing = alreadyThere ? null : assertNotSent(plan.steps, fingerprint, unchanged, null)
+  return {
+    boxes: built.boxes, units: built.units, weightKg: built.weightKg, accepted: exceptions.map((e) => e.code), fingerprint,
+    newOptions: !alreadyThere && RE_PLACE.includes(plan.status), readsAmazonFirst: standing?.state === 'UNCLEAR', alreadyThere,
   }
-  let operationId: string | null = null
-  if (claim.send) {
-    try {
-      operationId = (await amazon.setPackingInformation(plan.channelConnectionId, plan.planId, payload)).operationId
-    } catch (error) {
-      const unclear = !notTaken(error)
-      await changeIntent(plan.id, claim.startedAt, (entry) => (unclear ? { ...entry, unclear: true } : null))
-      await letGo()
-      if (error instanceof amazon.InboundWritesOff) return answerOf('HELD', null, heldWords)
-      if (error instanceof amazon.AmazonInboundError || unclear) {
-        const words = error instanceof Error ? error.message : String(error)
-        throw new FbaPackingError('AMAZON_REFUSED', unclear ? `${words}. ${FBA_BOXES_UNCLEAR_WORDS}` : words, error instanceof amazon.AmazonInboundError ? { status: error.status, errors: error.errors } : {})
-      }
-      throw error
-    }
-  }
-  const sent = { count: await markRealBoxesSent(plan.id) }
-  await logPackingOperation(plan.id, claim.startedAt, operationId, fingerprint, rePlace ? plan.lines.map((l) => l.productId) : null)
-  await auditLogService.write({
-    userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: plan.id, action: 'fba_packing_sent',
-    after: { operationId, boxes: built.boxes, units: built.units, weightKg: built.weightKg, contentMode: mode, accepted },
-    metadata: { amazonPlanId: plan.planId, boxesMarkedSent: sent.count, by: who.actor },
-  }).catch(() => undefined)
-  return answerOf('SENT', operationId, `${claim.send ? '' : 'Amazon already had them from the last send, so nothing went again. '}Amazon has the ${built.boxes} weighed boxes (${built.units} units, ${built.weightKg} kg). ${rePlace ? 'It is working out new options now: pick one when they are in.' : 'Changing a box later means asking Amazon for placement again.'}`)
 }
 
 /**
@@ -745,7 +788,19 @@ export async function markRealBoxesSent(planRowId: string): Promise<number> {
   return sent.count
 }
 
-type BoxesClaim = { send: boolean; startedAt: string }
+/** The repeat guard. `absent` = the unclear send Amazon was just read for ('' = none); null = only look. */
+function assertNotSent(steps: unknown, fingerprint: string, unchanged: boolean, absent: string | null): BoxesStanding {
+  const standing = boxesStanding(steps, fingerprint, new Date())
+  const { state, entry } = standing
+  // A send from before the hash was kept: the boxes are the same while none changed since.
+  const before = state === 'CLEAR' && entry && entry.result !== 'FAILED' && !entry.boxes && (entry.note ?? '').startsWith('real boxes')
+  if (state === 'SENT' || (before && unchanged)) throw new FbaPackingError('WRONG_STATE', 'Amazon already has exactly these boxes. Nothing was sent again.')
+  if (state === 'GOING' || (state === 'UNCLEAR' && absent !== null && entry!.startedAt !== absent)) {
+    throw new FbaPackingError('WRONG_STATE', 'The boxes are going to Amazon now: wait a moment. Nothing was sent again.')
+  }
+  return standing
+}
+type BoxesClaim = { send: boolean; startedAt: string; same?: true }
 type StepsChange = (steps: FbaPlanStepEntry[], row: { status: string }) => FbaPlanStepEntry[]
 /** One write of the step log, only over the row it was read from (the runner writes it too). */
 async function writeSteps(planRowId: string, change: StepsChange): Promise<void> {
@@ -774,6 +829,7 @@ async function claimBoxes(plan: PlanRow, payload: FbaPackingPayload, fingerprint
   const startedAt = new Date().toISOString()
   let absent: string | null = null
   const first = boxesStanding((await planOf(prisma, plan.id)).steps, fingerprint, new Date())
+  if (first.state === 'SENT' && !unchanged) return { send: false, startedAt, same: true }
   if (first.state === 'UNCLEAR') {
     let there: boolean
     try {
@@ -787,10 +843,7 @@ async function claimBoxes(plan: PlanRow, payload: FbaPackingPayload, fingerprint
   }
   await writeSteps(plan.id, (steps, row) => {
     if (row.status !== plan.status) throw new FbaPackingError('WRONG_STATE', 'The plan changed meanwhile: read it again. Nothing was sent.')
-    const { state, entry } = boxesStanding(steps, fingerprint, new Date())
-    const before = entry && entry.result !== 'FAILED' && !entry.boxes && (entry.note ?? '').startsWith('real boxes')
-    if (state === 'SENT' || (state === 'CLEAR' && before && unchanged)) throw new FbaPackingError('WRONG_STATE', 'Amazon already has exactly these boxes. Nothing was sent again.')
-    if (state === 'GOING' || (state === 'UNCLEAR' && entry!.startedAt !== absent)) throw new FbaPackingError('WRONG_STATE', 'The boxes are going to Amazon now: wait a moment. Nothing was sent again.')
+    assertNotSent(steps, fingerprint, unchanged, absent ?? '')
     const kept = steps.map((e) => (absent && isIntent(e, absent)
       ? { ...e, result: 'FAILED' as const, finishedAt: startedAt, problems: [{ code: 'NOT_AT_AMAZON', message: 'Amazon does not have these boxes: they go again', severity: 'WARNING', details: null }] } : e))
     return [...kept, {

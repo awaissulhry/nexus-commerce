@@ -10,7 +10,8 @@
  *    (recascade after the commit, as the stock page's holds do).
  *  - Prep / label owner is asked once in the dialog when a SKU has it "not set" and remembered (`setFbaOwnersIfUnset`).
  *  - Confirming at Amazon is final: `confirmChoice` is the ONLY door to CONFIRMING, and only a person passes it
- *    (`who.userId`, recorded as `confirmedBy`). Claude's tools never call it.
+ *    (`who.userId`, recorded as `confirmedBy`). Claude's confirm-fba-placement comes
+ *    here only after a person approved it in Nexus, and with the exact price (`approved`): another price books nothing.
  *  - The ship-from address is the From warehouse + the company's name and phone (address.ts); a gap refuses the plan.
  *
  * Nothing here calls Amazon: the job (Part B, through `dispatchFbaPlan`) does. Nexus never writes an FBA quantity: the

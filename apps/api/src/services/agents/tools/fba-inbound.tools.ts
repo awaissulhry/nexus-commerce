@@ -35,8 +35,8 @@ import { FBA_MONEY, forClaude } from './fba-answer.js'
 
 const PLAN_MAX_SKUS = 50
 const NOT_YET = 'Nothing changes until a person approves this in Nexus.'
-const PERSON_CONFIRMS = 'Where it goes (shipments, fulfilment centres, carrier, Amazon\'s fees) is chosen and confirmed by a person in Nexus; Claude cannot confirm it.'
-const PERSON_SENDS = `A person sends the draft from Fulfillment › Outbound › ${FBA_SEND_COPY.pageTitle} ("Send to Amazon"): Nexus checks it again, holds the units and starts Amazon's steps.`
+const PERSON_CONFIRMS = 'Where it goes (shipments, fulfilment centres, carrier, Amazon\'s fees) and the price are asked for with confirm-fba-placement; a person always approves them in Nexus.'
+const PERSON_SENDS = `The draft goes to Amazon with send-fba-shipment, which a person always approves in Nexus, or from Fulfillment › Outbound › ${FBA_SEND_COPY.pageTitle} ("Send to Amazon"): Nexus checks it again, holds the units and starts Amazon's steps.`
 const upper = (value: unknown) => (typeof value === 'string' ? value.trim().toUpperCase() : value)
 type Refusal = { error: string }
 /** One sentence, ending with its full stop. */
@@ -216,10 +216,9 @@ const planFbaShipment: AgentTool = {
     'Put SKUs into the FBA shipment draft for a warehouse and an Amazon market, exactly as the Matrix "Send to FBA…" '
     + 'dialog\'s "Add to draft" does: sealed cases per case size and loose units. There is ONE open draft per warehouse '
     + 'and market; a SKU already in it takes the new numbers, a SKU with no cases and no units is taken out. Nothing is '
-    + 'held and nothing reaches Amazon: a person sends the draft from Fulfillment › Outbound › FBA shipments ("Send to '
-    + 'Amazon"), when Nexus checks it again, holds the units at the warehouse and creates the plan at Amazon; then a '
-    + 'person chooses where it goes (shipments, fulfilment centres, carrier, Amazon\'s fees) and confirms it — Claude '
-    + 'cannot. The answer lists what "Send to Amazon" would refuse today (no Amazon listing in the market, Prep by / '
+    + 'held and nothing reaches Amazon: send-fba-shipment asks for that, or a person presses "Send to '
+    + 'Amazon" in Nexus; then Nexus checks it again, holds the units at the warehouse and creates the plan at Amazon. '
+    + 'Where it goes and the price come after that, with confirm-fba-placement. The answer lists what "Send to Amazon" would refuse today (no Amazon listing in the market, Prep by / '
     + 'Labels by not set, more than free, an incomplete ship-from address, …) so it can be fixed first. FBA stock is '
     + 'Amazon\'s number and never changes here. It can also set the day, the mixed box and the prep and label owner of SKUs '
     + 'that have none, or delete a draft. Waits for a person: approved in Nexus, or confirmed in Claude with the asker\'s '

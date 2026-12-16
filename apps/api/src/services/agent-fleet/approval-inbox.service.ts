@@ -1325,6 +1325,10 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // PR 10 — the uploads that go to a shop and each shop's mode; an order at Amazon as Nexus last read it.
   'resend-tracking': ['send', 'modes'],
   'update-mcf-shipment': ['action', 'shipment', 'reason'],
+  // PR 9 — the send as it stands and what goes; the exact price of the choice, or what a void gives back; the units that leave.
+  'send-fba-shipment': ['action', 'plan', 'lines', 'boxes'],
+  'confirm-fba-placement': ['action', 'plan', 'choice', 'price', 'refund'],
+  'ship-fba-shipment': ['action', 'plan', 'labels', 'shipment', 'lines', 'tracking'],
   // `basis` fingerprints the Shopify sheet's own cell tokens and baselines: a draft edit or a store change in between.
   'set-shopify-content': ['changes', 'reach', 'basis'],
   // Amazon A+ (2026-10-19, aplus-change.tools.ts) — the op, where it lands (market, account, document, locale, kind),

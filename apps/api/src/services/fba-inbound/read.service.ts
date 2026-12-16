@@ -202,7 +202,8 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       choice: object<FbaChoiceRequest>(row.choice),
       shipments: shipmentViews,
       problems: status === 'FAILED' ? failedProblems(steps) : [],
-      message: status === 'FAILED' || status === 'HELD' ? row.lastError : null,
+      // Waiting again after a booking that did not go (another price): the reason stays until the next choice.
+      message: ['FAILED', 'HELD', 'WAITING_FOR_CHOICE'].includes(status) ? row.lastError : null,
       nextCheckAt: iso(row.nextCheckAt),
       createdAt: row.createdAt.toISOString(),
       createdBy: row.createdBy,

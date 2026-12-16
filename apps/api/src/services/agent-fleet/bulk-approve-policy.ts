@@ -51,6 +51,9 @@ export const NEVER_IN_BULK: Readonly<Record<string, string>> = {
   'merge-duplicate-products': 'Merging folds one product into another and can only be partly undone, so each one is approved on its own.',
   'dispose-return-items': 'Restocking or scrapping returned items cannot be undone, so each one is approved on its own.',
   // Money spent with, or cancelled at, a carrier.
+  'send-fba-shipment': 'A step of an FBA send reaches Amazon, so each one is approved on its own.',
+  'confirm-fba-placement': 'An FBA booking is final at Amazon and costs money, so each one is approved on its own.',
+  'ship-fba-shipment': 'A shipped FBA shipment lowers the stock and cannot be taken back, so each one is approved on its own.',
   'buy-shipping-label': 'Buying a shipping label spends money with the carrier, so each one is approved on its own.',
   'void-shipping-label': 'Voiding a shipping label cancels it at the carrier, so each one is approved on its own.',
 }

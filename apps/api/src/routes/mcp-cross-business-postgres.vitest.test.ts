@@ -1297,6 +1297,10 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'set-fba-rule': { action: 'change', get ruleId() { return seeded.b.fbaRuleId }, rule: { name: 'MCP8 probe rule' }, limits: undefined, settings: undefined },
   'set-case-sizes': { action: 'save', sizes: [{ unitsPerCase: 6 }], prepOwner: undefined, labelOwner: undefined, template: undefined },
   'set-fba-boxes': { action: 'open', boxNumber: undefined, contents: undefined, weightKg: undefined },
+  // PR 9 — B's send, named one way per step.
+  'send-fba-shipment': { action: 'cancel', accept: undefined },
+  'confirm-fba-placement': { action: 'book', placementOptionId: undefined, shipments: undefined },
+  'ship-fba-shipment': { action: 'labels', shipmentId: undefined, tracking: undefined, kinds: undefined },
   'update-fba-claim': {
     action: 'draft', get shipmentId() { return seeded.b.fbaShipmentId }, reason: undefined, note: undefined, amazonText: undefined, expectedCents: undefined,
     deadlineAt: undefined, caseId: undefined, outcome: undefined, reimbursedCents: undefined, resolution: undefined,
@@ -1405,6 +1409,9 @@ const REACHED_BY_REFUSAL: Record<string, RegExp> = {
   'plan-fba-shipment': /Add units to send|Choose one of your active warehouses as From/,
   // Plan mcp-tools PR 5 — B's shipment is judged only once it was found (from A: "not found" first).
   'update-fba-claim': /has not left yet/,
+  // PR 9 — B's send is judged only once it was found (from A: "not found" first).
+  'confirm-fba-placement': /there is nothing to book now/,
+  'ship-fba-shipment': /No label of this send is ready/,
   // PR 10 — B's order at Amazon is judged only once it was found (from A: "not found" first).
   'update-mcf-shipment': /is ended already \(UNFULFILLABLE\)/,
   // AB-13 — the brain's painting of an hourly plan names the plan only once it was found in the caller's business (from A:
