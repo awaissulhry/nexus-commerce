@@ -221,3 +221,18 @@ describe('Rights', () => {
     for (const act of ['edit', 'archive', 'restore', 'invite', 'change', 'resend', 'revoke', 'suspend', 'reactivate', 'deactivate', 'erase']) expect(acts, act).not.toContain(act)
   })
 })
+
+describe('a person their own admin asked for at an address that is not free (the brand wall): only the office reads why', () => {
+  const held = (heldBy: 'OFFICE' | 'OTHER_ORGANISATION' | 'FREE' | null): CaCaseModel => ({
+    customer: { ...SEATS, access: { ...SEATS.access, people: SEATS.access.people.map((one) => (one.displayName === 'Laura Demo' ? { ...one, heldBy } : one)) } },
+    role: 'owner',
+  })
+
+  it('the row says the real reason in both languages, and nothing more for an invitation that went', () => {
+    expect(draw(held('OTHER_ORGANISATION'))).toContain('Another organisation uses this address: no e-mail went, they cannot sign in')
+    expect(draw(held('OFFICE'))).toContain('The office uses this address: no e-mail went, they cannot sign in')
+    expect(draw(held('FREE'))).toContain('The address is free now: send the invitation again')
+    expect(draw(held('OTHER_ORGANISATION'), 'it')).toContain('organizzazione usa questo indirizzo: nessuna e-mail è partita')
+    expect(draw(held(null))).not.toMatch(/uses this address|is free now/)
+  })
+})

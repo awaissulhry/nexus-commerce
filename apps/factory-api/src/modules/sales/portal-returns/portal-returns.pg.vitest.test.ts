@@ -328,7 +328,10 @@ describe('complaints from the portal and their status (SAL-424), the 8D shared (
     await makeReport(h.files, officeCaller(), EIGHT_D, { language: 'en' })
     const shared = await shareEightD(h.files, officeCaller(), CMP1, {})
     expect(shared.shared).toMatchObject({ capaNumber: 'SEED-8D-0001', made: true })
-    expect(await one('SELECT visibility::text[] AS visibility, "partyId", "sourceFileId" FROM "StoredFile" WHERE id = $1', [shared.shared.fileId])).toEqual({ visibility: ['OFFICE', 'PARTNER', 'LINK'], partyId: P1, sourceFileId: shared.shared.sourceFileId })
+    expect(await one('SELECT visibility::text[] AS visibility, "partyId", "sourceFileId" FROM "StoredFile" WHERE id = $1', [shared.shared.fileId])).toEqual({ visibility: ['OFFICE', 'PARTNER', 'LINK'], partyId: P1, sourceFileId: null })
+    // The customer's own edition, a paper of their complaint by its own number; the office's report is another file.
+    expect(shared.shared.fileId).not.toBe(shared.shared.sourceFileId)
+    expect(await one('SELECT kind::text, "recordType", "recordId", version, number FROM "GeneratedDocument" WHERE "fileId" = $1', [shared.shared.fileId])).toEqual({ kind: 'EIGHT_D', recordType: 'Complaint', recordId: CMP1, version: 1, number: (await ownCase('Complaint', 'SEED-CMP-0001')).number })
     expect((await one<{ visibility: string[] }>('SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1', [shared.shared.sourceFileId])).visibility).toEqual(['OFFICE'])
     expect((await shareEightD(h.files, officeCaller(), CMP1, {})).shared.made).toBe(false)
     const after = (await ok(browsers.quality, `/portal/complaints/${CMP1}`)).complaint

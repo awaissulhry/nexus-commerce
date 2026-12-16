@@ -725,7 +725,10 @@ describe('generated documents of the new kinds (QHS-059, QHS-094, QHS-116, QHS-1
   })
 
   it('every kind belongs to its record, and the kinds of later waves wait for their record by name', async () => {
-    await expect(add({ kind: 'EIGHT_D', recordType: 'Complaint', recordId: capa.complaintId })).rejects.toThrow(/an 8D a Capa's/)
+    await expect(add({ kind: 'EIGHT_D', recordType: 'Nonconformance', recordId: capa.ncrId })).rejects.toThrow(/an 8D a Capa's or a Complaint's/)
+    // The customer's own edition of an 8D is a paper of their complaint: with a file of that complaint, never the CAPA's.
+    await expect(add({ kind: 'EIGHT_D', recordType: 'Complaint', recordId: capa.complaintId })).rejects.toThrow(/a file of its own record/)
+    expect(await add({ kind: 'EIGHT_D', recordType: 'Complaint', recordId: capa.complaintId, fileId: await fileOf('Complaint', capa.complaintId) })).toBe(1)
     await expect(add({ kind: 'COMPLAINT_ANSWER' })).rejects.toThrow(/an answer letter a Complaint's/)
     await expect(add({ kind: 'CHECK_REPORT' })).rejects.toThrow(/a check report a MachineCheckResult's/)
     await expect(add({ kind: 'DVR_FROZEN' })).rejects.toThrow(/a frozen risk assessment a RiskAssessmentVersion's/)

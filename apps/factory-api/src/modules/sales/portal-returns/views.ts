@@ -265,17 +265,17 @@ export async function returnRecord(db: Reader, place: Place, row: CaseRma, optio
   }
 }
 
-/** The documents of a complaint the customer may read: the letters sent (COMPLAINT_ANSWER versions) and the 8D copies. */
+/** The documents of a complaint the customer may read: the letters sent (COMPLAINT_ANSWER versions) and the customer's own editions of the 8D (EIGHT_D). */
 async function complaintDocuments(db: Reader, row: CaseComplaint, files: readonly SharedFile[]) {
   const documents = files.filter((file) => file.kind !== 'PHOTO')
   if (documents.length === 0) return []
-  const letters = await db.generatedDocument.findMany({ where: { recordType: COMPLAINT_RECORD, recordId: row.id, kind: 'COMPLAINT_ANSWER', fileId: { in: documents.map((file) => file.id) } }, select: { fileId: true, version: true } })
-  const sources = [...new Set(documents.flatMap((file) => (file.sourceFileId ? [file.sourceFileId] : [])))]
-  const eightD = sources.length ? new Set((await db.generatedDocument.findMany({ where: { kind: 'EIGHT_D', fileId: { in: sources } }, select: { fileId: true } })).map((doc) => doc.fileId)) : new Set<string>()
+  const papers = await db.generatedDocument.findMany({ where: { recordType: COMPLAINT_RECORD, recordId: row.id, kind: { in: ['COMPLAINT_ANSWER', 'EIGHT_D'] }, fileId: { in: documents.map((file) => file.id) } }, select: { kind: true, fileId: true, version: true } })
+  const letters = papers.filter((paper) => paper.kind === 'COMPLAINT_ANSWER')
+  const eightD = new Set(papers.filter((paper) => paper.kind === 'EIGHT_D').map((paper) => paper.fileId))
   const letterOf = new Map(letters.map((letter) => [letter.fileId, letter.version]))
   const newest = Math.max(0, ...letterOf.values())
   return documents.map((file) => {
-    const role = letterOf.has(file.id) ? ('ANSWER_LETTER' as const) : file.sourceFileId && eightD.has(file.sourceFileId) ? ('EIGHT_D' as const) : ('DOCUMENT' as const)
+    const role = letterOf.has(file.id) ? ('ANSWER_LETTER' as const) : eightD.has(file.id) ? ('EIGHT_D' as const) : ('DOCUMENT' as const)
     const version = letterOf.get(file.id) ?? null
     /** A letter replaced by a newer one is kept for the record but not the answer. */
     return { ...fileView(file, role), version, current: version === null || version === newest }

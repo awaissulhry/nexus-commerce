@@ -117,7 +117,8 @@ describe('T15: an 8D goes to a customer only with that customer’s complaints (
     await editCapa(office(), EIGHT_D, { version: await version(), customerId: beta })
     await makeReport(h.files, office(), EIGHT_D, { language: 'en' })
     expect(await shareHeld()).toBe('OTHER_CUSTOMER')
-    expect(await admin('SELECT id FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 AND "sourceFileId" IS NOT NULL', ['Complaint', CMP1])).toEqual([])
+    expect(await admin('SELECT id FROM "GeneratedDocument" WHERE "recordType" = $1 AND "recordId" = $2 AND kind = $3', ['Complaint', CMP1, 'EIGHT_D'])).toEqual([])
+    expect(await admin('SELECT id FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 AND $3 = ANY(visibility::text[])', ['Complaint', CMP1, 'PARTNER'])).toEqual([])
     // B-TH-232: the CAPA's record says so before the click, a code beside the complaint (never a name).
     expect(await recordShareHeld(CMP1)).toBe('OTHER_CUSTOMER')
   })

@@ -113,23 +113,19 @@ export async function customerEditionOf(
   capaId: string,
   kept: { readonly fingerprint: string; readonly language: string },
   partyId: string,
-): Promise<{ pdf: Buffer; fileName: string } | null> {
+): Promise<{ pdf: Buffer; fileName: string; number: string; language: DocumentLanguage } | null> {
   const language: DocumentLanguage = isDocumentLanguage(kept.language) ? kept.language : 'it'
-  const report = await caller.withClient(async (client) => {
+  const edition = await caller.withClient(async (client) => {
     const capa = await readCapa(client, capaId)
     if (!capa) return null
     const input = await reportInputOf(client, capa, await companyLegalOf(caller, capa.companyId), { language, sample: false })
     if (createHash('sha256').update(eightDFingerprintText(eightDReport(input))).digest('hex') !== kept.fingerprint) return null
     const sources = await client.capaSource.findMany({ where: { capaId, recordType: 'Complaint' }, select: { recordId: true } })
     const complaints = await client.complaint.findMany({ where: { id: { in: sources.map((source) => source.recordId) }, partyId }, select: { customerSeq: true }, orderBy: { customerSeq: 'asc' } })
-    return eightDReport({
-      ...input,
-      number: complaints.map((complaint) => customerRefOrDash('COMPLAINT', complaint.customerSeq)).join(', ') || '—',
-      sources: [],
-      containment: input.containment.map((entry) => ({ ...entry, ncr: '' })),
-    })
+    const number = complaints.map((complaint) => customerRefOrDash('COMPLAINT', complaint.customerSeq)).join(', ') || '—'
+    return { number, report: eightDReport({ ...input, number, sources: [], containment: input.containment.map((entry) => ({ ...entry, ncr: '' })) }) }
   })
-  return report ? { pdf: await renderEightD(report), fileName: report.fileName } : null
+  return edition ? { pdf: await renderEightD(edition.report), fileName: edition.report.fileName, number: edition.number, language } : null
 }
 
 /** GET /quality/capa/:capaId/report: the PDF as it would be kept, with the preview banner. */
