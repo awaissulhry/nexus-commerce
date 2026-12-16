@@ -59,6 +59,11 @@ export interface CrossReplicaBusOptions<T extends BusEvent> {
    * replica that published it already did it once).
    */
   onPublish?: (event: T) => void
+  /**
+   * Reshape (or drop: null) an event from the broker before local delivery — e.g. a durable fact carried as a lean
+   * refresh hint (FB-5 supply.status_changed). Remote events only; a local publish is already in the bus's shape.
+   */
+  mapRemote?: (event: T) => T | null
 }
 
 export interface CrossReplicaBus<T extends BusEvent> {
@@ -210,7 +215,8 @@ export function createCrossReplicaBus<T extends BusEvent>(
             // Remote events do NOT re-run onPublish: the publishing replica
             // already did it, and repeating it would duplicate the side effect
             // once per instance.
-            deliverLocally(fromEnvelope(envelope), envelope.workspaceId ?? LEGACY_WORKSPACE_ID)
+            const event = options.mapRemote ? options.mapRemote(fromEnvelope(envelope)) : fromEnvelope(envelope)
+            if (event) deliverLocally(event, envelope.workspaceId ?? LEGACY_WORKSPACE_ID)
           },
         })
       } catch (error) {

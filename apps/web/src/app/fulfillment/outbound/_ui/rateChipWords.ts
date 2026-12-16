@@ -5,7 +5,7 @@
  *   'money' (O18 money)    title "€6.20"                          sub 'rule “Small parcels IT”' or "rate"
  * Framework-free: the tests import it in Node.
  */
-import { moneyWords } from '../_lib/money'
+import { moneyWords } from '../../_lib/money'
 import type { Money } from './moneyButtonWords'
 
 export type RateForm = 'queue' | 'money'

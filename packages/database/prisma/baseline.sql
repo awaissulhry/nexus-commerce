@@ -2415,6 +2415,75 @@ CREATE TABLE "NotificationWebhook" (
 );
 
 -- CreateTable
+CREATE TABLE "SupplyAlertSetting" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "levels" JSONB NOT NULL DEFAULT '{}',
+    "soldWithinDays" INTEGER NOT NULL DEFAULT 60,
+    "brands" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "quietHoursOn" BOOLEAN NOT NULL DEFAULT true,
+    "quietFrom" TEXT NOT NULL DEFAULT '20:00',
+    "quietTo" TEXT NOT NULL DEFAULT '07:30',
+    "outIgnoresQuiet" BOOLEAN NOT NULL DEFAULT true,
+    "timeZone" TEXT NOT NULL DEFAULT 'Europe/Rome',
+    "digestOn" BOOLEAN NOT NULL DEFAULT true,
+    "digestAt" TEXT NOT NULL DEFAULT '07:30',
+    "digestDays" TEXT[] DEFAULT ARRAY['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']::TEXT[],
+    "digestRoles" TEXT[] DEFAULT ARRAY['OWNER', 'OPS_MANAGER']::TEXT[],
+    "digestUserIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "digestEmails" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "webhookId" TEXT,
+    "seededAt" TIMESTAMP(3),
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyAlertSetting_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "SupplyAlertSnooze" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "mode" TEXT NOT NULL,
+    "until" TIMESTAMP(3),
+    "levelAtSnooze" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyAlertSnooze_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "SupplyAlertDelivery" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "productId" TEXT,
+    "sku" TEXT,
+    "fromLevel" TEXT,
+    "level" TEXT,
+    "channel" TEXT NOT NULL,
+    "recipient" TEXT NOT NULL DEFAULT '',
+    "eventId" TEXT,
+    "dayKey" TEXT NOT NULL,
+    "dedupeKey" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "answerStatus" INTEGER,
+    "answerMs" INTEGER,
+    "error" TEXT,
+    "skipReason" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyAlertDelivery_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "ApiKey" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -3193,7 +3262,7 @@ CREATE TABLE "BrandSettings" (
     "fbaKeepBackDays" INTEGER NOT NULL DEFAULT 14,
     "fbaRounding" TEXT NOT NULL DEFAULT 'UP',
     "fbaPackMode" TEXT NOT NULL DEFAULT 'CASE_AND_LOOSE',
-    "fbaAutoRunAt" TEXT NOT NULL DEFAULT '06:30',
+    "fbaAutoRunAt" TEXT NOT NULL DEFAULT '02:00',
     "fbaAutoKill" BOOLEAN NOT NULL DEFAULT false,
     "fbaAutoMaxUnitsPerRun" INTEGER,
     "fbaAutoMaxUnitsPerSku" INTEGER,
@@ -3201,6 +3270,7 @@ CREATE TABLE "BrandSettings" (
     "fbaAutoStaleHours" INTEGER NOT NULL DEFAULT 26,
     "fbaAutoIgnoreStuckDays" INTEGER NOT NULL DEFAULT 30,
     "fbaAutoFeedLocationIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "fbaAutoLimits" JSONB NOT NULL DEFAULT '{}',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -4645,6 +4715,11 @@ CREATE TABLE "ProductCaseSize" (
     "caseWidthCm" DECIMAL(6,1),
     "caseHeightCm" DECIMAL(6,1),
     "caseWeightKg" DECIMAL(6,2),
+    "fbaTemplate" BOOLEAN NOT NULL DEFAULT false,
+    "templateSavedAt" TIMESTAMP(3),
+    "templateCopiedFrom" TEXT,
+    "weightVerifiedAt" TIMESTAMP(3),
+    "weightVerifiedBy" TEXT,
     "updatedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -5290,6 +5365,7 @@ CREATE TABLE "InboundShipment" (
     "closedAt" TIMESTAMP(3),
     "notes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
+    "createKey" TEXT,
     "asnFileUrl" TEXT,
     "carrierCode" TEXT,
     "trackingNumber" TEXT,
@@ -5344,6 +5420,7 @@ CREATE TABLE "InboundDiscrepancy" (
     "acknowledgedAt" TIMESTAMP(3),
     "resolvedAt" TIMESTAMP(3),
     "resolutionNotes" TEXT,
+    "idempotencyKey" TEXT,
 
     CONSTRAINT "InboundDiscrepancy_pkey" PRIMARY KEY ("id")
 );
@@ -5881,6 +5958,21 @@ CREATE TABLE "StockoutEvent" (
 );
 
 -- CreateTable
+CREATE TABLE "SupplyStatusLast" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "nextPage" TEXT,
+    "publishedAt" TIMESTAMP(3),
+    "eventId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "SupplyStatusLast_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "AutoPoRunLog" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -6018,6 +6110,7 @@ CREATE TABLE "FbaAutomationRule" (
     "maxUnitsPerSku" INTEGER,
     "minLineUnits" INTEGER,
     "minDraftUnits" INTEGER,
+    "limits" JSONB NOT NULL DEFAULT '{}',
     "note" TEXT,
     "createdBy" TEXT NOT NULL,
     "updatedBy" TEXT,
@@ -6096,10 +6189,163 @@ CREATE TABLE "FbaAutomationProposal" (
     "decidedAt" TIMESTAMP(3),
     "skipReason" TEXT,
     "expiresAt" TIMESTAMP(3) NOT NULL,
+    "exceptionCode" TEXT,
+    "exceptions" JSONB NOT NULL DEFAULT '[]',
+    "exceptionAt" TIMESTAMP(3),
+    "exceptionDecision" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "FbaAutomationProposal_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaSendDecision" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "runId" TEXT,
+    "proposalId" TEXT,
+    "planRowId" TEXT,
+    "ruleId" TEXT NOT NULL,
+    "level" TEXT NOT NULL,
+    "verdict" TEXT NOT NULL,
+    "checks" JSONB NOT NULL DEFAULT '[]',
+    "money" JSONB NOT NULL DEFAULT '{}',
+    "decidedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "decidedBy" TEXT NOT NULL,
+    "notes" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "FbaSendDecision_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaProofFile" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "shipmentId" TEXT,
+    "boxRef" TEXT,
+    "productId" TEXT,
+    "kind" TEXT NOT NULL,
+    "storageKey" TEXT,
+    "url" TEXT,
+    "filename" TEXT,
+    "mime" TEXT,
+    "bytes" INTEGER,
+    "sha256" TEXT,
+    "weightGrams" INTEGER,
+    "takenAt" TIMESTAMP(3),
+    "uploadedBy" TEXT NOT NULL,
+    "note" TEXT,
+    "heldBy" TEXT,
+    "keepUntil" TIMESTAMP(3) NOT NULL DEFAULT (CURRENT_TIMESTAMP + '1 year 6 mons'::interval),
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
+    "deleteReason" TEXT,
+    "purgedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "FbaProofFile_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaPackedBox" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "boxNumber" INTEGER NOT NULL,
+    "packingGroupId" TEXT,
+    "contents" JSONB NOT NULL DEFAULT '[]',
+    "lengthCm" DECIMAL(6,1),
+    "widthCm" DECIMAL(6,1),
+    "heightCm" DECIMAL(6,1),
+    "weightKg" DECIMAL(6,2),
+    "weightSource" TEXT,
+    "weightVerified" BOOLEAN NOT NULL DEFAULT false,
+    "photoProofId" TEXT,
+    "scaleProofId" TEXT,
+    "state" TEXT NOT NULL DEFAULT 'OPEN',
+    "packedBy" TEXT NOT NULL,
+    "packedAt" TIMESTAMP(3),
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "acceptedDifferences" JSONB NOT NULL DEFAULT '[]',
+
+    CONSTRAINT "FbaPackedBox_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "BoxSize" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "lengthCm" DECIMAL(6,1) NOT NULL,
+    "widthCm" DECIMAL(6,1) NOT NULL,
+    "heightCm" DECIMAL(6,1) NOT NULL,
+    "emptyKg" DECIMAL(6,2) NOT NULL,
+    "maxKg" DECIMAL(6,2) NOT NULL,
+    "updatedBy" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "BoxSize_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaInboundClaim" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "planId" TEXT NOT NULL,
+    "shipmentId" TEXT NOT NULL,
+    "shipmentConfirmationId" TEXT NOT NULL,
+    "destinationFc" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'DRAFT',
+    "reason" TEXT NOT NULL DEFAULT 'MISSING_UNITS',
+    "lines" JSONB NOT NULL DEFAULT '[]',
+    "unitsMissing" INTEGER NOT NULL DEFAULT 0,
+    "expectedCents" INTEGER,
+    "currency" TEXT NOT NULL DEFAULT 'EUR',
+    "valueBasis" TEXT,
+    "proofIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "amazonText" TEXT,
+    "note" TEXT,
+    "deadlineAt" TIMESTAMP(3),
+    "caseId" TEXT,
+    "filedBy" TEXT,
+    "filedAt" TIMESTAMP(3),
+    "resolvedBy" TEXT,
+    "resolvedAt" TIMESTAMP(3),
+    "reimbursedCents" INTEGER,
+    "resolution" TEXT,
+    "createdBy" TEXT NOT NULL,
+    "updatedBy" TEXT,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaInboundClaim_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FbaMarketSetting" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "partneredTermsAcceptedAt" TIMESTAMP(3),
+    "partneredTermsAcceptedBy" TEXT,
+    "palletPcpConfirmed" BOOLEAN NOT NULL DEFAULT false,
+    "palletPcpConfirmedAt" TIMESTAMP(3),
+    "palletPcpConfirmedBy" TEXT,
+    "boxContentMode" TEXT NOT NULL DEFAULT 'API',
+    "capacity" JSONB,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FbaMarketSetting_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -13258,6 +13504,33 @@ CREATE INDEX "NotificationWebhook_isActive_idx" ON "NotificationWebhook"("isActi
 CREATE INDEX "NotificationWebhook_workspaceId_idx" ON "NotificationWebhook"("workspaceId");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "SupplyAlertSetting_workspaceId_key" ON "SupplyAlertSetting"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertSnooze_workspaceId_idx" ON "SupplyAlertSnooze"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertSnooze_workspaceId_productId_idx" ON "SupplyAlertSnooze"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "SupplyAlertSnooze_userId_productId_key" ON "SupplyAlertSnooze"("workspaceId", "userId", "productId");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_idx" ON "SupplyAlertDelivery"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_createdAt_idx" ON "SupplyAlertDelivery"("workspaceId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_status_idx" ON "SupplyAlertDelivery"("workspaceId", "status");
+
+-- CreateIndex
+CREATE INDEX "SupplyAlertDelivery_workspaceId_productId_idx" ON "SupplyAlertDelivery"("workspaceId", "productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "SupplyAlertDelivery_dedupe_key" ON "SupplyAlertDelivery"("workspaceId", "dedupeKey", "channel", "recipient");
+
+-- CreateIndex
 CREATE INDEX "ApiKey_workspaceId_idx" ON "ApiKey"("workspaceId");
 
 -- CreateIndex
@@ -15223,6 +15496,15 @@ CREATE INDEX "StockoutEvent_sku_startedAt_idx" ON "StockoutEvent"("sku", "starte
 CREATE INDEX "StockoutEvent_workspaceId_idx" ON "StockoutEvent"("workspaceId");
 
 -- CreateIndex
+CREATE INDEX "SupplyStatusLast_workspaceId_idx" ON "SupplyStatusLast"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "SupplyStatusLast_productId_idx" ON "SupplyStatusLast"("productId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "SupplyStatusLast_workspace_productId_key" ON "SupplyStatusLast"("workspaceId", "productId");
+
+-- CreateIndex
 CREATE INDEX "AutoPoRunLog_startedAt_idx" ON "AutoPoRunLog"("startedAt");
 
 -- CreateIndex
@@ -15325,7 +15607,64 @@ CREATE INDEX "FbaAutomationProposal_workspaceId_status_idx" ON "FbaAutomationPro
 CREATE INDEX "FbaAutomationProposal_workspaceId_ruleId_status_idx" ON "FbaAutomationProposal"("workspaceId", "ruleId", "status");
 
 -- CreateIndex
+CREATE INDEX "FbaAutomationProposal_workspaceId_status_exceptionAt_idx" ON "FbaAutomationProposal"("workspaceId", "status", "exceptionAt");
+
+-- CreateIndex
 CREATE INDEX "FbaAutomationProposal_runId_idx" ON "FbaAutomationProposal"("runId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendDecision_workspaceId_idx" ON "FbaSendDecision"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendDecision_workspaceId_decidedAt_idx" ON "FbaSendDecision"("workspaceId", "decidedAt");
+
+-- CreateIndex
+CREATE INDEX "FbaSendDecision_workspaceId_proposalId_idx" ON "FbaSendDecision"("workspaceId", "proposalId");
+
+-- CreateIndex
+CREATE INDEX "FbaSendDecision_workspaceId_runId_idx" ON "FbaSendDecision"("workspaceId", "runId");
+
+-- CreateIndex
+CREATE INDEX "FbaProofFile_workspaceId_idx" ON "FbaProofFile"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaProofFile_workspaceId_planId_idx" ON "FbaProofFile"("workspaceId", "planId");
+
+-- CreateIndex
+CREATE INDEX "FbaProofFile_workspaceId_keepUntil_idx" ON "FbaProofFile"("workspaceId", "keepUntil");
+
+-- CreateIndex
+CREATE INDEX "FbaPackedBox_workspaceId_idx" ON "FbaPackedBox"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaPackedBox_workspaceId_planId_state_idx" ON "FbaPackedBox"("workspaceId", "planId", "state");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaPackedBox_workspace_plan_box_key" ON "FbaPackedBox"("workspaceId", "planId", "boxNumber");
+
+-- CreateIndex
+CREATE INDEX "BoxSize_workspaceId_idx" ON "BoxSize"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "BoxSize_workspace_name_key" ON "BoxSize"("workspaceId", "name");
+
+-- CreateIndex
+CREATE INDEX "FbaInboundClaim_workspaceId_idx" ON "FbaInboundClaim"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FbaInboundClaim_workspaceId_planId_idx" ON "FbaInboundClaim"("workspaceId", "planId");
+
+-- CreateIndex
+CREATE INDEX "FbaInboundClaim_workspaceId_status_idx" ON "FbaInboundClaim"("workspaceId", "status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaInboundClaim_workspace_shipment_key" ON "FbaInboundClaim"("workspaceId", "shipmentId");
+
+-- CreateIndex
+CREATE INDEX "FbaMarketSetting_workspaceId_idx" ON "FbaMarketSetting"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FbaMarketSetting_workspace_marketplace_key" ON "FbaMarketSetting"("workspaceId", "marketplace");
 
 -- CreateIndex
 CREATE INDEX "FbaRemovalOrder_workspaceId_status_idx" ON "FbaRemovalOrder"("workspaceId", "status");
@@ -18866,6 +19205,9 @@ ALTER TABLE "StockoutEvent" ADD CONSTRAINT "StockoutEvent_productId_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "StockoutEvent" ADD CONSTRAINT "StockoutEvent_locationId_fkey" FOREIGN KEY ("locationId") REFERENCES "StockLocation"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SupplyStatusLast" ADD CONSTRAINT "SupplyStatusLast_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "FbaRestockRow" ADD CONSTRAINT "FbaRestockRow_reportId_fkey" FOREIGN KEY ("reportId") REFERENCES "FbaRestockReport"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -203,3 +203,40 @@
 .footerSide:last-child {
   margin-left: auto;
 }
+
+/* FW-27 (F58): the send window's tab row stays on top of the one scroll; the rail above it scrolls away. */
+.sendTabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--nds-surface);
+}
+
+/* FW-27 (F59): "Now · Amazon is working" with the live note at its end. */
+.nowHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  flex-wrap: wrap;
+}
+.nowRight {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+  font-size: var(--nds-font-size-xs-plus);
+}
+.nowTitle {
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+  font-weight: 600;
+}
+.waitTitle {
+  font-weight: 600;
+}
+.waitParts {
+  margin: 0;
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-text-2);
+}

@@ -27,7 +27,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { AgGridReact, type AgGridReactProps } from 'ag-grid-react'
-import type { ColDef, ColumnPinnedEvent, ColumnResizedEvent, DefaultMenuItem, DisplayedColumnsChangedEvent, FirstDataRenderedEvent, GetMainMenuItems, GridApi, GridReadyEvent, GridSizeChangedEvent, MenuItemDef, ModelUpdatedEvent, NewColumnsLoadedEvent, ProcessUnpinnedColumnsParams } from 'ag-grid-community'
+import type { ColDef, ColumnPinnedEvent, ColumnResizedEvent, DefaultMenuItem, DisplayedColumnsChangedEvent, FirstDataRenderedEvent, GetMainMenuItems, GridApi, GridReadyEvent, GridSizeChangedEvent, MenuItemDef, ModelUpdatedEvent, NewColumnsLoadedEvent, ProcessUnpinnedColumnsParams, RowClassParams, RowClickedEvent } from 'ag-grid-community'
 
 import { gridDensity, gridGeometry, type GridDensityName } from '../tokens/grid'
 import { compareSortValues, type SortValue } from './sortValues'
@@ -42,7 +42,7 @@ export { rowHeightFor, type GridRowKind } from './rowHeight'
 import { LIGHT_PINNED } from '../lib/opens-dark'
 import { NARROW_QUERY } from '../components/useNarrow'
 import { colIdsWhere, declaredPinning, withoutColumnSizing, withPinning } from './statePinning'
-import { ActionsCell } from './renderers/cells'
+import { ActionsCell, fromExpandButton } from './renderers/cells'
 import { refitActionsColumns } from './renderers/actionsFit'
 import { fillHandleHit } from './editors/openGesture'
 import { registerGridModules } from './modules'
@@ -193,7 +193,20 @@ export interface NexusGridProps<T> extends AgGridReactProps<T> {
    * sees them change. Omit it for the default overlay; a page's own `noRowsOverlayComponent` still wins.
    */
   emptyState?: ReactNode
+  /**
+   * A row's tone (ISR v2, boards R01 / S03 / S13, 2026-12-14): `group` = a group's header row on the sunken ground (a
+   * product family over its sizes), `dim` = a row whose decision is already taken, in muted ink (a suggestion already on a
+   * draft PO). Words in the cells still say why; the tone only helps the eye. A page's own `getRowClass` still runs.
+   */
+  rowTone?: (row: T) => GridRowTone
 }
+
+/** `NexusGrid rowTone`: a group's header row, or a muted row; null = a plain row. */
+export type GridRowTone = 'group' | 'dim' | null | undefined
+
+/** The row class of a tone. PURE. */
+export const rowToneClass = (tone: GridRowTone): string | undefined =>
+  tone === 'group' ? 'nds-row-group' : tone === 'dim' ? 'nds-row-dim' : undefined
 
 
 /** AG's own icon markup, so a custom item sits in the menu like a built-in one. */
@@ -217,6 +230,9 @@ export function NexusGrid<T>({
   plainMaxHeight = 480,
   reloading = false,
   emptyState,
+  rowTone,
+  getRowClass: callerRowClass,
+  onRowClicked: callerRowClicked,
   defaultColDef,
   selectionColumnDef,
   onColumnPinned,
@@ -257,6 +273,22 @@ export function NexusGrid<T>({
   const localeText = useMemo(
     () => ({ ...GRID_LOCALE_TEXT, ...selectAllWords(agProps.rowSelection), ...agProps.localeText }),
     [agProps.rowSelection, agProps.localeText],
+  )
+  // The tone's class joins the page's own row class (a string or a list).
+  const getRowClass = useMemo(() => {
+    if (!rowTone) return callerRowClass
+    return (p: RowClassParams<T>) => {
+      const own = callerRowClass?.(p)
+      const tone = p.data == null ? undefined : rowToneClass(rowTone(p.data))
+      if (!tone) return own
+      return own == null ? tone : Array.isArray(own) ? [...own, tone] : [own, tone]
+    }
+  }, [rowTone, callerRowClass])
+  // The chevron opens and closes; it is never a click on the row. AG calls the page AFTER React has redrawn the cell, so
+  // the page cannot tell by itself (`fromExpandButton`).
+  const onRowClicked = useMemo(
+    () => callerRowClicked && ((e: RowClickedEvent<T>) => { if (!fromExpandButton(e.event)) callerRowClicked(e) }),
+    [callerRowClicked],
   )
   const rowHeight = agProps.rowHeight ?? rowHeightFor(rows, density)
   const headerHeight = agProps.headerHeight ?? tier.header
@@ -566,7 +598,7 @@ export function NexusGrid<T>({
   const reads = readsOnly({ cellSelection: agProps.cellSelection, columnDefs, defaultColDef: mergedDefaultColDef })
   useReadGridKeys(wrapRef, apiRef, {
     reads,
-    opensRows: agProps.onRowClicked != null || agProps.onCellClicked != null,
+    opensRows: callerRowClicked != null || agProps.onCellClicked != null,
     defaultKeys: mergedDefaultColDef.suppressKeyboardEvent,
   })
   /**
@@ -675,6 +707,7 @@ export function NexusGrid<T>({
           onColumnPinned={handleColumnPinned}
           onDisplayedColumnsChanged={handleDisplayedColumnsChanged}
           onCellDoubleClicked={onCellDoubleClicked}
+          getRowClass={getRowClass}
           onColumnResized={handleColumnResized}
           onGridSizeChanged={handleGridSizeChanged}
           onFirstDataRendered={handleFirstDataRendered}
@@ -694,6 +727,7 @@ export function NexusGrid<T>({
           // itself below the fold. Against the document, AG fits them to the window.
           popupParent={typeof document !== 'undefined' ? document.body : undefined}
           {...agProps}
+          onRowClicked={onRowClicked}
           // AG's words in the DS's voice, the header tick named for what it selects; a page's own `localeText`
           // overrides only the keys it names (before, it replaced the whole table and lost the DS words).
           localeText={localeText}

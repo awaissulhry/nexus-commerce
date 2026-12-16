@@ -50,6 +50,8 @@ import {
 const KNOWN_EVENTS = new Set([
   'NEW_ORDER',
   'LOW_STOCK',
+  // FBA v3 FB-6 — supply.status_changed per level change + supply.digest (sent by FB-7; X16 has the body).
+  'SUPPLY_STATUS',
   'RETURN_REQUEST',
   'SYNC_FAILURE',
   'AI_COMPLETE',

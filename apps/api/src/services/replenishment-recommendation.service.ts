@@ -233,13 +233,51 @@ export function decisionStillHolds(
 
 /**
  * For products with no ACTIVE suggestion: the id of the latest decided row
- * whose decision still holds, keyed by productId. Three batched reads.
+ * whose decision still holds, keyed by productId.
  */
 export async function holdingDecisions(
   inputs: ReadonlyArray<Pick<RecommendationInput, 'productId' | 'urgency'>>,
   now = new Date(),
 ): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
+  return new Map([...(await heldDecisions(inputs, now))].map(([productId, d]) => [productId, d.id] as const))
+}
+
+/** A dismissal that still holds: the SKU does not wait for a decision until `until`, or until it turns more urgent. */
+export interface DismissalHold {
+  recommendationId: string
+  dismissedAt: string
+  until: string
+}
+
+/**
+ * The products whose last suggestion is dismissed and still held (decisionStillHolds, the one rule). A product with an
+ * ACTIVE suggestion is never one. `urgency` is the canonical one; a filtered or what-if view has no say in when a
+ * dismissal ends, so it passes 'LOW' (only the days count: the canonical read stores an ACTIVE row on a rise).
+ */
+export async function heldDismissals(
+  inputs: ReadonlyArray<Pick<RecommendationInput, 'productId' | 'urgency'>>,
+  now = new Date(),
+): Promise<Map<string, DismissalHold>> {
+  const out = new Map<string, DismissalHold>()
+  if (inputs.length === 0) return out
+  const active = await getActiveRecommendations(inputs.map((i) => i.productId))
+  for (const [productId, d] of await heldDecisions(inputs.filter((i) => !active.has(i.productId)), now)) {
+    if (d.status !== 'DISMISSED' || !d.dismissedAt) continue
+    out.set(productId, {
+      recommendationId: d.id,
+      dismissedAt: d.dismissedAt.toISOString(),
+      until: new Date(d.dismissedAt.getTime() + DISMISS_SNOOZE_DAYS * 86_400_000).toISOString(),
+    })
+  }
+  return out
+}
+
+/** The latest decided row per product whose decision still holds. Three batched reads. */
+async function heldDecisions(
+  inputs: ReadonlyArray<Pick<RecommendationInput, 'productId' | 'urgency'>>,
+  now: Date,
+): Promise<Map<string, DecidedRecommendation>> {
+  const out = new Map<string, DecidedRecommendation>()
   if (inputs.length === 0) return out
   const rows = await prisma.replenishmentRecommendation.findMany({
     where: { productId: { in: inputs.map((i) => i.productId) }, status: { in: ['DISMISSED', 'ACTED'] } },
@@ -275,7 +313,7 @@ export async function holdingDecisions(
       poDeleted: d.resultingPoId ? !po || po.deletedAt != null : false,
       workOrderStatus: wo?.status ?? null,
     })
-    if (holds) out.set(input.productId, d.id)
+    if (holds) out.set(input.productId, d)
   }
   return out
 }
@@ -454,9 +492,8 @@ export async function bulkPersistRecommendationsIfChanged(
  *     standing reorder
  *   - Substitute product covers the demand
  *
- * Snooze (optional R.5b — TBD): a similar status with a deadline at
- * which DISMISSED → ACTIVE auto-revives. Not implemented yet; for now
- * dismiss is permanent until the next forecast pass generates a new rec.
+ * It holds DISMISS_SNOOZE_DAYS, or until the urgency rises a tier (decisionStillHolds);
+ * restoreRecommendations brings it back sooner.
  */
 export async function dismissRecommendation(args: {
   recommendationId: string
@@ -536,6 +573,39 @@ export async function bulkDismissRecommendations(args: {
     }
   }
   return { succeeded, alreadyTerminal, failed }
+}
+
+/**
+ * Bring dismissed suggestions back: DISMISSED → ACTIVE, the dismissal cleared. One ACTIVE row per product, so a product
+ * that has one already keeps it. Each id stands alone and repeats safely: a row that is not dismissed is left as it is.
+ * The page's Undo / Bring back and Claude's replenishment-action both use it.
+ */
+export async function restoreRecommendations(recommendationIds: string[]): Promise<{
+  restored: number
+  alreadyOpen: number
+  failed: Array<{ id: string; error: string }>
+}> {
+  let restored = 0
+  let alreadyOpen = 0
+  const failed: Array<{ id: string; error: string }> = []
+  for (const id of new Set(recommendationIds)) {
+    try {
+      const row = await prisma.replenishmentRecommendation.findUnique({ where: { id }, select: { productId: true, status: true } })
+      if (!row) { failed.push({ id, error: 'Suggestion not found' }); continue }
+      if (row.status === 'ACTIVE' || (await getActiveRecommendations([row.productId])).has(row.productId)) { alreadyOpen++; continue }
+      const { count } = await prisma.replenishmentRecommendation.updateMany({
+        where: { id, status: 'DISMISSED' },
+        data: { status: 'ACTIVE', dismissedAt: null, dismissedByUserId: null, dismissedReason: null },
+      })
+      if (count) restored++
+      else failed.push({ id, error: 'This suggestion is not dismissed any more' })
+    } catch (err) {
+      // P2002: a read stored a new ACTIVE suggestion for the product in between.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') alreadyOpen++
+      else failed.push({ id, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  return { restored, alreadyOpen, failed }
 }
 
 export async function attachPoToRecommendation(args: {

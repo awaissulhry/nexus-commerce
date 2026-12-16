@@ -7,7 +7,8 @@ import { readStockAsOf, StockQueryError } from '../services/stock/stock-as-of.se
 import { exportStockMovements, listStockMovementsPage, MovementsExportTooLarge } from '../services/stock/stock-movement-query.service.js'
 import { LocationAdjustmentError } from '../services/location-adjustment.js'
 import { listStockLocations, listStockReservations, listStockRows, listStockTransfers, readProductStock } from '../services/stock/stock-read.service.js'
-import { adjustOneLocation, adjustReasonOf, NoLocationError, pauseOwnStock, PauseTooLargeError } from '../services/stock/location-adjust.service.js'
+import { adjustOneLocation, adjustReasonOf, changeLevelChecked, isAllowedAdjustReason, levelNow, NoLocationError, pauseOwnStock, PauseTooLargeError } from '../services/stock/location-adjust.service.js'
+import { BulkMoveDestinationError, bulkMoveStock } from '../services/stock/bulk-transfer.service.js'
 import { CaseCountError } from '../services/stock/stock-cases.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 import { placeHold, PooledHoldRefusal, releaseHold } from '../services/stock/stock-hold.service.js'
@@ -45,9 +46,11 @@ import * as abcService from '../services/abc-classification.service.js'
 import { deriveFulfillmentMethod } from '../services/fulfillment-derivation.service.js'
 import { loadPagePoolSources, loadPoolSources, pooledStockRisk, summarizePoolSources } from '../services/stock-pool/pool-sources.js'
 import { stockBuckets, type BucketLevel } from '../services/stock-summary.js'
-import { isStockStatus, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
+import { isStockStatus, STOCK_IDS_TOO_MANY, stockIdsParam, stockStatusWhere, withParentsOf } from '../services/stock/stock-status.js'
+import { PRODUCT_PHOTO } from '../services/stock/product-photo.js'
 import { readStockKpis } from '../services/stock/stock-kpis.service.js'
 import { inTransitForRows } from '../services/stock/stock-transfer.service.js'
+import { brandOf, PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../services/stock/variant-words.js'
 import { listLayers, recomputeWac } from '../services/cost-layers.service.js'
 import {
   computeYearEndValuation,
@@ -80,6 +83,7 @@ import {
   deactivateBin,
   listBinsForLocation,
   listBinUnitsForProduct,
+  listUnbinnedAtLocation,
   moveStockBetweenBins,
 } from '../services/bin.service.js'
 import { updateWarehouse } from '../services/warehouse.service.js'
@@ -161,6 +165,16 @@ const refusalOf = (error: LocationAdjustmentError | NoLocationError | CaseCountE
   ...(error instanceof LocationAdjustmentError && error.current !== undefined ? { current: error.current } : {}),
 })
 
+/**
+ * ISR v2 SK-4a1 — who opened, closed or released a recall: the signed-in person, from the session. A name the request
+ * body carries (`openedBy`, `closedBy`, `actor`) is never trusted: anyone could write any name into the recall record.
+ * No session (a coarse API key) records no name.
+ */
+export function recallActor(request: { authUser?: { displayName?: string | null; email?: string | null } | null }): string | null {
+  const user = request.authUser
+  return user?.displayName?.trim() || user?.email?.trim() || null
+}
+
 const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // ── GET /api/stock/products ──────────────────────────────────────
   // Product-hierarchy view for the stock table. Mirrors /api/products:
@@ -169,9 +183,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // Each row is a Product with aggregated StockLevel totals. Parent rows
   // (isParent=true) aggregate stock from all leaf descendants (up to 3
   // levels deep). Leaf rows carry their individual stockLevels[].
+  //   ?ids=a,b (≤ 200, SK-4b)     → only those leaf products, and the parents that hold one of them (unknown ids
+  //                                 match nothing; absent = no filter). The supply filter hands its ids here.
   fastify.get('/stock/products', async (request, reply) => {
     try {
       const q = request.query as any
+      const ids = stockIdsParam(q.ids)
+      if (ids === 'TOO_MANY') return reply.code(400).send({ error: STOCK_IDS_TOO_MANY, code: 'BAD_QUERY' })
       const rawParentId = q.parentId
       const parentId = rawParentId && rawParentId !== 'null' ? rawParentId : null
       const page = Math.max(1, parseInt(q.page ?? '1', 10) || 1)
@@ -196,6 +214,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       if (isStockStatus(q.status)) {
         where.AND = [...(where.AND ?? []), withParentsOf(await stockStatusWhere(prisma, q.status))]
       }
+      if (ids) where.AND = [...(where.AND ?? []), withParentsOf({ id: { in: ids } })]
 
       // Location filters: include parent rows always; filter leaf rows by location.
       if (q.locationCode) {
@@ -546,8 +565,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   //
   //   stockoutRisk    — products at zero, plus products with
   //                     daysOfStock < leadTime + 7 (when sales data exists)
-  //   allocationGaps  — one location has a healthy surplus while another
-  //                     is at zero or critical (transfer candidate)
+  //   allocationGaps  — one own warehouse has a healthy surplus while another
+  //                     is at zero or critical (transfer candidate; WAREHOUSE only)
   //   syncConflicts   — recent SYNC_RECONCILIATION movements (last 24h)
   //                     where the FBA cron found a delta vs Nexus
   fastify.get('/stock/insights', async (_request, reply) => {
@@ -590,8 +609,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       // Find products with ≥2 locations where one is at ≤ 5 units and
       // another has > 4× the threshold. Strong signal that a transfer
       // would rebalance without touching reorder cadence.
+      // ISR v2 K (SK-4a) — own warehouses only, BEFORE the cap: a transfer runs WAREHOUSE → WAREHOUSE, never from or
+      // to Amazon FBA, a Shopify location or a channel mirror. Filtering after the cap left 0 suggestions when the
+      // first 8 gaps all touched FBA / Shopify.
+      const ownWarehouse = { type: 'WAREHOUSE', isActive: true }
       const productsWithMultipleLocations = await prisma.stockLevel.groupBy({
         by: ['productId'],
+        where: { location: ownWarehouse },
         having: { productId: { _count: { gt: 1 } } },
         _count: { productId: true },
       })
@@ -611,9 +635,11 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             id: true, sku: true, name: true, lowStockThreshold: true,
             images: { select: { url: true }, take: 1 },
             stockLevels: {
+              where: { location: ownWarehouse },
               include: { location: { select: { id: true, code: true } } },
             },
           },
+          orderBy: { sku: 'asc' },
           take: 200,
         })
 
@@ -711,17 +737,25 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // per-location breakdown alongside each product. Search + status
   // filters apply at the product level; locationCode is intentionally
   // ignored here (matrix shows all locations as columns).
+  // ISR v2 SK-2a — `locationId` (the Location chip): only products with a stock level at that location; each product
+  // still carries all its levels (the matrix columns). Omitted = every product, as before.
+  // ISR v2 SK-4b — `ids=a,b` (≤ 200): only those products (the supply filter's ids); unknown ids match nothing.
   fastify.get('/stock/by-product', async (request, reply) => {
     try {
       const q = request.query as any
+      const ids = stockIdsParam(q.ids)
+      if (ids === 'TOO_MANY') return reply.code(400).send({ error: STOCK_IDS_TOO_MANY, code: 'BAD_QUERY' })
       const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
       const pageSize = Math.min(200, Math.max(1, Math.floor(safeNum(q.pageSize, 50) ?? 50)))
       const skip = (page - 1) * pageSize
 
       const where: any = { isParent: false }
+      const locationId = typeof q.locationId === 'string' && q.locationId.trim() ? q.locationId.trim() : null
+      if (locationId) where.stockLevels = { some: { locationId } }
 
       // Status per product, pool-aware, LOW against the product's own threshold (stock-status.ts).
       if (isStockStatus(q.status)) where.AND = [await stockStatusWhere(prisma, q.status)]
+      if (ids) where.id = { in: ids }
 
       if (q.search?.trim()) {
         const s = q.search.trim()
@@ -740,6 +774,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
             id: true, sku: true, name: true, amazonAsin: true,
             totalStock: true, lowStockThreshold: true,
             costPrice: true, basePrice: true,
+            ...VARIANT_WORDS_SELECT,
+            parent: { select: PARENT_WORDS_SELECT },
             images: { select: { url: true }, take: 1 },
             stockLevels: {
               select: {
@@ -769,6 +805,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           sku: p.sku,
           name: p.name,
           amazonAsin: p.amazonAsin,
+          // ISR v2 K (SK-4a) — brand (own, else the parent's) and the variant words ("Black · L"); null when none.
+          brand: brandOf(p, p.parent),
+          variantWords: variantWords(p, p.parent),
           totalStock: p.totalStock,
           poolSource: poolSources.get(p.id) ?? null,
           lowStockThreshold: p.lowStockThreshold,
@@ -788,6 +827,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         page,
         pageSize,
         totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        ...(locationId ? { locationId } : {}),
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[stock/by-product] failed')
@@ -1008,6 +1048,19 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         },
       })
 
+      // ISR v2 ST-11b — the units Amazon holds (FBA levels), so an "all stock" turnover has the same scope as
+      // COGS: units sold on every channel (Amazon FBA sales included) ÷ own warehouses + Amazon FBA at cost.
+      // totalStock alone is own stock: COGS of all channels ÷ own value overstates turnover. Shopify mirrors are
+      // not counted (they mirror own stock). Read only: nothing here writes an FBA quantity.
+      const fbaRows = products.length === 0
+        ? []
+        : await prisma.stockLevel.groupBy({
+            by: ['productId'],
+            where: { productId: { in: products.map((p) => p.id) }, location: { type: 'AMAZON_FBA' } },
+            _sum: { quantity: true },
+          })
+      const fbaByProduct = new Map(fbaRows.map((r) => [r.productId, r._sum.quantity ?? 0]))
+
       const skus = products.map((p) => p.sku)
       const sales = skus.length === 0
         ? []
@@ -1045,14 +1098,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       let totalUnitsSold = 0
       let totalCogsCents = 0
       let totalCurrentInvValueCents = 0
+      let totalAllInvValueCents = 0
+      let totalFbaUnits = 0
       const byProduct = products.map((p) => {
         const sale = salesBySku.get(p.sku) ?? { units: 0, revenueCents: 0 }
         const costCents = p.costPrice == null ? 0 : Math.round(Number(p.costPrice) * 100)
         const cogsCents = sale.units * costCents
         const currentInvValueCents = p.totalStock * costCents
+        const fbaStock = Math.max(0, fbaByProduct.get(p.id) ?? 0)
+        const allInvValueCents = (p.totalStock + fbaStock) * costCents
         totalUnitsSold += sale.units
         totalCogsCents += cogsCents
         totalCurrentInvValueCents += currentInvValueCents
+        totalAllInvValueCents += allInvValueCents
+        totalFbaUnits += fbaStock
+        const allTurnover = allInvValueCents > 0 ? (cogsCents / days) * 365 / allInvValueCents : null
 
         const turnoverRatio = currentInvValueCents > 0
           ? (cogsCents / days) * 365 / currentInvValueCents
@@ -1073,6 +1133,10 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           totalStock: p.totalStock,
           currentInventoryValueCents: currentInvValueCents,
           cogsCents,
+          fbaStock,
+          allInventoryValueCents: allInvValueCents,
+          allTurnoverRatio: allTurnover == null ? null : Math.round(allTurnover * 100) / 100,
+          allDaysOfInventory: allTurnover != null && allTurnover > 0 ? Math.min(9999, Math.round(365 / allTurnover)) : null,
           turnoverRatio: turnoverRatio == null ? null : Math.round(turnoverRatio * 100) / 100,
           // Cap reported DoH at 9999 so the UI doesn't render Infinity.
           daysOfInventory: daysOfInventory == null
@@ -1090,6 +1154,9 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const overallDoh = (overallTurnoverRatio != null && overallTurnoverRatio > 0)
         ? Math.min(9999, Math.round(365 / overallTurnoverRatio))
         : null
+      const overallAllRatio = totalAllInvValueCents > 0
+        ? (totalCogsCents / days) * 365 / totalAllInvValueCents
+        : null
 
       return {
         windowDays: days,
@@ -1101,6 +1168,11 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
           turnoverRatio: overallTurnoverRatio == null ? null : Math.round(overallTurnoverRatio * 100) / 100,
           daysOfInventory: overallDoh,
           productsTracked: products.length,
+          // Same scope as COGS (every channel): own warehouses + Amazon FBA at cost.
+          fbaUnits: totalFbaUnits,
+          allInventoryValueCents: totalAllInvValueCents,
+          allTurnoverRatio: overallAllRatio == null ? null : Math.round(overallAllRatio * 100) / 100,
+          allDaysOfInventory: overallAllRatio != null && overallAllRatio > 0 ? Math.min(9999, Math.round(365 / overallAllRatio)) : null,
         },
         byProduct,
         byChannel: Array.from(salesByChannel.values()).sort((a, b) => b.units - a.units),
@@ -1613,7 +1685,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         orderBy: [{ expiresAt: 'asc' }, { receivedAt: 'asc' }],
         take: limit,
         include: {
-          product: { select: { id: true, sku: true, name: true, amazonAsin: true } },
+          product: { select: { id: true, sku: true, name: true, amazonAsin: true, ...PRODUCT_PHOTO } },
           variation: { select: { id: true, sku: true } },
         },
       })
@@ -1716,7 +1788,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         where, take: limit,
         orderBy: [{ status: 'asc' }, { receivedAt: 'desc' }],
         include: {
-          product: { select: { id: true, sku: true, name: true } },
+          product: { select: { id: true, sku: true, name: true, ...PRODUCT_PHOTO } },
           lot: { select: { id: true, lotNumber: true } },
           location: { select: { id: true, code: true, name: true } },
         },
@@ -1823,7 +1895,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // ── BN.3 — Bins ─────────────────────────────────────────────────
   // A refusal (unknown bin or location 404, bad input 400, duplicate code / switched-off bin / not enough units /
   // units still in the bin 409) is a LocationWriteError from bin.service: its status, code and sentence.
-  fastify.get<{ Querystring: { locationId?: string; activeOnly?: string } }>(
+  // ISR v2 K (SK-4a) — `allProducts=1`: each bin lists every product it holds (else the top 3).
+  fastify.get<{ Querystring: { locationId?: string; activeOnly?: string; allProducts?: string } }>(
     '/stock/bins',
     async (request, reply) => {
       try {
@@ -1831,11 +1904,27 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         if (!q.locationId) return reply.code(400).send({ error: 'locationId required', code: 'MISSING_FIELDS' })
         const items = await listBinsForLocation(q.locationId, {
           activeOnly: q.activeOnly !== '0' && q.activeOnly !== 'false',
+          allProducts: q.allProducts === '1' || q.allProducts === 'true',
         })
         return { items }
       } catch (error: any) {
         if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
         fastify.log.error({ err: error }, '[stock/bins] failed')
+        return reply.code(500).send({ error: error?.message ?? String(error) })
+      }
+    },
+  )
+
+  // ISR v2 K (SK-4a) — the SKUs at a location with units in no bin: { items: [{ productId, variationId, sku, name,
+  // onHand, inBins, loose }], loose } (most loose first). Read only.
+  fastify.get<{ Querystring: { locationId?: string } }>(
+    '/stock/bins/unbinned',
+    async (request, reply) => {
+      try {
+        return await listUnbinnedAtLocation(request.query.locationId)
+      } catch (error: any) {
+        if (error instanceof LocationWriteError) return reply.code(error.status).send(error.body())
+        fastify.log.error({ err: error }, '[stock/bins/unbinned] failed')
         return reply.code(500).send({ error: error?.message ?? String(error) })
       }
     },
@@ -1939,7 +2028,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // for the lot, returns it with alreadyOpen=true (HTTP 200, not 409 —
   // the operator's intent succeeded, the recall just predates this call).
   fastify.post<{
-    Body: { lotId: string; reason: string; openedBy?: string | null; notes?: string | null }
+    Body: { lotId: string; reason: string; notes?: string | null }
   }>('/stock/recalls', async (request, reply) => {
     try {
       const b = request.body
@@ -1951,7 +2040,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
       const result = await openRecall({
         lotId: b.lotId,
         reason: b.reason,
-        openedBy: b.openedBy ?? null,
+        openedBy: recallActor(request),
         notes: b.notes ?? null,
       })
       return result
@@ -1983,12 +2072,12 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // confirms before calling.
   fastify.post<{
     Params: { id: string }
-    Body: { actor?: string | null }
+    Body: Record<string, never>
   }>('/stock/recalls/:id/release-reservations', async (request, reply) => {
     try {
       const result = await releaseReservationsForRecall({
         recallId: request.params.id,
-        actor: request.body?.actor ?? null,
+        actor: recallActor(request),
       })
       return result
     } catch (error: any) {
@@ -2005,13 +2094,13 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   // them to the supplier, or accept them back into the FEFO pool.
   fastify.post<{
     Params: { id: string }
-    Body: { closedBy?: string | null; notes?: string | null }
+    Body: { notes?: string | null }
   }>('/stock/recalls/:id/close', async (request, reply) => {
     try {
       const b = request.body ?? {}
       const result = await closeRecall({
         recallId: request.params.id,
-        closedBy: b.closedBy ?? null,
+        closedBy: recallActor(request),
         notes: b.notes ?? null,
       })
       return result
@@ -2297,6 +2386,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         change?: number
         notes?: string
         reason?: string
+        /** SK-1c — the on-hand the person saw at this level; sent → a moved number answers 409 STALE_ON_HAND. */
+        expected?: number
         reorderThreshold?: number | null
       }
 
@@ -2344,17 +2435,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         })
       }
 
-      const movement = await applyStockMovement({
-        productId: sl.productId,
-        variationId: sl.variationId ?? undefined,
-        locationId: sl.locationId,
-        change,
-        reason: (body.reason as any) ?? 'MANUAL_ADJUSTMENT',
-        notes: body.notes,
-        actor: 'manual-adjust',
-      })
+      // ISR v2 SK-1c — only the reasons a person chooses (G1: a channel reason like SYNC_RECONCILIATION could write a
+      // Shopify level through this door). Omitted = MANUAL_ADJUSTMENT, as before.
+      const reason = body.reason === undefined || body.reason === null ? 'MANUAL_ADJUSTMENT' : body.reason
+      if (!isAllowedAdjustReason(reason)) {
+        return reply.code(400).send({ error: `Reason ${String(reason)} is not one a person can choose here.`, code: 'REASON_NOT_ALLOWED' })
+      }
+      const base = { productId: sl.productId, variationId: sl.variationId ?? undefined, locationId: sl.locationId, change, reason, notes: body.notes, actor: 'manual-adjust' }
+      // SK-1c — with `expected` (the on-hand the person saw) the change is checked inside the stock lock (409 STALE_ON_HAND).
+      const movement = body.expected === undefined
+        ? await applyStockMovement(base)
+        : await changeLevelChecked({ ...base, expected: Number(body.expected) })
       return { ok: true, movement }
     } catch (error: any) {
+      if (error instanceof LocationAdjustmentError) return reply.code(error.code === 'STALE_ON_HAND' ? 409 : 400).send(refusalOf(error))
+      if (error instanceof ProtectedLocationError) return reply.code(400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/:id] adjust failed')
       return reply.code(400).send({ error: error?.message ?? String(error) })
     }
@@ -2424,12 +2519,15 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         const r = await adjustOneLocation({ productId, locationId, ...adjustValuesOf(raw), reason, notes, actor: 'products-next-inventory-editor' })
         results.push({ productId, locationId, ok: true, noop: r.noop, quantity: r.quantity, reserved: r.reserved, available: r.available, ...(r.cases === undefined ? {} : { cases: r.cases }) })
       } catch (error: any) {
+        // ISR v2 SK-1d — every refused row carries the numbers it holds NOW (`current` on hand, `reserved`), so the
+        // result window can say "it is 0 now" and offer the fix; a stale row's own `current` wins.
+        const now = await levelNow(productId, locationId).catch(() => null)
         if (error instanceof NoLocationError || error instanceof LocationAdjustmentError || error instanceof CaseCountError) {
-          results.push({ productId, locationId, ok: false, ...refusalOf(error) })
+          results.push({ productId, locationId, ok: false, ...(now ?? {}), ...refusalOf(error) })
           continue
         }
         fastify.log.error({ err: error, productId, locationId }, '[stock/adjust-locations] change failed')
-        results.push({ productId, locationId, ok: false, error: error?.message ?? String(error), code: 'FAILED' })
+        results.push({ productId, locationId, ok: false, ...(now ?? {}), error: error?.message ?? String(error), code: 'FAILED' })
       }
     }
     return { ok: results.every((r) => r.ok), results }
@@ -2455,89 +2553,21 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── POST /api/stock/bulk-transfer ───────────────────────────────
-  // S.21 — move N units from each (productId × fromLocationId) row
-  // to a single destination. Body shape:
-  //   { toLocationId, items: [{ productId, fromLocationId, quantity }] }
-  // Each item runs through transferStock; results are aggregated so
-  // the operator sees per-row success/failure. Idempotency is left to
-  // transferStock (each transfer creates fresh OUT/IN audit rows).
+  // S.21 — move units from each (productId × fromLocationId) row to ONE destination:
+  //   { toLocationId, items: [{ productId, fromLocationId, quantity, notes? }] }
+  // ISR v2 SK-1b (services/stock/bulk-transfer.service.ts): the destination must be our own warehouse (Amazon FBA and
+  // Shopify refused for the whole request); each row moves at most what is FREE (on hand − reserved), checked in its
+  // own transaction; the answer names every row (saved / notSaved with the code and `free` / skipped) and keeps the old
+  // keys. One press = one run (Idempotency-Key, lib/command-idempotency.ts).
   fastify.post('/stock/bulk-transfer', async (request, reply) => {
     try {
-      const body = (request.body ?? {}) as {
-        toLocationId?: string
-        items?: Array<{
-          productId: string
-          fromLocationId: string
-          quantity: number
-          notes?: string
-        }>
-      }
-      if (!body.toLocationId || !Array.isArray(body.items) || body.items.length === 0) {
+      const body = (request.body ?? {}) as { toLocationId?: unknown; items?: unknown }
+      if (typeof body.toLocationId !== 'string' || !body.toLocationId || !Array.isArray(body.items) || body.items.length === 0) {
         return reply.code(400).send({ error: 'toLocationId and items[] required' })
       }
-
-      // Look up source-location types in one go so we can refuse
-      // outbound transfers FROM an FBA location (Amazon owns that
-      // stock). Transferring INTO an FBA location stays allowed —
-      // that's the canonical "ship to FBA" flow.
-      const fromLocationIds = [...new Set(body.items.map((it) => it.fromLocationId).filter(Boolean))]
-      const fromLocationTypes = new Map<string, string>()
-      if (fromLocationIds.length > 0) {
-        const rows = await prisma.stockLocation.findMany({
-          where: { id: { in: fromLocationIds } },
-          select: { id: true, type: true },
-        })
-        for (const r of rows) fromLocationTypes.set(r.id, r.type)
-      }
-
-      let succeeded = 0
-      let failed = 0
-      const errors: Array<{ productId: string; fromLocationId: string; error: string }> = []
-      // W2-5 — each item is its own move (its own transaction, as before), so each writes its own RECEIVED transfer.
-      const transfers: Array<{ productId: string; fromLocationId: string; transferId: string }> = []
-      for (const it of body.items) {
-        const qty = Number(it.quantity)
-        if (!it.productId || !it.fromLocationId || !Number.isFinite(qty) || qty <= 0) {
-          failed++
-          errors.push({ productId: it.productId, fromLocationId: it.fromLocationId, error: 'invalid item' })
-          continue
-        }
-        if (it.fromLocationId === body.toLocationId) {
-          failed++
-          errors.push({ productId: it.productId, fromLocationId: it.fromLocationId, error: 'from === to' })
-          continue
-        }
-        if (fromLocationTypes.get(it.fromLocationId) === 'AMAZON_FBA') {
-          failed++
-          errors.push({
-            productId: it.productId,
-            fromLocationId: it.fromLocationId,
-            error: 'FBA stock cannot be transferred out — use an Amazon removal order',
-          })
-          continue
-        }
-        try {
-          const moved = await transferStock({
-            productId: it.productId,
-            fromLocationId: it.fromLocationId,
-            toLocationId: body.toLocationId,
-            quantity: qty,
-            notes: it.notes,
-            actor: 'bulk-transfer',
-          })
-          transfers.push({ productId: it.productId, fromLocationId: it.fromLocationId, transferId: moved.transferId })
-          succeeded++
-        } catch (err: any) {
-          failed++
-          errors.push({
-            productId: it.productId,
-            fromLocationId: it.fromLocationId,
-            error: err?.message ?? String(err),
-          })
-        }
-      }
-      return { succeeded, failed, errors, requested: body.items.length, transfers }
+      return await bulkMoveStock({ toLocationId: body.toLocationId, items: body.items, actor: 'bulk-transfer' })
     } catch (error: any) {
+      if (error instanceof BulkMoveDestinationError) return reply.code(error.code === 'NO_LOCATION' ? 404 : 400).send({ error: error.message, code: error.code })
       fastify.log.error({ err: error }, '[stock/bulk-transfer] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -2817,6 +2847,8 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         // IM.3.3 — actor attribution from the RBAC session (null for
         // pre-enforce anonymous traffic and scripts).
         actor: request.authUser?.email ?? null,
+        // ISR v2 SK-3 (G8) — a person's apply always follows a preview: a SET row whose on-hand moved since is refused.
+        checkPreviewBase: true,
         onProgress: (p) => { if (startedJobId) updateImportProgress(startedJobId, p) },
         shouldAbort: () => (startedJobId ? isImportCancelRequested(startedJobId) : false),
       })
@@ -3136,6 +3168,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
         quantity,
         notes: body.notes,
         actor: 'manual-transfer',
+        freeOnly: true, // units an order holds never move, also when it took them after the dialog opened
       })
       return { ok: true, ...result }
     } catch (error: any) {

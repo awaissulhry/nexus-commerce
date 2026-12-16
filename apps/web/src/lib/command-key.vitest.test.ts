@@ -285,6 +285,12 @@ describe('the API’s command receipts', () => {
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // ISR v2 S (FW-29) — a box size added (Cartons, the Box select).
+      '/api/fba/box-sizes',
+      // ISR v2 F (FB-9) — a case pack marked as weighed.
+      '/api/fba/case-packs/:productId/weighed',
+      // ISR v2 F (FB-13) — a person's fix on an exception card or in its window (one call for both).
+      '/api/fba/inbound/automation/exceptions/:id/decide',
       // Outbound visual pass B5c — the FBA home's automation views: a proposal's Approve → draft / Skip / Undo (Proposals),
       // a new rule and its Run now — watch only (Rules), all through sendCommand.
       '/api/fba/inbound/automation/proposals/:id/approve',
@@ -292,13 +298,37 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/automation/proposals/:id/undo',
       '/api/fba/inbound/automation/rules',
       '/api/fba/inbound/automation/rules/:id/run',
+      // ISR v2 F (FB-17) — Emergency stop (anyone) and Start again (Owner); "Book now" and "Void now" on a plan (below).
+      '/api/fba/inbound/automation/start',
+      '/api/fba/inbound/automation/stop',
+      // ISR v2 F (FB-19) — a claim marked filed (the Seller Central case id) and its outcome (resolved / rejected).
+      '/api/fba/inbound/claims/:id/file',
+      '/api/fba/inbound/claims/:id/resolve',
       // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
       // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
       '/api/fba/inbound/drafts',
+      '/api/fba/inbound/plans/:id/book',
       '/api/fba/inbound/plans/:id/cancel',
       '/api/fba/inbound/plans/:id/choice',
+      // ISR v2 F (FB-18) — "Get the pallet quote" and "Book the pallet" in the plan window (pallet gate on).
+      '/api/fba/inbound/plans/:id/pallets',
+      '/api/fba/inbound/plans/:id/pallets/book',
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
+      // ISR v2 F (FB-22, FW-32) — "Stop the run for this plan": a person takes one plan back from Auto.
+      '/api/fba/inbound/plans/:id/stop-run',
+      '/api/fba/inbound/plans/:id/void',
+      // ISR v2 F (FB-15) — the packing station: a box opened, and "Send the boxes to Amazon" (setPackingInformation).
+      '/api/fba/inbound/plans/:planId/boxes',
+      // ISR v2 S (FW-30) — one difference from the plan accepted (Pack & weigh, Review).
+      '/api/fba/inbound/plans/:planId/boxes/:boxId/accept',
+      // ISR v2 F (FB-16) — "Print all": one merged label PDF a press (item labels, box labels, Heavy).
+      '/api/fba/inbound/plans/:planId/labels',
+      '/api/fba/inbound/plans/:planId/packing/send',
+      // ISR v2 F (FB-14) — a proof file kept for a plan (box photo, scale weight, label / BOL PDF, carrier or receipt proof).
+      '/api/fba/inbound/plans/:planId/proof',
+      // ISR v2 F (FB-19) — a shipment's claim drafted or refreshed.
+      '/api/fba/inbound/shipments/:id/claim',
       '/api/fba/inbound/shipments/:id/shipped',
       // Outbound v2 Carriers — "Refresh carrier numbers" (fulfillment/outbound/carriers/_carriers/CarriersClient.tsx, through
       // sendCommand).
@@ -329,6 +359,17 @@ describe('the API’s command receipts', () => {
       '/api/fulfillment/pick-batches/:id/cancel',
       '/api/fulfillment/pick-batches/:id/picked',
       '/api/fulfillment/pick-batches/:id/remove',
+      // ISR v2 R (RP-1) — one-transaction Draft PO for one product.
+      '/api/fulfillment/replenishment/:productId/draft-po',
+      // ISR v2 R (RP-1) — Draft POs for many products, grouped by supplier.
+      '/api/fulfillment/replenishment/bulk-draft-po',
+      // ISR v2 R (RP-4a) — a custom event created.
+      '/api/fulfillment/replenishment/events',
+      // ISR v2 R — Undo and Bring back of a dismissed suggestion (the Suggestions page and the SKU window).
+      '/api/fulfillment/replenishment/recommendations/restore',
+      // ISR v2 R (RE-8) — the slow-movers actions on Replenishment › Insights (_insights/SlowMoversSection.tsx).
+      '/api/fulfillment/replenishment/slow-movers/:id/flag-write-off',
+      '/api/fulfillment/replenishment/slow-movers/:id/suggest-markdown',
       // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
       '/api/fulfillment/returns/:id/restock',
       // Outbound v2 Warehouse routing — Save of a NEW rule (fulfillment/outbound/routing/_routing/RoutingClient.tsx `save`,
@@ -409,6 +450,14 @@ describe('the API’s command receipts', () => {
       '/api/reviews/inbox/bulk',
       '/api/reviews/spikes/bulk',
       '/api/reviews/spotlight/generate',
+      // ISR v2 F (FB-7) — supply alerts: "Send a test".
+      '/api/settings/notifications/supply-alerts/test',
+      // ISR v2 K (SK-1) — set one level (absolute + expected): Overview count cell, product window.
+      '/api/stock/adjust-location',
+      // ISR v2 K (SK-1) — set many levels: Overview bulk Adjust.
+      '/api/stock/adjust-locations',
+      // ISR v2 K (SK-1) — bulk move, a quantity per row, free units only.
+      '/api/stock/bulk-transfer',
       // Stock W2-1 — place, release and write off a non-sellable hold. No web caller yet (the API route only); the walk below
       // holds the first one to sendCommand.
       '/api/stock/holds',
@@ -417,6 +466,14 @@ describe('the API’s command receipts', () => {
       // Outbound v2 MCF orders — Cancel at Amazon, one key per order (fulfillment/outbound/mcf/_mcf/McfClient.tsx
       // `confirmCancel`, through sendCommand).
       '/api/stock/mcf/:id/cancel',
+      // ISR v2 K (SK-1) — Pause selling (Overview More, old BulkActionBar).
+      '/api/stock/pause',
+      // ISR v2 K (SK-1) — Release a reservation (Reserved, product window).
+      '/api/stock/release/:reservationId',
+      // ISR v2 K (SK-1) — a new reservation.
+      '/api/stock/reserve',
+      // ISR v2 K (SK-1) — one move between own warehouses.
+      '/api/stock/transfer',
       // Stock W2-3 — transfer orders (create, Ready, Ship, receive, close, cancel). No web caller yet: the Transfers page
       // (wave 3, PR 8) sends them through sendCommand.
       '/api/stock/transfer-orders',
@@ -432,18 +489,48 @@ describe('the API’s command receipts', () => {
 
   it('honours a PATCH / PUT / DELETE key on exactly the routes the web keys', () => {
     expect(methodRoutes.sort()).toEqual([
+      // ISR v2 S (FW-29) — one of the business's box sizes deleted.
+      'DELETE /api/fba/box-sizes/:id',
+      // ISR v2 F (FB-14) — a proof file deleted (soft; refused while a claim holds it).
+      'DELETE /api/fba/inbound/proof/:id',
       // Outbound v2 order page (B7) — a note's Delete and Pin / Unpin (orders/[id]/_outbound/NotesCard.tsx `change`), a
       // line's VAT rate (OrderDetailClient.tsx `setVat`), all through sendCommand.
       // Outbound v2 FNSKU labels (PR 6) — Save over a template, Set as default, Rename, Delete (FnskuLabelsClient.tsx
       // `saveTemplate` / `manage`, through sendCommand).
       'DELETE /api/fulfillment/fnsku/templates/:id',
+      // ISR v2 R (RP-4a) — a custom event deleted.
+      'DELETE /api/fulfillment/replenishment/events/:id',
+      // ISR v2 F (FB-6) — a supply alert snooze lifted.
+      'DELETE /api/notifications/supply/snoozes/:productId',
       'DELETE /api/orders/:id/notes/:noteId',
+      // ISR v2 F (FB-19) — a claim changed (reason, note, text for Amazon, amount, deadline).
+      'PATCH /api/fba/inbound/claims/:id',
+      // ISR v2 F (FB-15) — a box changed at the packing station (scan, size, weight, photo, close, reopen).
+      'PATCH /api/fba/inbound/plans/:planId/boxes/:boxId',
+      // ISR v2 R (RP-4a) — a custom event changed.
+      'PATCH /api/fulfillment/replenishment/events/:id',
+      // ISR v2 R (RP-4d) — a scenario changed.
+      'PATCH /api/fulfillment/replenishment/scenarios/:id',
       'PATCH /api/orders/:id/items/:itemId/vat',
       'PATCH /api/orders/:id/notes/:noteId',
+      // ISR v2 K (SK-1) — a stock level changed (reorder point).
+      'PATCH /api/stock/:id',
+      // ISR v2 S (FW-29) — a box size changed.
+      'PUT /api/fba/box-sizes/:id',
+      // ISR v2 F (FB-9) — a case-pack template saved.
+      'PUT /api/fba/case-packs/:productId',
       // Outbound visual pass B5c — the FBA home's Rules view: the business level and the FBA settings' Save (sendCommand).
       'PUT /api/fba/inbound/automation/level',
+      // ISR v2 F (FB-11) — the business Auto limits saved (Owner).
+      'PUT /api/fba/inbound/automation/limits',
       'PUT /api/fba/inbound/settings',
+      // ISR v2 F (FB-10) — one market's FBA settings saved.
+      'PUT /api/fba/inbound/settings/markets/:marketplace',
       'PUT /api/fulfillment/fnsku/templates/:id',
+      // ISR v2 F (FB-6) — a supply alert snoozed.
+      'PUT /api/notifications/supply/snoozes/:productId',
+      // ISR v2 F (FB-6) — supply alert settings saved.
+      'PUT /api/settings/notifications/supply-alerts',
     ])
   })
 

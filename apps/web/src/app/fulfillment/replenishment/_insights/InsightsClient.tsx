@@ -1,0 +1,343 @@
+'use client'
+
+/**
+ * ISR v2 RE-7 — Replenishment › Insights (board R19; states R18b "Insights · ABC not computed").
+ *
+ *   /fulfillment/replenishment/insights
+ *
+ *   Header   "Insights" · "ABC classes, order sizes (EOQ) and demand signals" · LiveNote + Refresh
+ *   ABC      GET /stock/analytics/abc — the DS StageBar (A/B/C/D share) + what each class means; ONE Recompute… (it was in
+ *            two places): POST /stock/analytics/abc/recompute, and with "Also recompute suggestions" the 04:30 job now
+ *            (POST /sync-logs/cron/replenishment-recompute/trigger, the Admin role)
+ *   EOQ      GET /stock/analytics/eoq — Product · Yearly units · Order cost · Unit cost · EOQ · Reorder qty now · Note;
+ *            toolbar = what it is · search · Note · Export CSV; "Use as reorder qty" is Coming later (it writes the reorder
+ *            setting: Rules › Reorder settings, R17)
+ *   Signals  Coming later (the detector events are not read by any route yet)
+ *   Slow movers      SlowMoversSection (kept until the list moves to Stock › Analytics and markdowns to Pricing)
+ *   Cannibalization  GET …/replenishment/cannibalization (read)
+ *   New listing      GET …/replenishment/products/:id/new-listing-demand (on Estimate)
+ *   Kept on Stock    links: slow movers, stockouts, Pan-EU distribution · ABC × XYZ Coming later
+ */
+import { useCallback, useMemo, useState } from 'react'
+import { Info, RefreshCw, Search } from 'lucide-react'
+import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
+import { Card, EmptyState, Modal, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { GridCard, csvFileName, downloadCsv } from '@/design-system/grid'
+import { DataGrid, type Column } from '@/design-system/grid/datagrid'
+import { FilterBar, GridToolbar, LiveNote } from '@/design-system/patterns'
+import { Button, Checkbox, Input, Pill, Select, Skeleton, Tag } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { usePolledList } from '@/lib/sync/use-polled-list'
+import Link from '@/lib/workspaces/Link'
+import { windowHref as areaWindowHref } from '../../_area/window/windowParam'
+import { ConflictBanner, RefreshFailedBanner } from '../../_ui/AreaStates'
+import { ReadError } from '../../_ui/ReadError'
+import { SKU_WINDOW } from '../_lib/replParams'
+import { REPL_ROOT } from '../_lib/replRoutes'
+import { PlanFooter } from '../_plan/PlanFooter'
+import { readFailedWords } from '../_plan/planWords'
+import { ReplFrame } from '../_shell/ReplShell'
+import { LIVE_NOTE_EVERY } from '../_health/healthModel'
+import { postCommand, readOnce } from '../_health/healthWrite'
+import { SlowMoversSection } from './SlowMoversSection'
+import s from '../_health/health.module.css'
+import {
+  ABC_MEANING, ABC_TONE, EOQ_NOTE_WORDS, KEPT_ON_STOCK, abcView, cannibalRows, eoqCsv, eoqFootWords, eoqRows, filterEoq,
+  newListingChoices, newListingWords, recomputeWords, unitEuros,
+  type AbcSnapshot, type CannibalFinding, type CannibalRow, type EoqAnswer, type EoqNote, type EoqRow, type NewListingEstimate,
+} from './insightsModel'
+
+export const INSIGHTS_PATH = `${REPL_ROOT}/insights`
+const API = '/api/fulfillment/replenishment'
+const TITLE = 'Insights'
+const SUBTITLE = 'ABC classes, order sizes (EOQ) and demand signals'
+
+const ABC_HELD = 'You can look, not change: a recompute needs the "Adjust inventory" permission.'
+const SUGGEST_HELD = 'Recomputing suggestions now needs the Admin role ("Manage sync"); they pick the new classes up at 04:30.'
+const USE_QTY_HELD = 'Coming later: this size is for one SKU in one place, and Rules › Reorder settings keeps one reorder quantity per SKU. Until then, type the quantity there.'
+const SIGNALS_HELD = 'Coming later: the demand spike / sales drop / supplier late detector events have no read yet.'
+const SLOW_HELD = 'You can look, not change: this needs the "Run replenishment" permission.'
+const XYZ_HELD = 'Coming later: ABC × XYZ (how steady each SKU sells) needs its own measure.'
+
+export function InsightsClient() {
+  return (
+    <ToastProvider>
+      <InsightsPage />
+    </ToastProvider>
+  )
+}
+
+function InsightsPage() {
+  const { toast } = useToast()
+  const { status, has } = useAuth()
+  const authed = status === 'authed'
+  const canView = !authed || has('replenishment.view')
+  const on = authed && canView
+  const narrow = useNarrow()
+
+  const abc = usePolledList<AbcSnapshot>({ url: on ? '/api/stock/analytics/abc' : null, intervalMs: 600_000 })
+  const eoq = usePolledList<EoqAnswer>({ url: on ? '/api/stock/analytics/eoq' : null, intervalMs: 600_000 })
+  const cannibal = usePolledList<{ findings: CannibalFinding[] }>({ url: on ? `${API}/cannibalization` : null, intervalMs: 600_000 })
+
+  const [recomputeOpen, setRecomputeOpen] = useState(false)
+  const [alsoSuggest, setAlsoSuggest] = useState(false)
+  const [recomputing, setRecomputing] = useState(false)
+  const [conflict, setConflict] = useState<string | null>(null)
+  const [q, setQ] = useState('')
+  const [notes, setNotes] = useState<EoqNote[]>([])
+  const [offset, setOffset] = useState(0)
+  const [pageSize, setPageSize] = useState(50)
+  const [pick, setPick] = useState<string>('')
+  const [estimate, setEstimate] = useState<{ body: NewListingEstimate | null; error: string | null; running: boolean }>({ body: null, error: null, running: false })
+
+  const abcHeld = authed && has('inventory.adjust') ? null : ABC_HELD
+  const suggestHeld = authed && has('sync.manage') ? null : SUGGEST_HELD
+  const slowHeld = authed && has('replenishment.run') ? null : SLOW_HELD
+
+  const view = abcView(abc.data)
+  const rows = useMemo(() => eoqRows(eoq.data), [eoq.data])
+  const shown = useMemo(() => (rows ? filterEoq(rows, { q, notes }) : []), [rows, q, notes])
+  const page = shown.slice(offset, offset + pageSize)
+  const filtered = !!(q.trim() || notes.length)
+  const pairs = useMemo(() => cannibalRows(cannibal.data), [cannibal.data])
+  const choices = useMemo(() => newListingChoices(rows), [rows])
+  const picked = pick || choices[0]?.productId || ''
+
+  const refresh = useCallback(() => { abc.refetch(); eoq.refetch(); cannibal.refetch() }, [abc, eoq, cannibal])
+  const windowHref = useCallback((sku: string) => areaWindowHref(SKU_WINDOW, INSIGHTS_PATH, sku, undefined, null), [])
+
+  const recompute = useCallback(async () => {
+    setRecomputeOpen(false)
+    if (abcHeld || recomputing) return
+    setRecomputing(true)
+    try {
+      const r = await postCommand('repl-insights-abc-recompute', '/api/stock/analytics/abc/recompute', {})
+      if (r.kind === 'conflict') { setConflict(r.sentence); return }
+      if (r.kind === 'failed') { toast(`ABC classes were not recomputed: ${r.words}`, 'danger'); return }
+      toast(recomputeWords(r.body), 'success')
+      abc.refetch()
+      if (alsoSuggest && !suggestHeld) {
+        const t = await postCommand('repl-insights-recompute-suggestions', '/api/sync-logs/cron/replenishment-recompute/trigger', {})
+        toast(t.kind === 'ok' ? 'Suggestions recompute started (about 2 min).' : `Suggestions were not recomputed: ${t.kind === 'failed' ? t.words : t.sentence}`, t.kind === 'ok' ? 'success' : 'danger')
+      }
+    } finally {
+      setRecomputing(false)
+    }
+  }, [abcHeld, recomputing, toast, abc, alsoSuggest, suggestHeld])
+
+  const runEstimate = useCallback(async () => {
+    if (!picked) return
+    setEstimate(e => ({ ...e, running: true, error: null }))
+    const r = await readOnce<NewListingEstimate>(`${API}/products/${encodeURIComponent(picked)}/new-listing-demand`)
+    setEstimate(r.ok ? { body: r.body, error: null, running: false } : { body: null, error: r.words, running: false })
+  }, [picked])
+
+  if (authed && !canView) {
+    return (
+      <ReplFrame kind="page" title={TITLE} subtitle={SUBTITLE}>
+        <div className={s.page}>
+          <EmptyState title="You cannot see Replenishment" description='Ask an owner of this business for the "View replenishment" permission.' />
+        </div>
+      </ReplFrame>
+    )
+  }
+
+  const live = <LiveNote updatedAt={abc.lastFetchedAt ?? eoq.lastFetchedAt} live={false} failed={!!abc.error && !!eoq.error} reading={abc.loading || eoq.loading} onRefresh={narrow ? undefined : refresh} pollSeconds={600} labels={LIVE_NOTE_EVERY} />
+  const actions = narrow
+    ? <Button size="sm" touch aria-label="Refresh" title="Refresh" onClick={refresh} heldReason={abc.loading ? 'Reading…' : null}><RefreshCw size={16} aria-hidden /></Button>
+    : <span className={s.headActions}>{live}</span>
+  const recomputeButton = (
+    <Button size="sm" touch={narrow} heldReason={recomputing ? 'Running…' : abcHeld} onClick={() => setRecomputeOpen(true)}>
+      <RefreshCw size={13} aria-hidden /> Recompute…
+    </Button>
+  )
+
+  // ── ABC card ──
+  const segments: StageSegment[] = view
+    ? view.classes.map(c => ({ id: c.cls, label: c.cls, value: c.count, tone: ABC_TONE[c.cls] }))
+    : []
+  const abcBody = !abc.data && abc.error
+    ? <ReadError thing="the ABC classes" error={readFailedWords(abc.error)} shown={false} onRetry={() => abc.refetch()} reading={abc.loading} />
+    : !abc.data
+      ? <div className={s.skeleton} aria-busy="true" aria-label="Reading the ABC classes">{[0, 1].map(i => <Skeleton key={i} height={24} />)}</div>
+      : !view
+        ? (
+          <EmptyState
+            icon={<Info size={20} aria-hidden />}
+            title="No ABC classes yet"
+            description="Needs sales in the window or press Recompute. Until then every SKU uses the default service level."
+            action={recomputeButton}
+          />
+        )
+        : (
+          <div className={s.cardBody}>
+            <StageBar label="ABC classes" variant="share" title="ABC classes" summary={<>{view.total.toLocaleString('en-GB')} SKUs{view.at ? ` · ${view.at}` : ''}</>} noun="SKUs" segments={segments} />
+            <div className={s.four}>
+              {view.classes.map(c => (
+                <div key={c.cls} className={s.fact}>
+                  <span className={s.factLabel}>{c.cls} · {c.count} SKUs</span>
+                  <span>{ABC_MEANING[c.cls]}</span>
+                </div>
+              ))}
+            </div>
+            <p className={s.muted}>The class sets the service level of the safety stock. Stock shows the same class as a read-only chip.</p>
+          </div>
+        )
+
+  // ── EOQ grid ──
+  const columns: Column<EoqRow>[] = [
+    {
+      key: 'product', label: 'Product', render: r => (
+        <span className={s.cellStack}>
+          <Link href={windowHref(r.sku)}>{r.name}</Link>
+          <span className={s.mono}>{r.sku}{r.place ? ` · ${r.place}` : ''}</span>
+        </span>
+      ),
+    },
+    { key: 'yearly', label: 'Yearly units', numeric: true, render: r => r.yearlyUnits.toLocaleString('en-GB') },
+    { key: 'orderCost', label: 'Order cost', numeric: true, render: r => unitEuros(r.orderCostCents) },
+    { key: 'unitCost', label: 'Unit cost', numeric: true, render: r => unitEuros(r.unitCostCents) },
+    { key: 'eoq', label: 'EOQ', numeric: true, render: r => <strong>{r.eoq ?? '—'}</strong> },
+    { key: 'now', label: 'Reorder qty now', numeric: true, render: r => r.reorderNow ?? '—' },
+    { key: 'note', label: 'Note', render: r => <Pill tone={EOQ_NOTE_WORDS[r.note].tone}>{EOQ_NOTE_WORDS[r.note].word}</Pill> },
+    { key: 'use', label: '', render: r => (r.eoq == null ? null : <Button size="sm" variant="link" touch={narrow} heldReason={USE_QTY_HELD}>Use as reorder qty</Button>) },
+  ]
+  const eoqBody = !rows && eoq.error
+    ? <ReadError thing="the order sizes" error={readFailedWords(eoq.error)} shown={false} onRetry={() => eoq.refetch()} reading={eoq.loading} />
+    : !rows
+      ? <div className={s.skeleton} aria-busy="true" aria-label="Reading the order sizes">{[0, 1, 2, 3].map(i => <Skeleton key={i} height={28} />)}</div>
+      : shown.length === 0
+        ? (filtered
+          ? <EmptyState title="No SKU matches" description="Clear a filter or the search to see more." action={<Button size="sm" onClick={() => { setQ(''); setNotes([]); setOffset(0) }}>Clear filters</Button>} />
+          : <EmptyState title="No stock to size yet" description="EOQ needs a product with stock and a cost price." />)
+        : <DataGrid<EoqRow> ariaLabel="Order sizes (EOQ)" size="md" columns={columns} rows={page} rowKey={r => r.id} />
+
+  const cannibalCols: Column<CannibalRow>[] = [
+    { key: 'grew', label: 'Grew', render: r => <span className={s.mono}>{r.grew}</span> },
+    { key: 'shrank', label: 'Shrank', render: r => <span className={s.mono}>{r.shrank}</span> },
+    { key: 'strength', label: 'Strength', numeric: true, render: r => r.strength },
+    { key: 'since', label: 'Since', render: r => r.since },
+  ]
+  const nl = newListingWords(estimate.body)
+
+  return (
+    <ReplFrame kind="page" title={TITLE} subtitle={narrow ? undefined : SUBTITLE} actions={actions}>
+      <div className={s.page}>
+        {narrow && <div className={s.liveLine}>{live}</div>}
+        {abc.data && abc.error && <RefreshFailedBanner thing="the ABC classes" error={readFailedWords(abc.error)} at={abc.lastFetchedAt} onRetry={refresh} reading={abc.loading} />}
+        {conflict && <ConflictBanner sentence={conflict} onReload={() => { setConflict(null); refresh() }} reading={abc.loading} />}
+
+        <Card
+          padded
+          header="ABC classes · by revenue"
+          description="A = top 80 % of revenue, B = next 15 %, C = the rest, D = no sale in the window. Recomputed every Monday 04:00 UTC."
+          headerAction={view ? recomputeButton : undefined}
+        >
+          {abcBody}
+        </Card>
+
+        <GridCard
+          toolbar={(
+            <GridToolbar
+              count="EOQ · order size with the lowest yearly cost"
+              right={<Button size="sm" heldReason={shown.length ? null : 'No rows to export'} onClick={() => downloadCsv(csvFileName('replenishment-eoq', { filtered }), eoqCsv(shown))}>Export CSV</Button>}
+            >
+              <span className={s.toolbarSearch}>
+                <Input size="sm" type="search" aria-label="Search a SKU" placeholder="Search a SKU" leadingIcon={<Search size={13} aria-hidden />} value={q} onChange={e => { setQ(e.target.value); setOffset(0) }} />
+              </span>
+              <FilterBar
+                layout="chips"
+                dimensions={[{
+                  key: 'note', label: 'Note', kind: 'multiselect', allLabel: 'Any', value: notes,
+                  options: (Object.keys(EOQ_NOTE_WORDS) as EoqNote[]).map(k => ({ value: k, label: EOQ_NOTE_WORDS[k].word })),
+                  onChange: next => { setNotes(next as EoqNote[]); setOffset(0) },
+                }]}
+                onClear={filtered ? () => { setQ(''); setNotes([]); setOffset(0) } : undefined}
+                activeCount={(q.trim() ? 1 : 0) + notes.length}
+              />
+            </GridToolbar>
+          )}
+          footer={rows && shown.length > 0 ? (
+            <PlanFooter offset={offset} pageSize={pageSize} total={shown.length} noun={shown.length === 1 ? 'row' : 'rows'} note={eoqFootWords(eoq.data)} onPage={setOffset} onPageSize={n => { setPageSize(n); setOffset(0) }} />
+          ) : undefined}
+        >
+          {eoqBody}
+        </GridCard>
+
+        <SlowMoversSection enabled={on} narrow={narrow} heldReason={slowHeld} />
+
+        <div className={s.pair}>
+          <Card padded header="Signals · last 7 days" description="Things that change a suggestion before the numbers show it" headerAction={<Tag tone="neutral">Coming later</Tag>}>
+            <p className={s.muted}>{SIGNALS_HELD}</p>
+          </Card>
+          <Card padded header="Cannibalization" description="When one SKU sells more, which sells less">
+            {!pairs && cannibal.error
+              ? <ReadError thing="the cannibalization" error={readFailedWords(cannibal.error)} shown={false} onRetry={() => cannibal.refetch()} reading={cannibal.loading} />
+              : !pairs
+                ? <div className={s.skeleton} aria-busy="true" aria-label="Reading the cannibalization">{[0, 1].map(i => <Skeleton key={i} height={24} />)}</div>
+                : pairs.length
+                  ? <DataGrid<CannibalRow> ariaLabel="Cannibalization" size="sm" columns={cannibalCols} rows={pairs} rowKey={r => r.id} />
+                  : <p className={s.muted}>None found: no new SKU took sales from an older one in the last weeks.</p>}
+          </Card>
+        </div>
+
+        <div className={s.pair}>
+          <Card padded header="Demand for a new listing" description="A first forecast for a SKU with no sales, from similar SKUs">
+            <div className={s.cardBody}>
+              <div className={s.row}>
+                <Select size="sm" aria-label="SKU" value={picked} onChange={e => { setPick(e.target.value); setEstimate({ body: null, error: null, running: false }) }} disabled={!choices.length}>
+                  {choices.length ? choices.map(c => <option key={c.productId} value={c.productId}>{c.sku}</option>) : <option value="">No SKU to estimate</option>}
+                </Select>
+                <Button size="sm" touch={narrow} heldReason={estimate.running ? 'Running…' : picked ? null : 'Pick a SKU first'} onClick={() => void runEstimate()}>Estimate</Button>
+              </div>
+              {estimate.error
+                ? <p className={s.muted}>No estimate: {estimate.error}</p>
+                : nl && (
+                  <div className={s.three}>
+                    <div className={s.fact}><span className={s.factLabel}>Like</span><span>{nl.like}</span></div>
+                    <div className={s.fact}><span className={s.factLabel}>First 30 days</span><span>{nl.first30}</span></div>
+                    <div className={s.fact}><span className={s.factLabel}>Compared with</span><span>{estimate.body?.comparableCount ?? 0} similar SKUs</span></div>
+                  </div>
+                )}
+            </div>
+          </Card>
+          <Card padded header="Kept on Stock" description="These panels moved to Stock (Owner ruling); here only the link">
+            <div className={s.links}>
+              {KEPT_ON_STOCK.map(l => <Button key={l.href} size="sm" touch={narrow} asChild><Link href={l.href}>→ {l.label}</Link></Button>)}
+            </div>
+          </Card>
+        </div>
+
+        <span className={s.row}>
+          <Button size="sm" variant="ghost" touch={narrow} heldReason={XYZ_HELD}>ABC × XYZ <Tag>Coming later</Tag></Button>
+        </span>
+
+        {recomputeOpen && (
+          <Modal
+            open
+            size="sm"
+            onClose={() => setRecomputeOpen(false)}
+            title="Recompute ABC classes now?"
+            subtitle="Uses the revenue of the last 90 days. Takes about 10 s."
+            footer={(
+              <>
+                <Button onClick={() => setRecomputeOpen(false)}>Cancel</Button>
+                <Button variant="primary" heldReason={abcHeld} onClick={() => void recompute()}>Recompute</Button>
+              </>
+            )}
+          >
+            <div className={s.cardBody}>
+              <p className={s.muted}>Suggestions pick up new classes at the 04:30 run, or right away with <strong>Also recompute suggestions</strong>.</p>
+              <Checkbox
+                checked={alsoSuggest && !suggestHeld}
+                disabled={!!suggestHeld}
+                onChange={e => setAlsoSuggest(e.target.checked)}
+                label={suggestHeld ? `Also recompute suggestions (2 min) — ${suggestHeld}` : 'Also recompute suggestions (2 min)'}
+              />
+            </div>
+          </Modal>
+        )}
+      </div>
+    </ReplFrame>
+  )
+}

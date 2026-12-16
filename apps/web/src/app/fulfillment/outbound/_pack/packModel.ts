@@ -14,11 +14,11 @@
  *   labelCard        the Label card's words from the bulk-rates read of this one parcel
  *   customsCard      the Customs card's words from GET …/customs-preflight (international parcels only)
  */
-import { comingLater, needsPermission } from '../_lib/heldWords'
+import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { statusWords } from '../_lib/shipmentAnswer'
-import { moneyWords } from '../_lib/money'
-import { clockWords, whenInSentence } from '../_lib/whenWords'
+import { moneyWords } from '../../_lib/money'
+import { clockWords, whenInSentence } from '../../_lib/whenWords'
 import type { FulfilmentInput } from '../_lib/outboundWords'
 import { viaWords, type RateRead } from './packHomeModel'
 
@@ -194,7 +194,7 @@ export function startWeight(s: Pick<PackShipment, 'status' | 'weightGrams' | 'su
   return BEFORE_PACK.has(s.status) ? products || stored : stored || products
 }
 
-export const BOX_PRESETS_HELD = comingLater('Nexus does not store box sizes yet')
+export const BOX_PRESETS_HELD = comingLater('your saved box sizes are only used for sends to Amazon (Outbound › FBA). Type the size of this box here')
 
 export interface PackForm { weight: string; length: string; width: string; height: string }
 

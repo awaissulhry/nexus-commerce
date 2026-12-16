@@ -26,6 +26,7 @@
  *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → confirmChoice        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → cancelPlan           → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → retryPlan            → 200 FbaPlanView
+ *   POST /fba/inbound/plans/:id/stop-run        (Idempotency-Key)        → stopAutoPlan         → 200 FbaPlanView
  *   GET  /fba/inbound/shipments/:id/labels                               → labelsFor            → 200 FbaLabelsAnswer
  *   POST /fba/inbound/shipments/:id/shipped     (Idempotency-Key)        → markShipped          → 200 FbaPlanView
  * A thrown `FbaSendError` answers `httpStatus` with `{ ok: false, code, error: message, problems }`.
@@ -93,9 +94,10 @@ export type FbaSendErrorCode =
   | 'LABELS_UNAVAILABLE' // no confirmed shipment / boxes yet, or Amazon gave no label link
   | 'DRAFT_EXISTS'       // the From + To of a draft edit already has another open draft
   | 'NOT_BUILT'          // stage-1 stub
+  | 'VOID_WINDOW_CLOSED' // FB-17: now >= Amazon's voidableUntil — the booking is final
 export const FBA_SEND_ERROR_HTTP: Readonly<Record<FbaSendErrorCode, number>> = {
   NOT_FOUND: 404, REFUSED: 400, WRONG_STATE: 409, OPTION_UNKNOWN: 400, OPTIONS_EXPIRED: 409, NEEDS_PERSON: 403,
-  TRACKING_INVALID: 400, LABELS_UNAVAILABLE: 409, DRAFT_EXISTS: 409, NOT_BUILT: 501,
+  TRACKING_INVALID: 400, LABELS_UNAVAILABLE: 409, DRAFT_EXISTS: 409, NOT_BUILT: 501, VOID_WINDOW_CLOSED: 409,
 }
 export class FbaSendError extends Error {
   constructor(readonly code: FbaSendErrorCode, message: string, readonly problems: FbaSendProblem[] = []) {
@@ -115,6 +117,10 @@ export const FBA_INBOUND_QUEUE = 'fba-inbound'
 export const fbaPlanJobId = (planRowId: string): string => `fba-plan-${planRowId}`
 /** Amazon writes (every POST/PUT of the inbound client) only when this is '1'; off → the plan is HELD. Reads unaffected. */
 export const FBA_WRITES_ENV = 'NEXUS_ENABLE_FBA_INBOUND_SEND'
+/** FB-18: pallet (LTL) quotes and a person's pallet booking only when this is '1' (default off) AND the market's pallet
+ *  path is confirmed (FbaMarketSetting.palletPcpConfirmed). Off → every pallet door answers its held words. */
+export const FBA_PALLET_QUOTES_ENV = 'NEXUS_ENABLE_FBA_PALLET_QUOTES'
+export const fbaPalletQuotesEnabled = (env: NodeJS.ProcessEnv = process.env): boolean => env[FBA_PALLET_QUOTES_ENV] === '1'
 /** The fake Amazon behind the client's transport seam; honoured only off production on a loopback `*test*` database. */
 export const FBA_FAKE_ENV = 'NEXUS_FBA_INBOUND_FAKE'
 /** '0' switches the resume cron off. */
@@ -145,10 +151,11 @@ function notBuilt(name: string): never {
 
 /* ══ Part C — send / read / ship (built 2026-10-07; signatures unchanged, rules in each function's JSDoc there). ══════ */
 
-export { readSendDraft, createSendPlan, confirmChoice, cancelPlan, retryPlan } from './send.service.js'
+export { readSendDraft, createSendPlan, confirmChoice, cancelPlan, retryPlan, stopAutoPlan } from './send.service.js'
 export { addToDraft, updateDraft, deleteDraft, sendDraft } from './draft.service.js'
 export { markShipped, labelsFor } from './ship.service.js'
 export { readPlans, readPlan, readPlanList } from './read.service.js'
+export { readPlanDetail } from './plan-detail.service.js'
 
 /* ══ Part B — the job (built 2026-10-07; signatures unchanged, rules in each function's JSDoc there). ════════════════ */
 

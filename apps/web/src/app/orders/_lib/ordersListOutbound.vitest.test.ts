@@ -6,7 +6,7 @@ import {
   restoreNotice, MARK_SHIPPED_CONFIRM, autoRefreshOf, itemsWords, densityOf, landsOnUnshipped, markShippedNotice, oldListOf,
 } from './ordersListOutbound'
 import { orderTotalString } from './money'
-import { moneyWords } from '../../fulfillment/outbound/_lib/money'
+import { moneyWords } from '../../fulfillment/_lib/money'
 
 const row = (over: Partial<OrderListRow> = {}): OrderListRow => ({
   id: 'o1',

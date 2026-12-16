@@ -1,3 +1,142 @@
+## ISR v2 — Runway labels stay inside the chart — 2026-12-15
+
+- **`RunwayChart`**: at every measured width no words leave the plot (they move in from the left or right edge) and none
+  cover others: tags, the target words and the zone words share the one placing rule (`runwayTagLayout`, which until now
+  ran at a phone width only). Wider than a phone a word moves only when it would sit on another. A target or quarter day
+  that would touch another axis day is left out. The server draw is the same as before. Tested.
+
+## ISR v2 D8 — a name for an area's frame — 2026-12-15
+
+- **`AreaFrame name`**: the value of the root's `data-area-frame`, so an app stylesheet can reach one area's pages (the
+  fulfillment pages draw their success `Pill` green). Left out: the empty value, as before. The `Pill` itself, its
+  tokens and every other page do not change.
+
+## ISR v2 FW-4 — supply page badges on the rail — 2026-12-15
+
+- **`AppRail` `RailNavItem.badgeTone`** (board X14 "Page badges"): `'warning'` draws the count amber (the yellow tone's
+  ground and text), `'danger'` or none keeps the rail's red, byte for byte. The rail's Inbound / Replenishment counts
+  use it: red when an Out SKU is inside, amber otherwise.
+
+## FBA v3 FW-2 — Supply story timeline — 2026-12-15
+
+- **`Timeline` step `when` / `tag`**: `when` says the time in the host's own words in place of the "2 min ago" words
+  (board X02: "16:05", "~30 Dec", "Fri 18 Dec"); with `at: null` the step keeps its hollow "not yet" ring and says these
+  words instead. `tag` is a small tag after the time (the page that did it). Both left out: nothing changes.
+- **`SupplyStoryTimeline`** (`viz/supply`, lane F, boards X02–X04): the Supply story tab's timeline — what is ahead
+  (hollow rings on a dashed line), then each day newest first under its heading (today's on the info tint), one DS
+  `Timeline` step an event with its time words, its page tag (`.nds-supply-tl-pg`) and a "New" tag for an event the
+  live refresh brought. Each day group is a list named by its heading. Catalog: `isr/SupplyPartsExample`. Tested.
+
+## ISR v2 area needs, round 3 (isr2/w0-8-area-needs-3) — 2026-12-14
+
+- **`GridCardList beforeHeader` / `cardMeta`** (lane R, board R16): `beforeHeader` is a slot between the search bar and
+  the count/sort line (urgency chips, the "Numbers" fold). `cardMeta(row)` draws a card's meta at the right end of its
+  head line: one line, at most 60 %, the title shrinks beside it, never wraps under it at 390. Left out, nothing changes.
+- **`RunwayChart` phone tag spacing** (boards R04 / R16WindowPhone): when the plot is 480 px wide or less (measured), the
+  words on the plot keep 6 px apart; a tag that would touch another moves by whole lines; one with no free line is for a
+  screen reader only (the page says it under the chart, as R16WindowPhone). Model `runwayTagLayout`, tested. 1440 and
+  the server render unchanged.
+- **`MilestoneTracker hideStateWords`** (boards I12 / I12b): leaves out the visible Done · Now · To come line; the step's
+  note takes that line; a screen reader still hears the state. Default unchanged; no effect in compact.
+- **`DetailModal` ↑ / ↓** move between records like K / J, with the same guards; the arrows stay with a grid, list,
+  menu, tab row, radio group, slider, spin box, tree, toolbar or a popover inside. Hints say "(K / ↑)", "(J / ↓)".
+  `detailNavKey` takes an options argument (arrows off by default, so the page's RecordNav keeps letters only).
+- **`AreaFrame` phone bar** (K, st-5 at 390): the bar starts after the app rail (`--rail-reserve`, else
+  `--nds-rail-collapsed`) and the Ask AI button rides just above it while an area bar is on the page.
+
+## FBA v3 FW-1 — supply status parts — 2026-12-14
+
+- **`viz/supply`** (new, own entry `viz/supply`, lane F): the ONE supply ladder (Out · Critical · Low · OK · Over,
+  `@nexus/shared/supply-status`) drawn the same on every page (board X01). `SupplyLevelPill` — the word in its tone, Out
+  solid red so Out and Critical differ by more than colour, Low amber, OK green, Over blue. `SupplyCell` (S) — two lines
+  ≤ 240 px: level · where (Own/FBA/Both) · cover days; five pipeline dots (an image with words) · the next step as the
+  cell's ONE link to the page that acts (amber when late) · that page; `compact` for list columns, `note`, `neutral`
+  (New / Shared), `loading`. `SupplyCard` (M) — both lanes with their nodes and links, one next step, ONE button, the
+  read-only ads line, "Supply story" link; stacks under 560 px (container query) or `layout="phone"`. `SupplyLadderBar`
+  — a share `StageBar` with the ladder's parts (toggles = the list's filter, or links). Model `supplyModel.ts`, sample
+  statuses `supplySamples.ts` (built through the shared rules), tested. Read only: nothing changes a quantity.
+
+## ISR v2 area needs, round 2 (isr2/w0-7-area-needs-2) — 2026-12-14
+
+- **`FilterBar more`** (`layout="chips"`): the less used filters folded behind ONE "More filters" chip (Inbound I01–I04,
+  density rule). It opens the fields in a dialog (Clear these · Done); pressed with a count while any is set ("More
+  filters: 2"), Backspace clears them; `heldReason` draws it held with a lock (opens nothing). On a phone the folded
+  fields join the Filters sheet. Words `moreChipWords`, tested.
+- **`GridSearchSlot compact`**: the board's 230 px search slot that may shrink to 200 px and never grows, so a toolbar
+  with many chips stays on one line at 1440.
+- **`NexusGrid rowTone`**: `(row) => 'group' | 'dim' | null` — a group's header row on the sunken ground (a family over
+  its sizes, R01), a row whose decision is taken in muted ink (on a draft PO). Joins the page's own `getRowClass`.
+- **`SummaryTable` row `tone`**: `total` (sunken ground, a rule above) and `muted` (sunken ground, quieter ink) — S03
+  "Own stock" total and the read-only Amazon FBA / mirror rows.
+
+## ISR v2 area menu needs (isr2/w0-6-area-needs) — 2026-12-14
+
+- **`WorkspaceNavItem description`**: a smaller line under a menu row's label, inside its link (Stock S00: "Read only",
+  "Stockouts · slow movers · write-off"). Absent: the row is drawn as before.
+- **`WorkspaceNavGroup content`**: a block under a group's rows; a group with `content` is drawn even with no rows.
+  **`SecondaryNavCard`** (new, patterns barrel): the small card for it — title, words, one action (Replenishment R00
+  "Send to FBA" → Outbound › FBA).
+- **`WorkspaceSubheader footer`**: a note under the last group, inside the menu (S00 "Old pages now live here …").
+- **`BottomBar onMore`**: More opens the host's own menu (an area drawer) instead of the More sheet; More is always drawn,
+  never becomes a fifth tab (`bottomBarLayout` option `keepMore`), and is current when no tab owns the address (S00P).
+- **`AreaFrame bottomBar`**: the area's phone bar after the page; under 720 px the frame keeps 64 px + the safe area clear.
+
+
+## ISR v2 W0 — `LiveNote` and `CameraScan` — 2026-12-14
+
+- **`LiveNote`** (new, `patterns/LiveNote`, in the patterns barrel): the "Updated 10:42 · live" note + a Refresh icon
+  button drawn on every ISR list board (I01–I07, S01–S19, R01–R19; DESIGN-BRIEF Addendum 1). Props `updatedAt` (ms ·
+  Date · ISO · null), `live`, `failed`, `offline`, `reading`, `onRefresh`, `now`, `pollSeconds` (30), `staleMs` (2 min),
+  `touch` (44 px button), `labels`. States, first match: reading / "Not read yet" (no time) · "· offline" (I48) ·
+  "· refresh failed" (R02) · stale "· 30 min old" / "2 h old" / "3 d old" (S14) · "· live" (green dot) · polling
+  "· checking every 30 s" (S14 "Live updates lost"); amber dot for all but live. Times Europe/Rome HH:MM, with the date
+  ("14 Dec 10:42") on another Rome day. The button stays in every state; reading holds it ("Reading…", `aria-busy`, the
+  icon turns). The clock ticks every 15 s, and is null until mount so the server and first render agree. Model
+  `liveNoteModel.ts`, tested.
+- **`CameraScan`** (new, `floor/CameraScan`, in the floor barrel): the camera barcode reader (boards I28, I47,
+  S07PPhoneCount; states I33ReceiveStates), lifted from the web's two copies (`BarcodeScanInput` over ZXing, the phone
+  receive page over `BarcodeDetector`; neither caller moved yet). Open → "Camera scan" card with Close, the rear camera
+  and its aim box; a read calls `onScan(code)` and closes, or with `stayOpen` keeps reading ("Stays open between scans",
+  "Read: CODE", a green ring per read). The same code within 1.5 s counts once. Reader: `nativeBarcodeScanner()`
+  (`BarcodeDetector`, no dependency; also fits `ScanInput camera`) or the host's `scanner` (ZXing). When the camera
+  cannot be used, one banner says why: blocked for this site (warning), this browser cannot read barcodes (info), no
+  camera (warning), did not start (danger + Try again); `typed` adds the floor `ScanInput` under it. `trigger`
+  `button` · `icon` · `none`, controlled `open` / `onOpenChange`, `heldReason`, `labels`. Every button ≥ 44 px. Model
+  `cameraScanModel.ts`, tested.
+
+## ISR v2 W0 — BucketSplit + EquationStrip — 2026-12-14
+
+- **`BucketSplit`** (new, own entry `floor/BucketSplit`): one received quantity split into Pass / On hold / Failed /
+  Scrapped (boards I21, I22, I27, I29, I30). Controlled (`total`, `value`, `onChange`), `buckets` picks and orders the
+  buckets shown, `rest` makes one bucket "the rest" (I21: "Good is the rest", drawn without steppers). Sums checked: a
+  status line says "2 left to place" / "3 over" in words; `bucketHeldReason` holds the host's save with the same words.
+  Each bucket: −10 − [number] + +10 (`bigStep={null}` = ±1 only, as the boards draw it), 44 px targets, a + stops at
+  the room left; the number is a spin button (↑ ↓, Page ↑ ↓ ten, Home / End). Four across, two, or one per row (name
+  left, steppers right) by its own width; tone stripe on top. Words: `BucketSplitLabels.ts` (English from I21). Model
+  `bucketSplitModel.ts`, tested.
+- **`EquationStrip`** (new, own entry `components/EquationStrip`): the "why this number" line — terms with operators
+  (+ − × ÷) and an emphasised result, "On hand 13 − reserved 3 − buffer 1 = 9 to sell" (look of S03 / S03b / S03P
+  `st-calc`), an optional note ("· drift Shopify −1", `noteTone`). Wraps between whole terms on a phone; a screen
+  reader hears one sentence with the operators in words (`labels`); not known = "—". No hook. Model
+  `equationStripModel.ts`, tested.
+
+## ISR v2 W0 — DayBars marker + signed, OfflineBanner phone, DetailModal list label (isr2/w0-ds3) — 2026-12-14
+
+- **`DayBars marker`** (boards R05 forecast tab, S15): `marker={{ at, label, forecastLabel? }}` draws a thin dashed
+  line in the track BEFORE the day `at`; that day and the later ones are the forecast, drawn as a light outline
+  (`--nds-primary-soft` + a 1 px `--nds-primary` inset), so actual vs forecast is never colour alone. `aria-hidden`, not
+  a Tab stop: ← → walk across it. An `at` that names no day draws nothing. Model `forecastStart`, tested.
+- **`DayBars signed`** (board R12 cash flow): a zero baseline; days above zero grow up, days below grow down in
+  `--nds-viz-bad`, on one scale. Plain bars only: `keys` / `parts` are ignored with `signed`. Model
+  `dayBarsSignedView`, tested. Both are additive: without them the markup is unchanged.
+- **`OfflineBanner`** (board I48): `description` (a sentence under the title, or the server's refusal sentence) and
+  `countPlacement="below"` (the waiting count on its own line, the queue button under it, for a phone column). Without
+  them the markup is unchanged. Markup test.
+- **`DetailModal`** (Addendum 1, boards I12, S03, R04): `nav.listLabel` names the list before the counter:
+  "Receiving · 1 of 3". New optional word `listPosition(list, counter)` (a host's own full word set stays valid).
+  Model `detailPosition`, tested.
+
+
 ## Outbound order window (ov2v/w3-order-window, Layout B) — 2026-12-14
 
 - **`NextStepHero`** (new, own entry `components/NextStepHero`): a record's ONE next step at the top of its detail — one

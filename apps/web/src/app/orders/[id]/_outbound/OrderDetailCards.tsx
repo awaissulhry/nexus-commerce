@@ -15,7 +15,7 @@ import Link from '@/lib/workspaces/Link'
 import { Card, KeyValue, Thumbnail, Timeline, useNarrow } from '@/design-system/components'
 import { Button, Select, Tag } from '@/design-system/primitives'
 import { shipToLines, type ShipTo } from '../../../fulfillment/outbound/_shipto/shipToModel'
-import { whenInSentence, TIMELINE_NOT_YET } from '../../../fulfillment/outbound/_lib/whenWords'
+import { whenInSentence, TIMELINE_NOT_YET } from '../../../fulfillment/_lib/whenWords'
 import {
   ADD_TAG_HELD, channelMessagesLink, customerFacts, deliveryFacts, VAT_OPTIONS, financialsView, invoiceView, itemsView, PARCELS_READ_ONLY, parcelsView, returnsView,
   ROUTING_EMPTY, ROUTING_LINK, routingView, tagsView, timelineSteps,

@@ -18,12 +18,18 @@ import {
 import type { CaseCount } from '@nexus/shared/stock-cases'
 import type { Tone } from '@/design-system/primitives'
 
-import { whenWords } from '../../../_lib/whenWords'
-import { needsPermission } from '../../../_lib/heldWords'
-import { crossLinkHref } from '../../../_lib/outboundLinks'
+import { whenWords } from '../../../../_lib/whenWords'
+import { needsPermission } from '../../../../_lib/heldWords'
+import { crossLinkHref } from '../../../../_area/links'
 import { FBA_HOME } from '../../../_lib/fbaLegacyRedirect'
+import { SUPPLY_LEVEL_WORDS, type SupplyLevel } from '@nexus/shared/supply-status'
+import { fbaBandLevel, fbaBandRank, fbaBandTone, fbaBandWords, fbaRunwayZones, fbaSupplyLevel, isFbaBand } from '../fbaBand'
 import { fbaLevelTone, fbaLevelWords } from '../fbaLevel'
 import { needWaterfall, type NeedWaterfallStep } from '../fbaWaterfall'
+import {
+  advice, casePack, forecastFacts, forecastHead, lastNight, minMaxText, parseSupplyLevel, parseWindowTab, runwayLine, sealedCasesText, sendLine, supplyKey,
+  type AdviceView, type CasePackView, type SendLineView, type WindowTab,
+} from './skusV3'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 const n0 = (n: number) => Math.round(n).toLocaleString('en-GB')
@@ -35,15 +41,23 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
 /* ── the address ──────────────────────────────────────────────────────────────────────────────── */
 
-export const BAND_KEYS = ['critical', 'high', 'reorder', 'ok'] as const
+/** The band filter (`&band=`): the one ladder (`fbaBand.ts`); Low = the server's HIGH and REORDER. */
+export const BAND_KEYS = ['critical', 'low', 'ok'] as const
 export type BandKey = (typeof BAND_KEYS)[number]
 export const DECISION_KEYS = ['proposed', 'observed', 'in-draft', 'ok', 'skipped', 'capped', 'too-small', 'none'] as const
 export type DecisionKey = (typeof DECISION_KEYS)[number]
 
+/** The SKU window's Supply story tab (FW-14, board X13: `&tab=supply`); v3 (F40) adds Forecast, Case pack and Runs. */
+export const SUPPLY_TAB = 'supply'
+export type SkuWindowTab = Exclude<WindowTab, 'overview'>
+
 export interface SkusParams {
   /** The search box: SKU or name. */
   q: string
+  /** The old band filter (`&band=`, Proposals' strip); v3 reads it as the Supply filter of the same level. */
   band: BandKey | null
+  /** The Supply filter (F39 strip and chip, `&supply=`): the SKU's level at Amazon. */
+  supply: SupplyLevel | null
   /** The market "Amazon says" and the pool read for (two letters); null = the server's default. */
   market: string | null
   /** The Rule filter: a rule id, or 'none' (no rule covers the SKU). */
@@ -51,6 +65,8 @@ export interface SkusParams {
   decision: DecisionKey | null
   /** The SKU window; the old address `?calc=` is read the same. */
   sku: string | null
+  /** The SKU window's tab: null = Overview; 'supply' = the Supply story (FW-14, X13); F40 forecast · case · runs. */
+  tab: SkuWindowTab | null
 }
 
 const marketOf = (raw: string | null): string | null => {
@@ -63,29 +79,42 @@ const oneOf = <T extends string>(list: readonly T[], raw: string | null): T | nu
 }
 
 /** The address keys this view owns (`rule` is the Rules view's window, so the Rule filter is `srule`). */
-export const SKU_KEYS = { q: 'q', band: 'band', market: 'market', rule: 'srule', decision: 'decision', sku: 'sku' } as const
+export const SKU_KEYS = { q: 'q', band: 'band', supply: 'supply', market: 'market', rule: 'srule', decision: 'decision', sku: 'sku', tab: 'tab' } as const
 
 export function parseSkusParams(query: string): SkusParams {
   const p = new URLSearchParams(query)
   const sku = (p.get('sku') ?? p.get('calc') ?? '').trim()
+  // An address saved before the one ladder (`band=high|reorder`) opens Low.
+  const band = oneOf(BAND_KEYS, /^\s*(high|reorder)\s*$/i.test(p.get('band') ?? '') ? 'low' : p.get('band'))
   return {
     q: (p.get('q') ?? '').trim(),
-    band: oneOf(BAND_KEYS, p.get('band')),
+    band,
+    supply: parseSupplyLevel(p.get('supply')) ?? parseSupplyLevel(band),
     market: marketOf(p.get('market')),
     rule: (p.get('srule') ?? '').trim() || null,
     decision: oneOf(DECISION_KEYS, p.get('decision')),
     sku: sku || null,
+    // Only with a window open (the plan window's own `tab` lives beside `plan=`).
+    tab: sku ? parseWindowTab(p.get('tab')) : null,
   }
 }
 
-/** A change as address keys for `ctx.setParams` (null drops a key). Opening or closing the window drops the old `calc`. */
+/**
+ * A change as address keys for `ctx.setParams` (null drops a key). Opening or closing the window drops the old `calc`,
+ * and the window's tab unless the change names one (▲ / ▼ pass the tab on).
+ */
 export function skusChange(change: Partial<SkusParams>): Record<string, string | null> {
   const out: Record<string, string | null> = {}
   for (const [k, v] of Object.entries(change) as [keyof SkusParams, string | null | undefined][]) {
     if (v === undefined) continue
-    out[SKU_KEYS[k]] = typeof v === 'string' ? v.trim() || null : null
+    out[SKU_KEYS[k]] = typeof v === 'string' ? (k === 'supply' ? supplyKey(v as SupplyLevel) : v.trim()) || null : null
   }
-  if (change.sku !== undefined) out.calc = null
+  // The Supply filter replaces the old band filter it was read from.
+  if (change.supply !== undefined) out.band = null
+  if (change.sku !== undefined) {
+    out.calc = null
+    if (change.tab === undefined) out.tab = null
+  }
   return out
 }
 
@@ -94,6 +123,9 @@ export const skuWindowHref = (sku: string, market?: string | null): string => {
   const m = marketOf(market ?? null)
   return `${FBA_HOME}?view=skus&sku=${encodeURIComponent(sku)}${m ? `&market=${m}` : ''}`
 }
+
+/** The Supply story of one SKU: its window on that tab (a capped proposal line links here, X12). */
+export const supplyStoryHref = (sku: string, market?: string | null): string => `${skuWindowHref(sku, market)}&tab=${SUPPLY_TAB}`
 
 /**
  * The markets to read: the asked one; else every market a rule names (A–Z), so a SKU a proposal is about is in the list
@@ -254,8 +286,7 @@ export interface RunLine {
   reason: string | null
 }
 
-const BANDS: readonly FbaBand[] = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
-const bandOf = (v: unknown): FbaBand | null => (BANDS as readonly unknown[]).includes(v) ? v as FbaBand : null
+const bandOf = (v: unknown): FbaBand | null => (isFbaBand(v) ? v : null)
 
 function lineOf(raw: unknown, run: { id: string | null; ruleId: string | null; runDay: string | null }): RunLine | null {
   const s = obj(raw)
@@ -308,33 +339,22 @@ export function readPending(status: number, body: unknown): PendingProposal[] {
 /* ── words ────────────────────────────────────────────────────────────────────────────────────── */
 
 export const COPY = {
-  stripTitle: 'Cover at Amazon, every SKU in a rule',
-  note: 'Today’s numbers from the one calculator, with each rule’s own days. The strip counts SKUs in a rule that runs; the list shows every FBA SKU. A row opens the SKU window.',
   search: 'Search a SKU',
-  exportCsv: 'Export CSV',
   clear: 'Clear',
   market: 'Market',
   rule: 'Rule',
-  decision: 'Decision',
   open: 'Open the SKU window',
-  fbaStock: 'FBA stock',
-  product: 'Product',
-  replenishment: 'Replenishment',
   close: 'Close',
-  openProposal: 'Open the proposal',
   editRule: 'Edit the rule',
   makeRule: 'Make a rule',
   showMaths: 'Show the maths',
   lastRuns: 'Last runs (stored numbers)',
-  versus: 'Amazon says vs ours',
-  versusNote: 'Amazon’s Restock number is advice; it is never used in our maths.',
+  versus: 'Amazon restock advice vs ours',
   rulesFailed: 'Rules and last runs could not be read',
 } as const
 
-export const BAND_WORDS: Record<FbaBand, string> = { CRITICAL: 'Critical', HIGH: 'High', REORDER: 'Reorder', OK: 'OK' }
-export const BAND_PILL: Record<FbaBand, Tone> = { CRITICAL: 'danger', HIGH: 'warning', REORDER: 'info', OK: 'neutral' }
-const BAND_KEY: Record<FbaBand, BandKey> = { CRITICAL: 'critical', HIGH: 'high', REORDER: 'reorder', OK: 'ok' }
-const BAND_ORDER: Record<string, number> = { CRITICAL: 0, HIGH: 1, REORDER: 2, OK: 3 }
+/** The band filter's key of a server band (HIGH and REORDER → low). */
+const bandKeyOf = (band: FbaBand): BandKey => fbaBandLevel(band).toLowerCase() as BandKey
 
 const PACK_WORDS: Record<FbaPackMode, string> = { CASE_AND_LOOSE: 'Case + loose', CASE_ONLY: 'Case only', LOOSE_ONLY: 'Loose only' }
 const ROUND_WORDS: Record<FbaRounding, string> = { UP: 'round up', DOWN: 'round down', NEAREST: 'round to nearest' }
@@ -349,7 +369,7 @@ export const settingsFor = (rule: Pick<AutoRule, 'overrides'> | null, base: FbaS
 /** True when the rule changes any number of the maths (then the SKU's numbers are worked out again with them). */
 export const ownNumbers = (rule: Pick<AutoRule, 'overrides'> | null): boolean => !!rule && Object.keys(rule.overrides ?? {}).length > 0
 
-/** The rule's line in the window: "Case only, round up · target 51 d (default) · max 240 a SKU · Observe". */
+/** The rule's line in the window: "Case only, round up · target 51 d (default) · max 240 a SKU · level Watch". */
 export function ruleLine(rule: AutoRule, base: FbaSendSettings): string {
   const s = settingsFor(rule, base)
   const own = ['daysToAmazon', 'safetyDays', 'targetCoverDays'].some((k) => rule.overrides[k as keyof FbaSendSettings] !== undefined)
@@ -393,7 +413,7 @@ export function decisionWords(line: Pick<RunLine, 'decision' | 'ours' | 'reason'
   const ours = line.ours !== null ? ` ${n0(line.ours)}` : ''
   switch (line.decision) {
     case 'PROPOSE': return { key: 'proposed', text: opts.long ? `Proposed${ours}${opts.pending ? ' · pending' : ''}` : `Proposed${ours}`, tone: 'info' }
-    case 'OBSERVE': return { key: 'observed', text: opts.long ? `Observed${ours} (watch only)` : `Observed${ours}`, tone: 'neutral' }
+    case 'OBSERVE': return { key: 'observed', text: opts.long ? `Watched${ours} (watch only)` : `Watched${ours}`, tone: 'neutral' }
     case 'IN_DRAFT': return { key: 'in-draft', text: opts.inDrafts ? `In a draft (${n0(opts.inDrafts)})` : 'In a draft', tone: 'neutral' }
     case 'SKIP': return { key: 'skipped', text: opts.long && line.reason ? `Skipped: ${line.reason}` : 'Skipped', tone: 'warning' }
     case 'CAPPED': return { key: 'capped', text: opts.long && line.reason ? `Capped${ours}: ${line.reason}` : `Capped${ours}`, tone: 'warning' }
@@ -407,7 +427,7 @@ export function decisionWords(line: Pick<RunLine, 'decision' | 'ours' | 'reason'
 }
 
 export const DECISION_FILTER_WORDS: Record<DecisionKey, string> = {
-  proposed: 'Proposed', observed: 'Observed', 'in-draft': 'In a draft', ok: 'OK', skipped: 'Skipped', capped: 'Capped', 'too-small': 'Too small', none: 'No run yet',
+  proposed: 'Proposed', observed: 'Watched', 'in-draft': 'In a draft', ok: 'OK', skipped: 'Skipped', capped: 'Capped', 'too-small': 'Too small', none: 'No run yet',
 }
 
 export interface FlagPill { key: string; label: string; tone: Tone; words: string }
@@ -418,7 +438,8 @@ export function flagPills(row: FbaSkuRow, fromCode: string): FlagPill[] {
   if (row.skip?.code === 'INBOUND_STALE') out.push({ key: 'INBOUND_STALE', label: 'Inbound old', tone: 'warning', words: row.skip.words || FBA_SKIP_WORDS.INBOUND_STALE })
   if (row.skip?.code === 'NO_CASE_SIZE') out.push({ key: 'NO_CASE_SIZE', label: 'No case size', tone: 'warning', words: row.skip.words || FBA_SKIP_WORDS.NO_CASE_SIZE })
   if (!row.skip && row.limitedBy === 'WAREHOUSE') {
-    out.push({ key: 'WAREHOUSE', label: `Capped · ${n0(row.warehouseFree)} free`, tone: 'warning', words: `Capped by ${fromCode} free stock: ${n0(row.warehouseFree)} may leave, the need is ${n0(row.need)}` })
+    // X11: nothing free at all reads as what it is, "Capped · own stock 0" (the send waits for own stock).
+    out.push({ key: 'WAREHOUSE', label: row.warehouseFree > 0 ? `Capped · ${n0(row.warehouseFree)} free` : 'Capped · own stock 0', tone: 'warning', words: `Capped by ${fromCode} free stock: ${n0(row.warehouseFree)} may leave, the need is ${n0(row.need)}` })
   }
   if (!row.skip && row.limitedBy === 'CASES') out.push({ key: 'CASES', label: 'Whole cases only', tone: 'warning', words: 'No whole case fits what may leave the warehouse' })
   for (const f of row.flags) {
@@ -432,15 +453,9 @@ export function flagPills(row: FbaSkuRow, fromCode: string): FlagPill[] {
 
 export interface RunwayBandSpec { until: number; tone: 'bad' | 'warn' | 'neutral' | 'good'; label: string }
 
-/** The bands by days of cover, from the settings the server used (`fbaBand`: Critical ≤ L/2, High ≤ L, Reorder ≤ L + SD). */
+/** The zones by days of cover, from the settings the server used: the one ladder (`fbaRunwayZones`: Critical · Low · OK). */
 export function runwayBands(s: Pick<FbaSendSettings, 'daysToAmazon' | 'safetyDays'>): RunwayBandSpec[] {
-  const L = s.daysToAmazon
-  return [
-    { until: Math.max(1, Math.round(L / 2)), tone: 'bad', label: 'Critical' },
-    { until: Math.max(1, L), tone: 'warn', label: 'High' },
-    { until: Math.max(1, L + s.safetyDays), tone: 'neutral', label: 'Reorder' },
-    { until: 100_000, tone: 'good', label: 'Covered' },
-  ]
+  return fbaRunwayZones(s, true)
 }
 
 export interface RunwaySpec {
@@ -491,6 +506,8 @@ export interface SkuRowView {
   bandText: string
   bandTone: Tone
   cover: string
+  /** The cover at THIS row's Amazon market, for the Supply cell: "6 d", "0", "12 u" (no sales). */
+  marketCover: string
   coverDays: number | null
   need: string
   ours: string
@@ -509,6 +526,16 @@ export interface SkuRowView {
   decisionWhy: string | null
   flags: FlagPill[]
   runway: RunwaySpec | null
+  /** v3 (F39): the SKU's level at Amazon (the strip, the Supply filter); null with no Amazon sales. */
+  supplyLevel: SupplyLevel | null
+  sendLine: SendLineView
+  casePack: CasePackView
+  /** "12 – 120": the smallest send and the most units a SKU. */
+  minMax: string
+  advice: AdviceView
+  /** Last night (v3 words). */
+  lastNightText: string
+  lastNightTone: Tone
 }
 
 export const packText = (ours: FbaSkuRow['ours']): string => {
@@ -536,7 +563,12 @@ export function lastLineOf(productId: string, rule: AutoRule | null, lines: read
   return mine.sort((a, b) => b.runDay.localeCompare(a.runDay))[0] ?? null
 }
 
-export interface AutoRead { rules: AutoRule[]; lines: RunLine[] }
+export interface AutoRead {
+  rules: AutoRule[]
+  lines: RunLine[]
+  /** The business's units a SKU (GET /api/fba/inbound/settings: fbaAutoMinUnits, fbaAutoMaxUnitsPerSku); a rule's max wins. */
+  unitLimits?: { min: number | null; max: number | null }
+}
 
 /** The row id: a SKU is read once per market (each market has its own rule). */
 export const rowId = (market: string, productId: string): string => `${market}:${productId}`
@@ -559,10 +591,11 @@ export function skuRow(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'setting
     image: row.thumbnailUrl ?? null,
     market: answer.market,
     band,
-    bandKey: band ? BAND_KEY[band] : null,
-    bandText: band ? BAND_WORDS[band] : NO_BAND,
-    bandTone: band ? BAND_PILL[band] : 'neutral',
+    bandKey: band ? bandKeyOf(band) : null,
+    bandText: band ? fbaBandWords(band) : NO_BAND,
+    bandTone: band ? fbaBandTone(band) : 'neutral',
     cover: row.fbaCover === null ? '—' : `${n0(row.fbaCover)} d`,
+    marketCover: row.fbaAvailable <= 0 ? '0' : row.fbaCover === null ? `${n0(row.fbaAvailable)} u` : `${n0(row.fbaCover)} d`,
     coverDays: row.fbaCover,
     need: skipped ? '—' : n0(row.need),
     ours: !skipped && row.ours && row.ours.units > 0 ? n0(row.ours.units) : '—',
@@ -578,6 +611,12 @@ export function skuRow(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'setting
     decisionWhy: line ? [`Run ${line.runDay}`, line.reason].filter(Boolean).join(': ') : null,
     flags: flagPills(row, answer.from.code),
     runway: runwaySpec(row, settings, answer.from.code),
+    supplyLevel: fbaSupplyLevel(row),
+    sendLine: sendLine(row, settings),
+    casePack: casePack(row, settings),
+    minMax: minMaxText(auto?.unitLimits?.min ?? null, rule?.maxUnitsPerSku ?? auto?.unitLimits?.max ?? null),
+    advice: advice(row, answer.market),
+    ...(() => { const n = lastNight(line, row, !!auto); return { lastNightText: n.text, lastNightTone: n.tone } })(),
   }
 }
 
@@ -591,54 +630,36 @@ export function skuRows(answers: SkuAnswerPart | readonly SkuAnswerPart[], auto:
   return list.flatMap((answer) => answer.rows.map((r: FbaSkuRow) => skuRow(r, answer, auto))).sort((a, b) =>
     (a.ruleId ? 0 : 1) - (b.ruleId ? 0 : 1)
     || a.ruleText.localeCompare(b.ruleText)
-    || (BAND_ORDER[a.band ?? ''] ?? 9) - (BAND_ORDER[b.band ?? ''] ?? 9)
+    || fbaBandRank(a.band) - fbaBandRank(b.band)
     || (a.coverDays ?? Infinity) - (b.coverDays ?? Infinity)
     || a.sku.localeCompare(b.sku))
 }
 
-/** The rows the filters keep. */
-export function filterRows(rows: readonly SkuRowView[], p: Pick<SkusParams, 'q' | 'band' | 'rule' | 'decision'>): SkuRowView[] {
+/**
+ * The rows the filters keep. v3 (F39) lists the SKUs in a rule (`inRuleOnly`, once the rules are read); the Rule chip's
+ * "No rule" shows the others.
+ */
+export function filterRows(rows: readonly SkuRowView[], p: Pick<SkusParams, 'q' | 'supply' | 'rule' | 'decision'>, inRuleOnly = false): SkuRowView[] {
   const want = p.q.trim().toLowerCase()
   return rows.filter((r) => (!want || `${r.sku} ${r.name}`.toLowerCase().includes(want))
-    && (!p.band || r.bandKey === p.band)
-    && (!p.rule || (p.rule === 'none' ? r.ruleId === null : r.ruleId === p.rule))
+    && (!p.supply || r.supplyLevel === p.supply)
+    && (p.rule ? (p.rule === 'none' ? r.ruleId === null : r.ruleId === p.rule) : (!inRuleOnly || r.ruleId !== null))
     && (!p.decision || r.decisionKey === p.decision))
 }
 
-/* ── the band strip ───────────────────────────────────────────────────────────────────────────── */
+/* ── the strip and the count (v3: the ladder itself is `skusV3.ts`) ───────────────────────────── */
 
-export interface BandSegment { id: BandKey; label: string; value: number; tone: 'bad' | 'warn' | 'cat-1' | 'neutral' }
-
-/** The rows the strip counts: every SKU in a rule that runs (the run's bands on Proposals count the same set). */
+/** The rows the v3 strip counts: every SKU in a rule that runs (the run's bands on Proposals count the same set). */
 export const stripRows = <T extends Pick<SkuRowView, 'inRun'>>(rows: readonly T[]): T[] => rows.filter((r) => r.inRun)
 
-export function bandSegments(rows: readonly Pick<SkuRowView, 'bandKey'>[]): BandSegment[] {
-  const count = (k: BandKey) => rows.filter((r) => r.bandKey === k).length
-  return [
-    { id: 'critical', label: 'Critical', value: count('critical'), tone: 'bad' },
-    { id: 'high', label: 'High', value: count('high'), tone: 'warn' },
-    { id: 'reorder', label: 'Reorder', value: count('reorder'), tone: 'cat-1' },
-    { id: 'ok', label: 'OK', value: count('ok'), tone: 'neutral' },
-  ]
-}
-
-/** "5 SKUs · 2 below the reorder point · 2 with no band" (a SKU with no sales has no band, so no chip counts it). */
-export function stripSummary(rows: readonly Pick<SkuRowView, 'bandKey'>[]): { count: string; below: string | null; noBand: string | null } {
-  const below = rows.filter((r) => r.bandKey === 'critical' || r.bandKey === 'high' || r.bandKey === 'reorder').length
-  const none = rows.filter((r) => r.bandKey === null).length
-  return { count: plural(rows.length, 'SKU'), below: below ? `${n0(below)} below the reorder point` : null, noBand: none ? `${n0(none)} with no band (no sales)` : null }
-}
-
-export const countText = (n: number): string => `${plural(n, 'FBA SKU')} · live numbers`
-export const footText = (shown: number, total: number, truncated = false): string =>
-  `${n0(shown)} of ${plural(total, 'SKU')} · sorted by rule, then band${truncated ? ' · only the first 2,000 FBA SKUs are read' : ''}`
+export const countText = (n: number, inRule = true): string => (inRule ? `${plural(n, 'SKU')} in a rule` : `${plural(n, 'FBA SKU')} · live numbers`)
 
 export const SKUS_EMPTY = { title: 'No FBA SKU', description: 'No product of this business is sold through FBA yet.' } as const
-export const SKUS_NO_MATCH = { title: 'No SKU matches', description: 'Nothing matches the search and filters. Clear them to see every FBA SKU.' } as const
+export const SKUS_NO_MATCH = { title: 'No SKU matches', description: 'Nothing matches the search and filters. Clear them to see every SKU in a rule.' } as const
 
 /* ── the CSV (Export CSV: the rows as filtered, built here, nothing sent) ─────────────────────── */
 
-const CSV_HEAD = ['SKU', 'Name', 'Market', 'Band', 'Cover', 'Need', 'Ours', 'Pack', 'Amazon says', 'Rule', 'Last run', 'Flag']
+const CSV_HEAD = ['SKU', 'Name', 'Market', 'Supply', 'Cover', 'Need', 'Ours', 'Pack', 'Case pack', 'Min – max', 'Amazon says', 'Rule', 'Last night', 'Flag']
 /** A text cell a spreadsheet would run as a formula gets a leading ' (CSV injection); quotes where needed. */
 const cell = (v: string): string => {
   const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
@@ -647,7 +668,10 @@ const cell = (v: string): string => {
 const csvCell = (v: string): string => (/^[\d,]+(\.\d+)?$/.test(v) ? v.replace(/,/g, '') : cell(v))
 
 export function skusCsv(rows: readonly SkuRowView[]): string {
-  const lines = rows.map((r) => [r.sku, r.name, r.market, r.bandText, r.cover.replace(/ d$/, ''), r.need, r.ours, r.pack, r.amazonSays, r.ruleText, r.decisionText, r.flags.map((f) => f.label).join('; ')].map(csvCell).join(','))
+  const lines = rows.map((r) => [
+    r.sku, r.name, r.market, r.supplyLevel ? SUPPLY_LEVEL_WORDS[r.supplyLevel] : NO_BAND, r.cover.replace(/ d$/, ''), r.need, r.ours, r.pack, r.casePack.text, r.minMax,
+    r.amazonSays, r.ruleText, r.lastNightText, r.flags.map((f) => f.label).join('; '),
+  ].map(csvCell).join(','))
   return [CSV_HEAD.join(','), ...lines].join('\n')
 }
 export const csvName = (now = new Date()): string => `fba-skus-${now.toISOString().slice(0, 10)}.csv`
@@ -661,10 +685,6 @@ export interface WindowView {
   productId: string
   title: string
   subtitle: string
-  bandText: string
-  bandTone: Tone
-  band: FbaBand | null
-  cover: string
   runwayTitle: string
   runway: RunwaySpec | null
   /** Why nothing is drawn (no sales, skipped). */
@@ -679,7 +699,16 @@ export interface WindowView {
   facts: { label: string; value: string }[]
   rule: { id: string; heading: string; line: string } | null
   noRule: string
-  links: { fbaStock: string; product: string; replenishment: string }
+  /** The M card's lane names (X13): "Own · IT-MAIN", "Amazon · IT + DE". */
+  supplyLanes: { own: string; fba: string }
+  /** v3 (F40): Forecast · Out-of-stock days · Season · FBA share · Target · Stored. */
+  forecast: { label: string; value: string }[]
+  /** v3 (F40): "Day 9, 23 Dec: 0 left now · 96 + 30 land · cover after the send 51 d"; null with nothing drawn. */
+  runwayLine: (today: Date) => string | null
+  /** v3 (F40): the Case pack card. */
+  casePack: { units: string; caseText: string; sealed: string; source: string; fromCode: string; productHref: string }
+  /** v3 (F40): "Restock report 14 Dec 04:00. Advice only; never used in our maths." */
+  adviceNote: string
 }
 
 export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'settings' | 'market' | 'from' | 'pool' | 'speedWindowDays' | 'generatedAt'>, auto: AutoRead | null, timeZone?: string): WindowView {
@@ -694,7 +723,6 @@ export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'set
   const open = row.inOpenPlansOrDrafts
   const ours = !row.skip && row.ours ? row.ours.units : null
   const pack = packText(row.ours)
-  const band = row.band ?? null
   const amazonIn = num(r.amazonInTransit)
   const marked = num(r.markedShipped)
   const fromAvailable = num(r.fromAvailable)
@@ -704,9 +732,11 @@ export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'set
   const waterfall: WaterfallSpec[] | null = v > 0 && !row.skip
     ? needWaterfall({
         speed: v, targetDays: fbaTargetDays(s), available: a, inTransit: t, plans: open, need: row.need, ours, pack,
-        rounding: s.rounding, limitedBy: row.limitedBy, fromCode: answer.from.code,
+        rounding: s.rounding, limitedBy: row.limitedBy, fromCode: answer.from.code, forecast: forecastHead(row),
       })
     : null
+  const stored = auto ? lastLineOf(row.productId, rule, auto.lines) : null
+  const pk = casePack({ ...row, fromFreeSealed: row.fromFreeSealed }, s)
 
   const amazon = row.amazonSays?.qty ?? null
   const versusWords = `Ours ${ours !== null && ours > 0 ? n0(ours) : row.skip ? '— (skipped)' : '0'} · ${amazon !== null ? `Amazon says ${n0(amazon)}` : 'Amazon gives no advice'}`
@@ -716,15 +746,11 @@ export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'set
     sku: row.sku,
     productId: row.productId,
     title: `${productTitle(row)} · ${row.sku}`,
-    subtitle: `Amazon ${answer.market} pool · from ${answer.from.code} · ${rule ? `rule ${ruleWords(rule)}` : 'no rule'}`,
-    bandText: band ? BAND_WORDS[band] : NO_BAND,
-    bandTone: band ? BAND_PILL[band] : 'neutral',
-    band,
-    cover: row.fbaCover === null ? 'No cover' : `Cover ${n0(row.fbaCover)} d`,
+    subtitle: `Amazon ${answer.market} · from ${answer.from.code} · ${rule ? `rule ${ruleWords(rule)} · ${fbaLevelWords(rule.level)}` : 'no rule'}`,
     runwayTitle: `Runway · days of stock at Amazon ${answer.market}`,
     runway: runwaySpec(row, s, answer.from.code),
     runwayEmpty: row.skip ? `Skipped: ${row.skip.words}` : 'No Amazon sales in the speed window, so there is no runway to draw.',
-    whyTitle: ours !== null && ours > 0 ? `Why ${n0(ours)} units · ${row.sku}` : `Why nothing to send · ${row.sku}`,
+    whyTitle: ours !== null && ours > 0 ? `Why ${n0(ours)} units · forecast send line` : 'Why nothing to send · forecast send line',
     waterfall,
     whyEmpty: row.skip ? `Skipped: ${row.skip.words}` : 'No Amazon sales in the speed window: no cover and no need.',
     maths: row.steps,
@@ -745,7 +771,20 @@ export function windowView(serverRow: FbaSkuRow, answer: Pick<FbaSkuAnswer, 'set
     ],
     rule: rule ? { id: rule.id, heading: `This SKU’s rule · ${ruleWords(rule)}`, line: ruleLine(rule, answer.settings) } : null,
     noRule: auto ? `No rule covers this SKU in ${answer.market}: the daily run does not look at it.` : 'The rules could not be read.',
-    links: { fbaStock: crossLinkHref('stockFba'), product: crossLinkHref('product', row.productId), replenishment: crossLinkHref('replenishFba') },
+    supplyLanes: { own: `Own · ${answer.from.code}`, fba: `Amazon · ${answer.pool.markets.join(' + ') || answer.market}` },
+    forecast: forecastFacts({ row, market: answer.market, speedWindowDays: answer.speedWindowDays, settings: s, generatedAt: answer.generatedAt, stored: stored ? dayWords(stored.runDay) : null }),
+    runwayLine: (today: Date) => runwayLine(row, s, today),
+    casePack: {
+      units: pk.text,
+      // NEED FW-25-a: the case's cm and kg are not in the FBA read.
+      caseText: 'cm and kg not read yet',
+      sealed: sealedCasesText(row.fromFreeSealed) ?? 'none free',
+      // NEED FW-25-a: where the case size came from (the PO received) is not in the FBA read.
+      source: pk.kind === 'units' ? `the case size ${answer.from.code} counts` : '—',
+      fromCode: answer.from.code,
+      productHref: crossLinkHref('product', row.productId),
+    },
+    adviceNote: `${asOf ? `Restock report ${asOf}. ` : 'No Restock report row. '}Advice only; never used in our maths.`,
   }
 }
 
@@ -768,11 +807,6 @@ export function lastRuns(history: readonly RunLine[], pending: readonly PendingP
   })
 }
 
-/** The open proposal that holds this SKU (its newest), for "Open the proposal". */
-export const pendingFor = (productId: string, pending: readonly PendingProposal[]): PendingProposal | null =>
-  pending.find((p) => p.productIds.includes(productId)) ?? null
-
-export const proposalHref = (id: string): string => `${FBA_HOME}?view=proposals&proposal=${encodeURIComponent(id)}`
 export const ruleHref = (id: string): string => `${FBA_HOME}?view=rules&rule=${encodeURIComponent(id)}`
 export const NEW_RULE_HREF = `${FBA_HOME}?view=rules&rule=new`
 

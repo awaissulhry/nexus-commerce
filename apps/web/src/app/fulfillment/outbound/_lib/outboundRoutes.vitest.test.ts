@@ -1,19 +1,14 @@
 /**
- * Outbound v2 route table (P1 §2b, §2h): the O-01 menu order, "live ⇔ the page is on disk", the boards' crumb trails,
+ * Outbound v2 route table (P1 §2b, §2h): the O-01 menu order (live ⇔ page on disk: fulfillment/_area/liveRoutes), the boards' crumb trails,
  * and Cmd+K from live rows only.
  */
 import { describe, expect, it } from 'vitest'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import {
   OUTBOUND_ROOT, OUTBOUND_ROUTES, findOutboundRoute, outboundCommands, outboundCrumbTrail, outboundFrame, outboundHref,
   outboundTitle,
 } from './outboundRoutes'
 
 const O = OUTBOUND_ROOT
-/** apps/web/src/app — this file sits in app/fulfillment/outbound/_lib. */
-const APP = join(__dirname, '..', '..', '..')
-const pageOnDisk = (path: string) => existsSync(join(APP, ...path.split('/').filter(Boolean), 'page.tsx'))
 const trail = (address: string, last?: string) => outboundCrumbTrail(address, last).map(c => `${c.label}${c.current ? '*' : ''}`)
 
 describe('outbound routes — the table', () => {
@@ -26,10 +21,6 @@ describe('outbound routes — the table', () => {
     ])
     expect(new Set(OUTBOUND_ROUTES.map(r => r.id)).size).toBe(OUTBOUND_ROUTES.length)
     expect(new Set(OUTBOUND_ROUTES.map(r => r.path)).size).toBe(OUTBOUND_ROUTES.length)
-  })
-
-  it('a row is live exactly when its page is on disk', () => {
-    for (const route of OUTBOUND_ROUTES) expect([route.id, pageOnDisk(route.path)]).toEqual([route.id, route.live])
   })
 
   it('a live page shows no "Later" unless its board holds it (Removals); the counts sit on their rows', () => {
@@ -124,7 +115,9 @@ describe('outbound routes — titles and Cmd+K', () => {
     const live = OUTBOUND_ROUTES.filter(r => r.live && r.palette)
     // One per live row, plus the views of FBA the automation's words open (its menu row is gone, P2 §A1).
     expect(commands.map(c => c.href)).toEqual(live.flatMap(r => [r.path, ...(r.morePalette ?? []).map(m => `${r.path}?${new URLSearchParams(m.query)}`)]))
-    expect(commands.filter(c => c.href.includes('/fba?view=')).map(c => c.href)).toEqual([`${O}/fba?view=proposals`, `${O}/fba?view=rules`, `${O}/fba?view=skus`, `${O}/fba?view=runs`])
+    expect(commands.filter(c => c.href.includes('/fba?view=')).map(c => c.href)).toEqual([`${O}/fba?view=shipments`, `${O}/fba?view=proposals`, `${O}/fba?view=rules`, `${O}/fba?view=skus`, `${O}/fba?view=runs`])
+    // FW-20: the plain FBA row lands on Today (the default view), so its Cmd+K words say Today.
+    expect(commands.find(c => c.href === `${O}/fba`)?.label).toBe('Go to FBA today')
     expect(commands.find(c => c.href === O)?.chord).toBe('g f')
     expect(commands.find(c => c.href === `${O}/pick-list`)?.chord).toBe('g k')
     expect(commands.some(c => c.href.endsWith('/end-of-day'))).toBe(true)

@@ -5,7 +5,7 @@
  * that is known (a 4xx).
  */
 import { commandConflict } from '@/lib/command-key'
-import { centsWords } from '../_lib/money'
+import { centsWords } from '../../_lib/money'
 import type { Tone } from './orderModalModel'
 
 export interface RefusalBanner {

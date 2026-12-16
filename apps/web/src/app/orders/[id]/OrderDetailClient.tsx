@@ -35,7 +35,7 @@ import { commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { deepLinkForOrder } from '../_lib/deep-links'
 import { ORDERS_TRASH_HREF, OrdersSubheader } from '../_components/OrdersSubheader'
-import { needsPermission } from '../../fulfillment/outbound/_lib/heldWords'
+import { needsPermission } from '../../fulfillment/_lib/heldWords'
 import type { ShipTo } from '../../fulfillment/outbound/_shipto/shipToModel'
 import { BuyerProfileDrawer } from './_outbound/BuyerProfileDrawer'
 import { EbayMessagesCard, FeedbackCard, ReviewRequestCard, ShipByImpactCard, ShopifyPromotionsCard } from './_outbound/ChannelCards'

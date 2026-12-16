@@ -560,6 +560,34 @@ export const EVENTS = {
     }),
     subject: (p) => p.proposalId,
   }),
+  // FBA v3 FB-4. A SKU's supply level (@nexus/shared/supply-status: OUT, CRITICAL, LOW, OK, OVER) or the page of its
+  // next step changed. Published by apps/api/src/services/supply/supply-change.service.ts after the change committed
+  // (a stock movement, the replenishment recompute, an inbound receive, an FBA plan, the Amazon inventory sync), in a
+  // short transaction of its own. `from` is the last published status; null when none is in the outbox (first seen, or
+  // pruned). Numbers alone (cover days, units) never publish. Kill switch NEXUS_DISABLE_SUPPLY_STATUS=1.
+  'supply.status_changed': defineEvent({
+    type: 'supply.status_changed',
+    context: 'fulfillment',
+    description: 'A SKU\'s supply level or the page of its next step changed (Out, Critical, Low, OK, Over).',
+    schema: z.strictObject({
+      productId: z.string().min(1),
+      sku: z.string().min(1),
+      from: z.strictObject({
+        level: z.enum(['OUT', 'CRITICAL', 'LOW', 'OK', 'OVER']),
+        nextPage: z.enum(['replenishment', 'inbound', 'stock', 'outbound']).nullable(),
+      }).nullable(),
+      to: z.strictObject({
+        level: z.enum(['OUT', 'CRITICAL', 'LOW', 'OK', 'OVER']),
+        nextPage: z.enum(['replenishment', 'inbound', 'stock', 'outbound']).nullable(),
+        /** The next step in one sentence (SupplyNext.words). */
+        nextWords: z.string().min(1).max(500),
+      }),
+      cause: z.enum(['movement', 'recompute', 'receive', 'fba_plan', 'amazon_inventory']),
+      /** ISO time the status was computed. */
+      at: z.iso.datetime(),
+    }),
+    subject: (p) => p.productId,
+  }),
   // Outbound R1 (notes/P4-removals-batches-plan.md §A6). Published in the transaction that changes an FBA removal
   // (publishEvent(tx, …), outbox): created, edited, sent, Amazon's feed result, a report sync changed it. `status` is
   // @nexus/shared/fba-removal's FBA_REMOVAL_STATUSES word. No publisher yet: R2 (send) and R3 (sync) add them.

@@ -1,0 +1,140 @@
+/*
+ * Stock › Movements — layout only (the parts are the design system's). Boards S04, S04b, S04P, S14: above the sheet the
+ * slim "In and out" card (or the as-of form and gap check) at the band's 16 px inner edge; the sheet runs edge to edge
+ * under them and docks under the band.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.headerEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--nds-space-12) var(--nds-space-10);
+}
+
+.emptyCentre {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding: var(--nds-space-24);
+}
+
+/* ── The "In and out · 14 days" card (S04): its chart waits for a daily read, said in one line ───────────────────── */
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-6) var(--nds-space-16);
+  padding: var(--nds-space-10) var(--nds-space-16);
+  background: var(--nds-surface);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+
+.cardTitle {
+  font-weight: 600;
+  color: var(--nds-text);
+}
+
+.cardNote {
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.grow { flex: 1 1 auto; }
+
+/* ── Cells ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.in { color: var(--nds-success); font-variant-numeric: tabular-nums; }
+.out { color: var(--nds-danger); font-variant-numeric: tabular-nums; }
+.muted { color: var(--nds-text-2); }
+.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
+.lockLabel { display: inline-flex; align-items: center; gap: 4px; }
+.twoLine { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); }
+
+/* An Amazon FBA read: grey words, not a grey row (that is an opened line) (Amazon's number; Nexus did not change it). */
+.fbaRow { color: var(--nds-text-2); }
+
+/* ── As of a date (S04b) ─────────────────────────────────────────────────────────────────────────────────────────── */
+.asOfForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-10) var(--nds-space-16);
+  padding: var(--nds-space-12) var(--nds-space-16);
+  background: var(--nds-surface);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+
+.asOfField { min-width: 200px; }
+
+.workedBack { white-space: nowrap; }
+
+.later {
+  display: flex;
+  align-items: baseline;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12) 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* ── Phone (S04P) ────────────────────────────────────────────────────────────────────────────────────────────────── */
+.phoneMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+  width: 100%;
+}
+
+.cardLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+/* The phone's card search takes the bar's free room and never runs under Filters / Select (as ST-2's Overview). */
+.phoneSearch {
+  width: 100%;
+  min-width: 0;
+}
+
+.phoneSearch > input {
+  min-width: 0;
+  width: 100%;
+}

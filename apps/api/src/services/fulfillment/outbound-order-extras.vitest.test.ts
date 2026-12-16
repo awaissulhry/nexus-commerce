@@ -60,7 +60,7 @@ beforeAll(async () => {
   const db = database.client
   await inside(async () => {
     await db.warehouse.create({ data: { id: 'test-wh-1', code: 'TEST-WH', name: 'Test warehouse', isDefault: true, addressLine1: 'Via Prova 1', city: 'Testville', postalCode: '00000', country: 'IT' } as never })
-    await db.product.create({ data: { id: 'test-p1', sku: 'TEST-JACKET-L', name: 'Test jacket', basePrice: '10.00', totalStock: 0, variantAttributes: { colour: 'Black', size: 'L' } } as never })
+    await db.product.create({ data: { id: 'test-p1', sku: 'TEST-JACKET-L', name: 'Test jacket', basePrice: '10.00', totalStock: 0, categoryAttributes: { variations: { size: 'L' } }, variantAttributes: { colour: 'Black', taglia: 'XS' } } as never })
     await db.productImage.create({ data: { productId: 'test-p1', url: 'https://img.example.test/p1.jpg', type: 'MAIN', isPrimary: true } as never })
     const order = (id: string, data: Record<string, unknown>, lines: Array<string | null> = ['test-p1']) => db.order.create({ data: {
       id, channel: 'SHOPIFY', channelOrderId: `TEST-${id.toUpperCase()}`, marketplace: 'IT', status: 'PROCESSING', currencyCode: 'EUR', totalPrice: '10.00',
@@ -144,6 +144,14 @@ describe('Outbound v2 — the order popup extras', () => {
       counter.on = false
     }
     expect(counter.n).toBe(7)
+  })
+})
+
+describe('the Orders list', () => {
+  it('🔴 the first line has the same variant words: the store first, the legacy bag for the axis it lacks', async () => {
+    const { listOrders } = await import('../orders/order-read.service.js')
+    const { orders } = await inside(() => listOrders({ search: 'TEST-T-SAME-1' })) as any
+    expect(orders.map((o: any) => o.firstItem.variant)).toEqual(['Black · L'])
   })
 })
 
@@ -412,6 +420,19 @@ describe('Outbound v2 B7 — every keyed order route exists as registered (metho
       // The FBA automation's PUT routes (visual pass B5c) are in METHOD_COMMAND_SCOPE_ROUTES too.
       const { default: fbaAutomationRoutes } = await import('../../routes/fba-automation.routes.js')
       await app.register(fbaAutomationRoutes, { prefix: '/api' })
+      // ISR v2 and FBA v3: every other file with a keyed PUT, PATCH or DELETE, registered as index.ts does.
+      for (const plugin of [
+        await import('../../routes/fba-market-settings.routes.js'),
+        await import('../../routes/fba-case-packs.routes.js'),
+        await import('../../routes/fba-box-sizes.routes.js'),
+        await import('../../routes/fba-proof.routes.js'),
+        await import('../../routes/fba-claims.routes.js'),
+        await import('../../routes/fba-packing.routes.js'),
+        await import('../../routes/replenishment-events.routes.js'),
+        await import('../../routes/replenishment-scenarios.routes.js'),
+        await import('../../routes/stock.routes.js'),
+        await import('../../routes/supply-alerts.routes.js'),
+      ]) await app.register(plugin.default, { prefix: '/api' })
       await app.ready()
       const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('../../lib/command-idempotency.js')
       const b7Posts = ['/api/orders/:id/request-review', '/api/orders/:id/fattura-pa/dispatch', '/api/orders/bulk-issue-invoices',

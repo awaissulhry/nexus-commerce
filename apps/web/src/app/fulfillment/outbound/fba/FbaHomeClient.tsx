@@ -2,27 +2,35 @@
 
 /**
  * Outbound › FBA — the ONE FBA home (`/fulfillment/outbound/fba`, visual pass spec P2 §A1–A2; boards O25FbaShipments,
- * O25FbaShipmentsPhone).
+ * O25FbaShipmentsPhone; FBA v3 header F30 / F42).
  *
- *   header      "FBA" · the automation pill (level · next run; its menu: Proposals, Rules) · Print labels · New draft
- *               (phone: + and a ⋯ menu with Print labels and the automation)
- *   views       Shipments · Proposals · SKUs · Rules · Run log (link tabs, keys 1–5) · the read ages at the right
+ *   header      "FBA" · the live note "Updated 08:31 · live" + Refresh · the automation pill (level · next run; its menu:
+ *               the level Off · Watch · Propose · Auto within limits, Proposals, Rules) · Emergency stop (FB-17: asks
+ *               once, "." opens it; `StopVoidDialogs`) · Print labels · New draft (phone: stop, + and a ⋯ menu with
+ *               Print labels and the automation)
+ *   views       Today · Shipments · Proposals · SKUs · Rules · Run log (link tabs, keys 1–6) · the read ages at the right
+ *   Today       the landing view (`views/TodayView`, FW-20): only what needs a person, then what ran by itself
  *   Shipments   the 5-lane board (`FbaBoard`)
- *   windows     `?plan=<id>&tab=` the plan window (`FbaPlanModal`) on top of any view; `?do=` a card's action asks there
+ *   windows     `?plan=<id>&tab=` the plan window (`FbaPlanModal`) on top of any view; `?do=` a card's action asks there;
+ *               `?exception=<id>` the exception window (`ExceptionWindow`, FW-22, F36) on top of any view
+ *   All exceptions  `?exceptions=all[&code=]` on Today (FW-22, F35): every open exception card (`ExceptionsList`)
  *
  * The address is the state (`fbaHome.ts`). Reads: GET /api/fba/inbound/plans (drafts, active, done — 100 each, the board's
- * whole picture), GET /api/fba/inbound/automation (the pill and the tab counts), the Restock report's status (the read age).
+ * whole picture), GET /api/fba/inbound/automation (the pill and the tab counts), the Restock report's status (the read age),
+ * GET /api/fba/inbound/automation/today (Today, its tab count, the live note and the read ages; `useAreaLive`).
  * Live: the server's plan event re-reads the board and the open plan (coalesced); while the job moves a plan, every 8 s.
+ * Today re-reads on the FBA events (fba.automation_changed), supply.status_changed (outbound stream) and every 30 s;
+ * All exceptions and the exception window re-read on fba.automation_changed (GET …/automation/exceptions[/:id]).
  * A person without "Manage FBA inbound" sees every card and held buttons that say why.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Barcode, ChevronDown, MoreHorizontal, Plus } from 'lucide-react'
+import { Barcode, ChevronDown, CircleStop, MoreHorizontal, Plus } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 
 import { FBA_PLAN_VIEWS, FBA_SEND_COPY, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import { Banner, Menu, Tabs, useNarrow } from '@/design-system/components'
-import type { DetailNav } from '@/design-system/patterns'
+import { LiveNote, type DetailNav } from '@/design-system/patterns'
 import { Button, Pill } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -35,6 +43,8 @@ import { useRouter } from '@/lib/workspaces/navigation'
 import {
   FBA_ROUTES, commandSlot, isFbaPlanEvent, planProductIds, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { useAreaLive } from '../../_area/live/useAreaLive'
+import { useSupplyStatusChanged } from '../../_area/supply/useSupplyLive'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { FbaBoard } from './FbaBoard'
@@ -49,10 +59,18 @@ import ProposalsView from './views/ProposalsView'
 import RulesView from './views/RulesView'
 import RunsView from './views/RunsView'
 import SkusView from './views/SkusView'
+import TodayView from './views/TodayView'
+import { TODAY_ROUTE, parseToday, readAgesWords } from './views/today/todayModel'
+import { useStopAndVoid } from './views/today/StopVoidDialogs'
+import { useLevelControl } from './views/today/useLevelControl'
 import { withViewParams, type FbaViewContext } from './views/viewContext'
+import { ExceptionWindow } from './views/exceptions/ExceptionWindow'
+import { ExceptionsList } from './views/exceptions/ExceptionsList'
+import { codeFilter, exceptionsListRoute, listCards, readExceptionList } from './views/exceptions/exceptionsModel'
+import { useGet } from './views/useGet'
 import { NO_PERMISSION, NOTICES, PAGE_COPY, fnskuHref, withoutCodeNames, writeOutcome, type Notice } from './fbaShipments'
-import { ReadError } from '../_ui/ReadError'
-import { readFailedTitle } from '../_lib/readErrorWords'
+import { ReadError } from '../../_ui/ReadError'
+import { readFailedTitle } from '../../_lib/readErrorWords'
 import s from './fbaHome.module.css'
 
 const FBA_PATH = outboundHref('fbaShipments')
@@ -63,9 +81,11 @@ const READ_LIMIT = 100
 const LIVE_DEBOUNCE_MS = 400
 const RUNNING_POLL_MS = 8_000
 const TIME_ZONE = 'Europe/Rome'
+/** A burst of supply.status_changed (a receipt moves many SKUs) reads Today once. */
+const SUPPLY_DEBOUNCE_MS = 1_000
 
 /** A view's own address in the home (the automation menu and the phone menu link to them). */
-const VIEW_HREF = (view: Exclude<FbaHomeView, 'shipments'>, extra = '') => `${FBA_PATH}?view=${view}${extra}`
+const VIEW_HREF = (view: Exclude<FbaHomeView, 'today' | 'shipments'>, extra = '') => `${FBA_PATH}?view=${view}${extra}`
 
 interface Loaded { plans: FbaPlanView[]; error: string | null; status: number | null; capped: boolean }
 
@@ -148,6 +168,46 @@ export default function FbaHomeClient() {
   const [automationTick, setAutomationTick] = useState(0)
   useInvalidationChannel('fba.automation_changed', () => { setAutomationTick((n) => n + 1); void readHeader() })
 
+  // ── Today (FW-20): one read, live on the FBA events, supply.status_changed and a 30 s poll ──
+  const todayLive = useAreaLive<unknown>({ url: TODAY_ROUTE, stream: 'outbound', invalidationTypes: ['fba.automation_changed'] })
+  const today = useMemo(() => parseToday(todayLive.data), [todayLive.data])
+  const { refresh: refreshToday } = todayLive
+  const supplyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useSupplyStatusChanged({
+    enabled: true,
+    stream: 'outbound',
+    onEvent: () => {
+      if (supplyTimer.current) return
+      supplyTimer.current = setTimeout(() => { supplyTimer.current = null; refreshToday() }, SUPPLY_DEBOUNCE_MS)
+    },
+  })
+  useEffect(() => () => { if (supplyTimer.current) clearTimeout(supplyTimer.current) }, [])
+  // A read that answered but is not Today's shape is a failed read (never an empty Today that says "Nothing needs you").
+  const todayShapeFailed = todayLive.data !== null && today === null
+  const todayView = {
+    updatedAt: todayLive.updatedAt,
+    loading: todayLive.loading,
+    refreshFailed: todayLive.refreshFailed && today !== null,
+    readFailed: todayLive.readFailed || todayShapeFailed,
+    error: todayShapeFailed ? 'The server answered something that is not FBA today.' : todayLive.error,
+    refresh: refreshToday,
+  }
+
+  // ── All exceptions (FW-22, F35): read while shown, again on every fba.automation_changed ──
+  const showAll = state.view === 'today' && state.allExceptions
+  const code = codeFilter(query)
+  const exList = useGet(showAll ? exceptionsListRoute(code) : null, readExceptionList)
+  const { reload: reloadList } = exList
+  const listTick = useRef(automationTick)
+  useEffect(() => { if (automationTick !== listTick.current) { listTick.current = automationTick; if (showAll) reloadList() } }, [automationTick, showAll, reloadList])
+  const [listAt, setListAt] = useState<number | null>(null)
+  useEffect(() => { if (exList.data) setListAt(Date.now()) }, [exList.data])
+  const allCards = useMemo(() => (exList.data ? listCards(exList.data, today) : []), [exList.data, today])
+  const exceptionDecided = useCallback(() => { refreshToday(); void readHeader(); if (showAll) reloadList() }, [refreshToday, readHeader, showAll, reloadList])
+  const lastException = useRef<string | null>(null)
+  if (state.exception) lastException.current = state.exception
+  const exceptionFocus = useCallback(() => (lastException.current ? document.getElementById(`fba-ex-${lastException.current}`) : null), [])
+
   // ── the board ──
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t) }, [])
@@ -159,7 +219,7 @@ export default function FbaHomeClient() {
   const boardStatus: 'loading' | 'ready' | 'failed' = !list ? 'loading' : list.error && list.plans.length === 0 ? 'failed' : 'ready'
 
   // ── the open plan: read fresh; the board's copy shows while it is read ──
-  const [detail, setDetail] = useState<{ id: string; plan: FbaPlanView | null; error: string | null } | null>(null)
+  const [detail, setDetail] = useState<{ id: string; plan: FbaPlanView | null; error: string | null; readAt?: number } | null>(null)
   const detailSeq = useRef(0)
   const readPlan = useCallback(async (id: string) => {
     const mine = ++detailSeq.current
@@ -168,10 +228,10 @@ export default function FbaHomeClient() {
       try { res = await fetch(`${getBackendUrl()}${FBA_ROUTES.plan(id)}`, { cache: 'no-store' }) } catch { throw new Error('No answer from the server.') }
       const plan = readOnePlanAnswer(res.status, await res.json().catch(() => null))
       if (mine !== detailSeq.current) return
-      setDetail({ id, plan, error: plan ? null : PAGE_COPY.notHere })
+      setDetail({ id, plan, error: plan ? null : PAGE_COPY.notHere, readAt: Date.now() })
     } catch (e) {
       if (mine !== detailSeq.current) return
-      setDetail((prev) => ({ id, plan: prev?.id === id ? prev.plan : null, error: e instanceof Error ? e.message : String(e) }))
+      setDetail((prev) => ({ id, plan: prev?.id === id ? prev.plan : null, error: e instanceof Error ? e.message : String(e), readAt: prev?.id === id ? prev.readAt : undefined }))
     }
   }, [])
   useEffect(() => {
@@ -261,8 +321,8 @@ export default function FbaHomeClient() {
   const gone = useCallback(() => { detailSeq.current += 1; close(); reload() }, [close, reload])
   const askTaken = useCallback(() => go({ ask: null }), [go])
 
-  // ── keys 1–5 pick a view (never while typing or a window is open) ──
-  const keysOn = !state.plan && !newOpen
+  // ── keys 1–6 pick a view (never while typing or a window is open) ──
+  const keysOn = !state.plan && !state.exception && !newOpen
   useEffect(() => {
     if (!keysOn) return
     const onKey = (e: KeyboardEvent) => {
@@ -270,7 +330,7 @@ export default function FbaHomeClient() {
       const t = e.target instanceof HTMLElement ? e.target : null
       if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
-      const i = ['1', '2', '3', '4', '5'].indexOf(e.key)
+      const i = ['1', '2', '3', '4', '5', '6'].indexOf(e.key)
       if (i < 0) return
       e.preventDefault()
       const v = FBA_HOME_VIEWS[i]
@@ -280,21 +340,46 @@ export default function FbaHomeClient() {
     return () => document.removeEventListener('keydown', onKey)
   }, [keysOn, go])
 
+  // ── the emergency stop (anyone with the FBA role), Start again (the Owner) and Void now (FB-17, board F37) ──
+  const stopVoid = useStopAndVoid({
+    heldReason: held,
+    timeZone: TIME_ZONE,
+    // FW-32: a void from the plan window's Transport step also re-reads the plan.
+    onChanged: () => { setAutomationTick((n) => n + 1); void readHeader(); refreshToday(); changed() },
+    onNotice: viewNotice,
+  })
+
+  // The business level (Off · Watch · Propose · Auto within limits), from the pill's menu (F30).
+  const level = useLevelControl({
+    level: auto?.level ?? today?.nextRun.level.business ?? null,
+    ceiling: auto?.env?.ceiling ?? null,
+    autoSwitch: today?.nextRun.level.autoSwitch ?? false,
+    isOwner: today?.viewer.mayEditLimits ?? false,
+    heldReason: held ?? (today ? null : 'Reading who may change the level…'),
+    runAt: today?.nextRun.runAt ?? auto?.runAt ?? null,
+    onChanged: () => { void readHeader(); refreshToday() },
+    onNotice: viewNotice,
+  })
   // ── the other views ──
   const viewCtx: FbaViewContext = {
     query,
     setParams: (change) => router.replace(`${FBA_PATH}${withViewParams(queryRef.current, change)}`, { scroll: false }),
-    openPlan: (planId) => router.push(`${FBA_PATH}${withHomeParams('', { plan: planId })}`),
+    openPlan: (planId) => router.push(`${FBA_PATH}${withHomeParams('', { view: 'shipments', plan: planId })}`),
     heldReason: held,
     phone: false,
     auto,
-    reloadHeader: () => void readHeader(),
+    reloadHeader: () => { void readHeader(); refreshToday() },
     automationTick,
+    today,
     onNotice: viewNotice,
     timeZone: TIME_ZONE,
+    onStop: stopVoid.openStop,
+    onStartAgain: stopVoid.startAgain,
+    levelSteps: level.steps,
   }
 
   // ── render ──
+  const shownAges = readAgesWords(today?.readAges, Date.now(), TIME_ZONE) ?? ages
   const narrow = useNarrow()
   const phone = narrow
   const pill = automationPill(auto, { timeZone: TIME_ZONE, failed: autoFailed })
@@ -302,11 +387,12 @@ export default function FbaHomeClient() {
   const tabs = FBA_HOME_VIEWS.map((v) => ({
     id: v,
     label: VIEW_LABEL[v],
-    count: v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
+    count: v === 'today' ? (today ? today.needsYou.count : null) : v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
     href: `${FBA_PATH}${withHomeParams('', { view: v })}`,
   }))
   const automationItems = [
     { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
+    ...level.items,
     // R-V1: a failed read says so in the one pattern's words and offers one Try again (never a stuck "Automation: …").
     ...(autoFailed ? [{ id: 'retry', label: `${readFailedTitle('the automation')} · Try again`, onSelect: () => void readHeader() }] : []),
     ...(withoutCodeNames(auto?.note) ? [{ id: 'note', label: withoutCodeNames(auto?.note)!, disabled: true }] : []),
@@ -322,8 +408,15 @@ export default function FbaHomeClient() {
       triggerProps={{ 'aria-label': `${pill.words}${pill.next ? `, ${pill.next}` : ''}` }}
     />
   )
+  const liveNote = <LiveNote updatedAt={todayLive.updatedAt} live={todayLive.live} failed={todayView.refreshFailed} reading={todayLive.loading} onRefresh={refreshToday} touch={phone} />
+  // The emergency stop (F37): anyone with the FBA role; it asks once. Already stopped → held with who pressed it.
+  const stopHeld = held ?? (today?.nextRun.kill ? (today.stop?.words || 'The emergency stop is on') : null)
+  const stopButton = phone
+    ? <Button size="sm" variant="danger-outline" className={s.touchIcon} aria-label="Emergency stop" aria-keyshortcuts="." heldReason={stopHeld} onClick={stopVoid.openStop}><CircleStop size={15} aria-hidden /></Button>
+    : <Button size="sm" variant="danger-outline" aria-keyshortcuts="." heldReason={stopHeld} onClick={stopVoid.openStop}><CircleStop size={13} aria-hidden /> Emergency stop</Button>
   const actions = phone ? (
     <>
+      {stopButton}
       <Button size="sm" variant="secondary" className={s.touchIcon} aria-label={HOME_COPY.newDraft} heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={15} aria-hidden /></Button>
       <Menu
         label={<MoreHorizontal size={15} aria-label={HOME_COPY.more} />}
@@ -333,15 +426,18 @@ export default function FbaHomeClient() {
         items={[
           { id: 'labels', label: HOME_COPY.printLabels, href: fnskuHref() },
           { id: 'level', label: `${pill.words}${pill.next ? ` · ${pill.next}` : ''}`, disabled: true },
+          ...level.items,
           ...(autoFailed ? [{ id: 'retry', label: `${readFailedTitle('the automation')} · Try again`, onSelect: () => void readHeader() }] : []),
           { id: 'proposals', label: 'Open Proposals', href: VIEW_HREF('proposals') },
-          ...(ages ? [{ id: 'ages', label: ages, disabled: true }] : []),
+          ...(shownAges ? [{ id: 'ages', label: shownAges, disabled: true }] : []),
         ]}
       />
     </>
   ) : (
     <>
+      {liveNote}
       {automationMenu}
+      {stopButton}
       <Button size="sm" asChild><Link href={fnskuHref()}><Barcode size={13} aria-hidden /> {HOME_COPY.printLabels}</Link></Button>
       <Button size="sm" variant="primary" heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {HOME_COPY.newDraft}</Button>
     </>
@@ -352,9 +448,39 @@ export default function FbaHomeClient() {
       <div className={s.page}>
         <div className={s.viewsRow}>
           <Tabs ariaLabel={HOME_COPY.viewsLabel} tabs={tabs} active={state.view} linkAs={Link} overflow="scroll" touch={phone} />
-          {!phone && ages && <span className={s.ages}>{ages}</span>}
+          {!phone && shownAges && <span className={s.ages}>{shownAges}</span>}
         </div>
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={() => setNotice(null)}>{notice.description}</Banner>}
+        {showAll && (
+          <ExceptionsList
+            list={exList.data}
+            cards={allCards}
+            error={exList.status === 403 ? NO_PERMISSION : exList.error}
+            loading={exList.loading}
+            updatedAt={listAt}
+            onReload={reloadList}
+            today={today}
+            query={query}
+            code={code}
+            heldReason={held}
+            phone={phone}
+            timeZone={TIME_ZONE}
+            onDecided={() => { refreshToday(); void readHeader() }}
+          />
+        )}
+        {state.view === 'today' && !showAll && (
+          <TodayView
+            today={today}
+            live={todayView}
+            phone={phone}
+            heldReason={held}
+            timeZone={TIME_ZONE}
+            liveNote={liveNote}
+            onStartAgain={today?.viewer.mayStart ? stopVoid.startAgain : null}
+            startAgainBusy={stopVoid.startBusy}
+            onVoid={stopVoid.openVoid}
+          />
+        )}
         {state.view === 'proposals' && <ProposalsView ctx={{ ...viewCtx, phone }} />}
         {state.view === 'skus' && <SkusView ctx={{ ...viewCtx, phone }} />}
         {state.view === 'rules' && <RulesView ctx={{ ...viewCtx, phone }} />}
@@ -393,6 +519,8 @@ export default function FbaHomeClient() {
         loading={!shownPlan && !detail?.error}
         error={!shownPlan ? detail?.error ?? null : null}
         onRetryRead={() => state.plan && void readPlan(state.plan)}
+        readAt={detail?.plan ? detail.readAt ?? null : null}
+        refreshFailed={!!shownPlan && !!detail?.error}
         tab={state.tab}
         nav={nav}
         onClose={close}
@@ -404,7 +532,23 @@ export default function FbaHomeClient() {
         returnFocusTo={returnFocusTo}
         ask={state.ask}
         onAskTaken={askTaken}
+        onVoid={stopVoid.openVoid}
       />
+      <ExceptionWindow
+        id={state.exception}
+        today={today}
+        listIds={showAll ? allCards.map((c) => c.proposalId) : null}
+        heldReason={held}
+        phone={phone}
+        timeZone={TIME_ZONE}
+        automationTick={automationTick}
+        onGo={(id) => go({ exception: id })}
+        onClose={() => go({ exception: null })}
+        onDecided={exceptionDecided}
+        returnFocusTo={exceptionFocus}
+      />
+      {level.confirm}
+      {stopVoid.dialogs}
       <NewDraftModal open={newOpen} heldReason={held} onClose={() => setNewOpen(false)} onCreated={onCreated} />
     </OutboundFrame>
   )

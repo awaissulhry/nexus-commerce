@@ -34,6 +34,7 @@ import {
   Bot,
 } from 'lucide-react'
 import type { RailNavItem, RailMarketItem } from './AppRail'
+import { NO_SUPPLY_BADGES, railBadge, type SupplyBadges } from '@/components/notifications/supplyBadgesModel'
 
 /** Shape of GET /api/sidebar/counts (mirrors AppSidebar's SidebarCounts). */
 export interface SidebarCounts {
@@ -103,7 +104,7 @@ function markets(channel: 'amazon' | 'ebay'): RailMarketItem[] {
 }
 
 /** Resolve the canonical nav into render-ready items for AppRail. */
-export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavItem[] {
+export function buildAppNav(counts: SidebarCounts, conn: Connections, supply: SupplyBadges = NO_SUPPLY_BADGES): RailNavItem[] {
   // Only surface a badge when the count is a positive number.
   const n = (v?: number) => (v && v > 0 ? v : undefined)
 
@@ -155,16 +156,11 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavIt
     },
 
     // ── Fulfillment ──────────────────────────────────────────────
-    {
-      label: 'Stock',
-      href: '/fulfillment/stock',
-      Icon: Warehouse,
-      children: [
-        { label: 'Control Tower', href: '/fulfillment/stock/control-tower' },
-        { label: 'Channel Drift', href: '/fulfillment/stock/channel-drift' },
-      ],
-    },
-    { label: 'Inbound', href: '/fulfillment/inbound', Icon: PackageCheck },
+    // Stock's pages (incl. Sync control › Push health / Drift) live in the Stock area menu (ISR v2).
+    { label: 'Stock', href: '/fulfillment/stock', Icon: Warehouse },
+    // FBA v3 X14 page badges (ISR v2 FW-4): the SKUs whose next step is on this page (Out / Critical / Low), red when
+    // an Out SKU is inside. Outbound keeps its Ship queue count (Outbound v2); its supply count is not drawn there.
+    { label: 'Inbound', href: '/fulfillment/inbound', Icon: PackageCheck, ...railBadge(supply, 'inbound') },
     {
       label: 'Outbound',
       href: '/fulfillment/outbound',
@@ -173,7 +169,7 @@ export function buildAppNav(counts: SidebarCounts, conn: Connections): RailNavIt
       badge: n(counts.operations?.shipQueue),
       indicator: (counts.operations?.shipQueue ?? 0) > 0 ? 'action' : undefined,
     },
-    { label: 'Replenishment', href: '/fulfillment/replenishment', Icon: RefreshCw },
+    { label: 'Replenishment', href: '/fulfillment/replenishment', Icon: RefreshCw, ...railBadge(supply, 'replenishment') },
     { label: 'Purchase Orders', href: '/fulfillment/purchase-orders', Icon: ShoppingCart },
     { label: 'Suppliers', href: '/fulfillment/suppliers', Icon: Factory },
     {

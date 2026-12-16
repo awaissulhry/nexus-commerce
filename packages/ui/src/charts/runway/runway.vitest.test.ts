@@ -4,7 +4,7 @@ import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { FBA_SEND_DEFAULTS, fbaNeed } from '@nexus/shared/fba-send-qty'
 import { RunwayChart } from './RunwayChart'
-import { coverDay, drawdown, moveCursor, runwayView, type RunwayBand } from './runwayModel'
+import { RUNWAY_PHONE_MAX, RUNWAY_WIDE_METRICS, coverDay, drawdown, moveCursor, runwayTagInside, runwayTagLayout, runwayTicksOut, runwayView, type RunwayBand, type RunwayTagBox } from './runwayModel'
 
 /** D5 — RunwayChart: days of FBA stock; geometry in the model, words in HTML, bands from the host. */
 const BANDS: RunwayBand[] = [
@@ -131,5 +131,80 @@ describe('phone fixes (fix batch V)', () => {
     const css = readFileSync(new URL('./runway.css', import.meta.url), 'utf8')
     expect(css).toContain(".nds-runway-tag[style*='--room']")
     expect(css).toContain('.nds-runway-tick.is-crowded')
+  })
+})
+
+describe('phone tag spacing (2026-12-14, ISR v2, boards R04 / R16WindowPhone)', () => {
+  // The board's SKU window at 390: a plot of 340 × 140 px, horizon 110, target 35, cover now day 3, after day 79.
+  const plot = { width: 340, height: 140 }
+  const px = (day: number) => (day / 110) * 340
+  const target: RunwayTagBox = { key: 'target', x: px(35), y: 9.5, align: 'end', dx: -2, chars: 'PO lands · day 35'.length, fixed: true }
+  const now: RunwayTagBox = { key: 'now', x: px(3), y: 140 - 12, align: 'start', dx: 4, chars: 'Now · out from day 3'.length, room: 340 - px(3) - 8 }
+  const after: RunwayTagBox = { key: 'after', x: px(79), y: 140 - 50, align: 'end', chars: 'With this PO · out day 79'.length }
+  const gap: RunwayTagBox = { key: 'gap', x: px(35), y: 0.5697 * 140, align: 'start', dx: 4, chars: 'PO 168'.length }
+  const oos: RunwayTagBox = { key: 'oos', x: px(3), y: 140 - 30, align: 'start', dx: 2, chars: 'Out 32 d before the PO lands'.length }
+  const tops = (layout: Map<string, number | null>, keys: string[]) => keys.map((key) => layout.get(key))
+
+  it('tags that keep their gap stay where they are; the target words never move', () => {
+    const layout = runwayTagLayout([target, now], plot)
+    expect(tops(layout, ['target', 'now'])).toEqual([9.5, 128])
+  })
+  it('a tag that would touch one already placed moves by whole lines (up first): at least 6 px between any two', () => {
+    const layout = runwayTagLayout([target, now, after, gap, oos], plot)
+    expect(layout.get('now')).toBe(128)
+    expect(layout.get('after')).toBe(90)
+    // "PO 168" sat on "With this PO" (80 vs 90): one line up.
+    expect(layout.get('gap')).toBeCloseTo(0.5697 * 140 - 21, 5)
+    // "Out 32 d before" sat 2 px over "Now" and under "After": no free line left in 140 px → for a screen reader only
+    // (the board's phone window says it in the flag under the chart).
+    expect(layout.get('oos')).toBeNull()
+    const placed = [now, after, gap].map((tag) => layout.get(tag.key)!)
+    for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) expect(Math.abs(placed[i]! - placed[j]!)).toBeGreaterThanOrEqual(15 + 6)
+  })
+  it('a taller plot gives the dropped tag a line of its own', () => {
+    const layout = runwayTagLayout([target, now, after, gap, { ...oos, y: 200 - 30 }].map((tag) => (tag.key === 'now' ? { ...tag, y: 188 } : tag)), { width: 340, height: 200 })
+    expect(layout.get('oos')).not.toBeNull()
+  })
+  it('the phone width is the stylesheet\'s container width; the server draw keeps the 1440 places', () => {
+    expect(RUNWAY_PHONE_MAX).toBe(480)
+    const css = readFileSync(new URL('./runway.css', import.meta.url), 'utf8')
+    expect(css).toContain(`@container nds-runway (max-width: ${RUNWAY_PHONE_MAX}px)`)
+    const html = render(h(RunwayChart, { label: 'Runway', speed: 0.8, onHand: 4, send: { units: 38, arriveDay: 9 }, targetDays: 51, horizon: 65 }))
+    expect(html).not.toMatch(/--y:[\d.]+px/)
+    expect(html).not.toContain('nds-runway-tag nds-vh')
+    // The page's reading order stays: the send, out before, now, after.
+    expect([...html.matchAll(/data-line="(\w+)"/g)].map((m) => m[1])).toEqual(['gap', 'oos', 'now', 'after'])
+  })
+})
+
+describe('words stay inside the plot and off each other at every width (2026-12-15)', () => {
+  const tag = (key: string, x: number, y: number, align: RunwayTagBox['align'], text: string, dx = 0): RunwayTagBox => ({ key, x, y, align, dx, chars: text.length })
+  it('words past the left or the right edge move in by just that much; words inside do not move', () => {
+    // The FBA SKU window at 390, 0 at Amazon: "After send · out day 9" ends at day 9 of 65 and began 98 px left of the plot.
+    const after = runwayTagInside(tag('after', (9 / 65) * 358, 90, 'end', 'After send · out day 9'), 358)
+    expect(after.left).toBe(0)
+    expect(after.shift).toBeGreaterThan(90)
+    const cap = runwayTagInside(tag('cap', 300, 60, 'start', 'Capped at 40 · IT-MAIN free stock', 4), 358)
+    expect(cap.left + cap.width).toBeCloseTo(358, 5)
+    expect(cap.shift).toBeLessThan(0)
+    expect(runwayTagInside(tag('gap', 100, 60, 'start', 'Send 48', 4), 358)).toMatchObject({ left: 104, shift: 0 })
+  })
+  it('two words pushed to the same edge take two lines', () => {
+    const layout = runwayTagLayout([tag('now', 0, 128, 'start', 'Now · out of stock from day 0', 4), tag('after', 50, 120, 'end', 'After send · out day 9')], { width: 340, height: 140 })
+    expect(Math.abs(layout.get('now')! - layout.get('after')!)).toBeGreaterThanOrEqual(21)
+  })
+  it('wider than a phone: the 1440 places stay (18 px apart), only words on each other move', () => {
+    const plot = { width: 548, height: 160 }
+    const now = tag('now', 34, 148, 'start', 'Now · out of stock from day 4', 4), oos = tag('oos', 34, 130, 'start', 'Out 5 d before the send lands', 2)
+    const kept = runwayTagLayout([now, oos], plot, RUNWAY_WIDE_METRICS)
+    expect([kept.get('now'), kept.get('oos')]).toEqual([148, 130])
+    const moved = runwayTagLayout([{ ...tag('target', 130, 9.5, 'end', 'Target 21 d', -2), fixed: true }, tag('band-1', 100, 9.5, 'start', 'Low', 2)], plot, RUNWAY_WIDE_METRICS)
+    expect(moved.get('target')).toBe(9.5)
+    expect(moved.get('band-1')).toBe(25.5)
+  })
+  it('the axis: today and the horizon stay; a target or quarter day that would touch another is left out', () => {
+    const ticks = [{ day: 0, kind: 'start' as const, chars: 5 }, { day: 22, kind: 'minor' as const, chars: 6 }, { day: 21, kind: 'target' as const, chars: 6 }, { day: 87, kind: 'end' as const, chars: 6 }]
+    expect([...runwayTicksOut(ticks, 87, 1040)]).toEqual([22])
+    expect([...runwayTicksOut([{ ...ticks[0]! }, { ...ticks[2]!, day: 2 }, ticks[3]!], 87, 548)]).toEqual([2])
   })
 })

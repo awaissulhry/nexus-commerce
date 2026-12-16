@@ -8,7 +8,9 @@
  *  - FBA in transit       resolveAtp.fbaInbound (Amazon shipped + receiving, 48 h rule) vs `markedShippedUnits`: the bigger.
  *  - In open plans        `openPlanUnits` (plans under way, not shipped yet, every market).
  *  - In drafts            `openDraftLineUnits`, drafts to the pool's markets.
- *  - Speed                DailySalesAggregate, channel AMAZON, the pool's markets, over the suggestions' server window.
+ *  - Speed                FB-8: `sendDemandBasis` (fba-automation/send-demand.service) — the Holt-Winters forecast when
+ *                         fresh, else season × the OOS-corrected DailySalesAggregate average (AMAZON, the pool's markets,
+ *                         the suggestions' server window), × the FBA share per market. Each row carries it as `basis`.
  *  - Keep-back            DailySalesAggregate, every channel but AMAZON, same window.
  *  - From warehouse       resolveAtp's From row (available) − every open draft from it; sealed cases from `sealedByLevel`.
  *  - Amazon says          the newest fresh FbaRestockRow for the picked market (`loadLatestRowsForCohort`, 7-day cut).
@@ -19,7 +21,7 @@
 import type { Prisma } from '@prisma/client'
 import { caseSplit, type CaseCount } from '@nexus/shared/stock-cases'
 import {
-  FBA_SEND_DEFAULTS, fbaSendQty, fbaSendSettingsOf,
+  FBA_SEND_DEFAULTS, fbaSendQty, fbaSendSettingsOf, fbaTargetDays,
   type FbaSendQtyResult, type FbaSendSettings,
 } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
@@ -31,6 +33,8 @@ import { markedShippedUnits, openDraftLineUnits, openPlanUnits } from '../fba-in
 import { summaryCount } from '../runtime-status/cron-status.service.js'
 import { sealedByLevel } from '../stock/stock-cases.service.js'
 import { CANONICAL_SUGGESTION_PARAMS } from './suggestions.service.js'
+import { isFbaSku, MAYBE_FBA_SKU, readFbaSkuFacts } from './fba-sku.js'
+import { readSendDemandFacts, sendDemandBasis } from '../fba-automation/send-demand.service.js'
 
 type Db = Prisma.TransactionClient | typeof prisma
 
@@ -60,6 +64,8 @@ export interface FbaSendQtyQuery {
 }
 
 export interface FbaSendQtyRow extends FbaSendQtyResult {
+  /** FB-8: where the speed came from — always set by this reader (forecast / season × average, OOS days, FBA share, words). */
+  basis: NonNullable<FbaSendQtyResult['basis']>
   productId: string
   sku: string
   name: string | null
@@ -144,8 +150,11 @@ export interface FbaSendQtyDeps {
   sealedByLevel: typeof sealedByLevel
   loadLatestRowsForCohort: typeof loadLatestRowsForCohort
   defaultStockLocation: typeof defaultStockLocation
+  /** FB-8: forecast, OOS days, FBA/FBM split and season for the SKUs (batched). */
+  readSendDemandFacts: typeof readSendDemandFacts
+  readFbaSkuFacts: typeof readFbaSkuFacts
 }
-const DEFAULT_DEPS: FbaSendQtyDeps = { resolveAtp, openPlanUnits, openDraftLineUnits, markedShippedUnits, sealedByLevel, loadLatestRowsForCohort, defaultStockLocation }
+const DEFAULT_DEPS: FbaSendQtyDeps = { resolveAtp, openPlanUnits, openDraftLineUnits, markedShippedUnits, sealedByLevel, loadLatestRowsForCohort, defaultStockLocation, readSendDemandFacts, readFbaSkuFacts }
 
 const marketOf = (value: string | null | undefined): string => {
   const m = (value ?? '').trim().toUpperCase()
@@ -190,16 +199,12 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
   const poolMarketplaceIds = new Set(poolMarkets.map((m) => amazonMarketplaceId(m)))
   const draftInPool = (marketplaceId: string | null) => poolMarkets.length === 0 || (marketplaceId !== null && poolMarketplaceIds.has(marketplaceId))
 
-  // The FBA SKUs: sold FBA, stocked at the pool, or listed FBA on Amazon. Parents are never sent.
+  // The FBA SKUs (fba-sku.ts, the supply status's own rule), also inside a list of ids. Parents are never sent.
   const productWhere: Prisma.ProductWhereInput = query.productIds
     ? { id: { in: [...query.productIds] }, deletedAt: null, isParent: false }
     : {
         deletedAt: null, isParent: false,
-        OR: [
-          { fulfillmentMethod: 'FBA' }, { fulfillmentChannel: 'FBA' },
-          { stockLevels: { some: { locationId: pool.id } } },
-          { channelListings: { some: { channel: 'AMAZON', fulfillmentMethod: 'FBA' } } },
-        ],
+        ...MAYBE_FBA_SKU,
       }
   const found = await db.product.findMany({
     where: productWhere,
@@ -210,14 +215,18 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
     take: FBA_SEND_QTY_MAX_ROWS + 1,
   })
   const truncated = found.length > FBA_SEND_QTY_MAX_ROWS
-  const products = found.slice(0, FBA_SEND_QTY_MAX_ROWS)
+  const asked = found.slice(0, FBA_SEND_QTY_MAX_ROWS)
+  const [atp, fbaFacts] = await Promise.all([
+    deps.resolveAtp({ products: asked.map((p) => ({ id: p.id, sku: p.sku, totalStock: p.totalStock })) }),
+    deps.readFbaSkuFacts(db, asked.map((p) => p.id)),
+  ])
+  const products = asked.filter((p) => isFbaSku(fbaFacts.get(p.id), atp.get(p.id)?.fbaInbound ?? 0))
   const ids = products.map((p) => p.id)
   const skus = products.map((p) => p.sku)
   const since = new Date(now.getTime() - FBA_SPEED_WINDOW_DAYS * DAY_MS)
   const marketplaceId = amazonMarketplaceId(market)
 
-  const [atp, inPlans, drafts, shipped, sold, listings, levels, restock, fbaSync] = await Promise.all([
-    deps.resolveAtp({ products: products.map((p) => ({ id: p.id, sku: p.sku, totalStock: p.totalStock })) }),
+  const [inPlans, drafts, shipped, sold, listings, levels, restock, fbaSync] = await Promise.all([
     deps.openPlanUnits(db, ids),
     deps.openDraftLineUnits(db, ids),
     deps.markedShippedUnits(db, ids),
@@ -233,15 +242,28 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
     deps.loadLatestRowsForCohort({ skus, marketplaceIds: [marketplaceId] }),
     readFbaSync(db),
   ])
-  const sealed = await deps.sealedByLevel(db, levels)
+  const [sealed, demandFacts] = await Promise.all([
+    deps.sealedByLevel(db, levels),
+    deps.readSendDemandFacts({
+      products: products.map((p) => ({ id: p.id, sku: p.sku })), poolLocationId: pool.id, poolMarkets, since,
+      windowDays: FBA_SPEED_WINDOW_DAYS, coverTargetDays: fbaTargetDays(settings), now,
+    }, db),
+  ])
 
   // Speeds: Amazon units in the pool's markets; own channels = every channel but Amazon.
   const amazonUnits = new Map<string, number>()
+  const amazonByMarket = new Map<string, Map<string, number>>()
   const ownUnits = new Map<string, number>()
   for (const r of sold as Array<{ sku: string; channel: string; marketplace: string; _sum: { unitsSold: number | null } }>) {
     const n = r._sum.unitsSold ?? 0
     if (r.channel.toUpperCase() === 'AMAZON') {
-      if (inPool(r.marketplace)) amazonUnits.set(r.sku, (amazonUnits.get(r.sku) ?? 0) + n)
+      if (inPool(r.marketplace)) {
+        amazonUnits.set(r.sku, (amazonUnits.get(r.sku) ?? 0) + n)
+        const byMarket = amazonByMarket.get(r.sku) ?? new Map<string, number>()
+        const m = r.marketplace.toUpperCase()
+        byMarket.set(m, (byMarket.get(m) ?? 0) + n)
+        amazonByMarket.set(r.sku, byMarket)
+      }
     } else {
       ownUnits.set(r.sku, (ownUnits.get(r.sku) ?? 0) + n)
     }
@@ -270,6 +292,10 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
     const inDrafts = draftList.filter((d) => draftInPool(d.marketplaceId)).reduce((n, d) => n + d.units, 0)
     const inOpenDraftsFromHere = draftList.filter((d) => d.sourceLocationId === from.id).reduce((n, d) => n + d.units, 0)
     const speed = (amazonUnits.get(p.sku) ?? 0) / FBA_SPEED_WINDOW_DAYS
+    const demand = sendDemandBasis({
+      productId: p.id, sku: p.sku, trailingByMarket: amazonByMarket.get(p.sku) ?? new Map(), facts: demandFacts,
+      windowDays: FBA_SPEED_WINDOW_DAYS, coverTargetDays: fbaTargetDays(settings), now,
+    })
     const ownChannelsPerDay = (ownUnits.get(p.sku) ?? 0) / FBA_SPEED_WINDOW_DAYS
     const m = methods.get(p.id)
     const amazonInTransit = a?.fbaInbound ?? 0
@@ -278,11 +304,12 @@ export async function computeFbaSendQty(query: FbaSendQtyQuery, db: Db = prisma,
     const result = fbaSendQty({
       fbaAvailable, amazonInTransit, amazonInTransitStale: a?.fbaInboundStale ?? false, markedShipped,
       inOpenPlans: inPlans.get(p.id) ?? 0, inDrafts, speed, ownChannelsPerDay, fromAvailable, inOpenDraftsFromHere,
-      freeSealed, soldFbaAndFbm: !!m && m.has('FBA') && m.has('FBM'), settings,
+      freeSealed, soldFbaAndFbm: !!m && m.has('FBA') && m.has('FBM'), settings, demand,
     })
     const says = restock.get(`${p.sku}:${marketplaceId}`)
     return {
       ...result,
+      basis: demand,
       productId: p.id, sku: p.sku, name: p.name ?? null, thumbnailUrl: p.images[0]?.url ?? null, amazonInTransit, markedShipped,
       amazonSays: says
         ? { qty: says.recommendedReplenishmentQty, market, daysOfSupply: says.daysOfSupply == null ? null : Number(says.daysOfSupply), asOf: says.asOf.toISOString() }

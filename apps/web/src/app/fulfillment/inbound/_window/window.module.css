@@ -1,0 +1,188 @@
+/* ISR v2 IN-5 — the shipment window (boards I12, I12b, I12P, I13, I19). Grid tokens for the role=table rows, as the
+   Outbound order window does; on a phone the rows become cards. */
+
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.title { display: block; white-space: normal; overflow-wrap: anywhere; }
+.inlineLink { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; color: var(--nds-text-link); }
+.lead { display: flex; flex-direction: column; gap: 16px; }
+.note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.para { margin: 0; font-size: var(--nds-font-size-sm-plus); }
+.muted { color: var(--nds-text-2); font-weight: 400; }
+.right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; justify-self: end; }
+.wide { width: 100%; }
+
+/* Units: the share bar + its tools */
+.unitsRow { display: flex; align-items: flex-start; gap: 16px; }
+.unitsTools { display: flex; align-items: center; gap: 8px; flex: none; }
+.unitsSummary { font-variant-numeric: tabular-nums; }
+.toDecide { color: var(--nds-danger-text); font-weight: 600; }
+
+/* role=table rows on the grid tokens */
+.scroll { overflow-x: auto; min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); }
+.table { min-width: 0; }
+.linesTable { min-width: 1040px; }
+.receiptsTable { min-width: 1060px; }
+.tr {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  min-height: 49px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--nds-grid-row-rule);
+  font-size: var(--nds-grid-cell-size);
+}
+.tr:last-child { border-bottom: 0; }
+.th {
+  min-height: 36px;
+  background: var(--nds-grid-header-bg);
+  color: var(--nds-grid-header-fg);
+  font-size: var(--nds-grid-header-size);
+  font-weight: var(--nds-grid-header-weight);
+}
+/* I12: Product · Expected · Received · Good · Held · Failed · Scrapped · Lot · expiry · Unit cost · Next */
+.lineRow { grid-template-columns: minmax(180px, 2.2fr) 64px 120px 44px 44px 48px 60px 120px 150px 96px; }
+/* I12b: Product · Expected · Unit cost · Rate */
+.transitRow { grid-template-columns: minmax(0, 2fr) 72px 140px 96px; }
+/* I13: When · Who · Product · Qty · QC · Lot · Bin · Stock movement · Note */
+.receiptRow { grid-template-columns: minmax(180px, 2fr) 104px 104px 44px 64px 84px 64px 112px minmax(120px, 1.2fr); }
+.lastRow { background: var(--nds-grid-selected-bg); }
+.lotRow { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.2fr) 56px; }
+.receiveRow { grid-template-columns: minmax(0, 2fr) 96px 112px; }
+.noteCell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-2); }
+.cost { display: block; }
+.done { display: inline-flex; align-items: center; gap: 4px; color: var(--nds-text-2); }
+.link { color: var(--nds-text-link); font-weight: 600; }
+.link:hover { text-decoration: underline; }
+.over { color: var(--nds-warning-text); }
+.lotLink { font-family: var(--nds-font-mono); }
+.extLink { display: inline-flex; align-items: center; gap: 3px; font-family: var(--nds-font-mono); color: var(--nds-text-link); font-weight: 600; }
+
+/* I12b: lines beside carrier and tracking */
+.twoCol { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+
+/* Phone cards (I12P) */
+.cards { display: flex; flex-direction: column; gap: 12px; }
+.lineCard {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.cardsInCard { display: flex; flex-direction: column; }
+.lineCardFlat { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--nds-border-subtle); }
+.lineCardFlat:last-child { border-bottom: 0; }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cardQty { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+
+/* Receive dialog */
+.qcChoice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.label { font-size: var(--nds-font-size-sm); font-weight: 600; }
+.qtyInput { max-width: 96px; margin-inline-start: auto; }
+
+/* Footer: "Updated 10:41 · live" */
+.liveNote { display: inline-flex; align-items: center; gap: 6px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.dotLive, .dotOff { inline-size: 8px; block-size: 8px; border-radius: var(--nds-radius-full); background: var(--nds-success); }
+.dotOff { background: var(--nds-text-3); }
+
+@media (max-width: 760px) {
+  .unitsRow { flex-direction: column; align-items: stretch; }
+}
+
+/* I12 pencil on Expected */
+.expected { display: inline-flex; align-items: center; gap: 2px; }
+.expectedInput { max-width: 72px; }
+
+/* I12 milestones: "Arrived 9 Dec 09:31" over "56 of 60 · 5 d" */
+.milestones :global(.nds-milestone-note) { white-space: pre-line; }
+
+/* ── IN-6 ── */
+.formRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; }
+.formEnd { display: flex; justify-content: flex-end; }
+
+/* I14 Problems */
+.problemsHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.problemsSum { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--nds-font-size-sm-plus); }
+.problemsTools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.problemGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.problemCard { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.problemReason { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--nds-font-size-sm-plus); }
+.problemMeta { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+.problemActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.problemActionsTouch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.qtyRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.qtyInputSm { max-width: 120px; }
+
+/* I15 Costs */
+.costsCols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.extrasGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+.costRow { grid-template-columns: minmax(160px, 2fr) 48px 84px 112px 84px; }
+
+/* I16 Files */
+.filesCols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fileRow { grid-template-columns: 112px minmax(0, 2fr) minmax(0, 1.3fr) 32px; }
+.fileLink { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-text-link); font-weight: 600; overflow-wrap: anywhere; }
+.dropHeld {
+  display: flex; gap: 6px; justify-content: center; align-items: baseline; text-align: center;
+  padding: 16px; border: 1px dashed var(--nds-border-subtle); border-radius: var(--nds-radius-md);
+  background: var(--nds-surface-sunken); color: var(--nds-text-2); font-size: var(--nds-font-size-sm);
+}
+
+/* I17 History */
+.history { list-style: none; margin: 0; padding: 0; }
+.historyRow {
+  display: grid; grid-template-columns: 112px 20px minmax(0, 1fr); gap: 12px; align-items: start;
+  padding: 10px 0; border-bottom: 1px solid var(--nds-grid-row-rule); font-size: var(--nds-font-size-sm-plus);
+}
+.historyRow:last-child { border-bottom: 0; }
+.historyWhen { color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+.historyIcon { margin-top: 2px; color: var(--nds-text-2); }
+.historyTitle { display: block; }
+
+/* I18 Old FBA */
+.fbaRow { grid-template-columns: minmax(0, 2fr) 96px 160px 96px; }
+
+@media (max-width: 760px) {
+  .formRow, .extrasGrid { grid-template-columns: minmax(0, 1fr); }
+  .problemActionsTouch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .historyRow { grid-template-columns: 84px 16px minmax(0, 1fr); gap: 8px; }
+  /* A phone: the product has the first line of a row for itself, so its SKU is never cut; its values stand under it. */
+  .costRow { grid-template-columns: 48px minmax(0, 1fr) 128px; row-gap: 6px; }
+  .lotRow { grid-template-columns: minmax(0, 1fr) 56px; row-gap: 6px; }
+  .costRow > :first-child, .lotRow > :first-child { grid-column: 1 / -1; }
+  .fbaRow { grid-template-columns: minmax(0, 1fr) 48px 72px; }
+}
+.tabFlag { color: var(--nds-warning-text); }
+
+/* ── IN-4 ── */
+
+/* I41 Edit details: three fields a row; Received · PO · Expected · Lot · Expiry per line */
+.editGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 12px; }
+.editNotes { max-width: 50%; }
+.sectionTitle { margin: 0; font-size: var(--nds-font-size-sm-plus); font-weight: 600; }
+.scrollX { overflow-x: auto; border: 1px solid var(--nds-grid-row-rule); border-radius: var(--nds-radius-md); }
+.editTable { min-width: 820px; }
+.editRow { grid-template-columns: minmax(200px, 2.4fr) 72px 48px minmax(96px, 1.3fr) 112px 132px; }
+.editQty { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.editQty > :first-child { max-width: 88px; }
+.cellInput { width: 100%; min-width: 0; }
+.lineError { font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); text-align: right; white-space: nowrap; }
+.footBad { margin-right: auto; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
+
+@media (max-width: 760px) {
+  .editGrid { grid-template-columns: minmax(0, 1fr); }
+  .editNotes { max-width: none; }
+  /* Product · then Received, PO, Expected · then Lot, Expiry: every box in view, no side scroll. */
+  .editTable { min-width: 0; }
+  .editRow { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 6px; }
+  .editRow > :first-child { grid-column: 1 / -1; }
+  .editRow > :nth-child(n + 2):nth-child(-n + 4) { grid-column: span 2; }
+  .editRow > :nth-child(n + 5) { grid-column: span 3; }
+}
+
+/* FBA v3 X08 — the supply pill under a line's title and its M card (pop-over on a desk, bottom sheet on a phone). */
+.supplyPill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: 2px 0; }
+.supplyCover { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.supplyPop.supplyPop { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.supplyPanel { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.supplyCard.supplyCard { border: 0; padding: 0; background: transparent; }
+.supplyStory { display: flex; justify-content: flex-end; }

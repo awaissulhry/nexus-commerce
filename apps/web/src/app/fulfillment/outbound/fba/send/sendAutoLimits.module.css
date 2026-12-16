@@ -1,0 +1,10 @@
+/* Outbound › FBA send window — the limits Auto checked (FW-37, boards F53 / F54). Tokens only. */
+.panel { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-12) var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+.title { margin: 0; font-size: var(--nds-font-size-sm); font-weight: 700; color: var(--nds-text); }
+.lines { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 4px var(--nds-space-20); font-size: var(--nds-font-size-xs-plus); color: var(--nds-text); }
+.line { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px; align-items: start; }
+.line svg { margin-top: 2px; color: var(--nds-success-text); }
+.line b { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.line[data-state='stopped'] svg, .line[data-state='stopped'] b { color: var(--nds-danger-text); }
+.line[data-state='unknown'] svg, .line[data-state='unknown'] b { color: var(--nds-warning-text); }

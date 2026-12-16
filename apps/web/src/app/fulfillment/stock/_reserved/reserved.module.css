@@ -1,0 +1,137 @@
+/*
+ * Stock › Reserved — layout only (the parts are the design system's). Boards S05, S05P, S14: the tiles and the state tabs
+ * above the sheet at the band's 16 px inner edge; the sheet runs edge to edge under them and docks under the band.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.headerEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--nds-space-12) var(--nds-space-10);
+}
+
+.emptyCentre {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding: var(--nds-space-24);
+}
+
+/* Phone: the tiles sit in one sideways row (the first card within 600 px). */
+.phoneTiles :global(.nds-metrics) {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(112px, max-content);
+  overflow-x: auto;
+}
+
+/* ── Cells ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.twoLine { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.ends { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.endsWarn { color: var(--nds-warning-text, var(--nds-warning)); font-weight: 600; }
+.endsDanger { color: var(--nds-danger); font-weight: 600; }
+.forCell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.settles { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muted { color: var(--nds-text-2); }
+
+/* ── Phone (S05P) ────────────────────────────────────────────────────────────────────────────────────────────────── */
+.phoneMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+  width: 100%;
+}
+
+.cardLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.phoneList :global(.nds-cardlist-bulk) {
+  order: 99;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  flex-wrap: nowrap;
+  gap: var(--nds-space-4);
+  padding: var(--nds-space-6);
+  background: var(--nds-surface);
+  border-color: var(--nds-border-strong);
+}
+
+.phoneList :global(.nds-cardlist-bulk) > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.dialogForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--nds-space-12);
+}
+
+.refusals {
+  margin: 0;
+  padding-left: var(--nds-space-16);
+}
+
+.confirmLine {
+  margin: 0;
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-sm);
+  line-height: 1.5;
+}
+
+/* The phone's card search takes the bar's free room and never runs under Filters / Select (as ST-2's Overview). */
+.phoneSearch {
+  width: 100%;
+  min-width: 0;
+}
+
+.phoneSearch > input {
+  min-width: 0;
+  width: 100%;
+}

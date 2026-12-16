@@ -12,8 +12,8 @@
  * an extra label are stored and shown in the test but not applied to the label ("Saved, not applied yet"). The order
  * tag is Coming later: the applier is not passed tags.
  */
-import { needsPermission } from '../../_lib/heldWords'
-import { moneyWords } from '../../_lib/money'
+import { needsPermission } from '../../../_lib/heldWords'
+import { moneyWords } from '../../../_lib/money'
 import {
   CARRIER_WORD, CH_WORD, RULE_CHANNELS, RULES_WRITE_HELD, actChips, errorWords, money,
   type Chip, type Notice, type RuleActions, type RuleConditions, type ShippingRule,

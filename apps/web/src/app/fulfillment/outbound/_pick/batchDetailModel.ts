@@ -17,13 +17,13 @@
 
 import { OPEN_PICK_BATCH_STATUSES, PICKABLE_SHIPMENT_STATUSES, type PickBatchStatus } from '@nexus/shared/pick-batch'
 import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
-import { needsPermission } from '../_lib/heldWords'
+import { needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { shipmentStatusWords } from '../_lib/statusWords'
-import type { StatusTone } from '../_ui/statusTone'
+import type { StatusTone } from '../../_ui/statusTone'
 import { WAREHOUSE_GONE_HELD, batchModeWords, batchStatusTag, pickerChoices, type BatchWarehouse, type PickBatchRow, type PickerChoice } from './batchModel'
 import { itemWords, pickLines, shipmentWord, type PickLine, type PickListAnswer, type PickShipment } from './pickModel'
-import { asSentence } from '../_lib/sentence'
+import { asSentence } from '../../_lib/sentence'
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 

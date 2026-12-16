@@ -5,7 +5,7 @@ import {
   type FbaPlanCostsInput,
   FBA_CANCELLABLE_STATUSES, FBA_CLAIMABLE_STATUSES, FBA_CLOSED_STATUSES, FBA_JOB_STATUSES, FBA_PERSON_STATUSES,
   FBA_AMAZON_STATUSES, FBA_PLAN_STATUSES, FBA_PLAN_STEPS, FBA_SEND_COPY, FBA_STEP_STATUS, MIXED_BOX_DEFAULT, MIXED_BOX_FILL,
-  addressMissing, effectiveOwners, fbaAmazonPlanName, fbaInboundShown, fbaPlanCan, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanUnderWay, isFbaPlanStatus, lengthCm, lineCases, lineUnits,
+  addressMissing, effectiveOwners, fbaAmazonPlanName, fbaInboundShown, fbaPlanCan, fbaOwnCarrier, fbaAutoStop, fbaPlanViewOf, isFbaPlanOpen, isFbaPlanUnderWay, isFbaPlanStatus, lengthCm, lineCases, lineUnits,
   mixedBoxProblem, nextWorkingDay, planBoxes, sendProblems, sendSummary, unitWeightKg,
   type FbaBoxSku, type FbaSendDraft, type FbaSendSku, type FbaSendChoice,
 } from './fba-send.js'
@@ -403,10 +403,10 @@ describe('states, steps and what a person may do', () => {
   it('fbaPlanCan: choose until the options expire, then get new ones; retry on FAILED; cancel until a shipment is shipped', () => {
     const now = '2026-10-07T10:00:00Z'
     expect(fbaPlanCan({ status: 'WAITING_FOR_CHOICE', shippedShipments: 0, optionsExpireAt: '2026-10-07T11:00:00Z', now }))
-      .toEqual({ edit: false, send: false, discard: false, choose: true, newOptions: false, retry: false, cancel: true })
+      .toEqual({ edit: false, send: false, discard: false, choose: true, newOptions: false, askAgain: true, retry: false, cancel: true })
     expect(fbaPlanCan({ status: 'WAITING_FOR_CHOICE', shippedShipments: 0, optionsExpireAt: '2026-10-07T09:00:00Z', now }))
-      .toEqual({ edit: false, send: false, discard: false, choose: false, newOptions: true, retry: false, cancel: true })
-    expect(fbaPlanCan({ status: 'FAILED', shippedShipments: 0, now })).toEqual({ edit: false, send: false, discard: false, choose: false, newOptions: false, retry: true, cancel: true })
+      .toEqual({ edit: false, send: false, discard: false, choose: false, newOptions: true, askAgain: true, retry: false, cancel: true })
+    expect(fbaPlanCan({ status: 'FAILED', shippedShipments: 0, now })).toEqual({ edit: false, send: false, discard: false, choose: false, newOptions: false, askAgain: false, retry: true, cancel: true })
     expect(fbaPlanCan({ status: 'READY_TO_SHIP', shippedShipments: 1, now }).cancel).toBe(false)
     for (const status of ['SHIPPED', 'AT_AMAZON', 'CLOSED', 'CANCELLING', 'CANCELLED']) {
       expect(fbaPlanCan({ status, shippedShipments: 0, now }).cancel).toBe(false)
@@ -417,7 +417,7 @@ describe('states, steps and what a person may do', () => {
   it('a DRAFT: edit, send and delete only; open but not under way; its own tab; never claimed by the job', () => {
     const now = '2026-10-07T10:00:00Z'
     expect(fbaPlanCan({ status: 'DRAFT', shippedShipments: 0, now }))
-      .toEqual({ edit: true, send: true, discard: true, choose: false, newOptions: false, retry: false, cancel: false })
+      .toEqual({ edit: true, send: true, discard: true, choose: false, newOptions: false, askAgain: false, retry: false, cancel: false })
     expect(isFbaPlanOpen('DRAFT')).toBe(true)
     expect(isFbaPlanUnderWay('DRAFT')).toBe(false)
     expect(isFbaPlanUnderWay('READY_TO_SHIP')).toBe(true)
@@ -550,6 +550,12 @@ describe('fbaPlanCosts — ov2 B4 plan cost block', () => {
     expect(c).toMatchObject({ basis: 'CHOICE', packing: null, carrier: 0, total: 10, perUnit: 0.1, ownCarrier: true })
   })
 
+  it('FW-32: the typed own-carrier price counts in the carrier and the total; still own carrier', () => {
+    const own = option('C', [10], [], [shipment('shC', transport('tC', 'shC', null))])
+    const c = fbaPlanCosts(base({ packing: null, options: { readAt: '', expiresAt: null, placements: [own] }, choice: { placementOptionId: 'C', shipments: [{ shipmentId: 'shC', transportationOptionId: 'tC', deliveryWindowOptionId: 'w', own: { carrierName: 'BRT', priceCents: 1850, currency: 'EUR', pickupOn: null } }] } }))
+    expect(c).toMatchObject({ carrier: 18.5, total: 28.5, ownCarrier: true })
+  })
+
   it('CHOICE: the chosen option and the chosen quotes (not the cheapest)', () => {
     const c = fbaPlanCosts(base({ choice: { placementOptionId: 'A', shipments: [{ shipmentId: 'shA', transportationOptionId: 'tA1', deliveryWindowOptionId: null }] } }))
     expect(c).toMatchObject({ basis: 'CHOICE', packing: 4.9, placementFees: 30.1, placementDiscounts: 0, carrier: 55.55, total: 90.55, perUnit: 0.91, ownCarrier: false })
@@ -582,5 +588,27 @@ describe('fbaPlanCosts — ov2 B4 plan cost block', () => {
   it('sums in cents (0.1 + 0.2 is 0.3)', () => {
     const c = fbaPlanCosts(base({ packing: null, options: { readAt: '', expiresAt: null, placements: [option('X', [0.1, 0.2], [], [])] } }))
     expect(c.options[0].total).toBe(0.3)
+  })
+})
+
+describe('FW-32: own carrier and stopping one plan', () => {
+  it('fbaOwnCarrier: cleaned, checked, nothing typed = null', () => {
+    const t = '2026-12-15'
+    expect(fbaOwnCarrier(undefined, 'EUR', t)).toEqual({ own: null, problem: null })
+    expect(fbaOwnCarrier({ carrierName: '  ', priceCents: null, pickupOn: null }, 'EUR', t)).toEqual({ own: null, problem: null })
+    expect(fbaOwnCarrier({ carrierName: ' BRT ', priceCents: 0, pickupOn: t }, 'GBP', t)).toEqual({ own: { carrierName: 'BRT', priceCents: 0, currency: 'GBP', pickupOn: t }, problem: null })
+    for (const bad of ['x', [], { carrierName: 'x'.repeat(61) }, { priceCents: -1 }, { priceCents: 1.5 }, { pickupOn: '2026-02-30' }, { pickupOn: '2026-12-14' }]) expect(fbaOwnCarrier(bad, 'EUR', t).problem, JSON.stringify(bad)).not.toBeNull()
+  })
+
+  it('fbaAutoStop: pick, placed, too late, not Auto', () => {
+    const e = (call: string, result: string | null) => ({ step: 'CONFIRM', call, operationId: null, result, startedAt: '', finishedAt: null, problems: [], note: null }) as never
+    const at = (steps: never[], over = {}) => fbaAutoStop({ status: 'CONFIRMING', step: 'CONFIRM', confirmedBy: 'auto:d1', steps, ...over })
+    expect(at([])).toEqual({ stage: 'PICK', held: null })
+    expect(at([e('confirmPlacementOption', 'FAILED')]).stage).toBe('PICK')
+    expect(at([e('confirmPlacementOption', null)]).stage).toBe('PLACED')
+    expect(at([e('confirmPlacementOption', 'SUCCESS'), e('confirmTransportationOptions', null)]).held).toContain('Too late')
+    expect(at([], { confirmedBy: 'u-anna' }).held).toContain('not booking')
+    expect(at([], { status: 'READY_TO_SHIP' }).held).toContain('not booking')
+    expect(at([], { status: 'HELD' }).stage).toBe('PICK')
   })
 })

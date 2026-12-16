@@ -118,6 +118,29 @@
   outline-offset: 2px;
   border-radius: var(--nds-radius-xs);
 }
+/* 2026-12-14 (ISR v2, board R16): the slot between the search bar and the count / sort line (urgency chips, the
+   "Numbers" fold). */
+.nds-cardlist-before {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+/* 2026-12-14 (ISR v2, board R16): a card's meta at the right end of its head line — one line, at most 60 % of the line;
+   the title beside it shrinks and wraps, the meta never drops under it (390 px). */
+.nds-cardlist-cardmeta {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--nds-space-6);
+  max-width: 60%;
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--nds-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .nds-cardlist-aside,
 .nds-cardlist-actions {
   display: inline-flex;
@@ -223,4 +246,29 @@
   width: 100%;
   min-height: 44px;
   justify-content: center;
+}
+/* 2026-12-15 (one table structure): the photo before the title, the fold that opens the children, a child's card set in on
+   the grid's child ground, and the message in place of children ("Reading…"). */
+.nds-cardlist-photo {
+  display: inline-flex;
+  flex: none;
+}
+.nds-cardlist-fold {
+  align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--nds-space-8));
+}
+.nds-cardlist-card.is-child {
+  margin-inline-start: var(--nds-space-16);
+  background: var(--nds-grid-child-bg);
+}
+.nds-cardlist-card.is-child.is-on {
+  background: var(--nds-wash-primary);
+}
+.nds-cardlist-note {
+  margin-inline-start: var(--nds-space-16);
+  padding: var(--nds-space-4) var(--nds-space-12);
+}
+/* A footer that draws nothing for this row takes no room. */
+.nds-cardlist-foot:empty {
+  display: none;
 }

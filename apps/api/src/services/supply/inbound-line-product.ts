@@ -8,6 +8,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { variationBag } from '../pim/shared-variation-values.js'
 
 export interface LineProduct {
   title: string | null
@@ -43,7 +44,7 @@ export async function lineProducts(
 
   const products = await db.product.findMany({
     where: { id: { in: ids } },
-    select: { id: true, name: true, parentId: true, variantAttributes: true },
+    select: { id: true, name: true, parentId: true, categoryAttributes: true, variantAttributes: true },
   })
   const photoOwners = Array.from(new Set(products.flatMap((p) => (p.parentId ? [p.id, p.parentId] : [p.id]))))
   const images = await db.productImage.findMany({
@@ -57,7 +58,7 @@ export async function lineProducts(
   for (const p of products) {
     out.set(p.id, {
       title: p.name ?? null,
-      variant: variantLabel(p.variantAttributes),
+      variant: variantLabel(variationBag(p)),
       thumbnailUrl: firstPhoto.get(p.id) ?? (p.parentId ? firstPhoto.get(p.parentId) : undefined) ?? null,
     })
   }

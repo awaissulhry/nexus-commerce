@@ -23,6 +23,7 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
+import { publishInboundEvent } from '../services/inbound-events.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
@@ -64,7 +65,12 @@ export async function runLateShipmentFlagSweep(): Promise<{
       ? Math.floor((Date.now() - s.expectedAt.getTime()) / 86400_000)
       : null
     try {
-      await prisma.inboundDiscrepancy.create({
+      // IB-2c — the flag and one history row (action 'late-flag') in one transaction; the window's live line follows.
+      const description = daysLate != null
+        ? `Auto-flagged: shipment is ${daysLate} day${daysLate === 1 ? '' : 's'} past expected arrival`
+        : 'Auto-flagged: shipment past expected arrival'
+      await prisma.$transaction(async (tx) => {
+        await tx.inboundDiscrepancy.create({
         data: {
           inboundShipmentId: s.id,
           reasonCode: 'LATE_ARRIVAL',
@@ -72,13 +78,21 @@ export async function runLateShipmentFlagSweep(): Promise<{
           actualValue: 'still in transit',
           quantityImpact: null,
           costImpactCents: null,
-          description: daysLate != null
-            ? `Auto-flagged: shipment is ${daysLate} day${daysLate === 1 ? '' : 's'} past expected arrival`
-            : 'Auto-flagged: shipment past expected arrival',
+          description,
           status: 'REPORTED',
           reportedBy: 'system:late-shipment-flag',
         },
+        })
+        await tx.auditLog.create({
+          data: {
+            userId: null, entityType: 'InboundShipment', entityId: s.id, action: 'late-flag',
+            before: { expectedAt: s.expectedAt?.toISOString() ?? null },
+            after: { daysLate },
+            metadata: { source: 'auto', reason: description },
+          },
+        })
       })
+      publishInboundEvent({ type: 'inbound.updated', shipmentId: s.id, reason: 'late-flag', ts: Date.now() })
       flagged++
     } catch (e) {
       logger.warn('late-shipment-flag: failed to flag', {

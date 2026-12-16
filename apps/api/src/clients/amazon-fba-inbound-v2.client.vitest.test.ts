@@ -68,6 +68,8 @@ const callers: Record<string, (ex: Example) => Promise<unknown>> = {
   listDeliveryWindowOptions: ex => client.listDeliveryWindowOptions(ACCOUNT, ex.request.path.inboundPlanId, ex.request.path.shipmentId, ex.request.query.paginationToken as string),
   confirmDeliveryWindowOptions: ex => client.confirmDeliveryWindowOptions(ACCOUNT, ex.request.path.inboundPlanId, ex.request.path.shipmentId, ex.request.path.deliveryWindowOptionId),
   updateShipmentTrackingDetails: ex => client.updateShipmentTrackingDetails(ACCOUNT, ex.request.path.inboundPlanId, ex.request.path.shipmentId, ex.request.body.trackingDetails.spdTrackingDetail.spdTrackingItems),
+  // FB-16 — item labels made by Amazon for new SKUs.
+  createMarketplaceItemLabels: ex => client.createMarketplaceItemLabels(ACCOUNT, ex.request.body),
 }
 
 const expectedPath = (op: string, ex: Example) =>
@@ -115,19 +117,21 @@ describe('every call against Amazon\'s example request', () => {
   }
 
   it('the bodies the client copies are Amazon\'s example bodies exactly', async () => {
-    for (const op of ['createInboundPlan', 'setPackingInformation', 'confirmTransportationOptions']) {
+    for (const op of ['createInboundPlan', 'setPackingInformation', 'confirmTransportationOptions', 'createMarketplaceItemLabels']) {
       sent = []
       await callers[op](ok(op))
       expect(sent[0].body, op).toEqual(ok(op).request.body)
     }
+    // FB-18: the pallets and the freight information are copied too (Amazon's example is a pallet ask) …
     sent = []
     await callers.generateTransportationOptions(ok('generateTransportationOptions'))
-    const config = ok('generateTransportationOptions').request.body.shipmentTransportationConfigurations[0]
-    expect(sent[0].body).toEqual({
-      placementOptionId: ok('generateTransportationOptions').request.body.placementOptionId,
-      // Small parcel: no pallets or freight information.
-      shipmentTransportationConfigurations: [{ shipmentId: config.shipmentId, readyToShipWindow: config.readyToShipWindow, contactInformation: config.contactInformation }],
-    })
+    expect(sent[0].body).toEqual(ok('generateTransportationOptions').request.body)
+    // … and a small-parcel ask sends neither.
+    sent = []
+    const example = ok('generateTransportationOptions')
+    const { pallets: _pallets, freightInformation: _freight, ...parcel } = example.request.body.shipmentTransportationConfigurations[0]
+    await callers.generateTransportationOptions({ ...example, request: { ...example.request, body: { ...example.request.body, shipmentTransportationConfigurations: [parcel] } } })
+    expect(sent[0].body).toEqual({ placementOptionId: example.request.body.placementOptionId, shipmentTransportationConfigurations: [parcel] })
     sent = []
     await callers.updateShipmentTrackingDetails(ok('updateShipmentTrackingDetails'))
     expect(sent[0].body).toEqual({ trackingDetails: { spdTrackingDetail: ok('updateShipmentTrackingDetails').request.body.trackingDetails.spdTrackingDetail } })

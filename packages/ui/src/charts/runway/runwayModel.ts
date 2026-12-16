@@ -177,3 +177,116 @@ export function xPct(d: number, horizon: number): number {
 export function yPct(units: number, yMax: number): number {
   return yMax > 0 ? r2(((yMax - units) / yMax) * 100) : 100
 }
+
+/**
+ * 2026-12-14 (ISR v2, boards R04 / R16WindowPhone; lane R look note "phone runway labels sit close together at 390"):
+ * the words on the plot at a phone width. At 1440 the tags keep their places; at 390 (a plot of about 340 × 140 px) the
+ * oos words sat 2 px over "Now", "After" 4 px over the oos words and the send number on top of "After". At or under this
+ * width the chart measures its plot and moves a tag that would touch another by whole lines (`runwayTagLayout`).
+ */
+export const RUNWAY_PHONE_MAX = 480
+
+/** A tag's box in px (the plot measured): the line height, the least gap between two tags, a character's width. */
+export const RUNWAY_TAG_METRICS = { line: 15, gap: 6, char: 6.4, pad: 10 } as const
+/** How many lines up or down a tag may move: the 140 px of a phone plot. */
+const RUNWAY_TAG_LINES = 6
+/** Wider than a phone (2026-12-15): tags may sit close, as drawn at 1440, but never on each other. */
+export const RUNWAY_WIDE_METRICS = { ...RUNWAY_TAG_METRICS, gap: 1 } as const
+
+export interface RunwayTagBox {
+  key: string
+  /** The anchor, px from the plot's left (the tag's `--x`). */
+  x: number
+  /** The tag's middle, px from the plot's top (its `--y`). */
+  y: number
+  /** The words to the anchor's right (after `dx`), to its left (`--tx: -100%`), or centred on it. */
+  align: 'start' | 'end' | 'center'
+  dx?: number
+  /** The words' length in characters (width ≈ chars × `char` + `pad`). */
+  chars: number
+  /** The most width the words get before they wrap (`--room`), px. */
+  room?: number
+  /** Never moved (the target words at the top): only kept clear of. */
+  fixed?: boolean
+}
+
+/**
+ * A tag's width, and how far it moves sideways to stay inside the plot (2026-12-15): words that would run off the left or
+ * the right edge move in by just that much.
+ */
+export function runwayTagInside(tag: RunwayTagBox, plotWidth: number, metrics: { char: number; pad: number } = RUNWAY_TAG_METRICS): { left: number; width: number; shift: number } {
+  const full = tag.chars * metrics.char + metrics.pad
+  const width = Math.min(full, tag.room && tag.room > 0 ? tag.room : full, plotWidth)
+  const dx = tag.dx ?? 0
+  const drawn = tag.align === 'start' ? tag.x + dx : tag.align === 'end' ? tag.x - width + dx : tag.x - width / 2 + dx
+  const left = Math.max(0, Math.min(drawn, plotWidth - width))
+  return { left, width, shift: left - drawn }
+}
+
+/**
+ * The tags' places: each tag in the given order (the first wins its place) keeps its own `y` when it
+ * keeps `gap` px over and under (1 px beside) every tag already placed, else moves by whole lines (line + gap) — up first, then down — inside the
+ * plot; every tag is first moved inside the plot's edges; a tag with no free place within six lines (a phone plot's height) is dropped (null: drawn for a screen reader only). A `fixed` tag
+ * keeps its `y`. Returns the new middle `y` per key (sideways: `runwayTagInside`).
+ */
+export function runwayTagLayout(tags: readonly RunwayTagBox[], plot: { width: number; height: number }, metrics: { line: number; gap: number; char: number; pad: number } = RUNWAY_TAG_METRICS): Map<string, number | null> {
+  const out = new Map<string, number | null>()
+  const placed: { left: number; right: number; top: number; bottom: number }[] = []
+  const linesOf = (tag: RunwayTagBox) => Math.max(1, Math.ceil((tag.chars * metrics.char + metrics.pad) / Math.max(1, runwayTagInside(tag, plot.width, metrics).width) - 1e-9))
+  const boxOf = (tag: RunwayTagBox, y: number) => {
+    const { left, width } = runwayTagInside(tag, plot.width, metrics)
+    const h = linesOf(tag) * metrics.line
+    return { left, right: left + width, top: y - h / 2, bottom: y + h / 2 }
+  }
+  // A hundredth of a pixel of rounding is not a touch: two tags exactly one step apart are clear.
+  const past = (from: number, to: number, gap: number = metrics.gap) => from + gap <= to + 0.01
+  // Side by side two tags may stand closer than over each other.
+  const beside = Math.min(metrics.gap, 1)
+  const clear = (b: ReturnType<typeof boxOf>) =>
+    placed.every((p) => past(b.right, p.left, beside) || past(p.right, b.left, beside) || past(b.bottom, p.top) || past(p.bottom, b.top))
+  const order = [...tags.filter((tag) => tag.fixed), ...tags.filter((tag) => !tag.fixed)]
+  for (const tag of order) {
+    if (tag.fixed) {
+      placed.push(boxOf(tag, tag.y))
+      out.set(tag.key, tag.y)
+      continue
+    }
+    const step = metrics.line + metrics.gap
+    const half = (linesOf(tag) * metrics.line) / 2
+    const own = Math.max(half, Math.min(tag.y, plot.height - half))
+    let at: number | null = null
+    for (let k = 0; k <= RUNWAY_TAG_LINES && at == null; k++) {
+      for (const y of k === 0 ? [own] : [own - k * step, own + k * step]) {
+        const b = boxOf(tag, y)
+        const inside = k === 0 || (b.top >= 0 && b.bottom <= plot.height)
+        if (inside && clear(b)) {
+          at = y
+          break
+        }
+      }
+    }
+    if (at != null) placed.push(boxOf(tag, at))
+    out.set(tag.key, at)
+  }
+  return out
+}
+
+/**
+ * The axis days whose words would touch another's at this width (2026-12-15): today and the horizon always stay, then the
+ * target, then the quarter day.
+ */
+export function runwayTicksOut(ticks: readonly { day: number; kind: 'start' | 'end' | 'target' | 'minor'; chars: number }[], horizon: number, width: number): Set<number> {
+  const out = new Set<number>()
+  const kept: { left: number; right: number }[] = []
+  for (const kind of ['start', 'end', 'target', 'minor'] as const) {
+    for (const tick of ticks.filter((k) => k.kind === kind)) {
+      const w = tick.chars * RUNWAY_TAG_METRICS.char
+      const x = (xPct(tick.day, horizon) / 100) * width
+      const left = kind === 'start' ? x : kind === 'end' ? x - w : x - w / 2
+      const free = kept.every((k) => left + w + RUNWAY_TAG_METRICS.gap <= k.left || k.right + RUNWAY_TAG_METRICS.gap <= left)
+      if (free || kind === 'start' || kind === 'end') kept.push({ left, right: left + w })
+      else out.add(tick.day)
+    }
+  }
+  return out
+}

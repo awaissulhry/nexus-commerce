@@ -16,7 +16,7 @@
 import Link from '@/lib/workspaces/Link'
 import { Card } from '@/components/ui/Card'
 import { useTranslations } from '@/lib/i18n/use-translations'
-import { moneyWords } from '../../fulfillment/outbound/_lib/money'
+import { moneyWords } from '../../fulfillment/_lib/money'
 import { awaitingPayment, orderTotalString } from '../_lib/money'
 import { channelTone } from '../_lib/tone'
 import { itemsWords } from '../_lib/ordersListOutbound'

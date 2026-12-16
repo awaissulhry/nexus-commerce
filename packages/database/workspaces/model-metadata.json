@@ -482,6 +482,12 @@
           "kind": "object",
           "type": "FbaRemovalLine",
           "relationFromFields": []
+        },
+        {
+          "name": "supplyStatusLast",
+          "kind": "object",
+          "type": "SupplyStatusLast",
+          "relationFromFields": []
         }
       ]
     },
@@ -1974,6 +1980,18 @@
           "relationOnDelete": "Cascade"
         }
       ]
+    },
+    {
+      "name": "SupplyAlertSetting",
+      "fields": []
+    },
+    {
+      "name": "SupplyAlertSnooze",
+      "fields": []
+    },
+    {
+      "name": "SupplyAlertDelivery",
+      "fields": []
     },
     {
       "name": "ApiKey",
@@ -4953,6 +4971,20 @@
       ]
     },
     {
+      "name": "SupplyStatusLast",
+      "fields": [
+        {
+          "name": "product",
+          "kind": "object",
+          "type": "Product",
+          "relationFromFields": [
+            "productId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
       "name": "AutoPoRunLog",
       "fields": []
     },
@@ -5088,6 +5120,30 @@
           "relationOnDelete": "SetNull"
         }
       ]
+    },
+    {
+      "name": "FbaSendDecision",
+      "fields": []
+    },
+    {
+      "name": "FbaProofFile",
+      "fields": []
+    },
+    {
+      "name": "FbaPackedBox",
+      "fields": []
+    },
+    {
+      "name": "BoxSize",
+      "fields": []
+    },
+    {
+      "name": "FbaInboundClaim",
+      "fields": []
+    },
+    {
+      "name": "FbaMarketSetting",
+      "fields": []
     },
     {
       "name": "FbaRemovalOrder",

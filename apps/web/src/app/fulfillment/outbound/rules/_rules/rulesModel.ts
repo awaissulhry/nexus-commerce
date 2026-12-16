@@ -11,9 +11,9 @@
  * Signature, insurance, packaging and an extra label are stored and simulated, never applied to the label: their chips
  * carry "Saved, not applied yet" (Owner decision: they change the label price).
  */
-import { needsPermission } from '../../_lib/heldWords'
-import { centsWords } from '../../_lib/money'
-import { whenWords } from '../../_lib/whenWords'
+import { needsPermission } from '../../../_lib/heldWords'
+import { centsWords } from '../../../_lib/money'
+import { whenWords } from '../../../_lib/whenWords'
 
 export interface RuleConditions {
   channel?: string[]

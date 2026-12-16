@@ -13,10 +13,10 @@
  * warehouse's country. So the route says "IT to …" — the same assumption the API's own decision rests on — until the
  * read carries the warehouse country (then `from` is it).
  */
-import { moneyWords } from '../_lib/money'
+import { moneyWords } from '../../_lib/money'
 import type { Tone } from './orderModalModel'
 import { kgWords, type OrderLineItem } from './parcelsModel'
-import { crossLinkHref } from '../_lib/outboundLinks'
+import { crossLinkHref } from '../../_area/links'
 
 export interface PreflightLine {
   sku: string

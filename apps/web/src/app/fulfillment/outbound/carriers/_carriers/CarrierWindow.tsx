@@ -38,7 +38,7 @@ import { Button, InfoTip, Input, Pill, Select, Tag, Toggle } from '@/design-syst
 import { getBackendUrl } from '@/lib/backend-url'
 import { CommandKey, commandKeyFor, keepsKey, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
-import { moneyWords } from '../../_lib/money'
+import { moneyWords } from '../../../_lib/money'
 import { outboundHref, outboundRoute } from '../../_lib/outboundRoutes'
 import { MetricsTab } from './MetricsTab'
 import { PickupsTab } from './PickupsTab'

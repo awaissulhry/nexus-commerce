@@ -1,6 +1,7 @@
 /**
- * FBA home › Run log (`?view=runs`, spec P2 §B5, board F06FbaRunLog) — the view's words and rules. Framework-free (Node
- * tests).
+ * FBA home › Run log (`?view=runs`; FBA v3 FW-24, board F38 FbaRunLogV3) — the reads, run times, the CSV, Run now and
+ * the stored waterfall (Why). The board's own words (nights in €, sends, the row cells) are `runBoard.ts`. Framework-free
+ * (Node tests).
  *
  * The API logs one run per rule (`GET /api/fba/inbound/automation/runs`); the board shows one row per run time, with a
  * line per rule inside it. So rule runs that started in the same minute, of the same kind, by the same person, are one
@@ -9,10 +10,10 @@
  */
 import { fbaSendSettingsOf, type FbaBand, type FbaSendSettings } from '@nexus/shared/fba-send-qty'
 
-import type { DayBarsDay, DayBarsKey } from '@/design-system/charts/day-bars'
 import type { RunwayBand } from '@/design-system/charts/runway'
 import type { WaterfallStep } from '@/design-system/charts/waterfall'
 import type { Tone } from '@/design-system/primitives'
+import { fbaBandTone, fbaBandWords, fbaRunwayZones, isFbaBand } from '../fbaBand'
 import { fbaLevelTone, fbaLevelWords } from '../fbaLevel'
 
 /* ── reads ───────────────────────────────────────────────────────────────────────────────────── */
@@ -34,7 +35,25 @@ const ZERO: RunCounts = { looked: 0, due: 0, proposed: 0, skipped: 0, capped: 0,
 
 export type ProposalStatus = 'PENDING' | 'OBSERVED' | 'APPROVED' | 'SKIPPED' | 'EXPIRED' | string
 
-export interface RunProposal { id: string; status: ProposalStatus; units: number; skus: number | null; fromLocationId: string | null; planId: string | null }
+/** A send's booking as the run read carries it (FB-17d `sendBookingView`): open and closed void windows, voids included. */
+export interface RunBooking {
+  planId: string; booked: boolean; bookedBy: 'AUTO' | 'PERSON' | null; person: string | null
+  mode: string | null; amountCents: number | null; voidableUntil: string | null
+  voided: boolean; refundCents: number | null
+}
+/** One SKU of a send, with what the run stored about it (null = the line came from an earlier proposal). */
+export interface SendLine {
+  productId: string; sku: string; name: string | null; imageUrl: string | null
+  units: number; skipped: boolean; skipReason: string | null; snapshot: SkuLine | null
+}
+
+export interface RunProposal {
+  id: string; status: ProposalStatus; units: number; skus: number | null; fromLocationId: string | null; planId: string | null
+  /** null = no plan, so nothing booked; undefined = this read does not carry bookings (an older server). */
+  booking?: RunBooking | null
+  /** The send's SKU lines (the one-run read only). */
+  lines?: SendLine[]
+}
 
 export interface DataAges {
   fbaStockHours: number | null; staleHours: number | null; fbaStockFailed: boolean
@@ -54,7 +73,7 @@ export interface RunRow {
 export interface RunList { runs: RunRow[]; next: string | null }
 
 export interface SkuLine {
-  id: string; runId: string; productId: string; sku: string; fromLocationId: string | null
+  id: string; runId: string; productId: string; sku: string; name: string | null; imageUrl: string | null; fromLocationId: string | null
   band: FbaBand | null; cover: number | null; need: number | null; ours: number | null
   decision: string; reason: string | null
   inputs: Record<string, unknown> | null; result: Record<string, unknown> | null; steps: string[]
@@ -66,7 +85,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null)
-const BANDS: readonly FbaBand[] = ['CRITICAL', 'HIGH', 'REORDER', 'OK']
 
 function readCounts(raw: unknown): RunCounts | null {
   if (!isRecord(raw) || Object.keys(raw).length === 0) return null
@@ -83,11 +101,30 @@ function readAges(raw: unknown): DataAges | null {
   }
 }
 
-function readProposal(raw: unknown): RunProposal | null {
+function readBooking(raw: unknown): RunBooking | null {
+  if (!isRecord(raw) || !str(raw.planId)) return null
+  return {
+    planId: String(raw.planId), booked: raw.booked === true, bookedBy: raw.bookedBy === 'AUTO' || raw.bookedBy === 'PERSON' ? raw.bookedBy : null,
+    person: str(raw.person), mode: str(raw.mode), amountCents: num(raw.amountCents), voidableUntil: str(raw.voidableUntil),
+    voided: raw.voided === true, refundCents: num(raw.refundCents),
+  }
+}
+
+function readSendLine(raw: unknown, runId: string): SendLine | null {
+  if (!isRecord(raw) || !str(raw.sku)) return null
+  return {
+    productId: str(raw.productId) ?? '', sku: String(raw.sku), name: str(raw.name), imageUrl: str(raw.imageUrl),
+    units: num(raw.units) ?? 0, skipped: raw.skipped === true, skipReason: str(raw.skipReason), snapshot: readSkuLine(raw.snapshot, runId),
+  }
+}
+
+function readProposal(raw: unknown, runId: string): RunProposal | null {
   if (!isRecord(raw) || !str(raw.id)) return null
   return {
     id: String(raw.id), status: str(raw.status) ?? 'PENDING', units: num(raw.units) ?? 0, skus: num(raw.skus),
     fromLocationId: str(raw.fromLocationId), planId: str(raw.planId),
+    ...('booking' in raw ? { booking: readBooking(raw.booking) } : {}),
+    ...(Array.isArray(raw.lines) ? { lines: raw.lines.map((l) => readSendLine(l, runId)).filter((l): l is SendLine => l !== null) } : {}),
   }
 }
 
@@ -100,7 +137,7 @@ export function readRun(raw: unknown): RunRow | null {
     counts: readCounts(raw.counts), dataAges: readAges(raw.dataAges),
     startedBy: str(raw.startedBy), startedAt: String(raw.startedAt), finishedAt: str(raw.finishedAt),
     durationMs: num(raw.durationMs) ?? (str(raw.finishedAt) ? Date.parse(String(raw.finishedAt)) - Date.parse(String(raw.startedAt)) : null),
-    proposals: Array.isArray(raw.proposals) ? raw.proposals.map(readProposal).filter((p): p is RunProposal => p !== null) : [],
+    proposals: Array.isArray(raw.proposals) ? raw.proposals.map((p) => readProposal(p, String(raw.id))).filter((p): p is RunProposal => p !== null) : [],
   }
 }
 
@@ -124,8 +161,8 @@ function readSkuLine(raw: unknown, runId: string): SkuLine | null {
   if (!isRecord(raw) || !str(raw.id) || !str(raw.sku)) return null
   const band = str(raw.band)
   return {
-    id: String(raw.id), runId, productId: str(raw.productId) ?? '', sku: String(raw.sku), fromLocationId: str(raw.fromLocationId),
-    band: band && (BANDS as readonly string[]).includes(band) ? (band as FbaBand) : null,
+    id: String(raw.id), runId, productId: str(raw.productId) ?? '', sku: String(raw.sku), name: str(raw.name), imageUrl: str(raw.imageUrl), fromLocationId: str(raw.fromLocationId),
+    band: band && isFbaBand(band) ? (band as FbaBand) : null,
     cover: num(raw.cover), need: num(raw.need), ours: num(raw.ours), decision: str(raw.decision) ?? 'OK', reason: str(raw.reason),
     inputs: isRecord(raw.inputs) ? raw.inputs : null, result: isRecord(raw.result) ? raw.result : null,
     steps: Array.isArray(raw.steps) ? raw.steps.filter((s): s is string => typeof s === 'string') : [],
@@ -178,13 +215,6 @@ export function todayIn(timeZone: string, now: number = Date.now()): string {
 export function addDay(day: string, n: number): string {
   const t = Date.parse(`${day}T12:00:00Z`) + n * 86_400_000
   return new Date(t).toISOString().slice(0, 10)
-}
-
-export function durationWords(ms: number | null): string | null {
-  if (ms == null || ms < 0) return null
-  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`
-  if (ms < 120_000) return `${Math.round(ms / 1000)} s`
-  return `${Math.round(ms / 60_000)} min`
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -247,42 +277,9 @@ export function personWords(startedBy: string | null, me: string | null = null):
   return startedBy.replace(/^user:/, '').split('@')[0]
 }
 
-export function kindWords(b: Pick<RunBatch, 'kind' | 'startedBy'>, me: string | null = null): string {
-  return b.kind === 'MANUAL' ? `Manual · ${personWords(b.startedBy, me)}` : 'Scheduled'
-}
-
-const unique = (xs: readonly (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))]
-
-/** The Result column: "204 + 72 u · 2 cards + 1 observe" · the skip reason · the failure. */
-export function resultWords(b: Pick<RunBatch, 'runs' | 'status'>): string {
-  if (b.status === 'SKIPPED') return unique(b.runs.map((r) => r.skipReason)).join(' · ') || 'Skipped'
-  if (b.status === 'FAILED') return unique(b.runs.filter((r) => r.status === 'FAILED').map((r) => r.error)).join(' · ') || 'Failed'
-  if (b.status === 'RUNNING') return 'Running now'
-  const proposals = b.runs.flatMap((r) => r.proposals)
-  const cards = proposals.filter((p) => p.status !== 'OBSERVED')
-  const observed = proposals.filter((p) => p.status === 'OBSERVED')
-  const parts: string[] = []
-  if (cards.length) parts.push(`${cards.map((p) => p.units).join(' + ')} u · ${plural(cards.length, 'card')}`)
-  if (observed.length) parts.push(`${observed.length} observe`)
-  const skipped = b.runs.filter((r) => r.status === 'SKIPPED').length
-  const head = parts.length ? parts.join(' + ') : 'Nothing to send'
-  return skipped ? `${head} · ${plural(skipped, 'rule')} skipped` : head
-}
-
-export interface RunRowView {
-  id: string; when: string; kind: string; status: BatchStatus; statusWords: string; tone: Tone
-  /** null when the run stored no counts (a skipped run looked at nothing). */
-  counts: RunCounts | null
-  result: string
-}
-
-export function runRowView(b: RunBatch, timeZone: string, me: string | null = null): RunRowView {
-  const anyCounts = b.runs.some((r) => r.counts)
-  return {
-    id: b.id, when: runTime(b.startedAt, timeZone), kind: kindWords(b, me), status: b.status, statusWords: STATUS_WORDS[b.status], tone: STATUS_TONE[b.status],
-    counts: anyCounts ? b.counts : null, result: resultWords(b),
-  }
-}
+/** The run's kind in the board's words (F38): Nightly · Low stock · Manual · watch only (Run now never books). */
+export const KIND_WORDS: Record<string, string> = { SCHEDULED: 'Nightly', LOW_STOCK: 'Low stock', MANUAL: 'Manual · watch only' }
+export const kindWords = (kind: string): string => KIND_WORDS[kind] ?? kind
 
 /** The batch the address names (any of its runs' ids), else null. */
 export const batchOf = (batches: readonly RunBatch[], runId: string | null): RunBatch | null =>
@@ -306,60 +303,19 @@ export function ruleLineWords(run: RunRow): string {
     c.belowMin ? `${c.belowMin} below the minimum` : null,
   ].filter(Boolean)
   if (c.proposed === 0) return [`Looked at ${plural(c.looked, 'SKU')} · ${c.due ? `${c.due} due, none to send` : 'none due'}`, ...extra].join(' · ')
-  if (run.level === 'OBSERVE') return [`would propose ${plural(c.proposed, 'SKU')}, ${c.units} u`, ...extra, 'nothing to approve'].join(' · ')
-  return [`${plural(c.proposed, 'SKU')}, ${c.units} u proposed`, ...extra].join(' · ')
+  if (run.level === 'OBSERVE' || run.level === 'WATCH') return [`would send ${plural(c.proposed, 'SKU')}, ${c.units} u`, ...extra, 'nothing to approve'].join(' · ')
+  return [`${plural(c.proposed, 'SKU')}, ${c.units} u in a send`, ...extra].join(' · ')
 }
 
-/** "Took 40 s · FBA stock read 0 h before (limit 26 h) · sales of 12 Dec ✓ · Amazon account ok". */
-export function dataWords(run: Pick<RunRow, 'durationMs' | 'dataAges'>): string {
-  const parts: string[] = []
-  const took = durationWords(run.durationMs)
-  if (took) parts.push(`Took ${took}`)
-  const a = run.dataAges
-  if (a) {
-    if (a.fbaStockFailed) parts.push('FBA stock read failed')
-    else if (a.fbaStockHours != null) parts.push(`FBA stock read ${a.fbaStockHours} h old${a.staleHours != null ? ` (limit ${a.staleHours} h)` : ''}`)
-    if (a.salesOk != null) parts.push(a.salesOk ? `sales${a.salesDay ? ` of ${dayWords(a.salesDay)}` : ''} in` : 'sales missing')
-    if (a.amazonAccountOk != null) parts.push(a.amazonAccountOk ? 'Amazon account ok' : 'Amazon account not ok')
-  }
-  return parts.join(' · ')
-}
+/* ── bands and decisions ───────────────────────────────────────────────────────────────────────────────── */
 
-/* ── SKU lines ───────────────────────────────────────────────────────────────────────────────── */
-
-export const BAND_WORDS: Record<FbaBand, string> = { CRITICAL: 'Critical', HIGH: 'High', REORDER: 'Reorder', OK: 'OK' }
-export const BAND_TONE: Record<FbaBand, Tone> = { CRITICAL: 'danger', HIGH: 'warning', REORDER: 'info', OK: 'success' }
+/** A band's words and tone: the one ladder (`fbaBand.ts`: Critical · Low · OK). */
+export const bandView = (band: FbaBand): { words: string; tone: Tone } => ({ words: fbaBandWords(band), tone: fbaBandTone(band) })
 
 export const DECISION_WORDS: Record<string, string> = {
   PROPOSE: 'Proposed', OBSERVE: 'Would propose', OK: 'Not due', SKIP: 'Skipped', IN_DRAFT: 'In a draft', CAPPED: 'Capped', BELOW_MIN: 'Below the minimum',
 }
-export const DECISION_TONE: Record<string, Tone> = {
-  PROPOSE: 'success', OBSERVE: 'info', OK: 'neutral', SKIP: 'warning', IN_DRAFT: 'neutral', CAPPED: 'warning', BELOW_MIN: 'neutral',
-}
 export const decisionWords = (d: string): string => DECISION_WORDS[d] ?? d
-
-const lastStep = (line: Pick<SkuLine, 'steps'>) => line.steps[line.steps.length - 1] ?? null
-
-/** The "why" in one line: the stored reason, else the run's last maths step. */
-export function whyLine(line: Pick<SkuLine, 'reason' | 'steps' | 'decision'>): string {
-  const reason = line.reason && !/^band [A-Z]+$/.test(line.reason) ? line.reason : null
-  return reason ?? lastStep(line) ?? decisionWords(line.decision)
-}
-
-export interface SkuLineView {
-  id: string; sku: string; band: string; bandTone: Tone | null; cover: string; ours: string; decided: string; decidedTone: Tone; why: string
-}
-
-export function skuLineView(line: SkuLine): SkuLineView {
-  return {
-    id: line.id, sku: line.sku,
-    band: line.band ? BAND_WORDS[line.band] : '—', bandTone: line.band ? BAND_TONE[line.band] : null,
-    cover: line.cover == null ? '—' : `${line.cover} d`,
-    ours: line.ours == null ? '—' : String(line.ours),
-    decided: decisionWords(line.decision), decidedTone: DECISION_TONE[line.decision] ?? 'neutral',
-    why: whyLine(line),
-  }
-}
 
 /* ── Why (the stored snapshot) ───────────────────────────────────────────────────────────────── */
 
@@ -443,13 +399,7 @@ export function whyView(line: SkuLine, run: RunRow, runSettings: FbaSendSettings
   }
 
   const title = ours != null ? `Why ${ours} units on ${day} · ${line.sku}` : `Why no send on ${day} · ${line.sku}`
-  const bands: RunwayBand[] = [
-    { until: L / 2, tone: 'bad', label: 'Critical' },
-    { until: L, tone: 'warn', label: 'High' },
-    { until: L + settings.safetyDays, tone: 'neutral', label: 'Reorder' },
-    { until: days, tone: 'neutral', label: '' },
-    { until: days + 3650, tone: 'good', label: 'Covered' },
-  ]
+  const bands: RunwayBand[] = fbaRunwayZones(settings)
   return {
     title,
     sub: `The numbers the ${time} run used (stored), not today's. Decision: ${decided}.`,
@@ -468,84 +418,7 @@ export function whyView(line: SkuLine, run: RunRow, runSettings: FbaSendSettings
   }
 }
 
-/* ── the 30 day bars ─────────────────────────────────────────────────────────────────────────── */
-
-export const DAY_KEYS: readonly DayBarsKey[] = [
-  { id: 'approved', label: 'Approved', tone: 'good' },
-  { id: 'waiting', label: 'Waiting for you', tone: 'cat-1' },
-  { id: 'skipped', label: 'Skipped or expired', tone: 'neutral' },
-  { id: 'observed', label: 'Observe only', tone: 'seq-3', hatch: true },
-  { id: 'runSkipped', label: 'Run skipped', tone: 'bad', hatch: false },
-]
-
-interface DayTotals { approved: number; waiting: number; skipped: number; observed: number; runs: number; runSkipped: string[]; failed: number }
-
-function dayTotals(runs: readonly RunRow[]): DayTotals {
-  const t: DayTotals = { approved: 0, waiting: 0, skipped: 0, observed: 0, runs: runs.length, runSkipped: [], failed: 0 }
-  for (const r of runs) {
-    if (r.status === 'SKIPPED') t.runSkipped.push(r.skipReason ?? 'no reason stored')
-    if (r.status === 'FAILED') { t.failed += 1; t.runSkipped.push(r.error ?? 'failed') }
-    for (const p of r.proposals) {
-      if (p.status === 'APPROVED') t.approved += p.units
-      else if (p.status === 'PENDING') t.waiting += p.units
-      else if (p.status === 'OBSERVED') t.observed += p.units
-      else t.skipped += p.units
-    }
-  }
-  return t
-}
-
-function dayLabel(day: string, t: DayTotals): string {
-  if (t.runs === 0) return `${dayWords(day)}: no run`
-  const parts = [
-    t.approved ? `${t.approved} u approved` : null,
-    t.waiting ? `${t.waiting} u waiting for you` : null,
-    t.skipped ? `${t.skipped} u skipped or expired` : null,
-    t.observed ? `${t.observed} u observed` : null,
-  ].filter(Boolean)
-  const skipped = unique(t.runSkipped)
-  if (skipped.length) parts.push(`run skipped (${skipped.join('; ')})`)
-  return `${dayWords(day)}: ${parts.length ? parts.join(', ') : 'nothing to send'}`
-}
-
-/** A day with only a skipped run still shows a short red stub (a share of the busiest day), so it is seen. */
-const STUB_SHARE = 0.07
-
-export function dayBars(runs: readonly RunRow[], today: string, span: number): DayBarsDay[] {
-  const byDay = new Map<string, RunRow[]>()
-  for (const r of runs) byDay.set(r.runDay, [...(byDay.get(r.runDay) ?? []), r])
-  const days = Array.from({ length: span }, (_, i) => addDay(today, i - span + 1))
-  const totals = days.map((d) => dayTotals(byDay.get(d) ?? []))
-  const busiest = Math.max(1, ...totals.map((t) => t.approved + t.waiting + t.skipped + t.observed))
-  const stub = Math.max(0.5, Math.round(busiest * STUB_SHARE * 10) / 10)
-  return days.map((d, i) => {
-    const t = totals[i]
-    const runSkipped = t.runSkipped.length > 0 ? stub : 0
-    const units = t.approved + t.waiting + t.skipped + t.observed
-    return {
-      id: d,
-      value: units + runSkipped,
-      label: dayLabel(d, t),
-      parts: { approved: t.approved, waiting: t.waiting, skipped: t.skipped, observed: t.observed, runSkipped },
-    }
-  })
-}
-
-/** "31 runs · 1 skipped · 1 failed · 58 u approved · 17 u skipped or expired · 9 u observed" over the days shown. */
-export function daysSummary(runs: readonly RunRow[], from: string): string {
-  const shown = runs.filter((r) => r.runDay >= from)
-  const batches = batchRuns(shown)
-  const t = dayTotals(shown)
-  return [
-    plural(batches.length, 'run'),
-    `${batches.filter((b) => b.status === 'SKIPPED').length} skipped`,
-    t.failed ? `${batches.filter((b) => b.status === 'FAILED').length} failed` : null,
-    `${t.approved} u approved`,
-    t.waiting ? `${t.waiting} u waiting` : null,
-    `${t.skipped} u skipped or expired`,
-    `${t.observed} u observed`,
-  ].filter(Boolean).join(' · ')
-}
+/* ── a night's run time ─────────────────────────────────────────────────────────────────────── */
 
 /** The latest batch of a day (its run time), else null. */
 export const batchOfDay = (batches: readonly RunBatch[], day: string): RunBatch | null => batches.find((b) => b.runDay === day) ?? null
@@ -557,15 +430,15 @@ const cell = (v: string | number | null) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-export const CSV_COLUMNS = ['Run', 'Kind', 'Rule', 'Market', 'Level', 'Status', 'Looked', 'Due', 'Proposed', 'Skipped', 'Capped', 'In a draft', 'Units', 'Result'] as const
+export const CSV_COLUMNS = ['Run', 'Kind', 'Rule', 'Market', 'Level', 'Status', 'Looked', 'Due', 'In a send', 'Skipped', 'Capped', 'In a draft', 'Units', 'Result'] as const
 
-export function runsCsv(batches: readonly RunBatch[], timeZone: string, me: string | null = null): string {
+export function runsCsv(batches: readonly RunBatch[], timeZone: string): string {
   const lines = [CSV_COLUMNS.join(',')]
   for (const b of batches) {
     for (const r of b.runs) {
       const c = r.counts
       lines.push([
-        runTime(r.startedAt, timeZone), kindWords(b, me), r.ruleName, r.market, levelOf(r.level).words, STATUS_WORDS[batchStatus([r])],
+        runTime(r.startedAt, timeZone), kindWords(b.kind), r.ruleName, r.market, levelOf(r.level).words, STATUS_WORDS[batchStatus([r])],
         c?.looked ?? null, c?.due ?? null, c?.proposed ?? null, c?.skipped ?? null, c?.capped ?? null, c?.inDraft ?? null, c?.units ?? null,
         ruleLineWords(r),
       ].map(cell).join(','))
@@ -586,7 +459,7 @@ export function rulesOf(raw: readonly unknown[]): RuleRef[] {
 export function runNowHeld(i: { heldReason: string | null; kill: boolean; rules: readonly RuleRef[] }): string | null {
   if (i.heldReason) return i.heldReason
   if (i.kill) return 'The kill switch is on: nothing runs until it is switched off.'
-  if (!i.rules.some((r) => r.level !== 'OFF')) return 'No rule is on: switch a rule to Observe or Propose in Rules.'
+  if (!i.rules.some((r) => r.level !== 'OFF')) return 'No rule is on: switch a rule to Watch or Propose in Rules.'
   return null
 }
 
@@ -601,43 +474,29 @@ export function runNowNotice(ruleName: string, status: number, body: unknown): N
   if (outcome === 'FAILED') return { tone: 'danger', title: `${ruleName}: run failed`, description: str(body.error) ?? undefined }
   if (outcome === 'OFF') return { tone: 'info', title: `${ruleName} is off: nothing ran` }
   if (outcome === 'DUPLICATE') return { tone: 'info', title: `${ruleName} already ran for this day: nothing new` }
-  const would = counts && counts.proposed ? `would propose ${plural(counts.proposed, 'SKU')}, ${counts.units} u` : 'nothing to send'
+  const would = counts && counts.proposed ? `would send ${plural(counts.proposed, 'SKU')}, ${counts.units} u` : 'nothing to send'
   return { tone: 'success', title: `${ruleName} ran, watch only`, description: `${would} · nothing to approve. The run is in the log.` }
 }
 
 /* ── words ───────────────────────────────────────────────────────────────────────────────────── */
 
 export const RUNS_COPY = {
-  daysTitle: 'Last 30 days',
-  daysTitlePhone: 'Last 14 days',
-  daysLabel: (span: number) => `Units per day by what happened to them, last ${span} days`,
-  runsCount: 'Runs · kept 90 days',
-  runNow: 'Run now',
+  linesFailed: 'The sends and SKUs of this run could not be read.',
   runNowItem: (name: string) => `${name} · watch only`,
   exportCsv: 'Export CSV',
-  columns: ['Run', 'Kind', 'Status', 'Looked', 'Due', 'Proposed', 'Skipped', 'Capped', 'In a draft', 'Result'] as const,
-  open: (when: string) => `Open the run of ${when}`,
-  close: (when: string) => `Close the run of ${when}`,
   openCard: 'Open the card',
-  skuIntro: 'Every number of a SKU is stored with the run. Pick a SKU to see why.',
-  skuColumns: ['SKU', 'Band', 'Cover', 'Ours', 'Decided', 'Why'] as const,
-  whyButton: 'Why',
-  whyOf: (sku: string) => `Why: the numbers the run stored for ${sku}`,
-  moreLines: 'Show more SKU lines',
   noLines: 'The run stored no SKU lines.',
   older: 'Show older runs',
   emptyTitle: 'No runs in the last 90 days',
-  emptyText: 'A rule runs once a day at the set time when it is on (Observe or Propose). Run now runs one rule, watch only.',
+  emptyText: 'A rule runs once a day at the set time when it is on (Watch or Propose). Run now runs one rule, watch only.',
   loading: 'Reading the run log…',
   readThing: 'the run log',
   unreadHeld: 'The run log could not be read: read it again first.',
-  linesLoading: 'Reading the run’s SKU lines…',
   skuWindow: 'SKU window',
   waterfall: 'Waterfall',
   whyChart: (ours: number | null, sku: string) => (ours != null ? `Why ${ours} units · ${sku}` : `Why no send · ${sku}`),
   runwayOn: (day: string) => `Runway on ${day}`,
   showMaths: 'Show the maths',
   noSales: 'No Amazon sales stored for this SKU that day: no runway to draw.',
-  foot: 'A day bar picks its run. Runs and their stored numbers are kept 90 days.',
   closeWhy: 'Close',
 } as const

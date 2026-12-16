@@ -42,7 +42,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
-import { keyHintWords } from '../_lib/keyHintWords'
+import { keyHintWords } from '../../_lib/keyHintWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { refusalWords, type ShipmentRefusalBody } from '../_lib/shipmentAnswer'
 import { OrderTags } from '../_ui/OrderTags'
@@ -51,7 +51,7 @@ import { NOT_RECORDED, buyAnswer, buyBody } from '../shipments/_ship/shipmentsMo
 import { reprintUrl } from '../shipments/_ship/printedModel'
 import { readUnrecorded, writeUnrecorded } from '../shipments/_ship/unrecordedStore'
 import type { PickListAnswer } from '../_pick/pickModel'
-import { moneyWords } from '../_lib/money'
+import { moneyWords } from '../../_lib/money'
 import { PICKED_QUERY, READ_PERMISSION, ratesFailed, ratesFrom, readFailWords, viaWords, type BulkRate, type RateRead } from './packHomeModel'
 import { AUTO_NEXT_MS, REPRINT_WORDS, autoNextStatus, nextParcel, refusedBody, tryAgainWord, unclearBody, type NextRead, type PackEnd } from './autoNext'
 import { stationHref } from './PackHomeParts'
@@ -65,7 +65,7 @@ import {
 } from './packModel'
 import { CustomsCard, ItemIdentity, LabelCard, LineCells, MoveControl, PackEndView, ScanHero, ScanLog, SoundSwitch, WeightGauge, type LastScan } from './PackStationParts'
 import s from './pack.module.css'
-import { readFailedTitle } from '../_lib/readErrorWords'
+import { readFailedTitle } from '../../_lib/readErrorWords'
 
 const PACK_HOME = outboundHref('pack')
 const api = (path: string) => `${getBackendUrl()}/api${path}`

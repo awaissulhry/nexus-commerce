@@ -1,0 +1,199 @@
+/*
+ * Replenishment › Supply desk (boards X19, X20) — layout only; the parts are the design system's (supply parts, StageBar,
+ * MetricStrip, grid, PressableRow). The Suggestions recipe: above the grid at the band's 16 px inner edge, 10 px apart; the
+ * DS grid card below runs edge to edge.
+ */
+.page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  font-size: var(--nds-font-size-base);
+}
+
+.above {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) 0;
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* The At-risk bar (left, it grows) and the Where chips (right), on one line as on X19. */
+.riskRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-10) var(--nds-space-24);
+}
+
+.riskRow > :first-child {
+  flex: 1 1 520px;
+  min-width: 0;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.whereLabel {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.chipCount {
+  margin-left: var(--nds-space-6);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.cardWords {
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-normal);
+}
+
+.lateText {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.search {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.searchField {
+  width: 300px;
+  max-width: 100%;
+}
+
+/* Grid cells */
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.cellMain {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cellSub {
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.num {
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.num > * {
+  max-width: 100%;
+}
+
+.strong {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.bad {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.late {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.muted {
+  color: var(--nds-text-2);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+}
+
+.levelWhere {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+/* Phone (board X20) */
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  min-width: 0;
+  padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-16);
+  font-size: var(--nds-font-size-base);
+}
+
+.byPage {
+  margin: 0;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+}
+
+.cardLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+}
+
+.cardSub {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+}
+
+.cardsNote {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  text-align: center;
+}
+
+.familyName {
+  overflow: hidden;
+  min-width: 0;
+  font-weight: var(--nds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The phone list's search takes the room the buttons beside it leave. */
+.phoneSearch, .phoneSearch > input {
+  width: 100%;
+  min-width: 0;
+}

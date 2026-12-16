@@ -43,6 +43,13 @@ vi.mock('../services/fba-automation/rules.service.js', () => ({
 vi.mock('../services/fba-automation/run.service.js', () => ({ runNow: vi.fn(), testRule: vi.fn() }))
 vi.mock('../services/fba-automation/settings.service.js', () => ({ readFbaSettings: vi.fn(), saveFbaSettings: vi.fn() }))
 vi.mock('../services/automation/engine-switch.service.js', () => ({ changeEngineSwitch: vi.fn() }))
+vi.mock('../services/fba-automation/auto-limits.service.js', () => ({ listDecisions: vi.fn(), readLimits: vi.fn(), replayLimits: vi.fn(), saveLimits: vi.fn() }))
+vi.mock('../services/fba-automation/today.service.js', () => ({ fbaToday: vi.fn() }))
+vi.mock('../services/fba-automation/exceptions.service.js', () => ({ decideException: vi.fn(), listExceptions: vi.fn(), readException: vi.fn() }))
+vi.mock('../services/fba-automation/auto-chain.service.js', () => ({ bookPlan: vi.fn(), readBookPick: vi.fn() }))
+vi.mock('../services/fba-automation/emergency-stop.service.js', () => ({ emergencyStop: vi.fn(), readStop: vi.fn(), startAgain: vi.fn() }))
+vi.mock('../services/fba-inbound/booking.service.js', () => ({ readBooking: vi.fn(), voidPlan: vi.fn() }))
+vi.mock('../services/fba-inbound/pallets.service.js', () => ({ askPalletQuotes: vi.fn(), bookPallet: vi.fn(), readPallets: vi.fn() }))
 
 import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
@@ -53,6 +60,14 @@ import { automationHome, createRule, deleteRule, listRules, listRuns, readRun, s
 import { runNow, testRule } from '../services/fba-automation/run.service.js'
 import { readFbaSettings, saveFbaSettings } from '../services/fba-automation/settings.service.js'
 import { changeEngineSwitch } from '../services/automation/engine-switch.service.js'
+import { listDecisions, readLimits, replayLimits, saveLimits } from '../services/fba-automation/auto-limits.service.js'
+import { fbaToday } from '../services/fba-automation/today.service.js'
+import { decideException, listExceptions, readException } from '../services/fba-automation/exceptions.service.js'
+import { bookPlan, readBookPick } from '../services/fba-automation/auto-chain.service.js'
+import { emergencyStop, readStop, startAgain } from '../services/fba-automation/emergency-stop.service.js'
+import { readBooking, voidPlan } from '../services/fba-inbound/booking.service.js'
+import { askPalletQuotes, bookPallet, readPallets } from '../services/fba-inbound/pallets.service.js'
+import { FbaSendError } from '../services/fba-inbound/contract.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const MANAGER = [F.inboundManage].join(',')
@@ -77,6 +92,14 @@ const ROUTES: Array<[string, string]> = [
   ['PATCH', '/api/fba/inbound/automation/proposals/:id'], ['POST', '/api/fba/inbound/automation/proposals/:id/skip'],
   ['POST', '/api/fba/inbound/automation/proposals/:id/approve'], ['POST', '/api/fba/inbound/automation/proposals/:id/undo'],
   ['PUT', '/api/fba/inbound/automation/level'], ['GET', '/api/fba/inbound/settings'], ['PUT', '/api/fba/inbound/settings'],
+  ['GET', '/api/fba/inbound/automation/limits'], ['PUT', '/api/fba/inbound/automation/limits'], ['GET', '/api/fba/inbound/automation/decisions'],
+  ['POST', '/api/fba/inbound/automation/limits/replay'], ['GET', '/api/fba/inbound/automation/today'],
+  ['GET', '/api/fba/inbound/automation/exceptions'], ['GET', '/api/fba/inbound/automation/exceptions/:id'],
+  ['POST', '/api/fba/inbound/automation/exceptions/:id/decide'],
+  ['GET', '/api/fba/inbound/automation/stop'], ['POST', '/api/fba/inbound/automation/stop'], ['POST', '/api/fba/inbound/automation/start'],
+  ['GET', '/api/fba/inbound/plans/:id/book'], ['POST', '/api/fba/inbound/plans/:id/book'],
+  ['GET', '/api/fba/inbound/plans/:id/void'], ['POST', '/api/fba/inbound/plans/:id/void'],
+  ['GET', '/api/fba/inbound/plans/:id/pallets'], ['POST', '/api/fba/inbound/plans/:id/pallets'], ['POST', '/api/fba/inbound/plans/:id/pallets/book'],
 ]
 
 beforeAll(async () => {
@@ -115,7 +138,7 @@ describe('permission and keys', () => {
       '/api/fba/inbound/automation/rules', '/api/fba/inbound/automation/rules/:id/run', '/api/fba/inbound/automation/proposals/:id/approve',
       '/api/fba/inbound/automation/proposals/:id/skip', '/api/fba/inbound/automation/proposals/:id/undo',
     ]))
-    expect(METHOD_COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['PUT /api/fba/inbound/automation/level', 'PUT /api/fba/inbound/settings']))
+    expect(METHOD_COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['PUT /api/fba/inbound/automation/level', 'PUT /api/fba/inbound/settings', 'PUT /api/fba/inbound/automation/limits']))
   })
 })
 
@@ -199,6 +222,32 @@ describe('rules, runs, level, settings', () => {
     expect((await call('PUT', '/api/fba/inbound/automation/level', { mode: 'PROPOSE' })).status).toBe(400)
   })
 
+  it('FB-11 level: WATCH moves the switch to OBSERVE and is answered WATCH; AUTO needs the server switch (400) and the Owner (403)', async () => {
+    vi.mocked(changeEngineSwitch).mockResolvedValueOnce({ ok: true, key: 'fba-send', name: 'FBA send automation', from: 'OFF', mode: 'OBSERVE', env: { ceiling: 'PROPOSE', reason: null } })
+    const watch = await call('PUT', '/api/fba/inbound/automation/level', { mode: 'WATCH', confirm: true })
+    expect(watch.body).toMatchObject({ ok: true, from: 'OFF', mode: 'WATCH', env: { ceiling: 'PROPOSE' } })
+    expect(changeEngineSwitch).toHaveBeenCalledWith('fba-send', 'OBSERVE', 'u-fba', { reason: null, confirmUp: true })
+    vi.mocked(changeEngineSwitch).mockClear()
+    vi.stubEnv('NEXUS_ENABLE_FBA_AUTO_LEVEL', '')
+    expect(await call('PUT', '/api/fba/inbound/automation/level', { mode: 'AUTO', confirm: true })).toMatchObject({ status: 400, body: { code: 'REFUSED' } })
+    vi.stubEnv('NEXUS_ENABLE_FBA_AUTO_LEVEL', '1')
+    expect(await call('PUT', '/api/fba/inbound/automation/level', { mode: 'AUTO', confirm: true })).toMatchObject({ status: 403, body: { code: 'FORBIDDEN', error: 'Only the Owner turns on Auto within limits' } })
+    expect(changeEngineSwitch).not.toHaveBeenCalled()
+  })
+
+  it('FB-11 limits read / save (the signed-in person passed on) and the decisions read', async () => {
+    vi.mocked(readLimits).mockResolvedValueOnce({ limits: { sendEurCents: 25_000 } } as never)
+    expect((await call('GET', '/api/fba/inbound/automation/limits')).body).toEqual({ limits: { sendEurCents: 25_000 } })
+    vi.mocked(saveLimits).mockResolvedValueOnce({ limits: { sendEurCents: 20_000 } } as never)
+    expect((await call('PUT', '/api/fba/inbound/automation/limits', { sendEurCents: 20_000 })).status).toBe(200)
+    expect(saveLimits).toHaveBeenCalledWith({ sendEurCents: 20_000 }, WHO)
+    vi.mocked(saveLimits).mockRejectedValueOnce(new FbaAutoError('FORBIDDEN', 'Only the Owner raises a € limit'))
+    expect((await call('PUT', '/api/fba/inbound/automation/limits', { sendEurCents: 90_000 })).status).toBe(403)
+    vi.mocked(listDecisions).mockResolvedValueOnce({ decisions: [], next: null })
+    await call('GET', '/api/fba/inbound/automation/decisions?runId=run-1&verdict=STOP&limit=20')
+    expect(listDecisions).toHaveBeenCalledWith({ runId: 'run-1', proposalId: null, ruleId: null, verdict: 'STOP', cursor: null, limit: 20, days: null })
+  })
+
   it('settings read and save; the kill switch by a non-owner is 403', async () => {
     vi.mocked(readFbaSettings).mockResolvedValueOnce({ fbaAutoRunAt: '06:30' } as never)
     expect((await call('GET', '/api/fba/inbound/settings')).body).toEqual({ fbaAutoRunAt: '06:30' })
@@ -207,5 +256,145 @@ describe('rules, runs, level, settings', () => {
     expect(saveFbaSettings).toHaveBeenCalledWith({ fbaAutoRunAt: '07:00' }, WHO)
     vi.mocked(saveFbaSettings).mockRejectedValueOnce(new FbaAutoError('FORBIDDEN', 'Only the Owner moves the kill switch'))
     expect((await call('PUT', '/api/fba/inbound/settings', { fbaAutoKill: true })).status).toBe(403)
+  })
+})
+
+describe('FB-12 replay and today', () => {
+  it('the replay is a read: no Idempotency-Key, the body reaches the service, every call runs; a refusal is 400 in words', async () => {
+    expect(COMMAND_SCOPE_ROUTES).not.toContain('/api/fba/inbound/automation/limits/replay')
+    expect(METHOD_COMMAND_SCOPE_ROUTES).not.toContain('POST /api/fba/inbound/automation/limits/replay')
+    const answer = { from: '2026-11-15', to: '2026-12-14', nights: [], wouldGo: { sends: 0, cents: 0 }, wouldStop: { sends: 0, byCode: {} }, unknown: 0 }
+    vi.mocked(replayLimits).mockResolvedValue(answer as never)
+    expect(await call('POST', '/api/fba/inbound/automation/limits/replay', { sendEurCents: 30_000 })).toEqual({ status: 200, body: answer })
+    expect(await call('POST', '/api/fba/inbound/automation/limits/replay', { sendEurCents: 30_000 })).toEqual({ status: 200, body: answer })
+    expect(replayLimits).toHaveBeenCalledTimes(2)
+    expect(replayLimits).toHaveBeenCalledWith({ sendEurCents: 30_000 })
+    vi.mocked(replayLimits).mockRejectedValueOnce(new FbaAutoError('REFUSED', 'Unknown limit: feeCents'))
+    expect(await call('POST', '/api/fba/inbound/automation/limits/replay', { feeCents: 1 })).toEqual({ status: 400, body: { ok: false, code: 'REFUSED', error: 'Unknown limit: feeCents' } })
+    expect((await call('POST', '/api/fba/inbound/automation/limits/replay', {}, { 'x-test-permissions': VIEWER })).status).toBe(403)
+  })
+
+  it('today answers the service shape for the signed-in person; an inventory viewer is refused', async () => {
+    vi.mocked(fbaToday).mockResolvedValueOnce({ needsYou: { count: 0, cards: [] }, viewer: { mayEditLimits: false, mayDecide: true, mayStop: false } } as never)
+    expect(await call('GET', '/api/fba/inbound/automation/today')).toEqual({ status: 200, body: { needsYou: { count: 0, cards: [] }, viewer: { mayEditLimits: false, mayDecide: true, mayStop: false } } })
+    expect(fbaToday).toHaveBeenCalledWith(WHO)
+    expect((await call('GET', '/api/fba/inbound/automation/today', undefined, { 'x-test-permissions': VIEWER })).status).toBe(403)
+    expect(fbaToday).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('FB-13 exceptions', () => {
+  const CARD = { proposalId: 'p1', version: '2026-12-14T06:00:00.000Z', code: 'EUR_PER_SEND', title: '€ per send', state: 'STOP', override: 'OWNER', fixes: [], exceptions: [] }
+
+  it('the list passes its filters; the window answers its shape; a missing one is 404; a bad filter 400', async () => {
+    vi.mocked(listExceptions).mockResolvedValueOnce({ exceptions: [CARD], byCode: { EUR_PER_SEND: 1 }, next: null } as never)
+    expect(await call('GET', '/api/fba/inbound/automation/exceptions?code=EUR_PER_SEND&market=IT&ruleId=r1&status=ALL&limit=5&cursor=c1'))
+      .toEqual({ status: 200, body: { exceptions: [CARD], byCode: { EUR_PER_SEND: 1 }, next: null } })
+    expect(listExceptions).toHaveBeenCalledWith({ code: 'EUR_PER_SEND', market: 'IT', ruleId: 'r1', status: 'ALL', cursor: 'c1', limit: 5 })
+    vi.mocked(listExceptions).mockRejectedValueOnce(new FbaAutoError('REFUSED', 'code must be one of …'))
+    expect((await call('GET', '/api/fba/inbound/automation/exceptions?code=NOPE')).status).toBe(400)
+    const window = { card: CARD, position: { index: 1, of: 2, prevId: null, nextId: 'p2' } }
+    vi.mocked(readException).mockResolvedValueOnce(window as never)
+    expect(await call('GET', '/api/fba/inbound/automation/exceptions/p1')).toEqual({ status: 200, body: window })
+    expect(readException).toHaveBeenCalledWith('p1', expect.objectContaining({ isOwner: expect.any(Boolean) }))
+    vi.mocked(readException).mockRejectedValueOnce(new FbaAutoError('NOT_FOUND', 'Proposal not found'))
+    expect(await call('GET', '/api/fba/inbound/automation/exceptions/nope')).toEqual({ status: 404, body: { ok: false, code: 'NOT_FOUND', error: 'Proposal not found' } })
+    expect((await call('GET', '/api/fba/inbound/automation/exceptions', undefined, { 'x-test-permissions': VIEWER })).status).toBe(403)
+  })
+
+  it('decide runs once per Idempotency-Key as the signed-in person; 400 / 403 / 409 (changed, comes with FB-18) keep their status', async () => {
+    expect(COMMAND_SCOPE_ROUTES).toContain('/api/fba/inbound/automation/exceptions/:id/decide')
+    const body = { code: 'UNITS_PER_SKU', fixId: 'SET_UNITS', version: '2026-12-14T06:00:00.000Z' }
+    vi.mocked(decideException).mockResolvedValue({ decision: { fixId: 'SET_UNITS' }, card: CARD } as never)
+    const first = await call('POST', '/api/fba/inbound/automation/exceptions/p1/decide', body, { 'idempotency-key': 'decide-once' })
+    expect(first).toEqual({ status: 200, body: { decision: { fixId: 'SET_UNITS' }, card: CARD } })
+    expect(await call('POST', '/api/fba/inbound/automation/exceptions/p1/decide', body, { 'idempotency-key': 'decide-once' })).toEqual(first)
+    expect(decideException).toHaveBeenCalledTimes(1)
+    expect(decideException).toHaveBeenCalledWith('p1', body, WHO)
+    const cases: Array<[ConstructorParameters<typeof FbaAutoError>[0], number, string]> = [
+      ['REFUSED', 400, '"Create the listing" opens a page (LISTING): nothing is decided here'],
+      ['FORBIDDEN', 403, 'Only the Owner picks "Raise the limit to €350 a send"'],
+      ['CONFLICT', 409, 'Decided by someone else: anna@example.test picked "Send 120 now" at 08:05. Read it again.'],
+      ['COMES_LATER', 409, '"Book 1 pallet" comes with FB-18. Nothing was changed.'],
+      ['NOT_FOUND', 404, 'Proposal not found'],
+    ]
+    for (const [code, status, error] of cases) {
+      vi.mocked(decideException).mockRejectedValueOnce(new FbaAutoError(code, error))
+      expect(await call('POST', '/api/fba/inbound/automation/exceptions/p2/decide', body, { 'idempotency-key': `d-${code}` })).toEqual({ status, body: { ok: false, code, error } })
+    }
+    expect((await call('POST', '/api/fba/inbound/automation/exceptions/p1/decide', body, { 'x-test-permissions': VIEWER, 'idempotency-key': 'v' })).status).toBe(403)
+  })
+})
+
+describe('FB-17 — emergency stop, Book now, Void now', () => {
+  it('the money presses and the stop carry an Idempotency-Key', () => {
+    expect(COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining([
+      '/api/fba/inbound/automation/stop', '/api/fba/inbound/automation/start', '/api/fba/inbound/plans/:id/book', '/api/fba/inbound/plans/:id/void',
+    ]))
+  })
+
+  it('stop runs once per key as the signed-in person; start answers 403 for anyone but the Owner', async () => {
+    vi.mocked(readStop).mockResolvedValueOnce({ stopped: false } as never)
+    expect(await call('GET', '/api/fba/inbound/automation/stop')).toEqual({ status: 200, body: { stopped: false } })
+    vi.mocked(emergencyStop).mockResolvedValue({ stopped: true, heldBack: [], voided: [] } as never)
+    const first = await call('POST', '/api/fba/inbound/automation/stop', { voidOpen: true }, { 'idempotency-key': 'stop-once' })
+    expect(first).toEqual({ status: 200, body: { stopped: true, heldBack: [], voided: [] } })
+    expect(await call('POST', '/api/fba/inbound/automation/stop', { voidOpen: true }, { 'idempotency-key': 'stop-once' })).toEqual(first)
+    expect(emergencyStop).toHaveBeenCalledTimes(1)
+    expect(emergencyStop).toHaveBeenCalledWith({ voidOpen: true }, WHO)
+    vi.mocked(startAgain).mockRejectedValueOnce(new FbaAutoError('FORBIDDEN', 'Only the Owner starts the FBA automation again'))
+    expect(await call('POST', '/api/fba/inbound/automation/start', {}, { 'idempotency-key': 'start-1' })).toEqual({ status: 403, body: { ok: false, code: 'FORBIDDEN', error: 'Only the Owner starts the FBA automation again' } })
+    expect((await call('POST', '/api/fba/inbound/automation/stop', {}, { 'x-test-permissions': VIEWER, 'idempotency-key': 'v' })).status).toBe(403)
+  })
+
+  it('book reads the € first and books once per key; void answers 409 with the words once the window ended', async () => {
+    vi.mocked(readBookPick).mockResolvedValueOnce({ planId: 'pl1', estimateCents: 8_640 } as never)
+    expect(await call('GET', '/api/fba/inbound/plans/pl1/book')).toEqual({ status: 200, body: { planId: 'pl1', estimateCents: 8_640 } })
+    vi.mocked(bookPlan).mockResolvedValue({ words: 'Booked' } as never)
+    const booked = await call('POST', '/api/fba/inbound/plans/pl1/book', { expectCents: 8_640 }, { 'idempotency-key': 'book-1' })
+    expect(booked).toEqual({ status: 200, body: { words: 'Booked' } })
+    expect(await call('POST', '/api/fba/inbound/plans/pl1/book', { expectCents: 8_640 }, { 'idempotency-key': 'book-1' })).toEqual(booked)
+    expect(bookPlan).toHaveBeenCalledTimes(1)
+    expect(bookPlan).toHaveBeenCalledWith('pl1', { expectCents: 8_640 }, WHO)
+
+    vi.mocked(readBooking).mockResolvedValueOnce({ planId: 'pl1', amountCents: 14_800 } as never)
+    expect(await call('GET', '/api/fba/inbound/plans/pl1/void')).toEqual({ status: 200, body: { planId: 'pl1', amountCents: 14_800 } })
+    const ended = 'The void window ended at 2026-12-15 01:00 UTC: the booking is final and Amazon keeps the €148.00.'
+    vi.mocked(voidPlan).mockRejectedValueOnce(new FbaSendError('VOID_WINDOW_CLOSED', ended))
+    expect(await call('POST', '/api/fba/inbound/plans/pl1/void', {}, { 'idempotency-key': 'void-1' })).toEqual({ status: 409, body: { ok: false, code: 'VOID_WINDOW_CLOSED', error: ended } })
+    expect(voidPlan).toHaveBeenCalledWith('pl1', WHO)
+  })
+})
+
+describe('FB-18 — pallets behind the pallet gate', () => {
+  it('"Get the pallet quote" and "Book the pallet" carry an Idempotency-Key', () => {
+    expect(COMMAND_SCOPE_ROUTES).toEqual(expect.arrayContaining(['/api/fba/inbound/plans/:id/pallets', '/api/fba/inbound/plans/:id/pallets/book']))
+  })
+
+  it('the read answers the service; the presses run once per key as the signed-in person; held → 409 COMES_LATER, another € → 409', async () => {
+    vi.mocked(readPallets).mockResolvedValueOnce({ planId: 'pl1', held: true, words: 'held' } as never)
+    expect(await call('GET', '/api/fba/inbound/plans/pl1/pallets')).toEqual({ status: 200, body: { planId: 'pl1', held: true, words: 'held' } })
+
+    const pallets = { pallets: [{ lengthCm: 120, widthCm: 80, heightCm: 150, weightKg: 110, quantity: 2, stackable: false }], readyToShipOn: '2026-12-15' }
+    vi.mocked(askPalletQuotes).mockResolvedValue({ words: 'Amazon is asked' } as never)
+    const asked = await call('POST', '/api/fba/inbound/plans/pl1/pallets', pallets, { 'idempotency-key': 'pal-1' })
+    expect(asked).toEqual({ status: 200, body: { words: 'Amazon is asked' } })
+    expect(await call('POST', '/api/fba/inbound/plans/pl1/pallets', pallets, { 'idempotency-key': 'pal-1' })).toEqual(asked)
+    expect(askPalletQuotes).toHaveBeenCalledTimes(1)
+    expect(askPalletQuotes).toHaveBeenCalledWith('pl1', pallets, WHO)
+
+    vi.mocked(bookPallet).mockResolvedValue({ words: 'Pallet booked' } as never)
+    const booked = await call('POST', '/api/fba/inbound/plans/pl1/pallets/book', { expectCents: 16_400 }, { 'idempotency-key': 'palbook-1' })
+    expect(booked).toEqual({ status: 200, body: { words: 'Pallet booked' } })
+    expect(await call('POST', '/api/fba/inbound/plans/pl1/pallets/book', { expectCents: 16_400 }, { 'idempotency-key': 'palbook-1' })).toEqual(booked)
+    expect(bookPallet).toHaveBeenCalledTimes(1)
+    expect(bookPallet).toHaveBeenCalledWith('pl1', { expectCents: 16_400 }, WHO)
+
+    const held = 'Pallets are off for this market: partnered pallet carrier not confirmed'
+    vi.mocked(bookPallet).mockRejectedValueOnce(new FbaAutoError('COMES_LATER', held))
+    expect(await call('POST', '/api/fba/inbound/plans/pl1/pallets/book', { expectCents: 16_400 }, { 'idempotency-key': 'palbook-2' })).toEqual({ status: 409, body: { ok: false, code: 'COMES_LATER', error: held } })
+    vi.mocked(bookPallet).mockRejectedValueOnce(new FbaAutoError('CONFLICT', 'The price changed'))
+    expect((await call('POST', '/api/fba/inbound/plans/pl1/pallets/book', { expectCents: 1 }, { 'idempotency-key': 'palbook-3' })).status).toBe(409)
+    expect((await call('POST', '/api/fba/inbound/plans/pl1/pallets/book', { expectCents: 1 }, { 'x-test-permissions': VIEWER, 'idempotency-key': 'v' })).status).toBe(403)
   })
 })

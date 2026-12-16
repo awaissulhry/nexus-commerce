@@ -94,6 +94,8 @@ describe('durable API command idempotency', () => {
   const post = (app: FastifyInstance, url = ROUTES[0], key = 'one-command', payload: object = BODY, headers: Record<string, string> = {}) =>
     app.inject({ method: 'POST', url, payload, headers: { 'idempotency-key': key, ...headers } })
   const receipts = (workspace = LEGACY_WORKSPACE_ID) => inside(workspace, () => database.client.commandReceipt.findMany())
+  /** The key is released in `onResponse`, after the answer is sent: wait for it, and fail when it never comes. */
+  const keyReleased = () => vi.waitFor(async () => expect(await receipts()).toHaveLength(0), { timeout: 2_000, interval: 20 })
   const products = (workspace = LEGACY_WORKSPACE_ID) => inside(workspace, () => database.client.product.count())
   /** Simulate the receipt window passing, without waiting for it. */
   const expireReceipts = () => inside(LEGACY_WORKSPACE_ID, () =>
@@ -255,7 +257,7 @@ describe('durable API command idempotency', () => {
       return performCommand(request, reply)
     })
     expect((await post(app)).statusCode).toBe(502)
-    expect(await receipts()).toHaveLength(0)
+    await keyReleased()
     const retried = await post(app)
     expect(retried.statusCode).toBe(201)
     expect(handlerRuns).toBe(2)
@@ -270,7 +272,7 @@ describe('durable API command idempotency', () => {
       return performCommand(request, reply)
     })
     expect((await post(app)).statusCode).toBe(500)
-    expect(await receipts()).toHaveLength(0)
+    await keyReleased()
     expect((await post(app)).statusCode).toBe(201)
     expect(handlerRuns).toBe(1)
   })
@@ -429,13 +431,28 @@ describe('durable API command idempotency', () => {
       const { COMMAND_SCOPE_ROUTES, METHOD_COMMAND_SCOPE_ROUTES } = await import('./command-idempotency.js')
       for (const write of ORDER_WRITES.filter(w => w.method === 'POST')) expect(COMMAND_SCOPE_ROUTES).toContain(write.url)
       expect([...METHOD_COMMAND_SCOPE_ROUTES].sort()).toEqual([
+        'DELETE /api/fba/box-sizes/:id',
+        'DELETE /api/fba/inbound/proof/:id',
         'DELETE /api/fulfillment/fnsku/templates/:id',
+        'DELETE /api/fulfillment/replenishment/events/:id',
+        'DELETE /api/notifications/supply/snoozes/:productId',
         'DELETE /api/orders/:id/notes/:noteId',
+        'PATCH /api/fba/inbound/claims/:id',
+        'PATCH /api/fba/inbound/plans/:planId/boxes/:boxId',
+        'PATCH /api/fulfillment/replenishment/events/:id',
+        'PATCH /api/fulfillment/replenishment/scenarios/:id',
         'PATCH /api/orders/:id/items/:itemId/vat',
         'PATCH /api/orders/:id/notes/:noteId',
+        'PATCH /api/stock/:id',
+        'PUT /api/fba/box-sizes/:id',
+        'PUT /api/fba/case-packs/:productId',
         'PUT /api/fba/inbound/automation/level',
+        'PUT /api/fba/inbound/automation/limits',
         'PUT /api/fba/inbound/settings',
+        'PUT /api/fba/inbound/settings/markets/:marketplace',
         'PUT /api/fulfillment/fnsku/templates/:id',
+        'PUT /api/notifications/supply/snoozes/:productId',
+        'PUT /api/settings/notifications/supply-alerts',
       ])
     })
   })

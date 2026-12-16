@@ -15,6 +15,8 @@ import { auditSalesDrift } from '../services/revenue/drift-audit.service.js'
 import { syncFinancialEvents } from '../services/amazon-financial-events.service.js'
 import { refreshSalesAggregates } from '../services/sales-aggregate.service.js'
 import prisma from '../db.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
+import { purgeBinnedInboundShipments } from '../services/supply/inbound-purge.js'
 import { amazonSpApiClient } from '../clients/amazon-sp-api.client.js'
 import { AmazonService } from '../services/marketplaces/amazon.service.js'
 import {
@@ -1017,6 +1019,11 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: 'olderThanDays must be >= 0' })
       }
       const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
+      if (entity === 'inboundShipment') {
+        // IB-1a — only shipments that received nothing, one audit row each (services/supply/inbound-purge.ts).
+        const result = await purgeBinnedInboundShipments({ cutoff, olderThanDays, actor: sessionActor(request) })
+        return reply.send({ entity, purged: result.purged, keptWithReceipts: result.kept, cutoff: cutoff.toISOString() })
+      }
       const delegate = modelDelegate(entity)
       // @ts-expect-error — discriminated delegate, deleteMany shape varies
       const result = await delegate.deleteMany({

@@ -13,7 +13,7 @@ import {
   placementTitle, planBoxesText, planFacts, planName, planProductIds, planUpdatedAt, readLabelsAnswer, readOnePlanAnswer, readPlanAnswer, readPlanListAnswer,
   readPlansAnswer, rereadDelay,
   REREAD_IDLE_MS, REREAD_RUNNING_MS, shipmentTitle, shipmentTransportText, shippedConfirmText, shippedPayload, shippedText, shownPlanId,
-  statusText, statusTone, timelineItems, trackingHeld, trackingRows, transportText, windowText, withTransport, withWindow,
+  statusText, statusTone, timelineItems, trackingHeld, trackingRows, transportText, windowText, withOwn, withTransport, withWindow,
 } from './plansDrawer'
 
 /**
@@ -273,6 +273,20 @@ describe('the choice: Amazon\'s options with their fees and carriers, in ONE pic
         { shipmentId: 'sh-b', transportationOptionId: 'to-b-brt', deliveryWindowOptionId: 'dw-b' },
       ],
     })
+  })
+})
+
+describe('FW-32: what the person types about their own carrier', () => {
+  it('goes with an own carrier only, in cents; a bad price or a past day holds the confirm', () => {
+    const base = defaultPicks(TWO_SHIPMENTS)
+    const picks = withOwn(base, 'sh-a', { carrierName: ' BRT ', price: '18,5', pickupOn: '2099-12-16' })
+    expect(choicePayload(TWO_SHIPMENTS, picks).shipments[0]).toMatchObject({ own: { carrierName: 'BRT', priceCents: 1850, currency: 'EUR', pickupOn: '2099-12-16' } })
+    expect(choicePayload(TWO_SHIPMENTS, withTransport(picks, TWO_SHIPMENTS, 'sh-a', 'to-a-ups')).shipments[0]).not.toHaveProperty('own')
+    expect(choicePayload(TWO_SHIPMENTS, withOwn(base, 'sh-a', { carrierName: ' ' })).shipments[0]).not.toHaveProperty('own')
+    expect(choiceHeld(TWO_SHIPMENTS, picks)).toBeNull()
+    expect(choiceHeld(TWO_SHIPMENTS, withOwn(base, 'sh-a', { price: 'ten' }))).toContain('Type the price as an amount, like 18.50')
+    expect(choiceHeld(TWO_SHIPMENTS, withOwn(base, 'sh-a', { pickupOn: '2020-01-01' }))).toContain('The pick-up day is in the past')
+    expect(placementLines(TWO_SHIPMENTS, picks, 'UTC')[0]).toContain('BRT · €18.50 · pick-up 16 Dec')
   })
 })
 

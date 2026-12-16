@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  addDay, batchOf, batchOfDay, batchRuns, dataWords, dayBars, daysSummary, readRunDetail, readRunList, resultWords,
-  ruleLineWords, runNowHeld, runNowNotice, runRowView, runTime, runsCsv, skuLineView, todayIn, whyLine, whyView, type RunRow,
+  batchOf, batchOfDay, batchRuns, kindWords, readRunDetail, readRunList,
+  ruleLineWords, runNowHeld, runNowNotice, runTime, runsCsv, todayIn, whyView, type RunRow,
 } from './runLogModel'
 
 const TZ = 'Europe/Rome'
@@ -56,72 +56,39 @@ describe('batches', () => {
     expect(batchOf(batches, 'b')?.id).toBe('a')
     expect(batchOfDay(batches, '2026-12-12')?.id).toBe('d')
   })
-  it('says the result in the board words', () => {
-    expect(resultWords(batches[0])).toBe('204 + 72 u · 2 cards + 1 observe')
-    expect(resultWords(batches[1])).toBe('FBA stock read 7 h old (limit 6 h)')
-    expect(resultWords(batches[2])).toBe('Nothing to send')
-  })
-  it('a row: time in the zone, kind, status, counts', () => {
-    const v = runRowView(batches[2], TZ, 'me@x.it')
-    expect(v).toMatchObject({ when: '11 Dec 15:12', kind: 'Manual · you', statusWords: 'Done', tone: 'success' })
-    expect(runRowView(batches[1], TZ).counts).toBeNull()
-    expect(runRowView(batches[1], TZ)).toMatchObject({ statusWords: 'Skipped', tone: 'warning' })
-    expect(runRowView({ ...batches[1], status: 'FAILED' }, TZ).tone).toBe('danger')
+  it('the kind in the board words (F38)', () => {
+    expect([kindWords('SCHEDULED'), kindWords('LOW_STOCK'), kindWords('MANUAL'), kindWords('OTHER')]).toEqual(['Nightly', 'Low stock', 'Manual · watch only', 'OTHER'])
   })
   it('rule lines and the data the run used', () => {
-    expect(ruleLineWords(batches[0].runs[0])).toBe('2 SKUs, 14 u proposed')
-    expect(ruleLineWords(batches[0].runs[2])).toBe('would propose 2 SKUs, 14 u · nothing to approve')
+    expect(ruleLineWords(batches[0].runs[0])).toBe('2 SKUs, 14 u in a send')
+    expect(ruleLineWords(batches[0].runs[2])).toBe('would send 2 SKUs, 14 u · nothing to approve')
     expect(ruleLineWords(batches[1].runs[0])).toBe('Skipped — FBA stock read 7 h old (limit 6 h)')
     expect(ruleLineWords(rows(run({ counts: counts({ proposed: 0, due: 0, capped: 1 }) }))[0])).toBe('Looked at 5 SKUs · none due · 1 capped')
-    expect(dataWords(batches[0].runs[0])).toBe('Took 2.1 s · FBA stock read 1 h old (limit 26 h) · sales of 12 Dec in · Amazon account ok')
   })
   it('Export CSV: one line per rule run, quoted where needed', () => {
     const csv = runsCsv(batches, TZ).trim().split('\n')
-    expect(csv[0]).toBe('Run,Kind,Rule,Market,Level,Status,Looked,Due,Proposed,Skipped,Capped,In a draft,Units,Result')
+    expect(csv[0]).toBe('Run,Kind,Rule,Market,Level,Status,Looked,Due,In a send,Skipped,Capped,In a draft,Units,Result')
     expect(csv).toHaveLength(6)
     expect(csv[4]).toContain('12 Dec 06:30') // d's run
     expect(csv[4]).toContain(',,') // a skipped run stores no counts: empty, not 0
   })
 })
 
-describe('day bars', () => {
-  const list = rows(
-    run({ id: 'a', proposals: [{ id: 'p1', status: 'APPROVED', units: 10 }, { id: 'p2', status: 'OBSERVED', units: 4 }] }),
-    run({ id: 'b', runDay: '2026-12-12', status: 'SKIPPED', counts: {}, skipReason: 'old stock', proposals: [] }),
-  )
-  const days = dayBars(list, '2026-12-13', 30)
-  it('one bar per day, oldest first, ending today', () => {
-    expect(days).toHaveLength(30)
-    expect(days[0].id).toBe(addDay('2026-12-13', -29))
-    expect(days[29]).toMatchObject({ id: '2026-12-13', value: 14, parts: { approved: 10, observed: 4, waiting: 0, skipped: 0, runSkipped: 0 } })
-    expect(days[29].label).toBe('13 Dec: 10 u approved, 4 u observed')
-  })
-  it('a skipped run shows a short red stub and says why', () => {
-    expect(days[28].parts?.runSkipped).toBeGreaterThan(0)
-    expect(days[28].label).toBe('12 Dec: run skipped (old stock)')
-    expect(days[0].label).toMatch(/no run$/)
-  })
-  it('summary over the days shown', () => {
-    expect(daysSummary(list, '2026-11-14')).toBe('2 runs · 1 skipped · 10 u approved · 0 u skipped or expired · 4 u observed')
-  })
+describe('time words', () => {
   it('today in the zone', () => {
     expect(todayIn(TZ, Date.parse('2026-12-13T23:30:00Z'))).toBe('2026-12-14')
     expect(runTime('2026-12-13T05:30:00Z', TZ)).toBe('13 Dec 06:30')
   })
 })
 
-describe('SKU lines and Why', () => {
+describe('Why (the stored waterfall)', () => {
   const steps = ['FBA in transit = max(Amazon 0, marked shipped 0) = 0', 'Send qty = 48 (2 × 24)']
   const line = {
-    id: 's1', runId: 'r1', productId: 'p', sku: 'GALE-JKT-BLK-L', fromLocationId: 'loc1', band: 'HIGH' as const, cover: 7, need: 47, ours: 48,
+    id: 's1', runId: 'r1', productId: 'p', sku: 'GALE-JKT-BLK-L', name: null, imageUrl: null, fromLocationId: 'loc1', band: 'HIGH' as const, cover: 7, need: 47, ours: 48,
     decision: 'PROPOSE', reason: 'band HIGH', steps,
     inputs: { from: 'IT-MAIN', speed: 1.9, settings: { daysToAmazon: 9, safetyDays: 7, targetCoverDays: 35, rounding: 'UP' } },
     result: { speed: 1.9, fbaAvailable: 14, fbaInTransit: 0, inOpenPlansOrDrafts: 36, need: 47, limitedBy: null, ours: { cases: [{ unitsPerCase: 24, cases: 2 }], looseUnits: 0, units: 48 } },
   }
-  it('a line in words; "band X" is not a why, the last step is', () => {
-    expect(skuLineView(line)).toMatchObject({ band: 'High', bandTone: 'warning', cover: '7 d', ours: '48', decided: 'Proposed', why: 'Send qty = 48 (2 × 24)' })
-    expect(whyLine({ reason: 'Amazon inbound numbers older than 48 h', steps, decision: 'SKIP' })).toBe('Amazon inbound numbers older than 48 h')
-  })
   it('Why: the stored numbers, as the board says them', () => {
     const r = rows(run())[0]
     const v = whyView(line, r, null, TZ)
@@ -151,7 +118,7 @@ describe('Run now', () => {
     expect(runNowHeld({ heldReason: null, kill: false, rules })).toBeNull()
   })
   it('says what the run did, watch only', () => {
-    expect(runNowNotice('A', 200, { status: 'DONE', counts: counts() })).toMatchObject({ tone: 'success', description: 'would propose 2 SKUs, 14 u · nothing to approve. The run is in the log.' })
+    expect(runNowNotice('A', 200, { status: 'DONE', counts: counts() })).toMatchObject({ tone: 'success', description: 'would send 2 SKUs, 14 u · nothing to approve. The run is in the log.' })
     expect(runNowNotice('A', 200, { status: 'SKIPPED', skipReason: 'old' })).toMatchObject({ tone: 'warning', description: 'old' })
     expect(runNowNotice('A', 409, { error: 'busy' })).toMatchObject({ tone: 'danger', description: 'busy' })
   })

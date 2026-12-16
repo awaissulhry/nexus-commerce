@@ -9,18 +9,22 @@
  *            with an inbound stuck too long, or Amazon's inbound stale, is skipped alone; a narrower OFF rule keeps its SKU.
  *   caps     per SKU (rule ∧ business) cuts and says why; the business's daily cap cuts the worst band last; a card under
  *            the smallest card waits; the second From takes only what the first left short.
- *   dedupe   a second scheduled run the same Rome day makes no second run; the tick runs each rule once after 06:30 Rome.
+ *   dedupe   a second scheduled run the same Rome day makes no second run; the tick runs each rule once after the run time (default 02:00 Rome, FB-10).
  *   edits    a rerun expires the open card and carries the lines a person edited or skipped, unchanged.
  *   dry run  the Test answers the same and writes nothing.
+ *   limits   FB-11: one FbaSendDecision per PENDING card at PROPOSE / AUTO (none at OBSERVE); missing facts → NEEDS_PERSON;
+ *            with the facts every limit PASSes or STOPs; AUTO without NEXUS_ENABLE_FBA_AUTO_LEVEL runs as PROPOSE; at AUTO
+ *            the card is still PENDING (nothing booked); the Amazon client is never called.
  *
  * Real SQL (PGlite with the production schema and row-level security). The maths reader is a fake built on the ONE
  * calculator (`fbaSendQty`); nothing calls Amazon.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   FBA_SEND_DEFAULTS, fbaSendQty, fbaSendSettingsOf, type FbaSendQtyInput,
 } from '@nexus/shared/fba-send-qty'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { fbaCapacityLeft } from '@nexus/shared/fba-capacity'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import type { FbaSendQtyAnswer, FbaSendQtyQuery, FbaSendQtyRow } from '../replenishment/fba-send-qty.service.js'
 
@@ -42,6 +46,10 @@ vi.mock('../../lib/queue.js', () => {
     redis: { connection: null },
   }
 })
+
+// FB-11: nothing here may reach Amazon — the gateway's fetch and the inbound transport are spies that must stay unused.
+const amazon = vi.hoisted(() => ({ fetch: vi.fn(async () => { throw new Error('Amazon must never be called by the run') }) }))
+vi.mock('../gateway/amazon-sdk.js', () => ({ amazonSellerFetch: amazon.fetch }))
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -88,14 +96,37 @@ async function fakeCompute(q: FbaSendQtyQuery): Promise<FbaSendQtyAnswer> {
 }
 
 const NOW = new Date('2026-12-14T06:00:00.000Z') // 07:00 Rome
-const state = { level: 'PROPOSE' as 'OFF' | 'OBSERVE' | 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000) as Date | null, syncFailed: false, sales: true, account: true }
+const state = { level: 'PROPOSE' as 'OFF' | 'OBSERVE' | 'PROPOSE' | 'AUTO', syncAt: new Date(NOW.getTime() - 2 * 3_600_000) as Date | null, syncFailed: false, sales: true, account: true }
 const deps = () => ({
   compute: fakeCompute,
   readFbaSync: async () => ({ lastRunAt: state.syncAt?.toISOString() ?? null, finishedAt: null, status: 'SUCCESS' as const, failed: state.syncFailed, errorCount: 0, fetched: 1, errorMessage: null }),
   salesReady: async () => ({ ok: state.sales, salesDay: '2026-12-13', reason: state.sales ? null : 'Sales for 2026-12-13 are not in yet' }),
   amazonAccount: async () => ({ ok: state.account, reason: state.account ? null : 'The Amazon account needs to be reconnected (needs_reauth)' }),
   businessLevel: async () => state.level,
+  ...(sendFacts ? { sendFacts: async () => sendFacts! } : {}),
+  ...(cardFacts ? { cardFacts: async () => cardFacts! } : {}),
+  ...(capacityM3 !== null ? { capacity: async (market: string, _now: Date, productIds: readonly string[]) => capacityStateOf(market, capacityM3!, productIds) } : {}),
 })
+/** FB-17b: the STANDARD m³ typed for the run's capacity read (every SKU 10 × 10 × 10 cm, 1 kg; nothing at Amazon); null = no read. */
+let capacityM3: number | null = null
+const capacityStateOf = (market: string, standard: number, productIds: readonly string[]) => {
+  const input = {
+    market, month: { month: '2026-12', m3ByType: { STANDARD: standard }, staleDays: 1, stale: false },
+    products: [...new Set(productIds)].map((productId) => ({ productId, sku: productId, unitCm: { lengthCm: 10, widthCm: 10, heightCm: 10 }, unitKg: 1 })),
+    atAmazon: [], booked: [],
+  }
+  return { left: fbaCapacityLeft(input), products: input.products, input }
+}
+/** FB-11: what other parts know of a send (quote, fee, boxes, pallets, capacity); null = nobody knows yet. */
+let sendFacts: Record<string, unknown> | null = null
+/** FB-13: the card facts (FNSKU, hazmat, prep, case packs, market, FB-17's carrier / placement / working day); null = read from the database. */
+let cardFacts: Record<string, unknown> | null = null
+/** FB-13: every card fact known and fine — no exception; with KNOWN send facts the FB-11 verdicts stay as they were. */
+const KNOWN_CARD = {
+  noFnsku: [], noCasePack: [], weightUnverified: [], hazmat: [], prep: { amazon: [], unset: [] },
+  market: { termsAccepted: true, palletConfirmed: true, boxContentMode: 'API', capacity: { month: '2026-12', stale: false, staleDays: 1 } },
+  carrier: { partnered: true, expiresAt: '2026-12-15T05:40:00.000Z' }, placement: { shipments: 1, max: 2 }, workingDay: { ok: true },
+}
 
 const caught = async (work: () => Promise<unknown>) => { try { await work(); return null } catch (error) { return error as { code: string; message: string } } }
 const rule = (data: Record<string, unknown>) => inside(() => db().fbaAutomationRule.create({
@@ -135,6 +166,9 @@ afterAll(async () => { await database?.close() })
 beforeEach(async () => {
   Object.assign(state, { level: 'PROPOSE', syncAt: new Date(NOW.getTime() - 2 * 3_600_000), syncFailed: false, sales: true, account: true })
   computed.length = 0
+  sendFacts = null
+  cardFacts = null
+  capacityM3 = null
   for (const key of Object.keys(fixture)) delete fixture[key]
   // Speed 2/d, L 9 SD 7 C 35 → target 102. A: 4 d cover (CRITICAL), B: 8 d (HIGH), C: 40 d (OK), D: 12 d (REORDER), E: no sales.
   fixture['TEST-MAIN'] = {
@@ -146,6 +180,7 @@ beforeEach(async () => {
   }
   await inside(async () => {
     const d = db()
+    await d.fbaSendDecision.deleteMany({})
     await d.fbaAutomationSkuSnapshot.deleteMany({})
     await d.fbaAutomationProposal.deleteMany({})
     await d.fbaAutomationRun.deleteMany({})
@@ -197,7 +232,7 @@ describe('levels and bands', () => {
   it('Run now is watch only even when the rule and the business propose', async () => {
     const ruleId = await rule({})
     const answer = await inside(() => run.runNow(ruleId, person, deps(), NOW))
-    expect(answer.level).toBe('OBSERVE')
+    expect(answer.level).toBe('WATCH') // FB-11: stored OBSERVE, answered in the new word
     expect((await cardsOf(ruleId)).map((c) => c.status)).toEqual(['OBSERVED'])
   })
 
@@ -365,14 +400,15 @@ describe('dedupe, reruns, dry run and the tick', () => {
   it('the tick waits for the run time (Rome), then runs each rule switched on once that day', async () => {
     const on = await rule({})
     await rule({ level: 'OFF' })
-    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:15:00.000Z'), deps()))).toMatch(/^waits for 06:30 Rome/)
-    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:30:00.000Z'), deps()))).toBe('done=1')
-    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T05:45:00.000Z'), deps()))).toBe('all rules ran today')
+    // No BrandSettings row: the default run time, 02:00 Rome (FB-10) — 01:00 UTC in winter.
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T00:45:00.000Z'), deps()))).toMatch(/^waits for 02:00 Rome/)
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T01:30:00.000Z'), deps()))).toBe('done=1')
+    expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-14T01:45:00.000Z'), deps()))).toBe('all rules ran today')
     expect(await inside(() => db().fbaAutomationRun.findMany({ select: { ruleId: true, kind: true, dedupeKey: true } }))).toEqual([
       { ruleId: on, kind: 'SCHEDULED', dedupeKey: `sched:${on}:2026-12-14` },
     ])
-    // Summer time: 06:30 Rome is 04:30 UTC.
-    expect(await inside(() => run.fbaAutomationTick(new Date('2027-06-14T04:15:00.000Z'), deps()))).toMatch(/^waits/)
+    // Summer time: 02:00 Rome is 00:00 UTC; 23:45 UTC the day before is 01:45 Rome.
+    expect(await inside(() => run.fbaAutomationTick(new Date('2027-06-13T23:45:00.000Z'), deps()))).toMatch(/^waits for 02:00/)
     state.level = 'OFF'
     expect(await inside(() => run.fbaAutomationTick(new Date('2026-12-15T06:00:00.000Z'), deps()))).toBe('business level OFF')
   })
@@ -389,5 +425,308 @@ describe('dedupe, reruns, dry run and the tick', () => {
     expect((await inside(() => run.housekeeping(NOW))).pruned).toBe(1)
     expect(await inside(() => db().fbaAutomationSkuSnapshot.count())).toBe(0)
     expect((await cardsOf(ruleId)).map((c) => [c.status, c.runId])).toEqual([['APPROVED', null]])
+  })
+})
+
+describe('FB-11 — one limits decision per send', () => {
+  const decisionsOf = (ruleId: string) => inside(() => db().fbaSendDecision.findMany({ where: { ruleId }, orderBy: { decidedAt: 'asc' } }))
+  const checksOf = (d: { checks: unknown }) => d.checks as Array<{ code: string; pass: boolean | null; words: string }>
+  const KNOWN = { estimateCents: 8_640, amazonFeeCents: 0, boxes: 9, pallets: 0, capacity: { fits: true } }
+  let transport: { kind: 'fake'; send: ReturnType<typeof vi.fn> }
+  beforeEach(async () => {
+    vi.unstubAllEnvs()
+    amazon.fetch.mockClear()
+    const client = await import('../../clients/amazon-fba-inbound-v2.client.js')
+    transport = { kind: 'fake', send: vi.fn(async () => { throw new Error('Amazon must never be called by the run') }) }
+    client.setInboundTransportForTests(transport as never)
+  })
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    ;(await import('../../clients/amazon-fba-inbound-v2.client.js')).setInboundTransportForTests(null)
+    // Nothing the run does reaches Amazon.
+    expect(amazon.fetch).not.toHaveBeenCalled()
+    expect(transport.send).not.toHaveBeenCalled()
+  })
+
+  it('PROPOSE: one decision per PENDING card; with no quote / fee / boxes / pallets / capacity it is NEEDS_PERSON, never PASS', async () => {
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    const cards = await cardsOf(ruleId)
+    const decisions = await decisionsOf(ruleId)
+    expect(decisions).toHaveLength(1)
+    expect(decisions[0]).toMatchObject({ proposalId: cards[0].id, runId: outcome.runId, level: 'PROPOSE', verdict: 'NEEDS_PERSON', decidedBy: 'auto', planRowId: null })
+    const by = Object.fromEntries(checksOf(decisions[0]).map((c) => [c.code, c]))
+    expect(by.UNITS_PER_SEND).toMatchObject({ pass: true, words: '258 u within 400 a send' })
+    expect(by.UNITS_PER_SKU).toMatchObject({ pass: true, words: 'largest SKU 94 u within 120 a SKU' })
+    expect(by.DATA_FRESH).toMatchObject({ pass: true, words: 'FBA stock read 2 h ago, within 6 h' })
+    expect(by.OWN_FLOOR).toMatchObject({ pass: true })
+    expect(by.EUR_PER_SEND).toMatchObject({ pass: null })
+    expect(by.AMAZON_FEE).toMatchObject({ pass: null, words: 'Amazon fee not known yet: a person decides' })
+    expect(decisions[0].money).toMatchObject({ estimateCents: null, monthToDateCents: 0, feeCents: null })
+    expect(outcome.proposals[0].limits).toMatchObject({ verdict: 'NEEDS_PERSON' })
+  })
+
+  it('with every fact known and inside the limits: PASS (10 of 10 held) — and still only a PENDING card for a person', async () => {
+    sendFacts = KNOWN; cardFacts = KNOWN_CARD
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    const [decision] = await decisionsOf(ruleId)
+    expect(decision).toMatchObject({ verdict: 'PASS', notes: 'Inside every limit', money: { estimateCents: 8_640, feeCents: 0 } })
+    expect(checksOf(decision).every((c) => c.pass === true)).toBe(true)
+    expect((await cardsOf(ruleId)).map((c) => c.status)).toEqual(['PENDING'])
+  })
+
+  it.each([
+    ['an Amazon fee above €0', () => { sendFacts = { ...KNOWN, amazonFeeCents: 38 } }, {}, 'AMAZON_FEE', 'Amazon fee €0.38 above €0 stops (fixed)'],
+    ['data older than 6 h (the run itself still runs under its 26 h)', () => { sendFacts = KNOWN; cardFacts = KNOWN_CARD; state.syncAt = new Date(NOW.getTime() - 7 * 3_600_000) }, {}, 'DATA_FRESH', 'FBA stock read 7 h ago, older than 6 h'],
+    ['€ per send over the business limit', () => { sendFacts = { ...KNOWN, estimateCents: 31_240 } }, {}, 'EUR_PER_SEND', '€312.40 over €250 a send'],
+    ['the rule\'s narrower units per send', () => { sendFacts = KNOWN; cardFacts = KNOWN_CARD }, { limits: { sendUnits: 200 } }, 'UNITS_PER_SEND', '258 u over 200 a send'],
+  ])('STOP: %s', async (_name, set, ruleData, code, words) => {
+    set()
+    const ruleId = await rule(ruleData)
+    await runOf(ruleId)
+    const [decision] = await decisionsOf(ruleId)
+    expect(decision.verdict).toBe('STOP')
+    expect(checksOf(decision).find((c) => c.code === code)).toMatchObject({ pass: false, words })
+  })
+
+  it('FB-17b: the run\'s capacity read decides CAPACITY (258 u × 0.001 m³ = 0.26 m³): fits → PASS', async () => {
+    const { capacity: _c, ...noCapacity } = KNOWN
+    sendFacts = noCapacity; cardFacts = KNOWN_CARD
+    capacityM3 = 1
+    const fits = await rule({})
+    await runOf(fits)
+    const [passed] = await decisionsOf(fits)
+    expect(passed.verdict).toBe('PASS')
+    expect(checksOf(passed).find((c) => c.code === 'CAPACITY')).toMatchObject({ pass: true, words: 'Fits the capacity left in IT 2026-12: STANDARD: the send needs 0.26 m³, 1.00 m³ left of 1.00 m³' })
+  })
+
+  it('FB-17b: a send that does not fit the run\'s capacity read stops on CAPACITY', async () => {
+    const { capacity: _c, ...noCapacity } = KNOWN
+    sendFacts = noCapacity; cardFacts = KNOWN_CARD
+    capacityM3 = 0.2
+    const full = await rule({})
+    await runOf(full)
+    const [stopped] = await decisionsOf(full)
+    expect(stopped.verdict).toBe('STOP')
+    expect(checksOf(stopped).find((c) => c.code === 'CAPACITY')).toMatchObject({ pass: false, words: 'Does not fit the capacity left in IT 2026-12: STANDARD: the send needs 0.26 m³, 0.20 m³ left of 0.20 m³' })
+  })
+
+  it('OBSERVE writes no decision; the Test answers the verdict and writes nothing', async () => {
+    state.level = 'OBSERVE'
+    const watched = await rule({})
+    await runOf(watched)
+    expect(await decisionsOf(watched)).toHaveLength(0)
+    // The older business rule would own every SKU: out of the way for the Test.
+    await inside(() => db().fbaAutomationRule.update({ where: { id: watched }, data: { deletedAt: new Date() } }))
+    state.level = 'PROPOSE'
+    sendFacts = KNOWN; cardFacts = KNOWN_CARD
+    const tested = await rule({})
+    const answer = await inside(() => run.testRule(tested, deps(), NOW))
+    expect(answer.proposals[0].limits).toMatchObject({ verdict: 'PASS', held: 10, total: 10 })
+    expect(await inside(() => db().fbaSendDecision.count())).toBe(0)
+  })
+
+  it('AUTO without NEXUS_ENABLE_FBA_AUTO_LEVEL runs exactly as PROPOSE', async () => {
+    state.level = 'AUTO'
+    const ruleId = await rule({ level: 'AUTO' })
+    const outcome = await runOf(ruleId)
+    expect(outcome.level).toBe('PROPOSE')
+    expect(await inside(() => db().fbaAutomationRun.findUniqueOrThrow({ where: { id: outcome.runId! }, select: { level: true } }))).toEqual({ level: 'PROPOSE' })
+    expect((await decisionsOf(ruleId)).map((d) => d.level)).toEqual(['PROPOSE'])
+  })
+
+  it('AUTO with the server switch: the decision is AUTO, the card still PENDING (nothing booked); a PASS counts into the month', async () => {
+    vi.stubEnv('NEXUS_ENABLE_FBA_AUTO_LEVEL', '1')
+    state.level = 'AUTO'
+    sendFacts = KNOWN; cardFacts = KNOWN_CARD
+    const ruleId = await rule({ level: 'AUTO' })
+    const first = await runOf(ruleId)
+    expect(first.level).toBe('AUTO')
+    expect((await cardsOf(ruleId)).map((c) => c.status)).toEqual(['PENDING'])
+    const second = await runOf(ruleId)
+    expect(second.level).toBe('AUTO')
+    const decisions = await decisionsOf(ruleId)
+    expect(decisions.map((d) => [d.level, d.verdict])).toEqual([['AUTO', 'PASS'], ['AUTO', 'PASS']])
+    expect(decisions.map((d) => (d.money as { monthToDateCents: number }).monthToDateCents)).toEqual([0, 8_640])
+    // Nothing went to Amazon: no plan, no shipment.
+    expect(await inside(() => db().fbaInboundPlanV2.count())).toBe(0)
+    expect(await inside(() => db().fBAShipment.count())).toBe(0)
+  })
+})
+
+describe('FB-13 — the exceptions of a card, the list, the window and a person\'s fix', () => {
+  const KNOWN = { estimateCents: 8_640, amazonFeeCents: 0, boxes: 9, pallets: 0, capacity: { fits: true } }
+  const OWNER = { ...person, isOwner: true }
+  const ROLE = { actor: 'anna@example.test', userId: 'u-anna', isOwner: false }
+  let ex: typeof import('./exceptions.service.js')
+  beforeAll(async () => { ex = await import('./exceptions.service.js') })
+  afterEach(async () => {
+    await inside(async () => {
+      await db().product.updateMany({ where: { id: { in: [ids.a, ids.b, ids.d] } }, data: { fnsku: null, hazmatUnNumber: null } })
+      await db().productPackage.deleteMany({})
+      await db().brandSettings.updateMany({ data: { fbaAutoLimits: {} } })
+    })
+  })
+  const cardOf = async (ruleId: string) => (await cardsOf(ruleId)).find((c) => c.status === 'PENDING')!
+  const exceptionsOf = (card: { exceptions: unknown }) => card.exceptions as Array<{ code: string; pass: boolean | null; skus: string[]; fixes: Array<{ id: string; kind: string; who: string }> }>
+  const listed = async () => {
+    await inside(() => db().product.updateMany({ where: { id: { in: [ids.a, ids.b, ids.d] } }, data: { fnsku: 'X00FNSKU' } }))
+    await inside(() => db().product.update({ where: { id: ids.a }, data: { hazmatUnNumber: 'UN1950' } }))
+  }
+
+  it('the run stores the card\'s exceptions from Nexus\'s own facts: one code (the first STOP), missing facts NEEDS_PERSON, never a PASS', async () => {
+    sendFacts = KNOWN
+    const ruleId = await rule({})
+    const outcome = await runOf(ruleId)
+    const card = await cardOf(ruleId)
+    const list = exceptionsOf(card)
+    // No FNSKU, no case pack, no prep owner, the terms not ticked (no market row), nothing from FB-17 yet.
+    expect(list.map((e) => [e.code, e.pass])).toEqual([
+      ['NO_FNSKU', false], ['NO_CASE_PACK', false], ['PREP_OWNER', null], ['TERMS_NOT_ACCEPTED', false], ['PCP_UNAVAILABLE', null],
+      ['CAPACITY', null], ['PLACEMENT_SPLIT', null], ['NOT_WORKING_DAY', null],
+    ])
+    expect(list[0].skus).toEqual(['AUTO-A', 'AUTO-B', 'AUTO-D'])
+    expect(card).toMatchObject({ exceptionCode: 'NO_FNSKU', exceptionDecision: null })
+    expect(card.exceptionAt?.toISOString()).toBe(NOW.toISOString())
+    expect(outcome.proposals[0]).toMatchObject({ exceptionCode: 'NO_FNSKU', limits: { verdict: 'NEEDS_PERSON' } })
+    // The exceptions the limit checks do not carry are in the decision too: a send with an exception is never a PASS.
+    const [decision] = await inside(() => db().fbaSendDecision.findMany({ where: { ruleId } }))
+    expect(decision.verdict).toBe('NEEDS_PERSON')
+    expect((decision.checks as Array<{ code: string }>).map((c) => c.code)).toEqual(expect.arrayContaining(['NO_FNSKU', 'TERMS_NOT_ACCEPTED', 'CAPACITY']))
+    // Capacity held as a limit and is an exception (no month typed): one line, not known.
+    expect((decision.checks as Array<{ code: string; pass: boolean | null }>).filter((c) => c.code === 'CAPACITY').map((c) => c.pass)).toEqual([null])
+
+    // FNSKUs set, one SKU dangerous goods, one prepped by Amazon → HAZMAT is the card's code.
+    await listed()
+    await inside(() => db().productPackage.create({ data: { productId: ids.b, fbaPrepOwner: 'AMAZON' } as never }))
+    await runOf(ruleId)
+    const again = await cardOf(ruleId)
+    expect(again.exceptionCode).toBe('HAZMAT')
+    const byCode = Object.fromEntries(exceptionsOf(again).map((e) => [e.code, e]))
+    expect(byCode.HAZMAT).toMatchObject({ pass: false, skus: ['AUTO-A'] })
+    expect(byCode.PREP_OWNER).toMatchObject({ pass: false, skus: ['AUTO-B', 'AUTO-A', 'AUTO-D'] })
+    expect(byCode.NO_FNSKU).toBeUndefined()
+  })
+
+  it('a stuck inbound left off the card is its exception', async () => {
+    const shipment = await inside(() => db().fBAShipment.create({ data: { shipmentId: 'FBA-STUCK-13', destinationFC: 'MXP5', status: 'IN_TRANSIT', shippedAt: new Date(NOW.getTime() - 40 * 86_400_000) } }))
+    await inside(() => db().fBAShipmentItem.create({ data: { shipmentId: shipment.id, productId: ids.a, quantitySent: 10 } }))
+    cardFacts = KNOWN_CARD
+    sendFacts = KNOWN
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    const card = await cardOf(ruleId)
+    expect(card.exceptionCode).toBe('STUCK_INBOUND')
+    expect(exceptionsOf(card)).toEqual([expect.objectContaining({ code: 'STUCK_INBOUND', pass: false, skus: ['AUTO-A'] })])
+  })
+
+  it('list (newest first, filters), the window ("1 of 1", every check) and proposal reads carry the exceptions', async () => {
+    sendFacts = KNOWN
+    await listed()
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    const card = await cardOf(ruleId)
+    const all = await inside(() => ex.listExceptions({}))
+    expect(all.exceptions).toHaveLength(1)
+    expect(all.exceptions[0]).toMatchObject({ proposalId: card.id, code: 'HAZMAT', title: 'Hazmat', state: 'STOP', override: 'NEVER', market: 'IT', from: { code: 'TEST-MAIN' }, version: card.updatedAt.toISOString() })
+    expect(all.exceptions[0].fixes.map((f) => f.id)).toEqual(['OWN_CARRIER', 'LEAVE_OUT'])
+    expect(all.byCode).toEqual({ HAZMAT: 1 })
+    expect((await inside(() => ex.listExceptions({ code: 'DATA_STALE' }))).exceptions).toEqual([])
+    expect((await inside(() => ex.listExceptions({ market: 'de' }))).exceptions).toEqual([])
+    expect((await inside(() => ex.listExceptions({ ruleId, status: 'ALL' }))).exceptions).toHaveLength(1)
+    expect(await caught(() => inside(() => ex.listExceptions({ code: 'NOPE' })))).toMatchObject({ code: 'REFUSED' })
+    expect(await caught(() => inside(() => ex.listExceptions({ status: 'NOPE' })))).toMatchObject({ code: 'REFUSED' })
+
+    const window = await inside(() => ex.readException(card.id))
+    expect(window.position).toEqual({ index: 1, of: 1, prevId: null, nextId: null })
+    expect(window.limits.total).toBeGreaterThanOrEqual(10)
+    expect(window.limits.checks.map((c) => c.code)).toEqual(expect.arrayContaining(['EUR_PER_SEND', 'HAZMAT']))
+    expect(window.proposal).toMatchObject({ id: card.id, exceptionCode: 'HAZMAT', exceptionDecision: null })
+    // FB-17c: no plan yet → the booking facts are null with the words; a viewer who is not the Owner decides no Owner fix.
+    expect(window).toMatchObject({ planId: null, quotedCents: null, currency: null, carrier: null, voidableUntil: null, viewer: { mayDecideOwner: false, mayStart: false } })
+    expect(window.comingLater.quotedCents).toMatch(/No plan yet/)
+    expect((await inside(() => ex.readException(card.id, { isOwner: true }))).viewer).toEqual({ mayDecideOwner: true, mayStart: true })
+    expect(await caught(() => inside(() => ex.readException('nope')))).toMatchObject({ code: 'NOT_FOUND' })
+
+    const read = await inside(() => proposals.readProposal(card.id))
+    expect(read.exceptions.map((e) => e.code)[0]).toBe('HAZMAT')
+  })
+
+  it('decide: LATER is 409 COMES_LATER, OPEN 400, a stale version 409; Leave it out skips the line, records who, audits; a second pick is "decided by someone else"', async () => {
+    sendFacts = KNOWN
+    await listed()
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    const card = await cardOf(ruleId)
+    const version = card.updatedAt.toISOString()
+    const decide = (body: Record<string, unknown>, who: typeof ROLE = ROLE) => inside(() => ex.decideException(card.id, { version, ...body }, who))
+
+    // FB-17: "Book our own carrier" asks Amazon (QUOTE): the send is refused here (no Amazon account) and the card is untouched.
+    expect(await caught(() => decide({ code: 'HAZMAT', fixId: 'OWN_CARRIER' }))).toMatchObject({ code: 'REFUSED' })
+    expect((await cardOf(ruleId)).status).toBe('PENDING')
+    expect(await caught(() => decide({ code: 'NO_CASE_PACK', fixId: 'OPEN_CASE_PACK' }))).toMatchObject({ code: 'REFUSED' })
+    expect(await caught(() => decide({ code: 'HAZMAT', fixId: 'NOPE' }))).toMatchObject({ code: 'REFUSED' })
+    expect(await caught(() => decide({ code: 'DATA_STALE', fixId: 'RUN_NOW' }))).toMatchObject({ code: 'REFUSED' })
+    expect(await caught(() => decide({ code: 'HAZMAT', fixId: 'LEAVE_OUT', version: undefined }))).toMatchObject({ code: 'REFUSED' })
+    expect(await caught(() => decide({ code: 'HAZMAT', fixId: 'LEAVE_OUT', version: '2020-01-01T00:00:00.000Z' }))).toMatchObject({ code: 'CONFLICT', message: 'The proposal changed meanwhile: read it again.' })
+    expect(await caught(() => inside(() => ex.decideException('nope', { code: 'HAZMAT', fixId: 'LEAVE_OUT', version }, ROLE)))).toMatchObject({ code: 'NOT_FOUND' })
+    // Nothing above changed the card.
+    expect((await cardOf(ruleId)).updatedAt.toISOString()).toBe(version)
+
+    const answer = await decide({ code: 'HAZMAT', fixId: 'LEAVE_OUT' })
+    expect(answer.decision).toMatchObject({ code: 'HAZMAT', fixId: 'LEAVE_OUT', kind: 'SKIP_LINES', words: 'Leave it out', by: 'anna@example.test' })
+    expect(answer.card.decision).toMatchObject({ fixId: 'LEAVE_OUT' })
+    const after = await cardOf(ruleId)
+    expect(linesOf(after).filter((l) => l.skipped).map((l) => l.productId)).toEqual([ids.a])
+    expect(after.status).toBe('PENDING')
+    const audit = await inside(() => db().auditLog.findMany({ where: { entityId: card.id, action: 'decide_fba_exception' } }))
+    expect(audit).toHaveLength(1)
+
+    expect(await caught(() => decide({ code: 'HAZMAT', fixId: 'LEAVE_OUT' }))).toMatchObject({
+      code: 'CONFLICT', message: expect.stringMatching(/^Decided by someone else: anna@example\.test picked "Leave it out" at \d\d:\d\d\. Read it again\.$/),
+    })
+  })
+
+  it('decide: a raise is the Owner\'s (403 for the role) and saves the limit; set units and prep owner = us change only Nexus', async () => {
+    sendFacts = { ...KNOWN, estimateCents: 31_240 }
+    cardFacts = { ...KNOWN_CARD, prep: { amazon: [], unset: ['AUTO-A'] } }
+    const ruleId = await rule({ limits: { skuUnits: 80 } })
+    await runOf(ruleId)
+    let card = await cardOf(ruleId)
+    // A known STOP outranks an earlier NEEDS_PERSON (prep owner not set).
+    expect(card.exceptionCode).toBe('EUR_PER_SEND')
+    expect(exceptionsOf(card).map((e) => e.code)).toEqual(['PREP_OWNER', 'EUR_PER_SEND', 'UNITS_PER_SKU'])
+    const decide = (body: Record<string, unknown>, who: typeof ROLE) => inside(() => ex.decideException(card.id, { version: card.updatedAt.toISOString(), ...body }, who))
+
+    expect(await caught(() => decide({ code: 'EUR_PER_SEND', fixId: 'RAISE_LIMIT' }, ROLE))).toMatchObject({ code: 'FORBIDDEN' })
+    await decide({ code: 'EUR_PER_SEND', fixId: 'RAISE_LIMIT' }, OWNER)
+    expect((await inside(() => db().brandSettings.findFirst({ select: { fbaAutoLimits: true } })))?.fbaAutoLimits).toMatchObject({ sendEurCents: 35_000 })
+
+    card = await cardOf(ruleId)
+    await decide({ code: 'UNITS_PER_SKU', fixId: 'SET_UNITS' }, ROLE)
+    card = await cardOf(ruleId)
+    // 94 → 80 (AUTO-A); 86 → 80 (AUTO-B); 78 stays.
+    expect(linesOf(card).map((l) => l.units)).toEqual([80, 80, 78])
+    expect(card.units).toBe(238)
+
+    await decide({ code: 'PREP_OWNER', fixId: 'PREP_BY_US' }, ROLE)
+    expect(await inside(() => db().productPackage.findMany({ select: { productId: true, fbaPrepOwner: true } }))).toEqual([{ productId: ids.a, fbaPrepOwner: 'SELLER' }])
+    // Nothing went to Amazon: no plan, no shipment.
+    expect(await inside(() => db().fbaInboundPlanV2.count())).toBe(0)
+  })
+
+  it('decide: Skip today skips the card; a skipped card is no longer decided (409)', async () => {
+    sendFacts = { ...KNOWN, estimateCents: null }
+    cardFacts = KNOWN_CARD
+    const ruleId = await rule({})
+    await runOf(ruleId)
+    const card = await cardOf(ruleId)
+    expect(card.exceptionCode).toBe('EUR_PER_SEND')
+    const answer = await inside(() => ex.decideException(card.id, { code: 'EUR_PER_SEND', fixId: 'SKIP_TODAY', version: card.updatedAt.toISOString() }, ROLE))
+    expect(answer.proposal.status).toBe('SKIPPED')
+    expect(answer.proposal.skipReason).toBe('€ per send: Skip today')
+    const stale = await caught(() => inside(() => ex.decideException(card.id, { code: 'EUR_PER_SEND', fixId: 'SKIP_TODAY', version: answer.card.version }, ROLE)))
+    expect(stale).toMatchObject({ code: 'WRONG_STATE' })
   })
 })

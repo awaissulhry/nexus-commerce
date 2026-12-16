@@ -256,7 +256,7 @@ export default async function HeaderHealthPulse({
         />
       ) : (
         <Link
-          href={`/fulfillment/stock/channel-drift?productId=${productId}`}
+          href={`/fulfillment/stock/sync-control?tab=drift&productId=${encodeURIComponent(productId)}`}
           className="hover:underline"
         >
           <SignalChip

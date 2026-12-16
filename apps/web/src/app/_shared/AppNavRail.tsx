@@ -24,6 +24,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { useRecentlyViewed } from '@/lib/use-recently-viewed'
 import MarketsModal from '@/components/layout/MarketsModal'
 import { AppRail, type RailSubItem } from './AppRail'
+import { useSupplyBadges } from '@/components/notifications/useSupplyBadges'
 import {
   buildAppNav,
   COUNTRY_NAMES,
@@ -323,7 +324,9 @@ export function AppNavRail() {
   // shows that profile's surface. Narrowing a view can only hide things the user may still do —
   // the server keeps enforcing the union either way (see ProfileScope.tsx).
   const { has } = useProfileScope()
-  const builtNav = buildAppNav(counts, conn)
+  // FBA v3 X14: the supply page badges (one shared read; the bell reads them again on supply.status_changed).
+  const supply = useSupplyBadges(true)
+  const builtNav = buildAppNav(counts, conn, supply.badges)
   const navItems = useMemo(
     () => (status === 'anon' ? builtNav : filterNavByPermission(builtNav, has)),
     [status, has, builtNav],

@@ -32,7 +32,7 @@ function render(at: string, query = '') {
 describe('Outbound frame — markup', () => {
   it('the DS AreaFrame: the band holds the crumbs and the row title, then the page', () => {
     const html = render('/fulfillment/outbound/analytics')
-    expect(html).toContain('data-area-frame=""')
+    expect(html).toContain('data-area-frame="fulfillment"')
     expect(html).toContain('nds-pagehdr')
     expect(html).toContain('Fulfillment')
     expect(html).toMatch(/<h1 title="Analytics">Analytics<\/h1>/)

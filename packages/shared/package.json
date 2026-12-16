@@ -206,6 +206,10 @@
       "types": "./dist/fba-send.d.ts",
       "default": "./dist/fba-send.js"
     },
+    "./fba-cartons": {
+      "types": "./dist/fba-cartons.d.ts",
+      "default": "./dist/fba-cartons.js"
+    },
     "./fba-receiving": {
       "types": "./dist/fba-receiving.d.ts",
       "default": "./dist/fba-receiving.js"
@@ -221,6 +225,54 @@
     "./fba-send-qty": {
       "types": "./dist/fba-send-qty.d.ts",
       "default": "./dist/fba-send-qty.js"
+    },
+    "./fba-limits": {
+      "types": "./dist/fba-limits.d.ts",
+      "default": "./dist/fba-limits.js"
+    },
+    "./fba-exceptions": {
+      "types": "./dist/fba-exceptions.d.ts",
+      "default": "./dist/fba-exceptions.js"
+    },
+    "./fba-packing": {
+      "types": "./dist/fba-packing.d.ts",
+      "default": "./dist/fba-packing.js"
+    },
+    "./fba-labels": {
+      "types": "./dist/fba-labels.d.ts",
+      "default": "./dist/fba-labels.js"
+    },
+    "./fba-working-day": {
+      "types": "./dist/fba-working-day.d.ts",
+      "default": "./dist/fba-working-day.js"
+    },
+    "./fba-capacity": {
+      "types": "./dist/fba-capacity.d.ts",
+      "default": "./dist/fba-capacity.js"
+    },
+    "./fba-claims": {
+      "types": "./dist/fba-claims.d.ts",
+      "default": "./dist/fba-claims.js"
+    },
+    "./fba-settlement": {
+      "types": "./dist/fba-settlement.d.ts",
+      "default": "./dist/fba-settlement.js"
+    },
+    "./fba-booking": {
+      "types": "./dist/fba-booking.d.ts",
+      "default": "./dist/fba-booking.js"
+    },
+    "./fba-limits-replay": {
+      "types": "./dist/fba-limits-replay.d.ts",
+      "default": "./dist/fba-limits-replay.js"
+    },
+    "./fba-send-demand": {
+      "types": "./dist/fba-send-demand.d.ts",
+      "default": "./dist/fba-send-demand.js"
+    },
+    "./supply-status": {
+      "types": "./dist/supply-status.d.ts",
+      "default": "./dist/supply-status.js"
     },
     "./master-sheet": {
       "types": "./dist/master-sheet.d.ts",
@@ -261,6 +313,10 @@
     "./fba-removal": {
       "types": "./dist/fba-removal.d.ts",
       "import": "./dist/fba-removal.js"
+    },
+    "./fba-cap-reason": {
+      "types": "./dist/fba-cap-reason.d.ts",
+      "default": "./dist/fba-cap-reason.js"
     },
     "./channel-label": {
       "types": "./dist/channel-label.d.ts",

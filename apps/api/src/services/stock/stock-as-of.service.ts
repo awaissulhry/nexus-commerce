@@ -24,6 +24,7 @@
  * StockLocation.warehouseId so old history counts too.
  */
 import prisma from '../../db.js'
+import { PRODUCT_PHOTO, photoUrl } from './product-photo.js'
 import { OPERATOR_TIMEZONE, zonedMidnight } from '../dashboard/zoned-time.js'
 
 /** A query the reader refuses (the route answers 400 with the message). */
@@ -63,6 +64,7 @@ export type StockAsOfItem = {
   productId: string
   sku: string | null
   name: string | null
+  thumbnailUrl: string | null
   /** Own WAREHOUSE on hand at the end of the day. */
   onHand: number
   locations: LocationLine[]
@@ -124,7 +126,7 @@ export async function readStockAsOf(query: Record<string, unknown>): Promise<Sto
   if (productIds.length === 0) return empty
 
   const [products, levels, after, all, legacyAfter, legacyAll] = await Promise.all([
-    prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true, name: true } }),
+    prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, sku: true, name: true, ...PRODUCT_PHOTO } }),
     prisma.stockLevel.findMany({
       where: { productId: { in: productIds }, locationId: { in: locIds } },
       select: { productId: true, variationId: true, locationId: true, quantity: true },
@@ -177,7 +179,7 @@ export async function readStockAsOf(query: Record<string, unknown>): Promise<Sto
     const b = byProduct.get(id)!
     const p = productById.get(id)
     const own = lines(b.own)
-    const item: StockAsOfItem = { productId: id, sku: p?.sku ?? null, name: p?.name ?? null, onHand: total(own), locations: own, exact: b.gaps.length === 0 }
+    const item: StockAsOfItem = { productId: id, sku: p?.sku ?? null, name: p?.name ?? null, thumbnailUrl: photoUrl(p), onHand: total(own), locations: own, exact: b.gaps.length === 0 }
     if (includeFba) { const f = lines(b.fba); item.fba = { onHand: total(f), locations: f } }
     items.push(item)
     if (b.gaps.length) gapProducts.push({ productId: id, sku: p?.sku ?? null, levels: b.gaps })

@@ -183,6 +183,28 @@ describe('the cron modules the API reports are the ones the scheduler registers'
     leadTimeStats: async () => (await import('../../jobs/lead-time-stats.job.js')).startLeadTimeStatsCron(),
     stockoutDetector: async () => (await import('../../jobs/stockout-detector.job.js')).startStockoutDetectorCron(),
     fbaRestock: async () => (await import('../../jobs/fba-restock-ingestion.job.js')).startFbaRestockCron(),
+    // Its starter reads the switch itself (only "1" schedules); set it for this one start, then restore.
+    supplyDigest: async () => {
+      const before = process.env.NEXUS_ENABLE_SUPPLY_DIGEST_CRON
+      process.env.NEXUS_ENABLE_SUPPLY_DIGEST_CRON = '1'
+      try {
+        ;(await import('../../jobs/supply-alert-digest.job.js')).startSupplyDigestCron()
+      } finally {
+        if (before === undefined) delete process.env.NEXUS_ENABLE_SUPPLY_DIGEST_CRON
+        else process.env.NEXUS_ENABLE_SUPPLY_DIGEST_CRON = before
+      }
+    },
+    // Its starter reads the switch itself (only "1" schedules); set it for this one start, then restore.
+    fbaProofRetention: async () => {
+      const before = process.env.NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON
+      process.env.NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON = '1'
+      try {
+        ;(await import('../../jobs/fba-proof-retention.job.js')).startFbaProofRetentionCron()
+      } finally {
+        if (before === undefined) delete process.env.NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON
+        else process.env.NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON = before
+      }
+    },
     autoPo: async () => (await import('../../jobs/auto-po-replenishment.job.js')).startAutoPoCron(),
     replenishmentRecompute: async () => (await import('../../jobs/replenishment-recompute.job.js')).startReplenishmentRecomputeCron(),
     salesAggregateRefresh: async () => (await import('../../jobs/sales-aggregate-refresh.job.js')).startSalesAggregateRefreshCron(),
@@ -194,6 +216,18 @@ describe('the cron modules the API reports are the ones the scheduler registers'
     syncDriftDetection: async () => (await import('../../jobs/sync-drift-detection.job.js')).startSyncDriftDetectionCron(),
     reservationSweep: async () => (await import('../../jobs/reservation-sweep.job.js')).startReservationSweepCron(),
     advertisingRuleEvaluator: async () => (await import('../../jobs/advertising-rule-evaluator.job.js')).startAdvertisingRuleEvaluatorCron(),
+    forecast: async () => (await import('../../jobs/forecast.job.js')).startForecastCron(),
+    // Its starter reads the switch itself (only "1" schedules); set it for this one start, then restore.
+    fbaAutomation: async () => {
+      const before = process.env.NEXUS_ENABLE_FBA_AUTOMATION_CRON
+      process.env.NEXUS_ENABLE_FBA_AUTOMATION_CRON = '1'
+      try {
+        ;(await import('../../jobs/fba-automation.job.js')).startFbaAutomationCron()
+      } finally {
+        if (before === undefined) delete process.env.NEXUS_ENABLE_FBA_AUTOMATION_CRON
+        else process.env.NEXUS_ENABLE_FBA_AUTOMATION_CRON = before
+      }
+    },
   }
   afterAll(() => stopScheduledTasks())
 

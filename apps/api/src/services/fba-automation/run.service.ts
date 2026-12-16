@@ -19,7 +19,23 @@
  *                run), then ONE transaction: a snapshot per SKU (inputs, result, steps, decision), a card per From,
  *                the previous open card of the same rule + From + market EXPIRED (lines a person edited or skipped are
  *                carried over unchanged), the run DONE with its counts, the events.
+ *   7. Limits    FB-11: at PROPOSE or AUTO, ONE FbaSendDecision per card (auto-limits.service `decisionRow`, the shared
+ *                `checkFbaLimits`): every limit, the verdict (PASS | STOP | NEEDS_PERSON), the money. A record only: the card
+ *                is PENDING for a person at AUTO too — booking is FB-17. A fact nobody has yet (quote, Amazon fee, boxes,
+ *                pallets, capacity) is NEEDS_PERSON, never PASS. AUTO needs NEXUS_ENABLE_FBA_AUTO_LEVEL=1; with it off a
+ *                rule or business at AUTO runs exactly as PROPOSE (`underAutoSwitch`). The Test computes the verdicts too.
+ *   8. Exceptions FB-13: with the decision, the exception engine (@nexus/shared/fba-exceptions) turns the limit checks and
+ *                the card facts (exception-facts.ts: FNSKU, dangerous goods, prep owner, case packs, weights, boxes, the
+ *                market's readiness, the SKUs left off for a stuck inbound) into the card's exceptions, stored on the
+ *                proposal (exceptionCode = the one the card shows). Those the limit checks do not carry go into the
+ *                decision as well, so a send with an exception is never a PASS. A fact not known is NEEDS_PERSON.
  * The run never calls Amazon and never writes an FBA quantity. The dry run computes the same and writes nothing.
+ *
+ * On low stock (FBA v3 FB-5, `runLowStock`): one SKU, run by the rule that owns it, only when the rule AND the business
+ * are at PROPOSE (OBSERVE / OFF / kill switch: nothing). Kind LOW_STOCK, dedupeKey `low:<rule>:<product>:<Rome day>`
+ * (one a day per SKU per rule), `settings.lowStock` says what set it off. Its line is ADDED to the rule's open PENDING
+ * card (an unedited line of the same SKU is replaced; a line a person edited, skipped or put in a draft stays) — it never
+ * expires the nightly card. A proposal only: nothing is booked, confirmed or sent.
  */
 import { randomUUID } from 'node:crypto'
 import { Prisma, type FbaAutomationRule } from '@prisma/client'
@@ -27,7 +43,9 @@ import {
   fbaPack, fbaRuleSettings, fbaSendQty, FBA_SEND_DEFAULTS,
   type FbaPack, type FbaSendQtyInput, type FbaSendQtyResult, type FbaSendSettings,
 } from '@nexus/shared/fba-send-qty'
-import { FBA_SEND_MAX_SKUS } from '@nexus/shared/fba-send'
+import { FBA_SEND_MAX_SKUS, FBA_SEND_MAX_UNITS_PER_SKU } from '@nexus/shared/fba-send'
+import { fbaCapReason, type FbaLineCap } from '@nexus/shared/fba-cap-reason'
+import { readRefills, type Refill } from './cap.service.js'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { engineEnv, engineMode } from '../automation/engine-switch.service.js'
@@ -37,12 +55,22 @@ import {
   computeFbaSendQty, readFbaSync,
   type FbaSendQtyAnswer, type FbaSendQtyQuery, type FbaSendQtyRow, type FbaSyncStatus,
 } from '../replenishment/fba-send-qty.service.js'
+import { checkFbaLimits, type FbaSendVerdict } from '@nexus/shared/fba-limits'
+import { FBA_LIMIT_EXCEPTION_CODES, fbaExceptionsFor, primaryException, type FbaException, type FbaExceptionCode } from '@nexus/shared/fba-exceptions'
+import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import {
-  addDays, DAY_MS, dayDate, FBA_PROPOSAL_TTL_DAYS, FBA_RUN_KEEP_DAYS, FbaAutoError, isFbaAutoLevel, isRunAt, linesOf,
-  lockProposalKey, lowestLevel, publishProposalChanged, publishRunFinished, romeDay, romeTime, totalsOf,
+  activeLines, addDays, DAY_MS, dayDate, FBA_PROPOSAL_TTL_DAYS, FBA_RUN_KEEP_DAYS, FbaAutoError, fbaLevelOut, isFbaAutoLevel, isRunAt, linesOf,
+  lockProposalKey, lowestLevel, publishProposalChanged, publishRunFinished, romeDay, romeTime, totalsOf, underAutoSwitch,
   type FbaAutoDecision, type FbaAutoLevel, type FbaProposalLine, type FbaProposalStatus, type Tx,
 } from './common.js'
-import { ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
+import { decisionRow, limitsForRule, monthToDateCents, sendOfLines, type FbaSendFacts } from './auto-limits.service.js'
+import { FBA_AUTO_RUN_AT_DEFAULT } from './common.js'
+import { inputOf, ownerOf, triggerMet, triggerOf, type ProductFacts, type ScopeRule } from './rule-shape.js'
+import { cardFactsOf, marketFactsOf, readSkuFacts, type FbaCardFacts, type FbaSkuFacts } from './exception-facts.js'
+import { marketReadiness } from './market-settings.service.js'
+import { capacityForLines, linesLoad, readCapacityState, type FbaCapacityState } from './capacity.service.js'
+import type { FbaCapacityLoad } from '@nexus/shared/fba-capacity'
+import { DEFAULT_CHAIN_DEPS, fbaAutoChainTick, type ChainDeps } from './auto-chain.service.js'
 
 /* ── what a run reads, so a test can hand in fakes ────────────────────────────────────────────── */
 
@@ -55,6 +83,23 @@ export interface RunDeps {
   amazonAccount: () => Promise<{ ok: boolean; reason: string | null }>
   /** The business level: its 'fba-send' switch under the env ceiling. */
   businessLevel: () => Promise<FbaAutoLevel>
+  /**
+   * FB-11: what other parts know of a card's send (FB-9 boxes/pallets, FB-17 quote + Amazon fee, FB-10 capacity, FB-13
+   * exceptions). Absent (today) → those facts are not known → the decision is NEEDS_PERSON, never PASS.
+   */
+  sendFacts?: (card: { ruleId: string; market: string; fromLocationId: string; lines: readonly FbaProposalLine[] }) => Promise<FbaSendFacts>
+  /**
+   * FB-13: the card facts the exception engine reads (FNSKU, dangerous goods, prep owner, case packs, weights, boxes, the
+   * market's readiness). Absent → read from Nexus once before the transaction (exception-facts.ts).
+   */
+  cardFacts?: (card: { ruleId: string; market: string; fromLocationId: string; lines: readonly FbaProposalLine[] }) => Promise<FbaCardFacts>
+  /**
+   * FB-17b: the capacity left in the rule's market this month, read once per run (capacity.service). Absent → capacity
+   * not known → NEEDS_PERSON (a `sendFacts` capacity wins).
+   */
+  capacity?: (market: string, now: Date, productIds: readonly string[]) => Promise<FbaCapacityState>
+  /** FB-13a: the earliest open PO / inbound per capped SKU (cap.service.ts `readRefills` when absent). */
+  refills?: (products: ReadonlyArray<{ id: string; sku: string }>) => Promise<Map<string, Refill>>
 }
 
 const STOPPED_AUTH = ['needs_reauth', 'revoked', 'disconnected']
@@ -79,17 +124,18 @@ export const DEFAULT_RUN_DEPS: RunDeps = {
     }
     return { ok: true, reason: null }
   },
+  capacity: (market, now, productIds) => readCapacityState(market, now, { alsoProducts: productIds }),
   async businessLevel() {
     const env = await engineEnv('fba-send')
     const { mode } = await engineMode('fba-send', env.ceiling)
-    return isFbaAutoLevel(mode) ? mode : mode === 'AUTO' ? 'PROPOSE' : 'OFF'
+    return isFbaAutoLevel(mode) ? mode : 'OFF'
   },
 }
 
 /* ── shapes ───────────────────────────────────────────────────────────────────────────────────── */
 
 export interface RunOptions {
-  kind: 'SCHEDULED' | 'MANUAL'
+  kind: 'SCHEDULED' | 'MANUAL' | 'LOW_STOCK'
   now?: Date
   /** "Test on today's data": the same maths and decisions, nothing written, any level. */
   dryRun?: boolean
@@ -97,6 +143,19 @@ export interface RunOptions {
   startedBy?: string | null
   /** Run now is watch only: never above OBSERVE. */
   watchOnly?: boolean
+  /** LOW_STOCK: the one SKU, the Rome day of its event, and what set it off (stored in the run's settings). */
+  lowStock?: LowStockTrigger
+}
+
+/** What set an on-low-stock run off (FbaAutomationRun.settings.lowStock; no column, no migration). */
+export interface LowStockTrigger {
+  productId: string
+  sku: string
+  /** The Rome day of the event (YYYY-MM-DD): one run per rule per SKU per day. */
+  day: string
+  level: string
+  cause: string
+  eventId: string | null
 }
 
 export interface SkuDecision {
@@ -116,6 +175,10 @@ export interface SkuDecision {
   pack: FbaPack | null
   decision: FbaAutoDecision
   reason: string | null
+  /** FB-13a: the limits that cut this SKU, for the line's cap reason. */
+  skuLimit?: { max: number; left: number } | null
+  sendLimited?: boolean
+  dayCut?: { max: number; left: number } | null
 }
 
 export interface ProposalDraft {
@@ -125,6 +188,11 @@ export interface ProposalDraft {
   lines: FbaProposalLine[]
   units: number
   skus: number
+  /** FB-11: the limits verdict of this card's send (PROPOSE / AUTO and the Test); null at OBSERVE. */
+  limits: { verdict: FbaSendVerdict; held: number; total: number; words: string } | null
+  /** FB-13: every exception of the send (card order) and the card's one code; null at OBSERVE. */
+  exceptions?: FbaException[] | null
+  exceptionCode?: FbaExceptionCode | null
 }
 
 export interface RunCounts {
@@ -161,16 +229,6 @@ const capOf = (...caps: Array<number | null | undefined>): number | null => {
 const minOf = (...mins: Array<number | null | undefined>): number | null => {
   const set = mins.filter((c): c is number => typeof c === 'number' && c > 0)
   return set.length ? Math.max(...set) : null
-}
-
-/** The FbaSendQtyInput the reader used for this row (every term is on the row). */
-function inputOf(row: FbaSendQtyRow, settings: FbaSendSettings): FbaSendQtyInput {
-  return {
-    fbaAvailable: row.fbaAvailable, amazonInTransit: row.amazonInTransit, amazonInTransitStale: row.fbaInTransitStale,
-    markedShipped: row.markedShipped, inOpenPlans: row.inOpenPlans, inDrafts: row.inDrafts, speed: row.speed,
-    ownChannelsPerDay: row.ownChannelsPerDay, fromAvailable: row.fromAvailable, inOpenDraftsFromHere: row.inOpenDraftsFromHere,
-    freeSealed: row.fromFreeSealed, soldFbaAndFbm: row.flags.some((f) => f.code === 'SOLD_FBA_AND_FBM'), settings,
-  }
 }
 
 /** Cut a pack to at most `max` units with the same packing rule (whole cases rounded down). */
@@ -266,7 +324,10 @@ export async function runRule(ruleId: string, opts: RunOptions, deps: RunDeps = 
       return empty('OFF', 'OFF', 'Stopped by kill switch')
     }
     const businessLevel = await deps.businessLevel()
-    level = lowestLevel(isFbaAutoLevel(rule.level) ? rule.level : 'OFF', businessLevel, opts.watchOnly ? 'OBSERVE' : 'PROPOSE')
+    // AUTO only with the server switch on (else it is PROPOSE); Run now is watch only.
+    level = underAutoSwitch(lowestLevel(isFbaAutoLevel(rule.level) ? rule.level : 'OFF', businessLevel, opts.watchOnly ? 'OBSERVE' : 'AUTO'))
+    // On low stock proposes or does nothing: a Watch level stores no run and no card (FB-11: AUTO proposes too).
+    if (opts.kind === 'LOW_STOCK' && level !== 'PROPOSE' && level !== 'AUTO') return empty('OFF', level, 'On low stock runs only at Propose')
     if (level === 'OFF') {
       const why = businessLevel === 'OFF' ? 'The FBA automation is OFF for this business' : `The rule "${rule.name}" is OFF`
       if (opts.kind === 'MANUAL') throw new FbaAutoError('WRONG_STATE', why)
@@ -287,8 +348,12 @@ export async function runRule(ruleId: string, opts: RunOptions, deps: RunDeps = 
       runId = (await prisma.fbaAutomationRun.create({
         data: {
           ruleId, kind: opts.kind, level, runDay: dayDate(runDay), status: 'RUNNING',
-          dedupeKey: opts.kind === 'SCHEDULED' ? `sched:${ruleId}:${runDay}` : `manual:${randomUUID()}`,
-          settings: { ...settings, rule: { trigger: triggerOf(rule.trigger), maxUnitsPerSku: rule.maxUnitsPerSku, minLineUnits: rule.minLineUnits, minDraftUnits: rule.minDraftUnits } } as unknown as Prisma.InputJsonValue,
+          dedupeKey: opts.kind === 'SCHEDULED' ? `sched:${ruleId}:${runDay}`
+            : opts.kind === 'LOW_STOCK' && opts.lowStock ? `low:${ruleId}:${opts.lowStock.productId}:${opts.lowStock.day}` : `manual:${randomUUID()}`,
+          settings: {
+            ...settings, rule: { trigger: triggerOf(rule.trigger), maxUnitsPerSku: rule.maxUnitsPerSku, minLineUnits: rule.minLineUnits, minDraftUnits: rule.minDraftUnits },
+            ...(opts.lowStock ? { lowStock: opts.lowStock } : {}),
+          } as unknown as Prisma.InputJsonValue,
           startedBy: opts.startedBy ?? null, startedAt: now,
         },
         select: { id: true },
@@ -356,7 +421,10 @@ async function work(
     where: { deletedAt: null, market: rule.market },
     select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true },
   })
-  const ids = await scopeIds(rule)
+  const scope = await scopeIds(rule)
+  // On low stock: the one SKU, and only when it is in the rule's scope.
+  const only = opts.lowStock?.productId
+  const ids = only ? (scope === null || scope.includes(only) ? [only] : []) : scope
   const trigger = triggerOf(rule.trigger)
 
   // 4. Maths, From #1 over the scope.
@@ -401,19 +469,29 @@ async function work(
     }
     let decision: FbaAutoDecision = level === 'OBSERVE' ? 'OBSERVE' : 'PROPOSE'
     let reason: string | null = met.why
+    let skuLimit: SkuDecision['skuLimit'] = null
     if (skuCap !== null && pack.units > skuCap) {
       const cut = cutTo(skuCap, input)
       steps.push(`Capped: at most ${perSkuCap} units per SKU${skuCap !== perSkuCap ? ` (${skuCap} left after the first From)` : ''} → ${cut.units}`)
       pack = cut
       decision = 'CAPPED'
       reason = `Capped at ${perSkuCap} units per SKU`
-      if (cut.units === 0) return { ...d, steps, ours: 0, pack: cut, decision, reason }
+      skuLimit = { max: perSkuCap ?? skuCap, left: skuCap }
+      if (cut.units === 0) return { ...d, steps, ours: 0, pack: cut, decision, reason, skuLimit }
+    }
+    // FB-13a: one send carries at most FBA_SEND_MAX_UNITS_PER_SKU of a SKU (Edit refuses more too).
+    const sendLimited = pack.units > FBA_SEND_MAX_UNITS_PER_SKU
+    if (sendLimited) {
+      pack = cutTo(FBA_SEND_MAX_UNITS_PER_SKU, input)
+      steps.push(`Capped: a send takes at most ${FBA_SEND_MAX_UNITS_PER_SKU} units of one SKU → ${pack.units}`)
+      decision = 'CAPPED'
+      reason = `Capped at ${FBA_SEND_MAX_UNITS_PER_SKU} units in one send`
     }
     if (minLine !== null && pack.units < minLine && !URGENT.has(result.band ?? '')) {
       steps.push(`Below the smallest line (${pack.units} < ${minLine}): waits`)
-      return { ...d, steps, ours: pack.units, pack, decision: 'BELOW_MIN', reason: `Too small (${pack.units} < ${minLine} units), waits` }
+      return { ...d, steps, ours: pack.units, pack, decision: 'BELOW_MIN', reason: `Too small (${pack.units} < ${minLine} units), waits`, skuLimit, sendLimited }
     }
-    return { ...d, steps, ours: pack.units, pack, decision, reason }
+    return { ...d, steps, ours: pack.units, pack, decision, reason, skuLimit, sendLimited }
   }
 
   const firstById = new Map<string, FbaSendQtyRow>()
@@ -451,15 +529,20 @@ async function work(
   // 5. The run cap (business), across today's cards: worst band first, then the biggest need.
   const runCap = business?.fbaAutoMaxUnitsPerRun ?? null
   if (runCap !== null && runCap >= 0) {
+    // A rerun replaces this rule's open card (not counted); on low stock it adds to it (counted, less this SKU's line).
     const today = await prisma.fbaAutomationProposal.findMany({
-      where: { runDay: dayDate(runDay), status: { in: ['PENDING', 'APPROVED'] }, NOT: { ruleId: rule.id, status: 'PENDING' } },
-      select: { units: true },
+      where: { runDay: dayDate(runDay), status: { in: ['PENDING', 'APPROVED'] }, ...(only ? {} : { NOT: { ruleId: rule.id, status: 'PENDING' } }) },
+      select: { units: true, ruleId: true, status: true, lines: true },
     })
-    let budget = Math.max(0, runCap - today.reduce((n, p) => n + p.units, 0))
+    const counted = (p: (typeof today)[number]) => (only && p.ruleId === rule.id && p.status === 'PENDING'
+      ? p.units - activeLines(linesOf(p.lines)).filter((l) => l.productId === only).reduce((n, l) => n + l.units, 0)
+      : p.units)
+    let budget = Math.max(0, runCap - today.reduce((n, p) => n + counted(p), 0))
     const order = decisions.filter((d) => IN_PROPOSAL.has(d.decision) && (d.ours ?? 0) > 0)
       .sort((a, b) => bandRank(a.band) - bandRank(b.band) || b.need - a.need || a.sku.localeCompare(b.sku))
     for (const d of order) {
       if (d.ours! <= budget) { budget -= d.ours!; continue }
+      d.dayCut = { max: runCap, left: budget }
       const cut = cutTo(budget, d.inputs)
       d.steps.push(`Capped: the business sends at most ${runCap} units a day → ${cut.units}`)
       d.pack = cut
@@ -470,9 +553,13 @@ async function work(
     }
   }
 
+  // FB-13a: why each line sends less than its need, and the PO that refills own stock when that is short.
+  const caps = await capsOf(decisions.filter((d) => IN_PROPOSAL.has(d.decision)), deps)
+
   // Cards: one per From, the worst first, at most FBA_SEND_MAX_SKUS lines, dropped below the smallest card.
   const minCard = minOf(rule.minDraftUnits, business?.fbaAutoMinUnits)
-  const status: 'PENDING' | 'OBSERVED' = level === 'PROPOSE' ? 'PENDING' : 'OBSERVED'
+  // PROPOSE and AUTO leave a card a person approves (AUTO books nothing in this build: FB-17); OBSERVE only watches.
+  const status: 'PENDING' | 'OBSERVED' = level === 'OBSERVE' ? 'OBSERVED' : 'PENDING'
   const proposals: ProposalDraft[] = []
   for (const from of froms) {
     const mine = decisions.filter((d) => d.fromLocationId === from.id && IN_PROPOSAL.has(d.decision) && (d.ours ?? 0) > 0)
@@ -485,11 +572,100 @@ async function work(
       for (const d of kept) { d.decision = 'BELOW_MIN'; d.reason = `The card is too small (${units} < ${minCard} units), waits` }
       continue
     }
-    const lines: FbaProposalLine[] = kept.map((d) => ({
+    // FB-13a: a SKU own stock left at 0 (and no other From sends) is on the card as a waiting 0 line with its reason.
+    const waiting = decisions.filter((d) => d.fromLocationId === from.id && d.decision === 'CAPPED' && d.ours === 0
+      && caps.get(d.snapshotId)?.reasons.some((r) => r.code === 'OWN_STOCK' || r.code === 'OWN_FLOOR')
+      && !decisions.some((o) => o.productId === d.productId && IN_PROPOSAL.has(o.decision) && (o.ours ?? 0) > 0))
+    const lines: FbaProposalLine[] = [...kept, ...waiting.slice(0, FBA_SEND_MAX_SKUS - kept.length)].map((d) => ({
       productId: d.productId, sku: d.sku, cases: d.pack?.cases ?? [], looseUnits: d.pack?.looseUnits ?? 0, units: d.ours ?? 0,
-      snapshotId: d.snapshotId, skipped: false, proposedUnits: d.ours ?? 0,
+      snapshotId: d.snapshotId, skipped: false, proposedUnits: d.ours ?? 0, cap: caps.get(d.snapshotId) ?? null,
     }))
-    proposals.push({ fromLocationId: from.id, fromCode: from.code, status, lines, ...totalsOf(lines) })
+    proposals.push({ fromLocationId: from.id, fromCode: from.code, status, lines, ...totalsOf(lines), limits: null, exceptions: null, exceptionCode: null })
+  }
+
+  // 7. Limits (FB-11): one decision per card at PROPOSE / AUTO — checked here, written with the card below.
+  const deciding = level === 'PROPOSE' || level === 'AUTO'
+  const limits = deciding && proposals.length ? await limitsForRule(rule.limits) : null
+  let month = deciding && proposals.length ? await monthToDateCents(now) : 0
+  const dataAgeHours = checks.fbaSyncAt ? Math.max(0, (now.getTime() - checks.fbaSyncAt.getTime()) / 3_600_000) : null
+  const byLine = new Map(decisions.map((d) => [d.snapshotId, d]))
+  const ownDaysAfter = (line: FbaProposalLine): number | null | undefined => {
+    const d = line.snapshotId ? byLine.get(line.snapshotId) : undefined
+    if (!d) return undefined
+    const perDay = d.inputs.ownChannelsPerDay
+    if (!(perDay > 0)) return null
+    return Math.max(0, d.inputs.fromAvailable - d.inputs.inOpenDraftsFromHere - line.units) / perDay
+  }
+  // FB-13: the card facts, read once before the transaction (the cards' SKUs and those an open card may carry over).
+  let skuFacts: Map<string, FbaSkuFacts> = new Map()
+  let marketFacts: ReturnType<typeof marketFactsOf> | null = null
+  const needsCardFacts = deciding && proposals.length > 0 && !deps.cardFacts
+  const needsCapacity = deciding && proposals.length > 0 && !!deps.capacity
+  let cardIds: string[] = []
+  if (needsCardFacts || needsCapacity) {
+    const carried = opts.dryRun ? [] : await prisma.fbaAutomationProposal.findMany({ where: { ruleId: rule.id, market: rule.market, status: 'PENDING' }, select: { lines: true } })
+    cardIds = [...proposals.flatMap((p) => p.lines), ...carried.flatMap((c) => linesOf(c.lines))].map((line) => line.productId)
+  }
+  if (needsCardFacts) {
+    ;[skuFacts, marketFacts] = await Promise.all([
+      readSkuFacts(cardIds),
+      marketReadiness(workspaceIdForQuery(), rule.market, now).then(marketFactsOf).catch(() => null),
+    ])
+  }
+  // FB-17b: the capacity left in the market, read once before the transaction; each card is checked against it, and a
+  // card this run lets through at AUTO counts as booked for the next one.
+  let capacityState: FbaCapacityState | null = null
+  let capacityError: string | null = null
+  const passedLoads: FbaCapacityLoad[] = []
+  if (needsCapacity) {
+    capacityState = await deps.capacity!(rule.market, now, cardIds).catch((error) => {
+      capacityError = `Capacity could not be read: ${error instanceof Error ? error.message : String(error)}`
+      return null
+    })
+  }
+  const stuckOf = (fromLocationId: string) => decisions
+    .filter((d) => d.fromLocationId === fromLocationId && stuck.has(d.productId))
+    .map((d) => ({ sku: d.sku, since: stuck.get(d.productId)!.toISOString() }))
+  /** The most a line may send and keep the own floor (limits.ownFloorDays of own sales); null = no own sales / not known. */
+  const keepFloor = (line: FbaProposalLine): number | null => {
+    const d = line.snapshotId ? byLine.get(line.snapshotId) : undefined
+    if (!d || !(d.inputs.ownChannelsPerDay > 0)) return null
+    return Math.max(0, d.inputs.fromAvailable - d.inputs.inOpenDraftsFromHere - Math.ceil(d.inputs.ownChannelsPerDay * limits!.ownFloorDays))
+  }
+  const checkCard = async (p: ProposalDraft, lines: readonly FbaProposalLine[], proposalId: string | null) => {
+    const key = { ruleId: rule.id, market: rule.market, fromLocationId: p.fromLocationId, lines }
+    const given = deps.sendFacts ? await deps.sendFacts(key) : {}
+    const { boxes: cardBoxes, ...card } = deps.cardFacts ? await deps.cardFacts(key) : cardFactsOf(lines, skuFacts, marketFacts)
+    // FB-17b capacity from the run's read when nobody handed one in (the card's line units × unit m³).
+    const capacity = given.capacity !== undefined ? given.capacity
+      : capacityState ? capacityForLines(capacityState, activeLines(lines), passedLoads)
+        : capacityError ? { fits: null, words: capacityError } : undefined
+    // FB-9 boxes from the carton builder when nobody handed boxes in.
+    const facts: FbaSendFacts = { ...given, ...(capacity !== undefined ? { capacity } : {}), boxes: given.boxes ?? cardBoxes ?? null }
+    const send = sendOfLines(lines, ownDaysAfter, facts)
+    // FB-13: the exceptions from the limit checks and the card facts; those the limit checks do not carry go into the
+    // decision too, so a send with an exception is never a PASS.
+    const pre = checkFbaLimits(send, limits!, month, { ...facts, dataAgeHours })
+    const exceptions = fbaExceptionsFor({
+      ...card, checks: pre.checks, stuckInbound: stuckOf(p.fromLocationId), now: now.toISOString(),
+      lines: activeLines(lines).map((line) => ({ sku: line.sku, units: line.units, keepFloorUnits: keepFloor(line) })),
+    })
+    const held = (code: string) => pre.checks.find((c) => c.code === code)?.pass === true
+    const extra = exceptions.filter((e) => !FBA_LIMIT_EXCEPTION_CODES.includes(e.code) || (e.code === 'CAPACITY' && held('CAPACITY')))
+    const { result, data } = decisionRow({
+      runId, proposalId, ruleId: rule.id, level: level as 'PROPOSE' | 'AUTO', send, limits: limits!,
+      monthToDateCents: month, decidedBy: 'auto', now,
+      facts: { ...facts, dataAgeHours, exceptions: [...(facts.exceptions ?? []), ...extra.map((e) => ({ code: e.code, words: e.words }))] },
+    })
+    // A later card of the same run counts what an earlier PASS at AUTO was allowed.
+    if (level === 'AUTO' && result.verdict === 'PASS') {
+      month += typeof facts.estimateCents === 'number' ? facts.estimateCents : 0
+      passedLoads.push(linesLoad(`card ${proposalId ?? 'new'}`, activeLines(lines)))
+    }
+    p.limits = { verdict: result.verdict, held: result.held, total: result.total, words: result.words }
+    p.exceptions = exceptions
+    p.exceptionCode = primaryException(exceptions)?.code ?? null
+    return data
   }
 
   const first1 = decisions.filter((d) => d.fromLocationId === froms[0].id)
@@ -505,7 +681,11 @@ async function work(
     proposals: proposals.length,
   }
   const outcome: RunOutcome = { ...base, status: 'DONE', skipReason: opts.dryRun ? checks.reason : null, counts, dataAges: checks.ages, decisions, proposals }
-  if (opts.dryRun) return outcome
+  if (opts.dryRun) {
+    // The Test answers the verdicts too; nothing is written.
+    if (deciding) for (const p of proposals) await checkCard(p, p.lines, null)
+    return outcome
+  }
 
   // 6. Store, in one transaction.
   const expiresAt = new Date(now.getTime() + FBA_PROPOSAL_TTL_DAYS * DAY_MS)
@@ -524,7 +704,17 @@ async function work(
         }),
       })
     }
-    for (const p of proposals) await storeCard(tx, rule, runId!, runDay, p, expiresAt)
+    for (const p of proposals) {
+      const card = await (only ? addToOpenCard : storeCard)(tx, rule, runId!, runDay, p, expiresAt)
+      if (deciding) {
+        await tx.fbaSendDecision.create({ data: await checkCard(p, card.lines, card.id) })
+        // FB-13: the card's exceptions as at this run; a fresh run clears an earlier pick (its facts are new).
+        await tx.fbaAutomationProposal.update({
+          where: { id: card.id },
+          data: { exceptionCode: p.exceptionCode ?? null, exceptions: (p.exceptions ?? []) as unknown as Prisma.InputJsonValue, exceptionAt: now, exceptionDecision: Prisma.DbNull },
+        })
+      }
+    }
     await tx.fbaAutomationRun.update({
       where: { id: runId! },
       data: { status: 'DONE', counts: counts as unknown as Prisma.InputJsonValue, dataAges: checks.ages as Prisma.InputJsonValue, fbaSyncAt: checks.fbaSyncAt, finishedAt: new Date() },
@@ -534,11 +724,28 @@ async function work(
   return outcome
 }
 
+/** FB-13a: the cap of each decision (by snapshot id), the refill read once for the SKUs own stock left short. */
+async function capsOf(decisions: readonly SkuDecision[], deps: RunDeps): Promise<Map<string, FbaLineCap | null>> {
+  const capOne = (d: SkuDecision, refill: Refill | null) => fbaCapReason({
+    need: d.need,
+    own: { from: d.fromCode, available: d.inputs.fromAvailable, inOpenDrafts: d.inputs.inOpenDraftsFromHere, floorUnits: d.result.keepBack, floorDays: d.inputs.settings.keepBackDays },
+    skuLimit: d.skuLimit ?? null, sendLimit: d.sendLimited ? FBA_SEND_MAX_UNITS_PER_SKU : null, dayUnits: d.dayCut ?? null,
+    sends: d.ours ?? 0, cases: d.pack?.cases ?? [], refill,
+  })
+  const caps = new Map(decisions.map((d) => [d.snapshotId, capOne(d, null)]))
+  const short = decisions.filter((d) => caps.get(d.snapshotId)?.reasons.some((r) => r.code === 'OWN_STOCK' || r.code === 'OWN_FLOOR'))
+  if (short.length === 0) return caps
+  const products = [...new Map(short.map((d) => [d.productId, { id: d.productId, sku: d.sku }])).values()]
+  const refills = await (deps.refills ?? readRefills)(products)
+  for (const d of short) caps.set(d.snapshotId, capOne(d, refills.get(d.productId) ?? null))
+  return caps
+}
+
 /**
  * One card: under the rule + From + market lock, the open card of the same status is EXPIRED and this one made. A
  * PENDING card takes over every line a person edited or skipped on the one it replaces, unchanged.
  */
-async function storeCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p: ProposalDraft, expiresAt: Date): Promise<void> {
+async function storeCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p: ProposalDraft, expiresAt: Date): Promise<{ id: string; lines: FbaProposalLine[] }> {
   await lockProposalKey(tx, rule.id, p.fromLocationId, rule.market)
   const open = await tx.fbaAutomationProposal.findMany({
     where: { ruleId: rule.id, fromLocationId: p.fromLocationId, market: rule.market, status: p.status },
@@ -565,6 +772,66 @@ async function storeCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p
     select: { id: true },
   })
   await publishProposalChanged(tx, { id: created.id, ruleId: rule.id, status: p.status as FbaProposalStatus, planId: null, lines })
+  return { id: created.id, lines }
+}
+
+/**
+ * On low stock: the line(s) go onto the rule's open PENDING card of this From + market; with none open, a new card. An
+ * unedited line of the same SKU is replaced by the fresh one; a line a person edited, skipped, or that went into a draft
+ * stays as it is. The open card is never expired here (the nightly card keeps its other SKUs).
+ */
+async function addToOpenCard(tx: Tx, rule: RuleRow, runId: string, runDay: string, p: ProposalDraft, expiresAt: Date): Promise<{ id: string; lines: FbaProposalLine[] }> {
+  await lockProposalKey(tx, rule.id, p.fromLocationId, rule.market)
+  const open = await tx.fbaAutomationProposal.findFirst({
+    where: { ruleId: rule.id, fromLocationId: p.fromLocationId, market: rule.market, status: 'PENDING' },
+    orderBy: { createdAt: 'desc' }, select: { id: true, lines: true },
+  })
+  if (!open) return storeCard(tx, rule, runId, runDay, p, expiresAt)
+  const lines = [...linesOf(open.lines)]
+  for (const line of p.lines) {
+    const at = lines.findIndex((l) => l.productId === line.productId)
+    if (at === -1) lines.push(line)
+    else if (!lines[at].editedBy && !lines[at].skipped && !lines[at].inDraft) lines[at] = line
+  }
+  const totals = totalsOf(lines)
+  await tx.fbaAutomationProposal.update({ where: { id: open.id }, data: { lines: lines as unknown as Prisma.InputJsonValue, units: totals.units, skus: totals.skus } })
+  await publishProposalChanged(tx, { id: open.id, ruleId: rule.id, status: 'PENDING', planId: null, lines })
+  return { id: open.id, lines }
+}
+
+/* ── on low stock (FBA v3 FB-5) ───────────────────────────────────────────────────────────────── */
+
+/** The business may run on low stock: no kill switch, and its level (the 'fba-send' switch under its env) is PROPOSE. */
+export async function lowStockAllowed(deps: Pick<RunDeps, 'businessLevel'> = DEFAULT_RUN_DEPS): Promise<{ ok: boolean; why: string | null }> {
+  const settings = await prisma.brandSettings.findFirst({ select: { fbaAutoKill: true } })
+  if (settings?.fbaAutoKill) return { ok: false, why: 'Stopped by kill switch' }
+  const level = await deps.businessLevel()
+  return level === 'PROPOSE' || level === 'AUTO' ? { ok: true, why: null } : { ok: false, why: `The business level is ${level}` }
+}
+
+/**
+ * One SKU's run on low stock: in each market, the rule that owns the SKU runs for it alone — only a rule at PROPOSE
+ * (runRule checks the business level and the kill switch again). Returns each rule's outcome.
+ */
+export async function runLowStock(trigger: LowStockTrigger, deps: RunDeps = DEFAULT_RUN_DEPS, now: Date = new Date()): Promise<RunOutcome[]> {
+  if (!(await lowStockAllowed(deps)).ok) return []
+  const product = await prisma.product.findFirst({
+    where: { id: trigger.productId, deletedAt: null, isParent: false },
+    select: { id: true, brand: true, productType: true, parentId: true },
+  })
+  if (!product) return []
+  const rules: ScopeRule[] = await prisma.fbaAutomationRule.findMany({
+    where: { deletedAt: null },
+    select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })
+  const outcomes: RunOutcome[] = []
+  for (const market of [...new Set(rules.map((r) => r.market))]) {
+    const owner = ownerOf(rules.filter((r) => r.market === market), product)
+    if (!owner || (owner.level !== 'PROPOSE' && owner.level !== 'AUTO')) continue
+    outcomes.push(await runRule(owner.id, { kind: 'LOW_STOCK', now, lowStock: trigger }, deps))
+  }
+  return outcomes
 }
 
 /* ── the tick (every 15 minutes, per business) ────────────────────────────────────────────────── */
@@ -594,13 +861,13 @@ export async function housekeeping(now: Date): Promise<{ expired: number; pruned
  * One tick in one business: kill switch and level first, then — once Rome time is at or past the run time — each rule
  * switched on that has no scheduled run today runs once.
  */
-export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = DEFAULT_RUN_DEPS): Promise<string> {
+export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = DEFAULT_RUN_DEPS, chainDeps?: Partial<ChainDeps>): Promise<string> {
   const settings = await prisma.brandSettings.findFirst({ select: { fbaAutoKill: true, fbaAutoRunAt: true } })
   const kept = await housekeeping(now)
   const tidy = kept.expired || kept.pruned ? ` (expired ${kept.expired}, pruned ${kept.pruned})` : ''
   if (settings?.fbaAutoKill) return `stopped by kill switch${tidy}`
   if ((await deps.businessLevel()) === 'OFF') return `business level OFF${tidy}`
-  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : '06:30'
+  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : FBA_AUTO_RUN_AT_DEFAULT
   if (romeTime(now) < runAt) return `waits for ${runAt} Rome${tidy}`
   const day = romeDay(now)
   const rules = await prisma.fbaAutomationRule.findMany({ where: { deletedAt: null, level: { not: 'OFF' } }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
@@ -614,17 +881,19 @@ export async function fbaAutomationTick(now: Date = new Date(), deps: RunDeps = 
     tally[outcome.status] = (tally[outcome.status] ?? 0) + 1
   }
   const words = Object.entries(tally).map(([k, v]) => `${k.toLowerCase()}=${v}`).join(' ')
-  return `${words || 'all rules ran today'}${tidy}`
+  // FB-17: the Auto chain (parcels only), behind its own gate (server switch, kill switch, levels); else it says why.
+  const chain = await fbaAutoChainTick(now, { ...DEFAULT_CHAIN_DEPS, businessLevel: deps.businessLevel, ...(chainDeps ?? {}) })
+  return `${words || 'all rules ran today'}${tidy}${chain ? ` · ${chain}` : ''}`
 }
 
 /* ── a person's doors ─────────────────────────────────────────────────────────────────────────── */
 
 const decisionView = (d: SkuDecision) => ({
   productId: d.productId, sku: d.sku, from: d.fromCode, band: d.band, cover: d.cover, need: d.need, ours: d.ours, pack: d.pack,
-  decision: d.decision, reason: d.reason, steps: d.steps, amazonSays: d.inputs.amazonSays,
+  decision: d.decision, reason: d.reason, steps: d.steps, amazonSays: d.inputs.amazonSays, basis: d.result.basis ?? null,
 })
 const outcomeView = (o: RunOutcome) => ({
-  runId: o.runId, ruleId: o.ruleId, status: o.status, level: o.level, runDay: o.runDay, skipReason: o.skipReason, error: o.error,
+  runId: o.runId, ruleId: o.ruleId, status: o.status, level: fbaLevelOut(o.level), runDay: o.runDay, skipReason: o.skipReason, error: o.error,
   counts: o.counts, settings: o.settings, dataAges: o.dataAges, proposals: o.proposals, skus: o.decisions.map(decisionView),
 })
 

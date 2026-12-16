@@ -14,7 +14,7 @@
  * switch and Delete repeat safely and carry no key; the Test (POST …/preview) is a read.
  */
 import { commandConflict, commandConflictMessage, keepsKey } from '@/lib/command-key'
-import { statusTone } from '../../_ui/statusTone'
+import { statusTone } from '../../../_ui/statusTone'
 
 export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
 

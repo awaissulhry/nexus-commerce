@@ -9,7 +9,7 @@ import { ExternalLink } from 'lucide-react'
 import Link from '@/lib/workspaces/Link'
 import { Card, KeyValue, useNarrow } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
-import { whenWords } from '../../../fulfillment/outbound/_lib/whenWords'
+import { whenWords } from '../../../fulfillment/_lib/whenWords'
 import { ebayMessages, feedbackView, reviewCard, shipByImpact, shopifyPromotions, type DetailOrder } from './orderDetailOutbound'
 import styles from './orderDetail.module.css'
 

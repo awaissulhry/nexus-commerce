@@ -1,0 +1,79 @@
+/*
+ * Stock › product window (boards S03, S03b, S03c, S03P, S03s) — layout only; the parts are the design system's
+ * (DetailModal, NextStepHero, Tabs, Banner, Tag, Button, KeyValue, Sparkline). Tokens only, no Tailwind.
+ */
+.stack { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-12); }
+.cols2 { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--nds-space-12); align-items: start; }
+@media (max-width: 760px) {
+  .cols3, .cols2 { grid-template-columns: minmax(0, 1fr); }
+}
+
+.card {
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  min-width: 0;
+  overflow: hidden;
+}
+.cardHead {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10);
+  padding: var(--nds-space-12) var(--nds-space-16);
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+.cardHead h3 { margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.cardBody { padding: var(--nds-space-12) var(--nds-space-16); display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.cardFoot { padding: var(--nds-space-8) var(--nds-space-16); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); border-top: 1px solid var(--nds-border-subtle); }
+
+/* ── Tables: the DS SummaryTable; the wrap only scrolls a wide one sideways ── */
+.tableWrap { overflow-x: auto; }
+.block { display: block; }
+.nowrap { flex-wrap: nowrap; justify-content: flex-end; white-space: nowrap; }
+.where { display: flex; flex-direction: column; gap: 2px; }
+.where strong { color: var(--nds-text-strong); font-weight: var(--nds-font-weight-semibold); }
+.sub { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs); }
+.lock { display: inline-flex; align-items: center; gap: 4px; }
+.minus { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.plus { color: var(--nds-success-text); font-weight: var(--nds-font-weight-semibold); }
+.link { color: var(--nds-text-link); }
+
+/* ── The "why" of available (local EquationStrip; DS part requested) ── */
+
+.note { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); margin: 0; }
+.row { display: flex; align-items: center; gap: var(--nds-space-8); flex-wrap: wrap; }
+.spread { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); flex-wrap: wrap; }
+.big { font-size: var(--nds-font-size-2xl); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); line-height: 1; font-variant-numeric: tabular-nums; }
+.salesTop { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--nds-space-12); align-items: center; }
+
+/* ── Header ── */
+.thumb {
+  width: 48px; height: 48px; border-radius: var(--nds-radius-sm); border: 1px solid var(--nds-border); background: var(--nds-surface-sunken);
+  display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex: none; color: var(--nds-text-2);
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.titleRow { display: inline-flex; align-items: center; gap: var(--nds-space-12); min-width: 0; }
+.title { overflow-wrap: anywhere; }
+
+/* ── Footer: live note left, secondary then primary right ── */
+.footer { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10); width: 100%; flex-wrap: wrap; }
+.footEnd { display: inline-flex; align-items: center; gap: var(--nds-space-8); margin-left: auto; }
+.live { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.dot { width: 8px; height: 8px; border-radius: var(--nds-radius-full); background: var(--nds-success); flex: none; }
+.dotWarn { background: var(--nds-warning); }
+
+/* ── Phone (S03P): locations as cards, 44 px targets ── */
+.locCard { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); padding: var(--nds-space-12); display: flex; flex-direction: column; gap: var(--nds-space-8); background: var(--nds-surface); }
+.locNums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-6); }
+.locNums span { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.locNums b { font-size: var(--nds-font-size-base); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; }
+.locActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+.phoneFoot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-8); width: 100%; }
+
+/* ── States (S03s) ── */
+.skel { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.dialogForm { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-10); }
+
+/* Sizes on a phone: one block per size, in line with the card's heading. */
+@media (max-width: 640px) { .sizes { padding-inline: var(--nds-space-16); } }

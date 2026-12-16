@@ -59,9 +59,11 @@ export const ENGINES: Record<EngineKey, EngineDef> = {
     brake: 'it puts back automatic ad changes that made things clearly worse: switched down, such a change stays as it is',
   },
   // Visual pass B5a — the FBA send automation's business level. Born OFF: no row = OFF until a person turns it up.
-  // Its top is PROPOSE (proposals a person approves into a DRAFT); "Send by itself" (AUTO) is not built.
+  // FBA v3 FB-11 — its top is AUTO ("Auto within limits"): the env ceiling stays PROPOSE unless NEXUS_ENABLE_FBA_AUTO_LEVEL=1
+  // (automation-adapters N18), only the Owner sets it (fba-automation.routes → assertMayTurnOnAuto) and never Claude's
+  // turn-up (engineLevelSwitch below). In this build AUTO still only proposes, plus one limits decision per send.
   'fba-send': {
-    key: 'fba-send', name: 'FBA send automation', automation: 'N18', levels: ['OFF', 'OBSERVE', 'PROPOSE'], manage: FEATURES.inboundManage, born: 'OFF',
+    key: 'fba-send', name: 'FBA send automation', automation: 'N18', levels: ['OFF', 'OBSERVE', 'PROPOSE', 'AUTO'], manage: FEATURES.inboundManage, born: 'OFF',
     brake: null,
   },
 }
@@ -181,6 +183,8 @@ export function engineLevelSwitch(key: EngineKey, env: () => { ceiling: Automati
       return { id: key, name: `${def.name} (this business's switch)`, level: row?.mode ?? levelWithoutRow(def), basis: row?.setAt ?? null, brake }
     },
     async refusal(_row, level) {
+      // FBA v3 FB-11 (O11) — Auto within limits is the Owner's to turn on, in Nexus; Claude never turns it up.
+      if (key === 'fba-send' && level === 'AUTO') return 'Auto within limits is turned on by the Owner in Nexus (FBA → Rules), never by Claude'
       const e = env()
       if (rank(level) > rank(e.ceiling)) return `the server env lets it go no higher than ${e.ceiling}${e.reason ? ` (${e.reason})` : ''} — the env is the Owner's and is never changed here`
       return null

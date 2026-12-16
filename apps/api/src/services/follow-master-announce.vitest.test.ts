@@ -33,6 +33,7 @@ const m = vi.hoisted(() => {
         return {}
       },
     },
+    syncChannelPolicy: { findMany: async () => [] },
     stockLevel: { findMany: async () => [] }, // FBA evidence: no FBA stock anywhere
   }
   db.$transaction = async (work: (tx: unknown) => Promise<unknown>) => work(db)
@@ -47,7 +48,11 @@ vi.mock('./listing-events.service.js', () => ({ publishListingEvent: m.publish }
 vi.mock('../lib/queue.js', () => ({ outboundSyncQueue: {}, addJobSafely: async () => undefined }))
 vi.mock('./sync-coalesce.js', () => ({ coalescePendingQuantityRows: async () => 0 }))
 vi.mock('./outbound-rows.js', () => ({ createOutboundRowsAndReturn: async (_tx: unknown, { data }: { data: Array<{ channelListingId: string }> }) => data.map((d, i) => ({ id: `q${i}`, channelListingId: d.channelListingId })) }))
-vi.mock('./stock-pool/sync-ledgers.js', () => ({ sellableAvailable: async (_tx: unknown, ids: Iterable<string>) => new Map([...ids].map((id) => [id, 10])) }))
+// One warehouse of 10 that feeds everything, for every product.
+vi.mock('./stock-pool/sync-ledgers.js', async (original) => {
+  const { syncLedgerOf } = await import('./sync-control-core.js')
+  return { ...await original<object>(), loadSyncLedgers: async (_tx: unknown, ids: Iterable<string>) => new Map([...ids].map((id) => [id, { productId: id, source: { kind: 'own' }, ledger: syncLedgerOf([{ locationCode: 'MAIN', available: 10, syncRoutes: [] }]), uncountedIsZero: false }])) }
+})
 vi.mock('./outbound-sync.service.js', () => ({ isFbaListing: (l: { fulfillmentMethod: string | null }) => l.fulfillmentMethod === 'FBA' }))
 
 import { setFollowMasterQuantity, setStockBuffer } from './follow-master.service.js'

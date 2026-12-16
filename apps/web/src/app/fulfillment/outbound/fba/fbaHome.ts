@@ -3,19 +3,25 @@
  * O25FbaShipmentsPhone, F01–F07) — the pure part: the address, the five views and their tab words, the header's
  * automation words and the read ages. Framework-free: the tests import it in Node.
  *
- *   ?view=shipments (default, not written) | proposals | skus | rules | runs
+ *   ?view=today (default, not written) | shipments | proposals | skus | rules | runs
  *   ?lane=needs|working|way|receiving|done   the StageBar part pressed (the phone's lane)
+ *   ?exception=<proposalId>                  the exception window over any view (FW-22, board F36; Esc closes it)
+ *   ?exceptions=all[&code=]                  Today's "All exceptions" (FW-22, board F35): every card, one kind with `code`
  *   ?q= · ?market=IT,DE · ?from=IT-MAIN       the board's search and filters
  *   ?plan=<id>&tab=                           the plan window, on top of any view
  *   ?do=send|delete|ship                      a card's action that asks in the plan window (dropped once asked)
  * The old tabs `?view=drafts|active|done` still open: drafts → Needs you, active → Amazon working, done → Done.
+ * Today is the landing view (FBA v3, Owner pick FA 1). An address with the board's keys and no view (`?lane=`, `?q=`,
+ * `?market=`, `?from=` — an older saved Shipments address) still opens Shipments.
  */
 import { FBA_HOME_LIVE_VIEWS, FBA_HOME_VIEWS, type FbaHomeView } from '../_lib/fbaLegacyRedirect'
 import { isLane, type Lane } from './fbaBoardModel'
 import { PLAN_TABS, type PlanTab } from './fbaShipments'
 import { isRunning } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import type { StatusTone } from '../_ui/statusTone'
-import { fbaLevelTone, fbaLevelWords } from './views/fbaLevel'
+import type { StatusTone } from '../../_ui/statusTone'
+import { FBA_RUN_AT_DEFAULT, fbaLevelTone, fbaLevelWords } from './views/fbaLevel'
+
+export { FBA_RUN_AT_DEFAULT }
 
 export { FBA_HOME_VIEWS, type FbaHomeView }
 
@@ -31,10 +37,14 @@ export interface FbaHomeParams {
   plan: string | null
   tab: PlanTab
   ask: PlanAsk | null
+  /** The exception window's card (`?exception=<proposalId>`), over any view. */
+  exception: string | null
+  /** Today shows every exception card (`?exceptions=all`, F35) instead of its sections. */
+  allExceptions: boolean
 }
 
 /** Address keys the non-board views own; another view drops them. */
-export const VIEW_OWN_KEYS = ['proposal', 'sku', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
+export const VIEW_OWN_KEYS = ['exception', 'exceptions', 'code', 'proposal', 'sku', 'band', 'rule', 'run', 'calc', 'status', 'day', 'why', 'srule', 'decision'] as const
 
 const OLD_VIEW_LANE: Record<string, Lane> = { drafts: 'needs', active: 'working', done: 'done' }
 /** The old tabs' `view` values (drafts / active / done), written as their lane on load. */
@@ -45,12 +55,14 @@ export function parseHomeParams(query: string): FbaHomeParams {
   const q = new URLSearchParams(query)
   const rawView = (q.get('view') ?? '').trim()
   const old = OLD_VIEW_LANE[rawView]
-  const view: FbaHomeView = (FBA_HOME_VIEWS as readonly string[]).includes(rawView) ? (rawView as FbaHomeView) : 'shipments'
   const lane = q.get('lane')
+  // No (known) view: an old tab or a board key means Shipments (older saved addresses); else the landing view, Today.
+  const boardKeys = old !== undefined || ['lane', 'q', 'market', 'from'].some((k) => q.has(k))
+  const view: FbaHomeView = (FBA_HOME_VIEWS as readonly string[]).includes(rawView) ? (rawView as FbaHomeView) : boardKeys ? 'shipments' : 'today'
   const tab = q.get('tab')
   const ask = q.get('do')
   return {
-    view: viewIsBuilt(view) ? view : 'shipments',
+    view: viewIsBuilt(view) ? view : 'today',
     lane: isLane(lane) ? lane : old ?? null,
     q: q.get('q') ?? '',
     market: list(q.get('market')).map((m) => m.toUpperCase()),
@@ -58,6 +70,8 @@ export function parseHomeParams(query: string): FbaHomeParams {
     plan: q.get('plan')?.trim() || null,
     tab: PLAN_TABS.some((t) => t.id === tab) ? (tab as PlanTab) : 'overview',
     ask: (PLAN_ASKS as readonly string[]).includes(ask ?? '') ? (ask as PlanAsk) : null,
+    exception: q.get('exception')?.trim() || null,
+    allExceptions: q.get('exceptions') === 'all',
   }
 }
 
@@ -69,16 +83,18 @@ export const viewIsBuilt = (view: FbaHomeView): boolean => FBA_HOME_LIVE_VIEWS.i
  * ask. The old `view=drafts|active|done` is rewritten on the first change. Other keys (`order`, …) stay.
  */
 export function withHomeParams(current: string, change: Partial<FbaHomeParams>): string {
-  const next = new URLSearchParams(current)
+  let next = new URLSearchParams(current)
   const set = (key: string, value: string | null | undefined) => (value ? next.set(key, value) : next.delete(key))
   const now = parseHomeParams(current)
   if (!(FBA_HOME_VIEWS as readonly string[]).includes(next.get('view') ?? '')) {
     next.delete('view')
+    // An old tab or a board key with no view was Shipments: written so (first), now that Today is the landing view.
+    if (now.view === 'shipments') next = new URLSearchParams([['view', 'shipments'], ...next.entries()])
     if (now.lane && change.lane === undefined) next.set('lane', now.lane)
   }
   next.delete('page')
   if (change.view !== undefined) {
-    set('view', change.view === 'shipments' ? null : change.view)
+    set('view', change.view === 'today' ? null : change.view)
     // The views' own keys go too (Proposals `proposal`, SKUs `sku` / `band`, Rules `rule`, Run log `run`, …).
     for (const k of ['lane', 'q', 'market', 'from', 'plan', 'tab', 'do', ...VIEW_OWN_KEYS]) next.delete(k)
   }
@@ -92,6 +108,11 @@ export function withHomeParams(current: string, change: Partial<FbaHomeParams>):
   }
   if (change.tab !== undefined) set('tab', change.tab === 'overview' ? null : change.tab)
   if (change.ask !== undefined) set('do', change.ask)
+  if (change.exception !== undefined) set('exception', change.exception)
+  if (change.allExceptions !== undefined) {
+    set('exceptions', change.allExceptions ? 'all' : null)
+    if (!change.allExceptions) next.delete('code')
+  }
   const s = next.toString()
   return s ? `?${s}` : ''
 }
@@ -100,7 +121,7 @@ export function withHomeParams(current: string, change: Partial<FbaHomeParams>):
 
 export const HOME_COPY = {
   title: 'FBA',
-  subtitle: 'Send stock to Amazon, see where every shipment is, and decide what the daily run proposes.',
+  subtitle: 'What needs you and what ran by itself.',
   viewsLabel: 'FBA views',
   printLabels: 'Print labels',
   newDraft: 'New draft',
@@ -116,10 +137,10 @@ export const HOME_COPY = {
 } as const
 
 export const VIEW_LABEL: Record<FbaHomeView, string> = {
-  shipments: 'Shipments', proposals: 'Proposals', skus: 'SKUs', rules: 'Rules', runs: 'Run log',
+  today: 'Today', shipments: 'Shipments', proposals: 'Proposals', skus: 'SKUs', rules: 'Rules', runs: 'Run log',
 }
 
-/** The views' keys (1–5) in the one info icon. */
+/** The views' keys (1–6) in the one info icon. */
 export const VIEW_KEYS = FBA_HOME_VIEWS.map((v, i) => ({ keyLabel: String(i + 1), label: `Go to ${VIEW_LABEL[v]}` }))
 
 /** The board's keys (the one info icon by the footer). */
@@ -134,7 +155,7 @@ export const BOARD_KEYS = [
 
 /** GET /api/fba/inbound/automation (the header pill and the tab counts). Only the fields the header reads. */
 export interface AutomationHomeAnswer {
-  level: 'OFF' | 'OBSERVE' | 'PROPOSE' | string
+  level: 'OFF' | 'WATCH' | 'OBSERVE' | 'PROPOSE' | 'AUTO' | string
   kill: boolean
   runAt: string
   nextRunAt: string | null
@@ -153,7 +174,8 @@ export function readAutomationHome(status: number, body: unknown): AutomationHom
   return {
     level: b.level,
     kill: b.kill === true,
-    runAt: typeof b.runAt === 'string' ? b.runAt : '06:30',
+    // The run time default is 02:00 (FB-10, lead ruling REVIEW-QUEUE FB 1); the server always sends its own.
+    runAt: typeof b.runAt === 'string' ? b.runAt : FBA_RUN_AT_DEFAULT,
     nextRunAt: typeof b.nextRunAt === 'string' ? b.nextRunAt : null,
     pendingProposals: typeof b.pendingProposals === 'number' ? b.pendingProposals : 0,
     rules: Array.isArray(b.rules) ? b.rules : [],
@@ -166,7 +188,7 @@ export function readAutomationHome(status: number, body: unknown): AutomationHom
 export const levelWords = (level: string): string => fbaLevelWords(level)
 
 /**
- * "Automation: Propose · next run 15 Dec 06:30" · "Automation: Off" · "Automation: stopped (kill switch)"; a failed read
+ * "Automation: Propose · next run 15 Dec 02:00" · "Automation: Off" · "Automation: stopped (kill switch)"; a failed read
  * says "Automation: —" and why (R-V1: never a level it did not read).
  */
 export function automationPill(a: AutomationHomeAnswer | null, opts: { timeZone?: string; failed?: boolean } = {}): { words: string; next: string | null; tone: StatusTone } {

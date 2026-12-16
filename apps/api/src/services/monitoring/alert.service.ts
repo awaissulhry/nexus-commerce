@@ -26,6 +26,10 @@ export enum AlertType {
   PERFORMANCE_DEGRADATION = 'PERFORMANCE_DEGRADATION',
   /** CX.1 — a channel connection needs reconnecting / is degraded / recovered / a credential is about to expire. */
   CONNECTION_HEALTH = 'CONNECTION_HEALTH',
+  /** FBA v3 FB-7 — a SKU ran low (Settings › Webhooks "Low stock"). */
+  LOW_STOCK = 'LOW_STOCK',
+  /** FBA v3 FB-7 — a SKU's supply level changed (Settings › Webhooks "Supply status", FB-6). */
+  SUPPLY_STATUS = 'SUPPLY_STATUS',
 }
 
 export interface AlertConfig {
@@ -42,9 +46,13 @@ export interface AlertConfig {
  * apps/web/src/app/settings/notifications/event-types.ts.
  * Unmapped types stay in-app only.
  */
-const ALERT_TYPE_TO_WEBHOOK_EVENT: Partial<Record<AlertType, string>> = {
+export const ALERT_TYPE_TO_WEBHOOK_EVENT: Partial<Record<AlertType, string>> = {
   [AlertType.SYNC_FAILURE]: 'SYNC_FAILURE',
   [AlertType.CONNECTION_HEALTH]: 'SYNC_FAILURE',
+  // FBA v3 FB-7 (research D-coordination row 33): LOW_STOCK was a webhook event-type a subscriber could tick and
+  // nothing ever sent, because only SYNC_FAILURE was mapped here. Both supply types now reach their subscribers.
+  [AlertType.LOW_STOCK]: 'LOW_STOCK',
+  [AlertType.SUPPLY_STATUS]: 'SUPPLY_STATUS',
 }
 
 export interface AlertChannel {
@@ -150,6 +158,22 @@ export class AlertService {
             enabled: !!process.env.NEXUS_CONNECTION_ALERT_EMAIL,
           },
         ],
+      },
+      // FBA v3 FB-7 — the supply types: delivered to their webhook subscribers (ALERT_TYPE_TO_WEBHOOK_EVENT); the bell
+      // and e-mail for supply levels are sent by services/supply/supply-alert-sender.service.ts per the business's settings.
+      {
+        type: AlertType.LOW_STOCK,
+        severity: AlertSeverity.WARNING,
+        threshold: 1,
+        enabled: true,
+        channels: [{ type: 'IN_APP', destination: 'admin', enabled: true }],
+      },
+      {
+        type: AlertType.SUPPLY_STATUS,
+        severity: AlertSeverity.WARNING,
+        threshold: 1,
+        enabled: true,
+        channels: [{ type: 'IN_APP', destination: 'admin', enabled: true }],
       },
     ]
 

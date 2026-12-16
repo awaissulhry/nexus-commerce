@@ -36,8 +36,8 @@ import { readErrorWords, type PickListAnswer } from './pickModel'
 import { batchSizeWords } from './walkModel'
 import s from './batch.module.css'
 import ps from './pick.module.css'
-import { asSentence } from '../_lib/sentence'
-import { ReadError } from '../_ui/ReadError'
+import { asSentence } from '../../_lib/sentence'
+import { ReadError } from '../../_ui/ReadError'
 
 export interface BatchesTabProps {
   /** The To pick read (New batch's warehouses and shipments). */

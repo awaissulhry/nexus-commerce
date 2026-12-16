@@ -141,6 +141,9 @@ const box = (page: Page, selector: string) => page.locator(selector).first().eva
 })
 
 test.describe('Pick lists and Pack, audit fixes (reads only) @outbound', () => {
+  // A read the fixture still answers when a test ends is not the test's result.
+  test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
+
   test('pick list: 49 px rows with 32 px photos; Shipments is a wide column; the chevron opens a visible shipments row and never ticks; a tap on a cell still ticks', async ({ page }) => {
     const writes = await readOnly(page)
     const grown = await toPick(page, true)

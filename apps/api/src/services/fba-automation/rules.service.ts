@@ -5,16 +5,24 @@
  * A rule: name, scope (BUSINESS › BRAND › SKU: the most specific wins), one market, 1–2 From warehouses (in order),
  * filters, trigger, day overrides, caps. A new rule starts OFF; delete is soft (runs keep pointing at it) and expires
  * its open cards.
+ * FB-11: levels Off · Watch (stored OBSERVE; WATCH or OBSERVE accepted, WATCH answered) · Propose · Auto within limits
+ * (the server switch NEXUS_ENABLE_FBA_AUTO_LEVEL=1 AND the Owner, else refused). A rule's own `limits` and its per-SKU cap
+ * may only be lower than the business limits (auto-limits.service.ts).
  */
 import { Prisma, type FbaAutomationRule } from '@prisma/client'
 import { FBA_SETTING_MAX_DAYS, isFbaPackMode, isFbaRounding } from '@nexus/shared/fba-send-qty'
 import prisma from '../../db.js'
 import { engineEnv, engineMode } from '../automation/engine-switch.service.js'
+import { fbaRuleLimitsOf, type FbaAutoLimits } from '@nexus/shared/fba-limits'
 import {
-  FBA_AUTO_LEVELS, FBA_AUTO_SCOPES, FbaAutoError, isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged,
-  romeDay, dayDate, addDays, type FbaAutoActor, type FbaAutoLevel,
+  FBA_AUTO_RUN_AT_DEFAULT, FBA_AUTO_SCOPES, FbaAutoError, assertMayTurnOnAuto, fbaAutoLevelEnabled, fbaLevelIn, fbaLevelOut,
+  isFbaAutoLevel, isRunAt, linesOf, nextRunAt, publishProposalChanged, romeDay, dayDate, addDays, assertNotChanged, changedError,
+  expectedUpdatedAtOf, withoutExpect, type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
+import { checkedRuleLimits, checkedRuleSkuCap } from './auto-limits.service.js'
+import { bookingWindowsFor, sendBookingView } from '../fba-inbound/booking.service.js'
 import { overridesOf, triggerOf } from './rule-shape.js'
+import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 
 /* ── rules ────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -24,6 +32,8 @@ export interface RuleView {
   brands: string[]; productTypes: string[]; productIds: string[]
   trigger: ReturnType<typeof triggerOf>; overrides: ReturnType<typeof overridesOf>
   maxUnitsPerSku: number | null; minLineUnits: number | null; minDraftUnits: number | null; note: string | null
+  /** FB-11: this rule's own limits (only ever lower than the business's). */
+  limits: Partial<FbaAutoLimits>
   createdBy: string; updatedBy: string | null; createdAt: string; updatedAt: string
   lastRun: { id: string; status: string; kind: string; runDay: string; skipReason: string | null; counts: unknown; finishedAt: string | null } | null
 }
@@ -121,6 +131,8 @@ async function checkedRule(body: RuleInput, current: Prisma.FbaAutomationRuleGet
   for (const key of ['maxUnitsPerSku', 'minLineUnits', 'minDraftUnits'] as const) {
     if (!current || body[key] !== undefined) data[key] = intOrNull(body[key], key, 1, 100_000)
   }
+  if (body.maxUnitsPerSku !== undefined) await checkedRuleSkuCap(data.maxUnitsPerSku as number | null)
+  if (!current || body.limits !== undefined) data.limits = await checkedRuleLimits(body.limits)
   if (body.note !== undefined) {
     if (body.note !== null && (typeof body.note !== 'string' || body.note.length > 300)) throw refused('note: up to 300 characters')
     data.note = typeof body.note === 'string' && body.note.trim() ? body.note.trim() : null
@@ -135,11 +147,12 @@ async function checkedRule(body: RuleInput, current: Prisma.FbaAutomationRuleGet
 
 function ruleView(rule: FbaAutomationRule, codes: Map<string, string>, lastRun: RuleView['lastRun']): RuleView {
   return {
-    id: rule.id, name: rule.name, level: rule.level, scope: rule.scope, market: rule.market, fromLocationIds: rule.fromLocationIds,
+    id: rule.id, name: rule.name, level: fbaLevelOut(rule.level), scope: rule.scope, market: rule.market, fromLocationIds: rule.fromLocationIds,
     from: rule.fromLocationIds.map((id) => ({ id, code: codes.get(id) ?? null })),
     brands: rule.brands, productTypes: rule.productTypes, productIds: rule.productIds,
     trigger: triggerOf(rule.trigger), overrides: overridesOf(rule.overrides),
     maxUnitsPerSku: rule.maxUnitsPerSku, minLineUnits: rule.minLineUnits, minDraftUnits: rule.minDraftUnits, note: rule.note,
+    limits: fbaRuleLimitsOf(rule.limits),
     createdBy: rule.createdBy, updatedBy: rule.updatedBy, createdAt: rule.createdAt.toISOString(), updatedAt: rule.updatedAt.toISOString(), lastRun,
   }
 }
@@ -182,18 +195,33 @@ export async function createRule(body: RuleInput, who: FbaAutoActor): Promise<Ru
   }
 }
 
-/** Change a rule; `level` OFF | OBSERVE | PROPOSE (the business level still caps it). */
-export async function updateRule(id: string, body: RuleInput, who: FbaAutoActor): Promise<RuleView> {
-  if (!body || typeof body !== 'object') throw refused('Send what changes')
-  const current = await prisma.fbaAutomationRule.findFirst({ where: { id, deletedAt: null }, select: { scope: true, brands: true, productIds: true } })
+/**
+ * Change a rule; `level` OFF | WATCH (= OBSERVE) | PROPOSE | AUTO (the business level still caps it). AUTO: the server
+ * switch and the Owner (assertMayTurnOnAuto), else REFUSED / FORBIDDEN.
+ */
+export async function updateRule(id: string, rawBody: RuleInput, who: FbaAutoActor): Promise<RuleView> {
+  if (!rawBody || typeof rawBody !== 'object') throw refused('Send what changes')
+  // FB-17d: `expectUpdatedAt` (the rule's updatedAt the editor read) refuses a save over a newer one — 409 CHANGED.
+  const expected = expectedUpdatedAtOf(rawBody)
+  const body = withoutExpect(rawBody)
+  const current = await prisma.fbaAutomationRule.findFirst({ where: { id, deletedAt: null }, select: { scope: true, brands: true, productIds: true, updatedAt: true, updatedBy: true } })
   if (!current) throw new FbaAutoError('NOT_FOUND', 'FBA automation rule not found')
+  assertNotChanged(expected, current.updatedAt, 'the rule', current.updatedBy)
   const data = await checkedRule(body, current)
   if (body.level !== undefined) {
-    if (!isFbaAutoLevel(body.level)) throw refused(`level: ${FBA_AUTO_LEVELS.join(', ')} (Send by itself is not built)`)
-    data.level = body.level
+    const level = fbaLevelIn(body.level)
+    if (!level) throw refused('level: OFF, WATCH, PROPOSE or AUTO (Auto within limits)')
+    if (level === 'AUTO') assertMayTurnOnAuto(who)
+    data.level = level
   }
   try {
-    await prisma.fbaAutomationRule.update({ where: { id }, data: { ...(data as Prisma.FbaAutomationRuleUncheckedUpdateInput), updatedBy: who.actor } })
+    const write = { ...(data as Prisma.FbaAutomationRuleUncheckedUpdateInput), updatedBy: who.actor }
+    if (expected === undefined) await prisma.fbaAutomationRule.update({ where: { id }, data: write })
+    else {
+      // The rule as read, or nothing: a save in between loses here, never overwritten.
+      const { count } = await prisma.fbaAutomationRule.updateMany({ where: { id, deletedAt: null, updatedAt: current.updatedAt }, data: write })
+      if (count === 0) throw changedError('the rule', null)
+    }
   } catch (error) {
     if (nameTaken(error)) throw new FbaAutoError('CONFLICT', `A rule named "${String(data.name)}" exists`)
     throw error
@@ -227,23 +255,53 @@ export async function listRuns(q: { ruleId?: string | null; cursor?: string | nu
   }
   const rows = await prisma.fbaAutomationRun.findMany({
     where, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], take: limit + 1, ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-    include: { rule: { select: { name: true, market: true } }, proposals: { select: { id: true, status: true, units: true, fromLocationId: true } } },
+    include: { rule: { select: { name: true, market: true } }, proposals: { select: { id: true, status: true, units: true, fromLocationId: true, planId: true } } },
   })
   const page = rows.slice(0, limit)
+  const [bookings, triggers] = await Promise.all([bookingsOfRuns(page), triggerSkus(page)])
   return {
     runs: page.map((run) => ({
-      id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: run.level,
+      id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: fbaLevelOut(run.level),
       runDay: run.runDay.toISOString().slice(0, 10), status: run.status, skipReason: run.skipReason, counts: run.counts, dataAges: run.dataAges,
       startedBy: run.startedBy, startedAt: run.startedAt.toISOString(), finishedAt: run.finishedAt?.toISOString() ?? null,
-      durationMs: run.finishedAt ? run.finishedAt.getTime() - run.startedAt.getTime() : null, error: run.error, proposals: run.proposals,
+      durationMs: run.finishedAt ? run.finishedAt.getTime() - run.startedAt.getTime() : null, error: run.error,
+      proposals: run.proposals.map((p) => ({ ...p, booking: p.planId ? sendBookingView(p.planId, bookings.get(p.planId)) : null })),
+      triggerSku: triggers.get(run.id) ?? null,
     })),
     next: rows.length > limit ? page[page.length - 1].id : null,
   }
 }
 
+/** FB-17d: the bookings of the runs' cards (FB-17's reader; open and closed void windows), by plan id. */
+async function bookingsOfRuns(runs: ReadonlyArray<{ proposals: ReadonlyArray<{ planId: string | null }> }>) {
+  return bookingWindowsFor(runs.flatMap((r) => r.proposals.map((p) => p.planId)).filter((id): id is string => !!id))
+}
+
+/**
+ * FB-17d: the SKU that set an on-low-stock run off — settings.lowStock.sku, else the product in its dedupeKey
+ * (`low:<rule>:<product>:<day>`) read once; null for other runs or when the product is gone.
+ */
+async function triggerSkus(runs: ReadonlyArray<{ id: string; kind: string; dedupeKey: string; settings: unknown }>): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const missing = new Map<string, string>()
+  for (const run of runs) {
+    if (run.kind !== 'LOW_STOCK') continue
+    const low = (run.settings as { lowStock?: { sku?: unknown; productId?: unknown } } | null)?.lowStock
+    if (typeof low?.sku === 'string' && low.sku) { out.set(run.id, low.sku); continue }
+    const productId = typeof low?.productId === 'string' ? low.productId : run.dedupeKey.startsWith('low:') ? run.dedupeKey.split(':')[2] : null
+    if (productId) missing.set(run.id, productId)
+  }
+  if (missing.size) {
+    const products = await prisma.product.findMany({ where: { id: { in: [...new Set(missing.values())] } }, select: { id: true, sku: true } })
+    const skuOf = new Map(products.map((p) => [p.id, p.sku]))
+    for (const [runId, productId] of missing) { const sku = skuOf.get(productId); if (sku) out.set(runId, sku) }
+  }
+  return out
+}
+
 /** One run with a page of its SKU lines (worst band first) — "why 48 units on 14 Dec", as it was that day. */
 export async function readRun(id: string, q: { cursor?: string | null; limit?: number | null; decision?: string | null }) {
-  const run = await prisma.fbaAutomationRun.findFirst({ where: { id }, include: { rule: { select: { name: true, market: true } }, proposals: { select: { id: true, status: true, units: true, skus: true, fromLocationId: true, planId: true } } } })
+  const run = await prisma.fbaAutomationRun.findFirst({ where: { id }, include: { rule: { select: { name: true, market: true } }, proposals: { select: { id: true, status: true, units: true, skus: true, fromLocationId: true, planId: true, lines: true } } } })
   if (!run) throw new FbaAutoError('NOT_FOUND', 'Run not found')
   const limit = Math.min(500, Math.max(1, Number.isInteger(q.limit) ? q.limit! : 200))
   const snapshots = await prisma.fbaAutomationSkuSnapshot.findMany({
@@ -252,17 +310,40 @@ export async function readRun(id: string, q: { cursor?: string | null; limit?: n
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
   })
   const page = snapshots.slice(0, limit)
+  // A send's lines keep their own snapshot, so a send is whole even when its SKUs are on a later page of `skus`.
+  const sendLines = run.proposals.flatMap((p) => linesOf(p.lines))
+  const onPage = new Set(page.map((s) => s.id))
+  const others = [...new Set(sendLines.map((l) => l.snapshotId).filter((x): x is string => !!x && !onPage.has(x)))]
+  const [runBookings, shown, more] = await Promise.all([
+    bookingsOfRuns([run]),
+    lineProducts([...page, ...sendLines].map((l) => l.productId)),
+    others.length ? prisma.fbaAutomationSkuSnapshot.findMany({ where: { runId: id, id: { in: others } } }) : [],
+  ])
+  const skuView = (s: (typeof page)[number]) => ({
+    id: s.id, productId: s.productId, sku: s.sku, name: productOf(shown, s.productId).title, imageUrl: productOf(shown, s.productId).thumbnailUrl,
+    fromLocationId: s.fromLocationId, band: s.band, cover: s.cover, need: s.need, ours: s.ours,
+    decision: s.decision, reason: s.reason, inputs: s.inputs, result: s.result, steps: s.steps,
+  })
+  const snapshotOf = new Map([...page, ...more].map((s) => [s.id, s]))
   return {
     run: {
-      id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: run.level,
+      id: run.id, ruleId: run.ruleId, ruleName: run.rule.name, market: run.rule.market, kind: run.kind, level: fbaLevelOut(run.level),
       runDay: run.runDay.toISOString().slice(0, 10), status: run.status, skipReason: run.skipReason, settings: run.settings, counts: run.counts,
       dataAges: run.dataAges, fbaSyncAt: run.fbaSyncAt?.toISOString() ?? null, startedBy: run.startedBy, startedAt: run.startedAt.toISOString(),
-      finishedAt: run.finishedAt?.toISOString() ?? null, error: run.error, proposals: run.proposals,
+      finishedAt: run.finishedAt?.toISOString() ?? null, error: run.error,
+      proposals: run.proposals.map((p) => ({
+        ...p, booking: p.planId ? sendBookingView(p.planId, runBookings.get(p.planId)) : null,
+        lines: linesOf(p.lines).map((l) => {
+          const snapshot = l.snapshotId ? snapshotOf.get(l.snapshotId) : undefined
+          return {
+            productId: l.productId, sku: l.sku, name: productOf(shown, l.productId).title, imageUrl: productOf(shown, l.productId).thumbnailUrl,
+            units: l.units, skipped: l.skipped, skipReason: l.skipReason ?? null, snapshot: snapshot ? skuView(snapshot) : null,
+          }
+        }),
+      })),
+      triggerSku: (await triggerSkus([run])).get(run.id) ?? null,
     },
-    skus: page.map((s) => ({
-      id: s.id, productId: s.productId, sku: s.sku, fromLocationId: s.fromLocationId, band: s.band, cover: s.cover, need: s.need, ours: s.ours,
-      decision: s.decision, reason: s.reason, inputs: s.inputs, result: s.result, steps: s.steps,
-    })),
+    skus: page.map(skuView),
     next: snapshots.length > limit ? page[page.length - 1].id : null,
   }
 }
@@ -292,10 +373,13 @@ export async function automationHome(now: Date = new Date()) {
   const bands = lastRuns.length
     ? await prisma.fbaAutomationSkuSnapshot.groupBy({ by: ['band'], where: { runId: { in: lastRuns.map((r) => r.id) } }, _count: { _all: true } })
     : []
-  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : '06:30'
+  const runAt = isRunAt(settings?.fbaAutoRunAt) ? settings!.fbaAutoRunAt : FBA_AUTO_RUN_AT_DEFAULT
   const level: FbaAutoLevel = isFbaAutoLevel(mode) ? mode : 'OFF'
   return {
-    level, switched, note, env: { ceiling: env.ceiling, reason: env.reason },
+    level: fbaLevelOut(level), switched: switched ? { ...switched, mode: fbaLevelOut(switched.mode) } : null, note,
+    env: { ceiling: fbaLevelOut(env.ceiling), reason: env.reason },
+    // FB-11: the server switch for Auto within limits; off → a stored AUTO acts as Propose.
+    autoSwitch: fbaAutoLevelEnabled(),
     kill: settings?.fbaAutoKill ?? false, runAt, nextRunAt: level === 'OFF' || settings?.fbaAutoKill ? null : nextRunAt(now, runAt),
     rules, pendingProposals: pending,
     bands: Object.fromEntries(['CRITICAL', 'HIGH', 'REORDER', 'OK'].map((b) => [b, bands.find((g) => g.band === b)?._count._all ?? 0])),

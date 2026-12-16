@@ -569,6 +569,21 @@ export interface TransferStockArgs {
   quantity: number
   notes?: string
   actor?: string
+  /**
+   * ISR v2 SK-1b — move only FREE units (on hand − reserved at the source): reserved units never move. Checked inside the
+   * transaction after the stock lock, so an order that reserved meanwhile is counted. Omitted = the old rule (the
+   * source may not go below 0), for the callers from before.
+   */
+  freeOnly?: boolean
+}
+
+/** SK-1b — the move asks for more than is free at the source now; `free` is the number that may move. */
+export class InsufficientFreeError extends Error {
+  readonly code = 'INSUFFICIENT_AVAILABLE' as const
+  constructor(readonly free: number, readonly asked: number) {
+    super(`Only ${free} free at the source now (on hand minus reserved); ${asked} asked. Nothing moved for this row.`)
+    this.name = 'InsufficientFreeError'
+  }
 }
 
 /**
@@ -588,6 +603,7 @@ export async function transferStock(args: TransferStockArgs) {
     quantity,
     notes,
     actor,
+    freeOnly,
   } = args
   if (quantity <= 0) throw new Error('transferStock: quantity must be positive')
   if (fromLocationId === toLocationId) {
@@ -605,6 +621,16 @@ export async function transferStock(args: TransferStockArgs) {
     actor,
   }
   const committed = await retryOnTransferNumberClash(() => prisma.$transaction(async (tx) => {
+    if (freeOnly) {
+      // The lock first, then the fresh read (the same lock applyStockMovementInTx takes; it is held to COMMIT).
+      await lockProductStock(tx, [productId])
+      const source = await tx.stockLevel.findFirst({
+        where: { productId, locationId: fromLocationId, variationId: variationId ?? null },
+        select: { quantity: true, reserved: true },
+      })
+      const free = Math.max(0, (source?.quantity ?? 0) - (source?.reserved ?? 0))
+      if (quantity > free) throw new InsufficientFreeError(free, quantity)
+    }
     const out = await applyStockMovementInTx(tx, outInput)
     const inMv = await applyStockMovementInTx(tx, {
       productId,

@@ -9,7 +9,7 @@
  *   cost insight  the server's cost check (`insights[]`, kind 'cost') in the board's words, with the carriers' own averages
  *   tables        Label cost by source (with the coverage) · Carriers · On time by channel / by market · Packed by
  */
-import { centsWords } from '../../_lib/money'
+import { centsWords } from '../../../_lib/money'
 
 export const ANALYTICS_API = '/api/fulfillment/outbound/analytics'
 

@@ -36,9 +36,16 @@ import { catalogRoutes } from "./routes/catalog.routes.js";
 import { outboundRoutes } from "./routes/outbound.routes.js";
 import { matrixRoutes } from "./routes/matrix.routes.js";
 // F.4 (P0 #50) — v2024-03-20 SP-API inbound flow.
+import fbaMarketSettingsRoutes from "./routes/fba-market-settings.routes.js";
 import fbaInboundV2Routes from "./routes/fba-inbound-v2.routes.js";
 import fbaSendRoutes from "./routes/fba-send.routes.js";
 import fbaAutomationRoutes from "./routes/fba-automation.routes.js";
+import fbaCasePacksRoutes from "./routes/fba-case-packs.routes.js";
+import fbaBoxSizesRoutes from "./routes/fba-box-sizes.routes.js";
+import fbaProofRoutes from "./routes/fba-proof.routes.js";
+import fbaPackingRoutes from "./routes/fba-packing.routes.js";
+import fbaLabelsRoutes from "./routes/fba-labels.routes.js";
+import fbaClaimsRoutes from "./routes/fba-claims.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
@@ -61,6 +68,12 @@ import flatFileUnifiedRoutes from "./routes/flat-file-unified.routes.js";
 import flatFileImportRoutes from "./routes/flat-file-import.routes.js";
 import marketplacesRoutes from "./routes/marketplaces.routes.js";
 import fulfillmentRoutes from "./routes/fulfillment.routes.js";
+import replenishmentRulesRoutes from "./routes/replenishment-rules.routes.js";
+// ISR v2 RP-4 — the Replenishment events editor (custom events) and the what-if scenario edit (typed params).
+import replenishmentEventsRoutes from "./routes/replenishment-events.routes.js";
+import replenishmentScenariosRoutes from "./routes/replenishment-scenarios.routes.js";
+// FBA v3 FB-3 — one supply status for every page (GET /api/fulfillment/supply, /:productId, /:productId/story).
+import supplyRoutes from "./routes/supply.routes.js";
 import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
 import outboundOverviewRoutes from "./routes/outbound-overview.routes.js";
 import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
@@ -69,7 +82,12 @@ import stockRoutes from "./routes/stock.routes.js";
 import stockCasesRoutes from "./routes/stock-cases.routes.js";
 import stockHoldsRoutes from "./routes/stock-holds.routes.js";
 import stockTransfersRoutes from "./routes/stock-transfers.routes.js";
+import stockNavRoutes from "./routes/stock-nav.routes.js";
+import replenishmentHealthRoutes from "./routes/replenishment-health.routes.js";
+import replenishmentFlowRoutes from "./routes/replenishment-flow.routes.js";
+import replenishmentRestoreRoutes from "./routes/replenishment-restore.routes.js";
 import pickBatchesRoutes from "./routes/pick-batches.routes.js";
+import supplierAutoPoRoutes from "./routes/supplier-auto-po.routes.js";
 import brandSettingsRoutes from "./routes/brand-settings.routes.js";
 import settingsAuditRoutes from "./routes/settings-audit.routes.js";
 import profileRoutes from "./routes/profile.routes.js";
@@ -77,6 +95,7 @@ import workspacesRoutes from "./routes/workspaces.routes.js";
 import { varyByWorkspace, workspaceHook } from "./lib/workspace-hook.js";
 import workspaceInvitationsRoutes from './routes/workspace-invitations.routes.js';
 import settingsWebhooksRoutes from "./routes/settings-webhooks.routes.js";
+import supplyAlertsRoutes from "./routes/supply-alerts.routes.js";
 import settingsPrivacyRoutes from "./routes/settings-privacy.routes.js";
 import marketingRoutes from "./routes/marketing.routes.js";
 import marketingOsRoutes from "./routes/marketing-os.routes.js";
@@ -631,9 +650,16 @@ app.register(listingHealthRoutes);
 app.register(fieldLinksRoutes);
 app.register(outboundRoutes);
 app.register(matrixRoutes);
+app.register(fbaMarketSettingsRoutes, { prefix: '/api' }); // FBA v3 FB-10 — per-market FBA settings: /api/fba/inbound/settings/markets*
 app.register(fbaInboundV2Routes, { prefix: '/api' });
 app.register(fbaSendRoutes, { prefix: '/api' }); // Step 4 — Send to FBA from the Matrix: /api/fba/inbound/send-draft, /plans…, /shipments/:id/…
 app.register(fbaAutomationRoutes, { prefix: '/api' }); // Visual pass B5c — FBA automation: /api/fba/inbound/automation/* + /api/fba/inbound/settings
+app.register(fbaBoxSizesRoutes, { prefix: '/api' }); // FBA v3 FW-29 — the business's own box sizes: /api/fba/box-sizes*
+app.register(fbaCasePacksRoutes, { prefix: '/api' }); // FBA v3 FB-9 — case-pack templates + the carton/pallet plan: /api/fba/case-packs*
+app.register(fbaProofRoutes, { prefix: '/api' }); // FBA v3 FB-14 — the proof store: /api/fba/inbound/plans/:planId/proof, /api/fba/inbound/proof/:id
+app.register(fbaLabelsRoutes, { prefix: '/api' }); // FBA v3 FB-16 — the label run: /api/fba/inbound/plans/:planId/labels, …/labels/pdf
+app.register(fbaClaimsRoutes, { prefix: '/api' }); // FBA v3 FB-19 — receiving reconcile + claim draft: /api/fba/inbound/shipments/:id/reconcile|claim, /api/fba/inbound/claims/:id(/file|/resolve)
+app.register(fbaPackingRoutes, { prefix: '/api' }); // FBA v3 FB-15 — the packing station: /api/fba/inbound/plans/:planId/boxes…, …/packing/send, …/packing/preview
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
 app.register(orderBuyerMessagesRoutes, { prefix: '/api' }); // Outbound v2 — Contact buyer saves a DRAFT (never sends)
@@ -655,6 +681,10 @@ app.register(flatFileUnifiedRoutes, { prefix: '/api' });
 app.register(flatFileImportRoutes, { prefix: '/api' }); // FF2.8b
 app.register(marketplacesRoutes, { prefix: '/api' });
 app.register(fulfillmentRoutes, { prefix: '/api' });
+app.register(replenishmentRulesRoutes, { prefix: '/api' }); // ISR v2 RP-2 — /api/fulfillment/replenishment/rules (reorder settings)
+app.register(replenishmentEventsRoutes, { prefix: '/api' });
+app.register(replenishmentScenariosRoutes, { prefix: '/api' });
+app.register(supplyRoutes, { prefix: '/api' }); // FBA v3 FB-3 — /api/fulfillment/supply (kill switch NEXUS_DISABLE_SUPPLY_STATUS)
 // Outbound T10 — Tracking to channels (list, retry, send missing; the paced job sends).
 app.register(trackingUploadsRoutes, { prefix: '/api' });
 // Outbound v2 visual pass (B1) — pipeline strip + today bar counts.
@@ -665,13 +695,19 @@ app.register(returnsRoutes, { prefix: '/api' });
 app.register(stockRoutes, { prefix: '/api' });
 app.register(stockCasesRoutes, { prefix: '/api' }); // Step 3 — PUT /api/stock/case-packs (case size, dims, FBA prep/label owner)
 app.register(stockHoldsRoutes, { prefix: '/api' }); // Stock W2-1 — POST /api/stock/holds, /holds/:id/release, /holds/:id/write-off (non-sellable holds)
+app.register(stockNavRoutes, { prefix: '/api' }); // ISR v2 SK-2b — GET /api/stock/nav-counts (the Stock menu's badges in one read)
 app.register(stockTransfersRoutes, { prefix: '/api' }); // Stock W2-3 — /api/stock/transfer-orders (draft → ready → in transit → received / closed, cancelled)
+app.register(replenishmentHealthRoutes, { prefix: '/api' }); // ISR v2 RP-5a — GET /api/fulfillment/replenishment/health (the 11 jobs)
+app.register(replenishmentFlowRoutes, { prefix: '/api' }); // ISR v2 RE-1 — GET /api/fulfillment/replenishment/flow (the buying-flow strip + menu counts)
+app.register(replenishmentRestoreRoutes, { prefix: '/api' }); // ISR v2 R — POST …/recommendations/restore (bring a dismissed suggestion back)
 app.register(pickBatchesRoutes, { prefix: '/api' }); // Outbound B1 — /api/fulfillment/pick-batches (create, assign, picked, take out, cancel)
+app.register(supplierAutoPoRoutes, { prefix: '/api' }); // ISR v2 RP-3a — PATCH /api/fulfillment/suppliers/:id/auto-po (opt-in + ceilings; the switch stays env-only)
 app.register(brandSettingsRoutes, { prefix: '/api' });
 app.register(settingsAuditRoutes, { prefix: '/api' });
 app.register(profileRoutes, { prefix: '/api' });
 app.register(workspacesRoutes, { prefix: '/api' });
 app.register(settingsWebhooksRoutes, { prefix: '/api' });
+app.register(supplyAlertsRoutes, { prefix: '/api' }); // FBA v3 FB-6 — /api/settings/notifications/supply-alerts* + /api/notifications/supply/snoozes*
 app.register(settingsPrivacyRoutes, { prefix: '/api' });
 app.register(pricingRoutes, { prefix: '/api' });
 app.register(pricingRulesRoutes, { prefix: '/api' });

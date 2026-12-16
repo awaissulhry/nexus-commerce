@@ -39,8 +39,8 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../_shell/OutboundShell'
 import { orderHref } from '../_lib/orderParam'
-import { keyHintWords } from '../_lib/keyHintWords'
-import { whenInSentence } from '../_lib/whenWords'
+import { keyHintWords } from '../../_lib/keyHintWords'
+import { whenInSentence } from '../../_lib/whenWords'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { readRefusal } from '../_lib/shipmentAnswer'
 import { ScanBox } from '../_ui/ScanBox'
@@ -63,8 +63,8 @@ import {
   type PickBatchCountsAnswer, type PickLine, type PickListAnswer, type PickParams, type PickShipment, type PickTab,
 } from './pickModel'
 import s from './pick.module.css'
-import { asSentence } from '../_lib/sentence'
-import { ReadError } from '../_ui/ReadError'
+import { asSentence } from '../../_lib/sentence'
+import { ReadError } from '../../_ui/ReadError'
 
 const PICK_PATH = outboundHref('pickLists')
 const SEARCH_DEBOUNCE_MS = 250

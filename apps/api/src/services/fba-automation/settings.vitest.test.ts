@@ -64,7 +64,7 @@ beforeEach(() => { audit.write.mockClear() })
 
 describe('settings', () => {
   it('no row: defaults are read; the first save makes the row with only the fields sent, and audits them', async () => {
-    expect(await inside(() => settings.readFbaSettings())).toMatchObject({ source: 'DEFAULTS', fbaDaysToAmazon: 9, fbaAutoRunAt: '06:30', fbaAutoStaleHours: 26 })
+    expect(await inside(() => settings.readFbaSettings())).toMatchObject({ source: 'DEFAULTS', fbaDaysToAmazon: 9, fbaAutoRunAt: '02:00', fbaAutoStaleHours: 26 })
     const saved = await inside(() => settings.saveFbaSettings({ fbaTargetCoverDays: 60, fbaAutoRunAt: '07:15', fbaAutoMaxUnitsPerRun: 600, fbaAutoFeedLocationIds: [ids.main] }, staff))
     expect(saved).toMatchObject({ source: 'BUSINESS', fbaTargetCoverDays: 60, fbaDaysToAmazon: 9, fbaAutoRunAt: '07:15', fbaAutoMaxUnitsPerRun: 600, fbaAutoFeedLocationIds: [ids.main] })
     expect(audit.write).toHaveBeenCalledWith(expect.objectContaining({ action: 'set_fba_settings', userId: 'u-staff', after: { fbaTargetCoverDays: 60, fbaAutoRunAt: '07:15', fbaAutoMaxUnitsPerRun: 600, fbaAutoFeedLocationIds: [ids.main] } }))

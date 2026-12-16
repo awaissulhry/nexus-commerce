@@ -472,6 +472,8 @@ model Product {
   /// Step 4 — this SKU's lines in Send to FBA plans.
   fbaPlanLines          FbaInboundPlanLine[]
   fbaRemovalLines       FbaRemovalLine[]
+  /// FB-4b — the last published supply state (at most one row; array because the unique is compound).
+  supplyStatusLast      SupplyStatusLast[]
 
   @@unique([workspaceId, sku], name: "workspace_sku", map: "Product_workspace_sku_key")
   @@index([gtin])
@@ -5283,6 +5285,111 @@ model NotificationWebhook {
   @@index([workspaceId])
 }
 
+/// FBA v3 FB-6 (design/fba-v3/X15AlertSettings) — Settings › Notifications › low-stock alerts: who hears what, when and
+/// where, for ONE business (`@@unique([workspaceId])`; no row = the defaults in
+/// apps/api/src/services/supply/supply-alert-settings.service.ts). Sending is FB-7: this row only says how.
+model SupplyAlertSetting {
+  // Business ownership comes from verified database context.
+  workspaceId     String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String    @id @default(cuid())
+  /// Per alert level (OUT, CRITICAL, LOW, BACK_TO_OK, OVER): { inApp, email, webhook, where: OWN | AMAZON | EITHER,
+  /// roles: role keys[], userIds: string[] }. A level missing here reads as its default.
+  levels          Json      @default("{}")
+  /// "Only SKUs that sold in N days": a SKU without a sale in that window never alerts.
+  soldWithinDays  Int       @default(60)
+  /// Brands that alert; empty = every brand.
+  brands          String[]  @default([])
+  quietHoursOn    Boolean   @default(true)
+  /// HH:MM in `timeZone`; the window may cross midnight (20:00 → 07:30).
+  quietFrom       String    @default("20:00")
+  quietTo         String    @default("07:30")
+  /// Out ignores quiet hours (in-app + e-mail).
+  outIgnoresQuiet Boolean   @default(true)
+  timeZone        String    @default("Europe/Rome")
+  digestOn        Boolean   @default(true)
+  /// HH:MM in `timeZone`.
+  digestAt        String    @default("07:30")
+  /// MON..SUN.
+  digestDays      String[]  @default(["MON", "TUE", "WED", "THU", "FRI", "SAT"])
+  /// Who gets the digest: role keys, team members (user ids) and other e-mail addresses.
+  digestRoles     String[]  @default(["OWNER", "OPS_MANAGER"])
+  digestUserIds   String[]  @default([])
+  digestEmails    String[]  @default([])
+  /// The NotificationWebhook (Settings › Webhooks) the alerts POST to; null = none.
+  webhookId       String?
+  /// When the first evaluation stored every SKU's level without sending (the silent first seed); null = not yet.
+  seededAt        DateTime?
+  /// The person who saved last (a user id).
+  updatedBy       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId], map: "SupplyAlertSetting_workspaceId_key")
+}
+
+/// FBA v3 FB-6 (X14 "⋯", X17) — one person's snooze or mute of one SKU's supply alerts. Per person + SKU. mode UNTIL
+/// (until a time: 1 day, 3 days), LEVEL_CHANGE (until the SKU's level is no longer `levelAtSnooze`), MUTE (until removed).
+/// Out breaks a snooze (not a mute).
+model SupplyAlertSnooze {
+  // Business ownership comes from verified database context.
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  userId        String
+  productId     String
+  mode          String
+  until         DateTime?
+  /// The SKU's supply level when it was snoozed (OUT, CRITICAL, LOW, OK, OVER); null when it had none yet.
+  levelAtSnooze String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, userId, productId], name: "userId_productId", map: "SupplyAlertSnooze_userId_productId_key")
+  @@index([workspaceId])
+  @@index([workspaceId, productId])
+}
+
+/// FBA v3 FB-6 (X15 "Sent", X17 failed / bounced) — one alert on one channel to one recipient: the dedupe (the unique
+/// key: a second claim of the same alert is refused by the database) and the delivery log. Written by FB-7.
+model SupplyAlertDelivery {
+  // Business ownership comes from verified database context.
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  /// LEVEL_CHANGE | DIGEST | TEST.
+  kind         String
+  productId    String?
+  sku          String?
+  /// The SKU's supply level before the change (OUT, CRITICAL, LOW, OK, OVER); null for a digest or a first level.
+  fromLevel    String?
+  /// The alert level: OUT, CRITICAL, LOW, BACK_TO_OK, OVER; null for a digest or a test.
+  level        String?
+  /// IN_APP | EMAIL | WEBHOOK.
+  channel      String
+  /// A user id (in-app), an e-mail address or a NotificationWebhook id; '' when the channel has one recipient.
+  recipient    String    @default("")
+  /// The supply.status_changed outbox event this alert answers; null for a digest or a test.
+  eventId      String?
+  /// YYYY-MM-DD in the business's time zone.
+  dayKey       String
+  dedupeKey    String
+  /// PENDING | WAITING (quiet hours) | SENT | FAILED | BOUNCED | SKIPPED.
+  status       String    @default("PENDING")
+  attempts     Int       @default(0)
+  /// The webhook's HTTP answer and how long it took.
+  answerStatus Int?
+  answerMs     Int?
+  error        String?
+  skipReason   String?
+  sentAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([workspaceId, dedupeKey, channel, recipient], name: "dedupe", map: "SupplyAlertDelivery_dedupe_key")
+  @@index([workspaceId])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status])
+  @@index([workspaceId, productId])
+}
+
 model ApiKey {
   // Business ownership comes from verified database context.
   workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
@@ -6984,8 +7091,8 @@ model BrandSettings {
   fbaPackMode        String @default("CASE_AND_LOOSE")
 
   // Visual pass B5a (20261214c) — the FBA automation's business numbers (the level is AutomationSwitch 'fba-send').
-  /// Daily run time, Rome, "HH:MM".
-  fbaAutoRunAt           String   @default("06:30")
+  /// Daily run time, Rome, "HH:MM". Default 02:00 since FB-10 (20261214g); rows made before keep what they hold.
+  fbaAutoRunAt           String   @default("02:00")
   /// Kill switch (Owner): stops the cron and Run now; open proposals stay readable, Approve is held.
   fbaAutoKill            Boolean  @default(false)
   /// Caps; null = none. Per run (across the day's proposals), per SKU (a rule's own cap is lower or equal), min units
@@ -6999,6 +7106,10 @@ model BrandSettings {
   fbaAutoIgnoreStuckDays Int      @default(30)
   /// Warehouses (StockLocation.id) the automation may send from; [] = each rule's own From list.
   fbaAutoFeedLocationIds String[] @default([])
+  /// FBA v3 FB-11 (20261214h) — the limits "Auto within limits" keeps, euro cents / units / boxes / pallets / days / hours:
+  /// { sendEurCents, monthEurCents, sendUnits, skuUnits, sendBoxes, sendPallets, ownFloorDays, dataMaxHours }. A key left
+  /// out = the default (@nexus/shared/fba-limits). Raising a € limit is the Owner's. The Amazon fee stop (€0) is fixed.
+  fbaAutoLimits          Json     @default("{}")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -10474,19 +10585,27 @@ model ProductPackage {
 /// identify the size within its SKU (unique). Written only by stock/stock-cases.service.ts (setCasePacks).
 model ProductCaseSize {
   // Business ownership comes from verified database context.
-  workspaceId  String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id           String           @id @default(cuid())
-  productId    String
-  product      Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
-  unitsPerCase Int
-  caseLengthCm Decimal?         @db.Decimal(6, 1)
-  caseWidthCm  Decimal?         @db.Decimal(6, 1)
-  caseHeightCm Decimal?         @db.Decimal(6, 1)
-  caseWeightKg Decimal?         @db.Decimal(6, 2)
-  updatedBy    String?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  counts       StockCaseCount[]
+  workspaceId        String           @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                 String           @id @default(cuid())
+  productId          String
+  product            Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  unitsPerCase       Int
+  caseLengthCm       Decimal?         @db.Decimal(6, 1)
+  caseWidthCm        Decimal?         @db.Decimal(6, 1)
+  caseHeightCm       Decimal?         @db.Decimal(6, 1)
+  caseWeightKg       Decimal?         @db.Decimal(6, 2)
+  /// FBA v3 FB-9 — this size is the SKU's FBA case-pack template (at most one per SKU, kept by stock-cases.service.ts).
+  fbaTemplate        Boolean          @default(false)
+  /// When the template was last saved, and the SKU it was copied from ("Copied from … · check it"; null once saved by hand).
+  templateSavedAt    DateTime?
+  templateCopiedFrom String?
+  /// The case weight was confirmed by weighing one real case (F52 Pack & weigh); null = from the template only (WEIGHT_UNVERIFIED).
+  weightVerifiedAt   DateTime?
+  weightVerifiedBy   String?
+  updatedBy          String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  counts             StockCaseCount[]
 
   @@unique([workspaceId, productId, unitsPerCase], name: "productId_unitsPerCase", map: "ProductCaseSize_productId_unitsPerCase_key")
   @@index([workspaceId])
@@ -11735,6 +11854,9 @@ model InboundShipment {
 
   notes   String?
   version Int     @default(1)
+  // ISR v2 IB-5 — the key of the create tap: a retried create (lost answer) returns the first shipment. Partial unique
+  // (workspaceId, createKey) WHERE createKey IS NOT NULL lives in migration 20261214k_inbound_create_key.
+  createKey String?
 
   // ── H.1: ASN file URL (asnNumber column existed pre-H.1 but unused) ─
   asnFileUrl String?
@@ -11858,6 +11980,9 @@ model InboundDiscrepancy {
   acknowledgedAt  DateTime?
   resolvedAt      DateTime?
   resolutionNotes String?
+  // ISR v2 IB-9 — the key of the report tap: a retried report (lost answer) returns the first problem. Partial unique
+  // (workspaceId, idempotencyKey) WHERE idempotencyKey IS NOT NULL lives in migration 20261214n_inbound_discrepancy_key.
+  idempotencyKey  String?
 
   inboundShipment     InboundShipment      @relation(fields: [inboundShipmentId], references: [id], onDelete: Cascade)
   inboundShipmentItem InboundShipmentItem? @relation(fields: [inboundShipmentItemId], references: [id], onDelete: SetNull)
@@ -13123,6 +13248,33 @@ model StockoutEvent {
   @@index([workspaceId])
 }
 
+/// FBA v3 FB-4b (ruling O10a) — the last supply state of one SKU that `supply.status_changed` compared against: the
+/// level and next page last PUBLISHED (eventId + publishedAt), or, for a SKU first seen at OK or Over, the silent seed
+/// (eventId and publishedAt null). The source of truth for change detection: the outbox keeps events only
+/// EVENT_OUTBOX_RETENTION_DAYS, so a long risk that recovers still publishes "back to OK". Written in the same
+/// transaction as the event (apps/api/src/services/supply/supply-change.service.ts). One row per business + SKU.
+model SupplyStatusLast {
+  // Business ownership comes from verified database context.
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// OUT | CRITICAL | LOW | OK | OVER.
+  level       String
+  /// The page of the next step (SUPPLY_PAGES); null = none.
+  nextPage    String?
+  /// When the last event was published; null = a silent first-seen row (nothing published yet).
+  publishedAt DateTime?
+  /// EventOutbox.eventId of the last event (no foreign key: the outbox is pruned); null = silent row.
+  eventId     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, productId], name: "workspace_productId", map: "SupplyStatusLast_workspace_productId_key")
+  @@index([workspaceId])
+  @@index([productId])
+}
+
 // ── R.6: Auto-PO cron run ledger ──────────────────────────────────
 // Forensic audit of every auto-PO sweep: when ran, what was
 // eligible, what got created, what was declined and why. Powers
@@ -13404,7 +13556,8 @@ model FbaAutomationRule {
   workspaceId     String             @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
   id              String             @id @default(cuid())
   name            String
-  /// OFF | OBSERVE | PROPOSE — the most this rule may do (under the business's AutomationSwitch 'fba-send'). Starts OFF.
+  /// OFF | OBSERVE (shown "Watch") | PROPOSE | AUTO ("Auto within limits", FB-11: the Owner, behind
+  /// NEXUS_ENABLE_FBA_AUTO_LEVEL) — the most this rule may do (under the business's AutomationSwitch 'fba-send'). Starts OFF.
   level           String             @default("OFF")
   /// BUSINESS | BRAND | SKU — what it covers; a SKU rule beats a brand rule beats a business rule.
   scope           String             @default("BUSINESS")
@@ -13423,6 +13576,8 @@ model FbaAutomationRule {
   maxUnitsPerSku  Int?
   minLineUnits    Int?
   minDraftUnits   Int?
+  /// FBA v3 FB-11 — this rule's own limits, only ever LOWER than the business's (BrandSettings.fbaAutoLimits); same keys.
+  limits          Json               @default("{}")
   /// Why it is OFF, in a person's words ("product ending").
   note            String?
   createdBy       String
@@ -13447,7 +13602,7 @@ model FbaAutomationRun {
   rule        FbaAutomationRule          @relation(fields: [ruleId], references: [id], onDelete: Restrict)
   /// SCHEDULED | MANUAL.
   kind        String
-  /// The effective level at run time: OFF | OBSERVE | PROPOSE.
+  /// The effective level at run time: OFF | OBSERVE | PROPOSE | AUTO.
   level       String
   /// The Rome day it ran for.
   runDay      DateTime                   @db.Date
@@ -13538,13 +13693,264 @@ model FbaAutomationProposal {
   decidedAt      DateTime?
   skipReason     String?
   expiresAt      DateTime
+  /// FBA v3 FB-13 — the card's one exception code (@nexus/shared/fba-exceptions `primaryException`); null = none / not decided.
+  exceptionCode     String?
+  /// Every exception of the send as at the run, in card order: [{ code, title, pass, state, override, words, limit, value,
+  /// skus, fixes: [{ id, kind, words, effect, who, picked, insideLimits, comesWith, … }], expiresAt }].
+  exceptions        Json              @default("[]")
+  /// When the run worked them out.
+  exceptionAt       DateTime?
+  /// A person's pick of a fix: { code, fixId, kind, words, by, at, reason }; null = nobody decided yet.
+  exceptionDecision Json?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
   @@index([workspaceId])
   @@index([workspaceId, status])
   @@index([workspaceId, ruleId, status])
+  @@index([workspaceId, status, exceptionAt])
   @@index([runId])
+}
+
+/// FBA v3 FB-11 (20261214h) — one limits decision per send the run proposed at PROPOSE or AUTO: every limit checked
+/// (@nexus/shared/fba-limits `checkFbaLimits`), the verdict and the money. A record only: nothing is booked, confirmed or
+/// sent here (that is FB-17, and it may spend only on a PASS). Run log F38 "Decision / Why / Limits / €".
+model FbaSendDecision {
+  // Business ownership comes from verified database context.
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// Scalars (no FK): the run, the proposal card and the plan row it decided on, as they were.
+  runId       String?
+  proposalId  String?
+  planRowId   String?
+  ruleId      String
+  /// The effective level it was decided at: PROPOSE | AUTO.
+  level       String
+  /// PASS | STOP | NEEDS_PERSON.
+  verdict     String
+  /// [{ code, limit, value, pass (true | false | null = a person decides), words, override: OWNER | ROLE | NEVER }].
+  checks      Json      @default("[]")
+  /// { estimateCents, monthToDateCents, feeCents, limits } — euro cents; null where not known yet.
+  money       Json      @default("{}")
+  decidedAt   DateTime  @default(now())
+  /// 'auto' (the run) or the person (FbaActor.actor).
+  decidedBy   String
+  notes       String?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([workspaceId, decidedAt])
+  @@index([workspaceId, proposalId])
+  @@index([workspaceId, runId])
+}
+
+/// FBA v3 FB-14 (20261214l) — the proof an FBA send keeps for a claim (boards F57 "Kept proof", F59): box photos, scale
+/// weights, the box content sent, label and BOL PDFs, the carrier's proof of delivery and Amazon's receipt evidence.
+/// Kept 18 months (keepUntil); the retention cron (NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON, default off) deletes the stored
+/// file of a row past keepUntil that no claim holds. A person's delete is soft (deletedAt). Bytes live in the
+/// existing upload store (Cloudinary, services/cloudinary.service.ts); storageKey is its public id.
+model FbaProofFile {
+  // Business ownership comes from verified database context.
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  /// Scalars (no FK): the plan (FbaInboundPlanV2.id) and the Amazon shipment (FBA15…) the proof belongs to. A draft plan
+  /// may be deleted; its proof is kept until keepUntil.
+  planId       String
+  shipmentId   String?
+  /// The box as the plan names it (FBAxxxU000005 or "5"); null = the whole plan or shipment.
+  boxRef       String?
+  productId    String?
+  /// BOX_PHOTO | SCALE_WEIGHT | BOX_CONTENT | LABEL_PDF | BOL_PDF | CARRIER_PROOF | RECEIPT_EVIDENCE | OTHER.
+  kind         String
+  /// The upload store's key (Cloudinary public id) and served URL; null for a scale reading kept without a photo.
+  storageKey   String?
+  url          String?
+  filename     String?
+  mime         String?
+  bytes        Int?
+  /// sha256 of the bytes, hex: one live copy per plan.
+  sha256       String?
+  /// A scale reading in grams (SCALE_WEIGHT).
+  weightGrams  Int?
+  /// When the photo was taken or the weight read (the device's clock); null = at upload.
+  takenAt      DateTime?
+  uploadedBy   String
+  note         String?
+  /// Set by a claim that needs this proof (FB-19): a held row is never deleted, by a person or by the retention cron.
+  heldBy       String?
+  keepUntil    DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP + '1 year 6 mons'::interval)"))
+  deletedAt    DateTime?
+  deletedBy    String?
+  /// Why it went: a person's words, or RETENTION.
+  deleteReason String?
+  /// When the retention cron deleted the stored file (the row stays as the record).
+  purgedAt     DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([workspaceId])
+  @@index([workspaceId, planId])
+  @@index([workspaceId, keepUntil])
+}
+
+/// FBA v3 FB-15 (20261214m) — one real box packed at the packing station (boards F52 Pack & weigh, F52 phone, F53, F57):
+/// what was scanned into it, its real size and weight (scale, typed or the template's), the photo and scale proof
+/// (FbaProofFile), and its state. The boxes Amazon gets with setPackingInformation are these, not the plan's.
+/// state: OPEN (being packed; locked to packedBy) → PACKED (closed) → WEIGHED (closed, size + weight) → SENT (Amazon has
+/// it as it is) → CHANGED (changed after it was sent: Amazon needs it again). version guards every change (409).
+model FbaPackedBox {
+  // Business ownership comes from verified database context.
+  workspaceId    String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id             String    @id @default(cuid())
+  /// The plan (FbaInboundPlanV2.id). Scalar, no FK (like FbaProofFile.planId).
+  planId         String
+  /// The box's number in the plan (1, 2, …): "Box 9 of 15"; FbaProofFile.boxRef holds it as text.
+  boxNumber      Int
+  /// Amazon's packing group the box belongs to; null = the plan has one group (or none read yet).
+  packingGroupId String?
+  /// What is in it: [{ productId, sku, msku, fnsku, units }] (`FbaPackedBoxItem[]`, @nexus/shared/fba-packing).
+  contents       Json      @default("[]")
+  lengthCm       Decimal?  @db.Decimal(6, 1)
+  widthCm        Decimal?  @db.Decimal(6, 1)
+  heightCm       Decimal?  @db.Decimal(6, 1)
+  weightKg       Decimal?  @db.Decimal(6, 2)
+  /// SCALE | TYPED | TEMPLATE — where weightKg came from; null = not weighed.
+  weightSource   String?
+  /// true only for a scale reading kept as proof (SCALE_WEIGHT); typed or template → WEIGHT_UNVERIFIED.
+  weightVerified Boolean   @default(false)
+  /// FbaProofFile.id of the box's latest photo (BOX_PHOTO) and of its scale reading (SCALE_WEIGHT).
+  photoProofId   String?
+  scaleProofId   String?
+  /// OPEN | PACKED | WEIGHED | SENT | CHANGED (CHECK in the migration).
+  state          String    @default("OPEN")
+  /// The person packing it (the box is locked to them while OPEN); from the session, never the body.
+  packedBy       String
+  /// When it was closed; null = open.
+  packedAt       DateTime?
+  /// Bumped by every change; a change names the version it read (409 otherwise).
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  /// The differences from the plan a person accepted for this box (20261214q): [{ kind, words, by, at }]
+  /// (`FbaDifferenceAccept[]`, @nexus/shared/fba-packing). Emptied when what Amazon gets of the box changes.
+  acceptedDifferences Json @default("[]")
+
+  @@unique([workspaceId, planId, boxNumber], name: "workspace_plan_box", map: "FbaPackedBox_workspace_plan_box_key")
+  @@index([workspaceId])
+  @@index([workspaceId, planId, state])
+}
+
+/// FBA v3 FW-29 (20261214q) — one of the business's own box sizes ("Our box M · 55 × 40 × 40 cm", board F51): a name, the
+/// outer size, the empty box's weight and the most it may weigh full. A send copies the size it picks into its own
+/// `mixedBox`, so a size changed or deleted later never changes a send. version guards every change (409).
+model BoxSize {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  name        String
+  lengthCm    Decimal  @db.Decimal(6, 1)
+  widthCm     Decimal  @db.Decimal(6, 1)
+  heightCm    Decimal  @db.Decimal(6, 1)
+  emptyKg     Decimal  @db.Decimal(6, 2)
+  maxKg       Decimal  @db.Decimal(6, 2)
+  updatedBy   String?
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, name], name: "workspace_name", map: "BoxSize_workspace_name_key")
+  @@index([workspaceId])
+}
+
+/// FBA v3 FB-19 (20261214o) — the claim draft of one FBA shipment Amazon received short (boards F57 "Claim draft", F59;
+/// Inbound I20). Amazon has no claim API: Nexus drafts the claim (missing units per SKU, the kept proof, the text for
+/// Amazon) and a person files it in Seller Central and types the case id back. Nothing here calls Amazon or writes an
+/// FBA quantity. One claim per shipment. status: DRAFT (proof or receiving still missing) → READY (Amazon closed
+/// receiving and the proof is complete) → FILED (a person typed the Seller Central case id) → RESOLVED | REJECTED (a
+/// person, from Amazon's answer; REJECTED may be filed again). The proof it needs is held (FbaProofFile.heldBy =
+/// 'claim:<id>') so neither a person nor the retention cron deletes it. version guards every change (409).
+model FbaInboundClaim {
+  // Business ownership comes from verified database context.
+  workspaceId            String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                     String    @id @default(cuid())
+  /// The plan (FbaInboundPlanV2.id) and the shipment (FBAShipment.id). Scalars, no FK (like FbaProofFile.planId).
+  planId                 String
+  shipmentId             String
+  /// Amazon's shipment id as Seller Central shows it (FBA15…) and the fulfilment centre (MXP5).
+  shipmentConfirmationId String
+  destinationFc          String?
+  /// DRAFT | READY | FILED | RESOLVED | REJECTED (CHECK in the migration).
+  status                 String    @default("DRAFT")
+  /// MISSING_UNITS | DAMAGED | WRONG_ITEM | OTHER (CHECK in the migration).
+  reason                 String    @default("MISSING_UNITS")
+  /// The short SKUs as last reconciled: [{ productId, sku, msku, fnsku, sent, received, missing, unitValueCents, boxes }]
+  /// (`FbaClaimLine[]`, services/fba-inbound/claims.service.ts). Frozen once FILED.
+  lines                  Json      @default("[]")
+  /// Σ missing units of `lines`.
+  unitsMissing           Int       @default(0)
+  /// The reimbursement expected, in cents of `currency`; null = no value known (no cost, none typed).
+  expectedCents          Int?
+  currency               String    @default("EUR")
+  /// COST (Σ missing × the product's cost) | TYPED (a person's number); null = no value.
+  valueBasis             String?
+  /// The FbaProofFile ids this claim names (the ones it holds and those another claim held first).
+  proofIds               String[]  @default([])
+  /// The text for Amazon as a person edited it; null = Nexus's own text (built on every read).
+  amazonText             String?
+  /// A person's words (why, what Amazon said on the phone, …).
+  note                   String?
+  /// The last day to file, as a person typed it from Seller Central; null = not known (Nexus never guesses it).
+  deadlineAt             DateTime?
+  /// The Seller Central case id a person typed when they filed it.
+  caseId                 String?
+  filedBy                String?
+  filedAt                DateTime?
+  resolvedBy             String?
+  resolvedAt             DateTime?
+  /// What Amazon paid back, in cents of `currency` (a person types it at RESOLVED).
+  reimbursedCents        Int?
+  /// A person's words at RESOLVED / REJECTED.
+  resolution             String?
+  createdBy              String
+  updatedBy              String?
+  /// Bumped by every change; a change names the version it read (409 otherwise).
+  version                Int       @default(1)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@unique([workspaceId, shipmentId], name: "workspace_shipment", map: "FbaInboundClaim_workspace_shipment_key")
+  @@index([workspaceId])
+  @@index([workspaceId, planId])
+  @@index([workspaceId, status])
+}
+
+/// FBA v3 FB-10 (20261214g) — what Nexus cannot read from Amazon, per business + Amazon market, typed by a person in
+/// FBA Settings (board F41): the partnered-carrier terms tick, the pallet path switch, the box content mode and the
+/// monthly capacity limits. No row = defaults (terms not ticked, pallets not confirmed, box content by API, no capacity).
+model FbaMarketSetting {
+  // Business ownership comes from verified database context.
+  workspaceId              String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id                       String    @id @default(cuid())
+  /// Amazon market, two letters (IT, DE, FR, ES, …) — Marketplace.code of an AMAZON row.
+  marketplace              String
+  /// Partnered-carrier terms accepted by hand in Seller Central and ticked here; null = not ticked (Auto stays Propose).
+  partneredTermsAcceptedAt DateTime?
+  /// UserProfile.id of the person who ticked (from the session, never the body).
+  partneredTermsAcceptedBy String?
+  /// Pallets (partnered LTL, PCP) confirmed to work for this market; only the Owner switches it on (ruling O11).
+  palletPcpConfirmed       Boolean   @default(false)
+  palletPcpConfirmedAt     DateTime?
+  palletPcpConfirmedBy     String?
+  /// API | BARCODE_2D — how box contents go to Amazon (API default, 2D barcode fallback).
+  boxContentMode           String    @default("API")
+  /// Capacity limits per month: { "YYYY-MM": { m3ByType: { STANDARD: 18.4, … }, enteredAt: ISO, enteredBy } }.
+  capacity                 Json?
+  updatedBy                String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  @@unique([workspaceId, marketplace], name: "workspace_marketplace", map: "FbaMarketSetting_workspace_marketplace_key")
+  @@index([workspaceId])
 }
 
 // Outbound R1 (docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §A) — an FBA removal order: units

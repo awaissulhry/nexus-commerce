@@ -7,8 +7,8 @@
  * Nothing here calls a server: the URLs and the answer readers are pure so they are tested; the drawer does the fetches.
  */
 import {
-  FBA_JOB_STATUSES, FBA_PLAN_VIEWS, FBA_SEND_COPY,
-  type FbaChoiceRequest, type FbaPlanListAnswer, type FbaPlanListView, type FbaDeliveryWindowOption, type FbaFee, type FbaMoney, type FbaPlacementOption, type FbaPlacementShipment,
+  FBA_JOB_STATUSES, FBA_PLAN_VIEWS, FBA_SEND_COPY, fbaOwnCarrier, fbaPlacementCurrency,
+  type FbaChoiceRequest, type FbaOwnCarrier, type FbaPlanListAnswer, type FbaPlanListView, type FbaDeliveryWindowOption, type FbaFee, type FbaMoney, type FbaPlacementOption, type FbaPlacementShipment,
   type FbaPlanLineView, type FbaPlanStatus, type FbaPlanStep, type FbaPlanView, type FbaShipmentView, type FbaShippedRequest, type FbaTransportOption,
 } from '@nexus/shared/fba-send'
 import { CASE_COPY } from '@nexus/shared/stock-cases'
@@ -313,7 +313,12 @@ export interface ShipmentPick {
   transportationOptionId: string
   /** Own carrier: the delivery window; null for an Amazon-partnered carrier (or none picked yet). */
   deliveryWindowOptionId: string | null
+  /** FW-32: what the person typed about their own carrier (kept while they look at Amazon's carriers; sent for an own carrier only). */
+  own?: OwnTyped
 }
+/** The own carrier's fields as typed; the price is text ("18.50"), the day YYYY-MM-DD. */
+export interface OwnTyped { carrierName: string; price: string; pickupOn: string }
+export const NO_OWN: OwnTyped = { carrierName: '', price: '', pickupOn: '' }
 /** shipmentId (sh…) → the pick. */
 export type ChoicePicks = Readonly<Record<string, ShipmentPick>>
 
@@ -357,7 +362,38 @@ export function withTransport(picks: ChoicePicks, option: FbaPlacementOption, sh
   const shipment = option.shipments.find(s => s.shipmentId === shipmentId)
   const transport = shipment?.transport.find(t => t.transportationOptionId === transportationOptionId)
   if (!shipment || !transport) return picks
-  return { ...picks, [shipmentId]: pickFor(shipment, transport, picks[shipmentId]?.deliveryWindowOptionId ?? null) }
+  const own = picks[shipmentId]?.own
+  return { ...picks, [shipmentId]: { ...pickFor(shipment, transport, picks[shipmentId]?.deliveryWindowOptionId ?? null), ...(own ? { own } : {}) } }
+}
+
+/** The own carrier's typed fields of one shipment. */
+export function withOwn(picks: ChoicePicks, shipmentId: string, typed: Partial<OwnTyped>): ChoicePicks {
+  const pick = picks[shipmentId]
+  return pick ? { ...picks, [shipmentId]: { ...pick, own: { ...NO_OWN, ...pick.own, ...typed } } } : picks
+}
+const romeDay = (now = Date.now()): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(now)
+/** The typed fields as the server takes them, or why they are refused (the server's own rule). Nothing typed = null. */
+export function ownTyped(option: FbaPlacementOption, pick: ShipmentPick | undefined, today = romeDay()): { own: FbaOwnCarrier | null; problem: string | null } {
+  if (!pick?.own) return { own: null, problem: null }
+  const price = pick.own.price.trim()
+  if (price && !/^\d{1,6}([.,]\d{1,2})?$/.test(price)) return { own: null, problem: 'Type the price as an amount, like 18.50' }
+  return fbaOwnCarrier({
+    carrierName: pick.own.carrierName, priceCents: price ? Math.round(Number(price.replace(',', '.')) * 100) : null, pickupOn: pick.own.pickupOn || null,
+  }, fbaPlacementCurrency(option), today)
+}
+/** `€18.50 · pick-up 16 Dec`: an own carrier's typed price and day. */
+const ownWords = (own: FbaOwnCarrier | null | undefined): string[] => !own ? [] : [
+  ...(own.priceCents !== null ? [moneyText({ amount: own.priceCents / 100, currency: own.currency })] : []),
+  ...(own.pickupOn ? [`pick-up ${dayText(own.pickupOn)}`] : []),
+]
+/** `16 Dec` of a YYYY-MM-DD. */
+export const dayText = (day: string): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(`${day}T12:00:00Z`))
+/** Amazon's carrier appointment: `16 Dec 08:00–12:00`. */
+export function pickupText(p: { start: string; end: string }, timeZone = 'Europe/Rome'): string {
+  const at = (iso: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }).format(Date.parse(iso))
+  const day = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone }).format(Date.parse(iso))
+  if (Date.parse(p.end) <= Date.parse(p.start)) return `${day(p.start)} ${at(p.start)}`
+  return day(p.start) === day(p.end) ? `${day(p.start)} ${at(p.start)}–${at(p.end)}` : `${day(p.start)} ${at(p.start)} – ${day(p.end)} ${at(p.end)}`
 }
 
 /** A new delivery window for one shipment (only one Amazon offers for it). */
@@ -382,20 +418,21 @@ export function placementTitle(option: FbaPlacementOption): string {
 }
 
 /** One shipment's chosen carrier and arrival: `Own carrier · UPS · arrive 14–21 Oct`, `UPS · Amazon-partnered · €45.00`. */
-export function pickText(shipment: FbaPlacementShipment, pick: ShipmentPick | undefined, timeZone?: string): string | null {
+export function pickText(option: FbaPlacementOption, shipment: FbaPlacementShipment, pick: ShipmentPick | undefined, timeZone?: string): string | null {
   const transport = pick ? shipment.transport.find(t => t.transportationOptionId === pick.transportationOptionId) : undefined
   if (!pick || !transport) return null
-  if (isPartnered(transport)) return transportText(transport)
+  if (isPartnered(transport)) return [transportText(transport), transport.pickup ? `pick-up ${pickupText(transport.pickup, timeZone)}` : null].filter(Boolean).join(' · ')
+  const own = ownTyped(option, pick).own
   const window = pick.deliveryWindowOptionId ? shipment.deliveryWindows.find(w => w.deliveryWindowOptionId === pick.deliveryWindowOptionId) : undefined
-  const name = transport.carrierName || transport.carrierCode
-  return [FBA_SEND_COPY.ownCarrier, name, window ? arriveText(window, timeZone) : null].filter(Boolean).join(' · ')
+  const name = own?.carrierName || transport.carrierName || transport.carrierCode
+  return [FBA_SEND_COPY.ownCarrier, name, ...ownWords(own), window ? arriveText(window, timeZone) : null].filter(Boolean).join(' · ')
 }
 
 /** The RadioCard's description lines: one per shipment (`MXP5: …` when there are several), plus Amazon's discount. */
 export function placementLines(option: FbaPlacementOption, picks: ChoicePicks, timeZone?: string): string[] {
   const several = option.shipments.length > 1
   const lines = option.shipments.flatMap(s => {
-    const text = pickText(s, picks[s.shipmentId], timeZone)
+    const text = pickText(option, s, picks[s.shipmentId], timeZone)
     return text ? [several ? `${fcOf(s)}: ${text}` : text] : []
   })
   if (option.discounts.some(d => d.value)) lines.push(DRAWER_COPY.discount(feesText(option.discounts)))
@@ -412,6 +449,8 @@ export function choiceHeld(option: FbaPlacementOption | null, picks: ChoicePicks
     if (needsWindow(transport) && !(pick.deliveryWindowOptionId && shipment.deliveryWindows.some(w => w.deliveryWindowOptionId === pick.deliveryWindowOptionId))) {
       return DRAWER_COPY.noWindow(fcOf(shipment))
     }
+    const typed = needsWindow(transport) ? ownTyped(option, pick).problem : null
+    if (typed) return option.shipments.length > 1 ? `${fcOf(shipment)}: ${typed}` : typed
   }
   return null
 }
@@ -423,10 +462,12 @@ export function choicePayload(option: FbaPlacementOption, picks: ChoicePicks): F
     shipments: option.shipments.map(s => {
       const pick = picks[s.shipmentId]
       const transport = pick ? s.transport.find(t => t.transportationOptionId === pick.transportationOptionId) : undefined
+      const own = transport && needsWindow(transport) ? ownTyped(option, pick).own : null
       return {
         shipmentId: s.shipmentId,
         transportationOptionId: pick?.transportationOptionId ?? '',
         deliveryWindowOptionId: pick && transport && needsWindow(transport) ? pick.deliveryWindowOptionId : null,
+        ...(own ? { own } : {}),
       }
     }),
   }
@@ -442,8 +483,8 @@ export const shipmentTitle = (s: Pick<FbaShipmentView, 'shipmentConfirmationId' 
 export function shipmentTransportText(s: Pick<FbaShipmentView, 'transport'>, timeZone?: string): string | null {
   const t = s.transport
   if (!t) return null
-  if (isPartnered(t)) return [t.carrierName || t.carrierCode, DRAWER_COPY.partnered, t.quote ? moneyText(t.quote) : null].filter(Boolean).join(' · ')
-  return [FBA_SEND_COPY.ownCarrier, t.carrierName || t.carrierCode, t.deliveryWindow ? arriveText(t.deliveryWindow, timeZone) : null].filter(Boolean).join(' · ')
+  if (isPartnered(t)) return [t.carrierName || t.carrierCode, DRAWER_COPY.partnered, t.quote ? moneyText(t.quote) : null, t.pickup ? `pick-up ${pickupText(t.pickup, timeZone)}` : null].filter(Boolean).join(' · ')
+  return [FBA_SEND_COPY.ownCarrier, t.own?.carrierName || t.carrierName || t.carrierCode, ...ownWords(t.own), t.deliveryWindow ? arriveText(t.deliveryWindow, timeZone) : null].filter(Boolean).join(' · ')
 }
 
 /** The person may pack and mark this shipment Shipped. */
@@ -469,8 +510,13 @@ const contentText = (items: ReadonlyArray<{ msku: string; quantity: number }>): 
   return items.length > 3 ? `${shown.join(' · ')} · +${items.length - 3}` : shown.join(' · ')
 }
 
-/** One row per box, in Amazon's order. */
-export function trackingRows(s: Pick<FbaShipmentView, 'boxes'>, typed: TrackingDraft): TrackingRow[] {
+/** The transport decides who gives the numbers: Amazon's partnered carrier does (FB-1), so nobody types or sends any. */
+type TrackedShipment = Pick<FbaShipmentView, 'boxes'> & Partial<Pick<FbaShipmentView, 'transport'>>
+export const trackingFromAmazon = (s: Partial<Pick<FbaShipmentView, 'transport'>>): boolean => !!s.transport && isPartnered(s.transport)
+
+/** One row per box, in Amazon's order; none for a partnered shipment. */
+export function trackingRows(s: TrackedShipment, typed: TrackingDraft): TrackingRow[] {
+  if (trackingFromAmazon(s)) return []
   return s.boxes.map((box, i) => ({ boxId: box.boxId, label: DRAWER_COPY.box(i + 1, s.boxes.length), content: contentText(box.items), value: typed[box.boxId] ?? '' }))
 }
 
@@ -488,13 +534,15 @@ export function fillDown(boxIds: readonly string[], fromBoxId: string, pasted: s
 }
 
 /** Why "Mark shipped" is held; null = every box has a number. */
-export function trackingHeld(s: Pick<FbaShipmentView, 'boxes'>, typed: TrackingDraft): string | null {
+export function trackingHeld(s: TrackedShipment, typed: TrackingDraft): string | null {
+  if (trackingFromAmazon(s)) return null
   const missing = s.boxes.filter(b => !(typed[b.boxId] ?? '').trim()).length
   return missing > 0 ? DRAWER_COPY.trackingMissing(missing, s.boxes.length) : null
 }
 
 /** POST /api/fba/inbound/shipments/:id/shipped. */
-export function shippedPayload(s: Pick<FbaShipmentView, 'boxes'>, typed: TrackingDraft): FbaShippedRequest {
+export function shippedPayload(s: TrackedShipment, typed: TrackingDraft): FbaShippedRequest {
+  if (trackingFromAmazon(s)) return {}
   return { tracking: s.boxes.map(b => ({ boxId: b.boxId, trackingId: (typed[b.boxId] ?? '').trim() })) }
 }
 
@@ -503,10 +551,10 @@ export const shippedConfirmText = (plan: Pick<FbaPlanView, 'from'>, s: Pick<FbaS
   FBA_SEND_COPY.shippedConfirm(s.units, plan.from?.code || plan.from?.name || 'the warehouse')
 
 /** After Shipped: `Shipped 10:42 · tracking sent · Amazon: in transit` (tracking "sent" only when Amazon took it). */
-export function shippedText(s: Pick<FbaShipmentView, 'shippedAt' | 'tracking' | 'status'>, opts: TimeOptions = {}): string | null {
+export function shippedText(s: Pick<FbaShipmentView, 'shippedAt' | 'tracking' | 'status'> & Partial<Pick<FbaShipmentView, 'transport'>>, opts: TimeOptions = {}): string | null {
   if (!s.shippedAt) return null
   const time = clockText(s.shippedAt, opts)
-  const head = s.tracking?.sentAt ? FBA_SEND_COPY.shippedLine(time) : DRAWER_COPY.trackingWaiting(time)
+  const head = s.tracking?.sentAt ? FBA_SEND_COPY.shippedLine(time) : trackingFromAmazon(s) ? `Shipped ${time} · Amazon gives the tracking` : DRAWER_COPY.trackingWaiting(time)
   return s.status ? `${head} · ${DRAWER_COPY.amazonSays(amazonWord(s.status))}` : head
 }
 
@@ -541,6 +589,7 @@ export const FBA_ROUTES = {
   choice: (planId: string) => `/api/fba/inbound/plans/${enc(planId)}/choice`,
   cancel: (planId: string) => `/api/fba/inbound/plans/${enc(planId)}/cancel`,
   retry: (planId: string) => `/api/fba/inbound/plans/${enc(planId)}/retry`,
+  stopRun: (planId: string) => `/api/fba/inbound/plans/${enc(planId)}/stop-run`,
   labels: (shipmentId: string) => `/api/fba/inbound/shipments/${enc(shipmentId)}/labels`,
   shipped: (shipmentId: string) => `/api/fba/inbound/shipments/${enc(shipmentId)}/shipped`,
 } as const
@@ -549,7 +598,7 @@ export const FBA_ROUTES = {
  * The key slot of one click (`commandKeyFor`): a retry of the same verb on the same plan / shipment reuses its key. The
  * write routes above are sent only through sendCommand with this slot (FbaPlanDetail.tsx `send`).
  */
-export const commandSlot = (verb: 'choice' | 'cancel' | 'retry' | 'shipped', id: string): string => `fba-${verb}:${id}`
+export const commandSlot = (verb: 'choice' | 'cancel' | 'retry' | 'stop-run' | 'shipped', id: string): string => `fba-${verb}:${id}`
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const looksLikePlan = (v: unknown): v is FbaPlanView =>

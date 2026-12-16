@@ -13,29 +13,28 @@ import type { Tone } from '@/design-system/primitives'
 import { keepsKey } from '@/lib/command-key'
 
 import {
-  amazonWord, canPrintLabels, canShip, packedText, planName, shipmentTransportText, statusText, timelineItems, type TimelineItem,
+  amazonWord, canPrintLabels, canShip, planName, shipmentTransportText, statusText, timelineItems, type TimelineItem, trackingFromAmazon,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import { crossLinkHref } from '../_lib/outboundLinks'
-import { dayWords, whenWords, type WhenOptions } from '../_lib/whenWords'
-import { needsPermission } from '../_lib/heldWords'
-import { statusTone } from '../_ui/statusTone'
+import { crossLinkHref } from '../../_area/links'
+import { dayWords, whenWords, type WhenOptions } from '../../_lib/whenWords'
+import { needsPermission } from '../../_lib/heldWords'
+import { statusTone } from '../../_ui/statusTone'
 import { outboundHref } from '../_lib/outboundRoutes'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
 
 /* ── the address ──────────────────────────────────────────────────────────────────────────────── */
 
-/** The window's sections (board F09, lead R-V9: ONE scroll, no tab row). The ids stay the old `?tab=` values, so a saved
- *  address still lands: it scrolls to its section and opens it. */
+/** The send window's sections (FBA v3 F58, lead R-V9: ONE scroll, its tab row jumps). The ids stay the old `?tab=`
+ *  values, so a saved address still lands on its section; `costs` is new. Words: send/sendFrameModel SEND_TAB_LABELS. */
 export const PLAN_TABS = [
   { id: 'overview', label: 'Now' },
-  { id: 'skus', label: 'Lines' },
+  { id: 'skus', label: 'SKUs' },
   { id: 'shipments', label: 'Boxes' },
+  { id: 'costs', label: 'Costs' },
   { id: 'timeline', label: 'Activity' },
 ] as const
 export type PlanTab = (typeof PLAN_TABS)[number]['id']
-/** A section's element id in the window (the scroll target of `?tab=`). */
-export const sectionId = (tab: PlanTab): string => `fba-plan-${tab}`
 
 /* ── the page's words ─────────────────────────────────────────────────────────────────────────── */
 
@@ -78,30 +77,6 @@ export function statusPill(plan: Pick<FbaPlanView, 'status' | 'receiving'>): str
 }
 
 /* ── the plan's DetailModal ───────────────────────────────────────────────────────────────────── */
-
-/** The sections under Now (board F09: "› Lines · 4 SKUs, 214 units"): Lines, Boxes (once Amazon named shipments),
- *  Activity. A count counts what its name says: Boxes counts boxes, not shipments. */
-export function planSections(plan: FbaPlanView): Array<{ id: Exclude<PlanTab, 'overview'>; summary: string }> {
-  const skus = Math.max(plan.lines.length, plan.skus)
-  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
-  const out: Array<{ id: Exclude<PlanTab, 'overview'>; summary: string }> = [
-    { id: 'skus', summary: `Lines · ${plural(skus, 'SKU')}, ${plural(plan.units, 'unit')}` },
-  ]
-  if (plan.shipments.length > 0) {
-    out.push({
-      id: 'shipments',
-      summary: `Boxes · ${boxes > 0 ? plural(boxes, 'box', 'boxes') : 'none yet'} in ${plural(plan.shipments.length, 'shipment')}`,
-    })
-  }
-  out.push({ id: 'timeline', summary: 'Activity' })
-  return out
-}
-
-/** The section `?tab=` names on this plan: one it does not have (Boxes on a draft) falls back to Now. */
-export function sectionFor(plan: FbaPlanView, tab: PlanTab): PlanTab {
-  if (tab === 'overview') return tab
-  return planSections(plan).some((x) => x.id === tab) ? tab : 'overview'
-}
 
 /* ── a board card's action, asked in the window (`?do=`) ──────────────────────────────────────── */
 
@@ -198,26 +173,6 @@ export function overviewItems(plan: FbaPlanView, opts: WhenOptions = {}): Array<
 /** The Overview's sentence on a plan ready to ship (board O25). */
 export const READY_NOTE = 'Final at Amazon: the shipments and fulfilment centres cannot change. Cancel stays free until the parcels leave; Amazon may charge for a partnered-carrier cancel outside the void window.'
 
-/** The SKUs tab of a plan sent to Amazon: one row per line. */
-/** The SKUs tab's columns (board O25: Product · FNSKU · Cases · Prep by · Labels by · Units). The plan has no FNSKU yet
- *  (a listed NEED), so the Amazon SKU stands in its place under its own name. */
-export const SKU_COLUMNS = ['Product', 'Amazon SKU', 'Cases', 'Prep by', 'Labels by', 'Units'] as const
-const ownerWord = (owner: string | null): string => (owner ? owner[0] + owner.slice(1).toLowerCase() : '—')
-export interface SkuRow {
-  id: string
-  /** The Product cell: the title Nexus read for it (null = not known), the SKU under it. */
-  product: { title: string | null; sku: string }
-  cells: [string, string, string, string, string]
-}
-/** The plan's lines as rows; `titles` = productId → title, as read from Nexus (missing = not known). */
-export function skuRows(plan: Pick<FbaPlanView, 'lines'>, titles: Readonly<Record<string, string>> = {}): SkuRow[] {
-  return plan.lines.map((l) => ({
-    id: l.productId,
-    product: { title: titles[l.productId]?.trim() || null, sku: l.sku },
-    cells: [l.msku ?? '—', packedText(l), ownerWord(l.prepOwner), ownerWord(l.labelOwner), l.quantity.toLocaleString('en-GB')],
-  }))
-}
-
 /** One shipment's card on the Shipments tab. */
 export interface ShipmentCardView {
   id: string
@@ -253,7 +208,7 @@ function trackingText(plan: Pick<FbaPlanView, 'status'>, s: FbaShipmentView): st
   // Honest past: a shipment Amazon cancelled, or one already shipped, is never told it will be typed later.
   if (isAmazonCancelled(s)) return 'None: Amazon cancelled this shipment'
   if (s.shippedAt) return 'None was typed'
-  return 'Typed when you mark it shipped'
+  return trackingFromAmazon(s) ? 'Amazon gives it' : 'Typed when you mark it shipped'
 }
 
 /** Amazon cancelled or deleted this shipment (its own word, or ours mapped from it). */
@@ -346,9 +301,9 @@ export function shipAsk(plan: FbaPlanView, s: FbaShipmentView): { title: string;
   for (const box of s.boxes) for (const item of box.items) skus.set(item.msku, (skus.get(item.msku) ?? 0) + item.quantity)
   return {
     title: `Mark ${s.shipmentConfirmationId || 'this shipment'} shipped?`,
-    subtitle: `${plural(s.units, 'unit')} leave ${from}. Amazon needs one tracking number per box.`,
+    subtitle: `${plural(s.units, 'unit')} leave ${from}. ${trackingFromAmazon(s) ? 'Amazon\'s carrier gives the tracking: nothing to type.' : 'Amazon needs one tracking number per box.'}`,
     lines: [...skus].map(([sku, qty]) => `${sku} · ${plural(qty, 'unit')}`),
-    aside: `On hand at ${from} goes down by these units; available does not move (they were held for this plan). The tracking goes to Amazon.`,
+    aside: `On hand at ${from} goes down by these units; available does not move (they were held for this plan).${trackingFromAmazon(s) ? '' : ' The tracking goes to Amazon.'}`,
   }
 }
 
@@ -378,14 +333,20 @@ export const DELETE_ASK = {
 
 /* ── the notices (the banner above the tabs) ──────────────────────────────────────────────────── */
 
-export interface Notice { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; description: string }
+export interface Notice {
+  tone: 'success' | 'info' | 'warning' | 'danger'
+  title: string
+  description: string
+  /** FW-27 (F59): a 409 (someone changed it first) or a write whose answer never came — the window offers the way on. */
+  kind?: 'conflict' | 'unknown'
+}
 
 export const NOTICES = {
   created: (skus: number): Notice => ({ tone: 'success', title: `Draft started with ${plural(skus, 'SKU')}`, description: 'Set the quantities, then Send to Amazon. Nothing goes to Amazon before that.' }),
   deleted: (): Notice => ({ tone: 'success', title: 'Draft deleted', description: 'Nothing was at Amazon and no stock was held.' }),
   sent: (): Notice => ({ tone: 'success', title: 'Sent to Amazon', description: 'The units are held at the warehouse. The plan moves to In progress while Amazon\'s steps run.' }),
   cancelled: (plan: FbaPlanView): Notice => ({ tone: 'success', title: 'Plan cancelled at Amazon', description: `${planName(plan)} moved to Done. Its stock holds were released.` }),
-  shipped: (s: FbaShipmentView): Notice => ({ tone: 'success', title: `${s.shipmentConfirmationId} marked shipped`, description: `${plural(s.units, 'unit')} left the warehouse: on hand went down, available did not move (they were held for this plan). The tracking goes to Amazon with the next run.` }),
+  shipped: (s: FbaShipmentView): Notice => ({ tone: 'success', title: `${s.shipmentConfirmationId} marked shipped`, description: `${plural(s.units, 'unit')} left the warehouse: on hand went down, available did not move (they were held for this plan). ${trackingFromAmazon(s) ? 'Amazon\'s carrier gives the tracking.' : 'The tracking goes to Amazon with the next run.'}` }),
   unknown: (verb: string): Notice => ({ tone: 'warning', title: 'Outcome unknown', description: `No clear answer from Nexus. Press ${verb} again: it cannot run twice.` }),
 } as const
 

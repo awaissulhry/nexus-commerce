@@ -5,7 +5,8 @@ import type { Table } from "@tanstack/react-table";
 import type { InventoryItem } from "@/types/inventory";
 import { getBackendUrl } from "@/lib/backend-url";
 import { useRouter } from "@/lib/workspaces/navigation";
-import { pauseOutcomeOf } from "./pauseOutcome";
+import { pauseOutcomeOf, type PauseResult } from "./pauseOutcome";
+import { sendCommand, useCommandKey } from "@/lib/command-key";
 
 interface BulkActionBarProps {
   table: Table<InventoryItem>;
@@ -23,6 +24,7 @@ export default function BulkActionBar({ table }: BulkActionBarProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const router = useRouter();
+  const pauseKey = useCommandKey();
 
   const selectedRows = table.getFilteredSelectedRowModel().rows;
   const count = selectedRows.length;
@@ -51,12 +53,13 @@ export default function BulkActionBar({ table }: BulkActionBarProps) {
     setDropdownOpen(false);
 
     try {
-      const res = await fetch(`${getBackendUrl()}/api/stock/pause`, {
+      // One press, one pause: the key is kept for a retry whose outcome is unknown (lib/command-key).
+      const { response: res, body } = await sendCommand<PauseResult & { ok?: boolean; error?: string }>(pauseKey, `${getBackendUrl()}/api/stock/pause`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productIds: selectedIds }),
       });
-      const result = await res.json().catch(() => ({}));
+      const result = (body ?? {}) as PauseResult & { ok?: boolean; error?: string };
       if (res.ok && result.ok) {
         const outcome = pauseOutcomeOf(result);
         showToast(outcome.tone, outcome.message, outcome.tone === "error" ? 15000 : 8000);

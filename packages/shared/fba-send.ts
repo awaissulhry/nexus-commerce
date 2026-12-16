@@ -24,6 +24,8 @@
 import { AMAZON_EU_BOX, CASE_COPY, isCaseOwner, type CaseCount, type CaseOwner } from './stock-cases.js'
 import type { FbaAmazonAhead, FbaPlanReceiving } from './fba-receiving.js'
 import type { FbaPlanCard } from './fba-plan-card.js'
+import type { FbaPlanSettled } from './fba-settlement.js'
+import type { FbaCapacityRow } from './fba-capacity.js'
 
 /* ── states and steps ─────────────────────────────────────────────────────────────────────────── */
 
@@ -353,12 +355,53 @@ export interface FbaChoiceRequest {
     transportationOptionId: string
     /** Own carrier: the delivery window; null for an Amazon-partnered carrier. */
     deliveryWindowOptionId: string | null
+    /** FW-32: own carrier only — who carries it, what it costs and when it is picked up, as the person typed it. */
+    own?: FbaOwnCarrier | null
   }>
 }
 
-/** POST /api/fba/inbound/shipments/:id/shipped (`:id` = FBAShipment.id) — one tracking number per box. */
+/** FW-32 — what a person typed about their own carrier. Amazon gives none of it and is never told; all optional. */
+export interface FbaOwnCarrier {
+  carrierName: string | null
+  /** What the carrier charges for this shipment, in cents of `currency`. */
+  priceCents: number | null
+  currency: string
+  /** YYYY-MM-DD. */
+  pickupOn: string | null
+}
+export const FBA_OWN_CARRIER_LIMITS = { name: 60, priceCents: 10_000_000 } as const
+/** The currency Amazon's money for a placement option is in (a typed own-carrier price uses it); EUR when Amazon names none. */
+export function fbaPlacementCurrency(placement: Pick<FbaPlacementOption, 'fees' | 'discounts' | 'shipments'> | null | undefined): string {
+  const fee = [...(placement?.fees ?? []), ...(placement?.discounts ?? [])].find((f) => f.value)?.value
+  return fee?.currency ?? placement?.shipments.flatMap((s) => s.transport).find((t) => t.quote)?.quote?.cost.currency ?? 'EUR'
+}
+/** The typed own-carrier facts, cleaned: null = nothing typed; `problem` = why it is refused. `today` = YYYY-MM-DD. Pure. */
+export function fbaOwnCarrier(raw: unknown, currency: string, today: string): { own: FbaOwnCarrier | null; problem: string | null } {
+  if (raw === null || raw === undefined) return { own: null, problem: null }
+  const bad = (problem: string) => ({ own: null, problem })
+  if (typeof raw !== 'object' || Array.isArray(raw)) return bad('The own-carrier details are not readable')
+  const o = raw as Record<string, unknown>
+  const name = o.carrierName ?? null
+  if (name !== null && (typeof name !== 'string' || name.trim().length > FBA_OWN_CARRIER_LIMITS.name)) return bad(`The carrier name is text of at most ${FBA_OWN_CARRIER_LIMITS.name} characters`)
+  const price = o.priceCents ?? null
+  if (price !== null && (typeof price !== 'number' || !Number.isInteger(price) || price < 0 || price > FBA_OWN_CARRIER_LIMITS.priceCents)) return bad('The carrier price is an amount from 0 to 100,000')
+  const day = o.pickupOn ?? null
+  if (day !== null) {
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || new Date(`${day}T00:00:00.000Z`).toJSON()?.slice(0, 10) !== day) return bad('The pick-up day is a date')
+    if (day < today) return bad('The pick-up day is in the past')
+  }
+  const carrierName = typeof name === 'string' && name.trim() ? name.trim() : null
+  if (carrierName === null && price === null && day === null) return { own: null, problem: null }
+  return { own: { carrierName, priceCents: price as number | null, currency, pickupOn: day as string | null }, problem: null }
+}
+
+/**
+ * POST /api/fba/inbound/shipments/:id/shipped (`:id` = FBAShipment.id). Own carrier: one tracking number per box.
+ * Amazon-partnered carrier (`fbaIsPartnered`): no tracking at all — Amazon's carrier gives the numbers (FB-1); rows sent
+ * for a partnered shipment are refused.
+ */
 export interface FbaShippedRequest {
-  tracking: Array<{ boxId: string; trackingId: string }>
+  tracking?: Array<{ boxId: string; trackingId: string }>
 }
 /** GET /api/fba/inbound/shipments/:id/labels → a fresh link (never stored: it expires in minutes). */
 export interface FbaLabelsAnswer {
@@ -446,6 +489,25 @@ export interface FbaPackingSnapshot {
   groups: Array<{ packingGroupId: string; items: Array<{ msku: string; quantity: number }>; boxes: FbaBoxPlan[] }>
   /** When setPackingInformation was accepted; null = not yet. */
   sentAt: string | null
+  /** FB-18: the pallets a person entered to ask Amazon for pallet (LTL) quotes; absent = none asked. */
+  pallet?: FbaPalletInput | null
+}
+
+/**
+ * FB-18 — the pallet inputs of a send (F52 / F54): what Amazon's generateTransportationOptions needs for a partnered LTL
+ * quote (`pallets`, `freightInformation`, the ready day). Stored on `plan.packing.pallet` (no new column).
+ */
+export interface FbaPalletInput {
+  /** One row per kind of pallet: its size (cm, incl. the pallet), its weight (kg, one pallet incl. the pallet), how many. */
+  pallets: Array<{ lengthCm: number; widthCm: number; heightCm: number; weightKg: number; quantity: number; stackable: boolean }>
+  /** Amazon's freight class (FC_50 … FC_500, NONE); null = not given. */
+  freightClass: string | null
+  /** The goods' declared value, euro cents; null = not given. */
+  declaredValueCents: number | null
+  /** The day the pallets are ready (YYYY-MM-DD). */
+  readyToShipOn: string
+  savedAt: string
+  savedBy: string
 }
 
 export interface FbaTransportOption {
@@ -460,6 +522,8 @@ export interface FbaTransportOption {
   shippingSolution: string
   quote: { cost: FbaMoney; expiresAt: string | null; voidableUntil: string | null } | null
   preconditions: string[]
+  /** FW-32: Amazon's carrierAppointment — when its carrier takes the shipment; null / absent = Amazon named none. */
+  pickup?: { start: string; end: string } | null
 }
 export interface FbaDeliveryWindowOption {
   deliveryWindowOptionId: string
@@ -530,12 +594,45 @@ export interface FbaShipmentTransport {
   shippingSolution: string
   deliveryWindow: { deliveryWindowOptionId: string; start: string; end: string } | null
   quote: FbaMoney | null
+  /** FW-32: own carrier — what the person typed (never from Amazon); Amazon's carrier — its appointment. */
+  own?: FbaOwnCarrier | null
+  pickup?: { start: string; end: string } | null
 }
-/** `FBAShipment.tracking` — the numbers the person typed at "Mark shipped" and when they reached Amazon. */
+/**
+ * `FBAShipment.tracking` — own carrier: the numbers the person typed at "Mark shipped" and when they reached Amazon;
+ * Amazon-partnered carrier (FB-1): the numbers Amazon's carrier gave, as the runner read them from getShipment.
+ */
 export interface FbaShipmentTracking {
   boxes: Array<{ boxId: string; trackingId: string }>
-  /** null = not sent to Amazon yet (the TRACKING step sends it). */
+  /** TYPED: null = not sent to Amazon yet (the TRACKING step sends it). AMAZON: when Nexus read them (Amazon has them). */
   sentAt: string | null
+  /** Who gave the numbers; absent = TYPED (rows written before FB-1). */
+  source?: FbaTrackingSource
+  /** Partnered LTL / pallets: Amazon's freight numbers (no per-box ids). */
+  freight?: { billOfLadingNumber: string | null; freightBillNumbers: string[] } | null
+}
+export type FbaTrackingSource = 'AMAZON' | 'TYPED'
+export const FBA_PARTNERED_CARRIER = 'AMAZON_PARTNERED_CARRIER'
+/** The confirmed transport is Amazon's partnered carrier: Amazon gives the tracking, the person types none. Pure. */
+export const fbaIsPartnered = (transport: Pick<FbaShipmentTransport, 'shippingSolution'> | null | undefined): boolean =>
+  transport?.shippingSolution === FBA_PARTNERED_CARRIER
+/**
+ * The tracking in Amazon's getShipment answer (`trackingDetails`: spdTrackingDetail per box, ltlTrackingDetail for
+ * freight), or null when Amazon gives none yet. Pure.
+ */
+export function fbaTrackingFromAmazon(details: unknown, readAt: string): FbaShipmentTracking | null {
+  if (!details || typeof details !== 'object') return null
+  const d = details as { spdTrackingDetail?: { spdTrackingItems?: unknown }; ltlTrackingDetail?: { billOfLadingNumber?: unknown; freightBillNumber?: unknown } }
+  const items = Array.isArray(d.spdTrackingDetail?.spdTrackingItems) ? (d.spdTrackingDetail!.spdTrackingItems as Array<Record<string, unknown>>) : []
+  const boxes = items
+    .map((i) => ({ boxId: typeof i?.boxId === 'string' ? i.boxId.trim() : '', trackingId: typeof i?.trackingId === 'string' ? i.trackingId.trim() : '' }))
+    .filter((b) => b.boxId && b.trackingId)
+  const bol = typeof d.ltlTrackingDetail?.billOfLadingNumber === 'string' && d.ltlTrackingDetail.billOfLadingNumber.trim() ? d.ltlTrackingDetail.billOfLadingNumber.trim() : null
+  const bills = Array.isArray(d.ltlTrackingDetail?.freightBillNumber)
+    ? (d.ltlTrackingDetail!.freightBillNumber as unknown[]).filter((n): n is string => typeof n === 'string' && n.trim().length > 0).map((n) => n.trim())
+    : []
+  if (!boxes.length && !bol && !bills.length) return null
+  return { boxes, sentAt: readAt, source: 'AMAZON', ...(bol || bills.length ? { freight: { billOfLadingNumber: bol, freightBillNumbers: bills } } : {}) }
 }
 
 export interface FbaPlanLineView {
@@ -558,6 +655,100 @@ export interface FbaPlanLineView {
   fnsku?: string | null
   /** The product's first photo (a variant without one: its parent's); null when none. */
   imageUrl?: string | null
+  // FB-17c — the plan window's SKUs tab (F58); GET /api/fba/inbound/plans/:id sends the four below. null = not known.
+  /** Amazon's prep category of the SKU; Nexus does not store it yet (always null, see FbaPlanView.comingLater). */
+  prepCategory?: string | null
+  /** The product carries a UN number or a hazmat class (Product.hazmatUnNumber / hazmatClass). */
+  dangerousGoods?: boolean | null
+  /** What barcode Amazon scans: FNSKU_LABEL (labelOwner SELLER or AMAZON) or MAKER_EAN (labelOwner NONE); null = not set. */
+  barcodeKind?: FbaBarcodeKind | null
+  /** No FNSKU known on this server (Product.fnsku nor Amazon's shipment item): a new SKU at FBA (FB-16's rule). */
+  newOnFba?: boolean | null
+}
+export type FbaBarcodeKind = 'FNSKU_LABEL' | 'MAKER_EAN'
+
+/** FB-17c — one box of the plan window's Boxes tab (F58): the packed box (FbaPackedBox) and the plan's box of the same
+ *  number (`packing` groups, FB-15's `plannedBoxesOf`). A planned box nobody opened yet has no weighed facts. */
+export interface FbaPlanBoxRow {
+  boxNumber: number
+  packingGroupId: string | null
+  /** The packed contents; a box not opened yet: the plan's contents. */
+  contents: Array<{ productId: string; sku: string | null; msku: string | null; units: number }>
+  units: number
+  /** The plan's box weight (the carton plan); null = the plan has no box of this number. */
+  planKg: number | null
+  /** The weight on the packed box (scale, typed or template); null = not weighed or not opened. */
+  weighedKg: number | null
+  /** A scale reading kept as proof. */
+  weightVerified: boolean
+  lengthCm: number | null
+  widthCm: number | null
+  heightCm: number | null
+  /** FbaPackedBox.state (OPEN | PACKED | WEIGHED | SENT | CHANGED); null = planned, not opened yet. */
+  state: string | null
+}
+/** FB-17c — what Amazon charges for its services on the plan, in cents of the plan's currency; null = not known. */
+export interface FbaPlanServiceCosts {
+  prepCents: number | null
+  boxContentCents: number | null
+  itemLabelCents: number | null
+}
+/** FB-17c — the plan's booking (FB-17 `bookingOf`, the same read as GET …/plans/:id/void). */
+export interface FbaPlanTransportFacts {
+  booked: boolean
+  bookedAt: string | null
+  bookedBy: 'AUTO' | 'PERSON' | null
+  /** confirmedBy as stored: the person, or 'auto:<decision id>'. */
+  bookedByActor: string | null
+  /** FB-21 — the display name of the person who booked; null = Auto, not booked, or no name in Nexus (never an e-mail). */
+  bookedByName?: string | null
+  /** Amazon's void deadline of the chosen partnered quotes; null = none stored (never assumed). */
+  voidableUntil: string | null
+  carrier: string | null
+  amountCents: number | null
+  currency: string | null
+}
+/** FB-21 — the latest decision record of the plan (FbaSendDecision): Auto's check, or a person's booking. */
+export interface FbaPlanDecision {
+  id: string
+  /** WATCH | PROPOSE | AUTO, as decided. */
+  level: string
+  /** PASS | STOP | NEEDS_PERSON. */
+  verdict: string
+  /** Every check; `pass` null = not known, a person decides. A person's booking carries none. */
+  checks: Array<{ code: string; words: string; value: number | null; limit: number | null; pass: boolean | null }>
+  decidedAt: string
+  decidedBy: 'AUTO' | 'PERSON'
+  /** The display name of the person; null = Auto, or no name in Nexus (never an e-mail). */
+  decidedByName: string | null
+}
+/** FB-23 — a person took the plan back from Auto ("Stop the run for this plan"): when, and who. */
+export interface FbaPlanRunStop {
+  at: string
+  /** The display name; null = no name in Nexus (never an e-mail). */
+  byName: string | null
+}
+/** FB-21 — boxes and kg of one shipment of a placement option; null = not stored (Amazon's options do not carry them). */
+export interface FbaPlacementLoad {
+  placementOptionId: string
+  shipments: Array<{ shipmentId: string; boxes: number | null; weightKg: number | null }>
+}
+/** FB-21 — a draft's m³ per storage type against this Rome month's typed capacity (./fba-capacity). */
+export interface FbaPlanCapacity {
+  market: string
+  /** YYYY-MM; null = no capacity typed for this month. */
+  month: string | null
+  stale: boolean
+  staleDays: number | null
+  /** null = not known; `words` says what is missing. */
+  fits: boolean | null
+  words: string
+  types: FbaCapacityRow[]
+}
+/** A field the answer carries as null because Nexus has no stored source for it yet. */
+export interface FbaComingLater {
+  field: string
+  words: string
 }
 export interface FbaShipmentView {
   /** FBAShipment.id — `:id` of the labels and shipped routes. */
@@ -596,6 +787,8 @@ export interface FbaPlanCan {
   discard: boolean
   choose: boolean
   newOptions: boolean
+  /** FW-31: ask Amazon for new placement options, also while the current ones stand (they are replaced). */
+  askAgain?: boolean
   retry: boolean
   cancel: boolean
 }
@@ -657,6 +850,29 @@ export interface FbaPlanView {
   /** Outbound v2 visual pass — the FBA board card's facts (`fbaPlanCard`, ./fba-plan-card); the plan list and read send it.
    *  Optional so other builders of a view need not. */
   card?: FbaPlanCard
+  // FB-17c — the plan window (F58 / F59); only GET /api/fba/inbound/plans/:id sends the five below.
+  /** Every box: the packed boxes, else the plan's boxes, by number. */
+  boxes?: FbaPlanBoxRow[]
+  /** Amazon's prep, box-content and item-label charges at placement, and once booked (null before booking). */
+  serviceCosts?: { atPlacement: FbaPlanServiceCosts; booked: FbaPlanServiceCosts | null }
+  transport?: FbaPlanTransportFacts
+  /** When Nexus last asked Amazon about the running step's operation; null = not kept (see comingLater). */
+  lastCheckedAt?: string | null
+  /** The fields above answered null because Nexus does not store them yet, in plain words. */
+  comingLater?: FbaComingLater[]
+  /** FB-20 — what Amazon's settlement reports charged the plan, per kind, next to what Nexus expected (./fba-settlement). */
+  settled?: FbaPlanSettled
+  // FB-21 — the send window; only GET /api/fba/inbound/plans/:id sends the four below.
+  /** The latest decision record of the plan; null = none. */
+  decision?: FbaPlanDecision | null
+  /** FB-23 — the last time a person stopped the run for this plan, while the plan waits for a person; else null. */
+  runStopped?: FbaPlanRunStop | null
+  /** Boxes and kg per shipment of each placement option, in `options` order; [] = no options. */
+  placementLoads?: FbaPlacementLoad[]
+  /** DRAFT only (null otherwise): the send against this month's capacity. */
+  capacity?: FbaPlanCapacity | null
+  /** DRAFT only (null otherwise): the business limit "Units per SKU" of Auto within limits (skuUnits). */
+  skuUnitsLimit?: number | null
 }
 
 /** What a person may do on a plan. `now` (ISO) decides whether the options expired. */
@@ -670,9 +886,29 @@ export function fbaPlanCan(i: { status: string; shippedShipments: number; option
     discard: draft,
     choose: waiting && !expired,
     newOptions: waiting && expired,
+    askAgain: waiting,
     retry: i.status === 'FAILED',
     cancel: i.shippedShipments === 0 && (FBA_CANCELLABLE_STATUSES as readonly string[]).includes(i.status),
   }
+}
+
+/* ── stop the run for one plan (FW-32, board F54 fifth state) ─────────────────────────────────── */
+
+/** The start of `lastError` of a plan a person took back from Auto after Amazon had its placement. */
+export const FBA_AUTO_STOPPED = 'The run was stopped for this plan'
+export const fbaAutoStopped = (plan: { status: string; message: string | null }): boolean => plan.status === 'FAILED' && !!plan.message?.startsWith(FBA_AUTO_STOPPED)
+
+/**
+ * May a person stop Auto's booking of this plan now? `stage` PICK = Amazon has nothing yet: it goes back to the pick.
+ * PLACED = the placement went to Amazon (final there) but no carrier: it waits for a person. `held` = why it is too late.
+ * The job writes its intent in the step log BEFORE it sends either confirm, so this never says "not booked" of a booking.
+ */
+export function fbaAutoStop(plan: { status: string; step: string | null; confirmedBy: string | null; steps: readonly FbaPlanStepEntry[] }): { stage: 'PICK' | 'PLACED'; held: null } | { stage: null; held: string } {
+  const booking = plan.status === 'CONFIRMING' || (plan.status === 'HELD' && plan.step === 'CONFIRM')
+  if (!booking || !plan.confirmedBy?.startsWith('auto:')) return { stage: null, held: 'The run is not booking this plan now' }
+  const sent = (call: FbaAmazonOperation) => plan.steps.some((e) => e.call === call && e.result !== 'FAILED')
+  if (sent('confirmTransportationOptions')) return { stage: null, held: 'Too late to stop: the carrier is being booked at Amazon. Use Void now when the booking shows here' }
+  return { stage: sent('confirmPlacementOption') ? 'PLACED' : 'PICK', held: null }
 }
 
 /* ── the plan's costs (ov2 B4) ────────────────────────────────────────────────────────────────── */
@@ -720,7 +956,7 @@ export interface FbaPlanCosts {
   total: number | null
   units: number
   perUnit: number | null
-  /** A shipment of the pick has no carrier quote: counted 0 (own carrier). */
+  /** A shipment of the pick has no carrier quote (own carrier): counted at the price a person typed, else 0. */
   ownCarrier: boolean
   options: FbaPlanOptionCosts[]
 }
@@ -762,6 +998,13 @@ export function fbaPlanCosts(i: FbaPlanCostsInput): FbaPlanCosts {
     return null
   }
 
+  /** FW-32: an own carrier's typed price, else 0. */
+  const typed = (o: FbaOwnCarrier | null | undefined): number => {
+    if (!o || o.priceCents === null) return 0
+    currencies.add(o.currency)
+    return o.priceCents
+  }
+
   const optionRaw = placements.map((p) => {
     const fees = sum(p.fees)
     const discounts = sum(p.discounts)
@@ -786,16 +1029,16 @@ export function fbaPlanCosts(i: FbaPlanCostsInput): FbaPlanCosts {
       for (const s of i.choice.shipments) {
         const shipment = confirmedOf(s.shipmentId)
         if (shipment?.transport) {
-          if (shipment.transport.quote) { see(shipment.transport.quote); carrier += cents(shipment.transport.quote.amount) } else own = true
+          if (shipment.transport.quote) { see(shipment.transport.quote); carrier += cents(shipment.transport.quote.amount) } else { own = true; carrier += typed(shipment.transport.own ?? s.own) }
           continue
         }
         const quote = quoteOf(s.transportationOptionId)
-        if (!quote || quote.own) own = true
+        if (!quote || quote.own) { own = true; carrier += typed(s.own) }
         else carrier += quote.cost
       }
     } else {
       for (const s of i.shipments) {
-        if (s.transport?.quote) { see(s.transport.quote); carrier += cents(s.transport.quote.amount) } else own = true
+        if (s.transport?.quote) { see(s.transport.quote); carrier += cents(s.transport.quote.amount) } else { own = true; carrier += typed(s.transport?.own) }
       }
     }
     pick = { fees: chosen ? sum(chosen.fees) : null, discounts: chosen ? sum(chosen.discounts) : null, carrier, own }
@@ -1090,6 +1333,18 @@ export function mixedBoxProblem(box: FbaMixedBox): string | null {
   const weightOk = Number.isFinite(box.emptyKg) && Number.isFinite(box.maxKg) && box.emptyKg >= 0
     && box.maxKg > box.emptyKg && box.maxKg <= AMAZON_EU_BOX.maxKg
   return sidesOk && weightOk ? null : FBA_SEND_COPY.problem.boxOverLimit
+}
+
+/** One of the business's own box sizes (F51 "Our box M · 55 × 40 × 40 cm"): a name on a mixed box. */
+export interface BoxSizeFields extends FbaMixedBox { name: string }
+export interface BoxSizeView extends BoxSizeFields { id: string; version: number }
+export const BOX_SIZE_NAME_MAX = 60
+/** Why this box size cannot be kept, or null: a name of 1–60 characters and a box a mixed box may be. */
+export function boxSizeProblem(box: BoxSizeFields): string | null {
+  const name = box.name.trim()
+  if (!name) return 'Give the box a name'
+  if (name.length > BOX_SIZE_NAME_MAX) return `The name is at most ${BOX_SIZE_NAME_MAX} characters`
+  return mixedBoxProblem(box)
 }
 
 /* ── planBoxes ────────────────────────────────────────────────────────────────────────────────── */

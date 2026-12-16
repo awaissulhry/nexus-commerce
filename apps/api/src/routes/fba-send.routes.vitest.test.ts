@@ -44,6 +44,7 @@ vi.mock('../services/fba-inbound/send.service.js', () => ({
 }))
 vi.mock('../services/fba-inbound/draft.service.js', () => ({ addToDraft: vi.fn(), updateDraft: vi.fn(), deleteDraft: vi.fn(), sendDraft: vi.fn() }))
 vi.mock('../services/fba-inbound/ship.service.js', () => ({ markShipped: vi.fn(), labelsFor: vi.fn() }))
+vi.mock('../services/fba-inbound/plan-detail.service.js', () => ({ readPlanDetail: vi.fn() }))
 vi.mock('../services/fba-inbound/read.service.js', () => ({
   readPlans: vi.fn(), readPlan: vi.fn(), readPlanList: vi.fn(),
   wizardPlanRows: vi.fn(async () => [{ id: 'wiz-1', status: 'ACTIVE' }]), wizardPlanRow: vi.fn(async (id: string) => (id === 'wiz-1' ? { id, status: 'ACTIVE' } : null)),
@@ -55,7 +56,7 @@ import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
 import { COMMAND_SCOPE_ROUTES, registerCommandIdempotency } from '../lib/command-idempotency.js'
 import {
-  addToDraft, cancelPlan, confirmChoice, createSendPlan, deleteDraft, FbaSendError, labelsFor, markShipped, readPlan, readPlanList, readSendDraft,
+  addToDraft, cancelPlan, confirmChoice, createSendPlan, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, updateDraft,
 } from '../services/fba-inbound/contract.js'
 
@@ -153,9 +154,9 @@ describe('/api/fba/inbound — Send to FBA', () => {
     await call('GET', '/api/fba/inbound/plans?view=drafts&cursor=abc&limit=10')
     expect(readPlanList).toHaveBeenLastCalledWith({ productId: null, open: false, view: 'drafts', cursor: 'abc', limit: 10 })
     expect((await call('GET', '/api/fba/inbound/plans?view=later')).status).toBe(400)
-    vi.mocked(readPlan).mockResolvedValueOnce(VIEW as never)
+    vi.mocked(readPlanDetail).mockResolvedValueOnce(VIEW as never)
     expect(await call('GET', '/api/fba/inbound/plans/plan-1')).toEqual({ status: 200, body: VIEW })
-    vi.mocked(readPlan).mockResolvedValueOnce(null)
+    vi.mocked(readPlanDetail).mockResolvedValueOnce(null)
     expect((await call('GET', '/api/fba/inbound/plans/nope')).body).toMatchObject({ ok: false, code: 'NOT_FOUND' })
   })
 
@@ -173,7 +174,7 @@ describe('/api/fba/inbound — Send to FBA', () => {
     expect(cancelPlan).toHaveBeenCalledWith('plan-1', WHO)
     vi.mocked(retryPlan).mockRejectedValueOnce(new FbaSendError('WRONG_STATE', 'nothing to try again'))
     expect(await call('POST', '/api/fba/inbound/plans/plan-1/retry', {})).toEqual({ status: 409, body: { ok: false, code: 'WRONG_STATE', error: 'nothing to try again', problems: [] } })
-    expect(retryPlan).toHaveBeenCalledWith('plan-1', WHO)
+    expect(retryPlan).toHaveBeenCalledWith('plan-1', WHO, { book: false })
   })
 
   it('shipments: labels answer a fresh link (409 when unavailable); shipped passes the tracking and the person', async () => {

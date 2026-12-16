@@ -34,7 +34,15 @@ const STATES: State[] = [
 
 async function stubNoScan(page: Page) {
   await page.route(/\/api\/fulfillment\/outbound\/orders\/ov2_order_32$/, async (route) => {
-    const res = await route.fetch()
+    // Under full-suite load the local server can drop this one passthrough read (ECONNRESET): try it again, up to 3 times.
+    // Only the stub's own fetch is retried; every check on the window stays the same.
+    let res
+    for (let attempt = 1; ; attempt++) {
+      try { res = await route.fetch(); break } catch (e) {
+        if (attempt >= 3 || !/ECONNRESET|socket hang up/.test(String(e))) throw e
+        await new Promise((r) => setTimeout(r, 500 * attempt))
+      }
+    }
     const j = await res.json()
     const shipped = new Date(Date.now() - 8 * 24 * H).toISOString()
     j.channel = 'EBAY'

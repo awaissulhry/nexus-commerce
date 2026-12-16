@@ -111,6 +111,8 @@
    full count is always visible. */
 .h10-nav-badge { position: absolute; left: 29px; top: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--nds-rail-badge-bg); color: var(--nds-white); font-size: 10px; font-weight: 800; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px var(--nds-rail-bg); z-index: 1; }
 .h10-item.on .h10-nav-badge { box-shadow: 0 0 0 2px var(--nds-primary); }
+/* FBA v3 X14 — an amber page badge (no Out SKU inside); the tone's ground and text, AAA in light and dark. */
+.h10-nav-badge.warning { background: var(--nds-grid-tone-yellow-bg); color: var(--nds-grid-tone-yellow-fg); }
 .h10-item .ico { flex: 0 0 50px; display: flex; align-items: center; justify-content: center; }
 .h10-item .ico svg { color: var(--nds-rail-icon); transition: color .12s; }
 .h10-item .lbl { white-space: nowrap; margin-left: 10px; opacity: 0; transition: opacity .14s ease; }

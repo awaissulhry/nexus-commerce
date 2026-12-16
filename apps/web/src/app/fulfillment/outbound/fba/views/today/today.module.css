@@ -1,0 +1,73 @@
+/* Outbound › FBA › Today (FBA v3 FW-20; boards F30, F31, F42). DS tokens only. */
+
+.today { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+.section { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.h2 { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 700; color: var(--nds-text); }
+.grow { flex: 1; min-width: 0; }
+.muted { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.text { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-sm); }
+.strong { font-weight: 700; color: var(--nds-text); font-size: var(--nds-font-size-sm); }
+.warn { margin: 0; color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); }
+.danger { color: var(--nds-danger-text); font-weight: 600; }
+.error { margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }
+.done { display: flex; gap: 6px; align-items: center; margin: 0; color: var(--nds-success-text); font-size: var(--nds-font-size-sm); font-weight: 600; }
+.link { font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-primary); text-decoration: none; white-space: nowrap; }
+.link:hover { text-decoration: underline; }
+.link:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
+.bannerActions { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+
+/* Needs you: two cards side by side at 1440, one column on a phone. */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: var(--nds-space-12); align-items: start; }
+.card {
+  display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; padding: var(--nds-space-12) var(--nds-space-16);
+  border: 1px solid var(--nds-border-subtle); border-left-width: 3px; border-radius: var(--nds-radius-xl); background: var(--nds-surface);
+}
+.card[data-tone='danger'] { border-left-color: var(--nds-danger); }
+.card[data-tone='warning'] { border-left-color: var(--nds-warning); }
+.rowTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+.titleBlock { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cardTitle { font-size: var(--nds-font-size-sm-plus); font-weight: 700; color: var(--nds-text); text-decoration: none; }
+.cardTitle:hover { text-decoration: underline; }
+.cardTitle:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-sm); }
+.sub { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.flag { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.flag svg { flex: none; margin-top: 2px; color: var(--nds-warning-text); }
+.card[data-tone='danger'] .flag svg { color: var(--nds-danger-text); }
+.meterWords { font-weight: 700; color: var(--nds-text); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips svg { display: inline-block; vertical-align: -2px; }
+.fixes { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.fix { height: auto; min-height: 44px; justify-content: flex-start; text-align: left; }
+.fixLabel { display: flex; flex-direction: column; gap: 1px; align-items: flex-start; }
+.fixWords { font-weight: 700; }
+.fixEffect { font-size: var(--nds-font-size-xs); font-weight: 400; opacity: .85; }
+
+/* Last night: the skipped run and the booked sends (Coming later). */
+.skipped { display: flex; flex-direction: column; gap: 8px; }
+.bookedLater { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.bookedText { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 360px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+
+/* Cover · capacity + next run: two columns at 1440 (F30), one on a phone (F42). */
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-24); align-items: start; }
+.foot { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+
+.phoneLine { display: flex; flex-direction: column; gap: 2px; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.phone .columns { grid-template-columns: minmax(0, 1fr); }
+.phone .cards { grid-template-columns: minmax(0, 1fr); }
+.phone .fixes { flex-direction: column; }
+.phone .fix { width: 100%; }
+.phone .actions > * { flex: 1; min-height: 44px; justify-content: center; }
+@media (max-width: 1100px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+
+/* Booked sends with an open void window (F37 rows) and the dialogs of F37 / F44. */
+.voidRows { display: flex; flex-direction: column; min-width: 0; }
+.voidRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: var(--nds-space-10) 0; border-bottom: 1px solid var(--nds-border-subtle); }
+.voidRow:last-child { border-bottom: 0; }
+.voidWhen { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dialog { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.list { margin: 0; padding-left: 18px; font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.phone .voidRow .actions { width: 100%; }

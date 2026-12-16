@@ -4,6 +4,9 @@
  * One bar per day, on one scale from 0 to the busiest day; a day with nothing still shows a 2 % stub so the row of days
  * reads as a calendar. A count below 0 or not finite counts as 0. The keyboard moves one day (← →) or to the ends
  * (Home / End); the bars are one Tab stop.
+ *
+ * ISR v2 (boards R05 forecast, R12 cash flow, S15 insights) adds two optional rules: a "today" marker that splits the
+ * actual days from the forecast days (`forecastStart`), and signed bars around a zero baseline (`dayBarsSignedView`).
  */
 export interface DayBarInput {
   /** The day's own key (an ISO date). */
@@ -118,4 +121,62 @@ export function pickNext(id: string, active: string | null | undefined): string 
 export function dayAt(x: number, width: number, length: number): number | null {
   if (length <= 0 || !(width > 0) || !Number.isFinite(x)) return null
   return Math.min(length - 1, Math.max(0, Math.floor((x / width) * length)))
+}
+
+/**
+ * The index of the first forecast day: the day whose `id` is `at` (the marker stands BEFORE it; that day and every day
+ * after it are the forecast). -1 — no marker, no forecast — when `at` is missing or names no day.
+ */
+export function forecastStart(days: readonly { id: string }[], at: string | null | undefined): number {
+  if (at == null) return -1
+  return days.findIndex((d) => d.id === at)
+}
+
+export interface DaySignedBarView {
+  id: string
+  /** The day's value, negative kept (not finite → 0). */
+  value: number
+  /** The bar's height, % of the track (at least `MIN_HEIGHT`: an empty day is a stub on the baseline). */
+  height: number
+  /** Where the bar's bottom edge sits, % of the track from its bottom. */
+  bottom: number
+  /** Below zero: drawn down from the baseline, in the danger tone. */
+  negative: boolean
+}
+
+export interface DaySignedBarsView {
+  bars: DaySignedBarView[]
+  /** The zero line, % of the track from its bottom: 0 with nothing below zero, 100 with nothing above it. */
+  baseline: number
+  /** The largest value above zero (0 when none) and the largest below zero (as a negative number, 0 when none). */
+  most: number
+  least: number
+  /** The sum of the days (net: what came in less what went out). */
+  total: number
+}
+
+const signedValue = (n: number) => (Number.isFinite(n) ? n : 0)
+const pct = (n: number) => Math.round(n * 10) / 10
+
+/**
+ * Signed bars (`signed`, plain bars only): one scale for both sides — the track spans from the lowest day to the highest
+ * day, and the zero baseline sits between them in proportion, so a day 3× the size of another is 3× as tall whichever
+ * side it is on. Positive days grow up from the baseline, negative days grow down. An empty day is a `MIN_HEIGHT` stub
+ * on the side with room (up, unless every day is below zero). Every bar stays inside 0–100 %.
+ */
+export function dayBarsSignedView(days: readonly DayBarInput[]): DaySignedBarsView {
+  const values = days.map((d) => signedValue(d.value))
+  const most = Math.max(0, ...values)
+  const least = Math.min(0, ...values)
+  const range = most - least
+  const baseline = least < 0 ? pct((-least / range) * 100) : 0
+  const bars = days.map((d, i) => {
+    const v = values[i]
+    const height = Math.max(MIN_HEIGHT, range > 0 ? pct((Math.abs(v) / range) * 100) : 0)
+    const negative = v < 0
+    const down = negative || (v === 0 && baseline >= 100)
+    const bottom = down ? Math.max(0, pct(baseline - height)) : Math.min(pct(100 - height), baseline)
+    return { id: d.id, value: v, height, bottom, negative }
+  })
+  return { bars, baseline, most, least, total: values.reduce((a, b) => a + b, 0) }
 }

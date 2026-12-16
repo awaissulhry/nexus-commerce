@@ -1,28 +1,45 @@
 'use client'
 
 /**
- * FBA home › Run log (`?view=runs`, spec P2 §B5, board F06FbaRunLog). The 30 day bars (a day picks its run: `&day=`),
- * the runs (`&run=<id>` opens one: its rules, the data it used, its SKU lines), and Why (`&why=<snapshot id>`: the
- * numbers the run stored that day, not today's). Reads GET /api/fba/inbound/automation/runs and …/runs/:id; reads again
- * on every `ctx.automationTick`. Run now (one rule, watch only) and Export CSV (what is shown) in the runs' toolbar.
+ * FBA home › Run log (`?view=runs`, FBA v3 FW-24, board F38 FbaRunLogV3). The last 30 nights in € (a bar picks its night:
+ * `&day=`), then the runs as one table (`runs/RunTable.tsx`): a row per run time, and open (`&run=<id>`, the last one
+ * opened) its sends with their SKUs, then the SKUs it held back. A SKU opens its stored waterfall right under it
+ * (`&why=<snapshot id>`). A send's name opens its plan window (`?plan=`), "Needs you" its exception window
+ * (`?exception=<id>`, FW-22). Paged under the runs (25 · 50 · 100 · 200). Keys: J / K next and previous run, Enter
+ * opens, R Run now (watch only).
+ *
+ * Reads: GET …/automation/runs (+ …/runs/:id for the open one), GET …/automation/decisions (FB-11, the last 30 nights) and
+ * the home's live Today read (`ctx.today`: FB-17 bookings and their void windows). All read again on every
+ * `ctx.automationTick` (fba.automation_changed). Run now (watch only) and Export CSV in the runs' toolbar. Nothing here
+ * changes an Amazon FBA quantity.
  */
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyState } from '@/design-system/components'
+import { GridCard, GridSheetFooter } from '@/design-system/grid'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 
-import { ReadError } from '../../_ui/ReadError'
+import { ReadError } from '../../../_ui/ReadError'
+import { rangeWords } from '../../../_ui/AreaGridFooter'
 
+import { BOARD_COPY, bookingsOf, decisionsByCard, nightBars, nightsNote, nightsOf, nightsSummary, runRowView, sendRows, sendsOf } from './runs/runBoard'
 import {
-  RUNS_COPY, batchOf, batchOfDay, batchRuns, dayBars, dayWords, daysSummary, addDay, todayIn,
-  runNowHeld, runNowNotice, runRowView, rulesOf, runsCsv, whyView, type RuleRef, type SkuLine,
+  RUNS_COPY, batchOf, batchOfDay, batchRuns, runNowHeld, runNowNotice, rulesOf, runsCsv, todayIn,
+  type RuleRef, type RunBatch, type RunDetail,
 } from './runs/runLogModel'
-import { DaysCard, RunCards, RunDetailBody, RunsFoot, RunsTable, RunsToolbar, WhyPanel } from './runs/RunLogParts'
-import { useRunDetails, useRunList } from './runs/useRunLog'
+import { NightsCard, RunsFoot, RunsToolbar } from './runs/RunLogParts'
+import { runUnits, runWhy, underRun, type RunLine } from './runs/runRows'
+import { RunTable, type RunTableHandle } from './runs/RunTable'
+import { useDecisions, useRunList } from './runs/useRunLog'
 import type { FbaViewContext } from './viewContext'
 import s from './runs/runLog.module.css'
+
+const PAGE_SIZES = [25, 50, 100, 200] as const
+const KEY_HINTS = [
+  { keyLabel: 'J', label: 'Next run' }, { keyLabel: 'K', label: 'Previous run' }, { keyLabel: 'Enter', label: 'Open the run' }, { keyLabel: 'R', label: 'Run now (watch only)' },
+] as const
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
@@ -31,6 +48,20 @@ function download(name: string, text: string) {
   a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** The rules' From warehouses by id (the header's rules read names their codes). */
+function codesOf(rules: readonly unknown[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const r of rules) {
+    const from = (r as { from?: unknown })?.from
+    if (!Array.isArray(from)) continue
+    for (const f of from) {
+      const { id, code } = (f ?? {}) as { id?: unknown; code?: unknown }
+      if (typeof id === 'string' && typeof code === 'string' && code) out.set(id, code)
+    }
+  }
+  return out
 }
 
 export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
@@ -42,31 +73,46 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
   const me = user?.email ?? null
 
   const list = useRunList(ctx.automationTick)
+  const decisions = useDecisions(ctx.automationTick)
   const batches = useMemo(() => batchRuns(list.runs ?? []), [list.runs])
   const open = batchOf(batches, runParam)
-  const detail = useRunDetails(open ? open.runIds : null, ctx.automationTick)
 
+  const byCard = useMemo(() => decisionsByCard(decisions.decisions ?? []), [decisions.decisions])
+  const bookings = useMemo(() => bookingsOf(ctx.today, list.runs ?? []), [ctx.today, list.runs])
+  const codes = useMemo(() => codesOf(ctx.auto?.rules ?? []), [ctx.auto])
+  const decisionsUnread = decisions.decisions == null && decisions.error ? `${BOARD_COPY.decisionsUnread} ${decisions.error}` : null
+
+  // ── the 30 nights ──
   const span = ctx.phone ? 14 : 30
   const today = todayIn(ctx.timeZone)
-  const days = useMemo(() => dayBars(list.runs ?? [], today, span), [list.runs, today, span])
+  const nights = useMemo(() => nightsOf(list.runs ?? [], byCard, today, span), [list.runs, byCard, today, span])
+  const days = useMemo(() => nightBars(nights, bookings), [nights, bookings])
   // R-V1: an unread count is "—", never 0.
-  const summary = useMemo(() => (list.runs ? daysSummary(list.runs, addDay(today, -span + 1)) : '—'), [list.runs, today, span])
+  const summary = list.runs && decisions.decisions ? nightsSummary(nights, bookings) : null
   const activeDay = dayParam ?? open?.runDay ?? null
+  const note = useMemo(() => (list.runs ? nightsNote(nights, bookings) : null), [list.runs, nights, bookings])
 
+  // ── the runs, paged ──
+  const [pageSize, setPageSize] = useState<number>(25)
+  const [offset, setOffset] = useState(0)
+  const shown = batches.slice(offset, offset + pageSize)
+  // A run the address names (a picked night, a link) is shown on its page — once, when it is named.
+  const shownFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!open || shownFor.current === open.id) return
+    shownFor.current = open.id
+    const i = batches.indexOf(open)
+    if (i >= 0) setOffset(Math.floor(i / pageSize) * pageSize)
+  }, [open, batches, pageSize])
+  const rows: RunLine[] = shown.map((b) => ({
+    kind: 'run', id: b.id, batch: b, why: runWhy(b), units: runUnits(b), v: runRowView(b, sendsOf(b, byCard), bookings, ctx.timeZone, decisionsUnread),
+  }))
+
+  // ── Run now (watch only) ──
   const rules = useMemo(() => rulesOf(ctx.auto?.rules ?? []), [ctx.auto])
   const unread = list.runs == null && !!list.error
   const held = runNowHeld({ heldReason: ctx.heldReason, kill: ctx.auto?.kill ?? false, rules }) ?? (unread ? RUNS_COPY.unreadHeld : null)
   const [running, setRunning] = useState(false)
-
-  const pickDay = (day: string | null) => {
-    if (!day) { ctx.setParams({ day: null }); return }
-    const b = batchOfDay(batches, day)
-    ctx.setParams({ day, run: b ? b.id : null, why: null })
-  }
-  const toggle = (id: string) => ctx.setParams(open?.id === id ? { run: null, why: null, day: null } : { run: id, why: null, day: null })
-  const openCard = (proposalId: string) => ctx.setParams({ view: 'proposals', proposal: proposalId, run: null, day: null, why: null })
-  const onWhy = (line: SkuLine) => ctx.setParams({ why: whyParam === line.id ? null : line.id })
-
   const runNow = async (rule: RuleRef) => {
     setRunning(true)
     try {
@@ -82,41 +128,66 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
       ctx.reloadHeader()
     }
   }
+  const exportCsv = () => download(`fba-runs-${today}.csv`, runsCsv(batches, ctx.timeZone))
 
-  const exportCsv = () => download(`fba-runs-${today}.csv`, runsCsv(batches, ctx.timeZone, me))
+  // ── the address ──
+  const pickDay = (day: string | null) => {
+    if (!day) { ctx.setParams({ day: null }); return }
+    const b = batchOfDay(batches, day)
+    ctx.setParams({ day, run: b ? b.id : null, why: null })
+  }
+  /** Runs opened beside the one the address names. */
+  const [alsoOpen, setAlsoOpen] = useState<ReadonlySet<string>>(new Set())
+  const openIds = useMemo<ReadonlySet<string>>(() => new Set(open ? [...alsoOpen, open.id] : alsoOpen), [alsoOpen, open])
+  const toggle = (b: RunBatch, next: boolean) => {
+    setAlsoOpen((was) => { const now = new Set(was); if (next) { now.add(b.id); if (open) now.add(open.id) } else now.delete(b.id); return now })
+    if (next) ctx.setParams({ run: b.id, why: null, day: null })
+    else if (open?.id === b.id) ctx.setParams({ run: null, why: null, day: null })
+  }
+  const openCard = (proposalId: string) => ctx.setParams({ view: 'proposals', proposal: proposalId, run: null, day: null, why: null })
+  const onWhy = (b: RunBatch, lineId: string | null) => {
+    if (open && open.id !== b.id) setAlsoOpen((was) => new Set([...was, open.id]))
+    ctx.setParams({ run: b.id, why: lineId })
+  }
 
-  // Why: the line from the open run's stored SKU lines.
-  const why = useMemo(() => {
-    if (!whyParam || !detail.details) return null
-    for (const d of detail.details) {
-      const line = d.skus.find((l) => l.id === whyParam)
-      if (line) return { line, run: d.run, view: whyView(line, d.run, d.settings, ctx.timeZone) }
+  // ── keys: J / K walk the runs, Enter opens the focused one, R Run now ──
+  const windowOpen = params.has('plan') || params.has('exception')
+  const table = useRef<RunTableHandle>(null)
+  useEffect(() => {
+    if (windowOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
+      const t = e.target instanceof HTMLElement ? e.target : null
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return
+      const k = e.key.toLowerCase()
+      if (k === 'r') {
+        const b = document.querySelector<HTMLButtonElement>('[data-run-now] button')
+        if (!b) return
+        e.preventDefault()
+        b.click()
+        return
+      }
+      if (k !== 'j' && k !== 'k') return
+      if (table.current?.step(k === 'j' ? 1 : -1)) e.preventDefault()
     }
-    return null
-  }, [whyParam, detail.details, ctx.timeZone])
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [windowOpen])
 
-  const rows = batches.map((b) => runRowView(b, ctx.timeZone, me))
-  const body = open ? (
-    <RunDetailBody
-      batch={open}
-      details={detail.details}
-      error={detail.error}
-      loadingMore={detail.loadingMore}
-      onMore={detail.more}
-      onOpenCard={openCard}
-      whyId={whyParam}
-      onWhy={onWhy}
-      phone={ctx.phone}
-    />
-  ) : null
-
-  const whyCard = why ? why.run.proposals.find((p) => p.fromLocationId === why.line.fromLocationId)?.id ?? null : null
+  // ── what stands under an open run ── (a void window's "17 h left" moves on by the minute)
+  const minute = Math.floor(Date.now() / 60_000)
+  const under = useCallback((b: RunBatch, details: readonly RunDetail[]) => underRun(b, details, {
+    sends: sendRows(sendsOf(b, byCard, details.map((d) => d.run)), { codeOf: (id) => (id ? codes.get(id) ?? null : null), bookings, now: minute * 60_000, me }),
+    whyId: whyParam,
+    unread: decisionsUnread,
+  }), [byCard, codes, bookings, minute, me, whyParam, decisionsUnread])
 
   return (
-    <div className={`${s.page}${ctx.phone ? ` ${s.phone}` : ''}`}>
-      <DaysCard days={days} summary={summary} span={span} active={activeDay} onPick={pickDay} />
+    <div className={`${s.page}${ctx.phone ? ` ${s.phone}` : ''}`} data-fba-runs>
+      <NightsCard days={days} summary={summary} span={span} active={activeDay} onPick={pickDay} note={note} />
 
-      <div className={s.gridCard}>
+      <GridCard>
         <RunsToolbar
           rules={rules}
           runNowHeld={held}
@@ -130,29 +201,45 @@ export default function RunsView({ ctx }: { ctx: FbaViewContext }) {
         <ReadError thing={RUNS_COPY.readThing} error={list.error} shown={list.runs != null} onRetry={list.reload} />
         {list.runs == null && !list.error && <p className={s.pad} role="status">{RUNS_COPY.loading}</p>}
         {list.runs != null && batches.length === 0 && !list.error && <EmptyState title={RUNS_COPY.emptyTitle} description={RUNS_COPY.emptyText} />}
-        {batches.length > 0 && (ctx.phone
-          ? <RunCards rows={rows} openId={open?.id ?? null} onToggle={toggle} detail={body} />
-          : <RunsTable rows={rows} openId={open?.id ?? null} onToggle={toggle} detail={body} />)}
+        {batches.length > 0 && (
+          <RunTable
+            ref={table}
+            rows={rows}
+            open={openIds}
+            onToggle={toggle}
+            under={under}
+            refreshKey={ctx.automationTick}
+            whyId={whyParam}
+            onWhy={onWhy}
+            onPlan={(planId) => ctx.setParams({ plan: planId })}
+            onException={(proposalId) => ctx.setParams({ exception: proposalId })}
+            onSkuWindow={(sku) => ctx.setParams({ view: 'skus', sku, run: null, day: null, why: null })}
+            onOpenCard={openCard}
+            timeZone={ctx.timeZone}
+            phone={ctx.phone}
+          />
+        )}
         {list.next && (
           <div className={s.pad}>
             <Button size="sm" touch={ctx.phone} heldReason={list.loadingOlder ? 'Reading…' : null} onClick={list.loadOlder}>{RUNS_COPY.older}</Button>
           </div>
         )}
-      </div>
-
-      {why && (
-        <WhyPanel
-          view={why.view}
-          ours={why.line.ours}
-          sku={why.line.sku}
-          day={dayWords(why.run.runDay)}
-          onSkuWindow={() => ctx.setParams({ view: 'skus', sku: why.line.sku, run: null, day: null, why: null })}
-          cardId={whyCard}
-          onOpenCard={openCard}
-          onClose={() => ctx.setParams({ why: null })}
-          phone={ctx.phone}
-        />
-      )}
+        {batches.length > 0 && (
+          <GridSheetFooter
+            count={BOARD_COPY.count(rangeWords(offset, pageSize, batches.length))}
+            hints={ctx.phone ? null : KEY_HINTS}
+            touch={ctx.phone}
+            pager={{
+              page: Math.floor(offset / pageSize) + 1,
+              pageCount: Math.max(1, Math.ceil(batches.length / pageSize)),
+              pageSize,
+              pageSizes: PAGE_SIZES,
+              onPage: (page) => setOffset((page - 1) * pageSize),
+              onPageSize: (size) => { setPageSize(size); setOffset(0) },
+            }}
+          />
+        )}
+      </GridCard>
 
       <RunsFoot />
     </div>

@@ -34,7 +34,7 @@ import { Button, FilterChip, InfoTip, Input, Tag, Toggle } from '@/design-system
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { OutboundFrame } from '../../_shell/OutboundShell'
-import { ReadError } from '../../_ui/ReadError'
+import { ReadError } from '../../../_ui/ReadError'
 import { outboundHref } from '../../_lib/outboundRoutes'
 import { RuleEditor } from './RuleEditor'
 import { addressRefusal, missingRuleNotice } from './ruleForm'

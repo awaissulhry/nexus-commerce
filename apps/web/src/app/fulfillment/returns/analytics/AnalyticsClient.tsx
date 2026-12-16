@@ -564,7 +564,7 @@ export default function AnalyticsClient() {
                       )}
                     </td>
                     <td className="px-2 py-1.5 text-right">
-                      <Link href="/fulfillment/stock/recalls" className="text-xs text-blue-700 dark:text-blue-300 hover:underline">Recalls →</Link>
+                      <Link href="/fulfillment/stock/lots?view=recalls" className="text-xs text-blue-700 dark:text-blue-300 hover:underline">Recalls →</Link>
                     </td>
                   </tr>
                 ))}

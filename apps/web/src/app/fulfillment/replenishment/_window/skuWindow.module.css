@@ -1,0 +1,70 @@
+/* ISR v2 RE-3 — the Replenishment window (boards R04 · R05 · R06 · R16Window): the boards' layout glue (`ra-*`, `fb-*`)
+   on DS tokens. Everything else is DS (DetailModal, NextStepHero, Waterfall, RunwayChart, DayBars, Banner, Tag …). */
+
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; min-width: 0; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--nds-font-size-sm);
+  font-weight: 700;
+  color: var(--nds-text-2);
+}
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.note { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.strong { font-weight: 700; color: var(--nds-text); }
+
+/* The event line and the at-risk line (R04 `fb-flag`). */
+.flag { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: var(--nds-font-size-sm); font-weight: 600; color: var(--nds-warning-text); }
+.flag.bad { color: var(--nds-danger-text); }
+.flag svg { flex: none; margin-top: 2px; }
+
+/* "Show the maths" (R04 `fb-steps`). */
+.steps { margin: 0; padding-left: 20px; font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs-plus); line-height: 1.7; color: var(--nds-text); }
+
+/* Cover bars (R05 `ra-cbar`): never colour alone, the days are written under it. */
+.cover { display: flex; flex-direction: column; gap: 3px; min-width: 92px; }
+.cbar { position: relative; display: block; height: 6px; border-radius: var(--nds-radius-xs); background: var(--nds-surface-sunken); overflow: hidden; width: 140px; max-width: 100%; }
+.cbar > span { position: absolute; inset: 0 auto 0 0; border-radius: var(--nds-radius-xs); min-width: 3px; }
+.cbar[data-tone='bad'] > span { background: var(--nds-danger); }
+.cbar[data-tone='warn'] > span { background: var(--nds-warning); }
+.cbar[data-tone='ok'] > span { background: var(--nds-success); }
+
+/* Accuracy tiles (R05 `fb-boxes`). */
+.boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.box { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.boxLabel { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
+.boxValue { font-size: var(--nds-font-size-xl); font-weight: 700; color: var(--nds-text); font-variant-numeric: tabular-nums; }
+
+/* The Send to FBA link card (R05). */
+.card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface-sunken); }
+
+/* The forecast's "today" line until DayBars has its marker (NEED S: W0-DS3). */
+.axis { display: flex; justify-content: space-between; gap: 12px; font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+
+/* Share input in Substitutions (R06). */
+.share { width: 96px; }
+.addForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+
+/* ─── footer (R04: live note + secondary left · quantity + supplier + primary right) ─── */
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+.qtyBox { display: flex; align-items: center; gap: 6px; }
+.qtyInput { width: 96px; }
+.supplier { max-width: 240px; }
+
+/* R16 Window: a full-screen sheet with the quantity and the primary always in reach (44 px). */
+.phoneFoot { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.phoneFoot .qtyBox { flex: 1; }
+.phoneFoot .qtyInput { flex: 1; width: auto; }
+.wide { width: 100%; justify-content: center; }
+
+/* Header identity (R04: thumbnail · name · SKU). */
+.ident { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.identText { display: flex; flex-direction: column; min-width: 0; }
+.name { white-space: normal; overflow-wrap: anywhere; }

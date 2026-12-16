@@ -65,7 +65,7 @@ const LISTING_LANE = new Set<Action>(['PAUSE', 'RESUME', 'FOLLOW', 'PIN', 'ZERO_
 const SHARED_LANE = new Set<Action>(['EXCLUDE', 'INCLUDE', 'BUFFER', 'PIN', 'FOLLOW'])
 /** Quantity actions: on Amazon EU they are one number for every EU market (the page's EU gate). */
 const EU_ACTIONS = new Set<Action>(['FOLLOW', 'PIN', 'ZERO_PIN', 'BUFFER'])
-/** The actions the page's own FBA skip uses `isFbaCoordinate` for; the others skip Amazon-managed listings. */
+/** The actions whose FBA skip reads the row itself (`isFbaCoordinate`) on every channel; Zero & Pin also skips Amazon-managed listings, as the others do. */
 const COORDINATE_FBA = new Set<Action>(['PAUSE', 'RESUME', 'ZERO_PIN'])
 const UNTIL_ACTIONS = new Set<Action>(['PIN', 'ZERO_PIN', 'PAUSE', 'EXCLUDE'])
 
@@ -77,7 +77,7 @@ const VERB: Record<Action, string> = {
 const LISTING_SELECT = {
   id: true, productId: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true, listingStatus: true, isPublished: true,
   quantity: true, quantityOverride: true, followMasterQuantity: true, syncPaused: true, stockBuffer: true, fulfillmentMethod: true,
-  platformAttributes: true, offerClosedAt: true, pinnedUntil: true, pausedUntil: true,
+  platformAttributes: true, offerClosedAt: true, pinnedUntil: true, pausedUntil: true, sourceLocationCodes: true,
   product: { select: { sku: true, fulfillmentMethod: true, deletedAt: true } },
 } as const
 
@@ -85,7 +85,7 @@ interface ListingRow {
   id: string; productId: string; channel: string; marketplace: string; channelConnectionId: string | null; aliasKey: string
   listingStatus: string; isPublished: boolean; quantity: number | null; quantityOverride: number | null; followMasterQuantity: boolean | null
   syncPaused: boolean; stockBuffer: number | null; fulfillmentMethod: string | null; platformAttributes: unknown; offerClosedAt: Date | null
-  pinnedUntil: Date | null; pausedUntil: Date | null; product: { sku: string; fulfillmentMethod: string | null; deletedAt: Date | null } | null
+  pinnedUntil: Date | null; pausedUntil: Date | null; sourceLocationCodes: string[]; product: { sku: string; fulfillmentMethod: string | null; deletedAt: Date | null } | null
 }
 interface SharedRow {
   id: string; itemId: string; marketplace: string; sku: string; productId: string | null; channelConnectionId: string | null
@@ -110,14 +110,14 @@ function sharedMode(row: SharedRow): string {
 }
 
 /** What the action makes of a listing, or null when it is already so (the page would count it unchanged). */
-function listingAfter(action: Action, row: ListingRow, args: { buffer?: number; until?: Date | null }): string | null {
+function listingAfter(action: Action, row: ListingRow, args: { buffer?: number; until?: Date | null; pinAt?: number | null }): string | null {
   const pinned = row.followMasterQuantity === false
   const endSet = args.until !== undefined
   switch (action) {
     case 'PAUSE': return row.syncPaused && !endSet ? null : `${listingMode({ ...row, syncPaused: true })}${args.until ? ` until ${args.until.toISOString()}` : ''}`
     case 'RESUME': return row.syncPaused ? listingMode({ ...row, syncPaused: false }) : null
     case 'FOLLOW': return pinned ? listingMode({ ...row, followMasterQuantity: true }) : null
-    case 'PIN': return pinned && !endSet ? null : `Fixed ${row.quantity ?? row.quantityOverride ?? 'at the number it shows'}${args.until ? ` until ${args.until.toISOString()}` : ''}`
+    case 'PIN': return pinned && !endSet ? null : `Fixed ${args.pinAt ?? row.quantity ?? row.quantityOverride ?? 'at the number it shows'}${args.until ? ` until ${args.until.toISOString()}` : ''}`
     case 'ZERO_PIN': return pinned && row.quantity === 0 && row.quantityOverride === 0 && !row.syncPaused && !endSet ? null : `Fixed 0 (stops selling)${args.until ? ` until ${args.until.toISOString()}` : ''}`
     case 'BUFFER': return (row.stockBuffer ?? 0) === args.buffer ? null : listingMode({ ...row, stockBuffer: args.buffer ?? 0 })
     default: return null
@@ -239,6 +239,7 @@ async function planBulk(args: Record<string, unknown>): Promise<BulkPlan | Refus
 
   // Amazon EU: a quantity action covers every open EU market of the SKU on that account and alias — one EU cell.
   const euAdded: BulkPlan['euAdded'] = []
+  const added: ListingRow[] = []
   if (EU_ACTIONS.has(action)) {
     const euRows = [...listingRows.values()].filter(isEu)
     if (euRows.length) {
@@ -247,14 +248,12 @@ async function planBulk(args: Record<string, unknown>): Promise<BulkPlan | Refus
         select: LISTING_SELECT,
       }) as unknown as ListingRow[]
       const groups = new Set(euRows.map(euKey))
-      const added = new Map<string, Set<string>>()
       for (const row of all) {
         // Never into a closed market: an EU-wide quantity action must not reopen a closed offer (the page's SCT.6 rule).
         if (!isEu(row) || !groups.has(euKey(row)) || listingRows.has(row.id) || row.offerClosedAt) continue
         listingRows.set(row.id, row)
-        added.set(row.product?.sku ?? row.productId, (added.get(row.product?.sku ?? row.productId) ?? new Set()).add(row.marketplace.toUpperCase()))
+        added.push(row)
       }
-      for (const [sku, markets] of added) euAdded.push({ sku, markets: [...markets].sort() })
     }
   }
 
@@ -268,6 +267,14 @@ async function planBulk(args: Record<string, unknown>): Promise<BulkPlan | Refus
     leftOut.push({ sku: row.product?.sku ?? row.productId, channel: row.channel, market: row.marketplace, reason: 'fulfilled by Amazon (FBA): Nexus leaves its quantity to Amazon' })
     listingRows.delete(row.id)
   }
+  // The EU markets that were added and take part: a row left to Amazon is not one of them.
+  const addedMarkets = new Map<string, Set<string>>()
+  for (const row of added) {
+    if (!listingRows.has(row.id)) continue
+    const sku = row.product?.sku ?? row.productId
+    addedMarkets.set(sku, (addedMarkets.get(sku) ?? new Set()).add(row.marketplace.toUpperCase()))
+  }
+  for (const [sku, markets] of addedMarkets) euAdded.push({ sku, markets: [...markets].sort() })
   // Selling paused here (Inactive): no quantity from a quantity action. Named → refused; a product's → left out (as FBA).
   if (EU_ACTIONS.has(action)) {
     // An eBay listing an older Claude close-listing paused (pinned at 0, no hold) is Inactive too (`oldClosePauses`).
@@ -296,16 +303,23 @@ async function planBulk(args: Record<string, unknown>): Promise<BulkPlan | Refus
   const changedListings: BulkPlan['listings'] = []
   const changedShared: BulkPlan['shared'] = []
   let unchanged = 0
+  // What a Pin without a typed number fixes, as the write works it out (`pinNumbers`). None = not pinned.
+  const pinAt = action === 'PIN' ? await (await followMaster()).pinNumbers([...listingRows.values()]) : null
+  const sharedAt = action === 'PIN' ? await (await syncControl()).membershipPinNumbers([...shared.values()], quantity) : null
+  const NO_NUMBER = 'no warehouse feeds it and it never had a number, so there is nothing to fix'
   for (const row of listingRows.values()) {
-    const to = listingAfter(action, row, { buffer, until })
+    if (pinAt && pinAt.get(row.id) == null) { leftOut.push({ sku: row.product?.sku ?? row.productId, channel: row.channel, market: row.marketplace, reason: NO_NUMBER }); continue }
+    const to = listingAfter(action, row, { buffer, until, pinAt: pinAt?.get(row.id) })
     if (to === null) unchanged++
     else changedListings.push({ row, to })
   }
   for (const row of shared.values()) {
-    const to = sharedAfter(action, row, { buffer, quantity, until })
+    if (sharedAt && sharedAt.get(row.id) == null) { leftOut.push({ sku: row.sku, channel: 'EBAY', market: row.marketplace, reason: NO_NUMBER }); continue }
+    const to = sharedAfter(action, row, { buffer, quantity: sharedAt?.get(row.id) ?? quantity, until })
     if (to === null) unchanged++
     else changedShared.push({ row, to })
   }
+  if (!changedListings.length && !changedShared.length && !unchanged && leftOut.length) return { error: `Nothing to act on: every row named is left out (${listed(leftOut.map((l) => `${l.sku} ${l.channel} ${l.market}: ${l.reason}`))}).` }
   if (!changedListings.length && !changedShared.length) return { error: `Every row named already is as asked (${plural(unchanged, 'row')}). Nothing to change.` }
 
   // A fixed number on a SKU that sells from another business's shared stock: its quantity follows that stock.
@@ -320,9 +334,9 @@ async function planBulk(args: Record<string, unknown>): Promise<BulkPlan | Refus
 
   // eBay ends a listing pinned at 0 unless the account's out-of-stock option is ON (the Matrix's own check, L8).
   const zeroes = [
-    ...changedListings.filter((c) => c.row.channel === 'EBAY' && (action === 'ZERO_PIN' || (action === 'PIN' && (c.row.quantity ?? c.row.quantityOverride ?? 1) === 0)))
+    ...changedListings.filter((c) => c.row.channel === 'EBAY' && (action === 'ZERO_PIN' || (action === 'PIN' && pinAt?.get(c.row.id) === 0)))
       .map((c) => ({ sku: c.row.product?.sku ?? c.row.productId, accountId: c.row.channelConnectionId, market: c.row.marketplace })),
-    ...changedShared.filter((c) => action === 'PIN' && (quantity ?? c.row.lastQtyPushed ?? 0) === 0)
+    ...changedShared.filter((c) => action === 'PIN' && sharedAt?.get(c.row.id) === 0)
       .map((c) => ({ sku: c.row.sku, accountId: c.row.channelConnectionId, market: c.row.marketplace })),
   ]
   if (zeroes.length) {
@@ -539,13 +553,13 @@ const bulkListingStock: AgentTool = {
       expandEuAligned: true,
     }
     const out = await (await syncControl()).runSyncControlAction(body, actorOf(ctx, 'bulk-listing-stock'))
-    const result = out.body as { updated?: number; skippedFba?: number; skippedInactive?: number; unchanged?: number; recascadeQueued?: number; partial?: boolean; error?: string }
+    const result = out.body as { updated?: number; skippedFba?: number; skippedInactive?: number; notCounted?: number; unchanged?: number; recascadeQueued?: number; partial?: boolean; error?: string }
     if (out.status !== 200) return { ok: false, error: `${result.error ?? 'Sync Control refused it.'} Nothing changed.` }
     if (!result.updated) return { ok: false, error: `Nothing changed${result.error ? `: ${result.error}` : ': every row already was as asked.'}` }
     const after = await storedState(plan.action, plan.listings.map((c) => c.row.id), plan.shared.map((c) => c.row.id))
     return {
       ok: true,
-      data: { updated: result.updated, unchanged: result.unchanged ?? 0, skippedFba: result.skippedFba ?? 0, recascadeQueued: result.recascadeQueued ?? 0, ...(result.skippedInactive ? { skippedInactive: result.skippedInactive } : {}), ...(result.partial ? { partial: true, error: result.error } : {}) },
+      data: { updated: result.updated, unchanged: result.unchanged ?? 0, skippedFba: result.skippedFba ?? 0, recascadeQueued: result.recascadeQueued ?? 0, ...(result.skippedInactive ? { skippedInactive: result.skippedInactive } : {}), ...(result.notCounted ? { notCounted: result.notCounted, notCountedMeans: 'no warehouse feeds these rows: their mode or buffer is set, their number stayed and nothing was sent' } : {}), ...(result.partial ? { partial: true, error: result.error } : {}) },
       change: {
         before: {
           action: plan.action,

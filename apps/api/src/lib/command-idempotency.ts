@@ -93,6 +93,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/plans/:id/choice': 'fba-plan-choice',
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
   '/api/fba/inbound/plans/:id/retry': 'fba-plan-retry',
+  '/api/fba/inbound/plans/:id/stop-run': 'fba-plan-stop-run',
   '/api/fba/inbound/shipments/:id/shipped': 'fba-shipment-shipped',
   // Visual pass B5c — FBA automation: one new rule per Save, one Run now, one Approve (one change of the draft), one Skip
   // and one Undo per press, even when the answer is lost. The Test (…/test) saves nothing and carries no key.
@@ -101,6 +102,38 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/fba/inbound/automation/proposals/:id/approve': 'fba-auto-approve',
   '/api/fba/inbound/automation/proposals/:id/skip': 'fba-auto-skip',
   '/api/fba/inbound/automation/proposals/:id/undo': 'fba-auto-undo',
+  // ISR v2 F (FB-13) — a person's fix on an exception card (or its window).
+  '/api/fba/inbound/automation/exceptions/:id/decide': 'fba-auto-exception-decide',
+  // FBA v3 FB-14 — one proof upload per press: a resend after a lost answer replays it, never keeps the file twice.
+  '/api/fba/inbound/plans/:planId/proof': 'fba-proof-add',
+  // ISR v2 F (FB-15) — one box opened per press at the packing station (a resend replays it, never opens a second box),
+  // and one "Send the boxes to Amazon" per press (a resend replays the answer, never a second setPackingInformation).
+  '/api/fba/inbound/plans/:planId/boxes': 'fba-packing-box-open',
+  '/api/fba/inbound/plans/:planId/packing/send': 'fba-packing-send',
+  // ISR v2 S (FW-30) — one difference from the plan accepted per press: a resend replays it, never a 409 for its own accept.
+  '/api/fba/inbound/plans/:planId/boxes/:boxId/accept': 'fba-packing-accept',
+  // ISR v2 S (FW-29) — one of the business's own box sizes added per press.
+  '/api/fba/box-sizes': 'fba-box-size-create',
+  // ISR v2 F (FB-16) — one "Print all" per press: a resend replays the answer (the same kept PDF), never asks Amazon for
+  // the new SKUs' item labels twice.
+  '/api/fba/inbound/plans/:planId/labels': 'fba-labels-build',
+  // ISR v2 F (FB-17) — one Emergency stop and one Start again per press; one "Book now" (one booking at Amazon) and one
+  // "Void now" (one cancel at Amazon) per press, even when the answer is lost: a resend replays the answer.
+  '/api/fba/inbound/automation/stop': 'fba-auto-stop',
+  '/api/fba/inbound/automation/start': 'fba-auto-start',
+  '/api/fba/inbound/plans/:id/book': 'fba-plan-book',
+  '/api/fba/inbound/plans/:id/void': 'fba-plan-void',
+  // ISR v2 F (FB-18) — one "Get the pallet quote" per press (a resend replays it, never asks Amazon twice) and one "Book the
+  // pallet" per press (one booking at Amazon, even when the answer is lost).
+  '/api/fba/inbound/plans/:id/pallets': 'fba-plan-pallets-quote',
+  '/api/fba/inbound/plans/:id/pallets/book': 'fba-plan-pallets-book',
+  // FBA v3 FB-9 — one "weighed a real case" per press: a resend replays it, never stamps the weight twice.
+  '/api/fba/case-packs/:productId/weighed': 'fba-case-weighed',
+  // ISR v2 F (FB-19) — one claim draft (or refresh) per press, one "Filed" with its case id and one Resolved / Rejected per
+  // press: a resend replays the answer, never a second audit row or a 409 for its own first write.
+  '/api/fba/inbound/shipments/:id/claim': 'fba-claim-draft',
+  '/api/fba/inbound/claims/:id/file': 'fba-claim-file',
+  '/api/fba/inbound/claims/:id/resolve': 'fba-claim-resolve',
   // Outbound T10 — one Retry and one "Send missing" per press on Tracking to channels: a resend replays the answer, so a
   // double press never queues a second upload for a shipment (the paced job sends; nothing here calls a channel).
   '/api/fulfillment/outbound/tracking-uploads/retry': 'tracking-upload-retry',
@@ -131,6 +164,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   // outcome is unknown, so a second Save after a lost answer replays it, never adds a twin. Edit (PATCH), Delete and the
   // switch repeat safely; the Test (POST …/preview) is a read and carries no key.
   '/api/fulfillment/routing-rules': 'routing-rule-create',
+  // ISR v2 RP-4a — one "Save event" press, one custom retail event (a resend replays the answer, never a second event).
+  '/api/fulfillment/replenishment/events': 'replenishment-event-create',
   // Outbound v2 FNSKU labels (O26) — one "Save as template" press under a new name makes one template: a resend after a
   // lost answer replays it, never adds a twin. A save over a template (PUT) and a delete repeat safely; the PDF and ZPL
   // routes make a file and change nothing, so they carry no key.
@@ -226,6 +261,15 @@ const COMMAND_SCOPES: Record<string, string> = {
   // Reviews › eBay (PR G) — one approval request (one sale, or ONE change plan for the ticked sales) per "Send for
   // approval" press of "Leave feedback for buyers", even when the answer is lost and the page sends it again.
   '/api/reviews/area/ebay/buyer-feedback/send': 'review-ebay-buyer-feedback-send',
+  // ISR v2 RP-1a (B4) — one "Draft PO" press (one product, or the selection grouped per supplier) makes one set of drafts:
+  // a resend after a lost answer replays it, never a second draft.
+  '/api/fulfillment/replenishment/bulk-draft-po': 'replenishment-bulk-draft-po',
+  '/api/fulfillment/replenishment/:productId/draft-po': 'replenishment-draft-po',
+  // ISR v2 R — one Undo / Bring back press brings the dismissed suggestions back once.
+  '/api/fulfillment/replenishment/recommendations/restore': 'replenishment-recommendation-restore',
+  // ISR v2 RE-8: the slow-movers actions kept on Replenishment › Insights — one markdown suggestion / write-off flag per press.
+  '/api/fulfillment/replenishment/slow-movers/:id/suggest-markdown': 'replenishment-slow-movers-markdown',
+  '/api/fulfillment/replenishment/slow-movers/:id/flag-write-off': 'replenishment-slow-movers-write-off',
   // Stock breach #2 — one Restock press, one restock: a resend with the same key replays its answer (the Return row lock
   // answers a second, keyless press with 409 ALREADY_RESTOCKED).
   '/api/fulfillment/returns/:id/restock': 'return-restock',
@@ -242,12 +286,24 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/stock/transfer-orders/:id/receive': 'stock-transfer-receive',
   '/api/stock/transfer-orders/:id/close': 'stock-transfer-close',
   '/api/stock/transfer-orders/:id/cancel': 'stock-transfer-cancel',
+  // ISR v2 SK-1a — one stock write per press on the Stock pages: a count, a batch of counts (and its Undo, sent with its
+  // own key), a move, a bulk move, a reserve, a release and a Pause. A resend after a lost answer replays it, never moves
+  // stock twice. A row the server refused (non-2xx) releases its key, so "Retry" with the same key runs again.
+  '/api/stock/adjust-location': 'stock-adjust-location',
+  '/api/stock/adjust-locations': 'stock-adjust-locations',
+  '/api/stock/transfer': 'stock-move',
+  '/api/stock/bulk-transfer': 'stock-bulk-move',
+  '/api/stock/reserve': 'stock-reserve',
+  '/api/stock/release/:reservationId': 'stock-release',
+  '/api/stock/pause': 'stock-pause',
   // Stock W2-4 — one conversion of an old Inbound TRANSFER shipment per press: a resent one replays its answer.
   '/api/stock/transfer-orders/inbound-cutover/:inboundId': 'stock-transfer-inbound-cutover',
   // Outbound v2 MCF orders — one Cancel at Amazon per order per press: a resend after a lost answer replays it, never
   // hands the order back to the warehouse twice. Never the MCF Sync: it is a read at Amazon, and a replayed answer would
   // show an old status.
   '/api/stock/mcf/:id/cancel': 'mcf-cancel',
+  // FBA v3 FB-7 — one "Send a test" of the low-stock alerts' webhook per press: a resend replays the answer.
+  '/api/settings/notifications/supply-alerts/test': 'supply-alert-test',
 }
 
 /**
@@ -264,9 +320,36 @@ const METHOD_COMMAND_SCOPES: Record<string, string> = {
   // after a lost answer replays it (a second Delete never answers 404, a second Set default never flips twice).
   'PUT /api/fulfillment/fnsku/templates/:id': 'fnsku-template-update',
   'DELETE /api/fulfillment/fnsku/templates/:id': 'fnsku-template-delete',
+  // FBA v3 FB-10 — one market's Save (terms tick, capacity, pallets, box content) per press: a resend replays the answer.
+  'PUT /api/fba/inbound/settings/markets/:marketplace': 'fba-market-settings-save',
   // Visual pass B5c — one level move and one settings save per press (a resend replays, never moves the switch twice).
   'PUT /api/fba/inbound/automation/level': 'fba-auto-level',
   'PUT /api/fba/inbound/settings': 'fba-settings-save',
+  // FBA v3 FB-11 — one limits Save per press (a resend replays the answer, no second audit row).
+  'PUT /api/fba/inbound/automation/limits': 'fba-auto-limits-save',
+  // FBA v3 FB-9 — one case-pack template Save per press (a resend replays its answer).
+  'PUT /api/fba/case-packs/:productId': 'fba-case-template',
+  // ISR v2 S (FW-29) — a box size changed or deleted once per press (a resend replays the answer, never a 409 or 404).
+  'PUT /api/fba/box-sizes/:id': 'fba-box-size-save',
+  'DELETE /api/fba/box-sizes/:id': 'fba-box-size-delete',
+  // FBA v3 FB-14 — one proof Delete per press (a resend replays the answer, never a 409 DELETED for its own delete).
+  'DELETE /api/fba/inbound/proof/:id': 'fba-proof-delete',
+  // ISR v2 F (FB-15) — one box change per press (a scan, size, weight, photo, close): a resend replays the answer, never
+  // scans the same item twice or keeps a scale reading twice.
+  'PATCH /api/fba/inbound/plans/:planId/boxes/:boxId': 'fba-packing-box-change',
+  // ISR v2 F (FB-19) — one claim change per press (reason, note, text, amount, deadline): a resend replays the answer.
+  'PATCH /api/fba/inbound/claims/:id': 'fba-claim-change',
+  // ISR v2 SK-1a — one Adjust (a signed change on one stock level) per press: a resend replays, never moves stock twice.
+  'PATCH /api/stock/:id': 'stock-level-change',
+  // ISR v2 RP-4 — one event Save / Delete and one scenario Save per press: a resend replays the answer (never a
+  // STALE_EVENT 409 for its own first write, never a 404 for its own delete).
+  'PATCH /api/fulfillment/replenishment/events/:id': 'replenishment-event-update',
+  'DELETE /api/fulfillment/replenishment/events/:id': 'replenishment-event-delete',
+  'PATCH /api/fulfillment/replenishment/scenarios/:id': 'replenishment-scenario-update',
+  // FBA v3 FB-6 — one alert-settings Save, one snooze and one Undo / unmute per press (a resend replays the answer).
+  'PUT /api/settings/notifications/supply-alerts': 'supply-alert-settings-save',
+  'PUT /api/notifications/supply/snoozes/:productId': 'supply-alert-snooze',
+  'DELETE /api/notifications/supply/snoozes/:productId': 'supply-alert-unsnooze',
 }
 
 /**

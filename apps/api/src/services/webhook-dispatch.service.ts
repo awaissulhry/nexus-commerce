@@ -44,6 +44,7 @@ import {
   openWebhookSecret,
   resealIfLegacy,
   type OpenedWebhookSecret,
+  type WebhookTransportOptions,
 } from '../lib/outbound-webhook.js'
 
 // Same shape as the test-payload signing in the routes file.
@@ -128,6 +129,34 @@ async function deliverOne(
   envelope: string,
   result: DispatchResult,
 ): Promise<void> {
+  const sent = await sendSignedWebhook(sub, envelope, sub.events?.[0] ?? 'event')
+  if (sent.skipped) result.skipped++
+  else if (sent.ok) result.delivered++
+  else result.failed++
+}
+
+export interface SignedWebhookResult {
+  ok: boolean
+  /** HTTP status, or 0 when nothing came back (refused, network error, timeout, unreadable secret). */
+  status: number
+  error: string | null
+  tookMs: number
+  /** A legacy bcrypt subscription: nothing was sent and nothing was booked. */
+  skipped?: 'legacy-bcrypt'
+}
+
+/**
+ * FBA v3 FB-7 — ONE signed POST of `envelope` to one subscription, with the bookkeeping above (lastFiredAt, lastStatus,
+ * lastError, consecutiveFails, the auto-pause after FAILS_BEFORE_AUTO_PAUSE, the re-seal of a legacy secret).
+ * `emitWebhookEvent` (every matching subscription) and the supply alerts (the one webhook their settings name, with
+ * their own tries) both send through it. `options` are lib/outbound-webhook.ts's test seams; production passes none.
+ */
+export async function sendSignedWebhook(
+  sub: any,
+  envelope: string,
+  eventHeader: string,
+  options?: WebhookTransportOptions,
+): Promise<SignedWebhookResult> {
   let opened: OpenedWebhookSecret | null
   try {
     opened = openWebhookSecret(String(sub.secretHash ?? ''))
@@ -135,44 +164,45 @@ async function deliverOne(
     opened = null
   }
   if (opened?.kind === 'legacy-bcrypt') {
-    result.skipped++
     logger.warn(
       'webhook-dispatch: skipped legacy bcrypted subscription — operator must recreate to enable dispatch',
       { subscriptionId: sub.id, label: sub.label },
     )
-    return
+    return { ok: false, status: 0, error: 'This webhook was made before signing secrets could be read. Recreate it. Nothing was sent.', tookMs: 0, skipped: 'legacy-bcrypt' }
   }
   let status = 0
   let errText: string | null = null
+  let tookMs = 0
   if (!opened) {
     // A sealed secret that no longer opens (key changed, row edited):
     // nothing is sent; the row records why.
     errText = 'The signing secret cannot be read. Recreate the webhook. Nothing was sent.'
   } else {
     const signature = signPayload(opened.secret, envelope)
-    const delivery = await deliverWebhook({
+    const input = {
       url: sub.url,
       body: envelope,
       headers: {
         'Content-Type': 'application/json',
-        'X-Nexus-Event': sub.events?.[0] ?? 'event',
+        'X-Nexus-Event': eventHeader,
         'X-Nexus-Signature': `sha256=${signature}`,
       },
-    })
+    }
+    const delivery = options ? await deliverWebhook(input, options) : await deliverWebhook(input)
     status = delivery.status
+    tookMs = delivery.tookMs
     errText = delivery.ok ? null : delivery.error ?? `HTTP ${status}`
   }
   const resealed = opened ? resealIfLegacy(opened) : undefined
 
   const success = status >= 200 && status < 300 && errText === null
-  if (success) result.delivered++
-  else result.failed++
 
   // Bookkeeping — update per-subscription stats. We tolerate a DB
   // error here (logged + swallowed) so a transient Prisma blip
   // doesn't crash the request that emitted the event.
   try {
     const nextFails = success ? 0 : (sub.consecutiveFails ?? 0) + 1
+    sub.consecutiveFails = nextFails
     const autoPause = !success && nextFails >= FAILS_BEFORE_AUTO_PAUSE
     await (prisma as any).notificationWebhook.update({
       where: { id: sub.id },
@@ -198,6 +228,7 @@ async function deliverOne(
       error: writeErr instanceof Error ? writeErr.message : String(writeErr),
     })
   }
+  return { ok: success, status, error: capWebhookError(errText), tookMs }
 }
 
 function randomDeliveryId(): string {

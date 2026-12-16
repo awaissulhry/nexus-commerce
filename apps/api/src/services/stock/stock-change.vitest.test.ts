@@ -122,7 +122,8 @@ describe('08 S6 — the stock change routes answer as before', () => {
       ok: false,
       results: [
         { productId: ids.jacket, locationId: ids.main, ok: true, noop: false, quantity: 11, reserved: 0, available: 11 },
-        { productId: ids.jacket, locationId: ids.fba, ok: false, error: 'FBA stock cannot be edited directly — Amazon is the source of truth.', code: 'FBA_READ_ONLY' },
+        // ISR v2 SK-1d — a refused row also carries the numbers it holds now (on hand, reserved).
+        { productId: ids.jacket, locationId: ids.fba, ok: false, current: 5, reserved: 0, error: 'FBA stock cannot be edited directly — Amazon is the source of truth.', code: 'FBA_READ_ONLY' },
         { productId: ids.gloves, locationId: ids.second, ok: true, noop: false, quantity: 3, reserved: 0, available: 3 },
         { productId: ids.gloves, locationId: '', ok: false, error: 'productId and locationId are required', code: 'MISSING_FIELDS' },
       ],
@@ -411,7 +412,8 @@ describe('Step 3 — sealed cases are counted in the batch, with the units of th
     expect(await stored(box.id, ids.main)).toBe(3)
     const before = await movements(box.id)
     const refused = await batch([{ productId: box.id, locationId: ids.main, value: 30, cases: c(3) }])
-    expect(refused.body).toEqual({ ok: false, results: [{ productId: box.id, locationId: ids.main, ok: false, code: 'CASES_EXCEED_UNITS', error: CASE_COPY.exceeds(c(3), 30) }] })
+    // ISR v2 SK-1d — the refused row also carries the numbers it holds now (unchanged: the units were not saved).
+    expect(refused.body).toEqual({ ok: false, results: [{ productId: box.id, locationId: ids.main, ok: false, current: 36, reserved: 0, code: 'CASES_EXCEED_UNITS', error: CASE_COPY.exceeds(c(3), 30) }] })
     expect((await level(box.id, ids.main))?.quantity).toBe(36)
     expect(await stored(box.id, ids.main)).toBe(3)
     expect(await movements(box.id)).toBe(before)

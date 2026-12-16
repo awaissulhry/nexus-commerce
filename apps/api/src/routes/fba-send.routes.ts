@@ -13,7 +13,7 @@
  *   DELETE /fba/inbound/plans/:id                                        → 200 { planId, deleted: true }
  *   POST /fba/inbound/plans/:id/send            (Idempotency-Key)        → 202 { planId }      "Send to Amazon"
  *   GET  /fba/inbound/plans?view=drafts|active|done&productId=&cursor=&limit=  (or open=1) → 200 FbaPlanListAnswer
- *   GET  /fba/inbound/plans/:id                                          → 200 FbaPlanView | 404
+ *   GET  /fba/inbound/plans/:id                                          → 200 FbaPlanView | 404 (+ FB-17c window facts)
  *   POST /fba/inbound/plans/:id/choice          (Idempotency-Key)        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/cancel          (Idempotency-Key)        → 200 FbaPlanView
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → 200 FbaPlanView
@@ -30,8 +30,8 @@ import {
   type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import {
-  addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlan, readPlanList, readSendDraft,
-  retryPlan, sendDraft, updateDraft, type FbaActor,
+  addToDraft, cancelPlan, confirmChoice, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
+  retryPlan, sendDraft, stopAutoPlan, updateDraft, type FbaActor,
 } from '../services/fba-inbound/contract.js'
 
 /** Who acts: the signed-in person's e-mail (or id), as the Matrix doors name the actor. */
@@ -100,7 +100,7 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
   app.get('/fba/inbound/plans/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
     return answer(reply, async () => {
-      const plan = await readPlan(id)
+      const plan = await readPlanDetail(id)
       if (!plan) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
       return plan
     })
@@ -137,7 +137,12 @@ export default async function fbaSendRoutes(app: FastifyInstance) {
 
   app.post('/fba/inbound/plans/:id/retry', async (request, reply) => {
     const { id } = request.params as { id: string }
-    return answer(reply, () => retryPlan(id, actorOf(request)))
+    return answer(reply, () => retryPlan(id, actorOf(request), { book: (request.body as { book?: unknown } | null)?.book === true }))
+  })
+
+  app.post('/fba/inbound/plans/:id/stop-run', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    return answer(reply, () => stopAutoPlan(id, actorOf(request)))
   })
 
   app.get('/fba/inbound/shipments/:id/labels', async (request, reply) => {

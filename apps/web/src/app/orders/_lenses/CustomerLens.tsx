@@ -25,8 +25,8 @@ import { Input } from '@/components/ui/Input'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useTranslations } from '@/lib/i18n/use-translations'
-import { moneyWords } from '../../fulfillment/outbound/_lib/money'
-import { dayWords } from '../../fulfillment/outbound/_lib/whenWords'
+import { moneyWords } from '../../fulfillment/_lib/money'
+import { dayWords } from '../../fulfillment/_lib/whenWords'
 import s from '../orders.module.css'
 
 type CustomerGroup = {

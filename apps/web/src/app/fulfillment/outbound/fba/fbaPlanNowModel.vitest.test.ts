@@ -3,8 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanCosts, FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
-  boxTiles, cancelledShipmentWords, cancelledWords, checkedInAt, cheapestPicks, nowKind, nowShipments, nowTitle, optionCards, optionsMax, pickButtonLabel,
-  receivedRows, receivedSummary, showReconcile, signedMoney, wayWords, windowLine, windowRail,
+  cancelledShipmentWords, cancelledWords, cheapestPicks, nowKind, nowTitle, optionCards, optionsMax, pickButtonLabel, pickNote, signedMoney, windowLine,
 } from './fbaPlanNowModel'
 
 /** The plan window's Now part (visual pass P2 §A4; board F09FbaPlanWindow), with the board's own numbers. */
@@ -70,8 +69,26 @@ describe('pick: the option cards (board F09)', () => {
     const [a, b] = optionCards(pick())
     expect(a).toMatchObject({ name: 'Option A', badge: { words: 'Cheapest', tone: 'success' }, total: '€184.20', perUnit: '€0.86 a unit', where: '2 shipments · MXP5 + FCO1', pickLabel: 'Pick option A · €184.20' })
     expect(a.fees).toBe('Placement €0.00 · carrier €172.20 · packing €12.00')
-    expect(a.rows).toEqual([{ fc: 'MXP5', words: 'UPS', amount: '€98.10' }, { fc: 'FCO1', words: 'UPS', amount: '€74.10' }])
+    expect(a.rows).toEqual([{ fc: 'MXP5', words: 'UPS est.', amount: '€98.10' }, { fc: 'FCO1', words: 'UPS est.', amount: '€74.10' }])
+    // Board F53: the fee pill — none, or any fee above €0 goes to a person.
+    expect(a.fee).toEqual({ words: 'No fee', tone: 'success' })
+    expect(b.fee).toEqual({ words: 'Fee €38.40 → a person decides', tone: 'warning' })
     expect(b).toMatchObject({ badge: { words: 'Fewest shipments', tone: 'info' }, where: '1 shipment · MXP5' })
+  })
+
+  it('a fee not known shows no pill', () => {
+    const p = pick()
+    const [a] = optionCards({ ...p, costs: { ...costs, options: [{ ...costs.options[0]!, placementFees: null }] } })
+    expect(a!.fee).toBeNull()
+  })
+
+  it('the note under the cards (F53): fees read when, for which boxes; the pick cannot be undone and starts the 45-day hold', () => {
+    const when = () => '14 Dec 10:42'
+    expect(pickNote(pick(), iso(NOW), when)).toBe(
+      "Amazon's fees in EUR, read 14 Dec 10:42. Picking one takes it to Transport; booking the carrier there confirms it at Amazon (it cannot be undone) and starts the 45-day hold on 214 units at IT-MAIN. The other options lapse.",
+    )
+    const boxed = { ...pick(), shipments: [shipment()] }
+    expect(pickNote(boxed, iso(NOW), () => 'Today 10:42')).toMatch(/^Amazon's fees in EUR, read today 10:42 for the 4 weighed boxes\. /)
   })
 
   it('one scale: the dearest option fills its bar', () => {
@@ -79,18 +96,10 @@ describe('pick: the option cards (board F09)', () => {
   })
 })
 
-describe('ready: the boxes', () => {
-  it('kg of 23 with its tone, tracking, longest side of 63.5', () => {
-    const [b1, b2, b3, b4] = boxTiles(shipment())
-    expect(b1).toMatchObject({ name: 'Box 1', tracked: true, kgWords: '21.4 of 23 kg', kgTone: 'warn', line: '1Z8A4F93 · longest side 58 cm (limit 63.5)', tooLong: false })
-    expect(b2).toMatchObject({ tracked: false, kgTone: 'warn', line: 'add tracking · longest side 60 cm (limit 63.5)' })
-    expect(b3).toMatchObject({ kgTone: 'bad', tooLong: true })
-    expect(b4).toMatchObject({ kg: null, kgWords: 'Weight not set (limit 23 kg)' })
-  })
-
-  it('the shipments still to ship, Amazon-ahead first', () => {
-    const two = plan({ shipments: [shipment({ id: 'x' }), shipment({ id: 'y', destinationFc: 'FCO1' }), shipment({ id: 'z', shippedAt: iso(NOW) })], amazonAhead: { shipmentId: 'y', shipmentConfirmationId: 'FBA1', amazonStatus: 'IN_TRANSIT', since: iso(NOW) } })
-    expect(nowShipments(two).map((s) => s.id)).toEqual(['y', 'x'])
+describe('boxes and kg per centre (FB-21 placementLoads)', () => {
+  it('said once the server has them; an open option without them keeps its words', () => {
+    const loads = [{ placementOptionId: 'a', shipments: [{ shipmentId: 'MXP5', boxes: 8, weightKg: 108.2 }, { shipmentId: 'FCO1', boxes: null, weightKg: null }] }]
+    expect(optionCards({ ...pick(), placementLoads: loads })[0].rows.map((r) => r.words)).toEqual(['8 boxes · 108 kg · UPS est.', 'UPS est.'])
   })
 })
 
@@ -107,24 +116,12 @@ describe('receiving: received vs sent', () => {
       ],
     },
   })
-  it('rows with the difference in words; the summary; Reconcile while units are missing', () => {
+  it('Amazon counts units: the receiving Now', () => {
     expect(nowKind(recv())).toBe('receiving')
-    expect(receivedRows(recv()).map((r) => [r.sku, r.diff, r.tone])).toEqual([
-      ['GALE-JKT-BLK-M', '0', 'good'], ['GALE-JKT-BLK-L', '− 14', 'short'], ['AIREON-VEST-YEL-L', '+ 2', 'over'], ['MOSS-BAG-GRN-12', '− 18', 'short'],
-    ])
-    expect(receivedSummary(recv())).toEqual({ bold: '290', after: ' of 320 received · 2 SKUs short (− 32) · 1 SKU over (+ 2)' })
-    expect(showReconcile(recv())).toBe(true)
   })
 })
 
-describe('the window rail and the cancelled words', () => {
-  it('done steps say what happened; the current one what it waits for', () => {
-    const rail = windowRail(pick(), OPTS)
-    expect(rail[0].date).toBe('Made 12 Dec')
-    expect(rail[1].date).toBe('Amazon gave 2 options')
-    expect(rail[2]).toMatchObject({ note: 'You pick one', yourTurn: true })
-  })
-
+describe('the cancelled words', () => {
   it('cancelled by Amazon or by you, and what it did not do', () => {
     const byAmazon = plan({ status: 'CANCELLED', confirmedAt: null, units: 84, shipments: [shipment({ status: 'CANCELLED', amazonStatus: 'CANCELLED', amazonStatusAt: '2026-11-22T10:00:00Z' })] })
     expect(cancelledWords(byAmazon, OPTS)).toEqual({ title: 'Amazon cancelled this shipment on 22 Nov', text: 'Nothing was shipped. The hold on 84 units at IT-MAIN was released.' })
@@ -135,23 +132,6 @@ describe('the window rail and the cancelled words', () => {
 })
 
 describe('audit V: honest times and states in the window', () => {
-  it('check-in is the first receipt (receivingSince), never the poll time (amazonStatusAt)', () => {
-    const at = plan({ status: 'AT_AMAZON', shipments: [
-      shipment({ amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 60_000), receivingSince: iso(NOW - 9 * D), shippedAt: iso(NOW - 12 * D) }),
-      shipment({ id: 's2', amazonStatus: 'RECEIVING', amazonStatusAt: iso(NOW - 60_000), receivingSince: iso(NOW - 7 * D), shippedAt: iso(NOW - 12 * D) }),
-    ] })
-    expect(checkedInAt(at)).toBe(iso(NOW - 9 * D))
-    expect(windowRail(at, OPTS)[5]).toMatchObject({ note: 'Checked in 5 Dec' })
-    // Nothing received: no check-in date at all (not "today").
-    expect(checkedInAt(plan({ status: 'SHIPPED', shipments: [shipment({ amazonStatusAt: iso(NOW) })] }))).toBeNull()
-  })
-
-  it('on the way: no "short", no check-in — when it left and that Amazon has not counted it', () => {
-    const way = plan({ status: 'SHIPPED', shipments: [shipment({ shippedAt: iso(NOW - 2 * D) })] })
-    expect(nowKind(way)).toBe('way')
-    expect(wayWords(way, () => '12 Dec')).toBe('Shipped 12 Dec · UPS · 4 boxes. Amazon has not checked anything in yet.')
-  })
-
   it('a shipment Amazon cancelled inside a closed plan is said, not hidden', () => {
     const closed = plan({ status: 'CLOSED', shipments: [shipment(), shipment({ id: 's9', destinationFc: 'BLQ1', units: 12, status: 'CANCELLED', amazonStatus: 'CANCELLED' })] })
     expect(cancelledShipmentWords(closed)).toBe('Amazon cancelled the BLQ1 shipment (12 units). It is not in the received numbers.')

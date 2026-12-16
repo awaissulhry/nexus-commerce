@@ -9,11 +9,15 @@
  * the focus is in a text field, a select or anything editable, in a grid (AG's own keys, and typing starts an edit
  * there), or in a list, menu or slider (type-ahead) — so they never take a letter from someone typing. Esc stays the
  * Modal's: it closes the top dialog only.
+ *
+ * 2026-12-14 (ISR v2, lane I, LEDGER need 12): ↑ / ↓ do the same as K / J in the dialog (`arrows: true`), with the same
+ * guards, and never when the focus is in a part that uses the arrows itself (a grid, list, menu, tab row, radio group,
+ * slider, spin box, tree, toolbar, or a popover inside the dialog). The page's record nav keeps letters only.
  */
 import { DETAIL_MODAL_LABELS, type DetailModalLabels } from './DetailModalLabels'
 
 /** The words these rules write (B-W2b-04: `DetailModal`'s `labels`); English by default. */
-type DetailWords = Pick<DetailModalLabels, 'position' | 'previous' | 'next' | 'notInTable' | 'first' | 'last'>
+type DetailWords = Pick<DetailModalLabels, 'position' | 'listPosition' | 'previous' | 'next' | 'notInTable' | 'first' | 'last'>
 
 export interface DetailPosition {
   /** 0-based place of the current row in `ids`; -1 when it is not in the list. */
@@ -34,11 +38,19 @@ export interface DetailPosition {
 export interface DetailPlace {
   offset?: number
   total?: number | null
+  /** The list the row was opened from ("Receiving"): the counter says "Receiving · 1 of 3" (ISR v2 Addendum 1). */
+  listLabel?: string | null
 }
 
 function placeOf(ids: readonly string[], place: DetailPlace = {}): { offset: number; total: number } {
   const offset = Math.max(0, Math.floor(place.offset ?? 0))
   return { offset, total: Math.max(place.total ?? 0, offset + ids.length) }
+}
+
+/** "Receiving · 1 of 3" with a list label, else the plain counter. */
+function listWords(list: string | null | undefined, counter: string, words: DetailWords): string {
+  if (!list) return counter
+  return (words.listPosition ?? DETAIL_MODAL_LABELS.listPosition ?? ((l: string, c: string) => `${l} · ${c}`))(list, counter)
 }
 
 export function detailPosition(ids: readonly string[], current: string | null | undefined, place?: DetailPlace, words: DetailWords = DETAIL_MODAL_LABELS): DetailPosition {
@@ -50,7 +62,7 @@ export function detailPosition(ids: readonly string[], current: string | null | 
     total,
     prevId: index > 0 ? ids[index - 1] : null,
     nextId: index < ids.length - 1 ? ids[index + 1] : null,
-    words: words.position(offset + index + 1, total),
+    words: listWords(place?.listLabel, words.position(offset + index + 1, total), words),
   }
 }
 
@@ -88,11 +100,32 @@ export const KEY_TARGET_SELECTORS: ReadonlyArray<readonly [Exclude<KeyTargetKind
   ['list', '[role="listbox"], [role="menu"], [role="menubar"], [role="tree"], [role="slider"]'],
 ]
 
+/** The arrow keys, as `aria-keyshortcuts` names them (2026-12-14, ISR v2): up = previous, down = next. */
+export const DETAIL_NAV_ARROWS: Readonly<Record<DetailDirection, string>> = { prev: 'ArrowUp', next: 'ArrowDown' }
+
+/**
+ * Parts that use ↑ / ↓ themselves (2026-12-14, ISR v2): with the focus inside one, the arrows stay theirs. Letters are
+ * not held by these (a tab row or a radio group takes no J / K). A text field is already held by `KEY_TARGET_SELECTORS`.
+ */
+export const ARROW_KEY_OWNERS =
+  '[role="grid"], [role="treegrid"], .ag-root-wrapper, [role="listbox"], [role="menu"], [role="menubar"], [role="tablist"], [role="radiogroup"], [role="slider"], [role="spinbutton"], [role="tree"], [role="toolbar"]'
+
 export interface NavKeyEvent { key: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; isComposing?: boolean }
 
+export interface NavKeyOptions {
+  /** ↑ / ↓ move too (the dialog). Default false: the page's record nav must not take the page's scroll keys. */
+  arrows?: boolean
+  /** The focus is in a part that uses the arrows itself (`ARROW_KEY_OWNERS`, or a popover inside the dialog). */
+  arrowsTaken?: boolean
+}
+
 /** Which way a key moves, or null when it is not ours. */
-export function detailNavKey(event: NavKeyEvent, target: KeyTargetKind): DetailDirection | null {
+export function detailNavKey(event: NavKeyEvent, target: KeyTargetKind, options: NavKeyOptions = {}): DetailDirection | null {
   if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing || target !== 'other') return null
+  if (event.key === DETAIL_NAV_ARROWS.next || event.key === DETAIL_NAV_ARROWS.prev) {
+    if (!options.arrows || options.arrowsTaken) return null
+    return event.key === DETAIL_NAV_ARROWS.next ? 'next' : 'prev'
+  }
   const key = event.key.toUpperCase()
   if (key === DETAIL_NAV_KEYS.next) return 'next'
   if (key === DETAIL_NAV_KEYS.prev) return 'prev'

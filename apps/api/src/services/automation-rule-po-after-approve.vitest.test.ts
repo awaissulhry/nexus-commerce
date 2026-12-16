@@ -17,7 +17,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../db.js', () => {
   const tx = {
-    purchaseOrder: { create: vi.fn(async (args: { data: Record<string, unknown> }) => { db.created.push(args.data); return { id: 'po-1', poNumber: 'AUTO-RULE-1' } }) },
+    purchaseOrder: { create: vi.fn(async (args: { data: Record<string, unknown> }) => { db.created.push(args.data); return { id: 'po-1', poNumber: args.data.poNumber as string } }) },
     replenishmentRecommendation: {
       updateMany: vi.fn(async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => { db.claims.push(args); return { count: db.claimCount } }),
     },
@@ -32,6 +32,9 @@ vi.mock('../db.js', () => {
     },
   }
 })
+
+const published = vi.hoisted(() => [] as Array<{ type: string; poId: string; poNumber: string }>)
+vi.mock('./po-events.service.js', () => ({ publishPoEvent: vi.fn((e: { type: string; poId: string; poNumber: string }) => { published.push(e) }) }))
 
 import { ACTION_HANDLERS } from './automation-rule.service.js'
 
@@ -49,6 +52,7 @@ beforeEach(() => {
   db.claimCount = 1
   db.claims.length = 0
   db.created.length = 0
+  published.length = 0
 })
 
 describe('create_po_from_recommendation after Auto-approve', () => {
@@ -69,6 +73,26 @@ describe('create_po_from_recommendation after Auto-approve', () => {
     expect(r.ok).toBe(true)
     expect(db.claims[0].where).toEqual({ id: 'rec-1', status: 'ACTIVE' })
     expect(db.claims[0].data).toMatchObject({ status: 'ACTED', actedByUserId: 'automation:rule-po', resultingPoId: 'po-1' })
+  })
+
+  it('RP-5e: the PO gets the standard PO-YYMMDD-XXXX number and po.created is published after the commit', async () => {
+    db.rec = { ...baseRec, status: 'ACTIVE', actedByUserId: null, resultingPoId: null }
+    const r = await run()
+    expect(r.ok).toBe(true)
+    const poNumber = db.created[0].poNumber as string
+    expect(poNumber).toMatch(/^PO-\d{6}-[A-Z0-9]{4}$/)
+    expect(poNumber).not.toMatch(/AUTO-RULE/)
+    expect(r.output).toMatchObject({ purchaseOrderId: 'po-1', purchaseOrderNumber: poNumber })
+    expect(published).toEqual([expect.objectContaining({ type: 'po.created', poId: 'po-1', poNumber })])
+  })
+
+  it('RP-5e: no po.created when the transaction rolls back or in a dry run', async () => {
+    db.rec = { ...baseRec, status: 'ACTED', actedByUserId: 'automation:rule-approve', resultingPoId: null }
+    db.claimCount = 0
+    await expect(run()).rejects.toThrow(/changed during action/)
+    db.claimCount = 1
+    await run(true)
+    expect(published).toHaveLength(0)
   })
 
   it('refuses a rec a person acted on', async () => {

@@ -9,7 +9,8 @@
  *               request/answer pair of the model (Amazon's own examples), request split into path / query / body
  *   schemas     required fields, nested definitions and enums of the request bodies the client builds — the fake
  *               refuses a body that misses one (400, as Amazon would), so tests check every body against the model
- *   v0          getLabels (v0, still live): the GetLabelsResponse shape, hand-written (the v0 model is not read here)
+ *   v0          getLabels, getShipmentItemsByShipmentId, getBillOfLading (v0, still live): the answer shapes,
+ *               hand-written (the v0 model is not read here)
  *   eu          EU-adjusted answers the fake serves (amazon.it, EUR, CM/KG, own carrier, two placement options, one
  *               FAILED operation) — copies of Amazon's examples with the values changed, never new shapes
  *
@@ -40,6 +41,8 @@ const OPERATIONS = [
   'generateTransportationOptions', 'listTransportationOptions', 'confirmTransportationOptions',
   'generateDeliveryWindowOptions', 'listDeliveryWindowOptions', 'confirmDeliveryWindowOptions',
   'updateShipmentTrackingDetails',
+  // FBA v3 FB-16 — FNSKU item labels made by Amazon (new SKUs without a local FNSKU label source).
+  'createMarketplaceItemLabels',
 ]
 
 const args = process.argv.slice(2)
@@ -121,7 +124,7 @@ function collect(name) {
 for (const op of Object.values(orderedOperations)) collect(op.body)
 const orderedSchemas = Object.fromEntries(Object.keys(schemas).sort().map(k => [k, schemas[k]]))
 
-/* ── v0 getLabels (still live; the v2024 model has no labels call) ────────────────────────────────────── */
+/* ── v0 getLabels / getShipmentItemsByShipmentId / getBillOfLading (still live; v2024 has no box labels call) ─ */
 const v0 = {
   getLabels: {
     method: 'GET',
@@ -132,6 +135,28 @@ const v0 = {
       query: { PageType: 'PackageLabel_A4_4', LabelType: 'UNIQUE', PackageLabelsToPrint: 'FBA1234ABCDU000001,FBA1234ABCDU000002' },
     },
     response: { payload: { DownloadURL: 'https://example.com/fba-inbound/labels/FBA1234ABCD.pdf' } },
+  },
+  getShipmentItemsByShipmentId: {
+    method: 'GET',
+    path: '/fba/inbound/v0/shipments/{shipmentId}/items',
+    source: 'Hand-written from the v0 model (GetShipmentItemsResponse → payload: InboundShipmentItemList ItemData[], NextToken); not an Amazon sandbox pair.',
+    request: { path: { shipmentId: 'FBA1234ABCD' }, query: { MarketplaceId: 'A1PA6795UKMFR9' } },
+    response: {
+      payload: {
+        ItemData: [{
+          ShipmentId: 'FBA1234ABCD', SellerSKU: 'SKU-EXAMPLE-1', FulfillmentNetworkSKU: 'X00EXAMPLE1',
+          QuantityShipped: 24, QuantityReceived: 20, QuantityInCase: 12, PrepDetailsList: [],
+        }],
+      },
+    },
+  },
+  // FBA v3 FB-16 — the bill of lading of an Amazon-partnered LTL (pallet) shipment; still live in v0.
+  getBillOfLading: {
+    method: 'GET',
+    path: '/fba/inbound/v0/shipments/{shipmentId}/billOfLading',
+    source: 'Hand-written from the v0 model (GetBillOfLadingResponse → payload: BillOfLadingDownloadURL { DownloadURL }); not an Amazon sandbox pair.',
+    request: { path: { shipmentId: 'FBA1234ABCD' }, query: {} },
+    response: { payload: { DownloadURL: 'https://example.com/fba-inbound/bill-of-lading/FBA1234ABCD.pdf' } },
   },
 }
 

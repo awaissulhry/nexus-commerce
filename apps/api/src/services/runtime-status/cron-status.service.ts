@@ -154,6 +154,10 @@ export const CRON_JOBS = {
   leadTimeStats: { jobName: 'lead-time-stats', module: 'jobs/lead-time-stats.job' },
   stockoutDetector: { jobName: 'stockout-detector', module: 'jobs/stockout-detector.job' },
   fbaRestock: { jobName: 'fba-restock-ingestion', module: 'jobs/fba-restock-ingestion.job' },
+  // FBA v3 FB-7 — low-stock alerts: quiet-hours release + the 07:30 digest (only when NEXUS_ENABLE_SUPPLY_DIGEST_CRON=1).
+  supplyDigest: { jobName: 'supply-digest', module: 'jobs/supply-alert-digest.job' },
+  // FBA v3 FB-14 — the proof store's retention, daily (only when NEXUS_ENABLE_FBA_PROOF_RETENTION_CRON=1).
+  fbaProofRetention: { jobName: 'fba-proof-retention', module: 'jobs/fba-proof-retention.job' },
   autoPo: { jobName: 'auto-po', module: 'jobs/auto-po-replenishment.job' },
   replenishmentRecompute: { jobName: 'replenishment-recompute', module: 'jobs/replenishment-recompute.job' },
   salesAggregateRefresh: { jobName: 'sales-aggregate-refresh', module: 'jobs/sales-aggregate-refresh.job' },
@@ -165,6 +169,9 @@ export const CRON_JOBS = {
   syncDriftDetection: { jobName: 'sync-drift-detection', module: 'jobs/sync-drift-detection.job' },
   reservationSweep: { jobName: 'reservation-sweep', module: 'jobs/reservation-sweep.job' },
   advertisingRuleEvaluator: { jobName: 'advertising-rule-evaluator', module: 'jobs/advertising-rule-evaluator.job' },
+  // RP-5a — the replenishment health read lists these too (services/replenishment/replenishment-health.service.ts).
+  forecast: { jobName: 'forecast', module: 'jobs/forecast.job' },
+  fbaAutomation: { jobName: 'fba-automation', module: 'jobs/fba-automation.job' },
 } as const satisfies Record<string, CronJobSpec>
 
 /** The parsers the scheduler itself applies to its gates, so the answer matches what it did. */

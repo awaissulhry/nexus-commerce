@@ -5,10 +5,12 @@
  *
  *   QUEUED → CREATING (createInboundPlan) → PACKING (generate / list / pick / confirm packing option) → BOXES
  *   (planBoxes per packing group → setPackingInformation) → PLACING (generatePlacementOptions, getShipment per shipment)
- *   → QUOTING (generateTransportationOptions per option, generateDeliveryWindowOptions per shipment) →
+ *   → QUOTING (generateTransportationOptions per option, generateDeliveryWindowOptions per shipment; FB-18: with a
+ *   person's pallets AND the pallet gate on, a one-shipment option is asked with them for partnered LTL quotes) →
  *   WAITING_FOR_CHOICE ── a person's click (confirmChoice, Part C) ──► CONFIRMING (confirmPlacementOption — FINAL at
  *   Amazon —, FBAShipment rows, confirmDeliveryWindowOptions, confirmTransportationOptions) → LABELS (listShipmentBoxes)
- *   → READY_TO_SHIP ── a person marks each shipment Shipped (Part C) ──► TRACKING (updateShipmentTrackingDetails).
+ *   → READY_TO_SHIP ── a person marks each shipment Shipped (Part C) ──► TRACKING (updateShipmentTrackingDetails for
+ *   an own carrier's typed numbers; an Amazon-partnered carrier's are never sent — getShipment reads them, FB-1).
  *   CANCELLING (cancelPlan, Part C) → cancelInboundPlan → CANCELLED.
  *
  * Rules it keeps:
@@ -35,19 +37,24 @@ import { MARKETPLACE_ID_TO_CODE } from '../../utils/marketplace-code.js'
 import * as amazon from '../../clients/amazon-fba-inbound-v2.client.js'
 import {
   FBA_AMAZON_OPERATIONS, FBA_CLAIMABLE_STATUSES, FBA_EVENT_MAX_PRODUCTS, FBA_SEND_COPY, FBA_STEP_STATUS, MIXED_BOX_DEFAULT,
-  addressMissing, fbaAmazonPlanName, isFbaPlanStatus, isFbaPlanStep, lengthCm, planBoxes, unitWeightKg,
+  addressMissing, fbaAmazonPlanName, fbaIsPartnered, fbaTrackingFromAmazon, isFbaPlanStatus, isFbaPlanStep, lengthCm, planBoxes, unitWeightKg,
   type FbaAmazonOperation, type FbaAmazonProblem, type FbaBoxPlan, type FbaBoxSku, type FbaChoiceRequest, type FbaDeliveryWindowOption,
-  type FbaFee, type FbaMixedBox, type FbaPackingSnapshot, type FbaPlanOptions, type FbaPlanStatus, type FbaPlanStep,
+  type FbaFee, type FbaMixedBox, type FbaPackingSnapshot, type FbaPalletInput, type FbaPlanOptions, type FbaPlanStatus, type FbaPlanStep,
   type FbaPlanStepEntry, type FbaPlacementOption, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport,
   type FbaSourceAddress, type FbaTransportOption,
 } from '@nexus/shared/fba-send'
 import { FBA_LEASE_MS, FBA_POLL_SECONDS, FBA_POST_SPACING_MS, FBA_RECHECK_MS, type FbaRunOutcome } from './contract.js'
 import { lineCaseCounts } from './read.service.js'
+import { markRealBoxesSent, readyRealPacking } from './packing.service.js'
+import { fbaAutoGate } from '../fba-automation/auto-gate.js'
+import { palletGate } from './pallet-gate.js'
 import { caseSizesOf } from '../stock/stock-cases.service.js'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 
 /** HELD for writes off / sign-in: look again after this long (the resume job re-dispatches it). */
 export const FBA_HELD_RECHECK_MS = 15 * 60_000
+/** A partnered shipment marked Shipped whose tracking Amazon has not given yet: read getShipment again after this long. */
+export const FBA_PARTNERED_TRACKING_RECHECK_MS = 15 * 60_000
 const TRACKING_STATUSES = ['READY_TO_SHIP', 'SHIPPED'] as const
 const MAX_STEPS_PER_RUN = 30
 
@@ -293,6 +300,9 @@ async function settleOperation(ctx: Ctx, key: OpKey, operationId: string, resume
 async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.OperationResult>, options: {
   alreadyDone?: () => Promise<boolean>
   acceptRefusal?: (error: amazon.AmazonInboundError) => boolean
+  /** FW-32: write the intent (an entry with no operation id) BEFORE sending, only while the plan is still in this step's
+   *  status: a person who stops Auto's booking and this send never both win. */
+  intent?: boolean
 } = {}): Promise<void> {
   const mine = roundOf(stepsOf(ctx.row), key.step).filter(e => matches(e, key))
   const last = mine[mine.length - 1]
@@ -302,19 +312,42 @@ async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.
     return
   }
   if (options.alreadyDone && await options.alreadyDone()) {
+    if (last && !last.operationId && last.result === null) {
+      // The intent of a send whose answer was lost: Amazon has it.
+      await updateEntry(ctx, e => e.step === key.step && matches(e, key) && !e.operationId && e.result === null, { result: 'SUCCESS', finishedAt: iso(ctx), note: `${key.target ? `${key.target} · ` : ''}already done at Amazon` })
+      return
+    }
     await appendEntry(ctx, entryOf(ctx, key, { result: 'SUCCESS', finishedAt: iso(ctx), note: `${key.target ? `${key.target} · ` : ''}already done at Amazon` }))
     return
   }
   amazon.assertInboundWrites(key.call)
   await guard(ctx)
   await spaceWrites(ctx)
+  const isIntent = (e: FbaPlanStepEntry) => e.step === key.step && matches(e, key) && !e.operationId && e.result === null
+  const intended = last !== undefined && isIntent(last)
+  if (options.intent && !intended) {
+    const written = await mutate(ctx, row => ({ steps: json([...stepsOf(row), entryOf(ctx, key, {})]) }), ctx.expect)
+    if (!written) throw new PlanMoved('the plan moved before the confirm was sent')
+  }
+  const logged = options.intent || intended
   let sent: amazon.OperationResult
   try {
     sent = await send()
   } catch (error) {
+    if (logged && notSent(error)) {
+      // Nothing reached Amazon: no intent stays behind.
+      await mutate(ctx, row => ({ steps: json(stepsOf(row).filter((e, i, all) => !(isIntent(e) && i === all.length - 1))) }))
+    }
+    if (logged && refusedByAmazon(error) && !options.acceptRefusal?.(error)) {
+      const problems = problemsOfError(error)
+      await updateEntry(ctx, isIntent, { result: 'FAILED', finishedAt: iso(ctx), problems })
+      throw new StepFailed(problems[0]?.message || error.message, problems, key.call, true, null, key.shipmentId ?? null)
+    }
     if (refusedByAmazon(error)) {
       if (options.acceptRefusal?.(error)) {
-        await appendEntry(ctx, entryOf(ctx, key, { result: 'SUCCESS', finishedAt: iso(ctx), problems: problemsOfError(error), note: `${key.target ? `${key.target} · ` : ''}Amazon: ${error.errors[0]?.message ?? error.message}` }))
+        const done = { result: 'SUCCESS' as const, finishedAt: iso(ctx), problems: problemsOfError(error), note: `${key.target ? `${key.target} · ` : ''}Amazon: ${error.errors[0]?.message ?? error.message}` }
+        if (logged) await updateEntry(ctx, isIntent, done)
+        else await appendEntry(ctx, entryOf(ctx, key, done))
         return
       }
       const problems = problemsOfError(error)
@@ -323,7 +356,8 @@ async function ensureOperation(ctx: Ctx, key: OpKey, send: () => Promise<amazon.
     }
     throw error
   }
-  await appendEntry(ctx, entryOf(ctx, key, { operationId: sent.operationId, result: 'IN_PROGRESS' }))
+  if (logged) await updateEntry(ctx, isIntent, { operationId: sent.operationId, result: 'IN_PROGRESS' })
+  else await appendEntry(ctx, entryOf(ctx, key, { operationId: sent.operationId, result: 'IN_PROGRESS' }))
   await settleOperation(ctx, key, sent.operationId, false)
 }
 
@@ -377,12 +411,27 @@ const mixedBoxOf = (row: PlanRow): FbaMixedBox => {
   return box && [box.lengthCm, box.widthCm, box.heightCm, box.emptyKg, box.maxKg].every(v => typeof v === 'number') ? (box as FbaMixedBox) : { ...MIXED_BOX_DEFAULT }
 }
 /** Amazon's ready day: the plan's day at 00:00Z, or the next full hour when that is already past ('YYYY-MM-DDTHH:mmZ'). */
-function readyStartOf(ctx: Ctx): string {
+function readyStartOf(ctx: Ctx, palletDay: string | null = null): string {
   const now = ctx.now()
-  const day = ctx.row.readyToShipOn ?? now
+  const day = palletDay ? new Date(`${palletDay}T00:00:00.000Z`) : ctx.row.readyToShipOn ?? now
   let start = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()))
   if (start.getTime() < now.getTime()) start = new Date(Math.ceil(now.getTime() / 3_600_000) * 3_600_000)
   return `${start.toISOString().slice(0, 16)}Z`
+}
+/** FB-18: a person's pallets as Amazon's PalletInput + FreightInformation. */
+function palletConfigOf(input: FbaPalletInput): Pick<amazon.ShipmentTransportationConfiguration, 'pallets' | 'freightInformation'> {
+  return {
+    pallets: input.pallets.map(p => ({
+      quantity: p.quantity,
+      dimensions: { length: p.lengthCm, width: p.widthCm, height: p.heightCm, unitOfMeasurement: 'CM' as const },
+      weight: { value: p.weightKg, unit: 'KG' as const },
+      stackability: p.stackable ? 'STACKABLE' as const : 'NON_STACKABLE' as const,
+    })),
+    freightInformation: {
+      freightClass: input.freightClass ?? undefined,
+      declaredValue: input.declaredValueCents !== null ? { amount: input.declaredValueCents / 100, code: 'EUR' } : undefined,
+    },
+  }
 }
 const feeOf = (i: amazon.AmazonIncentive): FbaFee => ({
   type: i.type ?? null, target: i.target ?? null, description: i.description ?? null,
@@ -393,6 +442,7 @@ const transportOf = (o: amazon.TransportationOption): FbaTransportOption => ({
   shippingMode: o.shippingMode, shippingSolution: o.shippingSolution,
   quote: o.quote?.cost ? { cost: { amount: o.quote.cost.amount, currency: o.quote.cost.code }, expiresAt: o.quote.expiration ?? null, voidableUntil: o.quote.voidableUntil ?? null } : null,
   preconditions: Array.isArray(o.preconditions) ? o.preconditions : [],
+  pickup: o.carrierAppointment?.startTime ? { start: o.carrierAppointment.startTime, end: o.carrierAppointment.endTime ?? o.carrierAppointment.startTime } : null,
 })
 const windowOf = (w: amazon.DeliveryWindowOption): FbaDeliveryWindowOption => ({
   deliveryWindowOptionId: w.deliveryWindowOptionId, start: w.startDate, end: w.endDate, availabilityType: w.availabilityType ?? null, validUntil: w.validUntil ?? null,
@@ -586,6 +636,16 @@ async function boxesStep(ctx: Ctx): Promise<StepResult> {
       seen.set(item.msku, group.packingGroupId)
     }
   }
+  // FB-17: the real boxes of the packing station, when every box is closed, nothing is left to fix and no exception waits
+  // for a person; else the planned boxes below (the station sends the real ones later).
+  const real = await readyRealPacking(ctx.id).catch(() => null)
+  if (real) {
+    await ensureOperation(ctx, { step: 'BOXES', call: 'setPackingInformation', target: 'real boxes' }, () => amazon.setPackingInformation(accountId, planId, real.payload))
+    await markRealBoxesSent(ctx.id)
+    await mutate(ctx, row => ({ packing: json({ ...(row.packing as unknown as FbaPackingSnapshot), sentAt: (row.packing as unknown as FbaPackingSnapshot)?.sentAt ?? iso(ctx) }) }))
+    await move(ctx, 'PLACING', 'PLACE', ['BOXES'])
+    return 'continue'
+  }
   const skus = await boxSkusOf(ctx)
   const result = planBoxes(
     ctx.lines.map(l => ({ productId: l.productId, cases: l.caseCounts, looseUnits: l.looseUnits })),
@@ -638,11 +698,22 @@ async function listPlacements(ctx: Ctx): Promise<amazon.PlacementOption[]> {
   })
 }
 
+/**
+ * FB-17: a send of the packing station (packing.service `sendPacking`) wrote its operation id in the step log; poll it
+ * (getInboundOperationStatus) before placement is read or confirmed — never sent again. FAILED → the plan fails with
+ * Amazon's problems.
+ */
+async function settleStationPacking(ctx: Ctx): Promise<void> {
+  const open = stepsOf(ctx.row).filter(e => e.call === 'setPackingInformation' && e.operationId && (e.result === null || e.result === 'IN_PROGRESS'))
+  for (const entry of open) await settleOperation(ctx, { step: 'BOXES', call: 'setPackingInformation' }, entry.operationId!, true)
+}
+
 async function placeStep(ctx: Ctx): Promise<StepResult> {
   ctx.expect = ['PLACING']
   ctx.step = 'PLACE'
   const accountId = accountOf(ctx)
   const planId = amazonPlanIdOf(ctx)
+  await settleStationPacking(ctx)
   await ensureOperation(ctx, { step: 'PLACE', call: 'generatePlacementOptions' }, () => amazon.generatePlacementOptions(accountId, planId))
   const list = await listPlacements(ctx)
   const offered = list.filter(o => o.status === 'OFFERED')
@@ -681,13 +752,21 @@ async function quoteStep(ctx: Ctx): Promise<StepResult> {
     return 'continue'
   }
   const contact = contactOf(ctx)
-  const start = readyStartOf(ctx)
+  // FB-18: a person's pallets (plan.packing.pallet) go with the ask only behind the pallet gate (the server switch AND the
+  // market's pallet path); a new set of pallets is a new ask (its own step-log key), one-shipment placements only.
+  const pallet = (ctx.row.packing as unknown as FbaPackingSnapshot | null)?.pallet ?? null
+  const palletOn = !!pallet && (await palletGate(ctx.row.marketplaceId)).ok
+  const start = readyStartOf(ctx, palletOn ? pallet!.readyToShipOn : null)
   const placements: FbaPlacementOption[] = []
   for (const placement of options.placements) {
-    await ensureOperation(ctx, { step: 'QUOTE', call: 'generateTransportationOptions', target: `placement ${placement.placementOptionId}` },
+    const withPallets = palletOn && placement.shipments.length === 1
+    await ensureOperation(ctx, { step: 'QUOTE', call: 'generateTransportationOptions', target: withPallets ? `pallets ${pallet!.savedAt} · placement ${placement.placementOptionId}` : `placement ${placement.placementOptionId}` },
       () => amazon.generateTransportationOptions(accountId, planId, {
         placementOptionId: placement.placementOptionId,
-        shipmentTransportationConfigurations: placement.shipments.map(s => ({ shipmentId: s.shipmentId, readyToShipWindow: { start }, ...(contact ? { contactInformation: contact } : {}) })),
+        shipmentTransportationConfigurations: placement.shipments.map(s => ({
+          shipmentId: s.shipmentId, readyToShipWindow: { start }, ...(contact ? { contactInformation: contact } : {}),
+          ...(withPallets ? palletConfigOf(pallet!) : {}),
+        })),
       }))
     const transports = await amazon.allPages(async token => {
       const page = await read(ctx, () => amazon.listTransportationOptions(accountId, planId, { placementOptionId: placement.placementOptionId, paginationToken: token }))
@@ -719,8 +798,22 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
     await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', nextCheckAt: null, lastError: 'Confirming with Amazon needs a person\'s click', lastErrorAt: ctx.now() }), ['CONFIRMING'])
     return 'stop'
   }
+  // FB-17: Auto's pick (confirmedBy 'auto:<decision id>') asks the Auto gate again before Amazon's first confirm: an
+  // emergency stop, the server switch off or a level lowered meanwhile takes the plan back to a person, nothing sent.
+  const auto = ctx.row.confirmedBy.startsWith('auto:')
+  if (auto && !roundOf(stepsOf(ctx.row), 'CONFIRM').some(e => e.call === 'confirmPlacementOption' && (e.operationId || e.result === 'SUCCESS'))) {
+    const decision = await prisma.fbaSendDecision.findFirst({ where: { id: ctx.row.confirmedBy.slice(5) }, select: { ruleId: true, verdict: true, level: true } })
+    const gate = decision && decision.verdict === 'PASS' && decision.level === 'AUTO'
+      ? await fbaAutoGate(decision.ruleId)
+      : { ok: false, words: 'no PASS decision at Auto within limits' }
+    if (!gate.ok) {
+      await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: `Auto did not book: ${gate.words}. A person decides.`, lastErrorAt: ctx.now() }), ['CONFIRMING'])
+      return 'stop'
+    }
+  }
   const accountId = accountOf(ctx)
   const planId = amazonPlanIdOf(ctx)
+  await settleStationPacking(ctx)
   const options = ctx.row.options as unknown as FbaPlanOptions | null
   const placement = options?.placements?.find(p => p.placementOptionId === choice.placementOptionId)
   if (!placement) {
@@ -733,7 +826,7 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
   // 1. The placement — FINAL at Amazon. Amazon's own state is read first: never confirmed twice.
   await ensureOperation(ctx, { step: 'CONFIRM', call: 'confirmPlacementOption', target: `placement ${placement.placementOptionId}` },
     () => amazon.confirmPlacementOption(accountId, planId, placement.placementOptionId),
-    { alreadyDone: async () => (await listPlacements(ctx)).some(o => o.placementOptionId === placement.placementOptionId && o.status === 'ACCEPTED') })
+    { intent: auto, alreadyDone: async () => (await listPlacements(ctx)).some(o => o.placementOptionId === placement.placementOptionId && o.status === 'ACCEPTED') })
 
   // 2. One FBAShipment per Amazon shipment, by its FBA15… id (the status poll reads them).
   for (const chosen of choice.shipments) {
@@ -754,6 +847,7 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
   await ensureOperation(ctx, { step: 'CONFIRM', call: 'confirmTransportationOptions' },
     () => amazon.confirmTransportationOptions(accountId, planId, choice.shipments.map(s => ({ shipmentId: s.shipmentId, transportationOptionId: s.transportationOptionId, ...(contact ? { contactInformation: contact } : {}) }))),
     {
+      intent: auto,
       alreadyDone: async () => {
         for (const chosen of choice.shipments) {
           if ((await shipmentOf(chosen.shipmentId)).selectedTransportationOptionId !== chosen.transportationOptionId) return false
@@ -786,6 +880,7 @@ async function ensureShipmentRow(ctx: Ctx, placement: FbaPlacementOption, chosen
     shippingMode: option?.shippingMode ?? '', shippingSolution: option?.shippingSolution ?? '',
     deliveryWindow: window ? { deliveryWindowOptionId: window.deliveryWindowOptionId, start: window.start, end: window.end } : null,
     quote: option?.quote?.cost ?? null,
+    own: chosen.own ?? null, pickup: option?.pickup ?? null,
   }
   const units = new Map<string, number>()
   for (const item of items) {
@@ -874,18 +969,46 @@ async function labelsStep(ctx: Ctx): Promise<StepResult> {
   return 'stop'
 }
 
-/** Shipments marked Shipped whose tracking has not reached Amazon yet. */
+const shippedRows = (ctx: Ctx) => prisma.fBAShipment.findMany({
+  where: { planRowId: ctx.id, shippedAt: { not: null } }, select: { id: true, amazonShipmentId: true, tracking: true, transport: true }, orderBy: { createdAt: 'asc' },
+})
+const partneredRow = (r: { transport: unknown }) => fbaIsPartnered(r.transport as FbaShipmentTransport | null)
+
+/** Own-carrier shipments marked Shipped whose typed tracking has not reached Amazon yet. A partnered shipment is never
+ *  due (FB-1): Amazon's carrier owns its numbers, so nothing is sent for it. */
 async function trackingDue(ctx: Ctx) {
-  const rows = await prisma.fBAShipment.findMany({ where: { planRowId: ctx.id, shippedAt: { not: null } }, select: { id: true, amazonShipmentId: true, tracking: true }, orderBy: { createdAt: 'asc' } })
-  return rows.filter(r => {
+  return (await shippedRows(ctx)).filter(r => {
     const tracking = r.tracking as unknown as FbaShipmentTracking | null
-    return !!r.amazonShipmentId && !!tracking?.boxes?.length && !tracking.sentAt
+    return !partneredRow(r) && tracking?.source !== 'AMAZON' && !!r.amazonShipmentId && !!tracking?.boxes?.length && !tracking.sentAt
   })
+}
+
+/**
+ * Partnered shipments marked Shipped (FB-1): read Amazon's tracking from getShipment and keep it on the row
+ * (`source: 'AMAZON'`). Answers how many still have none from Amazon (the step looks again later).
+ */
+async function readPartneredTracking(ctx: Ctx): Promise<number> {
+  const rows = (await shippedRows(ctx)).filter(r => partneredRow(r) && !!r.amazonShipmentId && (r.tracking as unknown as FbaShipmentTracking | null)?.source !== 'AMAZON')
+  if (!rows.length) return 0
+  const accountId = accountOf(ctx)
+  const planId = amazonPlanIdOf(ctx)
+  let waiting = 0
+  for (const row of rows) {
+    const shipment = await read(ctx, () => amazon.getShipment(accountId, planId, row.amazonShipmentId!))
+    const tracking = fbaTrackingFromAmazon(shipment.trackingDetails, iso(ctx))
+    if (!tracking) {
+      waiting += 1
+      continue
+    }
+    await prisma.fBAShipment.update({ where: { id: row.id }, data: { tracking: json(tracking) } })
+  }
+  return waiting
 }
 
 async function trackingStep(ctx: Ctx): Promise<StepResult> {
   ctx.expect = TRACKING_STATUSES
   ctx.step = 'TRACKING'
+  const partneredWaiting = await readPartneredTracking(ctx)
   let sent = false
   for (let pass = 0; pass < 5; pass++) {
     const due = await trackingDue(ctx)
@@ -907,6 +1030,13 @@ async function trackingStep(ctx: Ctx): Promise<StepResult> {
     }
   }
   if (sent) await syncAfter(ctx)
+  if (partneredWaiting > 0) {
+    // Amazon's carrier has not given the numbers yet: look again later (only when no Shipped click asked for sooner).
+    await prisma.fbaInboundPlanV2.updateMany({
+      where: { id: ctx.id, status: { in: [...TRACKING_STATUSES] }, nextCheckAt: null },
+      data: { nextCheckAt: new Date(ctx.now().getTime() + FBA_PARTNERED_TRACKING_RECHECK_MS) },
+    })
+  }
   return 'stop'
 }
 
@@ -938,7 +1068,8 @@ async function resumeHeld(ctx: Ctx): Promise<StepResult> {
   if (step === 'TRACKING') status = 'READY_TO_SHIP'
   else if (step === 'CONFIRM' && !ctx.row.confirmedBy) status = 'WAITING_FOR_CHOICE'
   else status = FBA_STEP_STATUS[step]
-  await mutate(ctx, () => ({ status, currentStep: step, lastError: null, lastErrorAt: null }), ['HELD'])
+  // A person's turn: no lease stays (a choice and a boxes send ask for a free plan).
+  await mutate(ctx, () => ({ status, currentStep: step, lastError: null, lastErrorAt: null, ...(status === 'WAITING_FOR_CHOICE' ? { nextCheckAt: null } : {}) }), ['HELD'])
   return status === 'WAITING_FOR_CHOICE' ? 'stop' : 'continue'
 }
 

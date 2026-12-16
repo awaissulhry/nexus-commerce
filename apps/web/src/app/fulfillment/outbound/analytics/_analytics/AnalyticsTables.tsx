@@ -18,13 +18,13 @@ import { Card, EmptyState, ProgressBar, Tabs, tabPanelProps } from '@/design-sys
 import { NexusGrid, numericColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { Button, InfoTip, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
-import { CARRIER_METRICS_HREF } from '../../_lib/outboundLinks'
+import { CARRIER_METRICS_HREF } from '../../../_area/links'
 import {
   EMPTY, OLD_ENTRY_TIP, ON_TIME_NOTE, PACKED_NOTE, SLA_TABS, TIPS, bucketRows, carrierBars, carrierRows, channelBars, costBars,
   costView, marketBars, noPackerWords, onTimeView, packerRows, spreadWords, type AnalyticsAnswer, type CarrierRow, type ChannelRow,
   type MarketRow, type PackerRow, type SlaBar, type SlaBy,
 } from './analyticsModel'
-import { centsWords } from '../../_lib/money'
+import { centsWords } from '../../../_lib/money'
 import s from './analytics.module.css'
 
 // ── Cells ────────────────────────────────────────────────────────────────────────────────────────────────────────────

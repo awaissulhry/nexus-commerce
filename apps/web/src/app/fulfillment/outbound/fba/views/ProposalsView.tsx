@@ -6,8 +6,8 @@
  *
  *   run line    "Run 14 Dec 06:30 · 3 rules · 42 SKUs checked · …" · Why? Run log (→ ?view=runs) · Test on today's data
  *   band strip  cover at Amazon, every SKU in a rule (StageBar; a chip opens SKUs on that band)
- *   cards       one per proposal, worst band first; the open one full size (views/proposals/ProposalCard.tsx), the others
- *               collapsed; Observe-only cards held; a card decided here folds to its draft (Undo · Open the draft)
+ *   table       one row per proposal, worst band first, its SKU lines under it (views/proposals/ProposalTable.tsx);
+ *               Watch-only ones held; a proposal decided here keeps its row with its draft (Undo · Open the draft)
  *   foot        Decided this week
  * Keys (no field or dialog focused): J / K card, A approve, E edit quantities, X skip. Re-read on `ctx.automationTick`.
  * Approve only makes or adds to a DRAFT; Send to Amazon stays a person's click in the plan window.
@@ -20,12 +20,13 @@ import { Banner, EmptyState } from '@/design-system/components'
 import { Button, InfoTip } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 
-import { ReadError } from '../../_ui/ReadError'
+import { ReadError } from '../../../_ui/ReadError'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 
-import { ProposalCard, type CardActions } from './proposals/ProposalCard'
+import type { SkipTarget } from './proposals/proposalRows'
+import { ProposalTable } from './proposals/ProposalTable'
 import {
-  COPY, PROPOSAL_ROUTES, bandSegments, bandSummary, changedLines, decidedThisWeek, draftFor, editBody, errorWords, inboxOrder, keyAction,
+  COPY, PROPOSAL_ROUTES, approvedWords, bandSegments, bandSummary, cardTitle, changedLines, decidedThisWeek, draftFor, editBody, errorWords, inboxOrder, keyAction,
   levelNotice, openCard, proposalSlot, readApprove, readAutomation, readOpenDrafts, readProposal, readProposalList, readRuns, runLine, stepCard,
   type ApproveOutcome, type AutomationRead, type Edits, type OpenDraft, type Proposal, type ProposalStatus, type RunRow,
 } from './proposals/proposalsModel'
@@ -58,7 +59,9 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   const [details, setDetails] = useState<Record<string, Proposal>>({})
   const [decided, setDecided] = useState<Record<string, ApproveOutcome | null>>({})
   const [edits, setEdits] = useState<{ id: string; edits: Edits } | null>(null)
-  const [skipOpen, setSkipOpen] = useState(false)
+  const [skipOpen, setSkipOpen] = useState<string | null>(null)
+  /** Cards opened beside the current one (a chevron opens as many as a person likes). */
+  const [alsoOpen, setAlsoOpen] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [folded, setFolded] = useState(false)
@@ -92,7 +95,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
 
   useEffect(() => { void load() }, [load, ctx.automationTick])
 
-  // The cards: pending (and the ones decided here), worst band first; then Observe only.
+  // The cards: pending (and the ones decided here), worst band first; then Watch only.
   const cards = useMemo(() => {
     if (!reads) return []
     const pick = (p: Proposal) => details[p.id] ?? p
@@ -107,10 +110,22 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
 
   const setOpen = useCallback((id: string | null) => {
     setFolded(id === null)
-    setSkipOpen(false)
+    setSkipOpen(null)
     setEdits((e) => (e && e.id === id ? e : null))
     ctx.setParams({ proposal: id })
   }, [ctx])
+
+  const openIds = useMemo<ReadonlySet<string>>(() => new Set(openId ? [...alsoOpen, openId] : alsoOpen), [alsoOpen, openId])
+  /** The chevron: the card just opened is the one the keys act on; closing that one leaves the keys without a card. */
+  const toggleCard = useCallback((card: Proposal, next: boolean) => {
+    setAlsoOpen((was) => {
+      const now = new Set(was)
+      if (next) { now.add(card.id); if (openId) now.add(openId) } else now.delete(card.id)
+      return now
+    })
+    if (next && (card.status === 'PENDING' || card.status === 'OBSERVED')) setOpen(card.id)
+    else if (!next && card.id === openId) setOpen(null)
+  }, [openId, setOpen])
 
   /* ── writes ── */
   const fail = (id: string, words: string) => setErrors((e) => ({ ...e, [id]: words }))
@@ -170,18 +185,19 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
     }
   }, [heldReason, busy, edits, keyed, ctx, load])
 
-  const skip = useCallback(async (p: Proposal, reason: string, productIds?: string[]) => {
-    if (heldReason || busy) return
-    setBusy(p.id)
-    clearError(p.id)
-    setSkipOpen(false)
+  /** One Skip call per card, one after the other: each keeps its own key, and one refusal does not stop the rest. */
+  const skip = useCallback(async (targets: SkipTarget[], reason: string) => {
+    if (heldReason || busy || targets.length === 0) return
+    setBusy(targets[0].card.id)
+    setSkipOpen(null)
     try {
-      const answer = await keyed('skip', p.id, productIds ? { reason, productIds } : { reason })
-      if (!answer.ok) return
-      const fresh = readProposal(answer.body)
-      if (fresh) {
-        setDetails((d) => ({ ...d, [p.id]: fresh }))
-        if (fresh.status === 'SKIPPED') setDecided((d) => ({ ...d, [p.id]: null }))
+      for (const { card, productIds } of targets) {
+        clearError(card.id)
+        const answer = await keyed('skip', card.id, productIds ? { reason, productIds } : { reason })
+        const fresh = answer.ok ? readProposal(answer.body) : null
+        if (!fresh) continue
+        setDetails((d) => ({ ...d, [card.id]: fresh }))
+        if (fresh.status === 'SKIPPED') setDecided((d) => ({ ...d, [card.id]: null }))
       }
       ctx.reloadHeader()
       await load()
@@ -215,8 +231,9 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
 
   const startEdit = useCallback((p: Proposal) => {
     if (heldReason || p.status !== 'PENDING') return
+    if (p.id !== openId) toggleCard(p, true)
     setEdits({ id: p.id, edits: Object.fromEntries(p.lines.map((l) => [l.productId, { units: l.units, chip: null, other: '' }])) })
-  }, [heldReason])
+  }, [heldReason, openId, toggleCard])
 
   /* ── keys: J / K card, A approve, E edit, X skip ── */
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined)
@@ -232,6 +249,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
       const ids = actionable.map((c) => c.id)
       const next = stepCard(ids, openId, action === 'next' ? 1 : -1)
       if (next) {
+        setAlsoOpen((was) => { const now = new Set(was); if (openId) now.delete(openId); return now })
         setOpen(next)
         requestAnimationFrame(() => document.querySelector(`[data-proposal="${next}"]`)?.scrollIntoView({ block: 'nearest' }))
       }
@@ -240,7 +258,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
     if (!openP || openP.status !== 'PENDING') return
     if (action === 'approve') void approve(openP)
     if (action === 'edit') startEdit(openP)
-    if (action === 'skip' && !heldReason) setSkipOpen(true)
+    if (action === 'skip' && !heldReason) setSkipOpen(openP.id)
   }
   useEffect(() => {
     const on = (e: KeyboardEvent) => keyRef.current(e)
@@ -289,19 +307,8 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
   const bands = reads.auto?.bands ?? null
   const week = decidedThisWeek(reads.lists, new Date())
 
-  const actionsFor = (p: Proposal): CardActions => ({
-    open: () => setOpen(p.id),
-    close: () => setOpen(null),
-    approve: () => void approve(p),
-    skip: (reason, productIds) => void skip(p, reason, productIds),
-    undo: () => void undo(p),
-    openDraft: (planId) => ctx.openPlan(planId),
-    startEdit: () => startEdit(p),
-    cancelEdit: () => setEdits(null),
-    resetEdit: () => startEdit(p),
-    setEdit: (productId, change) => setEdits((e) => (e && e.id === p.id ? { id: p.id, edits: { ...e.edits, [productId]: { ...e.edits[productId]!, ...change } } } : e)),
-    skipMenu: setSkipOpen,
-  })
+  const justDecided = cards.filter((p) => p.id in decided)
+  const draftOf = (p: Proposal) => (p.status === 'APPROVED' ? reads.drafts?.find((d) => d.id === p.planId) ?? null : draftFor(p, reads.drafts))
 
   return (
     <div className={phone ? `${s.view} ${s.phone}` : s.view}>
@@ -324,7 +331,7 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           <StageBar
             label={COPY.bandsTitle}
             title={COPY.bandsTitle}
-            summary={<><b>{sum.total}</b> SKUs{sum.below > 0 && <> · <span className={s.below}>{sum.below} below the reorder point</span></>}</>}
+            summary={<><b>{sum.total}</b> SKUs{sum.belowWords && <> · <span className={s.below}>{sum.belowWords}</span></>}</>}
             noun="SKUs"
             segments={bandSegments(bands)}
             selected={null}
@@ -341,6 +348,17 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
         </Banner>
       )}
 
+      {cards.filter((p) => errors[p.id]).map((p) => <Banner key={p.id} tone="danger" title={cardTitle(p)}>{errors[p.id]}</Banner>)}
+      {justDecided.filter((p) => p.status === 'APPROVED').map((p) => {
+        const draft = draftOf(p)
+        const w = approvedWords(p, decided[p.id] ?? null, draft, timeZone, p.decidedBy ?? 'you').banner
+        return (
+          <Banner key={p.id} tone={w.tone} title={w.title} action={p.planId ? <Button variant="secondary" touch={phone} onClick={() => ctx.openPlan(p.planId!)}>{COPY.open}</Button> : undefined}>
+            {w.text}
+          </Banner>
+        )
+      })}
+
       {cards.length === 0 ? (
         <EmptyState
           icon={<Inbox size={20} aria-hidden />}
@@ -349,26 +367,28 @@ export default function ProposalsView({ ctx }: { ctx: FbaViewContext }) {
           action={<Button size="sm" onClick={() => ctx.setParams({ view: 'runs', proposal: null })}>{COPY.openRunLog}</Button>}
         />
       ) : (
-        <div className={s.cards}>
-          {cards.map((p) => (
-            <ProposalCard
-              key={p.id}
-              proposal={p}
-              open={p.id === openId}
-              phone={phone}
-              draft={p.status === 'APPROVED' ? (reads.drafts?.find((d) => d.id === p.planId) ?? null) : draftFor(p, reads.drafts)}
-              timeZone={timeZone}
-              heldReason={heldReason}
-              busy={busy === p.id}
-              edits={edits && edits.id === p.id ? edits.edits : null}
-              skipOpen={p.id === openId && skipOpen}
-              outcome={decided[p.id] ?? null}
-              justDecided={p.id in decided}
-              error={errors[p.id] ?? null}
-              actions={actionsFor(p)}
-            />
-          ))}
-        </div>
+        <ProposalTable
+          cards={cards}
+          open={openIds}
+          onToggle={toggleCard}
+          currentId={openId}
+          phone={phone}
+          timeZone={timeZone}
+          heldReason={heldReason}
+          busy={busy !== null}
+          edits={edits}
+          skipOpen={skipOpen}
+          onSkipOpen={setSkipOpen}
+          outcomes={decided}
+          draftOf={draftOf}
+          onApprove={(p) => void approve(p)}
+          onSkip={(targets, reason) => void skip(targets, reason)}
+          onUndo={(p) => void undo(p)}
+          onEdit={startEdit}
+          onCancelEdit={() => setEdits(null)}
+          onSetEdit={(productId, change) => setEdits((e) => (e ? { id: e.id, edits: { ...e.edits, [productId]: { ...e.edits[productId]!, ...change } } } : e))}
+          onOpenDraft={ctx.openPlan}
+        />
       )}
 
       <p className={s.decided}>

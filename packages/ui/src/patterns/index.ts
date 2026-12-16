@@ -16,8 +16,8 @@ export {
   type ScopeReadinessState,
 } from './ScopeBar'
 export { FilterPanel, FilterField, type FilterPanelProps } from './FilterPanel'
-export { FilterBar, filtersButtonWords, type FilterBarProps, type FilterBarOption, type FilterDimension, type FilterBarLayout } from './FilterBar'
-export { chipWords, chipWindow, sortChipWords, type ChipWords, type FilterBarSort } from './filterChipsModel'
+export { FilterBar, filtersButtonWords, type FilterBarProps, type FilterBarOption, type FilterDimension, type FilterBarLayout, type FilterBarMore } from './FilterBar'
+export { chipWords, chipWindow, moreChipWords, sortChipWords, type ChipWords, type FilterBarSort } from './filterChipsModel'
 export { GridToolbar, type GridToolbarProps } from './GridToolbar'
 export {
   PREFERENCES_DEFAULTS,
@@ -47,7 +47,7 @@ export { SectionLayout, defaultSectionLayout, readSectionLayout, writeSectionLay
 export type { SectionLayoutProps, SectionLayoutValue, SectionSpec, SectionWidth } from './SectionLayout'
 export { emitPrefsChanged, onPrefsChanged } from './prefs-bus'
 
-export { WorkspaceSubheader, type WorkspaceSubheaderProps, type WorkspaceNavItem, type WorkspaceNavGroup } from './WorkspaceSubheader'
+export { WorkspaceSubheader, SecondaryNavCard, type WorkspaceSubheaderProps, type WorkspaceNavItem, type WorkspaceNavGroup, type SecondaryNavCardProps } from './WorkspaceSubheader'
 // owr-b-7 (D8): the colours a sub-sidebar count may take (`WorkspaceNavItem.badgeTone`).
 export { NAV_BADGE_TONES, type NavBadgeTone } from './navBadgeTone'
 // Stock UI PR 0 (2026-12-09): an area page's frame (band, then the page; `sheet` pins the band and docks the DS sheet
@@ -99,3 +99,5 @@ export { REPLY_COMPOSER_LABELS, type ReplyComposerLabels } from './ReplyComposer
 // Outbound v2 (2026-12-10) — what a bulk action did, row by row, with Retry for the failed rows (boards O02d, O19b).
 export { BulkResultModal, BULK_RESULT_LABELS, type BulkResultModalProps, type BulkResultLabels } from './BulkResultModal'
 export { bulkResultWords, failedIds, bulkResultLine, type BulkResultRow, type BulkNoun } from './bulkResult'
+// ISR v2 (2026-12-14) — "Updated 10:42 · live" + Refresh, the same note on every fulfillment list (boards I01–R19).
+export * from './LiveNote'

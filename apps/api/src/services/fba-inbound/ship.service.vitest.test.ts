@@ -8,6 +8,8 @@
  *              is never written.
  *   twice      a second "Mark shipped" of the same shipment is a no-op that answers the plan: no second movement.
  *   refusals   one tracking number per box (unknown, missing, twice, empty); only when the plan is ready to ship.
+ *   partnered  (FB-1) an Amazon-partnered shipment needs no tracking (absent or empty list); rows sent are ignored (not stored);
+ *              the tracking the runner already read from Amazon is kept.
  *   guard      FBA_TRANSFER_OUT / FBA_TRANSFER_IN are refused at an AMAZON_FBA and a SHOPIFY_LOCATION location.
  *   labels     v0 getLabels with the FBA15… id, A4 four per page, one UNIQUE label per box; no boxes / no link → 409.
  *
@@ -203,6 +205,48 @@ describe('markShipped — the units leave the From warehouse', () => {
     expect(await lineOf(ids.b)).toEqual({ shippedQuantity: 4, reservationId: null })
     expect(view).toMatchObject({ status: 'SHIPPED', step: 'TRACKING', units: 37, shippedUnits: 37 })
     expect(await caught(() => inside(() => send.cancelPlan(ids.plan, person)))).toMatchObject({ code: 'WRONG_STATE' })
+  })
+})
+
+describe('markShipped — Amazon-partnered carrier (FB-1): Amazon gives the tracking', () => {
+  const PARTNERED = { transportationOptionId: 'to-p', carrierName: 'UPS', carrierCode: 'UPSN', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', deliveryWindow: null, quote: { code: 'EUR', amount: 24.5 } }
+  const P1_BOXES: FbaShipmentBox[] = [{ boxId: 'FBA15PART1U000001', kind: 'mixed', lengthCm: 40, widthCm: 30, heightCm: 30, weightKg: 2.2, items: [{ msku: 'TEST-SHIP-B', quantity: 2 }] }]
+  const P2_BOXES: FbaShipmentBox[] = [{ boxId: 'FBA15PART2U000001', kind: 'mixed', lengthCm: 40, widthCm: 30, heightCm: 30, weightKg: 2.2, items: [{ msku: 'TEST-SHIP-B', quantity: 2 }] }]
+  const FROM_AMAZON = { boxes: [{ boxId: 'FBA15PART1U000001', trackingId: '1ZAMAZON1' }], sentAt: '2026-10-08T07:00:00.000Z', source: 'AMAZON' }
+  const part = { plan: '', p1: '', p2: '' }
+
+  beforeAll(async () => {
+    part.plan = (await inside(() => send.createSendPlan({ from: 'TEST-MAIN', market: 'IT', readyToShipOn: nextWorkingDay(send.romeToday()),
+      lines: [{ productId: ids.b, cases: [], looseUnits: 4 }] }, person, 'matrix'))).planId
+    await inside(async () => {
+      const d = db()
+      const shipment = (shipmentId: string, boxes: FbaShipmentBox[], tracking: unknown) => d.fBAShipment.create({ data: {
+        shipmentId, destinationFC: 'MXP5', planRowId: part.plan, amazonShipmentId: `sh-${shipmentId}`, sourceLocationId: ids.main, boxes: boxes as never,
+        transport: PARTNERED as never, tracking: tracking as never, items: { create: [{ productId: ids.b, quantitySent: 2 }] } } }).then((row) => row.id)
+      part.p1 = await shipment('FBA15PART1', P1_BOXES, FROM_AMAZON)
+      part.p2 = await shipment('FBA15PART2', P2_BOXES, null)
+      await d.fbaInboundPlanV2.update({ where: { id: part.plan }, data: { status: 'READY_TO_SHIP', currentStep: 'TRACKING', planId: 'wf-test-part', confirmedBy: 'u-owner', confirmedAt: new Date() } })
+    })
+  })
+
+  it('typed rows (today\'s web sends one per box) → shipped; the rows are ignored and Amazon\'s numbers kept', async () => {
+    const before = await level(ids.b)
+    const view = await inside(() => ship.markShipped(part.p1, tracking(P1_BOXES), person))
+    expect(await level(ids.b)).toMatchObject({ quantity: before.quantity - 2, available: before.available })
+    const p1 = view.shipments.find((x) => x.id === part.p1)!
+    expect(p1.shippedAt).not.toBeNull()
+    expect(p1.tracking).toEqual(FROM_AMAZON)
+    expect(view).toMatchObject({ status: 'READY_TO_SHIP', step: 'TRACKING' })
+    expect(dispatchFbaPlan).toHaveBeenCalledWith(part.plan)
+  })
+
+  it('no tracking → shipped; nothing is stored as typed (the runner reads Amazon\'s)', async () => {
+    const view = await inside(() => ship.markShipped(part.p2, {} as never, person))
+    const p2 = view.shipments.find((x) => x.id === part.p2)!
+    expect(p2.shippedAt).not.toBeNull()
+    expect(p2.tracking).toBeNull()
+    expect(view).toMatchObject({ status: 'SHIPPED' })
+    expect((await movements(ids.b)).filter((m) => m.referenceId === part.p2)).toEqual([expect.objectContaining({ change: -2 })])
   })
 })
 

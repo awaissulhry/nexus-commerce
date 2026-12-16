@@ -63,11 +63,10 @@ import { BANNER_START, BUYING, bannerReducer, bannerView, buyRequest, createdShi
 import { usePublishOrderList } from '../_lib/orderList'
 import { SCAN_LABEL, queueScan } from '../_lib/scan'
 import { OutboundFrame } from '../_shell/OutboundShell'
-import { readAnswerWords, thrownWords } from '../_lib/readErrorWords'
-import { ReadError } from '../_ui/ReadError'
+import { readAnswerWords, thrownWords } from '../../_lib/readErrorWords'
+import { ReadError } from '../../_ui/ReadError'
 import { ScanBox } from '../_ui/ScanBox'
-import { OUTBOUND_ROOT } from '../_shell/outbound-nav'
-import { outboundHref } from '../_lib/outboundRoutes'
+import { OUTBOUND_ROOT, outboundHref } from '../_lib/outboundRoutes'
 import {
   OUTBOUND_SHIPMENTS, SHIP_QUEUE_PAGE_SIZES, clearFilters, hasFilters, parseShipQueueParams, rememberedViewUnderAddress, serializeShipQueueParams,
   type ShipQueueParams, type ShipQueueSort, type ShipQueueTab, type Urgency,

@@ -18,7 +18,11 @@ import { publishInboundEvent } from '../inbound-events.service.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
 import { readStatusHistory, recordStatusChanges } from './inbound-status-history.js'
 import { lineProducts, productOf } from './inbound-line-product.js'
-import { arrivalsRowFlags } from './inbound-arrivals-tiles.js'
+import { userNames } from './inbound-user-names.js'
+import { caseSizes } from './inbound-scan-facts.js'
+import { arrivalsRowFlags, dayStart } from './inbound-arrivals-tiles.js'
+import { InboundEditError } from './inbound-edit.js'
+import { readUrgentLevels, urgentOf, urgentPageIds, urgentProductIds } from './inbound-urgent.js'
 
 /** A query number: the fallback when absent or not a number (as the fulfillment routes read them). */
 function safeNum(v: unknown, fallback?: number): number | undefined {
@@ -27,7 +31,40 @@ function safeNum(v: unknown, fallback?: number): number | undefined {
   return Number.isFinite(n) ? n : fallback
 }
 
-/** Query of GET /api/fulfillment/inbound: deleted, type, status, search, delayed, page, pageSize, sortBy, sortDir. */
+/** A comma list from the query: trimmed, no empties. */
+const listOf = (v: unknown) => (v == null ? [] : String(v).split(',').map((x) => x.trim()).filter(Boolean))
+
+/**
+ * IB-3 (N11) — the ETA parts of the Arriving bar, as list filters. Days are Rome days (dayStart):
+ *   late  = ETA before today and not received yet (any stage before Received)
+ *   today = ETA today · week = the next 6 days after today · later = after that · none = no ETA.
+ */
+export const ETA_BUCKETS = ['late', 'today', 'week', 'later', 'none'] as const
+export type EtaBucket = (typeof ETA_BUCKETS)[number]
+/** A shipment that ended (board I04 Done): received, reconciled, closed or cancelled. */
+export const DONE_STATUSES = ['RECEIVED', 'RECONCILED', 'CLOSED', 'CANCELLED'] as const
+export const NOT_RECEIVED_STATUSES = ['DRAFT', 'SUBMITTED', 'IN_TRANSIT', 'ARRIVED', 'RECEIVING', 'PARTIALLY_RECEIVED'] as const
+
+export function etaBucketWhere(bucket: EtaBucket, now = new Date()): Prisma.InboundShipmentWhereInput {
+  const today = dayStart(now)
+  const tomorrow = dayStart(new Date(today.getTime() + 36 * 3_600_000))
+  const weekEnd = dayStart(new Date(today.getTime() + 7 * 86_400_000 + 12 * 3_600_000))
+  switch (bucket) {
+    case 'late': return { expectedAt: { lt: today }, status: { in: [...NOT_RECEIVED_STATUSES] } }
+    case 'today': return { expectedAt: { gte: today, lt: tomorrow } }
+    case 'week': return { expectedAt: { gte: tomorrow, lt: weekEnd } }
+    case 'later': return { expectedAt: { gte: weekEnd } }
+    case 'none': return { expectedAt: null }
+  }
+}
+
+/**
+ * Query of GET /api/fulfillment/inbound: deleted, type, status, search, delayed, page, pageSize, sortBy, sortDir.
+ * IB-3 (N11), each a comma list, all optional: warehouseId · supplierId (`own` = own manufacturing) · eta (ETA_BUCKETS).
+ * IN-1b: doneDays (whole days) keeps ended shipments only when they ended in that window.
+ * FB-3c (X07): urgent=1 (shipments with an Out / Critical line SKU) · sortBy=urgent (or sort=urgent); each row has
+ * urgentSkus { out, critical, skus } (null when the supply status is off or failed: see `urgentRead`).
+ */
 export async function listInboundShipments(q: Record<string, any>) {
   const where: any = {}
   // RB.1 — recycle-bin scope. Default = live-only.
@@ -68,6 +105,42 @@ export async function listInboundShipments(q: Record<string, any>) {
     }
   }
 
+  // IB-3 (N11) — warehouse, supplier and ETA filters. Each is its own AND part, so it never overwrites the ones above.
+  const and: Prisma.InboundShipmentWhereInput[] = []
+  const warehouses = listOf(q.warehouseId)
+  if (warehouses.length) and.push({ warehouseId: { in: warehouses } })
+  const suppliers = listOf(q.supplierId)
+  if (suppliers.length) {
+    const ids = suppliers.filter((x) => x !== 'own')
+    and.push({ OR: [
+      ...(ids.length ? [{ purchaseOrder: { supplierId: { in: ids } } }] : []),
+      ...(suppliers.includes('own') ? [{ type: 'MANUFACTURING' as const }] : []),
+    ] })
+  }
+  const etas = listOf(q.eta).filter((x): x is EtaBucket => (ETA_BUCKETS as readonly string[]).includes(x))
+  if (etas.length) {
+    const now = new Date()
+    and.push({ OR: etas.map((b) => etaBucketWhere(b, now)) })
+  }
+  // IN-1b (board I04) — doneDays=N: shipments that ended (Received, Reconciled, Closed, Cancelled) only when they ended in
+  // the last N days (closedAt, else updatedAt); shipments still open are not touched by it.
+  const doneDays = Math.floor(safeNum(q.doneDays, 0) ?? 0)
+  if (doneDays > 0) {
+    const since = new Date(Date.now() - doneDays * 86_400_000)
+    and.push({ OR: [
+      { status: { notIn: [...DONE_STATUSES] } },
+      { closedAt: { gte: since } },
+      { closedAt: null, updatedAt: { gte: since } },
+    ] })
+  }
+  // FB-3c (X07) — urgent SKUs: read only when the list shows them (always) — one supply read per list read. ?urgent=1
+  // keeps shipments with an Out / Critical line SKU (every page). Supply off or failed: no filter, urgentSkus null.
+  const urgentRead = await readUrgentLevels()
+  if (q.urgent === '1' || q.urgent === 'true') {
+    if (!urgentRead.note) and.push({ items: { some: { productId: { in: urgentProductIds(urgentRead.levels) } } } })
+  }
+  if (and.length) where.AND = and
+
   // H.3: pagination + sort.
   const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
   const pageSize = Math.min(200, Math.max(1, Math.floor(safeNum(q.pageSize, 50) ?? 50)))
@@ -81,22 +154,24 @@ export async function listInboundShipments(q: Record<string, any>) {
     sortBy === 'updatedAt'  ? { updatedAt: sortDir } :
     { createdAt: sortDir }
 
-  const [total, items] = await Promise.all([
-    prisma.inboundShipment.count({ where }),
-    prisma.inboundShipment.findMany({
-      where,
-      include: {
-        items: true,
-        warehouse: { select: { code: true, name: true } },
-        purchaseOrder: { select: { poNumber: true, supplierId: true, supplier: { select: { id: true, name: true } } } },
-        workOrder: { select: { id: true, productId: true, quantity: true } },
-        _count: { select: { attachments: true, discrepancies: true } },
-      },
-      orderBy,
-      skip,
-      take: pageSize,
-    }),
-  ])
+  const include = {
+    items: true,
+    warehouse: { select: { code: true, name: true } },
+    purchaseOrder: { select: { poNumber: true, supplierId: true, supplier: { select: { id: true, name: true } } } },
+    workOrder: { select: { id: true, productId: true, quantity: true } },
+    _count: { select: { attachments: true, discrepancies: true } },
+  } satisfies Prisma.InboundShipmentInclude
+  // FB-3c (X07) — sortBy=urgent (also sort=urgent): Out, then Critical, then ETA, over every matching shipment.
+  const urgentSort = (sortBy === 'urgent' || q.sort === 'urgent') && !urgentRead.note
+    ? await urgentPageIds(where, urgentRead.levels, page, pageSize)
+    : null
+  const [total, items] = urgentSort
+    ? [urgentSort.total, await prisma.inboundShipment.findMany({ where: { id: { in: urgentSort.ids } }, include })
+        .then((rows) => urgentSort.ids.map((id) => rows.find((r) => r.id === id)).filter((r): r is (typeof rows)[number] => r != null))]
+    : await Promise.all([
+        prisma.inboundShipment.count({ where }),
+        prisma.inboundShipment.findMany({ where, include, orderBy, skip, take: pageSize }),
+      ])
   // Every line carries its product's title, variant and photo; the supplier comes with the PO.
   // Row flags (N12): open problems only (not _count's all-time total) and held + failed units.
   const [products, flags] = await Promise.all([
@@ -107,8 +182,11 @@ export async function listInboundShipments(q: Record<string, any>) {
     items: items.map((s) => ({
       ...s,
       flags: flags.get(s.id) ?? { openProblems: 0, qcUnits: 0 },
+      urgentSkus: urgentRead.note ? null : urgentOf(s.items, urgentRead.levels),
       items: s.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
     })),
+    /** FB-3c — why urgentSkus is null (supply status off or failed); null when it was read. */
+    urgentRead: urgentRead.note,
     total,
     page,
     pageSize,
@@ -116,14 +194,25 @@ export async function listInboundShipments(q: Record<string, any>) {
   }
 }
 
-/** One inbound shipment with items, receipts, discrepancies and its landed cost, or null. */
+/**
+ * One inbound shipment with items, receipts, discrepancies and its landed cost, or null.
+ * IB-6 (additive): each line carries `poLine` ({ id, quantityOrdered, unitCostCents }) when it is on a PO line, else
+ * null; receipts carry `receivedByName`, attachments `uploadedByName`, problems `reportedByName` (the person's name when
+ * the stored value is a user id; else null).
+ */
 export async function readInboundShipment(id: string) {
   const shipment = await prisma.inboundShipment.findUnique({
     where: { id },
     include: {
-      items: { include: { discrepancies: true, receipts: { orderBy: { receivedAt: 'desc' } } } },
+      items: {
+        include: {
+          discrepancies: true, receipts: { orderBy: { receivedAt: 'desc' } },
+          purchaseOrderItem: { select: { id: true, quantityOrdered: true, unitCostCents: true } },
+        },
+      },
       warehouse: true,
-      purchaseOrder: { omit: PO_SECRET_OMIT },
+      // IB-7 — the PO's supplier (id, name): the shipment window and the supplier report name it without a second read.
+      purchaseOrder: { omit: PO_SECRET_OMIT, include: { supplier: { select: { id: true, name: true } } } },
       workOrder: true,
       // H.1 additions — full bundle for the detail surface.
       attachments: { orderBy: { uploadedAt: 'desc' } },
@@ -146,12 +235,31 @@ export async function readInboundShipment(id: string) {
   const insuranceCents = shipment.insuranceCostCents ?? 0
   const totalCents = goodsCents + shippingCents + customsCents + dutiesCents + insuranceCents
 
-  const products = await lineProducts(shipment.items.map((i) => i.productId))
-  const history = await readStatusHistory(shipment.id)
+  const people = [
+    ...shipment.items.flatMap((i) => [...i.receipts.map((r) => r.receivedBy), ...i.discrepancies.map((d) => d.reportedBy)]),
+    ...shipment.attachments.map((a) => a.uploadedBy), ...shipment.discrepancies.map((d) => d.reportedBy),
+  ]
+  const [products, history, nameOf, perCase] = await Promise.all([
+    lineProducts(shipment.items.map((i) => i.productId)), readStatusHistory(shipment.id), userNames(people),
+    caseSizes(shipment.items.map((i) => i.productId)),
+  ])
+  const named = (id: string | null) => (id ? nameOf.get(id) ?? null : null)
   return {
     ...shipment,
+    // IB-7 — the supplier's name (the shipment has no supplier of its own: it is the PO's); null without a PO or supplier.
+    supplierName: shipment.purchaseOrder?.supplier?.name ?? null,
     history,
-    items: shipment.items.map((i) => ({ ...i, product: productOf(products, i.productId) })),
+    attachments: shipment.attachments.map((a) => ({ ...a, uploadedByName: named(a.uploadedBy) })),
+    discrepancies: shipment.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
+    items: shipment.items.map(({ purchaseOrderItem, ...i }) => ({
+      ...i,
+      product: productOf(products, i.productId),
+      // IB-8 — units per case of the line's product (carton mode "+1 case", I45); null when none is saved.
+      unitsPerCase: (i.productId && perCase.get(i.productId)) || null,
+      poLine: purchaseOrderItem ? { id: purchaseOrderItem.id, quantityOrdered: purchaseOrderItem.quantityOrdered, unitCostCents: purchaseOrderItem.unitCostCents } : null,
+      receipts: i.receipts.map((r) => ({ ...r, receivedByName: named(r.receivedBy) })),
+      discrepancies: i.discrepancies.map((d) => ({ ...d, reportedByName: named(d.reportedBy) })),
+    })),
     landedCost: {
       currencyCode: shipment.currencyCode,
       exchangeRate: shipment.exchangeRate,
@@ -178,37 +286,133 @@ export interface InboundCostsInput {
   items?: Array<{ id: string; unitCostCents: number | null }>
 }
 
-/** Set a shipment's header costs and line unit costs; publishes inbound.updated. False: no such shipment. */
-export async function setInboundCosts(id: string, body: InboundCostsInput): Promise<boolean> {
-  const existing = await prisma.inboundShipment.findUnique({ where: { id } })
-  if (!existing) return false
+/** Who writes and which version they saw. expectedVersion absent = the old pages (no check, as before). */
+export interface InboundWriteOpts {
+  expectedVersion?: number
+  actor?: string | null
+  source?: 'page' | 'claude'
+}
 
-  const data: any = {}
-  if (body.currencyCode !== undefined) data.currencyCode = body.currencyCode
-  if (body.exchangeRate !== undefined) data.exchangeRate = body.exchangeRate
-  if (body.shippingCostCents !== undefined) data.shippingCostCents = body.shippingCostCents
-  if (body.customsCostCents !== undefined) data.customsCostCents = body.customsCostCents
-  if (body.dutiesCostCents !== undefined) data.dutiesCostCents = body.dutiesCostCents
-  if (body.insuranceCostCents !== undefined) data.insuranceCostCents = body.insuranceCostCents
+const COST_FIELDS = ['currencyCode', 'exchangeRate', 'shippingCostCents', 'customsCostCents', 'dutiesCostCents', 'insuranceCostCents'] as const
 
-  if (Object.keys(data).length > 0) {
-    await prisma.inboundShipment.update({ where: { id }, data })
+/** IB-1b — the shipment, locked, at the version the screen saw. Throws NOT_FOUND / VERSION_MOVED. */
+async function claimShipment(tx: Tx, id: string, expectedVersion: number | undefined) {
+  const [row] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "InboundShipment" WHERE id = ${id} FOR UPDATE`
+  if (!row) throw new InboundEditError('NOT_FOUND', 'Inbound shipment not found')
+  const ship = await tx.inboundShipment.findUniqueOrThrow({ where: { id } })
+  if (expectedVersion !== undefined && ship.version !== expectedVersion) {
+    throw new InboundEditError('VERSION_MOVED', 'This shipment changed since you opened it. Reload it and try again.', { version: ship.version, expectedVersion })
   }
+  return ship
+}
 
-  if (body.items && body.items.length > 0) {
-    // updateMany doesn't support per-row values; loop with bounded
-    // concurrency. Item count per shipment is small (<100) so
-    // sequential is fine.
-    for (const it of body.items) {
-      await prisma.inboundShipmentItem.update({
-        where: { id: it.id },
-        data: { unitCostCents: it.unitCostCents },
+/** IB-1b — the lines asked for, each on this shipment (a line of another shipment: NOT_FOUND, nothing written). */
+async function linesOnShipment(tx: Tx, shipmentId: string, ids: string[]) {
+  const lines = await tx.inboundShipmentItem.findMany({ where: { id: { in: ids }, inboundShipmentId: shipmentId } })
+  const missing = ids.find((x) => !lines.some((l) => l.id === x))
+  if (missing) throw new InboundEditError('NOT_FOUND', `Line ${missing} is not on this shipment`, { itemId: missing })
+  return new Map(lines.map((l) => [l.id, l]))
+}
+
+/**
+ * Set a shipment's header costs and line unit costs (PATCH …/costs, Claude's update-inbound-shipment). IB-1b: every
+ * line must be on this shipment; expectedVersion (when sent) must match; the version moves on; one history row
+ * (action 'costs', before / after of what changed). Publishes inbound.updated. Throws InboundEditError.
+ */
+export async function setInboundCosts(id: string, body: InboundCostsInput, opts: InboundWriteOpts = {}): Promise<{ version: number }> {
+  const items = body.items ?? []
+  const done = await prisma.$transaction(async (tx) => {
+    const ship = await claimShipment(tx, id, opts.expectedVersion)
+    const lines = await linesOnShipment(tx, id, items.map((i) => i.id))
+    const before: Record<string, unknown> = {}
+    const after: Record<string, unknown> = {}
+    const data: Record<string, unknown> = {}
+    for (const f of COST_FIELDS) {
+      if (body[f] === undefined) continue
+      const raw = ship[f] as unknown
+      const was = raw == null ? null : f === 'currencyCode' ? raw : Number(raw)
+      if (was !== body[f]) { before[f] = was; after[f] = body[f]; data[f] = body[f] }
+    }
+    const lineChanges = items
+      .map((it) => ({ it, line: lines.get(it.id)! }))
+      .filter(({ it, line }) => line.unitCostCents !== it.unitCostCents)
+    await tx.inboundShipment.update({ where: { id }, data: { ...data, version: { increment: 1 } } })
+    for (const { it } of lineChanges) {
+      await tx.inboundShipmentItem.update({ where: { id: it.id }, data: { unitCostCents: it.unitCostCents } })
+    }
+    if (lineChanges.length > 0) {
+      before.lines = lineChanges.map(({ line }) => ({ itemId: line.id, sku: line.sku, unitCostCents: line.unitCostCents }))
+      after.lines = lineChanges.map(({ it, line }) => ({ itemId: line.id, sku: line.sku, unitCostCents: it.unitCostCents }))
+    }
+    if (Object.keys(after).length > 0) {
+      await tx.auditLog.create({
+        data: {
+          userId: opts.actor ?? null, entityType: 'InboundShipment', entityId: id, action: 'costs',
+          before: before as Prisma.InputJsonValue, after: after as Prisma.InputJsonValue, metadata: { source: opts.source ?? 'page' },
+        },
       })
     }
-  }
-
+    return { version: ship.version + 1 }
+  })
   publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'costs', ts: Date.now() })
-  return true
+  return done
+}
+
+/** The body of PATCH /api/fulfillment/inbound/:id/compliance: lot and expiry per line (null or '' clears). */
+export interface InboundComplianceInput {
+  items?: Array<{ id: string; lotNumber?: string | null; expiryDate?: string | null }>
+}
+
+/**
+ * IB-1b — set lot / expiry on a shipment's lines. Same checks as setInboundCosts: lines on this shipment, version
+ * when sent, version moves on, one history row (action 'compliance'). Publishes inbound.updated.
+ */
+export async function setInboundCompliance(id: string, body: InboundComplianceInput, opts: InboundWriteOpts = {}): Promise<{ version: number }> {
+  const items = Array.isArray(body.items) ? body.items : []
+  const next = items.map((it) => {
+    const data: { lotNumber?: string | null; expiryDate?: Date | null } = {}
+    if (it.lotNumber !== undefined) {
+      if (it.lotNumber !== null && typeof it.lotNumber !== 'string') throw new InboundEditError('BAD_INPUT', 'lotNumber must be text')
+      const lot = it.lotNumber?.trim() || null
+      if (lot && lot.length > 120) throw new InboundEditError('BAD_INPUT', 'lotNumber: at most 120 characters')
+      data.lotNumber = lot
+    }
+    if (it.expiryDate !== undefined) {
+      const at = it.expiryDate ? new Date(it.expiryDate) : null
+      if (at && Number.isNaN(at.getTime())) throw new InboundEditError('BAD_INPUT', 'expiryDate must be a date')
+      data.expiryDate = at
+    }
+    return { id: it.id, data }
+  })
+  const done = await prisma.$transaction(async (tx) => {
+    const ship = await claimShipment(tx, id, opts.expectedVersion)
+    const lines = await linesOnShipment(tx, id, next.map((n) => n.id))
+    const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
+    const changes = next
+      .map((n) => ({ n, line: lines.get(n.id)! }))
+      .filter(({ n, line }) =>
+        (n.data.lotNumber !== undefined && n.data.lotNumber !== line.lotNumber) ||
+        (n.data.expiryDate !== undefined && iso(n.data.expiryDate) !== iso(line.expiryDate)))
+    await tx.inboundShipment.update({ where: { id }, data: { version: { increment: 1 } } })
+    for (const { n } of changes) await tx.inboundShipmentItem.update({ where: { id: n.id }, data: n.data })
+    if (changes.length > 0) {
+      await tx.auditLog.create({
+        data: {
+          userId: opts.actor ?? null, entityType: 'InboundShipment', entityId: id, action: 'compliance',
+          before: { lines: changes.map(({ line }) => ({ itemId: line.id, sku: line.sku, lotNumber: line.lotNumber, expiryDate: iso(line.expiryDate) })) },
+          after: { lines: changes.map(({ n, line }) => ({
+            itemId: line.id, sku: line.sku,
+            lotNumber: n.data.lotNumber !== undefined ? n.data.lotNumber : line.lotNumber,
+            expiryDate: n.data.expiryDate !== undefined ? iso(n.data.expiryDate) : iso(line.expiryDate),
+          })) },
+          metadata: { source: opts.source ?? 'page' },
+        },
+      })
+    }
+    return { version: ship.version + 1 }
+  })
+  publishInboundEvent({ type: 'inbound.updated', shipmentId: id, reason: 'compliance', ts: Date.now() })
+  return done
 }
 
 /** A PO with its lines, as the receive routes read it. */

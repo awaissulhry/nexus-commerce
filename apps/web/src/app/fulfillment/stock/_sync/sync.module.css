@@ -1,0 +1,188 @@
+/*
+ * Stock › Stock sync — layout only (the parts are the design system's). Boards S13, S13a, S13P, S13s: tabs, banners,
+ * channel cards and the Numbers fold at the band's 16 px inner edge; the sheet edge to edge.
+ */
+.page { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--nds-space-10); min-width: 0; font-size: var(--nds-font-size-base); }
+.above { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; }
+.sheet { display: flex; flex-direction: column; min-width: 0; padding: 0 var(--nds-space-16); }
+.below { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: 0 var(--nds-space-16) var(--nds-space-16); }
+.headerEnd { display: inline-flex; align-items: center; gap: var(--nds-space-10); }
+.emptyCentre { display: flex; align-items: center; justify-content: center; min-height: 280px; padding: var(--nds-space-24); }
+
+/* ── Text ── */
+.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
+.num { font-variant-numeric: tabular-nums; }
+.small { font-size: var(--nds-font-size-sm); }
+.muted { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); margin: 0; }
+.goodText { color: var(--nds-success-text); font-size: var(--nds-font-size-sm); }
+.warnText { color: var(--nds-warning-text); font-weight: 600; font-size: var(--nds-font-size-sm); }
+.dangerText { color: var(--nds-danger-text); font-weight: 600; }
+.twoLine { display: inline-flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.sub { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); font-weight: 400; }
+.links { display: inline-flex; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); }
+.later { color: var(--nds-text-3); font-size: var(--nds-font-size-sm); }
+
+/* ── Rows by mode: a bar with words under it (never colour alone) ── */
+.modeBar { display: flex; gap: 2px; height: 6px; width: 100%; max-width: 200px; border-radius: var(--nds-radius-pill); overflow: hidden; background: var(--nds-border); }
+.modeBar > span { flex-basis: 0; min-width: 3px; }
+.tone_success { background: var(--nds-success); }
+.tone_primary { background: var(--nds-primary); }
+.tone_warning { background: var(--nds-warning); }
+.tone_danger { background: var(--nds-danger); }
+.tone_neutral { background: var(--nds-text-3); }
+.tone_muted { background: var(--nds-info); }
+.modeCell { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: var(--nds-font-size-sm); white-space: normal; }
+
+/* ── Channel cards ── */
+.channels { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); overflow: hidden; }
+.chanName { display: flex; flex-direction: column; gap: 1px; line-height: 1.3; }
+.chanState { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.markets { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.heldRow { background: var(--nds-warning-soft); }
+.note { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); white-space: normal; }
+
+/* ── Numbers fold ── */
+.numbers { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.numbersHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-10); }
+.numbersLine { flex: 1 1 auto; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.numbersLine b { color: var(--nds-text); }
+
+/* ── Grid ── */
+.toolRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); min-width: 0; }
+.search { width: 220px; }
+.bulk { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border); }
+.bulkLine { font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.bulkLine b { color: var(--nds-text); }
+.bulkButtons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.bufferField { display: inline-flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); }
+.bufferInput { width: 64px; }
+.drift { color: var(--nds-warning-text); font-weight: 600; display: inline-flex; align-items: center; gap: 3px; }
+.inStep { color: var(--nds-success-text); display: inline-flex; align-items: center; gap: 3px; font-size: var(--nds-font-size-sm); }
+.endsAt { display: block; margin-top: 2px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); white-space: nowrap; }
+.inactiveNote { display: block; margin-top: 2px; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); white-space: normal; }
+.liveDiff { color: var(--nds-warning-text); font-weight: 600; margin-left: 3px; }
+
+/* ── Tabs that open their current page ── */
+.linkCard { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-16); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); max-width: 720px; }
+.linkCard h2 { margin: 0; font-size: var(--nds-font-size-lg); font-weight: 650; }
+.linkCard p { margin: 0; }
+
+/* ── Routes & policies (old cards) ── */
+.rulesGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-16); align-items: start; }
+.rulesSide { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+.card { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); min-width: 0; }
+.cardTitle { margin: 0; font-size: var(--nds-font-size-base); font-weight: 650; }
+.cardFoot { margin: 0; font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
+.inlineEdit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.routeInput { width: 240px; }
+.policyAdd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+
+/* ── Dialogs ── */
+.dialogBody { display: grid; gap: var(--nds-space-12); }
+.dialogBody p { margin: 0; }
+
+/* ── Phone (S13P) ── */
+.phoneStack { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.phoneMeta { display: flex; justify-content: space-between; align-items: center; gap: var(--nds-space-8); width: 100%; }
+.phoneTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.phoneCards { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.phoneCard { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.phoneTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
+
+@media (max-width: 1100px) {
+  .rulesGrid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── ST-14 Routes & policies (S16) ── */
+.routes { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.howChosen { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+.step { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.stepBox { display: inline-flex; align-items: baseline; gap: var(--nds-space-6); padding: 3px var(--nds-space-8); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); font-size: var(--nds-font-size-sm); }
+.stepArrow { color: var(--nds-text-2); }
+.cardHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--nds-space-8); }
+.cardHead p { margin: 2px 0 0; }
+.editRow { background: var(--nds-primary-soft); }
+.fieldLabel { display: inline-flex; flex-direction: column; gap: 4px; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
+.accountSelect { display: inline-flex; min-width: 180px; }
+.points { display: grid; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+.points li { display: flex; align-items: baseline; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); }
+.pointNo { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-xs); font-weight: 600; }
+
+/* ── ST-14 History (S18) ── */
+.historyTab { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.chartLater { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border: 1px dashed var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); font-size: var(--nds-font-size-sm); }
+.before { color: var(--nds-text-2); text-decoration: line-through; }
+
+/* ── ST-14 Excel round trip (S18b) ── */
+.excel { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.excelTwo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-12); align-items: start; }
+.excelTwo .card p { margin: 0; }
+.stepLabel { display: inline-flex; flex-direction: column; line-height: 1.3; text-align: left; }
+/* The board draws each step's second line whole: the DS label clips at 130px. */
+.excelSteps :global(.nds-step-label) { max-width: 210px; white-space: normal; }
+@media (max-width: 640px) {
+  .excelSteps :global(.nds-step:not(.active) .nds-step-label) { display: none; }
+  .excelSteps :global(.nds-step-label) { max-width: 160px; }
+}
+.resultBar { display: flex; gap: 2px; height: 6px; border-radius: var(--nds-radius-pill); overflow: hidden; background: var(--nds-border); }
+.resultBar > span { flex-basis: 0; min-width: 3px; }
+.res_applied { background: var(--nds-success); }
+.res_failed { background: var(--nds-danger); }
+.res_waiting { background: var(--nds-warning); }
+.res_skipped { background: var(--nds-text-3); }
+
+/* ── ST-14 Product sync page (S17) ── */
+.productStrip { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.productTop { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--nds-space-12); align-items: start; }
+.matrixScroll { overflow-x: auto; min-width: 0; }
+.matrixCell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+
+@media (max-width: 1100px) {
+  .excelTwo, .productTop { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .step { flex-wrap: wrap; }
+  .stepBox { display: block; }
+  .stepArrow { display: none; }
+}
+
+/* Phone: the search box runs the full width (S13P). */
+.phoneSearch { width: 100%; }
+
+/* ── ST-15 Push health (S19) ── */
+.pushTab, .driftTab { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.pushStrip { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
+.pushStrip p b { color: var(--nds-text); }
+.statusBar { display: flex; gap: 2px; height: 8px; width: 100%; border-radius: var(--nds-radius-pill); overflow: hidden; background: var(--nds-border); }
+.statusBar > span { flex-basis: 0; min-width: 4px; }
+.statusChips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+.alerts { display: flex; flex-direction: column; gap: var(--nds-space-6); }
+.pushCells { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; white-space: normal; }
+.pushCell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* A phone card's name wraps; a table's name is cut with … (the link's own style). */
+.cardName > a { white-space: normal; overflow: visible; }
+.lockLine { display: inline-flex; align-items: center; gap: 4px; }
+.pushCellHead { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.pushBelow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-12); align-items: start; }
+.problemRows { display: grid; gap: var(--nds-space-6); }
+.problemRow { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
+.problemBar { display: block; height: 8px; border-radius: var(--nds-radius-pill); background: var(--nds-surface-sunken); overflow: hidden; }
+.problemBar > span { display: block; height: 100%; min-width: 2px; }
+.deltaRows { display: grid; gap: var(--nds-space-6); }
+.deltaRow { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 1fr) 40px; align-items: center; gap: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
+.deltaRow > span:last-child { text-align: right; }
+.deltaBar { display: block; height: 10px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken); overflow: hidden; }
+.deltaBar > span { display: block; height: 100%; min-width: 2px; }
+
+/* ── ST-15 Drift (S19b) ── */
+.driftSection { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; scroll-margin-top: var(--nds-space-16); }
+.driftTab > section { scroll-margin-top: var(--nds-space-16); }
+.rowActions { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.driftActions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); white-space: normal; }
+.driftActions .sub { max-width: 240px; }
+.reviewRow { background: var(--nds-warning-soft); }
+
+@media (max-width: 1100px) {
+  .pushBelow { grid-template-columns: minmax(0, 1fr); }
+}

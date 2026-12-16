@@ -10,8 +10,8 @@
  *   reasonSegments the Exceptions reason bar (pipeline `exceptions.byReason`); a part filters the tab (`reason=`).
  */
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
-import { durationWords, lateWords } from '../../_lib/ageWords'
-import { moneyWords } from '../../_lib/money'
+import { durationWords, lateWords } from '../../../_lib/ageWords'
+import { moneyWords } from '../../../_lib/money'
 import { STATE_NAMES } from '../../_lib/outboundWords'
 import type { ExceptionReason, ShipRow } from './shipmentsModel'
 

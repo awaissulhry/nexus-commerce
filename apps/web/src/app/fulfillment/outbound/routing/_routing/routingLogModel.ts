@@ -10,8 +10,8 @@
  * log's own names; a rule deleted since shows its id ("Rule …a1b2c3d4 (deleted)"). The flow's steps count the 50 read
  * and filter them in place, as the Method chip does (`?method=`). No Today / Planned switch: the log is live.
  */
-import { comingLater } from '../../_lib/heldWords'
-import { whenWords } from '../../_lib/whenWords'
+import { comingLater } from '../../../_lib/heldWords'
+import { whenWords } from '../../../_lib/whenWords'
 import { channelWord, tonedMethods, type RoutingRule, type Tone, type Warehouse } from './routingModel'
 
 export type RoutingTab = 'rules' | 'log'
