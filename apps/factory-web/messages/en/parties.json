@@ -104,9 +104,10 @@
     "new": {
       "action": "New customer",
       "title": "New customer",
-      "subtitle": "Start from the VAT number: for an EU business VIES is asked when you create it.",
+      "subtitle": "A name and a code are enough. Tax details can come later.",
+      "noTaxNote": "No tax details yet: quotes and orders work without them, and VAT is added later. Add them before the first invoice.",
       "go": "Create customer",
-      "after": "It opens on Tax & terms when data is missing, else on its Overview."
+      "after": "It opens on its Overview."
     },
     "keys": {
       "new": "New customer"
@@ -148,7 +149,7 @@
       "addFirst": "Add the person who orders"
     },
     "identity": {
-      "none": "No tax identity yet: it cannot be invoiced until it has one."
+      "none": "No tax details yet: quotes and orders work without them. Add them before the first invoice."
     },
     "openSheet": "Open in Sales › Orders",
     "requirementsLabel": "Requirements in force",
@@ -529,7 +530,8 @@
     "new": {
       "action": "New supplier",
       "title": "New supplier",
-      "subtitle": "Start from the VAT number; the supplier opens as a prospect.",
+      "subtitle": "A name and a code are enough; the supplier opens as a prospect.",
+      "noTaxNote": "No tax details yet: add them when you have them. Purchase orders and its invoices name them.",
       "go": "Create supplier",
       "after": "It opens as a prospect: approve it before its first purchase order."
     },
@@ -582,7 +584,7 @@
       "addFirst": "Add who receives POs"
     },
     "identity": {
-      "none": "No tax identity yet: purchase orders and its invoices name its tax numbers."
+      "none": "No tax details yet: purchase orders and its invoices name its tax numbers."
     },
     "questionnaireLabel": "Supplier questionnaire"
   },
@@ -620,7 +622,7 @@
     "CANCELLED": "Cancelled"
   },
   "warning": {
-    "NO_TAX_IDENTITY": "No tax identity: an invoice or a purchase order needs its tax numbers.",
+    "NO_TAX_IDENTITY": "No tax details yet: add them before the first invoice.",
     "NO_REGISTERED_ADDRESS": "No registered office: the invoice names its seat (sede legale).",
     "FISCAL_DRAWER": "No SDI code or PEC: invoices go to its fiscal drawer (0000000) and a copy by mail.",
     "VIES_NOT_PROVEN": "No valid VIES check: its sales are not zero-rated until a check answers valid.",
@@ -746,7 +748,7 @@
     "recheckAll": "Re-check every EU VAT number now",
     "recheckAllHint": "One VIES call each, up to {max} at a time",
     "cannotInvoice": "Can't invoice yet",
-    "noIdentity": "No tax identity",
+    "noIdentity": "No tax details yet",
     "col": {
       "name": "Name",
       "roles": "Roles",
@@ -790,9 +792,9 @@
     "right": "Needs the right {right}."
   },
   "new": {
-    "taxFirst": "Tax identity",
-    "taxFirstHint": "The country and the VAT number first: they set what an invoice needs.",
     "who": "Who they are",
+    "tax": "Tax details (optional)",
+    "noTax": "No tax details yet",
     "viesWillCheck": "When you create it, Nexus asks VIES and keeps the answer as the proof.",
     "viesNoRight": "A person with the VIES right checks it after it is created.",
     "duplicate_one": "Already in Nexus: {count} party with this number or a close name",
@@ -884,6 +886,8 @@
   "field": {
     "legalName": "Legal name",
     "legalNameHint": "As on its invoices",
+    "name": "Name",
+    "nameHint": "A nickname is fine. Put the legal name here before the first invoice.",
     "tradeName": "Trade name",
     "tradeNameHint": "What people call it; lists show it first",
     "kind": "Kind",
@@ -891,6 +895,7 @@
     "codeHint": "Suggested from the name; capitals, digits and . _ - (at most 24)",
     "roles": "Roles",
     "country": "Country",
+    "countryHint": "Starts at Italy: choose theirs if it is another one.",
     "language": "Language",
     "languageHint": "Its documents and mail are in this language",
     "currency": "Currency",
@@ -956,7 +961,7 @@
     "party": {
       "codeNeeded": "The code is needed",
       "codeShape": "Capitals, digits and . _ - only, at most 24",
-      "legalNameNeeded": "The legal name is needed: the name on its invoices",
+      "legalNameNeeded": "A name is needed",
       "rolesNeeded": "Give it at least one role",
       "currency": "Choose a currency",
       "language": "Choose a language"

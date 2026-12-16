@@ -81,6 +81,8 @@
       "lineNet": "Importo riga (IVA esclusa)",
       "net": "Totale netto (IVA esclusa)",
       "gross": "Totale IVA inclusa",
+      "vat": "IVA",
+      "vatLater": "L’IVA sarà aggiunta in seguito",
       "netMoved": "La vostra accettazione precedente decade se cambia il valore netto: approvando confermate il nuovo totale.",
       "noPrices": "Gli importi non sono mostrati qui.",
       "header": {

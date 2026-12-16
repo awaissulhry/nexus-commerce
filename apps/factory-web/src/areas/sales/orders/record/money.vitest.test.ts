@@ -4,6 +4,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { canOf, order } from '../_demo/fixtures'
 import { alsoBillsOf, freightOf, sharedInvoice } from './money-share'
+import { moneyTotalOf } from './band/model'
 import { totalsOf } from './money/totals' // F-OM-102
 
 /**
@@ -28,6 +29,16 @@ describe('F-OP-118: Money = this order\'s share', () => {
     expect(tiles.find((tile) => tile.id === 'still')!.amount).toBe(58_000)
     // The invoice's whole (120 000) is never a total of the order.
     expect(tiles.some((tile) => tile.amount === 120_000)).toBe(false)
+  })
+
+  it('made without tax details: the total is without VAT until an invoice adds it; then the money counts it', () => {
+    const later = { ...value, taxMode: null, vatAmount: 0, grossAmount: 624_000, money: { paid: 0, stillToPay: 624_000, vatInvoiced: 0, vatLater: true } } as typeof value
+    const total = (order: typeof value) => totalsOf({ order, settlement: settlement() as never, can: canOf('owner'), today: '2026-11-20' }).tiles!.find((tile) => tile.id === 'total')!
+    expect(total(later)).toMatchObject({ amount: 624_000, label: { key: 'moneyTab.totals.tile.totalNoVat' }, hint: { key: 'summary.vatLater' } })
+    const invoiced = total({ ...later, money: { ...later.money, stillToPay: 761_280, vatInvoiced: 137_280, vatLater: false } } as typeof value)
+    expect(invoiced).toMatchObject({ amount: 761_280, label: { key: 'moneyTab.totals.tile.total' }, hint: { key: 'moneyTab.totals.hint.netVat', money: { net: value.netAmount, vat: 137_280 } } })
+    expect(moneyTotalOf(later)).toBe(624_000)
+    expect(moneyTotalOf({ ...later, grossAmount: undefined })).toBeNull()
   })
 
   it('a shared invoice: the other orders it bills (the same customer\'s, named when reached), the rest counted; its freight in no order', () => {

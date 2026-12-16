@@ -150,7 +150,7 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
   const dueNow = dueNowOf(read.plan).reduce((sum, step) => sum + stepOpen(step), 0)
   const still = read.totals.stillToPay
   const metrics: Metric[] = [
-    { label: page('money.order'), value: money(read.totals.order), hint: charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces },
+    { label: page('money.order'), value: money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
     { label: page('money.invoiced'), value: money(read.totals.invoiced), hint: invoices > 0 ? page('money.tile.invoices', { count: invoices }) : page('money.tile.noInvoice') },
     {
       label: page('money.paid'),
@@ -202,7 +202,8 @@ function addsUpItems(read: MoneyRead, money: (minor: number) => string, page: (k
   const items: KeyValueItem[] = []
   for (const key of ['LINES', 'CHARGES', 'VAT'] as const) {
     const entry = row(key)
-    if (entry && (entry.amount !== 0 || key === 'LINES')) items.push({ label: page(`money.addsUpKey.${key}`), value: amount(entry.amount) })
+    if (key === 'VAT' && read.vatLater && !entry?.amount) items.push({ label: page('money.addsUpKey.VAT'), value: page('money.vatLater') })
+    else if (entry && (entry.amount !== 0 || key === 'LINES')) items.push({ label: page(`money.addsUpKey.${key}`), value: amount(entry.amount) })
   }
   items.push({ label: <b>{page('money.order')}</b>, value: <b>{money(read.totals.order)}</b> })
   for (const key of ['CREDIT_NOTES', 'PAID'] as const) {

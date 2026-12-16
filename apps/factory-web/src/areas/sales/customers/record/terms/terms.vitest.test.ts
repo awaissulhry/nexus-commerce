@@ -228,10 +228,12 @@ describe('the answer line and its chips (answer.ts, 10-design §4)', () => {
   it('a new customer with nothing set: the sales settings, no requirement, no tax identity', () => {
     const nothing = termsInForce({ commercial: own({ paymentTermsId: null, paymentTerms: null, defaultDepositPct: null }), companies: { tenantWide: false, companies: [entry(A, null, own())] }, companyId: A.id, typed: null }, 'en')
     const blank = termsAnswer(facts({ blank: true, inForce: nothing, requirements: 0, identity: identityFactsOf(partyWith({ taxIdentities: [], warnings: [], vies: { ...MODA.vies, state: 'NOT_APPLICABLE' } })) }))
-    expect(sentence(blank, 'en')).toBe('Nothing set yet: a new quote takes the sales settings · no special requirements · no tax identity.')
-    expect(sentence(blank, 'it')).toBe('Ancora niente di impostato: un nuovo preventivo prende le impostazioni vendite · nessun requisito particolare · nessuna identità fiscale.')
-    expect(blank.chips.map((chip) => [chip.id, chip.tone, chip.section])).toEqual([['noIdentity', 'danger', 'party-identity']])
-    expect(said1(blank.chips[0]!.label, 'it')).toBe('Nessuna identità fiscale: non si può fatturare')
+    expect(sentence(blank, 'en')).toBe('Nothing set yet: a new quote takes the sales settings · no special requirements · no tax details yet.')
+    expect(sentence(blank, 'it')).toBe('Ancora niente di impostato: un nuovo preventivo prende le impostazioni vendite · nessun requisito particolare · ancora nessun dato fiscale.')
+    expect(blank.chips.map((chip) => [chip.id, chip.tone, chip.section])).toEqual([['noIdentity', 'info', 'party-identity']])
+    expect(said1(blank.chips[0]!.label, 'it')).toBe('Ancora nessun dato fiscale: aggiungilo prima della prima fattura')
+    // A quiet note: it colours nothing.
+    expect(blank.tone).toBe('info')
   })
 
   it('on hold for missing data with two accepted quotes waiting: each chip opens EXACTLY its rows on this tab (Z6, Z27)', () => {
@@ -240,11 +242,11 @@ describe('the answer line and its chips (answer.ts, 10-design §4)', () => {
       ['hold', 'danger', 'party-hold', 1, null],
       ['waitHold', 'warning', 'party-hold', 1, null],
       ['waitPo', 'warning', 'party-commercial', 1, null],
-      ['noIdentity', 'danger', 'party-identity', 0, null],
+      ['noIdentity', 'info', 'party-identity', 0, null],
     ])
-    expect(answer.chips.map((chip) => said1(chip.label, 'en'))).toEqual(['On hold: data missing', '1 accepted quote waits for the hold', '1 accepted quote waits for a PO number', 'No tax identity: it cannot be invoiced'])
+    expect(answer.chips.map((chip) => said1(chip.label, 'en'))).toEqual(['On hold: data missing', '1 accepted quote waits for the hold', '1 accepted quote waits for a PO number', 'No tax details yet: add them before the first invoice'])
     const reasonIt = said1(said('sales-customers-depth:reason.DATA_MISSING'), 'it').toLocaleLowerCase('it-IT')
-    expect(answer.chips.map((chip) => said1(chip.label, 'it'))).toEqual([`In blocco: ${reasonIt}`, '1 preventivo accettato attende lo sblocco', "1 preventivo accettato attende il numero d'ordine", 'Nessuna identità fiscale: non si può fatturare'])
+    expect(answer.chips.map((chip) => said1(chip.label, 'it'))).toEqual([`In blocco: ${reasonIt}`, '1 preventivo accettato attende lo sblocco', "1 preventivo accettato attende il numero d'ordine", 'Ancora nessun dato fiscale: aggiungilo prima della prima fattura'])
     expect(answer.tone).toBe('danger')
   })
 
@@ -1397,7 +1399,7 @@ describe('owr-s2-32 step 6 — Terms as the design: the in-force hold\'s sentenc
     const html = draw(createElement(TermsTab, { model }))
     expect(html).toContain('<b>On hold.</b> Waiting for the tax identity (made-up). The office starts no new order for this customer:')
     expect(html).toContain('Alex Demo · 20/11/2026')
-    expect(html).toContain('Its cause: no tax identity ↓') // P19: the cause a door (no tax identity)
+    expect(html).toContain('Its cause: no tax details ↓') // P19: the cause a door (no tax identity)
     expect(html).not.toContain('fw-ctr-row is-h')
     expect(html).not.toContain('New orders of') // the danger band's title: the sentence says it
     const section = readFileSync(new URL('../view/terms/HoldSection.tsx', import.meta.url), 'utf8')

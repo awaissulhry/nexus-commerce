@@ -187,6 +187,17 @@ describe('F-OL-01 (d): totals in plain words, by the order\'s own tax basis', ()
     const gross: Order = { ...production, priceBasis: 'GROSS' }
     expect(totalsOf(gross, EMPTY_HISTORY.draft, []).map((row) => row.key)).toEqual(['total', 'ofWhichVat'])
   })
+
+  it('a customer without tax details: "VAT is added later" and the total without it, never 0 % and never "no VAT"', () => {
+    const later: Order = { ...production, taxMode: null, vatAmount: 0, grossAmount: 624000, lines: production.lines.map((line) => ({ ...line, vatRatePct: null, vatNature: null, vatAmount: 0 })) }
+    expect(taxBasisOf(later)).toEqual({ kind: 'vatLater' })
+    expect(totalsOf(later, EMPTY_HISTORY.draft, styleCardsOf(later, EMPTY_HISTORY.draft))).toEqual([
+      { key: 'vatLater', amount: null, was: null },
+      { key: 'total', amount: 624000, was: null, grand: true },
+    ])
+    const more = setCell(EMPTY_HISTORY, later, LINE_BLK, '50', 3).draft
+    expect(orderTotalOf(totalsOf(later, more, styleCardsOf(later, more)))).toEqual({ key: 'total', amount: 669000, was: 624000, grand: true })
+  })
 })
 
 // ---- F-OL-09 (Order LINES lane): honest money while editing ----

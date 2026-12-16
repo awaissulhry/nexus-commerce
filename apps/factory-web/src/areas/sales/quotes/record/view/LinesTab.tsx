@@ -356,7 +356,8 @@ export function SummaryRail({ quote, model, actions, step }: { quote: QuoteDetai
       ? [
           { label: t('summary.net'), value: money(current.netAmount, currency, locale) },
           ...(current.vat ?? []).map((entry, index) => ({ label: entry.nature ? t('summary.vatNature', { nature: entry.nature }) : t('summary.vatRate', { rate: percent(entry.rate, locale) }), value: money(entry.vat, currency, locale), key: index })),
-          { label: t(current.priceBasis === 'GROSS' ? 'summary.grossConsumer' : 'summary.gross'), value: <strong>{money(current.grossAmount, currency, locale)}</strong> },
+          ...(current.taxMode === null ? [{ label: t('summary.vatLabel'), value: t('summary.vatLater') }] : []),
+          { label: t(current.taxMode === null ? 'summary.totalNoVat' : current.priceBasis === 'GROSS' ? 'summary.grossConsumer' : 'summary.gross'), value: <strong>{money(current.grossAmount, currency, locale)}</strong> },
           {
             label: t('summary.deposit'),
             value: current.depositPct && current.depositAmount ? t('summary.depositValue', { pct: percent(current.depositPct, locale), kind: t(`depositKind.${current.depositKind ?? 'ACCONTO'}`), amount: money(current.depositAmount, currency, locale) }) : t('summary.noDeposit'),

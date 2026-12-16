@@ -20,6 +20,8 @@ export interface TargetPriceModel {
   value: string
   currency: string
   priceBasis: 'NET' | 'GROSS'
+  /** The customer has no tax details yet: no total with VAT is shown (VAT is added later). */
+  vatLater?: boolean
   grains: Grains
   /** The plan for the target typed (nothing written); null until asked. */
   preview: GoalAnswer | null
@@ -143,7 +145,7 @@ export function TargetPrice({ model, actions }: { model: TargetPriceModel; actio
                         ? [{ label: t('goal.discountNeeded'), value: preview.lines[0].discountPct ? t(Number(preview.lines[0].discountPct) < 0 ? 'goal.raiseValue' : 'goal.discountValue', { pct: percent(String(Math.abs(Number(preview.lines[0].discountPct))), locale) }) : '—' }]
                         : []),
                       ...(preview.totals?.before?.netAmount !== undefined && preview.totals?.after?.netAmount !== undefined ? [{ label: t('goal.net'), value: t('goal.fromTo', { from: money(preview.totals.before.netAmount, currency, locale), to: money(preview.totals.after.netAmount, currency, locale) }) }] : []),
-                      ...(preview.totals?.after?.grossAmount !== undefined ? [{ label: t('goal.gross'), value: money(preview.totals.after.grossAmount, currency, locale) }] : []),
+                      ...(preview.totals?.after?.grossAmount !== undefined && !model.vatLater ? [{ label: t('goal.gross'), value: money(preview.totals.after.grossAmount, currency, locale) }] : []),
                       ...(preview.totals?.gap ? [{ label: t('goal.gap'), value: money(preview.totals.gap, currency, locale) }] : []),
                       ...(grains.margin && preview.margin ? [{ label: t('goal.marginPct'), value: t('goal.fromTo', { from: percent(preview.margin.before ?? null, locale), to: percent(preview.margin.after ?? null, locale) }) }] : []),
                       ...(marginAmount !== null ? [{ label: t('goal.marginAmount'), value: money(marginAmount, currency, locale) }] : []),

@@ -54,7 +54,7 @@ describe('F-CT T.1: the Terms & requirements tab\'s gallery cases (SCR-033, ids 
 
   /** What each state says, in English and in Italian (the catalogues' own words, filled). */
   const STATES: ReadonlyArray<readonly [string, readonly string[], readonly string[]]> = [
-    ['ct-new', ['No special requirements.', 'No tax identity yet'], ['Nessun requisito particolare.', 'Ancora nessuna identità fiscale']],
+    ['ct-new', ['No special requirements.', 'No tax details yet'], ['Nessun requisito particolare.', 'Ancora nessun dato fiscale']],
     ['ct-held', ['Q-2026-0131', 'Q-2026-0134'], ['Q-2026-0131', 'Q-2026-0134']],
     ['ct-two-companies', ['Seed Company A', 'Seed Company B', 'Bank transfer 60 days'], ['Seed Company A', 'Seed Company B', 'Bonifico 60 gg']],
     ['ct-eu-no-answer', ['No answer'], ['Senza risposta']],

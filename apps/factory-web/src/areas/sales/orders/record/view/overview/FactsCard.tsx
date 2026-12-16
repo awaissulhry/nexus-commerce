@@ -113,7 +113,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
               : null
           }
         />
-        <Fact label={t('facts.languageTax')} value={`${languageOf(order, locale)} · ${t(`newOrder.taxModes.${order.taxMode}`)}`} door={() => fixed} />
+        <Fact label={t('facts.languageTax')} value={`${languageOf(order, locale)} · ${t(`newOrder.taxModes.${order.taxMode ?? 'none'}`)}`} door={() => fixed} />
         {terms && (
           <Fact
             label={q('terms.incoterm')}

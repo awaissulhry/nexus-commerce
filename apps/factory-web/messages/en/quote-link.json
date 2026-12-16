@@ -4,6 +4,7 @@
     "title": "The offer",
     "total": "Total",
     "totalVatIncluded": "Total, VAT included",
+    "totalNoVat": "Total without VAT",
     "from": "From",
     "for": "For",
     "yourRef": "Your reference",
@@ -32,8 +33,10 @@
     "unitGross": "Unit price, VAT included",
     "amount": "Amount",
     "net": "Net",
+    "vat": "VAT",
     "vatRate": "VAT {rate}",
-    "vatNature": "VAT not charged ({nature})"
+    "vatNature": "VAT not charged ({nature})",
+    "vatLater": "VAT is added later"
   },
   "pdf": {
     "title": "The quote document",
@@ -80,6 +83,7 @@
     "title": "Accept quote {number} version {revision}",
     "summary": "You accept quote {number} version {revision}: {total}.",
     "summaryDeposit": "You accept quote {number} version {revision}: {total}, with a deposit of {deposit}.",
+    "vatLater": "This total is without VAT: VAT is added later, on the invoice.",
     "legal": "By typing your name you accept this quote from {seller} and its terms (version {version}).",
     "retention": "We keep your name, the time, the document code and the terms version as proof of the acceptance.",
     "ackTerms": "I have read and accept the terms and conditions (version {version}).",

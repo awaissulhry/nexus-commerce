@@ -401,8 +401,10 @@
     "linesValue": "{lines} lines · {units} pieces",
     "net": "Net",
     "vat": "VAT",
+    "vatLater": "VAT is added later",
     "gross": "Gross",
     "grossConsumer": "Total, VAT included",
+    "totalNoVat": "Total without VAT",
     "money": "Money",
     "noPrice": "Shown to people who see prices",
     "deposit": "Deposit",
@@ -1124,7 +1126,7 @@
       "issue": {
         "numbering": "The invoice can’t be issued yet: this company has no number series for it (an admin sets one up under Admin › Documents & numbering). Nothing was recorded.",
         "company": "The invoice can’t be issued yet: the company’s data for invoices is not complete (VAT number, tax regime, registered office). Nothing was recorded.",
-        "taxIdentity": "The invoice can’t be issued yet: the customer has no tax identity (VAT number or tax code) on its record. Nothing was recorded."
+        "taxIdentity": "The invoice can’t be made yet: the customer has no tax details. Open the customer, then Terms & requirements, and add them under Tax identity & e-invoice (country, kind of customer, VAT number or fiscal code). Nothing was recorded."
       },
       "reference": "This bank reference was recorded already: check the statement.",
       "mailBlocked": "No mail can go to this address: it bounced or was marked as spam. Correct it on the customer first. Nothing was changed.",
@@ -1541,6 +1543,7 @@
     "change": "Choose another customer",
     "code": "Code",
     "taxMode": "Tax mode",
+    "noTax": "No tax details yet: the prices are without VAT, and VAT is added later.",
     "terms": "Payment terms",
     "termsNone": "The customer's default",
     "warnings_one": "The customer has {count} warning: see their record.",
@@ -1566,12 +1569,12 @@
       "IT_B2C": "Italian consumer",
       "EU_B2B": "EU business",
       "EU_B2C": "EU consumer",
-      "EXTRA_EU": "Outside the EU"
+      "EXTRA_EU": "Outside the EU",
+      "none": "No tax details yet"
     },
     "held": {
       "customer": "Pick a customer first",
       "party": "This customer is {status}: no order is taken from them",
-      "identity": "This customer has no tax identity in force: add it to the customer first",
       "lines": "Add a line with at least one piece",
       "pricing": "Pricing the order first",
       "previewFailed": "The order could not be priced: try again",
@@ -3305,6 +3308,7 @@
       },
       "tile": {
         "total": "Order total · VAT incl.",
+        "totalNoVat": "Order total · without VAT",
         "invoiced": "Invoiced",
         "paid": "Paid",
         "still": "Still to pay"

@@ -149,11 +149,12 @@ export function NewOrderDialog({ model, actions }: { model: NewOrderDialogModel;
               labelCase="sentence"
               items={[
                 { label: t('newOrder.code'), value: party.code },
-                { label: t('newOrder.taxMode'), value: party.taxMode ? t(`newOrder.taxModes.${party.taxMode}`) : '—' },
+                { label: t('newOrder.taxMode'), value: t(`newOrder.taxModes.${party.taxMode ?? 'none'}`) },
                 { label: t('newOrder.terms'), value: party.paymentTerms ?? t('newOrder.termsNone') },
               ]}
             />
             {held && <Banner tone="danger" title={held} />}
+            {party.taxMode === null && <p className="fw-so-hint">{t('newOrder.noTax')}</p>}
             {party.warnings.length > 0 && <Banner tone="warning" title={t('newOrder.warnings', { count: party.warnings.length })} />}
             {/* F-CP-146 (money wall D1-c): no price is typed or sent without the price grain. */}
             {model.price === false && <p className="fw-so-hint">{t('priced.fromList', { customer: party.legalName })}</p>}

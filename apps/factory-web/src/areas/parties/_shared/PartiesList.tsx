@@ -291,12 +291,13 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
       }
       closeDialog()
       // B-TH-260: a customer's Tax & terms is inside Terms & requirements.
-      const tab = side === 'customers' && (party.invoiceBlocked || party.taxMode === 'EU_B2B') ? 'terms' : undefined
+      // A customer without tax details opens on its Overview: they are optional, its strip there says what an invoice needs.
+      const tab = side === 'customers' && party.taxMode !== null && (party.invoiceBlocked || party.taxMode === 'EU_B2B') ? 'terms' : undefined
       router.push(`${recordHref(prefix, config, party.id, tab)}${viesProblem ? `${tab ? '&' : '?'}vies=failed` : ''}`)
       return true
     } catch (error) {
       if (isApiError(error) && error.kind === 'conflict') {
-        const typed = draft.identity.vatNumber.trim() || draft.identity.fiscalCode.trim()
+        const typed = draft.withTax ? draft.identity.vatNumber.trim() || draft.identity.fiscalCode.trim() : ''
         const found = typed ? await findParties(api, typed).catch(() => []) : []
         setDuplicates(found)
         setDialogProblem(found.length > 0 ? 'new.conflictNumber' : 'new.conflictCode')
@@ -497,7 +498,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
         onDialog: (next) => (next ? setDialog(next) : closeDialog()),
         // B-W2b-427 (PLT-178): the likely duplicates of the draft as typed (VAT number, codice fiscale, name), with why.
         onLookup: (draft) => {
-          void checkParty(api, { legalName: draft.party.legalName, tradeName: draft.party.tradeName, country: draft.party.country, vatNumber: draft.identity.vatNumber, fiscalCode: draft.identity.fiscalCode }).then(
+          void checkParty(api, { legalName: draft.party.legalName, tradeName: draft.party.tradeName, country: draft.party.country, vatNumber: draft.withTax ? draft.identity.vatNumber : '', fiscalCode: draft.withTax ? draft.identity.fiscalCode : '' }).then(
             (found) => setDuplicates(found.map((candidate) => ({ id: candidate.id, code: candidate.code, legalName: candidate.name, tradeName: null, roles: candidate.roles as PartyRow['roles'], status: candidate.status as PartyRow['status'], reasons: candidate.reasons }))),
             () => undefined,
           )

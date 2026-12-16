@@ -123,6 +123,7 @@
   "money": {
     "totals": "Totals",
     "order": "Order total",
+    "vatLater": "VAT is added later",
     "invoiced": "Invoiced",
     "paid": "Paid",
     "stillToPay": "Still to pay",

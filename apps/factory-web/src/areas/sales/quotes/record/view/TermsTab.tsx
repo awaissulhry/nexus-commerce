@@ -140,9 +140,9 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
           dense
           labelCase="sentence"
           items={[
-            { label: t('terms.taxMode'), value: t(`taxMode.${current.taxMode}`) },
+            { label: t('terms.taxMode'), value: current.taxMode === null ? t('terms.noTax') : t(`taxMode.${current.taxMode}`) },
             { label: t('terms.priceBasis'), value: t(`priceBasis.${current.priceBasis}`) },
-            { label: t('terms.vatLines'), value: quote.lines.length === 0 ? '—' : [...new Set(quote.lines.map((line) => (line.vatNature ? t('terms.nature', { nature: line.vatNature }) : percent(line.vatRatePct, locale))))].join(' · ') },
+            { label: t('terms.vatLines'), value: quote.lines.length === 0 ? '—' : [...new Set(quote.lines.map((line) => (line.vatNature ? t('terms.nature', { nature: line.vatNature }) : line.vatRatePct === null ? t('summary.vatLater') : percent(line.vatRatePct, locale))))].join(' · ') },
             { label: t('terms.currency'), value: current.currency },
           ]}
         />
@@ -191,7 +191,7 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
       <Card padded>
         <h2 className="fw-q-h2">{t('terms.delivery.title')}</h2>
         {editable ? (
-          <Field label={t('terms.promiseDate')} hint={t(current.taxMode.endsWith('B2C') ? 'terms.promiseConsumer' : 'terms.promiseHint')}>
+          <Field label={t('terms.promiseDate')} hint={t(current.taxMode?.endsWith('B2C') ? 'terms.promiseConsumer' : 'terms.promiseHint')}>
             <DateField value={draft.promiseDate} onChange={(value) => set('promiseDate', value)} locale={dateLocale} min={model.today} clearable />
           </Field>
         ) : (
@@ -222,7 +222,7 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
                 <Input value={draft.paymentTerms} onChange={(event) => set('paymentTerms', event.target.value)} maxLength={200} />
               </Field>
             )}
-            <Field label={t('terms.depositPct')} hint={t('terms.depositHint')} error={problems.depositPct ? t(problems.depositPct) : undefined}>
+            <Field label={t('terms.depositPct')} hint={t(current.taxMode === null ? 'terms.depositHintNoVat' : 'terms.depositHint')} error={problems.depositPct ? t(problems.depositPct) : undefined}>
               <Input value={draft.depositPct} onChange={(event) => set('depositPct', event.target.value)} inputMode="decimal" />
             </Field>
             <fieldset className="fw-q-radios">
@@ -258,7 +258,7 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
         <Banner tone="warning" title={t('terms.belowMinimum', { minimum: money(current.belowMinimum.minimum, current.currency, locale), short: money(current.belowMinimum.short, current.currency, locale) })} />
       )}
 
-      {(current.taxMode.endsWith('B2C') || current.noWithdrawal) && (
+      {(current.taxMode?.endsWith('B2C') || current.noWithdrawal) && (
         <Card padded>
           <h2 className="fw-q-h2">{t('terms.consumer.title')}</h2>
           <ul className="fw-q-list">

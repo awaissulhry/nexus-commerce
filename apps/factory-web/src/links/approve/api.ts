@@ -46,6 +46,8 @@ const revisedOrderSchema = z.object({
   netAmountAfter: z.number().optional(),
   grossAmountBefore: z.number().optional(),
   grossAmountAfter: z.number().optional(),
+  /** The order was made without tax details: its totals are without VAT, VAT is added later. */
+  vatLater: z.boolean().optional(),
 })
 export type RevisedOrder = z.infer<typeof revisedOrderSchema>
 

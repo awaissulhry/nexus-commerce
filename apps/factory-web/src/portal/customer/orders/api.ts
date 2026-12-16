@@ -344,6 +344,8 @@ export const orderRecordSchema = z.object({
     netAmount: price,
     vatAmount: price,
     grossAmount: price,
+    /** The total is without VAT: VAT is added later (absent from an older answer: no). */
+    vatLater: z.boolean().optional(),
     reconfirmNeeded: z.boolean(),
     cancelledOn: z.string().nullable(),
     version: z.number(),

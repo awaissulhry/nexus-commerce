@@ -59,7 +59,7 @@ describe('C8: "paid too much" on the same parts as "still to pay"', () => {
   it('How it adds up has the row, so the sum is true; the banner reads the same parts', () => {
     const totals = read('./totals.ts')
     expect(totals).toContain("...(over > 0 ? [{ words: word('moneyTab.totals.adds.paidTooMuch'), amount: over, sign: 'plus' as const }] : []),")
-    expect(read('./view/MoneyTab.tsx')).toContain('paidTooMuchOf({ total: order.grossAmount, paid: order.money?.paid, neverBilled: order.money?.neverBilled, credited: order.money?.credited, writtenOff: order.money?.writtenOff })')
+    expect(read('./view/MoneyTab.tsx')).toContain('paidTooMuchOf({ total: moneyTotalOf(order), paid: order.money?.paid, neverBilled: order.money?.neverBilled, credited: order.money?.credited, writtenOff: order.money?.writtenOff })')
   })
 })
 

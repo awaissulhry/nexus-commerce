@@ -214,7 +214,7 @@ function PartiesList({ model, actions, headActions, sideColumns, depth }: { mode
       data ? (
         <span className="fw-pty-cell">
           <StatusPill status={data.status} />
-          {side === 'customers' && data.invoiceBlocked && <span className="fw-pty-hint">{t('list.cannotInvoice')}</span>}
+          {side === 'customers' && data.invoiceBlocked && <span className="fw-pty-hint">{t(data.taxMode === null ? 'list.noIdentity' : 'list.cannotInvoice')}</span>}
         </span>
       ) : null
     const CountryCell = ({ data }: ICellRendererParams<PartyRow>) =>

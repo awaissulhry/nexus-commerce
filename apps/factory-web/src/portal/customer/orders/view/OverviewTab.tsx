@@ -237,7 +237,7 @@ function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total
   const gross = typeof order.grossAmount === 'number' ? order.grossAmount : null
   const still = order.status === 'CANCELLED' ? 0 : typeof order.stillToPay === 'number' ? order.stillToPay : null
   const paid = gross !== null && still !== null ? Math.max(0, gross - still) : null
-  return { total: money(gross), paid: money(paid), still: money(still) }
+  return { total: order.vatLater ? `${money(gross)} (${words.t('look.pay.vatLater')})` : money(gross), paid: money(paid), still: money(still) }
 }
 
 /** The delivery place in one short line: its name and its town (the address is the order's; nothing of an office note). */

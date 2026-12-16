@@ -69,6 +69,9 @@ function QuoteBody({ quote, model, actions }: { quote: LinkQuote; model: QuoteAc
   const price = (value: string | undefined) => (value === undefined ? '—' : formatNumber(Number(value), locale, { style: 'currency', currency: q.currency, minimumFractionDigits: 2, maximumFractionDigits: 4 }))
   const pct = (value: string) => formatNumber(Number(value) / 100, locale, { style: 'percent', maximumFractionDigits: 2 })
   const consumer = q.priceBasis === 'GROSS'
+  // No tax details yet: the prices are without VAT, and the page says so wherever it names the total.
+  const vatLater = q.lines.some((line) => line.vatRatePct === null)
+  const totalLabel = t(vatLater ? 'offer.totalNoVat' : consumer ? 'offer.totalVatIncluded' : 'offer.total')
   const accept = answerOf(quote, 'accept')
   const decline = answerOf(quote, 'decline')
   const deposit = q.deposit
@@ -82,9 +85,10 @@ function QuoteBody({ quote, model, actions }: { quote: LinkQuote; model: QuoteAc
       <Card padded className="fw-qa-card">
         <h2 className="fw-qa-h2">{t('offer.title')}</h2>
         <p className="fw-qa-total">
-          <span className="fw-qa-total-label">{t(consumer ? 'offer.totalVatIncluded' : 'offer.total')}</span>
+          <span className="fw-qa-total-label">{totalLabel}</span>
           <span className="fw-qa-total-value">{money(q.totals?.gross)}</span>
         </p>
+        {vatLater && <p className="fw-qa-hint">{t('lines.vatLater')}</p>}
         <KeyValue
           labelCase="sentence"
           items={[
@@ -132,7 +136,8 @@ function QuoteBody({ quote, model, actions }: { quote: LinkQuote; model: QuoteAc
           items={[
             { label: t('lines.net'), value: money(q.totals?.net) },
             ...(q.totals?.vat ?? []).map((entry) => ({ label: entry.nature ? t('lines.vatNature', { nature: entry.nature }) : t('lines.vatRate', { rate: entry.rate ? pct(entry.rate) : '—' }), value: money(entry.vat) })),
-            { label: t(consumer ? 'offer.totalVatIncluded' : 'offer.total'), value: <strong>{money(q.totals?.gross)}</strong> },
+            ...(vatLater ? [{ label: t('lines.vat'), value: t('lines.vatLater') }] : []),
+            { label: totalLabel, value: <strong>{money(q.totals?.gross)}</strong> },
           ]}
         />
       </Card>
@@ -169,6 +174,7 @@ function QuoteBody({ quote, model, actions }: { quote: LinkQuote; model: QuoteAc
           summary={
             <>
               <p className="fw-qa-sign-summary">{deposit ? t('sign.summaryDeposit', { number: q.quoteNumber, revision: q.revision, total: money(q.totals?.gross), deposit: money(deposit.amount) }) : t('sign.summary', { number: q.quoteNumber, revision: q.revision, total: money(q.totals?.gross) })}</p>
+              {vatLater && <p className="fw-qa-sign-summary">{t('sign.vatLater')}</p>}
               {q.proofs.length > 0 && <p className="fw-qa-sign-summary">{proofWords('link.signLine', { count: q.proofs.length })}</p>}
             </>
           }

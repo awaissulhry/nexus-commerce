@@ -332,7 +332,9 @@
     "amount": "Amount",
     "net": "Net",
     "vat": "VAT",
+    "vatLater": "VAT is added later",
     "gross": "Total incl. VAT",
+    "totalNoVat": "Total without VAT",
     "depositPaid": "Deposit paid",
     "toPay": "To pay on the invoice"
   },
@@ -1100,6 +1102,7 @@
       "total": "Factory total",
       "paid": "paid {paid}",
       "still": "still to pay",
+      "vatLater": "VAT is added later",
       "noPrices": "Prices are not part of your access.",
       "notEqual": "Not equal to your price",
       "equal": "Equal to your price",

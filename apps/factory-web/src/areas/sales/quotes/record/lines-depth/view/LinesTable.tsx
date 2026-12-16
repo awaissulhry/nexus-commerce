@@ -82,7 +82,7 @@ export function LinesTable({ model, actions }: { model: LinesTableModel; actions
             { colId: 'net', headerName: sales('lines.col.net'), minWidth: 120, type: 'rightAligned', valueGetter: (params) => (params.data ? money(params.data.netAmount, currency, locale) : '') },
           ] satisfies ColDef<TableRow>[])
         : []),
-      { colId: 'vat', headerName: t('table.col.vat'), minWidth: 90, valueGetter: (params) => (params.data ? (params.data.vat.nature ? params.data.vat.nature : percent(params.data.vat.rate, locale)) : '') },
+      { colId: 'vat', headerName: t('table.col.vat'), minWidth: 90, valueGetter: (params) => (params.data ? (params.data.vat.nature ? params.data.vat.nature : params.data.vat.rate === null ? sales('summary.vatLater') : percent(params.data.vat.rate, locale)) : '') },
       ...(grains.cost ? ([{ colId: 'unitCost', headerName: sales('lines.col.unitCost'), minWidth: 120, type: 'rightAligned', valueGetter: (params) => (params.data ? (params.data.costComplete ? unitPrice(params.data.unitCost, currency, locale) : sales('lines.costMissing')) : '') }] satisfies ColDef<TableRow>[]) : []),
       ...(grains.margin ? ([{ colId: 'margin', headerName: sales('lines.col.margin'), minWidth: 130, type: 'rightAligned', cellRenderer: MarginCell, valueGetter: (params) => params.data?.marginPct ?? null }] satisfies ColDef<TableRow>[]) : []),
       { colId: 'delivery', headerName: t('table.col.delivery'), minWidth: 160, flex: 1, cellRenderer: DeliveryCell, valueGetter: (params) => params.data?.delivery?.first ?? '' },

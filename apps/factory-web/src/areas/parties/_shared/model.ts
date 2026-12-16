@@ -644,6 +644,8 @@ export type DuplicateParty = Pick<PartyRow, 'id' | 'code' | 'legalName' | 'trade
 export interface NewPartyDraft {
   party: PartyDraft
   identity: IdentityDraft
+  /** Tax details are optional: false until the person chooses what the customer is for tax ("No tax details yet"). */
+  withTax: boolean
   /** The code was typed by the person (no longer follows the name). */
   codeTouched: boolean
   /** The company it belongs to; null: every company of the tenant (asked only when the person works in several). */
@@ -655,22 +657,23 @@ export function blankNewParty(config: SideConfig): NewPartyDraft {
     companyId: null,
     party: { code: '', kind: 'ORGANISATION', legalName: '', tradeName: '', roles: [config.newRoles[0]!], country: 'IT', currency: 'EUR', language: 'it', paymentTerms: '', internalNote: '' },
     identity: blankIdentity('IT', true),
+    withTax: false,
     codeTouched: false,
   }
 }
 
-/** Every problem of a new party: its fields and its first tax identity (an identity with no number at all is left out). */
+/** Every problem of a new party: its fields, and its tax details once the person chose to give them. */
 export function newPartyProblems(draft: NewPartyDraft): Problems {
   const identity = identityProblems({ ...draft.identity, country: draft.party.country })
   const prefixed: Problems = Object.fromEntries(Object.entries(identity).map(([field, problem]) => [`identity.${field}`, problem]))
   return { ...partyProblems(draft.party), ...(identityWanted(draft) ? prefixed : {}) }
 }
 
-/** A first identity goes with the new party unless the mode needs nothing and nothing was typed (EU_B2C, an empty EXTRA_EU). */
-export function identityWanted(draft: NewPartyDraft): boolean {
-  const typed = [draft.identity.vatNumber, draft.identity.fiscalCode, draft.identity.sdiRecipientCode, draft.identity.pec].some((value) => value.trim() !== '')
-  return typed || draft.identity.taxMode === 'IT_B2B' || draft.identity.taxMode === 'IT_B2C' || draft.identity.taxMode === 'EU_B2B'
-}
+/**
+ * A first tax identity goes with the new party only when the person chose what it is for tax. Left at "No tax details yet", none is
+ * sent or stored: never a guessed country, kind or number.
+ */
+export const identityWanted = (draft: NewPartyDraft): boolean => draft.withTax
 
 export interface AddressDraft {
   kinds: AddressKind[]

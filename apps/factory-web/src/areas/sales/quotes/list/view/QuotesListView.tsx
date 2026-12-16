@@ -599,14 +599,15 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
   const party = model.party
   const contacts = party?.contacts.filter((contact) => contact.status === 'ACTIVE') ?? []
   const blocked = party && party.status !== 'ACTIVE' ? t('newQuote.held.party', { status: t(`partyStatus.${party.status}`) }) : null
-  const noIdentity = party && !party.taxIdentities.some((identity) => identity.current) ? t('newQuote.held.identity') : null
+  // No tax details yet: a note, never a stop (the prices are net and VAT is added later).
+  const noTax = party && !party.taxIdentities.some((identity) => identity.current)
   const fromWords = useHeldWords()
   const newFrom = model.newFrom ?? null
   const startFrom = model.startFrom ?? 'blank'
   const past = model.past ?? null
   const chosenPast = past?.results?.find((row) => row.id === past.chosenId) ?? null
   const pastHeld = newFrom?.active ? fromWords(model.newFromHeld ?? null) : startFrom === 'past' && !chosenPast ? t('newQuote.held.past') : null
-  const held = !party ? t('newQuote.held.customer') : (blocked ?? noIdentity ?? pastHeld ?? (model.busy ? t('held.busy') : null))
+  const held = !party ? t('newQuote.held.customer') : (blocked ?? pastHeld ?? (model.busy ? t('held.busy') : null))
   const create = () => {
     if (!held) actions?.onCreate?.()
   }
@@ -739,12 +740,12 @@ export function NewQuoteDialog({ model, actions }: { model: NewQuoteModel; actio
               labelCase="sentence"
               items={[
                 { label: t('newQuote.code'), value: party.code },
-                { label: t('newQuote.taxMode'), value: party.taxMode ? t(`taxMode.${party.taxMode}`) : '—' },
+                { label: t('newQuote.taxMode'), value: party.taxMode ? t(`taxMode.${party.taxMode}`) : t('terms.noTax') },
                 { label: t('newQuote.vies'), value: t(`vies.${party.vies.state}`) },
               ]}
             />
             {blocked && <Banner tone="danger" title={blocked} />}
-            {noIdentity && <Banner tone="danger" title={noIdentity} />}
+            {noTax && <p className="fw-q-hint">{t('newQuote.noTax')}</p>}
             {party.warnings.length > 0 && <Banner tone="warning" title={t('newQuote.warnings', { count: party.warnings.length })} />}
             <Field label={t('newQuote.contact')} hint={t('newQuote.contactHint')}>
               {/* The customer list is gone once one is picked: the focus moves on to the contact, not to the page. */}

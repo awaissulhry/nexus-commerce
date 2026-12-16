@@ -97,21 +97,24 @@ export function TotalsBlock({ order, rows, basis, bare = false }: { order: Order
           </>
         )
       }
+      case 'vatLater':
+        return t('summary.vat')
       case 'ofWhichVat': {
         const rate = rateText(basis.kind === 'gross' ? basis.rate : null, locale)
         return rate ? t('lines.sum.ofWhichVat', { rate }) : t('lines.sum.ofWhichVatNoRate')
       }
       default:
-        return t('lines.sum.total')
+        return t(basis.kind === 'vatLater' ? 'summary.totalNoVat' : 'lines.sum.total')
     }
   }
+  const amountOf = (row: TotalRow) => (row.key === 'vatLater' ? t('summary.vatLater') : money(row.amount, order.currency, locale))
   const sums = (
     <dl className="fw-lt-sums">
       {rows.map((row) => (
         <Fragment key={row.key}>
           <dt className={row.grand ? 'is-grand' : undefined}>{label(row)}</dt>
           <dd className={row.grand ? 'is-grand' : undefined}>
-            {money(row.amount, order.currency, locale)}
+            {amountOf(row)}
             {row.was !== null && <span className="fw-lt-sub">{t('lines.cell.was', { value: money(row.was, order.currency, locale) })}</span>}
           </dd>
         </Fragment>
@@ -126,7 +129,7 @@ export function TotalsBlock({ order, rows, basis, bare = false }: { order: Order
           <Fragment key={row.key}>
             <dt className={row.grand ? 'is-grand' : undefined}>{label(row)}</dt>
             <dd className={row.grand ? 'is-grand' : undefined}>
-              {money(row.amount, order.currency, locale)}
+              {amountOf(row)}
               {row.was !== null && <span className="fw-lt-sub">{t('lines.cell.was', { value: money(row.was, order.currency, locale) })}</span>}
             </dd>
           </Fragment>

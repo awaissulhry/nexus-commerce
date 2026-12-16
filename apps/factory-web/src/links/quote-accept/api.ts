@@ -43,7 +43,8 @@ export const linkQuoteSchema = z.object({
         discountPct: z.string().nullable(),
         netAmount: z.number().optional(),
         vatAmount: z.number().optional(),
-        vatRatePct: z.string(),
+        /** Null: the customer gave no tax details yet, VAT is added later. */
+        vatRatePct: z.string().nullable(),
         vatNature: z.string().nullable(),
         sizesText: z.string(),
         /** B-W2b-374 (XF3:03): the options as the PDF prints them; null: none. */

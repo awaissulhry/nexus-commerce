@@ -529,7 +529,7 @@ export const orderLineSchema = z.object({
   quantity: z.number(),
   unitPrice: z.string().optional(),
   netAmount: z.number().optional(),
-  vatRatePct: z.string(),
+  vatRatePct: z.string().nullable(), // null: VAT is added later (no tax details yet)
   vatNature: z.string().nullable(),
   vatAmount: z.number().optional(),
   unitCost: z.string().nullable().optional(),
@@ -628,6 +628,9 @@ const orderMoneySchema = z.object({
   /** This order's share of the small differences written off on its invoices (no longer owed). */
   writtenOff: z.number().optional(),
   depositsPaid: z.number().optional(),
+  /** An order without tax details: the VAT its invoices added to its net total, and whether more is still to come. */
+  vatInvoiced: z.number().optional(),
+  vatLater: z.boolean().optional(),
 })
 export type OrderMoney = z.infer<typeof orderMoneySchema>
 // ---- end F-OM-102
@@ -646,7 +649,7 @@ export const orderSchema = z.object({
   orderDate: z.string(),
   currency: z.string(),
   language: z.string(),
-  taxMode: z.string(),
+  taxMode: z.string().nullable(), // null: no tax details yet
   priceBasis: z.enum(['NET', 'GROSS']),
   paymentTerms: z.string().nullable(),
   requestedDate: z.string().nullable(),
@@ -1046,7 +1049,7 @@ const previewLineSchema = z.object({
   unitPrice: z.string().optional(),
   netAmount: z.number().optional(),
   vatAmount: z.number().optional(),
-  vatRatePct: z.string(),
+  vatRatePct: z.string().nullable(), // null: VAT is added later (no tax details yet)
   vatNature: z.string().nullable(),
   costAmount: z.number().nullable().optional(),
   /** B-W2b-374: what the line's options add a piece (net; already in its unit price); null: none. */
@@ -1063,7 +1066,7 @@ export const manualPreviewSchema = z.object({
   order: z
     .object({
       currency: z.string(),
-      taxMode: z.string(),
+      taxMode: z.string().nullable(), // null: no tax details yet
       priceBasis: z.enum(['NET', 'GROSS']),
       language: z.string(),
       contactId: z.string().nullable(),

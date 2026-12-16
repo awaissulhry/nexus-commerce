@@ -616,11 +616,11 @@ describe('a typed New order (no draft row: the page holds it)', () => {
     expect(confirmHeld({ can: canOf('sales'), draft, preview: { phase: 'reading', value: null, problem: null }, today: TODAY, busy: false })?.key).toBe('newOrder.held.pricing')
     expect(confirmHeld({ can: canOf('sales'), draft, preview: { ...ready, value: { ...MANUAL_PREVIEW, ok: false } }, today: TODAY, busy: false })?.key).toBe('newOrder.held.problems')
   })
-  it('a customer takes an order only when active with a tax identity in force', () => {
+  it('a customer takes an order only when active; tax details are never asked for it', () => {
     expect(newOrderHeld(PARTY)).toBeNull()
     expect(newOrderHeld(null)?.key).toBe('newOrder.held.customer')
     expect(newOrderHeld({ ...PARTY, status: 'BLOCKED' })).toEqual({ key: 'newOrder.held.party', params: { status: 'BLOCKED' } })
-    expect(newOrderHeld({ ...PARTY, taxIdentities: [] })?.key).toBe('newOrder.held.identity')
+    expect(newOrderHeld({ status: 'ACTIVE' })).toBeNull()
     expect(OFFICE_PAGES.has('/sales/orders/new')).toBe(true)
   })
 })
