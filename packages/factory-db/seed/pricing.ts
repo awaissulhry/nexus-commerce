@@ -219,7 +219,7 @@ export async function seed(context: SeedContext): Promise<PricingSeed> {
         const snapshotLines = lines.map((line) => ({
           ...line,
           unitPrice: line.unitPrice.toString(),
-          vatRatePct: line.vatRatePct.toString(),
+          vatRatePct: line.vatRatePct?.toString() ?? null,
           sizes: line.sizes.map((size) => ({ ...size, unitPrice: size.unitPrice?.toString() ?? null })),
         }))
         const header = (requestedDate: string) => ({
