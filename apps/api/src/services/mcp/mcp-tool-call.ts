@@ -51,7 +51,8 @@
  * connection's nexus.run, every stored change (a plan, an undo) is scheduled in the name of the person who asked
  * (decisionVia no-approval) without any level above off, ceiling, watch, limit or daily cap; Claude reads `runs_by_rule`
  * with `trust.noApproval`. A kind (or the ads strategy where it lands, read on the preview) set to off, a raise that asks
- * for a code, a change that always waits for a person (AgentTool.alwaysPerson; a plan that holds one), a Pause or a connection without nexus.run: the request goes the way it goes without the switch.
+ * for a code, a change that always waits for a person (AgentTool.alwaysPerson, alwaysPersonFor; a plan that holds one), a
+ * Pause or a connection without nexus.run: the request goes the way it goes without the switch.
  */
 
 import { Prisma } from '@nexus/database'
@@ -198,7 +199,7 @@ export function claudeGateRule(principal: McpPrincipal): GateRule {
       const autonomy = await autonomyOf()
       const bySwitch = autonomy.noApproval.on && !autonomy.paused && runScope
       // Owner 2026-12-15 — a person decides each of these, the switch on or off; with it on, Claude is told why.
-      const locked = bySwitch ? alwaysPersonWhy(steps ? steps.map((step) => step.tool.name) : [tool.name], !!steps) : null
+      const locked = bySwitch ? alwaysPersonWhy(steps ? steps.map((step) => ({ toolName: step.tool.name, args: step.args })) : [{ toolName: tool.name, args }], !!steps) : null
       const why = locked ? { why: `${locked}; a person approves it in Nexus` } : {}
       if (bySwitch && !locked) {
         const verdict = await noApproval(queued)

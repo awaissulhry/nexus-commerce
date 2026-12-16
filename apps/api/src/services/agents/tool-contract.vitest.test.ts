@@ -24,6 +24,8 @@
  *         limits refuse a sample preview that is inside the strategy (by default nothing permanent runs alone).
  *      7d ADS AUTONOMY W4-1 — a journal tool (runs at once, no approval: Claude's own record, no change of the business)
  *         is on JOURNAL_TOOLS, closed world, offered or not (ceiling ask), never alwaysAsk, strategy-bound or limited.
+ *      7f plan mcp-tools PR 5 — a tool that locks single actions (`alwaysPersonFor`) reads them from PERSON_LOCKS, which
+ *         names each of its actions once; an action it cannot judge is locked; it waits for an approval at every door.
  *
  * Each rule is also run against a tool built to break it, so a check that cannot fail is caught here.
  */
@@ -35,6 +37,7 @@ import { inputJsonSchema } from './tool-loop.service.js'
 import { MATERIAL_PREVIEW_FIELDS } from '../agent-fleet/approval-inbox.service.js'
 import { actionOfTool, PLACES } from '../advertising/ads-strategy/claude.js'
 import { CLAUDE_TRUST_LEVELS, type AgentTool } from './tool-types.js'
+import { PERSON_LOCKS } from './person-locks.js'
 
 const MAX_LIST = 250
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/
@@ -199,12 +202,14 @@ const ALWAYS_PERSON: readonly string[] = [
 
 interface ContractLists {
   alwaysPerson: readonly string[]
+  /** The one list of locked actions (person-locks.ts). */
+  personLocks: Readonly<Record<string, { locked: readonly string[]; follows: readonly string[] }>>
   adStrategyAuto: readonly string[]
   irreversibleAuto: Readonly<Record<string, unknown>>
   alwaysAskAboveAsk: Readonly<Record<string, string>>
   journal: readonly string[]
 }
-const LISTS: ContractLists = { alwaysPerson: ALWAYS_PERSON, adStrategyAuto: AD_STRATEGY_AUTO, irreversibleAuto: IRREVERSIBLE_AUTO, alwaysAskAboveAsk: ALWAYS_ASK_ABOVE_ASK, journal: JOURNAL_TOOLS }
+const LISTS: ContractLists = { alwaysPerson: ALWAYS_PERSON, personLocks: PERSON_LOCKS, adStrategyAuto: AD_STRATEGY_AUTO, irreversibleAuto: IRREVERSIBLE_AUTO, alwaysAskAboveAsk: ALWAYS_ASK_ABOVE_ASK, journal: JOURNAL_TOOLS }
 
 /** 7b — a preview with everything but the strategy's facts: a strategy-bound tool never lets it run alone. */
 const WITHOUT_FACTS = { summary: 'A change whose preview carries no limitFacts.' }
@@ -255,6 +260,18 @@ function propertyNames(schema: unknown, out: string[] = []): string[] {
     else if (value && typeof value === 'object') propertyNames(value, out)
   }
   return out
+}
+
+/** The actions a tool offers (`action`), from its own schema. */
+function actionsOf(tool: AgentTool): string[] {
+  const action = (inputJsonSchema(tool) as { properties?: Record<string, { enum?: string[] }> }).properties?.action
+  return action?.enum ?? []
+}
+/** Every one of these calls is locked. `{}` may be open only when the tool's default action is. */
+function lockedSafely(tool: AgentTool, empty: Record<string, unknown>, ...others: unknown[]): boolean {
+  const byDefault = (inputJsonSchema(tool) as { properties?: Record<string, { default?: string }> }).properties?.action?.default
+  return (byDefault ? tool.alwaysPersonFor!(empty) === tool.alwaysPersonFor!({ action: byDefault }) : tool.alwaysPersonFor!(empty) === true)
+    && others.every((args) => tool.alwaysPersonFor!(args as Record<string, unknown>) === true)
 }
 
 /** Every rule this file holds, for one tool: an empty list means it keeps the contract. */
@@ -366,6 +383,19 @@ function contractProblems(tool: AgentTool, material: Record<string, string[]> = 
       if (!lists.alwaysPerson.includes(tool.name)) bad('7e', 'a tool that always waits for a person is on ALWAYS_PERSON')
       if (!tool.alwaysAsk) bad('7e', 'a tool that always waits for a person is alwaysAsk')
       if (tool.maxClaudeTrust === 'auto') bad('7e', 'a tool that always waits for a person never runs by rule')
+    }
+    // 7f — a person decides some ACTIONS (plan mcp-tools PR 5): read from the one list, each action in exactly one half,
+    // stored as an approval at every door, and nothing else may run it without a person.
+    if (tool.alwaysPersonFor) {
+      const lock = lists.personLocks[tool.name]
+      const actions = actionsOf(tool)
+      if (!lock) bad('7f', 'a tool that locks an action is on PERSON_LOCKS')
+      else if (JSON.stringify([...lock.locked, ...lock.follows].sort()) !== JSON.stringify([...actions].sort())) bad('7f', 'each action is in exactly one half of PERSON_LOCKS')
+      else if (actions.some((action) => tool.alwaysPersonFor!({ action }) !== lock.locked.includes(action))) bad('7f', 'the lock is read from PERSON_LOCKS')
+      if (!lockedSafely(tool, {}, null, { action: 'no-such-action' }, { action: 7 })) bad('7f', 'an action it cannot judge is locked')
+      if (!tool.alwaysAsk && !tool.requiresApprovalDefault) bad('7f', 'a tool that locks an action waits for an approval at every door')
+      if (tool.maxClaudeTrust === 'auto') bad('7f', 'a tool that locks an action never runs by rule')
+      if (tool.alwaysPerson) bad('7f', 'a tool that waits whole locks no single action')
     }
     if (!!tool.limits !== !!tool.withinLimits) bad(7, 'limits and withinLimits come together')
     // A control tool is judged at the level of the tool it asks for (C5), so it carries no limits of its own.
@@ -705,6 +735,12 @@ describe('C1 — every registered tool keeps the contract', () => {
       'reconcile-stock-count': { before: { countId: 'c1', items: [{ productId: 'p1', sku: 'S1', location: 'IT-MAIN', quantity: 5 }] }, after: { items: [{ productId: 'p1', location: 'IT-MAIN', quantity: 4 }] } },
       'reserve-stock': { before: { action: 'reserve', productId: 'p1', sku: 'S1', location: 'IT-MAIN', quantity: 2, reason: 'MANUAL_HOLD' }, after: { reservationId: 'r1', active: true } },
       'set-stock-location': { before: { action: 'rename', code: 'IT-B', name: 'Old' }, after: { code: 'IT-B', name: 'New' } },
+      // Plan mcp-tools PR 5 — the FBA changes: the old lines, sizes and contents back; an approval by its own undo.
+      'plan-fba-shipment': { before: { action: 'add', marketplace: 'IT', from: 'IT-MAIN', existed: true, lines: [{ productId: 'p1', cases: [], units: 2 }], readyToShipOn: '2026-12-18', mixedBox: null }, after: { planId: 'd1', lines: [{ productId: 'p1', cases: [], units: 6 }], readyToShipOn: '2026-12-18', mixedBox: null } },
+      'decide-fba-proposal': { before: { action: 'approve' }, after: { proposalId: 'f1', status: 'APPROVED', planId: 'd1' } },
+      'set-fba-rule': { before: { action: 'change', fields: { name: 'Old' } }, after: { ruleId: 'r1', fields: { name: 'New' } } },
+      'set-case-sizes': { before: { action: 'save', products: [{ productId: 'p1', sku: 'S1', sizes: [], prepOwner: null, labelOwner: null, template: null }] }, after: { products: [{ productId: 'p1', sku: 'S1', sizes: [{ unitsPerCase: 6, lengthCm: null, widthCm: null, heightCm: null, weightKg: null }], prepOwner: null, labelOwner: null, template: null }] } },
+      'set-fba-boxes': { before: { action: 'change', contents: [], weightKg: null }, after: { planId: 'd1', boxNumber: 1, contents: [{ productId: 'p1', sku: 'S1', units: 2 }], weightKg: null, closed: false } },
       'set-stock-source': { before: { products: [{ productId: 'p1', sku: 'S1', source: 'own', lender: null }] }, after: { products: [{ productId: 'p1', source: 'pool', lender: 'Lender' }] } },
       // 08 S7 — Sync Control: a pause is resumed on the same listings; a policy is set back through itself.
       'bulk-listing-stock': { before: { action: 'PAUSE', listings: [{ listingId: 'l1', sku: 'S1', syncPaused: false, follows: true, quantity: 4, stockBuffer: 0 }], shared: [] }, after: { action: 'PAUSE', listings: [{ listingId: 'l1', syncPaused: true }], shared: [] } },
@@ -1364,6 +1400,10 @@ describe('C1 — every registered tool keeps the contract', () => {
     expect(listTools().filter((tool) => tool.alwaysPerson).map((tool) => tool.name).sort()).toEqual([...ALWAYS_PERSON].sort())
   })
 
+  it('plan mcp-tools PR 5 — the tools that lock single actions are exactly PERSON_LOCKS', () => {
+    expect(listTools().filter((tool) => tool.alwaysPersonFor).map((tool) => tool.name).sort()).toEqual(Object.keys(PERSON_LOCKS).sort())
+  })
+
   it('AA-W2-1 — the lists are exact: each entry is a registered tool that still needs to be on it', () => {
     const byName = new Map(listTools().map((t) => [t.name, t]))
     const aboveAsk = (t?: AgentTool) => t?.maxClaudeTrust === 'confirm' || t?.maxClaudeTrust === 'auto'
@@ -1427,12 +1467,17 @@ describe('C1 — each rule can fail', () => {
     description: 'Changes a bid. A person approves it in Nexus, unless the business lets it run by its rule inside its limits and the ads strategy.',
   }
   const onList = { adStrategyAuto: ['set-target-bid'] }
+  /** Rule 7f — a tool with two actions, and a list that names them. */
+  const acts: Partial<AgentTool> = { requiresApprovalDefault: true, input: z.object({ action: z.enum(['keep', 'drop']).describe('what to do') }) }
+  const lockedList = (locked: string[], follows: string[]): Partial<ContractLists> => ({ personLocks: { 'set-example': { locked, follows } } })
   const refusesByDefault = { withinLimits: (preview: unknown, limits: Record<string, unknown>) => (limits.maxItems ? null : 'archiving waits for a person by default') }
 
   it('a well-made tool passes', () => {
     expect(problemsOf({})).toEqual([])
     // W4-1 — and as a journal, on the list.
     expect(problemsOf({ journal: true }, { journal: ['set-example'] })).toEqual([])
+    // Rule 7f — and with one action locked, from the list.
+    expect(problemsOf({ ...acts, alwaysPersonFor: (args) => args?.action !== 'keep' }, lockedList(['drop'], ['keep']))).toEqual([])
   })
 
   it('AA-W2-1 — a well-made strategy-bound ad tool passes, alwaysAsk and above ask, on AD_STRATEGY_AUTO', () => {
@@ -1502,6 +1547,15 @@ describe('C1 — each rule can fail', () => {
     [{ alwaysPerson: true, alwaysAsk: true }, {}, 'rule 7e: a tool that always waits for a person is on ALWAYS_PERSON'],
     [{ alwaysPerson: true }, { alwaysPerson: ['set-example'] }, 'rule 7e: a tool that always waits for a person is alwaysAsk'],
     [{ ...bound, alwaysPerson: true }, { ...onList, alwaysPerson: ['set-target-bid'] }, 'rule 7e: a tool that always waits for a person never runs by rule'],
+    // Plan mcp-tools PR 5 — rule 7f.
+    [{ ...acts, alwaysPersonFor: () => true }, {}, 'rule 7f: a tool that locks an action is on PERSON_LOCKS'],
+    [{ ...acts, alwaysPersonFor: () => true }, lockedList(['drop'], []), 'rule 7f: each action is in exactly one half of PERSON_LOCKS'],
+    [{ ...acts, alwaysPersonFor: () => true }, lockedList(['drop'], ['keep', 'drop']), 'rule 7f: each action is in exactly one half of PERSON_LOCKS'],
+    [{ ...acts, alwaysPersonFor: () => true }, lockedList(['drop'], ['keep']), 'rule 7f: the lock is read from PERSON_LOCKS'],
+    [{ ...acts, alwaysPersonFor: (args) => args?.action === 'drop' }, lockedList(['drop'], ['keep']), 'rule 7f: an action it cannot judge is locked'],
+    [{ ...acts, requiresApprovalDefault: false, alwaysPersonFor: (args) => args?.action !== 'keep' }, lockedList(['drop'], ['keep']), 'rule 7f: a tool that locks an action waits for an approval at every door'],
+    [{ ...acts, maxClaudeTrust: 'auto', alwaysPersonFor: (args) => args?.action !== 'keep' }, lockedList(['drop'], ['keep']), 'rule 7f: a tool that locks an action never runs by rule'],
+    [{ ...acts, alwaysPerson: true, alwaysPersonFor: (args) => args?.action !== 'keep' }, lockedList(['drop'], ['keep']), 'rule 7f: a tool that waits whole locks no single action'],
     // W4-1 — rule 7d.
     [{ journal: true }, {}, 'rule 7d: a journal tool is on JOURNAL_TOOLS'],
     [{ journal: true, openWorld: true }, { journal: ['set-example'] }, 'rule 7d: a journal tool reaches no one outside Nexus'],

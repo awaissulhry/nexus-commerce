@@ -1,0 +1,49 @@
+/**
+ * Claude tools for fulfilment, PR 5 — THE ONE LIST of the actions a person always decides, per tool. It holds also while
+ * the business's switch "Claude's changes need no approval" is on.
+ *
+ * Owner decided 2026-12-15 (2A): the tools that cost money or reach Amazon or a carrier wait whole (`alwaysPerson: true`
+ * on the tool). For the other fulfilment changes the Owner is asked; until the answer, the strict side holds: an action
+ * that cannot be taken back waits for a person, every other action follows the switch. To change the answer, move an
+ * action between `locked` and `follows` here. Nothing else has to change.
+ *
+ * Strict by design: an action that is in neither list, or a call whose action cannot be read, is locked.
+ * tool-contract.vitest.test.ts rule 7f holds the list: each tool in it is registered and uses it, and each action a tool
+ * offers is in exactly one of the two.
+ */
+
+interface PersonLock {
+  /** Always a person. */
+  locked: readonly string[]
+  /** As the business set it: the switch, or the tool's own level. */
+  follows: readonly string[]
+  /** What `action` is when a call leaves it out (the tool's own default). */
+  byDefault?: string
+}
+
+export const PERSON_LOCKS = {
+  // A deleted draft does not come back: its number, who made it and the proposals that point at it are gone.
+  'plan-fba-shipment': { locked: ['delete'], follows: ['add'], byDefault: 'add' },
+  'decide-fba-proposal': { locked: [], follows: ['approve', 'skip', 'edit', 'undo'] },
+  // A deleted rule ends its open proposals for good.
+  'set-fba-rule': { locked: ['delete'], follows: ['create', 'change', 'limits', 'settings'] },
+  // Sealed cases that were opened stay open.
+  'set-case-sizes': { locked: ['open-cases'], follows: ['save', 'template'] },
+  'set-fba-boxes': { locked: [], follows: ['open', 'change', 'close', 'reopen'] },
+  // A claim has no way back.
+  'update-fba-claim': { locked: ['draft', 'change', 'file', 'close'], follows: [] },
+} as const satisfies Readonly<Record<string, PersonLock>>
+
+export type PersonLockedTool = keyof typeof PERSON_LOCKS
+
+/** Must a person always decide this call? Only an action named in `follows` says no. Never throws. */
+export function personLocked(tool: PersonLockedTool, args: unknown): boolean {
+  const lock: PersonLock | undefined = PERSON_LOCKS[tool]
+  if (!lock || !args || typeof args !== 'object' || Array.isArray(args)) return true
+  const given = (args as Record<string, unknown>).action
+  const action = given === undefined ? lock.byDefault : given
+  return typeof action !== 'string' || !lock.follows.includes(action)
+}
+
+/** A tool's `alwaysPersonFor`, read from the list. */
+export const personLockOf = (tool: PersonLockedTool) => (args: Record<string, unknown>): boolean => personLocked(tool, args)

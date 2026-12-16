@@ -836,6 +836,60 @@ describe('NA — "Claude\'s changes need no approval": every change Claude asks 
     })
   })
 
+  describe('plan mcp-tools PR 5 — a tool that locks single actions (alwaysPersonFor)', () => {
+    /** set-product-sku again: a SKU ending in -LOCK is the action a person always decides, read as the list reads one. */
+    const LOCKED = /set-product-sku with these values\)? always waits for a person, also when "Claude's changes need no approval" is on/
+    async function locking<T>(lock: (args: Record<string, unknown>) => boolean, work: () => Promise<T>): Promise<T> {
+      const tool = getTool('set-product-sku')!
+      tool.alwaysPersonFor = lock
+      try {
+        return await work()
+      } finally {
+        delete tool.alwaysPersonFor
+      }
+    }
+    const byEnding = (args: Record<string, unknown>) => String(args.sku).endsWith('-LOCK')
+
+    it('on: the locked call waits and says why, the other call of the same tool follows the switch; a plan that holds one waits whole', () => locking(byEnding, async () => {
+      await switchTo(true)
+      const [a, b] = [await freshProduct(), await freshProduct()]
+      const open = await call('set-product-sku', { productId: a.id, sku: `${a.sku}-FREE` })
+      expect(open.answer.status).toBe('runs_by_rule')
+      const locked = await call('set-product-sku', { productId: b.id, sku: `${b.sku}-LOCK` })
+      expect(locked.answer).toMatchObject({ status: 'waiting_for_approval', trust: { level: 'ask', why: expect.stringMatching(LOCKED) } })
+      expect(await approvalOf(locked.answer.approvalId)).toMatchObject({ status: 'pending', decisionVia: null })
+      const c = await freshProduct()
+      const plan = await call('submit-change-plan', { title: 'One locked step', steps: [
+        { tool: 'set-price', args: { productId: ids.productA, price: (await priceOf(ids.productA)) + 1 } }, { tool: 'set-product-sku', args: { productId: c.id, sku: `${c.sku}-LOCK` } },
+      ] })
+      expect(plan.answer).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(LOCKED) } })
+      expect(plan.answer.trust.why).toMatch(/^step 2 \(/)
+    }))
+
+    it('a lock that throws, or answers no plain false, locks the call', async () => {
+      await switchTo(true)
+      for (const lock of [() => { throw new Error('cannot judge') }, () => undefined as never]) {
+        await locking(lock, async () => {
+          const product = await freshProduct()
+          const { answer } = await call('set-product-sku', { productId: product.id, sku: `${product.sku}-X` })
+          expect(answer).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(LOCKED) } })
+        })
+      }
+    })
+
+    it('scheduled by the switch before the lock: back to a person at the commit', async () => {
+      await switchTo(true)
+      const product = await freshProduct()
+      const { answer } = await call('set-product-sku', { productId: product.id, sku: `${product.sku}-LOCK` })
+      expect(answer.status).toBe('runs_by_rule')
+      await locking(byEnding, async () => {
+        expect(await windowCloses(answer.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining('always waits for a person') })
+      })
+      expect(await approvalOf(answer.approvalId)).toMatchObject({ status: 'pending', decisionVia: null })
+      expect(await skuOf(product.id)).toBe(product.sku)
+    })
+  })
+
   it('on: a raise that asks for the approver’s code (stepUp) is not the switch’s — it goes as without the switch', async () => {
     await switchTo(true)
     const tool = getTool('set-price')!

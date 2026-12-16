@@ -110,7 +110,8 @@ async function checkedProducts(ids: string[]): Promise<string[]> {
 
 type RuleInput = Record<string, unknown>
 
-async function checkedRule(body: RuleInput, current: Prisma.FbaAutomationRuleGetPayload<{ select: { scope: true; brands: true; productIds: true } }> | null) {
+/** A rule as sent, checked and shaped for its row (reads only; `current` = the rule it changes, null = a new one). */
+export async function checkedRule(body: RuleInput, current: Prisma.FbaAutomationRuleGetPayload<{ select: { scope: true; brands: true; productIds: true } }> | null) {
   const data: Record<string, unknown> = {}
   if (!current || body.name !== undefined) {
     if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 80) throw refused('name: 1–80 characters')

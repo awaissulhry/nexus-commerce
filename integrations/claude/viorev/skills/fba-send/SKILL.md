@@ -1,6 +1,6 @@
 ---
 name: fba-send
-description: Plan a send to Amazon FBA in Nexus and follow it - read what each Amazon market needs and why (units, cases, boxes, pallets, kg, space at Amazon), what waits for a person today, put the units in the FBA draft, and read where a send stands and what Amazon has counted. Use when the person asks what to send to Amazon or FBA, why a number is what it is, about FBA proposals, runs, rules or limits, about a shipment to Amazon, or about units missing at Amazon.
+description: Plan a send to Amazon FBA in Nexus and follow it - read what each Amazon market needs and why (units, cases, boxes, pallets, kg, space at Amazon), what waits for a person today, put the units in the FBA draft, decide proposals, set rules, case sizes and boxes, and read where a send stands, what Amazon has counted and its claim. Use when the person asks what to send to Amazon or FBA, why a number is what it is, about FBA proposals, runs, rules or limits, about case sizes or what is in a box, about a shipment to Amazon, or about units missing at Amazon.
 ---
 
 # Send to Amazon FBA
@@ -27,11 +27,17 @@ The Nexus server's instructions hold the rules for every change — say which bu
 
 `fba-today`: sends that need a decision, the last night's run, bookings that can still be voided, and exceptions. With `proposalId`: one exception and its fixes. `fba-proposals`: the proposals, the runs, one SKU's history (`productId`) and the limit checks. `fba-rules`: the rules and limits; `testRuleId` and `tryLimits` try something and save nothing.
 
-A person decides an exception or a proposal in Nexus, under Fulfillment › Outbound › FBA. Claude never switches FBA Auto on.
+A person decides an exception in Nexus, under Fulfillment › Outbound › FBA. For a proposal, show its lines and ask, then `decide-fba-proposal`: `approve` (the units go into the draft), `skip` or `edit` (both with the person's reason), or `undo` while the draft was not sent.
+
+Rules: `set-fba-rule` makes, changes or deletes a rule, changes the days and the rounding, and only LOWERS a limit. A new rule is OFF; a person switches it on in Nexus. To raise a limit or change the own stock floor, send the person to Nexus. Claude never switches FBA Auto on.
 
 ## 3. Fill the draft
 
 Show the lines and ask. Then `plan-fba-shipment` (`marketplace`, `lines` with `cases` or `units`, `from`): one request that a person approves. There is one open draft per warehouse and market; a SKU in it takes the new numbers. Tell the person everything in `beforeSending`: "Send to Amazon" would refuse these today.
+
+It also takes a new day (`readyToShipOn`) or `mixedBox`, alone or with lines. `owners` is for SKUs without a prep or label owner: ask the person who preps and who labels, never choose. `action: "delete"` (`planId`) deletes a whole draft: it does not come back.
+
+A SKU without a case size: ask the person for the units, size and weight of a case, then `set-case-sizes`. `sizes` is the full list: name the sizes to keep too. If it refuses because of sealed cases, tell the person that `open-cases` makes them loose units for good, and ask.
 
 A person then presses "Send to Amazon", chooses where it goes, and confirms Amazon's price.
 
@@ -39,6 +45,10 @@ A person then presses "Send to Amazon", chooses where it goes, and confirms Amaz
 
 `fba-shipment-options` without `planId` lists the sends. With `planId`: the status, and what Amazon offers; `show` adds `details`, `boxes`, `labels`, `booking` (until when it can be voided) and `pallets`.
 
+While a person packs, `set-fba-boxes` writes down one real box: `open`, `change`, `close` or `reopen`, with `contents` (ALL that is in it) and `weightKg`. Use only what the person tells you; never fill a box from the plan. The weight is kept as typed, not as read from a scale.
+
 ## 5. What Amazon counted
 
-`fba-receiving` (`shipmentId`, from the list): sent against received per SKU. While `receivingClosed` is false Amazon still counts: a difference is not final. After that, `claim` shows the claim, its proof and what proof is missing. A person files it in Seller Central.
+`fba-receiving` (`shipmentId`, from the list): sent against received per SKU. While `receivingClosed` is false Amazon still counts: a difference is not final. After that, `claim` shows the claim, its proof and what proof is missing.
+
+`update-fba-claim`: `draft` it, `change` its words, `file` with the case number after a person filed it in Seller Central, `close` it with Amazon's answer. Never say a claim was filed before the person gives you the case number.

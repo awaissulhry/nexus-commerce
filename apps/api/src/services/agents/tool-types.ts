@@ -411,6 +411,13 @@ export interface AgentTool {
    * rule runs it either. tool-contract.vitest.test.ts ALWAYS_PERSON is the exact list.
    */
   alwaysPerson?: true
+  /**
+   * The same lock for ONE request of this tool: does a person always decide a call with these arguments? Read from the one
+   * list (person-locks.ts `personLockOf`), never written by hand in a tool. A check that throws, or answers anything but
+   * false, locks the call. Needs an approval at every door (`alwaysAsk` or `requiresApprovalDefault`) and a ceiling of
+   * confirm at most (tool-contract.vitest.test.ts rule 7f).
+   */
+  alwaysPersonFor?: (args: Record<string, unknown>) => boolean
   /** AA-W2-1 — its limits are judged against the ads strategy too (StrategyBound). */
   strategyBound?: StrategyBound
   /** Default-on approval for a mutating tool below high tier (e.g.
