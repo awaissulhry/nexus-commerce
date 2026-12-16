@@ -126,12 +126,14 @@ async function planProposal(a: ProposalArgs): Promise<{ proposal: ProposalView; 
   } else if (a.action === 'skip') {
     const chosen = a.productIds ? a.productIds.map(line) : going
     lines = chosen.map((l) => ({ sku: l.sku, units: l.units }))
+    if (a.productIds) warnings.push('A skipped SKU does not come back on this proposal.')
     summary = a.productIds ? `Skip ${chosen.length} SKUs of the proposal from ${where}.` : `Skip the whole proposal from ${where}: ${proposal.units} units of ${proposal.skus} SKUs are not sent.`
   } else if (a.action === 'edit') {
     const ids = a.lines!.map((l) => l.productId)
     if (new Set(ids).size !== ids.length) throw new Wrong('A product is on two lines: give each product one line.')
     const after = a.lines!.map((asked) => {
       const now = line(asked.productId)
+      if (now.skipped) throw new Wrong(`${now.sku} was skipped on this proposal: it does not go, also with other units. Put it in the draft with plan-fba-shipment.`)
       if (asked.units !== undefined && (asked.cases || asked.looseUnits !== undefined)) throw new Wrong(`${now.sku}: give units, or cases with looseUnits, not both.`)
       if (asked.units === undefined && !asked.cases && asked.looseUnits === undefined) throw new Wrong(`${now.sku}: give units, or cases with looseUnits.`)
       return { now, to: asked.units ?? (asked.cases ?? []).reduce((n, c) => n + c.unitsPerCase * c.cases, 0) + (asked.looseUnits ?? 0), cases: asked.cases, looseUnits: asked.looseUnits }
@@ -397,7 +399,7 @@ const setFbaRule: AgentTool = {
     }).strict().optional().describe('create and change: the fields. scope BUSINESS, BRAND (brands) or SKU (productIds); market, e.g. IT; from = 1 or 2 warehouse codes; trigger = when a SKU is due; overrides = days and rounding for this rule; limits and maxUnitsPerSku only lower than now. The level is not here: a person sets it in Nexus'),
     limits: limitsArg.optional().describe('limits: the new, lower numbers. sendEurCents and monthEurCents are euro cents'),
     settings: z.object({ daysToAmazon: day(1).optional(), safetyDays: day().optional(), targetCoverDays: day(1).optional(), keepBackDays: day().optional(), rounding: z.enum(FBA_ROUNDINGS).optional() }).strict().optional().describe('settings: the days and the rounding Nexus counts with'),
-  }).strict(),
+  }),
   requires: [F.inboundManage],
   alwaysAsk: true,
   reversibility: 'partial',

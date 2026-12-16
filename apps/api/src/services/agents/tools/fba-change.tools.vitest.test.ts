@@ -27,6 +27,7 @@ vi.mock('../../../lib/amazon-sp-client.js', async (importOriginal) => ({
 
 import { callTool, type UserPrincipal } from '../call-tool.js'
 import { getTool } from '../tool-registry.js'
+import { argumentsRefusal } from '../tool-arguments.js'
 import type { ToolChange, ToolResult } from '../tool-types.js'
 import { LOWERED_LIMITS } from './fba-change.tools.js'
 
@@ -134,6 +135,8 @@ describe('decide-fba-proposal', () => {
     await inside(async () => (await import('../../fba-automation/settings.service.js')).saveFbaSettings({ fbaAutoKill: true }, { actor: 'x', userId: null, isOwner: true }))
     expect(await refused('decide-fba-proposal', { action: 'approve', proposalId: id })).toContain('emergency stop')
     await inside(async () => (await import('../../fba-automation/settings.service.js')).saveFbaSettings({ fbaAutoKill: false }, { actor: 'x', userId: null, isOwner: true }))
+    await run('decide-fba-proposal', { action: 'skip', proposalId: id, reason: 'No caps', productIds: [ids.cap] })
+    expect(await refused('decide-fba-proposal', { action: 'edit', proposalId: id, reason: 'x', lines: [{ productId: ids.cap, units: 9 }] })).toContain('was skipped')
     const skip = await run('decide-fba-proposal', { action: 'skip', proposalId: id, reason: 'Not this week' })
     expect(skip.data.status).toBe('SKIPPED')
     expect(await refused('decide-fba-proposal', { action: 'skip', proposalId: id, reason: 'again' })).toContain('SKIPPED')
@@ -169,10 +172,12 @@ describe('set-fba-rule — Claude only lowers', () => {
   it('the level, the own stock floor, FBA Auto, the emergency stop and an empty limit are no arguments at all', () => {
     const { input } = getTool('set-fba-rule')!
     const bad: Any[] = [
-      { action: 'change', ruleId: 'r', rule: { level: 'AUTO' } }, { action: 'change', ruleId: 'r', level: 'AUTO' }, { action: 'create', rule: { name: 'x', expectUpdatedAt: 'x' } },
+      { action: 'change', ruleId: 'r', rule: { level: 'AUTO' } }, { action: 'create', rule: { name: 'x', expectUpdatedAt: 'x' } },
       { action: 'limits', limits: { ownFloorDays: 1 } }, { action: 'limits', limits: { sendUnits: null } }, { action: 'change', ruleId: 'r', rule: { maxUnitsPerSku: null } },
       { action: 'settings', settings: { fbaAutoKill: false } }, { action: 'settings', settings: { safetyDays: null } }, { action: 'limits', limits: { sendUnits: '' } }, { action: 'settings', settings: { fbaAutoCapCents: 1 } }, { action: 'change', ruleId: 'r', rule: { limits: null } },
     ]
+    // One level up Claude's door refuses a name the tool does not take.
+    expect(argumentsRefusal(getTool('set-fba-rule')!, { action: 'change', ruleId: 'r', level: 'AUTO' }, getTool)).toContain('does not take the argument level')
     for (const args of bad) expect(input.safeParse(args).success, JSON.stringify(args)).toBe(false)
   })
 

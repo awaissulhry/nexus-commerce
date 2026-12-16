@@ -3,9 +3,9 @@
  * the business's switch "Claude's changes need no approval" is on.
  *
  * Owner decided 2026-12-15 (2A): the tools that cost money or reach Amazon or a carrier wait whole (`alwaysPerson: true`
- * on the tool). For the other fulfilment changes the Owner is asked; until the answer, the strict side holds: an action
- * that cannot be taken back waits for a person, every other action follows the switch. To change the answer, move an
- * action between `locked` and `follows` here. Nothing else has to change.
+ * on the tool). Owner decided 2026-12-16 (4A): a change that is hard to undo always waits for a person too; every other
+ * action follows the switch. Not sure that it can be undone = locked. To change an action, move it between `locked` and
+ * `follows` here. Nothing else has to change.
  *
  * Strict by design: an action that is in neither list, or a call whose action cannot be read, is locked.
  * tool-contract.vitest.test.ts rule 7f holds the list: each tool in it is registered and uses it, and each action a tool
@@ -24,12 +24,14 @@ interface PersonLock {
 export const PERSON_LOCKS = {
   // A deleted draft does not come back: its number, who made it and the proposals that point at it are gone.
   'plan-fba-shipment': { locked: ['delete'], follows: ['add'], byDefault: 'add' },
-  'decide-fba-proposal': { locked: [], follows: ['approve', 'skip', 'edit', 'undo'] },
+  // A SKU that was skipped stays skipped, and an undo ends the proposal for good when its day passed or a newer one waits.
+  'decide-fba-proposal': { locked: ['skip', 'undo'], follows: ['approve', 'edit'] },
   // A deleted rule ends its open proposals for good.
   'set-fba-rule': { locked: ['delete'], follows: ['create', 'change', 'limits', 'settings'] },
   // Sealed cases that were opened stay open.
   'set-case-sizes': { locked: ['open-cases'], follows: ['save', 'template'] },
-  'set-fba-boxes': { locked: [], follows: ['open', 'change', 'close', 'reopen'] },
+  // A box that was opened stays in the send's list: nothing takes it away.
+  'set-fba-boxes': { locked: ['open'], follows: ['change', 'close', 'reopen'] },
   // A claim has no way back.
   'update-fba-claim': { locked: ['draft', 'change', 'file', 'close'], follows: [] },
 } as const satisfies Readonly<Record<string, PersonLock>>

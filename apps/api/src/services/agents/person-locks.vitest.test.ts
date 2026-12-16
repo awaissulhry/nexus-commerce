@@ -26,7 +26,7 @@ describe('person-locks — what a person always decides', () => {
 
   it('what cannot be taken back is locked today', () => {
     expect(Object.fromEntries(Object.entries(PERSON_LOCKS).map(([tool, lock]) => [tool, lock.locked]))).toEqual({
-      'plan-fba-shipment': ['delete'], 'decide-fba-proposal': [], 'set-fba-rule': ['delete'], 'set-case-sizes': ['open-cases'], 'set-fba-boxes': [],
+      'plan-fba-shipment': ['delete'], 'decide-fba-proposal': ['skip', 'undo'], 'set-fba-rule': ['delete'], 'set-case-sizes': ['open-cases'], 'set-fba-boxes': ['open'],
       'update-fba-claim': ['draft', 'change', 'file', 'close'],
     })
   })
