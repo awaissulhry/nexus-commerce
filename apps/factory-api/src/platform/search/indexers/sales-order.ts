@@ -1,3 +1,4 @@
+import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { bySubjectIn, defineIndexer, idWhere, partyName } from '../indexer'
 
 /**
@@ -30,6 +31,7 @@ export default defineIndexer({
         companyId: true,
         partyId: true,
         number: true,
+        customerSeq: true,
         customerRef: true,
         status: true,
         party: { select: { code: true, legalName: true, tradeName: true } },
@@ -46,7 +48,8 @@ export default defineIndexer({
       subtitle: row.customerRef,
       status: row.status,
       // B-TH-057 (ORD-G07): + its styles' codes; its own label is the customer's name (already a word): no other label.
-      words: [row.party.code, row.party.legalName, ...new Set(row.lines.map((line) => line.style.code))],
+      // The number the customer reads and says ("#12"): the office finds it with their name.
+      words: [customerRefOf('ORDER', row.customerSeq), row.party.code, row.party.legalName, ...new Set(row.lines.map((line) => line.style.code))],
     }))
   },
 })

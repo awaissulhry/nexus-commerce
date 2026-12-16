@@ -39,5 +39,12 @@ export function customerRefOf(kind: CustomerNumberKind, seq: number | null | und
   return own ? `#${own.seq}` : null
 }
 
+/**
+ * An order as its customer names it on a paper or a mail to it: its PO, else its own number ("#12"), else null — the paper then
+ * names no order, never the office's number. The invoice's DatiOrdineAcquisto is the PO alone (invoicing), never this.
+ */
+export const customerOrderRefOf = (order: { readonly customerRef: string | null; readonly customerSeq: number | null }): string | null =>
+  order.customerRef?.trim() || customerRefOf('ORDER', order.customerSeq)
+
 /** The same where a text is always shown: a record without a number of its own reads "—", never the office's series. */
 export const customerRefOrDash = (kind: CustomerNumberKind, seq: number | null | undefined): string => customerRefOf(kind, seq) ?? '—'

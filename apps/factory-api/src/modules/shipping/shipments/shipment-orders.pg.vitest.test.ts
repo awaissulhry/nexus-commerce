@@ -301,16 +301,18 @@ describe('B-OP-040: ordersOfShipment — the orders of its lines, the first orde
   })
 
   // B-OP-042 (order page N6): the DDT names every order (refs per order) and groups its lines by order.
-  it('B-OP-042: a DDT of the shared shipment: one SALES_ORDER (+ CUSTOMER_ORDER) reference per order, its lines grouped by order', async () => {
+  it('B-OP-042: a DDT of the shared shipment: one reference per order by the customer\'s own words, its lines grouped by order', async () => {
     const company: CompanyLegal = { legalName: 'Fabbrica Esempio S.r.l.', address: { line1: 'Via Esempio 1', postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT' }, vatNumber: 'IT12345670009', fiscalCode: '12345670009', reaOffice: 'MI', reaNumber: '0000001', shareCapital: null, currency: 'EUR' }
-    const numbers = await admin<{ id: string; number: string }>(`SELECT id, number FROM "SalesOrder" WHERE id = ANY($1::uuid[])`, [[so2(), so3()]])
+    const numbers = await admin<{ id: string; number: string; ref: string }>(`SELECT id, number, coalesce("customerRef", '#' || "customerSeq") AS ref FROM "SalesOrder" WHERE id = ANY($1::uuid[])`, [[so2(), so3()]])
     const numberOf = (id: string) => numbers.find((row) => row.id === id)!.number
+    const refOf = (id: string) => numbers.find((row) => row.id === id)!.ref
     const facts = await scoped(async (client) => readDdtFacts(client, (await readShipment(client, ids.shared!))!, company))
     expect((facts.orders ?? []).map((order) => order.number)).toEqual([numberOf(so2()), numberOf(so3())])
     const { draft } = draftDdt(facts, {}, new Date())
-    expect(draft.documentRefs.filter((ref) => ref.kind === 'SALES_ORDER').map((ref) => ref.number)).toEqual([numberOf(so2()), numberOf(so3())])
-    // The first order's goods first; each line names its order (several orders).
-    expect(draft.lines.map((line) => line.description.includes(numberOf(so2())) ? 'first' : line.description.includes(numberOf(so3())) ? 'second' : 'none')).toEqual(['first', 'second'])
+    expect(draft.documentRefs.map((ref) => [ref.kind, ref.number])).toEqual([['CUSTOMER_ORDER', refOf(so2())], ['CUSTOMER_ORDER', refOf(so3())]])
+    // The first order's goods first; each line names its order (several orders), never by the office's number.
+    expect(draft.lines.map((line) => line.description.split(' - ').at(-1))).toEqual([so2(), so3()].map((id) => `${facts.language === 'it' ? 'vs. ordine' : 'your order'} ${refOf(id)}`))
+    for (const id of [so2(), so3()]) expect(JSON.stringify([draft.documentRefs, draft.lines])).not.toContain(numberOf(id))
   })
 
   // B-OP-043 (order page N6): the order read's shipments are those made for it or carrying its garments, each with its orders.

@@ -212,7 +212,7 @@ describe("a repair's way back to its customer (REPAIR; LOG-116)", () => {
       language: 'it',
       source: { type: 'RepairOrder', id: repair(), number: 'SEED-REP-0001', state: 'RECEIVED' },
       reasons: ['REPAIR', 'RETURN_FROM_WORK', 'OTHER'],
-      draft: { reason: 'REPAIR', recipient: { name: expect.any(String), vatNumber: expect.stringMatching(/^IT/) }, documentRefs: [{ kind: 'REPAIR_ORDER', number: 'SEED-REP-0001', date: null }, { kind: 'DDT', number: 'SEED-C1-R-7', date: seedHappenedDay('2026-11-28') }], replacement: false },
+      draft: { reason: 'REPAIR', recipient: { name: expect.any(String), vatNumber: expect.stringMatching(/^IT/) }, documentRefs: [{ kind: 'DDT', number: 'SEED-C1-R-7', date: seedHappenedDay('2026-11-28') }], replacement: false },
     })
     expect(preview.draft.destination).not.toBeNull()
     expect(preview.draft.lines).toEqual([expect.objectContaining({ seq: 1, quantity: '1', uom: 'PCS', sourceLineId: repair() })])
@@ -416,11 +416,16 @@ describe('goods back to a supplier (RETURN; SCM-134)', () => {
 })
 
 describe('returned goods sent back unchanged (RETURN; SAL-341)', () => {
-  it('reads the RMA with its order and the customer\'s DDT; a line decided for repair stays (400); an RMA still waiting is refused (409)', async () => {
+  it('reads the RMA and its order by the customer\'s own numbers, with the customer\'s DDT; a line decided for repair stays (400); an RMA still waiting is refused (409)', async () => {
     const preview = await ok('warehouse', 'POST', sourceUrl('ReturnAuthorisation', returnsA.inspectedReturnId, 'ddt/preview'), TYPED)
     expect(preview.source).toMatchObject({ number: 'SEED-RMA-0002', state: 'INSPECTED' })
     expect(preview.goods).toEqual([expect.objectContaining({ sourceLineId: returnsA.inspectedLineId, held: 'Line 10 is not sent back as it came (REPAIR).' })])
-    expect(preview.draft.documentRefs).toEqual([{ kind: 'RETURN_AUTHORISATION', number: 'SEED-RMA-0002', date: null }, expect.objectContaining({ kind: 'SALES_ORDER' }), { kind: 'DDT', number: 'SEED-C1-R-7', date: seedHappenedDay('2026-11-28') }])
+    const [own] = await admin<{ seq: number; ref: string | null; orderSeq: number }>(`SELECT r."customerSeq" AS seq, o."customerRef" AS ref, o."customerSeq" AS "orderSeq" FROM "ReturnAuthorisation" r JOIN "SalesOrder" o ON o.id = r."salesOrderId" WHERE r.id = $1`, [returnsA.inspectedReturnId])
+    expect(preview.draft.documentRefs).toEqual([
+      { kind: 'RETURN_AUTHORISATION', number: `#${own!.seq}`, date: null },
+      { kind: 'CUSTOMER_ORDER', number: own!.ref ?? `#${own!.orderSeq}`, date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+      { kind: 'DDT', number: 'SEED-C1-R-7', date: seedHappenedDay('2026-11-28') },
+    ])
     expect((await refused('warehouse', 'POST', sourceUrl('ReturnAuthorisation', returnsA.inspectedReturnId), TYPED, 400)).issues).toEqual([
       { path: 'source/lines', message: 'Nothing of return SEED-RMA-0002 may travel now: Line 10 is not sent back as it came (REPAIR).' },
     ])

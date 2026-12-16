@@ -6,6 +6,7 @@ import { joinProblems, joinShipmentOf, joinVerdict, type JoinOrder, type JoinPro
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { DocumentReference } from '@nexus/factory-domain/documents/model'
+import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { readShipment, type ShipmentHeader } from '../store'
 
@@ -87,37 +88,37 @@ export async function orderRefsOfShipment(db: Reader, shipment: ShipmentKey): Pr
 }
 
 /**
- * B-OP-042: the order words of a mail or a paper to the shipment's own customer: every order's number, and its POs (one
- * order: its own number and PO, as before). Never for a page that may be passed on (the tracking link names its own order).
+ * B-OP-042: the order words of a mail or a paper to the shipment's own customer: every order as the customer names it (its PO,
+ * else its own number), null when it has no word for any; never the office's number. Never for a page that may be passed on
+ * (the tracking link names its own order).
  */
-export function orderWordsOf(orders: readonly Pick<ShipmentOrderRef, 'number' | 'customerRef'>[], first: { readonly number: string; readonly customerRef: string | null } | null): { orderNumber: string | null; customerRef: string | null } {
-  if (orders.length <= 1) return { orderNumber: orders[0]?.number ?? first?.number ?? null, customerRef: orders[0]?.customerRef ?? first?.customerRef ?? null }
-  const refs = [...new Set(orders.flatMap((ref) => (ref.customerRef ? [ref.customerRef] : [])))]
-  return { orderNumber: orders.map((ref) => ref.number).join(', '), customerRef: refs.length > 0 ? refs.join(', ') : null }
+export function orderWordsOf(orders: readonly Pick<ShipmentOrderRef, 'customerRef' | 'customerSeq'>[]): string | null {
+  const refs = [...new Set(orders.flatMap((order) => customerOrderRefOf(order) ?? []))]
+  return refs.length > 0 ? refs.join(', ') : null
 }
 
 /** B-OP-042: an order as the shipment's papers name it (DDT, customs, proforma). */
 export interface PaperOrder {
   readonly id: string
-  readonly number: string
   readonly orderDate: Date
   readonly customerRef: string | null
+  readonly customerSeq: number | null
   readonly paymentTerms: string | null
 }
 
 /** B-OP-042: every order a shipment carries as its papers name them, the first first. */
 export async function paperOrdersOf(db: Reader, shipment: ShipmentKey): Promise<PaperOrder[]> {
   const ids = await ordersOfShipment(db, shipment)
-  const rows = await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, orderDate: true, customerRef: true, paymentTerms: true } })
+  const rows = await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, orderDate: true, customerRef: true, customerSeq: true, paymentTerms: true } })
   return ids.flatMap((id) => rows.filter((row) => row.id === id))
 }
 
-/** B-OP-042: one SALES_ORDER and one CUSTOMER_ORDER reference per order (documentRefs is a list: no schema change). */
+/** B-OP-042: one CUSTOMER_ORDER reference per order, as the customer names it, with its day; never the office's number. */
 export function orderReferencesOf(orders: readonly PaperOrder[], dayOf: (value: Date) => BusinessDate): DocumentReference[] {
-  return orders.flatMap((order): DocumentReference[] => [
-    { kind: 'SALES_ORDER', number: order.number, date: dayOf(order.orderDate) },
-    ...(order.customerRef ? [{ kind: 'CUSTOMER_ORDER' as const, number: order.customerRef }] : []),
-  ])
+  return orders.flatMap((order): DocumentReference[] => {
+    const ref = customerOrderRefOf(order)
+    return ref ? [{ kind: 'CUSTOMER_ORDER', number: ref, date: dayOf(order.orderDate) }] : []
+  })
 }
 
 /** B-OP-042: the payment terms the papers print: the first order's, and each other order's that differ (joined). */

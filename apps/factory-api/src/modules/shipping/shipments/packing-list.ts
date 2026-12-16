@@ -15,7 +15,7 @@ import { tenantOf } from '../cells'
 import { readContents } from '../store'
 import { officeShipment } from './shipments'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
-import { orderRefsOfShipment } from './orders-of'
+import { orderRefsOfShipment, type ShipmentOrderRef } from './orders-of'
 
 /**
  * A shipment's packing list (B-W1-46; LOG-039; A2 SCR-067): the PACKING_LIST document (factory-domain documents and
@@ -119,7 +119,7 @@ export async function packingList(
   // One query after another (B-W2a-48): a scoped client's transaction has one connection.
   const facts = await caller.withClient(async (client) => {
     const contents = await readContents(client, shipment.id)
-    const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { number: true, customerRef: true, language: true } })
+    const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { language: true } })
     // B-OP-042 (order page N6): every order it carries, the first first (the language stays the first order's).
     const orders = await orderRefsOfShipment(client, shipment)
     const party = await client.party.findUnique({ where: { id: shipment.partyId }, select: { legalName: true } })
@@ -148,7 +148,7 @@ export async function packingList(
         companyId: shipment.companyId,
         recordType: 'Shipment',
         recordId: shipment.id,
-        document: packingDocumentOf(shipment, contents, { number, language, currency: company?.currency ?? 'EUR', partyName: party?.legalName ?? '', order, orders }),
+        document: packingDocumentOf(shipment, contents, { number, language, currency: company?.currency ?? 'EUR', partyName: party?.legalName ?? '', orders }),
         visibility: ['FLOOR'],
         floorSiteId: shipment.siteId,
         ...(idempotencyKey ? { idempotencyKey } : {}),
@@ -198,7 +198,7 @@ export async function packingList(
 function packingDocumentOf(
   shipment: Awaited<ReturnType<typeof officeShipment>>,
   contents: Contents,
-  facts: { number: string; language: DocumentLanguage; currency: string; partyName: string; order: { number: string; customerRef: string | null } | null; /* B-OP-042 */ orders?: readonly { number: string; customerRef: string | null }[] },
+  facts: { number: string; language: DocumentLanguage; currency: string; partyName: string; /* B-OP-042 */ orders: readonly ShipmentOrderRef[] },
 ) {
   const shipTo = shipment.shipTo as (PostalAddress & { name?: string | null }) | null
   return packingListDocument({
@@ -208,9 +208,7 @@ function packingDocumentOf(
     currency: facts.currency,
     party: { name: facts.partyName, address: null },
     shipTo: shipTo && typeof shipTo === 'object' && typeof shipTo.line1 === 'string' ? shipTo : null,
-    salesOrderNumber: facts.order?.number ?? '',
-    customerRef: facts.order?.customerRef ?? null,
-    ...(facts.orders && facts.orders.length > 0 ? { orders: facts.orders.map((ref) => ({ number: ref.number, customerRef: ref.customerRef })) } : {}), // B-OP-042
+    orders: facts.orders, // B-OP-042
     parcels: contents.parcels.map((parcel) => ({ id: parcel.id, seq: parcel.seq, grossWeightKg: parcel.grossWeightKg === null ? null : parcel.grossWeightKg.toFixed(4) })),
     lines: contents.lines.map((line) => ({
       parcelId: line.parcelId!,

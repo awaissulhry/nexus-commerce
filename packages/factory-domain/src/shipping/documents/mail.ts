@@ -12,8 +12,7 @@ import type { Locale } from '../../email/rules'
 export interface DocumentsLinkMail {
   readonly locale: Locale
   readonly shipmentNumber: string
-  /** The sales order and the party's own order reference, when known. */
-  readonly orderNumber: string | null
+  /** The order as the party names it (its PO, its own number), when known. Never the office's number. */
   readonly customerRef: string | null
   /** The documents the link shows now, by title. */
   readonly titles: readonly string[]
@@ -28,7 +27,7 @@ const TEXT = {
     hello: 'Buongiorno,',
     left: (shipment: string, order: string) => `ecco i documenti della spedizione ${shipment}${order}. Potete leggerli e scaricarli da questa pagina:`,
     renewal: (shipment: string, order: string) => `come richiesto, ecco un nuovo link ai documenti della spedizione ${shipment}${order}:`,
-    order: (number: string | null, ref: string | null) => (ref ? ` (vostro ordine ${ref})` : number ? ` (ordine ${number})` : ''),
+    order: (ref: string | null) => (ref ? ` (vostro ordine ${ref})` : ''),
     kept: 'Link personale inviato solo per e-mail: non è conservato qui.',
     list: 'Documenti:',
     expires: (when: string) => `Il link funziona fino al ${when}. Quando non si apre più, dalla stessa pagina potete chiederne uno nuovo: lo inviamo a questo indirizzo.`,
@@ -38,7 +37,7 @@ const TEXT = {
     hello: 'Hello,',
     left: (shipment: string, order: string) => `here are the documents of shipment ${shipment}${order}. You can read and download them on this page:`,
     renewal: (shipment: string, order: string) => `as you asked, here is a new link to the documents of shipment ${shipment}${order}:`,
-    order: (number: string | null, ref: string | null) => (ref ? ` (your order ${ref})` : number ? ` (order ${number})` : ''),
+    order: (ref: string | null) => (ref ? ` (your order ${ref})` : ''),
     kept: 'A personal link, sent by e-mail only: it is not kept here.',
     list: 'Documents:',
     expires: (when: string) => `The link works until ${when}. When it no longer opens, you can ask for a new one on the same page: we send it to this address.`,
@@ -48,7 +47,7 @@ const TEXT = {
 /** The subject and text; `url` null gives the text the thread keeps (no link). */
 export function documentsLinkMail(input: DocumentsLinkMail, url: string | null): { readonly subject: string; readonly body: string } {
   const words = TEXT[input.locale]
-  const order = words.order(input.orderNumber, input.customerRef)
+  const order = words.order(input.customerRef)
   const opening = input.renewal ? words.renewal(input.shipmentNumber, order) : words.left(input.shipmentNumber, order)
   const list = input.titles.length > 0 ? [words.list, ...input.titles.map((title) => `- ${title}`)].join('\n') : ''
   const body = [words.hello, `${opening}\n${url ?? `[${words.kept}]`}`, list, words.expires(formatExpiry(input.expiresAt, input.locale))].filter((part) => part !== '').join('\n\n')

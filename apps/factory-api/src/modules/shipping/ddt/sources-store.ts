@@ -3,6 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { isDocumentLanguage, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
 import { identityAt } from '@nexus/factory-domain/parties/tax'
+import { customerOrderRefOf, customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import type { DdtDestination, DdtPartySnapshot } from '@nexus/factory-domain/shipping/ddt'
 import {
   garmentDescription,
@@ -255,12 +256,15 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
       return {
         source: { ...base, repairedUnchecked, shippedAt: repair?.shippedAt ?? null },
         goods: [goods],
-        // B-W2b-19: the repair itself, then the customer's DDT the garment came with.
-        references: [{ kind: 'REPAIR_ORDER', number: header.number }, ...(repair?.inboundDdtNumber ? [{ kind: 'DDT' as const, number: repair.inboundDdtNumber, date: dayOf(repair.inboundDdtDate) }] : [])],
+        // The customer's DDT the garment came with; never the office's repair number (the brand wall: the customer has none of it).
+        references: repair?.inboundDdtNumber ? [{ kind: 'DDT', number: repair.inboundDdtNumber, date: dayOf(repair.inboundDdtDate) }] : [],
       }
     }
     case 'ReturnAuthorisation': {
-      const rma = await db.returnAuthorisation.findUnique({ where: { id: header.id }, select: { salesOrder: { select: { number: true, orderDate: true } } } })
+      const rma = await db.returnAuthorisation.findUnique({ where: { id: header.id }, select: { customerSeq: true, salesOrder: { select: { customerRef: true, customerSeq: true, orderDate: true } } } })
+      // The brand wall: the customer's own numbers only, left out when there is none; never the office's.
+      const returnRef = customerRefOf('RETURN', rma?.customerSeq)
+      const orderRef = rma?.salesOrder ? customerOrderRefOf(rma.salesOrder) : null
       const lines = await db.returnLine.findMany({
         where: { returnId: header.id },
         select: { id: true, seq: true, description: true, serial: true, batchNumber: true, receivedQuantity: true, disposition: true, goodsOutcome: true },
@@ -292,8 +296,8 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
         })),
         // B-W2b-19: the return authorisation itself, then its order and the customer's DDTs.
         references: [
-          { kind: 'RETURN_AUTHORISATION', number: header.number },
-          ...(rma?.salesOrder ? [{ kind: 'SALES_ORDER' as const, number: rma.salesOrder.number, date: dayOf(rma.salesOrder.orderDate) }] : []),
+          ...(returnRef ? [{ kind: 'RETURN_AUTHORISATION' as const, number: returnRef }] : []),
+          ...(orderRef ? [{ kind: 'CUSTOMER_ORDER' as const, number: orderRef, date: dayOf(rma!.salesOrder!.orderDate) }] : []),
           ...customerDdts.values(),
         ],
       }

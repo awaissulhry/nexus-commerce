@@ -1,6 +1,7 @@
 import type { CurrencyCode } from '../core/money'
 import type { BusinessDate } from '../core/time'
 import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentParty, DocumentReference, PostalAddress } from '../documents/model'
+import { customerOrderRefOf } from '../sales/customer-numbers'
 import { Dec, sum } from '../tax/decimal'
 
 /**
@@ -30,10 +31,8 @@ export interface PackingListInput {
   readonly party: DocumentParty
   /** Where the goods go (the shipment's ship-to snapshot). */
   readonly shipTo: (PostalAddress & { readonly name?: string | null }) | null
-  readonly salesOrderNumber: string
-  readonly customerRef: string | null
-  /** B-OP-042 (order page N6): every order the shipment carries, the first (salesOrderNumber) first; not given: the first alone. */
-  readonly orders?: readonly { readonly number: string; readonly customerRef: string | null }[] | undefined
+  /** B-OP-042 (order page N6): every order the shipment carries, the first first, by what its customer calls it (its PO, its own number). */
+  readonly orders: readonly { readonly customerRef: string | null; readonly customerSeq: number | null }[]
   readonly parcels: readonly { readonly id: string; readonly seq: number; readonly grossWeightKg: string | null }[]
   readonly lines: readonly PackingListLine[]
 }
@@ -62,12 +61,11 @@ export function packingListDocument(input: PackingListInput): Omit<DocumentInput
     }))
   const weights = input.parcels.map((parcel) => parcel.grossWeightKg)
   const weighed = weights.length > 0 && weights.every((weight) => weight !== null)
-  // B-OP-042 (N6): one SALES_ORDER and one CUSTOMER_ORDER reference per order the shipment carries.
-  const orders = input.orders && input.orders.length > 0 ? input.orders : [{ number: input.salesOrderNumber, customerRef: input.customerRef }]
-  const references: DocumentReference[] = orders.flatMap((order): DocumentReference[] => [
-    { kind: 'SALES_ORDER', number: order.number },
-    ...(order.customerRef ? [{ kind: 'CUSTOMER_ORDER' as const, number: order.customerRef }] : []),
-  ])
+  // B-OP-042 (N6): one CUSTOMER_ORDER reference per order the shipment carries, as the customer names it; never the office's number.
+  const references: DocumentReference[] = input.orders.flatMap((order): DocumentReference[] => {
+    const ref = customerOrderRefOf(order)
+    return ref ? [{ kind: 'CUSTOMER_ORDER', number: ref }] : []
+  })
   return {
     type: 'PACKING_LIST',
     language: input.language,

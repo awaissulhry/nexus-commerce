@@ -410,7 +410,8 @@ export interface CertificateInput {
   readonly company: DocumentCompany
   readonly shipment: { readonly number: string; readonly shippedOn: BusinessDate | null }
   readonly customer: { readonly name: string; readonly vatNumber: string | null }
-  readonly order: { readonly number: string; readonly customerRef: string | null } | null
+  /** The order as the customer names it (its PO, its own number); null: it is not named. Never the office's number. */
+  readonly order: string | null
   readonly ddt: { readonly number: string; readonly date: BusinessDate } | null
   readonly lines: readonly CertificateLine[]
   /** The EU declarations of conformity of the PPE styles on it: their number and language; number null: not on file. */
@@ -427,8 +428,7 @@ const CERTIFICATE_WORDS = {
     shipment: 'Spedizione',
     customer: 'Cliente',
     vat: 'Partita IVA',
-    order: 'Ordine',
-    yourRef: 'Vs. riferimento',
+    order: 'Vs. ordine',
     ddt: 'DDT',
     shipped: 'Spedita il',
     dated: 'Data del certificato',
@@ -453,8 +453,7 @@ const CERTIFICATE_WORDS = {
     shipment: 'Shipment',
     customer: 'Customer',
     vat: 'VAT number',
-    order: 'Order',
-    yourRef: 'Your reference',
+    order: 'Your order',
     ddt: 'Delivery note (DDT)',
     shipped: 'Shipped on',
     dated: 'Certificate date',
@@ -484,8 +483,7 @@ export function conformityCertificate(input: CertificateInput): QualityDocument 
     { label: w.shipment, value: input.shipment.number },
     { label: w.customer, value: input.customer.name },
     ...(input.customer.vatNumber ? [{ label: w.vat, value: input.customer.vatNumber }] : []),
-    ...(input.order ? [{ label: w.order, value: input.order.number }] : []),
-    ...(input.order?.customerRef ? [{ label: w.yourRef, value: input.order.customerRef }] : []),
+    ...(input.order ? [{ label: w.order, value: input.order }] : []),
     ...(input.ddt ? [{ label: w.ddt, value: `${input.ddt.number} · ${day(input.ddt.date)}` }] : []),
     ...(input.shipment.shippedOn ? [{ label: w.shipped, value: day(input.shipment.shippedOn) }] : []),
   ]

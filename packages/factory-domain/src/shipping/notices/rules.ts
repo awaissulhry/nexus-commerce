@@ -78,7 +78,7 @@ export interface NoticeInput {
   readonly locale: NoticeLocale
   readonly companyName: string
   readonly shipmentNumber: string
-  readonly orderNumber: string | null
+  /** The order as the customer names it (its PO, its own number); null: the mail names the shipment. Never the office's number. */
   readonly customerRef: string | null
   readonly carrierName: string | null
   readonly manualTrackingNumber: string | null
@@ -98,7 +98,6 @@ const WORDS = {
     contents: 'Contents',
     pieces: (count: number) => (count === 1 ? '1 piece' : `${count} pieces`),
     shipment: (number: string) => `Our shipment ${number}`,
-    order: (number: string) => `our order ${number}`,
     thanks: 'Thank you.',
   },
   it: {
@@ -112,7 +111,6 @@ const WORDS = {
     contents: 'Contenuto',
     pieces: (count: number) => (count === 1 ? '1 capo' : `${count} capi`),
     shipment: (number: string) => `Nostra spedizione ${number}`,
-    order: (number: string) => `nostro ordine ${number}`,
     thanks: 'Grazie.',
   },
 } as const
@@ -128,8 +126,8 @@ function dayWords(at: Date, locale: NoticeLocale): string {
 /** The notice's subject and its text and HTML bodies (the footer is the caller's: the company's legal lines). */
 export function noticeMail(input: NoticeInput): { readonly subject: string; readonly text: string; readonly html: string } {
   const words = WORDS[input.locale]
-  const reference = input.customerRef ?? input.orderNumber ?? input.shipmentNumber
-  const lines: string[] = [words.hello, '', `${words.left(reference)}${input.customerRef && input.orderNumber ? ` (${words.order(input.orderNumber)})` : ''}`, '']
+  const reference = input.customerRef ?? input.shipmentNumber
+  const lines: string[] = [words.hello, '', words.left(reference), '']
   if (input.carrierName) lines.push(words.carrier(input.carrierName))
   if (input.expectedDeliveryAt) lines.push(words.expected(dayWords(input.expectedDeliveryAt, input.locale)))
   if (input.manualTrackingNumber) lines.push(`${words.tracking}: ${input.manualTrackingNumber}`)

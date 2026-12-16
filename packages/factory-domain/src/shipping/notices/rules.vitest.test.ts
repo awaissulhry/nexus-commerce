@@ -41,7 +41,6 @@ describe('the mail', () => {
       locale: 'en',
       companyName: 'Demo Factory',
       shipmentNumber: 'SH-0001',
-      orderNumber: 'SO-0002',
       customerRef: 'PO-78',
       carrierName: 'Fake Carrier',
       manualTrackingNumber: null,
@@ -52,13 +51,13 @@ describe('the mail', () => {
       ],
     })
     expect(mail.subject).toBe('Your order PO-78 is on its way - Demo Factory')
-    expect(mail.text).toContain('your order PO-78 has left us. (our order SO-0002)')
+    expect(mail.text).toContain('your order PO-78 has left us.\n')
     expect(mail.text).toContain('Expected delivery: 16 November 2026')
     expect(mail.text).toContain('Tracking number: FK0001 - https://tracking.example/FK0001')
     expect(mail.text).toContain('Tracking number: FK0002\n')
     expect(mail.text).toContain('- GP1 Jacket · Black: 50 × 1, 52 × 2 (3 pieces)')
     expect(mail.html).not.toContain('http://insecure.example')
-    expect(noticeMail({ locale: 'it', companyName: 'Demo', shipmentNumber: 'SH-1', orderNumber: null, customerRef: null, carrierName: null, manualTrackingNumber: 'MAN-1', expectedDeliveryAt: null, parcels: [] }).subject).toBe('Il vostro ordine SH-1 è in viaggio - Demo')
+    expect(noticeMail({ locale: 'it', companyName: 'Demo', shipmentNumber: 'SH-1', customerRef: null, carrierName: null, manualTrackingNumber: 'MAN-1', expectedDeliveryAt: null, parcels: [] }).subject).toBe('Il vostro ordine SH-1 è in viaggio - Demo')
   })
 
   it('speaks the contact language, else the customer one, else the order one, else Italian', () => {

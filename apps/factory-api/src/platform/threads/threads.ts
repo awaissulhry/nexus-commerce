@@ -958,6 +958,11 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   if (audience === 'PARTNER' && !mayShare(thread.recordType)) throw notShareableRefusal()
   // ---- end B-PR-08a
   if (audience === 'PARTNER' && thread.partyId === null) throw new ConflictError('This record has no customer or supplier to share a message with.')
+  // The brand wall: a service case that went to another customer after its thread was made (before modules/sales/service refused
+  // that, or in a race with the first message): nothing the office writes on it reaches the first customer any more.
+  if (input.direction === 'OUTBOUND' && thread.recordType === 'ServiceCase' && (await resolveRecord(tools.tx, thread.recordType, thread.recordId))?.partyId !== thread.partyId) {
+    throw new ConflictError("This case is another customer's now, and its conversation is still the first customer's: open a new case to write to this customer.")
+  }
   const mentions = uniqueIds(input.mentions)
   const attachments = uniqueIds(input.attachments)
   if (mentions.length > 0 && input.direction !== 'INTERNAL_NOTE') throw new ApiError('internal_error', 'Only an internal note mentions people.')

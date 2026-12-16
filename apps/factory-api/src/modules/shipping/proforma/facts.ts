@@ -80,7 +80,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   if (!shipment) throw new NotFoundError('Shipment not found.')
   const order = await db.salesOrder.findUnique({
     where: { id: shipment.salesOrderId },
-    select: { number: true, orderDate: true, customerRef: true, billTo: true, language: true, currency: true, taxMode: true, paymentTerms: true, incoterm: true, incotermPlace: true },
+    select: { billTo: true, language: true, currency: true, taxMode: true, paymentTerms: true, incoterm: true, incotermPlace: true },
   })
   // B-OP-042 (order page N6): every order it carries, the first first (references, payment terms, the lines' order).
   const paperOrders = await paperOrdersOf(db, shipment)
@@ -147,8 +147,8 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   const gross = weighed ? parcels.reduce((sum, parcel) => sum.plus(new Dec(parcel.grossWeightKg!.toString())), new Dec(0)) : null
   const shipTo = postalOf(shipment.shipTo)
   const references: DocumentReference[] = [
-    // B-OP-042: one SALES_ORDER and CUSTOMER_ORDER reference per order it carries.
-    ...(paperOrders.length > 0 ? orderReferencesOf(paperOrders, dayOf) : [...(order ? [{ kind: 'SALES_ORDER' as const, number: order.number, date: dayOf(order.orderDate) }] : []), ...(order?.customerRef ? [{ kind: 'CUSTOMER_ORDER' as const, number: order.customerRef }] : [])]),
+    // B-OP-042: one CUSTOMER_ORDER reference per order it carries (its first order is always one of them).
+    ...orderReferencesOf(paperOrders, dayOf),
     { kind: 'SHIPMENT', number: shipment.number },
     ...(live ? [{ kind: 'DDT' as const, number: live.number }] : []),
   ]

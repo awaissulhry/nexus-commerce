@@ -212,7 +212,7 @@ describe('who gets the link, and a new one', () => {
 })
 
 describe('the link mail', () => {
-  const input = { locale: 'en' as const, shipmentNumber: 'SH-1', orderNumber: 'SO-9', customerRef: 'PO-77', titles: ['DDT 12/2026', 'EU Declaration of Conformity, JKT revision 1 (it)'], expiresAt: new Date('2027-11-24T09:00:00.000Z'), renewal: false }
+  const input = { locale: 'en' as const, shipmentNumber: 'SH-1', customerRef: 'PO-77', titles: ['DDT 12/2026', 'EU Declaration of Conformity, JKT revision 1 (it)'], expiresAt: new Date('2027-11-24T09:00:00.000Z'), renewal: false }
 
   it('carries the link in the mail, never in the text the thread keeps', () => {
     const url = 'http://localhost:3200/l#token=t.p.l.secret'
@@ -231,6 +231,7 @@ describe('the link mail', () => {
   it('writes Italian, and says a renewal is one', () => {
     const sent = documentsLinkMail({ ...input, locale: 'it', customerRef: null, renewal: true }, 'http://localhost:3200/l#token=x')
     expect(sent.subject).toBe('Spedizione SH-1: documenti e dichiarazione di conformità')
-    expect(sent.body).toContain('come richiesto, ecco un nuovo link ai documenti della spedizione SH-1 (ordine SO-9):')
+    expect(sent.body).toContain('come richiesto, ecco un nuovo link ai documenti della spedizione SH-1:')
+    expect(documentsLinkMail({ ...input, locale: 'it', customerRef: '#12' }, null).body).toContain('ecco i documenti della spedizione SH-1 (vostro ordine #12).')
   })
 })

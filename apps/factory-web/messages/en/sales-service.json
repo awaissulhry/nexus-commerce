@@ -42,7 +42,8 @@
     "NOT_RESOLVED": "The case is not resolved.",
     "COVER_UNDECIDED": "A warranty claim is resolved only once its cover is decided (the remedy follows from it).",
     "NO_CUSTOMER": "The case names no customer of ours: name the customer first.",
-    "NO_CONTACT_EMAIL": "The case names no contact with an e-mail: the status mails go to the customer's contact."
+    "NO_CONTACT_EMAIL": "The case names no contact with an e-mail: the status mails go to the customer's contact.",
+    "SHARED_WITH_CUSTOMER": "The case has a conversation, a request or a shared file of its customer, so it stays with them: open a new case for the other customer."
   },
   "right": {
     "sales": {

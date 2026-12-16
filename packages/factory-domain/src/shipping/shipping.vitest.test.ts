@@ -224,8 +224,7 @@ describe('the packing list', () => {
       currency: 'EUR',
       party: { name: 'Cliente Esempio S.r.l.', address: null },
       shipTo: { name: 'Officina Esempio', line1: 'Via Esempio 12', postalCode: '00000', city: 'Esempio', country: 'IT' },
-      salesOrderNumber: 'SO-0003',
-      customerRef: 'PO-78',
+      orders: [{ customerRef: 'PO-78', customerSeq: 4 }],
       parcels: [
         { id: 'P2', seq: 2, grossWeightKg: '2.9000' },
         { id: 'P1', seq: 1, grossWeightKg: '3.1000' },
@@ -241,12 +240,12 @@ describe('the packing list', () => {
       ['2', 'JKT-03', 'Giacca, Nero, taglia 52 - lotto BT-3 - matricole S-2', '1', 'PCS'],
     ])
     expect(document.packing).toEqual({ packages: 2, grossWeightKg: '6.0000', shipTo: expect.objectContaining({ name: 'Officina Esempio' }) })
-    expect(composed.facts.map((fact) => fact.value)).toEqual(['SO-0003', 'PO-78', '2', '6'])
+    expect(composed.facts.map((fact) => fact.value)).toEqual(['PO-78', '2', '6'])
     expect(composed.totals).toEqual([])
   })
 
   // B-OP-042 (order page N6): a packing list of a shipment that carries two orders of one customer.
-  it('names every order the shipment carries: one SALES_ORDER and CUSTOMER_ORDER reference each, the first first', () => {
+  it("names every order the shipment carries as the customer does: its PO, else its own number, else not at all, the first first", () => {
     const base = {
       number: 'SH-2026-00002',
       date: '2026-11-23',
@@ -254,19 +253,14 @@ describe('the packing list', () => {
       currency: 'EUR' as const,
       party: { name: 'Cliente Esempio S.r.l.', address: null },
       shipTo: null,
-      salesOrderNumber: 'SO-0003',
-      customerRef: 'PO-78',
       parcels: [{ id: 'P1', seq: 1, grossWeightKg: '1.0000' }],
       lines: [{ parcelId: 'P1', styleCode: 'JKT-02', styleName: 'Giacca', colourway: 'Nero', size: '50', quantity: 1, batchNumber: null, serials: [] }],
     }
-    const two = packingListDocument({ ...base, orders: [{ number: 'SO-0003', customerRef: 'PO-78' }, { number: 'SO-0004', customerRef: null }] })
-    expect(two.references).toEqual([
-      { kind: 'SALES_ORDER', number: 'SO-0003' },
+    const three = packingListDocument({ ...base, orders: [{ customerRef: 'PO-78', customerSeq: 4 }, { customerRef: null, customerSeq: 5 }, { customerRef: null, customerSeq: null }] })
+    expect(three.references).toEqual([
       { kind: 'CUSTOMER_ORDER', number: 'PO-78' },
-      { kind: 'SALES_ORDER', number: 'SO-0004' },
+      { kind: 'CUSTOMER_ORDER', number: '#5' },
     ])
-    // One order: as before.
-    expect(packingListDocument(base).references).toEqual(packingListDocument({ ...base, orders: [{ number: 'SO-0003', customerRef: 'PO-78' }] }).references)
   })
 })
 

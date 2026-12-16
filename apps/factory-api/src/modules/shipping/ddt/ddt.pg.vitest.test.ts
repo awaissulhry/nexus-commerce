@@ -230,7 +230,7 @@ describe('the preview (no number used)', () => {
       sender: { name: expect.any(String), vatNumber: 'IT12345670009', fiscalCode: '12345670009', address: expect.objectContaining({ line1: 'Via Esempio 1' }) },
       recipient: { name: 'Seed Customer One S.r.l.', address: expect.objectContaining({ line1: 'Via Esempio 10' }) },
       destination: expect.objectContaining({ name: 'Seed Racing workshop', line1: 'Via Esempio 12' }),
-      documentRefs: [expect.objectContaining({ kind: 'SALES_ORDER' }), { kind: 'CUSTOMER_ORDER', number: 'SEED-PO-91', date: null }],
+      documentRefs: [{ kind: 'CUSTOMER_ORDER', number: 'SEED-PO-91', date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }],
     })
     expect(preview.draft.lines).toEqual([expect.objectContaining({ seq: 1, quantity: '2', uom: 'PCS', serials: [S.serial2, S.serial3].sort() })])
     expect(preview.draft.lines[0].description).toMatch(/taglia 52 \(DPI cat\. II/)
