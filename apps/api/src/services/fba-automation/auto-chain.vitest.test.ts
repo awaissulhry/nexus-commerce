@@ -238,6 +238,24 @@ describe('"Ask Amazon again" on a card', () => {
   })
 })
 
+describe('Auto and a confirm without an answer', () => {
+  it.each(['confirmPlacementOption', 'confirmTransportationOptions'])('%s: Auto sends it once, then the send waits for a person', async (operation) => {
+    const planId = await autoPlan()
+    await tick()
+    const real = fake.transport
+    let sends = 0
+    setInboundTransportForTests({ ...real, send: async (request) => (request.operation.endsWith(operation) ? (sends++, { status: 503, text: '{}' } as never) : real.send(request)) })
+    for (let n = 0; n < 20; n++) {
+      await run(planId)
+      await tick()
+      clock.t += 3 * 60_000
+      await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { nextCheckAt: null } }))
+    }
+    expect(sends).toBe(1)
+    expect(await planOf(planId)).toMatchObject({ status: 'FAILED', currentStep: 'CONFIRM', lastError: expect.stringContaining('no clear answer') })
+  })
+})
+
 describe('FW-32: stop the run for one plan', () => {
   const entries = async (id: string) => ((await planOf(id)).steps as unknown as Array<{ call: string | null; operationId: string | null; result: string | null }>)
   it('nothing at Amazon yet: back to the pick, the card is a person\'s, Auto never takes it again', async () => {

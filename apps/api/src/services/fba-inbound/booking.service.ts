@@ -16,14 +16,14 @@
  * Nothing here books; it never writes an FBA quantity.
  */
 import {
-  FBA_VOID_HOURS, fbaVoidState, isFbaFreightMode, FBA_PARTNERED, type FbaVoidState,
+  FBA_VOID_HOURS, fbaUnknownConfirm, fbaVoidState, isFbaFreightMode, FBA_PARTNERED, type FbaVoidState,
 } from '@nexus/shared/fba-booking'
 import { euros } from '@nexus/shared/fba-limits'
 import type { FbaChoiceRequest, FbaPlanOptions, FbaPlanStepEntry, FbaPlanView, FbaTransportOption } from '@nexus/shared/fba-send'
 import prisma from '../../db.js'
 import * as amazon from '../../clients/amazon-fba-inbound-v2.client.js'
 import { auditLogService } from '../audit-log.service.js'
-import { FBA_BOOKING_UNCLEAR_WORDS, openBookingOf } from './booking-once.js'
+import { bookingUnclearWords, FBA_BOOKING_ABSENT_READ_WORDS, openBookingOf } from './booking-once.js'
 import { FbaSendError, type FbaActor } from './contract.js'
 import { cancelPlan } from './send.service.js'
 
@@ -88,14 +88,14 @@ export function bookingOf(plan: PlanFacts, shipped: number, now: Date): FbaBooki
   const ended = ['CANCELLING', 'CANCELLED'].includes(plan.status)
   const state: FbaVoidState = booked && partnered && !ended
     ? fbaVoidState(voidableUntil, now.toISOString(), amountCents)
-    : { state: 'UNKNOWN', voidableUntil, msLeft: null, urgent: false, words: unknown ? FBA_BOOKING_UNCLEAR_WORDS : !booked ? 'Not booked: nothing to void.' : ended ? 'The plan is cancelled.' : 'Own carrier: there is no Amazon carrier booking to void.' }
+    : { state: 'UNKNOWN', voidableUntil, msLeft: null, urgent: false, words: unknown ? bookingUnclearWords(plan.status) : !booked ? 'Not booked: nothing to void.' : ended ? 'The plan is cancelled.' : 'Own carrier: there is no Amazon carrier booking to void.' }
   const voidable = booked && partnered && !ended && shipped === 0 && state.state === 'OPEN'
   const by = booked ? (plan.confirmedBy && plan.confirmedBy.startsWith(FBA_AUTO_CONFIRMED_PREFIX) ? 'AUTO' : 'PERSON') : null
   const money = amountCents !== null ? euros(amountCents) : 'the carrier'
   return {
     planId: plan.id, status: plan.status, booked, unknown, bookedAt: done?.finishedAt ?? null, bookedBy: by, confirmedBy: plan.confirmedBy,
     partnered, mode, carrier, amountCents, currency, shipments: transports.length, shipped, void: state, voidable,
-    words: unknown ? FBA_BOOKING_UNCLEAR_WORDS : !booked ? 'Not booked yet'
+    words: unknown ? bookingUnclearWords(plan.status) : !booked ? (fbaUnknownConfirm(steps) ? FBA_BOOKING_ABSENT_READ_WORDS : 'Not booked yet')
       : shipped > 0 ? `Booked (${money}); a shipment is marked Shipped, so it can no longer be voided.`
         : `Booked by ${by === 'AUTO' ? 'Auto' : 'a person'} · ${money}${mode ? ` · ${mode === 'PALLET' ? `pallet (${FBA_VOID_HOURS.PALLET} h window)` : `parcel (${FBA_VOID_HOURS.PARCEL} h window)`}` : ''} · ${state.words}`,
   }
@@ -252,7 +252,7 @@ export interface FbaVoidAnswer { plan: FbaPlanView; booking: FbaBooking; held: b
 export async function voidPlan(planId: string, who: FbaActor, now: Date = new Date()): Promise<FbaVoidAnswer> {
   if (!who.userId) throw new FbaSendError('NEEDS_PERSON', 'Voiding a booking is a person\'s click: sign in to void it.')
   const before = await readBooking(planId, now)
-  if (before.unknown) throw new FbaSendError('WRONG_STATE', FBA_BOOKING_UNCLEAR_WORDS)
+  if (before.unknown) throw new FbaSendError('WRONG_STATE', before.words)
   if (!before.booked) throw new FbaSendError('WRONG_STATE', 'Not booked: there is nothing to void. Cancel the plan instead.')
   if (!before.partnered) throw new FbaSendError('WRONG_STATE', 'Own carrier: Amazon holds no carrier booking to void. Cancel the plan instead.')
   if (before.shipped > 0) throw new FbaSendError('WRONG_STATE', 'A shipment of this plan is marked Shipped: the booking can no longer be voided.')

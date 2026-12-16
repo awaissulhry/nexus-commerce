@@ -203,6 +203,8 @@ async function approved(): Promise<string> {
   return planId
 }
 const pageCancel = (id: string) => inside(() => cancelPlan(id, marco))
+const again = (id: string) => inside(() => retryPlan(id, marco))
+const sentOnce = async (id: string, call: string) => (await stepsOf(id)).filter((e) => e.call === call)
 
 beforeAll(async () => {
   vi.stubEnv('NEXUS_ISSUER_NAME', '')
@@ -556,27 +558,122 @@ describe('no clear answer from Amazon', { timeout: 120_000 }, () => {
     expect(await planOf(planId)).toMatchObject({ status: 'FAILED', lastError: expect.stringContaining('Amazon already has the placement') })
   })
 
-  it('placement at the same price: no second confirm inside the wait; one after it, when Amazon does not have it', async () => {
+  it.each([
+    ['confirmPlacementOption', { status: 0, text: 'no answer' }], ['confirmPlacementOption', { status: 503, text: '{}' }],
+    ['confirmTransportationOptions', { status: 0, text: 'no answer' }], ['confirmTransportationOptions', { status: 503, text: '{}' }],
+  ] as const)('%s never answers (%o): 60 minutes of job runs send it once, the send is FAILED, "Try again" sends one more, a cancel goes', async (operation, answer) => {
     const planId = await approved()
-    const amazon = silentOnce('confirmPlacementOption')
-    for (let n = 0; n < 3; n++) { await nextLook(planId); await job(planId) }
-    expect(amazon.sends()).toBe(1)
-    await later(planId)
+    let sends = 0
+    amazonWith((op) => (op === operation ? (sends++, answer) : undefined))
+    const hour = async () => {
+      for (let m = 0; m < 60; m += 2) {
+        const steps = (await stepsOf(planId)).map((e) => ({ ...e, startedAt: new Date(Date.parse(e.startedAt) - 2 * 60_000).toISOString() }))
+        await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { steps: steps as never, nextCheckAt: null } }))
+        await job(planId)
+      }
+    }
     await job(planId)
-    expect(amazon.sends()).toBe(2)
-    expect((await planOf(planId)).status).toBe('READY_TO_SHIP')
-    expect(fake.calls('confirmTransportationOptions')).toHaveLength(1)
+    await hour()
+    expect(sends).toBe(1)
+    const failed = await planOf(planId)
+    expect(failed).toMatchObject({ status: 'FAILED', currentStep: 'CONFIRM', lastError: expect.stringMatching(/no clear answer.*does not have this booking now.*Try again, or cancel/) })
+    if (operation === 'confirmTransportationOptions') expect(failed.lastError).toContain('Amazon has the placement')
+    expect((await again(planId)).status).toBe('CONFIRMING')
+    await job(planId)
+    await hour()
+    expect(sends).toBe(2)
+    expect((await planOf(planId)).status).toBe('FAILED')
+    expect((await pageCancel(planId)).status).toBe('CANCELLING')
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('CANCELLED')
   })
 
-  it('placement, still not at Amazon after the wait, and the price moved: now the plan goes back, nothing booked', async () => {
+  it('placement, not at Amazon after the wait, and the price moved: "Try again" books nothing, the plan goes back', async () => {
     const planId = await approved()
     const amazon = silentOnce('confirmPlacementOption')
     await job(planId)
     await repriced(planId, (quote) => { quote.cost.amount += 5 })
     await later(planId)
     await job(planId)
+    expect((await planOf(planId)).status).toBe('FAILED')
+    await again(planId)
+    await job(planId)
     expect(amazon.sends()).toBe(1)
     expect(await planOf(planId)).toMatchObject({ status: 'WAITING_FOR_CHOICE', lastError: expect.stringContaining('Nothing was booked') })
+  })
+
+  it('Amazon asks to wait (429), so nothing reached it: the confirm goes again by itself', async () => {
+    const planId = await approved()
+    let sends = 0
+    amazonWith((op) => (op === 'confirmTransportationOptions' && ++sends <= 2 ? { status: 429, text: JSON.stringify({ errors: [{ code: 'QuotaExceeded', message: 'slow down' }] }) } : undefined))
+    for (let n = 0; n < 4 && (await planOf(planId)).status !== 'READY_TO_SHIP'; n++) { await nextLook(planId); await job(planId) }
+    expect((await planOf(planId)).status).toBe('READY_TO_SHIP')
+    expect((await sentOnce(planId, 'confirmTransportationOptions')).map((e) => e.result)).toEqual(['SUCCESS'])
+  })
+
+  it('carrier not at Amazon after the wait, then booked very late: a cancel shows the void and its money, never "free"', async () => {
+    const planId = await approved()
+    const amazon = silentOnce('confirmTransportationOptions')
+    await job(planId)
+    await later(planId)
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('FAILED')
+    expect((await inside(() => readBooking(planId))).words).toContain('no clear answer')
+    await amazon.late()
+    expect((await dry('send-fba-shipment', { action: 'cancel', planId })).cost).toContain('Not known')
+    await expect(pageCancel(planId)).rejects.toThrow(/Amazon did book the carrier.*Void now/)
+    expect(fake.calls('cancelInboundPlan')).toHaveLength(0)
+    expect(await planOf(planId)).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/did book the carrier.*Void now/) })
+    expect(await inside(() => readBooking(planId))).toMatchObject({ booked: true, voidable: true, unknown: false })
+    expect(await refused('send-fba-shipment', { action: 'cancel', planId })).toMatch(/void/i)
+    // "Try again" goes on to the labels: nothing is booked again.
+    await again(planId)
+    await job(planId)
+    expect((await planOf(planId)).status).toBe('READY_TO_SHIP')
+    expect(amazon.sends()).toBe(1)
+  })
+
+  it('carrier not at Amazon after the wait, and Amazon cannot be read: the cancel goes; its price was "not known"', async () => {
+    const planId = await approved()
+    let blind = false
+    amazonWith((op) => (op === 'confirmTransportationOptions' || (blind && op === 'getShipment') ? { status: 0, text: 'no answer' } : undefined))
+    await job(planId)
+    await later(planId)
+    await job(planId)
+    blind = true
+    const cancel = await run('send-fba-shipment', { action: 'cancel', planId })
+    expect(cancel.preview.cost).toMatch(/Not known.*cannot be read, the cancel goes and a booked carrier may cost money/)
+    expect((await planOf(planId)).status).toBe('CANCELLING')
+  })
+
+  it('a cancel approved as "costs nothing" does not run when a booking went out since', async () => {
+    const planId = await waiting()
+    const seen = await dry('send-fba-shipment', { action: 'cancel', planId })
+    expect(seen.cost).toBe('Cancelling costs nothing.')
+    // The same status and units as in the approved preview: only the cost tells.
+    const steps = await stepsOf(planId)
+    await inside(() => db().fbaInboundPlanV2.update({ where: { id: planId }, data: { steps: [...steps, {
+      step: 'CONFIRM', call: 'confirmPlacementOption', operationId: null, shipmentId: null, startedAt: new Date(Date.now() - 6 * 60_000).toISOString(), finishedAt: null, result: null, problems: [], note: 'placement x', unclear: true,
+    }] as never } }))
+    const out = await approve('send-fba-shipment', { action: 'cancel', planId }, seen)
+    expect(out.ok).toBe(false)
+    expect(out.error).toMatch(/cost|changed/i)
+    expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
+  })
+
+  it('the carrier has no clear answer and the next read is refused: "not known yet" comes first, then Amazon\'s words', async () => {
+    const planId = await approved()
+    let sends = 0
+    amazonWith((op) => {
+      if (op === 'confirmTransportationOptions') { sends++; return { status: 0, text: 'no answer' } }
+      return sends && op === 'getShipment' ? { status: 403, text: JSON.stringify({ errors: [{ code: 'X', message: 'No access.' }] }) } : undefined
+    })
+    await job(planId)
+    await nextLook(planId)
+    await job(planId)
+    expect(await planOf(planId)).toMatchObject({ status: 'FAILED', lastError: expect.stringMatching(/^It is not known yet if Amazon booked this send.*No access\.$/) })
+    await expect(pageCancel(planId)).rejects.toThrow(/not known yet/)
+    expect(sends).toBe(1)
   })
 
   it('carrier, and its quote ends: never "not booked"; booked late = a void with its money, not a free cancel', async () => {
@@ -621,6 +718,8 @@ describe('no clear answer from Amazon', { timeout: 120_000 }, () => {
     await job(planId)
     await later(planId)
     await job(planId)
+    await again(planId)
+    await job(planId)
     expect(amazon.sends()).toBe(2)
     expect(await planOf(planId)).toMatchObject({ status: 'READY_TO_SHIP', lastError: null })
     expect(await inside(() => readBooking(planId))).toMatchObject({ booked: true, unknown: false })
@@ -633,6 +732,8 @@ describe('no clear answer from Amazon', { timeout: 120_000 }, () => {
     amazon.blind = true
     await job(planId)
     await later(planId)
+    await job(planId)
+    await again(planId)
     await job(planId)
     expect(amazon.sends()).toBe(2)
     expect(await planOf(planId)).toMatchObject({ status: 'CONFIRMING', lastError: expect.stringContaining('not known yet') })
@@ -651,6 +752,8 @@ describe('no clear answer from Amazon', { timeout: 120_000 }, () => {
     amazonWith((op) => (op !== 'confirmTransportationOptions' ? undefined : ++sends === 1 ? { status: 0, text: 'no answer' } : { status: 400, text: JSON.stringify({ errors: [{ code: 'X', message: 'No such carrier.' }] }) }))
     await job(planId)
     await later(planId)
+    await job(planId)
+    await again(planId)
     await job(planId)
     expect(await planOf(planId)).toMatchObject({ status: 'FAILED', currentStep: 'CONFIRM', lastError: 'No such carrier.' })
     expect((await stepsOf(planId)).filter((e) => e.call === 'confirmTransportationOptions').map((e) => e.result)).toEqual(['FAILED', 'FAILED'])
@@ -699,6 +802,17 @@ describe('an Amazon fee is the Owner\'s, at every door', { timeout: 120_000 }, (
     }
     expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
     expect((await inside(() => confirmChoice(planId, choice, owner))).status).toBe('CONFIRMING')
+  })
+
+  it('the page: Amazon\'s carrier for one shipment and your own for another = refused', async () => {
+    const planId = await waiting()
+    const placement = ((await planOf(planId)).options as unknown as Any).placements.find((p: Any) => p.shipments.length > 1)
+    expect(placement).toBeTruthy()
+    const pick = (solution: (i: number) => string) => ({ placementOptionId: placement.placementOptionId, shipments: placement.shipments.map((x: Any, i: number) => ({
+      shipmentId: x.shipmentId, transportationOptionId: x.transport.find((t: Any) => t.shippingSolution === solution(i)).transportationOptionId, deliveryWindowOptionId: x.deliveryWindows[0]?.deliveryWindowOptionId ?? null })) }) as never
+    await expect(inside(() => confirmChoice(planId, pick((i) => (i ? 'USE_YOUR_OWN_CARRIER' : 'AMAZON_PARTNERED_CARRIER')), owner))).rejects.toThrow(/for every shipment, or your own for every shipment/)
+    expect((await planOf(planId)).status).toBe('WAITING_FOR_CHOICE')
+    expect((await inside(() => confirmChoice(planId, pick(() => 'USE_YOUR_OWN_CARRIER'), owner))).status).toBe('CONFIRMING')
   })
 
   it('the page: not the Owner + fee 0 = booked', async () => {

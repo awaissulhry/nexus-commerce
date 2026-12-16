@@ -28,7 +28,7 @@ import {
   type FbaSendLocation, type FbaSendMarket, type FbaSendOwners, type FbaSendSku,
 } from '@nexus/shared/fba-send'
 import { caseSplit, countsFor, isCaseOwner, type CaseCount, type CaseOwner } from '@nexus/shared/stock-cases'
-import { fbaChoicePrice, fbaOwnerFee, isFbaFreightMode } from '@nexus/shared/fba-booking'
+import { FBA_MIXED_CARRIERS_WORDS, FBA_PARTNERED, fbaChoicePrice, fbaOwnerFee, fbaUnknownConfirm, isFbaFreightMode } from '@nexus/shared/fba-booking'
 import prisma from '../../db.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { logger } from '../../utils/logger.js'
@@ -43,7 +43,7 @@ import { requireShipFromAddress, shipFromAddress, type WarehouseAddress } from '
 import { lineCaseCounts, openDraftOf, openPlanUnits, planViewIn } from './read.service.js'
 import { FbaSendError, type FbaActor, type FbaPerson, type FbaPlanSource, type FbaSendDraftQuery } from './contract.js'
 import { boxesStanding, FBA_BOXES_UNCLEAR_WORDS } from './boxes-once.js'
-import { FBA_BOOKING_UNCLEAR_WORDS, openBookingOf, readOpenBooking } from './booking-once.js'
+import { FBA_BOOKING_UNCLEAR_WORDS, bookingUnclearWords, openBookingOf, readOpenBooking } from './booking-once.js'
 import { priceWords, samePrice } from './price-now.js'
 import { recheckSupply } from '../supply/supply-change.service.js'
 
@@ -496,10 +496,12 @@ function choiceProblem(choice: FbaChoiceRequest, options: FbaPlanOptions | null)
   if (new Set(named).size !== named.length || named.length !== placement.shipments.length || placement.shipments.some((s) => !named.includes(s.shipmentId))) {
     return 'Choose a transport for every shipment of this placement option, once each'
   }
+  const partnered = new Set<boolean>()
   for (const pick of choice.shipments) {
     const shipment = placement.shipments.find((s) => s.shipmentId === pick.shipmentId)!
     const transport = shipment.transport.find((t) => t.transportationOptionId === pick.transportationOptionId)
     if (!transport) return `Shipment ${pick.shipmentId}: this transport is not one Amazon offered`
+    partnered.add(transport.shippingSolution === FBA_PARTNERED)
     const window = pick.deliveryWindowOptionId ?? null
     if (window !== null && !shipment.deliveryWindows.some((w) => w.deliveryWindowOptionId === window)) {
       return `Shipment ${pick.shipmentId}: this delivery window is not one Amazon offered`
@@ -508,6 +510,7 @@ function choiceProblem(choice: FbaChoiceRequest, options: FbaPlanOptions | null)
       return `Shipment ${pick.shipmentId}: choose a delivery window for your own carrier`
     }
   }
+  if (partnered.size > 1) return `${FBA_MIXED_CARRIERS_WORDS}. Nothing was booked.`
   return null
 }
 
@@ -648,16 +651,18 @@ export async function autoConfirmChoice(planId: string, choice: FbaChoiceRequest
 
 /** Cancel (contract.ts): the holds are released AT THE CLICK; Amazon's cancel (when Amazon has the plan) is the job's. */
 export async function cancelPlan(planId: string, who: FbaActor): Promise<FbaPlanView> {
-  // A booking whose result is not known (booking-once.ts): nobody cancels inside the wait. After it Amazon is read: it has
-  // the carrier → that is a void, with its money and its deadline. Amazon has nothing, or cannot be read → the cancel goes.
-  const before = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planId }, select: { steps: true } })
+  // A booking whose result is not known (booking-once.ts): nobody cancels inside the wait. After it Amazon is read, also when
+  // the job read it before and it was not there (it can come very late): it has the carrier → that is a void, with its money
+  // and its deadline. Amazon has nothing, or cannot be read → the cancel goes.
+  const before = await prisma.fbaInboundPlanV2.findFirst({ where: { id: planId }, select: { steps: true, status: true } })
   const open = openBookingOf(before?.steps, new Date())
-  if (open?.mayBeLate) throw new FbaSendError('WRONG_STATE', `${FBA_BOOKING_UNCLEAR_WORDS} Nothing was cancelled.`)
-  if (open && await readOpenBooking(planId, open) === 'BOOKED' && open.call === 'confirmTransportationOptions') {
+  if (open?.mayBeLate) throw new FbaSendError('WRONG_STATE', `${bookingUnclearWords(before?.status)} Nothing was cancelled.`)
+  const unknown = fbaUnknownConfirm(before?.steps)
+  if (unknown && await readOpenBooking(planId, unknown) === 'BOOKED' && unknown.call === 'confirmTransportationOptions') {
     const { bookingOf } = await import('./booking.service.js')
     const plan = await prisma.fbaInboundPlanV2.findFirstOrThrow({ where: { id: planId }, select: { id: true, status: true, choice: true, options: true, steps: true, confirmedBy: true, confirmedAt: true } })
     const booking = bookingOf(plan, 0, new Date())
-    if (booking.partnered) throw new FbaSendError('WRONG_STATE', `Amazon did book the carrier. ${booking.words} Nothing was cancelled: read the plan again and use Void now.`)
+    if (booking.partnered) throw new FbaSendError('WRONG_STATE', `Amazon did book the carrier. ${booking.words} Nothing was cancelled: read the plan again and use Void now (in the send's window or on Today).`)
   }
   const outcome = await prisma.$transaction(async (tx) => {
     const plan = await lockPlan(tx, planId)

@@ -190,6 +190,11 @@ describe('booked: the void window (F54 second and third states)', () => {
     expect(voidPillWords(until, Date.parse('2026-12-14T09:30:00Z'))).toBe('Void 42 m')
   })
 
+  it('a send that FAILED after Amazon booked it still shows the booking: Void now is there', () => {
+    expect(transportBooked(bookedPlan({ status: 'FAILED', step: 'CONFIRM' }), NOW)).toMatchObject({ mode: 'PARCEL', amountCents: 23140 })
+    expect(transportBooked(bookedPlan({ status: 'FAILED', step: 'CONFIRM', steps: [] }), NOW)).toBeNull()
+  })
+
   it('never shown: window ended, no deadline named, a shipment shipped, own carrier, not booked', () => {
     expect(transportBooked(bookedPlan(), Date.parse(voidUntil) + 1)).toBeNull()
     const noDeadline = option((sh) => [ups(sh, priced(sh), null)])

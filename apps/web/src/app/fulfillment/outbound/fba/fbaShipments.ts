@@ -7,6 +7,7 @@
  * Honest by construction: a fulfilment centre, a shipment id, a time or a box count is shown only when the server sent
  * it; "—" otherwise. The plan's steps and words are the shared ones (`@nexus/shared/fba-send`, `matrix/fba/plansDrawer`).
  */
+import { FBA_CANCEL_UNKNOWN_WORDS, fbaUnknownConfirm } from '@nexus/shared/fba-booking'
 import { FBA_SEND_COPY, type FbaPlanView, type FbaSendDraft, type FbaSendLine, type FbaSendSku, type FbaShipmentView } from '@nexus/shared/fba-send'
 import type { MediaChoice } from '@/design-system/lib/media-choice'
 import type { Tone } from '@/design-system/primitives'
@@ -314,7 +315,7 @@ export function cancelAsk(plan: FbaPlanView): { title: string; subtitle: string;
     subtitle: confs.length
       ? `Amazon cancels the ${confs.length === 1 ? 'shipment' : 'shipments'} ${confs.join(', ')}. The stock holds are released.`
       : 'Amazon cancels the plan. The stock holds are released.',
-    aside: plan.confirmedAt ? FBA_SEND_COPY.cancelConfirmed : FBA_SEND_COPY.undoHint,
+    aside: fbaUnknownConfirm(plan.steps) ? FBA_CANCEL_UNKNOWN_WORDS : plan.confirmedAt ? FBA_SEND_COPY.cancelConfirmed : FBA_SEND_COPY.undoHint,
   }
 }
 

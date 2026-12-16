@@ -17,7 +17,7 @@
  *
  * Pure: nothing here reads, books or sends.
  */
-import type { FbaAgreedPrice, FbaChoiceRequest, FbaFee, FbaPackingSnapshot, FbaPalletInput, FbaPlanOptions } from './fba-send.js'
+import type { FbaAgreedPrice, FbaChoiceRequest, FbaFee, FbaPackingSnapshot, FbaPalletInput, FbaPlanOptions, FbaPlanStepEntry } from './fba-send.js'
 import { FBA_PALLET } from './fba-cartons.js'
 import type { FbaException, FbaExceptionCode } from './fba-exceptions.js'
 import { euros } from './fba-limits.js'
@@ -38,6 +38,32 @@ export const FBA_QUOTE_STAGE_CODES: readonly FbaExceptionCode[] = [
 export function autoMayStart(exceptions: ReadonlyArray<Pick<FbaException, 'code' | 'pass'>>): { ok: boolean; blocking: FbaExceptionCode[] } {
   const blocking = exceptions.filter((e) => e.pass !== null || !FBA_QUOTE_STAGE_CODES.includes(e.code)).map((e) => e.code)
   return { ok: blocking.length === 0, blocking }
+}
+
+/** A choice with Amazon's carrier for one shipment and your own for another: never booked (its void could not be shown). */
+export const FBA_MIXED_CARRIERS_WORDS = 'Choose Amazon\'s carrier for every shipment, or your own for every shipment'
+
+/** The problem code of a confirm without an answer that was not at Amazon after the wait. It can still come, very late. */
+export const FBA_NOT_AT_AMAZON = 'NOT_AT_AMAZON'
+/** What a cancel costs while Amazon may have a booking that Nexus does not know. */
+export const FBA_CANCEL_UNKNOWN_WORDS = 'Not known: Amazon may have booked this send. Nexus reads Amazon first. If the carrier is booked, nothing is cancelled and the void shows its money. If Amazon cannot be read, the cancel goes and a booked carrier may cost money.'
+
+type ConfirmCall = 'confirmTransportationOptions' | 'confirmPlacementOption'
+/**
+ * The confirm that Amazon may have without Nexus knowing it, the carrier's first (it is the money): `open` = its result is
+ * not known; not open = Amazon did not have it when it was read after the wait. null = every confirm is known.
+ */
+export function fbaUnknownConfirm(steps: unknown): { call: ConfirmCall; entry: FbaPlanStepEntry; open: boolean } | null {
+  const all = Array.isArray(steps) ? (steps as FbaPlanStepEntry[]) : []
+  for (const call of ['confirmTransportationOptions', 'confirmPlacementOption'] as const) {
+    const mine = all.filter((e) => e.call === call)
+    const last = mine.at(-1)
+    if (!last || last.result === 'SUCCESS') continue
+    if (last.result !== 'FAILED') return { call, entry: last, open: true }
+    const doubt = mine.filter((e) => e.problems?.some((p) => p.code === FBA_NOT_AT_AMAZON)).at(-1)
+    if (doubt) return { call, entry: doubt, open: false }
+  }
+  return null
 }
 
 const cents = (amount: number) => Math.round(amount * 100)
@@ -163,7 +189,7 @@ export function fbaChoicePrice(
   const fees = [...placement.fees, ...placement.discounts, ...(packing?.fees ?? [])]
   if (fees.some((f) => !f.value || !Number.isFinite(f.value.amount))) return no('Amazon names a fee without its amount')
   const partnered = picks.filter((p) => p.transport!.shippingSolution === FBA_PARTNERED)
-  if (partnered.length && partnered.length !== picks.length) return no('Choose Amazon\'s carrier for every shipment, or your own for every shipment')
+  if (partnered.length && partnered.length !== picks.length) return no(FBA_MIXED_CARRIERS_WORDS)
   const quotes = partnered.map((p) => p.transport!.quote)
   if (quotes.some((q) => !q?.cost || !Number.isFinite(q.cost.amount))) return no('Amazon gives no price for this carrier')
   if (quotes.some((q) => ended(q!.expiresAt))) return no('Amazon\'s price ended: ask for new options')

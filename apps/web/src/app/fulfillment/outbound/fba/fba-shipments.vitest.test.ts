@@ -202,6 +202,11 @@ describe('the confirms ask once, with the facts', () => {
     expect(words.subtitle).toBe('Amazon cancels the shipment FBA19X7K2M. The stock holds are released.')
     expect(words.aside).toMatch(/Amazon may charge/)
     expect(cancelAsk(plan({ shipments: [], confirmedAt: null })).aside).toBe('Free until you confirm with Amazon')
+    // A booking without a clear answer: the cost is not known, also when Amazon did not have it yet.
+    const confirm = (over: object) => [{ step: 'CONFIRM', call: 'confirmTransportationOptions', operationId: null, shipmentId: null, startedAt: '2026-12-14T09:12:00Z', finishedAt: null, result: null, problems: [], note: null, ...over }] as never
+    expect(cancelAsk(plan({ steps: confirm({ unclear: true }) })).aside).toMatch(/^Not known/)
+    expect(cancelAsk(plan({ steps: confirm({ result: 'FAILED', problems: [{ code: 'NOT_AT_AMAZON', message: 'x', severity: 'WARNING', details: null }] }) })).aside).toMatch(/^Not known/)
+    expect(cancelAsk(plan({ steps: confirm({ result: 'SUCCESS' }) })).aside).toMatch(/Amazon may charge/)
   })
 
   it('Send to Amazon: the SKUs, units, From and To', () => {

@@ -49,10 +49,11 @@ import { lineCaseCounts } from './read.service.js'
 import { markRealBoxesSent, readyRealPacking } from './packing.service.js'
 import { fbaAutoGate } from '../fba-automation/auto-gate.js'
 import { amazonHasBoxes, boxesFingerprint, boxesStanding, FBA_BOXES_UNCLEAR_WORDS, isGatewayRefusal, notSent, notTaken } from './boxes-once.js'
-import { carriersAtAmazon, confirmStanding, FBA_BOOKING_UNCLEAR_WORDS, placementAtAmazon, type FbaConfirmCall } from './booking-once.js'
+import { carriersAtAmazon, confirmStanding, FBA_BOOKING_ABSENT_WORDS, FBA_BOOKING_STOPPED_WORDS, FBA_BOOKING_UNCLEAR_WORDS, openBookingOf, placementAtAmazon, type FbaConfirmCall } from './booking-once.js'
 import { agreedPriceAtAmazon, feeOf, transportOf } from './price-now.js'
 import { palletGate } from './pallet-gate.js'
 import { caseSizesOf } from '../stock/stock-cases.service.js'
+import { FBA_NOT_AT_AMAZON } from '@nexus/shared/fba-booking'
 import type { CaseCount } from '@nexus/shared/stock-cases'
 
 /** HELD for writes off / sign-in: look again after this long (the resume job re-dispatches it). */
@@ -250,8 +251,6 @@ function entryOf(ctx: Ctx, key: OpKey, fields: Partial<FbaPlanStepEntry>): FbaPl
 async function appendEntry(ctx: Ctx, entry: FbaPlanStepEntry, extra: Prisma.FbaInboundPlanV2UpdateManyMutationInput = {}): Promise<void> {
   await mutate(ctx, row => ({ ...extra, steps: json([...stepsOf(row), entry]) }))
 }
-/** The problem code of a send without an answer that was not at Amazon after the wait. */
-const NOT_AT_AMAZON = 'NOT_AT_AMAZON'
 /** Update the LAST entry that `pick` selects. */
 async function updateEntry(ctx: Ctx, pick: (entry: FbaPlanStepEntry) => boolean, fields: Partial<FbaPlanStepEntry>, extra: Prisma.FbaInboundPlanV2UpdateManyMutationInput = {}): Promise<void> {
   await mutate(ctx, row => {
@@ -383,8 +382,9 @@ async function settleKnown(ctx: Ctx, key: OpKey, operationId: string, isThere: (
 }
 
 /**
- * One of the two final confirms (booking-once.ts), never sent while an earlier one may have gone through. `before` runs only
- * when nothing of it is at Amazon: there, and only there, may the plan go back to a person as "not booked".
+ * One of the two final confirms (booking-once.ts), never sent while an earlier one may have gone through, and never a second
+ * time by itself: no clear answer and not at Amazon after the wait = FAILED, and a person tries again or cancels. `before`
+ * runs only when nothing of it is at Amazon: there, and only there, may the plan go back to a person as "not booked".
  */
 async function confirmOnce(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, isThere: () => Promise<boolean>, before: () => Promise<void>, send: () => Promise<amazon.OperationResult>): Promise<void> {
   const standing = confirmStanding(stepsOf(ctx.row), key.call, ctx.now(), key.target ?? undefined)
@@ -405,7 +405,13 @@ async function confirmOnce(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, isTh
       return
     }
     if (standing.mayBeLate) throw new StillRunning(FBA_BOOKING_UNCLEAR_WORDS)
-    await updateEntry(ctx, isOpen, { unclear: undefined, result: 'FAILED', finishedAt: iso(ctx), problems: [problem(NOT_AT_AMAZON, 'Amazon does not have this booking', 'WARNING')] }, { lastError: null, lastErrorAt: null })
+    // The log and the status in ONE write: a run that stops between the two would send the confirm again by itself.
+    const words = FBA_BOOKING_ABSENT_WORDS[key.call]
+    const absent = { unclear: undefined, result: 'FAILED' as const, finishedAt: iso(ctx), problems: [problem(FBA_NOT_AT_AMAZON, words, 'WARNING')] }
+    await mutate(ctx, row => ({
+      steps: json(stepsOf(row).map(e => (isOpen(e) ? { ...e, ...absent } : e))), status: 'FAILED', currentStep: 'CONFIRM', lastError: words, lastErrorAt: ctx.now(), nextCheckAt: null,
+    }), ctx.expect)
+    throw new PlanMoved('the booking has no clear answer: a person decides')
   }
   await before()
   try {
@@ -427,7 +433,7 @@ async function confirmOnce(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, isTh
  * read fails it stays so (the job reads again), and Amazon's no is never shown as "not booked".
  */
 async function cameLate(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, error: unknown, isThere: () => Promise<boolean>): Promise<boolean> {
-  if (!(error instanceof StepFailed) || !stepsOf(ctx.row).some(e => matches(e, key) && e.problems.some(p => p.code === NOT_AT_AMAZON))) return false
+  if (!(error instanceof StepFailed) || !stepsOf(ctx.row).some(e => matches(e, key) && e.problems.some(p => p.code === FBA_NOT_AT_AMAZON))) return false
   const isOpen = (e: FbaPlanStepEntry) => matches(e, key) && !e.operationId && e.result === null
   await mutate(ctx, row => ({ steps: json([...stepsOf(row), entryOf(ctx, key, { unclear: true })]) }), ctx.expect)
   let there: boolean
@@ -443,13 +449,12 @@ async function cameLate(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, error: 
   return there
 }
 
-/** Amazon took the confirm (it gave an operation id) but will not say how it went: wait, then FAILED with words that say it
- *  is not known. Any other error stays as it is. */
+/** Amazon took the confirm (it gave an operation id) but will not say how it went: wait, then FAILED (`failPlan` says that it
+ *  is not known). Any other error stays as it is. */
 function unknownYet(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, error: unknown): unknown {
   const { state, entry, mayBeLate } = confirmStanding(stepsOf(ctx.row), key.call, ctx.now(), key.target ?? undefined)
   if (!refusedByAmazon(error) || state !== 'OPEN' || !entry?.operationId) return error
-  return mayBeLate ? new StillRunning(FBA_BOOKING_UNCLEAR_WORDS)
-    : new StepFailed(`${FBA_BOOKING_UNCLEAR_WORDS} Then try again, or cancel: Nexus reads Amazon first.`, problemsOfError(error), null, false, error.operation)
+  return mayBeLate ? new StillRunning(FBA_BOOKING_UNCLEAR_WORDS) : new StepFailed(error.errors[0]?.message || error.message, problemsOfError(error), null, false, error.operation)
 }
 
 /** A read of Amazon, guarded (lease + cancel check). */
@@ -716,7 +721,7 @@ async function sendBoxesOnce(ctx: Ctx, payload: { packageGroupings: amazon.Packa
       return
     }
     if (standing.mayBeLate) throw new StillRunning('Amazon may still be taking the boxes')
-    await updateEntry(ctx, isOpen, { result: 'FAILED', finishedAt: iso(ctx), problems: [problem(NOT_AT_AMAZON, 'Amazon does not have these boxes: they go again', 'WARNING')] })
+    await updateEntry(ctx, isOpen, { result: 'FAILED', finishedAt: iso(ctx), problems: [problem(FBA_NOT_AT_AMAZON, 'Amazon does not have these boxes: they go again', 'WARNING')] })
   }
   await ensureOperation(ctx, { step: 'BOXES', call: 'setPackingInformation', target }, () => amazon.setPackingInformation(accountId, planId, payload), { intent: true, boxes: fingerprint })
 }
@@ -1214,14 +1219,16 @@ const inTracking = (ctx: Ctx) => (TRACKING_STATUSES as readonly string[]).includ
 async function failPlan(ctx: Ctx, error: StepFailed): Promise<void> {
   const at = ctx.now()
   await mutate(ctx, row => {
+    // A booking that is not known comes first, then what stopped the step.
+    const message = openBookingOf(stepsOf(row), at) ? `${FBA_BOOKING_STOPPED_WORDS} What stopped it: ${error.message}` : error.message
     const steps = error.logged ? stepsOf(row) : [...stepsOf(row), {
       step: ctx.step, call: error.call, operationId: null, shipmentId: error.shipmentId, startedAt: at.toISOString(), finishedAt: at.toISOString(),
       result: 'FAILED' as const, problems: error.problems, note: error.note,
     }]
     // TRACKING keeps the plan's status (its units have left): the sentence shows, the tracking stays unsent.
     return inTracking(ctx)
-      ? { steps: json(steps), lastError: error.message, lastErrorAt: at, nextCheckAt: null }
-      : { steps: json(steps), status: 'FAILED', currentStep: ctx.step, lastError: error.message, lastErrorAt: at, nextCheckAt: null }
+      ? { steps: json(steps), lastError: message, lastErrorAt: at, nextCheckAt: null }
+      : { steps: json(steps), status: 'FAILED', currentStep: ctx.step, lastError: message, lastErrorAt: at, nextCheckAt: null }
   }, ctx.expect)
 }
 

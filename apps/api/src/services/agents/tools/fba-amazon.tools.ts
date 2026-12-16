@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
-import { fbaChoicePrice, type FbaChoicePrice } from '@nexus/shared/fba-booking'
+import { FBA_CANCEL_UNKNOWN_WORDS, fbaChoicePrice, fbaUnknownConfirm, type FbaChoicePrice } from '@nexus/shared/fba-booking'
 import {
   FBA_OWN_CARRIER_LIMITS, FBA_SEND_COPY, fbaAutoStop, fbaIsPartnered, fbaPlanCan,
   type FbaAgreedPrice, type FbaChoiceRequest, type FbaPackingSnapshot, type FbaPlanOptions, type FbaPlanStepEntry, type FbaPlanView, type FbaShipmentBox,
@@ -28,7 +28,7 @@ import { inboundWritesEnabled } from '../../../clients/amazon-fba-inbound-v2.cli
 import { auditLogService } from '../../audit-log.service.js'
 import { readBookPick } from '../../fba-automation/auto-chain.service.js'
 import { FbaAutoError } from '../../fba-automation/common.js'
-import { FBA_BOOKING_UNCLEAR_WORDS, openBookingOf } from '../../fba-inbound/booking-once.js'
+import { bookingUnclearWords, openBookingOf } from '../../fba-inbound/booking-once.js'
 import { boxesStanding, FBA_BOXES_UNCLEAR_WORDS } from '../../fba-inbound/boxes-once.js'
 import { readBooking, voidPlan } from '../../fba-inbound/booking.service.js'
 import { FbaSendError, readPlan } from '../../fba-inbound/contract.js'
@@ -98,6 +98,8 @@ const sentAtAmazon = (steps: readonly FbaPlanStepEntry[], call: FbaPlanStepEntry
 const SEND_ACTIONS = ['send', 'retry', 'options', 'boxes', 'cancel', 'stop'] as const
 interface SendArgs { action: (typeof SEND_ACTIONS)[number]; planId: string; accept?: string[] }
 const SEND_FIELDS = ['action', 'plan', 'lines', 'boxes'] as const
+/** An approved "costs nothing" never runs when the cost is not known now. */
+const CANCEL_FIELDS = [...SEND_FIELDS, 'cost'] as const
 
 async function previewSend(a: SendArgs): Promise<Record<string, unknown>> {
   if (a.accept && a.action !== 'boxes') throw new Wrong('accept is only for action boxes. Nothing was queued.')
@@ -173,13 +175,13 @@ async function previewSend(a: SendArgs): Promise<Record<string, unknown>> {
       : 'Amazon\'s carrier is booked and Amazon may keep the money: a person decides it on the page of this send. Nothing was queued.')
   }
   const open = openBookingOf(plan.steps, new Date())
-  if (open?.mayBeLate) throw new Wrong(`${FBA_BOOKING_UNCLEAR_WORDS} Nothing was queued.`)
+  if (open?.mayBeLate) throw new Wrong(`${bookingUnclearWords(plan.status)} Nothing was queued.`)
   if (!open && (plan.status === 'CONFIRMING' || (!booking.booked && sentAtAmazon(plan.steps, 'confirmTransportationOptions')))) throw new Wrong('The booking is going to Amazon now: wait until it is clear, then read the send again. Nothing was queued.')
   const placed = sentAtAmazon(plan.steps, 'confirmPlacementOption')
   if (placed) warnings.push('Amazon has the placement already. When it took a placement fee, Amazon decides if it gives it back.')
   return out(
     `Cancel the send ${plan.name}: ${plan.units} units of ${plan.skus} SKUs.`, plan.amazonPlanId ? 'Amazon is asked to cancel the plan.' : 'Amazon has no plan for it yet.',
-    open ? 'Not known: Amazon may have booked this send. Nexus reads Amazon first. If the carrier is booked, nothing is cancelled and the void shows its money. If Amazon cannot be read, the cancel goes and a booked carrier may cost money.' : 'Cancelling costs nothing.', 'No. Make a new draft to send the units later.', { ownStock: 'The held units are free again at once.' },
+    fbaUnknownConfirm(plan.steps) ? FBA_CANCEL_UNKNOWN_WORDS : 'Cancelling costs nothing.', 'No. Make a new draft to send the units later.', { ownStock: 'The held units are free again at once.' },
   )
 }
 
@@ -223,11 +225,11 @@ const sendFbaShipment: AgentTool = {
   execute: (args, ctx) => answer(ctx, async () => {
     const a = args as unknown as SendArgs
     const fresh = await previewSend(a)
-    unchanged(ctx, fresh, SEND_FIELDS, 'the send')
+    unchanged(ctx, fresh, a.action === 'cancel' ? CANCEL_FIELDS : SEND_FIELDS, 'the send')
     const who = await personOf(ctx)
     let result: Record<string, unknown> = {}
     if (a.action === 'send') await sendDraft(a.planId, null, who)
-    else if (a.action === 'retry' || a.action === 'options') await retryPlan(a.planId, who)
+    else if (a.action === 'retry' || a.action === 'options') await retryPlan(a.planId, who, { neverBook: true })
     else if (a.action === 'stop') await stopAutoPlan(a.planId, who)
     else if (a.action === 'cancel') await cancelPlan(a.planId, who)
     else {

@@ -397,7 +397,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       const readAt = plan.options?.readAt ?? null
       return { placement: [name, `${fcs} FC${fcs === 1 ? '' : 's'}`].filter(Boolean).join(' · '), note: readAt ? `quotes in since ${at(readAt)}` : null }
     }
-    if (atBooked && booked) return { placement: null, note: `booked ${at(booked.bookedAt)}` }
+    // A FAILED send stays on the step that failed; its booking is shown below for Void now.
+    if (atBooked && booked && plan.status !== 'FAILED') return { placement: null, note: `booked ${at(booked.bookedAt)}` }
     return null
   }, [plan, atTransport, atBooked, booked, chosen])
 
@@ -533,7 +534,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       )
     }
   }
-  if (plan && atBooked && !packing) {
+  if (plan && atBooked && !packing && plan.status !== 'FAILED') {
     // F54: the booking stays on Transport while it can be voided; Labels is the next step.
     right.push(
       <Button key="labels" className={s.touch} variant="primary" onClick={() => { setLabelsFor(planId); toTop() }}>
@@ -698,7 +699,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       </section>
     </div>
   )
-  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, booked: atBooked, labels: labelsView, receiving: arrivedPills?.state ?? null }) : null
+  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, booked: atBooked && plan.status !== 'FAILED', labels: labelsView, receiving: arrivedPills?.state ?? null }) : null
 
   return (
     <>

@@ -260,7 +260,8 @@ export interface TransportBooked {
   items: Array<{ label: string; value: string }>
 }
 
-const BOOKED_STATUSES = new Set(['CONFIRMING', 'LABELS', 'READY_TO_SHIP'])
+/** FAILED too: a send that stopped after Amazon booked it (the labels, or an answer that came late) can still be voided. */
+const BOOKED_STATUSES = new Set(['CONFIRMING', 'LABELS', 'READY_TO_SHIP', 'FAILED'])
 
 /**
  * The booking the window shows on Transport, or null. Mirrors the server's `bookingOf` (booking.service.ts): booked =
