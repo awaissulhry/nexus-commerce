@@ -298,6 +298,7 @@ export function dsLabels(t: Translate, locale: Locale, timeZone: string = DEFAUL
       next: (noun) => d('next', { noun }),
       moveBetween: (noun) => d('moveBetween', { noun }),
       position: (place, total) => d('position', { place: num(place), total: num(total) }),
+      listPosition: (list, position) => d('listPosition', { list, position }),
       notInTable: (noun) => d('notInTable', { noun }),
       first: (noun, onPage) => d(onPage ? 'firstOnPage' : 'first', { noun }),
       last: (noun, onPage) => d(onPage ? 'lastOnPage' : 'last', { noun }),
@@ -630,6 +631,8 @@ function englishOnlyPartsLabels(
       reorder: (item) => ol('reorder', { item }),
       position: (item, place, total) => ol('position', { item, place, total }),
       moving: (item, place, total) => ol('moving', { item, place, total }),
+      firstHeld: ol('firstHeld'),
+      lastHeld: ol('lastHeld'),
     },
     tagInput: { add: ti('add'), remove: (tag) => ti('remove', { tag }) },
     lightbox: {

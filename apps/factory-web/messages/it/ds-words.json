@@ -196,6 +196,7 @@
     "next": "{noun} seguente",
     "moveBetween": "Scorri le voci ({noun})",
     "position": "{place} di {total}",
+    "listPosition": "{list} · {position}",
     "notInTable": "Questa voce ({noun}) ora non è nella tabella",
     "first": "È la prima voce ({noun})",
     "firstOnPage": "È la prima voce di questa pagina ({noun})",
@@ -1256,7 +1257,9 @@
     "moveDown": "Sposta {item} giù",
     "reorder": "Riordina {item}; usa le frecce",
     "position": "{item}, posizione {place} di {total}",
-    "moving": "{item}, verso la posizione {place} di {total}"
+    "moving": "{item}, verso la posizione {place} di {total}",
+    "firstHeld": "È già al primo posto",
+    "lastHeld": "È già all'ultimo posto"
   },
   "tagInput": {
     "add": "Aggiungi un valore…",
