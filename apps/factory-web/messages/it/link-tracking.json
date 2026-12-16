@@ -158,7 +158,7 @@
     "cardTitle": "Trova il vostro ordine",
     "sub": "Non avete il link? Scrivete il riferimento del vostro ordine e il CAP di consegna.",
     "reference": "Riferimento del vostro ordine",
-    "referenceHint": "Come sul vostro ordine o sulla nostra conferma.",
+    "referenceHint": "Il riferimento che avete dato al vostro ordine, non il nostro numero d'ordine.",
     "postcode": "CAP di consegna",
     "postcodeHint": "Il CAP dell'indirizzo a cui va.",
     "button": "Trova la mia spedizione",

@@ -114,6 +114,43 @@ async function hiddenByParty(client: Client, actor: Actor, rows: readonly Pick<V
   const unreachable = new Set(parties.filter((party) => !reachesParty(actor, party)).map((party) => party.id))
   return new Set(rows.filter((row) => named.get(row.id)!.some((id) => unreachable.has(id))).map((row) => row.id))
 }
+
+const lettersOf = (value: string): string => ` ${value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+const LEGAL_FORM = / (?:s r l s?|srls?|s p a|spa|s n c|snc|s a s|sas|gmbh|ag|ltd|limited|llc|inc|b v|bv|s a|sa) $/
+type PartyNames = { readonly code: string; readonly legalName: string; readonly tradeName: string | null }
+
+/** The ways a view's words may name a party: its trade name, its legal name with and without the legal form, its code. */
+function wordsOfParty(party: PartyNames): string[] {
+  const legal = lettersOf(party.legalName)
+  return [legal, legal.replace(LEGAL_FORM, ' '), lettersOf(party.tradeName ?? ''), lettersOf(party.code)].filter((words) => words.trim().length >= 3)
+}
+
+/**
+ * Whether a view's words (its name, what it searches for) name one of `hidden`, as whole words, case and accents aside. The
+ * names of the parties the person may see are taken out first: "Beta Sport" is not "Beta".
+ */
+export function namesHiddenParty(text: string, hidden: readonly PartyNames[], seen: readonly PartyNames[]): boolean {
+  const longestFirst = (parties: readonly PartyNames[]) => parties.flatMap(wordsOfParty).sort((a, b) => b.length - a.length)
+  let words = lettersOf(text)
+  for (const name of longestFirst(seen)) words = words.replaceAll(name, ' | ')
+  return longestFirst(hidden).some((name) => words.includes(name))
+}
+
+/**
+ * The brand wall: somebody ELSE's shared view whose name or search words name a party the person cannot reach ("Brand Beta —
+ * late", filtered by date only), which no address term tells. Read only for a person limited to some parties or companies.
+ * A nickname of a customer that is in none of its names is not recognised.
+ */
+async function hiddenByWords(client: Client, reader: { readonly userId: string; readonly actor: Actor }, rows: readonly Pick<ViewRow, 'id' | 'ownerId' | 'name' | 'state'>[]): Promise<Set<string>> {
+  const others = rows.filter((row) => row.ownerId !== reader.userId)
+  if (others.length === 0 || reader.actor.grants.some((grant) => grant.parties === 'all' && grant.companies === 'all')) return new Set()
+  const parties = await client.party.findMany({ select: { id: true, companyId: true, code: true, legalName: true, tradeName: true } })
+  const seen = parties.filter((party) => reachesParty(reader.actor, party))
+  const hidden = parties.filter((party) => !reachesParty(reader.actor, party))
+  if (hidden.length === 0) return new Set()
+  const textOf = (row: Pick<ViewRow, 'name' | 'state'>) => [row.name, ...new URLSearchParams(stateOf(row.state).query).values()].join(' | ')
+  return new Set(others.filter((row) => namesHiddenParty(textOf(row), hidden, seen)).map((row) => row.id))
+}
 // ── end B-TH-020 ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const stateOf = (value: Prisma.JsonValue): ViewState => {
@@ -161,7 +198,7 @@ export async function listViews(caller: CommandCaller, listKey: string) {
     const reader = await readerOf(client, context)
     const found = await client.savedView.findMany({ where: visibleWhere(listKey, reader, context.companyId), select: VIEW, take: 500 })
     // B-TH-020: a view naming a party the reader cannot reach is left out (its name, and its default mark, with it).
-    const hidden = await hiddenByParty(client, reader.actor, found)
+    const hidden = new Set([...(await hiddenByParty(client, reader.actor, found)), ...(await hiddenByWords(client, reader, found))])
     const rows = found.filter((row) => !hidden.has(row.id))
     const facts = rows.map((row) => ({ ...row, audience: row.audience as ViewAudience }))
     const ordered = menuOrder(facts, reader)
@@ -184,6 +221,7 @@ export async function readVisible(client: Client, viewId: string, reader: ViewRe
   const row = await client.savedView.findUnique({ where: { id: viewId }, select: VIEW })
   if (!row || !viewSeenBy({ ownerId: row.ownerId, audience: row.audience as ViewAudience, roleId: row.roleId, roleDefault: row.roleDefault }, reader)) throw new NotFoundError('View not found.')
   if (reader.actor && (await hiddenByParty(client, reader.actor, [row])).has(row.id)) throw new NotFoundError('View not found.')
+  if (reader.actor && (await hiddenByWords(client, { userId: reader.userId, actor: reader.actor }, [row])).has(row.id)) throw new NotFoundError('View not found.')
   return row
 }
 
