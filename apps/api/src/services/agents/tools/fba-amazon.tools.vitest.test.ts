@@ -633,6 +633,29 @@ describe('no clear answer from Amazon', { timeout: 120_000 }, () => {
     expect(amazon.sends()).toBe(1)
   })
 
+  it('the job reads "not there", and a cancel finds the booking before the job writes: the plan never says "no carrier is booked"', async () => {
+    const planId = await approved()
+    const silent = silentOnce('confirmTransportationOptions')
+    await job(planId)
+    await later(planId)
+    let cancel: Error | null = null
+    let reads = 0
+    // The first read is the shipment's row, the second is the question "is the carrier there?".
+    amazonWith((op, r) => (op !== 'getShipment' || ++reads !== 2 ? undefined : (async () => {
+      const notThere = await fake.transport.send(r as never)
+      await silent.late()
+      cancel = await pageCancel(planId).then(() => null, (e) => e)
+      return notThere
+    })()))
+    await job(planId)
+    expect(cancel).toMatchObject({ message: expect.stringMatching(/Amazon did book the carrier/) })
+    const plan = await planOf(planId)
+    expect(plan.lastError ?? '').not.toContain('no carrier is booked')
+    expect((await sentOnce(planId, 'confirmTransportationOptions')).map((e) => e.result)).toEqual(['SUCCESS'])
+    expect(plan.status).toBe('READY_TO_SHIP')
+    expect(fake.calls('cancelInboundPlan')).toHaveLength(0)
+  })
+
   it('carrier not at Amazon after the wait, and Amazon cannot be read: the cancel goes; its price was "not known"', async () => {
     const planId = await approved()
     let blind = false

@@ -408,9 +408,12 @@ async function confirmOnce(ctx: Ctx, key: OpKey & { call: FbaConfirmCall }, isTh
     // The log and the status in ONE write: a run that stops between the two would send the confirm again by itself.
     const words = FBA_BOOKING_ABSENT_WORDS[key.call]
     const absent = { unclear: undefined, result: 'FAILED' as const, finishedAt: iso(ctx), problems: [problem(FBA_NOT_AT_AMAZON, words, 'WARNING')] }
-    await mutate(ctx, row => ({
-      steps: json(stepsOf(row).map(e => (isOpen(e) ? { ...e, ...absent } : e))), status: 'FAILED', currentStep: 'CONFIRM', lastError: words, lastErrorAt: ctx.now(), nextCheckAt: null,
-    }), ctx.expect)
+    await mutate(ctx, row => {
+      const steps = stepsOf(row)
+      // A cancel read Amazon meanwhile and logged that it is booked: nothing to write, the job reads the plan again.
+      if (!steps.some(isOpen)) return null
+      return { steps: json(steps.map(e => (isOpen(e) ? { ...e, ...absent } : e))), status: 'FAILED', currentStep: 'CONFIRM', lastError: words, lastErrorAt: ctx.now(), nextCheckAt: null }
+    }, ctx.expect)
     throw new PlanMoved('the booking has no clear answer: a person decides')
   }
   await before()
