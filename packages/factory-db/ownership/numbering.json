@@ -20,7 +20,7 @@
       }
     },
     "NumberBlock": {
-      "about": "The tenant's ledger of scan-id blocks: the counter of each scan-id kind is its highest toRef. Office sessions and the worker take blocks (allocateScanIds online; a tablet's block from the office's screen), read them and close one (a lost or retired tablet: the only update the guard allows). Floor sessions take blocks too (online numbers for their own commands, their tablet's top-up) and read the tenant's whole ledger: a row holds only references, a kind and a device id, and the counter is tenant-wide. No site key: a block is the tenant's, not a site's row.",
+      "about": "The tenant's ledger of scan-id blocks: the counter of each scan-id kind is its highest toRef, except GARMENT_SERIAL, whose blocks start at random free places (no brand counts from its serials what was made for the others). Office sessions and the worker take blocks (allocateScanIds online; a tablet's block from the office's screen), read them and close one (a lost or retired tablet: the only update the guard allows). Floor sessions take blocks too (online numbers for their own commands, their tablet's top-up) and read the tenant's whole ledger: a row holds only references, a kind and a device id, and the counter is tenant-wide. No site key: a block is the tenant's, not a site's row.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId" },
       "access": {

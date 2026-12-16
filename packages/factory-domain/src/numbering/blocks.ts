@@ -1,5 +1,5 @@
 import { MAX_NUMBER, type ScanIdKind } from './kinds'
-import { formatScanId, parseScanId, tenantTag, type ScanType } from './scan-id'
+import { formatScanId, MAX_SHORT_SCAN_REF, parseScanId, tenantTag, type ScanType } from './scan-id'
 
 /**
  * Number blocks: how scan ids (BUNDLE, HIDE, GARMENT_SERIAL, COUPON, ROLL, REMNANT) are handed out, online and offline (design 02-sections-floor
@@ -8,7 +8,8 @@ import { formatScanId, parseScanId, tenantTag, type ScanType } from './scan-id'
  * Each scan-id kind has ONE counter per tenant: the scan id carries the tenant's tag, never the company, so a reference
  * is handed out once in the whole tenant. The counter is the tenant's ledger of blocks (factory-db NumberBlock): every
  * reference ever handed out lies in exactly one block, and a new block always starts above every block before it of
- * the same kind. A block is
+ * the same kind. GARMENT_SERIAL alone does not count up: a brand reads the serials on its garments, and two of them would
+ * tell how many garments were made for everybody in between, so each new block starts at a random free place. A block is
  *   - ONLINE: taken by one command and used by it at once (a bundle make, a receipt's hide tags, a garment's serial);
  *   - DEVICE: reserved for one floor tablet, which numbers from it offline and prints its tags at once. When the tablet
  *     sends what it did, the server checks every number it used lies in a block of THAT tablet, still open, and was
@@ -47,16 +48,36 @@ export interface RefRange {
   readonly toRef: number
 }
 
+function assertCount(count: number): void {
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_BLOCK_SIZE) throw new RangeError(`a block holds 1 to ${MAX_BLOCK_SIZE} numbers, not ${String(count)}`)
+}
+
 /**
  * The next `count` references of a kind, after the highest one handed out (`highestToRef`: the highest block's last
  * reference, null when none). Throws a RangeError for a count out of 1..MAX_BLOCK_SIZE or past the counter's end.
  */
 export function nextRange(highestToRef: number | null, count: number): RefRange {
-  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_BLOCK_SIZE) throw new RangeError(`a block holds 1 to ${MAX_BLOCK_SIZE} numbers, not ${String(count)}`)
+  assertCount(count)
   const fromRef = (highestToRef ?? 0) + 1
   const toRef = fromRef + count - 1
   if (toRef > MAX_NUMBER) throw new RangeError('this kind of scan id has used up its numbers')
   return { fromRef, toRef }
+}
+
+/** Kinds whose blocks start at a random free place, not above the highest one (the brand wall: their codes reach a brand). */
+export const isScattered = (kind: ScanIdKind): boolean => kind === 'GARMENT_SERIAL'
+
+/** The last place a scattered block of `count` references may start: its codes keep 6 symbols. */
+export function lastScatteredStart(count: number): number {
+  assertCount(count)
+  return MAX_SHORT_SCAN_REF - count + 1
+}
+
+/** `count` references from a start drawn at random (1 to `lastScatteredStart(count)`). The caller checks that the place is free. */
+export function scatteredRange(start: number, count: number): RefRange {
+  const last = lastScatteredStart(count)
+  if (!Number.isSafeInteger(start) || start < 1 || start > last) throw new RangeError(`a block of ${count} starts from 1 to ${last}, not ${String(start)}`)
+  return { fromRef: start, toRef: start + count - 1 }
 }
 
 export const blockSize = (block: RefRange): number => block.toRef - block.fromRef + 1

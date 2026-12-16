@@ -89,6 +89,9 @@ export function scopeOf(value: unknown): PackScope & { readonly include: readonl
 
 const PRODUCTION_KINDS: ('SIZE_GRID' | 'MADE_TO_MEASURE')[] = ['SIZE_GRID', 'MADE_TO_MEASURE']
 
+/** The garments of a SERIALS scope. */
+export const inSerialRange = (scope: PackScope) => ({ serial: { gte: scope.serialFrom!.trim().toUpperCase(), lte: scope.serialTo!.trim().toUpperCase() } })
+
 /** The work orders (batches) a pack covers, and the typed batch numbers it names. */
 export async function scopeOrders(db: Reader, styleId: string, scope: PackScope): Promise<{ readonly orders: { id: string; number: string; batchNumber: string | null; labelTemplateId: string | null }[]; readonly typed: readonly string[] }> {
   const select = { id: true, number: true, batchNumber: true, labelTemplateId: true } as const
@@ -99,7 +102,7 @@ export async function scopeOrders(db: Reader, styleId: string, scope: PackScope)
     return { orders, typed: numbers.filter((number) => !orders.some((order) => order.batchNumber === number)) }
   }
   if (scope.kind === 'SERIALS') {
-    const serials = await db.garmentSerial.findMany({ where: { serial: { gte: scope.serialFrom!.trim().toUpperCase(), lte: scope.serialTo!.trim().toUpperCase() } }, select: { workOrderId: true }, distinct: ['workOrderId'] })
+    const serials = await db.garmentSerial.findMany({ where: inSerialRange(scope), select: { workOrderId: true }, distinct: ['workOrderId'] })
     return { orders: await db.workOrder.findMany({ where: { ...base, id: { in: serials.map((row) => row.workOrderId) } }, select, orderBy: [{ createdAt: 'asc' }] }), typed: [] }
   }
   if (scope.kind === 'SHIPMENT') {

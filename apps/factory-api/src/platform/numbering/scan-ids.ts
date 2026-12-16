@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -7,10 +8,13 @@ import {
   blockSize,
   checkBlockUses,
   DEVICE_BLOCK_SIZE,
+  isScattered,
+  lastScatteredStart,
   MAX_BLOCK_SIZE,
   nextRange,
   scanCodes,
   SCAN_KIND_WORDS,
+  scatteredRange,
   topUpFor,
   type BlockUseRefusal,
   type RefRange,
@@ -26,7 +30,8 @@ import { ApiError } from '../../core/errors'
  * Scan ids for the floor (design 02-sections-floor "tags print offline from numbers reserved per tablet"; features
  * PLT-126, PLT-237): the BUNDLE, HIDE, GARMENT_SERIAL, COUPON, ROLL and REMNANT kinds, ONE tenant-wide counter each (a scan id carries the
  * tenant's tag, never the company). The counter is the tenant's ledger of blocks (NumberBlock); the rules are
- * factory-domain numbering/blocks, and the …_numbering_floor_guards triggers hold them for every login.
+ * factory-domain numbering/blocks, and the …_numbering_floor_guards triggers hold them for every login. A new block starts
+ * above the highest one; a GARMENT_SERIAL block at a random free place (the brand wall: …_serial_blocks_random_guards).
  *
  * Inside a command (office, worker, or a floor tablet's; scan ids need no NumberSeries/NumberAllocation, which a floor
  * session reaches only for the floor's document kinds, through allocateNumber):
@@ -37,7 +42,7 @@ import { ApiError } from '../../core/errors'
  * And for the tablets' blocks: reserve (office, or the tablet's own top-up when it runs low), list, close (a lost or
  * retired tablet: its numbers left are never used).
  *
- * Locks: the tenant's `factory.scan-ids|tenant|kind` lock, before the highest block is read (the guard trigger takes it
+ * Locks: the tenant's `factory.scan-ids|tenant|kind` lock, before the blocks are read (the guard trigger takes it
  * too), held to the end of the command; uses take `factory.scan-id-use|tenant|device|kind` before they read what the
  * tablet used. A caller takes them after its own record locks, like the series' row lock of allocateNumber.
  */
@@ -73,9 +78,26 @@ export async function lockScanIds(tx: CommandTx, tenantId: string, kind: ScanIdK
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.scan-ids', ${tenantId}::uuid, ${kind}::text), 0))`
 }
 
-/** Under the kind's lock: the next `count` references after the tenant's highest block of the kind. */
+/** Draws of a random place before a command gives up: with half of the numbers handed out, 1 in 1,000,000 commands would. */
+const MAX_DRAWS = 20
+
+/**
+ * A random free place for `count` references of a scattered kind. The caller holds the kind's lock. The overlap is read
+ * before the block is written: a refusal of the guard trigger would end the command's transaction.
+ */
+export async function drawFreeRange(tx: Pick<CommandTx, 'numberBlock'>, kind: ScanIdKind, count: number, draw: (min: number, max: number) => number = randomInt): Promise<RefRange> {
+  for (let tries = 0; tries < MAX_DRAWS; tries++) {
+    const range = scatteredRange(draw(1, lastScatteredStart(count) + 1), count)
+    const taken = await tx.numberBlock.findFirst({ where: { kind, fromRef: { lte: range.toRef }, toRef: { gte: range.fromRef } }, select: { id: true } })
+    if (!taken) return range
+  }
+  throw new ConflictError(`No free place for ${count} ${SCAN_KIND_WORDS[kind]} numbers was found in ${MAX_DRAWS} tries. Try again.`)
+}
+
+/** Under the kind's lock: the next `count` references after the tenant's highest block of the kind; a scattered kind's at a random free place. */
 async function takeRange(tools: ScanIdTools, tenantId: string, kind: ScanIdKind, count: number): Promise<RefRange> {
   await lockScanIds(tools.tx, tenantId, kind)
+  if (isScattered(kind)) return drawFreeRange(tools.tx, kind, count)
   const [row] = await tools.tx.$queryRaw<{ highest: number | null }[]>`SELECT max("toRef") AS "highest" FROM "NumberBlock" WHERE "kind" = ${kind}::"NumberKind"`
   try {
     return nextRange(row?.highest ?? null, count)
@@ -191,7 +213,7 @@ export interface BlockFilter {
 export async function deviceBlocks(db: Reader, tenantId: string, deviceId: string, filter: BlockFilter = {}): Promise<BlockView[]> {
   const rows = await db.numberBlock.findMany({
     where: { purpose: 'DEVICE', deviceId, ...(filter.kind ? { kind: filter.kind } : {}), ...(filter.status ? { status: filter.status } : {}) },
-    orderBy: [{ kind: 'asc' }, { fromRef: 'desc' }],
+    orderBy: [{ kind: 'asc' }, { createdAt: 'desc' }, { fromRef: 'desc' }],
     take: 200,
     select: BLOCK_SELECT,
   })
@@ -238,7 +260,7 @@ export async function listBlocks(client: FactoryClient, actor: Actor, filter: Bl
   }
   const rows = await client.numberBlock.findMany({
     where: { purpose: 'DEVICE', ...(filter.kind ? { kind: filter.kind } : {}), ...(filter.status ? { status: filter.status } : {}) },
-    orderBy: [{ kind: 'asc' }, { fromRef: 'desc' }],
+    orderBy: [{ kind: 'asc' }, { createdAt: 'desc' }, { fromRef: 'desc' }],
     take: 500,
     select: BLOCK_SELECT,
   })

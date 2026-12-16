@@ -10,8 +10,8 @@ import { seedUuid, type SeedContext } from '../src/seeding'
  * block needs its tablet: it runs after seed/floor-auth.ts (seeds run in name order), and the tests that seed only the
  * document series need no tablet.
  *
- * Written in the tenant's office scope, as the app writes it. A block starts above every block before it (the guard
- * trigger runs before ON CONFLICT), so a second run inserts only the rows that are missing. B1's rows have ids that
+ * Written in the tenant's office scope, as the app writes it. A block starts above every block before it, a GARMENT_SERIAL
+ * block overlaps none (the guard trigger runs before ON CONFLICT), so a second run inserts only the rows that are missing. B1's rows have ids that
  * start with eight f's (still derived from the namespace), so A1's rows sort first: those are the ones the generated
  * isolation tests copy, inside the floor scope of plant A1.
  */

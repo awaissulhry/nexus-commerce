@@ -782,7 +782,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `factory_operation_scan_check` (from `…_followups_stock_w2b_guards`), `factory_operation_scan_quality_hold_check` (from
    `…_quality_plant_w2a_guards`), `factory_operation_scan_timing_check` (from `…_production_redo_start_guards`),
    `factory_operation_checklist_result_check` (from `…_floor_work_w2b_guards`), `factory_operation_scan_first_piece_check` (from
-   `…_inspection_plans_w2b_guards`), each its newest body with the marked lines):
+   `…_inspection_plans_w2b_guards`), each its newest body with the marked lines),
+   `…_serial_blocks_random_guards` (the brand wall, guard only: a GARMENT_SERIAL block starts at a random free place and overlaps no
+   block of its kind, the other kinds still start above the highest; it redefines numbering's `factory_number_block_guard` from
+   `…_leather_stock_w2b_guards`):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
