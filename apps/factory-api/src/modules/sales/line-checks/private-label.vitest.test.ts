@@ -4,7 +4,7 @@ import { privateLabelCheck } from './private-label'
 
 /**
  * s2-lines-tabs (the brand wall, D7): a colour made for one customer on a product of our range, at the ONE line rule quotes, amendments and
- * office orders run, and on the price list PDF. The reads are made up here; the same on PostgreSQL: ../other-products/other-products.pg.
+ * office orders run, and on the price list PDF (there a customer's private-label product too). The reads are made up here; the same on PostgreSQL: ../other-products/other-products.pg.
  */
 
 type Row = Record<string, unknown>
@@ -39,12 +39,23 @@ describe('a line in a colour made for another customer', () => {
 })
 
 describe('the price list PDF, one for every customer it is mailed to', () => {
-  const entries = [{ id: 'e1', colourwayId: null }, { id: 'e2', colourwayId: 'blk' }, { id: 'e3', colourwayId: 'teal' }]
-  it('prints the price of a colour made for one customer only when the list prices that customer alone', async () => {
-    const ids = async (listId: string) => (await printableEntries(db, listId, entries)).entries.map((entry) => entry.id)
-    expect(await ids('listA')).toEqual(['e1', 'e2', 'e3'])
+  const entries = [
+    { id: 'e1', styleId: 'range', colourwayId: null },
+    { id: 'e2', styleId: 'range', colourwayId: 'blk' },
+    { id: 'e3', styleId: 'range', colourwayId: 'teal' },
+    { id: 'e4', styleId: 'theirs', colourwayId: null },
+  ]
+  const ids = async (listId: string) => (await printableEntries(db, listId, entries)).entries.map((entry) => entry.id)
+  it('prints a private-label product and a colour made for one customer only when the list prices that customer alone', async () => {
+    expect(await ids('listA')).toEqual(['e1', 'e2', 'e3', 'e4'])
     expect(await ids('listB')).toEqual(['e1', 'e2'])
     expect(await ids('list of nobody')).toEqual(['e1', 'e2'])
-    expect([...(await printableEntries(db, 'listB', entries)).hidden]).toEqual(['e3'])
+  })
+  it('says which prices and products are not printed: their quantity prices and size surcharges go too', async () => {
+    const left = await printableEntries(db, 'listB', entries)
+    expect([[...left.hidden], [...left.styles]]).toEqual([['e3', 'e4'], ['theirs']])
+    // A product of the version's size surcharges only.
+    expect([...(await printableEntries(db, 'listB', entries.slice(0, 2), ['theirs', null])).styles]).toEqual(['theirs'])
+    expect((await printableEntries(db, 'listA', entries, ['theirs'])).styles.size).toBe(0)
   })
 })
