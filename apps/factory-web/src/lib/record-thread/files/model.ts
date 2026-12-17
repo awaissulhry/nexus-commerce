@@ -81,7 +81,7 @@ export function fromApiFile(file: ApiFile, previewUrl: string | null = null, ext
     contentType: file.contentType,
     kind: file.kind,
     sizeBytes: file.sizeBytes,
-    status: file.status,
+    status: file.status === 'REMOVED' ? 'DELETED' : file.status, // s3-files (N11): a removed file is gone from the thread's lists, as a deleted one
     quarantineReason: file.quarantineReason,
     visibility: file.visibility,
     partyId: file.partyId ?? null,

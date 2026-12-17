@@ -31,6 +31,6 @@ describe('owr-s1-f14a: how a Files tab file opens', () => {
     expect(page).toContain('open: (fileId, mode) => downloadLink(api, fileId).then(')
     expect(page).toContain("orderShownFilesOf(orderSectionsOf(read, 'customer')).filter((file) => !file.documentWords)")
     expect(page).toContain("onOrderMessage: (messageId: string) => chatAt({ type: 'SalesOrder', id, label:")
-    expect(page).toContain('files: { ...orderFiles.model, viewer: fileViewer.model }')
+    expect(page).toContain('files: { ...orderFiles.model, ...fileTiles.model, viewer: fileViewer.model }') // s3-files (pin moved): the tiles' state too
   })
 })

@@ -1,13 +1,18 @@
 'use client'
 
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
+import { ArrowRight, BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
+import type { MenuItemDef } from '@nexus/ui/components'
+import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionsColumn, type ColDef, type ICellRendererParams, type RowVerb, type RowVerbs } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { formatDate, formatNumber } from '../../i18n/format'
 import { StateChip } from '../../order-cells/view/StateChip'
+import { HandStepChip } from '../../order-cells/view/HandStepChip' // N16 (Session 3): a step set by hand
+import { useCellWords } from '../../order-cells/words'
+import { useT } from '../../i18n/provider'
 import { departmentToneClass, type Department } from '../../department/model'
 import './office-cards.css'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
@@ -17,7 +22,7 @@ import { DeptDots } from './DeptDots'
 import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + back pair
 import { sheetIconOf } from '../icons'
 import type { OrdersSheetLine, OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
-import { addLineOf, askOf, detailsOf, mainActOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, targetOf, workNowOf, type SheetRow } from '../rows'
+import { addLineOf, askOf, detailsOf, factsOrderOf, mainActOf, orderOwnOf, productsOf, ownWordsOf, pieceShowsWhere, sideActOf, SHEET_NS, stepOfferedOf, targetOf, workNowOf, type SheetRow } from '../rows'
 import { lineTargetOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
 import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
 import { ProductCell, ProductsSummaryCell } from '../../product-cell/view/ProductCell' // session 2 PR 2 (N13): the ONE product cell
@@ -255,10 +260,19 @@ function LinePicture({ url, alt, none }: { url: string | null; alt: string; none
  * P row, its piece rows and the phone card, in both doors.
  */
 export function WhereChip({ order, department, size }: { order: OrdersSheetOrder; department: (no: number) => Department | null; size?: 'md' }) {
+  // N16 (Session 3; picture 10): a step set by hand — ONE chip, a hand and the step; never the department now (a fact) nor a second chip.
+  if (order.byHand) return <HandWhereChip life={order.life} factsLife={order.byHand.factsLife} {...(size ? { size } : {})} />
   const now = workNowOf(order)
   const dept = now !== null ? department(now) : null
   // owr-s2-26 (look round 3, M-114): the phone card's chip is the design's full chip (`size="md"`: its 13 px mark; the card sizes it)
   return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} {...(size ? { size } : {})} />
+}
+
+/** N16: the hand chip in the sheet's words — the step shown, its tip with the facts' own ("Set by hand. The facts say: Ready to ship."). */
+function HandWhereChip({ life, factsLife, size }: { life: OrderLife; factsLife: OrderLife; size?: 'md' }) {
+  const t = useT(SHEET_NS)
+  const words = useCellWords()
+  return <HandStepChip words={words.life(`life.${life}`)} byHand={t('part.byHand')} tip={t('part.byHandHint', { facts: words.life(`life.${factsLife}`) })} {...(size ? { size } : {})} />
 }
 
 /**
@@ -376,7 +390,7 @@ export function DetailChips({ own, t }: { own: readonly SheetOwnValue[]; t: Tran
  * actionsColumn — last, pinned right, as wide as its widest row's buttons (was a data column of 124 px, not pinned, that cut "✈ Send… ✕").
  * An order's P row offers the verbs its cell drew (owr-s2-15, prototype sheet.js:91-92): the main one — "✓ Confirm" (an office draft) /
  * "✈ Send…" (the customer's draft), blue; else "Open ›" — then the customer's "x" (Withdraw / Ask to cancel), named by its words. A piece,
- * the New order row and the totals: none. `kind` and `t` rebuild the sheet's columns anyway; `onOpen` is the sheet's steady door.
+ * the New order row and the totals: none. After them the ⋯ (N16: Move to a step…, where it is offered). `kind` and `t` rebuild the sheet's columns anyway; `onOpen` is the sheet's steady door.
  */
 export function actColumnOf(kind: SheetKind, t: Translate, onOpen: (target: string) => void): ColDef<SheetRow> {
   return actionsColumn<SheetRow>({
@@ -400,6 +414,13 @@ export function actColumnOf(kind: SheetKind, t: Translate, onOpen: (target: stri
       if (!side) return [first]
       return [first, { id: side, label: <X size={14} aria-hidden />, ariaLabel: () => t(`part.act.${side}`), onClick: () => onOpen(targetOf(side, order.key)) }]
     },
+    // N16 (owner round 2026-12-17, Session 3; picture 10): the row's ⋯ — "→ Move to a step…" for who may (the office's door says it per
+    // order); a row with nothing in it draws no ⋯, and the customer's door never has one.
+    items: (row): MenuItemDef[] => {
+      const order = row.kind === 'P' ? row.order : null
+      return order && stepOfferedOf(order, kind) ? [{ id: 'step', label: t('part.act.step'), icon: <ArrowRight size={14} aria-hidden />, onSelect: () => onOpen(targetOf('step', order.key)) }] : []
+    },
+    menuLabel: (row) => t('part.act.more', { number: row.order?.number ?? t('part.noNumber') }),
     prefsLabel: t('office.customise.act'),
   })
 }
@@ -579,9 +600,10 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       if (line.place !== undefined) return <LinePlaceCell place={line.place} order={order} ctx={ctx} />
       // owr-s2-15 (look round 2, S2-4; prototype sheet.js:105): a piece of an order in the work says where it is (the order's chip, a door
       // to the order); before the print and after it left: "—".
-      return pieceShowsWhere(order) ? (
+      // N16 (Session 3): a step set by hand is the order's only; its pieces go on saying the facts.
+      return pieceShowsWhere(factsOrderOf(order)) ? (
         <button type="button" className="fw-osh-door fw-osh-cellrow" onClick={() => ctx.onOpen(targetOf('open', order.key))} aria-label={t('part.open', { number: order.number ?? t('part.noNumber') })}>
-          <WhereChip order={order} department={ctx.department} />
+          <WhereChip order={factsOrderOf(order)} department={ctx.department} />
         </button>
       ) : (
         <span className="fw-osh-muted">—</span>

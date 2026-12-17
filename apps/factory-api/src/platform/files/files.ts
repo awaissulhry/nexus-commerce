@@ -8,6 +8,8 @@ import { can, scopeWhere, type Permission, type ScopeColumns, type ScopedRecord 
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
+import { LIVE_FILE_STATUS } from './live' // s3-files (N11)
+import { looksPriced } from '@nexus/factory-domain/files/priced-name' // s3-files (N31)
 import { actorOf, type RequestContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { GatewayCallFailed, GatewayRefusal } from '../gateway/gateway'
@@ -497,10 +499,13 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   const now = runtime.clock.now()
   const contentType = normaliseContentType(input.contentType)
   const originalName = cleanFileName(input.originalName)
+  // s3-files (owner round 2026-12-17, N31; contract § 6): an OFFICE upload whose name looks like a price paper is born priced — the
+  // Files screens no longer ask — and so leaves the floor's sharing (the floor never sees money).
+  const pricedByName = contextOf(caller).audience === 'office' && looksPriced(input.originalName)
   const asked: Sharing = {
-    visibility: normaliseVisibility(input.visibility),
+    visibility: normaliseVisibility(pricedByName ? input.visibility?.filter((audience) => audience !== 'FLOOR') : input.visibility),
     companyId: input.companyId ?? null,
-    floorSiteId: input.floorSiteId ?? null,
+    floorSiteId: pricedByName ? null : (input.floorSiteId ?? null),
     partyId: input.partyId ?? null,
   }
   // ---- B-OF-014 (order files tab; F5-B15, F5-B1): through the generic route an office person adds a file only to a record they reach
@@ -519,8 +524,8 @@ export async function requestUpload(runtime: FilesRuntime, caller: CommandCaller
   // B-TH-083: the tick files it as a measurement sheet (a document, an attachment or a photo of one; never for a floor).
   const category: FileCategory | null = input.measurementSheet ? MEASUREMENT_SHEET_CATEGORY : (input.category ?? null)
   const sheetProblem = category === MEASUREMENT_SHEET_CATEGORY ? measurementSheetProblem({ kind: input.kind, visibility: sharing.visibility }) : null
-  // B-CP-014: the tick "This file shows prices" (a priced file never goes to a floor).
-  const priced = input.priced === true
+  // B-CP-014: the tick "This file shows prices" (a priced file never goes to a floor). s3-files: or its name (above).
+  const priced = input.priced === true || pricedByName
   const pricedProblem = pricedFileProblem({ priced, visibility: sharing.visibility })
   const problems: Issue[] = [
     ...uploadProblems({ kind: input.kind, contentType, sizeBytes: input.sizeBytes, sha256: input.sha256, clip: path.clip }),
@@ -945,7 +950,8 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
     AND: [
       scopeWhere(actorOf(context), FILES_READ, columns) as Prisma.StoredFileWhereInput,
       { recordType: record.recordType, recordId: record.recordId },
-      flag ? { visibility: { has: flag }, status: 'AVAILABLE' } : { status: { not: 'DELETED' } },
+      // s3-files (N11): a removed file is out of every record's list, as a deleted one (the order's ?removed=true read shows it).
+      flag ? { visibility: { has: flag }, status: 'AVAILABLE' } : { status: LIVE_FILE_STATUS },
     ],
   }
   const listed = (await caller.withClient((client) =>
@@ -1060,6 +1066,7 @@ export async function setVisibility(
   mayWrite(caller, FILES_MANAGE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   mayWrite(caller, FILES_MANAGE, sharing)
   if (before.status === 'DELETED') throw new InvalidStateError('This file is deleted.')
+  if (before.status === 'REMOVED') throw new InvalidStateError('This file is removed: put it back first.') // s3-files (N11)
   // B-W2b-160 (COL-046): a superseded version is read-only: its sharing may only narrow (the database holds the same rule).
   if (before.supersededAt !== null && !sharingNarrows(before, sharing)) {
     throw new InvalidStateError('This is an earlier version: it is never shared more widely. Share the current version instead.')

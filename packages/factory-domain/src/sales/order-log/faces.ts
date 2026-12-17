@@ -137,6 +137,25 @@ export const SENT_LINE_REMOVED_ACTION = 'portalOrdering.removeSentLine'
  * so it is on no customer list and reads "A change" (OTHER) in the office's log.
  */
 export const SENT_HEADER_CHANGED_ACTION = 'portalOrdering.changeSentHeader'
+/**
+ * s3-files (owner round 2026-12-17, Session 3 PR 1, N11): a file of the order's family renamed, replaced by a new version, removed (its
+ * bytes stay) or put back — by the office (its own command's row) or by the customer in the portal (the person's own row, written after
+ * the system's write as every portal file write). Both doors read them (the portal: only rows on a file shared with it). The system's
+ * own write of a portal act carries another action (not named here: the office reads it as "A change" by the system, as before).
+ */
+export const FILE_RENAMED_ACTION = 'files.rename'
+export const FILE_REPLACED_ACTION = 'files.requestVersion'
+export const FILE_REMOVED_ACTION = 'files.remove'
+export const FILE_PUT_BACK_ACTION = 'files.putBack'
+export const PORTAL_FILE_RENAMED_ACTION = 'portal.files.rename'
+export const PORTAL_FILE_REPLACED_ACTION = 'portal.files.replace'
+export const PORTAL_FILE_REMOVED_ACTION = 'portal.files.remove'
+export const PORTAL_FILE_PUT_BACK_ACTION = 'portal.files.putBack'
+
+/** N16 (owner round 2026-12-17, Session 3): the audit actions of the step shown, set by hand and undone (api sales/orders/step-set.ts). */
+export const STEP_SET_ACTION = 'orders.setStep'
+export const STEP_UNDO_ACTION = 'orders.undoStep'
+export const STEP_ACTIONS: ReadonlySet<string> = new Set([STEP_SET_ACTION, STEP_UNDO_ACTION])
 
 /** The words of the log (factory-web lib/change-log: `action.<KEY>` in its catalogue, EN + IT). */
 export const ORDER_LOG_ACTIONS = [
@@ -173,6 +192,11 @@ export const ORDER_LOG_ACTIONS = [
   // owr-s2-9b: the customer's answer to the file that came — on the customer's ALLOW-list (both doors read it).
   'FILE_ACCEPTED',
   'FILE_ASKED_AGAIN',
+  // s3-files (N11): a file renamed, replaced, removed or put back — on the customer's ALLOW-list (both doors read it).
+  'FILE_RENAMED',
+  'FILE_REPLACED',
+  'FILE_REMOVED',
+  'FILE_PUT_BACK',
   // owb-b7 (S2 ask 09:18, S5 ask 09:28; the base's allow-list): OFFICE words only — none of their actions is on the customer's
   // ALLOW-list below (the customer never reads the floor restriction, who answered a notice, a download, who was given the order,
   // a basket's move or a route change).
@@ -190,6 +214,11 @@ export const ORDER_LOG_ACTIONS = [
   // owr-s2-bgf3 (th9 step 11; prototype rec.js CHG_ICON "Step" rows: the order's Changes names a stage set by hand): office only.
   'STAGE_BY_HAND',
   'STAGE_BY_HAND_CLEARED',
+  // N16 (owner round 2026-12-17, Session 3; D1): the step shown, set by hand and undone — the office's words. The customer reads a step
+  // shown to it (after.shown) as STEP_SHOWN, a plain "Status" (./build.ts): never "by hand", never who or why.
+  'STEP_BY_HAND',
+  'STEP_BY_HAND_UNDONE',
+  'STEP_SHOWN',
   'OTHER',
 ] as const
 export type OrderLogAction = (typeof ORDER_LOG_ACTIONS)[number]
@@ -235,6 +264,11 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   // owr-s2-9b: icons the log already draws (LOG_ICONS): no new icon.
   FILE_ACCEPTED: 'circle-check',
   FILE_ASKED_AGAIN: 'rotate-ccw',
+  // s3-files: icons the log already draws (LOG_ICONS): no new icon.
+  FILE_RENAMED: 'pencil',
+  FILE_REPLACED: 'file-plus',
+  FILE_REMOVED: 'archive',
+  FILE_PUT_BACK: 'undo-2',
   RESTRICTION_CHANGED: 'lock',
   NOTICE_ANSWERED: 'hand-coins',
   FILES_DOWNLOADED: 'download',
@@ -244,6 +278,10 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   FLOOR_PHOTO_SHARED: 'send',
   STAGE_BY_HAND: 'factory',
   STAGE_BY_HAND_CLEARED: 'factory',
+  // N16: icons the log already draws (LOG_ICONS): no new icon.
+  STEP_BY_HAND: 'arrow-left-right',
+  STEP_BY_HAND_UNDONE: 'undo-2',
+  STEP_SHOWN: 'arrow-left-right',
   OTHER: 'history',
 })
 
@@ -298,6 +336,15 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // owr-s2-9b
   [FILE_ASK_ACCEPT_ACTION]: 'FILE_ACCEPTED',
   [FILE_ASK_AGAIN_ACTION]: 'FILE_ASKED_AGAIN',
+  // s3-files (N11)
+  [FILE_RENAMED_ACTION]: 'FILE_RENAMED',
+  [FILE_REPLACED_ACTION]: 'FILE_REPLACED',
+  [FILE_REMOVED_ACTION]: 'FILE_REMOVED',
+  [FILE_PUT_BACK_ACTION]: 'FILE_PUT_BACK',
+  [PORTAL_FILE_RENAMED_ACTION]: 'FILE_RENAMED',
+  [PORTAL_FILE_REPLACED_ACTION]: 'FILE_REPLACED',
+  [PORTAL_FILE_REMOVED_ACTION]: 'FILE_REMOVED',
+  [PORTAL_FILE_PUT_BACK_ACTION]: 'FILE_PUT_BACK',
   // ---- owb-b7: office rows only (never CUSTOMER_ALLOWED_ACTIONS) ----
   // S2 owb-of1 (ask 09:18): Restrict on the floor or open it again (before/after floorRestricted); a customer's "I paid" notice
   // answered (after { noticeId, state }); Download all (after { files, leftOut }); the order given to the designer (after { userId, added }).
@@ -318,6 +365,9 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   // ALLOW-list (a floor step, who and why stay inside; the customer reads a plain stage).
   'production.setBrandStage': 'STAGE_BY_HAND',
   'production.clearBrandStage': 'STAGE_BY_HAND_CLEARED',
+  // N16 (Session 3): the step shown, set by hand (api sales/orders/step-set.ts) — before/after `step`, never `status`.
+  [STEP_SET_ACTION]: 'STEP_BY_HAND',
+  [STEP_UNDO_ACTION]: 'STEP_BY_HAND_UNDONE',
   // ---- end owb-b7 ----
   // S5 owr-s5-33 (S2's yes 2026-12-02; P fplus.js:213 fphShare { what 'Photo', from 'From the floor', to 'Shared with the customer' }):
   // Share with the customer of a floor photo (production/baskets/from-the-floor.ts shareFloorPhoto). Its ONE row is the copy's own
@@ -374,6 +424,10 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   'orders.shareArtwork',
   'orders.markReady',
   'orders.cancel',
+  // N16 (Session 3; D1): a step by hand the office SHOWED the customer (after.shown, ./build.ts stepShownToCustomer), read as a plain
+  // "Status" (STEP_SHOWN) — never who set it or why.
+  STEP_SET_ACTION,
+  STEP_UNDO_ACTION,
   'shipping.ship',
   'shipping.left',
   LEG_ARRIVED_ACTION,
@@ -389,6 +443,16 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   // owr-s2-9b: the customer's own answer to the file that came (accepted, or asked again with its why).
   FILE_ASK_ACCEPT_ACTION,
   FILE_ASK_AGAIN_ACTION,
+  // s3-files (N11): a file shared with the customer renamed, replaced, removed or put back, by either side (the builder keeps a FILE row
+  // only when the file is shared with it: visibleFileIds).
+  FILE_RENAMED_ACTION,
+  FILE_REPLACED_ACTION,
+  FILE_REMOVED_ACTION,
+  FILE_PUT_BACK_ACTION,
+  PORTAL_FILE_RENAMED_ACTION,
+  PORTAL_FILE_REPLACED_ACTION,
+  PORTAL_FILE_REMOVED_ACTION,
+  PORTAL_FILE_PUT_BACK_ACTION,
 ])
 
 /**

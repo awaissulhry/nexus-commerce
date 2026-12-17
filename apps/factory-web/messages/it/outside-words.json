@@ -305,5 +305,41 @@
     "refused": {
       "oldOffice": "Non aggiunto: i vecchi file Excel (.xls) e Word (.doc) non sono accettati. Salvatelo come .xlsx o .docx, o come PDF."
     }
+  },
+  "record-thread-files-view": {
+    "select": {
+      "all": "Scegliete tutti i {count}",
+      "one": "Scegliete {name}"
+    },
+    "bulk": {
+      "clear": "Togliete"
+    },
+    "acts": {
+      "rename": {
+        "customer": "La fabbrica vede il nuovo nome.",
+        "go": "Rinominate",
+        "title": "Rinominate {name}"
+      }
+    },
+    "tiles": {
+      "drop": "Trascinate qui i file, incollate, o",
+      "dropPhone": "Trascinate o incollate i file, o",
+      "choose": "scegliete",
+      "dropLabel": "Aggiungete file: trascinate, incollate o scegliete",
+      "bulkRemove": "Rimuovete {count}",
+      "putBack": "Rimettete",
+      "putBackOf": "Rimettete {name}",
+      "from": {
+        "you": "da voi"
+      },
+      "menu": {
+        "rename": "Rinominate…",
+        "replace": "Sostituite…",
+        "remove": "Rimuovete"
+      },
+      "removed": {
+        "byYou": "Rimosso da voi"
+      }
+    }
   }
 }

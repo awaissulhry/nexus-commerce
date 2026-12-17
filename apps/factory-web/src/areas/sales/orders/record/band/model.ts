@@ -126,7 +126,11 @@ export function warehouseFactsOf(legs: readonly LegFacts[] | null | undefined): 
   return { toWarehouse: list.some((leg) => leg.state === 'ON_THE_WAY'), here: here ? { label: here.label ?? null, place: here.place ?? null } : null }
 }
 
-/** A sales order's life from what the office reads: its status, its pieces and S3's legs (a leg arrived and not sent on). */
+/**
+ * A sales order's life from what the office reads: its status, its pieces and S3's legs (a leg arrived and not sent on) — the FACTS.
+ * N16 (owner round 2026-12-17, Session 3): a step set by hand changes the step SHOWN only (the band's chip and the strip of "Where it is
+ * now": step/StepChip, handLifeStepsOf) — the main button, the next step, each line's place and the dates go on reading the facts here.
+ */
 export function lifeOfOrder(order: { readonly status: OrderStatusFacts['status']; readonly progress: { readonly shipped: number; readonly ordered: number } }, legs?: readonly LegFacts[] | null): OrderLifeAnswer {
   return orderLifeOf({
     order: {

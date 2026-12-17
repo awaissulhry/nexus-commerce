@@ -16,7 +16,8 @@ import { ARTWORK_TYPES, designKindsOf, DESIGN_TYPES, isDesignType, isPageType } 
 // W2b (wave 14/16, B-W2b-86): AUDIO, a voice note of a maintenance request or job (QHS-189), follows the database enum.
 export const FILE_KINDS = ['ATTACHMENT', 'DOCUMENT', 'PHOTO', 'CERTIFICATE', 'FISCAL_ARCHIVE', 'AUDIO'] as const
 export type FileKind = (typeof FILE_KINDS)[number]
-export const FILE_STATUSES = ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED'] as const
+// s3-files (N11): REMOVED — taken out of an order's files by a person (the bytes stay, it can be put back): the database enum.
+export const FILE_STATUSES = ['PENDING_UPLOAD', 'AVAILABLE', 'QUARANTINED', 'DELETED', 'REMOVED'] as const
 export type FileStatus = (typeof FILE_STATUSES)[number]
 export const FILE_AUDIENCES = ['OFFICE', 'FLOOR', 'PARTNER', 'LINK'] as const
 export type FileAudience = (typeof FILE_AUDIENCES)[number]
@@ -179,14 +180,25 @@ export interface DeleteFacts {
   readonly legalHold: boolean
   readonly retainUntil: Date | null
   readonly now: Date
+  /**
+   * s3-files (N11, sweep R1): the move is a SYSTEM purge (privacy erasure, a dated retention or expiry purge), the only way a REMOVED
+   * file goes to DELETED. Every person's delete leaves it out, so it refuses a removed file without touching each module.
+   */
+  readonly purge?: boolean | undefined
 }
 
-/** The file's states (A1 §2.5): the trigger allows the same moves. */
+/** s3-files (N11): the words of a person's delete of a removed file (sweep R1). */
+export const REMOVED_DELETE_WORDS = 'This file is removed: put it back first.'
+
+/**
+ * The file's states (A1 §2.5): the trigger allows the same moves. s3-files (N11): AVAILABLE → REMOVED (taken out of an order's files,
+ * the bytes kept) and REMOVED → AVAILABLE (put back); REMOVED → DELETED only by a system purge (`purge`), under the same hold check.
+ */
 export const fileMachine = defineMachine<FileStatus, DeleteFacts>({
   name: 'file',
   states: FILE_STATUSES,
-  transitions: { PENDING_UPLOAD: ['AVAILABLE', 'QUARANTINED', 'DELETED'], AVAILABLE: ['DELETED'], QUARANTINED: ['DELETED'] },
-  guards: { DELETED: (facts) => deleteBlockers(facts, facts.now) },
+  transitions: { PENDING_UPLOAD: ['AVAILABLE', 'QUARANTINED', 'DELETED'], AVAILABLE: ['DELETED', 'REMOVED'], QUARANTINED: ['DELETED'], REMOVED: ['AVAILABLE', 'DELETED'] },
+  guards: { DELETED: (facts, move) => (move.from === 'REMOVED' && facts.purge !== true ? [REMOVED_DELETE_WORDS] : deleteBlockers(facts, facts.now)) },
 })
 
 // B-W2b-F59: the storage key rule lives in factory-domain (files/keys.ts), so the seeds make their keys with it too.

@@ -72,6 +72,7 @@ describe('owr-s2-26 M-114 / S2-3 — the phone cards: a loading state, and the d
     expect(chip).toMatch(/padding:\s*2px 10px 2px 8px/)
     expect(chip).toMatch(/font-size:\s*inherit/)
     // the sheet's cells keep the small chip (only the card passes size="md")
-    expect(read('./view/SheetCells.tsx').match(/<WhereChip order=\{order\} department=\{ctx\.department\} \/>/g)?.length).toBe(2)
+    // s3-steps, pin moved: a piece's chip reads the order's facts (factsOrderOf: N16, a step set by hand moves the order's shown step only)
+    expect(read('./view/SheetCells.tsx').match(/<WhereChip order=\{(order|factsOrderOf\(order\))\} department=\{ctx\.department\} \/>/g)?.length).toBe(2)
   })
 })

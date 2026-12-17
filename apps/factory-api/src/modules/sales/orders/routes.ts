@@ -76,6 +76,8 @@ import { orderSheetContract, requestBandContract } from './sheet-contract'
 import { orderSheet } from './sheet'
 import { requestBand } from './band'
 import { restrictOrder, restrictOrderContract } from './restrict'
+// N16 (owner round 2026-12-17, Session 3 PR 3): the step by hand — one order, many, and their Undo.
+import { setOrderStep, setOrderSteps, setStepContract, setStepManyContract, undoOrderStep, undoStepContract, undoStepGroup, undoStepGroupContract } from './step-set'
 import { answerNoticeContract, answerPaymentNotice, orderPaymentNotices, paymentNoticesContract } from './notices'
 import { orderFilesZip, orderFilesZipContract } from './files-zip'
 import { designerPeople, designerPeopleContract, giveToDesigner, giveToDesignerContract } from './designer'
@@ -221,7 +223,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/orders/:orderId/milestones', { schema: orderMilestonesContract }, async (request) => orderMilestones(ordersReader(request), request.params.orderId))
 
   // B-SA-036 (Sales page plan N9, P14): the order's files by source group, and the walled opening of one.
-  app.get('/sales/orders/:orderId/files', { schema: orderFilesContract }, async (request) => orderFiles(ordersReader(request), request.params.orderId))
+  app.get('/sales/orders/:orderId/files', { schema: orderFilesContract }, async (request) => orderFiles(ordersReader(request), request.params.orderId, request.query)) // s3-files: + ?removed=true
   app.post('/sales/orders/:orderId/files/:fileId/open', { schema: openOrderFileContract }, async (request) => openOrderFile(ordersReader(request), request.params.orderId, request.params.fileId, request.body, idempotencyKeyFrom(request)))
   // B-OP-050 (order page plan N7, R-14): the small previews and PDF links of the cards in view (≤ 24 ids, ≤ 8 addresses a call).
   app.post('/sales/orders/:orderId/files/previews', { schema: orderFilePreviewsContract }, async (request) => orderFilePreviews(ordersReader(request), request.params.orderId, request.body))
@@ -250,4 +252,11 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.post('/sales/orders/:orderId/payment-notices/:noticeId/answer', { schema: answerNoticeContract }, async (request) => answerPaymentNotice(request, request.params.orderId, request.params.noticeId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/orders/:orderId/files/zip', { schema: orderFilesZipContract }, async (request, reply) => orderFilesZip(ordersReader(request), reply, request.params.orderId, idempotencyKeyFrom(request)))
   // ---- end owb-of1
+
+  // ---- N16 (owner round 2026-12-17, Session 3 PR 3; D1, D4): the step shown, set by hand (orders.step), and its Undo
+  app.post('/sales/orders/:orderId/step', { schema: setStepContract }, async (request) => setOrderStep(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/:orderId/step/undo', { schema: undoStepContract }, async (request) => undoOrderStep(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/step-many', { schema: setStepManyContract }, async (request) => setOrderSteps(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/orders/step-many/:groupId/undo', { schema: undoStepGroupContract }, async (request) => undoStepGroup(request, request.params.groupId, idempotencyKeyFrom(request)))
+  // ---- end N16
 })

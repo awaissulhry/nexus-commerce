@@ -1,4 +1,5 @@
 import type { SalesOrderStatus } from './orders/orders'
+import type { HandStep } from './orders/step-set'
 import type { RequestStatus } from './portal-ordering/rules'
 import { customerStatusOf, type LeftShipments } from './portal-orders/status'
 
@@ -58,6 +59,12 @@ export interface OrderStatusFacts {
   readonly shipments?: LeftShipments | null
   /** A warehouse leg of one of its shipments arrived at our warehouse and was not sent on yet (ShipmentWarehouseLeg). */
   readonly atOurWarehouse?: boolean | null
+  /**
+   * N16 (owner round 2026-12-17, step by hand): the step the office set by hand while it stands (sales/orders/step-set stepStands; a
+   * customer's door passes it only when the office showed it). Given: the life is that step's own word, with no note — never the
+   * shipments' or the print's (the hand step is the step shown, nothing else moved). Left out or null: the facts.
+   */
+  readonly handStep?: HandStep | null
 }
 
 export interface OrderLifeFacts {
@@ -90,7 +97,11 @@ export function orderLifeOf(facts: OrderLifeFacts): OrderLifeAnswer {
   }
 }
 
+/** N16: a step set by hand, said as its own life word (no note: nothing but the step shown moved). */
+const HAND_LIFE: Readonly<Record<HandStep, OrderLife>> = Object.freeze({ CONFIRMED: 'CONFIRMED', IN_PRODUCTION: 'IN_PRODUCTION', READY: 'READY_TO_SHIP', SHIPPED: 'SHIPPED', DELIVERED: 'DELIVERED' })
+
 function orderLife(order: OrderStatusFacts): OrderLifeAnswer {
+  if (order.handStep && order.status !== 'CLOSED' && order.status !== 'CANCELLED' && order.status !== 'PENDING_APPROVAL') return answer(HAND_LIFE[order.handStep])
   switch (order.status) {
     case 'PENDING_APPROVAL':
       return answer('SENT', { kind: 'WAITS_FOR_APPROVAL' })

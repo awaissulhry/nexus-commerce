@@ -5,6 +5,7 @@ import { CUSTOMER_ORDER_STATUSES, MILESTONE_STATES, MILESTONES, ORDER_CHIPS } fr
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers' // F-OC fx4: the party's own order number
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-317
+import { putToStore, sha256Hex } from '../../../record-panels/store' // s3-files: Replace… (a new version's bytes)
 // F-PR-13: the production asks (B-PR-25), the freeze states and the sample kinds, as the API names them.
 import { ASK_SAMPLE_KINDS, ASK_VERDICT_CODES } from '@nexus/factory-domain/sales/change-requests/rules'
 // B-SA-046b: which pieces a design change is for.
@@ -820,10 +821,29 @@ export const orderFilesSchema = z.object({
           sizeBytes: z.number(),
           versionNo: z.number(),
           at: z.string(),
-          from: z.object({ type: z.string(), id: z.string(), label: z.string().nullable() }),
+          from: z.object({
+            type: z.string(),
+            id: z.string(),
+            label: z.string().nullable(),
+            // s3-files (contract § 4; § 9: read INSIDE `from`): who sent it — you, or "The factory" (never a floor name); absent: not said.
+            side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined),
+            name: z.string().nullable().optional().catch(undefined),
+          }),
           line: z.object({ id: z.string(), seq: z.number() }).nullable(),
           /** owr-s2-c6: the chat message this file came with (the customer reads it); null / absent: none. */
           inThread: z.object({ messageId: z.string() }).nullable().optional(),
+          // ---- s3-files (contract § 4): what you may change on it (only your own files; absent: nothing), and on `?removed=true` the
+          // removed file: when, by whom (you or the factory), whether you may put it back.
+          canChange: z.object({ rename: z.boolean(), replace: z.boolean(), remove: z.boolean() }).optional().catch(undefined),
+          status: z.string().nullable().optional().catch(undefined),
+          removedAt: z.string().nullable().optional().catch(undefined),
+          removedBy: z
+            .union([z.object({ side: z.enum(['CUSTOMER', 'FACTORY']).nullable().optional().catch(undefined), name: z.string().nullable().optional() }), z.string()])
+            .nullable()
+            .optional()
+            .catch(undefined),
+          canPutBack: z.boolean().optional().catch(undefined),
+          // ---- end s3-files
         }),
       ),
     }),
@@ -881,6 +901,32 @@ export const askFileAgain = (api: ApiClient, askId: string, body: { version: num
 /** GET /portal/sales-orders/:orderId/files — the customer's own shared files of the order (another customer's: "not found"). */
 export const fetchOrderFiles = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PortalOrderFiles> => api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { schema: orderFilesSchema, signal })
 // ---- end F-SA-238
+
+// ---- s3-files (N11, N31; contract § 3, § 4): the ONE list on the portal — "Removed (n)", Remove / Put back, Rename…, Replace…, previews ----
+/** GET /portal/sales-orders/:orderId/files?removed=true — the order's REMOVED files only (the same walls). */
+export const fetchRemovedOrderFiles = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<PortalOrderFiles> =>
+  api.get(`/portal/sales-orders/${encodeURIComponent(orderId)}/files`, { query: { removed: true }, schema: orderFilesSchema, signal })
+const changedFile = z.object({ file: z.object({}).passthrough() }).passthrough()
+const enc = encodeURIComponent
+/** POST /portal/files/:fileId/remove { reason? } — your own file (and its copies) leaves the lists; it can come back. */
+export const removePortalFile = (api: ApiClient, fileId: string, idempotencyKey: string = newIdempotencyKey()) => api.post(`/portal/files/${enc(fileId)}/remove`, { body: {}, schema: changedFile, idempotencyKey })
+/** POST /portal/files/:fileId/put-back — a removed file of yours back in the lists. */
+export const putBackPortalFile = (api: ApiClient, fileId: string, idempotencyKey: string = newIdempotencyKey()) => api.post(`/portal/files/${enc(fileId)}/put-back`, { body: {}, schema: changedFile, idempotencyKey })
+/** POST /portal/files/:fileId/rename { name } — your own file's new name (a new version; the old name stays in the old one). */
+export const renamePortalFile = (api: ApiClient, fileId: string, name: string, idempotencyKey: string = newIdempotencyKey()) => api.post(`/portal/files/${enc(fileId)}/rename`, { body: { name }, schema: changedFile, idempotencyKey })
+/** POST /portal/files/:fileId/versions (the office's body), the bytes to the store, POST /portal/files/:newFileId/complete: Replace…. */
+export async function replacePortalFile(api: ApiClient, fileId: string, file: File, name: string): Promise<{ readonly id: string; readonly status: string }> {
+  const bytes = await file.arrayBuffer()
+  const contentType = file.type || 'application/octet-stream'
+  const made = await api.post(`/portal/files/${enc(fileId)}/versions`, { body: { originalName: name, contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes) }, schema: z.object({ file: z.object({ id: z.string() }).passthrough(), upload: presigned }), idempotencyKey: newIdempotencyKey() })
+  await putToStore(made.upload, new Blob([bytes], { type: contentType }))
+  const done = await api.post(`/portal/files/${enc(made.file.id)}/complete`, { body: {}, schema: z.object({ file: addedFile }), idempotencyKey: newIdempotencyKey() })
+  return { id: done.file.id, status: done.file.status }
+}
+/** GET /files/:fileId/preview — a file's inline address for its tile (the generic preview serves a partner its own shared files). */
+export const previewPortalFile = (api: ApiClient, fileId: string) =>
+  api.get(`/files/${enc(fileId)}/preview`, { schema: z.object({ preview: z.object({ url: z.string(), headers: z.record(z.string(), z.string()).optional(), expiresAt: z.string() }).passthrough() }) }).then((answer) => answer.preview)
+// ---- end s3-files
 
 // ---- owb-po-lm4 (S1 server owb-po-lms1 #2142, items 2 and 3): "Download all" (ONE zip of the files the read lists, a folder per group,
 // logged) and "Add a file…" (announced on the order or one of its lines — LINES needs its line —, its bytes PUT to the store, completed;

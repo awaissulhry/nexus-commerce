@@ -25,6 +25,7 @@ import { readOrder, type OrderRow, type Reader } from '../orders/store'
 import type { AnswerAskBody, AskAgainBody, ChangeAskBody, MakeAskBody, ReasonBody, ReassignAskBody, VersionBody } from './contract'
 import { badField, refused, resolveWho, type AskOrder, type WorkOrderState } from './people'
 import { followAskTasks, moveAskTasks, writeAskTask } from './tasks'
+import { isLiveFile } from '../../../platform/files/live' // s3-files (N11)
 
 /**
  * B-OF-031 (order files tab; 13-backend §2; Owner D2, D3) — "Ask for a file" on one sales order, office only:
@@ -425,7 +426,7 @@ export async function answerAsk(caller: CommandCaller, orderId: string, askId: s
   for (const fileId of fileIds) {
     // A file out of the person's reach (or priced, for someone who sees no prices) is as unknown as a wrong id.
     const file = await readOfficeReached(caller, fileId)
-    if (file.recordType !== target.recordType || file.recordId !== target.recordId || file.status === 'DELETED') throw refused('FILE_NOT_OF_TARGET')
+    if (file.recordType !== target.recordType || file.recordId !== target.recordId || !isLiveFile(file.status) /* s3-files: nor a removed one */) throw refused('FILE_NOT_OF_TARGET')
     if (file.scanStatus === 'INFECTED') throw refused('FILE_INFECTED')
   }
   const { result } = await command(caller, { name: 'files.fileAsk.answer', idempotencyKey, input: { orderId, askId, ...body } }, async (tools) => {

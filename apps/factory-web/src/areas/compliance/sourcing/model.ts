@@ -196,7 +196,7 @@ export function draftOf(claim: Claim): ClaimDraft {
     styleId: claim.style?.id ?? null,
     itemId: claim.material?.id ?? null,
     scopeNote: claim.scopeNote ?? '',
-    evidenceFileIds: claim.evidence.filter((file) => file.status !== 'DELETED' && file.status !== 'MISSING').map((file) => file.id),
+    evidenceFileIds: claim.evidence.filter((file) => file.status !== 'DELETED' && file.status !== 'MISSING' && file.status !== 'REMOVED' /* s3-files */).map((file) => file.id),
     pending: [],
     validUntil: claim.validUntil ?? '',
     note: claim.note ?? '',
