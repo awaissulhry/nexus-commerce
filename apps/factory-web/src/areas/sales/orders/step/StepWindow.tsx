@@ -77,7 +77,7 @@ export function StepWindow({ open, onClose, orders, customers, prefix, onDone }:
       setBusy(false)
     }
   }
-  const note = (card: (typeof cards)[number]) => (card.shown ? t('stepByHand.nowShown') : card.facts ? t('stepByHand.nowFacts') : null)
+  const note = (card: (typeof cards)[number]) => (card.facts ? t('stepByHand.nowFacts') : card.shown ? t('stepByHand.nowShown') : null)
   return (
     <WindowShell
       open={open}
