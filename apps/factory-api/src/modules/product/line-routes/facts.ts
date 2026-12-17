@@ -104,7 +104,7 @@ export async function lineRouteFactsOf(db: Reader, salesOrderIds: readonly strin
   const out = new Map<string, LineRouteFacts[]>(ids.map((id) => [id, []]))
   const orders = ids.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, partyId: true } })
   if (orders.length === 0) return out
-  const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((order) => order.id) }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, seq: true, styleId: true, styleRevisionId: true }, orderBy: { seq: 'asc' } })
+  const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, seq: true, styleId: true, styleRevisionId: true }, orderBy: { seq: 'asc' } })
   if (lines.length === 0) return out
   // The revision of each line: the one it fixes, else its style's RELEASED one.
   const released = await db.styleRevision.findMany({ where: { styleId: { in: [...new Set(lines.map((line) => line.styleId))] }, status: 'RELEASED' }, select: { id: true, styleId: true } })

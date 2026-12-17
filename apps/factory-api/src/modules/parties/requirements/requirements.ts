@@ -295,7 +295,7 @@ async function placeOf(db: Reader, recordType: RequirementRecordType, recordId: 
   if (recordType === 'SalesOrder') {
     const order = await db.salesOrder.findUnique({ where: { id: recordId }, select: { partyId: true, companyId: true, number: true } })
     if (!order) return null
-    const lines = await db.salesOrderLine.findMany({ where: { orderId: recordId }, select: { styleId: true } })
+    const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: recordId }, select: { styleId: true } })
     return { partyId: order.partyId, companyId: order.companyId, siteId: null, number: order.number, styleIds: [...new Set(lines.map((line) => line.styleId))], permission: ORDERS_VIEW }
   }
   if (recordType === 'Shipment') {
@@ -304,7 +304,7 @@ async function placeOf(db: Reader, recordType: RequirementRecordType, recordId: 
     const lines = await db.shipmentLine.findMany({ where: { shipmentId: recordId }, select: { salesOrderLineId: true } })
     // A shipment without lines yet shows its order's styles (what will be packed). B-OP-043 (N6): fine as the first order —
     // with lines, the styles are its lines' (every order it carries); without, it carries its first order only.
-    const styleIds = lines.length > 0 ? await stylesOfOrderLines(db, lines.map((line) => line.salesOrderLineId)) : [...new Set((await db.salesOrderLine.findMany({ where: { orderId: shipment.salesOrderId }, select: { styleId: true } })).map((line) => line.styleId))]
+    const styleIds = lines.length > 0 ? await stylesOfOrderLines(db, lines.map((line) => line.salesOrderLineId)) : [...new Set((await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: shipment.salesOrderId }, select: { styleId: true } })).map((line) => line.styleId))]
     return { partyId: shipment.partyId, companyId: shipment.companyId, siteId: shipment.siteId, number: shipment.number, styleIds, permission: SHIPPING_VIEW }
   }
   const invoice = await db.invoice.findUnique({ where: { id: recordId }, select: { buyerPartyId: true, companyId: true, number: true } })

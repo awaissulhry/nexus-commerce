@@ -33,15 +33,14 @@ describe('owr-s2-40 M-2 the Confirm window\'s two days (prototype q-office.css:1
 
 describe('owr-s2-40 S2-5 the New order window\'s head fields (prototype q-portal.css:24)', () => {
   const head = css('./order-draft.css')
-  it('Subject, Wanted for, Your reference and For your customer: 40 px at every width', () => {
-    const rule = head.slice(head.indexOf('.fw-odw-top .nds-field-w > .nds-field:not(.sm, .xs),'))
+  it('every field of the mail part: 32 px (design 1 and 2), 40 on a phone (design 6)', () => {
+    const rule = head.slice(head.indexOf('.fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),'))
     expect(rule.slice(0, rule.indexOf('}') + 1)).toBe(
       [
-        '.fw-odw-top .nds-field-w > .nds-field:not(.sm, .xs),',
-        '.fw-odw-top .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs),',
-        '.fw-odw-top .nds-field-w > .nds-select:not(.sm, .xs) > select,',
-        '.fw-odw-top .nds-field-w > .nds-datefield > .nds-listbox-btn,',
-        '.fw-odw-top .fw-odw-shipto .nds-select:not(.sm, .xs) > select { min-height: 40px; }',
+        '.fw-ot-fields .nds-field-w > .nds-field:not(.sm, .xs),',
+        '.fw-ot-fields .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs),',
+        '.fw-ot-fields .nds-field-w > .nds-select:not(.sm, .xs) > select,',
+        '.fw-ot-fields .nds-field-w > .nds-datefield > .nds-listbox-btn { min-height: 32px; }',
       ].join('\n'),
     )
   })

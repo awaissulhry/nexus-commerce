@@ -11,7 +11,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { todayIn } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
 import { DRAFT_NS, DraftDoorProvider, useDraftWords } from '../../../../lib/order-draft/words'
-import { findStyles } from '../../inquiries/api'
+import { findCustomerStyles } from '../../inquiries/api'
 import { mapStylesOf } from '../../inquiries/catalogue-model'
 import { useFlowWords } from '../record/flow-words'
 import { confirmDraft, officeDraftPort, readOfficeRequest, type ConfirmAnswer } from './api'
@@ -58,6 +58,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
   const [styles, setStyles] = useState<{ id: string; code: string; name: string }[] | null>(null)
   // owr-s2-30 (look round 5, M-2): the customer's short name for the card's line ("Volta Riders · 1 piece"), from the office read.
   const [customer, setCustomer] = useState<string | null>(null)
+  const [customerId, setCustomerId] = useState<string | null>(null)
   const recordRef = useRef<DraftRecord | null>(null)
   recordRef.current = record
 
@@ -72,9 +73,10 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
     readOfficeRequest(api, requestId, abort.signal)
       .then((office) => {
         setCustomer(office.request.party.name || null)
+        setCustomerId(office.request.party.id)
         return office
       })
-      .then((office) => findStyles(api, '', abort.signal).then((all) => setStyles(mapStylesOf(all, office.request.party.id).map((style) => ({ id: style.id, code: style.code, name: style.name })))))
+      .then((office) => findCustomerStyles(api, office.request.party.id, abort.signal).then((all) => setStyles(mapStylesOf(all, office.request.party.id).map((style) => ({ id: style.id, code: style.code, name: style.name })))))
       .catch(() => setStyles([]))
     return () => abort.abort()
   }, [api, port, requestId])
@@ -82,6 +84,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
   const confirm = useConfirmOrder({
     api,
     record,
+    customerId,
     locale,
     today,
     send: (body) => confirmDraft(api, requestId, { version: recordRef.current?.request.version ?? 0, ...body }),

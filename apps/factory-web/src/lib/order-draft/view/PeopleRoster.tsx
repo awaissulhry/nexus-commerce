@@ -3,6 +3,7 @@
 import { Clock, FileText, Mail, MoreHorizontal, Shirt, UserPlus } from 'lucide-react'
 import { Banner, Field, Menu, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
+import { holdsSend } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { FileDropzone, Modal } from '../../i18n/ds-parts'
 import type { DraftFile, DraftFilePart, DraftPerson, MeasureBy } from '../schema'
 import {
@@ -102,7 +103,7 @@ export function LineRoster({ line, model, actions }: { line: DraftViewCustomLine
       {personProblems.length > 0 ? (
         <ul className="fw-od-notes">
           {personProblems.map((problem, index) => (
-            <li key={index} className="fw-od-note is-danger">
+            <li key={index} className={`fw-od-note ${holdsSend(problem.code) ? 'is-danger' : 'is-info'}`}>
               <a href={`#person-${problem.personId}`}>
                 {people.find((person) => person.id === problem.personId)?.name ?? ''}: {problemWords(problem, request.lines, kit, request.customLines ?? [])}
               </a>

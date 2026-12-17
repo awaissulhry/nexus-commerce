@@ -6,7 +6,8 @@ import { Banner, Field } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
 import { Textarea } from '../../i18n/ds-parts'
-import { overrideOf, reasonReady, type OverrideWarning } from '../override'
+import { useLocale } from '../../i18n/provider'
+import { overrideOf, reasonReady, warningWordsIn, type OverrideWarning } from '../override'
 import { useWindowWords } from '../words'
 import { WindowShell } from './WindowShell'
 
@@ -29,6 +30,7 @@ export interface DoItAnywayWindowProps {
 
 export function DoItAnywayWindow({ open, onClose, warnings, act, problem = null }: DoItAnywayWindowProps) {
   const t = useWindowWords()
+  const locale = useLocale()
   const [reason, setReason] = useState('')
   useEffect(() => {
     if (open) setReason('')
@@ -46,7 +48,7 @@ export function DoItAnywayWindow({ open, onClose, warnings, act, problem = null 
       <Banner tone="warning" title={t('override.lead')}>
         <ul>
           {warnings.map((warning) => (
-            <li key={warning.code}>{warning.words}</li>
+            <li key={warning.code}>{warningWordsIn(warning, locale)}</li>
           ))}
         </ul>
       </Banner>

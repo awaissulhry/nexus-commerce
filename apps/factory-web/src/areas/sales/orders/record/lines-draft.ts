@@ -4,8 +4,10 @@ import type { PickBody } from '../../quotes/record/configurator/api'
 import type { CellFloors } from '../daily-model'
 import type { Phrase } from '../model'
 import { AUTOMATIC_REASONS, type AutomaticReasonKind } from '@nexus/factory-domain/sales/amendments/reasons' // F-OL-03
+import { LINE_HAS_OPEN_ASK, lineHasOpenAskWords } from '@nexus/factory-domain/sales/change-requests/line-fields' // s2-lines-tabs
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages' // F-OL-08: the customer's own words
 import type { Locale } from '../../../../lib/i18n/locales'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 
 /**
  * F-OL-01 (Order LINES lane, plan v2 §1; 10-design-tab §11, §15; 18-lead-settles F5, F27, F31) — the Lines tab's draft, pure: the
@@ -584,6 +586,15 @@ export function savedNotice(followed: Followed, asked: 'email' | 'portal' | 'lin
 /** A change fee as typed (price readers, a priced change): empty, or 0 and more with at most 2 decimals (0 allowed: B-OL-016). */
 export const feeProblem = (fee: string): boolean => fee.trim() !== '' && !/^\d{1,12}([.,]\d{1,2})?$/.test(fee.trim())
 // ---- end F-OL-03
+
+/**
+ * s2-lines-tabs: a save of a line the customer's own change or cancel waits on (409 `override/LINE_HAS_OPEN_ASK`) is asked in the ONE "Do it
+ * anyway…" window; its words, of the lines the server names, in the reader's language. Any other warning: as the server says it.
+ */
+export function openAskWordsOf(warning: OverrideWarning, locale: Locale): string {
+  const lines = warning.code === LINE_HAS_OPEN_ASK ? (/^Lines? ([\d, ]+):/.exec(warning.words)?.[1]?.split(',') ?? []) : []
+  return lines.length > 0 ? lineHasOpenAskWords(lines.map(Number))[locale] : warning.words
+}
 
 // ---- F-OL-03 (ol-s1, B-OL-004): a reason nobody typed is the server's automatic words, stored in English: said in the reader's words ----
 /** The stored reason in this app's words when it is the server's automatic one ("Changed on the order page." → lines.autoReason.amend); null: typed (shown as typed). */

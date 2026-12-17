@@ -62,7 +62,7 @@ export async function orderPictures(app: FastifyInstance, request: FastifyReques
     const own = await client.salesOrder.findMany({ where: { companyId: reader.session.company.id, id: { in: [...orderIds] } }, select: { id: true, pictureFileId: true } })
     if (own.length === 0) return []
     for (const order of own) if (order.pictureFileId) chosen.set(order.id, order.pictureFileId)
-    return client.salesOrderLine.findMany({ where: { orderId: { in: own.map((order) => order.id) } }, select: { orderId: true, seq: true, kind: true, styleId: true, colourwayId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+    return client.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: own.map((order) => order.id) } }, select: { orderId: true, seq: true, kind: true, styleId: true, colourwayId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   })
   const first = new Map<string, GoodsLine>()
   const stylesOf = new Map<string, Set<string>>()

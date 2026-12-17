@@ -482,7 +482,7 @@ export async function openLines(caller: CommandCaller, salesOrderId: string) {
     const order = isUuid(salesOrderId) ? await client.salesOrder.findUnique({ where: { id: salesOrderId }, select: { id: true, number: true, status: true, companyId: true, partyId: true } }) : null
     // B-PR-03: an order of a customer the caller does not reach is not found.
     if (!order || !can(actorOf(context), WORKORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId })) throw new NotFoundError('Sales order not found.')
-    const ids = (await client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true }, orderBy: { seq: 'asc' } })).map((line) => line.id)
+    const ids = (await client.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id }, select: { id: true }, orderBy: { seq: 'asc' } })).map((line) => line.id)
     const lines = await readOrderLines(client, ids)
     // F-OP-306 (walk #8): + the style's size range (its scale's order), so the dialog shows the sizes as the style reads them.
     const styles = await client.style.findMany({ where: { id: { in: [...new Set([...lines.values()].map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, sizes: true } })
@@ -533,6 +533,12 @@ export async function numberPreview(db: Reader, companyId: string): Promise<stri
 async function linesFor(caller: CommandCaller, lineIds: readonly string[]): Promise<Map<string, LineRow>> {
   const context = officeContextOf(caller)
   return reachedLines(context, await caller.withClient((client) => readOrderLines(client, lineIds)), lineIds)
+}
+
+/** s2-lines-tabs (R6): a line a change of the order took out is made by no new work order: as unknown as the line deleted before R6. */
+function stillOrdered(lines: Map<string, LineRow>): Map<string, LineRow> {
+  if ([...lines.values()].some((line) => line.takenOut)) throw new NotFoundError('Sales order line not found.')
+  return lines
 }
 
 /**
@@ -668,7 +674,7 @@ async function revisionOf(db: Reader, styleId: string, revisionId: string, path:
 export async function createWorkOrder(caller: CommandCaller, body: CreateInput, idempotencyKey?: string, sample?: SampleWorkOrder, planned?: PlannedWorkOrderSource): Promise<{ workOrder: WorkOrderView }> {
   const context = officeContextOf(caller)
   const lineIds = namedLines(body)
-  const lines = await linesFor(caller, lineIds)
+  const lines = stillOrdered(await linesFor(caller, lineIds))
   const plan = await caller.withClient((client) => draftPlanOf(client, context, body, lines, lineIds, sample))
   const spec: CommandSpec = sample
     ? { name: 'workorders.createSample', idempotencyKey, input: { ...body, sampleRoundId: sample.roundId }, record: { type: 'SampleRound', id: sample.roundId, expectedVersion: sample.version } }
@@ -688,7 +694,7 @@ export async function createWorkOrder(caller: CommandCaller, body: CreateInput, 
  */
 export async function createWorkOrderInCommand(tools: CommandTools, context: ReturnType<typeof officeContextOf>, body: CreateInput, change: ChangeWorkOrderSource, /* B-OP-012 */ right: DraftRight = 'WORK_ORDER'): Promise<{ workOrder: WorkOrderView }> {
   const lineIds = namedLines(body)
-  const lines = reachedLines(context, await readOrderLines(tools.tx, lineIds), lineIds, right)
+  const lines = stillOrdered(reachedLines(context, await readOrderLines(tools.tx, lineIds), lineIds, right))
   const plan = await draftPlanOf(tools.tx, context, body, lines, lineIds, undefined, right)
   return writeDraftInCommand(tools, context, body, plan, { change })
 }

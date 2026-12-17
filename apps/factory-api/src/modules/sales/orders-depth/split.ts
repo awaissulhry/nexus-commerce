@@ -19,6 +19,7 @@ import { asDay, hasOrderSeries, lockOrder, readLines, readOrder, type LineRecord
 import { treatmentOfStored } from '../quotes/store'
 // B-CP-024 (customer page plan C3; review G5): the customer's prices follow the lines that move.
 import { carryBrandPricesOnSplit, type SplitCarry } from '../brand-prices/store'
+import { moveFilesInCommand } from '../../../platform/files/move-record' // s2-lines-tabs
 // owr-s2-ov2b (BLOCKS A11, A13): a line's pieces still to follow stay on the order split, never dropped.
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 
@@ -111,7 +112,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     const lines = await readLines(tx, order.id)
     const facts = await sourceOf(tools, lines)
     const plan = planSplit(
-      lines.map((line) => ({ id: line.id, seq: line.seq, kind: line.kind, closedShort: line.closedShortQuantity !== null, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), hasDeliveries: facts.deliveries.some((row) => row.lineId === line.id), hasOptions: facts.options.has(line.id), toFollow: piecesToFollow(line) /* owr-s2-ov2b */ })),
+      lines.map((line) => ({ id: line.id, seq: line.seq, kind: line.kind, closedShort: line.closedShortQuantity !== null, takenOut: line.takenOut /* R6 */, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), hasDeliveries: facts.deliveries.some((row) => row.lineId === line.id), hasOptions: facts.options.has(line.id), toFollow: piecesToFollow(line) /* owr-s2-ov2b */ })),
       body.parts.map((part) => ({ lines: part.lines })),
     )
     if (Array.isArray(plan)) throw invalid(plan)
@@ -228,6 +229,11 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
             costAmount: line.costAmount,
             // B-W2b-330: the waterfall goes with the same unit price.
             ...(Array.isArray(steps) ? { priceSteps: steps as Prisma.InputJsonValue } : {}),
+            // s2-lines-tabs: what the customer wrote on the line and its own address go with it.
+            customerNote: source.customerNote,
+            materialText: source.materialText,
+            sizeText: source.sizeText,
+            ...(source.shipTo === null ? {} : { shipTo: source.shipTo as Prisma.InputJsonValue, shipToAddressId: source.shipToAddressId }),
             ...stamp,
           },
           select: { id: true },
@@ -257,6 +263,9 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     // B-CP-024: the customer's prices follow the lines that moved (a unit price moves or is copied; a line total, and the order's
     // total, are given again), before the order keeps the rest (the amendment deletes a line left with nothing, and its price).
     await carryBrandPricesOnSplit(tools, fresh, carries)
+    // s2-lines-tabs: the files of a line that moved whole go with it (the same files, their category kept); a line moved in part keeps them.
+    const moved = await moveFilesInCommand(tools, carries.filter((carry) => carry.whole).map((carry) => ({ from: { recordType: 'SalesOrderLine', recordIds: [carry.fromLineId] }, to: { recordType: 'SalesOrderLine', recordId: carry.toLineId } })))
+    if (moved.length > 0) tools.audit({ action: 'orders.splitFiles', recordType: 'SalesOrder', recordId: fresh.id, companyId: fresh.companyId, after: { files: moved.map((file) => ({ fileId: file.fileId, category: file.category, fromLineId: file.from.recordId, toLineId: file.to.recordId })) } })
 
     // 3. the order keeps the rest (W2a's amendment, no re-acceptance).
     const remaining = (plan as SplitPlan).remaining
@@ -282,7 +291,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
         ...(Object.keys(keptCounts).length > 0 ? { keptCounts } : {}),
       },
       // B-SA-042: a split changes nothing the customer ordered (its parts move to new orders): it proposes no work-order change.
-      { reacceptance: false, workOrders: 'later' },
+      { reacceptance: false, workOrders: 'later', leftOutMoved: true },
     )
     const revision = (await tx.salesOrderAmendment.findUniqueOrThrow({ where: { id: amendment.amendmentId }, select: { revision: true } })).revision
     tools.emit({ type: 'sales_order.split', subject: fresh.id, companyId: fresh.companyId, payload: { orderId: fresh.id, number: fresh.number, newOrderIds: made.map((entry) => entry.id), newNumbers: made.map((entry) => entry.number), amendmentId: amendment.amendmentId, revision, partyId: fresh.partyId /* B-SA-001: the order row read under the lock; the parts keep its customer */ } })

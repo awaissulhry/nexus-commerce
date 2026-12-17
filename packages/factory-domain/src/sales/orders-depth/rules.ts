@@ -81,6 +81,8 @@ export interface SplitSourceLine {
    * order — never moved, never dropped: the line is never "whole" nor leaves, even when every known size moves (then it keeps no size).
    */
   readonly toFollow?: number | undefined
+  /** s2-lines-tabs (R6): a change of the order took it out: it stays on the order and is no line the order keeps. */
+  readonly takenOut?: boolean | undefined
 }
 
 export interface SplitLineInput {
@@ -176,7 +178,7 @@ export function planSplit(source: readonly SplitSourceLine[], parts: readonly Sp
     if (line.kind === 'SIZE_GRID' && kept.length === 0 && !((line.toFollow ?? 0) > 0)) leaving.push(line.id) // owr-s2-ov2b: + its pieces to follow keep it
     else remaining.set(line.id, line.kind === 'SIZE_GRID' ? kept : line.sizes)
   }
-  if (remaining.size === 0) return [{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }]
+  if (![...remaining.keys()].some((id) => byId.get(id)!.takenOut !== true)) return [{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }]
   return { parts: planned, remaining, leaving }
 }
 

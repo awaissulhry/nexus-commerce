@@ -190,6 +190,8 @@ export interface LineRow extends OrderLineFacts {
   readonly requestedDate: Date | null
   readonly promiseDate: Date | null
   readonly priority: number | null
+  /** s2-lines-tabs (R6): a change of the order took it out. */
+  readonly takenOut?: boolean
 }
 
 /**
@@ -220,6 +222,7 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
       requestedDate: true,
       promiseDate: true,
       priority: true,
+      takenOut: true, // s2-lines-tabs (R6): taken out by a change of the order: no new work order makes it
     },
   })
   const lines = found.filter(isGoodsLine)

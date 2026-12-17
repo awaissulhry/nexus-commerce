@@ -78,7 +78,7 @@ export async function workOrderOptions(caller: CommandCaller, roundId: string) {
 
     const ids = (
       await db.salesOrderLine.findMany({
-        where: { styleId: round.styleId, kind: 'SIZE_GRID', companyId: round.companyId, ...(round.partyId ? { partyId: round.partyId } : {}), order: { status: { in: [...ORDER_STATUSES_FOR_WORK_ORDERS] } } },
+        where: { takenOut: false, styleId: round.styleId, kind: 'SIZE_GRID', companyId: round.companyId, ...(round.partyId ? { partyId: round.partyId } : {}), order: { status: { in: [...ORDER_STATUSES_FOR_WORK_ORDERS] } } },
         select: { id: true },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         take: LINE_LIMIT,

@@ -13,6 +13,7 @@ import { messagesFor } from '../../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../../lib/i18n/provider'
 import { draftViewOf, headerDraftOf } from '../../../../../lib/order-draft/model'
 import { DRAFT_NS } from '../../../../../lib/order-draft/words'
+import { shownGridOf } from '../../../../../lib/lines-grid/draft/model'
 import { DraftPage, type DraftPageModel } from '../../../../../lib/order-draft/view/DraftPage'
 import { kindsRecord, TODAY } from '../../../../../portal/customer/neworder/design-data'
 
@@ -124,12 +125,12 @@ describe('the hosts', () => {
 // owr-s2-27b (pin moved, was "the head fields its server does not save read, never a dead field" — owb-of-wf5's read face on the draft
 // page): the office's SENT order never draws the draft page now. Its Lines tab is SentLines (no field at all: draft/owr-s2-27b.vitest);
 // its message and files read in "The order as it was written", their PO and the delivery address in Order facts (Overview). The draft
-// page keeps every field for a Draft (both doors) and the portal, and its read face went with its only user (nothing unused may stay).
-describe('the office order page of a SENT order: no dead head field anywhere — the draft page is a Draft’s and the portal’s', () => {
-  const page = (door: 'office' | 'portal', status: 'SENT' | 'DRAFT') => {
-    const record = kindsRecord({ request: { status, subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
-    const model: DraftPageModel = { draft: draftViewOf(record), today: TODAY, header: headerDraftOf(record.request), headerErrors: {}, save: { kind: 'idle' }, writeHeld: null, addAddressHeld: null, problem: null, stale: false, notice: null, offlineSince: null, styles: [], saving: [], uploads: [], keys: [] }
-    return renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DRAFT_NS, 'ds-words']) }, createElement(DraftPage, { kind: door, model })))
+// page keeps every field for a Draft, and its read face went with its only user (nothing unused may stay).
+describe('the office order page of a SENT order: no dead head field anywhere — the draft page is a Draft’s', () => {
+  const page = () => {
+    const record = kindsRecord({ request: { status: 'DRAFT', subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
+    const model: DraftPageModel = { draft: draftViewOf(record), today: TODAY, header: headerDraftOf(record.request), headerErrors: {}, save: { kind: 'idle' }, writeHeld: null, problem: null, stale: false, notice: null, offlineSince: null, styles: [], uploads: [], keys: [], letter: true }
+    return renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DRAFT_NS, 'ds-words']) }, createElement(DraftPage, { model, grid: shownGridOf(record.request) })))
   }
 
   it('the office’s SENT order draws SentLines on its Lines tab (and on a design case), never the draft page', () => {
@@ -143,14 +144,13 @@ describe('the office order page of a SENT order: no dead head field anywhere —
     const draftPage = read('../../../../../lib/order-draft/view/DraftPage.tsx')
     expect(draftPage).not.toContain('sentHead')
     expect(draftPage).not.toContain('KeyValue')
-    expect(read('../../../../../lib/order-draft/view/OrderMail.tsx')).not.toContain('noteReadOnly')
+    expect(draftPage).not.toContain('noteReadOnly')
   })
 
-  it('a DRAFT (the office) and the portal keep their fields', () => {
-    for (const html of [page('office', 'DRAFT'), page('portal', 'SENT'), page('portal', 'DRAFT')]) {
-      expect(html).toContain('<textarea')
-      expect(html).toContain('value="BA-PO-4521"')
-      expect(textOf(html)).toContain('Add a new address')
-    }
+  it('a DRAFT keeps its fields', () => {
+    const html = page()
+    expect(html).toContain('<textarea')
+    expect(html).toContain('value="BA-PO-4521"')
+    expect(textOf(html)).toContain('Deliver to (the whole order)')
   })
 })

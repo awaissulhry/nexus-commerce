@@ -18,7 +18,7 @@ export const sizesLaterOf = (line: Pick<OrderLine, 'piecesToFollow'>): boolean =
 /** The lines of a confirmed order that still wait, each with what it waits for (Files › Waiting for files; the Overview counts them). */
 export const waitingLinesOf = (lines: readonly OrderLine[]): WaitingLine[] =>
   lines.flatMap((line) => {
-    if (line.kind === 'FEE') return []
+    if (line.kind === 'FEE' || line.takenOut) return [] // s2-lines-tabs (R6): nothing is waited for on a line taken out
     const noMockup = waitsForMockup(line)
     const sizesLater = sizesLaterOf(line)
     return noMockup || sizesLater ? [{ line, noMockup, sizesLater }] : []

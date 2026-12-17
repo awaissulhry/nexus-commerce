@@ -195,7 +195,7 @@ async function linesUsingOf(db: Reader, partyIds: readonly string[]): Promise<Ma
   }
   const orders = await db.salesOrder.findMany({ where: { partyId: { in: [...partyIds] }, status: { not: 'CANCELLED' } }, select: { id: true } })
   if (orders.length > 0) {
-    const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((order) => order.id) } }, select: { id: true, partyId: true, styleId: true } })
+    const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, partyId: true, styleId: true } })
     const byId = new Map(lines.map((line) => [line.id, line]))
     const options = lines.length === 0 ? [] : await db.salesOrderLineOption.findMany({ where: { lineId: { in: lines.map((line) => line.id) }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, valueId: true }, orderBy: [{ lineId: 'asc' }, { valueId: 'asc' }] })
     const counted = new Set<string>()

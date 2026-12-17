@@ -26,19 +26,14 @@ export type DraftDoor = 'portal' | 'office'
 export const OFFICE_VOICE: ReadonlySet<string> = new Set([
   'cell.productPh',
   'cf.quoteNext',
-  'date.ref',
   'draftPage.measure.LATER', // od-fx8 W-22: "They send the measures later."
   'draftPage.roster.privacy', // od-fx10 W-31: "the customer's riders and team"
-  'head.savedByCustomer', // od-fx8 W-09: the office only (a customer's person, with the customer)
   // od-fx2: a reordered row's origin, in the office's voice (the customer's order)
   'lines.fromDay',
   'lines.fromDayRef',
   'lines.fromOwn',
   'lines.fromOwnRef',
-  'mail.attHint',
   'mail.drop',
-  'mail.message',
-  'mail.nothing',
   'opt.alwaysOpen',
   'opt.namesOnly',
   'opt.needChoices',
@@ -47,7 +42,10 @@ export const OFFICE_VOICE: ReadonlySet<string> = new Set([
   'save.readonly',
   'siz.peopleFirst',
   'start.continue',
-  'still.info',
+  'window.message',
+  'window.messagePh',
+  'window.reference',
+  'window.wanted',
 ])
 
 export interface DraftWords {

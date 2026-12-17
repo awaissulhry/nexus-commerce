@@ -60,7 +60,7 @@ export async function mtmOrderPlan(db: Reader, lines: readonly MtmLine[], anyway
 
 /** True while one of the order's made-to-measure units is made to measures the factory has not confirmed. */
 export async function waitsForMeasures(db: Reader, orderId: string): Promise<boolean> {
-  const lines = await db.salesOrderLine.findMany({ where: { orderId, kind: 'MADE_TO_MEASURE', measurementProfileId: { not: null } }, select: { measurementProfileId: true } })
+  const lines = await db.salesOrderLine.findMany({ where: { orderId, takenOut: false /* s2-lines-tabs: a unit an order change took out waits for nothing */, kind: 'MADE_TO_MEASURE', measurementProfileId: { not: null } }, select: { measurementProfileId: true } })
   if (lines.length === 0) return false
   const confirmed = await db.measurementProfile.count({ where: { id: { in: [...new Set(lines.map((line) => line.measurementProfileId!))] }, reviewStatus: 'CONFIRMED' } })
   return confirmed < new Set(lines.map((line) => line.measurementProfileId)).size

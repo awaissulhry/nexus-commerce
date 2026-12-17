@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain/product/styles/colourways'
@@ -44,6 +44,7 @@ import { releasableStyles } from '../release/summary'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STYLE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { asksOf, choiceOf, filterWhere } from '../../../platform/list-filters/where'
+import { coloursFor } from './colours-of-others'
 import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
@@ -174,10 +175,16 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
   })
 }
 
-/** One style with its colourways, range, SKU matrix and revisions (SCR-041). */
-export async function getStyle(caller: CommandCaller, styleId: string): Promise<StyleView> {
+/**
+ * One style with its colourways, range, SKU matrix and revisions (SCR-041). `forCustomer` (s2-lines-tabs, the brand wall, D7): as ONE
+ * customer's order may take it, as the list's (F-CT-S1) — another brand's own style is not found, and neither the colours nor the SKUs of
+ * a colour made for another customer are in the answer; a customer the person may not see is not found (readParty).
+ */
+export async function getStyle(caller: CommandCaller, styleId: string, forCustomer?: string): Promise<StyleView> {
+  const customer = forCustomer === undefined ? null : await readParty(caller, forCustomer)
   const row = await readStyle(caller, styleId)
-  return styleViewOf(row, await caller.withClient((client) => readParts(client, row)))
+  if (customer && row.brandPartyId !== null && row.brandPartyId !== customer.id) throw new NotFoundError('Style not found.')
+  return styleViewOf(row, await caller.withClient((client) => readParts(client, row, customer ? coloursFor(customer.id) : undefined)))
 }
 
 // ---- shared -------------------------------------------------------------------------------------------------------------
@@ -257,16 +264,21 @@ export async function prepareStyle(caller: CommandCaller, body: CreateStyleBody)
  * person, as the tenant's system — the partner role writes no style.
  */
 export async function prepareStyleFacts(caller: CommandCaller, body: CreateStyleBody): Promise<PreparedStyle> {
+  return prepareStyleWith((read) => caller.withClient(read), body)
+}
+
+/** The same checks with any reader: s2-lines-tabs (D3) reads inside its command, where a size scale may just have been made. */
+export async function prepareStyleWith(reads: <T>(read: (client: FactoryClient | CommandTx) => Promise<T>) => Promise<T>, body: CreateStyleBody): Promise<PreparedStyle> {
   const companyId = body.companyId ?? null
   // B-W2b-221 (PRD-008): a style of a product type takes what the body leaves out from the type's defaults.
   const typeId = body.productTypeProfileId ?? null
-  const typed = typeId === null ? body : fillFromType(body, await caller.withClient((client) => typeDefaultsForNewStyle(client, typeId, { productType: body.productType, companyId })))
+  const typed = typeId === null ? body : fillFromType(body, await reads((client) => typeDefaultsForNewStyle(client, typeId, { productType: body.productType, companyId })))
   const sizeScaleId = typed.sizeScaleId
   if (sizeScaleId === undefined) throw invalid([{ path: 'body/sizeScaleId', message: 'Pick a size scale (or a product type that gives one).' }])
   const input = styleInputOf({ ...typed, sizeScaleId })
   const colourways = (body.colourways ?? []).map(normaliseColourway)
   // Checked here first against the scale as it is, so a refusal answers before any lock; again on the locked scale.
-  const preview = newStyle(input, await caller.withClient((client) => readScaleSizes(client, sizeScaleId)))
+  const preview = newStyle(input, await reads((client) => readScaleSizes(client, sizeScaleId)))
   const issues = [...(preview.ok ? [] : prefixed(preview.issues)), ...prefixed(colourwayListProblems(colourways))]
   if (issues.length > 0 || !preview.ok) throw invalid(issues)
   return { companyId, typeId, sizeScaleId, input, colourways, code: preview.style.code }

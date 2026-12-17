@@ -83,6 +83,9 @@ export const LINE_SELECT = {
   // s2-grid (session 2 PR 1, D8): the line's own delivery address and its address-book entry (partner-readable).
   shipTo: true,
   shipToAddressId: true,
+  customerNote: true, // s2-lines-tabs: the customer's own words on the line
+  materialText: true,
+  sizeText: true,
   id: true,
   orderId: true,
   seq: true,
@@ -101,6 +104,7 @@ export const LINE_SELECT = {
   promiseDate: true,
   closedShortQuantity: true,
   closedShortAt: true,
+  takenOut: true, // s2-lines-tabs (R6): taken out by a change of the order: shown on the Lines tab, in no total
 } as const satisfies Prisma.SalesOrderLineSelect
 export type PortalLineRow = Prisma.SalesOrderLineGetPayload<{ select: typeof LINE_SELECT }>
 
@@ -108,14 +112,21 @@ export interface PortalLine extends PortalLineRow {
   readonly sizes: { readonly size: string; readonly quantity: number; readonly unitPrice: Prisma.Decimal | null }[]
 }
 
-/** The orders' lines in their order, each with its size rows. */
-export async function readLines(db: Reader, orderIds: readonly string[]): Promise<PortalLine[]> {
+/**
+ * The orders' lines in their order, each with its size rows. s2-lines-tabs (R6): without the lines a change of the order took out (they count in
+ * no total, stage or board, as the line deleted before R6); `takenOut: true` reads them too (the record's Lines tab, the shipments' names).
+ */
+export async function readLines(db: Reader, orderIds: readonly string[], options: { readonly takenOut?: boolean } = {}): Promise<PortalLine[]> {
   if (orderIds.length === 0) return []
-  const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] } }, select: LINE_SELECT, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] }, ...(options.takenOut ? {} : { takenOut: false }) }, select: LINE_SELECT, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   if (lines.length === 0) return []
   const sizes = await db.salesOrderLineSize.findMany({ where: { lineId: { in: lines.map((line) => line.id) } }, select: { lineId: true, size: true, quantity: true, unitPrice: true } })
   return lines.map((line) => ({ ...line, sizes: sizes.filter((row) => row.lineId === line.id).map(({ size, quantity, unitPrice }) => ({ size, quantity, unitPrice })) }))
 }
+
+/** s2-lines-tabs: the files of these lines the customer may open (the partner's read; the content wall after it, in the tenant's scope). */
+export const readLineFiles = (db: Reader, lineIds: readonly string[], seesPrices: boolean) =>
+  db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] }, status: 'AVAILABLE', supersededAt: null, visibility: { has: 'PARTNER' }, ...(seesPrices ? {} : { priced: false }) }, select: { id: true, recordId: true } })
 
 export const SHIPMENT_SELECT = {
   id: true,

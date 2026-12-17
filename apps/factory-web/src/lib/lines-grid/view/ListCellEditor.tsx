@@ -1,0 +1,145 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
+import { Pencil, Plus, Search } from 'lucide-react'
+import { Input } from '@nexus/ui/primitives'
+import { ListboxPanel } from '../../i18n/ds-parts'
+import type { ListboxPanelOption } from '@nexus/ui/components'
+import { newValue, pickValue, wordsValue, type GridListOption } from '../model'
+import { filterChoices } from '../choices'
+
+/** The editor's words (the grid's catalogue, passed in: the popup is drawn under the page's body). */
+export interface ListEditorWords {
+  readonly search: string
+  readonly keysHint: string
+  readonly newLabel: string
+  readonly newHint: string
+  readonly other: string
+  readonly otherHint: string
+  /** "use your own words: “suit t”" */
+  readonly otherWords: (typed: string) => string
+  readonly none: string
+}
+
+export interface ListCellEditorProps {
+  readonly value?: unknown
+  readonly eventKey?: string | null
+  readonly onValueChange?: (value: unknown) => void
+  readonly stopEditing?: (cancel?: boolean) => void
+  readonly options: readonly GridListOption[]
+  /** Other: the person's own words are taken. */
+  readonly words?: boolean
+  /** New…: the host's small window. */
+  readonly offersNew?: boolean
+  readonly labels: ListEditorWords
+  /** The list's name for a screen reader (the column's name). */
+  readonly label?: string
+  /** In a phone's bottom sheet (no grid ends the edit there: Enter itself leaves). */
+  readonly inSheet?: boolean
+}
+
+const NEW = '\u0000new'
+const OTHER = '\u0000other'
+
+/** The key that opened the cell by typing starts the search (AG consumed it to start the edit). */
+const typedStart = (key: string | null | undefined): string => (key && key.length === 1 ? key : '')
+
+/**
+ * Session 2 PR 2 (N4, N5; design 1 and 2: the list IN the cell) — a list cell's editor: a search field on top ("↑↓ Enter"), the
+ * choices in their groups (Your designs · The factory's range, each with its picture and kind), then New… (the host's small window,
+ * the typed words as its start) and Other (the typed words as the cell's value). The design system's Input + ListboxPanel inside the
+ * grid's own custom editor — factory code never imports the grid engine (check-ag-grid-import-boundary): like the orders sheet's day
+ * picker, it reports each choice through AG's `onValueChange` and ends with `stopEditing`. Enter takes the highlighted row; Esc
+ * leaves the cell as it was.
+ */
+export function ListCellEditor({ value, eventKey, onValueChange, stopEditing, options, words, offersNew, labels, label, inSheet }: ListCellEditorProps): ReactElement {
+  const [query, setQuery] = useState(() => typedStart(eventKey))
+  const [active, setActive] = useState(0)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    input.current?.focus()
+  }, [])
+  const typed = query.trim()
+  const panel = useMemo<ListboxPanelOption[]>(() => {
+    const found = filterChoices(query, options).map((option) => ({
+      value: option.value,
+      label: option.label,
+      ...(option.group ? { group: option.group } : {}),
+      ...(option.sub ? { trailing: option.sub } : {}),
+      ...(option.note ? { note: option.note } : {}),
+      ...(option.leading ? { leading: option.leading } : {}),
+    }))
+    const more: ListboxPanelOption[] = [
+      ...(offersNew ? [{ value: NEW, label: labels.newLabel, ...(labels.newHint ? { trailing: labels.newHint } : {}), leading: <Plus size={14} aria-hidden /> }] : []),
+      ...(words ? [{ value: OTHER, label: labels.other, trailing: typed ? labels.otherWords(typed) : labels.otherHint, leading: <Pencil size={14} aria-hidden /> }] : []),
+    ]
+    return [...found, ...more]
+  }, [query, typed, options, offersNew, words, labels])
+  const current = typeof value === 'string' ? value : ''
+
+  /** What a row reports: a pick, New… with the typed words, or the typed words (Other without words reports nothing). */
+  const reportOf = (chosen: string): string | null => {
+    if (chosen === NEW) return newValue(typed)
+    if (chosen === OTHER) return typed ? wordsValue(typed) : null
+    return chosen === current ? null : pickValue(chosen)
+  }
+  const choose = (chosen: string) => {
+    const report = reportOf(chosen)
+    if (report === null) {
+      if (chosen === OTHER) input.current?.focus()
+      else stopEditing?.(true)
+      return
+    }
+    onValueChange?.(report)
+    stopEditing?.()
+  }
+  // Enter and Tab are AG's (its popup listener ends the edit with what was reported last): report in the CAPTURE phase.
+  const onKeyDownCapture = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      event.stopPropagation()
+      const last = panel.length - 1
+      setActive((at) => (event.key === 'ArrowDown' ? Math.min(last, at + 1) : Math.max(0, at - 1)))
+      return
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      const row = panel[active]
+      const report = row ? reportOf(row.value) : words && typed ? wordsValue(typed) : null
+      if (report !== null) onValueChange?.(report)
+      if (inSheet && event.key === 'Enter') stopEditing?.()
+    }
+  }
+  return (
+    <div className="fw-lg-listeditor" role="group" aria-label={label}>
+      <Input
+        ref={input}
+        size="sm"
+        leadingIcon={<Search size={14} aria-hidden />}
+        suffix={<span className="fw-lg-quiet">{labels.keysHint}</span>}
+        value={query}
+        aria-label={labels.search}
+        placeholder={labels.search}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setActive(0)
+        }}
+        onKeyDownCapture={onKeyDownCapture}
+      />
+      <ListboxPanel
+        options={panel}
+        value={current}
+        query=""
+        autoFocus={false}
+        optionTabIndex={-1}
+        activeIndex={active}
+        onActiveIndexChange={setActive}
+        onCommit={choose}
+        onCancel={() => stopEditing?.(true)}
+        emptyLabel={undefined}
+        ariaLabel={label}
+        className={`fw-lg-listpanel has-more-${(offersNew ? 1 : 0) + (words ? 1 : 0)}`}
+      />
+      {panel.length === 0 ? <p className="fw-lg-quiet">{labels.none}</p> : null}
+    </div>
+  )
+}

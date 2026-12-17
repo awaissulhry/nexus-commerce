@@ -115,10 +115,6 @@
     "shipToNone": "You have no delivery address yet: add one.",
     "shipToWaiting": "We check this new address before the first delivery. You can still send the request: we check it when we confirm.",
     "waiting": "waits for our check",
-    "design": "The factory is working on the design.",
-    "savedBy": "Saved {when} by {name}",
-    "savedByFactory": "Saved {when} by the factory",
-    "shared": "The factory reads this draft from the first save.",
     "untitled": "Draft order {date}",
     "title": "Draft order · {title}",
     "at": "{time}",
@@ -166,7 +162,7 @@
     "PRICE_CHANGED": "Price now {now} (was {was}).",
     "PRICE_NEW": "Price now {now}: take today's prices.",
     "SHIP_TO_ARCHIVED": "The delivery address is no longer in use: choose another one.",
-    "SIZE_NOT_OFFERED": "Size {size} is not offered for {style}.",
+    "SIZE_NOT_OFFERED": "Size {size} is not in the list of {style}: it is made to order, and the factory confirms it.",
     "STYLE_NOT_SOLD": "{style} is no longer sold to you: remove the line.",
     "TOO_MANY_LINES": "At most {max} lines per request.",
     "thisStyle": "This style"
@@ -207,14 +203,8 @@
     "cell": {
       "productPh": "Type a product or pick one from the catalogue"
     },
-    "date": {
-      "ref": "Their PO"
-    },
     "mail": {
-      "attHint": "Mark a logo as Logo. A measurement sheet goes on its product’s row.",
-      "drop": "Drop files here, paste them, or browse (25 MB a file, 15 MB a photo)",
-      "message": "The customer’s message",
-      "nothing": "Nothing is required. Write what you know: the draft saves as you type."
+      "drop": "Drop files here, paste them, or browse (25 MB a file, 15 MB a photo)"
     },
     "opt": {
       "alwaysOpen": "“Not decided yet” is always there: you pick it.",
@@ -232,9 +222,6 @@
     "start": {
       "continue": "Continue a draft of {customer}"
     },
-    "still": {
-      "info": "Information only: the Confirm window asks what the order needs (style, colour, pieces by size, price)."
-    },
     "cf": {
       "quoteNext": "When the customer accepts the quote, it becomes the order."
     },
@@ -244,9 +231,6 @@
       "fromDay": "from the customer’s order of {day}",
       "fromDayRef": "from the customer’s order of {day} (their PO {ref})"
     },
-    "head": {
-      "savedByCustomer": "Saved {when} by {name} ({customer})"
-    },
     "draftPage": {
       "measure": {
         "LATER": "They send the measures later."
@@ -254,6 +238,12 @@
       "roster": {
         "privacy": "The names and measures of the customer’s riders and team are personal data: they serve only this order, and only the people who handle measurements open the measurement sheets."
       }
+    },
+    "window": {
+      "message": "The customer’s message",
+      "messagePh": "What the customer wrote or said. Plain text is enough.",
+      "reference": "Their reference",
+      "wanted": "Wanted for"
     }
   },
   "col": {
@@ -265,22 +255,13 @@
     "product": "Product",
     "sizing": "Sizing"
   },
-  "date": {
-    "ref": "Your PO number",
-    "title": "Date and delivery"
-  },
   "mail": {
-    "attHint": "Mark a logo as Logo. A measurement sheet goes on its product’s row.",
     "attachments": "Attachments",
     "drop": "Drop files here, paste them, or browse (25 MB a file, 15 MB a photo)",
     "logo": "Logo",
     "logoAria": "{name} is a logo",
-    "message": "Message",
-    "messageHint": "The customer reads it. Office notes go in the thread.",
-    "nothing": "Nothing is required. Write what you know: the draft saves as you type.",
     "subject": "Subject",
     "isPicture": "the picture of the order",
-    "usePicture": "Use {name} as the picture of the order",
     "pictureNow": "This is the picture of the order now. Everybody sees it."
   },
   "opt": {
@@ -335,9 +316,7 @@
   },
   "send": {
     "body": "It says: this is our order — please price and confirm. Nothing is required: the factory asks what is still open.",
-    "later": "A detail you decide later goes through the messages.",
-    "title": "Send to the factory",
-    "sent": "Request sent"
+    "title": "Send to the factory"
   },
   "siz": {
     "MADE_TO_MEASURE": "Custom size",
@@ -350,16 +329,11 @@
     "draftRowFactory": "{open} still open · saved {when} by the factory",
     "customer": "Customer",
     "customerHeld": "Pick the customer first.",
-    "customerHint": "A draft order belongs to one customer.",
     "prospect": "A prospect, not a customer yet?",
     "request": "New request in Incoming",
     "typed": "Type a catalogue order now"
   },
   "still": {
-    "count_other": "{n} still open",
-    "count_one": "{n} still open",
-    "info": "Information only: you can send at any time. The factory asks the rest before it confirms.",
-    "noProducts": "Products: none yet",
     "none": "Nothing is open.",
     "row": "{product} · row {seq}",
     "title": "Still open",
@@ -374,14 +348,7 @@
       "pieces": "The pieces of line {seq}",
       "choice": "{topic} of line {seq}",
       "mockup": "A mockup for the new design"
-    },
-    "more": "and {n} more"
-  },
-  "tbl": {
-    "count_other": "{n} products",
-    "count_one": "{n} product",
-    "empty": "No products yet.",
-    "title": "Products"
+    }
   },
   "cf": {
     "asksTitle": "The Confirm window asks",
@@ -413,10 +380,6 @@
     "windowQuote": "Confirm {title} as a quote"
   },
   "dw": {
-    "make": "Make style draft",
-    "none": "No style draft yet.",
-    "seen": "The customer sees it under Quotes & samples by itself.",
-    "title": "Design work",
     "status": {
       "DRAFT": "draft",
       "ACTIVE": "active",
@@ -431,14 +394,6 @@
     "pieces": "pieces by size",
     "style": "style",
     "shipTo": "a delivery address in use"
-  },
-  "pm": {
-    "noList": "No list price for a new style: you type it at Confirm.",
-    "theirs": "Their price (without VAT)",
-    "title": "Price"
-  },
-  "st": {
-    "draft": "Draft order"
   },
   "thread": {
     "title": "Messages · this draft"
@@ -456,7 +411,6 @@
     "sendFirst": "Type a subject first. One word is enough.",
     "openOrder": "Open the order",
     "another": "Write another order",
-    "delete": "Delete this draft",
     "deleteAsk": "Delete this draft? It was not sent. The factory never saw it.",
     "deleteGo": "Delete",
     "deleteOther": "Delete “{title}”? It was not sent.",
@@ -464,33 +418,16 @@
     "drafts": "Drafts {n}",
     "picture": "The picture of the order: change it",
     "pictureLater": "The picture can be chosen once there is a draft.",
-    "pictureChosen": "Your picture",
-    "pictureWord": "Picture",
     "yourOrder": "Your order",
-    "subjectPh": "For example: Race suits 2027 — or: Remake of order 13",
+    "subjectPh": "For example: Race suits 2027",
     "wanted": "Wanted for",
     "wantedPh": "dd/mm/yyyy",
     "reference": "Your reference",
     "referencePh": "PO number",
     "newAddress": "New address…",
     "lines": "Lines",
-    "linesHint": "Only if you want. The factory can fill them from your message.",
-    "materialTopic": "Material",
-    "files": "Files",
-    "fileMockup": "A mockup",
-    "fileSizes": "A size file",
-    "fileOther": "Another file",
-    "kindSizes": "size file",
     "message": "Message to the factory",
-    "messagePh": "Write your order like a mail. Plain text is enough. Sizes, a mockup and prices can come later.",
-    "oneLook": "Your order at one look",
-    "summary": "{lines} lines · {pieces} pieces",
-    "summaryNone": "No line: sent as a message",
-    "sum": "About {sum}",
-    "nextTitle": "What happens next",
-    "next1": "The factory reads your order.",
-    "next2": "It confirms the order and the date.",
-    "next3": "Until then you can change everything.",
+    "messagePh": "Write your order like a mail. Plain text is enough.",
     "sentTitle": "Sent",
     "sentLine": "Your order is with the factory.",
     "sentLineNumbered": "{number} is with the factory.",
@@ -499,8 +436,6 @@
     "sent2": "it confirms the order and the date. You see it on Orders and in the chat.",
     "sent3": "you can change everything: the lines, the files, the picture. After that a change is an ask.",
     "only": "Only a subject is needed.",
-    "to": "To: {company} · Sales",
-    "filesHint": "Drop a file on this window, or attach one.",
     "saveClose": "Save and close",
     "smallLabel": "New order (small)",
     "openSmall": "Open the new order",
@@ -519,7 +454,16 @@
     "fileCount_other": "{count} files",
     "forCustomer": "For your customer",
     "forCustomerAria": "For which of your customers",
-    "forCustomerRead": "Only a colleague who keeps your customers changes it."
+    "forCustomerRead": "Only a colleague who keeps your customers changes it.",
+    "onlyRest": "Only a subject is needed. Nothing else is required.",
+    "holdLine": "Line {seq}: {words}",
+    "holdMore": "+{count} more",
+    "holdShow": "Show me",
+    "holdPrices": "Take today's prices",
+    "deleteDraft": "Delete draft",
+    "savedTag": "Saved",
+    "makeSmall": "Make it small",
+    "addLines": "Add lines"
   },
   "review": {
     "title": "Review and send to the factory",
@@ -564,5 +508,16 @@
   "book": {
     "linked": "This order is for {name} now.",
     "linkFailed": "The order was not linked. Try again in a moment."
+  },
+  "top": {
+    "label": "The order",
+    "to": "To",
+    "deliver": "Deliver to (the whole order)",
+    "attach": "Attach",
+    "usePicture": "Use as the picture of the order",
+    "isLogo": "It is a logo",
+    "takeOut": "Take out",
+    "picture": "Order picture",
+    "messageOnOverview": "the customer’s message is on Overview"
   }
 }

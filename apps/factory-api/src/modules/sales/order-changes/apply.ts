@@ -16,7 +16,7 @@ import { extraDepositOf, feeMinorOf, PENITENTIAL_FISCAL_REASON, PENITENTIAL_KIND
 import { addDays, type DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import type { CommandTools } from '../../../core/command'
-import { materialsOfRemovedLines, planInCommand } from '../customer-materials/store'
+import { planInCommand } from '../customer-materials/store'
 import { caparraPenitenzialeOn, ORDER_DEPOSIT_ONLY, penitentialFiscal } from '../deposits/deposits'
 import type { AmendmentPlan } from '../orders/amend'
 import type { OrderRow } from '../orders/store'
@@ -31,9 +31,7 @@ import { pendingChangeYes } from './yes'
  *   before the writes   one change at a time (a change whose yes still waits holds the next one: B-OP-010, a request asked
  *                       before office changes applied at once, until it is decided or taken back); the company's freeze rules
  *                       against the change (BLOCKED refused; CHANGE_REQUEST refused unless the change is priced — B-OL-016: a
- *                       priced change may cost nothing, "no charge"); the
- *                       customer-supplied rows of a line the change removes (removed first, refused when something of them
- *                       was received, used or returned)
+ *                       priced change may cost nothing, "no charge")
  *   the amendment row   a priced change's parts (one per line whose net moved, in the office's words when given) and its
  *                       fee; the extra deposit of a bigger order (B-OL-016: only when the office asks it — the order's own
  *                       percent of the gross growth for `{}`, else the percent or amount it names; its kind the order's
@@ -92,8 +90,6 @@ export async function beforeAmendmentWrites(tools: CommandTools, order: OrderRow
     }
   }
   if (warnings.length > 0) await passChecks(tools, warnings, options.override)
-  const removed = plan.removed.map((lineId) => ({ id: lineId, seq: plan.before.lines.find((line) => line.id === lineId)?.seq ?? 0 }))
-  await materialsOfRemovedLines(tools, removed)
 }
 
 export interface AmendmentExtras {

@@ -599,6 +599,7 @@ model Style {
   salesOrderLines     SalesOrderLine[]
   // W2b portal-sales.prisma (wave 21/22): the portal order request lines that ask for it.
   portalRequestLines  PortalOrderRequestLine[] @relation("PortalOrderRequestLineStyle")
+  orderLineAsks       OrderLineAsk[]           @relation("OrderLineAskStyle")
   // W2b-5 sales-intake.prisma (wave 37/44): the inquiry lines that ask for it.
   inquiryLines        InquiryLine[]            @relation("InquiryLineStyle")
   // production.prisma: the work orders that make it.
@@ -719,6 +720,9 @@ model Colourway {
   colourId    String?      @db.Uuid
   /// Its contrast panels, stitching and logos, as the office writes them; its pictures are its files.
   description String?
+  /// s2-lines-tabs (session 2 PR 3, D7; the brand wall): the ONE customer this colour was made for, when it was added to a product of our
+  /// range in that customer's words ("Viorev red"); no other customer ever sees or orders it. Null: everyone's (as every colour before).
+  brandPartyId String?     @db.Uuid
   status      MasterStatus @default(ACTIVE)
   version     Int          @default(1)
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
@@ -727,6 +731,7 @@ model Colourway {
 
   style          Style           @relation(fields: [tenantId, styleId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   colour         Colour?         @relation(fields: [tenantId, colourId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  brandParty     Party?          @relation("ColourwayBrand", fields: [tenantId, brandPartyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   variants       Variant[]
   bomLines       BomLine[]
   bomLineColours BomLineColour[]
@@ -743,6 +748,7 @@ model Colourway {
   portalRequestLines PortalOrderRequestLine[] @relation("PortalOrderRequestLineColourway")
   // B-PR-23 portal-sales.prisma (production plan, schema wave 4/5): the change request lines that ask a line in it.
   changeRequestLines OrderChangeRequestLine[] @relation("OrderChangeRequestLineColourway")
+  orderLineAsks      OrderLineAsk[]           @relation("OrderLineAskColourway")
   // W2b-5 sales-intake.prisma (wave 37/44): the inquiry lines that ask for it.
   inquiryLines       InquiryLine[]            @relation("InquiryLineColourway")
   // production.prisma: the work order cells made in it.
