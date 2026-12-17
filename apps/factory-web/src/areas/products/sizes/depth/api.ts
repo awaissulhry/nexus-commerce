@@ -80,6 +80,8 @@ export const clearPomPicture = (api: ApiClient, point: Pick<PomRow, 'id' | 'vers
 
 export interface RuleQuery {
   q?: string
+  /** The rules of one size scale (the product's specification; the list's bar asks its scales in `f`). */
+  scaleId?: string
   /** N33: the filter bar's term. */
   f?: string
   status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'
@@ -92,7 +94,7 @@ export type RulePage = z.infer<typeof rulePage>
 const oneRule = z.object({ rule: ruleView })
 
 export const listRules = (api: ApiClient, query: RuleQuery): Promise<RulePage> =>
-  api.get('/product/grade-rules', { query: { q: query.q?.trim() || undefined, f: query.f, status: query.status ?? 'ACTIVE', limit: query.limit ?? 100, cursor: query.cursor ?? undefined }, schema: rulePage })
+  api.get('/product/grade-rules', { query: { q: query.q?.trim() || undefined, scaleId: query.scaleId, f: query.f, status: query.status ?? 'ACTIVE', limit: query.limit ?? 100, cursor: query.cursor ?? undefined }, schema: rulePage })
 
 export const getRule = (api: ApiClient, id: string): Promise<RuleView> => api.get(`/product/grade-rules/${enc(id)}`, { schema: oneRule }).then((answer) => answer.rule)
 
