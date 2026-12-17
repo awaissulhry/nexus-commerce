@@ -24,6 +24,7 @@ export function PanelHead({ tools, line, lock = false }: { tools?: ReactNode; li
   return (
     <WithMessages namespaces={[PANEL_NS]}>
       <Head place={place} tools={tools} line={line} lock={lock} />
+      {place.band /* session 5 N23: who is in a chat with the floor, and its banner */}
     </WithMessages>
   )
 }
@@ -50,8 +51,10 @@ function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNo
   const backWords = place.words?.back ?? t(`${form}.back`)
   const searchWords = place.words?.search ?? t(`${form}.search`)
   const openWords = place.words?.open ?? t(`${form}.openOrder`)
+  // Session 5 N23: in a chat with the floor "Close the chat" closes the conversation, so the × says what it closes: the panel.
+  const closeWords = t(place.bridge && form === 'office' ? 'office.closePanel' : `${form}.close`)
   return (
-    <div className="fw-cp-head is-chat" role="group" aria-label={place.title}>
+    <div className={`fw-cp-head is-chat${place.band ? ' is-bridge' : ''}`} role="group" aria-label={place.title}>
       <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={backWords} title={backWords} onClick={place.onBack}>
         <ChevronLeft size={18} aria-hidden />
       </Button>
@@ -86,7 +89,7 @@ function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNo
         </Button>
       ) : null}
       {place.onClose ? (
-        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={t(`${form}.close`)} title={t(`${form}.close`)} onClick={place.onClose}>
+        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={closeWords} title={closeWords} onClick={place.onClose}>
           <X size={18} aria-hidden />
         </Button>
       ) : null}

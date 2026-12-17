@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FLOOR_FILE_TYPES, FLOOR_KINDS, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import type { ApiClient } from '../../lib/api/client'
 import { uploadTo } from '../basket/help/api'
@@ -20,27 +21,34 @@ import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/ta
  *                                                          owr-s5-8: a photo hit carries its photo (`file`, the bubble's file shape);
  *                                                          owr-s5-9: a voice hit its length (`seconds`), and a voice file too
  *   pinned     the chat's newest pin on each messages read  owr-s5-7: `pinned` (the office pins; the floor only shows it)
+ * Session 5 (Owner round 2026-12-17, N23 N24): two more kinds of chat — `bridge:<groupId>` (a chat with the brand the office opened) and
+ * `team:<teamId>` (the team's room); a paper (PDF, Word, Excel, CSV, text) beside a photo and a voice message; `floorKind` (Update ·
+ * Question); a reply (`replyToMessageId`); an office writer's first name.
  * Every route but the state asks the gate first: 409 `gate/FLOOR_CHAT` (a conflict without a rule's code) reads as "off".
  * Nothing here carries a price, a customer's name or a person's id (the server's wall; the page renders only these fields).
  */
 
 export const EVERYBODY = 'everybody'
 
-export const FLOOR_FACES = ['YOU', 'OFFICE', 'WORKER', 'FLOOR'] as const
+export const FLOOR_FACES = ['YOU', 'OFFICE', 'WORKER', 'FLOOR', /* N23: a person of the brand, in a chat with the brand */ 'CUSTOMER'] as const
 export type FloorFace = (typeof FLOOR_FACES)[number]
 export const MENTIONS = ['DESIGNER', 'TEAM_LEADER'] as const
 export type Mention = (typeof MENTIONS)[number]
-export const MESSAGE_KINDS = ['TEXT', 'PHOTO', 'VOICE'] as const
+export const MESSAGE_KINDS = ['TEXT', 'PHOTO', 'VOICE', /* N24: a paper */ 'FILE'] as const
 export type MessageKind = (typeof MESSAGE_KINDS)[number]
 
 const face = z.enum(FLOOR_FACES).catch('FLOOR')
 const mention = z.enum(MENTIONS).nullable().catch(null)
 const kind = z.enum(MESSAGE_KINDS).catch('TEXT')
 const name = z.string().nullable().catch(null)
+/** Session 5 N24: "Update" · "Question"; null (and a server before it): a plain message. */
+const floorKind = z.enum(FLOOR_KINDS).nullable().catch(null)
+/** Session 5 N23: a paper of the customer on it waits for the office (nothing of the file is said). */
+const fileWaits = z.literal(true).optional().catch(undefined)
 
 export const stateSchema = z.object({ on: z.boolean() })
 
-const lastSchema = z.object({ face, name, kind, text: z.string().catch(''), mention, erased: z.boolean().catch(false), at: z.string() })
+const lastSchema = z.object({ face, name, kind, text: z.string().catch(''), mention, erased: z.boolean().catch(false), at: z.string(), floorKind, fileWaits })
 /**
  * owr-s5-23 step 6 (look4: a broken photo bubble): every `src` below is a stored file's short link as the API gives it — R2's absolute,
  * the local store's a path ON THE API (`/local-files?token=…`) that this web host answers 404. Read through `browserAddress` (this app's
@@ -50,7 +58,7 @@ const pictureSchema = z.object({ fileId: z.string(), src: z.string().transform(b
 
 export const chatRowSchema = z.object({
   key: z.string(),
-  kind: z.enum(['EVERYBODY', 'BASKET']),
+  kind: z.enum(['EVERYBODY', 'BASKET', /* N23: a chat with the brand */ 'BRIDGE', /* N24: the team's room */ 'TEAM']),
   /** The basket's card code (what opens it); null for "Floor · everybody". owr-s5-20: the page names the chat by the basket's NAME (model chatTitleOf). */
   title: z.string().nullable(),
   /** The customer's CODE · what the basket is; null for "Floor · everybody". */
@@ -59,6 +67,8 @@ export const chatRowSchema = z.object({
   picture: pictureSchema.nullable().catch(null),
   last: lastSchema.nullable().catch(null),
   lastAt: z.string().nullable(),
+  /** N23: the office closed this chat with the brand (read, never written in). */
+  closed: z.literal(true).optional().catch(undefined),
 })
 export const listSchema = z.object({ chats: z.array(chatRowSchema) })
 
@@ -72,7 +82,17 @@ const seconds = z.number().int().positive().nullable().catch(null)
  * A photo or a voice message: `src` a short link (60 s) only for a checked file, else null (the held tile); `expiresAt` its end;
  * owr-s5-9 `seconds` a voice note's length (null: none said).
  */
-const fileSchema = z.object({ id: z.string(), kind: z.enum(['PHOTO', 'AUDIO']), src: z.string().transform(browserAddress).nullable().catch(null), expiresAt: z.string().nullable().catch(null), seconds })
+const fileSchema = z.object({
+  id: z.string(),
+  /** Session 5 N24: FILE a paper (its short `type`, never its name). */
+  kind: z.enum(['PHOTO', 'AUDIO', 'FILE']),
+  src: z.string().transform(browserAddress).nullable().catch(null),
+  expiresAt: z.string().nullable().catch(null),
+  seconds,
+  type: z.enum(FLOOR_FILE_TYPES).nullable().catch(null),
+  /** Session 5 N23: my paper in a chat with the brand: the customer gets it after the office checks it. */
+  waitsForOffice: z.literal(true).optional().catch(undefined),
+})
 const quoteSchema = z.object({ id: z.string(), face, name, kind, text: z.string().catch(''), erased: z.boolean().catch(false) })
 
 /**
@@ -94,6 +114,8 @@ export const messageSchema = z.object({
   quote: quoteSchema.nullable().catch(null),
   mention,
   erased: z.boolean().catch(false),
+  floorKind,
+  fileWaits,
 })
 // ── owr-s5-7's shapes (search + pinned), exactly as `build/notes/owr-s5-7-contract.md` (step 3) writes them: every field required ────────
 const exactFace = z.enum(FLOOR_FACES)
@@ -143,8 +165,8 @@ export const readChatMessages = (api: ApiClient, key: string, after?: string | n
 export const readOlderMessages = (api: ApiClient, key: string, before: string): Promise<TaskOutcome<FloorMessages>> =>
   floorRead(api, `/floor/chat/${seg(key)}/messages`, { query: { before }, schema: messagesSchema })
 
-/** The kinds the search takes (prototype KIND_F on the floor: All · Photos · Voice); All sends no `kind`. */
-export type SearchKindParam = 'PHOTO' | 'VOICE'
+/** The kinds the search takes (prototype KIND_F on the floor: All · Photos · Voice; session 5 N24: Files); All sends no `kind`. */
+export type SearchKindParam = 'PHOTO' | 'VOICE' | 'FILE'
 
 /** What one search asks: the words, the kind, and ONE chat ("Search in this chat") or every chat of the list (null). */
 export interface SearchAsk {
@@ -168,6 +190,10 @@ export interface PostBody {
   readonly text?: string
   readonly fileIds?: readonly string[]
   readonly mention?: Mention
+  /** Session 5 N24: "Update" · "Question"; absent: a plain message. */
+  readonly floorKind?: FloorKind
+  /** Session 5 N24: the message of THIS chat it answers. */
+  readonly replyToMessageId?: string
   /** When it was written (a waiting text keeps its own time). */
   readonly occurredAt?: string
 }
@@ -180,6 +206,8 @@ export function postBodyOf(body: PostBody): Record<string, unknown> {
     ...(text ? { text } : {}),
     ...(body.fileIds && body.fileIds.length > 0 ? { fileIds: [...body.fileIds] } : {}),
     ...(body.mention ? { mention: body.mention } : {}),
+    ...(body.floorKind ? { floorKind: body.floorKind } : {}),
+    ...(body.replyToMessageId ? { replyToMessageId: body.replyToMessageId } : {}),
     ...(body.occurredAt ? { occurredAt: body.occurredAt } : {}),
   }
 }
@@ -188,7 +216,7 @@ export function postBodyOf(body: PostBody): Record<string, unknown> {
 export const postChatMessage = (api: ApiClient, key: string, body: PostBody): Promise<TaskOutcome<Posted>> =>
   floorWrite(api, 'POST', `/floor/chat/${seg(key)}/messages`, { body: postBodyOf(body), schema: postSchema, idempotencyKey: body.clientEventId })
 
-/** A photo or a voice message up to the chat's own record (announce, PUT to the store, complete): today's floornotes pattern. */
+/** A photo, a voice message or (session 5 N24) a paper up to the chat's own record (announce, PUT to the store, complete): today's floornotes pattern. */
 export const uploadChatFile = (api: ApiClient, key: string, file: Blob, fileName: string, durationSeconds?: number) => uploadTo(api, `/floor/chat/${seg(key)}/files`, file, fileName, durationSeconds)
 
 /** A read refused by the gate (409 `gate/FLOOR_CHAT`: a conflict with no rule's code). */

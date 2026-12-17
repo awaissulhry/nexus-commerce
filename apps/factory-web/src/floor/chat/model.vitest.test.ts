@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator } from '../../lib/i18n/messages'
 import { dayOf } from '../../lib/record-thread/parts/time'
 import { postBodyOf, gateClosed, EVERYBODY, type FloorMessage } from './api'
-import { BASKET_ID, chatRow, message, NOW, OTHER_BASKET_ID, ROWS, TALK } from './fixtures'
+import { ALL_ROWS, BASKET_ID, BRIDGE_KEY, chatRow, message, NOW, OTHER_BASKET_ID, ROWS, TALK, TEAM_KEY } from './fixtures'
 import {
   baselineOf,
   chatKeyFrom,
+  chatKindOf,
   chatOrder,
   chatPath,
   countNew,
@@ -15,6 +16,7 @@ import {
   listRowsOf,
   MANY,
   mentionAsks,
+  mentionsIn,
   mergeMessages,
   needsCount,
   NO_FIND,
@@ -23,6 +25,7 @@ import {
   REFUSAL_CODES,
   rowModelOf,
   saidAfterSend,
+  sectionsOf,
   seenAfter,
   totalUnread,
   unreadOf,
@@ -69,7 +72,7 @@ describe('the list: Floor · everybody first, then the newest talk; no message l
 
 describe('unread lives on the device: what the phone saw, never a read record', () => {
   const seen = { at: '2026-11-30T10:00:00.000Z', id: null }
-  const row = chatRow('BASKET', { last: { face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', text: 'Hi', mention: null, erased: false, at: '2026-11-30T10:10:00.000Z' }, lastAt: '2026-11-30T10:10:00.000Z' })
+  const row = chatRow('BASKET', { last: { face: 'WORKER', name: 'Omar Demo', kind: 'TEXT', text: 'Hi', mention: null, erased: false, floorKind: null, at: '2026-11-30T10:10:00.000Z' }, lastAt: '2026-11-30T10:10:00.000Z' })
 
   it('new talk after the seen mark is counted once per last message; until then no number is made up', () => {
     expect(hasNew(row, seen)).toBe(true)
@@ -120,7 +123,7 @@ describe('faces: ONE allow-list (You · Office · a worker\'s name · The floor)
   })
 
   it('a preview: the first name of a worker, Photo / Voice message, a deleted line', () => {
-    const last = { face: 'WORKER' as const, name: 'Tilde Demo', kind: 'PHOTO' as const, text: 'x', mention: null, erased: false, at: NOW }
+    const last = { face: 'WORKER' as const, name: 'Tilde Demo', kind: 'PHOTO' as const, text: 'x', mention: null, erased: false, floorKind: null, at: NOW }
     expect(previewOf(last, t)).toEqual({ who: 'Tilde', icon: 'camera', text: 'Photo' })
     expect(previewOf({ ...last, erased: true }, t)).toEqual({ who: 'Tilde', icon: null, text: 'This message was deleted' })
   })
@@ -134,6 +137,57 @@ describe('faces: ONE allow-list (You · Office · a worker\'s name · The floor)
     const reply = rowModelOf(TALK[3]!, false, words(), { quotedAt: TALK[1]!.at })
     expect(reply.replyTo).toMatchObject({ id: TALK[3]!.quote!.id, author: 'Omar Demo', excerpt: 'The red thread is almost out.', at: TALK[1]!.at })
     expect(JSON.stringify([nameless, erased, reply])).not.toMatch(/userId|workerId|personId|customerName|price|amount/i)
+  })
+})
+
+describe('session 5 (N23 N24): the new chats, who writes in them, the parts of the list', () => {
+  it('the keys: a chat with the brand and a team\'s room open; a broken one opens nothing', () => {
+    expect(chatKeyFrom(BRIDGE_KEY)).toBe(BRIDGE_KEY)
+    expect(chatKeyFrom(TEAM_KEY)).toBe(TEAM_KEY)
+    expect(chatKeyFrom('bridge:../me')).toBeNull()
+    expect([EVERYBODY, BRIDGE_KEY, TEAM_KEY, BASKET_ID].map(chatKindOf)).toEqual(['EVERYBODY', 'BRIDGE', 'TEAM', 'BASKET'])
+    expect([EVERYBODY, BRIDGE_KEY, TEAM_KEY, BASKET_ID].map(mentionsIn)).toEqual([true, false, false, true])
+    expect([EVERYBODY, BRIDGE_KEY, TEAM_KEY, BASKET_ID].map(mentionAsks)).toEqual([false, false, false, true])
+  })
+
+  it('the parts in the design\'s order; the factory\'s alone: no heading', () => {
+    const { heads, parts } = sectionsOf(listRowsOf(ALL_ROWS, {}, {}, words()))
+    expect(heads).toBe(true)
+    expect(parts.map((part) => [part.section, part.rows.length])).toEqual([
+      ['BRAND', 2],
+      ['TEAM', 1],
+      ['FACTORY', 3],
+    ])
+    expect(parts[2]!.rows[0]!.key).toBe(EVERYBODY)
+    expect(sectionsOf(listRowsOf(ROWS, {}, {}, words())).heads).toBe(false)
+  })
+
+  it('names: the customer\'s CODE and what the chat is about (never "— floor", never the customer\'s name); the team\'s own', () => {
+    const rows = listRowsOf(ALL_ROWS, {}, {}, words())
+    expect(rows.find((row) => row.key === BRIDGE_KEY)).toMatchObject({ title: 'SEED-C1 · Knee sliders 2027', sub: 'Customer · Office · you', basket: null, closed: false })
+    expect(rows.find((row) => row.key === TEAM_KEY)).toMatchObject({ title: 'Team Tilde', sub: 'Your team and the office' })
+    expect(rows.filter((row) => row.closed).map((row) => row.title)).toEqual(['SEED-C1 · all orders'])
+  })
+
+  it('who: "Office · Sam", "Bianca · Customer"; two office people never share one run', () => {
+    expect(whoOf('OFFICE', 'Sam', false, t)).toBe('Office · Sam')
+    expect(whoOf('CUSTOMER', 'Bianca Demo', false, t)).toBe('Bianca · Customer')
+    expect(whoOf('CUSTOMER', null, false, t)).toBe('Customer')
+    const items = feedItemsOf([message(1, { name: 'Sam', text: 'a' }), message(2, { name: 'Mario', text: 'b' }), message(3, { name: 'Mario', text: 'c' })], [], new Set(), null, words())
+    expect(items.flatMap((item) => (item.kind === 'message' ? [item.place.first] : []))).toEqual([true, true, false])
+  })
+
+  it('a last line is never empty: a paper says "File", the customer\'s waiting one that it waits for the office', () => {
+    const last = { face: 'CUSTOMER' as const, name: 'Bianca Demo', kind: 'TEXT' as const, text: '', mention: null, erased: false, floorKind: null, at: NOW }
+    expect(previewOf({ ...last, fileWaits: true }, t)).toEqual({ who: 'Customer', icon: 'paperclip', text: 'A file waits for the office' })
+    expect(previewOf({ ...last, kind: 'FILE' }, t)).toEqual({ who: 'Customer', icon: 'paperclip', text: 'File' })
+    const reply = rowModelOf(message(1, { text: 'Yes', quote: { id: 'q', face: 'CUSTOMER', name: 'Bianca Demo', kind: 'TEXT', text: '', erased: false } }), false, words())
+    expect(reply.replyTo).toMatchObject({ author: 'Bianca · Customer', excerpt: 'File' })
+  })
+
+  it('a post says what it is and what it answers; a paper in a chat with the brand: the line says it waits', () => {
+    expect(postBodyOf({ clientEventId: 'demo-event-0003', text: 'Hi', floorKind: 'UPDATE', replyToMessageId: 'm-1' })).toEqual({ clientEventId: 'demo-event-0003', text: 'Hi', floorKind: 'UPDATE', replyToMessageId: 'm-1' })
+    expect(t(saidAfterSend(null, null, true))).toBe('This paper waits for the office. The customer gets it after the office checks it.')
   })
 })
 
@@ -160,7 +214,7 @@ describe('the feed: day lines, "n unread messages", runs; waiting texts last', (
   })
 
   it('reads again merge by id (fresh short links) in time order', () => {
-    const fresh = { ...TALK[1]!, files: [{ id: 'f', kind: 'PHOTO' as const, src: 'https://example.com/new.jpg', expiresAt: NOW, seconds: null }] }
+    const fresh = { ...TALK[1]!, files: [{ id: 'f', kind: 'PHOTO' as const, src: 'https://example.com/new.jpg', expiresAt: NOW, seconds: null, type: null }] }
     const merged = mergeMessages(TALK, [fresh, message(20, { at: '2026-11-30T10:29:00.000Z' })])
     expect(merged).toHaveLength(TALK.length + 1)
     expect(merged[1]!.files[0]!.src).toBe('https://example.com/new.jpg')
@@ -195,6 +249,9 @@ describe('the @: on both chats (walk 29); an ask only from a basket\'s chat', ()
   it('a refusal in the floor\'s own words for every code it knows; the gate closed reads as OFF', () => {
     for (const code of REFUSAL_CODES) expect(t(refusalKey(code)!), code).not.toBe(`refusal.${code}`)
     expect(refusalKey('SOMETHING_NEW')).toBeNull()
+    // Session 5: a closed chat with the brand never speaks of a basket
+    expect(refusalKey('CHAT_CLOSED', BASKET_ID)).toBe('refusal.CHAT_CLOSED')
+    expect(t(refusalKey('CHAT_CLOSED', BRIDGE_KEY)!)).toBe('The office closed this chat.')
     expect(gateClosed({ ok: false, problem: { kind: 'conflict', message: null } })).toBe(true)
     expect(gateClosed({ ok: false, problem: { kind: 'offline' } })).toBe(false)
     expect(gateClosed({ ok: true, value: {} })).toBe(false)

@@ -1,6 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { isFloorKind, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -35,6 +36,18 @@ export async function isFloorBridge(db: Pick<Reader, 'chatFloorBridge'>, groupId
 export async function bridgeOfThread(db: Pick<Reader, 'chatFloorBridge'>, thread: { readonly recordType: string; readonly recordId: string }): Promise<string | null> {
   if (thread.recordType !== 'ChatGroup') return null
   return (await isFloorBridge(db, thread.recordId)) ? thread.recordId : null
+}
+
+/**
+ * Session 5 N24 on the brand's side (the design's portal picture): what a floor person's post in a chat with the floor is — "Update" or
+ * "Question" — by message id, for a page of the BRAND's. `db`: the TENANT scope (the partner role has no grant on Message.floorKind);
+ * only the floor's own posts among `rows` (the messages the brand already reads) are asked, nothing else of them.
+ */
+export async function floorKindsOf(inTenant: <T>(work: (db: Reader) => Promise<T>) => Promise<T>, rows: readonly { readonly id: string; readonly authorKind: string }[]): Promise<Map<string, FloorKind>> {
+  const ids = rows.filter((row) => row.authorKind === 'WORKER').map((row) => row.id)
+  if (ids.length === 0) return new Map()
+  const found = await inTenant((db) => db.message.findMany({ where: { id: { in: ids }, audience: 'PARTNER', floorKind: { not: null } }, select: { id: true, floorKind: true } }))
+  return new Map(found.flatMap((row) => (isFloorKind(row.floorKind) ? [[row.id, row.floorKind] as const] : [])))
 }
 
 /**

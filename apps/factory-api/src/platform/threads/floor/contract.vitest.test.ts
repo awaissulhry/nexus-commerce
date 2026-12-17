@@ -232,6 +232,20 @@ describe('session 5 N24 — team rooms, Update / Question, papers, on the contra
     expect(() => read({ ...paper, waitsForOffice: false })).toThrow()
   })
 
+  // Session 5 N23 (screens): a paper of the CUSTOMER waits too — the floor is told that one waits, nothing of it; a closed chat says so.
+  it('`fileWaits` on a message and on a list row\'s last line, `closed` on a row: only `true`, else absent', () => {
+    const messages = floorChatMessagesContract.response[200]
+    const read = (more: Record<string, unknown>) => messages.safeParse({ key: 'everybody', more: false, pinned: null, messages: [{ ...base, kind: 'TEXT', floorKind: null, files: [], ...more }] })
+    expect(read({ fileWaits: true }).success).toBe(true)
+    expect(read({ fileWaits: false }).success).toBe(false)
+    const list = floorChatListContract.response[200]
+    const last = { face: 'CUSTOMER', name: 'Made-up', kind: 'TEXT', text: '', mention: null, erased: false, at, floorKind: null, fileWaits: true }
+    const row = { key: 'bridge:00000000-0000-4000-8000-0000000000f7', kind: 'BRIDGE', title: 'Made-up', sub: 'SEED-C1', basketId: null, picture: null, last, lastAt: at }
+    expect(list.parse({ chats: [{ ...row, closed: true }] }).chats[0]).toMatchObject({ closed: true, last: { fileWaits: true } })
+    expect(list.parse({ chats: [row] }).chats[0]).not.toHaveProperty('closed')
+    expect(list.safeParse({ chats: [{ ...row, closed: false }] }).success).toBe(false)
+  })
+
   it('the post body takes `floorKind` (UPDATE or QUESTION, optional); the upload body is unchanged (a PDF is a content type)', () => {
     const body = floorChatPostContract.body!
     expect(body.parse({ clientEventId: 'made-up-0001', text: 'Made-up', floorKind: 'QUESTION' })).toMatchObject({ floorKind: 'QUESTION' })

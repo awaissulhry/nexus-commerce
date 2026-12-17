@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { GROUP_ICONS, GROUP_TONES } from '@nexus/factory-domain/threads/chat/conversations'
 import { FLOOR_BRIDGE_LIMITS } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { THREAD_STATUSES } from '@nexus/factory-domain/threads/rules'
+import { threadView } from '../contract'
 import { chatKeyView, conversationRowView } from './contract'
 
 /**
@@ -73,6 +75,9 @@ export const openBridgeContract = defineContract({
 
 /** GET /chat/bridges/:groupId (office). */
 export const readBridgeContract = defineContract({ params: bridgeParams, response: { 200: bridgeView } })
+
+/** PUT /chat/bridges/:groupId/status (office): close the chat, open it again (the version as read: edit-conflict guard). */
+export const setBridgeStatusContract = defineContract({ params: bridgeParams, body: input({ status: z.enum(THREAD_STATUSES), version: z.number().int().min(1) }), response: { 200: output({ thread: threadView }) } })
 
 /** POST /chat/bridges/:groupId/floor-people (office). */
 export const addFloorPeopleContract = defineContract({ params: bridgeParams, body: input({ floorPeople: floorPeopleInput }), response: { 200: bridgeView } })

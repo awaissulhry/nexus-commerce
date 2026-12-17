@@ -126,6 +126,15 @@ export function floorPaperWaits(file: { readonly recordType: string; readonly ki
   return file.recordType === 'ChatGroup' && !goesAtOnce(file.kind) && file.visibility.includes('FLOOR') && !file.visibility.includes('PARTNER')
 }
 
+/**
+ * The mirror: does a paper of the brand (or of the office, shared with the brand) still wait for the office before the floor reads it — a
+ * paper the brand reads and the floor does not (no FLOOR mark), that shows no prices? The office lets it in with the file's own sharing
+ * ("Show to the floor"); until then the floor is told only that a file waits: no name, no size, no id.
+ */
+export function brandPaperWaits(file: { readonly recordType: string; readonly kind: string; readonly visibility: readonly string[]; readonly priced: boolean }): boolean {
+  return file.recordType === 'ChatGroup' && !file.priced && !goesAtOnce(file.kind) && file.visibility.includes('PARTNER') && !file.visibility.includes('FLOOR')
+}
+
 /** The words of a waiting paper, at each door: the floor (on the leader's own bubble), the office (on the file) and the brand (neutral). */
 export const PAPER_WAITS_WORDS: Readonly<{ floor: FloorWords; office: ChatWords; portal: ChatWords }> = Object.freeze({
   floor: {

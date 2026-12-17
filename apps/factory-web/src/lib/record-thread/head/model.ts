@@ -298,6 +298,8 @@ export interface HeadModel {
   /** B-TH-288 (B-TH-097; T1-F08): "Search in the thread" is offered (office, threads.read); its field and hits when open. */
   readonly search?: ThreadSearchModel | null
   // ---- end B-TH-288
+  /** Session 5 N23: a chat with the floor, in the panel — "Close the chat" (`close`) or "Open again" (`open`) is a button of the head, not a ⋮ row. Absent: any other thread. */
+  readonly chatDoor?: 'close' | 'open'
 }
 
 // ---- B-TH-288 (B-TH-097; T1-F08): search in the thread ------------------------------------------------------------------------------

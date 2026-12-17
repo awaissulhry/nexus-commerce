@@ -7,6 +7,7 @@ import { linkedMessageView } from '../contract' // B-TH-050
 import { portalQuietEventView } from '../contract' // owb- po2.3; owr-s1-c2: + who, line
 import { MAX_MENTIONS } from '@nexus/factory-domain/threads/rules' // owr-s1-3 s3.2
 import { faceView } from '../chat/contract' // owr-s1-3 s3.2
+import { FLOOR_KINDS } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 
 /**
  * A record's thread as the partner sees it (B-W2b-168; COL-059, COL-060; design portal.frame › thread, portal.customer.home
@@ -75,6 +76,8 @@ export const partnerMessageView = output({
    * fd/threads/chat/floor-bridge PAPER_WAITS_WORDS.portal) — never its name, size, id or how many; absent: nothing waits.
    */
   fileWaits: z.literal(true).optional(),
+  /** Session 5 N24: "Update" · "Question" on a floor person's post in a chat with the floor; absent: a plain message. */
+  floorKind: z.enum(FLOOR_KINDS).optional(),
   // ---- B-TH-050 (thread-G20): the shared message it answers or corrects, and the newest shared message that corrects it ("Corrected
   // below"). A shared message points only at a shared one (the database's rule): never at an office note or a mail taken back.
   // tw-s S.1: a portal quote says who wrote it (its kind), erased, `mine` and the files the reader may open — never the office-only

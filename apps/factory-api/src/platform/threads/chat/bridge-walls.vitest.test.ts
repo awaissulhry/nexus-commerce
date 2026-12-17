@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { messagesWithWaitingPaper } from './bridge-walls'
+import { floorKindsOf, messagesWithWaitingPaper } from './bridge-walls'
 
 /**
  * Session 5 N23 (the brand wall): which messages of a chat with the floor say "A file waits for the office." to the brand — the pure part
@@ -32,5 +32,26 @@ describe('messagesWithWaitingPaper', () => {
     const { inTenant, asked } = tenant([photo, kept])
     expect(await messagesWithWaitingPaper(inTenant, [message('WORKER', [photo.id]), message('USER', [kept.id])], new Map([[photo.id, {}]]))).toEqual(new Set())
     expect(asked).toEqual([])
+  })
+})
+
+// Session 5 N24 (screens): what a floor person's post is, on the brand's page (the partner role has no grant on Message.floorKind).
+describe('floorKindsOf', () => {
+  it('asks only the floor\'s own posts of the page, and says UPDATE or QUESTION by message id', async () => {
+    const update = message('WORKER', [])
+    const plain = message('WORKER', [])
+    const brand = message('PARTY', [])
+    const asked: unknown[] = []
+    const db = { message: { findMany: async (args: { where: { id: { in: string[] }; audience: string } }) => (asked.push(args.where), [{ id: update.id, floorKind: 'UPDATE' }]) } }
+    const kinds = await floorKindsOf((work) => work(db as never), [update, plain, brand])
+    expect(kinds).toEqual(new Map([[update.id, 'UPDATE']]))
+    expect(asked).toEqual([{ id: { in: [update.id, plain.id] }, audience: 'PARTNER', floorKind: { not: null } }])
+  })
+
+  it('a page with no floor post asks nothing', async () => {
+    const work = async () => {
+      throw new Error('no read')
+    }
+    expect(await floorKindsOf(work as never, [message('USER', []), message('PARTY', [])])).toEqual(new Map())
   })
 })

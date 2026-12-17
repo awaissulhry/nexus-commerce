@@ -782,7 +782,8 @@ describe('pt-w1 W1.1 — the shared message row', () => {
     // The office card fills it: its kind as a class, its own lines and foot parts in the row's slots.
     const card = readFileSync(new URL('./view/MessageCard.tsx', import.meta.url), 'utf8')
     // owr-s1-5 (5.5): a floor note adds `is-floor` (its orange bubble) — still a class only, filled by the office card.
-    expect(card).toContain("kindClass: `is-${message.kind}${message.floor ? ' is-floor' : ''}`,")
+    // session 5 N23 N24: a room's post `is-room`, a floor person of a chat with the customer `is-bridged` — classes only, the same way.
+    expect(card).toContain("kindClass: message.room ? 'is-room' : `is-${message.kind}${message.floor ? ' is-floor' : ''}${real ? ' is-bridged' : ''}`,")
     expect(card).toContain('lines={{ words: tail, end }}')
   })
 

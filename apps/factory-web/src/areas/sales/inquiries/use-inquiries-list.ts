@@ -25,6 +25,7 @@ import {
   type PartyOption,
   type WaitingPage,
 } from './api'
+import { listFloorQuestions, type FloorQuestions } from './floor-questions' // session 5 N24
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { useCatalogueOrder } from './use-catalogue-order'
 // B-TH-285: the inquiry addresses (⋯) and the band's door line.
@@ -249,6 +250,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   // ---- the list (B-TH-233: Incoming's one read over every door, page by page; "Customer replies" its own read) -------------------
   const [pages, setPages] = useState<IncomingList[] | null>(null)
   const [replies, setReplies] = useState<WaitingPage[] | null>(null)
+  const [questions, setQuestions] = useState<FloorQuestions | null>(null) // session 5 N24: the floor's questions, before the customers' conversations
   const [more, setMore] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -278,23 +280,28 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     setMore({ busy: false, problem: null })
     try {
       // "Customer replies" lists conversations (B-TH-047): Incoming's read then brings only the tiles' counts (one row).
-      const [answer, waiting] = await Promise.all([
+      const ask = JSON.parse(repliesKey) as { companyId: string | null; partyId: string | null }
+      const [answer, waiting, asked] = await Promise.all([
         listIncoming(api, JSON.parse(queryKey) as ReturnType<typeof queryOf>, repliesView ? { limit: 1 } : {}),
-        repliesView && can.thread ? listCustomerReplies(api, JSON.parse(repliesKey) as { companyId: string | null; partyId: string | null }) : Promise.resolve(null),
+        repliesView && can.thread ? listCustomerReplies(api, ask) : Promise.resolve(null),
+        // Session 5 N24: a customer's own list (the From filter, a customer's tab) has no floor question; a failed read leaves the list whole.
+        repliesView && can.thread && !ask.partyId && !lock ? listFloorQuestions(api, ask).catch(() => null) : Promise.resolve(null),
       ])
       if (id !== readId.current) return
       setPages([answer])
       setReplies(waiting ? [waiting] : null)
+      setQuestions(asked)
       setAsOf(new Date().toISOString())
       setUpdates(0)
     } catch (error) {
       if (id === readId.current) setProblem(readProblem(error))
     }
-  }, [api, can.view, can.thread, queryKey, repliesView, repliesKey])
+  }, [api, can.view, can.thread, queryKey, repliesView, repliesKey, lock])
 
   useEffect(() => {
     setPages(null)
     setReplies(null)
+    setQuestions(null)
     void load()
   }, [load])
 
@@ -678,6 +685,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     // ---- B-TH-233: the pages read (Show more), Customer replies, the catalogue order beside the list
     more: { next: repliesView ? !!waiting?.next : !!list?.next, busy: more.busy, problem: more.problem, page: INCOMING_PAGE },
     replies: repliesView ? (can.thread ? waiting : null) : undefined,
+    questions: repliesView ? questions : null, // session 5 N24
     built: OFFICE_PAGES,
     catalogue: address.catalogue ? catalogue.model : null,
     // ---- end B-TH-233

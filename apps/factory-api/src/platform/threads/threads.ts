@@ -81,7 +81,7 @@ import { readsErasedText } from '@nexus/factory-domain/threads/chat/rules' // ow
 import { basketCodesOf, floorLabelOf, floorThreadsOf, NO_FLOOR, type FloorThreads } from './chat/floor'
 // Session 5 (Owner round 2026-12-17, N24): what a floor post is (Update · Question), and the rooms the floor reads (the money wall).
 import { floorKindAllowed, isFloorReadRoom, OFFICE_FLOOR_WORDS, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat'
-import { floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23: a floor paper the customer is not given yet
+import { brandPaperWaits, floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23: a floor paper the customer is not given yet
 import { isFloorBridge } from './chat/bridge-walls'
 import { chatMentionIdsOf } from './chat/mentions'
 // ---- end owr-s1-3
@@ -598,6 +598,13 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
     }
     return opens.get(key)!
   }
+  // Session 5 N23: is this chat group a chat with the floor? (asked once per group, only for a paper the floor does not read yet)
+  const bridges = new Map<string, boolean>()
+  const waitsForFloor = async (row: Parameters<typeof brandPaperWaits>[0] & { readonly recordId: string }): Promise<boolean> => {
+    if (!brandPaperWaits(row)) return false
+    if (!bridges.has(row.recordId)) bridges.set(row.recordId, await isFloorBridge(client, row.recordId))
+    return bridges.get(row.recordId)!
+  }
   const sees = seesPrices(actor) // B-CP-023
   for (const row of rows) {
     const scope = isOffice(context) ? { companyId: row.companyId } : { companyId: row.companyId, partyId: row.partyId }
@@ -616,7 +623,7 @@ async function visibleAttachments(client: FactoryClient | CommandTx, context: Re
     }
     // owr-s1-23: a voice note's kept length, for the office only (the row carries the column only under FILE_OFFICE).
     const seconds = row.kind === 'AUDIO' && 'durationSeconds' in row && typeof row.durationSeconds === 'number' ? row.durationSeconds : null
-    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, ...(seconds !== null ? { seconds } : {}), ...(isOffice(context) && row.status !== 'DELETED' && floorPaperWaits(row) ? { waitsForOffice: true as const } : {}) /* session 5 N23 */ })
+    seen.set(row.id, { id: row.id, kind: row.kind, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, ...(seconds !== null ? { seconds } : {}), ...(isOffice(context) && row.status !== 'DELETED' && floorPaperWaits(row) ? { waitsForOffice: true as const } : {}) /* session 5 N23 */, ...(isOffice(context) && row.status !== 'DELETED' && (await waitsForFloor(row)) ? { waitsForFloor: true as const } : {}) })
   }
   return seen
 }
@@ -1325,19 +1332,33 @@ export async function setThreadStatus(
     if (project?.status === 'CLOSED') throw new ConflictError('This project is closed: reopen the project, and its conversation opens with it.')
   }
   // ---- end B-TH-066
+  return writeThreadStatus(caller, record, thread.id, input, idempotencyKey)
+}
+
+/**
+ * The status write itself (threads.setStatus): its caller asked the right first — setThreadStatus above (threads.manage), or session 5 N23
+ * chat/bridges.ts setBridgeStatus (a chat with the floor: the person who opened it, or the owner).
+ */
+export async function writeThreadStatus(
+  caller: CommandCaller,
+  record: RecordRef,
+  threadId: string,
+  input: { readonly status: ThreadStatus; readonly version: number; readonly reason?: string | undefined },
+  idempotencyKey?: string,
+): Promise<ThreadView> {
   const { result } = await command(
     caller,
     {
       name: 'threads.setStatus',
       idempotencyKey,
       input: { recordType: record.type, recordId: record.id, ...input },
-      record: { type: 'Thread', id: thread.id, expectedVersion: input.version, transition: { machine: threadMachine, to: input.status } },
+      record: { type: 'Thread', id: threadId, expectedVersion: input.version, transition: { machine: threadMachine, to: input.status } },
     },
     async ({ tx, audit, record: guarded }) => {
-      const row = await tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
+      const row = await tx.thread.findUniqueOrThrow({ where: { id: threadId }, select: THREAD_OFFICE })
       audit({
         recordType: 'Thread',
-        recordId: thread.id,
+        recordId: threadId,
         companyId: row.companyId,
         siteId: row.siteId,
         before: { status: guarded?.from ?? null },

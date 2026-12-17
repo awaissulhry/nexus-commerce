@@ -29,7 +29,7 @@ const reminder = output({ code: z.string(), it: z.string(), en: z.string() })
 
 export const floorChatStateContract = defineContract({ response: { 200: output({ on: z.boolean() }) } })
 
-const lastView = output({ face, name: z.string().nullable(), kind, text: z.string(), mention: mention.nullable(), erased: z.boolean(), at: instant(), floorKind: floorKind.nullable() })
+const lastView = output({ face, name: z.string().nullable(), kind, text: z.string(), mention: mention.nullable(), erased: z.boolean(), at: instant(), floorKind: floorKind.nullable(), /** Session 5 N23: a paper of the customer waits for the office (nothing of the file); absent: none. */ fileWaits: z.literal(true).optional() })
 
 export const floorChatListContract = defineContract({
   response: {
@@ -47,6 +47,8 @@ export const floorChatListContract = defineContract({
           picture: picture.nullable(),
           last: lastView.nullable(),
           lastAt: instant().nullable(),
+          /** Session 5 N23: the office closed this chat with the brand (read, never written in); absent: open. */
+          closed: z.literal(true).optional(),
         }),
       ),
     }),
@@ -92,6 +94,8 @@ const messageView = output({
   erased: z.boolean(),
   /** Session 5 N24: "Update" · "Question"; null: a plain message (and a deleted one). */
   floorKind: floorKind.nullable(),
+  /** Session 5 N23: a paper of the customer on this message waits for the office — never its name, size, type or id; absent: none. */
+  fileWaits: z.literal(true).optional(),
 })
 
 /**

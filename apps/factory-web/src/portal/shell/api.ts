@@ -183,6 +183,9 @@ const partnerMessage = z.object({
   deleted: z.object({ at: z.string() }).nullable().optional().catch(undefined),
   authorFaceKey: z.string().nullable().optional().catch(undefined),
   authorRole: z.object({ en: z.string(), it: z.string() }).nullable().optional().catch(undefined), // owr-s1-c2 (walk W3): a named factory writer's role
+  // Session 5 (N23 N24): what a post of the factory floor is; a paper of theirs that waits for the office (its name never comes here).
+  floorKind: z.enum(['UPDATE', 'QUESTION']).optional().catch(undefined),
+  fileWaits: z.literal(true).optional().catch(undefined),
   // owr-s1-7b (S1-contract § 4 "Mentions"): the people of this chat the message names, as faces (a hidden face carries no name).
   mentions: z.array(z.object({ name: z.string().nullable().catch(null), you: z.boolean().catch(false), hidden: z.boolean().catch(false) }).passthrough()).optional().catch(undefined),
 })

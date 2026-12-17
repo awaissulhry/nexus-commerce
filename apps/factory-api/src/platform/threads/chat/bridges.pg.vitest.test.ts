@@ -27,7 +27,7 @@ import { postFloorChat } from '../floor/write'
 import { postPortalReply } from '../replies'
 import { ensureThread, readThread, setThreadStatus, writeMessage } from '../threads'
 import { floorUploadAudiences } from '@nexus/factory-domain/threads/chat/floor-bridge'
-import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge } from './bridges'
+import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge, setBridgeStatus } from './bridges'
 import { officeChatPeople } from './people'
 
 /**
@@ -444,6 +444,16 @@ describe('the office keeps the bridge', { timeout: SLOW_TEST_TIMEOUT_MS }, () =>
     expect(await refusalOf(postFloorChat(lead(), `bridge:${BRIDGE.a}`, { clientEventId: clientEventId(), text: 'Made-up: still there?' }))).toMatchObject({ path: expect.stringContaining('CHAT_CLOSED') })
     await setThreadStatus(office(), { type: 'ChatGroup', id: BRIDGE.a }, { status: 'OPEN', version: await version() }, `s5b-${newId()}`)
     expect((await postFloorChat(lead(), `bridge:${BRIDGE.a}`, { clientEventId: clientEventId(), text: 'Made-up: back again.' })).key).toBe(`bridge:${BRIDGE.a}`)
+  })
+
+  it('the person who opened it closes it and opens it again without threads.manage (a sales person); a colleague with the same right: refused', async () => {
+    const version = async () => (await admin<{ version: number }>(`SELECT version FROM "Thread" WHERE "recordType" = 'ChatGroup' AND "recordId" = $1`, [BRIDGE.a]))[0]!.version
+    const salesRights = OFFICE_RIGHTS.filter((right) => right !== 'threads.manage' && right !== 'threads.groups.manage')
+    const salesAs = (actorId: string) => callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId, companyId: W.companyA, grants: [grant(salesRights)], requestId: newId() })
+    await expect(setThreadStatus(salesAs(world.officeId), { type: 'ChatGroup', id: BRIDGE.a }, { status: 'CLOSED', version: await version() }, `s5b-${newId()}`)).rejects.toThrow()
+    expect((await setBridgeStatus(salesAs(world.officeId), BRIDGE.a, { status: 'CLOSED', version: await version() }, `s5b-${newId()}`)).status).toBe('CLOSED')
+    expect((await setBridgeStatus(salesAs(world.officeId), BRIDGE.a, { status: 'OPEN', version: await version() }, `s5b-${newId()}`)).status).toBe('OPEN')
+    await expect(setBridgeStatus(salesAs(newId()), BRIDGE.a, { status: 'CLOSED', version: await version() }, `s5b-${newId()}`)).rejects.toThrow()
   })
 
   it('a deleted bridge is gone for the floor (404) and out of its list', async () => {

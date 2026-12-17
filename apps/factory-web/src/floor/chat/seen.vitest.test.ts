@@ -66,6 +66,15 @@ describe('the device book', () => {
     expect(queue.waiting).toHaveLength(WAITING_KEPT)
   })
 
+  it('session 5 (N24): a waiting text keeps what it is and what it answers; a broken one goes as a plain text', () => {
+    const storage = memory()
+    const kept = { ...waiting(1), floorKind: 'QUESTION' as const, replyTo: { id: 'm-1', face: 'OFFICE' as const, name: 'Sam', text: 'Ready?' } }
+    writeBook('w-1', withWaiting(EMPTY_BOOK, kept), storage)
+    expect(readBook('w-1', storage).waiting).toEqual([kept])
+    storage.setItem(bookKey('w-1'), JSON.stringify({ ...EMPTY_BOOK, waiting: [{ ...waiting(2), floorKind: 'LOUD', replyTo: { id: 5 } }] }))
+    expect(readBook('w-1', storage).waiting).toEqual([{ ...waiting(2), floorKind: null, replyTo: null }])
+  })
+
   it('wall: the book never reaches the server (no call, no api client in the file)', () => {
     const source = readFileSync(new URL('./seen.ts', import.meta.url), 'utf8')
     expect(source).not.toMatch(/fetch\(|ApiClient|floorWrite|floorRead|\/floor\/chat/)

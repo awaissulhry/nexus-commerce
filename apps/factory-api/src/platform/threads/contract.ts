@@ -97,6 +97,11 @@ export const attachmentView = output({
    * shares it with the customer (PUT /files/:id/visibility, the "customer sees it" mark); absent on every other file and at the other doors.
    */
   waitsForOffice: z.literal(true).optional(),
+  /**
+   * Session 5 N23, office only: true on a paper of a chat with the floor that the customer reads and the floor does not yet ("Show to the
+   * floor": PUT /files/:id/visibility with its FLOOR mark); never on a priced file; absent on every other file and at the other doors.
+   */
+  waitsForFloor: z.literal(true).optional(),
 })
 export type AttachmentView = z.infer<typeof attachmentView>
 

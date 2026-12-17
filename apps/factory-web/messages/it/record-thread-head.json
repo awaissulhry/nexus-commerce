@@ -198,5 +198,11 @@
   "allOf": {
     "line_one": "Sola lettura · 1 thread",
     "line_other": "Sola lettura · {count} thread"
+  },
+  "chat": {
+    "close": "Chiudi la chat",
+    "open": "Riapri",
+    "closed": "La chat è chiusa. Nessuno ci scrive finché non la riapri.",
+    "opened": "La chat è di nuovo aperta."
   }
 }

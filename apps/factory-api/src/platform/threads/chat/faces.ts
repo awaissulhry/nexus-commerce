@@ -150,17 +150,25 @@ export async function shownFactoryAuthorsFor(caller: CommandCaller, tenantId: st
   }
 }
 
+/** Session 5 N23: the order a chat with the floor is about: our number, the customer's own reference. */
+export interface FloorChatOrder {
+  readonly number: string | null
+  readonly customerRef: string | null
+}
+
 /**
  * Session 5 N23: whether a chat group is a chat the office opened with the floor (a bridge), and its floor people now in it (open member
  * rows), each as their face by the shown name — the chat's people read (people.ts) lists them, never mentionable, never taken out there
  * (the office ends a floor person at DELETE /chat/bridges/:groupId/floor-people/:memberId). `db`: the tenant's scope (the partner role
  * reads no bridge table).
  */
-export async function floorPeopleOf(db: Reader, groupId: string): Promise<{ readonly bridge: boolean; readonly faces: Face[] }> {
-  const bridge = await db.chatFloorBridge.findFirst({ where: { groupId }, select: { id: true } })
-  if (!bridge) return { bridge: false, faces: [] }
+export async function floorPeopleOf(db: Reader, groupId: string): Promise<{ readonly bridge: boolean; readonly faces: Face[]; readonly order: FloorChatOrder | null }> {
+  const bridge = await db.chatFloorBridge.findFirst({ where: { groupId }, select: { id: true, salesOrderId: true } })
+  if (!bridge) return { bridge: false, faces: [], order: null }
+  // The order it is about, for the head's line: its number, and the customer's own reference (the portal says theirs).
+  const order = bridge.salesOrderId ? await db.salesOrder.findUnique({ where: { id: bridge.salesOrderId }, select: { number: true, customerRef: true } }) : null
   const members = await db.chatFloorMember.findMany({ where: { groupId, endedAt: null }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { id: true, shownName: true } })
-  return { bridge: true, faces: members.map((member) => floorMemberFace(member)) }
+  return { bridge: true, faces: members.map((member) => floorMemberFace(member)), order }
 }
 
 // ---- owr-s1-2 (the S1 lead's contract change: every message view carries `authorFaceKey`, the key the profile route opens) -----------

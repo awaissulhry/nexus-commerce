@@ -3,6 +3,7 @@ import { currencyPlaces, formatMoney } from '../../i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../i18n/locales'
 import type { SenderTone } from '../parts/tones' // tw- fx2 (G-7)
 import type { OfficeQuietEvent } from '../partner/quiet' // owb-f1d
+import type { FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 
 /**
  * B-TH-298 — the message card (threads plan T3; picture 2, approved 2026-11-17): what ONE message of a record's thread draws,
@@ -61,6 +62,8 @@ export interface CardFile {
   status: CardFileStatus
   /** owr-s1-23: a voice note's kept length in whole seconds (the office's and, since owr-s1-25, the portal's read; absent when it kept none). */
   seconds?: number | undefined
+  /** Session 5 N23, office only: a paper of a chat with the floor that one side does not get yet — `brand`: the customer · `floor`: the floor. */
+  waits?: 'brand' | 'floor' | undefined
 }
 
 export interface CardMessage {
@@ -136,6 +139,10 @@ export interface CardMessage {
   deletedText?: string | null
   floor?: { readonly workOrderId: string; readonly workOrderNumber: string; readonly basketCode: string | null } | null
   authorFaceKey?: string | null
+  // Session 5 (N23 N24): what a floor post is ("Update" · "Question"); a message of a conversation of the floor (Floor · everybody, a team
+  // room): its bubbles are plain there — no yellow, no lock: everybody in it reads them.
+  floorKind?: FloorKind | null
+  room?: boolean
   followUp?: { readonly at: string } | null
   // ---- end tw- W2.2
 }
@@ -231,9 +238,10 @@ export interface CardContext {
  * or the globe on what the customer reads. Never told by side or colour alone: each icon carries its word (record-thread-card `foot.*`)
  * as the tooltip and for screen readers, and the bubble's name says it in full (`audienceKey`).
  */
-export function footMarks(message: Pick<CardMessage, 'kind' | 'channel' | 'forFloor'>, place: { readonly inPanel?: boolean } = {}): Array<{ key: string; icon: 'lock' | 'mail' | 'globe' | 'tablet' }> {
+export function footMarks(message: Pick<CardMessage, 'kind' | 'channel' | 'forFloor' | 'room'>, place: { readonly inPanel?: boolean } = {}): Array<{ key: string; icon: 'lock' | 'mail' | 'globe' | 'tablet' }> {
   // owr-s1-c3 (finish audit CHAT row 7; prototype chat.js:63): in the chat panel a shared message's foot is the time and its ticks only —
   // no globe, no mail (the bubble's name still says who reads it: audienceKey); a note keeps its lock, the floor its tablet.
+  if (message.room) return [] // session 5 N24: a floor conversation — everybody in it reads every message
   if (place.inPanel && message.kind !== 'note' && message.kind !== 'floor') return []
   if (message.kind === 'note') return message.forFloor ? [{ key: 'foot.office', icon: 'lock' }, { key: 'foot.floor', icon: 'tablet' }] : [{ key: 'foot.office', icon: 'lock' }]
   if (message.kind === 'floor') return [{ key: 'foot.office', icon: 'lock' }, { key: 'foot.fromFloor', icon: 'tablet' }]
@@ -245,7 +253,8 @@ export function footMarks(message: Pick<CardMessage, 'kind' | 'channel' | 'forFl
 }
 
 /** The audience read out for a screen reader (T3-F17: side and audience in words, never colour alone). */
-export function audienceKey(message: Pick<CardMessage, 'kind' | 'forFloor'>): string {
+export function audienceKey(message: Pick<CardMessage, 'kind' | 'forFloor' | 'room'>): string {
+  if (message.room) return 'audience.room' // session 5 N24
   if (message.kind === 'note') return message.forFloor ? 'audience.noteFloor' : 'audience.note'
   if (message.kind === 'floor') return 'audience.floor'
   return message.kind === 'theirs' ? 'audience.theirs' : 'audience.ours'
@@ -644,8 +653,10 @@ export function cardDepth(message: {
   readonly deletedText?: string | null | undefined
   readonly floor?: { readonly workOrderId: string; readonly workOrderNumber: string; readonly basketCode: string | null } | null | undefined
   readonly authorFaceKey?: string | null | undefined
-}): Pick<CardMessage, 'erased' | 'skipped' | 'mail' | 'event' | 'deleted' | 'deletedText' | 'floor' | 'authorFaceKey'> {
+  readonly floorKind?: FloorKind | null | undefined // session 5 N24
+}): Pick<CardMessage, 'erased' | 'skipped' | 'mail' | 'event' | 'deleted' | 'deletedText' | 'floor' | 'authorFaceKey' | 'floorKind'> {
   return {
+    ...(message.floorKind ? { floorKind: message.floorKind } : {}),
     ...(message.deleted ? { deleted: message.deleted } : {}),
     ...(message.deletedText ? { deletedText: message.deletedText } : {}),
     ...(message.floor ? { floor: message.floor } : {}),

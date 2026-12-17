@@ -26,7 +26,7 @@ import { bridgeMessagesWhere, floorBridgesOf, type FloorBridge } from './access'
 // Session 5 N24: the team rooms a worker is in.
 import { floorTeamsOf, type FloorTeam } from './access'
 import { CHAT_FILE_KINDS, type FloorChatKind } from './rules'
-import { bridgeFileReachesFloor, floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge'
+import { brandPaperWaits, bridgeFileReachesFloor, floorPaperWaits } from '@nexus/factory-domain/threads/chat/floor-bridge'
 import {
   excerptAround,
   excerptOf,
@@ -137,6 +137,8 @@ export interface FloorMessageView {
   readonly erased: boolean
   /** Session 5 N24: "Update" · "Question" (Message.floorKind); null: a plain message (and a deleted one). */
   readonly floorKind: FloorKind | null
+  /** Session 5 N23 (screens): a paper of the customer rides on it and waits for the office ("Waits for the office"): nothing of the file; absent: none. */
+  readonly fileWaits?: true
 }
 
 export interface LastView {
@@ -149,6 +151,8 @@ export interface LastView {
   readonly at: string
   /** Session 5 N24: "Update" · "Question"; null: a plain message (and a deleted one). */
   readonly floorKind: FloorKind | null
+  /** Session 5 N23 (screens): as the message's: a paper of the customer waits for the office (a paper alone is never an empty line). */
+  readonly fileWaits?: true
 }
 
 export interface PictureView {
@@ -168,6 +172,8 @@ export interface ChatRowView {
   readonly picture: PictureView | null
   readonly last: LastView | null
   readonly lastAt: string | null
+  /** Session 5 N23 (screens): the office closed this chat with the brand (read, never written in); absent: open. */
+  readonly closed?: true
 }
 
 /** owr-s5-7: the chat's newest pinned message (the line above the bubbles). */
@@ -220,6 +226,8 @@ interface Seen {
   readonly departments?: ReadonlyMap<string, AuthorDepartmentView>
   /** Session 5 N23: the chat with the brand these messages are of (its faces: rules.bridgeFaceOf); absent: a floor chat. */
   readonly bridge?: FloorBridge | undefined
+  /** Session 5 N23: the customer's papers in these messages that wait for the office (ids, never sent): only a chat with the brand has them. */
+  readonly waiting?: ReadonlySet<string>
 }
 
 /** Session 5 N23: a message's face for this reader — a chat with the brand's own rule, else the floor's ONE allow-list. */
@@ -365,12 +373,17 @@ async function bridgeSeenOf(caller: CommandCaller, bridge: FloorBridge, rows: re
     namesWorkers: false,
     departments: new Map(),
     bridge,
+    // The customer's papers the office has not let in: the floor is told that one waits, nothing of it.
+    waiting: new Set(stored.filter((file) => brandPaperWaits({ recordType: 'ChatGroup', kind: file.kind, visibility: file.visibility, priced: file.priced })).map((file) => file.id)),
   }
 }
 
 const mentionOf = (row: Pick<MessageRow, 'floorMention'>): FloorMention | null => (isFloorMention(row.floorMention) ? row.floorMention : null)
 /** Session 5 N24: what a post is (Update · Question), or null. */
 const floorKindOf = (row: Pick<MessageRow, 'floorKind'>): FloorKind | null => (isFloorKind(row.floorKind) ? row.floorKind : null)
+
+/** Session 5 N23: a paper of the customer on this message still waits for the office. */
+const fileWaitsOf = (row: Pick<MessageRow, 'id' | 'attachmentFileIds'>, seen: Seen): { fileWaits?: true } => (!seen.erased.has(row.id) && row.attachmentFileIds.some((id) => seen.waiting?.has(id)) ? { fileWaits: true } : {})
 
 function filesOf(row: MessageRow, seen: Seen): FileView[] {
   return row.attachmentFileIds.flatMap((id) => {
@@ -382,7 +395,7 @@ function filesOf(row: MessageRow, seen: Seen): FileView[] {
 function lastOf(row: MessageRow, seen: Seen, context: FloorContext): LastView {
   const erased = seen.erased.has(row.id)
   const face = faceFor(row, seen, context)
-  return { ...face, kind: erased ? 'TEXT' : messageKindOf(filesOf(row, seen).map((file) => file.kind)), text: erased ? '' : excerptOf(row.bodyText), mention: erased ? null : mentionOf(row), erased, at: toUtcIso(row.at), floorKind: erased ? null : floorKindOf(row) }
+  return { ...face, kind: erased ? 'TEXT' : messageKindOf(filesOf(row, seen).map((file) => file.kind)), text: erased ? '' : excerptOf(row.bodyText), mention: erased ? null : mentionOf(row), erased, at: toUtcIso(row.at), floorKind: erased ? null : floorKindOf(row), ...fileWaitsOf(row, seen) }
 }
 
 function messageOf(row: MessageRow, seen: Seen, context: FloorContext, quoted: ReadonlyMap<string, MessageRow>): FloorMessageView {
@@ -410,6 +423,7 @@ function messageOf(row: MessageRow, seen: Seen, context: FloorContext, quoted: R
     mention: erased ? null : mentionOf(row),
     erased,
     floorKind: erased ? null : floorKindOf(row), // session 5 N24
+    ...fileWaitsOf(row, seen),
   }
 }
 
@@ -641,8 +655,10 @@ const BRIDGE_ROWS = 50
 async function bridgeRowsOf(caller: CommandCaller, context: FloorContext): Promise<ChatRowView[]> {
   const bridges = await floorBridgesOf(caller, context, BRIDGE_ROWS)
   if (bridges.length === 0) return []
+  const closed = new Set<string>()
   const last = await systemView(caller).withClient(async (db: Reader) => {
-    const threads = await db.thread.findMany({ where: { recordType: 'ChatGroup', recordId: { in: bridges.map((bridge) => bridge.groupId) } }, select: { id: true, recordId: true } })
+    const threads = await db.thread.findMany({ where: { recordType: 'ChatGroup', recordId: { in: bridges.map((bridge) => bridge.groupId) } }, select: { id: true, recordId: true, status: true } })
+    for (const thread of threads) if (thread.status === 'CLOSED') closed.add(thread.recordId)
     const out = new Map<string, MessageRow>()
     for (const thread of threads) {
       const row = await db.message.findFirst({ where: bridgeMessagesWhere(thread.id), orderBy: [{ at: 'desc' }, { id: 'desc' }], select: MESSAGE_COLUMNS })
@@ -655,7 +671,7 @@ async function bridgeRowsOf(caller: CommandCaller, context: FloorContext): Promi
     const row = last.get(bridge.groupId)
     const one = row ? lastOf(row, await bridgeSeenOf(caller, bridge, [row]), context) : null
     const sub = [bridge.customerCode, bridge.orderNumber].filter((part): part is string => Boolean(part)).join(' · ') || null
-    rows.push({ key: keyTextOf({ kind: 'BRIDGE', groupId: bridge.groupId }), kind: 'BRIDGE', title: bridge.name, sub, basketId: null, picture: null, last: one, lastAt: one?.at ?? null })
+    rows.push({ key: keyTextOf({ kind: 'BRIDGE', groupId: bridge.groupId }), kind: 'BRIDGE', title: bridge.name, sub, basketId: null, picture: null, last: one, lastAt: one?.at ?? null, ...(closed.has(bridge.groupId) ? { closed: true as const } : {}) })
   }
   return rows
 }

@@ -50,8 +50,8 @@ import { chatThumbnails } from './chat/thumbnails'
 import { announceVoice } from './chat/voice'
 // ---- end owr-s1-3
 // ---- session 5 (Owner round 2026-12-17, N23): a chat the office opens with a brand and its team leaders.
-import { addFloorPeopleContract, endFloorPersonContract, floorPickListContract, openBridgeContract, readBridgeContract } from './chat/bridge-contract'
-import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge } from './chat/bridges'
+import { addFloorPeopleContract, endFloorPersonContract, floorPickListContract, openBridgeContract, readBridgeContract, setBridgeStatusContract } from './chat/bridge-contract'
+import { addFloorPeople, endFloorPerson, floorPickList, openBridge, readBridge, setBridgeStatus } from './chat/bridges'
 // ---- end session 5
 // ---- session 5 (Owner round 2026-12-17, N24): the office opens the rooms the floor reads; the floor's questions that wait.
 import { floorRoomsContract, openFloorRoomContract } from './chat/floor-rooms-contract'
@@ -185,6 +185,7 @@ export default defineRoutes('threads', manifest, async (app) => {
   app.get('/chat/floor-pick-list', { schema: floorPickListContract }, async (request) => floorPickList(request, request.query.partyId))
   app.post('/chat/bridges', { schema: openBridgeContract }, async (request, reply) => reply.code(201).send(await openBridge(request, request.body, idempotencyKeyFrom(request))))
   app.get('/chat/bridges/:groupId', { schema: readBridgeContract }, async (request) => readBridge(request, request.params.groupId))
+  app.put('/chat/bridges/:groupId/status', { schema: setBridgeStatusContract }, async (request) => ({ thread: await setBridgeStatus(request, request.params.groupId, request.body, idempotencyKeyFrom(request)) }))
   app.post('/chat/bridges/:groupId/floor-people', { schema: addFloorPeopleContract }, async (request) => addFloorPeople(request, request.params.groupId, request.body, idempotencyKeyFrom(request)))
   app.delete('/chat/bridges/:groupId/floor-people/:memberId', { schema: endFloorPersonContract }, async (request) => endFloorPerson(request, request.params.groupId, request.params.memberId, idempotencyKeyFrom(request)))
   // ---- end session 5

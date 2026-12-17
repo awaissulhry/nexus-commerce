@@ -88,7 +88,7 @@ describe('step 2 — the chat\'s day pill in the floor\'s language (S5-6 (2); P/
   })
 
   it('the list row\'s and a found message\'s time say the same day (P\'s list: hh:mm today, else dayWord)', () => {
-    const row = (at: string) => listRowOf(chatRow('BASKET', { last: { face: 'OFFICE', name: null, kind: 'TEXT', text: 'Made-up words.', mention: null, erased: false, at }, lastAt: at }), 0, wordsOf('ur'))
+    const row = (at: string) => listRowOf(chatRow('BASKET', { last: { face: 'OFFICE', name: null, kind: 'TEXT', text: 'Made-up words.', mention: null, erased: false, at, floorKind: null }, lastAt: at }), 0, wordsOf('ur'))
     expect(row(THURSDAY).time).toBe('26/11/2026')
     expect(row(YESTERDAY).time).toBe(urdu('row.yesterday'))
     expect(row(TODAY).time).toBe('09:00')

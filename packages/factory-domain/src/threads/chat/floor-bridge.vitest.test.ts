@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { faceOf, type FacePerson, type FaceReader } from './faces'
 import {
+  brandPaperWaits,
   bridgeFileReachesFloor,
   bridgeKeyOf,
   cleanShownName,
@@ -120,6 +121,16 @@ describe('what of a floor person\'s files reaches the brand (the mirror)', () =>
     expect(floorPaperWaits({ recordType: 'ChatGroup', kind: 'PHOTO', visibility: ['OFFICE', 'FLOOR'] })).toBe(false)
     expect(floorPaperWaits({ recordType: 'ChatGroup', kind: 'AUDIO', visibility: ['OFFICE', 'FLOOR'] })).toBe(false)
     for (const recordType of ['WorkOrder', 'FloorRoom', 'TeamRoom']) expect(floorPaperWaits({ recordType, kind: 'ATTACHMENT', visibility: ['OFFICE', 'FLOOR'] }), recordType).toBe(false)
+  })
+
+  it('the mirror: a paper the brand reads waits for the office until it has the FLOOR mark; a priced one, a photo and a voice message never say so', () => {
+    const paper = { recordType: 'ChatGroup', kind: 'ATTACHMENT', priced: false }
+    expect(brandPaperWaits({ ...paper, visibility: ['OFFICE', 'PARTNER'] })).toBe(true)
+    expect(brandPaperWaits({ ...paper, visibility: ['OFFICE', 'PARTNER', 'FLOOR'] })).toBe(false)
+    expect(brandPaperWaits({ ...paper, visibility: ['OFFICE'] })).toBe(false)
+    expect(brandPaperWaits({ ...paper, visibility: ['OFFICE', 'PARTNER'], priced: true })).toBe(false)
+    expect(brandPaperWaits({ ...paper, recordType: 'SalesOrder', visibility: ['OFFICE', 'PARTNER'] })).toBe(false)
+    for (const kind of ['PHOTO', 'AUDIO']) expect(brandPaperWaits({ ...paper, kind, visibility: ['OFFICE', 'PARTNER'] }), kind).toBe(false)
   })
 
   it('the words at each door: the floor in three languages, the office and the brand in two; the brand\'s say nothing of the file', () => {

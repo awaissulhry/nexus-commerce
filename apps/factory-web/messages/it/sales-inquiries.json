@@ -958,7 +958,12 @@
     "empty": "Nessun cliente aspetta una risposta",
     "emptyBody": "Una conversazione su un ordine, un preventivo, un reso o un altro record di un cliente arriva qui quando il cliente ha scritto per ultimo; la tua risposta la toglie.",
     "noRight": "Le risposte dei clienti richiedono il permesso di leggere le conversazioni",
-    "noRightBody": "Chiedi a un amministratore il permesso «Leggere le conversazioni» (threads): l'elenco mostra solo le conversazioni dei record che puoi aprire."
+    "noRightBody": "Chiedi a un amministratore il permesso «Leggere le conversazioni» (threads): l'elenco mostra solo le conversazioni dei record che puoi aprire.",
+    "floorQuestion": "Domanda dal reparto",
+    "asked": "Chiesto {since}; la risposta dell’ufficio la toglie",
+    "askedHours": "{n} h",
+    "askedDays": "{n} g",
+    "question": "Domanda"
   },
   "recordType": {
     "SalesOrder": "Ordine",
@@ -979,7 +984,11 @@
     "MeasurementProfile": "Misure",
     "Party": "Cliente",
     "ChangeRequest": "Modifica prodotto",
-    "ApprovalRequest": "Approvazione"
+    "ApprovalRequest": "Approvazione",
+    "ChatGroup": "Chat",
+    "FloorRoom": "Reparto",
+    "TeamRoom": "Squadra",
+    "WorkOrder": "Cesta"
   },
   "catalogue": {
     "reading": "Lettura dell'ordine dal portale…",

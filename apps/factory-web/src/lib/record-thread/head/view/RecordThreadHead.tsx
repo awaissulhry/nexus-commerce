@@ -1,6 +1,6 @@
 'use client'
 
-import { Folder, FolderKanban, Info, Lock, MoreVertical, Search } from 'lucide-react'
+import { Folder, FolderKanban, Info, Lock, LockOpen, MoreVertical, Search } from 'lucide-react'
 import Link from 'next/link'
 import { useId, useState } from 'react'
 import { DetailPopover, Menu, type MenuItemDef } from '@nexus/ui/components'
@@ -80,7 +80,8 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
   const pick = useHeadPick()
   const panelPlace = usePanelPlace() // owr-s1-4: drawn inside the chat panel
   // owr-s1-28: in the panel the ⋮ offers no "Changes" (panelViews; prototype chat.js:123) — with only All left, no Show rows at all.
-  const rowsModel = panelPlace ? { ...model, views: panelViews(model.views) } : model
+  const chatDoor = panelPlace !== null && model.chatDoor !== undefined // session 5 N23: the close / open again stands in the head
+  const rowsModel = panelPlace ? { ...model, views: panelViews(model.views), ...(chatDoor ? { canManage: false } : {}) } : model
   const place = { locale, ...(model.timeZone ? { timeZone: model.timeZone } : {}) }
   const compact = model.compact ?? false
   const role = model.party?.role ?? 'customer'
@@ -118,6 +119,10 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
       { id: 'keys', label: t('keys.title'), icon: <Info size={15} aria-hidden />, onSelect: () => setKeysOpen((open) => !open) },
       ...(items.length > 0 ? [{ id: 'sep-moved', separator: true }] : []),
     ]
+    const opens = model.chatDoor === 'open'
+    const doorWords = t(opens ? 'chat.open' : 'chat.close')
+    const doorAct = () => (opens ? actions?.onReopen?.() : actions?.onCloseThread?.())
+    const DoorIcon = opens ? LockOpen : Lock
     const panelItems = withPickRows(pickRows, [...moved, ...items])
     const said = headLine(model)
     const panelLine = said && said.kind !== 'waiting' ? <LineWords line={said} model={model} role={role} viewWord={viewWord} onShowAll={() => actions?.onView?.('all')} /> : null
@@ -142,6 +147,13 @@ function Head({ model, actions }: { model: HeadModel; actions?: HeadActions | un
             <Search size={18} aria-hidden />
           </Button>
         )}
+        {/* Session 5 N23 (picture office-bridge): the office closes the chat with the floor, and opens it again, in its head (a narrow panel: its icon). */}
+        {chatDoor ? (
+          <Button size="sm" className="fw-cpb-door" aria-label={doorWords} title={doorWords} onClick={doorAct}>
+            <DoorIcon size={14} aria-hidden />
+            <span>{doorWords}</span>
+          </Button>
+        ) : null}
         {panelItems.length > 0 && <Menu align="right" className="fw-rth-menu" label={<MoreVertical size={18} aria-hidden />} items={panelItems} triggerProps={{ className: 'nds-btn sm quiet icon fw-cp-hbtn', 'aria-label': t('more.label') }} />}
       </>
     )

@@ -46,6 +46,9 @@ export const attachmentSchema = z.object({
   // owr-s1-c4 (the finish walk W5; owr-s1-23): a voice note's kept length in whole seconds — the office read answers it; without it
   // here the schema dropped it and the office's voice bubble showed no "0:11".
   seconds: z.number().int().min(1).max(120).optional(),
+  // Session 5 N23: a paper of a chat with the floor that waits — for the office's check (the customer does not get it yet), for the floor.
+  waitsForOffice: z.literal(true).optional().catch(undefined),
+  waitsForFloor: z.literal(true).optional().catch(undefined),
 })
 
 /** B-TH-236 (B-TH-050): a message another points at ("In reply to Anna, 14 Nov: …"); the author is null for a floor worker kept back. */

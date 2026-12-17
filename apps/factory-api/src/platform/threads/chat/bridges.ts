@@ -9,12 +9,14 @@ import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall
 import { THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
 import { cleanGroupName } from '@nexus/factory-domain/threads/chat/rules'
 import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
+import type { ThreadStatus } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { CUSTOMER_NOT_FOUND } from '../../../modules/people/by-customer/by-customer'
 import { followInCommand } from '../followers'
 import { writeQuietLine } from '../quiet-lines'
-import { contextOf } from '../threads'
+import type { ThreadView } from '../contract'
+import { contextOf, writeThreadStatus } from '../threads'
 import { officeRowReader } from './conversations'
 import { answerOf, groupRow, officeCustomerOf, officeGroupOf, pickListIds, startingPeople, type GroupAnswer, type OpenedGroup } from './groups'
 import { chatRefusal, OFFICE_DOOR } from './refusals'
@@ -39,7 +41,9 @@ import { chatRefusal, OFFICE_DOOR } from './refusals'
  *   GET    /chat/bridges/:groupId                    office · threads.groups.manageOwn — the bridge and its floor people (ended ones too)
  *   POST   /chat/bridges/:groupId/floor-people       office — more floor people (one quiet line each, the shown name only)
  *   DELETE /chat/bridges/:groupId/floor-people/:memberId  office — a floor person taken out (ended, never deleted; a quiet line)
- * Closing and opening the chat again: today's PUT /threads/ChatGroup/:id/status (the floor's post then answers CHAT_CLOSED).
+ *   PUT    /chat/bridges/:groupId/status             office — close the chat, open it again (the floor's post then answers CHAT_CLOSED): the
+ *                                                    person who opened it, or the owner. Today's PUT /threads/ChatGroup/:id/status does
+ *                                                    the same for a holder of threads.manage (the owner, the administrator)
  *
  * Who: the owner (threads.groups.manage) any bridge; sales (threads.groups.manageOwn) a bridge it opened. A production manager's own
  * right is NOT added here (it would be a new permission: open point). Out of reach = 404 "Chat not found." (another brand's group, a
@@ -322,4 +326,18 @@ export async function endFloorPerson(caller: CommandCaller, groupId: string, mem
     return null
   })
   return caller.withClient((client) => bridgeViewOf(client, read.group.id))
+}
+
+/**
+ * PUT /chat/bridges/:groupId/status (office): closes the chat with the floor, or opens it again. Nothing is deleted. The right is the
+ * chat's own (writableBridge: who opened it, or the owner), so the sales person who opened it can close it without threads.manage.
+ */
+export async function setBridgeStatus(caller: CommandCaller, groupId: string, input: { readonly status: ThreadStatus; readonly version: number }, idempotencyKey?: string): Promise<ThreadView> {
+  const context = officeOf(caller)
+  const thread = await caller.withClient(async (client) => {
+    const { group } = await writableBridge(client, context, groupId)
+    return client.thread.findFirst({ where: { recordType: CHAT_GROUP_RECORD, recordId: group.id }, select: { id: true, recordId: true } })
+  })
+  if (!thread) throw notFound()
+  return writeThreadStatus(caller, { type: CHAT_GROUP_RECORD, id: thread.recordId }, thread.id, input, idempotencyKey)
 }

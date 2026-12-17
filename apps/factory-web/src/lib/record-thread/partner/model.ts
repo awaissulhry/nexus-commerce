@@ -1,3 +1,5 @@
+import { isFloorFaceKey } from '@nexus/factory-domain/threads/chat/floor-bridge' // session 5 N23
+import type { FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import type { CardAction, CardFile, CardLink } from '../card/model'
 import { cardFiles } from '../card/model'
 import type { RowModel } from '../card/view/MessageRow'
@@ -90,6 +92,10 @@ export interface PortalThreadMessage {
    * reader. Absent: it names nobody.
    */
   readonly mentions?: readonly { readonly name: string | null; readonly you: boolean }[] | undefined
+  /** Session 5 N24: what a post of the factory floor is ("Update" · "Question"). */
+  readonly floorKind?: FloorKind | undefined
+  /** Session 5 N23: a paper of the factory floor waits for the office's check — said, never its name. */
+  readonly fileWaits?: boolean | undefined
 }
 
 /** A pin of a message shared with the reader, as the portal reads it (never who pinned). */
@@ -269,7 +275,8 @@ export function partnerRowOf(message: PartnerFeedMessage, input: { readonly name
     who,
     face: hidden ? FACTORY_LETTER : who,
     // owr-s1-c2 (walk W3; prototype ui.js:97 msgFace `role + ' · Seed Factory A'`): a named factory writer's role before the company.
-    org: !hidden && source.side === 'company' && !source.author.mine && who !== input.names.company ? orgOf(source.authorRole, input.names.company, input.locale) : null,
+    // Session 5 N23: a person of the factory floor is their shown name alone ("Team leader · Molding"), never a company line.
+    org: !hidden && !isFloorFaceKey(source.authorFaceKey ?? '') && source.side === 'company' && !source.author.mine && who !== input.names.company ? orgOf(source.authorRole, input.names.company, input.locale) : null,
     tone: hidden ? 'slate' : (input.tones?.get(message.senderKey) ?? senderTone(message.senderKey)),
     words: source.erased ? 'erased' : source.body.trim() === '' ? null : { text: source.body, quoted: null },
     replyTo: message.replyTo,

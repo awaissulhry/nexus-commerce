@@ -1,21 +1,23 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { Clock, Package, Search } from 'lucide-react'
+import { Clock, Package, Search, Shield } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { MessageRow } from '../../../lib/record-thread/card/view/MessageRow'
 import { PanelPlaceContext, type PanelPlace } from '../../../lib/record-thread/head/panel-place'
 import { PanelHead } from '../../../lib/record-thread/head/view/PanelHead'
 import { PinnedBar } from '../../../lib/record-thread/head/view/PinnedBar'
 import { Avatar } from '../../../lib/record-thread/parts/Avatar'
+import { KindTag } from '../../../lib/record-thread/parts/FloorMarks' // session 5 N24
 import { MediaWindow } from '../../basket/help/view/MediaWindow'
 import { basketPath } from '../../board/model'
 import { EVERYBODY, type FloorMessage, type FloorPinned } from '../api'
-import { feedItemsOf, FLOOR_TONES, floorToneOf, NO_FIND, rowModelOf, type ChatWords, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
+import { chatKindOf, feedItemsOf, FLOOR_TONES, floorToneOf, mentionsIn, NO_FIND, rowModelOf, type ChatWords, type FindQuery, type FloorListRow, type SeenMark, type WaitingText } from '../model'
 import { asksServer, listHitsOf, pinOf, searchWritersOf, type ListSearch } from '../search'
 import { Composer, type ComposerAction, type ComposerModel } from './Composer'
 import { FindBar, SearchTold } from './FindBar'
-import { ChatFace, HitThumb, HitWords, MentionFlag, PhotoBlock, VoiceBubble } from './parts'
+import { ChatFace, HitThumb, HitWords, MentionFlag, PaperBlock, PaperWaits, PhotoBlock, VoiceBubble } from './parts'
 import '../../../lib/record-thread/feed/feed.css'
 
 export interface ConversationModel {
@@ -54,6 +56,8 @@ export type ConversationAction =
   | { readonly type: 'stale' }
   | { readonly type: 'photo'; readonly blob: Blob }
   | { readonly type: 'mediaClose' }
+  /** Session 5 N24: the next message answers this one. */
+  | { readonly type: 'reply'; readonly id: string }
 
 /**
  * owr-s5-3 step 1 (prototype chat.js `floorConversation` :199-204, `chatFeed`, `chatBubble`, `chatSearchBar`, `chatResults`; design § 5d
@@ -64,6 +68,9 @@ export type ConversationAction =
  * head, with the floor's words: a tap goes to the message (owr-s5-8: one not read yet is read first, page by page — FloorChat).
  * owr-s5-8: the feed holds the whole chat as the prototype does — at its top it reads the page before the oldest message, and the place
  * on the screen stays where it was.
+ * Session 5 (N23 N24; design floor-bridge): a chat with the brand says under its head that the office reads it all and that no price goes
+ * here; a bubble says what it is (Update · Question) over its words and carries a Reply button; a paper shows its type; a chat the office
+ * closed is read, its composer is one line.
  * `row`: the chat's row of the list (title, sub, the basket); null while the list is not read or does not hold it.
  */
 /** owr-s5-24 step 3 (look S5-4 (2)): the shared row's quote of the Office's words wears the Office's blue too (rt QuoteBlock `tones`). */
@@ -72,13 +79,14 @@ const FEED_CONTEXT = { tones: FLOOR_TONES }
 export function Conversation({ model, row, words, onAction }: { model: ConversationModel; row: FloorListRow | null; words: ChatWords; onAction: (action: ConversationAction) => void }) {
   const { t } = words
   const basket = row?.basket ?? null
+  const kind = chatKindOf(model.key)
   const title = row?.title ?? (model.key === EVERYBODY ? t('everybody.title') : t('head.chat'))
   const place = useMemo<PanelPlace>(
     () => ({
       door: 'floor',
       title,
       sub: row?.sub || null,
-      picture: <ChatFace row={{ title, basket }} />,
+      picture: <ChatFace row={{ title, basket, kind }} />,
       onBack: () => onAction({ type: 'back' }),
       onClose: null,
       onInfo: null,
@@ -90,7 +98,7 @@ export function Conversation({ model, row, words, onAction }: { model: Conversat
       words: { back: t('head.back'), search: t('head.search'), open: t('head.openBasket') },
       openIcon: <Package size={18} aria-hidden />,
     }),
-    [title, basket, row?.sub, model.find, onAction, t],
+    [title, basket, kind, row?.sub, model.find, onAction, t],
   )
   const chatName = title
   return (
@@ -100,9 +108,14 @@ export function Conversation({ model, row, words, onAction }: { model: Conversat
         <FindView query={model.find} model={model} words={words} onAction={onAction} />
       ) : (
         <>
+          {kind === 'BRIDGE' ? (
+            <Banner tone="info" icon={<Shield size={18} aria-hidden />} className="fw-fchat-banner">
+              {t('bridge.banner')}
+            </Banner>
+          ) : null}
           <Pinned model={model} t={t} onAction={onAction} />
-          <Feed model={model} words={words} onAction={onAction} />
-          <Composer model={model.composer} t={t} onAction={onAction} />
+          <Feed model={model} words={words} reply={row?.closed !== true} onAction={onAction} />
+          <Composer model={model.composer} t={t} mentions={mentionsIn(model.key)} closed={row?.closed === true} onAction={onAction} />
         </>
       )}
       <MediaWindow
@@ -181,7 +194,7 @@ export function keptAtEnd(element: { scrollTop: number; readonly scrollHeight: n
   return { held: true, top: element.scrollTop }
 }
 
-function Feed({ model, words, onAction }: { model: ConversationModel; words: ChatWords; onAction: (action: ConversationAction) => void }) {
+function Feed({ model, words, reply, onAction }: { model: ConversationModel; words: ChatWords; /* session 5 N24: a Reply button (no: a closed chat) */ reply: boolean; onAction: (action: ConversationAction) => void }) {
   const { t } = words
   const feed = useRef<HTMLDivElement>(null)
   const drawn = useRef<Drawn | null>(null)
@@ -289,11 +302,14 @@ function Feed({ model, words, onAction }: { model: ConversationModel; words: Cha
               context={FEED_CONTEXT}
               run={item.place}
               actions={{ onJump: (id) => onAction({ type: 'jump', id }) }}
+              menu={reply && !item.waiting && !message.erased ? { rows: ['reply'], onPick: () => onAction({ type: 'reply', id: message.id }), quickOnly: true } : null}
               top={
                 message.erased ? null : (
                   <>
+                    {message.floorKind ? <p className="fw-fchat-flagrow"><KindTag kind={message.floorKind} label={t(`kind.${message.floorKind}`)} /></p> : null}
                     {message.mention ? <MentionFlag mention={message.mention} t={t} /> : null}
-                    {message.files.map((file) => (file.kind === 'PHOTO' ? <PhotoBlock key={file.id} file={file} t={t} /> : <VoiceBubble key={file.id} file={file} t={t} onStale={() => onAction({ type: 'stale' })} />))}
+                    {message.fileWaits ? <PaperWaits t={t} /> : null}
+                    {message.files.map((file) => (file.kind === 'PHOTO' ? <PhotoBlock key={file.id} file={file} t={t} /> : file.kind === 'FILE' ? <PaperBlock key={file.id} file={file} t={t} onStale={() => onAction({ type: 'stale' })} /> : <VoiceBubble key={file.id} file={file} t={t} onStale={() => onAction({ type: 'stale' })} />))}
                   </>
                 )
               }

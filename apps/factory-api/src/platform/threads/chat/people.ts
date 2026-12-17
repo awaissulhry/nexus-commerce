@@ -19,7 +19,7 @@ import { orderWallHolds } from '../order-wall'
 import { mayOnThread, type WallScope } from '../records'
 import { contextOf, officeRecord } from '../threads'
 import { facesOf, type FaceBook } from './faces'
-import { floorPeopleOf } from './faces' // session 5 N23: the floor people of a chat with the floor
+import { floorPeopleOf, type FloorChatOrder } from './faces' // session 5 N23: the floor people of a chat with the floor
 
 /**
  * THE one people read of a chat (owr- S1 THE CHAT, owr-s1-1 step 4; LF2 plan/S1-contract.md § 2; _owr-s1-common settled 6: "the
@@ -57,6 +57,11 @@ export interface ChatPeopleAnswer {
   readonly people: ChatPerson[]
   readonly everybody: boolean
   readonly may: { readonly addPeople: boolean }
+  /**
+   * Session 5 N23 (screens): the chat is one the office opened with the floor; the order it is about — on the office its number, on the
+   * portal the customer's own reference (else the number). Absent: any other chat.
+   */
+  readonly floorChat?: { readonly orderRef: string | null }
 }
 
 export interface ChatKeyRef {
@@ -114,12 +119,13 @@ function answerOf(kind: ChatKind, userIds: readonly string[], book: FaceBook, op
 }
 
 /** Session 5 N23: a bridge's answer — its floor people after the factory's office people (never mentionable, never taken out here). */
-function withFloorPeople(answer: ChatPeopleAnswer, floor: { readonly faces: readonly Face[] }, portal: boolean): ChatPeopleAnswer {
+function withFloorPeople(answer: ChatPeopleAnswer, floor: { readonly faces: readonly Face[]; readonly order: FloorChatOrder | null }, portal: boolean): ChatPeopleAnswer {
   const people = portal ? answer.people.map((person) => ({ ...person, mayTakeOut: false })) : [...answer.people]
   const floorPeople: ChatPerson[] = floor.faces.map((face) => ({ ...face, madeIt: false, mentionable: false, mayTakeOut: false }))
   const firstCustomer = people.findIndex((person) => person.side === 'CUSTOMER')
   people.splice(firstCustomer === -1 ? people.length : firstCustomer, 0, ...floorPeople)
-  return { ...answer, people, may: { addPeople: portal ? false : answer.may.addPeople } }
+  const orderRef = (portal ? floor.order?.customerRef?.trim() : null) || floor.order?.number || null
+  return { ...answer, people, may: { addPeople: portal ? false : answer.may.addPeople }, floorChat: { orderRef } }
 }
 
 /** The office may add people here: the owner any group and order; sales the orders and a group it made; never a deleted group. */

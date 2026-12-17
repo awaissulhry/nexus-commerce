@@ -94,6 +94,7 @@ export const manifest = defineManifest({
   'GET /chat/floor-pick-list': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'POST /chat/bridges': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'GET /chat/bridges/:groupId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
+  'PUT /chat/bridges/:groupId/status': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'POST /chat/bridges/:groupId/floor-people': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   'DELETE /chat/bridges/:groupId/floor-people/:memberId': { audiences: ['office'], permission: 'threads.groups.manageOwn', scope: 'record' },
   // ---- end session 5
