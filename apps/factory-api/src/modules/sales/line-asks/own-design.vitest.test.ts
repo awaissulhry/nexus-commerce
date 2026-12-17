@@ -30,6 +30,10 @@ describe('a new line asked with a design of the customer’s own', () => {
   it('may be made to measure', () => {
     expect(asked({ styleId: OWN, madeToMeasure: true })).toMatchObject({ cells: { kind: 'MADE_TO_MEASURE', styleId: OWN } })
   })
+  it('made to measure after Confirm is one row for each person: 1 is asked, 3 is refused in words, never read as 1', () => {
+    expect(asked({ styleId: OWN, madeToMeasure: true, pieces: 1 })).toMatchObject({ cells: { kind: 'MADE_TO_MEASURE', quantity: null } })
+    expect(asked({ styleId: OWN, madeToMeasure: true, pieces: 3 })).toMatchObject({ ok: false, code: 'MTM_ONE_PERSON', words: { en: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' } })
+  })
   it('another customer’s design has the words of an unknown one, and a colour made for another customer is not its colour', () => {
     for (const styleId of [OTHER, '0194f0e2-1940-7000-8000-0000000000ff']) expect(asked({ styleId, size: '52', pieces: 2 })).toMatchObject({ ok: false, code: 'INVALID', issues: [{ path: 'body/rows/0/styleId', message: 'Not a style of your catalogue.' }] })
     expect(asked({ styleId: OWN, colourwayId: THEIRS, size: '52', pieces: 2 })).toMatchObject({ ok: false, code: 'INVALID', issues: [{ path: 'body/rows/0/colourwayId', message: 'Not an available colour of ST-0011.' }] })

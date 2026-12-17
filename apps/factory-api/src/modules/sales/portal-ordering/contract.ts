@@ -138,6 +138,7 @@ const person = output({
   id: id(),
   seq: z.number().int(),
   version,
+  /** Empty: nobody named the person yet (a number typed on a made-to-measure row); its words are its place (personPlaceWords). */
   name: z.string(),
   number: z.string().nullable(),
   measureBy: z.enum(MEASURE_BY),
@@ -651,8 +652,12 @@ export const gridRowInput = input({
   garmentType: z.string().trim().max(CUSTOM_LINE_LIMITS.garmentType).nullish(),
   /** The row's ONE size: of the product's scale, or the customer's own words (null clears it). */
   size: z.string().trim().min(1).max(ORDERING_LIMITS.size).nullish(),
-  /** The Size cell says "Made to measure" (its pieces are its people). */
+  /** The Size cell says "Made to measure". */
   madeToMeasure: z.boolean().optional(),
+  /**
+   * The row's pieces. On a made-to-measure row: how many people it is for (session 2 PR 4; at most PEOPLE_LIMITS.perLine) — more adds people
+   * with no name yet, fewer takes away only those nobody filled in (else PEOPLE_NAMED); null or absent keeps its people.
+   */
   pieces: z.number().int().min(1).max(CUSTOM_LINE_LIMITS.total).nullish(),
   note: z.string().trim().max(ORDERING_LIMITS.lineNote).nullish(),
   /** The material (and any open choice): the row's choices (null or [] clears them). */

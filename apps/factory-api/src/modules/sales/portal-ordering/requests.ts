@@ -78,7 +78,7 @@ import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads
 import { outsideUploadsWords, outsideUploadsWordsIn } from '../../../platform/files/multipart/outside'
 // B-CP-075: every kind of line, the people of a by-person line, the parts sent later, who saved it last, a 409 that names them.
 import { StaleVersionError } from '../../../core/command'
-import { PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
 import { checkCustomLine, colleagueNameOf, customLineData, customLineFactsOf, customLineView, insertCustomLine, isCustomLine, isDraftSheet, madeToMeasureOf, ownSheetOf, piecesOfLine, problemView, sheetLinesOf, sheetsOnTheOrder, type MadeToMeasure } from './people'
@@ -87,7 +87,7 @@ import { ownPriceView, type OwnPriced } from './people'
 import { priceNowOf } from './price-now' // s2-lines-tabs (PR 4)
 // owb- po1.2 (order workflow, "Take it back"): the base's audit action (order-log faces) and the customer's words.
 import { SENT_LINE_ADDED_ACTION, TAKE_BACK_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf3: + the office's line on a SENT order
-import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION /* s2-sent-lines */, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
+import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_LINE_REMOVED_ACTION, SENT_PEOPLE_CHANGED_ACTION /* s2-sent-lines: + put back, people */ } from '@nexus/factory-domain/sales/order-log/faces' // owb-of-wf5
 import { takeBackCodeOf, takeBackProblem, TAKE_BACK_WORDS, type TakeBackRefusal } from '@nexus/factory-domain/sales/portal-ordering/take-back'
 // owb- po1.3 (order workflow): copy a line, take it out (soft), put it back; a line's material (settle 4: its choices or colourway).
 import { LINE_MOVE_WORDS, materialOf, removedLineWords } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
@@ -1688,8 +1688,15 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   await onEdit(writer, { draft: 'portalOrdering.changeCustomLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownCustomLine(tx, row, lineId)
-    const people = await tx.portalOrderRequestPerson.count({ where: { lineId } })
-    if (current.byPerson && next.byPerson === false && people > 0) throw new InvalidStateError(`Line ${current.seq} has its people: take them off before it stops being by person.`)
+    if (current.byPerson && next.byPerson === false) {
+      const roster = await tx.portalOrderRequestPerson.findMany({ where: { lineId }, select: PERSON_COLUMNS })
+      if (roster.some((person) => !isBlankPerson(person))) throw new InvalidStateError(`Line ${current.seq} has its people: take them off before it stops being by person.`)
+      // s2-sent-lines: people counted but never filled in (a number typed on a made-to-measure row) go with it, as in the grid's write (rows.ts).
+      if (roster.length > 0) {
+        await tx.portalOrderRequestPerson.deleteMany({ where: { id: { in: roster.map((person) => person.id) }, lineId } })
+        if (row.status === 'SENT') tools.audit({ action: SENT_PEOPLE_CHANGED_ACTION, recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId, seq: current.seq, people: roster.length }, after: { lineId, seq: current.seq, people: 0, afterSend: true } })
+      }
+    }
     if (body.sizes !== undefined || toMtm) {
       await tx.portalOrderRequestSize.deleteMany({ where: { lineId } })
       const asked = toMtm ? [] : (body.sizes ?? [])

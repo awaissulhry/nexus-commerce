@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_LINE_REMOVED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
+import { SENT_HEADER_CHANGED_ACTION, SENT_LINE_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_LINE_REMOVED_ACTION, SENT_PEOPLE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -14,6 +14,7 @@ import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } 
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { acceptRequest } from './office'
+import { officeSaveRows } from './rows'
 import { officeAddCustomLine, officeChangeCustomLine, officeChangeHeader, officeChangeLine, officePutBackLine, officeRemoveLine } from './office-drafts'
 
 /**
@@ -45,6 +46,8 @@ import { officeAddCustomLine, officeChangeCustomLine, officeChangeHeader, office
  *   - PUT IT BACK (session 2 PR 4; …_s2_sent_lines_guards): the office puts a line it took out of a SENT order back, as it was; the
  *     office's read lists it (`removedLines`), the customer's never; the customer's log says "Line put back" by "The factory"; the
  *     customer's portal puts none back on a SENT order (409; the database by the role's name), and nothing else changes with it
+ *   - PEOPLE BY NUMBER (session 2 PR 4): the office types another number on a SENT made-to-measure row; people nobody named come and go, a
+ *     named one never (the row is refused and says who); the customer's log says "People changed", 3 → 5, by "The factory", with no name
  */
 
 let h: Harness
@@ -336,6 +339,42 @@ describe('owb-of-wf5: the office edits a SENT order’s cells and takes a line o
     const sent = await ok(browsers.buyer, 'POST', `${url}/send`, { version: (out.body as Json).request.version })
     const read = (await officeChangeLine(h.app, manager(), sent.request.id, (sent.request.lines as Json[])[0]!.id, { version: sent.request.version, note: 'Made-up office note' })) as Json
     expect(read.request.removedLines).toEqual([])
+  })
+
+  it('s2-sent-lines: the office changes how many people a sent made-to-measure row is for; the customer reads from → to; a named person never goes', async () => {
+    const made = await ok(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up sent order, made to measure' }, 201)
+    const url = `/portal/order-requests/${made.request.id}`
+    const typed = await ok(browsers.buyer, 'PUT', `${url}/rows`, { version: made.request.version, rows: [{ key: 'mtm', description: 'Made-up race suits', madeToMeasure: true, pieces: 3 }] })
+    const lineId = typed.rows[0].lineId as string
+    const people = (typed.request.customLines as Json[])[0]!.people as Json[]
+    const named = await ok(browsers.buyer, 'PUT', `${url}/lines/${lineId}/people/${people[0]!.id}`, { version: typed.request.version, name: 'Made-up Mario Rossi' })
+    const sent = (await ok(browsers.buyer, 'POST', `${url}/send`, { version: named.request.version })).request as Json
+    const names = async () => (await admin(`SELECT name FROM "PortalOrderRequestPerson" WHERE "lineId" = $1 ORDER BY seq`, [lineId])).map((row) => row.name)
+    const write = (version: number, pieces: number, as = manager()) => officeSaveRows(h.app, as, sent.id, { version, rows: [{ key: 'mtm', lineId, pieces }] }) as Promise<Json>
+    const five = await write(sent.version, 5)
+    expect(five.rows).toEqual([{ key: 'mtm', ok: true, lineId }])
+    expect(five.request).toMatchObject({ status: 'SENT', version: sent.version + 1 })
+    expect(await names()).toEqual(['Made-up Mario Rossi', '', '', '', ''])
+    const fewer = await write(five.request.version, 1)
+    expect(await names()).toEqual(['Made-up Mario Rossi'])
+    // two named people (the second one by the database: nobody names a person after the send) and 1 typed: refused, saying who
+    const again = await write(fewer.request.version, 2)
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "PortalOrderRequestPerson" SET name = 'Made-up Luca Neri' WHERE "lineId" = '${lineId}' AND name = ''; COMMIT;`)
+    const refused = await write(again.request.version, 1)
+    expect(refused.rows[0]).toMatchObject({ ok: false, code: 'PEOPLE_NAMED_SENT', words: { en: expect.stringContaining('Made-up Mario Rossi, Made-up Luca Neri') } })
+    expect(refused.request.version).toBe(again.request.version)
+    expect(await names()).toHaveLength(2)
+    // the walls of every office write on a sent order
+    expect(await thrown(write(refused.request.version, 4, officeAs(['orders.view'])))).toMatchObject({ kind: 'forbidden' })
+    expect((await thrown(write(refused.request.version, 4, officeAs(['orders.view', 'orders.manage'], [world.partyId]))))?.kind).toBe('not_found')
+    // one audit row each, counts only; the customer's log: from → to by "The factory", and customer B's none of it
+    const audit = await admin(`SELECT before, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = $3 ORDER BY before ->> 'people'`, [T, sent.id, SENT_PEOPLE_CHANGED_ACTION])
+    expect(audit.map((row) => [row.before.people, row.after.people])).toEqual([[1, 2], [3, 5], [5, 1]])
+    expect(JSON.stringify(audit)).not.toContain('Mario')
+    expect(await admin(`SELECT 1 FROM "AuditLog" WHERE "tenantId" = $1 AND "recordId" = $2 AND action = $3`, [T, sent.id, SENT_LINE_CHANGED_ACTION])).toEqual([])
+    const log = (await ok(browsers.buyer, 'GET', `${url}/log?limit=100`)).rows as Json[]
+    expect(log.find((entry) => entry.action === 'PEOPLE_CHANGED' && entry.to?.n === 5)).toMatchObject({ who: { face: 'THE_FACTORY', name: null }, subject: { kind: 'LINE' }, from: { kind: 'COUNT', n: 3 }, to: { kind: 'COUNT', n: 5 } })
+    expect((await call(browsers.other, 'GET', `${url}/log?limit=100`)).status).toBe(404)
   })
 
   it('once confirmed the order is the amendment’s: the request takes no change, no take-out, no new subject (409)', async () => {

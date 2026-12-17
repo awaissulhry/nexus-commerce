@@ -335,7 +335,7 @@ export function inputOfWrite(write: RowWrite, line: DraftGridLine | null, contex
 /** Every code of the route (the domain's GRID_ROW_CODES) on its cell; INVALID is read from its first issue. */
 export const CELL_OF_CODE: Readonly<Record<Exclude<GridRowCode, 'INVALID' | 'COLUMN_NOT_FOUND'>, string>> = Object.freeze({
   SIZE_NEEDS_PIECES: 'pieces',
-  MTM_PIECES: 'pieces',
+  MTM_PIECES: 'size',
   PIECES_NEED_SIZE: 'size',
   NOT_MTM: 'size',
   NAME_THE_SIZE: 'size',
@@ -348,6 +348,10 @@ export const CELL_OF_CODE: Readonly<Record<Exclude<GridRowCode, 'INVALID' | 'COL
   LINE_TAKEN_OUT: 'product',
   KEY_REPEATED: 'product',
   LINES_FULL: 'product',
+  // The number of people typed on a made-to-measure row (session 2 PR 4).
+  PEOPLE_NAMED: 'pieces',
+  PEOPLE_NAMED_SENT: 'pieces',
+  PEOPLE_FULL: 'pieces',
 })
 
 /** The part of the row an issue's path names (`body/rows/3/ownValues/0/value`) as the grid's cell; null: none of them. */
