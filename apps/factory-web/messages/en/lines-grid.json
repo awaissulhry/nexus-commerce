@@ -62,6 +62,7 @@
     "more": "More for this row",
     "actions": "Row actions",
     "moreN": "More for row {n}",
+    "tickN": "Tick row {n}",
     "takeOutPeople_one": "Take out the line ({count} person)",
     "takeOutPeople_other": "Take out the line ({count} people)"
   },

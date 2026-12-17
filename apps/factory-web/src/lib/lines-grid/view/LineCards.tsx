@@ -2,7 +2,7 @@
 
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
-import { Input } from '@nexus/ui/primitives'
+import { Checkbox, Input } from '@nexus/ui/primitives'
 import { Card, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
@@ -27,7 +27,7 @@ export function rowMenuOf<R>(row: GridRow<R>, actions: GridRowActions<R> | undef
  * Session 2 PR 2 (design 6) — the grid on a phone (< 640 px): ONE card per row — the product on top with its ⋯ (Status as a chip beside
  * it), then the row's fields in pairs (Size and Pieces first), the files under them. A list opens as a bottom sheet with the same search
  * and New… / Other; words and numbers are typed in place and written on leaving the field. Empty rows are cards too ("Choose or type…").
- * A refused row says why under the field it is about; what was typed stays in it.
+ * A refused row says why under the field it is about; what was typed stays in it. A line has a tick where the ticked ones can be taken out.
  */
 export function LineCards<R>(props: {
   readonly rows: readonly GridRow<R>[]
@@ -38,6 +38,8 @@ export function LineCards<R>(props: {
   readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void
   readonly onNew: (row: GridRow<R>, column: LinesGridColumn<R>, typed: string) => void
   readonly actions?: GridRowActions<R>
+  /** The ticks (the bar says them: "3 rows ticked · Take out 3"); absent: nothing to do with a ticked row. */
+  readonly ticks?: { readonly ticked: readonly string[]; readonly onTick: (key: string, on: boolean) => void }
   readonly wordsOfList: (column: LinesGridColumn<R>) => ListEditorWords
   readonly title?: ReactNode
   readonly count?: ReactNode
@@ -83,6 +85,7 @@ export function LineCards<R>(props: {
         return (
           <Card key={row.key} padded className="fw-lg-card" data-row={row.key}>
             <div className="fw-lg-cardhead" data-col={head?.colId}>
+              {props.ticks && row.line ? <Checkbox className="fw-lg-cardtick" aria-label={t('row.tickN', { n: index + 1 })} checked={props.ticks.ticked.includes(row.key)} onChange={(event) => props.ticks?.onTick(row.key, event.target.checked)} /> : null}
               {head ? value(head, t('cell.choose')) : null}
               {chip && row.line ? <span className="fw-lg-cardchip">{chip.renderer ? chip.renderer({ row, column: chip }) : chip.text(row.line)}</span> : null}
               {menu.length > 0 ? <Menu label={<MoreHorizontal size={16} aria-hidden />} items={menu} align="right" touch triggerProps={{ 'aria-label': t('row.moreN', { n: index + 1 }) }} /> : null}

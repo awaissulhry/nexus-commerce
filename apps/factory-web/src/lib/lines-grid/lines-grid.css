@@ -347,9 +347,18 @@ button.fw-lg-chipsline {
   gap: var(--nds-space-8);
   min-width: 0;
 }
-.fw-lg-cardhead > :first-child {
+.fw-lg-cardhead > :first-child:not(.fw-lg-cardtick),
+.fw-lg-cardtick + * {
   flex: 1 1 auto;
   min-width: 0;
+}
+/* a tick a thumb finds: its own space, no higher card */
+.fw-lg-cardtick {
+  flex: none;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 44px;
+  margin: -10px 0 -10px -8px;
 }
 .fw-lg-cardfields {
   display: grid;

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { catalogueFor, createTranslator } from '../i18n/messages'
+import { catalogueFor, createTranslator, messagesFor } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
 import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
 import { filterChoices, matchChoice } from './choices'
@@ -11,7 +11,9 @@ import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayou
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
 import { MONEY_DOTS, maskText } from '../money-privacy/mask'
 import { GridCell, markOf, refusalOf } from './view/cells'
+import { LineCards } from './view/LineCards'
 import { SaveWords } from './view/LinesGrid'
+import { I18nProvider } from '../i18n/provider'
 
 const words = (locale: Locale, reader: 'office' | 'outside' = 'office') => createTranslator(locale, catalogueFor(locale, 'lines-grid', reader))
 
@@ -341,6 +343,21 @@ describe('typing goes on while a row is saved (the last look: letters were lost,
 
   it('the reason’s floating bubble keeps its own size: the full-height rule is for the cell only', () => {
     expect(read('./lines-grid.css')).toContain('.fw-lg-reason:not(.nds-tooltip--portal) {')
+  })
+})
+
+describe('the phone’s ticks (PR 4, list point 16)', () => {
+  const cards = (ticks: boolean) =>
+    renderToStaticMarkup(
+      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['lines-grid', 'ds-words']) }, createElement(LineCards<{ readonly words: string }>, {
+        rows: [{ key: 'L1', line: { words: 'Race suit' } }, { key: 'r-1', line: null }], columns: [{ colId: 'product', band: 'what', label: 'Product', text: (line) => line?.words ?? '' }], labels: {}, writes: true,
+        context: { firstChoice: 'product', placeholder: '', notSaved: (said) => said, unsaved: new Map(), shown: new Set(['product']), writes: true }, onInput: () => undefined, onNew: () => undefined, wordsOfList: () => ({}) as never, ...(ticks ? { ticks: { ticked: ['L1'], onTick: () => undefined } } : {}),
+      })),
+    )
+  it('a line has a tick, an empty row has none; nothing to do with them: no ticks', () => {
+    expect(cards(true).match(/type="checkbox"/g)).toHaveLength(1)
+    expect(cards(true)).toContain('aria-label="Tick row 1"')
+    expect(cards(false)).not.toContain('checkbox')
   })
 })
 

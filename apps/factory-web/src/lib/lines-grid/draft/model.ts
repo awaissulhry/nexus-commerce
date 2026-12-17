@@ -434,6 +434,18 @@ export function copyOfRow(line: DraftGridLine, key: string, context: { readonly 
   }
 }
 
+/**
+ * One size of a line with several, taken out: no line goes, so the server lists nothing to put back. The page keeps what the row said; "Put
+ * it back" makes it a row of its own (one size per row). `saved`: the rows the server took out.
+ */
+export interface SizeOut {
+  readonly lineId: string
+  readonly words: string
+  readonly row: GridRowInput
+}
+export const sizesOutOf = (picked: readonly DraftGridLine[], saved: readonly string[], mint: () => string, context: { readonly door: 'portal' | 'office'; readonly priceOf: (line: DraftGridLine) => string | null }): SizeOut[] =>
+  picked.flatMap((line) => (saved.includes(line.id) ? [{ lineId: line.lineId, words: [line.product?.name ?? line.words, line.size].filter(Boolean).join(' · '), row: copyOfRow(line, mint(), { door: context.door, price: context.priceOf(line) }) }] : []))
+
 // ---- the columns' layout, kept on the draft (D4) ------------------------------------------------------------------------------------------
 /** The server's column keys are plain words: the four price columns' ids there. */
 const SERVER_KEY: Readonly<Record<string, string>> = Object.freeze({ 'price:brand': 'priceBrand', 'price:same': 'priceSame', 'price:factory': 'priceFactory', 'price:total': 'priceTotal' })

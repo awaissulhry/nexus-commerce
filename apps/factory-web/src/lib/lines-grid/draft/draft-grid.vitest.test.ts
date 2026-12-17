@@ -11,7 +11,7 @@ import { START_LAYOUT, type GridLayout } from '../labels'
 import { gridRowsOf, type CellInput, type LinesGridColumn, type RowWrite } from '../model'
 import { parseTsv, pastePlan, writesOfPaste } from '../paste'
 import { lineAddressOf, missingPartOf } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
+import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
 import { createRowProducts } from './row-product'
 
 const record = kindsRecord()
@@ -195,6 +195,14 @@ describe('Take out n: the ticked rows in as few writes as the routes allow (the 
     ])
     expect(out.lines).toEqual(['B', 'C'])
     expect(out.rows).toBe(5)
+  })
+  it('a size taken out comes back as a row of its own, with all it said (the server keeps no row of it); one the server refused does not', () => {
+    const line = { ...request.lines[0]!, sizes: [{ size: '48', quantity: 1, offered: true }, { size: '50', quantity: 2, offered: true }, { size: '52', quantity: 3, offered: true }] }
+    const rows = linesOf({ lines: [line], customLines: [] })
+    const back = sizesOutOf(rows.slice(0, 2), [rows[1]!.id], () => 'r-back', { door: 'portal', priceOf: () => '545.00' })
+    expect(back).toHaveLength(1)
+    expect(back[0]).toMatchObject({ lineId: line.id, words: `${rows[1]!.product!.name} · 50`, row: { key: 'r-back', styleId: line.style.id, size: '50', pieces: 2, brandUnitPrice: '545.00' } })
+    expect(back[0]!.row).not.toHaveProperty('lineId')
   })
   it('one row of a line by person takes the line with all its people, and the count says so', () => {
     const person = { id: 'P1', lineId: 'A', lineSize: null, rowsOfLine: 4 } as unknown as DraftGridLine

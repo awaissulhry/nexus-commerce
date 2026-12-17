@@ -23,7 +23,7 @@ import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { PriceCheckChip } from '../view/cells'
 import { DeliverWindow } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type DraftGridRequest, type SaveGridRows } from './model'
+import { AS_ORDER, CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, sizesOutOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type DraftGridRequest, type SaveGridRows, type SizeOut } from './model'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -440,15 +440,20 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
 
   // ---- ⋯: Copy row (⌘D: "the next size") and Take out (kept: "Taken out", Put it back) -------------------------------------------------
   const oneOfSizes = (line: DraftGridLine) => line.lineSize !== null
-  /** A row act through the batch route: what it is refused for is said in the grid's bar (its row may be new, or gone). */
-  const act = async (rows: readonly GridRowInput[]) => {
-    const refused = refusedWordsOf(await save(rows), locale, t('draft.notSaved'))
+  const priceOf = (line: DraftGridLine) => prices?.byLine[line.lineId]?.own ?? null
+  /** A row act through the batch route: what it is refused for is said in the grid's bar (its row may be new, or gone). The rows it did. */
+  const act = async (rows: readonly GridRowInput[]): Promise<string[]> => {
+    const verdicts = await save(rows)
+    const refused = refusedWordsOf(verdicts, locale, t('draft.notSaved'))
     if (refused !== null) gridDoor.current?.say(refused)
+    return (verdicts ?? []).flatMap((verdict) => (verdict.ok ? [verdict.key] : []))
   }
+  const [sizesOut, setSizesOut] = useState<readonly SizeOut[]>([])
   const linesOf = (rows: readonly GridRow<DraftGridLine>[]) => rows.flatMap((row) => (row.line ? [row.line] : []))
   const takeOut = (picked: readonly DraftGridLine[]) => {
     const out = takeOutOf(picked)
-    if (out.sizes.length > 0) void act(out.sizes) // the sizes in ONE write, then each whole line (kept: "Taken out · Put it back")
+    // The sizes in ONE write, then each whole line (kept: "Taken out · Put it back").
+    if (out.sizes.length > 0) void act(out.sizes).then((saved) => setSizesOut((before) => [...before, ...sizesOutOf(picked, saved, newRowKey, { door, priceOf })]))
     for (const lineId of out.lines) actions?.onTakeOut?.(lineId)
   }
   const rowActions = {
@@ -456,7 +461,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
       ? {
           onCopy: ({ line }: GridRow<DraftGridLine>) => {
             if (!line) return
-            if (oneOfSizes(line)) void act([copyOfRow(line, newRowKey(), { door, price: prices?.byLine[line.lineId]?.own ?? null })])
+            if (oneOfSizes(line)) void act([copyOfRow(line, newRowKey(), { door, price: priceOf(line) })])
             else actions.onCopy?.(line.lineId)
           },
         }
@@ -482,13 +487,13 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   const others = lines.filter((line) => !line.product && line.words).length
   const foot = !mayWrite ? undefined : door === 'office' && others > 0 ? t('foot.others', { count: others }) : ({ rows, empty }: { readonly rows: number; readonly empty: number }) => t(rows === empty ? 'foot.draftEmpty' : 'foot.draft', { count: rows })
   const removed = model.removed ?? []
-  const footAside =
-    removed.length > 0 && actions?.onPutBack ? (
-      <Menu
-        label={t('removed.title', { count: removed.length })}
-        items={removed.map((line) => ({ id: line.id, label: t('removed.putBack', { line: line.words || t('removed.line', { n: line.seq }) }), disabled: model.writeHeld !== null, onSelect: () => actions.onPutBack?.(line.id) }))}
-      />
-    ) : null
+  const putBack = (id: string, line: string, onSelect: () => void) => ({ id, label: t('removed.putBack', { line }), disabled: model.writeHeld !== null, onSelect })
+  const back = [
+    ...(actions?.onPutBack ? removed.map((line) => putBack(line.id, line.words || t('removed.line', { n: line.seq }), () => actions.onPutBack?.(line.id))) : []),
+    // A size of a line that is still here (this page's own: not of another draft).
+    ...sizesOut.filter((size) => lines.some((line) => line.lineId === size.lineId)).map((size) => putBack(size.row.key, size.words, () => void act([size.row]).then((saved) => setSizesOut((before) => before.filter((entry) => !saved.includes(entry.row.key)))))),
+  ]
+  const footAside = back.length > 0 ? <Menu label={t('removed.title', { count: back.length })} items={back} /> : null
 
   return (
     <>

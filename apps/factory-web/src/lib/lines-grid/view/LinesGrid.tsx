@@ -450,9 +450,11 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const onSelectionChanged = useCallback((event: { api: GridApi<GridRow<R>> }) => setTicked(event.api.getSelectedNodes().flatMap((node) => (node.data ? [node.data.key] : []))), [])
   const tickedRows = useMemo(() => rows.filter((row) => row.line !== null && ticked.includes(row.key)), [rows, ticked])
   const untick = useCallback(() => {
+    setTicked([])
     const api = apiRef.current
     if (api && !api.isDestroyed()) api.deselectAll()
   }, [])
+  const ticks = useMemo(() => ({ ticked, onTick: (key: string, on: boolean) => setTicked((before) => (on ? [...before, key] : before.filter((entry) => entry !== key))) }), [ticked])
   const takesOut = writes ? props.actions?.onTakeOutMany : undefined
   const tickedBar =
     takesOut && tickedRows.length > 0 ? (
@@ -523,7 +525,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         <>
           <LineCards rows={rows} columns={shown} labels={Object.fromEntries(shown.map((column) => [column.colId, labelOf(column, layout)]))} writes={writes} onInput={(row, columnId, input) => writer.queue(row.key, columnId, input)} onNew={(row, column, typedWords) => {
             if (column.edit?.kind === 'list') void column.edit.onNew?.(row, typedWords).then((made) => made && writer.queue(row.key, column.colId, made))
-          }} actions={props.actions} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={props.count} barAside={props.barAside} toolbarRight={cardsRight} foot={foot} />
+          }} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? props.barAside} toolbarRight={cardsRight} foot={foot} />
           {writes && withEmpties && !props.ownAddLines ? (
             <Button size="sm" variant="secondary" onClick={addLines}>
               <Plus size={14} aria-hidden />

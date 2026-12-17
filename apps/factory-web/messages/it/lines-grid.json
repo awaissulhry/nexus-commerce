@@ -62,6 +62,7 @@
     "more": "Altro per questa riga",
     "actions": "Azioni della riga",
     "moreN": "Altro per la riga {n}",
+    "tickN": "Spunta della riga {n}",
     "takeOutPeople_one": "Togli la riga ({count} persona)",
     "takeOutPeople_other": "Togli la riga ({count} persone)"
   },
