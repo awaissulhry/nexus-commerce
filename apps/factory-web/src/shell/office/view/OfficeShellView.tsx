@@ -8,7 +8,7 @@ import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { AppRail, areaRailItems, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
 import '@nexus/ui/patterns/shell/app-rail.css'
-import { Button, Kbd, ToolbarButton } from '@nexus/ui/primitives'
+import { Button, Kbd, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'
 import { companyPrefix } from '../../../lib/session/session'
 import { useTheme } from '../../../lib/theme/use-theme'
@@ -23,6 +23,7 @@ import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel }
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
 import '../office-shell.css'
+import '../../../lib/band/band-row.css' // N17: the header row of both doors
 import '../../../lib/people-picture/person-tone.css' // owr-b-62: the person's own colour
 import { personToneClass } from '../../../lib/people-picture/model'
 // ---- B-TH-213: the record band slot (a record page draws its band in the area band row) ----
@@ -316,21 +317,24 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         <a href="#main-content" className="fw-skip">
           {t('a11y.skipToContent')}
         </a>
-        <header ref={topBar} className="fw-topbar fw-window-bar" role="banner">
-          <Link href={toHref(area?.href ?? '/home')} className="fw-window-back" aria-label={t('window.back')} onClick={(event) => follow(event, toHref(area?.href ?? '/home'))}>
-            <ArrowLeft size={15} aria-hidden />
-            <span className="fw-window-back-word">{t('window.back')}</span>
-          </Link>
-          <h1 className="fw-window-title">{here}</h1>
-          <div className="fw-topbar-scope">
-            <CompanySwitcherView model={model.switcher} onSiteChange={onSiteChange} onNavigate={follow} />
-          </div>
-          <div className="fw-topbar-utility">
-            {liveStatus}
-            <ToolbarButton icon={<ThemeIcon size={16} />} label={t(`topbar.theme.${mode}`)} onClick={cycleTheme} />
-            {closable && <ToolbarButton icon={<X size={16} />} label={t('window.close')} onClick={() => window.close()} />}
-          </div>
-        </header>
+        <TooltipPortalProvider>
+          {/* N1 (the Owner, 2026-12-17: the bell's pop-up "is off the page on the top side"): the bar's hints are the DS's measured ones — drawn in <body>, below the button when there is no room above, closed by a click, never opened by a tap (DS Tooltip portal mode). */}
+          <header ref={topBar} className="fw-topbar fw-window-bar" role="banner">
+            <Link href={toHref(area?.href ?? '/home')} className="fw-window-back" aria-label={t('window.back')} onClick={(event) => follow(event, toHref(area?.href ?? '/home'))}>
+              <ArrowLeft size={15} aria-hidden />
+              <span className="fw-window-back-word">{t('window.back')}</span>
+            </Link>
+            <h1 className="fw-window-title">{here}</h1>
+            <div className="fw-topbar-scope">
+              <CompanySwitcherView model={model.switcher} onSiteChange={onSiteChange} onNavigate={follow} />
+            </div>
+            <div className="fw-topbar-utility">
+              {liveStatus}
+              <ToolbarButton icon={<ThemeIcon size={16} />} label={t(`topbar.theme.${mode}`)} onClick={cycleTheme} />
+              {closable && <ToolbarButton icon={<X size={16} />} label={t('window.close')} onClick={() => window.close()} />}
+            </div>
+          </header>
+        </TooltipPortalProvider>
         <main id="main-content" tabIndex={-1} className="fw-office-main fw-window-main">
           {children}
         </main>
@@ -381,60 +385,63 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
       <a href="#main-content" className="fw-skip">
         {t('a11y.skipToContent')}
       </a>
-      <header ref={topBar} className="fw-topbar" role="banner">
-        <Link href={toHref('/home')} className="fw-topbar-brand" aria-label={t('topbar.home')}>
-          <span className="logo" aria-hidden="true">
-            F
-          </span>
-        </Link>
-        <div className="fw-topbar-scope">
-          <CompanySwitcherView model={model.switcher} onSiteChange={onSiteChange} onNavigate={follow} />
-        </div>
-        <div className="fw-topbar-search">
-          <SearchTrigger
-            className="fw-topbar-field"
-            placeholder={t('topbar.searchPlaceholder')}
-            ariaLabel={searchLabel}
-            icon={<Search size={15} />}
-            onOpen={() => setPaletteOpen(true)}
-            adornment={
-              <>
-                <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
-                <Kbd>K</Kbd>
-              </>
-            }
-          />
-        </div>
-        <div className="fw-topbar-utility">
-          {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
-          <OfficeChatButton />
-          {bell && (
-            // owr-b-3 (A2): a PLAIN bell — no number on it (the red count is Chat's); its name still says the unread count in words.
-            <ToolbarButton
-              icon={<Bell size={16} />}
-              label={t(bell.key, { count: bell.count })}
-              description={t('topbar.bell.open')}
-              onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}
+      <TooltipPortalProvider>
+        {/* N1 (the Owner, 2026-12-17: the bell's pop-up "is off the page on the top side"): the bar's hints are the DS's measured ones — drawn in <body>, below the button when there is no room above, closed by a click, never opened by a tap (DS Tooltip portal mode). */}
+        <header ref={topBar} className="fw-topbar" role="banner">
+          <Link href={toHref('/home')} className="fw-topbar-brand" aria-label={t('topbar.home')}>
+            <span className="logo" aria-hidden="true">
+              F
+            </span>
+          </Link>
+          <div className="fw-topbar-scope">
+            <CompanySwitcherView model={model.switcher} onSiteChange={onSiteChange} onNavigate={follow} />
+          </div>
+          <div className="fw-topbar-search">
+            <SearchTrigger
+              className="fw-topbar-field"
+              placeholder={t('topbar.searchPlaceholder')}
+              ariaLabel={searchLabel}
+              icon={<Search size={15} />}
+              onOpen={() => setPaletteOpen(true)}
+              adornment={
+                <>
+                  <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+                  <Kbd>K</Kbd>
+                </>
+              }
             />
-          )}
-          <Menu
-            className="fw-usermenu"
-            align="right"
-            label={
-              // owr-b-3 (A3): the person = the letters avatar + the name (on a phone the letters only); person photos are OUT (D13).
-              <>
-                <span className="fw-avatar" aria-hidden="true">
-                  {initialsOf(model.user.displayName)}
-                </span>
-                <span className="fw-usermenu-name">{model.user.displayName}</span>
-              </>
-            }
-            triggerProps={{ 'aria-label': t('topbar.userMenu', { name: model.user.displayName }) }}
-            onNavigate={(event, item) => item.href && follow(event, item.href)}
-            items={personItems}
-          />
-        </div>
-      </header>
+          </div>
+          <div className="fw-topbar-utility">
+            {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
+            <OfficeChatButton />
+            {bell && (
+              // owr-b-3 (A2): a PLAIN bell — no number on it (the red count is Chat's); its name still says the unread count in words.
+              <ToolbarButton
+                icon={<Bell size={16} />}
+                label={t(bell.key, { count: bell.count })}
+                description={t('topbar.bell.open')}
+                onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}
+              />
+            )}
+            <Menu
+              className="fw-usermenu"
+              align="right"
+              label={
+                // owr-b-3 (A3): the person = the letters avatar + the name (on a phone the letters only); person photos are OUT (D13).
+                <>
+                  <span className="fw-avatar" aria-hidden="true">
+                    {initialsOf(model.user.displayName)}
+                  </span>
+                  <span className="fw-usermenu-name">{model.user.displayName}</span>
+                </>
+              }
+              triggerProps={{ 'aria-label': t('topbar.userMenu', { name: model.user.displayName }) }}
+              onNavigate={(event, item) => item.href && follow(event, item.href)}
+              items={personItems}
+            />
+          </div>
+        </header>
+      </TooltipPortalProvider>
 
       {model.banners.map((banner) => (
         <Banner key={banner.id} tone="warning" className="fw-system-banner" title={t('banner.testMode.title')}>

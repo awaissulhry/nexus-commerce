@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Languages, MapPin, MessageSquare, Package, Route, ScanLine, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Languages, Layers, MapPin, MessageSquare, Package, Route, ScanLine, UserRound } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
@@ -39,6 +39,8 @@ const PAGE_WORD: Readonly<Record<PhonePage, string>> = { home: 'nav.baskets', bo
 export interface PhoneHeadProps {
   readonly nav: PhoneNav
   readonly department: Department | null
+  /** N27: a team leader's All departments is on — the pill says so (the list shows every basket of the team). */
+  readonly all?: boolean
   readonly person: string
   readonly team: { readonly id: string; readonly name: string } | null
   readonly locale: FloorLocale
@@ -49,7 +51,7 @@ export interface PhoneHeadProps {
   readonly onLanguage: (next: FloorLocale | null) => void
 }
 
-export function PhoneHead({ nav, department, person, team, locale, locales, onBack, onDepartment, onLanguage }: PhoneHeadProps) {
+export function PhoneHead({ nav, department, all = false, person, team, locale, locales, onBack, onDepartment, onLanguage }: PhoneHeadProps) {
   const t = useT('floor')
   const tb = useT('floor-basket')
   const fw = useFloorWords('floor')
@@ -70,11 +72,13 @@ export function PhoneHead({ nav, department, person, team, locale, locales, onBa
         variant="quiet"
         className="fw-fhead-dept"
         aria-haspopup="dialog"
-        aria-label={department ? tb('dept.button', { name: department.name }) : tb('dept.none')}
-        icon={department ? undefined : <MapPin />}
+        aria-label={all ? tb('dept.button', { name: tb('dept.all') }) : department ? tb('dept.button', { name: department.name }) : tb('dept.none')}
+        icon={all ? <Layers /> : department ? undefined : <MapPin />}
         onClick={onDepartment}
       >
-        {department ? (
+        {all ? (
+          <span className="fw-fhead-dname">{fwb('dept.all')}</span>
+        ) : department ? (
           <>
             <span className="fw-fhead-dn" aria-hidden="true">
               {department.no}

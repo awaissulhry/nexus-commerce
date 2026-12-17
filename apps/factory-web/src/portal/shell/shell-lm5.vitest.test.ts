@@ -42,6 +42,11 @@ describe('owb-po-lm5 — the top bar', () => {
     expect(css).not.toContain('.fw-ptop-bell .nds-tbtn-badge')
     expect(css).toMatch(/\.fw-ptop-badge \{[^}]*background: var\(--nds-danger\);/)
     expect(html).toMatch(/<span class="fw-pavatar" aria-hidden="true">[A-Z]{1,2}<\/span><span class="fw-pmenu-name">/)
+    // N1 (the Owner, 2026-12-17: the bell's pop-up "is off the page on the top side"): the bar's hints are the DS portal ones
+    // (measured, below the bell at the top edge), so no inline hint sits above the bar.
+    const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+    expect(bar).not.toContain('role="tooltip"')
+    expect(bar).toContain('fw-ptop-bell')
     expect(initialsOf('Bianca Brand')).toBe('BB')
     expect(initialsOf('  dario  ')).toBe('D')
   })

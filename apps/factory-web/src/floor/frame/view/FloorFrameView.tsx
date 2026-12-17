@@ -131,7 +131,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   // owb-fl-lm1: the phone's head knows this person's department and team on every page (frame/phone-head.ts).
   const phone = frame.phone && frame.operator ? frame.phone : null
   const head = usePhoneHead(phone?.person ?? null)
-  const department = phone ? headDepartmentOf(head, locale) : null
+  // N27: a team leader's All departments — the pill says so and the bar takes no department's colour.
+  const all = phone ? head.allDepartments : false
+  const department = phone && !all ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
   const undoBar = frame.undo ? <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} /> : null
   const dock = undoBar || actions ? (
@@ -235,6 +237,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
           <PhoneHead
             nav={phone.nav}
             department={department}
+            all={all}
             person={frame.operator!.name}
             team={head.team}
             locale={locale}

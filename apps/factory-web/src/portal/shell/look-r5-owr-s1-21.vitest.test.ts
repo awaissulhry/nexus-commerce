@@ -69,7 +69,8 @@ describe('L8 (look r11 r35) — the PORTAL band\'s back link and status chip at 
     const phoneAt = raw.indexOf('@media (max-width: 719px)')
     expect(raw.indexOf('.fw-pband .nds-detailhdr.dense .back {')).toBeLessThan(phoneAt)
     expect(raw.indexOf('.fw-pband .fw-pband-meta > .nds-pill.fw-sheet-st {')).toBeLessThan(phoneAt)
-    expect(raw.slice(0, phoneAt).match(/is-folded/g)).toHaveLength(2)
+    // N17 (2026-12-17): the band no longer folds — no fold rule anywhere in the portal's sheet
+    expect(raw.match(/is-folded/g)).toBeNull()
     // the band still draws the life chip as the order-cells part (its colours: S2's order-cells.css)
     expect(read('./view/PortalShellView.tsx')).toContain('<StateChip life={band.status.life} note={band.status.note ?? null} />')
   })

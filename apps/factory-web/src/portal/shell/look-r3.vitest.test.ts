@@ -35,22 +35,25 @@ const ORDER_BAND = {
 describe('r35 — the portal ORDER band in two rows (prototype ui.js:164-168 bandHTML, rec.js:77 orderBand, v2.css:951-952)', () => {
   it('the band that opens its order\'s chat is marked two rows; a band without the order\'s Chat keeps one row', () => {
     const order = drawShell(ORDER_BAND)
-    expect(order).toMatch(/<div class="fw-pband is-two-rows nds-detailhdr-fold">/)
+    // N17 (2026-12-17): no fold class any more — the band keeps its height while the page scrolls.
+    expect(order).toMatch(/<div class="fw-pband is-two-rows">/)
     expect(order).toContain('Chat · 1 new')
     const home = drawShell({})
-    expect(home).toMatch(/<div class="fw-pband nds-detailhdr-fold">/)
+    expect(home).toMatch(/<div class="fw-pband">/)
     expect(home).not.toContain('is-two-rows')
     expect(read('./view/PortalShellView.tsx')).toContain('const twoRows = bandChatWords !== null')
   })
-  it('from 720 px: row 1 the title (never cut, never folded to 32 px), row 2 the buttons at the right end, wrapping among themselves', () => {
+  it('from 720 px (N17, 2026-12-17): ONE row when it fits; the buttons go to a second row at the right end only when the title would be cut; never folded', () => {
     const at = css.indexOf('@media (min-width: 720px) {\n  .fw-pband.is-two-rows')
     expect(at).toBeGreaterThan(-1)
     const block = css.slice(at, css.indexOf('\n}\n', at))
-    expect(block).toContain('.fw-pband.is-two-rows .nds-detailhdr.dense,\n  .fw-pband.is-two-rows.nds-detailhdr-fold.is-folded .nds-detailhdr.dense {\n    height: auto;')
-    expect(block).toContain('.fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-row {\n    flex-wrap: wrap;\n    row-gap: var(--nds-space-6);\n    padding-block: var(--nds-space-8);')
-    expect(block).toContain('.fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-title {\n    flex: 1 0 100%;')
+    // the band's height and padding are the shared band row's (lib/band/band-row.css): no height of its own here
+    expect(block).not.toContain('height: auto;')
+    expect(block).toContain('.fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-row {\n    flex-wrap: wrap;\n    row-gap: var(--nds-space-6);\n  }')
+    // the title takes its own width (at most the row's) and never gives way: the buttons wrap first
+    expect(block).toContain('.fw-pband.is-two-rows .nds-detailhdr.dense .nds-detailhdr-title {\n    flex: 0 0 auto;\n    max-width: 100%;')
     expect(block).toMatch(/\.fw-pband\.is-two-rows \.nds-detailhdr\.dense \.nds-detailhdr-title h1 \{[^}]*white-space: normal;/)
-    expect(block).toContain('.fw-pband.is-two-rows .nds-detailhdr-right {\n    flex: 1 0 100%;\n    justify-content: flex-end;')
+    expect(block).toContain('.fw-pband.is-two-rows .nds-detailhdr-right {\n    flex: 0 1 auto;\n    margin-left: auto;\n    justify-content: flex-end;')
     expect(block).toContain('.fw-pband.is-two-rows .fw-pband-actions {\n    flex-wrap: wrap;\n    justify-content: flex-end;')
   })
   it('F38: the band\'s Chat, the people and Messages are the design\'s 44 px buttons with 14 px words (prototype v2.css:971, base.css:131)', () => {
