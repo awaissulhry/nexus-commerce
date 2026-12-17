@@ -23,6 +23,7 @@ import { WriteOffDialog } from '../../../stock/daily/WriteOffDialog'
 // N33: the filter bar.
 import { HIDE_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { parseTerm } from '@nexus/factory-domain/views/filters/term'
+import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar' // N33
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { ALL_HIDES, HIDE_BAR, HIDE_TILES, HIDE_VIEWS, hidesBesideBar, tagHeldKey, type HidesAddress, type HidesListActions, type HidesListModel, type HideView } from '../../model'
 import { PrintTagsDialog } from '../../print/PrintTagsDialog'
@@ -240,6 +241,7 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
   const filter = listFilter(HIDE_FILTERS, {
     term,
     onTerm: (next) => actions?.onAddress?.(HIDE_BAR.change(address, next)),
+    drawn: true,
     // A piece's row says no state of a hide, no day and no thickness: those fields show there only when an address asks them.
     hide: [...(model.sites.length === 1 ? ['site'] : []), ...(model.view === 'remnants' ? ['state', 'received', 'thickness'].filter((key) => !parseTerm(term).clauses.some((clause) => clause.key === key)) : [])],
     words: { state: (state) => t(`stock:hideState.${state}`) },
@@ -361,6 +363,8 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
 
       {model.dashboard && <LeatherDashboard model={model.dashboard} actions={actions?.dashboard} />}
 
+      {/* N33: one bar above the hides and the remnants: a state picked in it changes between the two. */}
+      <ListFilterBar filter={filter} />
       {model.view === 'remnants' && model.remnants ? (
         <>
           <div className="fw-st-head">{tools}</div>

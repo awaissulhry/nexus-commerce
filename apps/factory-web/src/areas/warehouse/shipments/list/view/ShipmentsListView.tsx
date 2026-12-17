@@ -15,6 +15,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ShipmentRow } from '../../api'
 import { money, printDdtsHeld, printDdtsPlan } from '../../daily-model'
 import { SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping' // N33
+import { ListFilterBar } from '../../../../../list-frame/filters/ListFilterBar' // N33
 import { listFilter } from '../../../../../list-frame/filters/model'
 import { carrierWords, kilos, placeOf, ROW_VIEWS, STATUS_TONE, TILES, waitsForHandOver, needsLabels, type RowView } from '../../model'
 import { rowOrders } from '../../model' // F-OP-130 (order page N6)
@@ -284,6 +285,7 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
     term: model.term ?? '',
     onTerm: (term) => actions?.onFilter?.(term),
     words: { status: (value) => t(`status.${value}`) },
+    drawn: true,
     ...(model.depth?.sites && model.depth.sites.length < 2 ? { hide: ['site'] } : {}),
   })
   const narrowed = model.q.trim() !== '' || (model.rows !== 'today' && model.rows !== 'all' && !bar.term) || model.rows === 'open' || model.rows === 'evidence'
@@ -368,6 +370,8 @@ function ShipmentsList({ model, actions }: { model: ShipmentsListModel; actions?
         ]}
       />
 
+      {/* N33: one bar above the day's board and the list: a state picked in it changes between the two. */}
+      <ListFilterBar filter={bar} />
       {model.depth?.grid ? (
         <QueueGrid
           model={model.depth}

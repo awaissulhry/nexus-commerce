@@ -16,6 +16,8 @@ export interface ListFilter {
   readonly words: Readonly<Record<string, (value: string) => string>>
   /** A field's name when the list says it another way than the shared words ("Ship by" for the due day). */
   readonly labels?: Readonly<Record<string, string>> | undefined
+  /** The page draws the bar itself, above two grids that take each other's place: a pick never closes its menu. The frame only says "No rows". */
+  readonly drawn?: boolean | undefined
   /** Fields that say nothing here (the site, in a factory of one site): not drawn while nothing filters them. */
   readonly hide?: readonly string[] | undefined
   /** The list stands on one customer's page: the choices are of their rows only. */

@@ -339,7 +339,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const barOf = filterHost ? filter : null
   const refusedFilter = !!barOf && !!filterHost && unusable(readFilter(barOf, filterHost.can)) > 0
   const state = barOf && (refusedFilter || (!ownState && barOf.term !== '' && rows?.length === 0)) ? <NoRowsWithFilters filter={barOf} refused={refusedFilter} /> : ownState
-  const bar = barOf ? <ListFilterBar filter={barOf} /> : null
+  const bar = barOf && !barOf.drawn ? <ListFilterBar filter={barOf} /> : null
   // B-TH-241: one row id for the frame's own work (a list passes a new function each render).
   const rowIdRef = useRef(ownRowId)
   rowIdRef.current = ownRowId

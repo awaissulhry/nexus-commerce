@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
@@ -37,6 +38,16 @@ describe('N33 — the bar', () => {
     expect(textOf(on)).toContain('Clear')
     expect(textOf(draw('', host()))).not.toContain('Clear')
     expect(textOf(draw('status:OPEN', host(), 'it'))).toMatch(/Filtri.*Azzera/)
+  })
+
+  it('a page whose state changes the grid (the shipments’ day board, the remnants) draws the bar itself, once: a pick never closes its menu', () => {
+    const frame = readFileSync(new URL('../ListFrame.tsx', import.meta.url), 'utf8')
+    expect(frame).toContain('barOf && !barOf.drawn ? <ListFilterBar filter={barOf} /> : null')
+    for (const page of ['../../areas/warehouse/shipments/list/view/ShipmentsListView.tsx', '../../areas/warehouse/hides/list/view/HidesListView.tsx']) {
+      const view = readFileSync(new URL(page, import.meta.url), 'utf8')
+      expect(view, page).toContain('drawn: true,')
+      expect(view.match(/<ListFilterBar /g), page).toHaveLength(1)
+    }
   })
 
   it('without a host (the floor, a test) there is no bar', () => {
