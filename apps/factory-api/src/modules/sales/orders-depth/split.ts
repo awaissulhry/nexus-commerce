@@ -3,7 +3,8 @@ import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexu
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
-import { splitReasonWords } from '@nexus/factory-domain/sales/amendments/reasons' // s2-lines-tabs
+import { splitNotAcceptedWords, splitReasonWords } from '@nexus/factory-domain/sales/amendments/reasons' // s2-lines-tabs
+import { asksItself, linesToAccept } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { planSplit, ORDERS_DEPTH_LIMITS, type SplitLineInput, type SplitPlan } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -18,6 +19,7 @@ import { officeOrder, recordAfter } from '../orders/moves'
 import { priceLines, scaledCost, type LineDraft } from '../orders/pricing'
 import { makeScheduleInCommand } from '../orders/schedule'
 import { asDay, hasOrderSeries, lockOrder, readLines, readOrder, type LineRecord } from '../orders/store'
+import { waitingWithPrices } from '../orders/waiting-changes' // s2-lines-tabs
 import { treatmentOfStored } from '../quotes/store'
 // B-CP-024 (customer page plan C3; review G5): the customer's prices follow the lines that move.
 import { carryBrandPricesOnSplit, type SplitCarry } from '../brand-prices/store'
@@ -124,6 +126,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
       if (part.promiseDate && part.promiseDate < today) throw invalid([{ path: `body/parts/${index}/promiseDate`, message: 'The promise date is today or later.' }])
       if (part.requestedDate && part.requestedDate < today) throw invalid([{ path: `body/parts/${index}/requestedDate`, message: 'The requested date is today or later.' }])
     }
+    const open = fresh.reapprovalNeededAt === null ? null : await waitingWithPrices(tx, fresh) // s2-lines-tabs: read before its prices move
     const byId = new Map(lines.map((line) => [line.id, line]))
     const treatment = treatmentOfStored(lines[0]!)
     const actorId = actorIdOf(tools)
@@ -299,6 +302,12 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     )
     const revision = (await tx.salesOrderAmendment.findUniqueOrThrow({ where: { id: amendment.amendmentId }, select: { revision: true } })).revision
     tools.emit({ type: 'sales_order.split', subject: fresh.id, companyId: fresh.companyId, payload: { orderId: fresh.id, number: fresh.number, newOrderIds: made.map((entry) => entry.id), newNumbers: made.map((entry) => entry.number), amendmentId: amendment.amendmentId, revision, partyId: fresh.partyId /* B-SA-001: the order row read under the lock; the parts keep its customer */ } })
+    // s2-lines-tabs: the new order has no version to ask about: both orders' history tells the office what the customer has not accepted.
+    const unaccepted = new Set(open ? linesToAccept(open.waiting, open.theirs) : [])
+    const since = open?.waiting.filter((change) => asksItself(change, open.waiting)).at(-1)?.revision ?? 0
+    for (const { id, number } of made.filter((entry) => carries.some((carry) => carry.toOrderId === entry.id && unaccepted.has(carry.fromLineId)))) {
+      for (const recordId of [fresh.id, id]) tools.audit({ action: 'orders.splitNotAccepted', recordType: 'SalesOrder', recordId, companyId: fresh.companyId, after: { revision: since, movedTo: id }, reason: splitNotAcceptedWords(since, number) })
+    }
     // s2-lines-tabs: an order that waits for the customer's yes is another version now: asked again, or it stops waiting.
     await askAgain?.(tools)
     return { orderId: fresh.id, amendmentId: amendment.amendmentId, revision, made }

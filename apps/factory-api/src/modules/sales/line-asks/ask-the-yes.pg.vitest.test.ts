@@ -300,8 +300,12 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
     const split = await world.addOrder(world.ids.a, 'SPLIT', '2026-10-01')
     await typePrice(split.orderId, split.lineId, '150')
     const first = await oneOpen(split.orderId)
-    await created(owner, `/sales/orders/${split.orderId}/split`, { version: await versionOf(split.orderId), reason: 'Made-up: two of them ship on their own.', parts: [{ lines: [{ lineId: split.lineId, sizes: [{ size: '50', quantity: 2 }] }] }] })
+    const { orders } = await created(owner, `/sales/orders/${split.orderId}/split`, { version: await versionOf(split.orderId), reason: 'Made-up: two of them ship on their own.', parts: [{ lines: [{ lineId: split.lineId, sizes: [{ size: '50', quantity: 2 }] }] }] })
     expect((await oneOpen(split.orderId)).id).not.toBe(first.id)
+    // The new order has no version to ask about: the office reads on both what the customer has not accepted, and where the pieces are.
+    const said = await admin<{ recordId: string; reason: string }>(`SELECT "recordId", reason FROM "AuditLog" WHERE action = 'orders.splitNotAccepted' AND "recordId" = ANY($1::uuid[])`, [[split.orderId, orders[0].id]])
+    expect(said.map((row) => row.recordId).sort()).toEqual([split.orderId, orders[0].id].sort())
+    for (const row of said) expect(row.reason).toContain(`revision 1 yet. The line is on ${orders[0].number} now`)
 
     // The customer says no to the pieces; put back, the price typed before is still to accept, and it alone.
     const back = await world.addOrder(world.ids.a, 'BACK', '2026-10-01')
@@ -324,6 +328,7 @@ describe('the customer’s yes to the new total', { timeout: SLOW_TEST_TIMEOUT_M
     const ask = await oneOpen(orderId)
     const page = await ok(buyerA, 'GET', `/portal/approvals/${ask.id}`)
     expect(JSON.stringify(page.content.priceFacts)).toContain('Change fee')
+    expect((await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.yesAskedFor' AND "recordId" = $1 ORDER BY at DESC, id DESC LIMIT 1`, [orderId])).after).toMatchObject({ approvalRequestId: ask.id, names: [1, 2] })
     const accepted = () => world.h.database.withScope({ audience: 'office', tenantId: world.ids.tenantId, actorId: owner.id }, (client) => acceptedChangesOf(client, orderId))
     expect([...(await accepted())]).toEqual([])
     await ok(buyerA, 'POST', `/portal/approvals/${ask.id}/answer`, { decision: 'APPROVED', typedName: 'Anna Buyer', version: page.request.version })
