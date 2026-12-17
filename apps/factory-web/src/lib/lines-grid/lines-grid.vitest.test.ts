@@ -10,7 +10,8 @@ import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
 import { MONEY_DOTS, maskText } from '../money-privacy/mask'
-import { GridCell, refusalOf } from './view/cells'
+import { GridCell, markOf, refusalOf } from './view/cells'
+import { SaveWords } from './view/LinesGrid'
 
 const words = (locale: Locale, reader: 'office' | 'outside' = 'office') => createTranslator(locale, catalogueFor(locale, 'lines-grid', reader))
 
@@ -89,6 +90,31 @@ describe('a refused row (the words stand in the row; the typed value stays; the 
   })
   it('a row without a refusal sends only what was typed', () => {
     expect(withRefused([size], typedInto(none, [size]))).toEqual([size])
+  })
+  it('a size before its pieces: quiet while the person is in the row, red once the row is left; it is never said to be saved', () => {
+    const unsaved = afterAnswers(typedInto(none, [size]), [size], [{ ...refused, waits: true }])
+    expect(refusalOf({ key: 'r-1' }, 'pieces', { ...context(unsaved), waitsHere: 'r-1' })).toBeNull()
+    expect(refusalOf({ key: 'r-1' }, 'pieces', { ...context(unsaved), waitsHere: null })).toBe(refused.words)
+    const bar = (waitsHere: string | null) => renderToStaticMarkup(createElement(SaveWords, { save: { kind: 'idle' }, unsaved, waitsHere, saved: 'Saved 14:02', t: words('en') }))
+    for (const [here, look] of [['r-1', 'is-waits'], [null, 'is-refused']] as const) {
+      expect(bar(here)).toContain(look)
+      expect(bar(here)).toContain(refused.words)
+      expect(bar(here)).not.toContain('Saved')
+    }
+  })
+  it('the bar says the refused rows over a note of a paste, and counts them', () => {
+    const two = afterAnswers(none, [size], [refused, { ...refused, key: 'r-2' }])
+    const bar = renderToStaticMarkup(createElement(SaveWords, { save: { kind: 'note', words: 'Pasted, without: Files' }, unsaved: two, waitsHere: null, saved: null, t: words('en') }))
+    expect(bar).toContain('2 rows not saved')
+  })
+  it('the host’s words on a saved cell (what holds Send): in that cell, in Product when its column is hidden, away while it is typed anew', () => {
+    const marks = [{ key: 'r-1', cell: 'colour', words: 'Red is no longer made.' }]
+    const at = (unsaved: Unsaved, shown?: string[]) => ({ ...context(unsaved, shown), marks })
+    expect(markOf({ key: 'r-1' }, 'colour', at(none, ['product', 'colour']))).toBe('Red is no longer made.')
+    expect(markOf({ key: 'r-1' }, 'product', at(none, ['product', 'colour']))).toBeNull()
+    expect(markOf({ key: 'r-2' }, 'colour', at(none, ['product', 'colour']))).toBeNull()
+    expect(markOf({ key: 'r-1' }, 'product', at(none))).toBe('Red is no longer made.')
+    expect(markOf({ key: 'r-1' }, 'colour', at(typedInto(none, [{ key: 'r-1', cells: { colour: { kind: 'words', text: 'Blue' } } }]), ['product', 'colour']))).toBeNull()
   })
 })
 

@@ -97,7 +97,7 @@ import { CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/
 // the order, the after-Send state. The window is the shared part's (lib/order-draft/view/DraftWindow); the commands stay here.
 import { recordSchema } from './api'
 import { DraftWindow, type DraftWindowModel } from '../../../lib/order-draft/view/DraftWindow'
-import { draftSavedWords, remakeNumberOf, sendHoldOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
+import { draftSavedWords, lineHoldsOf, remakeNumberOf, sendHoldOf, shipToOptions, stillOpenFieldsOf } from '../../../lib/order-draft/model'
 import { lineRowsOfDraft, ownColumnsOfRecord, type LinePrices, type ModelStyle, type NewDesignKind } from '../../../lib/order-lines/model'
 import { ownColumnsPort } from '../../../lib/order-lines/api'
 import type { OwnColumn } from '../../../lib/order-lines/schema'
@@ -1129,6 +1129,9 @@ function NewOrderContainer() {
   // F-CP-150: held, never hidden; Discard… held for a colleague who neither orders nor started the draft. owr-s2-6 (P6): a Designer's
   // Send is NOT held — its press says the names of who may order (`noSendOf`, the window's line).
   const sendHeldNow = record ? draftSendHeld(record.request, { preview, offline, busy: false }) : ({ key: 'held.busy' } as { key: string; count?: number })
+  // What holds Send, in words: the foot says the first, each line's cell its own.
+  const holding = sendHeldNow?.key === 'held.problems'
+  const kitOf = (of: { readonly currency: string }) => ({ t: dw.t, price: (value: string | null | undefined) => priceText(value, of.currency, locale), locale })
   const sendWords = sendHeldNow ? t(sendHeldNow.key, sendHeldNow.count !== undefined ? { count: sendHeldNow.count } : undefined) : null
   const discardKey = record ? draftDiscardHeld(record.request, { preview, offline, busy: false }) : held
   const discardWords = discardKey ? t(discardKey) : null
@@ -1367,7 +1370,7 @@ function NewOrderContainer() {
       pictureId: request?.picture?.fileId ?? null, // owr-s2-11 (walk 108): "· the picture of the order" on its row
     },
     side: { lines: lineRows.length, draft: request !== null, stillOpen: windowEntries, openCount: windowEntries.length },
-    hold: request && sendHeldNow?.key === 'held.problems' ? sendHoldOf(request, od, { t: dw.t, price: (value) => priceText(value, request.currency, locale), locale }) : null,
+    hold: request && holding ? sendHoldOf(request, od, kitOf(request)) : null,
     sendHeld: request ? sendWords : null, // owr-s2-17 (look S2-5): pressable before the first word (a press says what is needed)
     busy: sending,
     deleteHeld: request ? discardWords : dw.t('window.sendFirst'),
@@ -1474,6 +1477,7 @@ function NewOrderContainer() {
             addresses: shipToOptions(record?.addresses ?? [], null),
             customer: null,
             onDoor: linesDoor.onDoor,
+            holds: request && holding ? lineHoldsOf(request, kitOf(request)) : [],
             saved: request ? savedWhenOf(request, dw.t, { time: words.time, day: words.day, today }) : null,
             files: {
               onAdd: (rowId, sheets, list) => void addFiles(sheets ? 'SHEET' : 'REFERENCE', list, rowId),

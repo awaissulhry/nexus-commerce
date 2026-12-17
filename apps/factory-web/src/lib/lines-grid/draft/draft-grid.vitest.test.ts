@@ -4,13 +4,14 @@ import { lineLayoutSchema, rowsAnswerSchema, type GridRowInput, type RowVerdict 
 import { lineRowsOfDraft, type ModelStyle } from '../../order-lines/model'
 import { catalogueFor, createTranslator } from '../../i18n/messages'
 import { describedLine, kindsRecord, mtmLine } from '../../../portal/customer/neworder/design-data'
+import { lineHoldsOf } from '../../order-draft/model'
 import { attachPartOf } from '../../order-draft/view/files'
 import { attach } from '../../order-draft/view/OrderTop'
 import { START_LAYOUT, type GridLayout } from '../labels'
 import { gridRowsOf, type CellInput, type LinesGridColumn, type RowWrite } from '../model'
 import { parseTsv, pastePlan, writesOfPaste } from '../paste'
 import { lineAddressOf, missingPartOf } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
+import { AS_ORDER, CELL_OF_CODE, cellFilesOf, cellOfVerdict, choicesWithMaterial, copyOfRow, draftGridLinesOf, inputOfWrite, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type RowInputContext } from './model'
 import { createRowProducts } from './row-product'
 
 const record = kindsRecord()
@@ -252,13 +253,28 @@ describe('writeDraftRows — THE seam: one call, one result per row', () => {
     const results = await writeDraftRows(writes, seam(save, 'it'))
     expect(results).toEqual([
       { key: 'r-a', ok: true },
-      { key: 'r-bad', ok: false, cell: 'pieces', words: 'Scrivete quanti pezzi.' },
+      { key: 'r-bad', ok: false, cell: 'pieces', words: 'Scrivete quanti pezzi.', waits: true }, // for its pieces: quiet until the row is left
       { key: 'r-local', ok: false, cell: 'pieces', words: 'draft.pieces' },
       { key: 'r-z', ok: true },
     ])
   })
   it('the whole call failed: no row is saved, no cell is wrong', async () => {
     expect(await writeDraftRows([write({ note: words('x') })], seam(async () => null))).toEqual([{ key: 'r-1', ok: false, cell: null, words: 'draft.notSaved' }])
+  })
+})
+
+describe('what holds Send stands on the line’s own cells', () => {
+  const [line] = request.lines
+  const kit = { t: (key: string) => key, price: () => null }
+  const two = { ...line!, sizes: [{ size: '48', quantity: 1, offered: true }, { size: '50', quantity: 2, offered: true }] }
+  const rows = linesOf({ lines: [two], customLines: [] })
+  const holds = lineHoldsOf({ lines: [two], customLines: [], problems: [{ code: 'COLOUR_DISCONTINUED', lineId: two.id, size: null }, { code: 'PRICE_CHANGED', lineId: two.id, size: null }, { code: 'SIZE_NOT_OFFERED', lineId: two.id, size: '54 long' }, { code: 'DATE_PAST', lineId: null, size: null }] }, kit)
+
+  it('each problem of a line on its cell, in every row of the line; what does not hold Send, or is not a line’s, on none', () => {
+    expect(marksOf(holds, rows, true).map((mark) => [mark.key, mark.cell])).toEqual([...rows.map((row) => [row.id, 'colour']), ...rows.map((row) => [row.id, 'price:factory'])])
+  })
+  it('MONEY WALL: without the price right no cell says that a price changed', () => {
+    expect(marksOf(holds, rows, false).map((mark) => mark.cell)).toEqual(['colour', 'colour'])
   })
 })
 

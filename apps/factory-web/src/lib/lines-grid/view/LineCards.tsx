@@ -8,7 +8,7 @@ import { Modal } from '../../i18n/ds-parts'
 import { useT } from '../../i18n/provider'
 import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type GridRowActions, type LinesGridColumn } from '../model'
 import { choicesOf } from '../choices'
-import { refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
+import { markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
 import { ChipsCellEditor } from './ChipsCellEditor'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 
@@ -78,7 +78,7 @@ export function LineCards<R>(props: {
       {props.rows.map((row, index) => {
         const menu = rowMenuOf(row, props.actions, t)
         const value = (column: LinesGridColumn<R>, placeholder: string) => (
-          <CardValue row={row} column={column} may={may(row, column)} label={labelOf(column)} placeholder={placeholder} typed={typedOf(row)?.[column.colId]} refusal={refusalOf(row, column.colId, props.context)} onPick={() => setOpen({ row, column })} onInput={props.onInput} />
+          <CardValue row={row} column={column} may={may(row, column)} label={labelOf(column)} placeholder={placeholder} typed={typedOf(row)?.[column.colId]} refusal={refusalOf(row, column.colId, props.context) ?? markOf(row, column.colId, props.context)} onPick={() => setOpen({ row, column })} onInput={props.onInput} />
         )
         return (
           <Card key={row.key} padded className="fw-lg-card" data-row={row.key}>

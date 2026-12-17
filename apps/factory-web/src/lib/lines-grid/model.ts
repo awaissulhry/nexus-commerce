@@ -64,7 +64,7 @@ export interface RowWrite {
  * The host's answer per row: saved, or refused — the reason in words and the cell it is about (null: the whole call failed, no cell is
  * wrong). One bad row never stops the others.
  */
-export type RowResult = { readonly key: string; readonly ok: true } | { readonly key: string; readonly ok: false; readonly cell: string | null; readonly words: string }
+export type RowResult = { readonly key: string; readonly ok: true } | { readonly key: string; readonly ok: false; readonly cell: string | null; readonly words: string; /** It only waits for another cell of the row (a size for its pieces): quiet until the row is left. */ readonly waits?: boolean }
 
 /** ONE seam for every write of the grid: a typed cell is a batch of one row, a paste a batch of many (one call per paste). */
 export type WriteRows = (writes: readonly RowWrite[]) => Promise<readonly RowResult[]>
@@ -72,9 +72,16 @@ export type WriteRows = (writes: readonly RowWrite[]) => Promise<readonly RowRes
 /** What is typed in a row and not saved yet, and why its last write was refused (the grid keeps both until a good write of the row). */
 export interface UnsavedRow {
   readonly cells: Readonly<Record<string, CellInput>>
-  readonly refusal: { readonly cell: string | null; readonly words: string } | null
+  readonly refusal: { readonly cell: string | null; readonly words: string; readonly waits?: boolean } | null
 }
 export type Unsaved = ReadonlyMap<string, UnsavedRow>
+
+/** A saved cell the host still has something to say about (a price that is no longer today's holds Send): red, its words on it, until the host's rows say otherwise. */
+export interface CellMark {
+  readonly key: string
+  readonly cell: string
+  readonly words: string
+}
 
 /** Typed cells stand in their rows at once (over the saved line), until their write is answered. */
 export function typedInto(unsaved: Unsaved, writes: readonly RowWrite[]): Unsaved {
@@ -93,7 +100,7 @@ export function afterAnswers(unsaved: Unsaved, writes: readonly RowWrite[], resu
     const now = next.get(result.key)
     const sent = writes.find((write) => write.key === result.key)?.cells ?? {}
     if (!result.ok) {
-      next.set(result.key, { cells: now?.cells ?? sent, refusal: { cell: result.cell, words: result.words } })
+      next.set(result.key, { cells: now?.cells ?? sent, refusal: { cell: result.cell, words: result.words, ...(result.waits ? { waits: true } : {}) } })
       continue
     }
     const left = Object.entries(now?.cells ?? {}).filter(([id, cell]) => sent[id] !== cell)

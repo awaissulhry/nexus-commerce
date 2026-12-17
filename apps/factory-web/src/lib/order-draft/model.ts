@@ -674,6 +674,16 @@ export interface SendHold {
   readonly entry: StillOpenEntry
 }
 const FIELD_OF_PROBLEM: Readonly<Partial<Record<Problem['code'], StillOpenField>>> = { COLOUR_DISCONTINUED: 'colour', SIZES_NOT_TOTAL: 'pieces', PRICE_CHANGED: 'price', MTM_CLOSED: 'sizes', GARMENT_TYPE_GONE: 'sizes' }
+const fieldOfProblem = (problem: Pick<Problem, 'code'>): StillOpenField => FIELD_OF_PROBLEM[problem.code] ?? 'model'
+
+/** What holds Send on one line, for its own cell (the foot says the first of all; the cell says its own): the same rule, the same words. */
+export interface LineHold {
+  readonly lineId: string
+  readonly field: StillOpenField
+  readonly words: string
+}
+export const lineHoldsOf = (request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>, kit: WordsKit): LineHold[] =>
+  request.problems.flatMap((problem) => (problem.lineId !== null && holdsSend(problem.code) ? [{ lineId: problem.lineId, field: fieldOfProblem(problem), words: problemWords(problem, request.lines, kit, request.customLines ?? []) }] : []))
 export function sendHoldOf(request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>, rows: readonly Pick<ProductRow, 'id' | 'seq'>[], kit: WordsKit): SendHold | null {
   const holding = request.problems.filter((problem) => holdsSend(problem.code))
   const first = holding[0]
@@ -685,7 +695,7 @@ export function sendHoldOf(request: Pick<DraftRequest, 'problems' | 'lines' | 'c
     words: seq === undefined ? words : kit.t('window.holdLine', { seq, words }),
     more: holding.length - 1,
     prices: first.code === 'PRICE_CHANGED',
-    entry: { id, label: words, what: null, rowId: first.lineId, field: first.lineId !== null ? (FIELD_OF_PROBLEM[first.code] ?? 'model') : null },
+    entry: { id, label: words, what: null, rowId: first.lineId, field: first.lineId !== null ? fieldOfProblem(first) : null },
   }
 }
 

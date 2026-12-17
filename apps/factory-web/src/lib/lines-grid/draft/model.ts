@@ -3,13 +3,13 @@ import { CUSTOM_LINE_LIMITS, ORDERING_LIMITS } from '@nexus/factory-domain/sales
 import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { OWN_COLUMN_LIMITS } from '@nexus/factory-domain/sales/own-columns/rules'
 import type { DraftChoice, DraftFile, GridRowInput, LineLayout, LineShipTo, RowVerdict, Sizing } from '../../order-draft/schema'
-import { draftFilesOf, linesInOrder, type DraftViewRequest, type StillOpenField } from '../../order-draft/model'
+import { draftFilesOf, linesInOrder, type DraftViewRequest, type LineHold, type StillOpenField } from '../../order-draft/model'
 import { materialChoiceOf, type LineRow, type ModelStyle } from '../../order-lines/model'
 import type { OwnColumn } from '../../order-lines/schema'
 import type { CellFile } from '../../files-cell/model'
 import { PRODUCT_TYPES, type ProductFace, type ProductType } from '../../product-cell/model'
 import type { Locale } from '../../i18n/locales'
-import type { CellInput, RowResult, RowWrite } from '../model'
+import type { CellInput, CellMark, RowResult, RowWrite } from '../model'
 import type { GridLayout } from '../labels'
 
 /**
@@ -365,6 +365,16 @@ export function cellOfIssue(path: string, row: Pick<GridRowInput, 'ownValues'>):
 /** Where a row of "Still open" and the foot's "Show me" take you: the field's cell. */
 export const CELL_OF_FIELD: Readonly<Record<StillOpenField, string>> = Object.freeze({ model: 'product', material: 'material', sizes: 'size', pieces: 'pieces', colour: 'colour', price: 'price:factory' })
 
+/**
+ * What holds Send, on the cells of its lines (every row of a line with several sizes). MONEY WALL: a price's hold has no cell for a person
+ * without the price right (no word of it in another cell either).
+ */
+export const marksOf = (holds: readonly LineHold[], lines: readonly DraftGridLine[], prices: boolean): CellMark[] =>
+  holds.flatMap((hold) => (hold.field === 'price' && !prices ? [] : lines.filter((line) => line.lineId === hold.lineId).map((line) => ({ key: line.id, cell: CELL_OF_FIELD[hold.field], words: hold.words }))))
+
+/** The refusals that only wait for the row's next cell: a size for its pieces, pieces for their size. */
+const WAITS_FOR_NEXT: ReadonlySet<string> = new Set<GridRowCode>(['SIZE_NEEDS_PIECES', 'PIECES_NEED_SIZE'])
+
 /** The cell a refused row's words stand in: the one it is about, else Product. */
 export function cellOfVerdict(verdict: Extract<RowVerdict, { ok: false }>, row: Pick<GridRowInput, 'ownValues'>): string {
   for (const issue of verdict.issues) {
@@ -400,7 +410,7 @@ export async function writeDraftRows(writes: readonly RowWrite[], context: RowIn
       const verdict = verdicts?.find((entry) => entry.key === row.key)
       if (!verdict) results.set(row.key, { key: row.key, ok: false, cell: null, words: context.words('draft.notSaved') })
       else if (verdict.ok) results.set(row.key, { key: row.key, ok: true })
-      else results.set(row.key, { key: row.key, ok: false, cell: cellOfVerdict(verdict, row), words: verdict.words[context.locale] })
+      else results.set(row.key, { key: row.key, ok: false, cell: cellOfVerdict(verdict, row), words: verdict.words[context.locale], ...(WAITS_FOR_NEXT.has(verdict.code) ? { waits: true } : {}) })
     })
   }
   return writes.map((write) => results.get(write.key)!)

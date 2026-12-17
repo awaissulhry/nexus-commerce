@@ -9,7 +9,7 @@ import type { OrderLinesActions, OrderLinesModel } from '../../order-lines/view/
 import { FilesCell } from '../../files-cell/view/FilesCell'
 import { FilesWindow } from '../../files-cell/view/FilesWindow'
 import type { DraftFile, GridRowInput } from '../../order-draft/schema'
-import type { ShipToOption, StillOpenField } from '../../order-draft/model'
+import type { LineHold, ShipToOption, StillOpenField } from '../../order-draft/model'
 import type { UploadRow } from '../../order-draft/view/files'
 import { FILES_CELL_NS, type CellFile } from '../../files-cell/model'
 import { productOptionsOf, PRODUCT_CELL_NS, PRODUCT_TYPES, type NewProduct, type NewProductKind, type ProductChoice, type ProductType } from '../../product-cell/model'
@@ -23,7 +23,7 @@ import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { PriceCheckChip } from '../view/cells'
 import { DeliverWindow } from './DeliverWindow'
-import { AS_ORDER, CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type DraftGridRequest, type SaveGridRows } from './model'
+import { AS_ORDER, CELL_OF_FIELD, cellFilesOf, copyOfRow, draftGridLinesOf, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, takeOutOf, TYPED_ADDRESS, writeDraftRows, type DraftGridLine, type DraftGridRequest, type SaveGridRows } from './model'
 
 /** What a host gives the draft's grid beyond the lines' model and actions. */
 export interface DraftGridHost {
@@ -44,6 +44,8 @@ export interface DraftGridHost {
   readonly readColours?: (styleId: string) => Promise<readonly { readonly id: string; readonly name: string }[]>
   /** New… in the product list; absent: no New…. */
   readonly newProduct?: DraftNewProduct
+  /** What holds Send, line by line (the portal): each said on its own cell; absent: nothing does. */
+  readonly holds?: readonly LineHold[]
   /** What else the bar says after its count ("the customer's message is on Overview"). */
   readonly note?: string | null
   /** The bar's "Saved 14:02" (null: nothing saved yet); absent: "Autosave on". */
@@ -111,6 +113,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
   const prices = useSame(model.prices)
   const ownColumns = useSame(model.columns)
   const lines = useMemo(() => (request ? draftGridLinesOf(request, modelRows, styles) : []), [request, modelRows, styles])
+  const marks = useSame(marksOf(grid.holds ?? [], lines, !!prices))
   const own = useMemo(() => ownColumns.filter((column) => !column.closed), [ownColumns])
   const addresses = useSame(grid.addresses)
   const makesNew = !!grid.newProduct
@@ -501,6 +504,7 @@ function Grid({ model, actions, grid }: { readonly model: OrderLinesModel; reado
         {...(mayWrite ? { onWrite } : {})}
         heldWhy={model.writeHeld}
         actions={rowActions}
+        marks={marks}
         layout={layout}
         {...(mayWrite && !model.writeHeld ? { onLayout } : {})}
         {...(actions?.onColumns ? { onAddColumn: actions.onColumns } : {})}
