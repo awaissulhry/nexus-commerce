@@ -39,8 +39,8 @@ import { preferencesOf } from './settings'
  *
  * After the command: every row whose topic the person gets AS IT HAPPENS (a transactional topic always) is mailed at once,
  * one mail per notification (./mail.ts), unless a mail about the same record already went to the same address in the last 10
- * minutes (the record's own mail: a sent PO, an invoice's courtesy copy); its delivery is logged (EMAIL: SENT, SKIPPED or
- * FAILED). Rows of a DAILY or WEEKLY topic wait for the summary (./digest.ts); OFF stays in the bell only.
+ * minutes (the record's own mail: a sent PO, an invoice's courtesy copy, the link's mail of an ask for approval); its delivery is
+ * logged (EMAIL: SENT, SKIPPED or FAILED). Rows of a DAILY or WEEKLY topic wait for the summary (./digest.ts); OFF stays in the bell only.
  */
 
 export const PARTNER_FAN_OUT_HANDLER = 'portalNotifications.fanOut'
@@ -152,7 +152,11 @@ async function mailInstant(caller: CommandCaller, made: readonly Made[], options
   for (const row of instant) {
     // EmailOutbound rows carry their command's time (the server's, the record's own send included).
     const since = new Date(Date.now() - ALREADY_MAILED_MS)
-    const already = await caller.withClient((client) => client.emailOutbound.findFirst({ where: { recordId: row.record.id, to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } }))
+    const already = await caller.withClient(async (client) => {
+      // The mail of an ask for approval is about the link it carries: it is the request's own mail all the same (one that failed is not).
+      const links = row.record.type === 'ApprovalRequest' ? await client.oneOffLink.findMany({ where: { recordType: row.record.type, recordId: row.record.id, purpose: 'APPROVAL' }, select: { id: true } }) : []
+      return client.emailOutbound.findFirst({ where: { OR: [{ recordId: row.record.id }, { recordId: { in: links.map((link) => link.id) }, status: { not: 'FAILED' } }], to: { has: row.email.toLowerCase() }, createdAt: { gte: since } }, select: { id: true } })
+    })
     let outcome: { outcome: 'SENT' | 'SKIPPED' | 'FAILED'; outboundId: string | null; detail: string | null }
     // fix-pg-2 (th-backend-g step 2): the sender's own reason first — their receipt mail is also "the record's own mail" a moment
     // ago, and the delivery log says which skip it was.
