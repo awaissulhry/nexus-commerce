@@ -388,6 +388,8 @@ describe('owb-: the order workflow rights — who holds each, the designer, the 
     expect(holders('production.baskets.move')).toEqual(['owner', 'production_manager', 'floor_supervisor', 'operator', 'cutting_operator', 'floor_inspector', 'team_leader'])
     expect(holders('production.baskets.route')).toEqual(['owner', 'production_manager', 'floor_supervisor', 'team_leader'])
     expect(holders('production.structures.manage')).toEqual(['owner', 'production_manager'])
+    // S5 (the Owner's answer of 2026-12-17): Start for / Done for for a person: the team leader on the floor, the production manager in the office.
+    expect(holders('production.scan.behalf')).toEqual(['owner', 'production_manager', 'team_leader'])
     expect(holders('production.structures.rules')).toEqual(['owner', 'sales'])
     expect(holders('shipping.plan')).toEqual(['owner', 'sales', 'production_manager'])
     // Settle 5 (R40): the product DRAFT, the designer alone (product.styles.manage holders need nothing more).

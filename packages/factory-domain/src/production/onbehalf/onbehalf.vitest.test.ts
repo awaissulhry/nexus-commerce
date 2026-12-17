@@ -45,12 +45,13 @@ describe('scan on behalf (MES-099)', () => {
     expect(undoViewer(viewer, { ...entry, reason: null }, true)).toBe(viewer)
   })
 
-  it('the right is the team leader’s on the floor (and the owner’s by every()); not an operator’s', () => {
+  it('the right is the team leader’s on the floor, the production manager’s in the office (the Owner, 2026-12-17) and the owner’s by every(); not an operator’s', () => {
     expect(FACTORY_PERMISSIONS.get('production.scan.behalf')).toMatchObject({ area: 'production', risk: 'write' })
     expect(FLOOR_SHARED_PERMISSIONS).toContain('production.scan.behalf')
     expect(templateOf('team_leader')?.permissions).toContain('production.scan.behalf')
     expect(templateOf('owner')?.permissions).toContain('production.scan.behalf')
-    for (const key of ['operator', 'cutting_operator', 'floor_inspector', 'production_manager', 'floor_supervisor']) expect(templateOf(key)?.permissions).not.toContain('production.scan.behalf')
+    expect(templateOf('production_manager')?.permissions).toContain('production.scan.behalf')
+    for (const key of ['operator', 'cutting_operator', 'floor_inspector', 'floor_supervisor']) expect(templateOf(key)?.permissions).not.toContain('production.scan.behalf')
   })
 })
 
