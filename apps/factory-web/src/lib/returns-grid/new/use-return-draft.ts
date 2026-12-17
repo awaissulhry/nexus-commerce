@@ -7,15 +7,16 @@ import { readReasons } from '../api'
 import type { ReasonOption, Words } from '../model'
 import { refusalWordsOf } from '../refusals'
 import { createCase, readOfficeDelivered, readPortalDelivered, sendPhoto, sendRowAmount } from './api'
-import { draftOwner, openDrafts, type DraftKeeper } from './keeper'
-import { BLANK_DRAFT, filesOf, photoRefusal, refreshed, refusedRows, stepsAfter, withFiles, withoutFile, type DeliveredItem, type DraftFile, type NewColumn, type Refusal, type ReturnDraft, type SentSoFar } from './model'
+import { draftOwner, keepPhotos, openDrafts, type DraftKeeper } from './keeper'
+import { BLANK_DRAFT, draftStands, filesOf, photoRefusal, refreshed, refusedRows, stepsAfter, unanswered, withFiles, withoutFile, type DeliveredItem, type DraftFile, type NewColumn, type Refusal, type ReturnDraft, type SentSoFar } from './model'
 import { sendDraft, type FailedStep } from './send'
 import type { NewReturnDoor } from './use-new-return-window'
 
 /**
  * s4 (N29, Q1 = A) — the one draft of "New return or claim" on this screen: read from the browser when the window first opens, kept after
  * every change (the saves stand in line), its photos drawn from their own bytes. Send runs ./send.ts; a case that is made while a photo did
- * not arrive stays here as `draft.sent` with what is left, until it arrived or the person leaves it. While it is made the rows do not change.
+ * not arrive stays here as `draft.sent` with what is left, until it arrived or the person leaves it. While it is made, and while a Send has
+ * no answer yet (model.ts `unanswered`), the draft does not change.
  */
 export type DeliveredRead = { readonly state: 'reading' | 'failed' } | { readonly state: 'ready'; readonly items: readonly DeliveredItem[] }
 
@@ -38,7 +39,10 @@ export interface ReturnDraftDesk {
   readonly refusal: Words | null
   /** The rows the server refused, with the cell. */
   readonly marked: ReadonlyMap<string, NewColumn>
-  readonly send: () => Promise<SentSoFar | null>
+  /** Photos the draft named that this device does not hold any more: they are out of the draft, and the window names them once. */
+  readonly lost: readonly Refusal[]
+  /** The case, and how many amounts and photos did not arrive yet; null: no case (`refusal`, or no answer). */
+  readonly send: () => Promise<{ readonly sent: SentSoFar; readonly left: number } | null>
   /** Discard, or leave what did not arrive: the draft and its photos go from this device. */
   readonly discard: () => Promise<void>
 }
@@ -62,6 +66,7 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
   const [sending, setSending] = useState<ReturnDraftDesk['sending']>(null)
   const [failed, setFailed] = useState<readonly FailedStep[]>([])
   const [refusal, setRefusal] = useState<Words | null>(null)
+  const [lost, setLost] = useState<readonly Refusal[]>([])
   const [marked, setMarked] = useState<ReadonlyMap<string, NewColumn>>(NONE)
 
   /** One write of the keeper after the other; a refused one says so and the next may work again. */
@@ -96,13 +101,17 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
     const read = async () => {
       keeper.current ??= await openDrafts()
       const from = keeper.current
-      const found = await from.load(owner).catch(() => BLANK_DRAFT)
-      const urls = await Promise.all(filesOf(found).map(async (file) => [file.id, await from.bytes(owner, file.id).catch(() => null)] as const))
+      const named = await from.load(owner).catch(() => BLANK_DRAFT)
+      const held = await Promise.all(filesOf(named).map(async (file) => ({ file, bytes: await from.bytes(owner, file.id).catch(() => undefined) })))
       if (left) return
+      // A browser may throw bytes away: such a photo leaves the draft and is named (one that could not be read now stays).
+      const gone = held.flatMap(({ file, bytes }) => (bytes === null ? [file] : []))
+      const found = gone.reduce((before, file) => withoutFile(before, file.id), named)
       now.current = found
       setDraft(found)
+      setLost(gone.map((file) => ({ key: 'refused.photoNotKept', params: { name: file.name } })))
       setKept(from.lasting ? 'device' : 'page')
-      setPreviews(new Map(urls.flatMap(([id, bytes]) => (bytes ? [[id, URL.createObjectURL(bytes)] as const] : []))))
+      setPreviews(new Map(held.flatMap(({ file, bytes }) => (bytes ? [[file.id, URL.createObjectURL(bytes)] as const] : []))))
       setFailed([])
       setRefusal(null)
       setMarked(NONE)
@@ -138,7 +147,7 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
         if (stop.signal.aborted) return
         setDelivered({ of: deliveredOf, read: { state: 'ready', items: found.items } })
         if (found.reasons) setReasons(found.reasons)
-        if (now.current.sent === null && now.current.rows.length > 0) void keep(refreshed(now.current, found.items))
+        if (!draftStands(now.current) && now.current.rows.length > 0) void keep(refreshed(now.current, found.items))
       },
       () => !stop.signal.aborted && setDelivered({ of: deliveredOf, read: { state: 'failed' } }),
     )
@@ -157,7 +166,7 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
   // ---- the changes ------------------------------------------------------------------------------------------------------------------------
   const edit = useCallback<ReturnDraftDesk['edit']>(
     (change) => {
-      if (busy.current || now.current.sent !== null) return
+      if (busy.current || draftStands(now.current)) return
       const before = now.current
       const after = change(before)
       if (after === before) return
@@ -178,7 +187,7 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
 
   const addPhotos = useCallback<ReturnDraftDesk['addPhotos']>(
     async (rowKey, files) => {
-      if (busy.current || now.current.sent !== null) return []
+      if (busy.current || draftStands(now.current)) return []
       const refused: Refusal[] = []
       const taken: { file: DraftFile; bytes: File }[] = []
       const held = rowKey === null ? now.current.files.length : (now.current.rows.find((row) => row.key === rowKey)?.photos.length ?? 0)
@@ -189,18 +198,30 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
       }
       if (taken.length === 0) return refused
       // The bytes first: a draft never names a photo this device does not hold.
-      await write(async (into) => {
-        for (const { file, bytes } of taken) await into.putBytes(owner, file.id, bytes)
-      })
-      setPreviews((urls) => new Map([...urls, ...taken.map(({ file, bytes }) => [file.id, URL.createObjectURL(bytes)] as const)]))
-      edit((before) =>
-        withFiles(
-          before,
-          rowKey,
-          taken.map(({ file }) => file),
-        ),
-      )
-      return refused
+      const turn = line.current.then(() => (keeper.current ? keepPhotos(keeper.current, owner, taken) : { kept: [], refused: [] }))
+      line.current = turn
+      const stored = await turn
+      // Send went off meanwhile: these photos are not in what was sent, so they are named, never left out in silence.
+      if (busy.current || draftStands(now.current)) {
+        void write((into) =>
+          into.dropBytes(
+            owner,
+            stored.kept.map(({ file }) => file.id),
+          ),
+        )
+        return [...refused, ...stored.refused, ...stored.kept.map(({ file }): Refusal => ({ key: 'refused.photoNotKept', params: { name: file.name } }))]
+      }
+      if (stored.kept.length > 0) {
+        setPreviews((urls) => new Map([...urls, ...stored.kept.map(({ file, bytes }) => [file.id, URL.createObjectURL(bytes)] as const)]))
+        edit((before) =>
+          withFiles(
+            before,
+            rowKey,
+            stored.kept.map(({ file }) => file),
+          ),
+        )
+      }
+      return [...refused, ...stored.refused]
     },
     [edit, owner, write],
   )
@@ -212,6 +233,7 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
     setFailed([])
     setRefusal(null)
     setMarked(NONE)
+    setLost([])
     setPreviews((urls) => {
       urls.forEach((url) => URL.revokeObjectURL(url))
       return new Map()
@@ -227,6 +249,7 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
     setRefusal(null)
     setMarked(NONE)
     setFailed([])
+    setLost([])
     const at = door.door
     // A person who lost the price right since: no amount leaves.
     const start = seesPrices ? now.current : { ...now.current, rows: now.current.rows.map((row) => (row.amount === null ? row : { ...row, amount: null })) }
@@ -251,9 +274,10 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
       setFailed(result.failed)
       busy.current = false
       if (result.failed.length === 0) await discard()
-      return result.sent
+      return { sent: result.sent, left: result.failed.length }
     } catch (error) {
-      setRefusal(refusalWordsOf(error, at))
+      // No answer: the draft itself says so (`unanswered`), and the case may be made.
+      if (!unanswered(now.current)) setRefusal(refusalWordsOf(error, at))
       if (isApiError(error)) setMarked(refusedRows(error.issues.map((issue) => ({ path: issuePath(issue).replace(/\./g, '/') })), start.rows))
       // Pieces that another return took meanwhile: what may come back is read again.
       if (isApiError(error) && error.kind === 'conflict') setTurn((count) => count + 1)
@@ -281,9 +305,10 @@ export function useReturnDraft(door: NewReturnDoor, on: boolean): ReturnDraftDes
       failed,
       refusal,
       marked,
+      lost,
       send,
       discard,
     }),
-    [addPhotos, deliveredRead, discard, draft, edit, failed, kept, marked, previews, ready, reasons, refusal, send, sending],
+    [addPhotos, deliveredRead, discard, draft, edit, failed, kept, lost, marked, previews, ready, reasons, refusal, send, sending],
   )
 }

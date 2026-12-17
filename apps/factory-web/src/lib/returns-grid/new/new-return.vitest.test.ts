@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { returnsWordsFor } from '../words'
-import { draftOwner, memoryDrafts } from './keeper'
+import { ApiError, networkError } from '../../api/errors'
+import { draftOwner, keepPhotos, memoryDrafts, type DraftKeeper } from './keeper'
 import {
   BLANK_DRAFT,
   blankRow,
@@ -9,6 +10,7 @@ import {
   copiedRow,
   createBodyOf,
   draftHasWork,
+  draftStands,
   orderGroupsOf,
   photoRefusal,
   photoTypeOf,
@@ -18,6 +20,7 @@ import {
   rowNeeds,
   sendHeld,
   stepsAfter,
+  unanswered,
   withCustomer,
   withItems,
   withRow,
@@ -26,7 +29,7 @@ import {
   type DraftRow,
   type ReturnDraft,
 } from './model'
-import { sendDraft, type SendPorts } from './send'
+import { sendDraft, wasAnswered, type SendPorts } from './send'
 
 /** s4 (N29) — "New return or claim", the pure rules: no network, made-up items. */
 
@@ -174,16 +177,39 @@ describe('s4 N29 — Send', () => {
     expect(ports.amount).toHaveBeenCalledTimes(1)
   })
 
-  it('a lost answer pressed again sends the same body with the same key; a changed draft gets a new one', async () => {
+  it('no answer: the draft stands still, and Send sends the same body with the same key, never a second case', async () => {
+    const create = vi.fn<SendPorts['create']>(async () => {
+      throw networkError(new Error('lost'))
+    })
+    const { ports, kept } = portsOf({ create, mint: vi.fn(() => `key-${vi.mocked(create).mock.calls.length + 1}`) })
+    await expect(sendDraft(full, ports)).rejects.toThrow()
+    expect(unanswered(kept.at(-1)!)).toBe(true)
+    expect(draftStands(kept.at(-1)!)).toBe(true)
+    // Even a draft that changed by some other way goes as it was sent the first time.
+    create.mockResolvedValueOnce({ id: 'r9', number: '#9', lineIds: ['l1', 'l2'] })
+    const result = await sendDraft({ ...kept.at(-1)!, message: 'More' }, ports)
+    expect(create.mock.calls[1]).toEqual(create.mock.calls[0])
+    expect(create.mock.calls.map(([, used]) => used)).toEqual(['key-1', 'key-1'])
+    expect(result.draft.sendKey).toBeNull()
+    expect(unanswered(result.draft)).toBe(false)
+  })
+
+  it('a refusal is an answer: the draft may change, and the next Send is a new one', async () => {
     let key = 0
     const create = vi.fn<SendPorts['create']>(async () => {
-      throw new Error('lost')
+      throw new ApiError('invalid', 400, 'invalid', 'x')
     })
     const { ports, kept } = portsOf({ create, mint: () => `key-${++key}` })
-    await expect(sendDraft(full, ports)).rejects.toThrow('lost')
-    await expect(sendDraft(kept.at(-1)!, ports)).rejects.toThrow('lost')
-    await expect(sendDraft({ ...kept.at(-1)!, message: 'More' }, ports)).rejects.toThrow('lost')
-    expect(create.mock.calls.map(([, used]) => used)).toEqual(['key-1', 'key-1', 'key-2'])
+    await expect(sendDraft(full, ports)).rejects.toThrow()
+    expect(draftStands(kept.at(-1)!)).toBe(false)
+    await expect(sendDraft({ ...kept.at(-1)!, message: 'More' }, ports)).rejects.toThrow()
+    expect(create.mock.calls.map(([, used]) => used)).toEqual(['key-1', 'key-2'])
+    expect(create.mock.calls[1]![0]).toMatchObject({ note: 'More' })
+  })
+
+  it('knows an answer from a silence: an answer this web cannot read may be a case that was made', () => {
+    for (const kind of ['invalid', 'conflict', 'forbidden', 'signed_out', 'rate_limited', 'internal'] as const) expect(wasAnswered(new ApiError(kind, 400, kind, 'x')), kind).toBe(true)
+    for (const error of [networkError(null), new ApiError('unavailable', 503, 'x', 'x'), new ApiError('contract', 201, 'contract', 'x'), new Error('x')]) expect(wasAnswered(error)).toBe(false)
   })
 
   it('marks the rows a refused create names', () => {
@@ -199,6 +225,15 @@ describe('s4 N29 — photos and the browser', () => {
     expect(photoRefusal({ name: 'a.pdf', type: 'application/pdf', size: 10 }, 0)).toEqual({ key: 'refused.photoKind', params: { name: 'a.pdf' } })
     expect(photoRefusal({ name: 'a.png', type: 'image/png', size: 16 * 1024 * 1024 }, 0)).toEqual({ key: 'refused.photoBig', params: { name: 'a.png' } })
     expect(photoRefusal({ name: 'a.png', type: 'image/png', size: 10 }, 10)).toEqual({ key: 'refused.photosFull', params: { max: 10 } })
+  })
+
+  it('a photo this device cannot keep is named and not taken; the others are', async () => {
+    const keeper = memoryDrafts()
+    const full: DraftKeeper = { ...keeper, putBytes: (owner, id, bytes) => (id === 'p2' ? Promise.reject(new DOMException('full', 'QuotaExceededError')) : keeper.putBytes(owner, id, bytes)) }
+    const stored = await keepPhotos(full, 'ann', [photo('p1'), photo('p2'), photo('p3')].map((file) => ({ file, bytes: new Blob([file.id]) })))
+    expect(stored.kept.map(({ file }) => file.id)).toEqual(['p1', 'p3'])
+    expect(stored.refused).toEqual([{ key: 'refused.photoNotKept', params: { name: photo('p2').name } }])
+    for (const locale of ['en', 'it'] as const) expect(returnsWordsFor(locale, 'outside')('new.refused.photoNotKept', { name: 'a.jpg' })).toContain('a.jpg')
   })
 
   it('keeps one draft per person and door, and a discard takes its photos too', async () => {

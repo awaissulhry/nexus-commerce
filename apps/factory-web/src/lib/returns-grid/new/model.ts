@@ -71,7 +71,10 @@ export interface ReturnDraft {
   readonly message: string
   readonly files: readonly DraftFile[]
   readonly rows: readonly DraftRow[]
-  /** One Idempotency-Key per body: the same Send pressed again after a lost answer makes no second case. */
+  /**
+   * A Send on its way: its body and its one Idempotency-Key, kept before the call and gone with the first answer. Still here: the answer never
+   * came, and the case may be made. Then nothing in the draft changes (`unanswered`) and Send sends this body with this key again.
+   */
   readonly sendKey: { readonly body: string; readonly key: string } | null
   readonly sent: SentSoFar | null
 }
@@ -91,6 +94,11 @@ export const NEW_LIMITS = Object.freeze({
   photoBytes: 15 * 1024 * 1024,
   amount: AMOUNT_LIMITS.amount,
 })
+
+/** The last Send had no answer: the case may be made, so a changed draft could make a second one. */
+export const unanswered = (draft: ReturnDraft): boolean => draft.sent === null && draft.sendKey !== null
+/** The draft changes no more here: a Send without its answer, or a case that is made. */
+export const draftStands = (draft: ReturnDraft): boolean => draft.sent !== null || draft.sendKey !== null
 
 /** The draft holds work: Close keeps it, Discard asks once. */
 export const draftHasWork = (draft: ReturnDraft): boolean => draft.rows.some(rowHasWork) || draft.yourRef.trim() !== '' || draft.message.trim() !== '' || draft.files.length > 0

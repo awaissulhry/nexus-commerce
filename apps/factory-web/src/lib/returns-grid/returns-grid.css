@@ -766,6 +766,136 @@
   flex: 1 1 0;
 }
 
+/* the window (new/NewReturnFrame.tsx) on the window shell: what is kept, the fields, the rows, and on a phone the foot's two buttons */
+.fw-rgr-newbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-rgr-newbody.is-drop {
+  outline: 2px dashed var(--nds-primary);
+  outline-offset: 6px;
+  border-radius: var(--nds-radius-lg);
+}
+.fw-rgr-newbody > .fw-rgr-new-fields {
+  padding: 0;
+  border-bottom: 0;
+}
+.fw-rgr-field-say {
+  margin-top: var(--nds-space-4);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-rgr-new-chip {
+  max-width: 100%;
+}
+.fw-rgr-new-chip-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--nds-radius-sm);
+  background: none;
+  color: var(--nds-text-2);
+  cursor: pointer;
+}
+.fw-rgr-new-chip-x:hover {
+  color: var(--nds-text-strong);
+}
+.fw-rgr-new-chip-x:focus-visible,
+.fw-rgr-small-open:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+.fw-rgr-new-rest {
+  margin: 0;
+  padding-left: var(--nds-space-16);
+}
+.fw-rgr-new-lines {
+  min-width: 0;
+}
+.fw-rgr-new-addrows.nds-btn,
+.fw-rgr-new-phoneend {
+  display: none;
+}
+/* Made small: a bar at the bottom right, as the New order window's */
+.fw-rgr-small {
+  position: fixed;
+  right: var(--nds-space-24);
+  bottom: var(--nds-space-24);
+  z-index: var(--nds-z-overlay);
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  width: min(380px, calc(100vw - 2 * var(--nds-space-16)));
+  padding: var(--nds-space-8) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-modal);
+}
+.fw-rgr-small-open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nds-text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fw-rgr-small-open > small {
+  overflow: hidden;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 719px) {
+  .fw-rgr-new-smallbtn.nds-btn {
+    display: none;
+  }
+  .fw-rgr-newbody > .fw-rgr-new-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-rgr-newbody .fw-rgr-new-attach {
+    grid-column: auto;
+  }
+  .fw-rgr-new-chip-x {
+    width: 44px;
+    height: 44px;
+  }
+  .fw-rgr-new-phoneend {
+    display: flex;
+    justify-content: center;
+    padding-bottom: var(--nds-space-12);
+  }
+  /* the foot: "Add rows" and Send side by side; the question "Discard it?" keeps the shell's own stacked foot */
+  .nds-modal.fw-wsh:has(.fw-rgr-newbody):not(:has(.fw-rgr-new-asks)) > .nds-modal-f {
+    flex-direction: row;
+    align-items: center;
+  }
+  .nds-modal.fw-wsh:has(.fw-rgr-newbody):not(:has(.fw-rgr-new-asks)) > .nds-modal-f > :not(.fw-rgr-new-addrows):not(:last-child) {
+    display: none;
+  }
+  .nds-modal.fw-wsh:has(.fw-rgr-newbody):not(:has(.fw-rgr-new-asks)) > .nds-modal-f > .fw-rgr-new-addrows {
+    display: inline-flex;
+    flex: 1 1 0;
+    width: auto;
+  }
+  .nds-modal.fw-wsh:has(.fw-rgr-newbody):not(:has(.fw-rgr-new-asks)) > .nds-modal-f > :last-child {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
+
 /* ---- the photos' big view: ★ Main and the order buttons under the photo ---- */
 .fw-rgr-big-title {
   display: inline-flex;

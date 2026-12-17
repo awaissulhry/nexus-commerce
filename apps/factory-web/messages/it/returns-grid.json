@@ -321,6 +321,89 @@
     "photos": "Vista grande delle foto della riga"
   },
   "new": {
+    "window": {
+      "title": "Nuovo reso o reclamo",
+      "kept": {
+        "device": "Resta su questo dispositivo fino all’invio",
+        "page": "Resta solo finché questa pagina è aperta",
+        "failed": "L’ultima modifica non è rimasta su questo dispositivo."
+      },
+      "small": "Riduci",
+      "smallLabel": "Nuovo reso o reclamo, ridotto",
+      "openSmall": "Riapri la finestra",
+      "closeSmall": "Chiudi: le righe restano su questo dispositivo",
+      "opening": "Apertura di ciò che era già scritto…",
+      "offline": "Nessuna connessione. Le righe restano qui: si inviano quando la connessione torna.",
+      "customer": "Cliente",
+      "customers": {
+        "find": "Cerca un cliente",
+        "reading": "Lettura dei clienti…",
+        "failed": "Non è stato possibile leggere i clienti.",
+        "none": "Il ruolo non mostra i clienti: non è possibile sceglierne uno.",
+        "takes": "Un altro cliente toglie dalle righe gli articoli scelti e gli importi."
+      },
+      "ref": {
+        "portal": "Il vostro riferimento",
+        "office": "Il loro riferimento"
+      },
+      "message": {
+        "portal": "Messaggio alla fabbrica",
+        "office": "Nota interna (il cliente non la vede)"
+      },
+      "files": "Foto di tutta la pratica",
+      "attach": "Allega",
+      "attachTip": "Foto di tutta la pratica. Ogni riga ha le sue foto.",
+      "takeOff": "Togli “{name}”",
+      "notAdded": "Non aggiunto:",
+      "linesLabel": "Righe del reso o reclamo",
+      "rowsWord": "Righe",
+      "rows_one": "{count} riga",
+      "rows_other": "{count} righe",
+      "pieces_one": "{count} pezzo",
+      "pieces_other": "{count} pezzi",
+      "addRows": "Aggiungi righe",
+      "fromOrders": "Aggiungi dagli ordini…",
+      "foot": {
+        "portal": "Le foto si caricano con l’invio. Potete aggiungere foto e cambiare le righe finché la fabbrica non approva.",
+        "office": "Le foto si caricano quando si crea la pratica. Le righe si possono cambiare fino all’autorizzazione."
+      },
+      "sendNone": {
+        "portal": "Invia alla fabbrica",
+        "office": "Crea la pratica"
+      },
+      "send": {
+        "portal_one": "Invia alla fabbrica ({count} riga)",
+        "portal_other": "Invia alla fabbrica ({count} righe)",
+        "office_one": "Crea la pratica ({count} riga)",
+        "office_other": "Crea la pratica ({count} righe)"
+      },
+      "sendingCase": "Invio in corso…",
+      "sending": "Invio in corso: arrivati {done} di {of} tra foto e importi.",
+      "sendingNow": "Invio in corso. Un momento.",
+      "noAnswer": "Nessuna risposta. Il reso o reclamo potrebbe essere arrivato.",
+      "noAnswerBody": {
+        "portal": "Premete “Invia di nuovo”: parte lo stesso, quindi la fabbrica non lo riceve mai due volte. Fino ad allora qui non cambia nulla. Se volete scartarlo, guardate prima nel vostro elenco.",
+        "office": "Con “Invia di nuovo” parte lo stesso, quindi non si crea mai due volte. Fino ad allora qui non cambia nulla. Prima di scartarlo serve guardare nell’elenco."
+      },
+      "sendAgain": "Invia di nuovo",
+      "sendAgainFirst": "Prima serve “Invia di nuovo”: l’ultimo invio non ha avuto risposta.",
+      "rest": {
+        "portal_one": "{name} è alla fabbrica. Non è ancora arrivata {count} cosa:",
+        "portal_other": "{name} è alla fabbrica. Non sono ancora arrivate {count} cose:",
+        "office_one": "{name}: pratica creata. Non è ancora arrivata {count} cosa:",
+        "office_other": "{name}: pratica creata. Non sono ancora arrivate {count} cose:"
+      },
+      "amountOf": "L’importo della riga {row}",
+      "more_one": "e {count} altra",
+      "more_other": "e altre {count}",
+      "sendRest": "Invia di nuovo il resto",
+      "leaveOut": "Lascia fuori",
+      "changeInSheet": "La pratica è creata: le righe si cambiano nell’elenco.",
+      "discard": "Scarta",
+      "discardAsk": "Scartarlo? Le righe e le foto vanno via da questo dispositivo.",
+      "discardAskOpen": "Potrebbe essere arrivato: prima serve guardare nell’elenco. Scartare ciò che è qui?",
+      "keep": "Tieni"
+    },
     "pick": {
       "title": "Aggiungere dagli ordini",
       "find": "Cerca un articolo, una taglia o un ordine",
@@ -370,7 +453,8 @@
       "amount": "Serve un numero, o una somma come =40+15.",
       "photosFull": "Una riga ha al massimo {max} foto.",
       "photoKind": "“{name}” non è una foto: servono JPEG, PNG, WebP o HEIC.",
-      "photoBig": "“{name}” è troppo grande: al massimo 15 MB."
+      "photoBig": "“{name}” è troppo grande: al massimo 15 MB.",
+      "photoNotKept": "“{name}” non è rimasta su questo dispositivo: forse è pieno."
     }
   }
 }

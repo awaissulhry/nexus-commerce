@@ -1,9 +1,10 @@
-import { BLANK_DRAFT, type ReturnDraft } from './model'
+import { BLANK_DRAFT, type DraftFile, type Refusal, type ReturnDraft } from './model'
 
 /**
  * s4 (N29, Q1 = A) — where an unsent "New return or claim" waits: this browser's IndexedDB (database `nexus-returns-draft`), one draft per
  * person and door (the office: and company), its photos' bytes beside it. It leaves with Send or Discard. A browser without IndexedDB (a
  * private window, a test) keeps it in memory: `lasting` is false then, and the window says "until you close this page", never more.
+ * Every write answers when it is really kept, and is refused when it is not (a full device).
  */
 export interface DraftKeeper {
   readonly lasting: boolean
@@ -65,21 +66,43 @@ export function browserDrafts(factory: IDBFactory): DraftKeeper {
     db ??= opened(factory)
     return (await db).transaction(name, mode).objectStore(name)
   }
+  // A full device refuses a write when the transaction ends, after its requests said yes: only `complete` means kept.
+  const write = async (name: string, work: (store: IDBObjectStore) => void): Promise<void> => {
+    const into = await store(name, 'readwrite')
+    const kept = new Promise<void>((resolve, reject) => {
+      into.transaction.oncomplete = () => resolve()
+      into.transaction.onabort = () => reject(into.transaction.error)
+    })
+    work(into)
+    await kept
+  }
   return {
     lasting: true,
     load: async (owner) => ((await answer((await store(DRAFTS, 'readonly')).get(owner))) as ReturnDraft | undefined) ?? BLANK_DRAFT,
-    save: async (owner, draft) => void (await answer((await store(DRAFTS, 'readwrite')).put(draft, owner))),
-    putBytes: async (owner, fileId, bytes) => void (await answer((await store(FILES, 'readwrite')).put(bytes, [owner, fileId]))),
+    save: (owner, draft) => write(DRAFTS, (drafts) => void drafts.put(draft, owner)),
+    putBytes: (owner, fileId, bytes) => write(FILES, (files) => void files.put(bytes, [owner, fileId])),
     bytes: async (owner, fileId) => ((await answer((await store(FILES, 'readonly')).get([owner, fileId]))) as Blob | undefined) ?? null,
-    dropBytes: async (owner, ids) => {
-      const files = await store(FILES, 'readwrite')
-      await Promise.all(ids.map((id) => answer(files.delete([owner, id]))))
-    },
+    dropBytes: (owner, ids) => write(FILES, (files) => ids.forEach((id) => files.delete([owner, id]))),
     clear: async (owner) => {
-      await answer((await store(DRAFTS, 'readwrite')).delete(owner))
-      await answer((await store(FILES, 'readwrite')).delete(IDBKeyRange.bound([owner], [owner, []])))
+      await write(DRAFTS, (drafts) => void drafts.delete(owner))
+      await write(FILES, (files) => void files.delete(IDBKeyRange.bound([owner], [owner, []])))
     },
   }
+}
+
+/** The photos this device kept, and the ones it did not (full), named: a draft never names a photo it does not hold. */
+export async function keepPhotos<P extends { readonly file: DraftFile; readonly bytes: Blob }>(into: DraftKeeper, owner: string, photos: readonly P[]): Promise<{ readonly kept: readonly P[]; readonly refused: readonly Refusal[] }> {
+  const kept: P[] = []
+  const refused: Refusal[] = []
+  for (const photo of photos) {
+    try {
+      await into.putBytes(owner, photo.file.id, photo.bytes)
+      kept.push(photo)
+    } catch {
+      refused.push({ key: 'refused.photoNotKept', params: { name: photo.file.name } })
+    }
+  }
+  return { kept, refused }
 }
 
 /** The browser's keeper; a browser that refuses its database (a private window) falls back to memory, once and for this visit. */
